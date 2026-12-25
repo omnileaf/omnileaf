@@ -6,16 +6,19 @@
 mod long_series;
 mod support;
 
-use std::time::Instant;
+use std::{path::PathBuf, time::Instant};
 
-use long_series::{ADDED_AT_MS, BOOKS, LONG_FOLDER, Library, assert_within};
+use long_series::{ADDED_AT_MS, BOOKS, LONG_FOLDER, Library, add_folder, assert_within};
 use omnileaf_db::catalog::{
-    NamedSeries, ScannedBook, mark_root_unavailable, show_root_while_missing,
+    BookFile, NamedSeries, ScannedBook, mark_root_unavailable, remove_book_files,
+    show_root_while_missing,
 };
 
 const BOOKS_FOUND_LATER: u32 = 1_000;
 const BUDGET_MS: u128 = 2_000;
 const SIDE_FOLDER: &str = "Side";
+const BOOKS_FOR_EACH_PRESENT: u32 = 10;
+const SPARSE_BUDGET_MS: u128 = 300;
 
 impl Library {
     async fn lose_folder(&self, is_shown: bool) {
@@ -93,5 +96,55 @@ async fn joins_two_missing_series_of_2_500_books_within_2_s() {
         library.record(vec![naming]).await;
 
         assert_within(BUDGET_MS, started, &format!("joining, shown {is_shown}"));
+    }
+}
+
+#[tokio::test]
+#[ignore = "a timing test, run in release on its own"]
+async fn removes_the_500_books_present_among_5_000_in_either_order_within_300_ms() {
+    let library = Library::open("long-series-sparse-removal-speed").await;
+    let present_folder = add_folder(&library.database, "/media/Present").await;
+    let book_added_in_turn = |number| ScannedBook {
+        added_at_ms: ADDED_AT_MS + i64::from(number),
+        ..library.book(LONG_FOLDER, number)
+    };
+    let (in_present, in_missing): (Vec<u32>, Vec<u32>) =
+        (1..=BOOKS).partition(|number| number % BOOKS_FOR_EACH_PRESENT == 0);
+    let present: Vec<ScannedBook> = in_present
+        .into_iter()
+        .map(book_added_in_turn)
+        .map(|book| ScannedBook {
+            file: BookFile {
+                root: present_folder,
+                ..book.file
+            },
+            ..book
+        })
+        .collect();
+    library
+        .record(in_missing.into_iter().map(book_added_in_turn).collect())
+        .await;
+    library.lose_folder(true).await;
+    let oldest_first: Vec<PathBuf> = present
+        .iter()
+        .map(|book| book.file.location.clone())
+        .collect();
+    let newest_first = oldest_first.iter().rev().cloned().collect();
+
+    for (order, files) in [("oldest", oldest_first), ("newest", newest_first)] {
+        library.record(present.clone()).await;
+        let started = Instant::now();
+
+        library
+            .write(move |transaction| {
+                remove_book_files(transaction, present_folder, &files).map(drop)
+            })
+            .await;
+
+        assert_within(
+            SPARSE_BUDGET_MS,
+            started,
+            &format!("removing the {order} first"),
+        );
     }
 }

@@ -136,6 +136,32 @@ CREATE TRIGGER book_file_reach_after_delete AFTER DELETE ON book_file BEGIN
             WHERE reach = (SELECT reach FROM library_root_reach WHERE root_id = old.root_id)
         )
         AND NOT EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM book
+                WHERE series_local_id = series.local_id
+                    AND (added_at_ms, id) > (
+                        SELECT added_at_ms, id FROM book WHERE id = old.book_id
+                    )
+                ORDER BY added_at_ms, id LIMIT 16
+            ) AS beside
+            CROSS JOIN book_file ON book_file.book_id = beside.id
+            JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
+            WHERE reach = (SELECT reach FROM library_root_reach WHERE root_id = old.root_id)
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM book
+                WHERE series_local_id = series.local_id
+                    AND (added_at_ms, id) < (
+                        SELECT added_at_ms, id FROM book WHERE id = old.book_id
+                    )
+                ORDER BY added_at_ms DESC, id DESC LIMIT 64
+            ) AS beside
+            CROSS JOIN book_file ON book_file.book_id = beside.id
+            JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
+            WHERE reach = (SELECT reach FROM library_root_reach WHERE root_id = old.root_id)
+        )
+        AND NOT EXISTS (
             SELECT 1 FROM book AS later
             CROSS JOIN book_file ON book_file.book_id = later.id
             JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
@@ -171,6 +197,32 @@ CREATE TRIGGER book_file_reach_after_move AFTER UPDATE OF root_id, book_id ON bo
                         SELECT added_at_ms, id FROM book WHERE id = old.book_id
                     )
                 ORDER BY added_at_ms DESC, id DESC LIMIT 4
+            ) AS beside
+            CROSS JOIN book_file ON book_file.book_id = beside.id
+            JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
+            WHERE reach = (SELECT reach FROM library_root_reach WHERE root_id = old.root_id)
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM book
+                WHERE series_local_id = series.local_id
+                    AND (added_at_ms, id) > (
+                        SELECT added_at_ms, id FROM book WHERE id = old.book_id
+                    )
+                ORDER BY added_at_ms, id LIMIT 16
+            ) AS beside
+            CROSS JOIN book_file ON book_file.book_id = beside.id
+            JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
+            WHERE reach = (SELECT reach FROM library_root_reach WHERE root_id = old.root_id)
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM book
+                WHERE series_local_id = series.local_id
+                    AND (added_at_ms, id) < (
+                        SELECT added_at_ms, id FROM book WHERE id = old.book_id
+                    )
+                ORDER BY added_at_ms DESC, id DESC LIMIT 64
             ) AS beside
             CROSS JOIN book_file ON book_file.book_id = beside.id
             JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
@@ -229,6 +281,28 @@ CREATE TRIGGER book_reach_after_move AFTER UPDATE OF series_local_id ON book BEG
             WHERE reach = (SELECT max(reach) FROM series_file_reach WHERE book_id = new.id)
         )
         AND NOT EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM book
+                WHERE series_local_id = series.local_id
+                    AND (added_at_ms, id) > (new.added_at_ms, new.id)
+                ORDER BY added_at_ms, id LIMIT 16
+            ) AS beside
+            CROSS JOIN book_file ON book_file.book_id = beside.id
+            JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
+            WHERE reach = (SELECT max(reach) FROM series_file_reach WHERE book_id = new.id)
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM book
+                WHERE series_local_id = series.local_id
+                    AND (added_at_ms, id) < (new.added_at_ms, new.id)
+                ORDER BY added_at_ms DESC, id DESC LIMIT 64
+            ) AS beside
+            CROSS JOIN book_file ON book_file.book_id = beside.id
+            JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
+            WHERE reach = (SELECT max(reach) FROM series_file_reach WHERE book_id = new.id)
+        )
+        AND NOT EXISTS (
             SELECT 1 FROM book AS later
             CROSS JOIN book_file ON book_file.book_id = later.id
             JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
@@ -273,6 +347,28 @@ CREATE TRIGGER book_reach_before_delete BEFORE DELETE ON book BEGIN
                 WHERE series_local_id = series.local_id
                     AND (added_at_ms, id) < (old.added_at_ms, old.id)
                 ORDER BY added_at_ms DESC, id DESC LIMIT 4
+            ) AS beside
+            CROSS JOIN book_file ON book_file.book_id = beside.id
+            JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
+            WHERE reach = (SELECT max(reach) FROM series_file_reach WHERE book_id = old.id)
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM book
+                WHERE series_local_id = series.local_id
+                    AND (added_at_ms, id) > (old.added_at_ms, old.id)
+                ORDER BY added_at_ms, id LIMIT 16
+            ) AS beside
+            CROSS JOIN book_file ON book_file.book_id = beside.id
+            JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id
+            WHERE reach = (SELECT max(reach) FROM series_file_reach WHERE book_id = old.id)
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM book
+                WHERE series_local_id = series.local_id
+                    AND (added_at_ms, id) < (old.added_at_ms, old.id)
+                ORDER BY added_at_ms DESC, id DESC LIMIT 64
             ) AS beside
             CROSS JOIN book_file ON book_file.book_id = beside.id
             JOIN library_root_reach ON library_root_reach.root_id = book_file.root_id

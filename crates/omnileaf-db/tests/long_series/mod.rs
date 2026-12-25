@@ -22,7 +22,7 @@ pub(crate) const LONG_FOLDER: &str = "Long";
 const BOOKS_PER_WRITE: usize = 250;
 
 pub(crate) struct Library {
-    database: Database,
+    pub(crate) database: Database,
     pub(crate) root: RootId,
     _folder: ScratchFolder,
 }
@@ -31,15 +31,7 @@ impl Library {
     pub(crate) async fn open(name: &str) -> Self {
         let folder = ScratchFolder::new(name);
         let database = Database::open(&library_config(&folder)).unwrap();
-        let root = NewRoot {
-            kind: RootKind::Linked,
-            locator: RootLocator::Path(PathBuf::from("/media/Long")),
-            added_at_ms: ADDED_AT_MS,
-        };
-        let root = database
-            .write(move |transaction| add_root(transaction, &root))
-            .await
-            .unwrap();
+        let root = add_folder(&database, "/media/Long").await;
         Self {
             database,
             root,
@@ -106,6 +98,18 @@ impl Library {
             name_language: None,
         }
     }
+}
+
+pub(crate) async fn add_folder(database: &Database, path: &str) -> RootId {
+    let folder = NewRoot {
+        kind: RootKind::Linked,
+        locator: RootLocator::Path(PathBuf::from(path)),
+        added_at_ms: ADDED_AT_MS,
+    };
+    database
+        .write(move |transaction| add_root(transaction, &folder))
+        .await
+        .unwrap()
 }
 
 pub(crate) fn assert_within(budget_ms: u128, started: Instant, change: &str) {
