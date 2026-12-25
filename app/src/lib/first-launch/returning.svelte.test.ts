@@ -11,6 +11,8 @@ import type {
   ChosenBackup,
   FoldersToLink,
   HomeBackupChosen,
+  OpenedBackup,
+  Refusal,
   RestoreOutcome,
   RestorePreview,
 } from "#lib/ipc/bindings.ts";
@@ -29,6 +31,7 @@ const PREVIEW: RestorePreview = {
   newestHistoryAtMs: null,
   readSince: false,
 };
+const NEWEST_FILE = "omnileaf-2026-10-12-0900.omnileaf-backup";
 const FOLDER = { name: "Comics", place: "Internal storage" };
 const RESTORED: RestoreOutcome = {
   kind: "restored",
@@ -42,7 +45,12 @@ function chosen(handle: string): ChosenBackup {
 }
 
 function home(answer: ChosenBackup): HomeBackupChosen {
-  return { madeOn: "2026-10-12", skippedNewer: false, chosen: answer };
+  return {
+    file: NEWEST_FILE,
+    madeOn: "2026-10-12",
+    skippedNewer: false,
+    chosen: answer,
+  };
 }
 
 function later<Value>() {
@@ -326,6 +334,199 @@ test("says which older backup was restored in a notice that stays until closed",
   expect(newest.shown.map(({ title, tone }) => [title, tone])).toEqual([
     ["Library restored", "plain"],
   ]);
+});
+
+const DAMAGED = "This backup is damaged and can’t be read.";
+const NONE_READABLE = "Couldn’t read the backups in this folder.";
+
+/** A home folder with sealed backups of two days, each opening as told once its password is given. */
+function sealedAtHome(
+  opens: Readonly<Record<string, OpenedBackup>>,
+  days: readonly string[] = ["2026-10-12", "2026-10-11"],
+) {
+  const asked: string[][] = [];
+  const chooseHomeBackup: ReturningCommands["chooseHomeBackup"] = (
+    unreadable,
+  ) => {
+    asked.push(unreadable);
+    const day = days.find(
+      (left) => !unreadable.some((file) => file.includes(left)),
+    );
+    return Promise.resolve(
+      ok(
+        day === undefined
+          ? {
+              file: null,
+              madeOn: null,
+              skippedNewer: false,
+              chosen: { kind: "refused", refusal: "unreadable" },
+            }
+          : {
+              file: `omnileaf-${day}-0900.omnileaf-backup`,
+              madeOn: day,
+              skippedNewer: unreadable.length > 0,
+              chosen: { kind: "needsPassword", handle: day },
+            },
+      ),
+    );
+  };
+  return {
+    asked,
+    answers: {
+      chooseHomeBackup,
+      openSealedBackup: (handle) =>
+        Promise.resolve(ok(opens[handle] ?? { kind: "expired" })),
+    } satisfies Partial<ReturningCommands>,
+  };
+}
+
+const refusedOnceOpened = (refusal: Refusal): OpenedBackup => ({
+  kind: "refused",
+  refusal,
+});
+
+test("passes over a backup its password shows damaged and asks for the next one's", async () => {
+  const { asked, answers } = sealedAtHome({
+    "2026-10-12": refusedOnceOpened("damaged"),
+    "2026-10-11": { kind: "preview", handle: "2026-10-11", preview: PREVIEW },
+  });
+  const { returning, steps, shown, withdrawn } = returningFrom("home", answers);
+
+  await returning.restoreNewest();
+  await returning.open("sample password");
+
+  expect(asked).toEqual([[], [NEWEST_FILE]]);
+  expect(returning.flow.step).toMatchObject({
+    kind: "password",
+    handle: "2026-10-11",
+    problem: undefined,
+  });
+  expect(returning.homeBackupMadeOn).toBe("2026-10-11");
+  expect(shown.map(({ title }) => title)).toEqual([DAMAGED]);
+  await returning.open("sample password");
+  expect(steps).toEqual(["welcome", "home", "link"]);
+  expect(shown.at(-1)?.title).toMatch(/11.*Newer backups couldn’t be read\.$/u);
+  expect(withdrawn.map(({ title }) => title)).toEqual([DAMAGED]);
+});
+
+test("keeps passing over a damaged backup after the next one's password is cancelled", async () => {
+  const { asked, answers } = sealedAtHome({
+    "2026-10-12": refusedOnceOpened("damaged"),
+  });
+  const { returning } = returningFrom("home", answers);
+  await returning.restoreNewest();
+  await returning.open("sample password");
+
+  await returning.cancelPassword();
+  const offered = returning.homeBackupMadeOn;
+  await returning.restoreNewest();
+
+  expect(offered).toBe("2026-10-11");
+  expect(asked).toEqual([[], [NEWEST_FILE], [NEWEST_FILE]]);
+});
+
+test("offers a file once every backup at home was shown damaged", async () => {
+  const { asked, answers } = sealedAtHome({
+    "2026-10-12": refusedOnceOpened("damaged"),
+    "2026-10-11": refusedOnceOpened("damaged"),
+  });
+  const { returning, shown, withdrawn } = returningFrom("home", answers);
+  await returning.restoreNewest();
+
+  await returning.open("sample password");
+  await returning.open("sample password");
+
+  expect(asked).toHaveLength(3);
+  expect(asked.at(-1)).toHaveLength(2);
+  expect(returning.homeBackupMadeOn).toBeUndefined();
+  expect(returning.isRestoringNewest).toBe(false);
+  const told = shown.filter((notice) => !withdrawn.includes(notice));
+  expect(told.map(({ title }) => title)).toEqual([NONE_READABLE]);
+  expect(told[0]?.action?.label).toBe("Choose a file");
+});
+
+test("keeps a backup on offer after a wrong password or a cancelled one", async () => {
+  const { asked, answers } = sealedAtHome({
+    "2026-10-12": { kind: "wrongPassword" },
+  });
+  const { returning, shown } = returningFrom("home", answers);
+  await returning.restoreNewest();
+
+  await returning.open("another password");
+  const afterWrong = returning.flow.step;
+  await returning.cancelPassword();
+  await returning.restoreNewest();
+
+  expect(afterWrong).toMatchObject({ kind: "password", problem: "wrong" });
+  expect(returning.homeBackupMadeOn).toBe("2026-10-12");
+  expect(asked).toEqual([[], []]);
+  expect(shown).toEqual([]);
+});
+
+test("keeps a backup that could not be read just now on offer, in its own words", async () => {
+  const { asked, answers } = sealedAtHome({
+    "2026-10-12": refusedOnceOpened("unreadable"),
+  });
+  const { returning, shown } = returningFrom("home", answers);
+  await returning.restoreNewest();
+
+  await returning.open("sample password");
+  const offered = returning.homeBackupMadeOn;
+  await returning.restoreNewest();
+
+  expect(offered).toBe("2026-10-12");
+  expect(asked).toEqual([[], []]);
+  expect(shown.map(({ title }) => title)).toEqual([
+    "Couldn’t read that backup.",
+  ]);
+});
+
+test("says to update for a sealed backup from a newer app, and never passes over it", async () => {
+  const { asked, answers } = sealedAtHome({
+    "2026-10-12": refusedOnceOpened("fromNewerApp"),
+  });
+  const { returning, shown } = returningFrom("home", answers);
+  await returning.restoreNewest();
+
+  await returning.open("sample password");
+
+  expect(asked).toEqual([[]]);
+  expect(shown.map(({ title }) => title)).toEqual([
+    "This backup is from a newer Omnileaf. Update the app, then try again.",
+  ]);
+  expect(shown[0]?.action?.label).toBe("Choose a file");
+});
+
+test("looks at every backup again in another home folder", async () => {
+  const { asked, answers } = sealedAtHome({
+    "2026-10-12": refusedOnceOpened("damaged"),
+  });
+  const { returning } = returningFrom("home", answers);
+  await returning.restoreNewest();
+  await returning.open("sample password");
+  await returning.cancelPassword();
+
+  await returning.lookInHome();
+  await returning.restoreNewest();
+
+  expect(asked.at(-1)).toEqual([]);
+});
+
+test("leaves a chosen file its password shows damaged to the file's own words", async () => {
+  const { asked, answers } = sealedAtHome({
+    file: refusedOnceOpened("damaged"),
+  });
+  const { returning, shown } = returningFrom("welcome-back", {
+    ...answers,
+    chooseBackup: () =>
+      Promise.resolve(ok({ kind: "needsPassword", handle: "file" })),
+  });
+  await returning.chooseFile();
+
+  await returning.open("sample password");
+
+  expect(asked).toEqual([]);
+  expect(shown.map(({ title }) => title)).toEqual([DAMAGED]);
 });
 
 /** The work of an app loaded again while `kind` was under way, which ends as told. */

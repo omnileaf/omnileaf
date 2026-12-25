@@ -4,6 +4,7 @@ import type {
   BackupSettingsChange,
   BackupStatus,
   ChosenBackup,
+  OpenedBackup,
 } from "#lib/ipc/bindings.ts";
 import type { Notice, UndoOffer } from "#lib/notices/notices.ts";
 import {
@@ -71,7 +72,7 @@ function sample(change: Partial<Choice> = {}) {
     chooseBackup: answered(commands.chooseBackup),
     chooseRecentBackup: answered(commands.chooseRecentBackup),
     chooseAtHome: answered(
-      async () => (await commands.chooseHomeBackup()).chosen,
+      async () => (await commands.chooseHomeBackup([])).chosen,
     ),
     openSealedBackup: answered(commands.openSealedBackup),
     discardChosenBackup: async (handle: string) => {
@@ -239,6 +240,35 @@ test("refuses a file that isn't a backup, a damaged one and one from a newer app
   ] as const) {
     const { flow, said } = restoreFlow({ restore });
     await flow.choose({ kind: "file" });
+    expect(flow.step.kind).toBe("idle");
+    expect(said.shown.map((notice) => notice.title)).toEqual([title]);
+  }
+});
+
+test("says why a file with a password was refused once it was opened, and lets go of it", async () => {
+  for (const [refusal, title] of [
+    ["damaged", "This backup is damaged and can’t be read."],
+    [
+      "fromNewerApp",
+      "This backup is from a newer Omnileaf. Update the app, then try again.",
+    ],
+    ["unreadable", "Couldn’t read that backup."],
+  ] as const) {
+    const said = heard();
+    const flow = new RestoreFlow(
+      {
+        ...sample({ restore: "password" }),
+        openSealedBackup: answered((): OpenedBackup => ({
+          kind: "refused",
+          refusal,
+        })),
+      },
+      () => said.notices,
+      () => Promise.resolve(),
+      () => true,
+    );
+    await flow.choose({ kind: "file" });
+    await flow.open("sample password");
     expect(flow.step.kind).toBe("idle");
     expect(said.shown.map((notice) => notice.title)).toEqual([title]);
   }

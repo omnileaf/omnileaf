@@ -3773,7 +3773,7 @@ async fn a_folder_named_like_a_backup_is_not_one_left_in_the_home_folder() {
 }
 
 #[tokio::test]
-async fn the_newest_backups_left_in_the_home_folder_come_first_and_no_more_than_are_tried() {
+async fn the_backups_left_in_the_home_folder_come_the_newest_first() {
     let scratch = ScratchFolder::new("job-left-order");
     let homes = HomeBackups::in_scratch(&scratch);
     let library = TestLibrary::empty("job-left-order").await;
@@ -3793,7 +3793,10 @@ async fn the_newest_backups_left_in_the_home_folder_come_first_and_no_more_than_
         .map(|left| left.made_on)
         .collect();
 
-    assert_eq!(days, ["2026-10-12", "2026-10-11", "2026-10-10"]);
+    assert_eq!(
+        days,
+        ["2026-10-12", "2026-10-11", "2026-10-10", "2026-10-09"]
+    );
 }
 
 #[tokio::test]

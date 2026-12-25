@@ -127,12 +127,12 @@ export class FakeBackupWork {
           answers.chooseRecentBackup,
           asked,
         ),
-      chooseHomeBackup: () =>
+      chooseHomeBackup: (...asked) =>
         this.#run(
           { kind: "gettingFile", source: { kind: "home", olderDay: null } },
           "gettingFile",
           answers.chooseHomeBackup,
-          [],
+          asked,
           (home) => {
             const olderDay = home.skippedNewer ? home.madeOn : null;
             this.#hold({ kind: "home", olderDay }, home.chosen);

@@ -106,17 +106,20 @@ test("finds a backup an earlier install left in the home folder only when asked 
   const nothing = backendFor("launch=first");
 
   expect(await left.homeBackupMadeOn()).toBe("2026-10-12");
-  const chosen = await left.chooseHomeBackup();
+  const chosen = await left.chooseHomeBackup([]);
   expect([chosen.madeOn, chosen.chosen.kind]).toEqual([
     "2026-10-12",
     "preview",
   ]);
   expect(await nothing.homeBackupMadeOn()).toBeNull();
-  expect(await nothing.chooseHomeBackup()).toEqual({
+  const none = {
+    file: null,
     madeOn: null,
     skippedNewer: false,
     chosen: { kind: "refused", refusal: "unreadable" },
-  });
+  };
+  expect(await nothing.chooseHomeBackup([])).toEqual(none);
+  expect(await left.chooseHomeBackup([chosen.file ?? ""])).toEqual(none);
 });
 
 const BOOKMARKED_BOOK = sampleBookId(4, 1);
