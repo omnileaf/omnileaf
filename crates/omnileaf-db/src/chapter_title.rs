@@ -346,6 +346,8 @@ struct Token {
     kind: Kind,
     at: Range<usize>,
     folded: String,
+    /// Where the run of ideographic numerals this one is in ends, worked out once, since a title may be one long run.
+    numerals_end: Option<usize>,
 }
 
 struct Tokens<'t> {
@@ -378,6 +380,7 @@ impl<'t> Tokens<'t> {
                     kind,
                     at: start..end,
                     folded: String::new(),
+                    numerals_end: None,
                 }),
             }
         }
@@ -386,6 +389,11 @@ impl<'t> Tokens<'t> {
                 .get(token.at.clone())
                 .map(fold_case)
                 .unwrap_or_default();
+        }
+        let mut numerals_end = None;
+        for (at, token) in tokens.iter_mut().enumerate().rev() {
+            numerals_end = is_numeral(token.kind).then(|| numerals_end.unwrap_or(at + 1));
+            token.numerals_end = numerals_end;
         }
         Self { title, tokens }
     }
@@ -412,6 +420,10 @@ impl<'t> Tokens<'t> {
 
     fn folded(&self, at: usize) -> Option<&str> {
         self.tokens.get(at).map(|token| token.folded.as_str())
+    }
+
+    fn numerals_end(&self, at: usize) -> Option<usize> {
+        self.tokens.get(at)?.numerals_end
     }
 
     fn is_number_word(&self, at: usize) -> bool {
@@ -514,14 +526,7 @@ impl<'t> Tokens<'t> {
         if self.kind(at) == Some(Kind::Digits) {
             return Some(at + 1);
         }
-        let numerals = (at..self.len())
-            .take_while(|&next| self.is_numeral(next))
-            .count();
-        (numerals > 0).then_some(at + numerals)
-    }
-
-    fn is_numeral(&self, at: usize) -> bool {
-        matches!(self.kind(at), Some(Kind::Ideograph(letter)) if IDEOGRAPHIC_NUMERALS.contains(letter))
+        self.numerals_end(at)
     }
 
     /// Takes in the letter of a chapter told in parts, as in 12a, and refuses digits that a longer word runs on from.
@@ -595,9 +600,12 @@ impl<'t> Tokens<'t> {
 
     /// Ideographic numerals are ordinary words beside others, so they are a number only when they are the whole title.
     fn after_numerals_alone(&self, at: usize) -> Option<usize> {
-        (at == 0 && self.is_numeral(at) && self.after_figures(at) == Some(self.len()))
-            .then_some(self.len())
+        (at == 0 && self.numerals_end(at) == Some(self.len())).then_some(self.len())
     }
+}
+
+fn is_numeral(kind: Kind) -> bool {
+    matches!(kind, Kind::Ideograph(letter) if IDEOGRAPHIC_NUMERALS.contains(letter))
 }
 
 const fn is_ideograph(letter: char) -> bool {
@@ -871,9 +879,11 @@ mod tests {
 
     #[test]
     fn reads_a_long_title_of_numbers_once() {
-        let title = format!("x {}x", "v1 1 one 一 ".repeat(20_000));
+        let mixed = format!("x {}x", "v1 1 one 一 ".repeat(20_000));
+        let run_on = format!("{}x", "一".repeat(20_000));
 
-        assert_eq!(words(&title), Some(title.as_str()));
+        assert_eq!(words(&mixed), Some(mixed.as_str()));
+        assert_eq!(words(&run_on), Some(run_on.as_str()));
     }
 
     proptest! {
