@@ -48,6 +48,7 @@ public class DocumentArgs {
     public lateinit var tree: String
     public var document: String? = null
     public var place: Boolean = false
+    public var itself: Boolean = false
 }
 
 @InvokeArg
@@ -119,6 +120,11 @@ public class FolderAccessPlugin
             val args = invoke.parseArgs(DocumentArgs::class.java)
             scope.answer(invoke) {
                 val folder = args.document
+                if (args.itself && folder != null) {
+                    return@answer scope.withinBound(DESCRIBING_BOUND) { signal ->
+                        trees.describeDocument(args.tree.toUri(), folder, signal)
+                    }
+                }
                 val names =
                     if (args.place && folder != null) {
                         scope
@@ -133,17 +139,6 @@ public class FolderAccessPlugin
                     listing.put("names", names)
                 }
                 listing
-            }
-        }
-
-        @Command
-        public fun describeDocument(invoke: Invoke) {
-            val args = invoke.parseArgs(DocumentArgs::class.java)
-            val document = requireNotNull(args.document) { "describe a document without naming it" }
-            answer(invoke) {
-                scope.withinBound(DESCRIBING_BOUND) { signal ->
-                    trees.describeDocument(args.tree.toUri(), document, signal)
-                }
             }
         }
 

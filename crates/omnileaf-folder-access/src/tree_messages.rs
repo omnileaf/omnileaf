@@ -73,6 +73,8 @@ pub(crate) struct DocumentRequest<'a> {
     document: Option<&'a str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     place: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    itself: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -174,6 +176,7 @@ impl<'a> DocumentRequest<'a> {
             tree: tree.as_str(),
             document: folder.map(DocumentId::as_str),
             place: false,
+            itself: false,
         }
     }
 
@@ -188,6 +191,17 @@ impl<'a> DocumentRequest<'a> {
     pub(crate) fn placed(tree: &'a TreeUri, document: &'a DocumentId) -> Self {
         Self {
             place: true,
+            ..Self::document(tree, document)
+        }
+    }
+
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(dead_code, reason = "only Android describes a document alone")
+    )]
+    pub(crate) fn itself(tree: &'a TreeUri, document: &'a DocumentId) -> Self {
+        Self {
+            itself: true,
             ..Self::document(tree, document)
         }
     }
@@ -265,6 +279,26 @@ mod tests {
             Some(vec!["Series".to_owned(), "Book".to_owned()])
         );
         assert_eq!(unplaced.into_placed().1, None);
+    }
+
+    #[test]
+    fn asks_for_a_document_itself_and_not_for_what_a_folder_holds() {
+        let (tree, book) = (comics_tree(), DocumentId::new("7".to_owned()));
+
+        let [itself, children] = [
+            DocumentRequest::itself(&tree, &book),
+            DocumentRequest::children_of(&tree, Some(&book)),
+        ]
+        .map(|request| serde_json::to_value(request).unwrap());
+
+        assert_eq!(
+            itself,
+            serde_json::json!({ "tree": COMICS_TREE, "document": "7", "itself": true })
+        );
+        assert_eq!(
+            children,
+            serde_json::json!({ "tree": COMICS_TREE, "document": "7" })
+        );
     }
 
     #[test]
