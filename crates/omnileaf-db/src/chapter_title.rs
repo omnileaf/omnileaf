@@ -627,6 +627,11 @@ fn without_roman_digit<'w>(word: &'w str, [nine, four, five, one]: [&str; 4]) ->
     rest
 }
 
+/// Folds the words as a search for them is folded, and parts them where a zero character would end the text in SQLite.
+fn as_held(words: &str) -> String {
+    fold_case(&words.replace('\0', " "))
+}
+
 /// Lets SQL call `chapter_title_words(title, file_title)`, which the triggers that index chapter titles do on every write.
 pub(crate) fn add_chapter_title_words(connection: &Connection) -> rusqlite::Result<()> {
     connection.create_scalar_function(
@@ -638,7 +643,7 @@ pub(crate) fn add_chapter_title_words(connection: &Connection) -> rusqlite::Resu
         |context| {
             let title = context.get::<String>(0)?;
             let file_title = context.get::<String>(1)?;
-            Ok(chapter_title_words(&title, &file_title).map(str::to_owned))
+            Ok(chapter_title_words(&title, &file_title).map(as_held))
         },
     )
 }
@@ -660,7 +665,7 @@ mod tests {
     }
 
     /// The words that named a number when this migration last filled the index; a change to them needs a migration that fills it again.
-    const NUMBER_WORDS_OF_MIGRATION_0086: &str = "\
+    const NUMBER_WORDS_OF_MIGRATION_0087: &str = "\
         act acte afl aflevering akt atto avsnitt bab band book books bände bölüm cap capitol \
         capitoli capitolo capitolul capitulo capitulos caps capítulo capítulos ch chap chaps \
         chapter chapters chapitre chapitres chp chs chương cilt deel díl ep episode episoden \
@@ -680,7 +685,7 @@ mod tests {
         пять шесть семь восемь девять десять bir iki üç dört";
 
     /// What the index held for each title when this migration last filled it; a change to an answer needs a migration that fills it again.
-    const INDEXED_BY_MIGRATION_0086: &[(&str, Option<&str>)] = &[
+    const INDEXED_BY_MIGRATION_0087: &[(&str, Option<&str>)] = &[
         ("Harbour Gate at Night", Some("Harbour Gate at Night")),
         ("Chapter 12: The Long Tide", Some("The Long Tide")),
         ("Vol.1 Ch.12 - Harbour Gate", Some("Harbour Gate")),
@@ -709,17 +714,17 @@ mod tests {
 
     #[test]
     fn keeps_the_words_and_answers_the_index_was_last_filled_with() {
-        let answers: Vec<_> = INDEXED_BY_MIGRATION_0086
+        let answers: Vec<_> = INDEXED_BY_MIGRATION_0087
             .iter()
             .map(|(title, _)| (*title, words(title)))
             .collect();
 
-        assert_eq!(answers, INDEXED_BY_MIGRATION_0086);
+        assert_eq!(answers, INDEXED_BY_MIGRATION_0087);
         assert_eq!(
             [NUMBER_WORDS, WORDS_BEFORE_DIGITS, SPELLED_NUMBERS]
                 .concat()
                 .join(" "),
-            NUMBER_WORDS_OF_MIGRATION_0086
+            NUMBER_WORDS_OF_MIGRATION_0087
         );
     }
 
@@ -836,6 +841,32 @@ mod tests {
         let others = ["war", "then", "sin", "est", "the-end", "", "…"].map(is_little_word);
 
         assert_eq!((little, others), ([true; 5], [false; 7]));
+    }
+
+    #[test]
+    fn gives_sql_the_words_folded_on_one_line() {
+        let connection = Connection::open_in_memory().unwrap();
+        add_chapter_title_words(&connection).unwrap();
+        let held = |title: &str| -> Option<String> {
+            connection
+                .query_row(
+                    "SELECT chapter_title_words(?1, ?2)",
+                    [title, FILE_TITLE],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+
+        let words = ["12:  The\n\tSTRASSE\0E\u{301}té", "Straße", "Chapter 12"].map(held);
+
+        assert_eq!(
+            words,
+            [
+                Some("the strasse été".to_owned()),
+                Some("strasse".to_owned()),
+                None
+            ]
+        );
     }
 
     #[test]

@@ -2672,6 +2672,25 @@ mod tests {
             series_found_by_chapter_title(&connection, "chapter"),
             Vec::<i64>::new()
         );
+        let lines: Vec<String> = connection
+            .prepare("SELECT lines FROM series_chapter_title_lines ORDER BY place")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let words: Vec<_> = lines
+            .iter()
+            .map(|lines| lines.trim().split_once('\t').unwrap().1)
+            .collect();
+        assert_eq!(
+            words,
+            [
+                "harbour gate at night",
+                "the harbour master",
+                "salt and lantern"
+            ]
+        );
     }
 
     #[test]

@@ -33,12 +33,27 @@ const SERIES: [&str; 3] = ["Sample Series 01", "Sample Series 02", "Sample Serie
 const ROOTS: [&str; 2] = ["/media/Comics", "/media/Manga"];
 const BOOKS: u32 = 6;
 
+macro_rules! five_times {
+    ($words:expr) => {
+        concat!($words, $words, $words, $words, $words)
+    };
+}
+
+/// Two titles this long fill a row of the lines that hold a series' titles together.
+const LONG_TITLE: &str = concat!(
+    five_times!(five_times!(
+        "Low Water at the Pale Rope and the Long Night "
+    )),
+    "Over"
+);
+
 /// The titles the index holds, each beside the words it finds it by, which no other title here has.
-const TITLES: [(&str, &str); 4] = [
+const TITLES: [(&str, &str); 5] = [
     ("Harbour Gate at Night", "Harbour Gate at Night"),
     ("Salt and Lantern (Part 2)", "Salt and Lantern"),
     ("Chapter 12: The Long Tide", "The Long Tide"),
     ("第12話 灯台守", "灯台守"),
+    (LONG_TITLE, LONG_TITLE),
 ];
 const NUMBERS: [&str; 5] = ["Chapter 12", "Vol. 3", "Capítulo 12", "12", "  "];
 
@@ -314,6 +329,39 @@ impl Library {
             .unwrap()
     }
 
+    /// What the lines hold: each title beside its series and its book, with its words for a title.
+    async fn lines(&self) -> Vec<(String, Vec<u8>, String)> {
+        self.store
+            .database()
+            .read(|connection| {
+                let rows = connection
+                    .prepare(
+                        "SELECT series.title, held.lines FROM series_chapter_title_lines AS held
+                        LEFT JOIN series ON series.local_id = held.place >> 32",
+                    )?
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect::<Result<Vec<(String, String)>, _>>()?;
+                let mut book =
+                    connection.prepare("SELECT book_id FROM book_title_search WHERE id = ?1")?;
+                let mut held = Vec::new();
+                for (series, lines) in rows {
+                    let lines = lines
+                        .strip_prefix('\n')
+                        .and_then(|lines| lines.strip_suffix('\n'))
+                        .unwrap();
+                    for line in lines.split('\n') {
+                        let (title_id, words) = line.split_once('\t').unwrap();
+                        let book = book.query_row([title_id], |row| row.get(0))?;
+                        held.push((series.clone(), book, words.to_owned()));
+                    }
+                }
+                held.sort();
+                Ok(held)
+            })
+            .await
+            .unwrap()
+    }
+
     /// What the index should find, read from the books and their details without it.
     async fn held(&self) -> Indexed {
         self.store
@@ -353,16 +401,25 @@ proptest! {
     ) {
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
 
-        let (indexed, rows, held) = runtime.block_on(async {
+        let (indexed, rows, lines, held) = runtime.block_on(async {
             let mut library = Library::open("series-chapter-titles").await;
             for change in changes {
                 library.apply(change).await;
             }
             let (indexed, rows) = library.indexed().await;
-            (indexed, rows, library.held().await)
+            (indexed, rows, library.lines().await, library.held().await)
         });
 
         prop_assert_eq!(&indexed, &held);
         prop_assert_eq!(rows, held.len());
+        let mut held_in_lines: Vec<_> = held
+            .into_iter()
+            .map(|(series, book, title)| {
+                let (_, words) = TITLES.iter().find(|(held, _)| *held == title).unwrap();
+                (series, book, words.to_lowercase())
+            })
+            .collect();
+        held_in_lines.sort();
+        prop_assert_eq!(lines, held_in_lines);
     }
 }
