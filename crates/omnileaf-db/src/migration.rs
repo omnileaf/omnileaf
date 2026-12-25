@@ -1515,6 +1515,14 @@ mod tests {
             }
         }
 
+        connection
+            .execute(
+                "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (7, ?1, ?2, 7, 'Sample Series', x'', 0)",
+                ([7_u8; 16], SourceId::local().as_bytes()),
+            )
+            .unwrap();
+
         drop(Database::open(&scratch.config).unwrap());
 
         let marked: Vec<u8> = connection
