@@ -306,6 +306,8 @@ export const commands = {
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
 	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
 	changeAutomaticBackups: (settings: BackupSettingsChange_Deserialize) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
+	/**  Asks for a folder for backups alone and keeps it, answering whether one was picked. */
+	chooseBackupsFolder: () => typedError<boolean, IpcError>(__TAURI_INVOKE("choose_backups_folder")),
 	/**  Every piece of backup work under way, with the results nobody was told of yet. */
 	backupWork: () => __TAURI_INVOKE<BackupWorkList>("backup_work"),
 	/**  Takes the result of a piece of work that ended, answering whether it was still there to take, so only one page ever tells it. */

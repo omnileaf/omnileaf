@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     io,
+    path::Path,
     sync::PoisonError,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -10,10 +11,13 @@ use crate::{
     grant_gate::{GrantGate, Picking},
     home_folder::ChosenHome,
     ipc_error::IpcError,
+    storage::StoragePlaces,
     system_pickers::PICKERS,
 };
-use omnileaf_backup_job::FolderToLink;
-use omnileaf_engine::{Library, RootLocator, ScanId, TreeUri, describe_error};
+use omnileaf_backup_job::{ChosenFolder, FolderToLink};
+use omnileaf_engine::{
+    Library, RootLocator, ScanId, TreeUri, describe_error, home_tree_location, read_home_tree,
+};
 use omnileaf_folder_access::{FolderAccess, LinkedBefore, grants_to_release};
 use tauri::{AppHandle, Manager, Wry, async_runtime};
 
@@ -129,6 +133,54 @@ pub(crate) async fn cancel(app: &AppHandle, scan: ScanId) -> Result<(), IpcError
     Ok(())
 }
 
+/// Asks for a folder for backups alone, starting where they go now, and keeps its access apart from the library's folders; answers whether one was picked, with the access of the one before given back unless something else uses it.
+pub(crate) async fn choose_backups_folder(
+    app: &AppHandle,
+    database_folder: &Path,
+) -> Result<bool, IpcError> {
+    let imports = app.state::<AndroidFolderImports>();
+    let _picking = imports.pick().await?;
+    let before = ChosenFolder::read(database_folder).and_then(|chosen| tree_uri(chosen.tree));
+    let near = before.clone().or_else(|| {
+        read_home_tree(database_folder)
+            .ok()
+            .flatten()
+            .and_then(tree_uri)
+    });
+    let access = access(app);
+    let picked = picked(
+        app,
+        move || {
+            access
+                .pick_folder_near(near.as_ref())
+                .map_err(|error| IpcError::internal(&error))
+        },
+        tree_of_locator,
+    )
+    .await?;
+    let Some(RootLocator::AndroidTree(tree)) = picked else {
+        return Ok(false);
+    };
+    let chosen = ChosenFolder {
+        tree: tree.uri().as_str().to_owned(),
+        location: home_tree_location(&tree),
+    };
+    let folder = database_folder.to_owned();
+    let kept = off_the_runtime(move || {
+        omnileaf_backup_job::choose_folder(&folder, chosen)
+            .map_err(|error| IpcError::internal(&error))
+    })
+    .await;
+    for unused in before.into_iter().chain([tree.uri().clone()]) {
+        release_if_unused(app, unused);
+    }
+    kept.map(|()| true)
+}
+
+fn tree_uri(tree: String) -> Option<TreeUri> {
+    TreeUri::parse(tree).ok()
+}
+
 /// Gives back a tree's access in the background once no pick is open, so no command waits on a picker.
 pub(crate) fn release_if_unused(app: &AppHandle, tree: TreeUri) {
     let releasing = app.clone();
@@ -171,6 +223,7 @@ async fn sweep(app: &AppHandle) -> Result<(), IpcError> {
     let kept: Option<Vec<TreeUri>> = match app.state::<Library>().android_trees_in_use().await {
         Ok(mut kept) => {
             kept.extend(chosen_home_tree(app));
+            kept.extend(backups_tree(app));
             Some(kept.into_iter().collect())
         }
         Err(error) => {
@@ -193,6 +246,7 @@ async fn sweep(app: &AppHandle) -> Result<(), IpcError> {
 
 async fn is_used(app: &AppHandle, tree: &TreeUri) -> Result<bool, IpcError> {
     Ok(chosen_home_tree(app).as_ref() == Some(tree)
+        || backups_tree(app).as_ref() == Some(tree)
         || app.state::<Library>().uses_android_tree(tree).await?)
 }
 
@@ -200,6 +254,12 @@ fn chosen_home_tree(app: &AppHandle) -> Option<TreeUri> {
     app.state::<ChosenHome>()
         .tree()
         .map(|home| home.uri().clone())
+}
+
+/// The folder chosen for backups alone, whose access no library folder accounts for.
+fn backups_tree(app: &AppHandle) -> Option<TreeUri> {
+    ChosenFolder::read(&app.state::<StoragePlaces>().database_folder)
+        .and_then(|chosen| tree_uri(chosen.tree))
 }
 
 async fn release(app: &AppHandle, tree: TreeUri) -> Result<(), IpcError> {
