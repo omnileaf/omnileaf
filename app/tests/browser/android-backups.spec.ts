@@ -399,6 +399,7 @@ test.describe(
     test.describe("two folders with the same backup hint", () => {
       sampleWith({}, (backend) => ({
         ...backend,
+        addLibraryFolder: (kept) => backend.addLibraryFolder(kept, null),
         foldersToLink: async () => {
           const result = await backend.foldersToLink();
           return {

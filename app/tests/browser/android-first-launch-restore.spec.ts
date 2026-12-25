@@ -1034,6 +1034,10 @@ test.describe(
         await button(page, "Continue").tap();
 
         await page.getByRole("button", { name: "Link Comics" }).tap();
+        await page
+          .getByRole("alertdialog", { name: "Pick a folder" })
+          .getByRole("button", { name: "Continue" })
+          .tap();
 
         await expect
           .poll(() => pickedFrom)

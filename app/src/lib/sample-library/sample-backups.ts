@@ -243,11 +243,11 @@ function afterAWhile<Answer>(answer: Answer): Promise<Answer> {
   });
 }
 
-/** The sample's backup commands, and a way for adding a folder to link the folder asked for, or else the next one a restore named, as picking it would. */
+/** The sample's backup commands, and a way for adding a folder to link the folder asked for, or else the next one a restore named, as picking it would, telling whether one was linked. */
 export interface SampleBackups {
   readonly commands: BackupCommands;
   readonly status: (settings: AutomaticBackups) => BackupStatus;
-  readonly linkFolder: (asked: FolderToLink | null) => void;
+  readonly linkFolder: (asked: FolderToLink | null) => boolean;
 }
 
 /** The folders the sample's restored backup names. */
@@ -396,7 +396,7 @@ export function sampleBackupCommands(
     choice.restoreCommitted();
     return "undone";
   };
-  const dropFolderToLink = (dropped: FolderToLink | undefined): void => {
+  const dropFolderToLink = (dropped: FolderToLink | undefined): boolean => {
     const at = foldersToLink.folders.findIndex(
       ({ name, place }) => name === dropped?.name && place === dropped.place,
     );
@@ -404,6 +404,7 @@ export function sampleBackupCommands(
       ...foldersToLink,
       folders: foldersToLink.folders.filter((_, index) => index !== at),
     };
+    return at >= 0;
   };
   const commands: BackupCommands = {
     backUpNow: () => {
@@ -512,8 +513,6 @@ export function sampleBackupCommands(
             stoppedSinceMs: status.folderProblem?.sinceMs ?? null,
           };
     },
-    linkFolder: (asked) => {
-      dropFolderToLink(asked ?? foldersToLink.folders[0]);
-    },
+    linkFolder: (asked) => dropFolderToLink(asked ?? foldersToLink.folders[0]),
   };
 }
