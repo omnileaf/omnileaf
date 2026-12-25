@@ -84,6 +84,7 @@
       {#each groups as { kind, summaries } (kind)}
         <h3 class="{ANDROID_LIST_HEADING} px-lg">{HEADINGS[kind]()}</h3>
         <ul
+          dir="ltr"
           class="flex list-disc flex-col ps-2xl pe-lg pbe-sm marker:text-muted"
         >
           {#each summaries as summary, index (index)}

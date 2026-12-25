@@ -1,6 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  FAKE_APP_VERSION,
+  settle,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   readerBackend,
@@ -124,6 +131,40 @@ test.describe("right to left on an Android phone", { tag: "@native" }, () => {
 
       expect(leftToRight.some((shape) => shape !== "none")).toBe(true);
       expect(await drawn(page)).toEqual(leftToRight);
+    });
+  });
+
+  test.describe("after an update", () => {
+    const notes = {
+      version: FAKE_APP_VERSION,
+      entries: [{ kind: "feat" as const, summary: "Covers load sooner" }],
+    };
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        whatsNew: () => ({ installed: notes, earlier: [] }),
+        whatsNewNotice: () => ({ kind: "show", notes }),
+      },
+    });
+
+    test("leaves an English note's bullet as much room as it has left to right", async ({
+      page,
+    }) => {
+      const bulletRooms = async (): Promise<number[]> => {
+        await page.goto("/");
+        const sheet = page.getByRole("dialog");
+        await settle(sheet);
+        const inSheet = await boxOf(sheet.getByRole("listitem"));
+        await page.goto("/settings/about/whats-new");
+        const onPage = await boxOf(
+          page.getByRole("main").getByRole("listitem").first(),
+        );
+        return [inSheet.x, onPage.x];
+      };
+      const leftToRight = await bulletRooms();
+      await readRightToLeft(page);
+
+      expect(await bulletRooms()).toEqual(leftToRight);
     });
   });
 });
