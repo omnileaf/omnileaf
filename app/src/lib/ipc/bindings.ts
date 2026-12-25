@@ -1497,7 +1497,7 @@ export type SeriesBook = {
 	/**  Counting from 1 in the series' order, whichever of its books a list holds. */
 	position: number,
 	title: string,
-	/**  The title the book's own details give, absent when they give none or only repeat its file's name. */
+	/**  The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name. */
 	ownTitle: string | null,
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,
@@ -1589,7 +1589,7 @@ export type SeriesMatch = { field: "title" } | { field: "tag"; name: string } |
 export type SeriesNeighbour = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
-	/**  The title the book's own details give, absent when they give none or only repeat its file's name. */
+	/**  The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name. */
 	ownTitle: string | null,
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,

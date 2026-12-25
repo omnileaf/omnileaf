@@ -156,6 +156,46 @@ async fn gives_a_book_its_own_title_only_where_its_details_name_more_than_its_fi
 }
 
 #[tokio::test]
+async fn leaves_a_books_own_number_out_of_the_title_its_details_give() {
+    let scanned = Scanned::with(
+        "own-titles-past-numbers",
+        &[
+            (
+                SERIES_01,
+                "<ComicInfo><Title>Volume 1: A Winter Letter</Title></ComicInfo>",
+            ),
+            (
+                SERIES_01,
+                "<ComicInfo><Title>Volume 7: A Winter Letter</Title></ComicInfo>",
+            ),
+            (SERIES_01, "<ComicInfo><Title>Volume 3:</Title></ComicInfo>"),
+        ],
+    )
+    .await;
+    let series = scanned.series_named(SERIES_01).await;
+
+    let listed = scanned
+        .library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap();
+
+    let own_titles: Vec<_> = listed
+        .books
+        .iter()
+        .map(|book| book.own_title.as_deref())
+        .collect();
+    assert_eq!(
+        own_titles,
+        [
+            Some("A Winter Letter"),
+            Some("Volume 7: A Winter Letter"),
+            None
+        ]
+    );
+}
+
+#[tokio::test]
 async fn labels_one_series_with_file_tags_without_editing_the_files_or_other_series() {
     let from_files = "<ComicInfo><Tags>harbour, storms</Tags></ComicInfo>";
     let scanned = Scanned::with(

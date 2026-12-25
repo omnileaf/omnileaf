@@ -1,7 +1,7 @@
 use std::{ffi::OsStr, fmt};
 
 use omnileaf_db::catalog::{self, BookSummary, Cursor, Numbering, Page};
-use omnileaf_formats::read_book_name;
+use omnileaf_formats::{self as formats, read_book_name, title_past_own_numbers};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
@@ -21,7 +21,7 @@ pub struct SeriesBook {
     /// Counting from 1 in the series' order, whichever of its books a list holds.
     pub position: u32,
     pub title: String,
-    /// The title the book's own details give, absent when they give none or only repeat its file's name.
+    /// The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name.
     pub own_title: Option<String>,
     /// The book's own cover, absent while it has no file.
     pub cover: Option<CoverPath>,
@@ -152,7 +152,7 @@ impl SeriesBook {
         Self {
             id: BookId(book.id),
             position: book.position,
-            own_title: own_title(book.details_title, &book.title),
+            own_title: own_title(book.details_title, &book.title, numbering),
             title: book.title,
             cover: book.cover.map(CoverPath),
             added_at_ms: book.added_at_ms,
@@ -172,8 +172,12 @@ impl SeriesBook {
     }
 }
 
-/// The title a book's details give, unless it is blank or only the name of the book's file.
-pub(crate) fn own_title(details_title: Option<String>, file_title: &str) -> Option<String> {
+/// The title a book's details give without the book's own number in front, unless that leaves nothing or only the name of the book's file.
+pub(crate) fn own_title(
+    details_title: Option<String>,
+    file_title: &str,
+    numbering: Option<Numbering>,
+) -> Option<String> {
     let details_title = details_title?;
     let own = details_title.trim();
     let repeats_file = own.len() <= LONGEST_FILE_NAME_BYTES
@@ -181,7 +185,31 @@ pub(crate) fn own_title(details_title: Option<String>, file_title: &str) -> Opti
             .title
             .to_lowercase()
             == file_title.to_lowercase();
-    (!own.is_empty() && !repeats_file).then(|| own.to_owned())
+    if repeats_file {
+        return None;
+    }
+    let (volume, chapter) = own_volume_and_chapter(numbering);
+    let own = title_past_own_numbers(own, volume, chapter);
+    (!own.is_empty()).then(|| own.to_owned())
+}
+
+fn own_volume_and_chapter(
+    numbering: Option<Numbering>,
+) -> (Option<formats::NumberRange>, Option<formats::NumberRange>) {
+    match numbering {
+        Some(Numbering::Volume { numbers }) => (range_in_a_name(numbers.value), None),
+        Some(Numbering::Chapter { number, volume }) => (
+            volume.and_then(|volume| range_in_a_name(catalog::NumberRange::single(volume.value))),
+            number.and_then(|number| range_in_a_name(number.value)),
+        ),
+        Some(Numbering::Special { .. }) | None => (None, None),
+    }
+}
+
+fn range_in_a_name(range: catalog::NumberRange) -> Option<formats::NumberRange> {
+    let [first, last] = [range.first(), range.last()]
+        .map(|number| formats::Number::from_thousandths(number.thousandths()));
+    formats::NumberRange::new(first, last)
 }
 
 /// The kind and numbers a book's numbering gives, absent together when the library has not read them yet.
