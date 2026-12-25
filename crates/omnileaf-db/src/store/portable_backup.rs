@@ -2,6 +2,7 @@ mod export;
 mod framing;
 mod model;
 mod restore;
+mod restore_mark;
 mod v1;
 mod v2;
 
@@ -26,11 +27,13 @@ use crate::{
 pub(super) use v2::limits::MOST_PAGES as BOOKMARK_NOTE_PAGE_LIMIT;
 
 pub use model::{FolderHint, FolderKind};
+pub use restore_mark::RestoreId;
 pub use v2::{BackupHeader, BackupPassword, RecordCounts};
 
 pub struct PortableBackup {
     header: Option<BackupHeader>,
     data: model::LibraryData,
+    mark: Option<RestoreId>,
 }
 
 /// What a restore preview tells of a backup without restoring it; the caller decides whether to show its counts.
@@ -113,7 +116,18 @@ impl PortableBackup {
             Error::PortableBackupTooLarge => Error::BackupDamaged,
             other => other,
         })?;
-        Ok(Self { header, data })
+        Ok(Self {
+            header,
+            data,
+            mark: None,
+        })
+    }
+
+    /// Has the restore of this backup leave `id` in the library, in the same transaction as everything it replaces.
+    #[must_use]
+    pub const fn marked_as(mut self, id: RestoreId) -> Self {
+        self.mark = Some(id);
+        self
     }
 
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
@@ -278,6 +292,11 @@ impl Store {
             .await
     }
 
+    /// The id of the last marked restore this library went through on this device.
+    pub async fn last_marked_restore(&self) -> Result<Option<RestoreId>, Error> {
+        self.database().read(restore_mark::read).await
+    }
+
     pub async fn restore_backup(&self, backup: PortableBackup) -> Result<(), Error> {
         self.restore_backup_with(backup, SessionInsertion::Bulk)
             .await
@@ -326,6 +345,9 @@ impl Store {
                     };
                     projector::rebuild_replacing(transaction)?;
                     restore::write_preferences(transaction, &preferences)?;
+                    if let Some(id) = backup.mark {
+                        restore_mark::write(transaction, id, now)?;
+                    }
                     Ok(Changed::Replaced)
                 },
                 move |changed| {

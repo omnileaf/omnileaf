@@ -1705,16 +1705,16 @@ fn assert_is_unlabelled(series: &KeptSeries) {
 }
 
 #[tokio::test]
-async fn a_committed_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
+async fn a_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
     retry_replacement_after_failed_rename("series-rename-replacement-progress", false).await;
 }
 
 #[tokio::test]
-async fn a_replaced_book_with_another_copy_survives_failed_rename_and_retry() {
-    retry_replacement_after_failed_rename("series-rename-replacement-with-copy", true).await;
+async fn a_replacement_takes_nothing_while_its_old_book_has_another_file_through_a_failed_rename() {
+    retry_replacement_after_failed_rename("series-rename-replacement-old-file", true).await;
 }
 
-async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
+async fn retry_replacement_after_failed_rename(name: &str, old_book_has_another_file: bool) {
     let mut shelf = Shelf::new(name, Kind::AndroidTree).await;
     let series = shelf.series_id(SERIES_01).await;
     let old = shelf.first_book(series).await;
@@ -1729,7 +1729,7 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
     assert!(matches!(saved, BookReading::Started { page: Some(_) }));
     let comics = shelf.comics();
     let replaced = comics.join(SERIES_01).join("v01.cbz");
-    if another_copy {
+    if old_book_has_another_file {
         fs::copy(&replaced, comics.join(SERIES_01).join("Extra.cbz")).unwrap();
         shelf.rescan(shelf.linked).await;
     }
@@ -1741,7 +1741,6 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
     let (pause, release) = PausedRead::on_open("Sample Series 02 Renamed/v01.cbz", 2);
     shelf.library =
         Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
-    let replacement;
     {
         let scanning = shelf.library.rescan_folder(shelf.linked);
         tokio::pin!(scanning);
@@ -1749,22 +1748,7 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
             paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
             finished = &mut scanning => panic!("rescan finished before revalidation: {finished:?}"),
         }
-        let old_file = shelf.library.book_file_name(old).await.unwrap();
-        assert_eq!(
-            old_file.as_ref().map(|file| file.name.as_str()),
-            another_copy.then_some("Extra.cbz")
-        );
-        let books = shelf
-            .library
-            .series_books(series, SeriesBookListing::default(), None)
-            .await
-            .unwrap()
-            .books;
-        replacement = books
-            .iter()
-            .find(|book| book.id != old && book.title == "v01")
-            .unwrap()
-            .id;
+        assert_eq!(shelf.first_book(series).await, old);
         write_book(&destination.join("v01.cbz"), 81);
         drop(release);
         assert!(scanning.await.is_err());
@@ -1778,14 +1762,24 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
         .await
         .unwrap()
         .books;
-    let updated = books.iter().find(|book| book.id == replacement).unwrap();
-    assert_eq!(updated.reading, saved);
+    let replacement = books
+        .iter()
+        .find(|book| book.id != old && book.title == "v01")
+        .unwrap();
+    assert_eq!(
+        replacement.reading,
+        if old_book_has_another_file {
+            BookReading::NotStarted
+        } else {
+            saved
+        }
+    );
     assert_eq!(
         books
             .iter()
             .find(|book| book.id == old)
             .map(|book| book.reading),
-        another_copy.then_some(saved),
+        old_book_has_another_file.then_some(saved),
     );
 }
 
@@ -2340,7 +2334,9 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .unwrap();
     connection
         .execute_batch(
-            "DROP TRIGGER book_pages_kept_after_delete;
+            "DROP TRIGGER book_ever_held_after_insert;
+         DROP TABLE book_ever_held;
+         DROP TRIGGER book_pages_kept_after_delete;
          DROP TABLE kept_book_pages;
          DROP TABLE book_bookmark_note;
          DROP INDEX book_by_digested_content;

@@ -41,6 +41,7 @@ pub(crate) struct TreeOfFolder {
     open: InFlight,
     open_costs: OpenCosts,
     is_lost: AtomicBool,
+    without_details: Mutex<Option<PathBuf>>,
     held_open: Mutex<Option<HeldOpen>>,
     observe_open: Mutex<Option<oneshot::Sender<File>>>,
     trees_made: AtomicU64,
@@ -194,6 +195,7 @@ impl TreeOfFolder {
             open: InFlight::new(),
             open_costs: OpenCosts::default(),
             is_lost: AtomicBool::new(false),
+            without_details: Mutex::new(None),
             held_open: Mutex::new(None),
             observe_open: Mutex::new(None),
             trees_made: AtomicU64::new(0),
@@ -242,6 +244,11 @@ impl TreeOfFolder {
 
     pub(crate) fn regain_access(&self) {
         self.is_lost.store(false, Ordering::SeqCst);
+    }
+
+    /// Fails every request for the details of one file, or of none, as a share does that stops answering for it.
+    pub(crate) fn give_no_details_of(&self, file: Option<PathBuf>) {
+        *self.without_details.lock().unwrap() = file;
     }
 
     pub(crate) fn change_every_archive(&self, modified: SystemTime) {
@@ -351,6 +358,9 @@ impl Storage for TreeOfFolder {
     }
 
     fn details(&self, path: &Path) -> io::Result<Details> {
+        if self.without_details.lock().unwrap().as_deref() == Some(path) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         LocalStorage.details(&self.on_device(path)?)
     }
 

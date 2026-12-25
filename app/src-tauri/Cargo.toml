@@ -99,6 +99,7 @@ omnileaf-db.workspace = true
 omnileaf-relay.workspace = true
 omnileaf-system-bars.workspace = true
 omnileaf-testkit.workspace = true
+rusqlite.workspace = true
 semver.workspace = true
 serde_json.workspace = true
 tauri = { workspace = true, features = ["test"] }

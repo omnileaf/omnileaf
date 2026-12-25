@@ -12,6 +12,7 @@ import {
 } from "./scripts/javascript-licences.ts";
 import { buildDateOf } from "./scripts/build-date.ts";
 import { BUILD_TARGET } from "./scripts/browser-floor.ts";
+import { compileReaderEarly } from "./scripts/compile-reader-early.ts";
 import { ecmascriptFloor } from "./scripts/ecmascript-floor.ts";
 import { LUCIDE_ALIAS } from "./scripts/lucide-alias.ts";
 import { sampleLibraryArt } from "./scripts/sample-library-art.ts";
@@ -94,6 +95,7 @@ export default defineConfig({
     }),
     javascriptLicences(licencesMode),
     ecmascriptFloor(),
+    compileReaderEarly(),
     sampleLibraryArt(),
   ],
   test: {

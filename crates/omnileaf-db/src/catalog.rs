@@ -4,6 +4,7 @@ mod book_bookmarks;
 mod book_details;
 mod book_files_to_remove;
 mod book_identity;
+mod book_names;
 mod book_to_read;
 mod category_series;
 mod categoryless_series;
@@ -24,6 +25,7 @@ mod folder_series;
 mod fts_terms;
 mod gathered_ids;
 pub(crate) mod gathering;
+mod hand_over;
 mod hidden_series;
 mod home_root;
 mod labels;
@@ -86,6 +88,10 @@ pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books}
 pub use book_identity::{
     BookIdentities, DigestFailure, FileToIdentify, UnsettledFile, identify_books, unsettled_files,
 };
+pub use book_names::{
+    BookWithFiles, HeldFile, LocalSeries, NameFromFile, SeriesFolders, each_book_with_files,
+    name_books_after_files, series_folders,
+};
 pub use book_to_read::{BookCopyCursor, BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
 pub use categoryless_series::{categoryless_series_count, categoryless_series_page};
@@ -108,6 +114,10 @@ pub use folder_joins::{
 };
 pub use folder_series::{folder_series_count, folder_series_page};
 pub(crate) use gathered_ids::add_gathered_ids;
+pub use hand_over::{
+    ReplacedFile, UnreadFile, UnreadFiles, books_never_held, replacements_to_hold_back,
+};
+pub(crate) use hand_over::{hand_overs_before_recording, has_a_file};
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};
 pub use labels::{
@@ -154,9 +164,9 @@ pub use root_names::{
 pub use root_share::{remember_root_share, root_share};
 pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
-    BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_identified_books,
-    record_moved_books, record_scanned_books, record_verified_move_details,
-    record_verified_placements,
+    BookFile, RefiledBook, RenumberedBook, RescanBatch, ScannedBook, ScannedPlacement,
+    record_identified_books, record_moved_books, record_scanned_books,
+    record_verified_move_details, record_verified_placements,
 };
 pub use search_findings::{
     MATCHED_FIELDS_NAMED, MatchedField, ReadingPlace, SeriesFindings, in_one_read, search_findings,

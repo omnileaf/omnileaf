@@ -9,11 +9,11 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, BookIdentities, FolderRenameProof, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, StoredFile, has_protected_named_series, prior_replacement_files,
-        protected_series, record_renamed_folder, record_verified_move_details,
-        record_verified_placements, remember_replacement_series, remove_book_files,
-        remove_books_without_files, replacement_folder_aliases, resolve_replacement_folders,
-        root_files, root_was_replaced,
+        SeriesFolderScan, StoredFile, UnreadFile, books_never_held, has_protected_named_series,
+        prior_replacement_files, protected_series, record_renamed_folder,
+        record_verified_move_details, record_verified_placements, remember_replacement_series,
+        remove_book_files, remove_books_without_files, replacement_folder_aliases,
+        replacements_to_hold_back, resolve_replacement_folders, root_files, root_was_replaced,
     },
     store::Store,
 };
@@ -24,7 +24,9 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     FolderId, LibraryError, ScanProgress, SkippedType,
+    book_names::name_books_after_their_files,
     book_reader::{BOOKS_PER_BATCH, BookReader},
+    content_digests::DigestPlaces,
     library_layout::{BookForm, FoundBook, Layout, folder_name},
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
@@ -84,6 +86,8 @@ impl Default for FileChanges {
 pub(crate) struct Rescan {
     pub(crate) outcome: RescanOutcome,
     pub(crate) skipped_types: Vec<SkippedType>,
+    /// Whether a book took its name and series from another of its files than before.
+    pub(crate) has_named_books: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -102,6 +106,7 @@ impl From<RescanOutcome> for Rescan {
         Self {
             outcome,
             skipped_types: Vec::new(),
+            has_named_books: false,
         }
     }
 }
@@ -162,7 +167,7 @@ pub(crate) async fn rescan(
         Ok::<_, omnileaf_db::Error>((plan, to_read, evidence))
     })
     .await??;
-    record_changed(
+    let removed = record_changed(
         store,
         &target,
         &mut plan,
@@ -172,10 +177,11 @@ pub(crate) async fn rescan(
         on_progress,
     )
     .await?;
+    settle_unsettled(store, &target, plan.unread_files()).await?;
+    let has_named_books = name_books_after_their_files(store).await?;
     let finished = plan.finish();
-    let removed = forget(database, root, finished.gone).await?;
-    settle_unsettled(store, &target).await?;
     Ok(Rescan {
+        has_named_books,
         outcome: RescanOutcome::Rescanned(FileChanges {
             removed: Some(removed),
             ..finished.changes
@@ -274,7 +280,7 @@ async fn record_changed(
     evidence: ScanEvidence,
     removed_books: &RemovedBooks,
     on_progress: impl FnMut(ScanProgress) + Send,
-) -> Result<(), LibraryError> {
+) -> Result<u32, LibraryError> {
     let recorded = record_batches(
         store,
         target,
@@ -286,8 +292,9 @@ async fn record_changed(
     )
     .await;
     let settled = store.database().settle_volume_counts().await;
-    recorded?;
-    Ok(settled?)
+    let removed = recorded?;
+    settled?;
+    Ok(removed)
 }
 
 async fn record_batches(
@@ -298,7 +305,7 @@ async fn record_batches(
     evidence: ScanEvidence,
     removed_books: &RemovedBooks,
     mut on_progress: impl FnMut(ScanProgress) + Send,
-) -> Result<(), LibraryError> {
+) -> Result<u32, LibraryError> {
     let total = saturating_u32(to_read.len());
     let mut scanned: u32 = 0;
     on_progress(ScanProgress::Reading { scanned, total });
@@ -309,27 +316,7 @@ async fn record_batches(
         possible_rename,
         mut replacement,
     } = evidence;
-    let possible_rename = possible_rename.filter(|_| !plan.gone().is_empty());
-    let possible_rename = if let Some(evidence) = possible_rename {
-        let gone = plan.gone().to_vec();
-        Some(
-            store
-                .database()
-                .write_deferring_volume_counts(move |transaction| {
-                    evidence.prepare_rename_proof(transaction, &gone)
-                })
-                .await?,
-        )
-    } else {
-        None
-    };
-    let mut rename = possible_rename.map(|proof| PendingRenames {
-        proof,
-        deferred: Vec::new(),
-        other_copies: BTreeSet::new(),
-        identities: BookIdentities::default(),
-        observed: Arc::clone(&observed),
-    });
+    let mut rename = pending_renames(store, plan, possible_rename, &observed).await?;
     let mut identified = BookIdentities::default();
     let places = target.digest_places().without(target.root, plan.gone());
     loop {
@@ -337,15 +324,17 @@ async fn record_batches(
         if batch.is_empty() {
             break;
         }
-        let read = read_batch(&reader, batch).await?;
-        scanned = scanned.saturating_add(saturating_u32(read.len()));
-        let (removed, identities) = Box::pin(marked_to_leave_out(
+        let read = read_batch(&reader, plan, batch).await?;
+        let (removed, mut identities) = Box::pin(marked_to_leave_out(
             store,
             &places,
             removed_books,
             read.iter().filter_map(|read| read.book.as_ref().ok()),
         ))
         .await?;
+        scanned = scanned.saturating_add(saturating_u32(read.len()));
+        plan.note_former_files_read(&read, &removed, &identities);
+        note_arrivals(store, plan, &read, &identities).await?;
         let read = match &mut replacement {
             Some(replacement) => {
                 identified.keep(&identities);
@@ -353,7 +342,9 @@ async fn record_batches(
             }
             None => read,
         };
+        let read = hold_back(store, plan, read, &removed, &mut identities).await?;
         let mut recording = plan.sort(read, &removed, identities);
+        recording.hand_nothing_over();
         if let Some(rename) = &mut rename {
             rename.capture(&mut recording);
         }
@@ -385,14 +376,117 @@ async fn record_batches(
         .await?;
         on_progress(ScanProgress::Reading { scanned, total });
     }
+    let removed = forget(store.database(), target.root, plan.take_gone_files()).await?;
+    record_held_back(store, plan, &places, removed_books, &observed).await?;
+    let removed_since = forget(store.database(), target.root, plan.take_gone_files()).await?;
+    Ok(removed.saturating_add(removed_since))
+}
+
+/// Remembers which books were read at places not listed as theirs, and which of them are new to the library, before the batch that records them.
+async fn note_arrivals(
+    store: &Store,
+    plan: &mut Plan,
+    read: &[ReadBook],
+    identities: &BookIdentities,
+) -> Result<(), LibraryError> {
+    let arrived: BTreeSet<_> = read
+        .iter()
+        .filter_map(|read| read.arrival(identities))
+        .collect();
+    if arrived.is_empty() {
+        return Ok(());
+    }
+    plan.note_arrived(&arrived);
+    let first_found = store
+        .database()
+        .read(move |connection| books_never_held(connection, &arrived))
+        .await?;
+    plan.note_first_found(first_found);
     Ok(())
+}
+
+/// Sets aside each new book that may take over what was read of the one it replaces.
+async fn hold_back(
+    store: &Store,
+    plan: &mut Plan,
+    read: Vec<ReadBook>,
+    removed: &BTreeSet<BookId>,
+    identities: &mut BookIdentities,
+) -> Result<Vec<ReadBook>, LibraryError> {
+    let replaced = plan.replaced_files(&read, removed, identities);
+    if replaced.is_empty() {
+        return Ok(read);
+    }
+    let waiting = store
+        .database()
+        .read(move |connection| replacements_to_hold_back(connection, &replaced))
+        .await?;
+    Ok(plan.hold_back(read, &waiting, identities))
+}
+
+/// Records the books that waited for every other file, now that each row tells where the book it names is.
+async fn record_held_back(
+    store: &Store,
+    plan: &mut Plan,
+    places: &DigestPlaces,
+    removed_books: &RemovedBooks,
+    observed: &Arc<BTreeSet<PathBuf>>,
+) -> Result<(), LibraryError> {
+    plan.note_half_written();
+    plan.order_held_back();
+    loop {
+        let read = plan.take_held_back();
+        if read.is_empty() {
+            return Ok(());
+        }
+        let (removed, identities) = Box::pin(marked_to_leave_out(
+            store,
+            places,
+            removed_books,
+            read.iter().filter_map(|read| read.book.as_ref().ok()),
+        ))
+        .await?;
+        let recording = plan.sort(read, &removed, identities);
+        store
+            .record_rescan_batch(recording, Arc::clone(observed))
+            .await?;
+    }
+}
+
+async fn pending_renames(
+    store: &Store,
+    plan: &Plan,
+    possible_rename: Option<SeriesFolderScan>,
+    observed: &Arc<BTreeSet<PathBuf>>,
+) -> Result<Option<PendingRenames>, LibraryError> {
+    let Some(evidence) = possible_rename.filter(|_| !plan.gone().is_empty()) else {
+        return Ok(None);
+    };
+    let gone = plan.gone().to_vec();
+    let proof = store
+        .database()
+        .write_deferring_volume_counts(move |transaction| {
+            evidence.prepare_rename_proof(transaction, &gone)
+        })
+        .await?;
+    Ok(Some(PendingRenames {
+        proof,
+        deferred: Vec::new(),
+        other_copies: BTreeSet::new(),
+        identities: BookIdentities::default(),
+        observed: Arc::clone(observed),
+    }))
 }
 
 impl PendingRenames {
     fn capture(&mut self, recording: &mut RescanBatch) {
         self.identities.keep(&recording.identities);
         let identities = &recording.identities;
-        for book in &recording.scanned {
+        let renumbered = recording
+            .renumbered
+            .iter()
+            .map(|renumbered| &renumbered.book);
+        for book in recording.scanned.iter().chain(renumbered) {
             let id = identities.of(&book.fingerprint, &book.file);
             if self.proof.may_move(id) {
                 self.other_copies.insert(id);
@@ -473,7 +567,10 @@ async fn record_replacement_folders(
         }
         let mut known = BookIdentities::default();
         known.keep(identified);
-        let mut recording = plan.sort(checked, &BTreeSet::new(), known);
+        let removed = BTreeSet::new();
+        let checked = hold_back(store, plan, checked, &removed, &mut known).await?;
+        let mut recording = plan.sort(checked, &removed, known);
+        recording.hand_nothing_over();
         recording.verifying_folders = verifying_folders;
         if let Some(rename) = &mut rename {
             rename.capture(&mut recording);
@@ -633,13 +730,24 @@ fn found_again(file: &BookFile, fingerprint: Fingerprint, root: &Path) -> FoundB
 
 async fn read_batch(
     reader: &BookReader,
+    plan: &mut Plan,
     batch: Vec<ToRead>,
 ) -> Result<Vec<ReadBook>, LibraryError> {
+    let sizes: Vec<_> = batch
+        .iter()
+        .map(|file| (file.size_bytes, file.found.form))
+        .collect();
     let (found, known): (Vec<_>, Vec<_>) = batch
         .into_iter()
         .map(|to_read| (to_read.found, to_read.known))
         .unzip();
     let read = reader.read(found).await?;
+    for ((read, known), (size, form)) in read.iter().zip(&known).zip(sizes) {
+        if read.is_err() {
+            plan.note_unread(UnreadFile::OfSize(size));
+            plan.note_unread_over(known, form.unread_of_unknown_size());
+        }
+    }
     Ok(read
         .into_iter()
         .zip(known)

@@ -1,18 +1,19 @@
 use std::{collections::BTreeSet, path::PathBuf};
 
 use omnileaf_sync_proto::{BookId, Fingerprint, SeriesId};
-use rusqlite::{OptionalExtension, Statement, Transaction};
+use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
     catalog::{
-        BookDetails, BookIdentities, NamedSeries, NewBook, NewSeries, Numbering, RootId,
+        BookDetails, BookIdentities, NamedSeries, NewBook, NewSeries, Numbering, ReplacedFile,
+        RootId, UnreadFiles,
         book::{BookFiler, Filing},
         book_details::DetailsRecorder,
         book_identity::record_learned_digests,
         emptied_series_place::FilingPlaces,
         folder_joins::{FolderJoins, FoundIn},
-        native_path,
+        native_path, replacements_to_hold_back,
         series::SeriesAdder,
         stored_id::stored_id,
     },
@@ -33,6 +34,8 @@ const RECORD_FILE: &str =
          OR modified_at_ms != excluded.modified_at_ms
          OR rename_eligible != excluded.rename_eligible";
 
+const OTHER_FILES_OF_BOOK: &str = "SELECT root_id, location FROM book_file
+    WHERE book_id = ?1 AND (root_id, location) IS NOT (?2, ?3)";
 const SERIES_OF_BOOK: &str = "SELECT series.id
      FROM book JOIN series ON series.local_id = book.series_local_id
      WHERE book.id = ?1";
@@ -55,12 +58,63 @@ pub struct ScannedBook {
 pub struct RescanBatch {
     pub scanned: Vec<ScannedBook>,
     pub moved: Vec<ScannedBook>,
-    pub replaced: Vec<(BookId, BookId)>,
+    pub renumbered: Vec<RenumberedBook>,
+    pub refiled: Vec<RefiledBook>,
+    /// Files whose new book takes over what was read of the book it replaces, wherever the catalog shows that nothing else still holds that one.
+    pub replaced: Vec<ReplacedFile>,
+    pub unread: UnreadFiles,
     pub displaced: Vec<BookId>,
+    pub is_before_every_file_is_read: bool,
     pub replacing_root: bool,
     pub scope_named_joins: bool,
     pub verifying_folders: BTreeSet<PathBuf>,
     pub identities: BookIdentities,
+}
+
+/// A book found at another place than before, which takes its name and series from there once only files that no longer hold it are left elsewhere.
+pub struct RenumberedBook {
+    pub book: ScannedBook,
+    /// The locations in the same folder whose rows may still name the book although its files are gone or hold another one.
+    pub left: BTreeSet<PathBuf>,
+}
+
+/// A renumbered book already recorded, looked at again because one of its former files was not read by then.
+pub struct RefiledBook {
+    pub id: BookId,
+    pub placement: ScannedPlacement,
+    pub left: BTreeSet<PathBuf>,
+}
+
+impl RescanBatch {
+    /// Records each replaced file without handing anything over, for books found to have nothing to give or to receive while other files are still to be read.
+    pub const fn hand_nothing_over(&mut self) {
+        self.is_before_every_file_is_read = true;
+    }
+
+    /// Leaves the row of each file as it is whose old book was read since the batch was sorted, so that the next rescan holds its new book back.
+    pub(crate) fn leave_out_books_read_since(
+        &mut self,
+        connection: &Connection,
+    ) -> Result<(), Error> {
+        if !self.is_before_every_file_is_read {
+            return Ok(());
+        }
+        let read_since = replacements_to_hold_back(connection, &self.replaced)?;
+        for file in self.scanned.iter().map(|book| &book.file) {
+            if read_since.contains(&file.location) {
+                self.identities.hold_back(file);
+            }
+        }
+        self.scanned
+            .retain(|book| !read_since.contains(&book.file.location));
+        let recorded = self.replaced.drain(..);
+        self.displaced.extend(
+            recorded
+                .filter(|file| !read_since.contains(&file.location))
+                .map(|file| file.previous),
+        );
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -238,12 +292,53 @@ pub(crate) fn record_rescanned_books(
     let mut scanned = Recorder::new(transaction, filing, Some(observed))?;
     scanned.verifying_folders = Some(&batch.verifying_folders);
     scanned.scope_named_joins = batch.scope_named_joins;
-    scanned.record_books(&batch.scanned, &batch.identities)?;
     let mut moved = Recorder::new(transaction, Filing::WhereFoundNow, Some(observed))?;
     moved.verifying_folders = Some(&batch.verifying_folders);
     moved.scope_named_joins = batch.scope_named_joins;
+    for RefiledBook {
+        id,
+        placement,
+        left,
+    } in &batch.refiled
+    {
+        if !is_held_elsewhere(transaction, *id, &placement.file, left)? {
+            moved.record(placement.placement(*id), None)?;
+        }
+    }
+    scanned.record_books(&batch.scanned, &batch.identities)?;
     moved.record_books(&batch.moved, &batch.identities)?;
+    for RenumberedBook { book, left } in &batch.renumbered {
+        let id = batch.identities.of(&book.fingerprint, &book.file);
+        let recorder = if is_held_elsewhere(transaction, id, &book.file, left)? {
+            &mut scanned
+        } else {
+            &mut moved
+        };
+        recorder.record(book.placement(id), Some(&book.details))?;
+    }
     record_learned_digests(transaction, &batch.identities)
+}
+
+/// Whether another file of any linked folder still holds the book, passing over those in the file's own folder that left it.
+fn is_held_elsewhere(
+    transaction: &Transaction<'_>,
+    book: BookId,
+    file: &BookFile,
+    left: &BTreeSet<PathBuf>,
+) -> Result<bool, Error> {
+    let mut others = transaction.prepare_cached(OTHER_FILES_OF_BOOK)?;
+    let mut others = others.query((
+        book.as_bytes(),
+        file.root.0,
+        native_path::to_bytes(&file.location),
+    ))?;
+    while let Some(other) = others.next()? {
+        let root = RootId(other.get("root_id")?);
+        if root != file.root || !left.contains(&native_path::stored_native_path(other, 1)?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 struct Recorder<'t> {
@@ -364,6 +459,18 @@ impl<'t> Recorder<'t> {
 mod tests {
     use super::*;
     use crate::scratch::ScratchLibrary;
+
+    #[test]
+    fn finds_the_other_files_of_a_book_through_their_book_index() {
+        let scratch = ScratchLibrary::new("other-files-of-book-plan");
+
+        let plan = scratch.query_plan(OTHER_FILES_OF_BOOK);
+
+        assert_eq!(
+            plan,
+            ["SEARCH book_file USING INDEX book_file_by_book (book_id=?)"]
+        );
+    }
 
     #[test]
     fn finds_the_series_of_a_book_by_their_keys() {
