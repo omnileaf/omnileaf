@@ -289,7 +289,7 @@ const OPENING_MARKS: &str = "([{<«‹“‘„\"'「『【〈《（［¿¡";
 const CLOSING_MARKS: &str = ")]}>»›”’\"'」』】〉》）］?!？！…";
 
 /// The words of a chapter's title beyond its number, absent for a title that is only a number or only its file's name; the index keeps this answer, so changing it takes a migration that fills the index again.
-pub(crate) fn chapter_title_words<'t>(title: &'t str, file_title: &str) -> Option<&'t str> {
+fn chapter_title_words<'t>(title: &'t str, file_title: &str) -> Option<&'t str> {
     let title = title.trim();
     if title.is_empty() || repeats_file_name(title, file_title) {
         return None;

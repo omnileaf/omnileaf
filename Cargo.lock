@@ -3617,6 +3617,7 @@ dependencies = [
  "icu_collator",
  "icu_locale_core",
  "icu_provider",
+ "memchr",
  "omnileaf-formats",
  "omnileaf-sync-proto",
  "omnileaf-testkit",
