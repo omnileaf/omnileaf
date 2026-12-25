@@ -5,11 +5,16 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
+  import { contentEnd } from "./notice-reach";
   import {
     DOCKED_BAR_TOAST_ROOM,
     getSnackbarRoom,
     roomBelow,
+    startWithin,
   } from "./toast-room";
+
+  /** Looking for where content ends is only worth its cost on a page as short as an empty one, whose words may reach into the page's own padding. */
+  const SCREENS_LOOKED_OVER = 2;
 
   let { isAboveDockedBar = false }: { isAboveDockedBar?: boolean } = $props();
 
@@ -20,6 +25,8 @@
   let belowScroller = $state(0);
   let shown = $state(0);
   let isSettling = $state(false);
+  let overhang = $state(0);
+  let isReached = $state(false);
 
   const scroller = $derived(spacer === null ? undefined : scrollerOf(spacer));
   const covered = $derived(
@@ -30,7 +37,7 @@
       scroller !== undefined &&
       room?.isHeldAboveBarIn(scroller) === true,
   );
-  const needed = $derived(isHeldByBar ? 0 : covered);
+  const needed = $derived(isHeldByBar || !isReached ? 0 : covered + overhang);
   const size = $derived.by(() => {
     if (shown === 0) {
       return "0px";
@@ -64,6 +71,54 @@
     return () => {
       resizes.disconnect();
       stopListening();
+    };
+  });
+
+  $effect(() => {
+    if (
+      covered === 0 ||
+      spacer === null ||
+      !(scroller instanceof HTMLElement)
+    ) {
+      isReached = false;
+      return;
+    }
+    const area = scroller;
+    const end = spacer;
+    const measure = (): void => {
+      const clear = area.clientHeight - covered;
+      const start = startWithin(end, area);
+      const isLong = start > SCREENS_LOOKED_OVER * area.clientHeight;
+      const reach = isLong ? start : contentEnd(area, end);
+      const ownEnd = Number.parseFloat(getComputedStyle(area).paddingBlockEnd);
+      overhang = Math.min(ownEnd, Math.max(0, Math.ceil(reach - start)));
+      isReached = start > clear && (start > area.clientHeight || reach > clear);
+    };
+    measure();
+    const layouts = new ResizeObserver(measure);
+    const measureOnceLaidOut = (): void => {
+      layouts.disconnect();
+      for (const part of [area, ...area.children]) {
+        layouts.observe(part);
+      }
+    };
+    measureOnceLaidOut();
+    const changes = new MutationObserver(measureOnceLaidOut);
+    changes.observe(area, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    const stops = [
+      on(area, "transitionend", measure, { capture: true }),
+      on(area, "animationend", measure, { capture: true }),
+    ];
+    return () => {
+      layouts.disconnect();
+      changes.disconnect();
+      for (const stop of stops) {
+        stop();
+      }
     };
   });
 

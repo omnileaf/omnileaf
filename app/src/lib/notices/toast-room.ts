@@ -146,6 +146,14 @@ export function roomBelow(element: HTMLElement): number {
   return window.innerHeight - (restingTop(element) + element.offsetHeight);
 }
 
+/** Where an element starts in the whole of its scroller's content, wherever that is scrolled to. */
+export function startWithin(
+  element: HTMLElement,
+  scroller: HTMLElement,
+): number {
+  return restingTop(element) - restingTop(scroller) - scroller.clientTop;
+}
+
 export const ACTION_ROW = "data-action-row";
 const NOTICE_EDGE_PX = 112;
 const NOTICE_BLOCK_PX = 120;

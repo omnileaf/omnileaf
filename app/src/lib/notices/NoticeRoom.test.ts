@@ -296,3 +296,30 @@ test("keeps no room for a notice closed while the window was wide", async () => 
   expect(notices.snackbarRoom.current).toBe(0);
   expect(roomHeight()).toBe(0);
 });
+
+function scrollsBy(): number {
+  const scroller = elementMatching("[data-testid=scroller]");
+  return scroller.scrollHeight - scroller.clientHeight;
+}
+
+test("makes no room in a stretched page whose rows all end above the notice, and none is missed once a row reaches it", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = new Notices(undefined, "toasts", true);
+  const { rerender } = await render(NoticeRoomHarness, { notices, rows: 3 });
+  const title = "First sample failure";
+  notices.show(failure(title));
+  await expect.element(cardOf(title)).toBeVisible();
+  await expect.poll(() => isAtRest(title)).toBe(true);
+  expect(scrollsBy()).toBe(0);
+
+  await rerender({ rows: 8 });
+  await restingRoomFor(title);
+  scrollToTheEnd();
+  const last = page.getByRole("button", { name: "Sample row 8" }).element();
+  expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    noticeTop(title) - GAP,
+  );
+
+  await rerender({ rows: 3 });
+  await expect.poll(scrollsBy).toBe(0);
+});
