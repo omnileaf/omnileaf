@@ -743,6 +743,34 @@ async fn lists_a_plain_rar_file_among_the_files_it_skips() {
 }
 
 #[tokio::test]
+async fn takes_no_backup_kept_among_the_books_for_a_book_or_a_file_it_skips() {
+    let comics = ScratchFolder::new("scan-backups");
+    write_book(&comics.path().join("Sample Series 01/v01.cbz"), 1);
+    for folder in ["", "Backups/", "Sample Series 01/"] {
+        for name in [
+            "omnileaf-2026-01-01-0900.omnileaf-backup",
+            "omnileaf-before-restore-2026-01-01-0900.omnileaf-backup",
+            "omnileaf-2026-01-02-0900.omnileaf-backup.partial",
+        ] {
+            comics.write(&format!("{folder}{name}"), b"OMNILEAF-BACKUP\0\x02");
+        }
+    }
+
+    let (scanned, scan, _) = Scanned::folder("scan-backups", comics.path()).await;
+
+    assert_eq!(
+        (
+            scan.books,
+            scan.unreadable_books,
+            scan.unsupported_books,
+            scan.skipped_types
+        ),
+        (Some(1), Some(0), Some(0), Vec::new())
+    );
+    assert_eq!(scanned.series(), owned(&[("Sample Series 01", 1)]));
+}
+
+#[tokio::test]
 async fn counts_a_file_of_a_type_it_reads_holding_an_archive_it_cannot_as_unreadable() {
     let comics = ScratchFolder::new("scan-skipped-cbz");
     comics.write("Sample Series 01/v01.cbz", UNKNOWN_RAR_SIGNATURE);
