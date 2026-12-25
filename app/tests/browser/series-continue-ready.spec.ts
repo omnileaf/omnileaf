@@ -19,15 +19,20 @@ interface CoreAsked {
   readonly readied: [string, string, string][];
   readonly generations: string[];
   readonly dropped: string[];
+  readonly listed: string[];
 }
 
 let shelf = new FakeShelf([]);
 let seriesReads: HeldReads = { isHolding: false, waiting: [] };
-let asked: CoreAsked = { order: [], readied: [], generations: [], dropped: [] };
+function nothingAsked(): CoreAsked {
+  return { order: [], readied: [], generations: [], dropped: [], listed: [] };
+}
+
+let asked = nothingAsked();
 
 test.beforeEach(() => {
   seriesReads = { isHolding: false, waiting: [] };
-  asked = { order: [], readied: [], generations: [], dropped: [] };
+  asked = nothingAsked();
   shelf = new FakeShelf([
     { state: "read" },
     { state: "started", page: 3 },
@@ -48,6 +53,10 @@ test.use({
       asked.order.push("ready");
       asked.readied.push([id, crop, cause]);
       asked.generations.push(generation);
+      return null;
+    },
+    listBookFolder: (id) => {
+      asked.listed.push(id);
       return null;
     },
     dropReadyBook: (generation) => {
@@ -155,6 +164,28 @@ test.describe("readying the book Continue names", { tag: "@native" }, () => {
         [idOf(CONTINUED), "whole", "seriesShown"],
         [idOf(AFTER_IT), "whole", "seriesShown"],
       ]);
+  });
+
+  test("lists the folder of a series read to its end as its page shows, and again after the library changes", async ({
+    page,
+  }) => {
+    shelf = new FakeShelf([{ state: "read" }, { state: "read" }]);
+    await page.goto(`/series/${SERIES_ID}`);
+
+    await expect.poll(() => asked.listed).toEqual([idOf(0)]);
+    await emitFakeEvent(page, LIBRARY_CHANGED);
+
+    await expect.poll(() => asked.listed).toEqual([idOf(0), idOf(0)]);
+    expect(asked.readied).toEqual([]);
+  });
+
+  test("lists no folder itself where Continue makes a book ready", async ({
+    page,
+  }) => {
+    await openTheSeries(page);
+    await expect.poll(() => asked.readied).toHaveLength(1);
+
+    expect(asked.listed).toEqual([]);
   });
 
   test("readies nothing in a series read to its end", async ({ page }) => {
