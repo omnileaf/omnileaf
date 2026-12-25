@@ -382,9 +382,9 @@ export class Session {
     const before = await this.currentContext();
     await relaunch();
     const webview = await pollUntil(
-      () => this.webviewContextOtherThan(before),
+      () => this.loadedWebviewOtherThan(before),
       RELAUNCH_TIMEOUT_MS,
-      "the web view of the relaunched app",
+      "the page of the relaunched app",
     );
     await this.switchToContext(webview);
   }
@@ -410,13 +410,19 @@ export class Session {
     }
   }
 
-  private async webviewContextOtherThan(
+  /** A page has a title only once it has loaded; the iOS driver waits minutes for an answer that never comes when it attaches to one that is still blank and about to be replaced. */
+  private async loadedWebviewOtherThan(
     old: string,
   ): Promise<string | undefined> {
-    const contexts = listOf(await send(`${this.endpoint}/contexts`, "GET")).map(
-      (context) => requireString(context, "context"),
-    );
-    return contexts.find(
+    const contexts = listOf(await this.runMobileCommand("getContexts", {}));
+    const loaded = contexts
+      .filter(
+        (context) =>
+          typeof property(context, "title") === "string" &&
+          property(context, "title") !== "",
+      )
+      .map((context) => requireString(property(context, "id"), "context"));
+    return loaded.find(
       (context) => context.startsWith(WEBVIEW_CONTEXT) && context !== old,
     );
   }
