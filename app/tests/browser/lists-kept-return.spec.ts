@@ -14,7 +14,16 @@ import {
   releaseEvery,
 } from "./held-reads.ts";
 import { entry, THURSDAY_EVENING, type WireEntry } from "./history-entries.ts";
-import { untilSettled } from "./library-frames.ts";
+import {
+  expectEveryFrameWhereItWas,
+  expectNothingKept,
+  followLinkInApp,
+  framesNow,
+  type OpenedRow,
+  recordFrames,
+  scrollUntilDrawn,
+  severalFramesDrawn,
+} from "./list-frames.ts";
 import {
   NOT_STARTED,
   PAGE_COUNT,
@@ -37,28 +46,19 @@ const CHAPTER_WORD = "stage";
 const SERIES_WORD = "sample";
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
-const SLACK_PX = 2;
-const FRAMES_WATCHED = 10;
 const SHORT_SCREEN = 600;
 const LIBRARY_CHANGED = "library-changed";
 const FOUND = sampleSeries(3);
 
 let shelf: FakeShelf;
 let reads: HeldReads;
+let volumeReads: HeldReads;
+let isVolumeGone: boolean;
 let history: WireEntry[];
 let foundChapters: number;
 
-interface ListFrame {
-  readonly rows: number;
-  readonly isLoading: boolean;
-  /** Where the row of the book that was opened is on the screen, or nothing while it isn't drawn there. */
-  readonly top: number | null;
-}
-
-interface OpenedBook {
-  readonly href: string;
+interface OpenedBook extends OpenedRow {
   readonly id: string;
-  readonly top: number;
 }
 
 interface Screen {
@@ -66,12 +66,6 @@ interface Screen {
   readonly path: string;
   readonly isOffered: (platform: Platform | undefined) => boolean;
   readonly open: (page: Page) => Promise<void>;
-}
-
-declare global {
-  interface Window {
-    __omnileafListFrames?: ListFrame[];
-  }
 }
 
 const HISTORY_SCREEN: Screen = {
@@ -165,17 +159,30 @@ const BACKEND = {
       next: null,
     };
   },
-  seriesOverview: (id) => shelf.backend().seriesOverview(id),
-  seriesVolume: () => ({
-    volume: VOLUME,
-    folder: null,
-    cover: null,
-    bookCount: BOOK_COUNT,
-    readCount: 0,
-    pageCount: null,
-    firstPosition: 1,
-    upNext: shelf.books[0] ?? null,
-  }),
+  seriesOverview: async (id) => {
+    await answerOnceReleased(volumeReads);
+    return shelf.backend().seriesOverview(id);
+  },
+  seriesVolume: async () => {
+    await answerOnceReleased(volumeReads);
+    const isRead = ({ reading }: (typeof shelf.books)[number]) =>
+      reading.state === "read";
+    return isVolumeGone
+      ? null
+      : {
+          volume: VOLUME,
+          folder: null,
+          cover: null,
+          bookCount: BOOK_COUNT,
+          readCount: shelf.books.filter(isRead).length,
+          pageCount: null,
+          firstPosition: 1,
+          upNext:
+            shelf.books.find(({ reading }) => reading.state === "started") ??
+            shelf.books.find((book) => !isRead(book)) ??
+            null,
+        };
+  },
   seriesBooks: async (...asked) => {
     await answerOnceReleased(reads);
     return shelf.backend().seriesBooks(...asked);
@@ -231,6 +238,8 @@ test.use({
 test.beforeEach(async ({ page }) => {
   shelf = new FakeShelf(Array.from({ length: BOOK_COUNT }, () => UNREAD));
   reads = { isHolding: false, waiting: [] };
+  volumeReads = { isHolding: false, waiting: [] };
+  isVolumeGone = false;
   history = Array.from({ length: BOOK_COUNT }, (_, index) =>
     readAt(
       index,
@@ -270,17 +279,7 @@ async function openBookFrom(page: Page, screen: Screen): Promise<OpenedBook> {
   await expect.poll(async () => (await commandsAsked(page)).unanswered).toBe(0);
   const href = `/read/${shelf.idOf(OPENED)}`;
   const link = rowOf(page, { href }).locator(`a[href='${href}']`).first();
-  await expect
-    .poll(async () => {
-      if ((await link.count()) === 0) {
-        await main(page).evaluate((scroller) => {
-          scroller.scrollBy({ top: scroller.clientHeight / 2 });
-        });
-        await framesPassed(page);
-      }
-      return link.count();
-    })
-    .toBe(1);
+  await scrollUntilDrawn(page, link);
   await link.evaluate((row) => {
     row.scrollIntoView({ block: "center" });
   });
@@ -307,119 +306,30 @@ async function finishTheBook(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
-/** Notes every frame drawn once the reader has gone, after it is laid out. */
-async function recordFrames(
+async function goBackWithEveryReadHeld(
   page: Page,
-  { href }: Pick<OpenedBook, "href">,
+  screen: Screen,
+  book: OpenedRow,
 ): Promise<void> {
-  await page.evaluate((opened) => {
-    const frames: ListFrame[] = [];
-    window.__omnileafListFrames = frames;
-    const reader = document.querySelector("main");
-    const note = (): void => {
-      const screen = document.querySelector("main");
-      const shown = screen?.getBoundingClientRect();
-      const links = [
-        ...(screen?.querySelectorAll<HTMLElement>(
-          ":is(li, tr) a[href^='/read/']",
-        ) ?? []),
-      ].filter((link) => {
-        const { height, top, bottom } = link.getBoundingClientRect();
-        return (
-          shown !== undefined &&
-          height > 0 &&
-          bottom > shown.top &&
-          top < shown.bottom
-        );
-      });
-      frames.push({
-        rows: links.length,
-        isLoading:
-          screen?.querySelector("[role='status'][aria-label^='Loading']") !=
-          null,
-        top:
-          links
-            .find((link) => link.getAttribute("href") === opened)
-            ?.getBoundingClientRect().top ?? null,
-      });
-    };
-    const { port1: drawn, port2: drawing } = new MessageChannel();
-    drawn.onmessage = note;
-    const eachFrame = (): void => {
-      if (reader?.isConnected === false) {
-        drawing.postMessage(undefined);
-      }
-      requestAnimationFrame(eachFrame);
-    };
-    requestAnimationFrame(eachFrame);
-  }, href);
+  volumeReads.isHolding = true;
+  await goBackWithReadsHeld(page, screen, book);
 }
 
-function framesNow(page: Page): Promise<ListFrame[]> {
-  return page.evaluate(() => window.__omnileafListFrames ?? []);
-}
-
-async function severalFramesDrawn(page: Page): Promise<void> {
-  const before = (await framesNow(page)).length;
-  await expect
-    .poll(async () => (await framesNow(page)).length)
-    .toBeGreaterThan(before + FRAMES_WATCHED);
-}
-
-function distinct(frames: readonly ListFrame[]): ListFrame[] {
-  return frames.filter(
-    (frame, index) =>
-      JSON.stringify(frame) !== JSON.stringify(frames[index - 1]),
-  );
-}
-
-async function expectEveryFrameWhereItWas(
-  page: Page,
-  { top }: OpenedBook,
-): Promise<void> {
-  await untilSettled(
-    page,
-    () => framesNow(page),
-    (frame, first) => frame.rows > 0 && frame.top === first.top,
-  );
-  const frames = distinct(await framesNow(page));
-  expect(
-    frames.filter(
-      (frame) =>
-        frame.isLoading ||
-        frame.top === null ||
-        Math.abs(frame.top - top) > SLACK_PX,
-    ),
-    `the book's row was left at ${String(top)}:\n${JSON.stringify(frames)}`,
-  ).toEqual([]);
+function releaseEveryRead(): void {
+  releaseEvery(volumeReads);
+  releaseEvery(reads);
 }
 
 async function goBackWithReadsHeld(
   page: Page,
   screen: Screen,
-  book: OpenedBook,
+  book: OpenedRow,
 ): Promise<void> {
   reads.isHolding = true;
   await recordFrames(page, book);
   await page.goBack();
   await expect(page).toHaveURL(screen.path);
   await severalFramesDrawn(page);
-}
-
-async function expectNothingKept(page: Page): Promise<void> {
-  expect(
-    distinct(await framesNow(page)).filter((frame) => frame.rows > 0),
-  ).toEqual([]);
-}
-
-async function followLinkInApp(page: Page, path: string): Promise<void> {
-  await page.evaluate((href) => {
-    const link = document.createElement("a");
-    link.href = href;
-    document.body.append(link);
-    link.click();
-    link.remove();
-  }, path);
 }
 
 test.describe(
@@ -437,8 +347,8 @@ test.describe(
         }) => {
           const book = await openBookFrom(page, screen);
 
-          await goBackWithReadsHeld(page, screen, book);
-          releaseEvery(reads);
+          await goBackWithEveryReadHeld(page, screen, book);
+          releaseEveryRead();
 
           await expectEveryFrameWhereItWas(page, book);
         });
@@ -449,8 +359,8 @@ test.describe(
           const book = await openBookFrom(page, screen);
           await finishTheBook(page);
 
-          await goBackWithReadsHeld(page, screen, book);
-          releaseEvery(reads);
+          await goBackWithEveryReadHeld(page, screen, book);
+          releaseEveryRead();
           await expect
             .poll(async () => (await commandsAsked(page)).unanswered)
             .toBe(0);
@@ -503,6 +413,59 @@ test.describe(
       });
     });
 
+    test("brings a volume's card up to date in place, and never offers the chapter just finished", async ({
+      page,
+    }) => {
+      shelf.readTo(OPENED, 2);
+      const book = await openBookFrom(page, VOLUME_SCREEN);
+      await finishTheBook(page);
+
+      await goBackWithEveryReadHeld(page, VOLUME_SCREEN, book);
+
+      const offersIt = main(page)
+        .locator(`a[href='${book.href}']`)
+        .filter({ hasText: "Continue" });
+      await expect(
+        main(page).getByRole("region", { name: "About this volume" }),
+      ).toBeAttached();
+      await expect(offersIt).toHaveCount(0);
+      releaseEveryRead();
+      await expect(
+        main(page).getByText(`1 of ${String(BOOK_COUNT)}`),
+      ).toBeAttached();
+      await expect(offersIt).toHaveCount(0);
+      await expectEveryFrameWhereItWas(page, book);
+    });
+
+    test("leaves for the series when the volume went while its chapter was open", async ({
+      page,
+    }) => {
+      const book = await openBookFrom(page, VOLUME_SCREEN);
+      isVolumeGone = true;
+
+      await goBackWithEveryReadHeld(page, VOLUME_SCREEN, book);
+      releaseEveryRead();
+
+      await expect(page).toHaveURL(`/series/${SERIES_ID}`);
+    });
+
+    test("reads a volume afresh when a link from the reader leads to it", async ({
+      page,
+    }) => {
+      await openBookFrom(page, VOLUME_SCREEN);
+      volumeReads.isHolding = true;
+
+      await followLinkInApp(page, VOLUME_PAGE);
+
+      await expect.poll(() => volumeReads.waiting.length).toBeGreaterThan(0);
+      const about = main(page).getByRole("region", {
+        name: "About this volume",
+      });
+      await expect(about).toHaveCount(0);
+      releaseEveryRead();
+      await expect(about).toBeVisible();
+    });
+
     test("puts the book first in History when it is opened afresh", async ({
       page,
     }) => {
@@ -546,40 +509,48 @@ test.describe(
       });
     }
 
-    test("gathers the next book of a series read the same day at its own row, moving none above it", async ({
-      page,
-    }) => {
-      const nextInSeries = shelf.idOf(OPENED + 1);
-      history = history
-        .filter(({ book }) => book !== nextInSeries)
-        .map((read) => ({ ...read, startedAtMs: read.startedAtMs + DAY_MS }))
-        .map((read) => ({
-          ...read,
-          day: { ...read.day, day: read.day.day + 1 },
-        }));
-      const book = await openBookFrom(page, HISTORY_SCREEN);
-      const { series, seriesTitle } = history[OPENED] ?? {};
-      savePage(nextInSeries, 3);
-      history = history.map((read) =>
-        read.book === nextInSeries && series !== undefined
-          ? { ...read, series, seriesTitle: seriesTitle ?? "" }
-          : read,
-      );
-      const above = `/read/${shelf.idOf(OPENED - 1)}`;
+    for (const { still, offset } of [
+      { still: "none above it", offset: -1 },
+      { still: "none below it", offset: 2 },
+    ]) {
+      test(`gathers the next book of a series read the same day at its own row, moving ${still}`, async ({
+        page,
+      }) => {
+        const nextInSeries = shelf.idOf(OPENED + 1);
+        history = history
+          .filter(({ book }) => book !== nextInSeries)
+          .map((read) => ({ ...read, startedAtMs: read.startedAtMs + DAY_MS }))
+          .map((read) => ({
+            ...read,
+            day: { ...read.day, day: read.day.day + 1 },
+          }));
+        const book = await openBookFrom(page, HISTORY_SCREEN);
+        const { series, seriesTitle } = history[OPENED] ?? {};
+        savePage(nextInSeries, 3);
+        history = history.map((read) =>
+          read.book === nextInSeries && series !== undefined
+            ? { ...read, series, seriesTitle: seriesTitle ?? "" }
+            : read,
+        );
+        const beside = `/read/${shelf.idOf(OPENED + offset)}`;
 
-      await goBackWithReadsHeld(page, HISTORY_SCREEN, { ...book, href: above });
-      const before = await framesNow(page);
-      releaseEvery(reads);
+        await goBackWithReadsHeld(page, HISTORY_SCREEN, {
+          ...book,
+          href: beside,
+        });
+        const before = await framesNow(page);
+        releaseEvery(reads);
 
-      await expect(
-        main(page).getByRole("button", {
-          name: new RegExp(`^${seriesTitle ?? ""} 2 books`),
-        }),
-      ).toBeInViewport();
-      const top = before.at(0)?.top ?? null;
-      expect(top).not.toBeNull();
-      await expectEveryFrameWhereItWas(page, { ...book, top: top ?? 0 });
-    });
+        await expect(
+          main(page).getByRole("button", {
+            name: new RegExp(`^${seriesTitle ?? ""} 2 books`),
+          }),
+        ).toBeInViewport();
+        const top = before.at(0)?.top ?? null;
+        expect(top).not.toBeNull();
+        await expectEveryFrameWhereItWas(page, { ...book, top: top ?? 0 });
+      });
+    }
 
     test("draws nothing it kept of History once a book in it has gone", async ({
       page,
@@ -664,8 +635,8 @@ test.describe(
       await waitForTheBook(page);
       const book = { href, id: shelf.idOf(FOUND_FAR_DOWN), top };
 
-      await goBackWithReadsHeld(page, VOLUME_SCREEN, book);
-      releaseEvery(reads);
+      await goBackWithEveryReadHeld(page, VOLUME_SCREEN, book);
+      releaseEveryRead();
 
       await expectEveryFrameWhereItWas(page, book);
       await expect(rowOf(page, book)).toBeInViewport();
