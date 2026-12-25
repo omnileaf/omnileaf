@@ -18,6 +18,7 @@ const PICKED_ROOM_BELOW = 4;
 const SCREEN_SCALE = 3;
 const EVEN_WITHIN = 24;
 const WRAPPED_SEGMENT_CORNER = "24px";
+const CHECK_CENTRE_FROM_END = 44;
 
 function tiles(page: Page): Locator {
   return page.getByRole("list", { name: "Series" }).getByRole("listitem");
@@ -320,6 +321,52 @@ test.describe("the library as designed", { tag: "@native" }, () => {
         return check === row ? undefined : middleOf(check) - middleOf(row);
       });
       expect(offCentre).toBeCloseTo(0, 0);
+    });
+  });
+
+  test.describe("the categories and tags of selected series", () => {
+    test.use({ backend: designsOnAndroid() });
+
+    test.beforeEach(async ({ page }) => {
+      await openLibrary(page);
+      await page.getByRole("button", { name: "More for the library" }).click();
+      await page.getByRole("menuitem", { name: "Select series" }).click();
+      for (const at of [1, 3, 6]) {
+        await tiles(page).nth(at).getByRole("checkbox").click();
+      }
+      await page
+        .getByRole("button", { name: /categories/i })
+        .last()
+        .click();
+      await expect(
+        page.getByRole("dialog").getByRole("checkbox").first(),
+      ).toBeVisible();
+    });
+
+    test("keeps 40 px for each check box at the end of its row", async ({
+      page,
+    }) => {
+      const width = page.viewportSize()?.width ?? 0;
+      for (const box of await page
+        .getByRole("dialog")
+        .getByRole("checkbox")
+        .all()) {
+        const place = await boxOf(box);
+        expect(width - (place.x + place.width / 2)).toBeCloseTo(
+          CHECK_CENTRE_FROM_END,
+          1,
+        );
+      }
+    });
+
+    test("draws the marks in the boxes as 2 px lines", async ({ page }) => {
+      const mark = page
+        .getByRole("dialog")
+        .locator('[role="checkbox"] svg')
+        .first();
+
+      await expect(mark).toHaveAttribute("stroke-width", "2");
+      await expect(mark).toHaveCSS("stroke-linecap", "butt");
     });
   });
 

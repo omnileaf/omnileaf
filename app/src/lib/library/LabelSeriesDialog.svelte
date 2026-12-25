@@ -98,6 +98,8 @@
   const actionOrder = alertLook(platform).actionOrder;
   const ANDROID_ROW =
     "flex min-block-native-row flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
+  const ANDROID_CHECK_ROOM =
+    "m-[calc((var(--spacing-native-button)-var(--spacing-checkbox))/2)]";
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
@@ -113,6 +115,10 @@
     return android.isOn && !isWide
       ? ANDROID_ROW
       : "flex items-center gap-md py-sm";
+  }
+
+  function checkClass(isWide: boolean): string {
+    return android.isOn && !isWide ? ANDROID_CHECK_ROOM : "";
   }
 
   function titleClass(isWide: boolean): string {
@@ -320,6 +326,7 @@
               {@const choice = draft.choiceOf(held)}
               <label class={rowClass(view === "wide")}>
                 <Checkbox
+                  class={checkClass(view === "wide")}
                   disabled={isSaving}
                   bind:checked={
                     () => choice === "all",
@@ -357,6 +364,7 @@
                 {@attach confirmLabel("category", name)}
               >
                 <Checkbox
+                  class={checkClass(view === "wide")}
                   disabled={isSaving}
                   bind:checked={
                     () => true,
