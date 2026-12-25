@@ -552,7 +552,10 @@ mod tests {
             ..FakeEmulator::showing(TITLE)
         };
 
-        assert!(start_on(&phone, "phone").is_err());
+        let refusal = start_on(&phone, "phone").unwrap_err().to_string();
+
+        assert!(refusal.contains("--android-device"), "{refusal}");
+        assert!(!refusal.contains("--allow-physical-device"), "{refusal}");
         assert!(!phone.has_run(&install_command()));
     }
 
