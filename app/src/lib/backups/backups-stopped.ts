@@ -3,7 +3,7 @@ import { readFolderList } from "#lib/library/library-folders.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 import type { BackupsStopped } from "#lib/problems/needs-attention.svelte.ts";
 
-import { backupsAttention } from "./backup-words.ts";
+import { backupsAttention, backupsPlace } from "./backup-words.ts";
 
 /** Reads whether backups have stopped long enough to need attention, which only an Android phone asks. */
 export async function readBackupsStopped(
@@ -26,5 +26,5 @@ export async function readBackupsStopped(
     folders.kind === "loaded" && folders.home !== undefined
       ? folders.home.name
       : m.app_name();
-  return { attention, home };
+  return { attention, place: backupsPlace(status.data, home) };
 }

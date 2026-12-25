@@ -5,10 +5,10 @@ import type { BackupsAttention } from "#lib/backups/backup-words.ts";
 import type { IpcError, MissingFolder, StorageUse } from "#lib/ipc/bindings.ts";
 import { NewestRead } from "#lib/page/newest-read.ts";
 
-/** Backups that have stopped for three days, with the home folder whose Backups folder they go to. */
+/** Backups that have stopped for three days, with the folder they are meant for. */
 export interface BackupsStopped {
   readonly attention: BackupsAttention;
-  readonly home: string;
+  readonly place: string;
 }
 
 export type Problem =

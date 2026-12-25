@@ -7,7 +7,7 @@ import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import { formatBytes } from "#lib/storage/bytes.ts";
 import type { DeviceWord } from "#lib/storage/device.ts";
 
-import { homeBackupsPlace } from "#lib/backups/backup-words.ts";
+import { shownPlace } from "#lib/backups/backup-words.ts";
 
 import type { BackupsStopped, Problem } from "./needs-attention.svelte";
 
@@ -100,7 +100,7 @@ export interface WordingContext {
 }
 
 function backupsStoppedWording(
-  { attention, home }: BackupsStopped,
+  { attention, place }: BackupsStopped,
   usesStandIns: boolean,
 ): ProblemWording {
   const words = {
@@ -112,7 +112,7 @@ function backupsStoppedWording(
     ? {
         ...words,
         detail: m.backups_attention_folder({
-          place: homeBackupsPlace(home, usesStandIns),
+          place: shownPlace(place, usesStandIns),
         }),
         fix:
           attention.problem === "unreachable"

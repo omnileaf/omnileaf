@@ -1,19 +1,19 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
 
-  import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
   import BackupPasswordDialog from "#lib/backups/BackupPasswordDialog.svelte";
   import {
     EVERY_CHOICES,
+    backupsPlace,
     everyName,
     goesInsideApp,
-    homeBackupsPlace,
     KEEP_CHOICES,
     keepName,
     recentDetail,
     recentTitle,
+    shownPlace,
     statusWords,
   } from "#lib/backups/backup-words.ts";
   import { BackupsPage } from "#lib/backups/backups-page.svelte.ts";
@@ -174,8 +174,12 @@
   });
 
   const clock = $derived({ now: Date.now(), hourCycle: timeFormat.hourCycle });
-  const homePlace = $derived(homeBackupsPlace(homeName, screenshotMode.isOn));
   const status = $derived(page.status);
+  const place = $derived(
+    status === undefined
+      ? ""
+      : shownPlace(backupsPlace(status, homeName), screenshotMode.isOn),
+  );
   const words = $derived(
     status === undefined
       ? undefined
@@ -186,7 +190,7 @@
                 historyLeftOut: { ...status.historyLeftOut, sessions: null },
               }
             : status,
-          homePlace,
+          place,
           clock,
         ),
   );
@@ -216,7 +220,7 @@
   });
 
   function chooseFolder(): void {
-    void goto(resolve("/(app)/settings/library"));
+    void page.chooseFolder();
   }
 
   async function link(folder: FolderToLink): Promise<void> {
@@ -340,7 +344,7 @@
         />
         <SettingActionRow
           label={m.backups_folder()}
-          description={insideApp ? m.backups_inside_app() : homePlace}
+          description={insideApp ? m.backups_inside_app() : place}
           bleeds
           onPress={chooseFolder}
         />

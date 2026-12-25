@@ -7,10 +7,11 @@ import {
   backupsAttention,
   backupsSummary,
   holdsWords,
-  homeBackupsPlace,
+  backupsPlace,
   leftOutWords,
   savedPlace,
   savedWords,
+  shownPlace,
   statusWords,
   undoLosesWords,
 } from "./backup-words.ts";
@@ -255,10 +256,17 @@ test("tells history left out with a count, and without one when counts are hidde
   );
 });
 
+test("names the folder chosen for backups, or the home folder's Backups folder without a choice", () => {
+  expect(backupsPlace(status(), "Home")).toBe("Home › Backups");
+  expect(backupsPlace(status({ chosenFolder: "SD card › Safe" }), "Home")).toBe(
+    "SD card › Safe",
+  );
+});
+
 test("names folders with stand-ins under Screenshot mode", () => {
-  expect(homeBackupsPlace("Home", false)).toBe("Home › Backups");
-  expect(homeBackupsPlace("Home", true)).not.toContain("Home");
-  expect(homeBackupsPlace("Home", true)).not.toContain("Backups");
+  expect(shownPlace("Home › Backups", false)).toBe("Home › Backups");
+  expect(shownPlace("Home › Backups", true)).not.toContain("Home");
+  expect(shownPlace("Home › Backups", true)).not.toContain("Backups");
   expect(savedWords(savedPlace("Drive", "Backups", false))).toBe(
     "Saved to Drive › Backups",
   );

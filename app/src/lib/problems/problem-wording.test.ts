@@ -167,7 +167,7 @@ test("says backups stopped because of the folder, with its fix, and with stand-i
     kind: "backupsStopped",
     stopped: {
       attention: { kind: "folder", problem: "unreachable" },
-      home: "Home",
+      place: "Home › Backups",
     },
   };
 
@@ -183,7 +183,10 @@ test("says how long ago the last backup ran when backups were missed", () => {
   expect(
     wordsOf({
       kind: "backupsStopped",
-      stopped: { attention: { kind: "missed", days: 4 }, home: "Home" },
+      stopped: {
+        attention: { kind: "missed", days: 4 },
+        place: "Home › Backups",
+      },
     }),
   ).toEqual({
     title: "Backups stopped",
@@ -198,7 +201,7 @@ test("offers another folder when the folder can't hold backups", () => {
       kind: "backupsStopped",
       stopped: {
         attention: { kind: "folder", problem: "cannotHoldBackups" },
-        home: "Home",
+        place: "Home › Backups",
       },
     }).fix,
   ).toBe("Choose a folder");

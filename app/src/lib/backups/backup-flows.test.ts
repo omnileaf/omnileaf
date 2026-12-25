@@ -83,6 +83,7 @@ function sample(change: Partial<Choice> = {}) {
     undoRestore: answered(commands.undoRestore),
     backUpNow: answered(commands.backUpNow),
     saveBackupCopy: answered(commands.saveBackupCopy),
+    chooseBackupsFolder: answered(commands.chooseBackupsFolder),
     recentBackups: answered(commands.recentBackups),
     foldersToLink: answered(commands.foldersToLink),
     putOffLinkingFolders: answered(commands.putOffLinkingFolders),
@@ -584,6 +585,87 @@ test("lets the settings change while a backup runs, then shows the backup that e
 
   expect(during?.settings.every).toBe("week");
   expect(page.status).toEqual({ ...NEVER_BACKED_UP, settings, lastBackup });
+});
+
+test("shows where backups go from now on once a folder is chosen for them", async () => {
+  const base = sample();
+  const chosen: BackupStatus = {
+    ...NEVER_BACKED_UP,
+    destination: "chosenFolder",
+    chosenFolder: "SD card › Safe",
+  };
+  const onRead = vi.fn();
+  const page = new BackupsPage(
+    {
+      ...base,
+      automaticBackups: vi
+        .fn(base.automaticBackups)
+        .mockResolvedValueOnce(ok(NEVER_BACKED_UP))
+        .mockResolvedValue(ok(chosen)),
+      recentBackups: vi
+        .fn(base.recentBackups)
+        .mockImplementationOnce(base.recentBackups)
+        .mockResolvedValue(ok([])),
+    },
+    () => heard().notices,
+    onRead,
+  );
+  await page.load();
+  const listedBefore = page.recent.length;
+  onRead.mockClear();
+
+  await page.chooseFolder();
+
+  expect(listedBefore).toBeGreaterThan(0);
+  expect(page.status).toEqual(chosen);
+  expect(page.recent).toEqual([]);
+  expect(onRead).toHaveBeenCalledOnce();
+});
+
+test("asks for one folder at a time, and says nothing when the picker is left", async () => {
+  const picker = Promise.withResolvers<ReturnType<typeof ok<boolean>>>();
+  const base = sample();
+  const choose = vi.fn(() => picker.promise);
+  const read = vi.fn(base.automaticBackups);
+  const said = heard();
+  const page = new BackupsPage(
+    { ...base, chooseBackupsFolder: choose, automaticBackups: read },
+    () => said.notices,
+  );
+
+  const choosing = page.chooseFolder();
+  await page.chooseFolder();
+  picker.resolve(ok(false));
+  await choosing;
+  await page.chooseFolder();
+
+  expect(choose).toHaveBeenCalledTimes(2);
+  expect(read).not.toHaveBeenCalled();
+  expect(said.shown.map(({ title }) => title)).toEqual([]);
+});
+
+test("says a chosen folder could not be used and keeps showing where backups go", async () => {
+  const base = sample();
+  const said = heard();
+  const page = new BackupsPage(
+    {
+      ...base,
+      chooseBackupsFolder: () =>
+        Promise.resolve({
+          status: "error",
+          error: { code: "internal", message: "refused" },
+        }),
+    },
+    () => said.notices,
+  );
+  await page.load();
+
+  await page.chooseFolder();
+
+  expect(said.shown.map(({ title }) => title)).toEqual([
+    "Couldn’t use that folder. Try again.",
+  ]);
+  expect(page.status).toEqual(NEVER_BACKED_UP);
 });
 
 test("discards a picker result that comes back after leaving Backups", async () => {

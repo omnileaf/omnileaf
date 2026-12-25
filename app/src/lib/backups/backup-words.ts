@@ -60,9 +60,15 @@ export function keepName(keep: Keep): string {
   return m.backups_keep_last({ count: KEPT_COUNTS[keep] });
 }
 
-/** The home folder's Backups folder as the page names it, each part a stand-in under Screenshot mode. */
-export function homeBackupsPlace(home: string, usesStandIns: boolean): string {
-  const place = m.backups_home_place({ home });
+/** The folder backups are meant for, by name: the one chosen for them alone, or else the home folder's Backups folder. */
+export function backupsPlace(
+  { chosenFolder }: Pick<BackupStatus, "chosenFolder">,
+  home: string,
+): string {
+  return chosenFolder ?? m.backups_home_place({ home });
+}
+
+export function shownPlace(place: string, usesStandIns: boolean): string {
   return usesStandIns ? placeStandIn(place) : place;
 }
 
@@ -151,7 +157,7 @@ export function goesInsideApp(status: BackupStatus): boolean {
 
 export function statusWords(
   status: BackupStatus,
-  homePlace: string,
+  place: string,
   clock: Clock,
 ): StatusWords {
   const { lastBackup, failure, folderProblem, late } = status;
@@ -180,7 +186,7 @@ export function statusWords(
   if (folderProblem !== null) {
     return {
       ...words,
-      line: m.backups_couldnt_save_to({ place: homePlace }),
+      line: m.backups_couldnt_save_to({ place }),
       lineTone: "danger",
       lineAction:
         folderProblem.kind === "unreachable"
@@ -201,7 +207,7 @@ export function statusWords(
   }
   return {
     ...words,
-    line: goesInsideApp(status) ? m.backups_inside_app() : homePlace,
+    line: goesInsideApp(status) ? m.backups_inside_app() : place,
     lineTone: "plain",
     lineAction: undefined,
   };
@@ -283,8 +289,7 @@ export function savedPlace(
   if (parts.length === 0) {
     return undefined;
   }
-  const place = parts.join(" › ");
-  return usesStandIns ? placeStandIn(place) : place;
+  return shownPlace(parts.join(" › "), usesStandIns);
 }
 
 export function savedWords(place: string | undefined): string {

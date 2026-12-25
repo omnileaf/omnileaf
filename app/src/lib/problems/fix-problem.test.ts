@@ -85,3 +85,27 @@ test("lets the warning that Fix failed lapse, as the problem's row stays to try 
     }),
   ]);
 });
+
+test("asks for the folder again when backups stopped because theirs went", async () => {
+  const choose = vi
+    .spyOn(commands, "chooseBackupsFolder")
+    .mockResolvedValue({ status: "ok", data: false });
+  onTestFinished(() => {
+    choose.mockRestore();
+  });
+
+  await fixProblem(
+    {
+      kind: "backupsStopped",
+      stopped: {
+        attention: { kind: "folder", problem: "unreachable" },
+        place: "Home › Backups",
+      },
+    },
+    { find: () => undefined },
+    { show: () => undefined },
+    { isOn: false },
+  );
+
+  expect(choose).toHaveBeenCalledOnce();
+});

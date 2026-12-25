@@ -102,6 +102,7 @@ function app(scenario: Scenario = {}) {
       discarded.push(handle);
       return Promise.resolve();
     },
+    chooseBackupsFolder: answered(commands.chooseBackupsFolder),
     recentBackups: answered(commands.recentBackups),
     foldersToLink: answered(commands.foldersToLink),
     putOffLinkingFolders: answered(commands.putOffLinkingFolders),
