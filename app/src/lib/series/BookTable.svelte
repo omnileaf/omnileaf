@@ -25,10 +25,12 @@
     bookListWords,
     bookWords,
   } from "#lib/series-sections/book-number-words.ts";
+  import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
   import VirtualTable from "#lib/virtual-grid/VirtualTable.svelte";
 
   import BookContextMenu from "./BookContextMenu.svelte";
   import BookMenu from "./BookMenu.svelte";
+  import { foundBookReturn } from "./found-book.ts";
   import { progressWords } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
@@ -75,6 +77,8 @@
   } = $props();
 
   const marksNotConnected = marksBooksNotConnected(currentPlatform());
+
+  const foundBook = foundBookReturn();
 
   let menuBook: SeriesBook | undefined = $state();
 
@@ -134,6 +138,9 @@
         {isComplete}
         {onNearEnd}
         {orderedBy}
+        onRowsReady={(rows: GridRows) => {
+          foundBook?.rowsReady(rows);
+        }}
         class="table-fixed select-none macos:macos-books-table"
       >
         {#snippet head()}

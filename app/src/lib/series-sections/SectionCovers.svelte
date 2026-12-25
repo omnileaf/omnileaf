@@ -6,6 +6,8 @@
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { foundBookReturn } from "#lib/series/found-book.ts";
+  import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import SectionCover from "./SectionCover.svelte";
@@ -43,6 +45,7 @@
     orderedBy?: SortDirection | undefined;
   } = $props();
 
+  const foundBook = foundBookReturn();
   const platform = currentPlatform();
   const look = sectionTileLook(platform);
   const width = new WindowWidth();
@@ -107,6 +110,9 @@
   {isComplete}
   {onNearEnd}
   {orderedBy}
+  onRowsReady={(rows: GridRows) => {
+    foundBook?.rowsReady(rows);
+  }}
   holdsPlace={(tile: SectionTile) => tile.kind !== "gap"}
   {cell}
   style={grid.track}
