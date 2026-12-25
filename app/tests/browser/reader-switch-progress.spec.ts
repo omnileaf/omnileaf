@@ -24,6 +24,13 @@ async function onPage(page: Page, number: number): Promise<void> {
   ).toBeVisible();
 }
 
+/** The notice lies over the last book of a short series page, and stays for as long as the pointer waits on it. */
+async function turnResumeNoticeOff(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem("omnileaf.readerHints.resumeNotice", "off");
+  });
+}
+
 async function readingTwoBooks(
   context: BrowserContext,
   hold: "restore" | "close" | "open" = "restore",
@@ -151,6 +158,7 @@ async function readingTwoBooks(
   }
 
   await servePages(page);
+  await turnResumeNoticeOff(page);
   await page.goto(`/series/${SERIES_ID}`);
   await bookLink(FIRST).click();
   await onPage(page, 1);
