@@ -25,9 +25,11 @@ test.describe("settings as designed", { tag: "@native" }, () => {
 
       const rowEnd = await boxOf(lastRow);
       const line = await licence.evaluate((paragraph) => {
-        const words = document.createRange();
-        words.selectNodeContents(paragraph);
-        return words.getBoundingClientRect().top;
+        const { paddingBlockStart } = getComputedStyle(paragraph);
+        return (
+          paragraph.getBoundingClientRect().top +
+          Number.parseFloat(paddingBlockStart)
+        );
       });
       expect(line - (rowEnd.y + rowEnd.height)).toBeCloseTo(ROWS_TO_LICENCE, 0);
     });
