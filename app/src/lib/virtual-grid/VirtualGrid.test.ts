@@ -157,6 +157,7 @@ test("fills the screen again once its styles lay items as tall as they are wide 
 });
 
 interface Rows {
+  readonly isHeld?: () => boolean;
   readonly items: readonly Sample[];
   readonly cell: typeof cell;
   readonly class?: string;
@@ -724,6 +725,64 @@ test("keeps the row at the top of the screen in place when a row above it grows"
   await settled();
 
   expect(row.element().getBoundingClientRect().top).toBe(before);
+});
+
+const WIDE_ROW = 100;
+const NARROW_ROW = 60;
+
+const restyledCell = createRawSnippet((sample: () => Sample) => ({
+  render: () =>
+    `<p style="block-size: var(--row-under-test)">${sample().name}</p>`,
+}));
+
+function layOutRows(height: number, width: string): void {
+  document.documentElement.style.setProperty(
+    "--row-under-test",
+    `${String(height)}px`,
+  );
+  document.body.style.inlineSize = width;
+}
+
+async function renderedDeepInTallRows(isHeld: boolean) {
+  layOutRows(WIDE_ROW, "300px");
+  onTestFinished(() => {
+    document.documentElement.style.removeProperty("--row-under-test");
+    document.body.style.removeProperty("inline-size");
+  });
+  const { list, frame } = await renderRows({
+    items: samples(3000),
+    cell: restyledCell,
+    isHeld: () => isHeld,
+  });
+  const atTop = 2900;
+  window.scrollTo(
+    0,
+    frame.getBoundingClientRect().top + window.scrollY + atTop * WIDE_ROW,
+  );
+  await settled();
+  return {
+    row: list.getByText(`Sample ${String(atTop + 1)}`, { exact: true }),
+  };
+}
+
+test("keeps the row at the top in place when every row grows shorter and the page with them", async () => {
+  const { row } = await renderedDeepInTallRows(false);
+  const before = row.element().getBoundingClientRect().top;
+
+  layOutRows(NARROW_ROW, "250px");
+  await settled();
+
+  expect(row.element().getBoundingClientRect().top).toBeCloseTo(before, 0);
+});
+
+test("leaves the page where the browser puts it when something else holds it", async () => {
+  await renderedDeepInTallRows(true);
+
+  layOutRows(NARROW_ROW, "250px");
+  await settled();
+
+  const furthest = document.documentElement.scrollHeight - window.innerHeight;
+  expect(Math.abs(window.scrollY - furthest)).toBeLessThanOrEqual(1);
 });
 
 function unhandledRejections(): unknown[] {

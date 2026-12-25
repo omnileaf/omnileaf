@@ -13,6 +13,7 @@
   import { HeldFocus, type HeldRow, holdRow } from "./held-row";
   import { type DrawnRow, listReorder } from "./list-reorder";
   import { rowWindow, type Seen } from "./row-window";
+  import { scrollAlong } from "./scroll-along";
   import { scrollerOf } from "./scroller";
   import { lookInTheSharedFrame } from "./shared-frame";
   import { RowHeights, stackWindow } from "./stack-window";
@@ -46,6 +47,7 @@
     trailingGap = "kept",
     orderedBy,
     holdsPlace = () => true,
+    isHeld = () => false,
   }: {
     items: readonly Item[];
     key: (item: Item) => string;
@@ -70,6 +72,8 @@
     /** The order the items came in; when it changes with them, the rows move around the item being looked at. */
     orderedBy?: string | undefined;
     holdsPlace?: (item: Item) => boolean;
+    /** Whether something else keeps the page in place, so the grid leaves the scrolling to it. */
+    isHeld?: () => boolean;
   } = $props();
 
   const ITEMS_BEFORE_MEASURING = 24;
@@ -435,11 +439,8 @@
       ...changes,
     ]);
     const moved = heights.offsetOf(atTop) - before;
-    if (moved !== 0 && keeping === undefined) {
-      await tick();
-      if (shownFrame.isConnected) {
-        scrollerOf(shownFrame).scrollBy({ top: moved });
-      }
+    if (moved !== 0 && keeping === undefined && !isHeld()) {
+      await scrollAlong(shownFrame, moved);
     }
     return shownFrame.isConnected;
   }
