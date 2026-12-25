@@ -83,6 +83,18 @@ test.describe("settings as designed", { tag: "@native" }, () => {
 
   test.describe("colours", () => {
     test.use({ backend: designsOnAndroid({ wallpaper: "swatch" }) });
+
+    test("shows the page’s own shades in the wallpaper’s swatch", async ({
+      page,
+    }) => {
+      await page.goto("/settings/appearance");
+      const swatch = page.locator('[data-colours-swatch="wallpaper"]');
+
+      await expect(swatch).toHaveCSS(
+        "background-image",
+        "conic-gradient(rgb(65, 97, 137) 0deg, rgb(65, 97, 137) 50%, rgb(242, 243, 250) 0deg, rgb(242, 243, 250) 75%, rgb(249, 249, 254) 0deg)",
+      );
+    });
   });
 
   test.describe("rows", () => {
