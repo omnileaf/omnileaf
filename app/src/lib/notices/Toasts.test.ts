@@ -67,6 +67,12 @@ const START_OVER: NoticeAction = {
 
 const placed: HTMLElement[] = [];
 
+const lastMouse = { x: 0, y: 0 };
+
+window.addEventListener("pointermove", ({ clientX, clientY }) => {
+  Object.assign(lastMouse, { x: clientX, y: clientY });
+});
+
 afterEach(async () => {
   await page.viewport(PHONE.width, PHONE.height);
   for (const element of placed.splice(0)) {
@@ -112,6 +118,28 @@ async function renderToasts(platform: Platform = "linux") {
 async function renderToastsOn(platform: Platform) {
   document.documentElement.dataset.platform = platform;
   return renderToasts(platform);
+}
+
+/** Says what a browser says of a mouse that has not moved once something slides in under it. */
+function reportMouseAtRestOver(toast: Locator): void {
+  const place = {
+    pointerType: "mouse",
+    bubbles: true,
+    clientX: lastMouse.x,
+    clientY: lastMouse.y,
+  };
+  const target = cardOf(toast);
+  for (
+    let entered: Element | null = target;
+    entered !== null;
+    entered = entered.parentElement
+  ) {
+    entered.dispatchEvent(
+      new PointerEvent("pointerenter", { ...place, bubbles: false }),
+    );
+  }
+  target.dispatchEvent(new PointerEvent("pointermove", place));
+  flushSync();
 }
 
 function middleOf(element: Element): number {
@@ -612,6 +640,42 @@ test("holds every toast while the pointer is over the stack", async () => {
   await expect
     .element(toastSaying("Second"))
     .toHaveAttribute("data-removed", "false");
+});
+
+test("lets a toast that comes up under a mouse at rest lapse", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToasts();
+  const before = titled("Before");
+  notices.show(before);
+  await userEvent.hover(toastSaying("Before"));
+  notices.withdraw(before);
+  await expect.element(toastSaying("Before")).not.toBeInTheDocument();
+  notices.show(READY);
+  await expect.element(toastSaying(READY.title)).toBeVisible();
+  reportMouseAtRestOver(toastSaying(READY.title));
+
+  vi.advanceTimersByTime(NOTICE_WINDOW_MS);
+
+  expect(notices.onScreen).toEqual([]);
+});
+
+test("does not start a notice's time again when another page takes it over", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = new Notices();
+  const left = await render(Toasts, {
+    notices,
+    platform: "linux",
+    theme: "light",
+  });
+  notices.show(READY);
+  vi.advanceTimersByTime(NOTICE_WINDOW_MS - 1);
+  await left.unmount();
+  await render(Toasts, { notices, platform: "linux", theme: "light" });
+  flushSync();
+
+  vi.advanceTimersByTime(1);
+
+  expect(notices.onScreen).toEqual([]);
 });
 
 test("holds every toast while focus is in the stack", async () => {

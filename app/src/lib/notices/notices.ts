@@ -381,6 +381,9 @@ export class Notices {
   }
 
   release(): void {
+    if (!this.#isHeld) {
+      return;
+    }
     this.#isHeld = false;
     this.#startLapsesUnlessPaused();
   }
