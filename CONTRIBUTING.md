@@ -222,9 +222,9 @@ Each platform is signed only when its secrets are set; otherwise the workflow wa
 
 The Android build reads the keystore from `ANDROID_KEYSTORE_PATH`, with `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, so setting those signs a local release build too.
 
-A release is built with fat link-time optimization in one codegen unit, set in `[profile.release]` in `Cargo.toml`, which makes it smaller and slow to link. The speed gates build with the `speed-gate` profile, which is a release without that, so run one by hand with `cargo nextest run --cargo-profile speed-gate` rather than `--release`.
+A release compiles each crate in one codegen unit, set in `[profile.release]` in `Cargo.toml`, which makes it smaller. The speed gates build with the `speed-gate` profile, which is a release without that, so run one by hand with `cargo nextest run --cargo-profile speed-gate` rather than `--release`. Link-time optimization would reach only programs such as the desktop app: Cargo leaves it out for the library the phone apps load, because that library is also built as an `rlib`.
 
-Every night CI builds the Android release with a key it makes for that run. `cargo xtask release-apk <apk>` prints the APK's size for each ABI and fails over the budget of 25 MB, and `--start` installs it on an emulator, waits for the first screen and fails on a crash, an error the app logs or a class R8 removed. It never installs on a phone or over an app that is already there. A class or method that native code finds by name needs a rule in `app/src-tauri/gen/android/app/proguard-rules.pro`.
+Every night CI builds the Android release with a key it makes for that run. `cargo xtask release-apk <apk>` prints the APK's size for each ABI and for the published file, and fails over the budget of 25 MB for one ABI, and `--start` installs it on an emulator, waits for the first screen and fails on a crash, a Rust panic, an error the app logs or a class R8 removed. It never installs on a phone or over an app that is already there. A class or method that native code finds by name needs a rule in `app/src-tauri/gen/android/app/proguard-rules.pro`.
 
 ## Definition of done
 
