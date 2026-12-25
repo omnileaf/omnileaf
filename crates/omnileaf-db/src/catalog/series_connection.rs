@@ -1,9 +1,12 @@
+use std::collections::HashSet;
+
 use omnileaf_sync_proto::{BookId, SeriesId};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     Error,
     catalog::{
+        gathered_ids::series_ids_in,
         root::{LibraryRoot, stored_root, stored_root_columns},
         series_page::SeriesSummary,
     },
@@ -46,6 +49,23 @@ const IS_NOT_CONNECTED: &str = concat!(
     join_file_folder!(),
     " WHERE series.id = ?1"
 );
+
+/// Starts from the missing folders shown anyway, since every listing already leaves out a series only hidden folders hold, and stops at the first file still there.
+const NOT_CONNECTED_THOUGH_SHOWN: &str = "SELECT gathered_ids(series.id) FROM series
+    WHERE series.local_id IN (
+        SELECT book.series_local_id FROM library_root
+        CROSS JOIN book_file ON book_file.root_id = library_root.id
+        CROSS JOIN book ON book.id = book_file.book_id
+        WHERE library_root.unavailable_since_ms IS NOT NULL
+            AND library_root.shows_while_missing
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM book
+        JOIN book_file ON book_file.book_id = book.id
+        JOIN library_root ON library_root.id = book_file.root_id
+        WHERE book.series_local_id = series.local_id
+            AND library_root.unavailable_since_ms IS NULL
+    )";
 
 const IS_BOOK_NOT_CONNECTED: &str = is_book_not_connected!("?1");
 
@@ -106,22 +126,20 @@ pub(crate) fn note_connections<'a>(
     Ok(())
 }
 
+/// Leaves out of the ids a section lists those of the series shown while not connected.
 pub(crate) fn keep_connected(
     connection: &Connection,
-    series: Vec<SeriesId>,
+    mut listed: Vec<SeriesId>,
 ) -> Result<Vec<SeriesId>, Error> {
-    if !is_some_folder_missing(connection)? {
-        return Ok(series);
+    let not_connected: HashSet<SeriesId> = connection
+        .prepare_cached(NOT_CONNECTED_THOUGH_SHOWN)?
+        .query_row([], |row| series_ids_in(row.get_ref(0)?.as_blob()?))?
+        .into_iter()
+        .collect();
+    if !not_connected.is_empty() {
+        listed.retain(|id| !not_connected.contains(id));
     }
-    let mut statement = connection.prepare_cached(IS_NOT_CONNECTED)?;
-    let mut connected = Vec::with_capacity(series.len());
-    for id in series {
-        let is_not_connected: bool = statement.query_row([id.as_bytes()], |row| row.get(0))?;
-        if !is_not_connected {
-            connected.push(id);
-        }
-    }
-    Ok(connected)
+    Ok(listed)
 }
 
 pub(crate) fn note_book_connections<'a>(
@@ -205,6 +223,28 @@ mod tests {
             plan,
             [
                 "SEARCH series USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
+                "SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
+                "SEARCH book_file USING INDEX book_file_by_book (book_id=?)",
+                "SEARCH library_root USING INTEGER PRIMARY KEY (rowid=?)",
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_the_series_shown_while_not_connected_from_the_files_of_the_missing_folders() {
+        let scratch = ScratchLibrary::new("connection-shown-plan");
+
+        let plan = scratch.query_plan(NOT_CONNECTED_THOUGH_SHOWN);
+
+        assert_eq!(
+            plan,
+            [
+                "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SCAN library_root",
+                "SEARCH book_file USING INDEX sqlite_autoindex_book_file_1 (root_id=?)",
+                "SEARCH book USING PRIMARY KEY (id=?)",
+                "CORRELATED SCALAR SUBQUERY 2",
                 "SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
                 "SEARCH book_file USING INDEX book_file_by_book (book_id=?)",
                 "SEARCH library_root USING INTEGER PRIMARY KEY (rowid=?)",

@@ -135,6 +135,18 @@ impl Shelf {
         ids
     }
 
+    async fn connected_rows(&self) -> Vec<SeriesId> {
+        let mut rows: Vec<SeriesId> = self
+            .connections()
+            .await
+            .into_iter()
+            .filter(|(_, is_connected)| *is_connected)
+            .map(|(title, _)| series_id(&title))
+            .collect();
+        rows.sort_unstable();
+        rows
+    }
+
     async fn book_connections(&self, series: &str) -> Vec<(String, bool)> {
         let series = series_id(series);
         let request = first_page();
@@ -344,6 +356,41 @@ async fn leaves_out_the_ids_of_series_not_connected_whether_hidden_or_shown() {
     );
     assert_eq!(while_hidden, ids_of(["Lantern Market", "Sea Stories"]));
     assert_eq!(while_shown, ids_of(["Lantern Market", "Sea Stories"]));
+}
+
+#[tokio::test]
+async fn gives_the_ids_of_the_connected_rows_whichever_folders_are_missing_or_shown() {
+    let shelf = Shelf::open("missing-ids-rows").await;
+    let mut read = vec![(shelf.ids().await, shelf.connected_rows().await)];
+
+    shelf.go_missing(shelf.comics).await;
+    read.push((shelf.ids().await, shelf.connected_rows().await));
+    shelf.show_anyway(shelf.comics, true).await;
+    read.push((shelf.ids().await, shelf.connected_rows().await));
+    shelf.go_missing(shelf.manga).await;
+    read.push((shelf.ids().await, shelf.connected_rows().await));
+    shelf.show_anyway(shelf.manga, true).await;
+    read.push((shelf.ids().await, shelf.connected_rows().await));
+
+    for (ids, rows) in &read {
+        assert_eq!(ids, rows);
+    }
+    let counts: Vec<usize> = read.iter().map(|(ids, _)| ids.len()).collect();
+    assert_eq!(counts, [3, 2, 2, 0, 0]);
+}
+
+#[tokio::test]
+async fn keeps_the_id_of_a_series_whose_book_has_a_file_still_there() {
+    let shelf = Shelf::open("missing-ids-two-folders").await;
+    shelf.shelve(shelf.manga, "Harbour Gate", 1).await;
+    shelf.go_missing(shelf.comics).await;
+
+    shelf.show_anyway(shelf.comics, true).await;
+
+    assert_eq!(
+        shelf.ids().await,
+        ids_of(["Harbour Gate", "Lantern Market", "Sea Stories"])
+    );
 }
 
 fn connection(title: &str, is_connected: bool) -> (String, bool) {
