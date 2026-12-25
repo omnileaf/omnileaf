@@ -5,6 +5,7 @@
   import { TabsContent } from "#lib/components/ui/tabs/index.ts";
 
   import { m } from "#lib/paraglide/messages.js";
+  import DependentSettings from "#lib/settings/DependentSettings.svelte";
 
   import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
 
@@ -259,7 +260,7 @@
 {/snippet}
 
 {#snippet turningRows()}
-  <TapZoneSettings {settings} />
+  <TapZoneSettings {settings} group="reader" isDivided />
   <PageTurnSpeedSelect
     {settings}
     {control}
@@ -351,7 +352,11 @@
       {m.reader_auto_scroll_help()}
     </p>
   </SettingChoice>
-  {#if autoScrollChoice === "set"}
+  <DependentSettings
+    group="reader"
+    isDivided
+    isShown={autoScrollChoice === "set"}
+  >
     <AutoScrollSpeedSetting
       {settings}
       {seriesTitle}
@@ -359,7 +364,7 @@
       sliders={content.sliders}
       helper={content.helper}
     />
-  {/if}
+  </DependentSettings>
   <SheetSwitchRow
     label={m.reader_pause_at_end()}
     isOn={look.pausesAtEnd}

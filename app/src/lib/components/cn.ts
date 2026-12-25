@@ -1172,6 +1172,7 @@ export const TOKEN_THEME = {
     "pulse",
     "ready-draw",
     "ready-grow",
+    "ready-grow-spring",
     "ready-leaf",
     "ready-settle",
     "spin",

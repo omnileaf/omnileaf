@@ -2,6 +2,7 @@
   import { Search, X } from "@lucide/svelte";
   import { onMount } from "svelte";
 
+  import { beforeNavigate } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -12,6 +13,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import type { FilterCondition } from "#lib/library/library-listing.ts";
   import { FLOATING_GLASS } from "#lib/navigation/tab-bar.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
@@ -24,6 +26,7 @@
   import { followConditionReflow } from "./condition-reflow.svelte";
   import ConditionChips from "./ConditionChips.svelte";
   import { isComposing } from "./composition";
+  import { searchOpening } from "./search-opening";
   import { ANDROID_SEARCH_VIEW, type FilterPlace } from "./search-look";
 
   const SEARCH_ICON_SIZE = 20;
@@ -83,8 +86,18 @@
     isComposing: composing,
   }));
 
+  const motion = new AndroidMotion("navigation");
+  let isKeyHeld = false;
+
+  beforeNavigate(() => {
+    searchOpening.leave(isKeyHeld);
+  });
+
   onMount(() => {
     input?.setSelectionRange(text.length, text.length);
+    if (group !== null) {
+      searchOpening.arrive(group, motion.allowed);
+    }
   });
 
   /** Takes the field's words, putting back what the query kept of them with the caret beside the same letter. */
@@ -149,6 +162,18 @@
     }
   }
 </script>
+
+<svelte:window
+  onkeydowncapture={() => {
+    isKeyHeld = true;
+  }}
+  onkeyupcapture={() => {
+    isKeyHeld = false;
+  }}
+  onpointerdowncapture={() => {
+    isKeyHeld = false;
+  }}
+/>
 
 <InputGroup bind:ref={group} class={fieldClass}>
   {#if platform === "android" && !android.isOn}

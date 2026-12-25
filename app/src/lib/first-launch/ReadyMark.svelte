@@ -49,7 +49,7 @@
   >
     <span
       data-ready-seal
-      class="relative flex items-center justify-center rounded-full bg-accent text-on-accent block-app-icon inline-app-icon motion-safe:animate-ready-grow android:max-medium:rounded-none android:max-medium:bg-transparent android:max-medium:block-ready-seal android:max-medium:inline-ready-seal"
+      class="relative flex items-center justify-center rounded-full bg-accent text-on-accent block-app-icon inline-app-icon motion-safe:animate-ready-grow android:max-medium:rounded-none android:max-medium:bg-transparent android:max-medium:block-ready-seal android:max-medium:inline-ready-seal android:max-medium:motion-safe:animate-ready-grow-spring"
     >
       <svg
         viewBox="0 0 380 380"

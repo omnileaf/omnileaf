@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -14,6 +15,13 @@ const SHARED = "omnileaf.readerSettings.all";
 const SERIES = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
 const BESIDE_THE_MENU = 8;
 const READER_FILTER = "Page filter";
+const PAGE_FILTERS_DRAWN = {
+  paper: "grayscale(0) sepia(0.24) saturate(0.85) brightness(0.96) contrast(1)",
+  sepia: "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+  greyscale: "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+  highContrast:
+    "grayscale(0) sepia(0) saturate(1) brightness(1) contrast(1.38)",
+} as const;
 
 function setting(page: Page): Locator {
   return page.getByRole("combobox", { name: READER_FILTER });
@@ -108,6 +116,128 @@ async function savedLook(page: Page): Promise<Record<string, string | null>> {
 test.describe("page filters", { tag: "@native" }, () => {
   test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
+  for (const [motion, isStill] of [
+    ["over the effects time", false],
+    ["at once under reduced motion", true],
+    ["at once with Reader controls off", true],
+  ] as const) {
+    test(`takes a filter on ${motion} on an Android phone`, async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android phones' motion");
+      if (motion === "at once under reduced motion") {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      } else if (isStill) {
+        await page.addInitScript((key) => {
+          localStorage.setItem(key, "reader");
+        }, ANIMATIONS_PREFERENCE_KEY);
+      }
+      await page.addInitScript(() => {
+        localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+      });
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+      const artwork = page.locator('img[alt="Page 1"][data-decoded]');
+      await expect(artwork).toBeVisible();
+      await openSettings(page);
+      const started = artwork.evaluate(
+        (image, plays) =>
+          new Promise<{ ms: number; easing: string } | null>((resolve) => {
+            image.addEventListener("transitionrun", (event) => {
+              const running = image
+                .getAnimations()
+                .find(
+                  (motion) =>
+                    motion instanceof CSSTransition &&
+                    motion.transitionProperty === "filter",
+                );
+              if (
+                event instanceof TransitionEvent &&
+                event.propertyName === "filter"
+              ) {
+                const timing = running?.effect?.getTiming();
+                resolve({
+                  ms: Number(timing?.duration),
+                  easing: String(timing?.easing),
+                });
+              }
+            });
+            if (!plays) {
+              const watched = new MutationObserver(() => {
+                requestAnimationFrame(() => {
+                  requestAnimationFrame(() => {
+                    resolve(null);
+                  });
+                });
+              });
+              watched.observe(image, { attributeFilter: ["style"] });
+            }
+          }),
+        !isStill,
+      );
+
+      await choose(page, "Sepia");
+
+      expect(await started).toEqual(
+        isStill
+          ? null
+          : { ms: 233, easing: expect.stringMatching(/^linear\(/) },
+      );
+      await expect(artwork).toHaveCSS(
+        "filter",
+        "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+      );
+    });
+  }
+
+  /** Counts only eases that ran, as Chromium also reports an end after no time at all when its compositor starts one a hair later than the page expects. */
+  test("eases from one filter into another on an Android phone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android phones' motion");
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+    });
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    const artwork = page.locator('img[alt="Page 1"][data-decoded]');
+    await expect(artwork).toBeVisible();
+    await openSettings(page);
+    await artwork.evaluate((image) => {
+      const eased: string[] = [];
+      Object.assign(window, { filtersEased: eased });
+      image.addEventListener("transitionend", (event) => {
+        if (
+          event instanceof TransitionEvent &&
+          event.propertyName === "filter" &&
+          event.elapsedTime > 0
+        ) {
+          eased.push(getComputedStyle(image).filter);
+        }
+      });
+    });
+
+    const filters = [
+      ["Sepia", PAGE_FILTERS_DRAWN.sepia],
+      ["Greyscale", PAGE_FILTERS_DRAWN.greyscale],
+      ["High contrast", PAGE_FILTERS_DRAWN.highContrast],
+      ["Paper", PAGE_FILTERS_DRAWN.paper],
+    ] as const;
+    for (const [index, [name]] of filters.entries()) {
+      await choose(page, name);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              (window as unknown as { filtersEased: string[] }).filtersEased,
+          ),
+        )
+        .toEqual(filters.slice(0, index + 1).map(([, drawn]) => drawn));
+    }
+  });
+
   test("previews artwork, cancels without saving, and remembers an applied filter", async ({
     page,
   }) => {
@@ -125,7 +255,7 @@ test.describe("page filters", { tag: "@native" }, () => {
     await choose(page, "Paper");
     await expect(artwork).toHaveCSS(
       "filter",
-      "sepia(0.24) saturate(0.85) brightness(0.96)",
+      "grayscale(0) sepia(0.24) saturate(0.85) brightness(0.96) contrast(1)",
     );
     await expect(setting(page)).toHaveCSS("filter", "none");
     expect(await savedLook(page)).toEqual(initial);
@@ -144,9 +274,15 @@ test.describe("page filters", { tag: "@native" }, () => {
     expect(applied[SERIES]).toContain('"pageFilter":"greyscale"');
     expect(applied[SHARED]).toEqual(beforeApply[SHARED]);
     await choose(page, "High contrast");
-    await expect(artwork).toHaveCSS("filter", "contrast(1.38)");
+    await expect(artwork).toHaveCSS(
+      "filter",
+      "grayscale(0) sepia(0) saturate(1) brightness(1) contrast(1.38)",
+    );
     await clickPreviewAction(page, "Cancel filter preview");
-    await expect(artwork).toHaveCSS("filter", "grayscale(1)");
+    await expect(artwork).toHaveCSS(
+      "filter",
+      "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+    );
     await expect(artwork).toHaveAttribute("src", source ?? "");
     await expect(page.locator("[data-shown-page]")).toHaveAttribute(
       "data-shown-page",
@@ -154,7 +290,10 @@ test.describe("page filters", { tag: "@native" }, () => {
     );
 
     await page.reload();
-    await expect(artwork).toHaveCSS("filter", "grayscale(1)");
+    await expect(artwork).toHaveCSS(
+      "filter",
+      "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+    );
   });
 
   test("reveals both preview actions when opening the menu at the drawer edge", async ({
@@ -279,8 +418,14 @@ test.describe("page filters", { tag: "@native" }, () => {
       await page.keyboard.press("End");
       await page.keyboard.press("Enter");
 
-      await expect(left).toHaveCSS("filter", "contrast(1.38)");
-      await expect(right).toHaveCSS("filter", "contrast(1.38)");
+      await expect(left).toHaveCSS(
+        "filter",
+        "grayscale(0) sepia(0) saturate(1) brightness(1) contrast(1.38)",
+      );
+      await expect(right).toHaveCSS(
+        "filter",
+        "grayscale(0) sepia(0) saturate(1) brightness(1) contrast(1.38)",
+      );
       await page.keyboard.press("Escape");
       await expect(setting(page)).toBeHidden();
       await expect(left).toHaveCSS("filter", "none");
@@ -405,7 +550,10 @@ test.describe("long-strip page filters", { tag: "@native" }, () => {
 
     await choose(page, "Sepia");
 
-    await expect(artwork).toHaveCSS("filter", "sepia(0.94)");
+    await expect(artwork).toHaveCSS(
+      "filter",
+      "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+    );
     await expect(strip).toHaveCSS("filter", "none");
     await expect(strip.locator('img[style*="filter"]')).toHaveCount(0);
     expect(await strip.evaluate((element) => element.scrollTop)).toBe(before);

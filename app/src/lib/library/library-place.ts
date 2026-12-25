@@ -40,7 +40,7 @@ export interface CoverGrid {
 
 /** A change the reader made to what the Library lists or how it draws it, moving covers unless it came while something else was moving. */
 export interface LayoutChange {
-  readonly kind: "filter" | "view";
+  readonly kind: "filter" | "view" | "removal";
   readonly moves: boolean;
 }
 
@@ -275,6 +275,13 @@ export class LibraryPlace {
       this.#askUntilRead();
     }
     this.#follow(screen);
+  }
+
+  /** Takes back a change that did not happen after all, so a later one is not moved to in its place. */
+  withdraw(kind: LayoutChange["kind"]): void {
+    if (this.#change?.kind === kind) {
+      this.#change = undefined;
+    }
   }
 
   forget(): void {

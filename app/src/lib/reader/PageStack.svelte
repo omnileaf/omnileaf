@@ -4,8 +4,13 @@
   import { on } from "svelte/events";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-  import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
+  import type { BookPage, PageCrop, PagePanelRect } from "#lib/ipc/bindings.ts";
+  import { isSameValue } from "#lib/library/same-value.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
+  import {
+    AndroidMotion,
+    rearrangeTiming,
+  } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -53,7 +58,13 @@
     showWhenSlow,
     SPINNER_DELAY_MS,
   } from "#lib/reader/show-when-slow.ts";
+  import { PAGE_FILTER_MOTION } from "#lib/reader/page-filter.ts";
   import PageProblem from "#lib/reader/PageProblem.svelte";
+  import {
+    PageReframe,
+    type PageViews,
+    type TurnWay,
+  } from "#lib/reader/page-reframe.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
   import { pagesByUrgency } from "#lib/reader/page-requests.ts";
@@ -179,6 +190,13 @@
     readonly top: number;
   }
 
+  interface Framing {
+    readonly shown: number;
+    readonly rotation: PageRotation;
+    readonly fit: PageFit;
+    readonly part: PagePanelRect | undefined;
+  }
+
   interface TurnedSpread {
     readonly spread: Spread;
     readonly position: number;
@@ -227,6 +245,13 @@
       }
     | undefined;
   let heldMiddle: HeldMiddle | undefined;
+  const motion = new AndroidMotion("reader");
+  const reframe = new PageReframe();
+  let framed = untrack(framedNow);
+  let viewsBefore: PageViews | undefined;
+  let viewsCaught: PageViews | undefined;
+  let way: TurnWay = "shorter";
+  let isRedrawn = false;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
   let drawn: Spread | undefined = $state.raw();
@@ -292,6 +317,35 @@
     if (isAtRest && held === undefined) {
       parting = undefined;
     }
+  });
+
+  $effect.pre(() => {
+    const now = framedNow();
+    untrack(() => {
+      const was = framed;
+      framed = now;
+      if (isDrawnAlike(was, now)) {
+        return;
+      }
+      isRedrawn = true;
+      const cell = shownCell();
+      const caught = viewsCaught;
+      viewsCaught = undefined;
+      viewsBefore =
+        motion.allowed === "moves" &&
+        now.shown === was.shown &&
+        !isBlank &&
+        flight === undefined &&
+        slide === 0 &&
+        cell !== undefined
+          ? (caught ?? reframe.views(cell, was.rotation))
+          : undefined;
+      const couldScroll = was.fit !== "screen" || zoom !== RESTING_ZOOM;
+      if (isAndroidPhone && now.fit !== was.fit && couldScroll) {
+        holdRotationAnchor();
+        viewsCaught = undefined;
+      }
+    });
   });
 
   $effect.pre(() => {
@@ -388,6 +442,9 @@
   });
 
   onDestroy(stopFlying);
+  onDestroy(() => {
+    reframe.stop();
+  });
   onDestroy(() => {
     thumb.letGo();
   });
@@ -528,6 +585,23 @@
       page,
       usesDeliveredSize ? deliveredSizes.get(page.path) : undefined,
     );
+  }
+
+  function framedNow(): Framing {
+    return { shown, rotation, fit, part: guidedPanel?.rect };
+  }
+
+  function isDrawnAlike(one: Framing, other: Framing): boolean {
+    return (
+      one.shown === other.shown &&
+      one.rotation === other.rotation &&
+      one.fit === other.fit &&
+      isSameValue(one.part, other.part)
+    );
+  }
+
+  function shownCell(): Element | undefined {
+    return scroller?.querySelector('[data-turns="0"]') ?? undefined;
   }
 
   function turnedNow(): TurnedSpread {
@@ -791,7 +865,46 @@
     );
   }
 
-  export function holdRotationAnchor(): void {
+  function reframeFrom(before: PageViews | undefined): void {
+    const cell = shownCell();
+    if (before !== undefined && cell !== undefined && scroller !== undefined) {
+      reframe.play(
+        cell,
+        before,
+        rotation,
+        { held: viewportCentre(scroller), way },
+        rearrangeTiming(scroller),
+      );
+    }
+  }
+
+  /** Ends a move so the page can be measured where it is laid out, and says how it was drawn. */
+  function catchReframe(): PageViews | undefined {
+    const cell = shownCell();
+    const caught =
+      reframe.isPlaying && cell !== undefined
+        ? reframe.views(cell, rotation)
+        : undefined;
+    reframe.stop();
+    return caught;
+  }
+
+  /** Reads or sets the scroll place of the page as laid out, then lets a move go on from how the page was drawn. */
+  function onSettledLayout<Result>(run: () => Result): Result {
+    const caught = catchReframe();
+    const result = run();
+    reframeFrom(caught);
+    return result;
+  }
+
+  /** Gets the page ready for a quarter turn on from the Rotate row, however many come before one is drawn. */
+  export function readyToTurn(): void {
+    holdRotationAnchor();
+    way = "clockwise";
+  }
+
+  function holdRotationAnchor(): void {
+    viewsCaught = catchReframe();
     rotationAnchor = undefined;
     heldPoint = undefined;
     if (!canScroll || scroller === undefined) {
@@ -849,9 +962,18 @@
   }
 
   $effect(() => {
-    const angle = rotation;
+    const { rotation: angle } = framedNow();
     untrack(() => {
+      if (!isRedrawn) {
+        return;
+      }
+      const before = viewsBefore;
+      isRedrawn = false;
+      viewsBefore = undefined;
+      reframe.stop();
       restoreRotationAnchor(angle);
+      reframeFrom(before);
+      way = "shorter";
     });
   });
 
@@ -1028,6 +1150,12 @@
   }
 
   function pointInTheMiddle(element: HTMLDivElement): PointOnPage | undefined {
+    return reframe.asLaidOut(() => nearestToTheMiddle(element));
+  }
+
+  function nearestToTheMiddle(
+    element: HTMLDivElement,
+  ): PointOnPage | undefined {
     const centre = viewportCentre(element);
     let nearest = Number.POSITIVE_INFINITY;
     let found: PointOnPage | undefined;
@@ -1137,7 +1265,7 @@
     const room = { width: spaceWidth, height: spaceHeight };
     untrack(() => {
       if (room.width > 0 && room.height > 0) {
-        returnToMiddle();
+        onSettledLayout(returnToMiddle);
       }
     });
   });
@@ -1155,23 +1283,27 @@
   }
 
   export function place(): SpreadPlace | undefined {
-    return scroller === undefined
+    const surface = scroller;
+    return surface === undefined
       ? undefined
-      : {
+      : onSettledLayout(() => ({
           kind: "spread",
           page: shown,
-          shareDown: shareOf(scroller.scrollTop, rangeDown(scroller)),
-          shareAcross: shareOf(scroller.scrollLeft, rangeAcross(scroller)),
-        };
+          shareDown: shareOf(surface.scrollTop, rangeDown(surface)),
+          shareAcross: shareOf(surface.scrollLeft, rangeAcross(surface)),
+        }));
   }
 
   export function restorePlace(target: SpreadPlace): boolean {
     if (!isSpreadSettled || target.page !== shown || scroller === undefined) {
       return false;
     }
-    scroller.scrollTop = target.shareDown * rangeDown(scroller);
-    scroller.scrollLeft = target.shareAcross * rangeAcross(scroller);
-    holdMiddle();
+    const surface = scroller;
+    onSettledLayout(() => {
+      surface.scrollTop = target.shareDown * rangeDown(surface);
+      surface.scrollLeft = target.shareAcross * rangeAcross(surface);
+      holdMiddle();
+    });
     return true;
   }
 
@@ -1601,6 +1733,7 @@
                   style:filter={artworkFilter}
                   class={[
                     "select-none",
+                    PAGE_FILTER_MOTION,
                     frame === undefined
                       ? "relative object-contain block-full inline-full"
                       : "absolute",

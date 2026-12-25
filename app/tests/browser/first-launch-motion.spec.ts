@@ -7,6 +7,7 @@ import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 const HOME_PATH = "/data/Omnileaf";
 const HOME_HEADING =
   /Where Omnileaf saves your data|Your backups and books are in Files/;
+const READY_STEP = 4;
 const LINK_HEADING = "Already have comics or books?";
 
 test.use({
@@ -40,6 +41,42 @@ async function stepAnimationCount(content: Locator): Promise<number> {
         ).length,
   );
 }
+
+test.describe("with a book folder linked", { tag: "@native" }, () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      firstLaunchFinished: () => false,
+      libraryFolders: () => ({
+        folders: [
+          {
+            kind: "linked",
+            id: "2",
+            name: "Sample Comics",
+            location: "/data/Sample Comics",
+            isAvailable: true,
+          },
+        ],
+        next: null,
+      }),
+    },
+  });
+
+  test("grows the finished mark on an Android phone's fast spatial spring", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android phones' motion");
+    await goToStep(page, READY_STEP);
+    const seal = page.locator("[data-ready-seal]");
+    await expect(seal).toHaveCSS("animation-name", "ready-grow");
+    await expect(seal).toHaveCSS("animation-duration", "0.383s");
+    await expect(seal).toHaveCSS("animation-timing-function", /^linear\(/);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(seal).toHaveCSS("animation-name", "none");
+  });
+});
 
 for (const mode of ["on", "navigation-off", "off", "reduced"] as const) {
   test(

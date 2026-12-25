@@ -339,7 +339,10 @@ test("previews a filter above the compact opaque settings pane and restores the 
   await pane.getByRole("combobox", { name: "Page filter" }).click();
   await page.getByRole("option", { name: "Sepia" }).click();
 
-  await expect(artwork).toHaveCSS("filter", "sepia(0.94)");
+  await expect(artwork).toHaveCSS(
+    "filter",
+    "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+  );
   const preview = await boxOf(artwork);
   const settings = await boxOf(pane);
   const header = await boxOf(topBar(page));

@@ -13,6 +13,7 @@ import {
   framesPassed,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  settle,
   sidewaysOverflow,
   test,
   tokenColour,
@@ -27,6 +28,11 @@ import {
   type HeldReads,
   releaseEvery,
 } from "./held-reads.ts";
+import {
+  forgetPlayedMotions,
+  notePlayedMotions,
+  playedMotions,
+} from "./played-motion.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { textClippedUnmarked } from "./text-fit.ts";
 
@@ -38,6 +44,8 @@ const CHAPTER_SEVEN = "Chapter 7";
 const LIBRARY_CHANGED = "library-changed";
 const SHOW_FAILED = "Couldn’t open the folder. Try again.";
 const PLACE_LINE_PX = 20;
+/** A row fades its words and, for a chapter left part way, its progress strip. */
+const PARTS_OF_A_ROW = 2;
 
 async function startPickingFrom(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: `More for ${title}` }).click();
@@ -1007,6 +1015,57 @@ test.describe(
           page.evaluate((): unknown => Reflect.get(window, "reportedErrors")),
         )
         .toContainEqual(failure);
+    });
+  },
+);
+
+test.describe(
+  "a chapter read from its volume's page",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android phones' motion");
+    });
+
+    test("is noted once in its row on coming back", async ({ page }) => {
+      await serveSampleArt(page);
+      await notePlayedMotions(page);
+      await page.goto(VOLUME_PAGE);
+      const chapter = chapterRows(page)
+        .locator('a[data-slot="item"]')
+        .filter({ hasNotText: "Read" })
+        .last();
+      await chapter.click();
+      await expect(page.locator("[data-shown-page]")).toBeVisible();
+      await expect(
+        page.locator('[data-turns="0"] img[data-decoded]'),
+      ).toBeVisible();
+      await forgetPlayedMotions(page);
+      const before = await page
+        .locator("[data-shown-page]")
+        .getAttribute("data-shown-page");
+      await page.keyboard.press("ArrowRight");
+      await expect(page.locator("[data-shown-page]")).not.toHaveAttribute(
+        "data-shown-page",
+        before ?? "",
+      );
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${VOLUME_PAGE}$`, "u"));
+
+      const noted = () => playedMotions(page, "series-reading-noted");
+      await expect.poll(noted).not.toHaveLength(0);
+      await settle(page.getByRole("list", { name: "Books" }));
+      await framesPassed(page);
+      const once = await noted();
+      expect(once.length).toBeLessThanOrEqual(PARTS_OF_A_ROW);
+
+      await page.setViewportSize({ width: 844, height: 390 });
+      await framesPassed(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await framesPassed(page);
+      expect(await noted()).toEqual(once);
     });
   },
 );

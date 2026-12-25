@@ -245,7 +245,10 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await expect(picker(page)).toHaveText("Custom");
 
     await pick(page, "Evening scans");
-    await expect(image(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+    await expect(image(page, 1)).toHaveCSS(
+      "filter",
+      "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+    );
     expect(await kept(page)).toEqual(before);
     await button(page, "Cancel preset preview").click();
     await expect(picker(page)).toBeFocused();
@@ -268,7 +271,10 @@ test.describe("on every platform", { tag: "@native" }, () => {
     expect(applied[ALL]).toBe(before[ALL]);
 
     await page.reload();
-    await expect(image(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+    await expect(image(page, 1)).toHaveCSS(
+      "filter",
+      "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+    );
     await openSettings(page);
     await expect(picker(page)).toHaveText("Evening scans");
     await showReadingSettingsTab(page, "Controls");
@@ -306,7 +312,7 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await pick(page, "Evening scans");
     await expect(image(page, 1)).toHaveCSS(
       "filter",
-      "sepia(0.24) saturate(0.85) brightness(0.96)",
+      "grayscale(0) sepia(0.24) saturate(0.85) brightness(0.96) contrast(1)",
     );
 
     await button(page, "Delete preset").click();
@@ -370,7 +376,10 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await openSettings(page);
     const before = await kept(page);
     await pick(page, "Evening scans");
-    await expect(image(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+    await expect(image(page, 1)).toHaveCSS(
+      "filter",
+      "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+    );
 
     await closeSettings(page);
 
@@ -506,14 +515,23 @@ test.describe("on every platform", { tag: "@native" }, () => {
     const filter = page.getByRole("combobox", { name: "Page filter" });
     await filter.click();
     await page.getByRole("option", { name: "Greyscale" }).click();
-    await expect(image(page, 1)).toHaveCSS("filter", "grayscale(1)");
+    await expect(image(page, 1)).toHaveCSS(
+      "filter",
+      "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+    );
     await expect(page.getByRole("listbox")).toHaveCount(0);
 
     await pick(page, "Evening scans");
-    await expect(image(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+    await expect(image(page, 1)).toHaveCSS(
+      "filter",
+      "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+    );
     await button(page, "Cancel preset preview").click();
 
-    await expect(image(page, 1)).toHaveCSS("filter", "grayscale(1)");
+    await expect(image(page, 1)).toHaveCSS(
+      "filter",
+      "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+    );
     await expect(button(page, "Apply filter")).toBeVisible();
   });
 });
@@ -537,7 +555,10 @@ test("offers a preset saved with fewer settings but not one it can't show in ful
   await page.getByRole("option", { name: "Early scans" }).click();
   await button(page, "Apply preset").click();
 
-  await expect(image(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+  await expect(image(page, 1)).toHaveCSS(
+    "filter",
+    "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+  );
   expect(JSON.parse((await kept(page))[ALL] ?? "")).toMatchObject({
     fit: "width",
     background: "white",

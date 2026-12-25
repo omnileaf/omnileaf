@@ -8,6 +8,7 @@
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
 
+  import { bookAcknowledgement } from "./book-acknowledgement.svelte.ts";
   import { bookSummary, justReadWords, progressOf } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
@@ -27,6 +28,7 @@
     isJustRead?: boolean;
   } = $props();
 
+  const acknowledgement = bookAcknowledgement();
   const summary = $derived(
     isJustRead ? justReadWords(book.pageCount) : bookSummary(book),
   );
@@ -70,14 +72,24 @@
         isJustRead && "text-native-on-row-current",
       ]}
     >
-      <span class={summaryLook}>{summary}</span>
+      <span {@attach acknowledgement?.words(book.id)} class={summaryLook}>
+        {summary}
+      </span>
       <NotConnectedTag class="ms-auto" />
     </ItemDescription>
   {:else}
-    <ItemDescription class={summaryLook}>{summary}</ItemDescription>
+    <ItemDescription
+      {@attach acknowledgement?.words(book.id)}
+      class={summaryLook}
+    >
+      {summary}
+    </ItemDescription>
   {/if}
   {#if hasStrip}
-    <span class="mbs-sm flex block-progress-thin">
+    <span
+      {@attach acknowledgement?.words(book.id)}
+      class="mbs-sm flex block-progress-thin"
+    >
       <BookProgress
         {book}
         class="inline-native-book-progress max-inline-full"

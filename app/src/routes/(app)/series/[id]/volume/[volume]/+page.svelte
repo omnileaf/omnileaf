@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { invalidate } from "$app/navigation";
+  import { afterNavigate, invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
     commands,
@@ -38,7 +38,12 @@
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
   import { VOLUME_MARK_ALL_WORDS } from "#lib/series/mark-all-words.ts";
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
+  import { type LeftReading, leftReading } from "#lib/reader/left-reading.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
+  import {
+    BookAcknowledgement,
+    setBookAcknowledgement,
+  } from "#lib/series/book-acknowledgement.svelte.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import { SERIES_OVERVIEW } from "#lib/series/series-overview.ts";
   import {
@@ -124,12 +129,42 @@
     void readAgainOrLeave();
   }
 
+  const acknowledgement = new BookAcknowledgement(() => books?.list);
+  setBookAcknowledgement(acknowledgement);
+  let left = $state.raw<LeftReading>();
+  afterNavigate(({ complete, shallow }) => {
+    if (!shallow) {
+      left = leftReading.get(complete);
+      leftReading.delete(complete);
+    }
+  });
+
+  $effect(() => {
+    const reading = left;
+    if (reading === undefined || !isAndroidPhone) {
+      return;
+    }
+    let isHere = true;
+    void reading.reported.then((saved) => {
+      if (isHere && saved) {
+        acknowledgement.onceReturned(reading);
+        readAgain();
+      }
+    });
+    return () => {
+      isHere = false;
+    };
+  });
+
   const bookCommands = seriesBookCommands({
     bookmarks: getReaderBookmarks(),
     listName: () => `volume ${String(volumeNumber)} of series ${seriesId}`,
     listed: () => books?.list,
     notices,
     readAgain,
+    onMarked: (picked) => {
+      acknowledgement.onceMarked(picked);
+    },
   });
 
   const folderFinder = noticingFolderFinder(

@@ -10,6 +10,7 @@ import { currentPlatform } from "#lib/page/platform.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { failureNotice } from "./notice-failure.ts";
+import { NOTICE_WINDOW_MS } from "./notice-window.ts";
 import NoticeToast from "./NoticeToast.svelte";
 import { ToastBatch } from "./toast-batch.svelte";
 import ToastContents from "./ToastContents.svelte";
@@ -82,9 +83,9 @@ export interface ToastHandle {
   readonly keep: () => void;
 }
 
+export { NOTICE_WINDOW_MS };
 export const UNDO_WINDOW_MS = 10_000;
 const MS_PER_SECOND = 1000;
-export const NOTICE_WINDOW_MS = 5_000;
 
 interface Lapse {
   readonly windowMs: number;

@@ -36,7 +36,7 @@
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
+  import { getNotices, type Notice } from "#lib/notices/notices.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
@@ -44,7 +44,7 @@
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
-  import { finishedReading } from "#lib/reader/finished-reading.ts";
+  import { leftReading } from "#lib/reader/left-reading.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import type { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
@@ -520,7 +520,7 @@
         restorePlace: (target: SpreadPlace) => boolean;
         shiftInFlight: () => number;
         canPanAcross: () => boolean;
-        holdRotationAnchor: () => void;
+        readyToTurn: () => void;
         holdPoint: (
           point: { x: number; y: number },
           staysThroughResize: boolean,
@@ -735,7 +735,7 @@
   );
 
   function rotatePage(): void {
-    paged?.holdRotationAnchor();
+    paged?.readyToTurn();
     turned = { scope: rotationScope, angle: turnPageClockwise(rotation) };
   }
 
@@ -995,18 +995,30 @@
           : m.reader_panels_unavailable(),
   );
 
+  const partsOpened = $derived({
+    path: pageMode === "split" ? modePath : guidedPath,
+    isSplit: pageMode === "split",
+    direction: reading.direction,
+    jump: modeJump,
+  });
+  let enteredPart = 0;
+
+  /** Settles which part a page opens on before that page is drawn, so it is never painted on the part the last one was left on. */
+  $effect.pre(() => {
+    const { path, isSplit } = partsOpened;
+    untrack(() => {
+      enteredPart = modeEntry?.path === path ? (modeEntry?.part ?? 0) : 0;
+      modeEntry = undefined;
+      partIndex = isSplit ? Math.min(enteredPart, 1) : 0;
+    });
+  });
+
   $effect(() => {
+    const { direction, jump } = partsOpened;
     const path = guidedPath;
-    const direction = reading.direction;
-    const jump = modeJump;
-    const split = pageMode === "split";
-    const entryPath = split ? modePath : path;
-    const entryPart =
-      modeEntry?.path === entryPath ? (modeEntry?.part ?? 0) : 0;
-    modeEntry = undefined;
+    const entryPart = enteredPart;
     panelReply = undefined;
     retryPanels = undefined;
-    partIndex = split ? Math.min(entryPart, 1) : 0;
     if (path === undefined) {
       return;
     }
@@ -1876,13 +1888,26 @@
     }
   }
 
+  let openingNotice: Notice | undefined;
+  onDestroy(() => {
+    if (openingNotice !== undefined) {
+      notices.withdraw(openingNotice);
+    }
+  });
+
+  /** Shows a notice that is only true while this book is open, and takes it down once the book is left. */
+  function sayOfThisBook(notice: Notice): void {
+    notices.show(notice);
+    openingNotice = notice;
+  }
+
   function sayWhereItOpened(): void {
     if (opensAtEnd || !saysWhereABookOpened(platform)) {
       return;
     }
     if (book.startPage === 0) {
       if (hasJumped) {
-        notices.show({
+        sayOfThisBook({
           tone: "plain",
           icon: BookOpen,
           title: m.reader_starting({ title: named.title }),
@@ -1896,7 +1921,7 @@
     if (!hints.showsResumeNotice(chrome.isOnPhone)) {
       return;
     }
-    notices.show({
+    sayOfThisBook({
       tone: "plain",
       icon: BookOpen,
       title: look.showsPageCount
@@ -2351,6 +2376,12 @@
 
   const openingReading = untrack(() => book.reading);
   let showedEarlierPage = false;
+  let firstPageSaved: number | undefined;
+
+  /** Progress kept locked never reaches the report, so browsing under the lock is not reading on. */
+  function hasReadOn(): boolean {
+    return firstPageSaved !== undefined && report.lastPage !== firstPageSaved;
+  }
 
   function justFinished(): boolean {
     const reached = report.lastPage;
@@ -2388,15 +2419,19 @@
         }),
       );
     }
+    const hasFinished = justFinished();
     if (
       !shallow &&
       platform === "android" &&
       book.isInLibrary &&
-      justFinished() &&
-      to?.url.pathname === seriesHref
+      (hasFinished || hasReadOn()) &&
+      to?.params?.id === book.series &&
+      (to.route.id === "/(app)/series/[id]" ||
+        to.route.id === "/(app)/series/[id]/volume/[volume]")
     ) {
-      finishedReading.set(complete, {
+      leftReading.set(complete, {
         book: book.id,
+        hasFinished,
         reported: complete.then(savedByReading, () => false),
       });
     }
@@ -2414,6 +2449,7 @@
     if (lockedProgress === undefined && !isTryingPreset) {
       untrack(() => {
         report.show(page, reached);
+        firstPageSaved ??= report.lastPage;
         showedEarlierPage ||= (report.lastPage ?? page) < pageCount - 1;
       });
     }

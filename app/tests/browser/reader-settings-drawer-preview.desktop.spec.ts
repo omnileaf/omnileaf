@@ -91,7 +91,10 @@ for (const platform of ["linux", "macos", "ios", "android"] as const) {
       await drawer(page).getByRole("combobox", { name: "Page filter" }).click();
       await page.getByRole("option", { name: "Sepia" }).click();
 
-      await expect(artwork).toHaveCSS("filter", "sepia(0.94)");
+      await expect(artwork).toHaveCSS(
+        "filter",
+        "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+      );
       await expectPreview(page, artwork, original.width);
 
       await page.setViewportSize({ width: native ? 390 : 900, height: 540 });
@@ -106,7 +109,10 @@ for (const platform of ["linux", "macos", "ios", "android"] as const) {
 
       await page.setViewportSize(size);
       await expectPreview(page, artwork, original.width);
-      await expect(artwork).toHaveCSS("filter", "sepia(0.94)");
+      await expect(artwork).toHaveCSS(
+        "filter",
+        "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+      );
       await drawer(page)
         .getByRole("button", { name: "Done", exact: true })
         .click();

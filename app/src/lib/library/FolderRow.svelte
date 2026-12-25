@@ -1,6 +1,7 @@
 <script lang="ts" generics="Shown extends ShownFolder">
   import { Folder, House } from "@lucide/svelte";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
@@ -10,6 +11,7 @@
     ItemMedia,
     ItemTitle,
   } from "#lib/components/ui/item/index.ts";
+  import { AndroidMotion, fadeIn } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -18,6 +20,7 @@
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { ICON_SIZE } from "./icon-size";
 
+  const FOLDER_RECONNECTED = "library-folder-reconnected";
   const SEPARATOR = " · ";
   const IOS_ICON_SIZE = 22;
 
@@ -78,6 +81,26 @@
     isFoundEmpty || folder.isAvailable ? undefined : unavailableLine,
   );
   const leadStatus = $derived(statusLine === undefined ? status : undefined);
+  const motion = new AndroidMotion("loading");
+
+  /** Fades in what a folder's row says and offers once the folder can be reached again, the row staying where it is. */
+  function followsReconnection(): Attachment<HTMLElement> {
+    let wasAvailable = untrack(() => folder.isAvailable);
+    return (part) => {
+      const isBack = folder.isAvailable && !wasAvailable;
+      wasAvailable = folder.isAvailable;
+      if (isBack) {
+        fadeIn(
+          part,
+          FOLDER_RECONNECTED,
+          untrack(() => motion.allowed),
+        );
+      }
+    };
+  }
+
+  const wordsFollow = followsReconnection();
+  const actionsFollow = followsReconnection();
 </script>
 
 <Item
@@ -117,6 +140,7 @@
   <ItemContent>
     <ItemTitle class={look.title}>{folderTitle(folder)}</ItemTitle>
     <ItemDescription
+      {@attach wordsFollow}
       class={[
         look.description,
         status !== undefined && "android:max-medium:text-danger",
@@ -140,6 +164,7 @@
   </ItemContent>
   {#if android.isOn}
     <span
+      {@attach actionsFollow}
       class="flex items-center self-center android:max-medium:gap-sm android:max-medium:self-start"
     >
       {@render action?.()}

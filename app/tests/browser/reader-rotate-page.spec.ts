@@ -541,7 +541,10 @@ test("leaves the tap zones, a page filter, cropping and the timer as they were",
   await rotate(page, 1);
 
   await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
-  await expect(artwork(page, 1)).toHaveCSS("filter", "grayscale(1)");
+  await expect(artwork(page, 1)).toHaveCSS(
+    "filter",
+    "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+  );
   await expect.poll(boxes).toEqual(before);
   await openSettings(page);
   await expect(
@@ -800,7 +803,10 @@ test.describe("while a preset is tried", () => {
       await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
 
       await tryPreset(page, "Evening scans");
-      await expect(artwork(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+      await expect(artwork(page, 1)).toHaveCSS(
+        "filter",
+        "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+      );
       await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
       await cancelPreset(page);
       await expect(artwork(page, 1)).toHaveCSS("filter", "none");
@@ -808,7 +814,10 @@ test.describe("while a preset is tried", () => {
 
       await tryPreset(page, "Evening scans");
       await applyPreset(page);
-      await expect(artwork(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+      await expect(artwork(page, 1)).toHaveCSS(
+        "filter",
+        "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+      );
       await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
       expect(
         await page.evaluate(() => JSON.stringify(Object.entries(localStorage))),

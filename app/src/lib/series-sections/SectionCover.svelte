@@ -9,6 +9,7 @@
   import type { ShownCover } from "#lib/library/series-look.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookAcknowledgement } from "#lib/series/book-acknowledgement.svelte.ts";
   import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
@@ -46,6 +47,7 @@
 
   const name = $derived(shownBookName(book, isStandIn));
 
+  const acknowledgement = bookAcknowledgement();
   const meta = $derived(
     [isStandIn ? undefined : volumeWords(book), progressWords(book)]
       .filter((words) => words !== undefined)
@@ -84,7 +86,12 @@
           <SelectionMark isOn={isPicked} />
         {/if}
       {:else if book.reading.state === "read"}
-        <span data-read-mark aria-hidden="true" class={look.readMark}>
+        <span
+          {@attach acknowledgement?.words(book.id)}
+          data-read-mark
+          aria-hidden="true"
+          class={look.readMark}
+        >
           <Icon name="check" size={look.readCheckSize} />
         </span>
       {/if}
@@ -92,7 +99,11 @@
         <NewBookBadge placement="cover" />
       {/if}
     </span>
-    <span aria-hidden="true" class={look.progressRow}>
+    <span
+      {@attach acknowledgement?.words(book.id)}
+      aria-hidden="true"
+      class={look.progressRow}
+    >
       <BookProgress {book} class="inline-full" />
     </span>
     <span class={[look.caption, showsFinish && "items-start p-xs"]}>
@@ -111,15 +122,20 @@
       {#if showsFinish}
         <JustReadBadge />
         <span
+          {@attach acknowledgement?.words(book.id)}
           class="text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta wrap-anywhere"
         >
           {justReadWords(book.pageCount)}
         </span>
       {:else if isAway}
-        <span class={look.meta}>{meta}</span>
+        <span {@attach acknowledgement?.words(book.id)} class={look.meta}>
+          {meta}
+        </span>
         <NotConnectedTag class={look.awayTag} />
       {:else}
-        <span class={look.meta}>{meta}</span>
+        <span {@attach acknowledgement?.words(book.id)} class={look.meta}>
+          {meta}
+        </span>
       {/if}
     </span>
   </PickableLink>

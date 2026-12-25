@@ -189,6 +189,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { isCoreFailure } from "#lib/errors/core-failure.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
   import {
     EXPANDED_QUERY,
@@ -1374,11 +1375,17 @@
       return;
     }
     const targets = removing;
+    const respond = touchResponse();
     isRemoving = true;
+    if (androidPhone.isOn) {
+      place.hold("removal");
+    }
+    const listedBefore = loaded?.series.items;
     const removed = await commands.removeFromLibrary(targets, deleteFiles);
     isRemoving = false;
     removing = undefined;
     if (removed.status !== "ok") {
+      place.withdraw("removal");
       noticeFailureOf(
         notices,
         removed.error,
@@ -1386,6 +1393,20 @@
         MAY_LAPSE,
       );
       return;
+    }
+    const listedNow = loaded?.series.items ?? [];
+    if (
+      androidPhone.isOn &&
+      listedNow !== listedBefore &&
+      targets.some(({ id }) => listedNow.some((one) => one.id === id))
+    ) {
+      place.hold("removal");
+    }
+    if (
+      androidPhone.isOn &&
+      removed.data.files.every(({ outcome }) => outcome.kind !== "failed")
+    ) {
+      respond("confirm");
     }
     selection.end();
     void noteRemoval(notices, removed.data, screenshotMode.isOn);

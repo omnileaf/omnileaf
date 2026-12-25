@@ -1,8 +1,11 @@
 <script lang="ts">
+  import type { AnimationGroup } from "#lib/appearance/animations.svelte.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import DependentSettings from "#lib/settings/DependentSettings.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
 
   import { TAP_ZONE_ACTION_NAMES, TAP_ZONE_NAMES } from "./reader-names.ts";
@@ -27,6 +30,8 @@
     settings,
     labelledBy,
     usesAndroidRow = false,
+    group = "navigation",
+    isDivided = false,
   }: {
     settings: {
       readonly look: Pick<ReaderLook, TapZoneSetting>;
@@ -37,6 +42,8 @@
     };
     labelledBy?: string;
     usesAndroidRow?: boolean;
+    group?: AnimationGroup;
+    isDivided?: boolean;
   } = $props();
 
   const id = $props.id();
@@ -55,6 +62,7 @@
   };
   const look = $derived(settings.look);
   const mapping = $derived(fixedTapZones(look.tapZones, look.customTapZones));
+  const shownMapping = lastShown(() => mapping);
   const choices = $derived(
     TAP_ZONES.map((value) => ({ value, label: TAP_ZONE_NAMES[value]() })),
   );
@@ -135,8 +143,17 @@
   </p>
 {/snippet}
 
-{#if mapping !== undefined}
-  {#if look.tapZones === "custom" && usesZoneRows}
+<DependentSettings
+  {group}
+  {isDivided}
+  isShown={mapping !== undefined}
+  class="flex flex-col"
+>
+  <DependentSettings
+    {group}
+    isShown={look.tapZones === "custom" && usesZoneRows}
+    class="flex flex-col"
+  >
     {@render swapHelp()}
     {#each TAP_ZONE_POSITIONS as position (position)}
       <SettingChoiceRow
@@ -150,14 +167,18 @@
         }}
       />
     {/each}
-  {/if}
+  </DependentSettings>
   <div
     class={[
       "flex flex-col gap-sm pbe-sm",
       usesAndroidRow && !usesZoneRows && "px-lg",
     ]}
   >
-    {#if look.tapZones === "custom" && !usesZoneRows}
+    <DependentSettings
+      {group}
+      isShown={look.tapZones === "custom" && !usesZoneRows}
+      class="flex flex-col gap-sm"
+    >
       {@render swapHelp()}
       {#each TAP_ZONE_POSITIONS as position (position)}
         {@const select = {
@@ -196,7 +217,7 @@
           </div>
         {/if}
       {/each}
-    {/if}
+    </DependentSettings>
     <ul
       dir="ltr"
       aria-label={m.reader_tap_zones_preview()}
@@ -210,10 +231,12 @@
             {positionNames[position]()}
           </span>
           <span dir="auto" class="text-small">
-            {TAP_ZONE_ACTION_NAMES[mapping[position]]()}
+            {shownMapping.current === undefined
+              ? ""
+              : TAP_ZONE_ACTION_NAMES[shownMapping.current[position]]()}
           </span>
         </li>
       {/each}
     </ul>
   </div>
-{/if}
+</DependentSettings>
