@@ -91,10 +91,7 @@
       isRound={look === "android"}
       class={look === "pane"
         ? "block-pane-app-icon inline-pane-app-icon"
-        : [
-            "block-app-icon inline-app-icon",
-            look === "android" && "mbe-sm rounded-full",
-          ]}
+        : ["block-app-icon inline-app-icon", look === "android" && "mbe-sm"]}
     />
     <h2
       class={[
@@ -191,7 +188,7 @@
     class={[
       "text-center text-muted",
       look === "android"
-        ? "pbs-xl text-native-row-subtitle"
+        ? "pbs-xl text-native-row-subtitle android:max-medium:pbs-sm"
         : "px-md text-footnote",
     ]}
   >
