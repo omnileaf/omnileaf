@@ -1,5 +1,12 @@
 import { ANDROID_TEST_APP_ID, adbShell } from "./android-settings.ts";
-import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
+import {
+  type ElementSize,
+  type Locator,
+  pollUntil,
+  type Session,
+  type WebElement,
+  xpath,
+} from "./webdriver.ts";
 
 const APP_DETAILS = "android.settings.APPLICATION_DETAILS_SETTINGS";
 const STORAGE_AND_CACHE = xpath("//*[starts-with(@text, 'Storage')]");
@@ -11,9 +18,22 @@ const ROW_SETTLES_MS = 2_000;
 const SCREEN_SIZE = /(\d+)x(\d+)$/;
 const SLOW_ENOUGH_NOT_TO_FLING_MS = 1_000;
 
-async function scrollDownALittle(): Promise<void> {
+/** The most of the screen's height the navigation bar takes on the test screens, where a tap meant for a row under it lands on the bar. */
+const NAVIGATION_BAR = 0.075;
+
+async function screenSize(): Promise<ElementSize> {
   const size = SCREEN_SIZE.exec(await adbShell("wm", "size"));
-  const [middle, height] = [Number(size?.[1]) / 2, Number(size?.[2])];
+  return { width: Number(size?.[1]), height: Number(size?.[2]) };
+}
+
+async function isTappedAboveTheBar(row: WebElement): Promise<boolean> {
+  const [{ y, height }, screen] = await Promise.all([row.rect(), screenSize()]);
+  return y + height / 2 < screen.height * (1 - NAVIGATION_BAR);
+}
+
+async function scrollDownALittle(): Promise<void> {
+  const { width, height } = await screenSize();
+  const middle = width / 2;
   await adbShell(
     "input",
     "swipe",
@@ -29,10 +49,11 @@ async function scrollToAndTap(session: Session, row: Locator): Promise<void> {
   const shown = await pollUntil(
     async () => {
       const found = await session.findWithin(row, ROW_SETTLES_MS);
-      if (found === undefined) {
-        await scrollDownALittle();
+      if (found !== undefined && (await isTappedAboveTheBar(found))) {
+        return found;
       }
-      return found;
+      await scrollDownALittle();
+      return undefined;
     },
     ROW_TIMEOUT_MS,
     `the row at ${row.value}`,
