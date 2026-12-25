@@ -183,7 +183,7 @@ test.describe(
       ).toBeAttached();
       await expect(
         page.getByRole("button", {
-          name: `${SERIES_TITLE} Chapter 12 · 1 of 24, Jump to a book`,
+          name: `${SERIES_TITLE} Chapter 12 · Page 1 of 24, Jump to a book`,
         }),
       ).toBeVisible();
       await expect(

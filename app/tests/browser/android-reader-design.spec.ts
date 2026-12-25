@@ -8,6 +8,8 @@ import {
 
 const LIST_BELOW_TOOLS = 8;
 const LIST_ABOVE_SHEET_END = 24;
+const TITLE_REACH = 194;
+const PRESSED_STRENGTH = "0.12";
 
 test.describe("the reader as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -27,6 +29,35 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
       await expect(
         bar.getByRole("link", { name: /^Next chapter/ }),
       ).toBeVisible();
+    });
+
+    test("reaches 4 px past the title when it is pressed, tinting the words too", async ({
+      page,
+    }) => {
+      await continueReading(page, MANGA);
+      const trigger = page.getByRole("button", { name: /Jump to a book$/ });
+      await expect(trigger).toBeVisible();
+
+      expect((await boxOf(trigger)).width).toBeCloseTo(TITLE_REACH, 0);
+      await trigger.hover();
+      await page.mouse.down();
+      await expect
+        .poll(() =>
+          trigger.evaluate((button) => {
+            const layer = getComputedStyle(button, "::after");
+            return {
+              isTheInk:
+                layer.backgroundColor === getComputedStyle(button).color,
+              strength: layer.opacity,
+              isOverTheWords: layer.position === "absolute",
+            };
+          }),
+        )
+        .toEqual({
+          isTheInk: true,
+          strength: PRESSED_STRENGTH,
+          isOverTheWords: true,
+        });
     });
 
     test("starts the jump list right under its tools and ends it above the sheet’s end", async ({

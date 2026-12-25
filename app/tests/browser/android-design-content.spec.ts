@@ -72,7 +72,7 @@ test.describe(
 
       await expect(
         page.getByRole("button", {
-          name: "Sample Series 04 Volume 3 · 14 of 192, Jump to a book",
+          name: "Sample Series 04 Volume 3 · Page 14 of 192, Jump to a book",
         }),
       ).toBeVisible();
     });
