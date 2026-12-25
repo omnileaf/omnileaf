@@ -128,7 +128,17 @@ struct Target<'a> {
     files: Vec<ListedFile>,
 }
 
-impl Target<'_> {
+impl<'a> Target<'a> {
+    /// The app's own folder, while it can be listed.
+    fn inside(private: &'a PathFolder) -> Option<Self> {
+        private.files().ok().map(|files| Self {
+            place: BackupPlace::InsideApp,
+            tree: None,
+            folder: private,
+            files,
+        })
+    }
+
     fn lists(&self, name: &str) -> bool {
         self.files.iter().any(|file| file.name == name)
     }
@@ -266,8 +276,17 @@ fn back_up<T: SharedTurn>(
     let Some(mut target) = run.target(tree.as_deref(), home.as_deref(), &private) else {
         return run.fail(FailureKind::Unwritable);
     };
-    if ask == Ask::IfDue && target.place == BackupPlace::HomeBackups {
-        run.bring_home(&mut target, &private);
+    if ask == Ask::IfDue
+        && target.place == BackupPlace::HomeBackups
+        && run.bring_home(&mut target, &private).is_err()
+    {
+        if let Some(tree) = tree.as_deref() {
+            run.note_problem(FolderProblemKind::Unreachable, tree);
+        }
+        let Some(inside) = Target::inside(&private) else {
+            return run.fail(FailureKind::Unwritable);
+        };
+        target = inside;
     }
     let digest = hex(&snapshot.digest());
     if ask == Ask::IfDue && run.still_holds(&target, &digest) {
@@ -463,12 +482,7 @@ impl Run<'_> {
             (None, _) => self.record.folder_problem = None,
             (Some(_), None) => {}
         }
-        private.files().ok().map(|files| Target {
-            place: BackupPlace::InsideApp,
-            tree: None,
-            folder: private,
-            files,
-        })
+        Target::inside(private)
     }
 
     fn skipped_or_failed(&mut self, error: &LibraryError) -> BackupRun {
@@ -567,24 +581,21 @@ impl Run<'_> {
         drop(self.record.save(self.data_folder));
     }
 
-    /// Copies the automatic backups kept inside the app into the home folder's Backups folder, the first written first, each deleted inside only once its copy is whole there and recorded, so a run stopped anywhere leaves one of the two; the rest wait for a later run once a restore waits or the folder takes no more.
-    fn bring_home(&mut self, target: &mut Target<'_>, private: &PathFolder) {
+    /// Copies the automatic backups kept inside the app into the home folder's Backups folder, the first written first, each deleted inside only once its copy is whole there and recorded, so a run stopped anywhere leaves one of the two; the rest wait for a later run once a restore waits or the folder takes no more; it fails only when the folder can no longer be listed.
+    fn bring_home(&mut self, target: &mut Target<'_>, private: &PathFolder) -> io::Result<()> {
         let inside: Vec<KeptBackup> = self
             .record
             .written_in(BackupPlace::InsideApp, None)
             .cloned()
             .collect();
         if inside.is_empty() {
-            return;
+            return Ok(());
         }
         self.settle_unfinished(target);
-        let Ok(files) = target.folder.files() else {
-            return;
-        };
-        target.files = files;
+        target.files = target.folder.files()?;
         for kept in inside {
             if (self.is_waited_for)() {
-                return;
+                return Ok(());
             }
             let bytes = match kept.find_in(private) {
                 Found::AsWritten(bytes) => bytes,
@@ -598,12 +609,13 @@ impl Run<'_> {
                 .copy_at_home(&kept, target)
                 .or_else(|| self.copy_home(&kept, &bytes, target))
             else {
-                return;
+                target.files = target.folder.files()?;
+                return Ok(());
             };
             self.record
                 .brought_home(&kept, target.tree.as_deref(), &file);
             if self.record.save_onto_disk(self.data_folder).is_err() {
-                return;
+                return Ok(());
             }
             if is_deleted(private, &kept.file) {
                 self.forget_inside(&kept);
@@ -618,6 +630,7 @@ impl Run<'_> {
             self.prune(target, &newest);
             self.keep();
         }
+        Ok(())
     }
 
     fn forget_inside(&mut self, copy: &KeptBackup) {
@@ -675,19 +688,11 @@ impl Run<'_> {
                 if let Some(tree) = tree {
                     self.note_problem(failure.problem(), tree);
                 }
-                match private.files() {
-                    Ok(files) => {
-                        let inside = Target {
-                            place: BackupPlace::InsideApp,
-                            tree: None,
-                            folder: private,
-                            files,
-                        };
-                        self.write_into(&inside, outgoing)
-                            .map(|file| (file, inside))
-                    }
-                    Err(_) => Err(WriteFailure::Failed(FailureKind::Unwritable)),
-                }
+                let Some(inside) = Target::inside(private) else {
+                    return Err(WriteFailure::Failed(FailureKind::Unwritable));
+                };
+                self.write_into(&inside, outgoing)
+                    .map(|file| (file, inside))
             }
             written => written.map(|file| (file, target)),
         }
@@ -818,7 +823,7 @@ impl Run<'_> {
     }
 }
 
-/// Whether an unfinished file still needs a later run: one listed and still this app's is deleted here, unless a restore waits.
+/// Whether an unfinished file still needs a later run: one listed and still this app's is deleted here, unless a restore waits; one the folder says it did not delete waits even when it is gone, since a slow rename may just have named it.
 fn is_left_unfinished(
     kept: &KeptBackup,
     target: &Target<'_>,
@@ -836,7 +841,7 @@ fn is_left_unfinished(
         Found::Unreadable => return true,
         Found::Unidentified => false,
     };
-    is_ours && (is_waited_for() || !is_deleted(target.folder, &kept.file))
+    is_ours && (is_waited_for() || target.folder.delete(&kept.file).is_err())
 }
 
 /// What the name a partial file was to be given holds.

@@ -1089,6 +1089,159 @@ async fn backups_stay_inside_the_app_while_the_home_folder_takes_no_files() {
     assert!(library.private_names().is_empty());
 }
 
+#[tokio::test]
+async fn slow_renames_while_moving_backups_home_leave_no_backup_twice_and_none_untracked() {
+    let (library, scratch) = keeping_three("job-slow-moving").await;
+    let path = scratch.path().join("Backups");
+    let folder = UnheardRename {
+        inner: ProviderFolder(path.clone()),
+        ends: Cell::new(RenameEnds::TimedOut),
+    };
+    let inside = kept_inside(&library, 0, 1).await;
+
+    for day in 1..4 {
+        run_at(&library, &Fixed(&folder), FIRST_RUN_MS + day * DAY_MS);
+    }
+    folder.ends.set(RenameEnds::Heard);
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 4 * DAY_MS);
+
+    let kept = names_in(&path);
+    assert!(kept.contains(&inside[0]), "{kept:?}");
+    assert!(kept.len() <= 3, "{kept:?}");
+    assert!(!kept.iter().any(|name| name.contains("-2.")), "{kept:?}");
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.into_iter().map(|(name, _)| name).eq(kept));
+    assert!(library.record().unfinished.is_empty());
+}
+
+/// Gives up on naming a file, and names it only once the file is to be deleted for the second time, as a provider slow with both.
+struct RenamedAtTheLast {
+    inner: ProviderFolder,
+    pending: Cell<Option<(String, String)>>,
+    deletes: Cell<usize>,
+}
+
+impl BackupFolder for RenamedAtTheLast {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        if self.deletes.get() > 0 {
+            return self.inner.rename(from, to);
+        }
+        self.pending.set(Some((from.to_owned(), to.to_owned())));
+        Err(io::Error::other("the provider took too long"))
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.deletes.set(self.deletes.get() + 1);
+        if self.deletes.get() == 1 {
+            return Err(io::Error::other("the provider took too long"));
+        }
+        if let Some((from, to)) = self.pending.take() {
+            self.inner.rename(&from, &to)?;
+        }
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_named_just_as_its_partial_is_deleted_is_still_found_by_the_next_run() {
+    let (library, scratch) = keeping_three("job-late-moving").await;
+    let path = scratch.path().join("Backups");
+    let folder = RenamedAtTheLast {
+        inner: ProviderFolder(path.clone()),
+        pending: Cell::new(None),
+        deletes: Cell::new(0),
+    };
+    kept_inside(&library, 0, 1).await;
+
+    for day in 1..3 {
+        run_at(&library, &Fixed(&folder), FIRST_RUN_MS + day * DAY_MS);
+    }
+
+    let kept = names_in(&path);
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.into_iter().map(|(name, _)| name).eq(kept));
+    assert!(library.private_names().is_empty());
+}
+
+/// Names a file late, answering that it did not, and lists nothing from then on while `offline`.
+struct GoneAfterRename {
+    inner: UnheardRename,
+    offline: Cell<bool>,
+    renames: Cell<usize>,
+}
+
+impl BackupFolder for GoneAfterRename {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        if self.offline.get() && self.renames.get() > 0 {
+            return Err(io::Error::other("the provider is offline"));
+        }
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.renames.set(self.renames.get() + 1);
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_home_folder_that_can_no_longer_be_listed_after_a_slow_rename_gets_no_more_that_run() {
+    let (library, scratch) = keeping_three("job-gone-moving").await;
+    let path = scratch.path().join("Backups");
+    let folder = GoneAfterRename {
+        inner: UnheardRename {
+            inner: ProviderFolder(path.clone()),
+            ends: Cell::new(RenameEnds::TimedOut),
+        },
+        offline: Cell::new(true),
+        renames: Cell::new(0),
+    };
+    let inside = kept_inside(&library, 0, 1).await;
+    library.link_folder("Another shelf").await;
+
+    let ended = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+    let renames = folder.renames.get();
+    let problem = library.record().folder_problem.map(|problem| problem.kind);
+    folder.offline.set(false);
+    folder.inner.ends.set(RenameEnds::Heard);
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(ended, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(renames, 1);
+    assert_eq!(problem, Some(FolderProblemKind::Unreachable));
+    let kept = names_in(&path);
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    assert_eq!(kept[0], inside[0]);
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.into_iter().map(|(name, _)| name).eq(kept));
+    assert!(library.private_names().is_empty());
+}
+
 /// A turn free when the run takes it, and wanted by a restore ever after.
 struct WantedAtOnce(Cell<bool>);
 
