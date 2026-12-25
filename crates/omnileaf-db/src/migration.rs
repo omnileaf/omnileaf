@@ -2986,14 +2986,25 @@ mod tests {
         );
     }
 
-    #[test]
-    fn remembers_every_book_held_before_and_after_the_upgrade_once_it_is_gone() {
+    #[tokio::test]
+    async fn remembers_every_book_held_before_and_after_the_upgrade_once_it_is_gone() {
         const BEFORE_BOOKS_WERE_REMEMBERED: usize = 85;
         let scratch = ScratchLibrary::new("books-ever-held-upgrade");
-        drop(
+        let earlier =
             Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_BOOKS_WERE_REMEMBERED])
-                .unwrap(),
-        );
+                .unwrap();
+        earlier
+            .write(|transaction| {
+                let mut writer = Writer::begin(transaction, 0)?;
+                writer.set_removed(book(3), true)?;
+                writer.set_position(book(4), 1)?;
+                writer.set_bookmark(book(5), 1, true)?;
+                writer.finish()?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        drop(earlier);
         let connection = Connection::open(&scratch.config.path).unwrap();
         connection
             .execute_batch(
@@ -3014,14 +3025,14 @@ mod tests {
 
         assert_eq!(
             books_ever_held(&connection),
-            BTreeSet::from([book(1), book(2)])
+            (1..=5).map(book).collect::<BTreeSet<_>>()
         );
-        add_book_row(&connection, book(3));
+        add_book_row(&connection, book(6));
         connection.execute("DELETE FROM book", []).unwrap();
-        add_book_row(&connection, book(3));
+        add_book_row(&connection, book(6));
         assert_eq!(
             books_ever_held(&connection),
-            BTreeSet::from([book(1), book(2), book(3)])
+            (1..=6).map(book).collect::<BTreeSet<_>>()
         );
     }
 
