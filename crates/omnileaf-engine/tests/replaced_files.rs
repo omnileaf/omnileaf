@@ -414,7 +414,9 @@ async fn a_rescan_of_replaced_files_cut_off_goes_on_with_the_rest_and_hands_read
         shelf.put(&shelf.path(&volume(file)), NEW + u64::from(file));
     }
 
-    shelf.rescan_cut_off(0, CutOff::Dropped).await;
+    shelf
+        .rescan_cut_off(0, CutOff::RefusedOver(shelf.book(u64::from(last))))
+        .await;
 
     assert_eq!(shelf.files_read_by_a_rescan().await, 9);
     let read = Reading::of(shelf.book(3));
