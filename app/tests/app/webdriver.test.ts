@@ -374,16 +374,24 @@ test("passes over a match that is removed while it is checked", async () => {
 interface ReplacingServerOptions {
   readonly requests?: string[];
   readonly replacements?: readonly string[];
+  readonly bodies?: unknown[];
 }
 
 function serverReplacingItsElementOnce(
   staleRoute: string,
   answers: Readonly<Record<string, unknown>>,
-  { requests = [], replacements = ["new"] }: ReplacingServerOptions = {},
+  {
+    requests = [],
+    replacements = ["new"],
+    bodies = [],
+  }: ReplacingServerOptions = {},
 ): Promise<URL> {
   let lookups = 0;
-  return serve((route, response) => {
+  return serve((route, response, body) => {
     requests.push(route);
+    if (route in answers && body !== "") {
+      bodies.push(JSON.parse(body));
+    }
     if (route === "POST /session") {
       reply(response, 200, { sessionId: "replaced" });
     } else if (route === "POST /session/replaced/elements") {
@@ -438,13 +446,13 @@ test("clicks the match that replaced one removed after it was found", async () =
   expect(requests).toContain("POST /session/replaced/element/new/click");
 });
 
-test("presses Return on the match", async () => {
-  const requests: string[] = [];
+test("presses Return on the match that replaced one removed after it was found", async () => {
+  const bodies: unknown[] = [];
   const session = await Session.start(
     await serverReplacingItsElementOnce(
       "POST /session/replaced/element/old/value",
       { "POST /session/replaced/element/new/value": null },
-      { requests },
+      { bodies },
     ),
     {},
   );
@@ -452,7 +460,7 @@ test("presses Return on the match", async () => {
 
   await element.pressReturn();
 
-  expect(requests).toContain("POST /session/replaced/element/new/value");
+  expect(bodies).toEqual([{ text: "\uE007" }]);
 });
 
 test("gives up a click on a match the page removed as it moved on", async () => {
