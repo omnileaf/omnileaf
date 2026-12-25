@@ -2336,10 +2336,12 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .execute_batch(
             "DROP TRIGGER series_findable_by_chapter_title_after_insert;
          DROP TRIGGER series_findable_by_chapter_title_again_after_retitle;
+         DROP TRIGGER series_findable_by_chapter_title_again_after_file_retitle;
          DROP TRIGGER series_unfindable_by_chapter_title_before_delete;
          DROP TRIGGER book_unfindable_by_chapter_title_before_delete;
          DROP TRIGGER book_carries_its_chapter_title_before_move;
          DROP TABLE series_chapter_title_fts;
+         DROP VIEW series_chapter_title_words;
          DROP VIEW series_chapter_title;
          DROP TRIGGER book_ever_held_after_insert;
          DROP TABLE book_ever_held;

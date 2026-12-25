@@ -1041,16 +1041,22 @@ async fn finds_no_series_by_words_spread_over_two_of_its_chapters() {
 #[tokio::test]
 async fn finds_no_series_by_the_file_names_or_the_numbers_of_its_chapters() {
     let library = Library::with("chapter-title-numbers", &CHAPTERED_SHELF).await;
-    library
-        .title_chapter("Sample Series 01", "Chapter 1", "Chapter 1")
-        .await;
+    for (series, title) in [
+        ("Sample Series 01", "Chapter 12: The Long Tide"),
+        ("The Harbour Letters", "Vol. 1 Chapter 12"),
+    ] {
+        library.title_chapter(series, "Chapter 1", title).await;
+    }
 
-    let found = [
-        library.finding("chapter 1").await,
-        library.finding("extra").await,
-    ];
+    let mut found = Vec::new();
+    for text in ["chapter", "vol", "chapter 12", "extra", "long tide"] {
+        found.push(library.finding(text).await);
+    }
 
-    assert_eq!(found, [Vec::<String>::new(), Vec::new()]);
+    assert_eq!(
+        found,
+        [vec![], vec![], vec![], vec![], vec!["Sample Series 01"]]
+    );
 }
 
 #[tokio::test]

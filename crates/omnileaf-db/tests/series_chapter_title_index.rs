@@ -33,14 +33,18 @@ const SERIES: [&str; 3] = ["Sample Series 01", "Sample Series 02", "Sample Serie
 const ROOTS: [&str; 2] = ["/media/Comics", "/media/Manga"];
 const BOOKS: u32 = 6;
 
-/// Each found only by its own words, so a search for one names exactly the chapters holding it.
-const TITLES: [&str; 4] = [
-    "Harbour Gate at Night",
-    "Salt and Lantern",
-    "Chapter 12: The Long Tide",
-    "第12話 灯台守",
+/// The titles the index holds, each beside the words it finds it by, which no other title here has.
+const TITLES: [(&str, &str); 4] = [
+    ("Harbour Gate at Night", "Harbour Gate at Night"),
+    ("Salt and Lantern (Part 2)", "Salt and Lantern"),
+    ("Chapter 12: The Long Tide", "The Long Tide"),
+    ("第12話 灯台守", "灯台守"),
 ];
-const NUMBERS: [&str; 5] = ["Chapter 12", "Vol. 3", "#12", "12", "  "];
+const NUMBERS: [&str; 5] = ["Chapter 12", "Vol. 3", "Capítulo 12", "12", "  "];
+
+/// A title its own file goes by at times, when the index leaves it out.
+const TITLE_OF_A_FILE: &str = "Harbour Gate at Night";
+const FILE_TITLES: [&str; 2] = ["Sample File 01", TITLE_OF_A_FILE];
 
 /// A series by its title, the book in it and the title the index finds the book by.
 type Indexed = BTreeSet<(String, Vec<u8>, String)>;
@@ -52,6 +56,11 @@ enum Change {
         number: u32,
         series: &'static str,
         title: Option<&'static str>,
+        file_title: &'static str,
+    },
+    RenameFile {
+        number: u32,
+        file_title: &'static str,
     },
     DeleteDetails {
         number: u32,
@@ -76,10 +85,20 @@ enum Change {
 fn change() -> impl Strategy<Value = Change> {
     let number = 0..BOOKS;
     let series = || select(SERIES.as_slice());
-    let title = option::of(select([TITLES.as_slice(), NUMBERS.as_slice()].concat()));
+    let titles = TITLES.map(|(title, _)| title);
+    let title = option::of(select([titles.as_slice(), NUMBERS.as_slice()].concat()));
+    let file_title = || select(FILE_TITLES.as_slice());
     prop_oneof![
-        8 => (number.clone(), series(), title)
-            .prop_map(|(number, series, title)| Change::Record { number, series, title }),
+        8 => (number.clone(), series(), title, file_title()).prop_map(
+            |(number, series, title, file_title)| Change::Record {
+                number,
+                series,
+                title,
+                file_title,
+            }
+        ),
+        2 => (number.clone(), file_title())
+            .prop_map(|(number, file_title)| Change::RenameFile { number, file_title }),
         1 => number.clone().prop_map(|number| Change::DeleteDetails { number }),
         1 => number.prop_map(|number| Change::RemoveBook { number }),
         1 => series().prop_map(|series| Change::DeleteSeries { series }),
@@ -127,7 +146,7 @@ impl Library {
             .unwrap()
     }
 
-    async fn record(&self, number: u32, series: &str, title: Option<&str>) {
+    async fn record(&self, number: u32, series: &str, title: Option<&str>, file_title: &str) {
         let root = *self
             .roots
             .get(usize::try_from(number).unwrap() % ROOTS.len())
@@ -140,7 +159,7 @@ impl Library {
                 size: 1,
             }])
             .unwrap(),
-            title: format!("Harbour Gate {number}"),
+            title: file_title.to_owned(),
             added_at_ms: ADDED_AT_MS,
             page_count: 10,
             details: BookDetails {
@@ -180,7 +199,18 @@ impl Library {
                 number,
                 series,
                 title,
-            } => self.record(number, series, title).await,
+                file_title,
+            } => self.record(number, series, title, file_title).await,
+            Change::RenameFile { number, file_title } => {
+                self.execute(
+                    "UPDATE book SET title = ?2 WHERE id = ?1",
+                    vec![
+                        book(number).as_bytes().to_vec().into(),
+                        file_title.to_owned().into(),
+                    ],
+                )
+                .await;
+            }
             Change::DeleteDetails { number } => {
                 self.execute(
                     "DELETE FROM book_details WHERE book_id = ?1",
@@ -265,9 +295,9 @@ impl Library {
                     WHERE series_chapter_title_fts MATCH ?1",
                 )?;
                 let mut indexed = Indexed::new();
-                for title in TITLES {
+                for (title, words) in TITLES {
                     let found = statement
-                        .query_map([format!("\"{title}\""), title.to_owned()], |row| {
+                        .query_map([format!("\"{words}\""), title.to_owned()], |row| {
                             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
                         })?
                         .collect::<Result<Vec<_>, _>>()?;
@@ -291,16 +321,22 @@ impl Library {
             .read(|connection| {
                 let held = connection
                     .prepare(
-                        "SELECT series.title, book.id, book_details.title FROM book_details
+                        "SELECT series.title, book.id, book_details.title, book.title
+                        FROM book_details
                         JOIN book ON book.id = book_details.book_id
                         JOIN series ON series.local_id = book.series_local_id
                         WHERE book_details.title IS NOT NULL",
                     )?
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-                    .collect::<Result<Vec<(String, Vec<u8>, String)>, _>>()?;
+                    .query_map([], |row| {
+                        Ok(((row.get(0)?, row.get(1)?, row.get(2)?), row.get(3)?))
+                    })?
+                    .collect::<Result<Vec<((String, Vec<u8>, String), String)>, _>>()?;
                 Ok(held
                     .into_iter()
-                    .filter(|(_, _, title)| TITLES.contains(&title.as_str()))
+                    .filter(|((_, _, title), file_title)| {
+                        TITLES.iter().any(|(indexed, _)| indexed == title) && title != file_title
+                    })
+                    .map(|(held, _)| held)
                     .collect())
             })
             .await

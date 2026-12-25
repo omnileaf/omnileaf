@@ -2649,7 +2649,8 @@ mod tests {
             (7, 1, "Harbour Gate at Night"),
             (7, 2, "Chapter 12"),
             (9, 3, " The Harbour Master "),
-            (11, 4, "Salt and Lantern"),
+            (11, 4, "Chapter 12: Salt and Lantern"),
+            (13, 5, "Harbour_File"),
         ] {
             add_book_to_series(&connection, series, number);
             connection
