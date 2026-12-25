@@ -19,7 +19,7 @@ import {
 } from "#lib/sample-library/sample-backups.ts";
 
 import { backupResultsTeller } from "./backup-results.ts";
-import { BackupWorks } from "./backup-work.svelte.ts";
+import { BackupWorks, type PageBackupWork } from "./backup-work.svelte.ts";
 import { BackupsPage } from "./backups-page.svelte.ts";
 import { RestoreFlow } from "./restore-flow.svelte.ts";
 import { SaveCopy } from "./save-copy.svelte.ts";
@@ -162,7 +162,7 @@ function app(scenario: Scenario = {}) {
     return { works, stop };
   };
   const { works, stop } = open();
-  const restoreFlow = (of = works) =>
+  const restoreFlow = (of: PageBackupWork = works) =>
     new RestoreFlow(
       asked,
       () => notices,
