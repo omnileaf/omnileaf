@@ -1294,13 +1294,20 @@ mod tests {
     type Asked = (usize, usize, usize);
 
     impl SharedShelf {
+        /// What opening the book asked for, answered once every page is in memory, so that no page read ahead is counted to the next opening.
         async fn reopen(&self) -> (usize, Asked) {
             let [book] = first_books(&self.library).await;
             let (before, described) = (self.asked(), self.described());
             let opened = self.router.open_book(&self.library, book, Vec::new()).await;
             let (listings, opens) = self.asked_since(before);
             let asked = (listings, opens, self.described() - described);
-            (opened.unwrap().pages.len(), asked)
+            let pages = opened.unwrap().pages;
+            for page in &pages {
+                self.router
+                    .respond(&self.library, &format!("/{}", page.path))
+                    .await;
+            }
+            (pages.len(), asked)
         }
 
         fn described(&self) -> usize {
