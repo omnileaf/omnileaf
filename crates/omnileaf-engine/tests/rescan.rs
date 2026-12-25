@@ -790,6 +790,7 @@ impl Volumes {
         );
     }
 
+    #[cfg(unix)]
     fn marked_contents(&self) -> Vec<(BookId, Vec<u8>)> {
         self.folder
             .scanned
