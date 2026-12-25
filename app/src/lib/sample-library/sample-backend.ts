@@ -1651,6 +1651,15 @@ export function sampleBackend(
     };
   }
 
+  function unreadableFolderEntry() {
+    return {
+      folder: troubledFolder(),
+      problem: { kind: "lostAccess" } as const,
+      hiddenSeries: countUnlessHidingAdult(0),
+      isShownAnyway: false,
+    };
+  }
+
   function missingFolderHolding(
     series: SampleSeries | undefined,
     book?: SampleBook,
@@ -2434,6 +2443,7 @@ export function sampleBackend(
       troubledScans !== undefined
         ? [emptiedFolderEntry()]
         : []),
+      ...(scenario.folders === "unreadable" ? [unreadableFolderEntry()] : []),
     ],
     seriesMissingFolder: (id) => missingFolderHolding(locateSeries(id)),
     bookMissingFolder: (id) => {
