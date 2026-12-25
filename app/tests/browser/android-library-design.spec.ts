@@ -1,3 +1,5 @@
+import type { Locator, Page } from "@playwright/test";
+
 import { designsOnAndroid } from "./android-design-screens.ts";
 import {
   boxOf,
@@ -7,6 +9,16 @@ import {
   test,
 } from "./fixtures.ts";
 import { serveSampleArt } from "./screens.ts";
+
+function tiles(page: Page): Locator {
+  return page.getByRole("list", { name: "Series" }).getByRole("listitem");
+}
+
+async function openLibrary(page: Page): Promise<void> {
+  await serveSampleArt(page);
+  await page.goto("/");
+  await expect(tiles(page).first()).toBeVisible();
+}
 
 test.describe("the library as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -75,6 +87,24 @@ test.describe("the library as designed", { tag: "@native" }, () => {
 
   test.describe("covers", () => {
     test.use({ backend: designsOnAndroid({ content: "designs-128-series" }) });
+
+    test("shades the title on a compact cover the way the designs do", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      await page.getByRole("button", { name: "View options" }).click();
+      await page.getByRole("radio", { name: "Compact" }).click();
+      await page.keyboard.press("Escape");
+
+      const shade = tiles(page)
+        .first()
+        .locator("p", { hasText: "Sample Series 01" })
+        .locator("..");
+      await expect(shade).toHaveCSS(
+        "background-image",
+        "linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.88) 40%)",
+      );
+    });
   });
 
   test.describe("stacked covers", () => {

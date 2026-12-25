@@ -267,6 +267,7 @@
   --native-radius-cover: 4px;
   --native-radius-picked-tile: 8px;
   --native-spacing-read-mark: 1.5rem;
+  --native-color-cover-shade: rgba(0, 0, 0, 0.88);
   --native-radius-cover-badge: var(--radius-label-badge);
   --native-spacing-cover-badge: 16px;
   --native-color-veil: color-mix(in oklch, color-mix(in oklch, oklch(0 0 0) 78%, var(--primary)) 68%, transparent);

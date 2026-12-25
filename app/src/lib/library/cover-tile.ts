@@ -335,7 +335,8 @@ const COVER_TILE_LOOKS = {
     progressRoom: "max-medium:block",
     coverOnlyLink: ANDROID_FRAME_ON_COVER,
     compactProgressRow: "max-medium:block",
-    compactBand: "max-medium:px-sm max-medium:pbs-xl",
+    compactBand:
+      "max-medium:bg-linear-to-b/srgb max-medium:from-transparent max-medium:from-0% max-medium:to-native-cover-shade max-medium:to-40% max-medium:px-sm max-medium:pbs-xl",
     continueDisc: ANDROID_PHONE_CONTINUE,
     pickedRing: ANDROID_PICKED_COVER,
     title: ANDROID_TILE_TITLE,

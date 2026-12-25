@@ -344,6 +344,7 @@
   --radius-native-cover: var(--native-radius-cover);
   --radius-native-picked-tile: var(--native-radius-picked-tile);
   --spacing-native-read-mark: var(--native-spacing-read-mark);
+  --color-native-cover-shade: var(--native-color-cover-shade);
   --color-native-cover-badge: var(--native-color-cover-badge);
   --color-native-on-cover-badge: var(--native-color-on-cover-badge);
   --radius-native-cover-badge: var(--native-radius-cover-badge);
