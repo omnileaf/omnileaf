@@ -239,7 +239,7 @@ impl Drop for Capture<'_> {
 mod tests {
     use std::time::Duration;
 
-    use omnileaf_engine::{PanelCrop, PanelCropSize, PanelRect};
+    use omnileaf_engine::{CropTurn, PanelCrop, PanelCropSize, PanelRect};
 
     use super::*;
 
@@ -262,6 +262,7 @@ mod tests {
                     width: 2,
                     height: 1,
                 },
+                turn: CropTurn::Upright,
             },
         }
     }
