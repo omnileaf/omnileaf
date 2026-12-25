@@ -109,8 +109,7 @@ public class FolderAccessPlugin
             }
             scope.answer(invoke) {
                 val described = scope.withinBound(LISTING_BOUND) { signal -> trees.describe(tree, signal) }
-                grants.keep(tree)
-                described
+                described.put("isWritable", grants.keep(tree))
             }
         }
 

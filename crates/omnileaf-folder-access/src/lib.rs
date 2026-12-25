@@ -15,10 +15,6 @@ mod handed_messages;
 #[cfg(target_os = "ios")]
 mod ios;
 mod listings;
-#[cfg_attr(
-    not(any(target_os = "android", test)),
-    expect(dead_code, reason = "only Android's folders have a place to work out")
-)]
 mod place;
 mod reply;
 mod streamed_copy;
@@ -37,4 +33,4 @@ pub use handed_document::{DocumentUri, HandedDocument};
 #[cfg(target_os = "ios")]
 pub use ios::{FolderAccess, init};
 pub use reply::{PickedFolder, ReopenedFolder};
-pub use tree_messages::LinkedBefore;
+pub use tree_messages::{FolderToWrite, LinkedBefore};
