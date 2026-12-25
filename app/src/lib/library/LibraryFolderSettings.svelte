@@ -130,7 +130,7 @@
   });
 
   const adding = new FolderAdding(
-    () => addFolder(),
+    (linkedBefore) => addFolder(linkedBefore),
     () => notices,
     { orders: folderOrderOffers() },
   );
@@ -447,8 +447,8 @@
     {usesStandIns}
     isLinking={adding.isPickDisabled}
     label={m.first_launch_from_backup()}
-    onLink={() => {
-      void adding.add();
+    onLink={(folder: FolderToLink) => {
+      void adding.add(folder);
     }}
     onGiveUp={(folder: FolderToLink) => {
       putOffFolders?.giveUp(folder, usesStandIns);

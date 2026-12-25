@@ -2263,8 +2263,8 @@ export function sampleBackend(
     whatsNewNotice: updates.whatsNewNotice,
     libraryProblem: () => null,
     homeArrival: () => null,
-    addLibraryFolder: (kept) => {
-      sampleBackups.linkNextFolder();
+    addLibraryFolder: (kept, linkedBefore) => {
+      sampleBackups.linkFolder(linkedBefore);
       const restored = restoreRemovedBooks();
       const skipped =
         scenario.skipped === "types"

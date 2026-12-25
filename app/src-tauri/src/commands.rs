@@ -427,15 +427,17 @@ async fn add_library_folder(
     window: Window,
     library: State<'_, Library>,
     kept: ResultKept,
+    linked_before: Option<omnileaf_backup_job::FolderToLink>,
 ) -> Result<Option<AddedFolder>, IpcError> {
     #[cfg(target_os = "android")]
     {
         let _ = (library, kept);
-        let picked = crate::android_folder_import::add(window.app_handle()).await?;
+        let picked = crate::android_folder_import::add(window.app_handle(), linked_before).await?;
         Ok(picked.map(|scan| AddedFolder::ImportStarted { scan }))
     }
     #[cfg(not(target_os = "android"))]
     {
+        drop(linked_before);
         let picked = off_the_runtime(move || pick_folder(&window)).await?;
         let Some(folder) = picked else {
             return Ok(None);

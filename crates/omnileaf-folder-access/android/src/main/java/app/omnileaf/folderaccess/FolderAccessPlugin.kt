@@ -50,6 +50,13 @@ public class DocumentArgs {
 @InvokeArg
 public class PickArgs {
     public var near: String? = null
+    public var linkedBefore: LinkedBeforeArgs? = null
+}
+
+@InvokeArg
+public class LinkedBeforeArgs {
+    public lateinit var name: String
+    public lateinit var place: String
 }
 
 @InvokeArg
@@ -81,10 +88,10 @@ public class FolderAccessPlugin
             if (isPicking) {
                 return invoke.reject("The folder picker is already open.")
             }
-            val near = invoke.parseArgs(PickArgs::class.java).near
+            val asked = invoke.parseArgs(PickArgs::class.java)
             isPicking = true
             try {
-                startActivityForResult(invoke, folderPickerIntent(near?.toUri()), FOLDER_PICKED)
+                startActivityForResult(invoke, folderPickerIntent(host.startOf(asked)), FOLDER_PICKED)
             } catch (error: ActivityNotFoundException) {
                 isPicking = false
                 rejectPicker(invoke, error)
@@ -254,16 +261,19 @@ private fun rejectPicker(
     invoke.reject(error.message ?: error.toString())
 }
 
+private fun Activity.startOf(asked: PickArgs): DocumentAddress =
+    pickerStart(asked.near?.toUri()?.let(::treeAddressOf)) {
+        asked.linkedBefore?.let { oldPlaceStart(it.name, it.place, getSystemService(StorageManager::class.java).knownVolumes(this)) }
+    }
+
 /**
  * A picker grants a tree only the access its intent asks for, so it is asked for write access beside read, and it opens
- * inside the folder it is given, so a lost folder is offered by opening the folder that held it.
+ * inside the folder it is given.
  */
-private fun folderPickerIntent(near: Uri?): Intent {
-    val start = pickerStart(near?.let(::treeAddressOf))
-    return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+private fun folderPickerIntent(start: DocumentAddress): Intent =
+    Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         .addFlags(READ_WRITE_GRANT)
         .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(start.authority, start.documentId))
-}
 
 private fun treeAddressOf(tree: Uri): DocumentAddress? {
     val authority = tree.authority ?: return null

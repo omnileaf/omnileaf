@@ -32,7 +32,12 @@
   } from "#lib/components/ui/item/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
-  import { commands, type Every, type Keep } from "#lib/ipc/bindings.ts";
+  import {
+    commands,
+    type Every,
+    type FolderToLink,
+    type Keep,
+  } from "#lib/ipc/bindings.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import {
@@ -113,11 +118,11 @@
   let active = true;
   const canLink = (): boolean => active && phone.isOn;
   const adding = new FolderAdding(
-    async () => {
+    async (linkedBefore) => {
       if (!canLink()) {
         return { status: "ok", data: null };
       }
-      const result = await addFolderKeepingResult();
+      const result = await addFolderKeepingResult(linkedBefore);
       if (!canLink()) {
         return { status: "ok", data: null };
       }
@@ -214,10 +219,10 @@
     void goto(resolve("/(app)/settings/library"));
   }
 
-  async function link(): Promise<void> {
+  async function link(folder: FolderToLink): Promise<void> {
     isLinking = true;
     try {
-      await adding.add();
+      await adding.add(folder);
     } finally {
       isLinking = false;
     }
@@ -242,8 +247,8 @@
         folders={page.foldersToLink.folders}
         usesStandIns={screenshotMode.isOn}
         isLinking={isLinking || adding.isPickDisabled}
-        onLink={() => {
-          void link();
+        onLink={(folder: FolderToLink) => {
+          void link(folder);
         }}
         onPutOff={() => {
           void page.putOffLinking();

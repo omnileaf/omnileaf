@@ -1,6 +1,7 @@
 import type {
   FolderBeingAdded,
   FolderScanState,
+  FolderToLink,
   IpcErrorCode,
   LibraryFolder,
 } from "#lib/ipc/bindings.ts";
@@ -171,7 +172,7 @@ export class FolderAdding implements FolderScanFollower {
     this.#followed.heardAll(states);
   }
 
-  async add(): Promise<void> {
+  async add(linkedBefore?: FolderToLink): Promise<void> {
     if (this.#isAsking || this.isPickDisabled) {
       return;
     }
@@ -183,22 +184,25 @@ export class FolderAdding implements FolderScanFollower {
     } finally {
       this.#isAsking = false;
     }
-    await this.addWith(this.addFolder);
+    await this.addWith(() => this.addFolder(linkedBefore), linkedBefore);
   }
 
-  async addWith(addFolder: AddFolder): Promise<void> {
+  async addWith(
+    addFolder: AddFolder,
+    linkedBefore?: FolderToLink,
+  ): Promise<void> {
     this.#isPicking = true;
     const result = await this.#orders.add(addFolder).finally(() => {
       this.#isPicking = false;
     });
     if (result.status === "error") {
-      this.#fail(result.error.code);
+      this.#fail(result.error.code, linkedBefore);
       return;
     }
     if (result.data !== null && "failure" in result.data) {
       const { scan, failure } = result.data;
       if (failure !== null) {
-        this.#fail(failure);
+        this.#fail(failure, linkedBefore);
       }
       this.#awaited =
         this.#awaited === undefined || scan > this.#awaited
@@ -225,9 +229,9 @@ export class FolderAdding implements FolderScanFollower {
     }
   }
 
-  #fail(code: IpcErrorCode): void {
+  #fail(code: IpcErrorCode, linkedBefore?: FolderToLink): void {
     this.#failure = addFailureNotice(code, () => {
-      void this.add();
+      void this.add(linkedBefore);
     });
     this.notices().show(this.#failure);
   }

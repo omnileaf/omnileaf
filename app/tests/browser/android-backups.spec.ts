@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { FolderToLink } from "../../src/lib/ipc/bindings.ts";
 import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
 import { FakeFolderScans } from "../../src/lib/ipc/fake-folder-scans.ts";
 import { sampleBookId } from "../../src/lib/sample-library/sample-library.ts";
@@ -287,7 +288,17 @@ test.describe(
     });
 
     test.describe("folders put off after a restore", () => {
-      sampleWith();
+      const pickedFrom: (FolderToLink | null)[] = [];
+      sampleWith({}, (backend) => ({
+        ...backend,
+        addLibraryFolder: (kept, linkedBefore) => {
+          pickedFrom.push(linkedBefore);
+          return backend.addLibraryFolder(kept, linkedBefore);
+        },
+      }));
+      test.beforeEach(() => {
+        pickedFrom.length = 0;
+      });
 
       async function putOffLinking(page: Page): Promise<Locator> {
         await backups(page);
@@ -325,6 +336,34 @@ test.describe(
         await waiting.getByRole("button", { name: "Link Manga" }).tap();
 
         await expect(waiting).toHaveCount(0);
+      });
+
+      test("open the picker where each was, from Backups and from Settings, Library, and a plain Add a folder nowhere", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        const manga = page.getByRole("button", { name: "Link Manga" });
+        await manga.tap();
+        await expect(manga).toHaveCount(0);
+        await page.getByRole("button", { name: "Not now" }).tap();
+        await page.goto("/settings/library");
+        const comics = page.getByRole("button", { name: "Link Comics" });
+        await comics.tap();
+        await expect(comics).toHaveCount(0);
+        await page.getByRole("button", { name: "Add a folder" }).tap();
+
+        await expect
+          .poll(() => pickedFrom)
+          .toEqual([
+            { name: "Manga", place: "SD card" },
+            { name: "Comics", place: "Internal storage" },
+            null,
+          ]);
       });
 
       test("are removed there for good unless Undo brings them back", async ({

@@ -23,7 +23,7 @@
     folders: readonly FolderToLink[];
     usesStandIns: boolean;
     isLinking: boolean;
-    onLink: () => void;
+    onLink: (folder: FolderToLink) => void;
     onGiveUp?: (folder: FolderToLink) => void;
     label?: string;
     rowClass?: string;
@@ -78,7 +78,7 @@
         class="shrink-0 px-md"
         onclick={() => {
           if (!isLinking) {
-            onLink();
+            onLink(folder);
           }
         }}
       >

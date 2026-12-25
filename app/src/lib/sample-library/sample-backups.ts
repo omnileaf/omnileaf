@@ -4,6 +4,7 @@ import type {
   BackupStatus,
   BackupSettingsChange,
   ChosenBackup,
+  FolderToLink,
   OpenedBackup,
   RecentBackup,
   RecentId,
@@ -242,11 +243,11 @@ function afterAWhile<Answer>(answer: Answer): Promise<Answer> {
   });
 }
 
-/** The sample's backup commands, and a way for adding a folder to link the next folder a restore named, as picking it would. */
+/** The sample's backup commands, and a way for adding a folder to link the folder asked for, or else the next one a restore named, as picking it would. */
 export interface SampleBackups {
   readonly commands: BackupCommands;
   readonly status: (settings: AutomaticBackups) => BackupStatus;
-  readonly linkNextFolder: () => void;
+  readonly linkFolder: (asked: FolderToLink | null) => void;
 }
 
 /** The folders the sample's restored backup names. */
@@ -395,6 +396,15 @@ export function sampleBackupCommands(
     choice.restoreCommitted();
     return "undone";
   };
+  const dropFolderToLink = (dropped: FolderToLink | undefined): void => {
+    const at = foldersToLink.folders.findIndex(
+      ({ name, place }) => name === dropped?.name && place === dropped.place,
+    );
+    foldersToLink = {
+      ...foldersToLink,
+      folders: foldersToLink.folders.filter((_, index) => index !== at),
+    };
+  };
   const commands: BackupCommands = {
     backUpNow: () => {
       switch (choice.backUpNow) {
@@ -478,14 +488,8 @@ export function sampleBackupCommands(
       foldersToLink = { ...foldersToLink, putOff: true };
       return null;
     },
-    giveUpLinkingFolder: ({ name, place }) => {
-      const at = foldersToLink.folders.findIndex(
-        (folder) => folder.name === name && folder.place === place,
-      );
-      foldersToLink = {
-        ...foldersToLink,
-        folders: foldersToLink.folders.filter((_, index) => index !== at),
-      };
+    giveUpLinkingFolder: (folder) => {
+      dropFolderToLink(folder);
       return null;
     },
   };
@@ -508,11 +512,8 @@ export function sampleBackupCommands(
             stoppedSinceMs: status.folderProblem?.sinceMs ?? null,
           };
     },
-    linkNextFolder: () => {
-      foldersToLink = {
-        ...foldersToLink,
-        folders: foldersToLink.folders.slice(1),
-      };
+    linkFolder: (asked) => {
+      dropFolderToLink(asked ?? foldersToLink.folders[0]);
     },
   };
 }

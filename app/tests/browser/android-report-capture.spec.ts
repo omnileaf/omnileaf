@@ -82,13 +82,13 @@ function captureBackend(): FakeBackend {
       return gathered;
     },
     shownProblemReport: () => shown,
-    addLibraryFolder: async (kept) => {
+    addLibraryFolder: async (kept, linkedBefore) => {
       if (holdPicker) {
         await new Promise<void>((resolve) => {
           answerPicker = resolve;
         });
       }
-      return sample.addLibraryFolder(kept);
+      return sample.addLibraryFolder(kept, linkedBefore);
     },
     captureProblemReportScreenshot: async (id) => {
       captured.push(id);
