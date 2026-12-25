@@ -181,6 +181,9 @@
   }
 
   function choose(index: number): void {
+    if (index === page?.index) {
+      return;
+    }
     chosen = index;
     size = undefined;
     selection = undefined;

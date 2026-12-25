@@ -1071,6 +1071,40 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     ]);
   });
 
+  test("keeps the area drawn when the page already chosen is pressed again", async ({
+    context,
+    platform,
+  }) => {
+    const { page, asked } = await reading(
+      {},
+      { layout: "two" },
+    )({
+      context,
+      platform,
+    });
+    await expect(pageImage(page, 1)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(pageImage(page, 3)).toBeVisible();
+    const dialog = await openCrop(page, 2);
+    const chosen = dialog.getByRole("button", { name: "Page 2", exact: true });
+    const area = dialog.locator("[data-panel-crop-selection]");
+    await expect(chosen).toHaveAttribute("aria-pressed", "true");
+    await dialog
+      .getByRole("button", { name: "Top left corner" })
+      .press("Shift+ArrowRight");
+    const drawn = await boxOf(area);
+
+    await chosen.click();
+
+    await expect(area).toBeVisible();
+    expect(boxesDiffer(await boxOf(area), drawn)).toBeLessThan(1);
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+    await expect(reviewDialog(page)).toBeVisible();
+    expect(askedOf(asked, "previewPanelExport")).toEqual([
+      expect.objectContaining({ path: `page/v1/${BOOK_ID}/1/1` }),
+    ]);
+  });
+
   turnedTest(
     "offers either page of a turned spread",
     async ({ context, shownOn }) => {
