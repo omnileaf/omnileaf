@@ -712,7 +712,7 @@ async fn choosing_a_folder_tells_no_failure_a_later_check_had_settled() {
 fn damage_the_choice(library: &TestLibrary) {
     fs::write(
         this_install(library.path()).join("backups-folder.json"),
-        r#"{"tree":"content://doc"#,
+        r#"{"tree":"content:"#,
     )
     .unwrap();
 }
