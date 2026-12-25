@@ -2,7 +2,7 @@ use std::{
     collections::BTreeMap,
     fmt,
     fs::{self, File},
-    path::Path,
+    path::{self, Path},
     thread,
     time::{Duration, Instant},
 };
@@ -10,7 +10,7 @@ use std::{
 use anyhow::Context;
 use zip::ZipArchive;
 
-use crate::{android, devices::adb_on, process::Machine, test_device};
+use crate::{android, process::Machine, test_device};
 
 const NATIVE_LIBRARIES: &str = "lib/";
 const BYTES_PER_MB: u64 = 1_000_000;
@@ -136,18 +136,29 @@ pub(crate) fn start(
     let title = first_screen_title(root)?;
     let serial = test_device::ready_emulator(machine, toolchain, chosen)?;
     let adb = toolchain.adb();
-    let on_device = |args: &[&str]| adb_on(machine, &adb, &serial, args);
+    let on_device =
+        |args: &[&str]| machine.output_of(adb.as_os_str(), &[&["-s", &serial], args].concat());
+    let apk = path::absolute(apk).with_context(|| format!("find {}", apk.display()))?;
     let apk = apk
         .to_str()
         .with_context(|| format!("name {} to adb", apk.display()))?;
+    let packages = on_device(&["shell", "pm", "list", "packages", APP_ID])
+        .with_context(|| format!("list the apps on {serial}"))?;
     anyhow::ensure!(
-        on_device(&["shell", "pm", "path", APP_ID]).is_none(),
+        !is_installed(&packages),
         "{APP_ID} is already on {serial}; uninstall it first, because this check starts from a first launch and removes the app after"
     );
     on_device(&["install", apk]).with_context(|| format!("install the APK on {serial}"))?;
     let outcome = first_launch(on_device, &title, patience);
     on_device(&["uninstall", APP_ID]).with_context(|| format!("remove {APP_ID} from {serial}"))?;
     outcome
+}
+
+/// The listing also names every package whose name only starts with the app's.
+fn is_installed(packages: &str) -> bool {
+    packages
+        .lines()
+        .any(|line| line.trim().strip_prefix("package:") == Some(APP_ID))
 }
 
 fn first_screen_title(root: &Path) -> anyhow::Result<String> {
@@ -163,7 +174,7 @@ fn first_screen_title(root: &Path) -> anyhow::Result<String> {
 }
 
 fn first_launch(
-    on_device: impl Fn(&[&str]) -> Option<String>,
+    on_device: impl Fn(&[&str]) -> anyhow::Result<String>,
     title: &str,
     patience: Patience,
 ) -> anyhow::Result<()> {
@@ -171,7 +182,7 @@ fn first_launch(
     on_device(&["shell", "am", "start", "-W", "-n", MAIN_SCREEN]).context("start the app")?;
     let deadline = Instant::now() + patience.timeout;
     let is_drawn = loop {
-        if on_device(DUMP_SCREEN).is_some_and(|screen| screen.contains(title)) {
+        if on_device(DUMP_SCREEN).is_ok_and(|screen| screen.contains(title)) {
             break true;
         }
         if Instant::now() >= deadline {
@@ -317,7 +328,8 @@ mod tests {
 
     struct FakeEmulator {
         qemu: &'static str,
-        is_installed: bool,
+        packages: Option<&'static str>,
+        install_failure: Option<&'static str>,
         screen: &'static str,
         crash: &'static str,
         log: &'static str,
@@ -328,7 +340,8 @@ mod tests {
         fn showing(screen: &'static str) -> Self {
             Self {
                 qemu: "1\n",
-                is_installed: false,
+                packages: Some("package:app.omnileaf.e2e\n"),
+                install_failure: None,
                 screen,
                 crash: "",
                 log: "",
@@ -342,27 +355,40 @@ mod tests {
     }
 
     impl Machine for FakeEmulator {
-        fn stdout_of(&self, _program: &OsStr, args: &[&str]) -> Option<String> {
+        fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String> {
+            self.output_of(program, args).ok()
+        }
+
+        fn output_of(&self, _program: &OsStr, args: &[&str]) -> anyhow::Result<String> {
             if args == android::LIST_ATTACHED {
-                return Some(format!("List of devices attached\n{EMULATOR} device\n"));
+                return Ok(format!("List of devices attached\n{EMULATOR} device\n"));
             }
             let ["-s", serial, command @ ..] = args else {
-                return None;
+                anyhow::bail!("not for a device: {args:?}");
             };
             assert_eq!(*serial, EMULATOR);
             self.calls.borrow_mut().push(command.join(" "));
             let output = match command {
                 ["shell", "getprop", "ro.boot.qemu"] => self.qemu,
                 ["shell", "getprop", "sys.boot_completed"] => "1",
-                ["shell", "pm", "path", _] if !self.is_installed => return None,
+                ["shell", "pm", "list", "packages", _] => {
+                    self.packages.context("adb: device offline")?
+                }
+                ["install", _] if let Some(reason) = self.install_failure => {
+                    anyhow::bail!(reason)
+                }
                 ["exec-out", "uiautomator", ..] => self.screen,
                 ["logcat", "-b", "crash", ..] => self.crash,
                 ["logcat", "-d", "--pid", "42"] => self.log,
                 ["shell", "pidof", _] => "42\n",
                 _ => "",
             };
-            Some(output.to_owned())
+            Ok(output.to_owned())
         }
+    }
+
+    fn install_command() -> String {
+        format!("install {}", path::absolute("app.apk").unwrap().display())
     }
 
     fn start_on(emulator: &FakeEmulator, name: &str) -> anyhow::Result<()> {
@@ -397,7 +423,7 @@ mod tests {
         let started = start_on(&emulator, "drawn");
 
         assert!(started.is_ok(), "{started:?}");
-        assert!(emulator.has_run("install app.apk"));
+        assert!(emulator.has_run(&install_command()));
         assert!(emulator.has_run("uninstall app.omnileaf"));
     }
 
@@ -486,12 +512,37 @@ mod tests {
     #[test]
     fn leaves_an_app_that_is_already_there_alone() {
         let emulator = FakeEmulator {
-            is_installed: true,
+            packages: Some("package:app.omnileaf.e2e\npackage:app.omnileaf\n"),
             ..FakeEmulator::showing(TITLE)
         };
 
         assert!(start_on(&emulator, "installed").is_err());
         assert!(!emulator.has_run("uninstall app.omnileaf"));
+    }
+
+    #[test]
+    fn installs_nothing_when_the_packages_cannot_be_listed() {
+        let emulator = FakeEmulator {
+            packages: None,
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        let failure = format!("{:#}", start_on(&emulator, "unlisted").unwrap_err());
+
+        assert!(failure.contains("device offline"), "{failure}");
+        assert!(!emulator.has_run(&install_command()));
+    }
+
+    #[test]
+    fn says_why_adb_refused_the_apk() {
+        let emulator = FakeEmulator {
+            install_failure: Some("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"),
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        let failure = format!("{:#}", start_on(&emulator, "refused").unwrap_err());
+
+        assert!(failure.contains("INSUFFICIENT_STORAGE"), "{failure}");
     }
 
     #[test]
@@ -502,7 +553,7 @@ mod tests {
         };
 
         assert!(start_on(&phone, "phone").is_err());
-        assert!(!phone.has_run("install app.apk"));
+        assert!(!phone.has_run(&install_command()));
     }
 
     #[test]
