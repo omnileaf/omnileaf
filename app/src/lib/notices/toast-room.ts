@@ -28,7 +28,8 @@ function writeToastRoom(property: string, room: number | undefined): void {
   }
 }
 
-const RISE_STEPS = 100;
+/** Enough that a bar of up to 100px reports its place to within half a pixel of where it comes to rest. */
+const RISE_STEPS = 200;
 const RISE_SHARES = Array.from(
   { length: RISE_STEPS + 1 },
   (_, step) => step / RISE_STEPS,
@@ -111,10 +112,11 @@ export function dockedBarRoom(): number {
   return Number.isFinite(room) ? Math.max(0, room) : 0;
 }
 
+/** Keeps whole pixels, as a bar at the end of a page rests on the room it makes there and would settle between two pixels with it. */
 export function makesToastRoom(property: string): Attachment<HTMLElement> {
   return (element) => {
     const stop = watchRoomBelow(element, (room) => {
-      writeToastRoom(property, room);
+      writeToastRoom(property, Math.round(room));
     });
     return () => {
       stop();

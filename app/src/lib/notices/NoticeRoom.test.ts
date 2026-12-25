@@ -226,6 +226,21 @@ for (const { what, raises } of [
   });
 }
 
+test("keeps the room of a bar resting between two pixels in whole pixels", () => {
+  const bar = document.createElement("div");
+  bar.style.cssText = "position: fixed; inset: auto 0 0.25px; height: 64px";
+  document.body.append(bar);
+
+  const stop = makesToastRoom(DOCKED_BAR_TOAST_ROOM)(bar);
+
+  expect(
+    document.documentElement.style.getPropertyValue(DOCKED_BAR_TOAST_ROOM),
+  ).toBe("64px");
+
+  bar.remove();
+  stop?.();
+});
+
 test("counts only what the notice covers of a list that ends above the window's foot", async () => {
   const notices = await renderWith(40);
   notices.show(failure("First sample failure"));
