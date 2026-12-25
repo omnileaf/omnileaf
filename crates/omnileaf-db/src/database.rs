@@ -307,6 +307,33 @@ mod tests {
         assert_eq!(counts.try_iter().collect::<Vec<_>>(), [2, 3]);
     }
 
+    #[tokio::test]
+    async fn a_watch_that_panics_leaves_the_commit_in_place_and_its_hearer_told() {
+        let scratch = ScratchLibrary::new("commit-watch-panics");
+        let database = Database::open_with(&scratch.config, &[NOTES]).unwrap();
+        database.watch_commits(|_| panic!("the watch fails"));
+        let (told, hears) = std::sync::mpsc::channel();
+
+        let written = database
+            .write_then(
+                |transaction| {
+                    Ok(transaction.execute("INSERT INTO note (body) VALUES ('more')", [])?)
+                },
+                move |added| told.send(*added).unwrap(),
+            )
+            .await;
+        let kept: i64 = database
+            .read(|connection| {
+                Ok(connection.query_row("SELECT count(*) FROM note", [], |row| row.get(0))?)
+            })
+            .await
+            .unwrap();
+
+        assert!(matches!(written, Err(Error::JobPanicked)));
+        assert_eq!(hears.try_iter().collect::<Vec<_>>(), [1]);
+        assert_eq!(kept, 2);
+    }
+
     #[test]
     fn refuses_a_migration_that_leaves_a_reference_dangling() {
         let scratch = ScratchLibrary::new("dangling");
