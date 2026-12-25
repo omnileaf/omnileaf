@@ -1,4 +1,5 @@
 use std::{
+    io,
     ops::ControlFlow,
     path::{Path, PathBuf},
     sync::Arc,
@@ -271,7 +272,26 @@ pub fn open_book_in(
     path: &Path,
     limits: &Limits,
 ) -> Result<Book, FormatError> {
-    RecognisedBook::in_storage(storage, path)?.open(limits)
+    recognised_again_once_replaced(move || {
+        RecognisedBook::in_storage(Arc::clone(&storage), path)?.open(limits)
+    })
+}
+
+/// A storage that answers from a kept listing learns that a file became a folder, or a folder a file, only once opening it fails.
+fn recognised_again_once_replaced<T>(
+    open: impl Fn() -> Result<T, FormatError>,
+) -> Result<T, FormatError> {
+    match open() {
+        Err(FormatError::Read { source, .. })
+            if matches!(
+                source.kind(),
+                io::ErrorKind::IsADirectory | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            open()
+        }
+        opened => opened,
+    }
 }
 
 pub fn salvage_book_in(

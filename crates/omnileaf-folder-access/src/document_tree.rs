@@ -238,6 +238,7 @@ impl<D: Documents> DocumentTree<D> {
             .collect()
     }
 
+    /// Lists again when the folder comes back empty, since a provider may answer so for a file that took its place.
     fn list_placed(&self, folder: &Path) -> io::Result<Vec<Document>> {
         let inside = self.inside(folder)?;
         let Some((parent, name)) = split(inside) else {
@@ -251,7 +252,7 @@ impl<D: Documents> DocumentTree<D> {
             return Err(io::ErrorKind::NotADirectory.into());
         }
         match self.documents.children_placed(&self.tree, &document.id) {
-            Ok((documents, Some(place))) if place == names_of(inside) => {
+            Ok((documents, Some(place))) if place == names_of(inside) && !documents.is_empty() => {
                 self.remember(inside, documents.clone());
                 Ok(documents)
             }
@@ -408,7 +409,8 @@ mod tests {
         BookId, Library, LibraryListing, PageCrop, ReadyBookRequest, ReadyCause, ResourceRouter,
         RootLocator, SeriesBookListing, SystemClock,
     };
-    use omnileaf_testkit::{ScratchFolder, write_sample_library};
+    use omnileaf_formats::{Limits, open_book_in};
+    use omnileaf_testkit::{ArchiveEntry, Compression, ScratchFolder, cbz, write_sample_library};
 
     use super::*;
 
@@ -561,6 +563,7 @@ mod tests {
     }
 
     impl Documents for Arc<FakeDocuments> {
+        /// Answers a file's children with none, as Android's own provider does.
         fn children(
             &self,
             _tree: &TreeUri,
@@ -572,6 +575,9 @@ mod tests {
                 Some(id) => self.path_of(id)?,
                 None => self.folder.path().to_path_buf(),
             };
+            if path.is_file() {
+                return Ok(Vec::new());
+            }
             let mut found: Vec<PathBuf> = fs::read_dir(path)?
                 .map(|entry| entry.map(|entry| entry.path()))
                 .collect::<io::Result<_>>()?;
@@ -820,6 +826,55 @@ mod tests {
 
         let opened = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
         assert_eq!(opened, b"replaced");
+    }
+
+    fn page_names(storage: &Arc<dyn Storage>, book: &Path) -> Vec<String> {
+        let book = open_book_in(Arc::clone(storage), book, &Limits::default()).unwrap();
+        book.pages().iter().map(|page| page.name.clone()).collect()
+    }
+
+    fn book_file(page: &str) -> Vec<u8> {
+        let page = ArchiveEntry {
+            name: page.to_owned(),
+            bytes: BOOK.to_vec(),
+        };
+        cbz(&[page], Compression::Stored).unwrap()
+    }
+
+    #[test]
+    fn opens_the_folder_put_in_place_of_a_book_file_since_its_folder_was_listed() {
+        let Fixture {
+            documents,
+            tree,
+            copies: _copies,
+        } = Fixture::kept();
+        let storage: Arc<dyn Storage> = Arc::new(tree);
+        let file = documents.folder.write("Series/Book", &book_file("old.jpg"));
+        let before = page_names(&storage, &in_tree("Series/Book"));
+
+        fs::remove_file(file).unwrap();
+        documents.folder.write("Series/Book/new.jpg", BOOK);
+
+        assert_eq!(before, ["old.jpg"]);
+        assert_eq!(page_names(&storage, &in_tree("Series/Book")), ["new.jpg"]);
+    }
+
+    #[test]
+    fn opens_the_book_file_put_in_place_of_a_folder_since_its_folder_was_listed() {
+        let Fixture {
+            documents,
+            tree,
+            copies: _copies,
+        } = Fixture::kept();
+        let storage: Arc<dyn Storage> = Arc::new(tree);
+        documents.folder.write("Series/Book/old.jpg", BOOK);
+        let before = page_names(&storage, &in_tree("Series/Book"));
+
+        fs::remove_dir_all(documents.folder.path().join("Series/Book")).unwrap();
+        documents.folder.write("Series/Book", &book_file("new.jpg"));
+
+        assert_eq!(before, ["old.jpg"]);
+        assert_eq!(page_names(&storage, &in_tree("Series/Book")), ["new.jpg"]);
     }
 
     #[test]
