@@ -4,6 +4,7 @@
   import type { ToasterProps } from "svelte-sonner";
 
   import type { Theme } from "#lib/appearance/theme.ts";
+  import { cn } from "#lib/components/cn.ts";
   import { Toaster } from "#lib/components/ui/sonner/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
@@ -163,7 +164,11 @@
         ? "medium:toast-list-width!"
         : "toast-list-clip-below max-medium:absolute! medium:toast-list-width!"}
       toastOptions={{
-        class: `max-medium:px-native-notice-inline ${TAKES_TAPS_ABOVE_MODALS}`,
+        class: cn(
+          "max-medium:px-native-notice-inline",
+          TAKES_TAPS_ABOVE_MODALS,
+          isBannerFromTop && "toast-lets-taps-past-while-sliding",
+        ),
       }}
     />
   </div>

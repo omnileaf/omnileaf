@@ -30,6 +30,7 @@ async function holdNoticesWhereTheyStart(page: Page): Promise<void> {
     content: `[data-sonner-toast][data-sonner-toast] {
       transition-duration: 600s !important;
       transition-timing-function: step-end !important;
+      animation-duration: 600s !important;
     }`,
   });
 }
@@ -80,6 +81,30 @@ for (const { at, viewport, scale } of SIZES) {
       await expect(page).toHaveURL("/");
       await expect(
         page.getByRole("heading", { level: 1, name: "Library" }),
+      ).toBeVisible();
+    },
+  );
+
+  test(
+    `goes back by the button tapped while a notice is only starting to slide in at ${at}`,
+    { tag: "@native" },
+    async ({ page }) => {
+      test.skip(screenSizeOf(page) !== "phone", "Back stands in the top bar");
+      if (viewport !== undefined) {
+        await page.setViewportSize(viewport);
+      }
+      await setTextScale(page, scale);
+      await page.goto("/settings/library");
+      await holdNoticesWhereTheyStart(page);
+      await failToAddAFolder(page);
+
+      const back = page.getByRole("link", { name: "Back to Settings" });
+      await back.scrollIntoViewIfNeeded();
+      await tapWhereItIs(back);
+
+      await expect(page).toHaveURL("/settings");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Settings" }),
       ).toBeVisible();
     },
   );
