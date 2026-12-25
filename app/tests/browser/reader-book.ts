@@ -191,17 +191,19 @@ export async function pressMouseBack(page: Page): Promise<void> {
   await page.getByRole("main").dispatchEvent("mouseup", MOUSE_BACK);
 }
 
-/** Serves the page at `index` as a picture of `size`, since a strip's page grows to the picture it holds. */
+/** Serves the page at `index` as a picture of `size` once `released`, since a strip's page grows to the picture it holds. */
 export async function servePageSized(
   page: Page,
   index: number,
   { width, height }: { readonly width: number; readonly height: number },
+  released: Promise<void> = Promise.resolve(),
 ): Promise<void> {
   await page.route(fakeProtocolRoute("omni"), async (route) => {
     if (pageIndexOf(route.request().url()) !== index) {
       await route.fallback();
       return;
     }
+    await released;
     await route.fulfill({
       contentType: "image/svg+xml",
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"><rect width="100%" height="100%" fill="#d9d4c8"/></svg>`,

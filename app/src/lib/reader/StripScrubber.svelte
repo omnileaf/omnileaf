@@ -104,9 +104,23 @@
     return typeof value === "function";
   }
 
+  /** Where Home and End go; bits-ui says nothing when the handle is there already, though the page read may be another. */
+  function endOf(key: string): number | undefined {
+    if (key === "Home") {
+      return 0;
+    }
+    return key === "End" ? 1 : undefined;
+  }
+
   function keyHandler(props: Record<string, unknown>): KeyHandler {
     const inherited = props.onkeydown;
     return (event) => {
+      const end = endOf(event.key);
+      if (end !== undefined) {
+        event.preventDefault();
+        onScrub(end);
+        return;
+      }
       const target = step(event.key);
       if (target === undefined) {
         if (isKeyHandler(inherited)) {

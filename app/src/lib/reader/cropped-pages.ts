@@ -7,31 +7,15 @@ export interface CroppedPages {
   readonly crop: PageCrop;
 }
 
-export interface StripPlace {
-  readonly kind: "strip";
-  readonly page: number;
-  readonly shareOfPage: number;
-}
-
-/** The point of a page nearest the middle of the screen, and how far down the screen it sits. */
-export interface StripCentre {
-  readonly page: number;
-  readonly shareOfPage: number;
-  readonly shareOfScreen: number;
-}
-
-export type StripStart =
-  | StripPlace
+/** Where a strip is held: a point of a page, by how far down the page and down the screen it is, or a page chosen to be seen as a whole. */
+export type StripPlace =
   | {
-      readonly kind: "heldCentre";
-      readonly anchor: StripCentre;
-      readonly shown: number;
+      readonly kind: "strip";
+      readonly page: number;
+      readonly shareOfPage: number;
+      readonly shareOfScreen: number;
     }
-  | {
-      readonly kind: "heldStrip";
-      readonly anchor: StripPlace;
-      readonly shown: number;
-    };
+  | { readonly kind: "stripPage"; readonly page: number };
 
 export interface SpreadPlace {
   readonly kind: "spread";

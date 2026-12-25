@@ -872,3 +872,54 @@ test.describe("the long strip opened partway", () => {
       .toBeLessThan(SHARE_AFTER_CROP_CLOSE);
   });
 });
+
+test.describe("a short book read partway down its strip", () => {
+  const shortBookPages = 5;
+  let reports: string[];
+
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: () => readerBook(NOT_STARTED, shortBookPages),
+      readingRestored: (_id, index) => {
+        reports.push(`restored ${String(index + 1)}`);
+        return null;
+      },
+      pageShown: (_id, index) => {
+        reports.push(`shown ${String(index + 1)}`);
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    reports = [];
+  });
+
+  test("reads no other page when Crop white borders turns off and on", async ({
+    page,
+  }) => {
+    await openBook(page, {
+      ...CROPS_BORDERS,
+      [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
+    });
+    await hasLoaded(stripPage(page, 1));
+    await openSettings(page);
+    await scrollPartwayInto(page, 4, PARTWAY);
+    const read = ["restored 1", "shown 4"];
+    await expect.poll(() => reports).toEqual(read);
+    const share = await shareAboveStripTop(page, 4);
+
+    for (const source of [/\/3$/, /\/3\/sides-cropped$/]) {
+      await cropSwitch(page).press("Space");
+      await expect(stripPage(page, 4)).toHaveAttribute("src", source);
+      await hasLoaded(stripPage(page, 4));
+      await expect
+        .poll(async () => Math.abs((await shareAboveStripTop(page, 4)) - share))
+        .toBeLessThan(SHARE_AFTER_CROP_CLOSE);
+      await framesPassed(page);
+      await framesPassed(page);
+      expect(reports).toEqual(read);
+    }
+  });
+});
