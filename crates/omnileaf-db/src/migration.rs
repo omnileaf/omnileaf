@@ -3134,6 +3134,7 @@ mod tests {
             .unwrap();
         drop(earlier);
         let connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
         connection
             .execute_batch(
                 "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
