@@ -976,16 +976,29 @@ function buttonStarting(name: string): Locator {
 const NEWER_FOLDER = "omnileaf-2099-01-02-0900.omnileaf-backup";
 const NEWER_FILE = "omnileaf-2099-01-01-0900.omnileaf-backup";
 
+const TYPE_THE_PASSWORD = `return (() => {
+  const field = document.querySelector("[role=dialog] input");
+  const setValue = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  ).set;
+  setValue.call(field, ${JSON.stringify(PASSWORD)});
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+})();`;
+
 /** Exports a library with a shelf, then leaves the test app as a new install that has never been opened. */
 async function exportThenReinstall(
   session: Session,
   sample: Parameters<typeof addSampleLibraryFromFiles>[1],
   folder: DocumentsFixture,
+  beforeReinstalling: () => Promise<void> = () => Promise.resolve(),
 ): Promise<{ readonly file: string; readonly shelves: readonly string[] }> {
   await addSampleLibraryFromFiles(session, sample);
   await session.run(SHELF_A_SERIES(`Exported shelf ${folder.id}`));
   const shelves = await categories(session);
   const file = await exportedFile(session, folder);
+  await beforeReinstalling();
   if (onPhysicalDevice()) {
     throw new Error("only the disposable emulator test package may be reset");
   }
@@ -1100,6 +1113,74 @@ describeOnEmulator("bringing a library back at first launch", (appSession) => {
             expect(await categories(session)).toEqual(shelves);
             expect(await listed(home)).toEqual(["Backups"]);
             expect(await adbFile(`${backups}/${file}`)).toEqual(left);
+          });
+        });
+      });
+    },
+  );
+
+  test(
+    "passes over a backup in the home folder its password shows damaged and restores the one before it",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf Home Test", async (home) => {
+          await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+            const session = appSession();
+            const backups = `${home.path}/Backups`;
+            const damaged = `${backups}/${NEWER_FILE}`;
+            const { file, shelves } = await exportThenReinstall(
+              session,
+              sample,
+              folder,
+              async () => {
+                const saved = await saveCopyInto(session, home, PASSWORD);
+                expect(saved.kind).toBe("saved");
+                const [sealed = ""] = await listed(home);
+                await adbShell("mkdir", "-p", `'${backups}'`);
+                await adbShell(
+                  "mv",
+                  `'${home.path}/${sealed}'`,
+                  `'${damaged}'`,
+                );
+                await adbShell("echo", "damage", ">>", `'${damaged}'`);
+              },
+            );
+            await adbShell(
+              "cp",
+              `'${folder.path}/${file}'`,
+              `'${backups}/${file}'`,
+            );
+            const left = await adbFile(damaged);
+
+            await clickWhenShown(session, buttonStarting("Get started"));
+            await clickWhenShown(
+              session,
+              xpath("//main//button[@aria-labelledby][@aria-describedby]"),
+            );
+            await pickHomeFolder(session, home.name);
+            await session.waitFor(
+              stepTitled("Backups are here"),
+              ANSWER_TIMEOUT_MS,
+            );
+            await clickWhenShown(session, buttonStarting("Restore the newest"));
+            await session.waitFor(
+              xpath("//*[@role='dialog']//input"),
+              ANSWER_TIMEOUT_MS,
+            );
+            await session.run(TYPE_THE_PASSWORD);
+            await clickWhenShown(
+              session,
+              xpath("//*[@role='dialog']//button[normalize-space()='Open']"),
+            );
+            await session.waitFor(
+              xpath("//*[contains(text(), 'Newer backups couldn’t be read.')]"),
+              ANSWER_TIMEOUT_MS,
+            );
+            await finishFromTheFoldersStep(session, sample.name);
+
+            expect(await categories(session)).toEqual(shelves);
+            expect(await adbFile(damaged)).toEqual(left);
           });
         });
       });
