@@ -102,15 +102,15 @@ const CONTAINING: Listing<TitlePlace> = listing! {
     sort_position: title_place,
 };
 
-/// Counts the series matched by nothing but their titles straight from the title index, and any others from one list of every field's matches, so a series matched in several ways is counted once.
+/// Counts the series matched by nothing but their titles straight from the title index, and any others by looking each series up once however many of its fields match.
 const MATCHED_COUNT: &str = concat!(
     "SELECT CASE WHEN EXISTS (",
     series_matching_beyond_title!(),
-    ") THEN (SELECT count(*) FROM series NOT INDEXED
-        WHERE local_id IN (",
+    ") THEN (SELECT count(*) FROM (SELECT DISTINCT local_id FROM (",
     matching_series!(),
-    ")
-            AND reading_stage IN (:unstarted, :in_progress, :finished)",
+    ")) AS matched
+        CROSS JOIN series ON series.local_id = matched.local_id
+        WHERE series.reading_stage IN (:unstarted, :in_progress, :finished)",
     counted_conditions!(),
     ") ELSE (SELECT count(*) FROM series_fts
         CROSS JOIN series ON series.local_id = series_fts.rowid
@@ -127,12 +127,13 @@ const CONTAINING_COUNT: &str = concat!(
     counted_conditions!()
 );
 
+/// Looks each matching series up as it is met, so the first the filter lets through is the last one read.
 const MATCHED_ANY: &str = concat!(
-    "SELECT EXISTS (SELECT 1 FROM series INDEXED BY series_by_stage_and_time_left
-    WHERE reading_stage IN (:unstarted, :in_progress, :finished)
-        AND local_id IN (",
+    "SELECT EXISTS (SELECT 1 FROM (SELECT DISTINCT local_id FROM (",
     matching_series!(),
-    ")",
+    ")) AS matched
+    CROSS JOIN series ON series.local_id = matched.local_id
+    WHERE series.reading_stage IN (:unstarted, :in_progress, :finished)",
     counted_conditions!(),
     ")"
 );
@@ -309,20 +310,20 @@ mod tests {
 
     const CHAPTER_TITLE_STEPS_FROM: usize = 17;
 
-    /// Asking whether any series is found reads the list straight from the union, whose five parts each build a bloom filter.
-    fn matching_fields_for_any() -> Vec<String> {
-        let bloom_filter_after = [2, 6, 12, 16, 18];
-        MATCHING_FIELDS
-            .iter()
-            .enumerate()
-            .flat_map(|(at, &step)| {
-                let bloom = bloom_filter_after
-                    .contains(&at)
-                    .then_some("CREATE BLOOM FILTER");
-                [Some(step), bloom].into_iter().flatten()
-            })
-            .map(ToOwned::to_owned)
-            .collect()
+    /// Each series is looked up as the first of its matches is met, with nothing listed beforehand.
+    fn looking_each_match_up_once(subquery: u8) -> Vec<String> {
+        let mut steps = vec![
+            "CO-ROUTINE matched".to_owned(),
+            format!("CO-ROUTINE (subquery-{subquery})"),
+        ];
+        steps.extend(MATCHING_FIELDS.map(ToOwned::to_owned));
+        steps.extend([
+            format!("SCAN (subquery-{subquery})"),
+            "USE TEMP B-TREE FOR DISTINCT".to_owned(),
+            "SCAN matched".to_owned(),
+            "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)".to_owned(),
+        ]);
+        steps
     }
 
     /// The numbers SQLite gives each stage's probes of a series' chosen tags.
@@ -420,7 +421,8 @@ mod tests {
     }
 
     #[test]
-    fn counts_from_the_title_index_unless_another_field_matches_and_then_from_one_list_of_all() {
+    fn counts_from_the_title_index_unless_another_field_matches_and_then_looks_each_match_up_once()
+    {
         let scratch = ScratchLibrary::new("search-count-matched-plan");
 
         let plan = scratch.query_plan(MATCHED_COUNT);
@@ -434,25 +436,25 @@ mod tests {
         ]
         .into_iter()
         .chain(MATCHING_FIELDS.into_iter().skip(4))
-        .chain(["SCALAR SUBQUERY 12", series, "LIST SUBQUERY 9"])
-        .chain(MATCHING_FIELDS)
+        .chain(["SCALAR SUBQUERY 13"])
         .map(ToOwned::to_owned)
-        .chain(tag_list_steps(11))
+        .chain(looking_each_match_up_once(9))
+        .chain(tag_list_steps(12))
         .chain(
             [
-                "SCALAR SUBQUERY 15",
+                "SCALAR SUBQUERY 16",
                 "SCAN series_fts VIRTUAL TABLE INDEX 0:M1",
                 series,
             ]
             .map(ToOwned::to_owned),
         )
-        .chain(tag_list_steps(14))
+        .chain(tag_list_steps(15))
         .collect();
         assert_eq!(plan, expected);
     }
 
     #[test]
-    fn asks_whether_any_series_matches_through_the_same_stretches_the_count_reads() {
+    fn asks_whether_any_series_matches_by_looking_each_match_up_as_it_is_met() {
         let scratch = ScratchLibrary::new("search-any-plan");
 
         let plans = [
@@ -460,32 +462,22 @@ mod tests {
             scratch.query_plan(CONTAINING_ANY),
         ];
 
-        let matched_by_stage =
-            "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=?)";
-        let containing_by_stage =
-            "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=?)";
-        assert_eq!(
-            plans,
-            [
-                [
-                    "SCAN CONSTANT ROW".to_owned(),
-                    "SCALAR SUBQUERY 8".to_owned(),
-                    matched_by_stage.to_owned(),
-                    "LIST SUBQUERY 5".to_owned(),
-                ]
-                .into_iter()
-                .chain(matching_fields_for_any())
-                .chain(tag_list_steps(7))
-                .collect::<Vec<_>>(),
-                [
-                    "SCAN CONSTANT ROW".to_owned(),
-                    "SCALAR SUBQUERY 3".to_owned(),
-                    containing_by_stage.to_owned(),
-                ]
-                .into_iter()
-                .chain(tag_list_steps(2))
-                .collect::<Vec<_>>(),
-            ]
-        );
+        let steps = |steps: &[&'static str]| steps.iter().map(|step| (*step).to_owned()).collect();
+        let matched: Vec<String> = [
+            steps(&["SCAN CONSTANT ROW", "SCALAR SUBQUERY 9"]),
+            looking_each_match_up_once(5),
+            tag_list_steps(8),
+        ]
+        .concat();
+        let containing: Vec<String> = [
+            steps(&[
+                "SCAN CONSTANT ROW",
+                "SCALAR SUBQUERY 3",
+                "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=?)",
+            ]),
+            tag_list_steps(2),
+        ]
+        .concat();
+        assert_eq!(plans, [matched, containing]);
     }
 }
