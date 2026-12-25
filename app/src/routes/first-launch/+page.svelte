@@ -60,6 +60,7 @@
     followFolderScans,
   } from "#lib/library/folder-scans.ts";
   import { readMovedHome } from "#lib/library/read-moved-home.ts";
+  import { SkeletonDelay } from "#lib/library/skeleton-delay.svelte.ts";
   import { rescanFolderOnce } from "#lib/library/rescan-folder.ts";
   import { Rescans } from "#lib/library/rescans.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
@@ -75,6 +76,11 @@
   import { whatsNewSeenForApp } from "#lib/whats-new/whats-new-seen.ts";
   import { giveBackOverlayEntries } from "#lib/navigation/overlay-back.ts";
   import { navigateTo } from "#lib/navigation/navigate-to.ts";
+
+  interface HomeBackups {
+    readonly madeOn: string;
+    readonly location: string;
+  }
 
   let { data }: PageProps = $props();
 
@@ -199,17 +205,31 @@
       ? returning.homeBackupMadeOn
       : undefined,
   );
+  const homeBackups: HomeBackups | undefined = $derived(
+    homeBackupMadeOn !== undefined && homeLocation !== undefined
+      ? { madeOn: homeBackupMadeOn, location: homeLocation }
+      : undefined,
+  );
+  const isHomeAnswered = $derived(
+    !returning.isLooking &&
+      (homeBackupMadeOn === undefined || folders.list.kind !== "loading"),
+  );
 
   const presses = new Presses();
   const stepBack = new StepBack(() => {
     window.history.back();
   });
+  /** What the home folder step offers, which a late answer changes only while nothing is pressed there. */
+  let homeBackupsShown: HomeBackups | undefined = $state.raw();
+  /** The entry Continue was pressed on while it was still unknown whether the home folder holds backups. */
+  let continuingFrom: typeof page.state | undefined = $state.raw();
+  const continuingDelay = new SkeletonDelay();
+  const isContinuingSlowly = $derived(
+    continuingFrom !== undefined && continuingDelay.isDue,
+  );
 
   const showsHomeBackups = $derived(
-    step === "home" &&
-      foundLibrary === null &&
-      homeBackupMadeOn !== undefined &&
-      homeLocation !== undefined,
+    step === "home" && foundLibrary === null && homeBackupsShown !== undefined,
   );
   const view = $derived(
     showsFolderGuide
@@ -228,6 +248,44 @@
   let shownView: typeof view | undefined;
 
   onMount(() => presses.follow(window));
+
+  $effect(() => {
+    if (
+      step !== "home" ||
+      (!presses.isInProgress && continuingFrom === undefined)
+    ) {
+      homeBackupsShown = homeBackups;
+    }
+  });
+
+  $effect(() => {
+    if (continuingFrom === undefined) {
+      return undefined;
+    }
+    continuingDelay.isDue = false;
+    return continuingDelay.wait();
+  });
+
+  $effect(() => {
+    if (continuingFrom === undefined) {
+      return;
+    }
+    if (page.state !== continuingFrom) {
+      continuingFrom = undefined;
+      return;
+    }
+    if (!isHomeAnswered) {
+      return;
+    }
+    if (homeBackups === undefined) {
+      continuingFrom = undefined;
+      untrack(() => {
+        void next();
+      });
+    } else if (!presses.isInProgress) {
+      continuingFrom = undefined;
+    }
+  });
 
   let entryShown: typeof page.state | undefined;
 
@@ -471,7 +529,18 @@
     }
   }
 
+  function continueFromHome(): void {
+    continuingFrom ??= page.state;
+  }
+
+  function changeHome(): void {
+    if (continuingFrom === undefined) {
+      void homeChange.choose();
+    }
+  }
+
   function back(): void {
+    continuingFrom = undefined;
     stepBack.begin();
   }
 
@@ -608,10 +677,11 @@
             void homeChange.choose();
           }}
         />
-      {:else if showsHomeBackups && homeBackupMadeOn !== undefined && homeLocation !== undefined}
+      {:else if showsHomeBackups && homeBackupsShown !== undefined}
         <BackupsHereStep
-          location={homeLocation}
-          madeOn={homeBackupMadeOn}
+          location={homeBackupsShown.location}
+          madeOn={homeBackupsShown.madeOn}
+          {presses}
           isRestoring={returning.isRestoringNewest}
           isChanging={homeChange.isBusy ||
             rescans.isBusy ||
@@ -634,12 +704,11 @@
           scan={rescans.status}
           isChanging={homeChange.isBusy || rescans.isBusy}
           isReadingFile={returning.isReadingFile}
+          isContinuing={isContinuingSlowly}
           isCounted={!returning.isRestored}
           onBack={back}
-          onNext={next}
-          onChange={() => {
-            void homeChange.choose();
-          }}
+          onNext={continueFromHome}
+          onChange={changeHome}
         />
       {:else if step === "link"}
         <LinkStep

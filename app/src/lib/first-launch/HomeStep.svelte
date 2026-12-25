@@ -25,6 +25,7 @@
     scan,
     isChanging,
     isReadingFile,
+    isContinuing,
     isCounted,
     onBack,
     onNext,
@@ -37,6 +38,8 @@
     isChanging: boolean;
     /** A backup file chosen from this step is being picked or read. */
     isReadingFile: boolean;
+    /** Continue waits to know whether the home folder holds backups. */
+    isContinuing: boolean;
     isCounted: boolean;
     onBack: () => void;
     onNext: () => void;
@@ -126,7 +129,7 @@
           <ChangeHomeRow
             {titleId}
             {pathId}
-            isBusy={isChanging || isReadingFile}
+            isBusy={isChanging || isReadingFile || isContinuing}
             onclick={onChange}
           />
         {/if}
@@ -144,7 +147,11 @@
     <p class="px-xs">{m.library_folders_failed()}</p>
   {/if}
   {#snippet actions()}
-    <StepButton kind="primary" isWorking={isReadingFile} onclick={onNext}>
+    <StepButton
+      kind="primary"
+      isWorking={isReadingFile || isContinuing}
+      onclick={onNext}
+    >
       {m.first_launch_continue()}
     </StepButton>
   {/snippet}

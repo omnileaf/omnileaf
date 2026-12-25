@@ -1,11 +1,14 @@
 <script lang="ts">
   import { ArchiveArrowUp } from "@lucide/svelte";
+  import { onMount } from "svelte";
 
   import { namedDay } from "#lib/backups/backup-dates.ts";
+  import { afterNextPaint } from "#lib/page/after-next-paint.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import ChangeHomeRow from "./ChangeHomeRow.svelte";
   import HomeCard from "./HomeCard.svelte";
+  import { eventClockNow, type Presses } from "./presses.svelte.ts";
   import StepBadge from "./StepBadge.svelte";
   import StepButton from "./StepButton.svelte";
   import StepFrame from "./StepFrame.svelte";
@@ -14,6 +17,7 @@
   let {
     location,
     madeOn,
+    presses,
     isRestoring,
     isChanging,
     onBack,
@@ -23,6 +27,7 @@
   }: {
     location: string;
     madeOn: string;
+    presses: Pick<Presses, "beganAt">;
     isRestoring: boolean;
     isChanging: boolean;
     onBack: () => void;
@@ -30,6 +35,21 @@
     onStartNew: () => void;
     onChange: () => void;
   } = $props();
+
+  let drawnAt = Number.POSITIVE_INFINITY;
+
+  onMount(() => {
+    afterNextPaint(() => {
+      drawnAt = eventClockNow();
+    });
+  });
+
+  /** A press that began before this step was drawn was meant for the step before it. */
+  function restoreNewest(): void {
+    if (presses.beganAt >= drawnAt) {
+      onRestoreNewest();
+    }
+  }
 </script>
 
 <StepFrame step="home" {onBack}>
@@ -60,7 +80,7 @@
       kind="primary"
       isBusy={isChanging}
       isWorking={isRestoring}
-      onclick={onRestoreNewest}
+      onclick={restoreNewest}
     >
       {isRestoring ? m.backups_restoring() : m.first_launch_restore_newest()}
     </StepButton>
