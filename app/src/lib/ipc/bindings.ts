@@ -494,6 +494,8 @@ export type BackupWork = {
 	beganAtMs: number,
 	fetched: Fetched | null,
 	outcome: BackupWorkOutcome | null,
+	/**  Begun before the app was closed and settled at this launch, so no page of this run began it. */
+	settledAtLaunch: boolean,
 };
 
 export type BackupWorkChanged = BackupWorkList;

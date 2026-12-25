@@ -34,6 +34,8 @@ pub(crate) struct BackupWork {
     began_at_ms: i64,
     pub(crate) fetched: Option<Fetched>,
     pub(crate) outcome: Option<BackupWorkOutcome>,
+    /// Begun before the app was closed and settled at this launch, so no page of this run began it.
+    pub(crate) settled_at_launch: bool,
     /// The mark of the restore this is, whose note is kept until its result is told.
     #[serde(skip)]
     pub(crate) mark: Option<RestoreMark>,
@@ -324,6 +326,7 @@ impl BackupWorks {
             began_at_ms: now_ms(),
             fetched: None,
             outcome: None,
+            settled_at_launch: false,
             mark: None,
         });
         self.tell(kept);
@@ -331,6 +334,29 @@ impl BackupWorks {
             works: self.clone(),
             id,
         })
+    }
+
+    /// Lists how a restore or an Undo from before the app was closed ended, once and never as running.
+    pub(crate) fn settled_at_launch(
+        &self,
+        kind: BackupWorkKind,
+        mark: RestoreMark,
+        outcome: BackupWorkOutcome,
+    ) {
+        let mut kept = self.kept();
+        kept.last_id = kept.last_id.saturating_add(1);
+        let id = kept.last_id;
+        kept.list.works.push(BackupWork {
+            id,
+            kind,
+            stage: BackupStage::Restoring,
+            began_at_ms: now_ms(),
+            fetched: None,
+            outcome: Some(outcome),
+            settled_at_launch: true,
+            mark: Some(mark),
+        });
+        self.tell(kept);
     }
 
     /// Whether the backup under `handle` arrived and no page has shown it yet.
@@ -867,6 +893,24 @@ mod tests {
             .map(BackupWork::told_mark)
             .collect();
         assert_eq!(marks, [None, Some([3; 16])]);
+    }
+
+    #[tokio::test]
+    async fn a_result_settled_at_launch_is_listed_once_and_never_as_running() {
+        let works = BackupWorks::default();
+        let before = works.current().revision;
+
+        works.settled_at_launch(
+            BackupWorkKind::Undoing { previewed: None },
+            [3; 16],
+            BackupWorkOutcome::NotFinished,
+        );
+
+        let list = works.current();
+        assert_eq!(list.revision, before + 1);
+        assert!(list.works[0].settled_at_launch);
+        assert_eq!(list.works[0].told_mark(), Some([3; 16]));
+        assert_eq!(works.take(list.works[0].id), list.works.first().cloned());
     }
 
     #[tokio::test]

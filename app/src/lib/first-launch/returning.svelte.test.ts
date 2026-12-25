@@ -541,6 +541,7 @@ function underWay(
     beganAtMs: 1,
     fetched: null,
     outcome: null,
+    settledAtLaunch: false,
   };
   let isFollowed = false;
   return {

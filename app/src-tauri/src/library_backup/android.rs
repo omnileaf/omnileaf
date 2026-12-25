@@ -803,11 +803,7 @@ pub(crate) async fn settle_untold(app: &AppHandle, library: &Library, works: &Ba
         }
     };
     let works = works.clone();
-    let list = move |outcome| {
-        let working = works.begin(kind, BackupStage::Restoring);
-        working.marked(mark);
-        working.ended(outcome);
-    };
+    let list = move |outcome| works.settled_at_launch(kind, mark, outcome);
     let (unused_copies, outcome) = match untold {
         Untold::RestoreNotFinished { unused_copies } => {
             (unused_copies, BackupWorkOutcome::NotFinished)

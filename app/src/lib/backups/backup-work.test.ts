@@ -768,6 +768,27 @@ test("a page waits for the restore it began while an earlier one's end is listed
   expect(at.isListed().works).toEqual([]);
 });
 
+test("a restore settled at launch just before the page's own is listed is not taken for its end", async () => {
+  const at = app();
+  const attending = at.works.attend("restoring");
+  let hasEnded = false;
+  void attending
+    .ending(new Promise<never>(() => undefined), () => RESTORED)
+    .then(() => {
+      hasEnded = true;
+    });
+
+  at.work.leave(
+    { kind: "restoring", source: { kind: "file" }, previewed: null },
+    { kind: "restoreEnded", outcome: { kind: "failed" } },
+  );
+  await settled();
+
+  expect(hasEnded).toBe(false);
+  expect(titles(at.shown)).toEqual(["Couldn’t restore. Nothing changed."]);
+  expect(at.isListed().works).toEqual([]);
+});
+
 test("an Undo from the app's notice waits for its own end while an earlier one's is listed", async () => {
   const at = app();
   const undo = at.restoreFlow(at.works.unheld);

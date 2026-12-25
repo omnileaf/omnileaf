@@ -322,13 +322,15 @@ export class BackupWorks implements SharedBackupWork {
     };
   }
 
-  /** Matches the first work of a kind seen running from now on, or any new one while none was, since one from before the app was closed is listed late and only as ended. */
+  /** Matches the first work of a kind begun from now on, never one from before the app was closed, which may be listed only now. */
   #begunFromNow(kind: BackupWorkKind): (work: BackupWork) => boolean {
     const earlier = this.#newestId;
     const isNew = (work: Pick<BackupWork, "id" | "kind">): boolean =>
       work.kind.kind === kind && work.id > earlier;
     return (work) =>
-      isNew(work) && (this.#ran.find(isNew) ?? work).id === work.id;
+      isNew(work) &&
+      !work.settledAtLaunch &&
+      (this.#ran.find(isNew) ?? work).id === work.id;
   }
 
   #ended(matches: (work: BackupWork) => boolean): EndedWork | undefined {

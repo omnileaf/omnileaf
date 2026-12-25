@@ -69,7 +69,7 @@ export class FakeBackupWork {
 
   /** Lists a result no command of this page's asked for, as one from before the app was closed. */
   leave(kind: Kind, outcome: Outcome): void {
-    this.#end(this.#begin(kind, "restoring"), outcome);
+    this.#add(kind, "restoring", outcome);
   }
 
   /** Lists the running work of a kind as ended while its command still has not answered, as the core does when the command stops on an error of the app's own. */
@@ -225,11 +225,23 @@ export class FakeBackupWork {
   }
 
   #begin(kind: Kind, stage: Work["stage"]): number {
+    return this.#add(kind, stage, null);
+  }
+
+  #add(kind: Kind, stage: Work["stage"], outcome: Outcome | null): number {
     this.#lastId += 1;
     const id = this.#lastId;
     this.#change([
       ...this.#list.works,
-      { id, kind, stage, beganAtMs: 0, fetched: null, outcome: null },
+      {
+        id,
+        kind,
+        stage,
+        beganAtMs: 0,
+        fetched: null,
+        outcome,
+        settledAtLaunch: outcome !== null,
+      },
     ]);
     return id;
   }
