@@ -543,6 +543,7 @@ pub(crate) const STEPS: &[Step] = &[
             "detekt",
             ":app:lintUniversalDebug",
             ":omnileaf-folder-access:lintDebug",
+            "--stacktrace",
         ],
     },
     Step {
