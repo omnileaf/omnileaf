@@ -6,7 +6,7 @@ import type {
   BookReading,
   commands as coreCommands,
 } from "#lib/ipc/bindings.ts";
-import type { KeptSearch } from "#lib/search/kept-search.ts";
+import { type KeptSearch, withoutAnswer } from "#lib/search/kept-search.ts";
 import { type KeptVolume, SeriesReturn } from "#lib/series/series-return.ts";
 
 import { ScreenReturn } from "./screen-return.ts";
@@ -20,7 +20,7 @@ type LibraryReads = Pick<
   | "seriesVolume"
 >;
 
-/** What each screen that lists books was showing when it was left for the reader. */
+/** What each screen that lists books was showing when it was left for the reader, and Search also when it was left for a series. */
 export class ReaderReturns {
   readonly series = new SeriesReturn();
   readonly volume = new ScreenReturn<KeptVolume>();
@@ -38,9 +38,19 @@ export class ReaderReturns {
     }
   }
 
-  forget(): void {
+  /** Forgets every way back but the one to a Search still behind the screen arrived at. */
+  arrived({ isSearchBehind }: { readonly isSearchBehind: boolean }): void {
     this.series.forget();
-    this.forgetLists();
+    this.volume.forget();
+    this.history.forget();
+    if (!isSearchBehind) {
+      this.search.forget();
+    }
+  }
+
+  /** Lets go of what a search found but not of its words, as when a series was marked 18+ and its cover may no longer be shown. */
+  forgetFound(): void {
+    this.search.revise(withoutAnswer);
   }
 
   /** Forgets the lists kept as the core worded them, which Screenshot mode changes as it turns on or off. */
@@ -72,20 +82,29 @@ export class ReaderReturns {
           return read.status === "ok" ? read.data : undefined;
         }),
       ),
-      this.search.forgetUnless(async ({ search, count, chapters }) => {
-        const [series, titles] = await Promise.all([
-          reads.librarySearchCount(search),
-          chapters === undefined
-            ? undefined
-            : reads.librarySearchChapters(search, null),
-        ]);
-        return (
-          series.status === "ok" &&
-          series.data === count &&
-          (titles === undefined ||
-            (titles.status === "ok" && titles.data.count === chapters?.total))
-        );
-      }),
+      this.search.forgetUnless(
+        async ({ search, answer }) => {
+          if (answer === undefined) {
+            return true;
+          }
+          const { count, chapters } = answer;
+          const [series, titles] = await Promise.all([
+            reads.librarySearchCount(search),
+            chapters === undefined
+              ? undefined
+              : reads.librarySearchChapters(search, null),
+          ]);
+          return (
+            series.status === "ok" &&
+            series.data === count &&
+            (titles === undefined ||
+              (titles.status === "ok" && titles.data.count === chapters?.total))
+          );
+        },
+        () => {
+          this.forgetFound();
+        },
+      ),
     ]);
   }
 }

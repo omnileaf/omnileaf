@@ -43,6 +43,7 @@
   import { LibrarySeriesCount } from "#lib/library/library-series-count.svelte.ts";
   import { durationMs } from "#lib/library/settle-row.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
+  import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
   import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
@@ -146,10 +147,16 @@
   const screenshotMode = getScreenshotMode();
   const animations = getAnimationsSetting();
   const lookOf = $derived(screenshotMode.isOn ? standInLook : realLook);
+  const backGoesUp = getBackGoesUp();
   const searchReturn = getReaderReturns().search;
+  /** A link to Search may be followed by stepping back to it, which is still no way back to the search left there. */
   const returnedTo = untrack(() =>
-    searchReturn.take(navigating.type, addressOf(page.url)),
+    searchReturn.take(
+      backGoesUp.isMoving ? "link" : navigating.type,
+      addressOf(page.url),
+    ),
   )?.screen;
+  const returnedAnswer = returnedTo?.answer;
   const recent = new RecentSearches(browserPreferenceStore());
   const adultContent = new StoredChoice<AdultContent>(
     {
@@ -174,6 +181,10 @@
     choiceFailures(getNotices()),
     returnedTo?.view,
   );
+  const LEADS_BACK: ReadonlySet<string | null | undefined> = new Set([
+    READER_ROUTE_ID,
+    "/(app)/series/[id]",
+  ]);
   const BACK_ICON_SIZE = 22;
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
   const isWide = new MediaQuery(EXPANDED_QUERY);
@@ -184,8 +195,9 @@
   );
 
   const query = new SearchQuery(filterWords(), getLocale(), returnedTo?.asked);
-  const returnedKey =
+  const leftKey =
     returnedTo === undefined ? undefined : JSON.stringify(query.search);
+  const returnedKey = returnedAnswer === undefined ? undefined : leftKey;
 
   let listedSearch = query.search;
   const results = new PagedList<FoundSeries, SeriesCursor>(async (after) => {
@@ -196,15 +208,15 @@
           data: { items: page.data.series, next: page.data.next },
         }
       : page;
-  }, returnedTo?.series);
+  }, returnedAnswer?.series);
   let listedChapterSearch = query.search;
   let latestChapterFirstPage = 0;
   let chapterTotal = $state<
     { readonly key: string; readonly count: number | null } | undefined
   >(
-    returnedKey === undefined || returnedTo?.chapters === undefined
+    returnedKey === undefined || returnedAnswer?.chapters === undefined
       ? undefined
-      : { key: returnedKey, count: returnedTo.chapters.total },
+      : { key: returnedKey, count: returnedAnswer.chapters.total },
   );
   const chapters = new PagedList<ChapterHit, ChapterCursor>(async (after) => {
     const key = chaptersAskedKey;
@@ -226,7 +238,7 @@
           data: { items: page.data.hits, next: page.data.next },
         }
       : page;
-  }, returnedTo?.chapters?.pages);
+  }, returnedAnswer?.chapters?.pages);
   const countFailures = new CountFailures((error) => {
     reportError(error);
   });
@@ -241,7 +253,7 @@
     (error) => {
       countFailures.hold(error, () => results.list.kind);
     },
-    returnedTo?.count,
+    returnedAnswer?.count,
   );
 
   const isLookingFor = $derived(hasSomethingToFind(query.search));
@@ -295,11 +307,13 @@
     isAnswered ? results.list : { kind: "loading" as const },
   );
   const returnedChaptersKey =
-    returnedTo?.chapters === undefined ? undefined : returnedKey;
+    returnedAnswer?.chapters === undefined ? undefined : returnedKey;
   let chaptersAnsweredKey: string | undefined = $state(returnedChaptersKey);
-  let chaptersAskedKey: string | undefined = returnedChaptersKey;
+  let chaptersAskedKey: string | undefined = untrack(() =>
+    listsChapterTitles ? leftKey : undefined,
+  );
   let expandedKey: string | undefined = $state(
-    returnedTo?.chapters?.isExpanded === true ? returnedKey : undefined,
+    returnedTo?.showsEveryChapter === true ? leftKey : undefined,
   );
   let latestChapterLook = 0;
   let chaptersKeptOnFailure = $state<{
@@ -409,7 +423,7 @@
   let scrolledKey: string | undefined;
   let answerPane: HTMLDivElement | null | undefined = $state();
   let revealedPane: HTMLDivElement | undefined;
-  let isReturnToReveal = returnedTo !== undefined;
+  let isReturnToReveal = returnedAnswer !== undefined;
 
   function seriesFoundIn(part: SeriesPart | undefined): readonly FoundSeries[] {
     return part?.list.kind === "loaded" ? part.list.items : [];
@@ -675,7 +689,7 @@
 
   function select(series: LibrarySeries): void {
     activeKey = series.id;
-    focusField();
+    searchInput?.focus({ preventScroll: true });
   }
 
   function choose(series: LibrarySeries): void {
@@ -913,13 +927,8 @@
   }
 
   beforeNavigate(({ from, to }) => {
-    const kept = asLeft();
-    if (
-      from !== null &&
-      to?.route.id === READER_ROUTE_ID &&
-      kept !== undefined
-    ) {
-      searchReturn.keep(addressOf(from.url), kept);
+    if (from !== null && LEADS_BACK.has(to?.route.id) && isLookingFor) {
+      searchReturn.keep(addressOf(from.url), asLeft());
     }
   });
 
@@ -930,8 +939,25 @@
     return `${pathname}${search}`;
   }
 
-  /** Nothing while a part of the answer is still on its way or failed, which is then searched for afresh. */
-  function asLeft(): KeptSearch | undefined {
+  function asLeft(): KeptSearch {
+    return {
+      asked: query.asked,
+      search: query.search,
+      answer: answerNow(),
+      showsEveryChapter: expandedKey === searchKey,
+      activeKey,
+      adultContent:
+        adultContent.reading.kind === "read"
+          ? adultContent.reading.value
+          : undefined,
+      view:
+        libraryView.reading.kind === "read"
+          ? libraryView.reading.value
+          : undefined,
+    };
+  }
+
+  function answerNow(): KeptSearch["answer"] {
     const { count } = seriesPart;
     const series =
       isLookingFor && isAnswered && results.list.kind === "loaded"
@@ -951,8 +977,6 @@
       return undefined;
     }
     return {
-      asked: query.asked,
-      search: query.search,
       series,
       count,
       chapters:
@@ -962,17 +986,7 @@
               pages: titles,
               total:
                 chapterTotal?.key === searchKey ? chapterTotal.count : null,
-              isExpanded: expandedKey === searchKey,
             },
-      activeKey,
-      adultContent:
-        adultContent.reading.kind === "read"
-          ? adultContent.reading.value
-          : undefined,
-      view:
-        libraryView.reading.kind === "read"
-          ? libraryView.reading.value
-          : undefined,
     };
   }
 

@@ -9,7 +9,7 @@ export interface Returned<Screen> {
   readonly booksLeft: BooksLeft;
 }
 
-/** Keeps what a screen last left for a book was showing, so coming back draws it at once while it is read again. */
+/** Keeps what a screen was showing when it was last left, so coming back draws it at once while it is read again. */
 export class ScreenReturn<Screen> {
   #left: { readonly key: string; readonly screen: Screen } | undefined;
   #booksLeft = new Map<string, BookReading>();
@@ -46,14 +46,24 @@ export class ScreenReturn<Screen> {
     return type === "popstate" && left?.key === key ? left.screen : undefined;
   }
 
+  revise(change: (screen: Screen) => Screen): void {
+    const left = this.#left;
+    if (left !== undefined) {
+      this.#left = { key: left.key, screen: change(left.screen) };
+    }
+  }
+
   forget(): void {
     this.#left = undefined;
     this.#booksLeft = new Map();
   }
 
-  /** Asks whether the library still holds what is kept, and forgets it otherwise, also when that can't be told. */
+  /** Asks whether the library still holds what is kept, and lets go of it otherwise, also when that can't be told. */
   async forgetUnless(
     isStillThere: (screen: Screen) => Promise<boolean>,
+    letGo: () => void = () => {
+      this.forget();
+    },
   ): Promise<void> {
     const left = this.#left;
     if (left === undefined) {
@@ -61,7 +71,7 @@ export class ScreenReturn<Screen> {
     }
     const isKept = await isStillThere(left.screen).catch(() => false);
     if (this.#left === left && !isKept) {
-      this.forget();
+      letGo();
     }
   }
 }
