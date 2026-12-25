@@ -124,6 +124,26 @@ test(
   },
 );
 
+test(
+  "goes by itself though the first the page hears of the mouse is that it rests there",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    test.skip(platform === "android", "an Android reader says nothing here");
+    await page.clock.install();
+    await openSeries(page);
+    await openBook(page, FIRST, (link) => link.press("Enter"));
+    await expect(whereItOpened(page)).toBeVisible();
+    await settle(page.getByRole("region", { name: /^Notifications/u }));
+    const { x, y, width, height } = await boxOf(whereItOpened(page));
+
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await framesPassed(page);
+    await page.clock.fastForward(NOTICE_WINDOW_MS);
+
+    await expect(whereItOpened(page)).toHaveCount(0);
+  },
+);
+
 test.describe("where a book opened", { tag: "@native" }, () => {
   test.beforeEach(async ({ page }) => {
     await keepNotices(page);

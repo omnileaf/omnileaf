@@ -19,9 +19,10 @@ interface Press extends Place {
 
 let mouseWasAt: Place | undefined;
 
-/** Browsers report a mouse at rest again once something slides in under it, and nobody pointed at that. */
+/** Browsers report a mouse at rest again once something slides in under it, and nobody pointed at that, so the first word of a mouse only tells where it is. */
 function hasMouseMoved({ clientX: x, clientY: y }: PointerEvent): boolean {
-  const hasMoved = mouseWasAt?.x !== x || mouseWasAt.y !== y;
+  const hasMoved =
+    mouseWasAt !== undefined && (mouseWasAt.x !== x || mouseWasAt.y !== y);
   mouseWasAt = { x, y };
   return hasMoved;
 }
