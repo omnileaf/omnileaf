@@ -11,10 +11,12 @@
     name,
     fallback,
     look,
+    isFilled = false,
   }: {
     name: IconName;
     fallback: Component<LucideProps>;
     look: QuickSettingLook;
+    isFilled?: boolean;
   } = $props();
 </script>
 
@@ -23,6 +25,7 @@
     {name}
     {fallback}
     isKit={look.hasKitIcons}
+    {isFilled}
     size={look.iconSize}
     class="shrink-0"
   />
@@ -32,6 +35,7 @@
       {name}
       {fallback}
       isKit={look.hasKitIcons}
+      {isFilled}
       size={look.iconSize}
       class="shrink-0"
     />

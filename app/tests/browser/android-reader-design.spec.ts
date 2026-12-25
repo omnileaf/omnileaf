@@ -194,6 +194,20 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
         await expect(icon).toHaveCSS("color", isChosen ? words : MUTED);
       }
     });
+
+    test("fills the sun while the light is on", async ({ page }) => {
+      await continueReading(page, MANGA);
+      const light = page.getByRole("button", { name: "Light", exact: true });
+      const sun = light.locator('[data-icon="sun"]');
+      const drawn = () =>
+        sun.evaluate((icon) => getComputedStyle(icon).maskImage);
+      const outline = await drawn();
+
+      await light.click();
+
+      await expect(light).toHaveAttribute("aria-pressed", "true");
+      expect(await drawn()).not.toBe(outline);
+    });
   });
 
   test.describe("the guide", () => {
