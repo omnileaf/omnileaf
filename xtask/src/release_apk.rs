@@ -37,6 +37,9 @@ const MISSING_BY_NAME: &[&str] = &[
 /// How a release build's log line starts for a failure in the app's own Rust code, which leaves out what failed.
 const OWN_ERROR: &str = "ERROR omnileaf_";
 
+/// How a panic in Rust code reaches the device log, where it leaves the app running when it unwinds off the main thread.
+const PANIC: &str = "RustStdoutStderr: panic";
+
 /// The package's size for phones of one ABI, as if it held no other ABI's native libraries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AbiSize {
@@ -170,6 +173,12 @@ fn first_launch(on_device: impl Fn(&[&str]) -> Option<String>, title: &str) -> a
         missing.is_empty(),
         "the app looked up something by name that is not in the APK; keep it in proguard-rules.pro:\n{}",
         missing.join("\n")
+    );
+    let panics = lines_with(&log, &[PANIC]);
+    anyhow::ensure!(
+        panics.is_empty(),
+        "Rust code panicked:\n{}",
+        panics.join("\n")
     );
     let failed = lines_with(&log, &[OWN_ERROR]);
     anyhow::ensure!(
@@ -412,6 +421,19 @@ mod tests {
 
         assert!(failure.contains("omnileaf_app::ipc_error"));
         assert!(!failure.contains("socket.cc"));
+    }
+
+    #[test]
+    fn fails_when_rust_code_panicked_though_the_first_screen_was_drawn() {
+        let emulator = FakeEmulator {
+            log: "12-25 10:00:00.000    42    60 I RustStdoutStderr: panic at crates/omnileaf-engine/src/scan.rs:7\n12-25 10:00:00.100    42    42 I chromium: don't panic\n",
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        let failure = start_on(&emulator, "panic").unwrap_err().to_string();
+
+        assert!(failure.contains("panic at crates/omnileaf-engine/src/scan.rs:7"));
+        assert!(!failure.contains("chromium"));
     }
 
     #[test]
