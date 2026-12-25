@@ -112,14 +112,31 @@ impl TreeStandings {
         is_waiting && !seen.being_read.contains(&root) && seen.named_waiting.insert(root)
     }
 
-    /// Says whether the scan leaves another cause to tell than every answer since the failed scan before it.
-    pub(crate) async fn note_failed_scan(&self, root: RootId, tree: &AndroidTree) -> bool {
+    /// Leaves out a tree from another provider, which no failed scan is remembered of.
+    pub(crate) async fn before_scan(&self, tree: &AndroidTree) -> Option<TreeStanding> {
+        if share_of_tree(tree).is_some() {
+            return None;
+        }
+        self.ask_after(tree).await
+    }
+
+    /// Remembers how the tree stood only if that was the same before and after the scan, and says whether another cause may now be told than after the failed scan before it.
+    pub(crate) async fn note_failed_scan(
+        &self,
+        root: RootId,
+        tree: &AndroidTree,
+        before: Option<TreeStanding>,
+    ) -> bool {
         if share_of_tree(tree).is_some() {
             return false;
         }
         let standing = self.ask_after(tree).await;
         let mut seen = self.seen();
         seen.named_waiting.remove(&root);
+        if standing != before {
+            seen.at_failed_scans.remove(&root);
+            return true;
+        }
         seen.at_failed_scans.insert(root, standing) != Some(standing)
     }
 

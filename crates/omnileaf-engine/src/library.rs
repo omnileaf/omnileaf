@@ -72,8 +72,8 @@ use crate::{
     Platform, ReadMark, ReadingSummary, ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget,
     RescanOutcome, ResolvedBookmark, ScanProgress, SeriesBook, SeriesBookListing, SeriesBookPage,
     SeriesCursor, SeriesDetails, SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress,
-    ShareLookup, StandInsAsked, StandInsFound, UnreachableShare, UtcOffset, WriterCursor,
-    WriterPage,
+    ShareLookup, StandInsAsked, StandInsFound, TreeStanding, UnreachableShare, UtcOffset,
+    WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
     android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
@@ -807,6 +807,7 @@ impl Library {
             location: folder_location(&locator),
         });
         on_progress(ScanProgress::Finding { found: 0 });
+        let standing_before = self.standing_before_scan(&locator).await;
         let layout = find_books_in(
             Arc::clone(&files.storage),
             files.folder.clone(),
@@ -832,7 +833,7 @@ impl Library {
                 self.noting_writes(on_progress),
             )
             .await?;
-            self.note_availability(root, &locator, None, &result.outcome)
+            self.note_availability(root, &locator, None, standing_before, &result.outcome)
                 .await?;
             self.note_catalog_written();
             let (changes, series, books) = if let RescanOutcome::Rescanned(changes) = result.outcome
@@ -3299,6 +3300,7 @@ impl Library {
             .await?;
         let name = folder_name(&root_folder(&root.locator));
         on_progress(ScanProgress::Finding { found: 0 });
+        let standing_before = self.standing_before_scan(&root.locator).await;
         let rescan = if let Some(files) = self.files_of(&root.locator) {
             self.rescan_files(root.id, unplugging_kind(&root), files, how, on_progress)
                 .await?
@@ -3312,6 +3314,7 @@ impl Library {
                 root.id,
                 &root.locator,
                 root.unavailable_since_ms,
+                standing_before,
                 &rescan.outcome,
             )
             .await?;
@@ -3655,12 +3658,20 @@ impl Library {
             .await?)
     }
 
+    async fn standing_before_scan(&self, locator: &RootLocator) -> Option<TreeStanding> {
+        match locator {
+            RootLocator::AndroidTree(tree) => self.tree_standings.before_scan(tree).await,
+            RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => None,
+        }
+    }
+
     /// Says whether readers of the library are to be told that what it holds of the folder changed.
     async fn note_availability(
         &self,
         root: RootId,
         locator: &RootLocator,
         unavailable_since_ms: Option<i64>,
+        standing_before: Option<TreeStanding>,
         outcome: &RescanOutcome,
     ) -> Result<bool, LibraryError> {
         let has_another_cause = if let (
@@ -3668,7 +3679,9 @@ impl Library {
             RootLocator::AndroidTree(tree),
         ) = (outcome, locator)
         {
-            self.tree_standings.note_failed_scan(root, tree).await
+            self.tree_standings
+                .note_failed_scan(root, tree, standing_before)
+                .await
         } else {
             self.tree_standings.forget_failed_scan(root);
             false

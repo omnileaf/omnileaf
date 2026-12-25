@@ -1229,6 +1229,33 @@ async fn calls_a_folder_chosen_again_missing_once_its_rescan_failed_too() {
     assert_eq!(waiting(&library).await, []);
 }
 
+#[tokio::test]
+async fn calls_no_folder_missing_whose_card_came_in_while_the_scan_looked_for_it() {
+    let home = ScratchFolder::new("tree-in-midway-home");
+    let tree = TreeOfFolder::new("tree-in-midway-comics");
+    let answers = Arc::new(Mutex::new(Vec::new()));
+    let given = Arc::clone(&answers);
+    let library = open_reading(home.path(), &tree)
+        .await
+        .asking_after_trees_with(Arc::new(move |_| {
+            Some(given.lock().unwrap().pop().unwrap_or(HELD))
+        }));
+    library.add_folder(phone_storage_tree()).await.unwrap();
+    tree.lose_access();
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+    assert_eq!(problems_of(&library).await, [FolderProblem::Missing]);
+    let linked = linked_folder(&library).await.id;
+    let mut changes = library.changes();
+    caught_up(&mut changes).await;
+
+    answers.lock().unwrap().push(CARD_OUT);
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+
+    assert!(tells_of_a_change(&mut changes).await);
+    assert_eq!(problems_of(&library).await, []);
+    assert_eq!(waiting(&library).await, [linked]);
+}
+
 async fn caught_up(changes: &mut LibraryChanges) {
     while timeout(LIBRARY_CHANGES_GATHERED_FOR * 2, changes.next())
         .await

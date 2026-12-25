@@ -426,7 +426,7 @@ mod tests {
             let locator = tree(provider, "");
             if let (Scan::Failed, RootLocator::AndroidTree(tree)) = (scan, &locator) {
                 trees
-                    .note_failed_scan(RootId::OUTSIDE_THE_LIBRARY, tree)
+                    .note_failed_scan(RootId::OUTSIDE_THE_LIBRARY, tree, standing)
                     .await;
             }
             *problem = problem_at(locator, &places, false).await;
@@ -502,7 +502,7 @@ mod tests {
         };
 
         let has_another_cause = trees
-            .note_failed_scan(RootId::OUTSIDE_THE_LIBRARY, cloud_tree)
+            .note_failed_scan(RootId::OUTSIDE_THE_LIBRARY, cloud_tree, None)
             .await;
         let problem = problem_at(cloud, &places, false).await;
 
