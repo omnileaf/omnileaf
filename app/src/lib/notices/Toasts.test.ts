@@ -316,6 +316,60 @@ test("returns focus to the page heading once an action runs, if where it came fr
   expect(document.activeElement).toBe(heading);
 });
 
+interface ScrolledAway {
+  readonly scroller: HTMLElement;
+  readonly origin: HTMLButtonElement;
+}
+
+function placeOriginScrolledAway(): ScrolledAway {
+  const scroller = placeOnPage("main");
+  scroller.style.cssText = "position: fixed; inset: 0; overflow-y: auto";
+  const origin = document.createElement("button");
+  const filler = document.createElement("div");
+  filler.style.blockSize = "3000px";
+  scroller.append(origin, filler);
+  return { scroller, origin };
+}
+
+const SCROLLED_PX = 900;
+
+for (const { closing, platform, close, place } of [
+  {
+    closing: "a pressed close leaves an Android phone's page where it is",
+    platform: "android",
+    close: (dismiss: Locator) => dismiss.click(),
+    place: SCROLLED_PX,
+  },
+  {
+    closing: "a close made with a key scrolls an Android phone's page",
+    platform: "android",
+    close: () => userEvent.keyboard("{Enter}"),
+    place: 0,
+  },
+  {
+    closing: "a pressed close scrolls the page off Android phones",
+    platform: "linux",
+    close: (dismiss: Locator) => dismiss.click(),
+    place: 0,
+  },
+] as const) {
+  test(`${closing} as focus goes back to where it came from`, async () => {
+    const { scroller, origin } = placeOriginScrolledAway();
+    const notices = await renderToastsOn(platform);
+    notices.show(UNAVAILABLE);
+    const dismiss = page.getByRole("button", { name: "Dismiss" });
+    await expect.element(dismiss).toBeVisible();
+    origin.focus();
+    dismiss.element().focus();
+    scroller.scrollTop = SCROLLED_PX;
+
+    await close(dismiss);
+
+    expect(document.activeElement).toBe(origin);
+    expect(scroller.scrollTop).toBe(place);
+  });
+}
+
 test("withdraws a notice still on screen and keeps the others", async () => {
   const notices = await renderToasts();
   notices.show(UNAVAILABLE);

@@ -101,7 +101,9 @@ export class NoticeRegion {
 
   returnFocusFromButton = (event: MouseEvent): void => {
     if (event.target instanceof Element && event.target.closest("button")) {
-      this.#returnFocus({ preventScroll: isPressed(event) });
+      this.#returnFocus({
+        preventScroll: this.#holdsOnlyWhileTouched() && isPressed(event),
+      });
     }
   };
 
