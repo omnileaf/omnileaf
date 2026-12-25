@@ -930,7 +930,7 @@ test.describe("while a preset is tried", () => {
       page,
       {},
       {
-        "Evening scans": { ...STRIP, layout: "two", pageFilter: "sepia" },
+        "Evening scans": { ...STRIP, layout: "two", background: "white" },
         "Single pages": { mode: "leftToRight" },
       },
     );
