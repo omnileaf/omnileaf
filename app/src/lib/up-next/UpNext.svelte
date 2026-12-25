@@ -254,10 +254,11 @@
 </script>
 
 {#snippet buttonIcon(name: IconName, Fallback: typeof ArrowLeft)}
+  {@const look = cn("shrink-0", name === "arrow-left" && "rtl:-scale-x-100")}
   {#if isOnAndroidPhone}
-    <Icon {name} size={ANDROID_BUTTON_ICON_SIZE} class="shrink-0" />
+    <Icon {name} size={ANDROID_BUTTON_ICON_SIZE} class={look} />
   {:else}
-    <Fallback size={BUTTON_ICON_SIZE} aria-hidden="true" class="shrink-0" />
+    <Fallback size={BUTTON_ICON_SIZE} aria-hidden="true" class={look} />
   {/if}
 {/snippet}
 
@@ -287,7 +288,11 @@
       {#if isOnAndroidPhone}
         <ReaderBackArrow {platform} {isOnPhone} />
       {:else}
-        <ChevronLeft size={READER_ICON_SIZE} aria-hidden="true" />
+        <ChevronLeft
+          size={READER_ICON_SIZE}
+          aria-hidden="true"
+          class="rtl:-scale-x-100"
+        />
       {/if}
     </a>
     <Breadcrumb class="hidden text-small expanded:block">

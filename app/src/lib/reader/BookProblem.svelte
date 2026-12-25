@@ -196,6 +196,7 @@
             isKit={look.hasKitIcons}
             size={BUTTON_ICON_SIZE}
             kitSize={KIT_BUTTON_ICON_SIZE}
+            class={wayBack.href === libraryHref ? "" : "rtl:-scale-x-100"}
           />
           {wayBack.genericLabel}
         </a>

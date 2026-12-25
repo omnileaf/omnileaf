@@ -1,7 +1,16 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures.ts";
+import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  BOOK_ID,
+  readerBackend,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
 import { sampleLibraryOn } from "./screens.ts";
+import { SERIES_ID } from "./series-shelf.ts";
+
+const MIRRORED = "-1 1";
 
 /** No language the app ships reads right to left yet, so the browser is told that this one does. */
 async function readRightToLeft(page: Page): Promise<void> {
@@ -14,6 +23,10 @@ async function readRightToLeft(page: Page): Promise<void> {
   });
 }
 
+function arrowIn(link: Locator): Locator {
+  return link.locator("svg, [data-icon]").first();
+}
+
 test.describe("right to left on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's phone look");
@@ -21,6 +34,34 @@ test.describe("right to left on an Android phone", { tag: "@native" }, () => {
 
   test.describe("in the sample library", () => {
     test.use({ backend: sampleLibraryOn("android") });
+
+    test("points a series page's back arrow the way back goes", async ({
+      page,
+    }) => {
+      await readRightToLeft(page);
+      await page.goto(`/series/${SERIES_ID}`);
+
+      await expect(arrowIn(page.locator("[data-back-link]").first())).toHaveCSS(
+        "scale",
+        MIRRORED,
+      );
+    });
+
+    test("points the arrow that leaves History's search the way back goes", async ({
+      page,
+    }) => {
+      await readRightToLeft(page);
+      await page.goto("/history");
+      await page
+        .getByRole("button", { name: "Search History", exact: true })
+        .click();
+
+      await expect(
+        arrowIn(
+          page.getByRole("button", { name: "Back to History", exact: true }),
+        ),
+      ).toHaveCSS("scale", MIRRORED);
+    });
 
     test("reads the Library's More menu right to left", async ({ page }) => {
       await readRightToLeft(page);
@@ -30,6 +71,33 @@ test.describe("right to left on an Android phone", { tag: "@native" }, () => {
         .click();
 
       await expect(page.getByRole("menu")).toHaveCSS("direction", "rtl");
+    });
+  });
+
+  test.describe("in the reader", () => {
+    test.use({ backend: readerBackend(DEFAULT_BACKEND) });
+
+    async function openReader(page: Page): Promise<void> {
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+      await waitForTheBook(page);
+    }
+
+    test("points Back to the series at a book's end the way back goes", async ({
+      page,
+    }) => {
+      await readRightToLeft(page);
+      await openReader(page);
+      await page.keyboard.press("End");
+      await page.keyboard.press("ArrowRight");
+
+      await expect(
+        arrowIn(
+          page
+            .locator("[data-up-next]")
+            .getByRole("link", { name: "Back to the series" }),
+        ),
+      ).toHaveCSS("scale", MIRRORED);
     });
   });
 });
