@@ -186,10 +186,12 @@ impl RestoreNote {
         let Replacing::Restore { earlier_copies, .. } = &self.replacing else {
             return Vec::new();
         };
-        added_since(
+        let mut own = added_since(
             earlier_copies,
             BackupRecord::read(data_folder).before_restore,
-        )
+        );
+        own.retain(|copy| !copy.travelled);
+        own
     }
 }
 
@@ -225,6 +227,7 @@ mod tests {
             device: None,
             size: None,
             digest: None,
+            travelled: false,
         }
     }
 
@@ -319,6 +322,25 @@ mod tests {
                 .own_copies(data.path())
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_copy_a_transfer_brought_is_never_the_restores_own() {
+        let data = ScratchFolder::new("restore-note-travelled");
+        let note = RestoreNote::of_restore(data.path(), (NOTED, None), Vec::new());
+        let travelled = KeptBackup {
+            travelled: true,
+            ..copy("travelled")
+        };
+
+        BackupRecord {
+            before_restore: vec![travelled, copy("own")],
+            ..BackupRecord::default()
+        }
+        .save(data.path())
+        .unwrap();
+
+        assert_eq!(note.own_copies(data.path()), [copy("own")]);
     }
 
     #[test]

@@ -16,6 +16,7 @@ use crate::{
         partial_name,
     },
     record::{CrashNote, Found, digest_of},
+    travelled::adopt_travelled,
 };
 
 /// Who is asking and when, which the backup's header and name carry.
@@ -180,6 +181,7 @@ pub fn back_up_if_due(
         Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
         Err(TryLockError::WouldBlock) => return BackupRun::Busy,
     };
+    adopt_travelled(data_folder, &mut BackupRecord::read(data_folder));
     let settings = AutomaticBackups::read(data_folder);
     if !settings.on {
         return BackupRun::Off;
@@ -712,6 +714,7 @@ impl Run<'_> {
             device: outgoing.device.map(str::to_owned),
             size: Some(bytes.len() as u64),
             digest: Some(digest_of(bytes)),
+            travelled: false,
         };
         self.record.unfinished.push(unfinished.clone());
         if let Err(error) = self.record.save(self.data_folder) {

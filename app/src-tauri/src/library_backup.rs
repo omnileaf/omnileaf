@@ -859,6 +859,7 @@ mod tests {
                 device: None,
                 size: None,
                 digest: Some("test safety copy digest".to_owned()),
+                travelled: false,
             }),
             folders: vec![
                 folder(BackupFolderKind::Home, "Omnileaf"),

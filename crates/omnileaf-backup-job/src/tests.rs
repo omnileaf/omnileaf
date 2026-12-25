@@ -2158,6 +2158,7 @@ fn sample_record() -> BackupRecord {
         device: Some("Sample Phone".to_owned()),
         size: Some(size),
         digest: Some(digest.to_owned()),
+        travelled: false,
     };
     let failed_at_ms = FIRST_RUN_MS - DAY_MS;
     BackupRecord {
@@ -2251,22 +2252,241 @@ fn a_record_from_before_contents_were_kept_reads_with_its_backups_unidentified()
 }
 
 #[tokio::test]
-async fn a_lost_record_prunes_nothing_older() {
-    let library = TestLibrary::with_a_folder("job-lost").await;
-    library.choose(AutomaticBackups {
-        keep: Keep::Three,
-        ..AutomaticBackups::default()
-    });
-    let mut written = backed_up_daily(&library, &NoHomeFolders, 3).await;
+async fn a_lost_record_prunes_nothing_older_in_the_home_folder() {
+    let (library, scratch) = keeping_three("job-lost").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let mut written = backed_up_daily(&library, &home, 3).await;
     fs::remove_file(library.path().join("automatic-backup-record.json")).unwrap();
     library.link_folder("After the record was lost").await;
 
-    let after = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 10 * DAY_MS);
+    let after = run_at(&library, &home, FIRST_RUN_MS + 10 * DAY_MS);
 
-    assert_eq!(after, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(after, BackupRun::Written(BackupPlace::HomeBackups));
     written.push(library.record().last_success.unwrap().file);
     written.sort_unstable();
-    assert_eq!(library.private_names(), written);
+    assert_eq!(home.names(), written);
+}
+
+/// Three automatic backups and a copy made before a restore on an earlier phone, brought to a new one inside the app without their record.
+async fn on_a_new_phone(name: &str) -> (TestLibrary, Vec<String>) {
+    let earlier = TestLibrary::with_a_folder(&format!("{name}-earlier")).await;
+    backed_up_daily(&earlier, &NoHomeFolders, 3).await;
+    let bytes = backup_of(&earlier).await;
+    keep_copy_at(&earlier, &NoHomeFolders, FIRST_RUN_MS + 3 * DAY_MS, &bytes).unwrap();
+    let new = TestLibrary::with_a_folder(name).await;
+    new.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let brought = new.path().join(PRIVATE_FOLDER);
+    fs::create_dir_all(&brought).unwrap();
+    for file in earlier.private_names() {
+        fs::copy(
+            earlier.path().join(PRIVATE_FOLDER).join(&file),
+            brought.join(&file),
+        )
+        .unwrap();
+    }
+    let names = new.private_names();
+    assert_eq!(names.len(), 4);
+    (new, names)
+}
+
+fn asked_for_recent(
+    library: &TestLibrary,
+    homes: &dyn HomeFolders,
+    folder_steps: &Mutex<()>,
+) -> Vec<(crate::RecentKind, String, i64, String)> {
+    let making = Making {
+        device: "New Phone".to_owned(),
+        ..making_at(FIRST_RUN_MS + 20 * DAY_MS)
+    };
+    let reply = crate::answer(
+        library.path(),
+        homes,
+        &making,
+        (folder_steps, &FreeTurn),
+        crate::FolderRequest::Recent,
+    );
+    let crate::FolderReply::Recent { backups } = reply else {
+        panic!("{reply:?}");
+    };
+    backups
+        .into_iter()
+        .map(|backup| (backup.kind, backup.id.file, backup.at_ms, backup.device))
+        .collect()
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_are_recent_ones_there_by_their_own_dates() {
+    let (library, brought) = on_a_new_phone("job-brought").await;
+
+    let recent = asked_for_recent(&library, &NoHomeFolders, &Mutex::new(()));
+
+    let phone = || "Sample Phone".to_owned();
+    let day = |day| FIRST_RUN_MS + day * DAY_MS;
+    assert_eq!(
+        recent,
+        [
+            (
+                crate::RecentKind::Automatic,
+                brought[2].clone(),
+                day(2),
+                phone()
+            ),
+            (
+                crate::RecentKind::Automatic,
+                brought[1].clone(),
+                day(1),
+                phone()
+            ),
+            (
+                crate::RecentKind::Automatic,
+                brought[0].clone(),
+                day(0),
+                phone()
+            ),
+            (
+                crate::RecentKind::BeforeRestoring,
+                brought[3].clone(),
+                1,
+                phone()
+            ),
+        ]
+    );
+    assert_eq!(library.private_names(), brought);
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_are_pruned_before_any_it_makes_and_safety_copies_never() {
+    let (library, brought) = on_a_new_phone("job-brought-pruned").await;
+
+    let own = backed_up_later(&library, &NoHomeFolders, 10, 2).await;
+
+    let mut kept = vec![brought[2].clone(), brought[3].clone()];
+    kept.extend(own);
+    kept.sort_unstable();
+    assert_eq!(library.private_names(), kept);
+    assert_eq!(library.record().before_restore.len(), 1);
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_are_known_there_with_automatic_backups_off() {
+    let (library, brought) = on_a_new_phone("job-brought-off").await;
+    library.choose(AutomaticBackups {
+        on: false,
+        ..AutomaticBackups::default()
+    });
+
+    let run = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 10 * DAY_MS);
+
+    assert_eq!(run, BackupRun::Off);
+    let recorded: Vec<String> = recorded_in(&library, BackupPlace::InsideApp)
+        .into_iter()
+        .map(|(file, _)| file)
+        .collect();
+    assert_eq!(recorded, brought[..3]);
+    assert_eq!(library.private_names(), brought);
+}
+
+#[tokio::test]
+async fn a_file_brought_to_a_new_phone_that_is_no_whole_backup_of_the_app_s_is_left_and_not_listed()
+{
+    let (library, brought) = on_a_new_phone("job-brought-other").await;
+    let folder = library.path().join(PRIVATE_FOLDER);
+    let whole = fs::read(folder.join(&brought[0])).unwrap();
+    for name in &brought {
+        fs::remove_file(folder.join(name)).unwrap();
+    }
+    fs::create_dir(folder.join("omnileaf-2026-10-01-0900.omnileaf-backup")).unwrap();
+    let files: [(&str, &[u8]); 6] = [
+        ("omnileaf-2026-10-02-0900.omnileaf-backup", &whole[..0]),
+        (
+            "omnileaf-2026-10-03-0900.omnileaf-backup",
+            &whole[..whole.len() / 2],
+        ),
+        (
+            "omnileaf-2026-10-04-0900.omnileaf-backup",
+            &whole[..whole.len() - 1],
+        ),
+        (
+            "omnileaf-2026-10-05-0900.omnileaf-backup",
+            b"something else",
+        ),
+        (
+            "omnileaf-2026-10-06-0900.omnileaf-backup.partial",
+            &whole[..],
+        ),
+        ("saved by hand.omnileaf-backup", &whole[..]),
+    ];
+    for (name, bytes) in files {
+        fs::write(folder.join(name), bytes).unwrap();
+    }
+    let others = library.private_names();
+
+    let recent = asked_for_recent(&library, &NoHomeFolders, &Mutex::new(()));
+    let own = backed_up_later(&library, &NoHomeFolders, 10, 4).await;
+
+    assert!(recent.is_empty(), "{recent:?}");
+    let left: Vec<String> = library
+        .private_names()
+        .into_iter()
+        .filter(|name| !own.contains(name))
+        .collect();
+    assert_eq!(left, others);
+}
+
+#[tokio::test]
+async fn a_backup_begun_and_never_recorded_is_not_taken_for_one_a_transfer_brought() {
+    let library = TestLibrary::with_a_folder("job-begun-here").await;
+    let bytes = backup_of(&library).await;
+    let folder = library.path().join(PRIVATE_FOLDER);
+    fs::create_dir_all(&folder).unwrap();
+    let name = "omnileaf-2026-10-02-0900.omnileaf-backup";
+    fs::write(folder.join(name), &bytes).unwrap();
+    let mut record = library.record();
+    record
+        .unfinished
+        .push(unfinished(format!("{name}.partial"), &bytes));
+    record.save(library.path()).unwrap();
+
+    let recent = asked_for_recent(&library, &NoHomeFolders, &Mutex::new(()));
+
+    assert!(recent.is_empty(), "{recent:?}");
+    assert!(library.record().written.is_empty());
+}
+
+#[tokio::test]
+async fn recent_backups_are_told_while_a_run_writes_and_those_brought_later() {
+    let (library, _) = on_a_new_phone("job-brought-busy").await;
+    let folder_steps = Mutex::new(());
+    let writing = folder_steps.lock().unwrap();
+
+    let while_writing = asked_for_recent(&library, &NoHomeFolders, &folder_steps);
+    drop(writing);
+    let after = asked_for_recent(&library, &NoHomeFolders, &folder_steps);
+
+    assert!(while_writing.is_empty());
+    assert_eq!(after.len(), 4);
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_show_until_a_run_moves_them_to_its_home_folder() {
+    let (library, brought) = on_a_new_phone("job-brought-home").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-brought-home-folder");
+    let home = HomeBackups::in_scratch(&scratch);
+    fs::create_dir_all(&home.folder).unwrap();
+
+    let before = asked_for_recent(&library, &home, &Mutex::new(()));
+    run_at(&library, &home, FIRST_RUN_MS + 10 * DAY_MS);
+    let after = asked_for_recent(&library, &home, &Mutex::new(()));
+
+    assert_eq!(before.len(), 4);
+    assert_eq!(library.private_names(), brought[3..]);
+    assert_eq!(home.names().len(), 3);
+    assert_eq!(home.names()[..2], brought[1..3]);
+    assert_eq!(after.len(), 4);
 }
 
 #[tokio::test]
@@ -2387,6 +2607,7 @@ fn unfinished(file: String, bytes: &[u8]) -> crate::KeptBackup {
         device: None,
         size: Some(bytes.len() as u64),
         digest: Some(blake3::hash(bytes).to_hex().to_string()),
+        travelled: false,
     }
 }
 

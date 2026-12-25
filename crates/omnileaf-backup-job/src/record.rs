@@ -56,6 +56,9 @@ pub struct KeptBackup {
         skip_serializing_if = "Option::is_none"
     )]
     pub digest: Option<String>,
+    /// Whether another install wrote the file and a transfer brought it here, so no restore of this one takes it for its own copy.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub travelled: bool,
 }
 
 /// What the file under a recorded backup's name turns out to be.
@@ -224,6 +227,15 @@ impl BackupRecord {
                 kept.is_in(BackupPlace::HomeBackups, Some(tree))
                     && name_of_partial(&kept.file) == Some(file)
             })
+    }
+
+    /// Whether `file` inside the app is one this record tells of, by its own name, its unfinished one or the one that was to become.
+    pub(crate) fn lists_inside(&self, file: &str) -> bool {
+        [&self.written, &self.unfinished, &self.before_restore]
+            .into_iter()
+            .flatten()
+            .filter(|kept| kept.place == BackupPlace::InsideApp)
+            .any(|kept| kept.file == file || name_of_partial(&kept.file) == Some(file))
     }
 
     pub(crate) fn forget_written(
