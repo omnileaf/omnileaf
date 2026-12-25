@@ -13,6 +13,8 @@ use zip::ZipArchive;
 use crate::{android, process::Machine, test_device};
 
 const NATIVE_LIBRARIES: &str = "lib/";
+/// The ABIs `release.yml` builds, all in one file.
+const PUBLISHED_ABIS: &[&str] = &["arm64-v8a", "armeabi-v7a"];
 const BYTES_PER_MB: u64 = 1_000_000;
 const SIZE_BUDGET: u64 = 25 * BYTES_PER_MB;
 
@@ -74,7 +76,39 @@ fn in_megabytes(bytes: u64) -> String {
     format!("{}.{} MB", tenths / 10, tenths % 10)
 }
 
-pub(crate) fn sizes(apk: &Path) -> anyhow::Result<Vec<AbiSize>> {
+/// What an APK holds for every phone, and the native libraries it holds for each ABI.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ApkSizes {
+    shared: u64,
+    libraries: BTreeMap<String, u64>,
+}
+
+impl ApkSizes {
+    pub(crate) fn for_each_abi(&self) -> Vec<AbiSize> {
+        self.libraries
+            .iter()
+            .map(|(abi, bytes)| AbiSize {
+                abi: abi.clone(),
+                bytes: self.shared + bytes,
+            })
+            .collect()
+    }
+
+    /// The size of the file a release publishes, unless the APK lacks one of its ABIs.
+    pub(crate) fn published(&self) -> Option<String> {
+        let libraries = PUBLISHED_ABIS
+            .iter()
+            .map(|abi| self.libraries.get(*abi))
+            .sum::<Option<u64>>()?;
+        Some(format!(
+            "published file ({}): {}",
+            PUBLISHED_ABIS.join(", "),
+            in_megabytes(self.shared + libraries)
+        ))
+    }
+}
+
+pub(crate) fn sizes(apk: &Path) -> anyhow::Result<ApkSizes> {
     let file = File::open(apk).with_context(|| format!("open {}", apk.display()))?;
     let whole = file
         .metadata()
@@ -100,13 +134,7 @@ pub(crate) fn sizes(apk: &Path) -> anyhow::Result<Vec<AbiSize>> {
         apk.display()
     );
     let shared = whole.saturating_sub(libraries.values().sum());
-    Ok(libraries
-        .into_iter()
-        .map(|(abi, bytes)| AbiSize {
-            abi,
-            bytes: shared + bytes,
-        })
-        .collect())
+    Ok(ApkSizes { shared, libraries })
 }
 
 pub(crate) fn ensure_within_budget(sizes: &[AbiSize]) -> anyhow::Result<()> {
@@ -276,7 +304,7 @@ mod tests {
         );
         let whole = fs::metadata(&apk).unwrap().len();
 
-        let sizes = sizes(&apk).unwrap();
+        let sizes = sizes(&apk).unwrap().for_each_abi();
 
         remove(&apk);
         assert_eq!(
@@ -292,6 +320,31 @@ mod tests {
                 },
             ]
         );
+    }
+
+    fn apk_sizes(libraries: &[(&str, u64)]) -> ApkSizes {
+        ApkSizes {
+            shared: 2 * BYTES_PER_MB,
+            libraries: libraries
+                .iter()
+                .map(|(abi, megabytes)| ((*abi).to_owned(), megabytes * BYTES_PER_MB))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn counts_both_phone_abis_and_not_the_emulators_in_the_published_file() {
+        let sizes = apk_sizes(&[("arm64-v8a", 14), ("armeabi-v7a", 13), ("x86_64", 15)]);
+
+        assert_eq!(
+            sizes.published().as_deref(),
+            Some("published file (arm64-v8a, armeabi-v7a): 29.0 MB")
+        );
+    }
+
+    #[test]
+    fn names_no_published_file_for_an_apk_without_every_published_abi() {
+        assert_eq!(apk_sizes(&[("x86_64", 15)]).published(), None);
     }
 
     #[test]

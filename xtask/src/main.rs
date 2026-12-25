@@ -578,8 +578,10 @@ fn ready_for_android_tests(
 }
 
 fn check_release_apk(apk: &Path, start: bool, chosen: Option<&str>) -> anyhow::Result<()> {
-    let sizes = release_apk::sizes(apk)?;
+    let apk_sizes = release_apk::sizes(apk)?;
+    let sizes = apk_sizes.for_each_abi();
     print_lines(&sizes);
+    print_lines(apk_sizes.published().as_slice());
     if start {
         let toolchain =
             android::Toolchain::locate(|key| std::env::var_os(key), std::env::consts::OS)
