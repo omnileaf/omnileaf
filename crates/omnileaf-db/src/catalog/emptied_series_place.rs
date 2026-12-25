@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -32,6 +32,23 @@ const REMEMBER_PLACE: &str = "INSERT INTO series_emptied_place (series_local_id,
     ON CONFLICT (series_local_id) DO UPDATE SET
         root_id = excluded.root_id,
         location = excluded.location";
+const REMEMBER_PLACE_LEFT: &str =
+    "INSERT INTO series_emptied_place (series_local_id, root_id, location)
+    SELECT ?1, ?2, ?3
+    WHERE NOT EXISTS (SELECT 1 FROM series_folder WHERE series_local_id = ?1)
+    ON CONFLICT (series_local_id) DO UPDATE SET
+        root_id = excluded.root_id,
+        location = excluded.location";
+const REMEMBER_FOLDER: &str =
+    "INSERT INTO series_emptied_place (series_local_id, root_id, location)
+    SELECT series_local_id, root_id, location FROM series_folder
+    WHERE series_local_id = ?1 AND NOT EXISTS (
+        SELECT 1 FROM book JOIN book_file ON book_file.book_id = book.id
+        WHERE book.series_local_id = ?1
+    )
+    ORDER BY root_id, location
+    LIMIT 1
+    ON CONFLICT (series_local_id) DO NOTHING";
 const ROOT_COLUMN: usize = 0;
 const LOCATION_COLUMN: usize = 1;
 const SERIES_OF_PLACE_COLUMN: usize = 0;
@@ -42,6 +59,12 @@ const LOCATION_OF_PLACE_COLUMN: usize = 2;
 pub struct EmptiedPlace {
     pub root: RootId,
     pub folder: PathBuf,
+}
+
+/// The files a removal took out, with the series whose folders held no other.
+pub(crate) struct RemovedFiles<'a> {
+    pub(crate) files: Vec<RemovedFile<'a>>,
+    pub(crate) left_series: BTreeSet<i64>,
 }
 
 pub(crate) struct RemovedFile<'a> {
@@ -101,22 +124,40 @@ impl<'t> FilingPlaces<'t> {
     }
 }
 
-#[tracing::instrument(skip_all, fields(%root, files = removed.len()))]
+/// Remembers where a series was that its last book has just left for the series of another of its files.
+pub(crate) fn remember_emptied_by_a_move(
+    connection: &Connection,
+    series: i64,
+) -> Result<(), Error> {
+    connection
+        .prepare_cached(REMEMBER_FOLDER)?
+        .execute([series])?;
+    Ok(())
+}
+
+/// Remembers where each series was that no file is left of, even while it still lists a book whose other file is in the folder of another series.
+#[tracing::instrument(skip_all, fields(%root, files = removed.files.len()))]
 pub(crate) fn remember_emptied_places(
     connection: &Connection,
     root: RootId,
-    removed: &[RemovedFile<'_>],
+    removed: &RemovedFiles<'_>,
 ) -> Result<(), Error> {
     let mut local_series_of_book = connection.prepare(LOCAL_SERIES_OF_BOOK)?;
     let mut last_folder_of = BTreeMap::new();
-    for file in removed {
+    for file in &removed.files {
         let series: i64 =
             local_series_of_book.query_row([file.book.as_bytes()], |row| row.get(0))?;
         last_folder_of.insert(series, folder_of(file.location));
     }
-    let mut remember_place = connection.prepare(REMEMBER_PLACE)?;
+    let mut remember_emptied = connection.prepare(REMEMBER_PLACE)?;
+    let mut remember_left = connection.prepare(REMEMBER_PLACE_LEFT)?;
     for (series, folder) in last_folder_of {
-        remember(&mut remember_place, series, root, folder)?;
+        let statement = if removed.left_series.contains(&series) {
+            &mut remember_left
+        } else {
+            &mut remember_emptied
+        };
+        remember(statement, series, root, folder)?;
     }
     Ok(())
 }

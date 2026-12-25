@@ -57,7 +57,8 @@ const FORGET_EMPTIED_FOLDER: &str = "DELETE FROM series_folder
          AND NOT EXISTS (SELECT 1 FROM book_file WHERE root_id = ?1 AND location = ?2)
          AND NOT EXISTS (
              SELECT 1 FROM book_file WHERE root_id = ?1 AND location >= ?3 AND location < ?4
-         )";
+         )
+     RETURNING series_local_id";
 
 pub(crate) struct FolderJoins<'t> {
     transaction: &'t Transaction<'t>,
@@ -210,23 +211,31 @@ impl<'t> FolderJoins<'t> {
     }
 }
 
+/// Forgets each folder of the files removed that holds no other, and tells which series they were filed in.
 pub(crate) fn forget_emptied_folders(
     connection: &Connection,
     root: RootId,
     removed: &[PathBuf],
-) -> Result<(), Error> {
+) -> Result<BTreeSet<i64>, Error> {
     let folders: BTreeSet<&Path> = removed.iter().flat_map(|file| file.ancestors()).collect();
     let mut forget = connection.prepare(FORGET_EMPTIED_FOLDER)?;
+    let mut series = BTreeSet::new();
     for folder in folders {
         let (first_inside, past_inside) = locations_inside(folder);
-        forget.execute((
-            root.0,
-            native_path::to_bytes(folder),
-            first_inside,
-            past_inside,
-        ))?;
+        let forgotten: Option<i64> = forget
+            .query_row(
+                (
+                    root.0,
+                    native_path::to_bytes(folder),
+                    first_inside,
+                    past_inside,
+                ),
+                |row| row.get(0),
+            )
+            .optional()?;
+        series.extend(forgotten);
     }
-    Ok(())
+    Ok(series)
 }
 
 #[derive(Default)]
