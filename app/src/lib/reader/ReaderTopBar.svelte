@@ -156,7 +156,7 @@
 <div
   data-reader-bar={isWindows ? "top" : undefined}
   class={floats
-    ? "relative isolate flex items-center gap-sm before:pointer-events-none before:absolute before:-inset-x-reader-bar-inline before:-inset-bs-reader-bar-top before:-inset-be-reader-scrim-fade before:z-behind before:reader-top-scrim before:backdrop-blur-ios"
+    ? "relative isolate flex items-center gap-sm before:pointer-events-none before:absolute before:-inset-s-reader-bar-start before:-inset-e-reader-bar-end before:-inset-bs-reader-bar-top before:-inset-be-reader-scrim-fade before:z-behind before:reader-top-scrim before:backdrop-blur-ios"
     : isWindows
       ? WINDOWS_BAR
       : cn(
@@ -164,7 +164,7 @@
           chrome.spans
             ? [
                 edgeToEdgeBars(chrome.hasSolidBars),
-                "box-content gap-sm px-xs pbs-safe-top min-block-native-top-bar",
+                "box-content gap-sm ps-reader-span-start pe-reader-span-end pbs-safe-top min-block-native-top-bar",
               ]
             : [
                 READER_GLASS,

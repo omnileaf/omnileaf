@@ -421,7 +421,7 @@
     data-back={back.phase}
     data-moves-with={movingGroup}
     class={cn(
-      "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border",
+      "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet ps-safe-start pe-safe-end text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border",
       motion.offScreen,
       readerSheet ? "touch-auto" : "touch-none",
       look.surface,

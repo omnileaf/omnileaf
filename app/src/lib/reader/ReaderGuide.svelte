@@ -221,7 +221,7 @@
   role="note"
   aria-labelledby={titleId}
   class={[
-    "absolute inset-x-lg flex flex-col py-lg shadow-reader-glass expanded:inset-x-none expanded:mx-auto expanded:inline-reader-guide-wide",
+    "absolute inset-s-reader-side-start inset-e-reader-side-end flex flex-col py-lg shadow-reader-glass expanded:inset-x-none expanded:mx-auto expanded:inline-reader-guide-wide",
     look.card,
   ]}
   {@attach keepsToastsAbovePageCard}

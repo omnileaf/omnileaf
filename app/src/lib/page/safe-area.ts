@@ -5,6 +5,8 @@ export interface ScreenEdges {
   readonly left: number;
 }
 
+export const NO_INSETS: ScreenEdges = { top: 0, right: 0, bottom: 0, left: 0 };
+
 const SAFE_AREA_PROBE =
   "pointer-events-none invisible fixed ps-safe-start pe-safe-end pbs-safe-top pbe-safe-bottom";
 
@@ -23,8 +25,10 @@ export function safeAreaInsets(): ScreenEdges {
   return insets;
 }
 
-export function gapInsideSafeArea(gap: number): ScreenEdges {
-  const insets = safeAreaInsets();
+export function gapInsideSafeArea(
+  gap: number,
+  insets: ScreenEdges = safeAreaInsets(),
+): ScreenEdges {
   return {
     top: insets.top + gap,
     right: insets.right + gap,

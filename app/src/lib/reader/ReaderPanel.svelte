@@ -141,7 +141,7 @@
           chrome.spans
             ? [
                 edgeToEdgeBars(chrome.hasSolidBars),
-                "px-lg pbs-sm pbe-native-reader-bar-end",
+                "ps-reader-side-start pe-reader-side-end pbs-sm pbe-native-reader-bar-end",
               ]
             : [
                 READER_GLASS,

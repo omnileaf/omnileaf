@@ -8,9 +8,15 @@
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import {
+    gapInsideSafeArea,
+    NO_INSETS,
+    type ScreenEdges,
+  } from "#lib/page/safe-area.ts";
 
   import { leavesFocusOnceClosed } from "../menu-closing-focus.ts";
   import { menuLook } from "../menu-look.ts";
+  import { ignoresRestingMouse } from "../menu-resting-mouse.ts";
   import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
   import MenuShield from "../MenuShield.svelte";
   import { openerOf, watchForOpener } from "./menu-opener.ts";
@@ -25,10 +31,14 @@
     class: className,
     "aria-label": ownLabel,
     "aria-labelledby": ownLabelledBy,
+    collisionPadding,
     onInteractOutside,
     onCloseAutoFocus,
     ...restProps
-  }: DropdownMenuPrimitive.ContentProps & { to?: PortalProps["to"] } = $props();
+  }: Omit<DropdownMenuPrimitive.ContentProps, "collisionPadding"> & {
+    to?: PortalProps["to"];
+    collisionPadding?: number;
+  } = $props();
   let openerId = $derived(ref === null ? undefined : openerOf(ref)?.id);
   const labelledBy = $derived(
     ownLabelledBy ?? (ownLabel ? undefined : openerId),
@@ -75,32 +85,35 @@
   const platform = currentPlatform();
   const look = menuLook(platform);
   const width = new WindowWidth();
+  let safeArea: ScreenEdges = $state.raw(NO_INSETS);
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
   /** On an Android phone the menu's shield already keeps the page still, while Bits UI's body lock forces a layout and restyles the whole page on every open. */
   const locksPageScroll = $derived(!isAndroidPhone);
   const screenEdgeGap = $derived(
-    isAndroidPhone ? ANDROID_PHONE_SCREEN_EDGE_GAP_PX : SCREEN_EDGE_GAP_PX,
+    collisionPadding ??
+      (isAndroidPhone ? ANDROID_PHONE_SCREEN_EDGE_GAP_PX : SCREEN_EDGE_GAP_PX),
   );
 </script>
 
 <DropdownMenuPrimitive.Portal {to}>
-  <MenuShield />
+  <MenuShield bind:safeArea />
   <DropdownMenuPrimitive.Content
     bind:ref
     {@attach closesOnBack}
     {@attach takesTapsUnderReveal}
     {@attach leavesFocusOnceClosed}
+    {@attach ignoresRestingMouse}
     sideOffset={OPENER_GAP_PX}
-    collisionPadding={screenEdgeGap}
+    collisionPadding={gapInsideSafeArea(screenEdgeGap, safeArea)}
     preventScroll={locksPageScroll}
     onInteractOutside={interactOutside}
     onCloseAutoFocus={closeAutoFocus}
     aria-label={ownLabel}
     aria-labelledby={labelledBy}
     class={cn(
-      "z-menu flex flex-col rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout android:max-medium:fade-when-reduced android:medium:px-none android:medium:py-sm",
+      "z-menu flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout max-block-(--bits-dropdown-menu-content-available-height) *:shrink-0 android:max-medium:fade-when-reduced android:medium:px-none android:medium:py-sm",
       look.surface,
       className,
     )}

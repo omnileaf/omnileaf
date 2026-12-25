@@ -73,10 +73,11 @@
   const BUTTON_ICON_SIZE = 16;
   const ANDROID_BUTTON_ICON_SIZE = 20;
   const TODAYS_NAV =
-    "flex items-center gap-xs self-start px-reader-bar-inline pbs-reader-bar-top min-inline-none expanded:px-lg expanded:pbs-md";
+    "flex items-center gap-xs self-start ps-reader-bar-start pe-reader-bar-end pbs-reader-bar-top min-inline-none expanded:ps-reader-side-start expanded:pe-reader-side-end expanded:pbs-md android:expanded:pbs-reader-bar-top-wide";
   const ANDROID_TOP_BAR =
-    "box-content flex items-center self-start px-xs pbs-safe-top min-block-native-top-bar";
-  const TODAYS_ROOM = "px-lg py-xl windows:px-xl";
+    "box-content flex items-center self-start ps-reader-span-start pe-reader-span-end pbs-safe-top min-block-native-top-bar";
+  const TODAYS_ROOM =
+    "ps-reader-side-start pe-reader-side-end py-xl windows:px-xl";
   const ANDROID_ROOM = "ps-page-start pe-page-end pbs-sm pbe-safe-bottom";
   const ANDROID_CARD = {
     card: cn("flex flex-col gap-lg py-series-card", ANDROID_FILLED_CARD),

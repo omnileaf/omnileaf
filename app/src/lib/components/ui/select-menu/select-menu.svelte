@@ -8,6 +8,11 @@
   import { menuLook } from "#lib/components/ui/menu-look.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import {
+    gapInsideSafeArea,
+    NO_INSETS,
+    type ScreenEdges,
+  } from "#lib/page/safe-area.ts";
 
   import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
   import MenuShield from "../MenuShield.svelte";
@@ -37,6 +42,7 @@
 
   const look = menuLook(currentPlatform());
   const noteId = $props.id();
+  let safeArea: ScreenEdges = $state.raw(NO_INSETS);
   let portalOrigin = $state<HTMLElement>();
   const portalTarget = $derived(
     portalOrigin?.closest("[data-dialog-content]")?.parentElement ??
@@ -118,7 +124,7 @@
 
 <span hidden bind:this={portalOrigin}></span>
 <SelectPrimitive.Portal to={portalTarget}>
-  <MenuShield />
+  <MenuShield bind:safeArea />
   <SelectPrimitive.Content
     {@attach closesOnBack}
     {@attach holdsHighlightUntilUsed}
@@ -127,7 +133,7 @@
     {...name}
     aria-describedby={note === undefined ? undefined : noteId}
     sideOffset={MENU_ANCHOR_GAP_PX}
-    collisionPadding={SCREEN_EDGE_GAP_PX}
+    collisionPadding={gapInsideSafeArea(SCREEN_EDGE_GAP_PX, safeArea)}
     class={cn(
       "z-menu flex flex-col rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout outline-none max-block-(--bits-select-content-available-height) android:max-medium:fade-when-reduced",
       look.surface,

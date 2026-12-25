@@ -53,10 +53,10 @@
 <nav
   aria-label={m.reader_breadcrumb()}
   class={[
-    "flex items-center gap-xs self-start min-inline-none expanded:px-lg expanded:pbs-md",
+    "flex items-center gap-xs self-start min-inline-none expanded:ps-reader-side-start expanded:pe-reader-side-end expanded:pbs-md android:expanded:pbs-reader-bar-top-wide",
     isOnAndroidPhone
-      ? "px-sm pbs-safe-top"
-      : "px-reader-bar-inline pbs-reader-bar-top",
+      ? "ps-series-bar-start pe-series-bar-end pbs-safe-top"
+      : "ps-reader-bar-start pe-reader-bar-end pbs-reader-bar-top",
   ]}
 >
   <a
