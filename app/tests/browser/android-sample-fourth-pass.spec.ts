@@ -121,6 +121,9 @@ test.describe(
             "Nothing in it changed. The rest of your library is ready.",
           ),
         ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Choose it again" }),
+        ).toBeVisible();
       });
     });
 

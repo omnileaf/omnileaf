@@ -3,13 +3,6 @@
 </script>
 
 <script lang="ts">
-  import { TriangleAlert } from "@lucide/svelte";
-
-  import {
-    Alert,
-    AlertDescription,
-    AlertTitle,
-  } from "#lib/components/ui/alert/index.ts";
   import type {
     LibraryFolder,
     LibrarySeries,
@@ -26,6 +19,7 @@
   import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
+  import type { FolderCauses } from "./folder-causes.svelte";
   import { type CountIn, FolderSummaries } from "./folder-summaries.svelte";
   import ReadyMark from "./ReadyMark.svelte";
   import ReadyShelf from "./ReadyShelf.svelte";
@@ -33,14 +27,7 @@
   import StepFrame from "./StepFrame.svelte";
   import { usesSetupPages } from "./setup-pages.ts";
   import StepHeader from "./StepHeader.svelte";
-
-  const FIXES = {
-    android: m.first_launch_ready_fix_android,
-    ios: m.first_launch_ready_fix_ios,
-    macos: m.first_launch_ready_fix_macos,
-    windows: m.first_launch_ready_fix_windows,
-    linux: m.first_launch_ready_fix_linux,
-  } satisfies Record<Platform, () => string>;
+  import UnreadableFolders from "./UnreadableFolders.svelte";
 
   const FOUND_IN_FULL = 100;
 
@@ -57,6 +44,7 @@
   let {
     platform,
     folders,
+    causes,
     adding,
     notices,
     countSeriesIn,
@@ -65,6 +53,7 @@
   }: {
     platform: Platform;
     folders: LibraryFolders;
+    causes: FolderCauses;
     adding: FolderAdding;
     notices: Notices;
     countSeriesIn: CountIn;
@@ -90,7 +79,10 @@
     folders.list.kind === "loaded" ? folders.list.linked : [],
   );
   const readable = $derived(linked.filter((folder) => folder.isAvailable));
-  const unreadable = $derived(linked.find((folder) => !folder.isAvailable));
+  const isWaitingForAny = $derived(linked.some(isWaiting));
+  const unreadable = $derived(
+    linked.filter((folder) => !folder.isAvailable && !isWaiting(folder)),
+  );
   const total = $derived(summaries.total(readable));
   const shown = $derived.by((): Shown => {
     if (adding.isAdding) {
@@ -99,8 +91,11 @@
     if (linked.length === 0) {
       return "empty";
     }
-    if (unreadable !== undefined) {
+    if (unreadable.length > 0) {
       return "unreadable";
+    }
+    if (isWaitingForAny) {
+      return "finding";
     }
     return summaries.hasCounted(readable) ? "found" : "counting";
   });
@@ -117,17 +112,40 @@
     }
   });
 
+  function isWaiting(folder: LibraryFolder): boolean {
+    return !folder.isAvailable && causes.of(folder).kind === "waiting";
+  }
+
+  function isFoundEmpty(folder: LibraryFolder): boolean {
+    const cause = causes.of(folder);
+    return (
+      !folder.isAvailable &&
+      cause.kind === "missing" &&
+      cause.missing.problem.kind === "looksEmpty"
+    );
+  }
+
+  function unreadableTitle(): string {
+    const [first, ...others] = unreadable;
+    return first === undefined || others.length > 0
+      ? m.first_launch_ready_unreadable_titles({ count: unreadable.length })
+      : m.first_launch_ready_unreadable_title({
+          name: libraryFolderShown(first, screenshotMode.isOn).name,
+        });
+  }
+
+  function leadWords(): string {
+    return shown === "unreadable" && unreadable.length > 1
+      ? m.first_launch_ready_unreadable_bodies()
+      : LEADS[shown]();
+  }
+
   function title(): string {
     switch (shown) {
       case "empty":
         return m.first_launch_ready_empty_title();
       case "unreadable":
-        return m.first_launch_ready_unreadable_title({
-          name:
-            unreadable === undefined
-              ? ""
-              : libraryFolderShown(unreadable, screenshotMode.isOn).name,
-        });
+        return unreadableTitle();
       case "found":
         return m.first_launch_ready_found_title({
           series: m.library_series_count({ count: total.series }),
@@ -169,19 +187,16 @@
     {/snippet}
     {title()}
     {#snippet lead()}
-      {LEADS[shown]()}
+      {leadWords()}
     {/snippet}
   </StepHeader>
-  {#if unreadable !== undefined}
-    <Alert
-      tone="warning"
-      icon={TriangleAlert}
-      iconName="triangle-alert"
-      role="alert"
-    >
-      <AlertTitle>{m.first_launch_ready_fix_title()}</AlertTitle>
-      <AlertDescription>{FIXES[platform]()}</AlertDescription>
-    </Alert>
+  {#if unreadable.length > 0}
+    <UnreadableFolders
+      {platform}
+      causes={unreadable.map((folder) => causes.of(folder))}
+      usesStandIns={screenshotMode.isOn}
+      onChanged={() => folders.load()}
+    />
   {:else if shown === "found" && shelf.length > 0}
     <ReadyShelf series={shelf} usesStandIns={screenshotMode.isOn} />
   {/if}
@@ -194,6 +209,8 @@
       usesStandIns={screenshotMode.isOn}
       addPlacement="none"
       {countingLook}
+      {isFoundEmpty}
+      {isWaiting}
       unavailableLine={android.isOn
         ? m.first_launch_ready_unreadable_folder()
         : undefined}

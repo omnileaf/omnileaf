@@ -115,9 +115,7 @@ test.describe("a missing folder on an iPhone", { tag: "@native" }, () => {
     await page.goto("/");
 
     await expect(cardIn(page)).toContainText("Comics isn’t there");
-    const card = await boxOf(cardIn(page));
-    const empty = await boxOf(page.getByText("Your library is empty"));
-    expect(card.y + card.height).toBeLessThanOrEqual(empty.y);
+    await expect(page.getByText("Your library is empty")).toHaveCount(0);
   });
 
   test("sits above the covers as a card inset 16px with a 26px corner", async ({

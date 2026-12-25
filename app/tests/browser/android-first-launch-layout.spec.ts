@@ -88,6 +88,15 @@ test.use({
     appInfo: () => fakeAppInfo("android"),
     firstLaunchFinished: () => hasFinished,
     libraryFolders: () => ({ folders: [...folders], next: null }),
+    missingLibraryFolders: () =>
+      folders
+        .filter(({ isAvailable }) => !isAvailable)
+        .map((folder) => ({
+          folder,
+          problem: { kind: "missing" },
+          hiddenSeries: null,
+          isShownAnyway: false,
+        })),
     foundLibrary: () => foundLibrary,
     libraryFolderVisibleBookCount: (id) => (id === MANGA.id ? 214 : 38),
     folderSeriesCount: (id) => (id === MANGA.id ? 32 : 3),

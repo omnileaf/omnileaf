@@ -38,6 +38,14 @@ function launchingOn(platform: Platform): FakeBackend {
   return {
     ...sampleLibraryOn(platform, { launch: "first" }),
     libraryFolders: () => ({ folders: [HOME, LINKED], next: null }),
+    missingLibraryFolders: () => [
+      {
+        folder: LINKED,
+        problem: { kind: "looksEmpty" },
+        hiddenSeries: null,
+        isShownAnyway: false,
+      },
+    ],
   };
 }
 
@@ -128,11 +136,14 @@ function firstLaunchOn(platform: Platform): void {
   }) => {
     await goToStep(page, READY_STEP);
     const heading = page.getByRole("heading", { level: 1 });
+    const card = page.getByRole("main").getByRole("alert");
     await expect(heading).toContainText(LINKED.name);
+    await expect(card).toContainText(LINKED.name);
 
     await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
 
     await expect(heading).toContainText(/Folder \d+/);
+    await expect(card).toContainText(/Folder \d+/);
     await expectNothingReal(page, "the Ready step", PRIVATE_NAMES);
   });
 

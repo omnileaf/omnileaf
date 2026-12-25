@@ -137,6 +137,15 @@ const FIRST_LAUNCH_BACKEND: FakeBackend = {
     return null;
   },
   libraryFolders: () => ({ folders: [...device.folders], next: null }),
+  missingLibraryFolders: () =>
+    device.folders
+      .filter(({ isAvailable }) => !isAvailable)
+      .map((folder) => ({
+        folder,
+        problem: { kind: "missing" },
+        hiddenSeries: null,
+        isShownAnyway: false,
+      })),
   libraryFolderBookCount: (id) => device.books.get(id) ?? 0,
   libraryFolderVisibleBookCount: (id) =>
     (device.books.get(id) ?? 0) - (device.hiddenBooks.get(id) ?? 0),
