@@ -5,7 +5,9 @@ import {
   openSeriesPage,
 } from "./android-design-screens.ts";
 import { boxOf, expect, test } from "./fixtures.ts";
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 
+const LONG_TITLE = sampleSeriesId(19);
 const HIGHLIGHT_REACH = 4;
 
 test.describe("a series page as designed", { tag: "@native" }, () => {
@@ -59,6 +61,15 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
 
   test.describe("its writers", () => {
     test.use({ backend: designsOnAndroid({ content: "designs-long-title" }) });
+
+    test("underlines a writer 2 px below the name", async ({ page }) => {
+      await openSeriesPage(page, LONG_TITLE);
+      await page.getByRole("button", { name: "Details", exact: true }).click();
+
+      await expect(
+        page.getByRole("link", { name: "Author A" }).last(),
+      ).toHaveCSS("text-underline-offset", "2px");
+    });
   });
 
   test.describe("its title being edited", () => {
