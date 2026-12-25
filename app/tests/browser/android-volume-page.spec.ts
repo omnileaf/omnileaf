@@ -34,7 +34,7 @@ const SERIES = sampleSeriesId(21);
 const SERIES_TITLE = "Sample Series 21";
 const VOLUME_PAGE = `/series/${SERIES}/volume/2`;
 const SERIES_FOLDER = "Sample Comics";
-const CHAPTER_SEVEN = "Volume 2 · Chapter 7";
+const CHAPTER_SEVEN = "Chapter 7";
 const LIBRARY_CHANGED = "library-changed";
 const SHOW_FAILED = "Couldn’t open the folder. Try again.";
 const PLACE_LINE_PX = 20;
@@ -162,7 +162,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
 
     const box = await boxOf(card);
     const place = await boxOf(
-      card.getByText("Volume 2 · Chapter 6, page 11 of 28", { exact: true }),
+      card.getByText("Chapter 6, page 11 of 28", { exact: true }),
     );
     const extraPlaceLines = Math.round(place.height / PLACE_LINE_PX) - 1;
 
@@ -201,14 +201,14 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     const card = page.getByRole("region", { name: "Continue", exact: true });
 
     await expect(
-      card.getByText("Volume 2 · Chapter 6, page 11 of 28", { exact: true }),
+      card.getByText("Chapter 6, page 11 of 28", { exact: true }),
     ).toBeVisible();
     await expect(
       card.getByText("1 of 4 chapters read", { exact: true }),
     ).toBeVisible();
     await expect(
       card.getByRole("link", {
-        name: "Continue Volume 2 · Chapter 6 at page 11",
+        name: "Continue Chapter 6 at page 11",
       }),
     ).toHaveAttribute("href", `/read/${sampleBookId(21, 6)}`);
   });
@@ -325,7 +325,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
       );
     }
     const more = await boxOf(
-      page.getByRole("button", { name: "More for Volume 2 · Chapter 5" }),
+      page.getByRole("button", { name: "More for Chapter 5" }),
     );
     expect(more.x).toBeCloseTo(338, 0);
     expect(more.width).toBeCloseTo(40, 0);
@@ -670,7 +670,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     await expect(chapterRows(page)).toHaveCount(4);
 
     const shown = (await page.getByRole("main").textContent()) ?? "";
-    for (const own of [SERIES_TITLE, SERIES_FOLDER, "Volume 2 · Chapter"]) {
+    for (const own of [SERIES_TITLE, SERIES_FOLDER, "Chapter "]) {
       expect(shown).not.toContain(own);
     }
     await expect(page.locator("main img")).toHaveCount(0);
@@ -936,7 +936,7 @@ test.describe(
 
       await page
         .getByRole("button", {
-          name: "Find the folder for Volume 2 · Chapter 6",
+          name: "Find the folder for Chapter 6",
         })
         .click();
 

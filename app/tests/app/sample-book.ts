@@ -32,9 +32,7 @@ export function sampleBookEntry(position: number): string {
 }
 
 export function sampleBookTitle(position: number): string {
-  return SHOWS_VOLUMES_AS_COVERS
-    ? `Volume ${String(position)}`
-    : `Sample Series 01 v0${String(position)}`;
+  return `Volume ${String(position)}`;
 }
 
 export function sampleBookLink(position: number): Locator {

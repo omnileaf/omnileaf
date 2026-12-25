@@ -65,6 +65,7 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-more-categories",
   "designs-edit-details-two-people",
   "designs-chapter-not-connected",
+  "designs-file-named",
 ] as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
@@ -653,6 +654,31 @@ const longTitledReadLast = {
   at: { daysAgo: 0, hour: 21, minute: 40 },
 } as const;
 
+const FILE_NAMED_SERIES = 22;
+const FILE_NAMED_TITLE = `Sample Series ${String(FILE_NAMED_SERIES)}`;
+
+/** A series whose books carry their files' names: volumes, chapters and a special, two with a title of their own. */
+const fileNamedSeries = (): SampleSeries =>
+  series(FILE_NAMED_SERIES, FILE_NAMED_TITLE, 3, [
+    book(`${FILE_NAMED_TITLE} v01`, 188, READ),
+    book(`${FILE_NAMED_TITLE} v02`, 176, READ),
+    {
+      ...book(`${FILE_NAMED_TITLE} v03`, 192, started(14)),
+      ownTitle: "Letters from Across the Northern Sea",
+    },
+    book(`${FILE_NAMED_TITLE} c012`, 24),
+    {
+      ...book(`${FILE_NAMED_TITLE} c013`, 24),
+      ownTitle: "The Second Letter",
+    },
+    book(`${FILE_NAMED_TITLE} SP01`, 20),
+  ]);
+
+const fileNamedReadLast = {
+  ...longTitledReadLast,
+  series: FILE_NAMED_SERIES,
+} as const;
+
 const shortBookNames: Rewrite = (one) =>
   withBooks(
     one,
@@ -1020,6 +1046,9 @@ export const DESIGN_VARIANTS = {
     inOrder(webtoonLibrary, rewriting(WEBTOON_SERIES, awayCurrentChapter)),
     { missingFolderSeries: new Set() },
   ),
+  "designs-file-named": derived((shelf) => [fileNamedSeries(), ...shelf], {
+    history: [fileNamedReadLast, ...(DESIGN_CONTENT.history ?? [])],
+  }),
 } as const satisfies Record<
   (typeof DESIGN_VARIANT_KINDS)[number],
   SampleContent

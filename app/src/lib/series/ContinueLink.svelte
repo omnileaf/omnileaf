@@ -11,9 +11,9 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
   import { readyContinueBook } from "./ready-continue-book.svelte.ts";
-  import { shownBookName } from "./series-stand-ins.ts";
 
   const ICON_SIZE = 16;
   const TODAYS_LOOK =
@@ -22,13 +22,11 @@
   let {
     book,
     class: className,
-    isStandIn = false,
     isWaiting = false,
     onFind,
   }: {
     book: SeriesBook;
     class?: string;
-    isStandIn?: boolean;
     /** Whether the book to go on with is still being read again, so nothing can be followed yet. */
     isWaiting?: boolean;
     onFind: (book: SeriesBook) => void;
@@ -63,7 +61,8 @@
   });
 
   function goOn(book: SeriesBook): string {
-    const { reading, title } = book;
+    const { reading } = book;
+    const title = bookWords(book);
     if (reading.state !== "started") {
       return m.series_start({ title });
     }
@@ -75,9 +74,7 @@
   function shortLabel(book: SeriesBook): string {
     return book.reading.state === "started"
       ? m.series_continue_short()
-      : m.series_start({
-          title: isAndroidPhone ? shownBookName(book, isStandIn) : book.title,
-        });
+      : m.series_start({ title: bookWords(book) });
   }
 </script>
 
@@ -94,7 +91,7 @@
 {:else if find !== undefined}
   <button
     type="button"
-    aria-label={m.missing_find_folder_for({ title: book.title })}
+    aria-label={m.missing_find_folder_for({ title: bookWords(book) })}
     class={cn(look, className)}
     onclick={() => {
       find(book);

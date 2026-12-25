@@ -9,7 +9,11 @@ import { type DesktopApp, launchDesktopApp } from "./desktop-app.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { pageShownScript } from "./page-shown.ts";
 import { removeFolder } from "./remove-folder.ts";
-import { sampleBookLink, showTheBooks } from "./sample-book.ts";
+import {
+  sampleBookLink,
+  sampleBookTitle,
+  showTheBooks,
+} from "./sample-book.ts";
 import { Session, xpath } from "./webdriver.ts";
 
 const RELAUNCHED_WEBDRIVER_PORT = 4446;
@@ -123,7 +127,7 @@ test(
       `page ${String(PAGE_READ_TO)} shown again`,
     );
     await current().waitFor(
-      xpath("//main//h1[normalize-space()='Sample Series 01 v01']"),
+      xpath(`//main//h1[normalize-space()='${sampleBookTitle(1)}']`),
     );
     const count = await current().waitFor(
       xpath(`//main//span[normalize-space()='${String(PAGE_READ_TO)} / 8']`),

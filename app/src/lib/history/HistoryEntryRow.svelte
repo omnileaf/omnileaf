@@ -6,7 +6,7 @@
   import ListCover from "#lib/library/ListCover.svelte";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { standInHistoryEntry } from "#lib/series/series-stand-ins.ts";
+  import { shownHistoryEntry } from "#lib/series/shown-names.ts";
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
   import {
@@ -45,7 +45,7 @@
     withinSeries?: boolean;
   } = $props();
 
-  const entry = $derived(usesStandIns ? standInHistoryEntry(listed) : listed);
+  const entry = $derived(shownHistoryEntry(listed, usesStandIns));
   const cover = $derived(
     historySeriesLook(listed, usesStandIns ? standInLook : realLook).cover,
   );
@@ -84,18 +84,17 @@
       {#if !withinSeries}
         <span class={look.title}>{entry.seriesTitle}</span>
       {/if}
-      {#if isTextEnlarged}
-        <span class={["flex flex-wrap", look.line]}>
-          <span class="line-clamp-2 trailing-space min-inline-none">
-            {entry.bookTitle}{TITLE_END}
-          </span>
-          <span>{leftOffWords(entry, group, formats)}</span>
+      <span class={["flex flex-wrap", look.line]}>
+        <span
+          class={[
+            "trailing-space min-inline-none",
+            isTextEnlarged ? "line-clamp-2" : "line-clamp-1",
+          ]}
+        >
+          {entry.bookTitle}{TITLE_END}
         </span>
-      {:else}
-        <span class={["line-clamp-2", look.line]}>
-          {line}
-        </span>
-      {/if}
+        <span>{leftOffWords(entry, group, formats)}</span>
+      </span>
       {#if entry.readTo.state === "page" || look.showsFinishedBar}
         <Progress
           aria-label={reached.label}

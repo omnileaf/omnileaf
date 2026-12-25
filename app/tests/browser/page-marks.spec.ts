@@ -9,7 +9,7 @@ import { sampleLibraryOn } from "./screens.ts";
 const SERIES = `/series/${sampleSeriesId(21)}`;
 const SERIES_TITLE = "Sample Series 21";
 const VOLUME_PAGE = `${SERIES}/volume/2`;
-const CHAPTER_SEVEN = "Volume 2 · Chapter 7";
+const CHAPTER_SEVEN = "Chapter 7";
 const HISTORY = "/history";
 const LIBRARY = "/";
 const SCREEN_CORNER_PX = 32;

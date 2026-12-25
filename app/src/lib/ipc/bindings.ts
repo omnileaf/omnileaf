@@ -124,6 +124,9 @@ export const commands = {
 	bookPlace: (book: string & { readonly __brand: "BookId" }) => typedError<{
 	id: string & { readonly __brand: "BookId" },
 	title: string,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
 	series: string & { readonly __brand: "SeriesId" },
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
@@ -477,6 +480,9 @@ export type BookPage = {
 export type BookPlace = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
 	series: string & { readonly __brand: "SeriesId" },
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
@@ -830,6 +836,9 @@ export type FullScreenChange = "toggle" | "leave";
 export type HistoryEntry = {
 	book: string & { readonly __brand: "BookId" },
 	bookTitle: string,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
 	series: string & { readonly __brand: "SeriesId" },
 	seriesNumber: number,
 	seriesTitle: string,
@@ -1470,6 +1479,8 @@ export type SeriesBook = {
 	/**  Counting from 1 in the series' order, whichever of its books a list holds. */
 	position: number,
 	title: string,
+	/**  The title the book's own details give, absent when they give none or only repeat its file's name. */
+	ownTitle: string | null,
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	/**  When the library first found the book, in milliseconds since the Unix epoch; it crosses as a plain number, which holds every such date exactly. */
@@ -1560,6 +1571,8 @@ export type SeriesMatch = { field: "title" } | { field: "tag"; name: string } |
 export type SeriesNeighbour = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
+	/**  The title the book's own details give, absent when they give none or only repeat its file's name. */
+	ownTitle: string | null,
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	reading: BookReading,

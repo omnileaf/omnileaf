@@ -83,6 +83,7 @@ use crate::{
     file_type::HiddenFileTypes,
     folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId, ScanStarter},
     history::whole_seconds,
+    library_book::kind_and_numbers,
     library_changes::CatalogWritten,
     library_folder::{FolderShown, folder_location, root_folder},
     library_layout::folder_name,
@@ -2678,13 +2679,18 @@ impl Library {
 
     /// None for a book missing from the library.
     pub async fn book_place(&self, book: BookId) -> Result<Option<BookPlace>, LibraryError> {
-        Ok(self.book_to_read(book).await?.map(|found| BookPlace {
-            id: BookId(found.id),
-            title: found.title,
-            series: SeriesId(found.series),
-            series_number: found.series_number,
-            series_title: found.series_title,
-            is_in_library: found.file != BookFileId::UNSTORED,
+        Ok(self.book_to_read(book).await?.map(|found| {
+            let (kind, numbers) = kind_and_numbers(found.numbering);
+            BookPlace {
+                id: BookId(found.id),
+                title: found.title,
+                kind,
+                numbers,
+                series: SeriesId(found.series),
+                series_number: found.series_number,
+                series_title: found.series_title,
+                is_in_library: found.file != BookFileId::UNSTORED,
+            }
         }))
     }
 

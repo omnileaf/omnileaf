@@ -16,7 +16,7 @@ const BOOKS_BEFORE: &str = "SELECT count(*) FROM book
 macro_rules! neighbour {
     ($beside:literal, $order:literal) => {
         concat!(
-            "SELECT book.id, book.title, book.page_count,
+            "SELECT book.id, book.title, book_details.title AS details_title, book.page_count,
                 book.kind, book.first_number, book.last_number, book.number_source,
                 book.volume_number, book.volume_source,
                 cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
@@ -25,6 +25,7 @@ macro_rules! neighbour {
             LEFT JOIN book_file AS cover
                 ON cover.id = (SELECT min(id) FROM book_file WHERE book_file.book_id = book.id)
             LEFT JOIN book_state ON book_state.book_id = book.id
+            LEFT JOIN book_details ON book_details.book_id = book.id
             WHERE book.series_local_id = :series AND (book.reading_order_key, book.id) ",
             $beside,
             " (:key, :id) ORDER BY ",
@@ -49,6 +50,8 @@ pub struct PlaceInSeries {
 pub struct SeriesNeighbour {
     pub id: BookId,
     pub title: String,
+    /// The title the book's own details give, which may be blank or repeat its file's name.
+    pub details_title: Option<String>,
     /// The book's own cover, absent while it has no file.
     pub cover: Option<Cover>,
     pub reading: BookReading,
@@ -95,6 +98,7 @@ fn neighbour(
             Ok(SeriesNeighbour {
                 id: stored_id(row, "id")?,
                 title: row.get("title")?,
+                details_title: row.get("details_title")?,
                 cover: stored_cover(row)?,
                 reading: stored_reading(row)?,
                 numbering: stored_numbering(row)?,
@@ -124,6 +128,7 @@ mod tests {
                 "CORRELATED SCALAR SUBQUERY 1".to_owned(),
                 "SEARCH book_file USING COVERING INDEX book_file_by_book (book_id=?)".to_owned(),
                 "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN".to_owned(),
+                "SEARCH book_details USING PRIMARY KEY (book_id=?) LEFT-JOIN".to_owned(),
             ]
         };
         assert_eq!(

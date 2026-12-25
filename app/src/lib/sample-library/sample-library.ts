@@ -15,6 +15,8 @@ export type SampleReading =
 
 export interface SampleBook {
   readonly title: string;
+  /** The title the book's own details give, where its name does not hold one after its number. */
+  readonly ownTitle?: string;
   readonly pageCount: number;
   readonly reading: SampleReading;
   readonly isBookmarked: boolean;

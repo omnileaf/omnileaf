@@ -325,6 +325,8 @@ function historyEntryOf(series: WireSeries, position: number): WireEntry {
   return {
     book: bookIdOf(position),
     bookTitle: `${series.title} Volume ${String(position)}`,
+    kind: null,
+    numbers: null,
     series: series.id,
     seriesNumber: series.localNumber,
     seriesTitle: series.title,

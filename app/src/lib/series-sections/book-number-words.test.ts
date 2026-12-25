@@ -2,12 +2,16 @@ import { expect, test } from "vitest";
 
 import {
   bookKindName,
+  bookListWords,
   bookWords,
   chapterRunWords,
   gapWords,
   missingVolumeCount,
   missingVolumeNumbers,
   type NumberedBook,
+  saysOnlyANumber,
+  searchedBookNames,
+  type TitledBook,
   volumeWords,
 } from "./book-number-words";
 
@@ -154,4 +158,56 @@ test("names a run of one chapter by its number", () => {
 
 test("names the run of chapters with no number apart", () => {
   expect(chapterRunWords(undefined)).toBe("Other chapters");
+});
+
+function titled(ownTitle: string | null, shape: Partial<TitledBook> = {}) {
+  return {
+    title: "Sample Series 04 v03",
+    kind: "volume" as const,
+    numbers: { first: 3, last: 3 },
+    ownTitle,
+    ...shape,
+  };
+}
+
+test("names a book in a list by its number, then the title its details give", () => {
+  expect(bookListWords(titled("Letters from Across the Northern Sea"))).toBe(
+    "Volume 3 · Letters from Across the Northern Sea",
+  );
+});
+
+test("names a book in a list by its number alone when its details give no title or only a number", () => {
+  expect(
+    [null, "Volume 3", "Vol. 3", "3", "第3巻"].map((own) =>
+      bookListWords(titled(own)),
+    ),
+  ).toEqual(Array.from({ length: 5 }, () => "Volume 3"));
+});
+
+test("keeps the name of a special and of a book without numbers in a list, whatever its details say", () => {
+  const special = titled("Winter Short", { kind: "special" });
+  const unnumbered = titled("Winter Short", { numbers: null });
+
+  expect([special, unnumbered].map(bookListWords)).toEqual([
+    "Sample Series 04 v03",
+    "Sample Series 04 v03",
+  ]);
+});
+
+test("tells a title that only repeats a number from one with words of its own", () => {
+  expect(["Chapter 45", "Ch. 12.5", "Part 2"].every(saysOnlyANumber)).toBe(
+    true,
+  );
+  expect(
+    ["Chapter 45: Low Tide", "The 3 Keepers", "1984 and After"].some(
+      saysOnlyANumber,
+    ),
+  ).toBe(false);
+});
+
+test("finds a book by the words its list shows and by its file's name", () => {
+  expect(searchedBookNames(titled("Low Tide"))).toEqual([
+    "Volume 3 · Low Tide",
+    "Sample Series 04 v03",
+  ]);
 });

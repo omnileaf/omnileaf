@@ -16,6 +16,7 @@ export const BOOK_POSITION = 2;
 export const PREVIOUS_BOOK = {
   id: "0190a3e4-0000-8000-8000-0000000000b0",
   title: "Sample Series 01 v01",
+  ownTitle: null,
   cover: null,
   reading: { state: "read" },
   kind: null,
@@ -25,6 +26,7 @@ export const PREVIOUS_BOOK = {
 export const NEXT_BOOK = {
   id: "0190a3e4-0000-8000-8000-0000000000b2",
   title: "Sample Series 01 v03",
+  ownTitle: null,
   cover: null,
   reading: { state: "notStarted" },
   kind: null,

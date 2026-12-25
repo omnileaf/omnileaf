@@ -25,7 +25,7 @@
   import PagedReader from "#lib/reader/PagedReader.svelte";
   import UnsupportedBook from "#lib/reader/UnsupportedBook.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import { standInShown } from "#lib/reader/stand-in-shown.ts";
+  import { shownByNumber, standInShown } from "#lib/reader/stand-in-shown.ts";
   import { mouseBack } from "#lib/reader/mouse-back.ts";
   import { backShortcut } from "#lib/reader/reader-keys.ts";
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
@@ -110,9 +110,9 @@
     ),
   );
   const named = $derived(
-    screenshotMode.isOn && shown.kind !== "opening"
-      ? standInShown(shown)
-      : shown,
+    shown.kind === "opening"
+      ? shown
+      : (screenshotMode.isOn ? standInShown : shownByNumber)(shown),
   );
   const hasOpenReader = $derived(opened?.book.kind === "found");
   const folderFinder = noticingFolderFinder(

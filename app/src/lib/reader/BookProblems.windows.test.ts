@@ -54,6 +54,8 @@ function place(): BookPlace {
   return {
     id: BOOK,
     title: "Volume 6",
+    kind: null,
+    numbers: null,
     series: SERIES,
     seriesNumber: 1,
     seriesTitle: "Sample Series 04",

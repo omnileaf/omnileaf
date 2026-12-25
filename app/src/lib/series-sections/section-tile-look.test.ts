@@ -22,6 +22,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 import { Selection } from "#lib/page/selection.svelte.ts";
 import { columnsOf } from "#lib/virtual-grid/grid-keys.ts";
 
+import { bookWords } from "./book-number-words.ts";
 import SectionCoversHarness from "./SectionCoversHarness.svelte";
 import { type PickKey, type SectionTile, volumeKey } from "./section-tiles";
 
@@ -57,6 +58,7 @@ function volume(
       id: `0190a3e4-0000-8000-8000-00000000000${String(first)}` as SeriesBook["id"],
       position: first,
       title: `v${String(first)}.cbz`,
+      ownTitle: null,
       cover,
       addedAtMs: 0,
       reading,
@@ -816,7 +818,7 @@ async function drawAwayTiles(
   await render(SectionCoversHarness, {
     tiles: [awayVolume(1), awayVolume(2), awayVolume(3)],
     width: booksColumn,
-    onNotConnected: ({ title }: SeriesBook) => said.push(title),
+    onNotConnected: (book: SeriesBook) => said.push(bookWords(book)),
   });
   const tile = page
     .getByRole("list", { name: "Volumes" })

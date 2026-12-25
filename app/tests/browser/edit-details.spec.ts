@@ -750,6 +750,41 @@ test.describe(
       await expect(remove).toHaveCount(2);
     });
 
+    test("keeps the add field closed while Enter is held past the last tag and the last person", async ({
+      page,
+      platform,
+    }) => {
+      details = {
+        ...FROM_FILES,
+        tags: { fromFile: ["Sea"], edited: null },
+        people: {
+          fromFile: [{ name: "Author A", roles: ["writer"] }],
+          edited: null,
+        },
+      };
+      const shown = await openEditor(page, platform);
+
+      for (const [removed, add] of [
+        [/^Remove Sea$/u, "Add a tag"],
+        [/Author A/u, "Add a person"],
+      ] as const) {
+        const addButton = shown.getByRole("button", { name: add });
+        await shown.getByRole("button", { name: removed }).focus();
+        await page.keyboard.down("Enter");
+        await expect(addButton).toBeFocused();
+        await page.keyboard.down("Enter");
+        await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+
+        await framesPassed(page);
+        await expect(addButton).toBeFocused();
+        await expect(shown.getByRole("textbox", { name: add })).toHaveCount(0);
+      }
+      await expect(
+        page.getByRole("dialog", { name: "Add a person" }),
+      ).toHaveCount(0);
+    });
+
     test("says each person is removed with their role and ends on Add a person", async ({
       page,
       platform,

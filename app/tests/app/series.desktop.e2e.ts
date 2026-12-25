@@ -18,7 +18,7 @@ const FIRST_SERIES_COVER = xpath(
 const SERIES_HEADING = xpath("//h1[normalize-space()='Sample Series 01']");
 const FIRST_BOOK = xpath(sampleBookEntry(1));
 const LAST_BOOK_CHECKBOX = xpath(
-  "//*[@role='checkbox'][@aria-label='Select Sample Series 01 v03']",
+  `//*[@role='checkbox'][@aria-label='Select ${sampleBookTitle(3)}']`,
 );
 const MARK_READ_BUTTON = xpath(
   "//*[@role='group'][@aria-label='Selected books']//button[normalize-space()='Mark read' or @aria-label='Mark read']",

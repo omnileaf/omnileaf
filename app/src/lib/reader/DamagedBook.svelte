@@ -86,6 +86,8 @@
     place={{
       id: book.id,
       title: book.title,
+      kind: book.kind,
+      numbers: book.numbers,
       series: book.series,
       seriesNumber: book.seriesNumber,
       seriesTitle: book.seriesTitle,

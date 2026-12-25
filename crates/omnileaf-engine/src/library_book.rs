@@ -1,15 +1,18 @@
-use std::fmt;
+use std::{ffi::OsStr, fmt};
 
 use omnileaf_db::catalog::{self, BookSummary, Cursor, Numbering, Page};
+use omnileaf_formats::read_book_name;
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
 use crate::{
     BookKind, BookNumber, BookSection, CoverPath, NumberRange, SortDirection,
-    ipc_brand::branded_string,
+    ipc_brand::branded_string, placement::book_name,
 };
 
 const NEW_BADGE_DURATION_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
+/// A longer title is no file's name, so it is never read as one.
+const LONGEST_FILE_NAME_BYTES: usize = 1_024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +21,8 @@ pub struct SeriesBook {
     /// Counting from 1 in the series' order, whichever of its books a list holds.
     pub position: u32,
     pub title: String,
+    /// The title the book's own details give, absent when they give none or only repeat its file's name.
+    pub own_title: Option<String>,
     /// The book's own cover, absent while it has no file.
     pub cover: Option<CoverPath>,
     /// When the library first found the book, in milliseconds since the Unix epoch; it crosses as a plain number, which holds every such date exactly.
@@ -147,6 +152,7 @@ impl SeriesBook {
         Self {
             id: BookId(book.id),
             position: book.position,
+            own_title: own_title(book.details_title, &book.title),
             title: book.title,
             cover: book.cover.map(CoverPath),
             added_at_ms: book.added_at_ms,
@@ -164,6 +170,18 @@ impl SeriesBook {
             section: numbering.map(|numbering| numbering.section().into()),
         }
     }
+}
+
+/// The title a book's details give, unless it is blank or only the name of the book's file.
+pub(crate) fn own_title(details_title: Option<String>, file_title: &str) -> Option<String> {
+    let details_title = details_title?;
+    let own = details_title.trim();
+    let repeats_file = own.len() <= LONGEST_FILE_NAME_BYTES
+        && read_book_name(&book_name(OsStr::new(own)), None)
+            .title
+            .to_lowercase()
+            == file_title.to_lowercase();
+    (!own.is_empty() && !repeats_file).then(|| own.to_owned())
 }
 
 /// The kind and numbers a book's numbering gives, absent together when the library has not read them yet.
@@ -273,6 +291,7 @@ mod tests {
             id: sample_book_id(1).0,
             position: 1,
             title: "Volume 1".to_owned(),
+            details_title: None,
             cover: None,
             added_at_ms: 0,
             reading: catalog::BookReading::NotStarted,

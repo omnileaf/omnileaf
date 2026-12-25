@@ -132,6 +132,7 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-more-categories",
     "designs-edit-details-two-people",
     "designs-chapter-not-connected",
+    "designs-file-named",
   ]);
   const unknown = backendFor("designs-sideways");
 

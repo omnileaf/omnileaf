@@ -8,7 +8,8 @@ use specta::Type;
 
 use crate::{
     BookId, BookKind, BookReading, CoverPath, FileType, FolderId, NumberRange, PagePath,
-    PageThumbnailPath, SeriesId, library_book::kind_and_numbers,
+    PageThumbnailPath, SeriesId,
+    library_book::{kind_and_numbers, own_title},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -91,6 +92,9 @@ impl From<Damage> for DamageCause {
 pub struct BookPlace {
     pub id: BookId,
     pub title: String,
+    /// Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again.
+    pub kind: Option<BookKind>,
+    pub numbers: Option<NumberRange>,
     pub series: SeriesId,
     /// Zero for a file opened from outside the library.
     pub series_number: u32,
@@ -127,6 +131,8 @@ pub enum ReadingDirection {
 pub struct SeriesNeighbour {
     pub id: BookId,
     pub title: String,
+    /// The title the book's own details give, absent when they give none or only repeat its file's name.
+    pub own_title: Option<String>,
     /// The book's own cover, absent while it has no file.
     pub cover: Option<CoverPath>,
     pub reading: BookReading,
@@ -189,6 +195,7 @@ impl From<catalog::SeriesNeighbour> for SeriesNeighbour {
         let (kind, numbers) = kind_and_numbers(neighbour.numbering);
         Self {
             id: BookId(neighbour.id),
+            own_title: own_title(neighbour.details_title, &neighbour.title),
             title: neighbour.title,
             cover: neighbour.cover.map(CoverPath),
             reading: neighbour.reading.into(),

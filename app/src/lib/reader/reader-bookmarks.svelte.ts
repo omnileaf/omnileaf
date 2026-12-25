@@ -19,6 +19,7 @@ import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
+import { bookWords } from "#lib/series-sections/book-number-words.ts";
 import { bookStandIn } from "#lib/series/series-stand-ins.ts";
 
 import {
@@ -89,7 +90,7 @@ interface OpenBookmarks {
 
 type BookmarkBook = Pick<
   OpenedBook,
-  "id" | "bookmarkedPages" | "title" | "position"
+  "id" | "bookmarkedPages" | "title" | "kind" | "numbers" | "position"
 >;
 
 interface BookmarkSource {
@@ -778,7 +779,8 @@ export class ReaderBookmarks {
     book: BookmarkBook,
     captureSettlement: NonNullable<Reader["captureSettlement"]>,
   ): OpenBookmarks | null {
-    const { id, bookmarkedPages, title, position } = book;
+    const { id, bookmarkedPages, position } = book;
+    const name = bookWords(book);
     if (bookmarkedPages === null) {
       return null;
     }
@@ -804,7 +806,7 @@ export class ReaderBookmarks {
           onChanged: (pages) => {
             this.#markChanged(id, pages);
           },
-          displayTitle: () => (this.isMasked() ? bookStandIn(position) : title),
+          displayTitle: () => (this.isMasked() ? bookStandIn(position) : name),
         },
         this.notices,
       );

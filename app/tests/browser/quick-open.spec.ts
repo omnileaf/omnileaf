@@ -1,7 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
-  type HistoryEntry,
   type LibraryFilter,
   type LibraryListing,
   type LibrarySearch,
@@ -25,6 +24,7 @@ import {
   viewportOf,
   watchTransitions,
 } from "./fixtures.ts";
+import type { WireEntry } from "./history-entries.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 import { foundByTitle } from "./found-series.ts";
 
@@ -739,10 +739,13 @@ test.describe("when Quick open cannot search", () => {
 
 test.describe("with a book left unfinished", () => {
   const STARTED_AT_MS = 1_790_000_000_000;
-  const UNFINISHED = {
+  const UNFINISHED: WireEntry = {
     book: "0190a3e4-0000-8000-8000-0000000000b1",
     bookTitle: "Volume 3",
+    kind: null,
+    numbers: null,
     series: "0190a3e4-0000-8000-8000-000000000004",
+    seriesNumber: 4,
     seriesTitle: "Sample Series 0004",
     position: 3,
     cover: null,
@@ -752,7 +755,7 @@ test.describe("with a book left unfinished", () => {
     readTo: { state: "page", page: 14, pageCount: 30 },
     reading: { state: "started", page: 14 },
     day: { day: Math.floor(STARTED_AT_MS / 86_400_000), readSeconds: 600 },
-  } as HistoryEntry;
+  };
 
   test.use({
     backend: {

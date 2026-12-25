@@ -51,6 +51,8 @@ function unfinished(number: number): WireEntry {
   return {
     book: bookId(number),
     bookTitle: bookTitle(number),
+    kind: null,
+    numbers: null,
     series: seriesId(number),
     seriesNumber: number,
     seriesTitle: seriesTitle(number),

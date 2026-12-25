@@ -28,7 +28,7 @@ mod home_root;
 mod labels;
 mod library_roots;
 pub(crate) mod native_path;
-mod numbering;
+pub(crate) mod numbering;
 mod own_files;
 mod page;
 mod page_dimensions;

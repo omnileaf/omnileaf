@@ -58,7 +58,10 @@
   import ReaderBackArrow from "#lib/reader/ReaderBackArrow.svelte";
   import type { ReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
-  import { bookWords } from "#lib/series-sections/book-number-words.ts";
+  import {
+    bookListWords,
+    bookWords,
+  } from "#lib/series-sections/book-number-words.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import ReadingStats from "./ReadingStats.svelte";
@@ -213,6 +216,7 @@
   }
 
   const nextWords = $derived(next === null ? "" : bookWords(next));
+  const nextTitle = $derived(next === null ? "" : bookListWords(next));
   const nextTitleId = `${id}-next-title`;
 
   function nextDetails(next: SeriesNeighbour): string {
@@ -438,7 +442,7 @@
                       : "text-group-title font-semibold expanded:text-body",
                   ]}
                 >
-                  {next.title}
+                  {nextTitle}
                 </span>
                 <span
                   class={[
@@ -455,7 +459,7 @@
                 href={nextHref}
                 replaceState
                 class={actions.main}
-                describedBy={nextWords === next.title ? undefined : nextTitleId}
+                describedBy={nextWords === nextTitle ? undefined : nextTitleId}
                 hint={{
                   label: m.reader_read_next({ title: nextWords }),
                   keys: [nextKey],

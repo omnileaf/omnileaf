@@ -6,6 +6,7 @@
   } from "#lib/components/ui/item/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
+  import { bookListWords } from "#lib/series-sections/book-number-words.ts";
 
   import { bookSummary, justReadWords, progressOf } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
@@ -55,7 +56,7 @@
           "text-muted",
       ]}
     >
-      {book.title}
+      {bookListWords(book)}
     </ItemTitle>
     <BookMarks {book} {isJustRead} />
     {#if isJustRead}

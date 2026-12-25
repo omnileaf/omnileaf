@@ -7,6 +7,7 @@ import {
   goBackToTheLibrary,
   NEXT_PAGE,
   openSampleBook,
+  sampleBookTitle,
   shownPageCount,
 } from "./sample-book.ts";
 import { xpath } from "./webdriver.ts";
@@ -18,7 +19,7 @@ const EXPAND_SERIES = xpath(
   `${LATEST_SERIES}//button[@data-history-series][@aria-expanded='false']`,
 );
 const LATEST_BOOK = xpath(
-  `${LATEST_SERIES}//ul/li[1]/a[contains(normalize-space(), 'Sample Series 01 v03')][.//*[@aria-label='Page ${String(PAGE_READ_TO)} of 8']]`,
+  `${LATEST_SERIES}//ul/li[1]/a[contains(normalize-space(), '${sampleBookTitle(3)}')][.//*[@aria-label='Page ${String(PAGE_READ_TO)} of 8']]`,
 );
 
 const appSession = useAppSession();
@@ -55,7 +56,7 @@ test("continues the book read last from History on the page it was left on", asy
     `page ${String(PAGE_READ_TO)} shown again`,
   );
   await appSession().waitFor(
-    xpath("//main//h1[normalize-space()='Sample Series 01 v03']"),
+    xpath(`//main//h1[normalize-space()='${sampleBookTitle(3)}']`),
   );
   const count = await appSession().waitFor(shownPageCount(PAGE_READ_TO, 8));
   expect(await count.text()).toBe("3 / 8");

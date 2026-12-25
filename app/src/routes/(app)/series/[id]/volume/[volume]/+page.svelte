@@ -26,6 +26,7 @@
     showFolderLabel,
   } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
   import { volumeBooksHeading } from "#lib/series/books-heading.ts";
@@ -145,7 +146,7 @@
   }
 
   function sayBookNotConnected(book: SeriesBook): void {
-    noticeNotConnected(notices, book.title, () => {
+    noticeNotConnected(notices, bookWords(book), () => {
       findBookFolder(book);
     });
   }
@@ -225,7 +226,6 @@
         {coverUrl}
         isWide={isWide.current}
         onFind={findBookFolder}
-        usesStandIns={screenshotMode.isOn}
       />
     {/snippet}
     <VolumeAbout

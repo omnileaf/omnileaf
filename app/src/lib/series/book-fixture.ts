@@ -8,6 +8,7 @@ export function book(
     id: `0190a3e4-0000-8000-8000-0000000000b${String(position)}` as SeriesBook["id"],
     position,
     title: `Volume ${String(position)}`,
+    ownTitle: null,
     cover: null,
     addedAtMs: 0,
     reading,

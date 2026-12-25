@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import type { FoundSeries } from "../../src/lib/ipc/bindings.ts";
 import type { Wire } from "../../src/lib/ipc/fake-backend.ts";
 import {
@@ -7,6 +9,7 @@ import {
   MEDIUM_MIN_WIDTH,
   test,
 } from "./fixtures.ts";
+import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 
 const [FIRST, SECOND] = sampleSeries(2) as [WireSeries, WireSeries];
@@ -63,18 +66,22 @@ test.use({
   },
 });
 
+async function searchHarbour(page: Page): Promise<void> {
+  await page.goto("/search");
+  const main = page.getByRole("main");
+  const name = "Search your library";
+  await main
+    .getByRole("combobox", { name })
+    .or(main.getByRole("searchbox", { name }))
+    .fill("harbour");
+}
+
 test.describe(
   "a search result says where it matched",
   { tag: "@native" },
   () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto("/search");
-      const main = page.getByRole("main");
-      const name = "Search your library";
-      await main
-        .getByRole("combobox", { name })
-        .or(main.getByRole("searchbox", { name }))
-        .fill("harbour");
+      await searchHarbour(page);
     });
 
     test("names the fields the words matched, with the words marked, on every platform", async ({
@@ -120,6 +127,24 @@ test.describe(
 
       await expect(page.locator("[data-chapter-book]")).toHaveText(
         "Sample Series 0001 · Volume 3",
+      );
+    });
+
+    test("names a found chapter by its series alone in Screenshot mode, where chapter titles are listed", async ({
+      page,
+      platform,
+    }) => {
+      const width = page.viewportSize()?.width ?? 0;
+      test.skip(
+        platform !== "macos" &&
+          !(platform === "android" && width < MEDIUM_MIN_WIDTH),
+        "only the Mac and the Android phone list chapter titles",
+      );
+      await turnOnScreenshotMode(page);
+      await searchHarbour(page);
+
+      await expect(page.locator("[data-chapter-book]")).toHaveText(
+        /^Series \d+\s*$/u,
       );
     });
 
