@@ -63,6 +63,7 @@ struct Filled {
 #[derive(Clone, Copy, Debug)]
 enum Step {
     PutNew(Slot),
+    PutNewTwice(Slot, Slot),
     PutBack(Slot, prop::sample::Index),
     Move(Slot, Slot),
     Swap(Slot, Slot),
@@ -87,6 +88,7 @@ fn step() -> impl Strategy<Value = Step> {
     let folder = 0..2_usize;
     prop_oneof![
         3 => slot().prop_map(Step::PutNew),
+        2 => (slot(), slot()).prop_map(|(one, other)| Step::PutNewTwice(one, other)),
         1 => (slot(), any::<prop::sample::Index>()).prop_map(|(at, book)| Step::PutBack(at, book)),
         3 => (slot(), slot()).prop_map(|(from, to)| Step::Move(from, to)),
         2 => (slot(), slot()).prop_map(|(one, other)| Step::Swap(one, other)),
@@ -202,6 +204,10 @@ impl Model {
     async fn take(&mut self, step: Step) {
         match step {
             Step::PutNew(at) => self.put_new(at),
+            Step::PutNewTwice(one, other) => {
+                self.put_new(one);
+                self.put(other, self.next_new);
+            }
             Step::PutBack(at, book) => {
                 let known: Vec<u64> = self
                     .ids
@@ -256,8 +262,10 @@ impl Model {
             Step::CutOff(folder, files) => self.cut_off(folder, files).await,
             Step::AddAgain(folder) => {
                 let path = self.shelf.folders[folder].path.clone();
+                let due = self.due_reading(folder);
                 self.shelf.library.add_folder(path).await.unwrap();
                 self.check(folder);
+                self.check_handed_over(&due);
                 self.check_rows(folder);
             }
         }
@@ -295,8 +303,10 @@ impl Model {
     }
 
     async fn rescan(&mut self, folder: usize) -> FileChanges {
+        let due = self.due_reading(folder);
         let changes = self.shelf.rescan_of(folder).await;
         self.check(folder);
+        self.check_handed_over(&due);
         self.check_rows(folder);
         changes
     }
@@ -351,6 +361,46 @@ impl Model {
         for folder in 0..2 {
             self.ever_stored
                 .extend(self.shelf.stored(folder).into_values());
+        }
+    }
+
+    /// The books new to the library that a whole rescan of the folder must hand reading to, each put over the last file of a book that was read while every file there can be read.
+    fn due_reading(&mut self, folder: usize) -> Vec<BookId> {
+        let files: Vec<(u32, Held)> = self
+            .files
+            .iter()
+            .filter(|((place, _), _)| *place == folder)
+            .map(|((_, slot), held)| (*slot, *held))
+            .collect();
+        if files.iter().any(|(_, held)| held.is_locked) {
+            return Vec::new();
+        }
+        let on_disk: Vec<(u32, BookId)> = files
+            .into_iter()
+            .map(|(slot, held)| (slot, self.id(held.number)))
+            .collect();
+        let rows = self.shelf.stored(folder);
+        let elsewhere = self.shelf.stored(1 - folder);
+        on_disk
+            .iter()
+            .filter(|(slot, book)| {
+                !self.ever_stored.contains(book)
+                    && rows.get(&volume(*slot)).is_some_and(|former| {
+                        self.readings.contains_key(former)
+                            && on_disk.iter().all(|(_, held)| held != former)
+                            && elsewhere.values().all(|held| held != former)
+                    })
+            })
+            .map(|(_, book)| *book)
+            .collect()
+    }
+
+    fn check_handed_over(&self, due: &[BookId]) {
+        for book in due {
+            assert!(
+                self.readings.contains_key(book),
+                "{book} took nothing from the book it replaced"
+            );
         }
     }
 
@@ -411,12 +461,53 @@ fn hold(steps: &[Step]) {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(EVERYDAY_CASES))]
+    /// Excepts a book moved to the other folder that no rescan has found there yet, which may still give its reading to a new one in its old place.
     #[test]
     fn invariant_no_change_to_two_folders_gives_reading_to_a_book_it_was_not_left_in(
         steps in prop::collection::vec(step(), 4..MOST_STEPS)
     ) {
         hold(&steps);
     }
+}
+
+#[test]
+fn holds_when_the_only_file_of_a_read_book_is_replaced() {
+    hold(&[Step::Read((0, 3)), Step::PutNew((0, 3)), Step::Rescan(0)]);
+}
+
+#[test]
+fn holds_when_the_volume_moved_up_by_a_new_first_one_is_locked() {
+    hold(&[
+        Step::Remove((1, 1)),
+        Step::Rescan(1),
+        Step::Read((0, 1)),
+        Step::ShiftUp(0, Some(Filled { locked: Some(2) })),
+        Step::Rescan(0),
+    ]);
+}
+
+#[test]
+fn holds_when_a_file_whose_copy_was_once_seen_is_replaced_twice() {
+    hold(&[
+        Step::Read((0, 3)),
+        Step::Copy((0, 3), (0, 5)),
+        Step::Rescan(0),
+        Step::Remove((0, 5)),
+        Step::Rescan(0),
+        Step::PutNew((0, 3)),
+        Step::Rescan(0),
+        Step::PutNew((0, 3)),
+        Step::Rescan(0),
+    ]);
+}
+
+#[test]
+fn holds_when_a_new_book_arrives_at_two_places_at_once() {
+    hold(&[
+        Step::Read((0, 3)),
+        Step::PutNewTwice((0, 3), (0, 5)),
+        Step::Rescan(0),
+    ]);
 }
 
 proptest! {
