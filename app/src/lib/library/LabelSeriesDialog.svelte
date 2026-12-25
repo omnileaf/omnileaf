@@ -26,6 +26,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
 
@@ -533,6 +534,7 @@
             </div>
           {/if}
         </section>
+        <NoticeRoom />
       </div>
       <div
         class={[

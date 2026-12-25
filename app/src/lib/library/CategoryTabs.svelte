@@ -24,6 +24,7 @@
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { stepIntoView } from "#lib/page/step-into-view.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import CategoryGlyph from "./CategoryGlyph.svelte";
@@ -336,6 +337,7 @@
               {/if}
             </button>
           {/each}
+          <NoticeRoom />
         </div>
         <div class={look.sheet.foot} {@attach marksActionRow}>
           {#if !look.sheet.isBarred}

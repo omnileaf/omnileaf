@@ -1,7 +1,7 @@
-import { getContext, setContext } from "svelte";
+import { getContext, setContext, untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { EXPANDED_QUERY, MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 
@@ -13,7 +13,23 @@ const PAGE_CARD_TOAST_ROOM = "--page-card-toast-room";
 
 const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 
-const RISE_STEPS = 100;
+const toastPlaces = new Set<() => void>();
+
+/** The toasts' own place follows these properties at once, with no resize or transition to tell of it. */
+function writeToastRoom(property: string, room: number | undefined): void {
+  const { style } = document.documentElement;
+  const next = room === undefined ? "" : `${String(room)}px`;
+  if (style.getPropertyValue(property) === next) {
+    return;
+  }
+  style.setProperty(property, next);
+  for (const measure of toastPlaces) {
+    measure();
+  }
+}
+
+/** Enough that a bar of up to 100px reports its place to within half a pixel of where it comes to rest. */
+const RISE_STEPS = 200;
 const RISE_SHARES = Array.from(
   { length: RISE_STEPS + 1 },
   (_, step) => step / RISE_STEPS,
@@ -51,7 +67,7 @@ function watchRise(element: HTMLElement, onRise: () => void): () => void {
 function watchRoomBelow(
   element: HTMLElement,
   report: (room: number) => void,
-  motion?: HTMLElement,
+  toast?: HTMLElement,
 ): () => void {
   const measure = (): void => {
     const box = element.getBoundingClientRect();
@@ -73,13 +89,17 @@ function watchRoomBelow(
     { capture: true, passive: true },
   );
   const stopWatchingMotion =
-    motion === undefined ? undefined : on(motion, "transitionend", measure);
+    toast === undefined ? undefined : on(toast, "transitionend", measure);
+  if (toast !== undefined) {
+    toastPlaces.add(measure);
+  }
   return () => {
     resizes.disconnect();
     stopWatchingRise();
     stopListening();
     stopFollowingScroll();
     stopWatchingMotion?.();
+    toastPlaces.delete(measure);
   };
 }
 
@@ -92,18 +112,15 @@ export function dockedBarRoom(): number {
   return Number.isFinite(room) ? Math.max(0, room) : 0;
 }
 
+/** Keeps whole pixels, as a bar at the end of a page rests on the room it makes there and would settle between two pixels with it. */
 export function makesToastRoom(property: string): Attachment<HTMLElement> {
   return (element) => {
-    const root = document.documentElement;
     const stop = watchRoomBelow(element, (room) => {
-      const length = `${String(room)}px`;
-      if (root.style.getPropertyValue(property) !== length) {
-        root.style.setProperty(property, length);
-      }
+      writeToastRoom(property, Math.round(room));
     });
     return () => {
       stop();
-      root.style.removeProperty(property);
+      writeToastRoom(property, undefined);
     };
   };
 }
@@ -118,6 +135,11 @@ function restingTop(element: HTMLElement): number {
     top += at.offsetTop;
   }
   return top;
+}
+
+/** How much of the window lies under an element once whatever slides it has come to rest. */
+export function roomBelow(element: HTMLElement): number {
+  return window.innerHeight - (restingTop(element) + element.offsetHeight);
 }
 
 export const ACTION_ROW = "data-action-row";
@@ -278,14 +300,10 @@ function holdsRoom(
   roomOf: (element: HTMLElement) => number,
 ): Attachment<HTMLElement> {
   return (element) => {
-    const root = document.documentElement;
     const rooms = sheetRooms.get(property) ?? new Map<HTMLElement, number>();
     sheetRooms.set(property, rooms);
     const write = (): void => {
-      root.style.setProperty(
-        property,
-        `${String(Math.max(0, ...rooms.values()))}px`,
-      );
+      writeToastRoom(property, Math.max(0, ...rooms.values()));
     };
     const measure = (): void => {
       rooms.set(element, roomOf(element));
@@ -313,7 +331,7 @@ function holdsRoom(
       }
       rooms.delete(element);
       if (rooms.size === 0) {
-        root.style.removeProperty(property);
+        writeToastRoom(property, undefined);
       } else {
         write();
       }
@@ -353,35 +371,94 @@ export const marksActionRow: Attachment<HTMLElement> = (row) => {
   };
 };
 
+function isOnTheMove(toast: HTMLElement | null): boolean {
+  return (
+    toast !== null &&
+    (toast.dataset.mounted !== "true" ||
+      toast.dataset.swiping === "true" ||
+      toast.dataset.removed === "true" ||
+      toast.getAnimations().length > 0)
+  );
+}
+
 export class SnackbarRoom {
   readonly #cards = new SvelteMap<HTMLElement, number>();
+  readonly #leftForNext = new SvelteMap<"room", number>();
+  readonly #scrollersWithBar = new SvelteSet<Element>();
+  readonly #isNextComing: () => boolean;
 
-  get current(): number {
-    return Math.max(0, ...this.#cards.values());
+  constructor(isNextComing: () => boolean = () => false) {
+    this.#isNextComing = isNextComing;
   }
 
-  watches: Attachment<HTMLElement> = (element) => {
+  get current(): number {
+    return Math.max(0, ...this.#cards.values(), ...this.#leftForNext.values());
+  }
+
+  /** A bar docked in a page's own flow keeps the room above itself, so the page's end must not keep it again. */
+  holdAboveBarIn(scroller: Element): () => void {
+    this.#scrollersWithBar.add(scroller);
+    return () => {
+      this.#scrollersWithBar.delete(scroller);
+    };
+  }
+
+  isHeldAboveBarIn(scroller: Element): boolean {
+    return this.#scrollersWithBar.has(scroller);
+  }
+
+  /** Gives up the room a notice left for the next one when that one is no longer coming; a notice still on the page gives it up itself, at rest or as it goes. */
+  release(): void {
+    if (this.#cards.size === 0) {
+      this.#leftForNext.clear();
+    }
+  }
+
+  #keep(card: HTMLElement, measured: number): void {
+    const next = Math.ceil(measured);
+    if (!isOnTheMove(card.parentElement)) {
+      this.#cards.set(card, next);
+      this.#leftForNext.clear();
+    } else if (next > (this.#cards.get(card) ?? 0)) {
+      this.#cards.set(card, next);
+    }
+  }
+
+  #letGo(card: HTMLElement): void {
+    const room = this.current;
+    this.#cards.delete(card);
+    if (!this.#isNextComing()) {
+      this.#leftForNext.clear();
+    } else if (
+      [...this.#cards.keys()].every((other) => isOnTheMove(other.parentElement))
+    ) {
+      this.#leftForNext.set("room", room);
+    }
+  }
+
+  watches: Attachment<HTMLElement> = (card) => {
     const stop = watchRoomBelow(
-      element,
-      (room) => {
-        this.#cards.set(element, Math.ceil(room));
+      card,
+      (measured) => {
+        untrack(() => {
+          this.#keep(card, measured);
+        });
       },
-      element.parentElement ?? undefined,
+      card.parentElement ?? undefined,
     );
     return () => {
       stop();
-      this.#cards.delete(element);
+      this.#letGo(card);
     };
   };
 }
 
 const SNACKBAR_ROOM = Symbol("snackbar room");
 
-export function setSnackbarRoom(read: () => SnackbarRoom | undefined): void {
-  setContext(SNACKBAR_ROOM, read);
+export function setSnackbarRoom(room: SnackbarRoom): void {
+  setContext(SNACKBAR_ROOM, room);
 }
 
-export function getSnackbarRoom():
-  (() => SnackbarRoom | undefined) | undefined {
+export function getSnackbarRoom(): SnackbarRoom | undefined {
   return getContext(SNACKBAR_ROOM);
 }

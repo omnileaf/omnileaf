@@ -1,0 +1,110 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { on } from "svelte/events";
+
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
+
+  import {
+    DOCKED_BAR_TOAST_ROOM,
+    getSnackbarRoom,
+    roomBelow,
+  } from "./toast-room";
+
+  let { isAboveDockedBar = false }: { isAboveDockedBar?: boolean } = $props();
+
+  const room = getSnackbarRoom();
+  const android = new AndroidPhone();
+
+  let spacer = $state<HTMLElement | null>(null);
+  let belowScroller = $state(0);
+  let shown = $state(0);
+  let isSettling = $state(false);
+
+  const scroller = $derived(spacer === null ? undefined : scrollerOf(spacer));
+  const covered = $derived(
+    android.isOn ? Math.max(0, (room?.current ?? 0) - belowScroller) : 0,
+  );
+  const isHeldByBar = $derived(
+    !isAboveDockedBar &&
+      scroller !== undefined &&
+      room?.isHeldAboveBarIn(scroller) === true,
+  );
+  const needed = $derived(isHeldByBar ? 0 : covered);
+  const size = $derived.by(() => {
+    if (shown === 0) {
+      return "0px";
+    }
+    const clear = `${String(shown)}px + var(--spacing-lg)`;
+    return isAboveDockedBar
+      ? `max(0px, ${clear} - var(${DOCKED_BAR_TOAST_ROOM}, 0px))`
+      : `calc(${clear})`;
+  });
+
+  $effect.pre(() => {
+    const next = needed;
+    untrack(() => {
+      isSettling = next < shown;
+      shown = next;
+    });
+  });
+
+  $effect(() => {
+    if (!(scroller instanceof HTMLElement)) {
+      return;
+    }
+    const area = scroller;
+    const measure = (): void => {
+      belowScroller = roomBelow(area);
+    };
+    measure();
+    const resizes = new ResizeObserver(measure);
+    resizes.observe(area);
+    const stopListening = on(window, "resize", measure);
+    return () => {
+      resizes.disconnect();
+      stopListening();
+    };
+  });
+
+  $effect(() => {
+    if (!isAboveDockedBar || scroller === undefined) {
+      return;
+    }
+    return room?.holdAboveBarIn(scroller);
+  });
+
+  $effect(() => {
+    if (
+      isAboveDockedBar ||
+      covered === 0 ||
+      !(scroller instanceof HTMLElement)
+    ) {
+      return;
+    }
+    const { style } = scroller;
+    style.scrollPaddingBlockEnd = `max(var(--report-capture-bar, 0px), calc(${String(covered)}px + var(--spacing-lg)))`;
+    return () => {
+      style.scrollPaddingBlockEnd = "";
+    };
+  });
+</script>
+
+{#if room !== undefined && android.isOn}
+  <div
+    bind:this={spacer}
+    aria-hidden="true"
+    class={[
+      "pointer-events-none shrink-0 after:hidden",
+      !isAboveDockedBar && "block-none",
+    ]}
+  >
+    <div
+      data-notice-room
+      class={isSettling
+        ? "motion-sheets:transition-all motion-sheets:duration-move motion-sheets:ease-out"
+        : undefined}
+      style:block-size={size}
+    ></div>
+  </div>
+{/if}

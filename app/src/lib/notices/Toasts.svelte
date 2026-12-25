@@ -17,7 +17,6 @@
   import {
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
-    setSnackbarRoom,
     SHEET_BAR_TOAST_ROOM,
     SHEET_FOOT_TOAST_ROOM,
   } from "./toast-room";
@@ -54,14 +53,12 @@
     notices,
     platform,
     theme,
-    reservesSnackbarRoom = false,
     top,
     bottom,
   }: {
     notices: Notices;
     platform: Platform;
     theme: Theme;
-    reservesSnackbarRoom?: boolean;
     top?: string;
     bottom?: string;
   } = $props();
@@ -101,10 +98,6 @@
       ? ["bottom", "left", "right"]
       : [PHONE_EDGE[platform]];
   });
-
-  setSnackbarRoom(() =>
-    reservesSnackbarRoom ? notices.snackbarRoom : undefined,
-  );
 
   const region = new NoticeRegion(
     untrack(() => notices),

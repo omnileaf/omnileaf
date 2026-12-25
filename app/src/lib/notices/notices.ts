@@ -102,7 +102,7 @@ interface Shown {
 let toastsMade = 0;
 
 export class Notices {
-  readonly snackbarRoom = new SnackbarRoom();
+  readonly snackbarRoom = new SnackbarRoom(() => this.#isNextComing());
   #isHeld = false;
   readonly #undoRules: () => UndoRules;
   readonly #surface: NoticeSurface;
@@ -141,6 +141,20 @@ export class Notices {
 
   get onScreen(): readonly ShownNotice[] {
     return [...this.#shown.values()].reverse();
+  }
+
+  #isNextComing(): boolean {
+    return (
+      this.#shown.size > 0 ||
+      this.#waiting.length > 0 ||
+      this.#undoWaiting !== undefined
+    );
+  }
+
+  #releaseRoomUnlessNextIsComing(): void {
+    if (!this.#isNextComing()) {
+      this.snackbarRoom.release();
+    }
   }
 
   get undoOffer(): UndoOffer | undefined {
@@ -294,6 +308,7 @@ export class Notices {
       this.#undoShown === undefined ? this.#undoWaiting : undefined;
     if (waiting !== undefined) {
       this.#undoWaiting = undefined;
+      this.#releaseRoomUnlessNextIsComing();
       waiting.undo();
       return;
     }
@@ -311,6 +326,7 @@ export class Notices {
     const waitingAt = this.#waiting.indexOf(notice);
     if (waitingAt >= 0) {
       this.#waiting.splice(waitingAt, 1);
+      this.#releaseRoomUnlessNextIsComing();
     }
     this.#noticesShown.get(notice)?.toast.dismiss();
   }
@@ -336,6 +352,7 @@ export class Notices {
       (notice) => notice.undoRetryExpired !== undefined,
     );
     this.#waiting.splice(0, this.#waiting.length, ...waiting);
+    this.#releaseRoomUnlessNextIsComing();
     this.#toastBatch.clear(kept);
     this.#toastBatch = new ToastBatch();
     for (const id of [...this.#shown.keys()]) {
@@ -484,6 +501,7 @@ export class Notices {
     if (!this.#shown.delete(id)) {
       return;
     }
+    this.#releaseRoomUnlessNextIsComing();
     this.#letNextInOnceGone();
     clearTimeout(this.#lapses.get(id)?.timer);
     this.#lapses.delete(id);

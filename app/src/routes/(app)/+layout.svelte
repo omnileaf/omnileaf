@@ -54,6 +54,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
+  import { setSnackbarRoom } from "#lib/notices/toast-room.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
@@ -107,6 +108,8 @@
   const language = getLanguageSetting();
   const LIBRARY_ROUTE = "/(app)";
   const notices = getNotices();
+  notices.snackbarRoom.release();
+  setSnackbarRoom(notices.snackbarRoom);
   setLabelFailures(new LabelFailures(notices));
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
@@ -367,7 +370,6 @@
     {#key language.resolved}
       <Toasts
         {notices}
-        reservesSnackbarRoom={page.route.id === EDIT_DETAILS_ROUTE}
         platform={data.appInfo.platform}
         theme={theme.resolved}
       />
