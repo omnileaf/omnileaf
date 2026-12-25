@@ -750,6 +750,7 @@ test.describe(
       let work = new FakeBackupWork();
       let isCovered = false;
       let fails = false;
+      let isOvertaken = false;
       const held =
         <Args extends unknown[], Answer>(answer: (...asked: Args) => Answer) =>
         async (...asked: Args): Promise<Awaited<Answer>> => {
@@ -766,17 +767,23 @@ test.describe(
       sampleWith({ backups: "recent" }, (backend) => {
         const tracked = () =>
           work.tracking({
-            backUpNow: held(() =>
-              fails
+            backUpNow: held(() => {
+              if (isOvertaken) {
+                return { kind: "stopped" as const };
+              }
+              return fails
                 ? { kind: "failed" as const, failure: "crashed" as const }
-                : backend.backUpNow(),
-            ),
+                : backend.backUpNow();
+            }),
             saveBackupCopy: held(backend.saveBackupCopy),
             chooseBackup: backend.chooseBackup,
             chooseRecentBackup: backend.chooseRecentBackup,
             chooseHomeBackup: backend.chooseHomeBackup,
             openSealedBackup: backend.openSealedBackup,
-            restoreBackup: held(backend.restoreBackup),
+            restoreBackup: (handle) => {
+              isOvertaken = true;
+              return held(backend.restoreBackup)(handle);
+            },
             undoRestore: backend.undoRestore,
           });
         return {
@@ -796,6 +803,7 @@ test.describe(
         waiting.length = 0;
         isCovered = false;
         fails = false;
+        isOvertaken = false;
         shown.page = page;
         work = new FakeBackupWork(async (list) => {
           if (shown.page !== undefined) {
@@ -887,6 +895,33 @@ test.describe(
 
         await finish();
         await expect(notice(page, "Backed up")).toBeVisible();
+      });
+
+      test("a restore confirmed while a backup runs says the backup stopped, then that the library is restored", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog");
+        await preview.getByRole("button", { name: "Restore" }).tap();
+        await expect(
+          preview.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+        await expect.poll(() => waiting.length).toBe(2);
+
+        waiting.shift()?.();
+        await expect(notice(page, "Backup stopped")).toBeVisible();
+        await finish();
+
+        await expect(notice(page, "Library restored")).toBeVisible();
+        await expect(preview).toBeHidden();
+        await expect(
+          page.getByRole("button", { name: "Back up now" }),
+        ).toBeEnabled();
       });
 
       test("a backup shows as running to someone who comes back, and says how it ended", async ({
