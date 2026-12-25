@@ -19,7 +19,7 @@
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
     SHEET_BAR_TOAST_ROOM,
-    isDialogOverNotices,
+    isModalOverNotices,
     SHEET_FOOT_TOAST_ROOM,
   } from "./toast-room";
   import { setUndoShortcut, undoShortcutOn } from "./undo-shortcut";
@@ -109,7 +109,7 @@
   const waitsUnderMenu = $derived(
     platform === "android" &&
       !isWide.current &&
-      (isMenuOpen() || isDialogOverNotices()),
+      (isMenuOpen() || isModalOverNotices()),
   );
 
   $effect(() => (waitsUnderMenu ? notices.waitUnderMenu() : undefined));

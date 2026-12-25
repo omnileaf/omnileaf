@@ -55,7 +55,7 @@
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import {
-    isDialogOverNotices,
+    isModalOverNotices,
     setSnackbarRoom,
   } from "#lib/notices/toast-room.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
@@ -370,7 +370,7 @@
   <div
     class={[
       "relative order-1 desktop-shell:max-medium:fixed desktop-shell:max-medium:inset-x-none desktop-shell:max-medium:inset-be-none",
-      isDialogOverNotices() ? "z-dialog" : "z-notice",
+      isModalOverNotices() ? "z-dialog" : "z-notice",
     ]}
   >
     {#key language.resolved}

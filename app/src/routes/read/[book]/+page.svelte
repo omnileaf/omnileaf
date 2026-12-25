@@ -21,7 +21,7 @@
     isModalOpen,
   } from "#lib/notices/open-overlays.svelte.ts";
   import {
-    isDialogOverNotices,
+    isModalOverNotices,
     setSnackbarRoom,
   } from "#lib/notices/toast-room.ts";
   import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
@@ -110,12 +110,10 @@
   notices.snackbarRoom.release();
   setSnackbarRoom(notices.snackbarRoom);
   const androidPhone = new AndroidPhone();
-  /** The reader is a layer of its own and its menus open inside it, so a notice lies under them only by lying under the reader. */
+  /** The reader is a layer of its own and its menus and sheets open inside it, so a notice lies under one only by lying under the reader. */
   const noticeLayer = $derived.by(() => {
-    if (androidPhone.isOn && isMenuOpen()) {
-      return "z-behind";
-    }
-    return isDialogOverNotices() ? "z-dialog" : "z-notice";
+    const isUnder = androidPhone.isOn && (isMenuOpen() || isModalOverNotices());
+    return isUnder ? "z-behind" : "z-notice";
   });
   const readerFoot = $derived(
     androidPhone.isOn && isModalOpen()

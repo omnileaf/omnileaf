@@ -229,7 +229,7 @@ const OVERLAYS: readonly Overlay[] = [
     open: async (page) => {
       await page.getByRole("button", { name: READER_MORE }).click();
     },
-    shown: (page) => page.getByRole("menu"),
+    shown: (page) => page.getByRole("dialog"),
   },
   {
     name: "the reader's Jump to a book",

@@ -291,16 +291,16 @@ function isAndroidPhone(): boolean {
   return currentPlatform() === "android" && !matchMedia(MEDIUM_QUERY).matches;
 }
 
-const dialogsOverNotices = new SvelteSet<HTMLElement>();
+const modalsOverNotices = new SvelteSet<HTMLElement>();
 
-/** Whether an Android phone's dialog leaves a notice no place clear of its words, so that the notice waits under it. */
-export function isDialogOverNotices(): boolean {
-  return dialogsOverNotices.size > 0;
+/** Whether an Android phone's sheet or dialog leaves a notice no place clear of its words, so that the notice waits under it. */
+export function isModalOverNotices(): boolean {
+  return modalsOverNotices.size > 0;
 }
 
 type Place = "own row" | "under" | { readonly room: number };
 
-/** An Android phone's notice goes above a whole sheet or dialog in which nothing scrolls clear of it. Without the space for that it stays above a sheet's action row, and waits under a dialog. */
+/** An Android phone's notice goes above a whole sheet or dialog in which nothing scrolls clear of it. Without the space for that it stays above the action row of a sheet tall enough to keep its heading clear, and waits under any other. */
 function placeAround(row: HTMLElement): Place {
   const modal = row.closest<HTMLElement>("[role=dialog], [role=alertdialog]");
   if (
@@ -317,9 +317,11 @@ function placeAround(row: HTMLElement): Place {
       room: window.innerHeight - Math.max(top, highest + NOTICE_GAP_PX),
     };
   }
-  return modal.querySelector("[data-sheet-handle]") === null
-    ? "under"
-    : "own row";
+  const isSheet = modal.querySelector("[data-sheet-handle]") !== null;
+  const aboveRow = restingBoxOf(row).top - top;
+  return isSheet && aboveRow >= noticeBlock() + 2 * NOTICE_GAP_PX
+    ? "own row"
+    : "under";
 }
 
 function reachesNotices(box: DOMRect): boolean {
@@ -337,9 +339,9 @@ function actionRowRoom(row: HTMLElement): number {
   const place = reachesNotices(box) ? placeAround(row) : { room: 0 };
   untrack(() => {
     if (place === "under") {
-      dialogsOverNotices.add(row);
+      modalsOverNotices.add(row);
     } else {
-      dialogsOverNotices.delete(row);
+      modalsOverNotices.delete(row);
     }
   });
   if (place === "own row") {
@@ -427,7 +429,7 @@ export const marksActionRow: Attachment<HTMLElement> = (row) => {
   return () => {
     row.removeAttribute(ACTION_ROW);
     stop?.();
-    untrack(() => dialogsOverNotices.delete(row));
+    untrack(() => modalsOverNotices.delete(row));
   };
 };
 
