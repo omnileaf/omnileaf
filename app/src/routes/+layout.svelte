@@ -126,7 +126,7 @@
     setScheduledRescansSetting,
   } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
   import {
-    ReaderReturns,
+    readerReturnsFor,
     setReaderReturns,
   } from "#lib/navigation/reader-returns.ts";
   import {
@@ -287,7 +287,7 @@
   );
   setScrollMemory(new ScrollMemory());
   setOpenGroupsMemory(new ScreenMemory());
-  const readerReturns = setReaderReturns(new ReaderReturns());
+  const readerReturns = setReaderReturns(readerReturnsFor(document));
   onMount(() =>
     screenshotMode.onMaskChanged(() => {
       readerReturns.forgetLists();

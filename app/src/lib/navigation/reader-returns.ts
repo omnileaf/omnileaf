@@ -57,9 +57,11 @@ export class ReaderReturns {
         const read = await reads.seriesOverview(series);
         return read.status === "ok" ? read.data : undefined;
       }),
-      this.volume.forgetUnless(async ({ series, volume, bookCount }) => {
-        const read = await reads.seriesVolume(series, volume);
-        return read.status === "ok" && read.data?.bookCount === bookCount;
+      this.volume.forgetUnless(async ({ overview, volume }) => {
+        const read = await reads.seriesVolume(overview.id, volume.volume);
+        return (
+          read.status === "ok" && read.data?.bookCount === volume.bookCount
+        );
       }),
       this.history.forgetUnless(({ matching, pages }) =>
         stillListsAll(pages.items, async (after) => {
@@ -86,6 +88,15 @@ export class ReaderReturns {
       }),
     ]);
   }
+}
+
+const returnsByDocument = new WeakMap<Document, ReaderReturns>();
+
+/** The ways back of the app shown in `document`, for a page's load and other code outside its components. */
+export function readerReturnsFor(document: Document): ReaderReturns {
+  const returns = returnsByDocument.get(document) ?? new ReaderReturns();
+  returnsByDocument.set(document, returns);
+  return returns;
 }
 
 export const [getReaderReturns, setReaderReturns] =

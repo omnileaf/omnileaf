@@ -2,11 +2,15 @@ import { expect, test } from "vitest";
 
 import { historyPlaces } from "#lib/history/held-history.ts";
 import { readOn } from "#lib/history/history-fixture.ts";
-import type { LibrarySearch, SeriesVolume } from "#lib/ipc/bindings.ts";
+import type {
+  LibrarySearch,
+  SeriesOverview,
+  SeriesVolume,
+} from "#lib/ipc/bindings.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { SeriesView } from "#lib/series/series-view.svelte.ts";
 
-import { ReaderReturns } from "./reader-returns.ts";
+import { ReaderReturns, readerReturnsFor } from "./reader-returns.ts";
 
 type Reads = Parameters<ReaderReturns["forgetIfChanged"]>[0];
 
@@ -21,6 +25,30 @@ const VOLUME: SeriesVolume = {
   pageCount: null,
   firstPosition: 1,
   upNext: null,
+};
+const OVERVIEW: SeriesOverview = {
+  id: ENTRY.series,
+  localNumber: 4,
+  title: "Sample Series 04",
+  year: null,
+  bookCount: 8,
+  readCount: 2,
+  bookmarkCount: 0,
+  connection: { kind: "connected" },
+  cover: null,
+  folder: null,
+  folderPath: [],
+  upNext: null,
+  format: null,
+  creators: [],
+  summary: null,
+  tags: [],
+  related: [],
+  secondsLeft: null,
+  sections: [],
+  volumesRead: null,
+  missingVolumes: [],
+  lastVolume: null,
 };
 const SEARCH: LibrarySearch = {
   text: "stage",
@@ -47,9 +75,8 @@ const AS_LEFT: Reads = {
 function leftForABook(): ReaderReturns {
   const returns = new ReaderReturns();
   returns.volume.keep(KEY, {
-    series: ENTRY.series,
-    volume: VOLUME.volume,
-    bookCount: VOLUME.bookCount,
+    overview: OVERVIEW,
+    volume: VOLUME,
     books: { listing: "kept", shown: "all", pages: { items: [], next: null } },
     chosen: {},
     view: new SeriesView(),
@@ -139,6 +166,13 @@ test.each<{ change: string; now: Partial<Reads>; kept: readonly string[] }>([
   await returns.forgetIfChanged({ ...AS_LEFT, ...now });
 
   expect(keptIn(returns)).toEqual(kept);
+});
+
+test("keeps the ways back of each document apart", () => {
+  const other = document.implementation.createHTMLDocument();
+
+  expect(readerReturnsFor(document)).toBe(readerReturnsFor(document));
+  expect(readerReturnsFor(other)).not.toBe(readerReturnsFor(document));
 });
 
 test("keeps no list once Screenshot mode turned on or off", () => {

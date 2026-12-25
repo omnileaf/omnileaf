@@ -37,6 +37,15 @@ export class ScreenReturn<Screen> {
       : undefined;
   }
 
+  /** What the screen would come back with, left for it to take. */
+  peek(
+    type: NavigationType | null | undefined,
+    key: string,
+  ): Screen | undefined {
+    const left = this.#left;
+    return type === "popstate" && left?.key === key ? left.screen : undefined;
+  }
+
   forget(): void {
     this.#left = undefined;
     this.#booksLeft = new Map();
