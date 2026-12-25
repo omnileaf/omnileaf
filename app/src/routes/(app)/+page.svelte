@@ -541,17 +541,16 @@
   }
 
   const folderReads = new NewestRead();
+  const hiddenReads = new NewestRead();
 
   async function loadMissingFolders(): Promise<void> {
-    const isNewest = folderReads.begin();
+    const takesFolders = folderReads.begin();
+    const takesHidden = hiddenReads.begin();
     const [missing, hidden] = await Promise.all([
       commands.missingLibraryFolders(),
       commands.libraryHiddenSeriesCount(),
     ]);
-    if (!isNewest()) {
-      return;
-    }
-    if (missing.status === "ok") {
+    if (takesFolders(missing) && missing.status === "ok") {
       const focusedId = focusedFolderNoticeId();
       if (
         focusedId !== undefined &&
@@ -562,7 +561,9 @@
       missingFolders = missing.data;
       folderNotices.show(missing.data);
     }
-    hiddenSeries = hidden.status === "ok" ? (hidden.data ?? 0) : 0;
+    if (takesHidden(hidden) && hidden.status === "ok") {
+      hiddenSeries = hidden.data ?? 0;
+    }
   }
 
   const showSeries = leavingToShow(commands.showSeriesInFolder, folderShown);
@@ -1563,6 +1564,7 @@
       stopListening();
       stopRefreshingAlong();
       folderReads.end();
+      hiddenReads.end();
       stopRestoringFolderNotices();
       folderNotices.withdrawAll();
     };

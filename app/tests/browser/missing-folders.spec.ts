@@ -361,6 +361,25 @@ test.describe("with an answer about the folders that comes late", () => {
     await expect(notice(page, "Comics isn’t there")).toHaveCount(0);
   });
 
+  test("tells what an older answer says while a newer one is on its way", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
+    const older = reads.waiting.splice(0);
+    missing = [];
+    await emitFakeEvent(page, "library-changed");
+    await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
+
+    for (const answer of older) {
+      answer.resolve(undefined);
+    }
+    await expect(notice(page, "Comics isn’t there")).toBeVisible();
+    releaseEvery(reads);
+
+    await expect(notice(page, "Comics isn’t there")).toHaveCount(0);
+  });
+
   test("keeps to the newer answer when an older one comes after it", async ({
     page,
   }) => {
