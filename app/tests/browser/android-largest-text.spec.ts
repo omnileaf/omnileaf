@@ -97,6 +97,7 @@ const FITTING_SCREENS = [
   "series with its More menu open",
   "history with an entry's menu open",
   "series with a long title",
+  "crash report prompt",
 ] as const;
 
 test.describe(
@@ -123,6 +124,31 @@ test.describe(
         });
       });
     }
+
+    test.describe("the crash report prompt", () => {
+      const prompt = screenNamed("crash report prompt");
+      test.use({ backend: prompt.backend("android") });
+
+      test("keeps each word of its title whole", async ({ page }) => {
+        await visit(page, prompt, "android");
+
+        expect(
+          await page.locator("[data-prompt-title]").evaluate((title) => {
+            const words = title.textContent.trim().split(" ");
+            title.replaceChildren(
+              ...words.flatMap((word) => {
+                const span = document.createElement("span");
+                span.textContent = word;
+                return [span, " "];
+              }),
+            );
+            return [...title.children]
+              .filter((word) => word.getClientRects().length > 1)
+              .map((word) => word.textContent);
+          }),
+        ).toEqual([]);
+      });
+    });
 
     test.describe("a choice dialog", () => {
       test.use({ backend: sampleLibraryOn("android") });
