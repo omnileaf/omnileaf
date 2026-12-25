@@ -278,6 +278,10 @@ impl StageParams {
         })
     }
 
+    const fn admits_every_stage(&self) -> bool {
+        self.unstarted.is_some() && self.in_progress.is_some() && self.finished.is_some()
+    }
+
     pub(crate) fn named(&self) -> [(&'static str, &dyn ToSql); 3] {
         [
             (":unstarted", &self.unstarted),
@@ -305,23 +309,47 @@ macro_rules! adult_condition {
     };
 }
 
+macro_rules! condition {
+    (last_read) => {
+        " AND (:last_read_before_ms IS NULL
+            OR (series.last_read_at_ms > 0 AND series.last_read_at_ms < :last_read_before_ms))"
+    };
+    (pages_left) => {
+        " AND (:pages_left_at_most IS NULL
+            OR (series.time_left_key > 0 AND series.time_left_key <= :pages_left_at_most))"
+    };
+    (duplicates) => {
+        " AND (:holds_duplicates IS NULL OR (series.duplicated_books > 0) = :holds_duplicates)"
+    };
+    (manga) => {
+        " AND (:holds_manga IS NULL OR (series.manga_books > 0) = :holds_manga)"
+    };
+    (languages) => {
+        " AND (:languages IS NULL OR (instr(series.language, char(31)) = 0
+            AND instr(:languages, char(31) || series.language || char(31)) > 0))"
+    };
+    (tags: $tags:expr) => {
+        concat!(" AND (:tag_list IS NULL OR ", $tags, ")")
+    };
+    (bookmarks) => {
+        " AND (:holds_bookmarks IS NULL OR (series.bookmarked_books > 0) = :holds_bookmarks)"
+    };
+    (adult) => {
+        concat!(" AND ", $crate::catalog::series_listing::adult_condition!())
+    };
+}
+
 macro_rules! conditions {
     ($tags:expr) => {
         concat!(
-            " AND (:last_read_before_ms IS NULL
-            OR (series.last_read_at_ms > 0 AND series.last_read_at_ms < :last_read_before_ms))
-        AND (:pages_left_at_most IS NULL
-            OR (series.time_left_key > 0 AND series.time_left_key <= :pages_left_at_most))
-        AND (:holds_duplicates IS NULL OR (series.duplicated_books > 0) = :holds_duplicates)
-        AND (:holds_manga IS NULL OR (series.manga_books > 0) = :holds_manga)
-        AND (:languages IS NULL OR (instr(series.language, char(31)) = 0
-            AND instr(:languages, char(31) || series.language || char(31)) > 0))
-        AND (:tag_list IS NULL OR ",
-            $tags,
-            ")
-        AND (:holds_bookmarks IS NULL OR (series.bookmarked_books > 0) = :holds_bookmarks)
-        AND ",
-            $crate::catalog::series_listing::adult_condition!()
+            $crate::catalog::series_listing::condition!(last_read),
+            $crate::catalog::series_listing::condition!(pages_left),
+            $crate::catalog::series_listing::condition!(duplicates),
+            $crate::catalog::series_listing::condition!(manga),
+            $crate::catalog::series_listing::condition!(languages),
+            $crate::catalog::series_listing::condition!(tags: $tags),
+            $crate::catalog::series_listing::condition!(bookmarks),
+            $crate::catalog::series_listing::condition!(adult),
         )
     };
 }
@@ -362,18 +390,28 @@ macro_rules! tagged_local_ids {
 /// For a count, which looks at every series, so the series carrying a tag are read once from the tag's index.
 macro_rules! counted_conditions {
     () => {
-        $crate::catalog::series_listing::conditions!(concat!(
+        $crate::catalog::series_listing::conditions!(
+            $crate::catalog::series_listing::is_tagged_by_index!()
+        )
+    };
+}
+
+macro_rules! is_tagged_by_index {
+    () => {
+        concat!(
             "series.local_id IN (",
             $crate::catalog::series_listing::tagged_local_ids!(),
             ")"
-        ))
+        )
     };
 }
 
 pub(crate) use adult_condition;
+pub(crate) use condition;
 pub(crate) use conditions;
 pub(crate) use conditions_of_tagged_candidates;
 pub(crate) use counted_conditions;
+pub(crate) use is_tagged_by_index;
 pub(crate) use smart_conditions;
 pub(crate) use tagged_local_ids;
 
@@ -394,6 +432,8 @@ fn manga_required(formats: &[SeriesFormat]) -> Option<i64> {
         (false, false) => Some(HOLDS_NO_SERIES),
     }
 }
+
+pub(crate) type NamedParam<'p> = (&'static str, &'p dyn ToSql);
 
 pub(crate) struct FilterParams<'t> {
     stages: StageParams,
@@ -443,12 +483,109 @@ impl<'t> FilterParams<'t> {
         ]
     }
 
-    pub(crate) fn named(&self) -> [(&'static str, &dyn ToSql); 13] {
+    /// The counted conditions that the filter sets, after the stages it admits, for a statement prepared for this filter alone, since one that is not set still costs a look at every series.
+    pub(crate) fn set_alone(&self) -> (String, Vec<NamedParam<'_>>) {
+        let [
+            last_read,
+            pages_left,
+            duplicates,
+            manga,
+            languages,
+            tags,
+            file_tags,
+            bookmarks,
+            adult,
+            age_ratings,
+        ] = self.named_conditions();
+        let (stages, mut params) = if self.stages.admits_every_stage() {
+            ("series.reading_stage IS NOT NULL", Vec::new())
+        } else {
+            (
+                "series.reading_stage IN (:unstarted, :in_progress, :finished)",
+                self.stages.named().to_vec(),
+            )
+        };
+        let mut conditions = stages.to_owned();
+        let settable: [(bool, &str, &[NamedParam<'_>]); 8] = [
+            (
+                self.last_read_before_ms.is_some(),
+                condition!(last_read),
+                &[last_read],
+            ),
+            (
+                self.pages_left_at_most.is_some(),
+                condition!(pages_left),
+                &[pages_left],
+            ),
+            (
+                self.holds_duplicates.is_some(),
+                condition!(duplicates),
+                &[duplicates],
+            ),
+            (self.holds_manga.is_some(), condition!(manga), &[manga]),
+            (
+                self.languages.is_some(),
+                condition!(languages),
+                &[languages],
+            ),
+            (
+                self.tags.normalized.is_some(),
+                condition!(tags: is_tagged_by_index!()),
+                &[tags, file_tags],
+            ),
+            (
+                self.holds_bookmarks.is_some(),
+                condition!(bookmarks),
+                &[bookmarks],
+            ),
+            (
+                self.holds_adult.is_some(),
+                condition!(adult),
+                &[adult, age_ratings],
+            ),
+        ];
+        for (is_set, condition, named) in settable {
+            if is_set {
+                conditions.push_str(condition);
+                params.extend_from_slice(named);
+            }
+        }
+        (conditions, params)
+    }
+
+    pub(crate) fn named(&self) -> [NamedParam<'_>; 13] {
         let [unstarted, in_progress, finished] = self.stages.named();
+        let [
+            last_read,
+            pages_left,
+            duplicates,
+            manga,
+            languages,
+            tags,
+            file_tags,
+            bookmarks,
+            adult,
+            age_ratings,
+        ] = self.named_conditions();
         [
             unstarted,
             in_progress,
             finished,
+            last_read,
+            pages_left,
+            duplicates,
+            manga,
+            languages,
+            tags,
+            file_tags,
+            bookmarks,
+            adult,
+            age_ratings,
+        ]
+    }
+
+    fn named_conditions(&self) -> [NamedParam<'_>; 10] {
+        [
             (":last_read_before_ms", &self.last_read_before_ms),
             (":pages_left_at_most", &self.pages_left_at_most),
             (":holds_duplicates", &self.holds_duplicates),
