@@ -103,6 +103,16 @@ test("Escape puts the label away and still reaches the page's own shortcuts", as
   await expect.element(shownLabel()).not.toBeInTheDocument();
 });
 
+test("puts the label away when the window's size changes", async () => {
+  const { action } = await showAction();
+  await userEvent.hover(action);
+  await expect.element(shownLabel()).toBeVisible();
+
+  window.dispatchEvent(new Event("resize"));
+
+  await expect.element(shownLabel()).not.toBeInTheDocument();
+});
+
 test("leaves focus on the action while the label shows", async () => {
   const { action } = await showAction();
 

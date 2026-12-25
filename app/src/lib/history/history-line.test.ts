@@ -1,8 +1,13 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import type { HistoryEntry } from "#lib/ipc/bindings.ts";
+import { baseLocale, overwriteGetLocale } from "#lib/paraglide/runtime.js";
 
-import { historyLine, whenFormats } from "./history-line.ts";
+import { historyLine, leftOffWords, whenFormats } from "./history-line.ts";
+
+afterEach(() => {
+  overwriteGetLocale(() => baseLocale);
+});
 
 const FORMATS = whenFormats("en-US", "h23");
 
@@ -45,4 +50,18 @@ test("reads the time on the clock the book was read by", () => {
   expect(historyLine(abroad, "today", FORMATS)).toBe(
     "Volume 3 · page 14 of 192 · 07:40",
   );
+});
+
+test("says where a book was left and when, without its title", () => {
+  expect(leftOffWords(entry(ON_PAGE_14), "today", FORMATS)).toBe(
+    "page 14 of 192 · 21:40",
+  );
+});
+
+test("takes the words around the place and the time from the app's language", () => {
+  overwriteGetLocale(() => "en-XA");
+
+  const line = leftOffWords(entry(ON_PAGE_14), "today", FORMATS);
+
+  expect(line).toMatch(/^⟦⟦.* · 21:40.*⟧$/u);
 });

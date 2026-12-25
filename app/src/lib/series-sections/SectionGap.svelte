@@ -2,16 +2,26 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { NumberRange } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { missingBooksStandIn } from "#lib/series/series-stand-ins.ts";
 
   import { gapWords } from "./book-number-words";
   import type { SectionTileLook } from "./section-tile";
 
   const ICON_SIZE = 24;
 
-  let { missing, look }: { missing: NumberRange; look: SectionTileLook } =
-    $props();
+  let {
+    missing,
+    look,
+    isStandIn,
+  }: {
+    missing: NumberRange;
+    look: SectionTileLook;
+    isStandIn: boolean;
+  } = $props();
 
-  const words = $derived(gapWords(missing));
+  const words = $derived(
+    isStandIn ? missingBooksStandIn(missing) : gapWords(missing),
+  );
 </script>
 
 <div

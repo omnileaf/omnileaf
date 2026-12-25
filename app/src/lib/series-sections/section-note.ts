@@ -9,15 +9,22 @@ export interface NotedSeries {
   readonly lastVolume: number | null;
 }
 
-function gapNote(missing: readonly NumberRange[]): string | undefined {
+function gapNote(
+  missing: readonly NumberRange[],
+  usesStandIns: boolean,
+): string | undefined {
   const count = missingVolumeCount(missing);
-  return count > 0
-    ? m.series_gap_note({
+  if (count === 0) {
+    return undefined;
+  }
+  const gaps = missing.length;
+  return usesStandIns
+    ? m.stand_in_series_gap_note({ count, gaps })
+    : m.series_gap_note({
         count,
-        gaps: missing.length,
+        gaps,
         volumes: missingVolumeNumbers(missing),
-      })
-    : undefined;
+      });
 }
 
 function chaptersNote(lastVolume: number | null): string {
@@ -29,10 +36,11 @@ function chaptersNote(lastVolume: number | null): string {
 export function sectionNote(
   section: BookSection,
   series: NotedSeries,
+  usesStandIns: boolean,
 ): string | undefined {
   switch (section) {
     case "volumes":
-      return gapNote(series.missingVolumes);
+      return gapNote(series.missingVolumes, usesStandIns);
     case "chapters":
       return series.sections.includes("volumes")
         ? chaptersNote(series.lastVolume)

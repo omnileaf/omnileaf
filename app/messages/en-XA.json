@@ -884,6 +884,7 @@
   "history_earlier": "⟦Éáŕļíéŕ···⟧",
   "history_series_line": "⟦{books} · {when}·······⟧",
   "history_entry_line": "⟦{book} · {where} · {when}··········⟧",
+  "history_left_off": "⟦{where} · {when}·······⟧",
   "history_entry_name": "⟦Çöñţíñûé {series}, {line}··········⟧",
   "history_entry_place": "⟦{book} · {where}·······⟧",
   "history_entry_page": "⟦þáĝé {page} öƒ {count}·········⟧",
@@ -1604,6 +1605,60 @@
   "stand_in_series": "⟦Šéŕíéš {number}······⟧",
   "stand_in_unnumbered_series": "⟦Šéŕíéš···⟧",
   "stand_in_series_book": "⟦Ɓööķ {number}······⟧",
+  "stand_in_series_books": [
+    {
+      "declarations": [
+        "input first",
+        "input last",
+        "local formattedFirst = first: number",
+        "local formattedLast = last: number"
+      ],
+      "match": {
+        "*": "⟦Ɓööķš {formattedFirst}–{formattedLast}················⟧"
+      }
+    }
+  ],
+  "stand_in_missing_books": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Ɓööķ··⟧",
+        "countPlural=other": "⟦Ɓööķš··⟧"
+      }
+    }
+  ],
+  "stand_in_missing_books_label": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} ƀööķ íš ñöţ íñ ţĥé ƒöļðéŕ·················⟧",
+        "countPlural=other": "⟦{formattedCount} ƀööķš áŕé ñöţ íñ ţĥé ƒöļðéŕ··················⟧"
+      }
+    }
+  ],
+  "stand_in_series_gap_note": [
+    {
+      "declarations": [
+        "input count",
+        "input gaps",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number",
+        "local gapsPlural = gaps: plural"
+      ],
+      "selectors": ["countPlural", "gapsPlural"],
+      "match": {
+        "countPlural=one, gapsPlural=*": "⟦{formattedCount} ƀööķ íšñ’ţ íñ ţĥé ƒöļðéŕ. Ţĥé ĝáþ ķééþš ţĥé öţĥéŕš íñ þļáçé.·······························⟧",
+        "countPlural=other, gapsPlural=one": "⟦{formattedCount} ƀööķš áŕéñ’ţ íñ ţĥé ƒöļðéŕ. Ţĥé ĝáþ ķééþš ţĥé öţĥéŕš íñ þļáçé.································⟧",
+        "countPlural=other, gapsPlural=other": "⟦{formattedCount} ƀööķš áŕéñ’ţ íñ ţĥé ƒöļðéŕ. Ţĥé ĝáþš ķééþ ţĥé öţĥéŕš íñ þļáçé.································⟧"
+      }
+    }
+  ],
   "stand_in_unnumbered_book": "⟦{series} · Ɓööķ······⟧",
   "stand_in_writer": "⟦Ŵŕíţéŕ {number}······⟧",
   "stand_in_artist": "⟦Áŕţíšţ {number}······⟧",
@@ -2694,6 +2749,7 @@
   "edit_details_summary_left_empty": "⟦Ļéƒţ éɱþţý, ţĥé ƒíļé’š šûɱɱáŕý šĥöŵš.···············⟧",
   "edit_details_person": "⟦{role} · {name}······⟧",
   "edit_details_remove_named": "⟦Ŕéɱöṽé {name}······⟧",
+  "edit_details_removed": "⟦{name} ŕéɱöṽéð······⟧",
   "edit_details_remove_story": "⟦Ŕéɱöṽé {name} áš šţöŕý·········⟧",
   "edit_details_remove_art": "⟦Ŕéɱöṽé {name} áš áŕţ········⟧",
   "edit_details_remove_colours": "⟦Ŕéɱöṽé {name} áš çöļöûŕš··········⟧",

@@ -76,7 +76,9 @@
   function tilesOf(listed: readonly SeriesBook[], isComplete: boolean) {
     const drawn = usesStandIns ? listed.map(standInBook) : listed;
     const tiles = listedTiles(drawn, isComplete);
-    return isSearching ? tilesMatching(tiles, search, getLocale()) : tiles;
+    return isSearching
+      ? tilesMatching(tiles, search, getLocale(), usesStandIns)
+      : tiles;
   }
 
   function listedTiles(drawn: readonly SeriesBook[], isComplete: boolean) {
@@ -89,13 +91,13 @@
       isComplete,
     });
     return foldsChapterVolumes(phone)
-      ? withChapterVolumesFolded(tiles, chapterVolumes.counts)
+      ? withChapterVolumesFolded(tiles, chapterVolumes.counts, direction)
       : tiles;
   }
 </script>
 
 {#if noted !== undefined}
-  <SectionNote section={noted} {series} />
+  <SectionNote section={noted} {series} {usesStandIns} />
 {/if}
 {#if view === "books"}
   {#if books !== undefined}

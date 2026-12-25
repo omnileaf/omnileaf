@@ -106,6 +106,12 @@
     open ? on(window, "keydown", hideOnEscape, { capture: true }) : undefined,
   );
 
+  function hideOnResize(): void {
+    open = false;
+  }
+
+  $effect(() => (open ? on(window, "resize", hideOnResize) : undefined));
+
   $effect(() => release);
 </script>
 

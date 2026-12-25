@@ -10,6 +10,8 @@ import {
   DEFAULT_BACKEND,
   expect,
   LARGE_MIN_WIDTH,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -128,6 +130,46 @@ async function openHistory(page: Page): Promise<void> {
   await expect(
     page.getByRole("heading", { level: 1, name: "History" }),
   ).toBeVisible();
+}
+
+interface DrawnWords {
+  readonly top: number;
+  readonly end: number;
+  readonly lines: number;
+  readonly isClipped: boolean;
+  readonly clippedAt: number;
+  readonly columnEnd: number;
+}
+
+/** Measures words by their glyphs, since a clamp cuts them off without changing the text the page holds. */
+function drawnWords(row: Locator, words: string): Promise<DrawnWords> {
+  return row.evaluate((item, wanted) => {
+    const texts = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text;
+      const at = text.data.indexOf(wanted);
+      if (at === -1 || text.parentElement === null) {
+        continue;
+      }
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + wanted.length);
+      const drawn = range.getBoundingClientRect();
+      const box = text.parentElement.getBoundingClientRect();
+      const style = getComputedStyle(text.parentElement);
+      const column = text.parentElement.closest("a")?.getBoundingClientRect();
+      const isClamped = style.overflowY !== "visible";
+      return {
+        top: Math.round(drawn.top),
+        end: drawn.right,
+        lines: Math.round(box.height / Number.parseFloat(style.lineHeight)),
+        isClipped: isClamped && drawn.bottom > box.bottom + 1,
+        clippedAt: Math.floor(box.bottom),
+        columnEnd: column?.right ?? 0,
+      };
+    }
+    throw new Error(`no ${wanted} in the row`);
+  }, words);
 }
 
 async function openMenuOf(page: Page, number: number): Promise<Locator> {
@@ -478,6 +520,67 @@ test.describe("with a series whose title runs unbroken", () => {
     );
 
     expect(hidden).toEqual([0, 0]);
+  });
+});
+
+test.describe("a book with a long title at the largest text size", () => {
+  const LONG_BOOK_TITLE =
+    "Sample Series 01 Volume 01 of the Collected Harbour Edition With Extra Pages";
+
+  test.use({
+    backend: booksBackend([
+      {
+        ...entry(1, "2026-10-08T15:13:00.000Z", {
+          state: "page",
+          page: 9,
+          pageCount: 24,
+        }),
+        bookTitle: LONG_BOOK_TITLE,
+      },
+      entry(2, "2026-10-08T14:02:00.000Z", {
+        state: "page",
+        page: 9,
+        pageCount: 24,
+      }),
+    ]),
+  });
+
+  test("clamps the title at two lines and keeps the page and the time under it", async ({
+    page,
+  }) => {
+    test.skip(isDesktop(page), "the system text size reaches phones");
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await openHistory(page);
+    const row = rowOf(page, 1);
+
+    const [title, place, time] = await Promise.all([
+      drawnWords(row, LONG_BOOK_TITLE),
+      drawnWords(row, "page 9 of 24"),
+      drawnWords(row, ":13"),
+    ]);
+
+    expect([title.lines, place.isClipped, time.isClipped]).toEqual([
+      2,
+      false,
+      false,
+    ]);
+    expect(place.top).toBeGreaterThanOrEqual(title.clippedAt);
+    expect(time.end).toBeLessThanOrEqual(title.columnEnd);
+  });
+
+  test("keeps a short title, the page and the time on one line at the usual text size", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const row = rowOf(page, 2);
+
+    const tops = await Promise.all(
+      [bookTitle(2), "page 9 of 24", ":02"].map(
+        async (words) => (await drawnWords(row, words)).top,
+      ),
+    );
+
+    expect(new Set(tops).size).toBe(1);
   });
 });
 

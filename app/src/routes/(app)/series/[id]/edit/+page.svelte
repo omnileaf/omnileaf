@@ -46,6 +46,8 @@
   import DiscardDetailsDialog from "#lib/series/DiscardDetailsDialog.svelte";
   import EditDetailsFields from "#lib/series/EditDetailsFields.svelte";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
+  import type { RemovedDetail } from "#lib/series/removed-detail.ts";
+  import RemovedDetailStatus from "#lib/series/RemovedDetailStatus.svelte";
   import { seriesIdIn } from "#lib/series/series-id.ts";
 
   import type { PageProps } from "./$types";
@@ -68,6 +70,7 @@
 
   let series = $state<EditedSeries | undefined>();
   let editing = $state<DetailsBeingEdited | undefined>();
+  let removed = $state.raw<RemovedDetail | undefined>();
   let leaveAfterDiscard = $state<(() => Promise<void>) | undefined>();
   let holdsBackHistory = $state(true);
   let scroller = $state<HTMLElement | null>(null);
@@ -353,9 +356,19 @@
               }}
               offerUndo={(offer: UndoOffer) => {
                 notices.offerUndo(offer);
+                removed = undefined;
+              }}
+              onRemoved={(name: string) => {
+                removed = { name };
               }}
             />
           {/if}
+          <RemovedDetailStatus
+            {removed}
+            onSaid={() => {
+              removed = undefined;
+            }}
+          />
         </div>
       </div>
     </div>

@@ -884,6 +884,7 @@
   "history_earlier": "Earlier",
   "history_series_line": "{books} · {when}",
   "history_entry_line": "{book} · {where} · {when}",
+  "history_left_off": "{where} · {when}",
   "history_entry_name": "Continue {series}, {line}",
   "history_entry_place": "{book} · {where}",
   "history_entry_page": "page {page} of {count}",
@@ -1604,6 +1605,60 @@
   "stand_in_series": "Series {number}",
   "stand_in_unnumbered_series": "Series",
   "stand_in_series_book": "Book {number}",
+  "stand_in_series_books": [
+    {
+      "declarations": [
+        "input first",
+        "input last",
+        "local formattedFirst = first: number",
+        "local formattedLast = last: number"
+      ],
+      "match": {
+        "*": "Books {formattedFirst}–{formattedLast}"
+      }
+    }
+  ],
+  "stand_in_missing_books": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Book",
+        "countPlural=other": "Books"
+      }
+    }
+  ],
+  "stand_in_missing_books_label": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} book is not in the folder",
+        "countPlural=other": "{formattedCount} books are not in the folder"
+      }
+    }
+  ],
+  "stand_in_series_gap_note": [
+    {
+      "declarations": [
+        "input count",
+        "input gaps",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number",
+        "local gapsPlural = gaps: plural"
+      ],
+      "selectors": ["countPlural", "gapsPlural"],
+      "match": {
+        "countPlural=one, gapsPlural=*": "{formattedCount} book isn’t in the folder. The gap keeps the others in place.",
+        "countPlural=other, gapsPlural=one": "{formattedCount} books aren’t in the folder. The gap keeps the others in place.",
+        "countPlural=other, gapsPlural=other": "{formattedCount} books aren’t in the folder. The gaps keep the others in place."
+      }
+    }
+  ],
   "stand_in_unnumbered_book": "{series} · Book",
   "stand_in_writer": "Writer {number}",
   "stand_in_artist": "Artist {number}",
@@ -2695,6 +2750,7 @@
   "edit_details_summary_left_empty": "Left empty, the file’s summary shows.",
   "edit_details_person": "{role} · {name}",
   "edit_details_remove_named": "Remove {name}",
+  "edit_details_removed": "{name} removed",
   "edit_details_remove_story": "Remove {name} as story",
   "edit_details_remove_art": "Remove {name} as art",
   "edit_details_remove_colours": "Remove {name} as colours",

@@ -12,6 +12,7 @@ export type SectionTile =
       readonly volume: number;
       readonly chapters: readonly [SeriesBook, ...SeriesBook[]];
       readonly counts: ChapterVolume | undefined;
+      readonly places: NumberRange;
     }
   | { readonly kind: "gap"; readonly missing: NumberRange };
 
@@ -95,11 +96,39 @@ export function volumeKey(volume: number): PickKey {
   return `volume-${String(volume)}`;
 }
 
+function placesFrom(
+  position: number,
+  count: number,
+  direction: SortDirection,
+): NumberRange {
+  return direction === "ascending"
+    ? { first: position, last: position + count - 1 }
+    : { first: position - count + 1, last: position };
+}
+
 export function withChapterVolumesFolded(
   tiles: readonly SectionTile[],
   counts: readonly ChapterVolume[],
+  direction: SortDirection,
 ): readonly SectionTile[] {
   const folded: SectionTile[] = [];
+  const volumeTile = (
+    volume: number,
+    held: readonly [SeriesBook, ...SeriesBook[]],
+  ): SectionTile => {
+    const counted = counts.find((each) => each.volume === volume);
+    return {
+      kind: "volume",
+      volume,
+      chapters: held,
+      counts: counted,
+      places: placesFrom(
+        held[0].position,
+        counted?.bookCount ?? held.length,
+        direction,
+      ),
+    };
+  };
   let chapters: [SeriesBook, ...SeriesBook[]] | undefined;
   for (const tile of tiles) {
     const volume = tile.kind === "book" ? filedVolume(tile.book) : undefined;
@@ -112,14 +141,10 @@ export function withChapterVolumesFolded(
       last.volume === volume
     ) {
       chapters.push(tile.book);
+      folded[folded.length - 1] = volumeTile(volume, chapters);
     } else {
       chapters = [tile.book];
-      folded.push({
-        kind: "volume",
-        volume,
-        chapters,
-        counts: counts.find((counted) => counted.volume === volume),
-      });
+      folded.push(volumeTile(volume, chapters));
     }
   }
   return folded;

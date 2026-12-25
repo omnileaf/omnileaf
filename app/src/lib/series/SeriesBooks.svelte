@@ -715,6 +715,7 @@
       {orderedBy}
       {seriesTitle}
       hasTwoLineTitles={isShownCrowded}
+      {usesStandIns}
       {isComplete}
       {onNearEnd}
       {selection}

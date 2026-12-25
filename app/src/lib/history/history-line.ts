@@ -52,6 +52,19 @@ export function historyWhen(
   return formats[WHEN_BY_GROUP[group]].format(onThatClock(entry));
 }
 
+export const TITLE_END = " ·";
+
+export function leftOffWords(
+  entry: Pick<HistoryEntry, "readTo" | "startedAtMs" | "utcOffsetMinutes">,
+  group: HistoryGroupName,
+  formats: WhenFormats,
+): string {
+  return m.history_left_off({
+    where: whereLeft(entry),
+    when: historyWhen(entry, group, formats),
+  });
+}
+
 export function historyLine(
   entry: Pick<
     HistoryEntry,

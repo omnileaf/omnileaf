@@ -90,12 +90,13 @@
       href={volumePage(tile.volume)}
       cover={shownCover(tile.chapters[0])}
       {look}
+      isStandIn={usesStandIns}
       {selection}
       {marksPicks}
       order={pickOrder}
     />
   {:else}
-    <SectionGap missing={tile.missing} {look} />
+    <SectionGap missing={tile.missing} {look} isStandIn={usesStandIns} />
   {/if}
 {/snippet}
 

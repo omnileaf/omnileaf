@@ -99,10 +99,11 @@
   const hasHeading = $derived(hasSectionHeading(kinds, screen));
   const headingId = $props.id();
   const findFieldId = `${headingId}-find`;
+  const namedLastVolume = $derived(usesStandIns ? null : lastVolume);
   const headed = $derived({
     sections,
     missingVolumes,
-    lastVolume,
+    lastVolume: namedLastVolume,
     volumesRead,
     readCount,
   });
@@ -218,7 +219,7 @@
         ? section
         : undefined,
     view,
-    series: { sections: kinds, missingVolumes, lastVolume },
+    series: { sections: kinds, missingVolumes, lastVolume: namedLastVolume },
     chapterVolumes,
     direction: shownDirection ?? listing.direction,
     shown: listing.shown,

@@ -3283,6 +3283,7 @@ export function sampleBackend(
         readCount: chapters.filter((book) => book.reading.state === "read")
           .length,
         pageCount: pageCountOf(chapters),
+        firstPosition: first.position,
         upNext:
           chapters.find((book) => book.reading.state === "started") ??
           chapters.find((book) => book.reading.state !== "read") ??

@@ -3,10 +3,17 @@
 
   import { type NotedSeries, sectionNote } from "./section-note";
 
-  let { section, series }: { section: BookSection; series: NotedSeries } =
-    $props();
+  let {
+    section,
+    series,
+    usesStandIns,
+  }: {
+    section: BookSection;
+    series: NotedSeries;
+    usesStandIns: boolean;
+  } = $props();
 
-  const note = $derived(sectionNote(section, series));
+  const note = $derived(sectionNote(section, series, usesStandIns));
 </script>
 
 {#if note !== undefined}

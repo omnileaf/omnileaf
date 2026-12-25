@@ -3142,6 +3142,7 @@ test("lists the chapters filed in one volume of the sample series that files cha
     second.books.map((book) => book.title),
     overview?.bookCount,
     overview?.readCount,
+    overview?.firstPosition,
     absent,
   ]).toEqual([
     [
@@ -3152,6 +3153,7 @@ test("lists the chapters filed in one volume of the sample series that files cha
     ],
     4,
     1,
+    second.books[0]?.position,
     null,
   ]);
 });

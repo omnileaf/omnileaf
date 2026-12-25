@@ -24,6 +24,7 @@
     group,
     formats,
     usesStandIns,
+    isTextEnlarged,
     actions,
     look,
     expanded = $bindable(false),
@@ -32,6 +33,7 @@
     group: HistoryGroupName;
     formats: WhenFormats;
     usesStandIns: boolean;
+    isTextEnlarged: boolean;
     actions: HistoryEntryActions;
     look: HistoryEntryLook;
     expanded?: boolean;
@@ -101,7 +103,7 @@
         <ListCover cover={shown.cover} {coverUrl} class={look.cover} />
         <span class={[ENTRY_WORDS, look.words]}>
           <span class={look.title}>{shown.title}</span>
-          <span class={look.line}>
+          <span class={[!isTextEnlarged && "line-clamp-2", look.line]}>
             {m.history_series_line({
               books: m.library_series_books({ count: series.entries.length }),
               when: historyWhen(series.latest, group, formats),
@@ -140,6 +142,7 @@
               {group}
               {formats}
               {usesStandIns}
+              {isTextEnlarged}
               {actions}
               {look}
               withinSeries={hasSeveral}

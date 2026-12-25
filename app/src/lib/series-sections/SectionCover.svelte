@@ -14,9 +14,9 @@
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
   import NewBookBadge from "#lib/series/NewBookBadge.svelte";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
-  import { standInBook } from "#lib/series/series-stand-ins.ts";
+  import { shownBookName } from "#lib/series/series-stand-ins.ts";
 
-  import { bookWords, volumeWords } from "./book-number-words";
+  import { volumeWords } from "./book-number-words";
   import type { SectionTileLook } from "./section-tile";
   import type { PickKey } from "./section-tiles";
 
@@ -44,10 +44,10 @@
     order: () => readonly PickKey[];
   } = $props();
 
-  const name = $derived(isStandIn ? standInBook(book).title : bookWords(book));
+  const name = $derived(shownBookName(book, isStandIn));
 
   const meta = $derived(
-    [volumeWords(book), progressWords(book)]
+    [isStandIn ? undefined : volumeWords(book), progressWords(book)]
       .filter((words) => words !== undefined)
       .join(" · "),
   );

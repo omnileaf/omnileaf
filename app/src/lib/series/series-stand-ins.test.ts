@@ -22,6 +22,9 @@ import {
   keepStandIns,
 } from "../../../tests/components/kept-stand-ins";
 import {
+  bookRunStandIn,
+  missingBooksStandIn,
+  shownVolumeName,
   standInBook,
   standInBookPlace,
   standInChapterHit,
@@ -295,6 +298,7 @@ test("hides a volume's folder, its cover and the chapter to go on with behind st
     cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000b3/1/1" as CoverPath,
     bookCount: 8,
     readCount: 2,
+    firstPosition: 5,
     pageCount: 186,
     upNext: seriesBook(9),
   };
@@ -479,4 +483,31 @@ test("names an outside file's series without a number in the reader and on its p
     "Series",
     "Series · Book",
   ]);
+});
+
+test("names a run of books by the numbers their covers show", () => {
+  expect([
+    bookRunStandIn({ first: 3, last: 14 }),
+    bookRunStandIn({ first: 3, last: 3 }),
+  ]).toEqual(["Books 3–14", "Book 3"]);
+});
+
+test("gives missing books the stand-in's word with no number, since theirs would repeat a cover's", () => {
+  expect([
+    missingBooksStandIn({ first: 3, last: 3 }),
+    missingBooksStandIn({ first: 5, last: 6 }),
+  ]).toEqual([
+    { title: "Book", label: "1 book is not in the folder" },
+    { title: "Books", label: "2 books are not in the folder" },
+  ]);
+});
+
+test("names a volume of chapters by its number, or by its chapters' places in Screenshot mode", () => {
+  const volume = { volume: 7, firstPosition: 3, bookCount: 12 };
+
+  expect([
+    shownVolumeName(volume, false),
+    shownVolumeName(volume, true),
+    shownVolumeName({ ...volume, bookCount: 1 }, true),
+  ]).toEqual(["Volume 7", "Books 3–14", "Book 3"]);
 });

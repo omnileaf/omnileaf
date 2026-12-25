@@ -37,6 +37,7 @@ const FOLDER_CHAPTERS = [
 const TILES = withChapterVolumesFolded(
   booksOnly([ONE_FILE_VOLUME, ...FOLDER_CHAPTERS]),
   [],
+  "ascending",
 );
 
 function namesOf(tiles: readonly SectionTile[]): string[] {
@@ -46,7 +47,7 @@ function namesOf(tiles: readonly SectionTile[]): string[] {
 }
 
 function keptNames(search: string): string[] {
-  return namesOf(tilesMatching(TILES, search, "en"));
+  return namesOf(tilesMatching(TILES, search, "en", false));
 }
 
 test("keeps a volume of one file when its number is typed, and not the folder volume", () => {
@@ -91,5 +92,30 @@ test("keeps no gap tile when a missing volume's number is typed", () => {
   );
 
   expect(namesOf(withMissingThree)).toEqual(["book", "gap", "book"]);
-  expect(namesOf(tilesMatching(withMissingThree, "3", "en"))).toEqual([]);
+  expect(namesOf(tilesMatching(withMissingThree, "3", "en", false))).toEqual(
+    [],
+  );
+});
+
+test("finds each tile by the stand-in it shows in Screenshot mode, and by no number of its own", () => {
+  const at = (position: number, shape: Parameters<typeof namedBook>[1]) =>
+    namedBook(`book ${String(position)}`, { ...shape, position });
+  const tiles = withChapterVolumesFolded(
+    booksOnly([
+      at(3, { kind: "volume", numbers: { first: 4, last: 4 } }),
+      at(4, { kind: "chapter", numbers: { first: 20, last: 20 }, volume: 7 }),
+      at(5, { kind: "chapter", numbers: { first: 21, last: 21 }, volume: 7 }),
+    ]),
+    [],
+    "ascending",
+  );
+  const found = (search: string) =>
+    namesOf(tilesMatching(tiles, search, "en", true));
+
+  expect([
+    found("Book 3"),
+    found("Books 4–5"),
+    found("Volume 4"),
+    found("Volume 7"),
+  ]).toEqual([["book"], ["volume 7"], [], []]);
 });

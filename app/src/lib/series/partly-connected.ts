@@ -6,12 +6,15 @@ import {
   missingVolumeNumbers,
 } from "#lib/series-sections/book-number-words.ts";
 
+import { standInBook } from "./series-stand-ins.ts";
+
 const MOST_BOOKS_NAMED = 3;
 
 export interface PartlyConnected {
   readonly awayCount: number;
   readonly bookCount: number;
   readonly loaded: readonly SeriesBook[];
+  readonly usesStandIns: boolean;
 }
 
 export interface AwayWording {
@@ -27,9 +30,19 @@ function singleVolume(book: SeriesBook): NumberRange | undefined {
     : undefined;
 }
 
-function whereAway(away: readonly SeriesBook[], awayCount: number): string {
+function whereAway(
+  away: readonly SeriesBook[],
+  awayCount: number,
+  usesStandIns: boolean,
+): string {
   if (away.length !== awayCount || awayCount > MOST_BOOKS_NAMED) {
     return m.series_away_unnamed({ count: awayCount });
+  }
+  if (usesStandIns) {
+    return m.series_away_named({
+      count: awayCount,
+      names: joinedList(away.map((book) => standInBook(book).title)),
+    });
   }
   const volumes = away.map(singleVolume);
   if (volumes.every((volume): volume is NumberRange => volume !== undefined)) {
@@ -46,6 +59,7 @@ export function partlyConnectedWording({
   awayCount,
   bookCount,
   loaded,
+  usesStandIns,
 }: PartlyConnected): AwayWording {
   const away = loaded.filter((book) => book.file.kind === "notConnected");
   return {
@@ -54,7 +68,7 @@ export function partlyConnectedWording({
       total: bookCount,
     }),
     body: [
-      whereAway(away, awayCount),
+      whereAway(away, awayCount, usesStandIns),
       m.series_away_others({ count: bookCount - awayCount }),
       m.series_progress_safe(),
     ].join(" "),

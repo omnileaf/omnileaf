@@ -16,6 +16,8 @@ pub struct SeriesVolume {
     pub book_count: u32,
     pub read_count: u32,
     pub page_count: Option<u32>,
+    /// Where the volume's first chapter comes among all the series' books, counted from one; the rest follow it.
+    pub first_position: u32,
     pub up_next: Option<SeriesBook>,
 }
 
@@ -32,6 +34,7 @@ impl SeriesVolume {
             book_count: found.book_count,
             read_count: found.read_count,
             page_count: found.page_count,
+            first_position: found.first_position,
             up_next: found.up_next.map(|book| SeriesBook::at(book, now_ms)),
         }
     }

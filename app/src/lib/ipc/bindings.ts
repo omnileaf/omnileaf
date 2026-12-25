@@ -107,6 +107,8 @@ export const commands = {
 	bookCount: number,
 	readCount: number,
 	pageCount: number | null,
+	/**  Where the volume's first chapter comes among all the series' books, counted from one; the rest follow it. */
+	firstPosition: number,
 	upNext: SeriesBook | null,
 } | null, IpcError>(__TAURI_INVOKE("series_volume", { id, volume })),
 	seriesChapterVolumes: (id: string & { readonly __brand: "SeriesId" }) => typedError<ChapterVolume[], IpcError>(__TAURI_INVOKE("series_chapter_volumes", { id })),
@@ -1629,6 +1631,8 @@ export type SeriesVolume = {
 	bookCount: number,
 	readCount: number,
 	pageCount: number | null,
+	/**  Where the volume's first chapter comes among all the series' books, counted from one; the rest follow it. */
+	firstPosition: number,
 	upNext: SeriesBook | null,
 };
 

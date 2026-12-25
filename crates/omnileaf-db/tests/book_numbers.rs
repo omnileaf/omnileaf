@@ -1013,6 +1013,31 @@ async fn counts_no_pages_for_a_volume_while_a_chapter_has_no_page_count() {
 }
 
 #[tokio::test]
+async fn says_where_a_volumes_first_chapter_comes_among_all_the_series_books() {
+    let library = Library::open("volume-first-position").await;
+    library.record(books_of_two_volumes(&library)).await;
+    let listed = library.listed(BookListing::IN_ORDER, 100).await;
+    let place_of = |title: &str| {
+        listed
+            .iter()
+            .find(|book| book.title == title)
+            .map(|book| book.position)
+    };
+
+    let first_positions = [
+        library.volume_overview(2000).await,
+        library.volume_overview(3000).await,
+    ]
+    .map(|found| found.map(|volume| volume.first_position));
+
+    assert_eq!(first_positions, [Some(2), Some(6)]);
+    assert_eq!(
+        first_positions,
+        [place_of("v02 c005"), place_of("v03 c009")]
+    );
+}
+
+#[tokio::test]
 async fn goes_on_inside_a_volume_from_its_started_chapter_before_any_unread_one() {
     let library = Library::open("volume-up-next-started").await;
     library.record(books_of_two_volumes(&library)).await;
