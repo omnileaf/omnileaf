@@ -5,6 +5,8 @@ import {
   boxOf,
   expect,
   LARGEST_TEXT_SCALE,
+  pixelAt,
+  screenshotPixels,
   setTextScale,
   test,
 } from "./fixtures.ts";
@@ -13,6 +15,8 @@ import { serveSampleArt } from "./screens.ts";
 const TILE_INSET = 2;
 const COVER_TO_PROGRESS = 8;
 const PICKED_ROOM_BELOW = 4;
+const SCREEN_SCALE = 3;
+const EVEN_WITHIN = 24;
 
 function tiles(page: Page): Locator {
   return page.getByRole("list", { name: "Series" }).getByRole("listitem");
@@ -140,6 +144,31 @@ test.describe("the library as designed", { tag: "@native" }, () => {
         "background-image",
         "linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.88) 40%)",
       );
+    });
+
+    test("blurs an 18+ cover evenly up to its edges", async ({ page }) => {
+      await serveSampleArt(page);
+      await page.goto("/settings/library/adult-content");
+      await page.getByRole("radio", { name: /^Blur covers/ }).click();
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" })
+        .click();
+      const cover = page
+        .getByRole("button", { name: /^Show the 18\+ cover/ })
+        .first();
+      await expect(cover).toBeVisible();
+      const { width, height, ...at } = await boxOf(cover);
+
+      const pixels = await screenshotPixels(page, { ...at, width, height });
+      const middle = Math.round((height / 2) * SCREEN_SCALE);
+      const inside = pixelAt(pixels, 12 * SCREEN_SCALE, middle);
+      const edge = pixelAt(pixels, 1 * SCREEN_SCALE, middle);
+      for (const [channel, value] of edge.entries()) {
+        expect(Math.abs(value - (inside[channel] ?? 0))).toBeLessThan(
+          EVEN_WITHIN,
+        );
+      }
     });
   });
 
