@@ -55,6 +55,7 @@ class FakeAdd {
   #reply = Promise.withResolvers<undefined>();
   readonly #started = Promise.withResolvers<undefined>();
   #revision = 0;
+  hasShelf = true;
 
   readonly started = this.#started.promise;
 
@@ -62,7 +63,10 @@ class FakeAdd {
     ...DEFAULT_BACKEND,
     librarySeries: pagedSeries(() => LIBRARY),
     librarySeriesCount: () => LIBRARY.length,
-    libraryFolders: () => ({ folders: [SHELF], next: null }),
+    libraryFolders: () => ({
+      folders: this.hasShelf ? [SHELF] : [],
+      next: null,
+    }),
     libraryFolderScans: () => (this.#scan === undefined ? [] : [this.#scan]),
     addLibraryFolder: async () => {
       await this.#tell({
@@ -342,6 +346,26 @@ test(
     await expect(offerIn(page)).toHaveCount(0);
   },
 );
+
+test("forgets a waiting reading order once the library no longer has its folder", async ({
+  context,
+}) => {
+  const { page, add } = await openWith(context);
+  await addThenOpenLibrary(page, add);
+  await goTo(page, "History");
+  await add.finish();
+  await expect(page.getByText(/^Added 7 books/)).toBeVisible();
+  add.hasShelf = false;
+
+  await page.reload();
+  await goToLibrary(page);
+
+  await expect(offerIn(page)).toHaveCount(0);
+  add.hasShelf = true;
+  await page.reload();
+  await goToLibrary(page);
+  await expect(offerIn(page)).toHaveCount(0);
+});
 
 test("tells a screen reader once of a reading order that is left and found again", async ({
   context,

@@ -120,6 +120,7 @@
   } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import { standInSource } from "#lib/screenshot-mode/stand-in-source.ts";
+  import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     scheduledRescansSettingForDocument,
@@ -540,6 +541,9 @@
     void crashReporting.offerSaved();
     if (data.libraryProblem === null) {
       void everyFolderRescan.request("quiet");
+      folderOrders
+        .forgetGone(() => readAllFolders(commands.libraryFolders))
+        .catch(reportFailure);
     }
     const stopFollowingWindow = followWindowActivity(window);
     const stopFollowingFolderOrders = followFolderScans(CORE_FOLDER_SCANS, [

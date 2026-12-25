@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import type { FolderScan } from "#lib/ipc/bindings.ts";
+import type { FolderScan, LibraryFolder } from "#lib/ipc/bindings.ts";
 
 import { FolderOrderOffers } from "./folder-order-offers.ts";
 
@@ -15,6 +15,16 @@ function dropped(folder: string, name: string): FolderScan {
     unreadableBooks: 0,
     unsupportedBooks: 0,
     unreadableFolders: 0,
+  };
+}
+
+function linked(id: string): LibraryFolder {
+  return {
+    id: id as LibraryFolder["id"],
+    kind: "linked",
+    name: "Shelf",
+    location: "/media/Shelf",
+    isAvailable: true,
   };
 }
 
@@ -75,6 +85,50 @@ test("takes over what another window offered and cleared without losing either w
   here.followStorage({ key: KEY });
 
   expect(namesOf(here)).toEqual(["Second"]);
+});
+
+test("forgets an offer for a folder the library no longer has, for the next start too", async () => {
+  const store = storeHolding();
+  new FolderOrderOffers(store).offerDropped([
+    dropped("24", "First"),
+    dropped("25", "Second"),
+  ]);
+  const orders = new FolderOrderOffers(store);
+
+  await orders.forgetGone(() => Promise.resolve([linked("25")]));
+
+  expect(namesOf(orders)).toEqual(["Second"]);
+  expect(namesOf(new FolderOrderOffers(store))).toEqual(["Second"]);
+});
+
+test("keeps its offers where the folders cannot be read", async () => {
+  const orders = new FolderOrderOffers(storeHolding());
+  orders.offerDropped([dropped("24", "First")]);
+
+  await orders.forgetGone(() => Promise.resolve(undefined));
+
+  expect(namesOf(orders)).toEqual(["First"]);
+});
+
+test("keeps an offer that comes while the folders are read", async () => {
+  const orders = new FolderOrderOffers(storeHolding());
+  orders.offerDropped([dropped("24", "First"), dropped("25", "Second")]);
+  const folders = Promise.withResolvers<readonly LibraryFolder[]>();
+  const forgotten = orders.forgetGone(() => folders.promise);
+  orders.offerDropped([dropped("25", "Second"), dropped("26", "Third")]);
+
+  folders.resolve([]);
+  await forgotten;
+
+  expect(namesOf(orders)).toEqual(["Second", "Third"]);
+});
+
+test("reads no folders while nothing is offered", async () => {
+  const readFolders = vi.fn(() => Promise.resolve([]));
+
+  await new FolderOrderOffers(storeHolding()).forgetGone(readFolders);
+
+  expect(readFolders).not.toHaveBeenCalled();
 });
 
 test.each(["not json", "{}", '[{"folder":24,"name":"First","isTold":false}]'])(

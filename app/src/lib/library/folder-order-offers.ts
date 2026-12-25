@@ -170,6 +170,29 @@ export class FolderOrderOffers implements FolderScanFollower {
     }
   }
 
+  /** Kept offers outlive the library they were made in, so those whose folder is gone are never asked again. */
+  async forgetGone(
+    readFolders: () => Promise<readonly LibraryFolder[] | undefined>,
+  ): Promise<void> {
+    const kept = this.offers;
+    if (kept.length === 0) {
+      return;
+    }
+    const folders = await readFolders();
+    if (folders === undefined) {
+      return;
+    }
+    const there = new Set(folders.map(({ id }) => id));
+    for (const offer of kept) {
+      if (
+        !there.has(offer.folder) &&
+        this.#offers.get(offer.folder) === offer
+      ) {
+        this.dismiss(offer.folder);
+      }
+    }
+  }
+
   follow({ scan, revision, task }: FolderScanState): void {
     if (
       task.kind === "rescanning" ||
