@@ -3,4 +3,4 @@ type: feat
 area: reader
 credit: [kaiserbh]
 ---
-Crop a panel works on a page you have turned.
+Save a panel works on a page you have turned.
