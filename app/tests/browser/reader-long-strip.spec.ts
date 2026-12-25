@@ -332,10 +332,14 @@ test.describe("a long strip that changes size", () => {
   async function openAsStrip(
     page: Page,
     serveOthers?: () => Promise<void>,
+    stored: Record<string, string> = {},
   ): Promise<void> {
     await openStrip(
       page,
-      { [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip" },
+      {
+        [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
+        ...stored,
+      },
       serveOthers,
     );
     await expect.poll(() => reports).toHaveLength(1);
@@ -636,6 +640,91 @@ test.describe("a long strip that changes size", () => {
       .toBe(TALLER_THAN_ITS_PLACEHOLDER.height);
     await expectHeldAt(page, 3);
     expect(reports).toEqual(["restored 4"]);
+  });
+
+  for (const cropsBorders of [false, true]) {
+    test(`gives pages of no recorded size their pictures' shapes around the reader's place, with borders ${cropsBorders ? "cropped" : "whole"}`, async ({
+      page,
+    }) => {
+      const pictures = [
+        SHORT_PAGE,
+        SHORT_PAGE,
+        TALLER_THAN_ITS_PLACEHOLDER,
+        SHORT_PAGE,
+        TALLER_THAN_ITS_PLACEHOLDER,
+      ];
+      sizes = new Map(pictures.map((_, index) => [index, null]));
+      opening = { reading: { state: "started", page: 3 }, startPage: 2 };
+      let release = (): void => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await openAsStrip(
+        page,
+        async () => {
+          for (const [index, picture] of pictures.entries()) {
+            await servePageSized(page, index, picture, released);
+          }
+        },
+        { "omnileaf.readerSettings.all": JSON.stringify({ cropsBorders }) },
+      );
+      await scrollPagesDown(page, 2.4);
+      await expectHeldAt(page, 2.4);
+      const read = ["restored 3"];
+      expect(reports).toEqual(read);
+
+      release();
+
+      const shapeOf = (number: number) =>
+        stripPage(page, number).evaluate((image) => {
+          const box = image.getBoundingClientRect();
+          return box.height / box.width;
+        });
+      for (const [index, { width, height }] of pictures.entries()) {
+        if (index > 0) {
+          await expect
+            .poll(() => shapeOf(index + 1))
+            .toBeCloseTo(height / width, 1);
+        }
+      }
+      await expectHeldAt(page, 2.4);
+      expect(reports).toEqual(read);
+
+      await strip(page).evaluate((element) => {
+        element.scrollTop = 0;
+      });
+      await expect
+        .poll(() => shapeOf(1))
+        .toBeCloseTo(SHORT_PAGE.height / SHORT_PAGE.width, 1);
+      await framesPassed(page);
+      expect(reports).toEqual([...read, "shown 1"]);
+    });
+  }
+
+  test("reads no later page when pages of no recorded size shrink to their pictures and bring the end on screen", async ({
+    page,
+  }) => {
+    sizes = new Map(
+      Array.from({ length: shortBookPages }, (_, index) => [index, null]),
+    );
+    opening = { reading: { state: "started", page: 3 }, startPage: 2 };
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await openAsStrip(page, async () => {
+      for (let index = 0; index < shortBookPages; index++) {
+        await servePageSized(page, index, SHORT_PAGE, released);
+      }
+    });
+    await expectHeldAt(page, 2);
+
+    release();
+
+    await expect(stripPage(page, shortBookPages)).toBeInViewport({ ratio: 1 });
+    await framesPassed(page);
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 3"]);
   });
 
   async function turnUprightFrom(page: Page, down: number): Promise<void> {

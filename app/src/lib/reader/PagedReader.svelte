@@ -161,6 +161,7 @@
     seriesReadingDirection,
   } from "#lib/reader/reading-direction.svelte.ts";
   import { pagesLookLikeStrip } from "#lib/reader/strip-pages.ts";
+  import { StripEndSwipe } from "#lib/reader/strip-end-swipe.ts";
   import { Swipe } from "#lib/reader/swipe.ts";
   import { utcOffsetMinutes } from "#lib/reader/utc-offset.ts";
   import { followVolumeKeys, hasVolumeKeys } from "#lib/reader/volume-keys.ts";
@@ -307,6 +308,7 @@
     readonly stripPlace: StripPlace | undefined;
   }>();
   const swipe = new Swipe(SWIPE_MIN_PX);
+  const stripEndSwipe = new StripEndSwipe();
   let slide = $state(0);
   let dragFrom = 0;
   let isSettling = $state(false);
@@ -498,6 +500,7 @@
   }
   let strip:
     | {
+        isAtItsEnd: () => boolean;
         scrollByScreen: (step: number) => boolean;
         scrollByPixels: (pixels: number) => boolean;
         shownPageHeight: () => number;
@@ -1384,6 +1387,23 @@
 
   function pauseOnTouch(): void {
     isTouchPausing = pauseIfRunning();
+  }
+
+  function onStripTouchStart(event: TouchEvent): void {
+    stripEndSwipe.started(
+      event,
+      !isPagePanning && strip?.isAtItsEnd() === true,
+    );
+  }
+
+  function onStripTouchEnd(event: TouchEvent): void {
+    if (
+      stripEndSwipe.ended(event) &&
+      !isPagePanning &&
+      strip?.isAtItsEnd() === true
+    ) {
+      act("next");
+    }
   }
 
   function onStripZone(event: MouseEvent, zone: ReaderAction): void {
@@ -2617,6 +2637,11 @@
       pauseOnTouch();
     }}
     onpointerup={noteLift}
+    ontouchstart={onStripTouchStart}
+    ontouchmove={(event) => {
+      stripEndSwipe.moved(event);
+    }}
+    ontouchend={onStripTouchEnd}
   >
     <span id={pausesHintId} hidden>{m.reader_auto_scroll_zone_pauses()}</span>
     {#if look.tapToScroll === "topAndBottom"}

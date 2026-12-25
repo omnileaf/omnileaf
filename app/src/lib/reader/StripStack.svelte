@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, type Snippet, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
@@ -92,6 +93,7 @@
   const pageElements: HTMLElement[] = [];
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a load sets its page's aspect ratio on the element itself, so the map only answers the template's next read and needs no reactivity
   const loadedSizes = new Map<string, Size>();
+  const failedPictures = new SvelteSet<string>();
   let reported = -1;
   let isHoldingLastPage = false;
   let held: HeldPlace | undefined;
@@ -467,6 +469,22 @@
       : element.scrollTop <= 0;
   }
 
+  /** Whether the last page has its true height, which it lacks while a picture that could still change it is on its way. */
+  function isLastPageShaped(): boolean {
+    const last = pages.at(-1);
+    return (
+      last === undefined ||
+      isBlank ||
+      (crop === "whole" && last.size !== null) ||
+      loadedSizes.has(last.path) ||
+      failedPictures.has(last.path)
+    );
+  }
+
+  export function isAtItsEnd(): boolean {
+    return scroller !== null && isAtEnd(1, scroller) && isLastPageShaped();
+  }
+
   /** Scrolls most of a screen down for a positive `step` or up for a negative one, false at that end of the strip. */
   export function scrollByScreen(step: number): boolean {
     if (scroller === null || isAtEnd(step, scroller)) {
@@ -614,6 +632,9 @@
               if (event.currentTarget instanceof HTMLImageElement) {
                 sizeToImage(event.currentTarget, page, index);
               }
+            }}
+            onerror={() => {
+              failedPictures.add(page.path);
             }}
           />
         {/if}
