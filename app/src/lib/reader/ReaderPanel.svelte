@@ -86,6 +86,14 @@
   const floats = $derived(chrome.floats);
   const quickLook = $derived(quickSettingLook(chrome.platform, chrome.width));
   const panelLook = $derived(readerPanelLook(chrome.platform, chrome.width));
+  const naming = $derived.by(() => {
+    if (!panelLook.isNamed) {
+      return {};
+    }
+    return hidesSlider
+      ? { role: "toolbar", "aria-label": m.series_section_chapters() }
+      : { role: "group", "aria-label": m.reader_bars() };
+  });
   let isDragged = $state(false);
   let aimed = $state<number | undefined>();
   const landing = $derived(aimed ?? shown);
@@ -127,6 +135,7 @@
 </script>
 
 <div
+  {...naming}
   data-reader-bar={chrome.isCommandBar ? "bottom" : undefined}
   class={floats
     ? cn(

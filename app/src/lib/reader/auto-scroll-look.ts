@@ -21,6 +21,7 @@ export interface AutoScrollLook {
   readonly speedButton: string;
   readonly stopButton: string;
   readonly hasKitIcons: boolean;
+  readonly role: "region" | "toolbar";
 }
 
 const GLASS_LOOK: AutoScrollLook = {
@@ -43,6 +44,7 @@ const GLASS_LOOK: AutoScrollLook = {
   speedButton: READER_BUTTON,
   stopButton: READER_BUTTON,
   hasKitIcons: false,
+  role: "region",
 };
 
 const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
@@ -68,6 +70,7 @@ const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
     "rounded-full text-foreground block-native-target inline-native-target",
   ),
   hasKitIcons: true,
+  role: "toolbar",
 };
 
 const PHONE_LOOKS = {

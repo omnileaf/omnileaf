@@ -3308,6 +3308,7 @@
   "reader_background_white": "White",
   "reader_rotate_page": "Rotate",
   "reader_controls": "Controls",
+  "reader_bars": "Reader controls",
   "reader_controls_dark": "Dark",
   "reader_controls_match": "Match the app",
   "reader_light_title": "Light, for this reader only",
