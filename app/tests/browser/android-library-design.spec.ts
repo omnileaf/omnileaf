@@ -17,6 +17,7 @@ const COVER_TO_PROGRESS = 8;
 const PICKED_ROOM_BELOW = 4;
 const SCREEN_SCALE = 3;
 const EVEN_WITHIN = 24;
+const WRAPPED_SEGMENT_CORNER = "24px";
 
 function tiles(page: Page): Locator {
   return page.getByRole("list", { name: "Series" }).getByRole("listitem");
@@ -226,6 +227,20 @@ test.describe("the library as designed", { tag: "@native" }, () => {
       expect(above).toBeCloseTo(below, 0);
       const [top] = await offsets(rows.filter({ has: progress }).first());
       expect(top).toBe(0);
+    });
+
+    test("rounds the chosen way to group fully when the ways wrap", async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await openLibrary(page);
+      await page.getByRole("button", { name: "View options" }).click();
+
+      await expect(
+        page
+          .getByRole("radiogroup", { name: "Group by" })
+          .getByRole("radio", { checked: true }),
+      ).toHaveCSS("border-radius", WRAPPED_SEGMENT_CORNER);
     });
 
     test("blurs an 18+ cover evenly up to its edges", async ({ page }) => {
