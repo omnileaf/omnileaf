@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import type {
+  BackupsFolderPick,
   BackupSettingsChange,
   BackupStatus,
   ChosenBackup,
@@ -559,7 +560,11 @@ test("lets the settings change while a backup runs, then shows the backup that e
     Promise.withResolvers<Awaited<ReturnType<typeof base.backUpNow>>>();
   const changed = Promise.withResolvers<ReturnType<typeof ok<BackupStatus>>>();
   const settings = { on: true, every: "week", keep: "seven" } as const;
-  const lastBackup = { atMs: 2, place: "homeBackups" } as const;
+  const lastBackup = {
+    atMs: 2,
+    place: "homeBackups",
+    location: null,
+  } as const;
   const read = vi
     .fn(base.automaticBackups)
     .mockResolvedValueOnce(ok(NEVER_BACKED_UP))
@@ -623,7 +628,8 @@ test("shows where backups go from now on once a folder is chosen for them", asyn
 });
 
 test("asks for one folder at a time, and says nothing when the picker is left", async () => {
-  const picker = Promise.withResolvers<ReturnType<typeof ok<boolean>>>();
+  const picker =
+    Promise.withResolvers<ReturnType<typeof ok<BackupsFolderPick>>>();
   const base = sample();
   const choose = vi.fn(() => picker.promise);
   const read = vi.fn(base.automaticBackups);
@@ -635,13 +641,30 @@ test("asks for one folder at a time, and says nothing when the picker is left", 
 
   const choosing = page.chooseFolder();
   await page.chooseFolder();
-  picker.resolve(ok(false));
+  picker.resolve(ok("cancelled"));
   await choosing;
   await page.chooseFolder();
 
   expect(choose).toHaveBeenCalledTimes(2);
   expect(read).not.toHaveBeenCalled();
   expect(said.shown.map(({ title }) => title)).toEqual([]);
+});
+
+test("says a folder the app can only read is no place for backups, and keeps showing where they go", async () => {
+  const base = sample({ folder: "readonly" });
+  const read = vi.fn(base.automaticBackups);
+  const said = heard();
+  const page = new BackupsPage(
+    { ...base, automaticBackups: read },
+    () => said.notices,
+  );
+
+  await page.chooseFolder();
+
+  expect(said.shown.map(({ title }) => title)).toEqual([
+    "Omnileaf can only read that folder. Choose another one.",
+  ]);
+  expect(read).not.toHaveBeenCalled();
 });
 
 test("says a chosen folder could not be used and keeps showing where backups go", async () => {

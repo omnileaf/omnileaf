@@ -33,7 +33,9 @@ export const BACKUP_STATES = [
   "trimmed",
   "chosen",
   "chosenlost",
+  "choicelost",
 ] as const;
+export const FOLDER_PICKS = ["chosen", "cancelled", "readonly"] as const;
 export const RESTORE_OUTCOMES = [
   "succeeds",
   "fails",
@@ -61,6 +63,7 @@ export type RestoreScenario = (typeof RESTORE_OUTCOMES)[number];
 export type UndoScenario = (typeof UNDO_OUTCOMES)[number];
 export type BackUpNowScenario = (typeof BACK_UP_NOW_OUTCOMES)[number];
 export type CopyScenario = (typeof COPY_OUTCOMES)[number];
+export type FolderPick = (typeof FOLDER_PICKS)[number];
 
 /** The password that opens the sample's sealed backup. */
 export const SAMPLE_BACKUP_PASSWORD = "sample password";
@@ -125,7 +128,12 @@ export function sampleBackupStatus(
   hidesAdult: boolean,
 ): BackupStatus {
   const status = automaticBackupsWith(settings);
-  const lastBackup = { atMs: LAST_BACKUP_MS, place: "homeBackups" } as const;
+  const lastBackup = {
+    atMs: LAST_BACKUP_MS,
+    place: "homeBackups",
+    location: null,
+  } as const;
+  const lastInside = { ...lastBackup, place: "insideApp" } as const;
   switch (state) {
     case "none":
       return status;
@@ -158,7 +166,7 @@ export function sampleBackupStatus(
     case "refused":
       return {
         ...status,
-        lastBackup: { atMs: LAST_BACKUP_MS, place: "insideApp" },
+        lastBackup: lastInside,
         destination: "insideApp",
         folderProblem: {
           kind: state === "refused" ? "cannotHoldBackups" : "unreachable",
@@ -169,18 +177,30 @@ export function sampleBackupStatus(
     case "inside":
       return {
         ...status,
-        lastBackup: { atMs: LAST_BACKUP_MS, place: "insideApp" },
+        lastBackup: lastInside,
         destination: "insideApp",
       };
     case "chosen":
       return {
         ...inChosenFolder(status),
-        lastBackup: { ...lastBackup, place: "chosenFolder" },
+        lastBackup: {
+          ...lastBackup,
+          place: "chosenFolder",
+          location: SAMPLE_BACKUPS_FOLDER,
+        },
       };
     case "chosenlost":
       return {
         ...sampleBackupStatus("unreachable", settings, hidesAdult),
         chosenFolder: SAMPLE_BACKUPS_FOLDER,
+      };
+    case "choicelost":
+      return {
+        ...sampleBackupStatus("unreachable", settings, hidesAdult),
+        folderProblem: {
+          kind: "choiceLost",
+          sinceMs: LAST_BACKUP_MS - DAY_MS,
+        },
       };
     case "trimmed":
       return {
@@ -232,6 +252,7 @@ interface SampleBackupsChoice {
   readonly undo: UndoScenario;
   readonly backUpNow: BackUpNowScenario;
   readonly copy: CopyScenario;
+  readonly folder?: FolderPick;
   readonly hidesAdult: () => boolean;
   /** The home folder holds a backup an earlier install left. */
   readonly leftInHome?: boolean;
@@ -453,7 +474,7 @@ export function sampleBackupCommands(
         case "written":
           return written();
         case "slow":
-          return afterAWhile(written());
+          return afterAWhile(null).then(written);
       }
     },
     saveBackupCopy: (password) => {
@@ -524,9 +545,16 @@ export function sampleBackupCommands(
             chosen: { kind: "refused", refusal: "unreadable" },
           },
     chooseBackupsFolder: () => {
-      hasPickedFolder = true;
-      manual.length = 0;
-      return true;
+      switch (choice.folder ?? "chosen") {
+        case "cancelled":
+          return "cancelled";
+        case "readonly":
+          return "readOnly";
+        case "chosen":
+          hasPickedFolder = true;
+          manual.length = 0;
+          return "chosen";
+      }
     },
     recentBackups: () => [
       ...manual,
@@ -551,7 +579,11 @@ export function sampleBackupCommands(
         ? status
         : {
             ...status,
-            lastBackup: { atMs: latest.atMs, place: latest.id.place },
+            lastBackup: {
+              atMs: latest.atMs,
+              place: latest.id.place,
+              location: status.chosenFolder,
+            },
             failure: null,
             late: false,
             stoppedSinceMs: status.folderProblem?.sinceMs ?? null,

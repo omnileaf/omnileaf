@@ -195,6 +195,22 @@ test("says how long ago the last backup ran when backups were missed", () => {
   });
 });
 
+test("asks for the folder again when the app lost track of which one was chosen", () => {
+  expect(
+    wordsOf({
+      kind: "backupsStopped",
+      stopped: {
+        attention: { kind: "folder", problem: "choiceLost" },
+        place: "Home › Backups",
+      },
+    }),
+  ).toEqual({
+    title: "Backups stopped",
+    detail: "Omnileaf lost track of the backups folder.",
+    fix: "Choose the folder again",
+  });
+});
+
 test("offers another folder when the folder can't hold backups", () => {
   expect(
     wordsOf({

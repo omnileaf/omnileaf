@@ -8,10 +8,13 @@ import {
   backupsSummary,
   holdsWords,
   backupsPlace,
+  lastBackupPlace,
+  leavesLastInsideApp,
   leftOutWords,
   savedPlace,
   savedWords,
   shownPlace,
+  shownPlaces,
   statusWords,
   undoLosesWords,
 } from "./backup-words.ts";
@@ -21,11 +24,13 @@ const TODAY_AT_14 = new Date(2026, 11, 20, 14, 2).getTime();
 const DAY_MS = 86_400_000;
 const CLOCK = { now: NOW, hourCycle: "h23" } as const;
 const HOME = "Home › Backups";
+const SAFE = "SD card › Safe";
+const AT_HOME = { folder: HOME, lastBackup: HOME };
 
 function status(change: Partial<BackupStatus> = {}): BackupStatus {
   return {
     settings: { on: true, every: "day", keep: "seven" },
-    lastBackup: { atMs: TODAY_AT_14, place: "homeBackups" },
+    lastBackup: { atMs: TODAY_AT_14, place: "homeBackups", location: null },
     destination: "homeBackups",
     chosenFolder: null,
     failure: null,
@@ -93,7 +98,11 @@ test("says Backups stopped and asks for attention under one rule: three days sin
   const failedOnDaySix = () =>
     status({
       settings: weekly,
-      lastBackup: { atMs: NOW - 6 * DAY_MS, place: "homeBackups" },
+      lastBackup: {
+        atMs: NOW - 6 * DAY_MS,
+        place: "homeBackups",
+        location: null,
+      },
       failure: { atMs: NOW, kind: "unwritable" },
       stoppedSinceMs: NOW,
     });
@@ -141,7 +150,11 @@ test("asks for attention only after three days of a folder problem or missed bac
   });
   const missed = status({
     late: true,
-    lastBackup: { atMs: NOW - 4 * DAY_MS, place: "homeBackups" },
+    lastBackup: {
+      atMs: NOW - 4 * DAY_MS,
+      place: "homeBackups",
+      location: null,
+    },
     stoppedSinceMs: NOW - DAY_MS,
   });
   expect(backupsAttention(missed, NOW)).toBeUndefined();
@@ -161,12 +174,16 @@ test("asks for attention only after three days of a folder problem or missed bac
 test("leaves the late lines out while a failure or a folder problem explains the missed backups", () => {
   const late = {
     late: true,
-    lastBackup: { atMs: NOW - 4 * DAY_MS, place: "homeBackups" },
+    lastBackup: {
+      atMs: NOW - 4 * DAY_MS,
+      place: "homeBackups",
+      location: null,
+    },
   } as const;
   expect(
     statusWords(
       status({ ...late, failure: { atMs: NOW, kind: "unwritable" } }),
-      HOME,
+      AT_HOME,
       CLOCK,
     ),
   ).toMatchObject({ isLate: false, valueTone: "plain" });
@@ -176,7 +193,7 @@ test("leaves the late lines out while a failure or a folder problem explains the
         ...late,
         folderProblem: { kind: "unreachable", sinceMs: NOW },
       }),
-      HOME,
+      AT_HOME,
       CLOCK,
     ).isLate,
   ).toBe(false);
@@ -186,9 +203,13 @@ test("words the status block for a late backup, a folder problem and a full phon
   const late = statusWords(
     status({
       late: true,
-      lastBackup: { atMs: NOW - 4 * DAY_MS, place: "homeBackups" },
+      lastBackup: {
+        atMs: NOW - 4 * DAY_MS,
+        place: "homeBackups",
+        location: null,
+      },
     }),
-    HOME,
+    AT_HOME,
     CLOCK,
   );
   expect(late).toMatchObject({
@@ -200,7 +221,7 @@ test("words the status block for a late backup, a folder problem and a full phon
   expect(
     statusWords(
       status({ folderProblem: { kind: "unreachable", sinceMs: NOW } }),
-      HOME,
+      AT_HOME,
       CLOCK,
     ),
   ).toMatchObject({
@@ -211,24 +232,91 @@ test("words the status block for a late backup, a folder problem and a full phon
   expect(
     statusWords(
       status({ folderProblem: { kind: "cannotHoldBackups", sinceMs: NOW } }),
-      HOME,
+      AT_HOME,
       CLOCK,
     ).lineAction,
   ).toBe("chooseFolder");
   expect(
     statusWords(
       status({ failure: { atMs: NOW, kind: "outOfSpace" } }),
-      HOME,
+      AT_HOME,
       CLOCK,
     ).line,
   ).toBe("Couldn’t back up. This phone is out of space.");
+});
+
+test("says a lost choice of folder, and asks for the folder again", () => {
+  const lost = status({ folderProblem: { kind: "choiceLost", sinceMs: NOW } });
+
+  expect(statusWords(lost, AT_HOME, CLOCK)).toMatchObject({
+    line: "Omnileaf lost track of the backups folder.",
+    lineTone: "danger",
+    lineAction: "chooseFolderAgain",
+  });
+});
+
+test("tells where the last backup is, not where the next one goes", () => {
+  const lastAt = (change: Partial<BackupStatus>): string =>
+    lastBackupPlace(status(change), "Home");
+  const chosen = { destination: "chosenFolder", chosenFolder: SAFE } as const;
+  const at = { atMs: TODAY_AT_14 };
+
+  expect(lastAt(chosen)).toBe(HOME);
   expect(
-    statusWords(
-      status({ lastBackup: null, destination: "insideApp" }),
-      HOME,
-      CLOCK,
-    ).line,
+    lastAt({
+      ...chosen,
+      lastBackup: { ...at, place: "insideApp", location: null },
+    }),
   ).toBe("Inside the app");
+  expect(
+    lastAt({
+      ...chosen,
+      lastBackup: { ...at, place: "chosenFolder", location: "SD card › Old" },
+    }),
+  ).toBe("SD card › Old");
+  expect(
+    lastAt({
+      ...chosen,
+      lastBackup: { ...at, place: "chosenFolder", location: null },
+    }),
+  ).toBe(SAFE);
+  expect(lastAt({ ...chosen, lastBackup: null })).toBe(SAFE);
+  expect(lastAt({ lastBackup: null })).toBe(HOME);
+  expect(lastAt({ lastBackup: null, destination: "insideApp" })).toBe(
+    "Inside the app",
+  );
+});
+
+test("warns that the last backup is erased with the app until one has reached the folder", () => {
+  const inside = {
+    lastBackup: { atMs: TODAY_AT_14, place: "insideApp", location: null },
+  } as const;
+
+  expect(leavesLastInsideApp(status(inside))).toBe(true);
+  expect(
+    leavesLastInsideApp(status({ ...inside, destination: "insideApp" })),
+  ).toBe(false);
+  expect(leavesLastInsideApp(status())).toBe(false);
+  expect(leavesLastInsideApp(status({ lastBackup: null }))).toBe(false);
+});
+
+test("shows both places with stand-ins under Screenshot mode, but never one for inside the app", () => {
+  const chosen = status({
+    destination: "chosenFolder",
+    chosenFolder: SAFE,
+    lastBackup: { atMs: TODAY_AT_14, place: "insideApp", location: null },
+  });
+
+  expect(shownPlaces(chosen, "Home", false)).toEqual({
+    folder: SAFE,
+    lastBackup: "Inside the app",
+  });
+  const masked = shownPlaces(chosen, "Home", true);
+  expect(masked.lastBackup).toBe("Inside the app");
+  expect(masked.folder).not.toContain("Safe");
+  expect(
+    shownPlaces(status({ chosenFolder: SAFE }), "Home", true).lastBackup,
+  ).not.toContain("Home");
 });
 
 test("tells what a backup holds with counts, and without them when counts are hidden", () => {

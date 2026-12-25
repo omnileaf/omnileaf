@@ -192,7 +192,7 @@ export class BackupsPage {
     }
   }
 
-  /** Asks for a folder for backups alone, then shows where they go and what is there. */
+  /** Asks for a folder for backups alone, then shows where they go and what is there; the core backs up into it at once, as work this page takes on like any other. */
   async chooseFolder(): Promise<void> {
     if (!this.#isActive() || this.#isChoosingFolder) {
       return;
@@ -202,7 +202,11 @@ export class BackupsPage {
       const picked = await leavingTheApp(this.backups.chooseBackupsFolder)();
       if (picked.status === "error") {
         noticeFolderFindFailure(this.notices(), picked.error);
-      } else if (picked.data && this.#isActive()) {
+      } else if (picked.data === "readOnly") {
+        this.notices().show(
+          failureNotice(m.backups_folder_read_only(), MAY_LAPSE),
+        );
+      } else if (picked.data === "chosen" && this.#isActive()) {
         await Promise.all([this.#readStatus(), this.#readRecent()]);
       }
     } finally {

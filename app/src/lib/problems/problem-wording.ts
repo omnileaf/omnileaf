@@ -111,13 +111,16 @@ function backupsStoppedWording(
   return attention.kind === "folder"
     ? {
         ...words,
-        detail: m.backups_attention_folder({
-          place: shownPlace(place, usesStandIns),
-        }),
+        detail:
+          attention.problem === "choiceLost"
+            ? m.backups_choice_lost()
+            : m.backups_attention_folder({
+                place: shownPlace(place, usesStandIns),
+              }),
         fix:
-          attention.problem === "unreachable"
-            ? m.backups_choose_folder_again()
-            : m.backups_choose_folder(),
+          attention.problem === "cannotHoldBackups"
+            ? m.backups_choose_folder()
+            : m.backups_choose_folder_again(),
       }
     : {
         ...words,

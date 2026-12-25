@@ -416,7 +416,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     ),
   backupWork: () => ({ revision: 0, works: [] }),
   takeBackupResult: () => true,
-  chooseBackupsFolder: () => false,
+  chooseBackupsFolder: () => "cancelled",
   backUpNow: () => ({ kind: "written", place: "homeBackups" }),
   saveBackupCopy: () => ({ kind: "cancelled" }),
   chooseBackup: () => ({ kind: "cancelled" }),

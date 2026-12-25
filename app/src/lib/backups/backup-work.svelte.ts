@@ -80,6 +80,8 @@ export interface PageBackupWork {
 export interface SharedBackupWork extends PageBackupWork {
   /** For work begun away from any page of its own, as from a notice: no page holds it, so an open page can take it on and the app tells it otherwise. */
   readonly unheld: PageBackupWork;
+  /** Whether a folder chosen for backups takes effect only once the backup under way has finished. */
+  readonly isChoiceWaiting: boolean;
 }
 
 /** The work of a page whose results nothing else follows, so each is its own to tell. */
@@ -225,6 +227,12 @@ export class BackupWorks implements SharedBackupWork {
         kinds.includes(work.kind.kind) &&
         !this.#isHeld(work) &&
         (hasEnded(work) ? awaitsPage(work) : work.stage !== "picking"),
+    );
+  }
+
+  get isChoiceWaiting(): boolean {
+    return this.#list.works.some(
+      (work) => work.stage === "waiting" && !hasEnded(work),
     );
   }
 

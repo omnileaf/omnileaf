@@ -6,14 +6,14 @@
   import BackupPasswordDialog from "#lib/backups/BackupPasswordDialog.svelte";
   import {
     EVERY_CHOICES,
-    backupsPlace,
     everyName,
     goesInsideApp,
     KEEP_CHOICES,
     keepName,
+    leavesLastInsideApp,
     recentDetail,
     recentTitle,
-    shownPlace,
+    shownPlaces,
     statusWords,
   } from "#lib/backups/backup-words.ts";
   import { BackupsPage } from "#lib/backups/backups-page.svelte.ts";
@@ -148,7 +148,8 @@
   });
 
   $effect(() => {
-    const isBackingUp = works.unattended("backingUp") !== undefined;
+    const isBackingUp =
+      works.unattended("backingUp") !== undefined && !page.isBackingUp;
     const isSaving = works.unattended("savingCopy") !== undefined;
     const toResume = restore.toResume;
     untrack(() => {
@@ -173,15 +174,26 @@
     }
   });
 
+  let hadChoiceWaiting = false;
+  $effect(() => {
+    const isWaiting = works.isChoiceWaiting;
+    if (hadChoiceWaiting && !isWaiting) {
+      untrack(() => {
+        void page.load();
+      });
+    }
+    hadChoiceWaiting = isWaiting;
+  });
+
   const clock = $derived({ now: Date.now(), hourCycle: timeFormat.hourCycle });
   const status = $derived(page.status);
-  const place = $derived(
+  const places = $derived(
     status === undefined
-      ? ""
-      : shownPlace(backupsPlace(status, homeName), screenshotMode.isOn),
+      ? undefined
+      : shownPlaces(status, homeName, screenshotMode.isOn),
   );
   const words = $derived(
-    status === undefined
+    status === undefined || places === undefined
       ? undefined
       : statusWords(
           screenshotMode.isOn && status.historyLeftOut !== null
@@ -190,11 +202,20 @@
                 historyLeftOut: { ...status.historyLeftOut, sessions: null },
               }
             : status,
-          place,
+          places,
           clock,
         ),
   );
   const insideApp = $derived(status !== undefined && goesInsideApp(status));
+  const lastInsideApp = $derived(
+    status !== undefined && leavesLastInsideApp(status),
+  );
+  const folderWords = $derived.by(() => {
+    if (works.isChoiceWaiting) {
+      return m.backups_folder_waits();
+    }
+    return insideApp ? m.backups_inside_app() : (places?.folder ?? "");
+  });
 
   async function readHome(): Promise<void> {
     const folders = await readFolderList(commands.libraryFolders);
@@ -344,12 +365,12 @@
         />
         <SettingActionRow
           label={m.backups_folder()}
-          description={insideApp ? m.backups_inside_app() : place}
+          description={folderWords}
           bleeds
           onPress={chooseFolder}
         />
       </div>
-      {#if insideApp}
+      {#if insideApp || lastInsideApp}
         <div
           class={[
             FLUSH_BLEED,
@@ -360,16 +381,20 @@
             class="flex items-center gap-sm text-native-row-subtitle text-warning-text"
           >
             <Icon name="triangle-alert" class="shrink-0" />
-            {m.backups_erased_with_app()}
+            {insideApp
+              ? m.backups_erased_with_app()
+              : m.backups_last_erased_with_app()}
           </p>
-          <Button
-            type="button"
-            variant="plain"
-            class="px-md"
-            onclick={chooseFolder}
-          >
-            {m.backups_choose_folder()}
-          </Button>
+          {#if insideApp}
+            <Button
+              type="button"
+              variant="plain"
+              class="px-md"
+              onclick={chooseFolder}
+            >
+              {m.backups_choose_folder()}
+            </Button>
+          {/if}
         </div>
       {/if}
     </section>
