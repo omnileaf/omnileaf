@@ -123,11 +123,16 @@ export class Returning {
     const read = ++this.#homeRead;
     this.#letGoOfEarlierTry();
     this.isLooking = true;
-    const found = await this.restoring.homeBackupMadeOn();
-    if (read === this.#homeRead) {
-      this.isLooking = false;
-      this.homeBackupMadeOn =
-        found.status === "ok" ? (found.data ?? undefined) : undefined;
+    try {
+      const found = await this.restoring.homeBackupMadeOn();
+      if (read === this.#homeRead) {
+        this.homeBackupMadeOn =
+          found.status === "ok" ? (found.data ?? undefined) : undefined;
+      }
+    } finally {
+      if (read === this.#homeRead) {
+        this.isLooking = false;
+      }
     }
   }
 
