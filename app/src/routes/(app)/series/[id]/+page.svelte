@@ -654,6 +654,7 @@
     <SeriesNotConnectedCard
       title={m.series_not_connected_title({ title: overview.title })}
       body={m.series_not_connected_body()}
+      isFinal
       onFind={findFolder}
       onCheckAgain={() => {
         void checkAgain();
@@ -663,6 +664,7 @@
     <SeriesNotConnectedCard
       title={partlyAway.title}
       body={partlyAway.body}
+      isFinal={false}
       onFind={findFolder}
     />
   {/if}

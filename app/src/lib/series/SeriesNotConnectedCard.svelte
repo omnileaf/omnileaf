@@ -15,11 +15,14 @@
   let {
     title,
     body,
+    isFinal,
     onFind,
     onCheckAgain,
   }: {
     title: string;
     body: string;
+    /** Whether the words stay as they are; a screen reader would say words that change twice. */
+    isFinal: boolean;
     onFind: () => void;
     onCheckAgain?: (() => void) | undefined;
   } = $props();
@@ -30,7 +33,7 @@
 </script>
 
 <Alert
-  role={android.isOn ? "status" : undefined}
+  role={android.isOn && isFinal ? "status" : undefined}
   tone="warning"
   icon={TriangleAlert}
   iconName="triangle-alert"
