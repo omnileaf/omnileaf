@@ -185,12 +185,15 @@ mod tests {
 
     use omnileaf_sync_proto::SourceId;
     use proptest::{collection::vec, prelude::*, test_runner::TestRunner};
+    use rusqlite::Transaction;
 
     use super::*;
     use crate::{
         Database,
         catalog::{
-            section_series_ids::section_series_ids, series_listing::SeriesFilter,
+            root::{RootId, remove_root},
+            section_series_ids::section_series_ids,
+            series_listing::SeriesFilter,
             series_place::SeriesSection,
         },
         scratch::ScratchLibrary,
@@ -336,21 +339,26 @@ mod tests {
             book: u8,
             folder: u8,
         },
-        MoveFile {
-            book: u8,
-            from: u8,
-            to: u8,
-        },
-        RemoveFile {
-            book: u8,
+        MoveFileToFolder {
+            file: u8,
             folder: u8,
         },
+        MoveFileToBook {
+            file: u8,
+            book: u8,
+        },
+        RemoveFile(u8),
         SetFolder {
             folder: u8,
             missing: bool,
             shown: bool,
         },
         RemoveFolder(u8),
+        RemoveFolderAndItsBooks(u8),
+        JoinSeries {
+            from: u8,
+            to: u8,
+        },
         RemoveSeries(u8),
     }
 
@@ -359,18 +367,21 @@ mod tests {
         prop_oneof![
             4 => (book.clone(), series.clone())
                 .prop_map(|(book, series)| Change::AddBook { book, series }),
-            1 => (book.clone(), series.clone())
+            3 => (book.clone(), series.clone())
                 .prop_map(|(book, series)| Change::MoveBook { book, series }),
             1 => book.clone().prop_map(Change::RemoveBook),
-            6 => (book.clone(), folder.clone())
+            8 => (book.clone(), folder.clone())
                 .prop_map(|(book, folder)| Change::AddFile { book, folder }),
-            2 => (book.clone(), folder.clone(), folder.clone())
-                .prop_map(|(book, from, to)| Change::MoveFile { book, from, to }),
-            1 => (book, folder.clone())
-                .prop_map(|(book, folder)| Change::RemoveFile { book, folder }),
-            6 => (folder.clone(), any::<bool>(), any::<bool>())
+            3 => (any::<u8>(), folder.clone())
+                .prop_map(|(file, folder)| Change::MoveFileToFolder { file, folder }),
+            5 => (any::<u8>(), book).prop_map(|(file, book)| Change::MoveFileToBook { file, book }),
+            4 => any::<u8>().prop_map(Change::RemoveFile),
+            8 => (folder.clone(), any::<bool>(), any::<bool>())
                 .prop_map(|(folder, missing, shown)| Change::SetFolder { folder, missing, shown }),
-            1 => folder.prop_map(Change::RemoveFolder),
+            2 => folder.clone().prop_map(Change::RemoveFolder),
+            1 => folder.prop_map(Change::RemoveFolderAndItsBooks),
+            3 => (series.clone(), series.clone())
+                .prop_map(|(from, to)| Change::JoinSeries { from, to }),
             1 => series.prop_map(Change::RemoveSeries),
         ]
     }
@@ -402,13 +413,25 @@ mod tests {
         (0x8000_8000_0000_0000_0000_u128 | u128::from(number)).to_be_bytes()
     }
 
-    fn apply(connection: &Connection, change: &Change) {
+    fn file_picked(connection: &Connection, pick: u8) -> Option<i64> {
+        connection
+            .prepare_cached(
+                "SELECT id FROM book_file ORDER BY id
+                LIMIT 1 OFFSET ?1 % max(1, (SELECT count(*) FROM book_file))",
+            )
+            .unwrap()
+            .query_row([pick], |row| row.get(0))
+            .optional()
+            .unwrap()
+    }
+
+    fn apply(connection: &Transaction<'_>, change: &Change) {
         add_series_and_folders(connection);
         match *change {
             Change::AddBook { book, series } => connection.execute(
                 "INSERT OR IGNORE INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
-                VALUES (?1, ?2, 'Volume 01', x'', 0)",
-                (id_numbered(book), series),
+                VALUES (?1, ?2, 'Volume 01', x'', ?3)",
+                (id_numbered(book), series, book % 3),
             ),
             Change::MoveBook { book, series } => connection.execute(
                 "UPDATE book SET series_local_id = ?2 WHERE id = ?1",
@@ -422,13 +445,18 @@ mod tests {
                 SELECT id, ?2, id, 1, 0 FROM book WHERE id = ?1",
                 (id_numbered(book), folder),
             ),
-            Change::MoveFile { book, from, to } => connection.execute(
-                "UPDATE OR IGNORE book_file SET root_id = ?3 WHERE book_id = ?1 AND root_id = ?2",
-                (id_numbered(book), from, to),
+            Change::MoveFileToFolder { file, folder } => connection.execute(
+                "UPDATE OR IGNORE book_file SET root_id = ?2 WHERE id = ?1",
+                (file_picked(connection, file), folder),
             ),
-            Change::RemoveFile { book, folder } => connection.execute(
-                "DELETE FROM book_file WHERE book_id = ?1 AND root_id = ?2",
-                (id_numbered(book), folder),
+            Change::MoveFileToBook { file, book } => connection.execute(
+                "UPDATE book_file SET book_id = ?2
+                WHERE id = ?1 AND EXISTS (SELECT 1 FROM book WHERE id = ?2)",
+                (file_picked(connection, file), id_numbered(book)),
+            ),
+            Change::RemoveFile(file) => connection.execute(
+                "DELETE FROM book_file WHERE id = ?1",
+                [file_picked(connection, file)],
             ),
             Change::SetFolder { folder, missing, shown } => connection.execute(
                 "UPDATE library_root SET unavailable_since_ms = ?2, shows_while_missing = ?3
@@ -438,6 +466,14 @@ mod tests {
             Change::RemoveFolder(folder) => {
                 connection.execute("DELETE FROM library_root WHERE id = ?1", [folder])
             }
+            Change::RemoveFolderAndItsBooks(folder) => {
+                remove_root(connection, RootId(folder.into())).unwrap();
+                return;
+            }
+            Change::JoinSeries { from, to } => connection.execute(
+                "UPDATE book SET series_local_id = ?2 WHERE series_local_id = ?1",
+                (from, to),
+            ),
             Change::RemoveSeries(series) => {
                 connection.execute("DELETE FROM series WHERE local_id = ?1", [series])
             }
@@ -495,11 +531,16 @@ mod tests {
         add_sql_functions(&connection).unwrap();
         let connection = RefCell::new(connection);
 
-        let outcome = TestRunner::new(ProptestConfig::with_cases(192)).run(
+        let outcome = TestRunner::new(ProptestConfig::with_cases(256)).run(
             &vec(any_change(), 1..40),
             |changes| {
                 let mut connection = connection.borrow_mut();
                 let undone = connection.transaction().unwrap();
+                for book in 1..=BOOKS {
+                    let (series, folder) = (book % SERIES + 1, book % FOLDERS + 1);
+                    apply(&undone, &Change::AddBook { book, series });
+                    apply(&undone, &Change::AddFile { book, folder });
+                }
                 for change in &changes {
                     apply(&undone, change);
                     prop_assert_eq!(

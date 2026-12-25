@@ -2306,8 +2306,10 @@ fn leave_series_unmarked_while_missing(connection: &rusqlite::Connection) {
          DROP TRIGGER book_file_reach_after_delete;
          DROP TRIGGER book_file_reach_after_move;
          DROP TRIGGER book_reach_after_move;
-         DROP TRIGGER book_reach_after_delete;
+         DROP TRIGGER book_reach_before_delete;
+         DROP TRIGGER library_root_reach_before_delete;
          DROP VIEW series_file_reach;
+         DROP VIEW library_root_reach;
          DROP INDEX series_shown_while_missing;
          ALTER TABLE series DROP COLUMN is_shown_while_missing;",
         )
