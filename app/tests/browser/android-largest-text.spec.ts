@@ -17,7 +17,7 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
-import { type Screen, SCREENS, visit } from "./screens.ts";
+import { sampleLibraryOn, type Screen, SCREENS, visit } from "./screens.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
 const SMALL_PHONE = { width: 320, height: 640 };
@@ -122,5 +122,30 @@ test.describe(
         });
       });
     }
+
+    test.describe("a choice dialog", () => {
+      test.use({ backend: sampleLibraryOn("android") });
+
+      test("keeps every option's words within its row", async ({ page }) => {
+        await page.goto("/settings/library/tabs");
+        await page
+          .getByRole("button", { name: /^The library opens on/ })
+          .click();
+        const dialog = page.getByRole("dialog", {
+          name: "The library opens on",
+        });
+        await settle(dialog);
+
+        expect(
+          await dialog
+            .getByRole("radio")
+            .evaluateAll((radios) =>
+              radios
+                .filter((radio) => radio.scrollHeight > radio.clientHeight)
+                .map((radio) => radio.textContent.trim()),
+            ),
+        ).toEqual([]);
+      });
+    });
   },
 );
