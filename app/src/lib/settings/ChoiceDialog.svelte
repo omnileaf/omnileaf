@@ -20,6 +20,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { radiosLook } from "./radios-look";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   let {
@@ -116,6 +117,7 @@
           </span>
         </RadioGroupItem>
       {/each}
+      <NoticeRoom />
     </RadioGroup>
     <div {@attach marksActionRow} class="mbs-lg flex justify-end gap-sm">
       <Button

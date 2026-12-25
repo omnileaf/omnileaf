@@ -14,6 +14,7 @@
   import { ANDROID_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
 
   import { firstChangeGroups } from "./change-groups.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   const MOST_NOTES_SHOWN = 5;
@@ -92,6 +93,7 @@
           {/each}
         </ul>
       {/each}
+      <NoticeRoom />
     </div>
     <div
       {@attach marksActionRow}
