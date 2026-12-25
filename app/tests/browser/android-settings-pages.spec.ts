@@ -9,7 +9,7 @@ const TITLE_BAR_HEIGHT = 44;
 const BAR_BACK_START = 8;
 const BAR_TITLE_START = 52;
 const GAP_AND_LINE_ABOVE_GROUP = 9;
-const PERMISSION_ROW_INSET = 12;
+const PERMISSION_ROW_INSET = 14;
 
 interface PageStart {
   readonly route: string;
@@ -167,7 +167,7 @@ test.describe(
       await expect(intro).toHaveCSS("letter-spacing", "0.25px");
     });
 
-    test("tops each permission row 12px in, its icon level with its name", async ({
+    test("tops each permission row 14px in, its icon halfway down the row", async ({
       page,
     }) => {
       await page.goto("/settings/privacy/permissions");
@@ -182,7 +182,10 @@ test.describe(
       const iconBox = await boxOf(row.locator("[data-icon=bell]"));
 
       expect(nameBox.y - rowBox.y).toBeCloseTo(PERMISSION_ROW_INSET, 0);
-      expect(iconBox.y).toBeCloseTo(nameBox.y, 0);
+      expect(iconBox.y + iconBox.height / 2).toBeCloseTo(
+        rowBox.y + rowBox.height / 2,
+        0,
+      );
     });
 
     test("runs the permissions straight on from their intro", async ({

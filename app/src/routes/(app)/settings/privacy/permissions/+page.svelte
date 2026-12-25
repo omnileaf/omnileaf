@@ -54,6 +54,8 @@
     "flex flex-wrap items-center gap-md py-sm ps-lg pe-md min-block-phone-row touch:medium:ps-list-row desktop:ps-list-row desktop:min-block-settings-row";
   const ANDROID_ROW =
     "flex items-start gap-native-row-gap py-md ps-native-row-start pe-native-row-end min-block-native-row-two";
+  const ANDROID_PHONE_ROW =
+    "flex items-center gap-native-row-gap py-native-row-block ps-native-row-start pe-native-row-end min-block-native-row-two";
   const ANDROID_LABEL = "font-regular tracking-native-row-title";
   const ANDROID_LINE = "text-native-row-subtitle text-muted";
   const TILE =
@@ -71,6 +73,9 @@
       void updateNotices.load();
     }
   });
+  const rowLook = $derived(
+    phone.isOn ? ANDROID_PHONE_ROW : android.isOn ? ANDROID_ROW : ROW,
+  );
   const settingsLabel = $derived(systemSettingsLabel(data.appInfo.platform));
   const commonRows: readonly PermissionRow[] = $derived([
     {
@@ -184,7 +189,7 @@
     class={android.isOn ? FLUSH_LIST : ["rounded-list", PLATED_LIST]}
   >
     {#each rows as row (row.label)}
-      <li class={android.isOn ? ANDROID_ROW : ROW}>
+      <li class={rowLook}>
         {#if android.isOn}
           <Icon
             name={row.iconName}
