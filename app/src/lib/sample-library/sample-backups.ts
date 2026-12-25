@@ -94,6 +94,7 @@ export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
     settings,
     lastBackup: null,
     destination: "homeBackups",
+    chosenFolder: null,
     failure: null,
     late: false,
     folderProblem: null,

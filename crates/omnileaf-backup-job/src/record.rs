@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
+    chosen_folder::Destination,
     folder::{BackupFolder, ListedFile},
     names::name_of_partial,
     saved_file,
@@ -22,7 +23,7 @@ pub struct BackupRecord {
     pub last_failure: Option<LastFailure>,
     /// When a run first tried and failed to back up since the last check, so backups that never succeed still turn late.
     pub attempting_since_ms: Option<i64>,
-    /// Why backups go inside the app instead of the home folder's Backups folder, until a backup reaches that folder again.
+    /// Why backups go inside the app instead of the folder they are meant for, until a backup reaches that folder again.
     pub folder_problem: Option<FolderProblem>,
     pub history_left_out: Option<HistoryLeftOut>,
     /// The automatic backups this device wrote and still keeps, in the order it wrote them, the only files pruning ever deletes.
@@ -38,7 +39,7 @@ pub struct BackupRecord {
 #[serde(rename_all = "camelCase")]
 pub struct KeptBackup {
     pub place: BackupPlace,
-    /// The home folder's tree for a backup in its Backups folder, so a backup is pruned only from the folder it was written to; absent inside the app.
+    /// The tree of the home folder whose Backups folder holds it, or of the folder chosen for backups, so a backup is pruned only from the folder it was written to; absent inside the app.
     #[serde(default)]
     pub folder: Option<String>,
     pub file: String,
@@ -125,7 +126,7 @@ impl KeptBackup {
 pub struct FolderProblem {
     pub kind: FolderProblemKind,
     pub since_ms: i64,
-    /// The home folder the problem was found in, so choosing another one tries it at once.
+    /// The home folder or the chosen one the problem was found in, so choosing another one tries it at once.
     pub tree: String,
 }
 
@@ -148,11 +149,13 @@ pub struct LastSuccess {
     pub digest: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum BackupPlace {
     /// The Backups folder inside the person's home folder.
     HomeBackups,
+    /// The folder the person chose for backups alone, which holds them directly.
+    ChosenFolder,
     /// The app's own `backups` folder, erased with the app.
     InsideApp,
 }
@@ -259,6 +262,25 @@ impl BackupRecord {
             .retain(|kept| !kept.is_in(place, folder) || keep(kept));
     }
 
+    /// Names the backups recorded in one folder by another address of the same folder, so they are still listed and pruned there.
+    pub(crate) fn follow(&mut self, before: &Destination, now: &Destination) {
+        for kept in self
+            .written
+            .iter_mut()
+            .chain(&mut self.unfinished)
+            .chain(&mut self.before_restore)
+            .filter(|kept| kept.is_in(before.place, Some(&before.tree)))
+        {
+            kept.place = now.place;
+            kept.folder = Some(now.tree.clone());
+        }
+        if let Some(success) = &mut self.last_success
+            && success.place == before.place
+        {
+            success.place = now.place;
+        }
+    }
+
     #[must_use]
     pub fn read(data_folder: &Path) -> Self {
         let mut record: Self =
@@ -290,7 +312,7 @@ impl BackupRecord {
 fn keep_last_of_each_file(list: &mut Vec<KeptBackup>) {
     let mut seen = HashSet::new();
     list.reverse();
-    list.retain(|kept| seen.insert((kept.folder.clone(), kept.file.clone())));
+    list.retain(|kept| seen.insert((kept.place, kept.folder.clone(), kept.file.clone())));
     list.reverse();
 }
 

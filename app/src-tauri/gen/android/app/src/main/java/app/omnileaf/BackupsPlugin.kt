@@ -53,12 +53,14 @@ class ChooseBackupArgs {
     lateinit var path: String
     var limit: Long = 0
     var startTree: String? = null
+    var startsInChosen: Boolean = false
     lateinit var progress: Channel
 }
 
 @InvokeArg
 class ReadBackupArgs {
     lateinit var tree: String
+    var isChosen: Boolean = false
     lateinit var file: String
     lateinit var path: String
     var limit: Long = 0
@@ -158,7 +160,7 @@ class BackupsPlugin(
         TRANSFERS.execute {
             val start =
                 args.startTree?.let { tree ->
-                    TimedSteps().run(START_LOOKUP_LIMIT, { reached { documents.backupsOrHome(tree.toUri()) } })
+                    TimedSteps().run(START_LOOKUP_LIMIT, { reached { documents.start(BackupTree(tree.toUri(), args.startsInChosen)) } })
                 }
             val picker =
                 Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -198,7 +200,8 @@ class BackupsPlugin(
     fun readBackup(invoke: Invoke) {
         val args = invoke.parseArgs(ReadBackupArgs::class.java)
         TRANSFERS.execute {
-            val document = TimedSteps().run(transferLimit(0), { reached { documents.file(args.tree.toUri(), args.file) } })
+            val folder = BackupTree(args.tree.toUri(), args.isChosen)
+            val document = TimedSteps().run(transferLimit(0), { reached { documents.file(folder, args.file) } })
             val transfer = document?.let { providers.copy(it, args.limit, File(args.path), args.progress::tell) } ?: BackupTransfer.Failed
             resolve(invoke, transfer.status)
         }

@@ -50,6 +50,7 @@ const NEVER_BACKED_UP: BackupStatus = {
   settings: { on: true, every: "day", keep: "seven" },
   lastBackup: null,
   destination: "homeBackups",
+  chosenFolder: null,
   failure: null,
   late: false,
   folderProblem: null,

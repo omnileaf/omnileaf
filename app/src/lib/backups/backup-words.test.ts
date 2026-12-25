@@ -26,6 +26,7 @@ function status(change: Partial<BackupStatus> = {}): BackupStatus {
     settings: { on: true, every: "day", keep: "seven" },
     lastBackup: { atMs: TODAY_AT_14, place: "homeBackups" },
     destination: "homeBackups",
+    chosenFolder: null,
     failure: null,
     late: false,
     folderProblem: null,

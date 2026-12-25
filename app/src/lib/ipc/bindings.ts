@@ -443,6 +443,8 @@ export type BackupHolds = {
 export type BackupPlace = 
 /**  The Backups folder inside the person's home folder. */
 "homeBackups" | 
+/**  The folder the person chose for backups alone, which holds them directly. */
+"chosenFolder" | 
 /**  The app's own `backups` folder, erased with the app. */
 "insideApp";
 
@@ -474,11 +476,13 @@ export type BackupStatus = {
 	settings: AutomaticBackups,
 	lastBackup: LastBackup | null,
 	destination: BackupPlace,
+	/**  Where the folder chosen for backups alone is, while there is one, as "Internal storage › Documents › Backups". */
+	chosenFolder: string | null,
 	/**  The last failure, only when no backup succeeded after it. */
 	failure: LastFailure | null,
 	/**  Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs. */
 	late: boolean,
-	/**  Why backups go inside the app instead of the home folder's Backups folder, and since when. */
+	/**  Why backups go inside the app instead of the folder they are meant for, and since when. */
 	folderProblem: HomeFolderProblem | null,
 	historyLeftOut: HistoryLeftOutShown | null,
 	/**  When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number. */

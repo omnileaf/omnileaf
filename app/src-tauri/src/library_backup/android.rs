@@ -7,9 +7,9 @@ use std::{
 };
 
 use omnileaf_backup_job::{
-    BackUpNow, FailureKind, FolderReply, FolderRequest, KeptBackup, LeftInHome, PRIVATE_FOLDER,
-    RecentBackup, RecentId, RecentKind, RestoredFolders, backup_name, recorded_safety_copy,
-    recorded_with_kind,
+    BackUpNow, BackupPlace, ChosenFolder, FailureKind, FolderReply, FolderRequest, KeptBackup,
+    LeftInHome, PRIVATE_FOLDER, RecentBackup, RecentId, RecentKind, RestoredFolders, backup_name,
+    recorded_safety_copy, recorded_with_kind,
 };
 use omnileaf_engine::{
     BackupMaking, BackupPassword, BackupRefusal, Library, LibraryBackup, LibraryError,
@@ -168,7 +168,9 @@ enum SaveReply {
 struct ChooseRequest<'a> {
     path: &'a Path,
     limit: u64,
+    /// Where the picker starts: the folder chosen for backups, or the Backups folder of the home folder.
     start_tree: Option<String>,
+    starts_in_chosen: bool,
     progress: Channel<Fetched>,
 }
 
@@ -176,6 +178,7 @@ struct ChooseRequest<'a> {
 #[serde(rename_all = "camelCase")]
 struct ReadRequest<'a> {
     tree: &'a str,
+    is_chosen: bool,
     file: &'a str,
     path: &'a Path,
     limit: u64,
@@ -358,7 +361,9 @@ async fn pick<R: Runtime>(
     progress: &Progress,
 ) -> Result<ChosenBackup, IpcError> {
     let staged = stage(app)?;
-    let start_tree = read_home_tree(database_folder).ok().flatten();
+    let chosen = ChosenFolder::read(database_folder).map(|chosen| chosen.tree);
+    let starts_in_chosen = chosen.is_some();
+    let start_tree = chosen.or_else(|| read_home_tree(database_folder).ok().flatten());
     let asking = ask(
         app,
         "chooseBackup",
@@ -366,6 +371,7 @@ async fn pick<R: Runtime>(
             path: staged.path(),
             limit: LARGEST_BACKUP_BYTES,
             start_tree,
+            starts_in_chosen,
             progress: fetching(progress),
         },
     );
@@ -439,16 +445,22 @@ async fn read_newest_at_home<R: Runtime>(
     newest_that_opens(left, unreadable, |left, older_day| async move {
         let staged = stage(app)?;
         progress.reached(BackupStage::GettingFile);
-        let copied = copy_from_home(app, (&left.tree, &left.file), &staged, progress).await?;
+        let copied = copy_from_folder(
+            app,
+            (BackupPlace::HomeBackups, &left.tree, &left.file),
+            &staged,
+            progress,
+        )
+        .await?;
         let source = BackupSource::Home { older_day };
         chosen_from(app, library, (copied, staged), (source, None), progress).await
     })
     .await
 }
 
-async fn copy_from_home<R: Runtime>(
+async fn copy_from_folder<R: Runtime>(
     app: &AppHandle<R>,
-    (tree, file): (&str, &str),
+    (place, tree, file): (BackupPlace, &str, &str),
     staged: &Staged,
     progress: &Progress,
 ) -> Result<CopyReply, IpcError> {
@@ -457,6 +469,7 @@ async fn copy_from_home<R: Runtime>(
         "readBackup",
         ReadRequest {
             tree,
+            is_chosen: place == BackupPlace::ChosenFolder,
             file,
             path: staged.path(),
             limit: LARGEST_BACKUP_BYTES,
@@ -474,7 +487,7 @@ async fn copy_recorded<R: Runtime>(
 ) -> Result<(CopyReply, Staged), IpcError> {
     let staged = stage(app)?;
     let copied = if let Some(tree) = kept.folder.as_deref() {
-        copy_from_home(app, (tree, &kept.file), &staged, progress).await?
+        copy_from_folder(app, (kept.place, tree, &kept.file), &staged, progress).await?
     } else {
         let file = database_folder.join(PRIVATE_FOLDER).join(&kept.file);
         if fs::copy(file, staged.path()).is_ok() {

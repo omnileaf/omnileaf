@@ -19,6 +19,8 @@ use crate::{
     PRIVATE_FOLDER, PathFolder, SharedTurn, back_up_if_due,
 };
 
+mod chosen_folder;
+
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
 const FIRST_RUN_MS: i64 = 1_797_775_320_000;
@@ -99,6 +101,10 @@ impl HomeFolders for NoHomeFolders {
     fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
         Box::new(GoneFolder)
     }
+
+    fn chosen(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
+        Box::new(GoneFolder)
+    }
 }
 
 /// The home folder's Backups folder as a folder on disk, gone while `reachable` is off.
@@ -130,6 +136,10 @@ impl HomeFolders for HomeBackups {
         } else {
             Box::new(GoneFolder)
         }
+    }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.backups_in(tree)
     }
 }
 
@@ -207,6 +217,10 @@ struct Fixed<'a>(&'a dyn BackupFolder);
 impl HomeFolders for Fixed<'_> {
     fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
         Box::new(Borrowed(self.0))
+    }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.backups_in(tree)
     }
 }
 
@@ -576,6 +590,10 @@ struct PanickingFolders;
 impl HomeFolders for PanickingFolders {
     fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
         panic!("the folder's provider panics")
+    }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.backups_in(tree)
     }
 }
 
@@ -3042,6 +3060,10 @@ impl HomeFolders for HomesByTree {
             &self.first
         };
         Box::new(ProviderFolder(folder.clone()))
+    }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.backups_in(tree)
     }
 }
 

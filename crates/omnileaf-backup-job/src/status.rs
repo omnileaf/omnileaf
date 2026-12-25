@@ -5,6 +5,7 @@ use specta::Type;
 
 use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblemKind, LastFailure,
+    chosen_folder::{ChosenFolder, Destination},
     record::CrashNote,
 };
 
@@ -17,11 +18,13 @@ pub struct BackupStatus {
     pub settings: AutomaticBackups,
     pub last_backup: Option<LastBackup>,
     pub destination: BackupPlace,
+    /// Where the folder chosen for backups alone is, while there is one, as "Internal storage › Documents › Backups".
+    pub chosen_folder: Option<String>,
     /// The last failure, only when no backup succeeded after it.
     pub failure: Option<LastFailure>,
     /// Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs.
     pub late: bool,
-    /// Why backups go inside the app instead of the home folder's Backups folder, and since when.
+    /// Why backups go inside the app instead of the folder they are meant for, and since when.
     pub folder_problem: Option<HomeFolderProblem>,
     pub history_left_out: Option<HistoryLeftOutShown>,
     /// When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number.
@@ -89,13 +92,11 @@ impl BackupStatus {
         }
         let mut status = Self::of(AutomaticBackups::read(data_folder), &record, now_ms);
         if status.folder_problem.is_none()
-            && omnileaf_engine::read_home_tree(data_folder)
-                .ok()
-                .flatten()
-                .is_some()
+            && let Some(destination) = Destination::read(data_folder)
         {
-            status.destination = BackupPlace::HomeBackups;
+            status.destination = destination.place;
         }
+        status.chosen_folder = ChosenFolder::read(data_folder).map(|chosen| chosen.location);
         status
     }
 
@@ -138,6 +139,7 @@ impl BackupStatus {
             settings,
             last_backup,
             destination: BackupPlace::InsideApp,
+            chosen_folder: None,
             failure,
             late,
             folder_problem: record

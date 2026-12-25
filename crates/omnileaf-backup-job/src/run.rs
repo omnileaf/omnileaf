@@ -10,6 +10,7 @@ use omnileaf_engine::{BackupMaking, BackupRefusal, BackupSnapshot, LibraryBackup
 use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
+    chosen_folder::{ChosenFolder, Destination, reach},
     folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder},
     names::{
         backup_name, before_restore_name, free_name, is_before_restore_name, name_of_partial,
@@ -97,6 +98,7 @@ impl BackupRun {
             Self::Failed(FailureKind::Unwritable) => 11,
             Self::Failed(FailureKind::Crashed) => 12,
             Self::Overtaken => 13,
+            Self::Written(BackupPlace::ChosenFolder) => 14,
         }
     }
 }
@@ -110,7 +112,7 @@ enum WriteFailure {
 }
 
 impl WriteFailure {
-    /// What a failure in the home folder's Backups folder says about that folder: only a step refused for good means it can't hold backups.
+    /// What a failure in a folder outside the app says about that folder: only a step refused for good means it can't hold backups.
     const fn problem(&self) -> FolderProblemKind {
         match self {
             Self::Refused(kind) => *kind,
@@ -122,7 +124,7 @@ impl WriteFailure {
 /// The folder this run writes into, with what it listed when the run looked.
 struct Target<'a> {
     place: BackupPlace,
-    /// The home folder's tree when writing into its Backups folder.
+    /// The tree of the folder outside the app, absent inside it.
     tree: Option<String>,
     folder: &'a dyn BackupFolder,
     files: Vec<ListedFile>,
@@ -268,20 +270,17 @@ fn back_up<T: SharedTurn>(
         return BackupRun::NothingToBackUp;
     }
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
-    let tree = snapshot.home_tree().map(str::to_owned);
-    let home = tree
-        .as_deref()
-        .filter(|tree| !run.refused_by(tree))
-        .map(|tree| homes.backups_in(tree));
-    let Some(mut target) = run.target(tree.as_deref(), home.as_deref(), &private) else {
+    let destination = Destination::of(data_folder, snapshot.home_tree().map(str::to_owned));
+    let folder = run.reach(destination.as_ref(), homes);
+    let Some(mut target) = run.target(destination.as_ref(), folder.as_deref(), &private) else {
         return run.fail(FailureKind::Unwritable);
     };
     if ask == Ask::IfDue
         && target.place == BackupPlace::HomeBackups
         && run.bring_home(&mut target, &private).is_err()
     {
-        if let Some(tree) = tree.as_deref() {
-            run.note_problem(FolderProblemKind::Unreachable, tree);
+        if let Some(destination) = &destination {
+            run.note_problem(FolderProblemKind::Unreachable, &destination.tree);
         }
         let Some(inside) = Target::inside(&private) else {
             return run.fail(FailureKind::Unwritable);
@@ -293,7 +292,7 @@ fn back_up<T: SharedTurn>(
         if overtaken() {
             return BackupRun::Overtaken;
         }
-        if target.place == BackupPlace::HomeBackups {
+        if target.tree.is_some() {
             run.record.folder_problem = None;
         }
         run.checked();
@@ -306,7 +305,6 @@ fn back_up<T: SharedTurn>(
     let name = backup_name(making.now_ms, making.utc_offset_minutes);
     let written = run.write_with_fallback(
         target,
-        tree.as_deref(),
         &private,
         Outgoing {
             bytes: &bytes,
@@ -324,7 +322,7 @@ fn back_up<T: SharedTurn>(
     }
 }
 
-/// Writes a copy of the library as it is, `bytes`, just before a restore replaces it, into the home folder's Backups folder as automatic backups go there or else inside the app, named for the minute it was made and never pruned, refusing and deleting it, unread as it is a file written a moment earlier, when the record that lists it cannot be saved; the caller holds the shared turn, so this waits only for `folder_steps`.
+/// Writes a copy of the library as it is, `bytes`, just before a restore replaces it, where automatic backups go, named for the minute it was made and never pruned, refusing and deleting it, unread as it is a file written a moment earlier, when the record that lists it cannot be saved; the caller holds the shared turn, so this waits only for `folder_steps`.
 pub fn keep_before_restore(
     data_folder: &Path,
     homes: &dyn HomeFolders,
@@ -343,18 +341,14 @@ pub fn keep_before_restore(
         is_waited_for: &|| false,
     };
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
-    let tree = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
-    let home = tree
-        .as_deref()
-        .filter(|tree| !run.refused_by(tree))
-        .map(|tree| homes.backups_in(tree));
+    let destination = Destination::read(data_folder);
+    let folder = run.reach(destination.as_ref(), homes);
     let target = run
-        .target(tree.as_deref(), home.as_deref(), &private)
+        .target(destination.as_ref(), folder.as_deref(), &private)
         .ok_or(FailureKind::Unwritable)?;
     let name = before_restore_name(making.now_ms, making.utc_offset_minutes);
     match run.write_with_fallback(
         target,
-        tree.as_deref(),
         &private,
         Outgoing {
             bytes,
@@ -391,11 +385,8 @@ pub fn drop_before_restore(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
-    let home = copy.folder.as_deref().map(|tree| homes.backups_in(tree));
-    let folder: &dyn BackupFolder = match (copy.place, home.as_deref()) {
-        (BackupPlace::HomeBackups, Some(home)) => home,
-        _ => &private,
-    };
+    let outside = reach(homes, copy.place, copy.folder.as_deref());
+    let folder: &dyn BackupFolder = outside.as_deref().unwrap_or(&private);
     let mut record = BackupRecord::read(data_folder);
     record.before_restore.retain(|kept| kept != copy);
     record.unfinished.retain(|kept| kept != copy);
@@ -421,11 +412,14 @@ fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
     }
 }
 
-/// Forgets why backups could not go to the home folder, so a home folder chosen again, even the same one, is tried on the next run.
+/// Forgets why backups could not go to the home folder, so a home folder chosen again, even the same one, is tried on the next run; while a folder is chosen for backups alone, the home folder has no say in them.
 pub fn home_folder_chosen(data_folder: &Path) -> io::Result<()> {
     let _folder_steps = FOLDER_STEPS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if ChosenFolder::read(data_folder).is_some() {
+        return Ok(());
+    }
     let mut record = BackupRecord::read(data_folder);
     if record.folder_problem.take().is_some() {
         record.save(data_folder)?;
@@ -460,24 +454,35 @@ pub(crate) fn is_due(checked_at_ms: Option<i64>, settings: AutomaticBackups, now
 }
 
 impl Run<'_> {
-    /// The home folder's Backups folder while it can be listed, noting a problem when it can't, or else the app's own folder.
+    /// The folder backups are meant for, unless it refused to hold them.
+    fn reach<'homes>(
+        &self,
+        destination: Option<&Destination>,
+        homes: &'homes dyn HomeFolders,
+    ) -> Option<Box<dyn BackupFolder + 'homes>> {
+        destination
+            .filter(|destination| !self.refused_by(&destination.tree))
+            .and_then(|destination| destination.reach(homes))
+    }
+
+    /// The folder backups are meant for while it can be listed, noting a problem when it can't, or else the app's own folder.
     fn target<'folder>(
         &mut self,
-        tree: Option<&str>,
-        home: Option<&'folder dyn BackupFolder>,
+        destination: Option<&Destination>,
+        folder: Option<&'folder dyn BackupFolder>,
         private: &'folder PathFolder,
     ) -> Option<Target<'folder>> {
-        match (tree, home) {
-            (Some(tree), Some(home)) => {
-                if let Ok(files) = home.files() {
+        match (destination, folder) {
+            (Some(destination), Some(folder)) => {
+                if let Ok(files) = folder.files() {
                     return Some(Target {
-                        place: BackupPlace::HomeBackups,
-                        tree: Some(tree.to_owned()),
-                        folder: home,
+                        place: destination.place,
+                        tree: Some(destination.tree.clone()),
+                        folder,
                         files,
                     });
                 }
-                self.note_problem(FolderProblemKind::Unreachable, tree);
+                self.note_problem(FolderProblemKind::Unreachable, &destination.tree);
             }
             (None, _) => self.record.folder_problem = None,
             (Some(_), None) => {}
@@ -506,6 +511,7 @@ impl Run<'_> {
                 && success.place == target.place
                 && self.record.written.iter().any(|kept| {
                     kept.place == success.place
+                        && kept.folder == target.tree
                         && kept.file == success.file
                         && kept.is_listed_in(&target.files)
                         && matches!(kept.find_in(target.folder), Found::AsWritten(_))
@@ -513,7 +519,7 @@ impl Run<'_> {
         })
     }
 
-    /// A folder that refused to hold backups is not tried again until another home folder is chosen.
+    /// A folder that refused to hold backups is not tried again until a folder is chosen.
     fn refused_by(&self, tree: &str) -> bool {
         self.record.folder_problem.as_ref().is_some_and(|problem| {
             problem.kind == FolderProblemKind::CannotHoldBackups && problem.tree == tree
@@ -557,7 +563,7 @@ impl Run<'_> {
         history_left_out: Option<HistoryLeftOut>,
     ) -> BackupRun {
         let place = target.place;
-        if place == BackupPlace::HomeBackups {
+        if target.tree.is_some() {
             self.record.folder_problem = None;
         }
         self.record.last_success = Some(LastSuccess {
@@ -673,28 +679,23 @@ impl Run<'_> {
         Some(file)
     }
 
-    /// Writes into `target`, and into the app's own folder instead when writing into the home folder's Backups folder fails, noting that folder's problem.
+    /// Writes into `target`, and into the app's own folder instead when writing into a folder outside the app fails, noting that folder's problem.
     fn write_with_fallback<'folder>(
         &mut self,
         target: Target<'folder>,
-        tree: Option<&str>,
         private: &'folder PathFolder,
         outgoing: Outgoing<'_>,
     ) -> Result<(String, Target<'folder>), WriteFailure> {
-        match self.write_into(&target, outgoing) {
-            Err(failure @ (WriteFailure::Refused(_) | WriteFailure::Failed(_)))
-                if target.place == BackupPlace::HomeBackups =>
-            {
-                if let Some(tree) = tree {
-                    self.note_problem(failure.problem(), tree);
-                }
+        match (self.write_into(&target, outgoing), &target.tree) {
+            (Err(failure @ (WriteFailure::Refused(_) | WriteFailure::Failed(_))), Some(tree)) => {
+                self.note_problem(failure.problem(), tree);
                 let Some(inside) = Target::inside(private) else {
                     return Err(WriteFailure::Failed(FailureKind::Unwritable));
                 };
                 self.write_into(&inside, outgoing)
                     .map(|file| (file, inside))
             }
-            written => written.map(|file| (file, target)),
+            (written, _) => written.map(|file| (file, target)),
         }
     }
 

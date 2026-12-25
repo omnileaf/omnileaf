@@ -2,6 +2,7 @@
 #[cfg(target_os = "android")]
 pub mod android;
 mod automatic_runs;
+mod chosen_folder;
 mod folder;
 mod left_in_home;
 mod names;
@@ -18,6 +19,7 @@ mod this_install;
 mod travelled;
 
 pub use automatic_runs::{AutomaticRun, back_up_if_due_telling, follow_automatic_runs};
+pub use chosen_folder::{ChosenFolder, choose_folder};
 pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder};
 pub use left_in_home::{LeftInHome, left_in_home};
 pub use names::backup_name;

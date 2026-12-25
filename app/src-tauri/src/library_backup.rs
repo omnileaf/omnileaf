@@ -763,6 +763,10 @@ mod tests {
             fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
                 Box::new(PathFolder(self.0.0.clone()))
             }
+
+            fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+                self.backups_in(tree)
+            }
         }
 
         let data = ScratchFolder::new("verified-safety-copy");
