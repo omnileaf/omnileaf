@@ -5,6 +5,7 @@
   import { Table, TableBody } from "#lib/components/ui/table/index.ts";
   import { laidOutSize, measurableScaleOf } from "#lib/page/shown-scale.ts";
 
+  import type { GridRows } from "./grid-keys";
   import { HeldFocus, type HeldRow, holdRow } from "./held-row";
   import { type DrawnRow, listReorder } from "./list-reorder";
   import { rowWindow, type Seen } from "./row-window";
@@ -20,6 +21,7 @@
     row,
     class: className,
     orderedBy,
+    onRowsReady,
   }: {
     items: readonly Item[];
     key: (item: Item) => string;
@@ -32,6 +34,7 @@
     class?: ClassValue;
     /** The order the items came in; when it changes with them, the rows move around the item being looked at. */
     orderedBy?: string | undefined;
+    onRowsReady?: ((rows: GridRows) => void) | undefined;
   } = $props();
 
   const ROWS_BEFORE_MEASURING = 24;
@@ -99,22 +102,55 @@
     });
   }
 
+  const indexByKey = $derived(
+    new Map(items.map((item, index) => [key(item), index] as const)),
+  );
+
+  function drawAround(held: HeldRow, stride: number, scale: number): void {
+    const index = indexByKey.get(held.key);
+    if (index !== undefined) {
+      const top = index * stride - held.topFor(stride * scale) / scale;
+      seen = { top, bottom: top + window.innerHeight / scale };
+    }
+  }
+
+  function holdInPlace(
+    laidOut: HTMLTableSectionElement,
+    held: HeldRow,
+  ): Promise<void> {
+    return holdRow(laidOut, {
+      held: () => held,
+      rowOf: (rowKey) =>
+        rowsOf(laidOut, drawnItems).find((row) => row.key === rowKey)?.element,
+      redraw: async () => {
+        look();
+        await tick();
+        return false;
+      },
+    });
+  }
+
+  async function keepRow(held: HeldRow): Promise<void> {
+    const scale = body === null ? undefined : measurableScaleOf(body);
+    if (body === null || rowStride === undefined || scale === undefined) {
+      return;
+    }
+    drawAround(held, rowStride, scale);
+    await tick();
+    await holdInPlace(body, held);
+  }
+
   function moveIntoNewOrder(): void {
     const scale = body === null ? undefined : measurableScaleOf(body);
     if (body === null || rowStride === undefined || scale === undefined) {
       return;
     }
-    const indexByKey = new Map(
-      items.map((item, index) => [key(item), index] as const),
-    );
     focus.note(body);
     const held = reorder
       .leave(body, rowsOf(body, lastDrawn), lastStart === 0)
       .find((row) => indexByKey.has(row.key));
-    const index = held === undefined ? undefined : indexByKey.get(held.key);
-    if (held !== undefined && index !== undefined) {
-      const top = index * rowStride - held.topFor(rowStride * scale) / scale;
-      seen = { top, bottom: top + window.innerHeight / scale };
+    if (held !== undefined) {
+      drawAround(held, rowStride, scale);
     }
     void settleIntoNewOrder(body, held);
   }
@@ -126,16 +162,7 @@
     await tick();
     focus.giveBack();
     if (held !== undefined) {
-      await holdRow(laidOut, {
-        held: () => held,
-        rowOf: (held) =>
-          rowsOf(laidOut, drawnItems).find((row) => row.key === held)?.element,
-        redraw: async () => {
-          look();
-          await tick();
-          return false;
-        },
-      });
+      await holdInPlace(laidOut, held);
       reorder.landed(laidOut, held);
     }
     if (laidOut.isConnected) {
@@ -169,9 +196,22 @@
     });
   }
 
+  /** A screen come back to is scrolled to its place only once the table has been measured, but before it is first laid out for drawing. */
+  let isFirstLayout = true;
+
+  function lookOnceLaidOut(): void {
+    if (isFirstLayout) {
+      isFirstLayout = false;
+      look();
+    } else {
+      lookNextFrame();
+    }
+  }
+
   onMount(() => {
     look();
-    const resized = new ResizeObserver(lookNextFrame);
+    onRowsReady?.({ has: (one) => indexByKey.has(one), keep: keepRow });
+    const resized = new ResizeObserver(lookOnceLaidOut);
     if (body !== null) {
       resized.observe(body);
     }
