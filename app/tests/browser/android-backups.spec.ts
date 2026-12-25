@@ -330,6 +330,12 @@ test.describe(
         expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(
           add?.y ?? 0,
         );
+        const [linked, unlinked] = await Promise.all(
+          ["Remove Sample Comics", "Remove Comics"].map((name) =>
+            page.getByRole("button", { name, exact: true }).boundingBox(),
+          ),
+        );
+        expect(unlinked?.x).toBe(linked?.x);
 
         await waiting.getByRole("button", { name: "Link Comics" }).tap();
         await expect(waiting.getByRole("listitem")).toHaveText([/^\s*Manga/u]);

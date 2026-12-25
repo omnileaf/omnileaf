@@ -130,7 +130,11 @@
   });
 
   const adding = new FolderAdding(
-    (linkedBefore) => addFolder(linkedBefore),
+    async (linkedBefore) => {
+      const result = await addFolder(linkedBefore);
+      void putOffFolders?.load();
+      return result;
+    },
     () => notices,
     { orders: folderOrderOffers() },
   );

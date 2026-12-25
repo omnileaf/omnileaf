@@ -57,7 +57,8 @@
     {@const name = nameOf(folder)}
     <li
       class={[
-        "flex items-center gap-lg py-sm ps-lg pe-md min-block-native-row-two",
+        "flex items-center gap-lg py-sm ps-lg min-block-native-row-two",
+        onGiveUp === undefined ? "pe-md" : "pe-native-row-end",
         rowClass,
       ]}
     >
