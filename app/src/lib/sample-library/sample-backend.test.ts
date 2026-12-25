@@ -3868,6 +3868,24 @@ test("finds a series by the title of a chapter its file names, and says which", 
   expect(await backend.librarySearchCount(search)).toBe(1);
 });
 
+test("finds a series by a chapter's title typed after a number, and by no little word alone", async () => {
+  const { backend } = backendFor();
+  const seriesFor = async (text: string) => {
+    const page = await backend.librarySearch(
+      null,
+      chapterSearch(text),
+      "reasons",
+    );
+    return page.series.map(({ series }) => series.id);
+  };
+
+  expect(await seriesFor(`Chapter 12: ${OWN_TITLE}`)).toEqual([
+    sampleSeriesId(8),
+  ]);
+  expect(await seriesFor("last")).toEqual([sampleSeriesId(8)]);
+  expect(await seriesFor("chapter 12: to the")).toEqual([]);
+});
+
 test("leaves a series only its chapter's title names out of a list of titles alone", async () => {
   const { backend } = backendFor();
   const titlesFor = async (text: string) => {

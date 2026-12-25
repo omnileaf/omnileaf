@@ -63,6 +63,49 @@ describe("matchedFields", () => {
     ]);
   });
 
+  it("looks for little words in chapter titles only beside another word", () => {
+    const series = {
+      title: "Sample Series 01",
+      tags: [],
+      people: [],
+      chapterTitles: ["The War of the Tides"],
+    };
+    const found = [{ field: "chapterTitle", title: "The War of the Tides" }];
+
+    expect(
+      ["the", "THE", "of the", "the, and", "the war", "war"].map((typed) =>
+        matchedFields(series, typed),
+      ),
+    ).toEqual([null, null, null, null, found, found]);
+    expect(matchedFields({ ...series, title: "The Harbour" }, "the")).toEqual([
+      { field: "title" },
+    ]);
+  });
+
+  it("looks for the words typed beside a chapter's number, and for no number alone", () => {
+    const titled = (title: string) => ({
+      title: "Sample Series 01",
+      tags: [],
+      people: [],
+      chapterTitles: [title],
+    });
+
+    expect(
+      ["Chapter 12: The Long Tide", "The Long Tide"].map((title) =>
+        [
+          "chapter 12: the long tide",
+          "Long Tide, part 2",
+          "chapter 12",
+          "chapter 12: the",
+          "chapter",
+        ].map((typed) => matchedFields(titled(title), typed)?.length ?? 0),
+      ),
+    ).toEqual([
+      [1, 1, 0, 0, 0],
+      [1, 1, 0, 0, 0],
+    ]);
+  });
+
   it("finds a series only when one field holds every phrase", () => {
     expect(matchedFields(SERIES, "lights towns")).toBeNull();
   });

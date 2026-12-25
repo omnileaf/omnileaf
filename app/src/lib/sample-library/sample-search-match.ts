@@ -2,7 +2,11 @@ import type { CreditRole, SeriesMatch } from "#lib/ipc/bindings.ts";
 
 import { labelKey } from "#lib/library/label-key.ts";
 
-import { phrasesOf } from "./chapter-phrases.ts";
+import {
+  chapterTitlePhrasesOf,
+  phrasesOf,
+  wordsBeyondANumber,
+} from "./chapter-phrases.ts";
 import type { SampleCreator } from "./sample-library.ts";
 
 export const MATCHED_FIELDS_NAMED = 2;
@@ -65,7 +69,7 @@ function matchedPeople(
     .map(({ name, role }) => ({ field: "person", name, role }));
 }
 
-/** The fields of a series the typed words match, by the engine's rule: one field holding every phrase, or a title holding a few characters; `null` when nothing matches. */
+/** The fields of a series the typed words match, by the engine's rule: one field holding every phrase, a chapter's title those beside its number, or a title holding a few characters; `null` when nothing matches. */
 export function matchedFields(
   series: SearchedSeries,
   typed: string,
@@ -81,9 +85,13 @@ export function matchedFields(
   const tags = [
     ...new Set(series.tags.filter((tag) => holdsEvery(tag, phrases))),
   ].sort(byName);
-  const chapterTitle = series.chapterTitles.find((title) =>
-    holdsEvery(title, phrases),
-  );
+  const chapterPhrases = chapterTitlePhrasesOf(text)?.map(labelKey) ?? null;
+  const chapterTitle =
+    chapterPhrases === null
+      ? undefined
+      : series.chapterTitles.find((title) =>
+          holdsEvery(wordsBeyondANumber(title), chapterPhrases),
+        );
   const matched: SeriesMatch[] = [
     ...(holdsEvery(series.title, phrases) ? [{ field: "title" as const }] : []),
     ...tags.map((name) => ({ field: "tag" as const, name })),
