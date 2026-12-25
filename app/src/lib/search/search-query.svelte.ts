@@ -18,6 +18,13 @@ export const SEARCH_SCOPES = [
 
 export type SearchScope = (typeof SEARCH_SCOPES)[number];
 
+/** What is searched for, as the field and its chips show it. */
+export interface AskedFor {
+  readonly text: string;
+  readonly conditions: readonly FilterCondition[];
+  readonly scope: SearchScope;
+}
+
 export class SearchQuery {
   text = $state("");
   conditions: readonly FilterCondition[] = $state([]);
@@ -26,7 +33,22 @@ export class SearchQuery {
   constructor(
     private readonly words: FilterWords,
     private readonly locale: string,
-  ) {}
+    asked?: AskedFor,
+  ) {
+    if (asked !== undefined) {
+      this.text = asked.text;
+      this.conditions = asked.conditions;
+      this.scope = asked.scope;
+    }
+  }
+
+  get asked(): AskedFor {
+    return {
+      text: this.text,
+      conditions: [...this.conditions],
+      scope: this.scope,
+    };
+  }
 
   get isEmpty(): boolean {
     return this.text.trim() === "" && this.conditions.length === 0;
