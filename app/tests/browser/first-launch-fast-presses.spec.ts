@@ -213,3 +213,70 @@ test(
     await expect(heading).toHaveText(HEADINGS.link);
   },
 );
+
+const SLOW_BACK_MS = 200;
+
+/** Has history step back only a while after it is asked, as a busy browser does. */
+async function slowHistoryBack(page: Page): Promise<void> {
+  await page.evaluate((ms) => {
+    const goBack = history.back.bind(history);
+    history.back = () => {
+      setTimeout(goBack, ms);
+    };
+  }, SLOW_BACK_MS);
+}
+
+for (const { from, button, before } of [
+  { from: "link", button: "Skip", before: "home" },
+  { from: "choices", button: "Continue", before: "link" },
+  { from: "choices", button: "Back", before: "link" },
+] as const) {
+  test(
+    `takes no press on ${button} at the ${from} step once Back has begun there`,
+    { tag: "@native" },
+    async ({ page }) => {
+      await openWelcome(page);
+      await pressAsDrawn(page, FORWARD.slice(0, from === "link" ? 2 : 3));
+      await slowHistoryBack(page);
+
+      const seen = await page.evaluate(
+        async ({ name, settlesMs }) => {
+          const heading = (): string =>
+            document.querySelector("main h1")?.textContent.trim() ?? "";
+          const pressNow = (wanted: string): void => {
+            [...document.querySelectorAll<HTMLButtonElement>("main button")]
+              .find(
+                (candidate) =>
+                  candidate.checkVisibility() &&
+                  candidate.textContent.trim().startsWith(wanted),
+              )
+              ?.click();
+          };
+          const entries = history.length;
+          const headings = [heading()];
+          new MutationObserver(() => {
+            if (heading() !== "" && heading() !== headings.at(-1)) {
+              headings.push(heading());
+            }
+          }).observe(document.body, { childList: true, subtree: true });
+          pressNow("Back");
+          await new Promise((settle) => setTimeout(settle, settlesMs / 4));
+          pressNow(name);
+          await new Promise((settle) => setTimeout(settle, settlesMs * 3));
+          return { headings, added: history.length - entries };
+        },
+        { name: button, settlesMs: SLOW_BACK_MS },
+      );
+
+      expect(seen).toEqual({
+        headings: [HEADINGS[from], expect.stringMatching(HEADINGS[before])],
+        added: 0,
+      });
+      expect(timesKept).toBe(0);
+      await page.getByRole("button", { name: /^(Continue|Skip)/ }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        HEADINGS[from],
+      );
+    },
+  );
+}

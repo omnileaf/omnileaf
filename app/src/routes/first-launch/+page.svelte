@@ -2,6 +2,7 @@
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { TriangleAlert } from "@lucide/svelte";
   import { onMount, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
 
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -19,8 +20,10 @@
   import HomeStep from "#lib/first-launch/HomeStep.svelte";
   import { usesSetupPages } from "#lib/first-launch/setup-pages.ts";
   import LinkStep from "#lib/first-launch/LinkStep.svelte";
+  import { Presses } from "#lib/first-launch/presses.svelte.ts";
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
   import { Returning } from "#lib/first-launch/returning.svelte.ts";
+  import { StepBack } from "#lib/first-launch/step-back.ts";
   import { STEP_TOAST_ROOM } from "#lib/first-launch/StepFrame.svelte";
   import ReadyStep, {
     type FinishOutcome,
@@ -197,6 +200,11 @@
       : undefined,
   );
 
+  const presses = new Presses();
+  const stepBack = new StepBack(() => {
+    window.history.back();
+  });
+
   const showsHomeBackups = $derived(
     step === "home" &&
       foundLibrary === null &&
@@ -218,6 +226,17 @@
   );
   let card: HTMLElement | undefined = $state();
   let shownView: typeof view | undefined;
+
+  onMount(() => presses.follow(window));
+
+  let entryShown: typeof page.state | undefined;
+
+  $effect(() => {
+    if (page.state !== entryShown) {
+      entryShown = page.state;
+      stepBack.end();
+    }
+  });
 
   onMount(() => {
     if (resumingAt !== undefined) {
@@ -443,14 +462,34 @@
 
   async function leaveChoices(): Promise<void> {
     const entry = page.state;
-    if ((await keepAdultTreatment()) && page.state === entry) {
+    if (
+      (await keepAdultTreatment()) &&
+      page.state === entry &&
+      !stepBack.isUnderway
+    ) {
       await next();
     }
   }
 
   function back(): void {
-    window.history.back();
+    stepBack.begin();
   }
+
+  function refusePressOnStepLeft(event: MouseEvent): void {
+    if (!stepBack.takesPressBegunAt(presses.beganAt)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  const refusesPressesOnStepLeft: Attachment<HTMLElement> = (steps) => {
+    steps.addEventListener("click", refusePressOnStepLeft, { capture: true });
+    return () => {
+      steps.removeEventListener("click", refusePressOnStepLeft, {
+        capture: true,
+      });
+    };
+  };
 
   function backUnlessRestoring(): void {
     if (returning.restoringAt === undefined) {
@@ -505,6 +544,7 @@
 >
   <div
     bind:this={card}
+    {@attach refusesPressesOnStepLeft}
     class={[
       "flex flex-1 min-inline-none",
       !isSetupPage &&

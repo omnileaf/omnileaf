@@ -1,0 +1,84 @@
+/** How long after a finger lifts its click may still come before the press counts as over without one. */
+const CLICK_FOLLOWS_MS = 300;
+
+/** The time on the clock events are stamped with. */
+export function eventClockNow(): number {
+  return new Event("now").timeStamp;
+}
+
+/** Follows each press from the finger landing to the end of its click, so a step can hold still under it. */
+export class Presses {
+  isInProgress: boolean = $state(false);
+  #beganAt: number | undefined;
+  #hasClicked = false;
+  #ending: ReturnType<typeof setTimeout> | undefined;
+
+  /** When the press being handled began, which for a key or a screen reader is its click. */
+  get beganAt(): number {
+    return this.#beganAt ?? eventClockNow();
+  }
+
+  follow(target: EventTarget): () => void {
+    const listening = new AbortController();
+    const options = {
+      capture: true,
+      passive: true,
+      signal: listening.signal,
+    };
+    const listen = (
+      type: string,
+      heard: (event: PointerEvent) => void,
+    ): void => {
+      target.addEventListener(
+        type,
+        (event) => {
+          heard(event as PointerEvent);
+        },
+        options,
+      );
+    };
+    listen("pointerdown", (event) => {
+      if (event.isPrimary) {
+        clearTimeout(this.#ending);
+        this.#beganAt = event.timeStamp;
+        this.#hasClicked = false;
+        this.isInProgress = true;
+      }
+    });
+    listen("pointerup", (event) => {
+      if (event.isPrimary) {
+        this.#endIn(CLICK_FOLLOWS_MS);
+      }
+    });
+    listen("pointercancel", (event) => {
+      if (event.isPrimary) {
+        this.#endIn(0);
+      }
+    });
+    listen("click", (event) => {
+      if (this.#beganAt === undefined || this.#hasClicked) {
+        this.#beganAt = event.timeStamp;
+      }
+      this.#hasClicked = true;
+      this.#endIn(0);
+    });
+    return () => {
+      listening.abort();
+      clearTimeout(this.#ending);
+      this.#end();
+    };
+  }
+
+  #endIn(ms: number): void {
+    clearTimeout(this.#ending);
+    this.#ending = setTimeout(() => {
+      this.#end();
+    }, ms);
+  }
+
+  #end(): void {
+    this.isInProgress = false;
+    this.#beganAt = undefined;
+    this.#hasClicked = false;
+  }
+}
