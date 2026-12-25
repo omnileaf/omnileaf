@@ -1001,7 +1001,7 @@ async function finishFromTheFoldersStep(
 ): Promise<void> {
   await session.waitFor(stepTitled("Already have comics or books?"));
   await session.waitFor(xpath(`//button[@aria-label="Link ${folder}"]`));
-  await clickWhenShown(session, buttonStarting("Skip"));
+  await clickWhenShown(session, buttonStarting("Skip, "));
   await clickWhenShown(session, buttonStarting("Open my library"));
   await openLibraryPage(session);
 }
