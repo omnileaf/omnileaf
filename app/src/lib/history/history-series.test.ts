@@ -1,43 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { HistoryEntry } from "#lib/ipc/bindings.ts";
-import { bookIdIn } from "#lib/reader/opened-book.ts";
-import { seriesIdIn } from "#lib/series/series-id.ts";
-
+import { readOn } from "./history-fixture.ts";
 import { historySeries } from "./history-series.ts";
-
-function readOn(
-  bookNumber: number,
-  seriesNumber: number,
-  day: number,
-): HistoryEntry {
-  const book = bookIdIn(
-    `0190a3e4-0000-8000-8000-${String(bookNumber).padStart(12, "0")}`,
-  );
-  const series = seriesIdIn(
-    `0190a3e4-0000-8000-8001-${String(seriesNumber).padStart(12, "0")}`,
-  );
-  if (book === undefined || series === undefined) {
-    throw new Error("Invalid History fixture ID");
-  }
-  return {
-    book,
-    series,
-    seriesNumber,
-    seriesTitle: "Same title",
-    bookTitle: `Volume ${String(bookNumber)}`,
-    kind: null,
-    numbers: null,
-    position: bookNumber,
-    cover: null,
-    startedAtMs: 0,
-    utcOffsetMinutes: 0,
-    readSeconds: 60,
-    readTo: { state: "end" },
-    reading: { state: "read" },
-    day: { day, readSeconds: 60 },
-  };
-}
 
 test("collects the day's books by series identity in newest-first history", () => {
   const latest = readOn(1, 1, 20);
@@ -54,4 +18,14 @@ test("collects the day's books by series identity in newest-first history", () =
   ]);
   expect(new Set(rows.map(({ key }) => key)).size).toBe(3);
   expect(historySeries([latest]).map(({ key }) => key)).toEqual([rows[0]?.key]);
+});
+
+test("names the book read last, wherever the series lists it", () => {
+  const held = readOn(1, 1, 20, 100);
+  const readLast = readOn(2, 1, 20, 200);
+
+  const [row] = historySeries([held, readLast]);
+
+  expect(row?.latest).toEqual(readLast);
+  expect(row?.entries).toEqual([held, readLast]);
 });
