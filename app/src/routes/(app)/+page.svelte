@@ -994,6 +994,12 @@
     listFromTop(chosen);
   }
 
+  $effect(() => {
+    if (groups.length > 0) {
+      place.reorder();
+    }
+  });
+
   let wasDocked = untrack(() => isDocked);
 
   $effect.pre(() => {

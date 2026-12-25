@@ -88,7 +88,7 @@ function medianOf(values: readonly number[]): number | undefined {
     : (lowerMiddle + upperMiddle) / 2;
 }
 
-function firstIndexWhere(
+export function firstIndexWhere(
   count: number,
   isPast: (index: number) => boolean,
 ): number {

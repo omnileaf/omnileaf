@@ -49,13 +49,17 @@ function isPinnedOver(element: Element, list: DOMRect, top: number): boolean {
   return box.top <= top && box.bottom > top && spans(box, list);
 }
 
-/** What the reader sees of a list, below the bars pinned over its start. */
-export function viewOver(list: HTMLElement, scroller: Element): View {
+/** What the reader sees of a list, below the bars pinned over its start, which are looked for beside `within` where nothing inside it is one. */
+export function viewOver(
+  list: HTMLElement,
+  scroller: Element,
+  within: HTMLElement = list,
+): View {
   const area = areaOf(scroller);
   const box = list.getBoundingClientRect();
   let top = area.top;
   for (
-    let at: Element = list;
+    let at: Element = within;
     at !== scroller && at.parentElement !== null;
     at = at.parentElement
   ) {
