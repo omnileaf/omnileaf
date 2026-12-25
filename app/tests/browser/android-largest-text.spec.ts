@@ -96,6 +96,7 @@ test.describe(
 const FITTING_SCREENS = [
   "series with its More menu open",
   "history with an entry's menu open",
+  "series with a long title",
 ] as const;
 
 test.describe(
