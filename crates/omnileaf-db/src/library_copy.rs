@@ -6,7 +6,7 @@ use std::{
 
 use rusqlite::{Connection, OpenFlags, Row, types::ValueRef};
 
-use crate::{Error, letter_case::add_fold_case};
+use crate::{Error, sql_functions::add_sql_functions};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const CHECK_PASSED: &str = "ok";
@@ -67,7 +67,7 @@ fn opened(path: &Path, flags: OpenFlags) -> Result<Connection, Error> {
         source,
     })?;
     connection.busy_timeout(BUSY_TIMEOUT)?;
-    add_fold_case(&connection)?;
+    add_sql_functions(&connection)?;
     Ok(connection)
 }
 

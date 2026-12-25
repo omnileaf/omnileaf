@@ -373,6 +373,7 @@ mod tests {
     use crate::{
         catalog::RootId,
         migration::{self, MIGRATIONS},
+        sql_functions::add_sql_functions,
     };
 
     const KINDS: [StandInKind; 7] = [
@@ -393,6 +394,7 @@ mod tests {
 
     fn library_at(migrations: &[migration::Migration]) -> Connection {
         let mut connection = Connection::open_in_memory().unwrap();
+        add_sql_functions(&connection).unwrap();
         migration::apply(&mut connection, Path::new(":memory:"), migrations).unwrap();
         connection
     }

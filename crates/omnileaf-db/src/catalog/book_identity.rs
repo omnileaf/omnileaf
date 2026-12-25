@@ -917,13 +917,13 @@ mod tests {
     };
 
     const MODIFIED_AT_MS: i64 = 1_780_000_000_000;
-    const RECORDING_THREE_NEW_BOOKS: usize = 86;
-    const RECORDING_THREE_CHANGED_BOOKS: usize = 51;
+    const RECORDING_THREE_NEW_BOOKS: usize = 88;
+    const RECORDING_THREE_CHANGED_BOOKS: usize = 52;
     const DISTINCT_BOOKS: u32 = 100;
     const COPIES: u32 = 40;
     const COPIES_LOOKUPS: usize = 5;
-    const RECORDING_COPIES_NEW: usize = 3819;
-    const RECORDING_COPIES_CHANGED: usize = 2065;
+    const RECORDING_COPIES_NEW: usize = 3821;
+    const RECORDING_COPIES_CHANGED: usize = 2066;
 
     #[test]
     fn reads_what_identifies_a_book_through_the_keys_of_its_book_its_file_and_its_removal() {

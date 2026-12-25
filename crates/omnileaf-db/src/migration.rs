@@ -120,6 +120,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0084_tell_apart_books_whose_fingerprints_match"),
     migration!("0085_keep_local_bookmark_notes"),
     migration!("0086_remember_every_book_ever_held"),
+    migration!("0087_find_series_by_the_titles_of_their_chapters"),
 ];
 
 pub(crate) fn pending(
@@ -295,6 +296,7 @@ mod tests {
             LibraryDisplay, LibraryGrouping, OnCovers, StoredLibraryView, library_view,
         },
         scratch::ScratchLibrary,
+        sql_functions::add_sql_functions,
         store::{
             Clock, Continuity, EditedPerson, SeriesEdits, SessionPlace, Store, Writer,
             projector::set_tag_kept,
@@ -770,6 +772,7 @@ mod tests {
         let scratch = ScratchLibrary::new("translators-details-kept");
         drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
         let mut connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
         seed_people_details_and_edits(&connection);
         let shown: (String, u32, u32, u32, u32) = connection
             .query_row(
@@ -839,6 +842,7 @@ mod tests {
         let scratch = ScratchLibrary::new("translators-rows-upgrade");
         drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
         let mut connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
         seed_people_details_and_edits(&connection);
         let before = rows(&connection, EVERY_PERSON_ROW, []);
         let hits_before = rows(&connection, SEARCH_HITS, [SAMPLE_OR_EDITED]);
@@ -1221,6 +1225,7 @@ mod tests {
             let scratch = ScratchLibrary::new(name);
             drop(Database::open(&scratch.config).unwrap());
             let connection = Connection::open(&scratch.config.path).unwrap();
+            add_sql_functions(&connection).unwrap();
             connection
                 .execute(
                     "INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
@@ -2336,6 +2341,7 @@ mod tests {
         let scratch = ScratchLibrary::new("writer-keys-upgrade");
         drop(Database::open(&scratch.config).unwrap());
         let connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
         connection
             .execute(
                 "INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
@@ -2591,6 +2597,175 @@ mod tests {
                 indexed("comic_info", "The Lantern Keeper"),
             ]
         );
+    }
+
+    const BEFORE_SERIES_BY_CHAPTER_TITLE: usize = 86;
+    const LARGEST_SERIES_NUMBER: i64 = 0x7fff_ffff;
+    const LARGEST_TITLE_NUMBER: i64 = 0xffff_ffff;
+
+    fn add_book_to_series(connection: &Connection, series: i64, number: u32) {
+        connection
+            .execute(
+                "INSERT OR IGNORE INTO series
+                    (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (?1, CAST(printf('%016d', ?1) AS BLOB), ?2, ?1, 'Series ' || ?1, x'', 0)",
+                (series, SourceId::local().as_bytes()),
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                 VALUES (?1, ?2, 'Harbour File', x'01', 0)",
+                (book(number).as_bytes(), series),
+            )
+            .unwrap();
+    }
+
+    fn series_found_by_chapter_title(connection: &Connection, word: &str) -> Vec<i64> {
+        connection
+            .prepare(
+                "SELECT rowid >> 32 FROM series_chapter_title_fts
+                 WHERE series_chapter_title_fts MATCH ?1 ORDER BY rowid",
+            )
+            .unwrap()
+            .query_map([word], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn finds_series_by_the_chapter_titles_kept_from_before_they_could_be() {
+        let scratch = ScratchLibrary::new("series-chapter-titles-upgrade");
+        drop(
+            Database::open_with(
+                &scratch.config,
+                &MIGRATIONS[..BEFORE_SERIES_BY_CHAPTER_TITLE],
+            )
+            .unwrap(),
+        );
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        for (series, number, title) in [
+            (7, 1, "Harbour Gate at Night"),
+            (7, 2, "Chapter 12"),
+            (9, 3, " The Harbour Master "),
+            (11, 4, "Chapter 12: Salt and Lantern"),
+            (13, 5, "Harbour_File"),
+        ] {
+            add_book_to_series(&connection, series, number);
+            connection
+                .execute(
+                    "INSERT INTO book_details (book_id, title) VALUES (?1, ?2)",
+                    (book(number).as_bytes(), title),
+                )
+                .unwrap();
+        }
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        assert_eq!(
+            series_found_by_chapter_title(&connection, "harbour"),
+            [7, 9]
+        );
+        assert_eq!(series_found_by_chapter_title(&connection, "lantern"), [11]);
+        assert_eq!(
+            series_found_by_chapter_title(&connection, "chapter"),
+            Vec::<i64>::new()
+        );
+        let lines: Vec<String> = connection
+            .prepare("SELECT lines FROM series_chapter_title_lines ORDER BY place")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let words: Vec<_> = lines
+            .iter()
+            .map(|lines| lines.trim().split_once('\t').unwrap().1)
+            .collect();
+        assert_eq!(
+            words,
+            [
+                "harbour gate at night",
+                "the harbour master",
+                "salt and lantern"
+            ]
+        );
+    }
+
+    #[test]
+    fn leaves_out_the_chapter_titles_whose_numbers_outgrow_a_row_number() {
+        let add_each = |connection: &Connection| {
+            let books = [
+                (1, LARGEST_SERIES_NUMBER, 1_001),
+                (2, LARGEST_SERIES_NUMBER + 1, 1_002),
+                (3, 3, LARGEST_TITLE_NUMBER),
+                (4, 4, LARGEST_TITLE_NUMBER + 1),
+            ];
+            for (number, series, _) in books {
+                add_book_to_series(connection, series, number);
+            }
+            for (number, _, title_id) in books {
+                connection
+                    .execute(
+                        "INSERT INTO book_title_search (id, book_id, kind, title)
+                         VALUES (?1, ?2, 'comic_info', 'Harbour Gate at Night')",
+                        (title_id, book(number).as_bytes()),
+                    )
+                    .unwrap();
+            }
+        };
+        let upgraded = ScratchLibrary::new("series-chapter-titles-edges-upgraded");
+        drop(
+            Database::open_with(
+                &upgraded.config,
+                &MIGRATIONS[..BEFORE_SERIES_BY_CHAPTER_TITLE],
+            )
+            .unwrap(),
+        );
+        add_each(&Connection::open(&upgraded.config.path).unwrap());
+        drop(Database::open(&upgraded.config).unwrap());
+        let written = ScratchLibrary::new("series-chapter-titles-edges-written");
+        drop(Database::open(&written.config).unwrap());
+        let writer = connection::open_writer(&written.config).unwrap();
+
+        add_each(&writer);
+
+        for library in [&upgraded, &written] {
+            let connection = Connection::open(&library.config.path).unwrap();
+            assert_eq!(
+                series_found_by_chapter_title(&connection, "harbour"),
+                [3, LARGEST_SERIES_NUMBER]
+            );
+        }
+    }
+
+    #[test]
+    fn finds_a_chapter_title_once_its_book_leaves_a_series_whose_number_outgrows_a_row_number() {
+        let scratch = ScratchLibrary::new("series-chapter-titles-edge-left");
+        drop(Database::open(&scratch.config).unwrap());
+        let connection = connection::open_writer(&scratch.config).unwrap();
+        add_book_to_series(&connection, LARGEST_SERIES_NUMBER + 1, 1);
+        add_book_to_series(&connection, 7, 2);
+        connection
+            .execute(
+                "INSERT INTO book_details (book_id, title) VALUES (?1, 'Harbour Gate at Night')",
+                [book(1).as_bytes()],
+            )
+            .unwrap();
+        let move_to = |series: i64| {
+            connection
+                .execute(
+                    "UPDATE book SET series_local_id = ?2 WHERE id = ?1",
+                    (book(1).as_bytes(), series),
+                )
+                .unwrap();
+            series_found_by_chapter_title(&connection, "harbour")
+        };
+
+        let found = [7, LARGEST_SERIES_NUMBER + 1, 7].map(move_to);
+
+        assert_eq!(found, [vec![7], vec![], vec![7]]);
     }
 
     #[test]
@@ -3006,6 +3181,7 @@ mod tests {
             .unwrap();
         drop(earlier);
         let connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
         connection
             .execute_batch(
                 "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)

@@ -21,6 +21,15 @@ pub(crate) fn delimited_list(values: &[String]) -> Option<String> {
     Some(list)
 }
 
+/// A JSON array of numbers, for `json_each` to read back in order.
+pub(crate) fn json_numbers(numbers: impl IntoIterator<Item = impl ToString>) -> String {
+    let numbers: Vec<String> = numbers
+        .into_iter()
+        .map(|number| number.to_string())
+        .collect();
+    format!("[{}]", numbers.join(","))
+}
+
 /// The values as a JSON array of strings for `json_each`, or `None` when there are none.
 pub(crate) fn json_list(values: &[String]) -> Option<String> {
     if values.is_empty() {

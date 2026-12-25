@@ -249,6 +249,15 @@ export function series(
   };
 }
 
+export const OWN_TITLE = "Last Train to Breakwater Station";
+const VOLUME_WITH_AN_OWN_TITLE = 1;
+
+function volumesWithAnOwnTitle(): SampleBook[] {
+  return volumes(4, 0).map((one, index) =>
+    index === VOLUME_WITH_AN_OWN_TITLE ? { ...one, ownTitle: OWN_TITLE } : one,
+  );
+}
+
 function numbered(number: number): string {
   return `Sample Series ${String(number).padStart(2, "0")}`;
 }
@@ -301,7 +310,7 @@ export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
       creators: [{ name: AUTHOR_A, roles: ["writer"] }],
       tags: ["Slice of life"],
     }),
-    series(8, numbered(8), 2, volumes(4, 0)),
+    series(8, numbered(8), 2, volumesWithAnOwnTitle()),
     series(9, numbered(9), 4, volumes(14, 14)),
     series(10, numbered(10), 5, volumes(2, 0)),
     series(11, numbered(11), 1, longSeriesBooks()),

@@ -10,6 +10,7 @@ mod category_series;
 mod categoryless_series;
 mod chapter_positions;
 mod chapter_search;
+mod chapter_title_lines;
 mod chapter_volumes;
 mod closest_chapter_title_words;
 mod closest_title_words;
@@ -28,6 +29,7 @@ pub(crate) mod gathering;
 mod hand_over;
 mod hidden_series;
 mod home_root;
+mod index_matches;
 mod labels;
 mod library_roots;
 pub(crate) mod native_path;
@@ -99,6 +101,7 @@ pub use chapter_search::{
     CHAPTER_CANDIDATES_PER_CALL, ChapterHit, ChapterTitleSource, search_chapters,
     search_chapters_count,
 };
+pub(crate) use chapter_title_lines::add_holds_chapter_title;
 pub use chapter_volumes::{ChapterVolume, series_chapter_volumes};
 pub use closest_chapter_title_words::{ChapterSuggestion, closest_chapter_title};
 pub use closest_title_words::closest_title_words;
@@ -192,7 +195,7 @@ pub use series_overview::{
 pub use series_page::{SeriesSummary, series_page};
 pub use series_place::{SeriesSection, section_series_page, series_place};
 pub(crate) use series_search::keep_search_matches;
-pub use series_search::{SeriesSearch, search_count, search_page};
+pub use series_search::{SeriesSearch, search_count, search_page, search_page_by_name};
 pub use series_titles::{SeriesTitle, series_titles};
 pub use series_volume::{VolumeOverview, series_volume};
 pub use share_address::{share_host_and_path, share_server};

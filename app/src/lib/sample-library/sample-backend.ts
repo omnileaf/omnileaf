@@ -526,6 +526,20 @@ function holdsPhrases(title: string, phrases: readonly string[]): boolean {
   );
 }
 
+function titlesOf(book: SampleBook): string[] {
+  return book.ownTitle === undefined
+    ? [book.title]
+    : [book.title, book.ownTitle];
+}
+
+/** The title a search finds a book by, its own before its file's name, as the engine lists a book both titles match once. */
+function titleHolding(
+  book: SampleBook,
+  phrases: readonly string[],
+): string | undefined {
+  return titlesOf(book).findLast((title) => holdsPhrases(title, phrases));
+}
+
 function shelfFor(
   scenario: SampleScenario,
   content: SampleContent,
@@ -1614,11 +1628,23 @@ export function sampleBackend(
         title: titleOf(series),
         tags: tagsOf(series),
         people: peopleOf(series),
+        chapterTitles: booksOf(series).flatMap(
+          ({ ownTitle }) => ownTitle ?? [],
+        ),
       },
       text,
     );
   const namesMatching = (series: SampleSeries, text: string): boolean =>
     fieldsMatching(series, text) !== null;
+  /** Whether a list of titles alone holds the series, which one found only by a chapter's title could not say why. */
+  const isNamedBy = (series: SampleSeries, text: string): boolean => {
+    const matched = fieldsMatching(series, text);
+    return (
+      matched !== null &&
+      (matched.length === 0 ||
+        matched.some(({ field }) => field !== "chapterTitle"))
+    );
+  };
   const passesTextSearch = (
     series: SampleSeries,
     filter: LibraryFilter,
@@ -2053,15 +2079,23 @@ export function sampleBackend(
     };
   }
 
-  function chapterHit(series: SampleSeries, book: SampleBook, index: number) {
+  function chapterHit(
+    series: SampleSeries,
+    book: SampleBook,
+    index: number,
+    title: string,
+  ) {
     return {
       series: sampleSeriesId(series.number),
       seriesNumber: series.number,
       seriesTitle: titleOf(series),
       book: bookIdIn(series, index),
       position: index + 1,
-      title: book.title,
-      matchedIn: "fileName" as const,
+      title,
+      matchedIn:
+        title === book.ownTitle
+          ? ("comicInfo" as const)
+          : ("fileName" as const),
       volume: bookNumberingOf(book).volume,
       file: wireFileState(series, book),
       cover: coverOf(series),
@@ -3105,13 +3139,13 @@ export function sampleBackend(
     librarySearch: async (after, search, detail) => {
       await libraryReady();
       const text = search.text.trim().toLocaleLowerCase();
+      const finds = detail === "reasons" ? namesMatching : isNamedBy;
       const found = sorted({
         ...listing,
         filter: { ...search.filter, formats: [] },
       }).filter(
         (series) =>
-          holdsFormats(search.filter.formats, series) &&
-          namesMatching(series, text),
+          holdsFormats(search.filter.formats, series) && finds(series, text),
       );
       const page = pageOf(found, after);
       return {
@@ -3139,8 +3173,8 @@ export function sampleBackend(
         passesTextSearch(series, search.filter),
       );
       const holdsChapter = (series: SampleSeries, words: string) =>
-        booksOf(series).some((book) =>
-          holdsPhrases(book.title, phrasesOf(words) ?? []),
+        booksOf(series).some(
+          (book) => titleHolding(book, phrasesOf(words) ?? []) !== undefined,
         );
       if (
         listed.some(
@@ -3166,10 +3200,12 @@ export function sampleBackend(
       const chapterWords = closestTitle(
         typed,
         listed.flatMap((series) =>
-          booksOf(series).map((book) => ({
-            title: book.title,
-            chapterOf: screenshotMode ? null : titleOf(series),
-          })),
+          booksOf(series)
+            .flatMap(titlesOf)
+            .map((title) => ({
+              title,
+              chapterOf: screenshotMode ? null : titleOf(series),
+            })),
         ),
       );
       return chapterWords !== null &&
@@ -3186,11 +3222,12 @@ export function sampleBackend(
       const found = shownLibrary()
         .filter((series) => passesTextSearch(series, search.filter))
         .flatMap((series) =>
-          booksOf(series).flatMap((book, index) =>
-            holdsPhrases(book.title, phrases)
-              ? [chapterHit(series, book, index)]
-              : [],
-          ),
+          booksOf(series).flatMap((book, index) => {
+            const title = titleHolding(book, phrases);
+            return title === undefined
+              ? []
+              : [chapterHit(series, book, index, title)];
+          }),
         );
       const page = pageOf(found, after, CHAPTERS_PER_PAGE);
       return { hits: page.items, next: page.next, count: found.length };

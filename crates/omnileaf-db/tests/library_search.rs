@@ -166,6 +166,18 @@ impl Library {
         }
     }
 
+    /// Gives the book of that file name the title its file's own details name.
+    async fn title_chapter(&self, series: &str, book: &str, title: &str) {
+        self.run(
+            "INSERT INTO book_details (book_id, title)
+            SELECT book.id, ?3 FROM book JOIN series ON series.local_id = book.series_local_id
+            WHERE series.title = ?1 AND book.title = ?2
+            ON CONFLICT (book_id) DO UPDATE SET title = excluded.title",
+            vec![series.to_owned(), book.to_owned(), title.to_owned()],
+        )
+        .await;
+    }
+
     async fn set_file_tags(&self, series: SeriesId, tags: Option<Vec<String>>) {
         self.store
             .write(move |writer| {
@@ -968,5 +980,309 @@ async fn counts_the_hidden_and_adult_series_matched_by_a_name_as_the_listing_sho
             titles.iter().map(|title| (*title).to_owned()).collect(),
             u32::try_from(titles.len()).unwrap()
         ))
+    );
+}
+
+fn chapter_title(title: &str) -> MatchedField {
+    MatchedField::ChapterTitle {
+        title: title.to_owned(),
+    }
+}
+
+const CHAPTERED_SHELF: [SeriesSeed<'static>; 3] = [
+    SeriesSeed {
+        book_titles: &["Chapter 1", "Chapter 2", "Chapter 10", "Harbour Extra"],
+        ..SeriesSeed::named("Sample Series 01")
+    },
+    SeriesSeed {
+        book_titles: &["Chapter 1", "Chapter 2"],
+        ..SeriesSeed::named("The Harbour Letters")
+    },
+    SeriesSeed::named("Sample Series 02"),
+];
+
+#[tokio::test]
+async fn finds_a_series_by_the_title_of_one_of_its_chapters() {
+    let library = Library::with("chapter-title", &CHAPTERED_SHELF).await;
+    library
+        .title_chapter("Sample Series 01", "Chapter 2", "Lantern Gate at Night")
+        .await;
+
+    let found = library.matched("lantern night").await;
+
+    assert_eq!(
+        found,
+        [named(
+            "Sample Series 01",
+            vec![chapter_title("Lantern Gate at Night")]
+        )]
+    );
+    assert_eq!(
+        library
+            .count(search("lantern night", SeriesFilter::NONE))
+            .await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn finds_no_series_by_words_spread_over_two_of_its_chapters() {
+    let library = Library::with("chapter-titles-apart", &CHAPTERED_SHELF).await;
+    library
+        .title_chapter("Sample Series 01", "Chapter 1", "Lantern Gate")
+        .await;
+    library
+        .title_chapter("Sample Series 01", "Chapter 2", "The Long Tide")
+        .await;
+
+    assert_eq!(library.finding("lantern tide").await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn finds_no_series_by_the_file_names_or_the_numbers_of_its_chapters() {
+    let library = Library::with("chapter-title-numbers", &CHAPTERED_SHELF).await;
+    for (series, title) in [
+        ("Sample Series 01", "Chapter 12: The Long Tide"),
+        ("The Harbour Letters", "Vol. 1 Chapter 12"),
+    ] {
+        library.title_chapter(series, "Chapter 1", title).await;
+    }
+
+    let mut found = Vec::new();
+    for text in ["chapter", "vol", "chapter 12", "extra", "long tide"] {
+        found.push(library.finding(text).await);
+    }
+
+    assert_eq!(
+        found,
+        [vec![], vec![], vec![], vec![], vec!["Sample Series 01"]]
+    );
+}
+
+#[tokio::test]
+async fn searches_chapter_titles_for_little_words_only_beside_another_word() {
+    let library = Library::with("chapter-title-little-words", &CHAPTERED_SHELF).await;
+    library
+        .title_chapter("Sample Series 01", "Chapter 1", "The War of the Tides")
+        .await;
+
+    let the = named("The Harbour Letters", vec![MatchedField::Title]);
+    let war = named(
+        "Sample Series 01",
+        vec![chapter_title("The War of the Tides")],
+    );
+    for (text, found) in [
+        ("the", vec![the.clone()]),
+        ("THE", vec![the]),
+        ("of the", vec![]),
+        ("the, der und", vec![]),
+        ("the war", vec![war.clone()]),
+        ("war", vec![war]),
+    ] {
+        assert_eq!(library.matched(text).await, found, "{text}");
+        assert_eq!(
+            library.count(search(text, SeriesFilter::NONE)).await,
+            u32::try_from(found.len()).unwrap(),
+            "{text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn looks_for_the_words_typed_beside_a_chapter_s_number_in_chapter_titles_alone() {
+    let library = Library::with("chapter-title-typed-number", &CHAPTERED_SHELF).await;
+    library
+        .title_chapter("Sample Series 01", "Chapter 1", "Chapter 12: The Long Tide")
+        .await;
+    library
+        .title_chapter("Sample Series 02", VOLUME_ONE, "The Long Tide")
+        .await;
+
+    let both = vec![
+        named(
+            "Sample Series 01",
+            vec![chapter_title("Chapter 12: The Long Tide")],
+        ),
+        named("Sample Series 02", vec![chapter_title("The Long Tide")]),
+    ];
+    for (text, found) in [
+        ("chapter 12: the long tide", both.clone()),
+        ("Long Tide, Part 2", both),
+        ("chapter 12", vec![]),
+        ("chapter 12: the", vec![]),
+        (
+            "series 01",
+            vec![named("Sample Series 01", vec![MatchedField::Title])],
+        ),
+    ] {
+        assert_eq!(library.matched(text).await, found, "{text}");
+        assert_eq!(
+            library.count(search(text, SeriesFilter::NONE)).await,
+            u32::try_from(found.len()).unwrap(),
+            "{text}"
+        );
+    }
+}
+
+/// More matches than make a word common, all in one series that sorts after the others.
+const TITLE_MOST_CHAPTERS_ALIKE: &str = "WITH RECURSIVE counted(number) AS (
+        SELECT 1 UNION ALL SELECT number + 1 FROM counted WHERE number < 1000
+    )
+    INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+    SELECT CAST(printf('%016d', counted.number) AS BLOB), series.local_id,
+        'Sample File', CAST(printf('%08d', counted.number) AS BLOB), 0
+    FROM counted CROSS JOIN series WHERE series.title = ?1";
+const DETAIL_EVERY_BOOK: &str = "INSERT INTO book_details (book_id, title)
+    SELECT book.id, 'Harbour Tide ' || hex(book.reading_order_key) FROM book
+    JOIN series ON series.local_id = book.series_local_id WHERE series.title = ?1
+        AND book.title = 'Sample File'";
+
+#[tokio::test]
+async fn names_the_first_matching_chapter_of_each_series_for_a_word_most_chapters_hold() {
+    let numbered: Vec<String> = (1..=30).map(|number| format!("File {number:02}")).collect();
+    let numbered: Vec<&str> = numbered.iter().map(String::as_str).collect();
+    let shelf = ["Early", "Late", "Named", "Numbered", "Zeta"].map(|name| SeriesSeed {
+        book_titles: &numbered,
+        ..SeriesSeed::named(name)
+    });
+    let library = Library::with("chapter-title-common", &shelf).await;
+    for (series, book, title) in [
+        ("Early", "File 01", "Salt and Rope"),
+        ("Early", "File 03", "Chapter 3: Harbour Gate"),
+        ("Early", "File 04", "Harbour Keeper"),
+        ("Late", "File 29", "Harbour Lantern"),
+        ("Late", "File 28", "Part 28: Harbour Quay"),
+        ("Named", "File 02", "File_02"),
+        ("Numbered", "File 01", "Chapter 1"),
+    ] {
+        library.title_chapter(series, book, title).await;
+    }
+    for sql in [TITLE_MOST_CHAPTERS_ALIKE, DETAIL_EVERY_BOOK] {
+        library.run(sql, vec!["Zeta".to_owned()]).await;
+    }
+
+    let found = [
+        library.matched("harbour").await,
+        library.matched("tide").await,
+    ];
+
+    let zeta = || named("Zeta", vec![chapter_title("Harbour Tide 3030303030303031")]);
+    assert_eq!(
+        found,
+        [
+            vec![
+                named("Early", vec![chapter_title("Chapter 3: Harbour Gate")]),
+                named("Late", vec![chapter_title("Part 28: Harbour Quay")]),
+                zeta(),
+            ],
+            vec![zeta()],
+        ]
+    );
+}
+
+#[tokio::test]
+async fn names_the_first_matching_chapter_in_reading_order_after_the_other_reasons() {
+    let library = Library::with("chapter-title-order", &CHAPTERED_SHELF).await;
+    for (series, book, title) in [
+        ("Sample Series 01", "Chapter 10", "Harbour in the Rain"),
+        ("Sample Series 01", "Chapter 2", "Harbour Gate at Night"),
+        ("The Harbour Letters", "Chapter 1", "Harbour Post"),
+        ("Sample Series 02", VOLUME_ONE, "Harbour Lights"),
+    ] {
+        library.title_chapter(series, book, title).await;
+    }
+    library
+        .credit("Sample Series 02", "tag", "harbour towns")
+        .await;
+    library
+        .credit("Sample Series 02", "writer", "Harbour Master")
+        .await;
+
+    assert_eq!(
+        library.matched("harbour").await,
+        [
+            named(
+                "Sample Series 01",
+                vec![chapter_title("Harbour Gate at Night")]
+            ),
+            named(
+                "Sample Series 02",
+                vec![
+                    tag("harbour towns"),
+                    person("Harbour Master", Some(PersonRole::Writer))
+                ]
+            ),
+            named(
+                "The Harbour Letters",
+                vec![MatchedField::Title, chapter_title("Harbour Post")]
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn counts_a_series_once_when_its_title_and_two_of_its_chapters_match() {
+    let library = Library::with("chapter-title-count", &CHAPTERED_SHELF).await;
+    for (series, book) in [
+        ("The Harbour Letters", "Chapter 1"),
+        ("The Harbour Letters", "Chapter 2"),
+        ("Sample Series 01", "Chapter 1"),
+    ] {
+        library.title_chapter(series, book, "Harbour Lights").await;
+    }
+
+    let counted = library.count(search("harbour", SeriesFilter::NONE)).await;
+
+    assert_eq!(counted, 2);
+}
+
+#[tokio::test]
+async fn finds_a_series_by_a_chapter_title_only_where_the_filter_lets_it_through() {
+    let library = Library::with("chapter-title-filters", &CHAPTERED_SHELF).await;
+    for series in ["Sample Series 01", "The Harbour Letters"] {
+        library
+            .title_chapter(series, "Chapter 1", "Lantern Gate")
+            .await;
+    }
+    library
+        .title_chapter("Sample Series 02", VOLUME_ONE, "Lantern Gate")
+        .await;
+    library.mark_read("Sample Series 02").await;
+    library
+        .run(
+            "UPDATE series SET adult_rated_books = 1, marked_adult = 1 WHERE title = ?1",
+            vec!["Sample Series 01".to_owned()],
+        )
+        .await;
+    library
+        .run(
+            "UPDATE series SET is_out_of_reach = 1 WHERE title = ?1",
+            vec!["The Harbour Letters".to_owned()],
+        )
+        .await;
+
+    let mut listed = Vec::new();
+    for filter in [
+        SeriesFilter::NONE,
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, true),
+        finished(Inclusion::Hide),
+    ] {
+        let titles = library
+            .pages(&search("lantern", filter.clone()), WHOLE_LIBRARY)
+            .await
+            .concat();
+        listed.push((titles, library.count(search("lantern", filter)).await));
+    }
+
+    assert_eq!(
+        listed,
+        [
+            (
+                vec!["Sample Series 01".to_owned(), "Sample Series 02".to_owned()],
+                2
+            ),
+            (vec!["Sample Series 02".to_owned()], 1),
+            (vec!["Sample Series 01".to_owned()], 1),
+        ]
     );
 }

@@ -486,7 +486,7 @@ mod tests {
     use super::*;
     use crate::{
         Database, catalog::staged_rows::plans::times_planned_again_on_reuse,
-        letter_case::add_fold_case, scratch::ScratchLibrary,
+        scratch::ScratchLibrary, sql_functions::add_sql_functions,
     };
 
     const READ_AT_MS: i64 = 1;
@@ -512,7 +512,7 @@ mod tests {
             let scratch = ScratchLibrary::new(name);
             drop(Database::open(&scratch.config).unwrap());
             let connection = Connection::open(&scratch.config.path).unwrap();
-            add_fold_case(&connection).unwrap();
+            add_sql_functions(&connection).unwrap();
             connection
                 .execute(
                     "WITH RECURSIVE number (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < ?1)
