@@ -5,9 +5,7 @@ use std::{
 };
 
 use image_webp::WebPDecoder;
-use jpeg_encoder::{
-    ChromaSubsamplingMethod, ColorType as JpegColour, Encoder as JpegEncoder, SamplingFactor,
-};
+use jpeg_encoder::{ColorType as JpegColour, Encoder as JpegEncoder, SamplingFactor};
 use jxl_oxide::{AllocTracker, JxlImage, PixelFormat};
 use png::{BitDepth, ColorType as PngColour, Encoder as PngEncoder};
 
@@ -17,7 +15,7 @@ use crate::{
     page_size,
 };
 
-const JPEG_QUALITY: u8 = 90;
+pub(crate) const JPEG_QUALITY: u8 = 90;
 const FIRST_FRAME: usize = 0;
 const MOST_CHANNELS: u64 = 4;
 
@@ -132,20 +130,7 @@ fn decode_jxl(page: &[u8]) -> Result<Pixels, ImagingError> {
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Chroma {
-    Full,
-    HalvedEachWay,
-}
-
 pub(crate) fn encode(pixels: &Pixels) -> Result<Transcoded, ImagingError> {
-    encode_with_chroma(pixels, Chroma::Full)
-}
-
-pub(crate) fn encode_with_chroma(
-    pixels: &Pixels,
-    chroma: Chroma,
-) -> Result<Transcoded, ImagingError> {
     let jpeg_size = u16::try_from(pixels.size.width)
         .ok()
         .zip(u16::try_from(pixels.size.height).ok());
@@ -153,13 +138,7 @@ pub(crate) fn encode_with_chroma(
         (Some(colour), Some((width, height))) => {
             let mut bytes = Vec::new();
             let mut encoder = JpegEncoder::new(&mut bytes, JPEG_QUALITY);
-            match chroma {
-                Chroma::Full => encoder.set_sampling_factor(SamplingFactor::F_1_1),
-                Chroma::HalvedEachWay => {
-                    encoder.set_sampling_factor(SamplingFactor::F_2_2);
-                    encoder.set_chroma_subsampling_method(ChromaSubsamplingMethod::Average);
-                }
-            }
+            encoder.set_sampling_factor(SamplingFactor::F_1_1);
             encoder
                 .encode(&pixels.samples, width, height, colour)
                 .map_err(ImagingError::Encode)?;

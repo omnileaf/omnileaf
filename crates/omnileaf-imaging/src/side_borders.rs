@@ -1,8 +1,7 @@
 use crate::{
     ImageFormat, ImagingError, Size, Transcoded,
     decode::Source,
-    transcode::{Chroma, encode_with_chroma},
-    white_borders::{CELL_EDGE, Cell, Grid, LEAST_KEPT_SHARE, Region, THINNEST_BORDER_SHARE},
+    white_borders::{CELL_EDGE, Cells, Grid, LEAST_KEPT_SHARE, Region, THINNEST_BORDER_SHARE},
 };
 
 /// A JPEG codes its samples in blocks of 8 by 8, and decoded at an eighth of its size gives each block's mean as one pixel.
@@ -65,7 +64,7 @@ pub fn measure_side_borders(page: &[u8]) -> Result<PageSideBorders, ImagingError
         format: source.format,
     };
     let pixels = Grid::of(&decoded).ok_or_else(damaged)?;
-    let cells = CellBorders::of(&pixels.cells(resolution.decoded_cell_edge()).grid());
+    let cells = CellBorders::of(&pixels.cells(resolution.decoded_cell_edge()), usize::MAX);
     if cells.is_blank() {
         return Ok(PageSideBorders(Measured::Blank));
     }
@@ -89,13 +88,17 @@ pub fn crop_side_borders(
     let Some(pixels) = Grid::of(&decoded) else {
         return Ok(None);
     };
+    let width = u32::try_from(pixels.width).unwrap_or(u32::MAX);
+    let book = PixelBorders {
+        left: book.left.pixels_of(width),
+        right: book.right.pixels_of(width),
+    };
     let own = Resolution::Full.in_pixels(
-        CellBorders::of(&pixels.cells(CELL_EDGE).grid()),
+        CellBorders::of(&pixels.cells(CELL_EDGE), book.deepest_cell()),
         pixels.width,
     );
-    let width = u32::try_from(pixels.width).unwrap_or(u32::MAX);
-    let left = own.left.min(book.left.pixels_of(width));
-    let right = own.right.min(book.right.pixels_of(width));
+    let left = own.left.min(book.left);
+    let right = own.right.min(book.right);
     if left == 0 && right == 0 {
         return Ok(None);
     }
@@ -103,17 +106,24 @@ pub fn crop_side_borders(
         rows: 0..pixels.height,
         columns: left..pixels.width.saturating_sub(right),
     };
-    match pixels.cropped_to(&kept) {
-        Some(cropped) => encode_with_chroma(&cropped, Chroma::HalvedEachWay).map(Some),
+    match pixels.cut_to(&kept) {
+        Some(cut) => cut.encoded().map(Some),
         None => Ok(None),
     }
 }
 
+impl PixelBorders {
+    /// The page's last column of cells can be cut short by its edge, so the right border may reach one cell further.
+    fn deepest_cell(&self) -> usize {
+        self.left.max(self.right).div_ceil(CELL_EDGE) + 1
+    }
+}
+
 impl CellBorders {
-    fn of(cells: &Grid<'_, Cell>) -> Self {
+    fn of(cells: &Cells<'_>, deepest: usize) -> Self {
         Self {
-            left: cells.left_border(),
-            right: cells.right_border(),
+            left: cells.left_border(deepest),
+            right: cells.right_border(deepest),
             across: cells.width,
         }
     }
