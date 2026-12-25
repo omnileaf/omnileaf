@@ -50,6 +50,7 @@ export class BackupsPage {
   #foldersRead = 0;
   #active = true;
   #leaveWork: (() => void) | undefined;
+  #changing: Promise<undefined> | undefined;
 
   constructor(
     private readonly backups: BackupsCommands,
@@ -70,7 +71,9 @@ export class BackupsPage {
     ]);
   }
 
+  /** Reads the status once no change to the settings is under way, whose own answer may be older than a backup that just ended. */
   async #readStatus(): Promise<void> {
+    await this.#changing;
     const read = ++this.#statusRead;
     const status = await this.backups.automaticBackups();
     if (
@@ -117,15 +120,12 @@ export class BackupsPage {
 
   async change(settings: Partial<AutomaticBackups>): Promise<void> {
     const before = this.status;
-    if (
-      !this.#isActive() ||
-      before === undefined ||
-      this.isChanging ||
-      this.isBackingUp
-    ) {
+    if (!this.#isActive() || before === undefined || this.isChanging) {
       return;
     }
     this.isChanging = true;
+    const changed = Promise.withResolvers<undefined>();
+    this.#changing = changed.promise;
     ++this.#statusRead;
     const next = { ...before.settings, ...settings };
     const reloadsRecent = next.keep !== before.settings.keep;
@@ -134,10 +134,10 @@ export class BackupsPage {
     }
     this.status = { ...before, settings: next };
     try {
-      const changed = await this.backups.changeAutomaticBackups(settings);
+      const answer = await this.backups.changeAutomaticBackups(settings);
       ++this.#statusRead;
-      this.status = changed.status === "ok" ? changed.data : before;
-      if (this.#isActive() && changed.status === "ok") {
+      this.status = answer.status === "ok" ? answer.data : before;
+      if (this.#isActive() && answer.status === "ok") {
         this.onRead();
       }
       if (reloadsRecent && this.#isActive()) {
@@ -145,6 +145,7 @@ export class BackupsPage {
       }
     } finally {
       this.isChanging = false;
+      changed.resolve(undefined);
     }
   }
 

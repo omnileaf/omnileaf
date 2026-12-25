@@ -545,33 +545,8 @@ test.describe(
     test.describe("slow answers", () => {
       sampleWith({
         backups: "recent",
-        backupnow: "slow",
         copy: "slow",
         restore: "slow",
-      });
-
-      test("show Backing up… on the button and leave the rest of the page usable", async ({
-        page,
-      }) => {
-        await backups(page);
-
-        await page.getByRole("button", { name: "Back up now" }).tap();
-
-        const busy = page.getByRole("button", { name: "Backing up…" });
-        await expect(busy).toBeVisible();
-        await expect(busy.locator("[role=status], svg").first()).toBeVisible();
-        await page.getByRole("button", { name: /^How often/ }).tap();
-        await expect(
-          page.getByRole("dialog", { name: "How often" }),
-        ).toBeVisible();
-        await page
-          .getByRole("dialog", { name: "How often" })
-          .getByRole("button", { name: "Cancel" })
-          .tap();
-        await expect(notice(page, "Backed up")).toBeVisible();
-        await expect(
-          page.getByRole("button", { name: "Back up now" }),
-        ).toBeVisible();
       });
 
       test("show Saving… while a copy is written, with Cancel held", async ({
@@ -738,6 +713,65 @@ test.describe(
         ).toBeVisible();
       }
 
+      test("Automatic, How often and Keep change while a backup runs", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        const busy = page.getByRole("button", { name: "Backing up…" });
+        await expect(busy).toBeVisible();
+        await expect(busy.locator("[role=status], svg").first()).toBeVisible();
+        const automatic = page.getByRole("switch", {
+          name: "Automatic backups",
+        });
+        const often = page.getByRole("button", { name: /^How often/ });
+        const keep = page.getByRole("button", { name: /^Keep/ });
+
+        await automatic.tap();
+        await expect(automatic).not.toBeChecked();
+        await expect(often).toBeDisabled();
+        await automatic.tap();
+        await expect(automatic).toBeChecked();
+        await often.tap();
+        await page.getByRole("radio", { name: "Every week" }).tap();
+        await expect(often).toContainText("Every week");
+        await keep.tap();
+        await page.getByRole("radio", { name: "Last 3", exact: true }).tap();
+        await expect(keep).toContainText("Last 3");
+        await expect(busy).toBeVisible();
+
+        await finish();
+        await expect(notice(page, "Backed up")).toBeVisible();
+        await expect(page.locator("[data-backup-status]")).toContainText(
+          "Today, 16:02",
+        );
+        await expect(often).toContainText("Every week");
+        await expect(keep).toContainText("Last 3");
+      });
+
+      test("Restore… and Save a copy… open while a backup runs", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        const busy = page.getByRole("button", { name: "Backing up…" });
+        await expect(busy).toBeVisible();
+
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog", {
+          name: "Restore this backup?",
+        });
+        await preview.getByRole("button", { name: "Cancel" }).tap();
+        await expect(preview).toBeHidden();
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        await expect(
+          page.getByRole("dialog", { name: "Save a copy" }),
+        ).toBeVisible();
+
+        await finish();
+        await expect(notice(page, "Backed up")).toBeVisible();
+      });
+
       test("a backup shows as running to someone who comes back, and says how it ended", async ({
         page,
       }) => {
@@ -752,9 +786,6 @@ test.describe(
         await expect(
           page.getByRole("button", { name: "Backing up…" }),
         ).toBeVisible();
-        await expect(
-          page.getByRole("switch", { name: "Automatic backups" }),
-        ).toBeDisabled();
 
         await finish();
         await expect(notice(page, "Backed up")).toHaveCount(1);

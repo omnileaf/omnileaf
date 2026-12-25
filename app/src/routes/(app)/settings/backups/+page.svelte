@@ -301,7 +301,7 @@
         <SettingSwitch
           label={m.backups_automatic_switch()}
           isOn={status.settings.on}
-          disabled={page.isChanging || page.isBackingUp}
+          disabled={page.isChanging}
           bleeds
           onToggle={() => {
             change({ on: !status.settings.on });
@@ -315,7 +315,7 @@
             label: everyName(value),
           }))}
           chosen={status.settings.every}
-          disabled={!status.settings.on || page.isChanging || page.isBackingUp}
+          disabled={!status.settings.on || page.isChanging}
           onChoose={(every: Every) => {
             change({ every });
           }}
@@ -328,7 +328,7 @@
             label: keepName(value),
           }))}
           chosen={status.settings.keep}
-          disabled={!status.settings.on || page.isChanging || page.isBackingUp}
+          disabled={!status.settings.on || page.isChanging}
           onChoose={(keep: Keep) => {
             change({ keep });
           }}
