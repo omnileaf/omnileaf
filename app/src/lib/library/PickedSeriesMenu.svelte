@@ -10,6 +10,8 @@
 
   import { MENU_ICON_SIZE, type PickedSeriesActions } from "./series-menu";
 
+  const MOST_SERIES_OPENED_IN_FINDER_AT_ONCE = 10;
+
   let {
     actions,
     count,
@@ -47,7 +49,11 @@
     </ContextMenuItem>
   {/if}
   <ContextMenuSeparator />
-  <ContextMenuItem onSelect={actions.onShowInFolder}>
+  <ContextMenuItem
+    class="data-disabled:text-native-on-menu-disabled"
+    disabled={count > MOST_SERIES_OPENED_IN_FINDER_AT_ONCE}
+    onSelect={actions.onShowInFolder}
+  >
     <FolderOpen size={MENU_ICON_SIZE} aria-hidden="true" />
     {showInFolderLabel}
   </ContextMenuItem>
