@@ -420,7 +420,7 @@ for (const masked of [false, true]) {
         },
       });
 
-      test("shows a separate reading order offer for each linked folder", async ({
+      test("asks for the reading order of each linked folder, one at a time, from the next visit on", async ({
         page,
       }) => {
         if (masked) {
@@ -433,12 +433,21 @@ for (const masked of [false, true]) {
         const offers = page.getByRole("button", {
           name: /^Choose reading order for /,
         });
-        await expect(offers).toHaveCount(folders.length);
+        await expect
+          .poll(() =>
+            page.evaluate(() =>
+              localStorage.getItem("omnileaf.folderOrderOffers"),
+            ),
+          )
+          .not.toBeNull();
+        await expect(offers).toHaveCount(0);
+        const nav = page.getByRole("navigation", { name: "Main" });
+        await nav.getByRole("link", { name: "History" }).click();
+        await expect(page).toHaveURL("/history");
+        await nav.getByRole("link", { name: "Library" }).click();
+        await expect(offers).toHaveCount(1);
+        const first = await offers.getAttribute("aria-label");
         if (masked) {
-          const labels = await offers.evaluateAll((buttons) =>
-            buttons.map((button) => button.getAttribute("aria-label")),
-          );
-          expect(new Set(labels).size).toBe(folders.length);
           for (const { name } of folders) {
             await expect(
               page.getByRole("button", {
@@ -451,12 +460,15 @@ for (const masked of [false, true]) {
             "Choose reading order for Sample Shelf One",
           );
         }
-        await offers.first().click();
+        await offers.click();
         const dialog = page.getByRole("dialog", { name: "Reading order" });
         await expect(dialog).toBeVisible();
         await dialog.getByRole("radio", { name: /^Manga/ }).click();
         await dialog.getByRole("button", { name: "Save" }).click();
         await expect(offers).toHaveCount(folders.length - 1);
+        if (masked) {
+          await expect(offers).not.toHaveAccessibleName(first ?? "");
+        }
       });
     },
   );

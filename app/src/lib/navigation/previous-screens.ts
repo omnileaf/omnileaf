@@ -86,6 +86,10 @@ export class PreviousScreens {
     return this.#copies.get(pathname);
   }
 
+  isLandingOn(pathname: string): boolean {
+    return this.#landingOn === pathname;
+  }
+
   landOn(pathname: string): void {
     this.#landingOn = pathname;
   }

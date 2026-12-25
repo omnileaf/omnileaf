@@ -50,7 +50,7 @@
   import LibraryMore from "#lib/library/LibraryMore.svelte";
   import { ADULT_CONTENT_UNREAD } from "#lib/library/adult-content.ts";
   import FilterPanel from "#lib/library/FilterPanel.svelte";
-  import FolderReadingOrderOffers from "#lib/library/FolderReadingOrderOffers.svelte";
+  import LibraryReadingOrderOffer from "#lib/library/LibraryReadingOrderOffer.svelte";
   import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import {
@@ -2023,9 +2023,10 @@
       isGridBesidePanel && "pe-page-end pbe-page-bottom min-inline-none",
     ]}
   >
-    <FolderReadingOrderOffers
+    <LibraryReadingOrderOffer
       {adding}
       usesStandIns={screenshotMode.isOn}
+      returnsBeforeCovers={libraryReturn.wasLeft && returnedTo === undefined}
       focusAfter={returnFocusFromNotice}
     />
     {#if showsFolderCards}

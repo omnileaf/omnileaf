@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 
-import { FINISHED_SCAN_REPORT } from "./app-session.ts";
 import { type DesktopApp, launchDesktopApp } from "./desktop-app.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { pageShownScript } from "./page-shown.ts";
@@ -25,6 +24,10 @@ const PAGE_READ_TO = 3;
 
 const LIBRARY_LINK = xpath("//nav//a[normalize-space()='Library']");
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
+/** The Library asks for the reading order in place of the count where the progress was seen. */
+const ENDED_SCAN = xpath(
+  "//*[@data-sonner-toast or @data-info-bar]//p[starts-with(normalize-space(), 'Added ') or starts-with(normalize-space(), 'Reading order for ')]",
+);
 const SERIES_HEADING = xpath("//h1[normalize-space()='Sample Series 01']");
 const FIRST_BOOK_LINK = sampleBookLink(1);
 const NEXT_PAGE = xpath("//button[@aria-label='Next page']");
@@ -98,7 +101,7 @@ test(
   "opens a book on the page it was on when the app was killed",
   async () => {
     await (await current().waitFor(ADD_FOLDER_BUTTON)).click();
-    await current().waitFor(FINISHED_SCAN_REPORT);
+    await current().waitFor(ENDED_SCAN);
     const series = await openFirstSeries();
     await openFirstBook();
     await current().waitUntil(pageShownScript(1), "the first page shown");

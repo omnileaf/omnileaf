@@ -120,6 +120,7 @@
   } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import { standInSource } from "#lib/screenshot-mode/stand-in-source.ts";
+  import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     scheduledRescansSettingForDocument,
@@ -147,6 +148,7 @@
     timeFormatSettingForDocument,
   } from "#lib/general/time-format.svelte.ts";
   import { followSystemClock } from "#lib/general/system-clock.ts";
+  import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import { ANIMATIONS_PREFERENCE_KEY } from "#lib/appearance/animations-preference.ts";
   import {
     animationsSettingForDocument,
@@ -234,7 +236,9 @@
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
   shareFolderRemovals(new FolderRemovals());
-  const folderOrders = shareFolderOrderOffers(new FolderOrderOffers());
+  const folderOrders = shareFolderOrderOffers(
+    new FolderOrderOffers(browserPreferenceStore()),
+  );
   const notices = setNotices(
     new Notices(
       () => undo.rules,
@@ -535,6 +539,9 @@
     void crashReporting.offerSaved();
     if (data.libraryProblem === null) {
       void everyFolderRescan.request("quiet");
+      folderOrders
+        .forgetGone(() => readAllFolders(commands.libraryFolders))
+        .catch(reportFailure);
     }
     const stopFollowingWindow = followWindowActivity(window);
     const stopFollowingFolderOrders = followFolderScans(CORE_FOLDER_SCANS, [
@@ -563,6 +570,7 @@
     if (event.key === ANIMATIONS_PREFERENCE_KEY) {
       animations.reread();
     }
+    folderOrders.followStorage(event);
   }}
 />
 <svelte:document onvisibilitychange={followVisibility} />

@@ -249,3 +249,15 @@ test("leaves a copy where another layer took it when its first layer goes", () =
 
   expect(copy.content.parentElement).toBe(second);
 });
+
+test("says which screen a back swipe is landing on until it has landed", () => {
+  const screens = new PreviousScreens(() => false);
+  screens.landOn("/");
+
+  expect(screens.isLandingOn("/")).toBe(true);
+  expect(screens.isLandingOn("/history")).toBe(false);
+
+  screens.landedOn("/");
+
+  expect(screens.isLandingOn("/")).toBe(false);
+});

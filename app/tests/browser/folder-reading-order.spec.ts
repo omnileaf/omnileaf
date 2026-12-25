@@ -456,9 +456,26 @@ for (const platform of ["ios", "android"] as const) {
   });
 }
 
-for (const { platform, returnToLibrary } of [
-  { platform: "linux", returnToLibrary: openLibrary },
-  { platform: "android", returnToLibrary: openLibrarySettings },
+async function openLibraryAgain(page: Page): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "History" })
+    .click();
+  await expect(page).toHaveURL("/history");
+  await openLibrary(page);
+}
+
+for (const { platform, returnToLibrary, comeBack } of [
+  {
+    platform: "linux",
+    returnToLibrary: openLibrary,
+    comeBack: openLibraryAgain,
+  },
+  {
+    platform: "android",
+    returnToLibrary: openLibrarySettings,
+    comeBack: undefined,
+  },
 ] as const) {
   test(`keeps a ${platform} folder offer when its add replies after the scan and navigation`, async ({
     context,
@@ -496,6 +513,17 @@ for (const { platform, returnToLibrary } of [
     });
     await expect(offer).toHaveCount(0);
     reply.resolve(undefined);
+    if (comeBack !== undefined) {
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            localStorage.getItem("omnileaf.folderOrderOffers"),
+          ),
+        )
+        .toContain(FOLDER.name);
+      await expect(offer).toHaveCount(0);
+      await comeBack(page);
+    }
     await expect(offer).toHaveCount(1);
   });
 }
