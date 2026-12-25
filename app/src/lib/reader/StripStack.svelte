@@ -20,11 +20,17 @@
     pagesAroundScreen,
   } from "#lib/reader/page-window.ts";
   import {
+    type ArtworkPoint,
     isSideways,
     type PageRotation,
     turnedPageSize,
   } from "#lib/reader/page-rotation.ts";
   import { PAGE_FILTER_MOTION } from "#lib/reader/page-filter.ts";
+  import {
+    onPinchedViewChange,
+    PinchedMiddle,
+    type PointOnPage,
+  } from "#lib/reader/pinched-middle.ts";
   import { ThumbRest } from "#lib/reader/thumb-rest.svelte.ts";
 
   const UNSIZED_PAGE = { width: 1, height: 3 };
@@ -63,6 +69,7 @@
     overlay,
     startAt,
     isSliderHeld,
+    isPinched = false,
     progress = $bindable(0),
     onShown,
     onShownReady,
@@ -77,6 +84,7 @@
     overlay: Snippet;
     startAt: StripPlace | undefined;
     isSliderHeld: boolean;
+    isPinched?: boolean;
     progress?: number;
     onShown: (index: number) => void;
     onShownReady: () => void;
@@ -113,6 +121,14 @@
   let heading: Heading = $state("forward");
   let lastScrollTop = 0;
   const wanted = $derived(pagesWanted());
+  const pinched = new PinchedMiddle({
+    pageUnder,
+    placeOf: placeOnScreen,
+    scrolled: () => ({
+      x: 0,
+      y: scroller === null ? 0 : scrolledTo(scroller),
+    }),
+  });
 
   function keptAround(towards: Heading): PagesKept {
     return towards === "forward"
@@ -263,8 +279,56 @@
     } as const satisfies StripPlace;
   }
 
-  /** Holds the page at the top of the screen, or the middle of `page` while one is rotated, since a page turned on its side can be too short to stay on screen by its top. */
+  function pageUnder(at: ArtworkPoint): PointOnPage | undefined {
+    if (scroller === null) {
+      return undefined;
+    }
+    const line = at.y - scroller.getBoundingClientRect().top;
+    const page = pageAt(scroller.scrollTop + line);
+    const box = pageElements[page]?.getBoundingClientRect();
+    return box === undefined || box.width === 0 || box.height === 0
+      ? undefined
+      : {
+          page,
+          point: {
+            x: Math.min(1, Math.max(0, (at.x - box.left) / box.width)),
+            y: Math.min(1, Math.max(0, (at.y - box.top) / box.height)),
+          },
+        };
+  }
+
+  function placeOnScreen({
+    page,
+    point,
+  }: PointOnPage): ArtworkPoint | undefined {
+    const box = pageElements[page]?.getBoundingClientRect();
+    return box === undefined
+      ? undefined
+      : {
+          x: box.left + point.x * box.width,
+          y: box.top + point.y * box.height,
+        };
+  }
+
+  function placeOfPinched(
+    element: HTMLDivElement,
+    { page, point }: PointOnPage,
+  ): StripPlace {
+    const { offsetTop = 0, offsetHeight = 0 } = pageElements[page] ?? {};
+    const line = offsetTop + offsetHeight * point.y - scrolledTo(element);
+    return {
+      kind: "strip",
+      page,
+      shareOfPage: point.y,
+      shareOfScreen: line / element.clientHeight,
+    };
+  }
+
+  /** Holds the point a pinched screen has in its middle, or else the page at the top of the screen, or the middle of `page` while one is rotated, since a page turned on its side can be too short to stay on screen by its top. */
   function placeOf(element: HTMLDivElement, page: number): StripPlace {
+    if (pinched.held !== undefined) {
+      return placeOfPinched(element, pinched.held);
+    }
     return turned === undefined
       ? pointAt(element, pageAt(scrolledTo(element)), 0)
       : pointAt(element, page, element.clientHeight / 2);
@@ -328,6 +392,7 @@
     const readerMoved = scrolledTo(element) - Math.min(top, end);
     const leftOfStep = pixelsLeftOfStep(top);
     holdAt(element, place);
+    pinched.restore();
     lastScrollTop = element.scrollTop;
     if (leftOfStep !== 0) {
       stepSmoothly(element, leftOfStep);
@@ -378,6 +443,7 @@
       requestAnimationFrame(reportShown);
     }
     scrolledToPage = page;
+    pinched.follow();
     noteHeld(element, placeOf(element, page));
   }
 
@@ -387,6 +453,17 @@
     }
     settle(scroller);
     if (held?.place.kind === "strip" && held.place.shareOfScreen === 0) {
+      noteHeld(scroller, placeOf(scroller, shown));
+    }
+  }
+
+  /** Settles the strip first, so a scroll or a new layout that came with the pinch is told before the place is held another way. */
+  function followPinch(): void {
+    if (scroller === null) {
+      return;
+    }
+    settle(scroller);
+    if (pinched.follow() && held !== undefined) {
       noteHeld(scroller, placeOf(scroller, shown));
     }
   }
@@ -429,6 +506,9 @@
   ): void {
     stepUnderWay = undefined;
     holdAt(element, place);
+    if (pinched.take()) {
+      noteHeld(element, placeOf(element, shownPage));
+    }
     scrolledToPage = undefined;
     reported = shownPage;
     isHoldingLastPage = shownPage === pageElements.length - 1;
@@ -550,6 +630,8 @@
     untrack(onShownReady);
   });
 
+  $effect(() => onPinchedViewChange(followPinch));
+
   $effect(() => {
     const heldOn = isAnySliderHeld ? shown : undefined;
     untrack(() => {
@@ -584,7 +666,10 @@
   bind:clientWidth={spaceWidth}
   data-strip
   style:--strip-artwork-filter={artworkFilter}
-  class="absolute inset-none grid overflow-y-auto overscroll-contain scroll-anchor-none desktop:scrollbar-none"
+  class={[
+    "absolute inset-none grid overflow-y-auto scroll-anchor-none desktop:scrollbar-none",
+    isPinched ? "overscroll-auto" : "overscroll-contain",
+  ]}
   onscroll={settleAndMeasure}
 >
   <div

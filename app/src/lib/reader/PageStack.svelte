@@ -68,6 +68,11 @@
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
   import { pagesByUrgency } from "#lib/reader/page-requests.ts";
+  import {
+    onPinchedViewChange,
+    PinchedMiddle,
+    type PointOnPage,
+  } from "#lib/reader/pinched-middle.ts";
   import { ThumbRest } from "#lib/reader/thumb-rest.svelte.ts";
   import {
     type ArtworkPoint,
@@ -124,6 +129,7 @@
     showsLoadingAtOnce,
     allowsKeyboardPan = true,
     isSliderHeld,
+    isPinched = false,
     onNextPage,
     onFocusLeft,
     onShownReady,
@@ -154,6 +160,7 @@
     allowsKeyboardPan?: boolean;
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
+    isPinched?: boolean;
     onNextPage: () => void;
     onFocusLeft: () => void;
     onShownReady: () => void;
@@ -178,11 +185,6 @@
     readonly page: number;
     readonly staysThroughResize: boolean;
     readonly appliedZoom?: number;
-  }
-
-  interface PointOnPage {
-    readonly page: number;
-    readonly point: ArtworkPoint;
   }
 
   interface HeldMiddle extends PointOnPage {
@@ -1149,14 +1151,11 @@
       : new DOMRect(box.x - shiftInFlight(), box.y, box.width, box.height);
   }
 
-  function pointInTheMiddle(element: HTMLDivElement): PointOnPage | undefined {
-    return reframe.asLaidOut(() => nearestToTheMiddle(element));
+  function pageUnder(at: ArtworkPoint): PointOnPage | undefined {
+    return reframe.asLaidOut(() => nearestPageTo(at));
   }
 
-  function nearestToTheMiddle(
-    element: HTMLDivElement,
-  ): PointOnPage | undefined {
-    const centre = viewportCentre(element);
+  function nearestPageTo(at: ArtworkPoint): PointOnPage | undefined {
     let nearest = Number.POSITIVE_INFINITY;
     let found: PointOnPage | undefined;
     for (const page of spread) {
@@ -1164,11 +1163,11 @@
       if (box === undefined) {
         continue;
       }
-      const x = Math.max(0, Math.min(1, (centre.x - box.left) / box.width));
-      const y = Math.max(0, Math.min(1, (centre.y - box.top) / box.height));
+      const x = Math.max(0, Math.min(1, (at.x - box.left) / box.width));
+      const y = Math.max(0, Math.min(1, (at.y - box.top) / box.height));
       const distance = Math.hypot(
-        centre.x - box.left - x * box.width,
-        centre.y - box.top - y * box.height,
+        at.x - box.left - x * box.width,
+        at.y - box.top - y * box.height,
       );
       if (distance < nearest) {
         nearest = distance;
@@ -1178,11 +1177,44 @@
     return found;
   }
 
+  function placeOnScreen({
+    page,
+    point,
+  }: PointOnPage): ArtworkPoint | undefined {
+    const box = shownPageBox(page);
+    return box === undefined
+      ? undefined
+      : {
+          x: box.left + point.x * box.width,
+          y: box.top + point.y * box.height,
+        };
+  }
+
+  function isLaidOut(element: HTMLDivElement): boolean {
+    return (
+      element.clientWidth === spaceWidth && element.clientHeight === spaceHeight
+    );
+  }
+
+  const pinched = new PinchedMiddle({
+    pageUnder,
+    placeOf: placeOnScreen,
+    scrollBy: ({ x, y }) => {
+      if (canScroll) {
+        scroller?.scrollBy({ left: x, top: y, behavior: "instant" });
+      }
+    },
+    scrolled: () => ({
+      x: scroller?.scrollLeft ?? 0,
+      y: scroller?.scrollTop ?? 0,
+    }),
+  });
+
   function holdMiddle(): void {
     const middle =
       scroller === undefined || zoom <= RESTING_ZOOM
         ? undefined
-        : pointInTheMiddle(scroller);
+        : pageUnder(viewportCentre(scroller));
     heldMiddle =
       scroller === undefined || middle === undefined
         ? undefined
@@ -1191,11 +1223,7 @@
 
   /** The browser also scrolls a page to keep it inside a window that changed size, which is no choice of the reader's, so only a scroll in the size already laid out moves the held point, and only along the way it went. */
   function followMiddle(element: HTMLDivElement): void {
-    if (
-      heldMiddle === undefined ||
-      element.clientWidth !== spaceWidth ||
-      element.clientHeight !== spaceHeight
-    ) {
+    if (heldMiddle === undefined || !isLaidOut(element)) {
       return;
     }
     const { scrollLeft: left, scrollTop: top } = element;
@@ -1204,7 +1232,7 @@
     if (!wentAcross && !wentDown) {
       return;
     }
-    const middle = pointInTheMiddle(element);
+    const middle = pageUnder(viewportCentre(element));
     if (middle === undefined) {
       return;
     }
@@ -1225,21 +1253,17 @@
     if (scroller === undefined) {
       return;
     }
-    const box =
-      heldMiddle === undefined ? undefined : shownPageBox(heldMiddle.page);
+    const middle =
+      heldMiddle === undefined ? undefined : placeOnScreen(heldMiddle);
     if (
       heldMiddle === undefined ||
-      box === undefined ||
+      middle === undefined ||
       heldPoint !== undefined
     ) {
       holdMiddle();
       return;
     }
-    const { point } = heldMiddle;
-    scrollToMiddle(scroller, {
-      x: box.left + point.x * box.width,
-      y: box.top + point.y * box.height,
-    });
+    scrollToMiddle(scroller, middle);
     heldMiddle = {
       ...heldMiddle,
       left: scroller.scrollLeft,
@@ -1250,13 +1274,25 @@
   const followsScrolling: Attachment<HTMLDivElement> = (element) =>
     on(element, "scroll", () => {
       followMiddle(element);
+      followPinch();
     });
+
+  function followPinch(): void {
+    if (scroller !== undefined && isLaidOut(scroller)) {
+      pinched.follow();
+    }
+  }
+
+  $effect(() => onPinchedViewChange(followPinch));
 
   $effect(() => {
     const view = { zoom, shown, rotation, crop, fit };
     untrack(() => {
       if (view.zoom > RESTING_ZOOM || heldMiddle !== undefined) {
         holdMiddle();
+      }
+      if (scroller !== undefined && isLaidOut(scroller)) {
+        pinched.take();
       }
     });
   });
@@ -1265,7 +1301,13 @@
     const room = { width: spaceWidth, height: spaceHeight };
     untrack(() => {
       if (room.width > 0 && room.height > 0) {
-        onSettledLayout(returnToMiddle);
+        onSettledLayout(() => {
+          if (pinched.restore()) {
+            holdMiddle();
+          } else {
+            returnToMiddle();
+          }
+        });
       }
     });
   });
@@ -1579,7 +1621,8 @@
     bind:clientHeight={spaceHeight}
     class={[
       "absolute inset-none grid",
-      canScroll ? "overflow-auto overscroll-contain" : "overflow-hidden",
+      canScroll ? "overflow-auto" : "overflow-hidden",
+      canScroll && !isPinched && "overscroll-contain",
       canPanWithKeys &&
         "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
     ]}

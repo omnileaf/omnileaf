@@ -710,7 +710,8 @@
   const pansOriginalAcross = $derived(
     isOriginalFit && (paged?.canPanAcross() ?? false),
   );
-  const isPagePanning = $derived(isZoomedIn(viewportScale) || zoom > 1);
+  const isPinched = $derived(isZoomedIn(viewportScale));
+  const isPagePanning = $derived(isPinched || zoom > 1);
   const nextPageDragEdge: SwipeEdge | null = $derived.by(() => {
     if (isStrip) {
       return null;
@@ -2707,7 +2708,9 @@
     data-tap-zones
     class={[
       "absolute inset-none grid grid-strip-zones",
-      showsStripGuide ? "touch-none" : "touch-pan-y touch-pinch-zoom",
+      showsStripGuide && "touch-none",
+      !showsStripGuide && isPinched && "touch-manipulation",
+      !showsStripGuide && !isPinched && "touch-pan-y touch-pinch-zoom",
     ]}
     onclickcapture={closeStripGuideOnClick}
     onpointerdown={(event) => {
@@ -2959,6 +2962,7 @@
           {#if isStripShown}
             <StripStack
               bind:this={strip}
+              {isPinched}
               {artworkFilter}
               {rotation}
               pages={cropped.pages}
@@ -2987,6 +2991,7 @@
           {:else}
             <PageStack
               bind:this={paged}
+              {isPinched}
               {artworkFilter}
               {rotation}
               pages={cropped.pages}

@@ -1,5 +1,7 @@
 import type { ElementHandle, Locator, Page } from "@playwright/test";
 
+import { framesPassed } from "./fixtures.ts";
+
 export interface Point {
   readonly x: number;
   readonly y: number;
@@ -168,4 +170,51 @@ export async function tapWithVerticalExcursion(
     );
   }, travel);
   await target.tap();
+}
+
+export interface TwoFingers {
+  readonly spreadTo: (halfGap: number) => Promise<void>;
+  readonly release: () => Promise<void>;
+}
+
+const SPREAD_STEPS = 8;
+
+/** Chromium multiplies the points it is sent by the page's pinched scale, so each is divided by that scale to stay under one place on the glass. */
+export async function twoFingersOn(
+  page: Page,
+  middle: Point,
+  halfGap: number,
+): Promise<TwoFingers> {
+  const session = await page.context().newCDPSession(page);
+  let reached = halfGap;
+  const send = async (type: "touchStart" | "touchMove"): Promise<void> => {
+    await framesPassed(page);
+    const scale = await page.evaluate(() => window.visualViewport?.scale ?? 1);
+    await session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: [-reached, reached].map((away, id) => ({
+        id,
+        x: middle.x / scale,
+        y: (middle.y + away) / scale,
+      })),
+    });
+  };
+  await send("touchStart");
+  return {
+    spreadTo: async (wanted) => {
+      const from = reached;
+      for (let step = 1; step <= SPREAD_STEPS; step += 1) {
+        reached = from + ((wanted - from) * step) / SPREAD_STEPS;
+        await send("touchMove");
+      }
+    },
+    release: async () => {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await session.detach();
+      await framesPassed(page);
+    },
+  };
 }
