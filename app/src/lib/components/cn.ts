@@ -1178,6 +1178,7 @@ export const TOKEN_THEME = {
     "ready-leaf",
     "ready-settle",
     "spin",
+    "ready-reveal",
   ],
   blur: [
     "glass",

@@ -1085,6 +1085,8 @@
     var(--transition-duration-fast-spatial) var(--ease-fast-spatial) backwards;
   --animate-ready-draw: ready-draw var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-check) backwards;
+  --animate-ready-reveal: ready-reveal var(--transition-duration-move)
+    var(--ease-emphasized) var(--delay-ready-check) backwards;
   --animate-ready-leaf: ready-leaf var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-leaf) backwards;
 
@@ -1251,6 +1253,12 @@
   @keyframes ready-draw {
     from {
       stroke-dashoffset: 1;
+    }
+  }
+
+  @keyframes ready-reveal {
+    from {
+      clip-path: inset(0 100% 0 0);
     }
   }
 

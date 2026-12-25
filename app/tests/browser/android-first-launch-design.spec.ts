@@ -12,6 +12,17 @@ async function openFirstLaunch(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
 }
 
+async function goOn(page: Page, times: number): Promise<void> {
+  await page.getByRole("button", { name: "Get started" }).click();
+  for (let step = 0; step < times; step += 1) {
+    await page
+      .getByText(`${String(step + 1)} of 3`)
+      .first()
+      .waitFor();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+  }
+}
+
 test.describe("the first launch as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "the Android phone’s designs");
@@ -53,6 +64,15 @@ test.describe("the first launch as designed", { tag: "@native" }, () => {
         content: "designs-first-launch",
         launch: "first",
       }),
+    });
+
+    test("draws the kit’s own check in the seal", async ({ page }) => {
+      await openFirstLaunch(page);
+      await goOn(page, 3);
+
+      const check = page.locator('[data-ready-seal] [data-icon="check"]');
+      await expect(check).toBeVisible();
+      await expect(check).toHaveCSS("width", "40px");
     });
   });
 });
