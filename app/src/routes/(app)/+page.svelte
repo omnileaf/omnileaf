@@ -2,7 +2,7 @@
   import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
-  import { leavingTheApp, leavingToShow } from "#lib/page/own-excursions.ts";
+  import { leavingToShow } from "#lib/page/own-excursions.ts";
 
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -28,10 +28,12 @@
     type MissingFolder,
     type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
+  import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import ActiveFilters from "#lib/library/ActiveFilters.svelte";
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
+  import { relocateMissingFolder } from "#lib/library/relocate-missing-folder.ts";
   import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
@@ -179,6 +181,7 @@
   } from "#lib/page/top-bar.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
+  import { NewestRead } from "#lib/page/newest-read.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import NeedsAttentionBarButton from "#lib/problems/NeedsAttentionBarButton.svelte";
   import NeedsAttentionDot from "#lib/problems/NeedsAttentionDot.svelte";
@@ -463,23 +466,20 @@
     () => folderCardsPhone.isOn,
   );
 
-  const folderFinder = new FolderFinder(
-    leavingTheApp(({ folder }) => commands.relocateLibraryFolder(folder.id)),
-    {
-      onError: (error) => {
-        noticeFolderFindFailure(notices, error);
-      },
-      onShareStillUnreachable: (missing) => {
-        folderNotices.stillFailing(missing);
-        stillFailing = [...stillFailing, missing.folder.id];
-      },
-      onShareBack: (missing) => {
-        folderNotices.back(missing, screenshotMode.isOn);
-        stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
-      },
-      onSettled: loadMissingFolders,
+  const folderFinder = new FolderFinder(relocateMissingFolder, {
+    onError: (error) => {
+      noticeFolderFindFailure(notices, error);
     },
-  );
+    onShareStillUnreachable: (missing) => {
+      folderNotices.stillFailing(missing);
+      stillFailing = [...stillFailing, missing.folder.id];
+    },
+    onShareBack: (missing) => {
+      folderNotices.back(missing, screenshotMode.isOn);
+      stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
+    },
+    onSettled: () => needsAttention.refresh(),
+  });
 
   function returnFocusFromSharePicker(event: Event): void {
     const opener = sharePickerOpener;
@@ -541,12 +541,17 @@
     )?.dataset.folderNoticeId;
   }
 
+  const folderReads = new NewestRead();
+  const hiddenReads = new NewestRead();
+
   async function loadMissingFolders(): Promise<void> {
+    const takesFolders = folderReads.begin();
+    const takesHidden = hiddenReads.begin();
     const [missing, hidden] = await Promise.all([
-      commands.missingLibraryFolders(),
+      askMissingFolders(),
       commands.libraryHiddenSeriesCount(),
     ]);
-    if (missing.status === "ok") {
+    if (takesFolders(missing) && missing.status === "ok") {
       const focusedId = focusedFolderNoticeId();
       if (
         focusedId !== undefined &&
@@ -557,7 +562,9 @@
       missingFolders = missing.data;
       folderNotices.show(missing.data);
     }
-    hiddenSeries = hidden.status === "ok" ? (hidden.data ?? 0) : 0;
+    if (takesHidden(hidden) && hidden.status === "ok") {
+      hiddenSeries = hidden.data ?? 0;
+    }
   }
 
   const showSeries = leavingToShow(commands.showSeriesInFolder, folderShown);
@@ -909,6 +916,13 @@
     isPaging &&
       chosenPage === previewedLoading &&
       library.list.kind === "loading",
+  );
+  const showsFolderCards = $derived(
+    isEmpty ||
+      !(
+        (library.list.kind === "loading" && !keepsLoadingPager) ||
+        library.list.kind === "failed"
+      ),
   );
   const isLoadingOnPhone = $derived(
     keepsLoadingPager ||
@@ -1546,8 +1560,12 @@
       void unfilteredCounts.refresh();
       pages.refreshBeside();
     }, reportFailure);
+    const stopRefreshingAlong = needsAttention.refreshAlong(loadMissingFolders);
     return () => {
       stopListening();
+      stopRefreshingAlong();
+      folderReads.end();
+      hiddenReads.end();
       stopRestoringFolderNotices();
       folderNotices.withdrawAll();
     };
@@ -1577,6 +1595,42 @@
 
   $effect(keepFocusOnPageOnceEmptyActionChanges);
 </script>
+
+{#snippet folderCards()}
+  {#each cardedFolders as card (card.folder.id)}
+    <div
+      class="mbs-sm ios:mbs-none"
+      data-folder-notice-id={card.folder.id}
+      hidden={androidPhone.isOn &&
+        folderFinder.isChoosingFolder(card.folder.id)}
+    >
+      <MissingFolderCard
+        missing={card}
+        isStillFailing={stillFailing.includes(card.folder.id)}
+        handlers={folderHandlers}
+        onDismiss={({ folder }: MissingFolder) => {
+          if (focusedFolderNoticeId() === folder.id) {
+            focusPageHeading({ preventScroll: true });
+          }
+          dismissForThisVisit(folder.id);
+          missingFolders = [...missingFolders];
+        }}
+      />
+    </div>
+  {/each}
+{/snippet}
+
+{#snippet androidAttention()}
+  {#if showsAttentionDot && androidPhone.isOn}
+    <NeedsAttentionDot
+      count={needsAttention.problems.length}
+      isOpen={needsAttention.isShown}
+      onOpen={() => {
+        needsAttention.show();
+      }}
+    />
+  {/if}
+{/snippet}
 
 {#snippet pageCovers(page: TabPage, props: CoversLook)}
   {#if page.series.list.kind === "loaded"}
@@ -1801,15 +1855,7 @@
         />
       {/if}
       {#if showsLibraryTools && libraryView !== undefined && chosenListing !== undefined}
-        {#if showsAttentionDot && androidPhone.isOn}
-          <NeedsAttentionDot
-            count={needsAttention.problems.length}
-            isOpen={needsAttention.isShown}
-            onOpen={() => {
-              needsAttention.show();
-            }}
-          />
-        {/if}
+        {@render androidAttention()}
         {#if !isMac}
           <LibrarySearchEntry platform={data.appInfo.platform} />
         {/if}
@@ -1863,6 +1909,7 @@
           }}
         />
       {:else if (isEmpty || library.list.kind === "failed") && androidPhone.isOn}
+        {@render androidAttention()}
         <LibrarySearchEntry platform={data.appInfo.platform} />
         <LibraryMore
           bind:trigger={moreTrigger}
@@ -1942,6 +1989,9 @@
       usesStandIns={screenshotMode.isOn}
       focusAfter={returnFocusFromNotice}
     />
+    {#if showsFolderCards}
+      {@render folderCards()}
+    {/if}
     {#if isEmpty}
       <EmptyState
         icon={FolderOpen}
@@ -2001,27 +2051,6 @@
         </Button>
       </EmptyState>
     {:else}
-      {#each cardedFolders as card (card.folder.id)}
-        <div
-          class="mbs-sm ios:mbs-none"
-          data-folder-notice-id={card.folder.id}
-          hidden={androidPhone.isOn &&
-            folderFinder.isChoosingFolder(card.folder.id)}
-        >
-          <MissingFolderCard
-            missing={card}
-            isStillFailing={stillFailing.includes(card.folder.id)}
-            handlers={folderHandlers}
-            onDismiss={({ folder }: MissingFolder) => {
-              if (focusedFolderNoticeId() === folder.id) {
-                focusPageHeading({ preventScroll: true });
-              }
-              dismissForThisVisit(folder.id);
-              missingFolders = [...missingFolders];
-            }}
-          />
-        </div>
-      {/each}
       <FolderNotice
         class="mbs-sm"
         {adding}

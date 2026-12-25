@@ -182,7 +182,7 @@ async function send(
 }
 
 /** WebView2 can leave a script unanswered past the script timeout while a cold app's page is busy, and a later attempt is answered. */
-async function untilScriptAnswers<T>(
+export async function untilScriptAnswers<T>(
   attempt: () => Promise<T | undefined>,
 ): Promise<T | undefined> {
   try {

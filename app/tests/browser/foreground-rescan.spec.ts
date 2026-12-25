@@ -1,10 +1,16 @@
 import type { BrowserContext, Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import {
+  CommandFailure,
+  emitFakeEvent,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   expect,
+  framesPassed,
   leaveAndComeBack,
+  MISSING_COMICS,
   onPlatform,
   openFakeApp,
   test,
@@ -12,6 +18,7 @@ import {
 } from "./fixtures.ts";
 import { TROUBLED_FOLDERS } from "../../src/lib/sample-library/sample-states.ts";
 import { sampleLibraryOn } from "./screens.ts";
+import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { stopTheClock } from "./stopped-clock.ts";
 
 const SWITCH_NAME = "Check folders for new books";
@@ -112,6 +119,15 @@ test.describe("on a phone coming back while a rescan runs", () => {
 
 const COUNTED_FOLDER_RESCANS: string[] = [];
 const SHOWN_FOLDER = TROUBLED_FOLDERS.empty.id;
+const ON_THE_SAME_CARD = {
+  ...MISSING_COMICS,
+  folder: {
+    ...MISSING_COMICS.folder,
+    id: "5a4d1e00-0000-4000-8002-000000000003",
+    name: "Sample Shelf",
+    location: "/media/Sample Shelf",
+  },
+};
 const OWN_RETURN_LIMIT_MS = 120_000;
 
 function countingFolders(backend: FakeBackend): FakeBackend {
@@ -223,6 +239,154 @@ test.describe("on Android coming back from a screen the app opened", () => {
     await leaveAndComeBack(page);
     await expect.poll(() => calls.rescans).toBe(2);
     expect(COUNTED_FOLDER_RESCANS).toEqual([SHOWN_FOLDER]);
+  });
+
+  for (const { from, open } of [
+    {
+      from: "the library",
+      open: (page: Page) =>
+        page.getByRole("button", { name: "Find the folder" }).click(),
+    },
+    {
+      from: "Needs attention",
+      open: async (page: Page) => {
+        await page.getByRole("button", { name: /need.*attention/i }).click();
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Find it" })
+          .click();
+      },
+    },
+  ]) {
+    test(`rescans the folder looked for from ${from} after a folder picker left with nothing chosen, so a card put back in shows`, async ({
+      context,
+    }) => {
+      const page = await openCounting(
+        context,
+        (opened) => ({
+          ...onPlatform("android").backend,
+          missingLibraryFolders: () => [MISSING_COMICS],
+          relocateLibraryFolder: async () => {
+            await leaveAndComeBack(opened());
+            return null;
+          },
+        }),
+        "/",
+      );
+
+      await open(page);
+
+      await expect
+        .poll(() => COUNTED_FOLDER_RESCANS)
+        .toEqual([MISSING_COMICS.folder.id]);
+      expect(calls.rescans).toBe(1);
+    });
+  }
+
+  for (const { ends, relocated, rescanned } of [
+    {
+      ends: "a folder was chosen, which reads it",
+      relocated: () => ({
+        id: MISSING_COMICS.folder.id,
+        name: MISSING_COMICS.folder.name,
+        outcome: { kind: "foundEmpty" as const },
+      }),
+      rescanned: [],
+    },
+    {
+      ends: "the folder chosen could not be linked",
+      relocated: () => {
+        throw new CommandFailure({
+          code: "folderUnreadable",
+          message: "no access",
+        });
+      },
+      rescanned: [MISSING_COMICS.folder.id],
+    },
+  ]) {
+    test(`reads the folder looked for once when ${ends}`, async ({
+      context,
+    }) => {
+      const asked = { isAnswered: false };
+      const page = await openCounting(
+        context,
+        (opened) => ({
+          ...onPlatform("android").backend,
+          missingLibraryFolders: () => [MISSING_COMICS],
+          relocateLibraryFolder: async () => {
+            await leaveAndComeBack(opened());
+            asked.isAnswered = true;
+            return relocated();
+          },
+        }),
+        "/",
+      );
+
+      await page.getByRole("button", { name: "Find the folder" }).click();
+      await expect.poll(() => asked.isAnswered).toBe(true);
+      await emitFakeEvent(page, "library-changed");
+      await framesPassed(page);
+
+      await expect.poll(() => COUNTED_FOLDER_RESCANS).toEqual(rescanned);
+      expect(calls.rescans).toBe(1);
+    });
+  }
+
+  test("brings back both folders of a card put in while one was looked for, each read once", async ({
+    context,
+  }) => {
+    const card = { isIn: false, named: new Set<string>() };
+    const both = [MISSING_COMICS, ON_THE_SAME_CARD];
+    const series = sampleSeries(2);
+    const unread = () =>
+      both.filter(({ folder }) => !COUNTED_FOLDER_RESCANS.includes(folder.id));
+    const page = await openCounting(
+      context,
+      (opened) => {
+        const backend: FakeBackend = {
+          ...onPlatform("android").backend,
+          librarySeries: pagedSeries(() => series.slice(unread().length)),
+          missingLibraryFolders: () => (card.isIn ? [] : both),
+          waitingLibraryFolders: () => {
+            const waiting = card.isIn
+              ? unread()
+                  .map(({ folder }) => folder.id)
+                  .filter((id) => !card.named.has(id))
+              : [];
+            for (const id of waiting) {
+              card.named.add(id);
+            }
+            return waiting;
+          },
+          relocateLibraryFolder: async () => {
+            await leave(opened(), "hidden");
+            card.isIn = true;
+            await emitFakeEvent(opened(), "library-changed");
+            await framesPassed(opened());
+            await leave(opened(), "visible");
+            return null;
+          },
+        };
+        return backend;
+      },
+      "/",
+    );
+    const found = page
+      .getByRole("list", { name: "Series" })
+      .getByRole("listitem");
+    await expect(
+      page.getByRole("button", { name: "Find the folder" }).first(),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Find the folder" }).first().click();
+    await expect.poll(() => COUNTED_FOLDER_RESCANS.length).toBe(2);
+    await emitFakeEvent(page, "library-changed");
+
+    await expect(found).toHaveCount(2);
+    expect(COUNTED_FOLDER_RESCANS.toSorted()).toEqual(
+      both.map(({ folder }) => folder.id).toSorted(),
+    );
+    expect(calls.rescans).toBe(1);
   });
 
   test("rescans every folder when the person stays away past the limit after the file manager", async ({

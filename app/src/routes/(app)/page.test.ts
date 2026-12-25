@@ -94,7 +94,10 @@ function listing(
       if (command === "library_tabs") {
         return NEW_LIBRARY_TABS;
       }
-      if (command === "missing_library_folders") {
+      if (
+        command === "missing_library_folders" ||
+        command === "waiting_library_folders"
+      ) {
         return [];
       }
       if (command === "library_hidden_series_count") {
@@ -244,7 +247,10 @@ test("says when the library's series can't be listed", async () => {
       if (command === "library_tabs") {
         return NEW_LIBRARY_TABS;
       }
-      if (command === "missing_library_folders") {
+      if (
+        command === "missing_library_folders" ||
+        command === "waiting_library_folders"
+      ) {
         return [];
       }
       if (command === "library_hidden_series_count") {

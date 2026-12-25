@@ -55,6 +55,7 @@
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
+  import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { fixProblem } from "#lib/problems/fix-problem.ts";
   import { readBackupsStopped } from "#lib/backups/backups-stopped.ts";
@@ -144,7 +145,7 @@
   const needsAttention = setNeedsAttention(
     new NeedsAttention(
       {
-        missingFolders: () => commands.missingLibraryFolders(),
+        missingFolders: askMissingFolders,
         storageUse: () => storage.use,
         backupsStopped: () => readBackupsStopped(backupsAsk.isOn),
       },
@@ -153,7 +154,7 @@
   );
   const folderFinder = noticingFolderFinder(
     notices,
-    () => needsAttention.gather(),
+    () => needsAttention.refresh(),
     () => screenshotMode.isOn,
   );
   let isShowingShortcuts = $state(false);
@@ -268,9 +269,13 @@
     if (offersUpdateCheck(data.appInfo)) {
       void updateNotices.keepWords(noticeWords());
     }
-    return listenForLibraryChanges(() => {
+    const stopListening = listenForLibraryChanges(() => {
       void needsAttention.gather();
     }, reportFailure);
+    return () => {
+      stopListening();
+      needsAttention.stop();
+    };
   });
 </script>
 

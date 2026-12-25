@@ -33,6 +33,7 @@ const COMMANDS_THAT_CHANGE_A_PHONE = [
   /\bmv\b/,
   /\bpush\b/,
   /\binstall -r\b/,
+  /\bsm (?:partition|set-virtual-disk|unmount|mount|forget)\b/,
 ];
 const APPIUM_CALLS_THAT_CHANGE_A_PHONE = [
   /\bremoveApp\b/,

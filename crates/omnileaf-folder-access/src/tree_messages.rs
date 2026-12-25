@@ -1,6 +1,6 @@
 use std::io;
 
-use omnileaf_engine::{AndroidTree, RootLocator, TreeUri};
+use omnileaf_engine::{AndroidTree, RootLocator, TreeStanding, TreeUri};
 use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 
 use crate::{Document, DocumentId, PersistedGrant, place::place_of};
@@ -58,6 +58,13 @@ struct Grant {
     #[serde(deserialize_with = "tree_uri")]
     uri: TreeUri,
     persisted_at_ms: i64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Standing {
+    is_volume_mounted: bool,
+    is_granted: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -139,6 +146,15 @@ impl Grants {
                 persisted_at_ms: grant.persisted_at_ms,
             })
             .collect()
+    }
+}
+
+impl From<Standing> for TreeStanding {
+    fn from(standing: Standing) -> Self {
+        Self {
+            is_volume_mounted: standing.is_volume_mounted,
+            is_granted: standing.is_granted,
+        }
     }
 }
 
@@ -403,6 +419,26 @@ mod tests {
             r#"{"grants":[{"uri":"content://documents.test/document/7","persistedAtMs":42}]}"#;
 
         assert!(serde_json::from_str::<Grants>(reply).is_err());
+    }
+
+    #[test]
+    fn reads_how_a_tree_stands_with_its_volume_and_its_grant() {
+        let reply = r#"{"isVolumeMounted":false,"isGranted":true}"#;
+
+        let standing = TreeStanding::from(serde_json::from_str::<Standing>(reply).unwrap());
+
+        assert_eq!(
+            standing,
+            TreeStanding {
+                is_volume_mounted: false,
+                is_granted: true,
+            }
+        );
+    }
+
+    #[test]
+    fn refuses_a_standing_that_leaves_a_fact_out() {
+        assert!(serde_json::from_str::<Standing>(r#"{"isVolumeMounted":true}"#).is_err());
     }
 
     #[test]

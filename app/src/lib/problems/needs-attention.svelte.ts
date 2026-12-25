@@ -1,7 +1,9 @@
 import { createContext } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 
 import type { BackupsAttention } from "#lib/backups/backup-words.ts";
 import type { IpcError, MissingFolder, StorageUse } from "#lib/ipc/bindings.ts";
+import { NewestRead } from "#lib/page/newest-read.ts";
 
 /** Backups that have stopped for three days, with the home folder whose Backups folder they go to. */
 export interface BackupsStopped {
@@ -28,6 +30,9 @@ export class NeedsAttention {
   #folderProblems: readonly Problem[] = $state.raw([]);
   #backupsStopped: BackupsStopped | undefined = $state.raw();
   #isShown = $state(false);
+  readonly #folderReads = new NewestRead();
+  readonly #backupReads = new NewestRead();
+  readonly #refreshedAlong = new SvelteSet<() => Promise<void>>();
 
   constructor(
     private readonly sources: ProblemSources,
@@ -63,12 +68,39 @@ export class NeedsAttention {
     this.#isShown = false;
   }
 
+  /** Refreshes another place that shows the same folders whenever this one is refreshed, until the returned function is called. */
+  refreshAlong(refresh: () => Promise<void>): () => void {
+    this.#refreshedAlong.add(refresh);
+    return () => {
+      this.#refreshedAlong.delete(refresh);
+    };
+  }
+
+  async refresh(): Promise<void> {
+    await Promise.all([
+      this.gather(),
+      ...Array.from(this.#refreshedAlong, (refresh) => refresh()),
+    ]);
+  }
+
+  stop(): void {
+    this.#folderReads.end();
+    this.#backupReads.end();
+  }
+
   async gather(): Promise<void> {
+    const takesFolders = this.#folderReads.begin();
+    const takesBackups = this.#backupReads.begin();
     const [missing, stopped] = await Promise.all([
       this.sources.missingFolders(),
       this.sources.backupsStopped?.(),
     ]);
-    this.#backupsStopped = stopped;
+    if (takesBackups({ status: "ok" })) {
+      this.#backupsStopped = stopped;
+    }
+    if (!takesFolders(missing)) {
+      return;
+    }
     if (missing.status === "error") {
       this.onError(missing.error);
       return;

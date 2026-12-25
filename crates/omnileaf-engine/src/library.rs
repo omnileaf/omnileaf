@@ -61,18 +61,19 @@ use tokio::{
 };
 
 use crate::{
-    AdultContent, AppLanguage, BookCursor, BookFile, BookId, BookNumber, BookPlace, BookSessions,
-    BooksRemoval, CategoryId, ChapterCursor, ChapterHitPage, ChapterVolume, ClearedBookmarks,
-    CoversPerRowOutOfRange, CreatorSeries, DetailEdits, FileRemoval, FileType, FolderCursor,
-    FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan,
-    FolderScan, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
-    HomeChoice, LibraryChanges, LibraryFilter, LibraryFilterChoices, LibraryFolder,
-    LibraryFolderGroup, LibraryListing, LibrarySearch, LibrarySection, LibraryTab, LibraryView,
-    LibraryWriter, LocalDay, LogStandIns, MissingFolder, Platform, ReadMark, ReadingSummary,
-    ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark,
-    ScanProgress, SeriesBook, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails,
-    SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, StandInsAsked,
-    StandInsFound, UnreachableShare, UtcOffset, WriterCursor, WriterPage,
+    AdultContent, AppLanguage, AskTreeStanding, BookCursor, BookFile, BookId, BookNumber,
+    BookPlace, BookSessions, BooksRemoval, CategoryId, ChapterCursor, ChapterHitPage,
+    ChapterVolume, ClearedBookmarks, CoversPerRowOutOfRange, CreatorSeries, DetailEdits,
+    FileRemoval, FileType, FolderCursor, FolderGroupCursor, FolderGroupId, FolderGroupPage,
+    FolderId, FolderPage, FolderRescan, FolderScan, FoundLibrary, HistoryCursor, HistoryMark,
+    HistoryOf, HistoryPage, HistorySeries, HomeChoice, LibraryChanges, LibraryFilter,
+    LibraryFilterChoices, LibraryFolder, LibraryFolderGroup, LibraryListing, LibrarySearch,
+    LibrarySection, LibraryTab, LibraryView, LibraryWriter, LocalDay, LogStandIns, MissingFolder,
+    Platform, ReadMark, ReadingSummary, ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget,
+    RescanOutcome, ResolvedBookmark, ScanProgress, SeriesBook, SeriesBookListing, SeriesBookPage,
+    SeriesCursor, SeriesDetails, SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress,
+    ShareLookup, StandInsAsked, StandInsFound, TreeStanding, UnreachableShare, UtcOffset,
+    WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
     android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
@@ -96,7 +97,7 @@ use crate::{
     },
     library_tabs::arranged,
     macos_share::share_address_in_mount_table,
-    missing_folder::MissingRoot,
+    missing_folder::{MissingRoot, Places},
     moved_home::{move_home, settle_home},
     network_share::unreachable_share_of,
     open_books::BookFileAt,
@@ -115,6 +116,7 @@ use crate::{
     series_details::shown_details,
     series_overview::SeriesDetailSources,
     stand_ins::found,
+    tree_standing::{BeingRead, TreeStandings},
 };
 
 pub(crate) const DATABASE_FILE: &str = "library.sqlite";
@@ -194,6 +196,7 @@ pub struct Library {
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     keep_tree: Option<OpenTree>,
+    tree_standings: TreeStandings,
     reading_trees: sync::Mutex<Vec<(AndroidTree, Arc<dyn omnileaf_formats::Storage>)>>,
     pub(crate) opened_files: OpenedFiles,
 }
@@ -214,6 +217,12 @@ impl RescanRequest {
         series_renames: SeriesRenames::Skip,
         ..Self::UNASKED
     };
+}
+
+/// A folder's turn to be read, with the lock that lets no other scan run beside it.
+struct Reading<'a> {
+    turn: BeingRead<'a>,
+    scanning: MutexGuard<'a, ()>,
 }
 
 struct RootFiles {
@@ -645,6 +654,7 @@ impl Library {
             private_places,
             open_tree: None,
             keep_tree: None,
+            tree_standings: TreeStandings::default(),
             reading_trees: sync::Mutex::default(),
             opened_files: OpenedFiles::default(),
         };
@@ -668,6 +678,15 @@ impl Library {
     pub fn keeping_trees_with(self, keep: OpenTree) -> Self {
         Self {
             keep_tree: Some(keep),
+            ..self
+        }
+    }
+
+    /// Asks after a tree that can't be read, so its problem names what became of it.
+    #[must_use]
+    pub fn asking_after_trees_with(self, ask: AskTreeStanding) -> Self {
+        Self {
+            tree_standings: TreeStandings::asking_with(ask),
             ..self
         }
     }
@@ -788,6 +807,7 @@ impl Library {
             location: folder_location(&locator),
         });
         on_progress(ScanProgress::Finding { found: 0 });
+        let standing_before = self.standing_before_scan(&locator).await;
         let layout = find_books_in(
             Arc::clone(&files.storage),
             files.folder.clone(),
@@ -799,7 +819,7 @@ impl Library {
             replaced,
             kind,
             is_new,
-        } = self.link(locator).await?;
+        } = self.link(locator.clone()).await?;
         let offers_order = !matches!(starter, ScanStarter::DroppedFolder) || is_new;
         let linked = (kind == RootKind::Linked && offers_order).then_some(FolderId(root));
         let target = self.target(root, RootKind::Linked, files).await?;
@@ -813,7 +833,8 @@ impl Library {
                 self.noting_writes(on_progress),
             )
             .await?;
-            self.note_availability(root, None, &result.outcome).await?;
+            self.note_availability(root, &locator, None, standing_before, &result.outcome)
+                .await?;
             self.note_catalog_written();
             let (changes, series, books) = if let RescanOutcome::Rescanned(changes) = result.outcome
             {
@@ -2830,8 +2851,26 @@ impl Library {
         &self,
         shares: &impl ShareLookup,
     ) -> Result<Vec<MissingFolder>, LibraryError> {
+        let places = self.places(shares);
+        let mut missing = Vec::new();
+        for root in self.missing_roots().await? {
+            missing.extend(root.into_missing_folder(&places).await);
+        }
+        Ok(missing)
+    }
+
+    /// Names each folder that waits to be read again, once, for the app to rescan.
+    pub async fn waiting_folders(&self) -> Result<Vec<FolderId>, LibraryError> {
+        let mut waiting = Vec::new();
+        for root in self.missing_roots().await? {
+            waiting.extend(root.into_newly_waiting(&self.tree_standings).await);
+        }
+        Ok(waiting.into_iter().map(FolderId).collect())
+    }
+
+    async fn missing_roots(&self) -> Result<Vec<MissingRoot>, LibraryError> {
         let adult_seen = self.adult_seen();
-        let roots = self
+        Ok(self
             .store
             .database()
             .read(move |connection| {
@@ -2841,12 +2880,7 @@ impl Library {
                     .map(|root| MissingRoot::read(connection, root, leaves_out_adult))
                     .collect::<Result<Vec<_>, _>>()
             })
-            .await?;
-        let mut missing = Vec::with_capacity(roots.len());
-        for root in roots {
-            missing.push(root.into_missing_folder(shares).await);
-        }
-        Ok(missing)
+            .await?)
     }
 
     pub async fn missing_folder_of_series(
@@ -2873,6 +2907,13 @@ impl Library {
         .await
     }
 
+    fn places<'a, Shares: ShareLookup>(&'a self, shares: &'a Shares) -> Places<'a, Shares> {
+        Places {
+            shares,
+            trees: &self.tree_standings,
+        }
+    }
+
     async fn missing_folder_holding(
         &self,
         missing_root: impl FnOnce(&Connection) -> Result<Option<LibraryRoot>, omnileaf_db::Error>
@@ -2892,7 +2933,7 @@ impl Library {
             })
             .await?;
         Ok(match root {
-            Some(root) => Some(root.into_missing_folder(shares).await),
+            Some(root) => root.into_missing_folder(&self.places(shares)).await,
             None => None,
         })
     }
@@ -2998,8 +3039,9 @@ impl Library {
         id: FolderId,
         folder: impl Into<RootLocator>,
     ) -> Result<FolderRescan, LibraryError> {
+        let turn = self.tree_standings.reading(id.0);
         let locator = self.folder_to_read(folder.into()).await?;
-        let scanning = self.catalog_change_lock.lock().await;
+        let reading = self.reading_in(turn).await;
         let chosen = self
             .store
             .database()
@@ -3010,8 +3052,9 @@ impl Library {
             RootChoice::Substituted => RescanRequest::CHOSEN_AGAIN,
             RootChoice::AlreadyLinked => return Err(LibraryError::FolderAlreadyInLibrary { id }),
         };
+        self.tree_standings.forget_failed_scan(id.0);
         self.note_catalog_written();
-        let rescanned = self.rescan_while_scanning(id, scanning, rescan).await.1;
+        let rescanned = self.rescan_while_scanning(id, reading, rescan).await.1;
         Ok(self.counts_told(rescanned?))
     }
 
@@ -3075,24 +3118,36 @@ impl Library {
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn rescan_folder(&self, id: FolderId) -> Result<FolderRescan, LibraryError> {
-        Ok(self.counts_told(self.rescan_folder_counted(id).await?))
+        let turn = self.tree_standings.reading(id.0);
+        Ok(self.counts_told(self.rescan_folder_counted(id, turn).await?))
     }
 
-    async fn rescan_folder_counted(&self, id: FolderId) -> Result<FolderRescan, LibraryError> {
-        let scanning = self.catalog_change_lock.lock().await;
-        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
+    async fn rescan_folder_counted(
+        &self,
+        id: FolderId,
+        turn: BeingRead<'_>,
+    ) -> Result<FolderRescan, LibraryError> {
+        let reading = self.reading_in(turn).await;
+        self.rescan_while_scanning(id, reading, RescanRequest::UNASKED)
             .await
             .1
     }
 
+    async fn reading_in<'a>(&'a self, turn: BeingRead<'a>) -> Reading<'a> {
+        Reading {
+            turn,
+            scanning: self.catalog_change_lock.lock().await,
+        }
+    }
+
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn rescan_folder_followed(&self, id: FolderId, kept: ResultKept) -> ScanEnded {
-        let scanning = self.catalog_change_lock.lock().await;
+        let reading = self.reading_in(self.tree_standings.reading(id.0)).await;
         let how = RescanRequest {
             kept,
             ..RescanRequest::UNASKED
         };
-        let (scan, rescanned) = self.rescan_while_scanning(id, scanning, how).await;
+        let (scan, rescanned) = self.rescan_while_scanning(id, reading, how).await;
         ScanEnded::of(scan, &rescanned)
     }
 
@@ -3101,12 +3156,12 @@ impl Library {
         id: FolderId,
         copied: Vec<PathBuf>,
     ) -> Result<FolderRescan, LibraryError> {
-        let scanning = self.catalog_change_lock.lock().await;
+        let reading = self.reading_in(self.tree_standings.reading(id.0)).await;
         let how = RescanRequest {
             removed_books: RemovedBooks::BringingBackUnder(copied),
             ..RescanRequest::UNASKED
         };
-        self.rescan_while_scanning(id, scanning, how).await.1
+        self.rescan_while_scanning(id, reading, how).await.1
     }
 
     #[tracing::instrument(skip_all)]
@@ -3147,8 +3202,12 @@ impl Library {
                 tracing::debug!("leave the folders whose turn came until no other scan runs");
                 break;
             };
+            let reading = Reading {
+                turn: self.tree_standings.reading(id.0),
+                scanning,
+            };
             let (_, rescan) = self
-                .rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
+                .rescan_while_scanning(id, reading, RescanRequest::UNASKED)
                 .await;
             match unless_removed(rescan) {
                 Ok(Some(rescan)) => {
@@ -3209,15 +3268,19 @@ impl Library {
     async fn rescan_while_scanning(
         &self,
         id: FolderId,
-        _scanning: MutexGuard<'_, ()>,
+        reading: Reading<'_>,
         how: RescanRequest,
     ) -> (ScanId, Result<FolderRescan, LibraryError>) {
+        let Reading {
+            turn,
+            scanning: _scanning,
+        } = reading;
         let scan = self
             .folder_scans
             .start(folder_scans::rescanning(id), how.kept);
         let scan_id = scan.id();
         let rescanned = self
-            .rescan_root(id, &how, |progress| scan.step(&progress))
+            .rescan_root(id, turn, &how, |progress| scan.step(&progress))
             .await;
         scan.rescanned(&rescanned);
         (scan_id, rescanned)
@@ -3226,6 +3289,7 @@ impl Library {
     async fn rescan_root(
         &self,
         id: FolderId,
+        turn: BeingRead<'_>,
         how: &RescanRequest,
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderRescan, LibraryError> {
@@ -3236,6 +3300,7 @@ impl Library {
             .await?;
         let name = folder_name(&root_folder(&root.locator));
         on_progress(ScanProgress::Finding { found: 0 });
+        let standing_before = self.standing_before_scan(&root.locator).await;
         let rescan = if let Some(files) = self.files_of(&root.locator) {
             self.rescan_files(root.id, unplugging_kind(&root), files, how, on_progress)
                 .await?
@@ -3244,8 +3309,19 @@ impl Library {
             RescanOutcome::Unreachable.into()
         };
         self.let_reading_tree_go(&root.locator);
-        self.note_availability(root.id, root.unavailable_since_ms, &rescan.outcome)
+        let is_told = self
+            .note_availability(
+                root.id,
+                &root.locator,
+                root.unavailable_since_ms,
+                standing_before,
+                &rescan.outcome,
+            )
             .await?;
+        drop(turn);
+        if is_told {
+            self.note_catalog_written();
+        }
         Ok(FolderRescan {
             id,
             name,
@@ -3401,11 +3477,17 @@ impl Library {
     pub async fn rescan_folders(&self) -> Result<Vec<FolderRescan>, LibraryError> {
         let filings = self.android_imports.filings();
         let mut rescans = Vec::new();
-        for id in self.folder_ids().await? {
+        let turns: Vec<_> = self
+            .folder_ids()
+            .await?
+            .into_iter()
+            .map(|id| (id, self.tree_standings.reading(id.0)))
+            .collect();
+        for (id, turn) in turns {
             if self.android_imports.is_filing_or_filed_since(id, filings) {
                 continue;
             }
-            rescans.extend(unless_removed(self.rescan_folder_counted(id).await)?);
+            rescans.extend(unless_removed(self.rescan_folder_counted(id, turn).await)?);
         }
         Ok(self.counts_told(rescans))
     }
@@ -3576,20 +3658,42 @@ impl Library {
             .await?)
     }
 
+    async fn standing_before_scan(&self, locator: &RootLocator) -> Option<TreeStanding> {
+        match locator {
+            RootLocator::AndroidTree(tree) => self.tree_standings.before_scan(tree).await,
+            RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => None,
+        }
+    }
+
+    /// Says whether readers of the library are to be told that what it holds of the folder changed.
     async fn note_availability(
         &self,
         root: RootId,
+        locator: &RootLocator,
         unavailable_since_ms: Option<i64>,
+        standing_before: Option<TreeStanding>,
         outcome: &RescanOutcome,
-    ) -> Result<(), LibraryError> {
+    ) -> Result<bool, LibraryError> {
+        let has_another_cause = if let (
+            RescanOutcome::Unreachable,
+            RootLocator::AndroidTree(tree),
+        ) = (outcome, locator)
+        {
+            self.tree_standings
+                .note_failed_scan(root, tree, standing_before)
+                .await
+        } else {
+            self.tree_standings.forget_failed_scan(root);
+            false
+        };
         let database = self.store.database();
-        match (outcome, unavailable_since_ms) {
-            (RescanOutcome::Rescanned(_), None) => {}
+        Ok(match (outcome, unavailable_since_ms) {
+            (RescanOutcome::Rescanned(_), None) => false,
             (RescanOutcome::Rescanned(_), Some(_)) => {
                 database
                     .write(move |transaction| mark_root_available(transaction, root))
                     .await?;
-                self.note_catalog_written();
+                true
             }
             (RescanOutcome::Unreachable | RescanOutcome::FoundEmpty, was_unavailable) => {
                 let since_ms = self.now_ms();
@@ -3603,12 +3707,9 @@ impl Library {
                         note_root_looks_empty(transaction, root, looks_empty)
                     })
                     .await?;
-                if is_new || changed {
-                    self.note_catalog_written();
-                }
+                is_new || changed || has_another_cause
             }
-        }
-        Ok(())
+        })
     }
 
     fn noting_writes<'a>(

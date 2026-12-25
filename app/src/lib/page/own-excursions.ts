@@ -7,16 +7,19 @@ const LEAVING_WINDOW_MS = 5_000;
 /** Past this, a return from a screen the app opened counts as the person coming back from elsewhere. */
 export const OWN_RETURN_LIMIT_MS = 120_000;
 
+/** A time away on a screen the app opened, with the folders it was opened for and whether each is still to be read once that screen has answered. */
 export interface Excursion {
-  readonly folders: ReadonlySet<FolderId>;
+  readonly folders: ReadonlyMap<FolderId, Promise<boolean>>;
 }
 
 class Leaving implements Excursion {
-  readonly folders = new Set<FolderId>();
+  readonly folders = new Map<FolderId, Promise<boolean>>();
+  hasLeft = false;
 }
 
 class OwnExcursions {
   #opened = 0;
+  readonly #lookedFor = new Map<FolderId, Promise<boolean>>();
   #leaving:
     { readonly untilMs: number; readonly excursion: Leaving } | undefined;
   #away: { readonly sinceMs: number; readonly excursion: Leaving } | undefined;
@@ -49,9 +52,35 @@ class OwnExcursions {
     return opened;
   }
 
+  /** Keeps a folder as looked for until the command that looks for it answers or fails. */
+  whileLookingFor(
+    folder: FolderId,
+    excursion: Leaving,
+    isLeftUnread: Promise<boolean>,
+  ): void {
+    excursion.folders.set(folder, isLeftUnread);
+    const isSeenTo = isLeftUnread.then((isUnread) => {
+      this.#lookedFor.delete(folder);
+      return !isUnread || excursion.hasLeft;
+    });
+    this.#lookedFor.set(folder, isSeenTo);
+  }
+
+  /** Tells whether a folder is read by looking for it, or on the way back from a screen the app left for. */
+  async seesTo(folder: FolderId): Promise<boolean> {
+    return (
+      this.#lookedFor.get(folder) ??
+      this.#away?.excursion.folders.has(folder) ??
+      false
+    );
+  }
+
   hidden(): void {
     const pending = this.#leaving;
     this.#leaving = undefined;
+    if (pending !== undefined) {
+      pending.excursion.hasLeft = true;
+    }
     this.#away =
       pending !== undefined && Date.now() <= pending.untilMs
         ? { sinceMs: Date.now(), excursion: pending.excursion }
@@ -79,6 +108,24 @@ export function leavingTheApp<Args extends unknown[], Result>(
   };
 }
 
+export function leavingToLookFor<Args extends unknown[], Result>(
+  open: (...args: Args) => Promise<Result>,
+  folderLookedFor: (...args: Args) => FolderId,
+  isLeftUnread: (result: Result) => boolean,
+): (...args: Args) => Promise<Result> {
+  return (...args) => {
+    const folder = folderLookedFor(...args);
+    const excursion = ownExcursions.leaving();
+    const looking = ownExcursions.whileOpen(open(...args));
+    ownExcursions.whileLookingFor(
+      folder,
+      excursion,
+      looking.then(isLeftUnread, () => true),
+    );
+    return looking;
+  };
+}
+
 export function leavingToShow<Args extends unknown[], Shown>(
   open: (...args: Args) => Promise<Shown>,
   folderShown: (shown: Shown, ...args: Args) => FolderId | null,
@@ -88,8 +135,21 @@ export function leavingToShow<Args extends unknown[], Shown>(
     const shown = await ownExcursions.whileOpen(open(...args));
     const folder = folderShown(shown, ...args);
     if (folder !== null) {
-      excursion.folders.add(folder);
+      excursion.folders.set(folder, Promise.resolve(true));
     }
     return shown;
   };
+}
+
+export function rescanLeftUnread(
+  excursion: Excursion | undefined,
+  rescan: (folder: FolderId) => unknown,
+): void {
+  for (const [folder, isLeftUnread] of excursion?.folders ?? []) {
+    void isLeftUnread.then((isUnread) => {
+      if (isUnread) {
+        rescan(folder);
+      }
+    });
+  }
 }

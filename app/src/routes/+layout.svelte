@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ownExcursions } from "#lib/page/own-excursions.ts";
+  import { ownExcursions, rescanLeftUnread } from "#lib/page/own-excursions.ts";
   import ReportCaptureLayer from "#lib/problem-report/ReportCaptureLayer.svelte";
   import { onMount, untrack } from "svelte";
 
@@ -364,9 +364,7 @@
       return;
     }
     if (keepsOwnReturns && ownReturn !== undefined) {
-      for (const folder of ownReturn.folders) {
-        void rescanFolderOnce(folder);
-      }
+      rescanLeftUnread(ownReturn, rescanFolderOnce);
       return;
     }
     void everyFolderRescan.request("quiet");

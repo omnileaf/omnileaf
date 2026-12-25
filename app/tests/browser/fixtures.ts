@@ -269,6 +269,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   libraryTabs: () => [...NEW_LIBRARY_TABS],
   librarySpellingSuggestion: () => null,
   missingLibraryFolders: () => [],
+  waitingLibraryFolders: () => [],
   seriesMissingFolder: () => null,
   bookMissingFolder: () => null,
   libraryHiddenSeriesCount: () => 0,

@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { MissingFolder } from "../../src/lib/ipc/bindings.ts";
+import { emitFakeEvent } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -29,11 +30,12 @@ const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
 
 let missing: MissingFolder[] = [];
 let asked: string[] = [];
+let connected = CONNECTED;
 
 function listed() {
   return missing.some((one) => one.isShownAnyway)
-    ? [...CONNECTED.slice(0, 1), ...AWAY, ...CONNECTED.slice(1)]
-    : CONNECTED;
+    ? [...connected.slice(0, 1), ...AWAY, ...connected.slice(1)]
+    : connected;
 }
 
 function comicsGone(): MissingFolder {
@@ -65,13 +67,26 @@ test.use({
       return null;
     },
     libraryFolderBookCount: () => 41,
+    relocateLibraryFolder: () => {
+      missing = [];
+      return null;
+    },
   },
 });
 
 test.beforeEach(() => {
   missing = [comicsGone()];
   asked = [];
+  connected = CONNECTED;
 });
+
+async function changeTheLibrary(
+  page: Page,
+  found: MissingFolder[],
+): Promise<void> {
+  missing = found;
+  await emitFakeEvent(page, "library-changed");
+}
 
 test.describe(
   "a missing folder on an Android phone",
@@ -292,6 +307,97 @@ test.describe(
       await card.getByRole("button", { name: "Dismiss" }).click();
 
       await expect(card).toHaveCount(0);
+    });
+
+    test("still tells of the folder, on the library and in its top bar, when every series is in it", async ({
+      page,
+    }) => {
+      connected = [];
+      missing = [{ ...comicsGone(), problem: { kind: "driveDisconnected" } }];
+      await page.goto("/");
+      const card = page.getByRole("status").filter({
+        hasText: "The drive with Comics isn’t connected",
+      });
+
+      await expect(card).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: /needs? attention/i }),
+      ).toBeVisible();
+      const empty = await boxOf(page.getByText("Your library is empty"));
+      const shown = await boxOf(card);
+      expect(shown.y + shown.height).toBeLessThanOrEqual(empty.y);
+
+      await card.getByRole("button", { name: "Show them anyway" }).click();
+      expect(asked).toEqual([`show ${FOLDER_ID} true`]);
+      await expect(card).toContainText(
+        "41 series from it are shown, but can’t be opened until it’s back.",
+      );
+    });
+
+    test("follows what became of the folder each time the library changes, and goes once it's there", async ({
+      page,
+    }) => {
+      missing = [{ ...comicsGone(), problem: { kind: "driveDisconnected" } }];
+      await page.goto("/");
+      const card = page.getByRole("status").filter({ hasText: "Comics" });
+      await expect(card).toContainText("The drive with Comics isn’t connected");
+      await expect(card).toContainText(
+        "Connect it to see its 41 series again. Your reading progress is safe.",
+      );
+      await expect(
+        card.getByRole("button", { name: "Show them anyway" }),
+      ).toBeVisible();
+
+      await changeTheLibrary(page, [
+        { ...comicsGone(), problem: { kind: "lostAccess" } },
+      ]);
+      await expect(card).toContainText("Omnileaf can’t open Comics");
+      await expect(
+        card.getByRole("button", { name: "Choose it again" }),
+      ).toBeVisible();
+
+      await changeTheLibrary(page, [comicsGone()]);
+      await expect(card).toContainText("Comics isn’t there");
+      await expect(
+        card.getByRole("button", { name: "Find the folder" }),
+      ).toBeVisible();
+
+      await changeTheLibrary(page, []);
+      await expect(card).toHaveCount(0);
+      expect(asked).toEqual([]);
+    });
+
+    test("keeps the focus on its button when the last series that could be opened goes too", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const find = page
+        .getByRole("status")
+        .filter({ hasText: "Comics isn’t there" })
+        .getByRole("button", { name: "Find the folder" });
+      await find.focus();
+
+      connected = [];
+      await changeTheLibrary(page, missing);
+
+      await expect(page.getByText("Your library is empty")).toBeVisible();
+      await expect(find).toBeFocused();
+    });
+
+    test("takes the folder off the top bar's list too once it was found from the card", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const attention = page.getByRole("button", { name: /needs? attention/i });
+      await expect(attention).toBeVisible();
+
+      await page
+        .getByRole("status")
+        .filter({ hasText: "Comics isn’t there" })
+        .getByRole("button", { name: "Find the folder" })
+        .click();
+
+      await expect(attention).toHaveCount(0);
     });
 
     test.describe("once they are shown anyway", () => {

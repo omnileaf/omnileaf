@@ -1,6 +1,6 @@
 use std::{fmt, fs::File, io, path::PathBuf};
 
-use omnileaf_engine::{AndroidTree, RootLocator, TreeUri};
+use omnileaf_engine::{AndroidTree, RootLocator, TreeStanding, TreeUri};
 use tauri::{
     Manager, Runtime,
     plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
@@ -11,7 +11,8 @@ use crate::{
     descriptor::OpenedDocument,
     handed_messages::{HandedReply, HandedRequest},
     tree_messages::{
-        DocumentRequest, GrantRequest, Grants, Listing, PickRequest, PickedTree, refusal_kind,
+        DocumentRequest, GrantRequest, Grants, Listing, PickRequest, PickedTree, Standing,
+        refusal_kind,
     },
 };
 
@@ -26,6 +27,7 @@ const DELETE_DOCUMENT: &str = "deleteDocument";
 const SHOW_FOLDER: &str = "showFolder";
 const PERSISTED_GRANTS: &str = "persistedGrants";
 const RELEASE_GRANT: &str = "releaseGrant";
+const TREE_STANDING: &str = "treeStanding";
 
 pub struct FolderAccess<R: Runtime>(PluginHandle<R>);
 
@@ -109,6 +111,13 @@ impl<R: Runtime> FolderAccess<R> {
     pub fn release_grant(&self, tree: &TreeUri) -> Result<(), PluginInvokeError> {
         self.0
             .run_mobile_plugin(RELEASE_GRANT, GrantRequest::of(tree))
+    }
+
+    pub fn standing(&self, tree: &TreeUri) -> Result<TreeStanding, PluginInvokeError> {
+        let standing: Standing = self
+            .0
+            .run_mobile_plugin(TREE_STANDING, GrantRequest::of(tree))?;
+        Ok(standing.into())
     }
 }
 

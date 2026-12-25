@@ -30,6 +30,7 @@ const ROW_TEXT_START = 50;
 const TOUCH_TARGET = 44;
 const NAS_MANGA = { server: "nas", name: "nas/manga" };
 
+let listed = LIBRARY;
 let missing: MissingFolder[] = [];
 let asked: string[] = [];
 let signIn: SignInOutcome = "cancelled";
@@ -57,8 +58,8 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     ...onPlatform("ios").backend,
-    librarySeries: pagedSeries(() => LIBRARY),
-    librarySeriesCount: () => LIBRARY.length,
+    librarySeries: pagedSeries(() => listed),
+    librarySeriesCount: () => listed.length,
     missingLibraryFolders: () => missing,
     libraryHiddenSeriesCount: () =>
       missing.some((one) => !one.isShownAnyway) ? 41 : 0,
@@ -90,6 +91,7 @@ test.use({
 });
 
 test.beforeEach(() => {
+  listed = LIBRARY;
   missing = [comicsGone()];
   asked = [];
   signIn = "cancelled";
@@ -104,6 +106,18 @@ test.describe("a missing folder on an iPhone", { tag: "@native" }, () => {
 
   test.beforeEach(({ page }) => {
     test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+  });
+
+  test("still tells of the folder when every series is in it", async ({
+    page,
+  }) => {
+    listed = [];
+    await page.goto("/");
+
+    await expect(cardIn(page)).toContainText("Comics isn’t there");
+    const card = await boxOf(cardIn(page));
+    const empty = await boxOf(page.getByText("Your library is empty"));
+    expect(card.y + card.height).toBeLessThanOrEqual(empty.y);
   });
 
   test("sits above the covers as a card inset 16px with a 26px corner", async ({
