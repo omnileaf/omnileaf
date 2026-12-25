@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -15,6 +15,13 @@ pub struct TreeStanding {
     pub is_granted: bool,
 }
 
+impl TreeStanding {
+    const HELD: Self = Self {
+        is_volume_mounted: true,
+        is_granted: true,
+    };
+}
+
 /// Blocks until Android answers, and gives nothing when it can't.
 pub type AskTreeStanding = Arc<dyn Fn(&AndroidTree) -> Option<TreeStanding> + Send + Sync>;
 
@@ -22,7 +29,21 @@ pub type AskTreeStanding = Arc<dyn Fn(&AndroidTree) -> Option<TreeStanding> + Se
 #[derive(Default)]
 pub(crate) struct TreeStandings {
     ask: Option<AskTreeStanding>,
-    at_failed_scans: Mutex<HashMap<RootId, Option<TreeStanding>>>,
+    seen: Mutex<SeenOfTrees>,
+}
+
+#[derive(Default)]
+struct SeenOfTrees {
+    at_failed_scans: HashMap<RootId, Option<TreeStanding>>,
+    named_waiting: HashSet<RootId>,
+    being_read: Vec<RootId>,
+}
+
+impl SeenOfTrees {
+    fn forget(&mut self, root: RootId) {
+        self.named_waiting.remove(&root);
+        self.at_failed_scans.remove(&root);
+    }
 }
 
 pub(crate) struct AskedTree {
@@ -30,25 +51,65 @@ pub(crate) struct AskedTree {
     pub(crate) stood_so_at_a_failed_scan: bool,
 }
 
+impl AskedTree {
+    /// Says that nothing Android tells keeps the tree from being read, and no scan has failed to read it so.
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.standing == Some(TreeStanding::HELD) && !self.stood_so_at_a_failed_scan
+    }
+}
+
+/// Keeps a folder from being named as waiting while its rescan runs or waits its turn.
+pub(crate) struct BeingRead<'a> {
+    standings: &'a TreeStandings,
+    root: RootId,
+}
+
+impl Drop for BeingRead<'_> {
+    fn drop(&mut self) {
+        let mut seen = self.standings.seen();
+        if let Some(at) = seen.being_read.iter().position(|root| *root == self.root) {
+            seen.being_read.swap_remove(at);
+        }
+    }
+}
+
 impl TreeStandings {
     pub(crate) fn asking_with(ask: AskTreeStanding) -> Self {
         Self {
             ask: Some(ask),
-            at_failed_scans: Mutex::default(),
+            seen: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn reading(&self, root: RootId) -> BeingRead<'_> {
+        self.seen().being_read.push(root);
+        BeingRead {
+            standings: self,
+            root,
         }
     }
 
     pub(crate) async fn of(&self, root: RootId, tree: &AndroidTree) -> AskedTree {
         let standing = self.ask_after(tree).await;
-        let mut at_failed_scans = self.at_failed_scans();
-        let stood_so_at_a_failed_scan = at_failed_scans.get(&root) == Some(&standing);
+        let mut seen = self.seen();
+        let stood_so_at_a_failed_scan = seen.at_failed_scans.get(&root) == Some(&standing);
         if !stood_so_at_a_failed_scan {
-            at_failed_scans.remove(&root);
+            seen.at_failed_scans.remove(&root);
+        }
+        if standing != Some(TreeStanding::HELD) {
+            seen.named_waiting.remove(&root);
         }
         AskedTree {
             standing,
             stood_so_at_a_failed_scan,
         }
+    }
+
+    /// Says once that a tree waits to be read, until a scan of it ends or Android tells of a cause.
+    pub(crate) async fn name_waiting(&self, root: RootId, tree: &AndroidTree) -> bool {
+        let is_waiting = self.of(root, tree).await.is_waiting();
+        let mut seen = self.seen();
+        is_waiting && !seen.being_read.contains(&root) && seen.named_waiting.insert(root)
     }
 
     /// Says whether the scan leaves another cause to tell than every answer since the failed scan before it.
@@ -57,11 +118,13 @@ impl TreeStandings {
             return false;
         }
         let standing = self.ask_after(tree).await;
-        self.at_failed_scans().insert(root, standing) != Some(standing)
+        let mut seen = self.seen();
+        seen.named_waiting.remove(&root);
+        seen.at_failed_scans.insert(root, standing) != Some(standing)
     }
 
     pub(crate) fn forget_failed_scan(&self, root: RootId) {
-        self.at_failed_scans().remove(&root);
+        self.seen().forget(root);
     }
 
     async fn ask_after(&self, tree: &AndroidTree) -> Option<TreeStanding> {
@@ -69,9 +132,7 @@ impl TreeStandings {
         spawn_blocking(move || ask(&tree)).await.ok().flatten()
     }
 
-    fn at_failed_scans(&self) -> MutexGuard<'_, HashMap<RootId, Option<TreeStanding>>> {
-        self.at_failed_scans
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    fn seen(&self) -> MutexGuard<'_, SeenOfTrees> {
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

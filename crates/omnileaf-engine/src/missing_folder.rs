@@ -4,7 +4,9 @@ use std::{
 };
 
 use omnileaf_db::{
-    catalog::{LibraryRoot, RootLocator, hidden_series_count, root_looks_empty, root_share},
+    catalog::{
+        LibraryRoot, RootId, RootLocator, hidden_series_count, root_looks_empty, root_share,
+    },
     rusqlite::Connection,
 };
 use serde::Serialize;
@@ -87,6 +89,20 @@ impl MissingRoot {
         })
     }
 
+    /// Gives the folder's id the first time it is asked while the folder waits to be read again.
+    pub(crate) async fn into_newly_waiting(self, trees: &TreeStandings) -> Option<RootId> {
+        let RootLocator::AndroidTree(tree) = &self.root.locator else {
+            return None;
+        };
+        if self.looks_empty || share_of_tree(tree).is_some() {
+            return None;
+        }
+        trees
+            .name_waiting(self.root.id, tree)
+            .await
+            .then_some(self.root.id)
+    }
+
     /// Gives nothing for a folder that is only waiting to be read again.
     pub(crate) async fn into_missing_folder(
         self,
@@ -152,19 +168,19 @@ async fn problem_of_path(
 
 /// A tree nobody could say anything of is called missing, whose words claim no cause, and one that is mounted and granted only once a scan failed to read it so.
 fn problem_of_device_tree(asked: &AskedTree) -> Option<FolderProblem> {
-    match asked.standing {
+    if asked.is_waiting() {
+        return None;
+    }
+    Some(match asked.standing {
         Some(TreeStanding {
             is_volume_mounted: false,
             ..
-        }) => Some(FolderProblem::DriveDisconnected),
+        }) => FolderProblem::DriveDisconnected,
         Some(TreeStanding {
             is_granted: false, ..
-        }) => Some(FolderProblem::LostAccess),
-        Some(_) => asked
-            .stood_so_at_a_failed_scan
-            .then_some(FolderProblem::Missing),
-        None => Some(FolderProblem::Missing),
-    }
+        }) => FolderProblem::LostAccess,
+        Some(_) | None => FolderProblem::Missing,
+    })
 }
 
 pub(crate) fn drive_of(folder: &Path) -> Option<PathBuf> {
