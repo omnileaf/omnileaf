@@ -575,3 +575,80 @@ async fn an_undo_finds_the_copy_its_restore_wrote_never_one_like_it_in_another_f
     assert_eq!(second, Some(twin));
     assert_eq!(library.record().before_restore, [copy]);
 }
+
+/// Holds another file under `name` as soon as the one there has been read, as somebody saving over it does.
+struct SavedOverAfterRead {
+    inner: ProviderFolder,
+    name: String,
+}
+
+const SAVED_OVER: &[u8] = b"saved over it";
+
+impl BackupFolder for SavedOverAfterRead {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        let read = self.inner.read(name, limit);
+        if name == self.name {
+            fs::write(self.inner.0.join(name), SAVED_OVER)?;
+        }
+        read
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_copy_saved_over_a_backup_between_its_check_and_its_delete_stays() {
+    let (library, scratch) = keeping_three("job-chosen-saved-over").await;
+    let path = scratch.path().join("Saved");
+    choose(&library, CHOSEN_TREE);
+    let homes = PathFolder(path.clone());
+    let written = backed_up_by_hand(&library, &Fixed(&homes), 0..3);
+    let bytes = backup_of(&library).await;
+    let safety = keep_copy_at(&library, &Fixed(&homes), FIRST_RUN_MS, &bytes).unwrap();
+    let begun = "omnileaf-2026-12-19-1402.omnileaf-backup.partial".to_owned();
+    fs::write(path.join(&begun), &bytes).unwrap();
+    let mut record = library.record();
+    record.unfinished.push(crate::KeptBackup {
+        place: BackupPlace::ChosenFolder,
+        folder: Some(CHOSEN_TREE.to_owned()),
+        ..unfinished(begun.clone(), &bytes)
+    });
+    record.save(library.path()).unwrap();
+    let saved_over = |name: &str| SavedOverAfterRead {
+        inner: ProviderFolder(path.clone()),
+        name: name.to_owned(),
+    };
+
+    let dropping = saved_over(&safety.file);
+    crate::drop_before_restore(library.path(), &Fixed(&dropping), &Mutex::new(()), &safety);
+    now_at(
+        &library,
+        &Fixed(&saved_over(&begun)),
+        FIRST_RUN_MS + 3 * DAY_MS,
+    );
+    now_at(
+        &library,
+        &Fixed(&saved_over(&written[1])),
+        FIRST_RUN_MS + 4 * DAY_MS,
+    );
+
+    assert!(!path.join(&written[0]).exists());
+    for file in [&safety.file, &begun, &written[1]] {
+        let left = fs::read(path.join(file)).ok();
+        assert_eq!(left.as_deref(), Some(SAVED_OVER), "{file}");
+    }
+}

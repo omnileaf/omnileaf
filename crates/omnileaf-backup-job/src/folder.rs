@@ -54,6 +54,16 @@ pub trait BackupFolder {
     fn rename(&self, from: &str, to: &str) -> io::Result<()>;
 
     fn delete(&self, name: &str) -> io::Result<()>;
+
+    /// Deletes a file only while it holds exactly `bytes`, so another saved over it since it was read stays.
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let holds = self.read(name, (bytes.len() as u64).saturating_add(1))?;
+        if holds == bytes {
+            self.delete(name)
+        } else {
+            Err(io::Error::other("the file holds something else by now"))
+        }
+    }
 }
 
 /// Reaches the folders picked on Android that backups go to.

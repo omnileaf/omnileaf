@@ -246,6 +246,10 @@ impl BackupFolder for Borrowed<'_> {
     fn delete(&self, name: &str) -> io::Result<()> {
         self.0.delete(name)
     }
+
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.0.delete_if_holds(name, bytes)
+    }
 }
 
 /// A turn always free, with no restore ever begun.
@@ -1745,6 +1749,11 @@ impl BackupFolder for StoppableFolder {
         self.step();
         self.inner.delete(name)
     }
+
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.step();
+        self.inner.delete_if_holds(name, bytes)
+    }
 }
 
 #[tokio::test]
@@ -1958,6 +1967,11 @@ impl BackupFolder for StallingFolder {
     fn delete(&self, name: &str) -> io::Result<()> {
         self.reach(StalledStep::Deleting);
         self.inner.delete(name)
+    }
+
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.reach(StalledStep::Deleting);
+        self.inner.delete_if_holds(name, bytes)
     }
 }
 

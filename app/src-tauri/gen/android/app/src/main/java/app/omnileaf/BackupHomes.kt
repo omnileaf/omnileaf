@@ -3,6 +3,7 @@ package app.omnileaf
 import android.content.ContentResolver
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import java.io.InputStream
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -55,6 +56,14 @@ internal interface BackupHomes {
         tree: String,
         isChosen: Boolean,
         name: String,
+    ): Boolean
+
+    /** True once the file holding exactly [bytes] is deleted; another saved over it since it was read stays. */
+    fun deleteIfHolds(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        bytes: ByteArray,
     ): Boolean
 }
 
@@ -132,6 +141,16 @@ internal class TreeBackupHomes(
             documents.file(folder(tree, isChosen), name)
         }) { DocumentsContract.deleteDocument(resolver, it) }
 
+    override fun deleteIfHolds(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        bytes: ByteArray,
+    ): Boolean =
+        steps.deleteWhileAwaited(transferLimit(bytes.size.toLong()), {
+            findHolding(bytes, { documents.file(folder(tree, isChosen), name) }, resolver::openInputStream)
+        }) { DocumentsContract.deleteDocument(resolver, it) }
+
     private fun renamed(
         tree: BackupTree,
         from: String,
@@ -151,6 +170,13 @@ internal class TreeBackupHomes(
         if (put is Put.Written) reached { DocumentsContract.deleteDocument(resolver, put.document) }
     }
 }
+
+/** The document [find] answers, only while it holds exactly [bytes], so what is then deleted is the very document compared. */
+internal fun <T : Any> findHolding(
+    bytes: ByteArray,
+    find: () -> T?,
+    open: (T) -> InputStream?,
+): T? = find()?.takeIf { found -> open(found)?.use { sameStreams(bytes.inputStream(), it) } == true }
 
 /** A name looked up too late may by then be another file's, so what [find] answers is deleted only while the run still waits. */
 internal fun <T : Any> TimedSteps.deleteWhileAwaited(

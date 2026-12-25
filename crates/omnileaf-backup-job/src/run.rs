@@ -404,7 +404,7 @@ pub fn drop_before_restore(
 /// Whether nothing of `copy` is left to delete, once it is deleted where the file is still the one written.
 fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
     match copy.find_in(folder) {
-        Found::AsWritten(_) => is_deleted(folder, &copy.file),
+        Found::AsWritten(bytes) => is_deleted(folder, &copy.file, &bytes),
         Found::Another(bytes) => !is_cut_backup(copy, &bytes),
         Found::Unreadable => is_absent(folder, &copy.file),
         Found::Unidentified => false,
@@ -622,7 +622,7 @@ impl Run<'_> {
             if self.record.save_onto_disk(self.data_folder).is_err() {
                 return Ok(());
             }
-            if is_deleted(private, &kept.file) {
+            if is_deleted(private, &kept.file, &bytes) {
                 self.forget_inside(&kept);
             }
         }
@@ -806,11 +806,11 @@ impl Run<'_> {
                 return;
             }
             let is_forgotten = match oldest.find_in(target.folder) {
-                Found::AsWritten(_) => {
+                Found::AsWritten(bytes) => {
                     if (self.is_waited_for)() {
                         return;
                     }
-                    is_deleted(target.folder, &oldest.file)
+                    is_deleted(target.folder, &oldest.file, &bytes)
                 }
                 Found::Another(_) => true,
                 Found::Unreadable | Found::Unidentified => false,
@@ -835,13 +835,13 @@ fn is_left_unfinished(
     if is_waited_for() {
         return true;
     }
-    let is_ours = match kept.find_in(target.folder) {
-        Found::AsWritten(_) => true,
-        Found::Another(bytes) => is_cut_backup(kept, &bytes),
+    let ours = match kept.find_in(target.folder) {
+        Found::AsWritten(bytes) => bytes,
+        Found::Another(bytes) if is_cut_backup(kept, &bytes) => bytes,
         Found::Unreadable => return true,
-        Found::Unidentified => false,
+        Found::Another(_) | Found::Unidentified => return false,
     };
-    is_ours && (is_waited_for() || target.folder.delete(&kept.file).is_err())
+    is_waited_for() || target.folder.delete_if_holds(&kept.file, &ours).is_err()
 }
 
 /// What the name a partial file was to be given holds.
@@ -916,9 +916,9 @@ fn refusal(error: &io::Error) -> WriteFailure {
     })
 }
 
-/// Deletes a file, or finds it gone already, which a documents provider tells only by no longer listing it.
-fn is_deleted(folder: &dyn BackupFolder, name: &str) -> bool {
-    folder.delete(name).is_ok() || is_absent(folder, name)
+/// Deletes a file that still holds `bytes`, or finds it gone already, which a documents provider tells only by no longer listing it.
+fn is_deleted(folder: &dyn BackupFolder, name: &str, bytes: &[u8]) -> bool {
+    folder.delete_if_holds(name, bytes).is_ok() || is_absent(folder, name)
 }
 
 fn is_absent(folder: &dyn BackupFolder, name: &str) -> bool {
