@@ -624,6 +624,7 @@ async fn lists_the_books_started_and_not_finished_for_continuing() {
 async fn books_read(shelf: &Shelf) -> Vec<BookId> {
     let of = HistoryOf::Books {
         matching: String::new(),
+        names: None,
     };
     shelf
         .library

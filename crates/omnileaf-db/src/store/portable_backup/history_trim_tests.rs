@@ -10,7 +10,7 @@ use crate::{
     Error,
     adult_content::AdultHiding,
     catalog::{PageRequest, PageSize},
-    history::{HistoryOf, history_page},
+    history::{HistoryOf, NumberedNames, history_page},
     scratch::ScratchLibrary,
     store::Store,
 };
@@ -205,6 +205,7 @@ async fn a_restore_of_a_trimmed_file_shows_the_history_the_person_had_for_the_ke
 
     let books = HistoryOf::Books {
         matching: String::new(),
+        names: NumberedNames::default(),
     };
     let had: Vec<_> = listed(&source, books.clone(), 200)
         .await
@@ -322,6 +323,7 @@ async fn a_sealed_export_trims_as_a_plain_one_does_and_restores_the_same_history
 
     let books = HistoryOf::Books {
         matching: String::new(),
+        names: NumberedNames::default(),
     };
     let had: Vec<_> = listed(&source, books.clone(), 200)
         .await
