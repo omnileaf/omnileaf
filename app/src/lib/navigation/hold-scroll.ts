@@ -22,6 +22,13 @@ export interface ScrollPlace {
   readonly anchor: ScrollAnchor | undefined;
 }
 
+const holds = new WeakMap<Element, () => void>();
+
+/** Ends whatever holds a screen's scroll position, since two holding it at once would each take it from the other. */
+export function letGoOfScroll(screen: Element): void {
+  holds.get(screen)?.();
+}
+
 /** Reaches again each time the screen's content changes size, until the reader touches the screen. */
 export function holdWhileContentResizes(
   screen: HTMLElement,
@@ -34,6 +41,9 @@ export function holdWhileContentResizes(
   const stopListening = USER_INPUTS.map((input) => on(screen, input, stop));
 
   function stop(): void {
+    if (holds.get(screen) === stop) {
+      holds.delete(screen);
+    }
     observer.disconnect();
     for (const stopInput of stopListening) {
       stopInput();
@@ -44,6 +54,7 @@ export function holdWhileContentResizes(
   for (const content of screen.children) {
     observer.observe(content);
   }
+  holds.set(screen, stop);
   reach(stop);
   return stop;
 }
