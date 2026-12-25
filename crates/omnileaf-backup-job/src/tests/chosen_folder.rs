@@ -827,6 +827,29 @@ async fn a_copy_a_failed_restore_left_in_the_folder_before_is_deleted_by_the_nex
 }
 
 #[tokio::test]
+async fn a_run_with_nothing_new_to_keep_still_deletes_a_copy_left_in_the_folder_before() {
+    let (library, folders) = library_at_home("job-chosen-unused-copy-unchanged").await;
+    let bytes = backup_of(&library).await;
+    choose(&library, CHOSEN_TREE);
+    let copy = keep_copy_at(&library, &folders, FIRST_RUN_MS, &bytes).unwrap();
+    choose(&library, OTHER_TREE);
+    run_at(&library, &folders, FIRST_RUN_MS + 60_000);
+    let written = folders.names(OTHER_TREE);
+    folders.gone.set(true);
+    crate::drop_before_restore(library.path(), &folders, &Mutex::new(()), &copy);
+    let left = library.record().unfinished;
+
+    folders.gone.set(false);
+    let next = run_at(&library, &folders, FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(left, [copy]);
+    assert_eq!(next, BackupRun::Unchanged);
+    assert!(folders.names(CHOSEN_TREE).is_empty());
+    assert!(library.record().unfinished.is_empty());
+    assert_eq!(folders.names(OTHER_TREE), written);
+}
+
+#[tokio::test]
 async fn what_was_begun_in_a_folder_the_app_lost_is_forgotten_at_launch() {
     let (library, folders) = library_at_home("job-chosen-lost-unfinished").await;
     let bytes = backup_of(&library).await;
