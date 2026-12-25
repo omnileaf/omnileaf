@@ -23,6 +23,17 @@ macro_rules! matching_series {
     };
 }
 
+/// The series whose title, or one tag or one person's name, holds every phrase.
+macro_rules! series_matching_by_name {
+    () => {
+        concat!(
+            series_matching_by_title!(),
+            " UNION ALL ",
+            series_matching_by_tag_or_person!()
+        )
+    };
+}
+
 macro_rules! series_matching_by_title {
     () => {
         "SELECT rowid AS local_id FROM series_fts WHERE series_fts MATCH :phrases"
@@ -106,26 +117,47 @@ const CONTAINING: Listing<TitlePlace> = listing! {
 };
 
 /// Counts the series matched by nothing but their titles straight from the title index, and any others by looking each series up once however many of its fields match.
-macro_rules! matched_count {
-    ($chapters:ident) => {
-        concat!(
-            "SELECT CASE WHEN EXISTS (",
-            series_matching_beyond_title!($chapters),
-            ") THEN (SELECT count(*) FROM (SELECT DISTINCT local_id FROM (",
-            matching_series!($chapters),
-            ")) AS matched
+const MATCHED_COUNT: &str = concat!(
+    "SELECT CASE WHEN EXISTS (",
+    series_matching_beyond_title!(index),
+    ") THEN (SELECT count(*) FROM (SELECT DISTINCT local_id FROM (",
+    matching_series!(index),
+    ")) AS matched
         CROSS JOIN series ON series.local_id = matched.local_id
         WHERE series.reading_stage IN (:unstarted, :in_progress, :finished)",
-            counted_conditions!(),
-            ") ELSE (SELECT count(*) FROM series_fts
+    counted_conditions!(),
+    ") ELSE (SELECT count(*) FROM series_fts
         CROSS JOIN series ON series.local_id = series_fts.rowid
         WHERE series_fts MATCH :phrases
             AND series.reading_stage IN (:unstarted, :in_progress, :finished)",
-            counted_conditions!(),
-            ") END"
+    counted_conditions!(),
+    ") END"
+);
+
+/// Counts a series at the first of its rows of lines that matches, and then the series matched by a name alone, since listing the thousands that common words match to count each once takes longer than finding them.
+const MATCHED_COUNT_BY_LINES: &str = concat!(
+    "SELECT count(*) FROM (
+        SELECT held.place >> 32 AS local_id FROM series_chapter_title_lines AS held
+        WHERE holds_chapter_title(held.lines, :chapter_phrases)
+            AND (held.place & 0xffffffff = 0 OR NOT EXISTS (
+                SELECT 1 FROM series_chapter_title_lines AS earlier
+                WHERE earlier.place BETWEEN held.place & ~0xffffffff AND held.place - 1
+                    AND holds_chapter_title(earlier.lines, :chapter_phrases)
+            ))
+        UNION ALL
+        SELECT local_id FROM (SELECT DISTINCT local_id FROM (",
+    series_matching_by_name!(),
+    ")) AS named
+        WHERE NOT EXISTS (
+            SELECT 1 FROM series_chapter_title_lines
+            WHERE place BETWEEN named.local_id << 32 AND named.local_id << 32 | 0xffffffff
+                AND holds_chapter_title(lines, :chapter_phrases)
         )
-    };
-}
+    ) AS matched
+    CROSS JOIN series ON series.local_id = matched.local_id
+    WHERE series.reading_stage IN (:unstarted, :in_progress, :finished)",
+    counted_conditions!()
+);
 
 const CONTAINING_COUNT: &str = concat!(
     "SELECT count(*) FROM series INDEXED BY series_by_stage_and_time_left
@@ -330,8 +362,8 @@ impl Lookup {
 
     const fn count(&self, chapters: &ChapterSearch) -> &'static str {
         match (self, chapters) {
-            (Self::Phrases(_), ChapterSearch::Index(_)) => matched_count!(index),
-            (Self::Phrases(_), ChapterSearch::Lines(_)) => matched_count!(lines),
+            (Self::Phrases(_), ChapterSearch::Index(_)) => MATCHED_COUNT,
+            (Self::Phrases(_), ChapterSearch::Lines(_)) => MATCHED_COUNT_BY_LINES,
             (Self::Characters(_), _) => CONTAINING_COUNT,
         }
     }
@@ -520,10 +552,7 @@ mod tests {
     {
         let scratch = ScratchLibrary::new("search-count-matched-plan");
 
-        let plans = [
-            scratch.query_plan(matched_count!(index)),
-            scratch.query_plan(matched_count!(lines)),
-        ];
+        let plan = scratch.query_plan(MATCHED_COUNT);
 
         let series = "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)";
         let expected: Vec<String> = [
@@ -548,7 +577,44 @@ mod tests {
         )
         .chain(tag_list_steps(15))
         .collect();
-        assert_eq!(plans, [expected.clone(), reading_the_lines(expected)]);
+        assert_eq!(plan, expected);
+    }
+
+    #[test]
+    fn counts_common_words_from_the_lines_without_listing_their_series() {
+        let scratch = ScratchLibrary::new("search-count-lines-plan");
+
+        let plan = scratch.query_plan(MATCHED_COUNT_BY_LINES);
+
+        let by_name = &MATCHING_FIELDS[..MATCHING_FIELDS.len() - 2];
+        let before = [
+            "CO-ROUTINE matched",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SCAN held",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH earlier USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)",
+            "UNION ALL",
+            "CO-ROUTINE named",
+            "CO-ROUTINE (subquery-6)",
+        ];
+        let after = [
+            "SCAN (subquery-6)",
+            "USE TEMP B-TREE FOR DISTINCT",
+            "SCAN named",
+            "CORRELATED SCALAR SUBQUERY 8",
+            "SEARCH series_chapter_title_lines USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)",
+            "SCAN matched",
+            "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
+        ];
+        let expected: Vec<String> = before
+            .iter()
+            .chain(by_name)
+            .chain(&after)
+            .map(ToString::to_string)
+            .chain(tag_list_steps(11))
+            .collect();
+        assert_eq!(plan, expected);
     }
 
     #[test]
@@ -603,6 +669,15 @@ mod tests {
         (0x8000_8000_0000_0000_0000_u128 | u128::from(number)).to_be_bytes()
     }
 
+    /// Some series go by words their chapters' titles hold too.
+    const fn title_of(series: u32) -> &'static str {
+        match series {
+            1 => "Tide Gate",
+            2 => "The long night",
+            _ => "Sample",
+        }
+    }
+
     fn searchable(scratch: &ScratchLibrary) -> Connection {
         drop(Database::open(&scratch.config).unwrap());
         let connection = Connection::open(&scratch.config.path).unwrap();
@@ -620,10 +695,15 @@ mod tests {
                 .prepare_cached(
                     "INSERT OR IGNORE INTO series
                         (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
-                    VALUES (?1, ?2, ?3, ?1, 'Sample ' || ?1, x'', 0)",
+                    VALUES (?1, ?2, ?3, ?1, ?4, x'', 0)",
                 )
                 .unwrap()
-                .execute((series, id_numbered(*series), SourceId::local().as_bytes()))
+                .execute((
+                    series,
+                    id_numbered(*series),
+                    SourceId::local().as_bytes(),
+                    title_of(*series),
+                ))
                 .unwrap();
             let id = id_numbered(u32::try_from(number).unwrap());
             connection
@@ -703,13 +783,33 @@ mod tests {
                     }
                 }
                 let series: BTreeSet<u32> = expected.keys().copied().collect();
-                prop_assert_eq!(found, [series.clone(), series.clone()]);
-                prop_assert_eq!(counted, [series.len(), series.len()]);
-                prop_assert_eq!(listed.len(), series.len());
+                let Lookup::Phrases(query) = &search.text.lookup else {
+                    panic!("words for a chapter's title hold a trigram");
+                };
+                let is_named = |series: u32| {
+                    let title = fold_case(title_of(series));
+                    Lookup::folded_phrases(query)
+                        .iter()
+                        .all(|phrase| title.contains(phrase))
+                };
+                let named = chapters
+                    .iter()
+                    .map(|(series, _)| *series)
+                    .filter(|series| is_named(*series));
+                let every: BTreeSet<u32> = series.iter().copied().chain(named).collect();
+                prop_assert_eq!(found, [series.clone(), series]);
+                prop_assert_eq!(counted, [every.len(), every.len()]);
+                prop_assert_eq!(listed.len(), every.len());
                 for (listed, findings) in listed.iter().zip(reasons) {
-                    let first = expected[&listed.local_number].iter().min().unwrap().1;
-                    let title = chapters[first].1.clone();
-                    prop_assert_eq!(findings.matched, [MatchedField::ChapterTitle { title }]);
+                    let by_name = is_named(listed.local_number).then_some(MatchedField::Title);
+                    let by_chapter = expected.get(&listed.local_number).map(|matched| {
+                        let first = matched.iter().min().unwrap().1;
+                        MatchedField::ChapterTitle {
+                            title: chapters[first].1.clone(),
+                        }
+                    });
+                    let reasons: Vec<_> = by_name.into_iter().chain(by_chapter).collect();
+                    prop_assert_eq!(findings.matched, reasons);
                 }
                 Ok(())
             });
