@@ -207,6 +207,8 @@ export const commands = {
 	chapterOf: string | null,
 } | null, IpcError>(__TAURI_INVOKE("library_spelling_suggestion", { search, listed })),
 	missingLibraryFolders: () => typedError<MissingFolder[], IpcError>(__TAURI_INVOKE("missing_library_folders")),
+	/**  Names each folder left out of the missing ones because it only waits to be read again, once, for the app to rescan. */
+	waitingLibraryFolders: () => typedError<(string & { readonly __brand: "FolderId" })[], IpcError>(__TAURI_INVOKE("waiting_library_folders")),
 	seriesMissingFolder: (id: string & { readonly __brand: "SeriesId" }) => typedError<{
 	folder: LibraryFolder,
 	problem: FolderProblem,

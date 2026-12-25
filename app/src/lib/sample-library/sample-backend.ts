@@ -2423,6 +2423,7 @@ export function sampleBackend(
       storage.coversBytes = 0;
       return null;
     },
+    waitingLibraryFolders: () => [],
     missingLibraryFolders: () => [
       ...(scenario.missing === "none" || missingFolder.isFound
         ? []

@@ -230,6 +230,7 @@ macro_rules! app_commands {
             set_library_tabs,
             library_spelling_suggestion,
             missing_library_folders,
+            waiting_library_folders,
             series_missing_folder,
             book_missing_folder,
             library_hidden_series_count,
@@ -557,6 +558,13 @@ async fn missing_library_folders(
     library: State<'_, Library>,
 ) -> Result<Vec<MissingFolder>, IpcError> {
     Ok(library.missing_folders(&SystemShares).await?)
+}
+
+/// Names each folder left out of the missing ones because it only waits to be read again, once, for the app to rescan.
+#[tauri::command]
+#[specta::specta]
+async fn waiting_library_folders(library: State<'_, Library>) -> Result<Vec<FolderId>, IpcError> {
+    Ok(library.waiting_folders().await?)
 }
 
 #[tauri::command]
