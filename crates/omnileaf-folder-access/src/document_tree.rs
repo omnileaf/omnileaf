@@ -253,7 +253,7 @@ impl<D: Documents> DocumentTree<D> {
             .collect()
     }
 
-    /// Lists again when the folder comes back empty, since a provider may answer so for a file that took its place.
+    /// Lists again when the folder comes back empty, since a provider may answer so for a file that took its place, and every time for a folder the provider can reach by two paths but traces to the other one.
     fn list_placed(&self, folder: &Path) -> io::Result<Vec<Document>> {
         let inside = self.inside(folder)?;
         let Some((parent, name)) = split(inside) else {
