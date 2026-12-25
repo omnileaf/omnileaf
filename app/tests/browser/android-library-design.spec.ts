@@ -220,6 +220,33 @@ test.describe("the library as designed", { tag: "@native" }, () => {
     });
   });
 
+  test.describe("covers with a folder away", () => {
+    test.use({
+      backend: designsOnAndroid({
+        content: "designs-128-series",
+        missing: "folder",
+        shownmissing: "anyway",
+      }),
+    });
+
+    test("fades a cover that is not connected into the page", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const cover = page
+        .locator('[data-slot="cover-dim"]:has(> img)')
+        .first()
+        .locator("..");
+      await expect(cover).toBeVisible();
+
+      const [behind, ground] = await cover.evaluate((box) => [
+        getComputedStyle(box).backgroundColor,
+        getComputedStyle(document.body).backgroundColor,
+      ]);
+      expect(behind).toBe(ground);
+    });
+  });
+
   test.describe("stacked covers", () => {
     test.use({ backend: designsOnAndroid({ content: "designs-webtoon" }) });
 
