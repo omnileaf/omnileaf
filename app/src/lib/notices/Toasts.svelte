@@ -161,7 +161,7 @@
       containerAriaLabel={m.notice_region()}
       class={isBannerFromTop
         ? "medium:toast-list-width!"
-        : "max-medium:absolute! medium:toast-list-width!"}
+        : "toast-list-clip-below max-medium:absolute! medium:toast-list-width!"}
       toastOptions={{
         class: `max-medium:px-native-notice-inline ${TAKES_TAPS_ABOVE_MODALS}`,
       }}

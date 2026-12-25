@@ -2106,6 +2106,12 @@
   --width: var(--container-toast);
 }
 
+@utility toast-list-clip-below {
+  &:not(:has([data-front="false"])) {
+    clip-path: inset(-100vh -100vw calc(-1 * var(--spacing-md)));
+  }
+}
+
 @utility macos-books-table {
   --macos-row-stripe: color-mix(
     in srgb,
