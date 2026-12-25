@@ -185,7 +185,7 @@ When they fail, `app/test-results` holds the Appium log, for Android the device 
 
 ### Coverage
 
-CI measures test coverage and shows it in the `coverage` job's summary. Line coverage of the core crates in `crates/` must not drop below the floor set in `.github/workflows/ci.yml`. When a change raises it, raise the floor in the same pull request.
+CI measures test coverage in two `coverage (part …)` jobs, each running half the tests, and the `coverage` job adds the two up with `cargo xtask coverage` and shows the lines run in its summary. Line coverage of the core crates in `crates/` must not drop below the floor set in `.github/workflows/ci.yml`. When a change raises it, raise the floor in the same pull request.
 
 ### Content policy
 
