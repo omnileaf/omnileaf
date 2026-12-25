@@ -10,7 +10,7 @@
     Trash,
   } from "@lucide/svelte";
   import { ContextMenu } from "bits-ui";
-  import { type Snippet, untrack } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
 
   import {
     getAnimationsSetting,
@@ -49,6 +49,8 @@
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { showFolderLabel } from "#lib/page/show-file.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
+  import { areaOf, isIn } from "#lib/virtual-grid/held-row.ts";
+  import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
@@ -65,7 +67,12 @@
   import { listRowLook } from "./list-row-look.ts";
   import { type MacTableRowLook, macTableRowLook } from "./mac-table-row.ts";
   import DragBox from "./DragBox.svelte";
-  import { type LayoutChange, libraryPlace } from "./library-place.ts";
+  import {
+    type KeptPlace,
+    type LayoutChange,
+    libraryPlace,
+    nearestTo,
+  } from "./library-place.ts";
   import { DragSelect } from "./drag-select.svelte";
   import ListCover from "./ListCover.svelte";
   import { isNotConnected } from "./not-connected";
@@ -288,9 +295,13 @@
     if (next === index) {
       return;
     }
-    const shown = await reveal?.(next);
-    shown?.querySelector<HTMLElement>("[data-pickable-link]")?.focus();
+    await focusAt(next);
     selectAt(next, event.shiftKey);
+  }
+
+  async function focusAt(index: number): Promise<void> {
+    const shown = await reveal?.(index);
+    shown?.querySelector<HTMLElement>("[data-pickable-link]")?.focus();
   }
 
   let host: HTMLDivElement | undefined = $state();
@@ -364,7 +375,9 @@
       return;
     }
     if (!isAwaited(isReplaced)) {
+      const focused = focusedInView(host);
       await place.holdOn();
+      await keepFocus(focused);
       return;
     }
     const change = place.change;
@@ -403,6 +416,38 @@
     }
     if (isSwitched) {
       viewFade = fadeIn(grid, VIEW_FADE, viewMotion.allowed);
+    }
+  }
+
+  function focusedInView(
+    grid: HTMLElement,
+  ): Pick<KeptPlace, "order" | "index"> | undefined {
+    const cell = grid.contains(document.activeElement)
+      ? document.activeElement?.closest<HTMLElement>("[data-series-id]")
+      : undefined;
+    if (
+      cell == null ||
+      !isIn(areaOf(scrollerOf(grid)), cell.getBoundingClientRect())
+    ) {
+      return undefined;
+    }
+    const order = drawnSeries;
+    const index = order.findIndex(({ id }) => id === cell.dataset.seriesId);
+    return index === -1 ? undefined : { order, index };
+  }
+
+  /** A cover that a new list leaves out, or moves far from the rows drawn, takes the focus along with it. */
+  async function keepFocus(
+    focused: Pick<KeptPlace, "order" | "index"> | undefined,
+  ): Promise<void> {
+    await tick();
+    if (focused === undefined || document.activeElement !== document.body) {
+      return;
+    }
+    const kept = nearestTo(focused, (id) => rows?.has(id) === true);
+    const index = series.findIndex(({ id }) => id === kept);
+    if (index !== -1) {
+      await focusAt(index);
     }
   }
 
