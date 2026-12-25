@@ -5,6 +5,7 @@ import {
   openSeriesPage,
 } from "./android-design-screens.ts";
 import { boxOf, expect, test } from "./fixtures.ts";
+import { serveSampleArt } from "./screens.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 
 const LONG_TITLE = sampleSeriesId(19);
@@ -88,6 +89,54 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
       ]);
 
       expect(words.y - (box.y + box.height)).toBeCloseTo(GAP_TO_WORDS, 1);
+    });
+  });
+
+  test.describe("while it loads", () => {
+    const designs = designsOnAndroid();
+    let released: Promise<void> = Promise.resolve();
+    test.use({
+      backend: {
+        ...designs,
+        seriesOverview: async (id) => {
+          await released;
+          return designs.seriesOverview(id);
+        },
+      },
+    });
+
+    test("draws the band of the cover that was tapped, which stays as it is", async ({
+      page,
+    }) => {
+      let release: () => void = () => undefined;
+      released = new Promise((resolve) => {
+        release = resolve;
+      });
+      await serveSampleArt(page);
+      await page.goto("/");
+      await page
+        .getByRole("list", { name: "Series" })
+        .getByRole("link", { name: /^Sample Series 04/ })
+        .click();
+      await expect(
+        page.getByRole("status", { name: "Loading the series" }),
+      ).toBeVisible();
+      const band = page.locator("[data-series-band]");
+      const picture = band.locator("img");
+      await expect(picture).toBeVisible();
+      const before = await picture.evaluate((image: HTMLImageElement) => {
+        image.dataset.seen = "before";
+        return image.src;
+      });
+      await expect.poll(async () => (await boxOf(band)).x).toBe(0);
+      const place = await boxOf(band);
+
+      release();
+
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(picture).toHaveAttribute("data-seen", "before");
+      await expect(picture).toHaveAttribute("src", before);
+      expect(await boxOf(band)).toEqual(place);
     });
   });
 

@@ -25,9 +25,13 @@ export type NamedSeries = Pick<
 
 export type LookOf = (series: NamedSeries, coverOwner?: string) => SeriesLook;
 
+export function seriesCoverOwner(id: string): string {
+  return `series:${id}`;
+}
+
 export const realLook: LookOf = (
   series,
-  coverOwner = `series:${series.id}`,
+  coverOwner = seriesCoverOwner(series.id),
 ) => ({
   title: series.title,
   cover:

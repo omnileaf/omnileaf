@@ -24,7 +24,13 @@
 {#if cover.kind === "picture"}
   {@const source = coverUrl(cover.path)}
   {#key cover.owner ?? source}
-    <CoverPicture {source} {isBlurred} {artwork} {travelCover} />
+    <CoverPicture
+      {source}
+      owner={cover.owner}
+      {isBlurred}
+      {artwork}
+      {travelCover}
+    />
   {/key}
 {:else if cover.kind === "standIn"}
   <div
