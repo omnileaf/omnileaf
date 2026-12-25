@@ -7,9 +7,8 @@ const PICKER = "com.android.documentsui";
 const BACK_KEY = 4;
 
 const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
-const DOCUMENTS_CRUMB = xpath(
-  "//*[@resource-id='com.android.documentsui:id/breadcrumb_text'][@text='Documents']",
-);
+const DOCUMENTS_CRUMB =
+  "//*[@resource-id='com.android.documentsui:id/breadcrumb_text'][@text='Documents']";
 const SAVE = xpath(
   "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
 );
@@ -27,15 +26,15 @@ export function listedInPicker(name: string): Locator {
   );
 }
 
-/** The system picker opens at the storage root, at the folder it was told to start in or wherever it was last left, and lists media roots beside the storage root, which it names after the device's model. */
+const DOCUMENTS = xpath(
+  `${DOCUMENTS_CRUMB} | ${listedInPicker("Documents").value}`,
+);
+
+/** The system picker opens at the storage root, at the folder it was told to start in or wherever it was last left, lists media roots beside the storage root, which it names after the device's model, and shows no roots at all when it has only one to choose folders from. */
 async function openSharedDocuments(session: Session): Promise<void> {
-  const listed = await session.findWithin(
-    listedInPicker("Documents"),
-    PICKER_SETTLES_MS,
-  );
-  const crumb = listed ?? (await session.findWithin(DOCUMENTS_CRUMB, 0));
-  if (crumb !== undefined) {
-    await crumb.click();
+  const documents = await session.findWithin(DOCUMENTS, PICKER_SETTLES_MS);
+  if (documents !== undefined) {
+    await documents.click();
     return;
   }
   const storage = await adbShell("getprop", "ro.product.model");
