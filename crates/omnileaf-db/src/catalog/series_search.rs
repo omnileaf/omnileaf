@@ -15,15 +15,31 @@ use crate::{
 macro_rules! matching_series {
     () => {
         concat!(
-            "SELECT rowid AS local_id FROM series_fts WHERE series_fts MATCH :phrases
-            UNION ALL ",
+            series_matching_by_title!(),
+            " UNION ALL ",
             series_matching_beyond_title!()
         )
     };
 }
 
+macro_rules! series_matching_by_title {
+    () => {
+        "SELECT rowid AS local_id FROM series_fts WHERE series_fts MATCH :phrases"
+    };
+}
+
 /// The series one of whose tags, people's names or chapters' titles holds every phrase.
 macro_rules! series_matching_beyond_title {
+    () => {
+        concat!(
+            series_matching_by_tag_or_person!(),
+            " UNION ALL ",
+            series_matching_by_chapter_title!()
+        )
+    };
+}
+
+macro_rules! series_matching_by_tag_or_person {
     () => {
         "SELECT series_tag.series_local_id FROM search_name_fts
             JOIN search_name ON search_name.id = search_name_fts.rowid AND search_name.kind = 'tag'
@@ -40,9 +56,13 @@ macro_rules! series_matching_beyond_title {
         SELECT series_person.series_local_id FROM search_name_fts
             JOIN search_name ON search_name.id = search_name_fts.rowid AND search_name.kind = 'person'
             JOIN series_person ON series_person.name = search_name.name
-            WHERE search_name_fts MATCH :phrases
-        UNION ALL
-        SELECT rowid >> 32 FROM series_chapter_title_fts
+            WHERE search_name_fts MATCH :phrases"
+    };
+}
+
+macro_rules! series_matching_by_chapter_title {
+    () => {
+        "SELECT rowid >> 32 FROM series_chapter_title_fts
             WHERE series_chapter_title_fts MATCH :phrases"
     };
 }
@@ -56,6 +76,13 @@ const FORGET_MATCHES: &str = "DELETE FROM temp.search_matches";
 const NOTE_MATCHES: &str = concat!(
     "INSERT OR IGNORE INTO temp.search_matches (local_id) ",
     matching_series!()
+);
+
+const NOTE_MATCHES_BY_NAME: &str = concat!(
+    "INSERT OR IGNORE INTO temp.search_matches (local_id) ",
+    series_matching_by_title!(),
+    " UNION ALL ",
+    series_matching_by_tag_or_person!()
 );
 
 /// Lists each stage's series found in the table of the search's matches, which `note_matches` fills once for the page.
@@ -124,8 +151,26 @@ pub struct SeriesSearch {
     pub filter: SeriesFilter,
 }
 
-#[tracing::instrument(skip_all, fields(filter = ?search.filter, size = ?request.size))]
 pub fn search_page(
+    connection: &Connection,
+    search: &SeriesSearch,
+    request: &PageRequest,
+) -> Result<Page<SeriesSummary>, Error> {
+    page_noting(NOTE_MATCHES, connection, search, request)
+}
+
+/// The page of a search by the series' own titles, tags and people, for a list that says nothing of a chapter's title and so has no reason to show for one.
+pub fn search_page_by_name(
+    connection: &Connection,
+    search: &SeriesSearch,
+    request: &PageRequest,
+) -> Result<Page<SeriesSummary>, Error> {
+    page_noting(NOTE_MATCHES_BY_NAME, connection, search, request)
+}
+
+#[tracing::instrument(name = "search_page", skip_all, fields(filter = ?search.filter, size = ?request.size))]
+fn page_noting(
+    note_matches_with: &str,
     connection: &Connection,
     search: &SeriesSearch,
     request: &PageRequest,
@@ -137,7 +182,7 @@ pub fn search_page(
     let _snapshot = snapshot(connection)?;
     let bound: &[(&str, &dyn ToSql)] = match lookup {
         Lookup::Phrases(phrases) => {
-            note_matches(connection, phrases)?;
+            note_matches(connection, note_matches_with, phrases)?;
             &[]
         }
         Lookup::Characters(characters) => &[(":characters", characters)],
@@ -188,10 +233,10 @@ pub(crate) fn keep_search_matches(connection: &Connection) -> rusqlite::Result<(
     connection.execute(KEEP_MATCHES, []).map(drop)
 }
 
-fn note_matches(connection: &Connection, phrases: &str) -> Result<(), Error> {
+fn note_matches(connection: &Connection, note_with: &str, phrases: &str) -> Result<(), Error> {
     connection.prepare_cached(FORGET_MATCHES)?.execute([])?;
     connection
-        .prepare_cached(NOTE_MATCHES)?
+        .prepare_cached(note_with)?
         .execute(named_params! { ":phrases": phrases })?;
     Ok(())
 }
@@ -262,6 +307,8 @@ mod tests {
         "SCAN series_chapter_title_fts VIRTUAL TABLE INDEX 0:M1",
     ];
 
+    const CHAPTER_TITLE_STEPS_FROM: usize = 17;
+
     /// Asking whether any series is found reads the list straight from the union, whose five parts each build a bloom filter.
     fn matching_fields_for_any() -> Vec<String> {
         let bloom_filter_after = [2, 6, 12, 16, 18];
@@ -330,6 +377,10 @@ mod tests {
         assert_eq!(
             scratch.query_plan_after(KEEP_MATCHES, NOTE_MATCHES),
             MATCHING_FIELDS
+        );
+        assert_eq!(
+            scratch.query_plan_after(KEEP_MATCHES, NOTE_MATCHES_BY_NAME),
+            MATCHING_FIELDS[..CHAPTER_TITLE_STEPS_FROM]
         );
     }
 

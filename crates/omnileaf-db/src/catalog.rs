@@ -193,7 +193,7 @@ pub use series_overview::{
 pub use series_page::{SeriesSummary, series_page};
 pub use series_place::{SeriesSection, section_series_page, series_place};
 pub(crate) use series_search::keep_search_matches;
-pub use series_search::{SeriesSearch, search_count, search_page};
+pub use series_search::{SeriesSearch, search_count, search_page, search_page_by_name};
 pub use series_titles::{SeriesTitle, series_titles};
 pub use series_volume::{VolumeOverview, series_volume};
 pub use share_address::{share_host_and_path, share_server};

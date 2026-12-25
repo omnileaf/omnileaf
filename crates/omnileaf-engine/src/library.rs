@@ -1521,7 +1521,7 @@ impl Library {
                 let seconds_per_page = pace_seen.needed_by(connection, &search.filter.smart)?;
                 let search = StoredSearch::parse(&search, now_ms, adult, seconds_per_page)?;
                 in_one_read(connection, |connection| {
-                    let page = search.page(connection, &request)?;
+                    let page = search.page(connection, &request, detail)?;
                     let findings = match detail {
                         FoundDetail::Reasons => search.findings(connection, &page.items)?,
                         FoundDetail::TitlesOnly => {

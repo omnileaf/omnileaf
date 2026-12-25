@@ -4,7 +4,7 @@ use omnileaf_db::{
         self, ChapterSuggestion, Page, PageRequest, SearchText, SeriesFilter, SeriesFindings,
         SeriesListing, SeriesOrder, SeriesSearch, SeriesSort, SeriesSummary, Spelling,
         SpellingAsked, findable_spelling, search_chapters, search_chapters_count, search_count,
-        search_findings, search_page, series_count, series_page,
+        search_findings, search_page, search_page_by_name, series_count, series_page,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -222,13 +222,18 @@ impl StoredSearch {
         })
     }
 
+    /// Leaves a series only a chapter's title finds out of a list of titles alone, which could not say why it is there.
     pub(crate) fn page(
         &self,
         connection: &Connection,
         request: &PageRequest,
+        detail: FoundDetail,
     ) -> Result<Page<SeriesSummary>, omnileaf_db::Error> {
         match self {
-            Self::Text(search) => search_page(connection, search, request),
+            Self::Text(search) => match detail {
+                FoundDetail::Reasons => search_page(connection, search, request),
+                FoundDetail::TitlesOnly => search_page_by_name(connection, search, request),
+            },
             Self::Filter(filter) => series_page(connection, &by_title(filter.clone()), request),
         }
     }
