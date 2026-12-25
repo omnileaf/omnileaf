@@ -73,14 +73,17 @@ impl HomeFolders for Folders {
 }
 
 fn choose(library: &TestLibrary, tree: &str) {
+    choose_at(library, tree, LOCATION).unwrap();
+}
+
+fn choose_at(library: &TestLibrary, tree: &str, location: &str) -> io::Result<()> {
     choose_folder(
         library.path(),
         ChosenFolder {
             tree: tree.to_owned(),
-            location: LOCATION.to_owned(),
+            location: location.to_owned(),
         },
     )
-    .unwrap();
 }
 
 async fn library_at_home(name: &str) -> (TestLibrary, Folders) {
@@ -487,4 +490,88 @@ async fn backing_up_by_hand_after_a_choice_moves_what_was_kept_inside_the_app_to
     let kept = folders.names(CHOSEN_TREE);
     assert_eq!(kept.len(), 3);
     assert_eq!(kept[..2], inside);
+}
+
+#[tokio::test]
+async fn a_folder_chosen_again_by_another_address_counts_every_backup_it_holds() {
+    let (library, folders) = library_at_home("job-chosen-round").await;
+    let mut written = backed_up_daily(&library, &folders, 3).await;
+    choose(&library, CHOSEN_TREE);
+    run_at(&library, &folders, FIRST_RUN_MS + 5 * DAY_MS);
+
+    choose(&library, HOME_BACKUPS_TREE);
+    let picked_itself = listed(&library, &folders);
+    now_at(&library, &folders, FIRST_RUN_MS + 6 * DAY_MS);
+    written.push(library.record().last_success.unwrap().file);
+    choose(&library, CHOSEN_TREE);
+    choose(&library, HOME_TREE);
+    let through_home = listed(&library, &folders);
+    now_at(&library, &folders, FIRST_RUN_MS + 7 * DAY_MS);
+    written.push(library.record().last_success.unwrap().file);
+
+    assert_eq!(picked_itself.len(), 3);
+    assert_eq!(through_home.len(), 3);
+    assert_eq!(folders.names(HOME_BACKUPS_TREE), written[2..]);
+    assert_eq!(folders.names(CHOSEN_TREE).len(), 1);
+}
+
+#[tokio::test]
+async fn this_install_s_backups_in_a_folder_picked_itself_are_not_an_earlier_one_s() {
+    let (library, folders) = library_at_home("job-chosen-not-left").await;
+    backed_up_daily(&library, &folders, 1).await;
+
+    choose(&library, HOME_BACKUPS_TREE);
+
+    assert!(crate::left_in_home(library.path(), &folders).is_empty());
+}
+
+#[tokio::test]
+async fn a_restore_is_undone_after_its_folder_is_chosen_again_by_another_address() {
+    let (library, folders) = library_at_home("job-chosen-undo-address").await;
+    let bytes = backup_of(&library).await;
+    let before = keep_copy_at(&library, &folders, FIRST_RUN_MS, &bytes).unwrap();
+    let note = crate::RestoreNote::of_restore(library.path(), ([1; 16], None), Vec::new());
+    let copy = keep_copy_at(&library, &folders, FIRST_RUN_MS + DAY_MS, &bytes).unwrap();
+    let told = crate::RecentId {
+        place: copy.place,
+        file: copy.file.clone(),
+    };
+
+    choose(&library, HOME_BACKUPS_TREE);
+    let found = crate::recorded_safety_copy(library.path(), &told, copy.digest.as_deref().unwrap());
+    let own = note.own_copies(library.path());
+
+    let now = crate::KeptBackup {
+        place: BackupPlace::ChosenFolder,
+        folder: Some(HOME_BACKUPS_TREE.to_owned()),
+        ..copy.clone()
+    };
+    assert_eq!(found, Some(now.clone()));
+    assert_eq!(own, [now]);
+    crate::drop_before_restore(library.path(), &folders, &Mutex::new(()), &copy);
+    let left = library.record().before_restore;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].file, before.file);
+}
+
+#[tokio::test]
+async fn an_undo_finds_the_copy_its_restore_wrote_never_one_like_it_in_another_folder() {
+    let (library, folders) = library_at_home("job-chosen-undo-twins").await;
+    let bytes = backup_of(&library).await;
+    let copy = keep_copy_at(&library, &folders, FIRST_RUN_MS, &bytes).unwrap();
+    choose(&library, CHOSEN_TREE);
+    let twin = keep_copy_at(&library, &folders, FIRST_RUN_MS, &bytes).unwrap();
+    let id = |place| crate::RecentId {
+        place,
+        file: copy.file.clone(),
+    };
+    let digest = copy.digest.clone().unwrap();
+
+    let first = crate::recorded_safety_copy(library.path(), &id(copy.place), &digest);
+    let second = crate::recorded_safety_copy(library.path(), &id(twin.place), &digest);
+    crate::drop_before_restore(library.path(), &folders, &Mutex::new(()), &twin);
+
+    assert_eq!(first, Some(copy.clone()));
+    assert_eq!(second, Some(twin));
+    assert_eq!(library.record().before_restore, [copy]);
 }

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    chosen_folder::Destination,
+    chosen_folder::{Destination, is_same_folder},
     folder::{BackupFolder, ListedFile},
     names::name_of_partial,
     saved_file,
@@ -114,6 +114,20 @@ impl KeptBackup {
             Ok(bytes) => Found::Another(bytes),
             Err(_) => Found::Unreadable,
         }
+    }
+
+    /// Whether both record one file, whichever address of its folder each has.
+    pub(crate) fn is_the_file_of(&self, other: &Self) -> bool {
+        self.lies_with(other) && self.digest == other.digest
+    }
+
+    /// Whether both have one name in one folder, whichever address of it each has.
+    pub(crate) fn lies_with(&self, other: &Self) -> bool {
+        self.file == other.file && is_same_folder(self.address(), other.address())
+    }
+
+    fn address(&self) -> (BackupPlace, Option<&str>) {
+        (self.place, self.folder.as_deref())
     }
 
     fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
@@ -229,12 +243,18 @@ impl BackupRecord {
 
     /// Whether this install wrote `file` into the home folder at `tree`, one it named without hearing that it had included.
     pub(crate) fn wrote(&self, tree: &str, file: &str) -> bool {
-        self.written_in(BackupPlace::HomeBackups, Some(tree))
+        let is_there = |kept: &&KeptBackup| {
+            is_same_folder(kept.address(), (BackupPlace::HomeBackups, Some(tree)))
+        };
+        self.written
+            .iter()
+            .filter(is_there)
             .any(|kept| kept.file == file)
-            || self.unfinished.iter().any(|kept| {
-                kept.is_in(BackupPlace::HomeBackups, Some(tree))
-                    && name_of_partial(&kept.file) == Some(file)
-            })
+            || self
+                .unfinished
+                .iter()
+                .filter(is_there)
+                .any(|kept| name_of_partial(&kept.file) == Some(file))
     }
 
     /// Whether `file` inside the app is one this record tells of, by its own name, its unfinished one or the one that was to become.
@@ -267,22 +287,30 @@ impl BackupRecord {
             .retain(|kept| !kept.is_in(place, folder) || keep(kept));
     }
 
-    /// Names the backups recorded in one folder by another address of the same folder, so they are still listed and pruned there.
-    pub(crate) fn follow(&mut self, before: &Destination, now: &Destination) {
+    /// Gives every backup recorded in the folder `now` names that address of it, whichever it was written by, so all of them are listed and pruned there.
+    pub(crate) fn readdress(&mut self, now: &Destination) {
+        let address = (now.place, Some(now.tree.as_str()));
+        let last_folder = self.last_success.as_ref().and_then(|success| {
+            self.written
+                .iter()
+                .rev()
+                .find(|kept| kept.place == success.place && kept.file == success.file)
+        });
+        let is_last_there = last_folder.is_some_and(|kept| is_same_folder(kept.address(), address));
+        if let Some(success) = &mut self.last_success
+            && is_last_there
+        {
+            success.place = now.place;
+        }
         for kept in self
             .written
             .iter_mut()
             .chain(&mut self.unfinished)
             .chain(&mut self.before_restore)
-            .filter(|kept| kept.is_in(before.place, Some(&before.tree)))
+            .filter(|kept| is_same_folder(kept.address(), address))
         {
             kept.place = now.place;
             kept.folder = Some(now.tree.clone());
-        }
-        if let Some(success) = &mut self.last_success
-            && success.place == before.place
-        {
-            success.place = now.place;
         }
     }
 

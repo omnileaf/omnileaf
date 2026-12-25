@@ -137,15 +137,18 @@ pub fn recorded_with_kind(data_folder: &Path, id: &RecentId) -> Option<(KeptBack
     Some(named.find(|(kept, _)| is_current(kept)).unwrap_or(first))
 }
 
-/// Finds the same safety copy the successful restore named, even if another home now has the same filename.
+/// Finds the same safety copy the successful restore named, even if another folder has the same filename by now or its own folder has been picked by another address.
 #[must_use]
 pub fn recorded_safety_copy(data_folder: &Path, id: &RecentId, digest: &str) -> Option<KeptBackup> {
-    BackupRecord::read(data_folder)
-        .before_restore
-        .into_iter()
-        .find(|kept| {
-            kept.place == id.place && kept.file == id.file && kept.digest.as_deref() == Some(digest)
-        })
+    let copies = BackupRecord::read(data_folder).before_restore;
+    let is_named =
+        |kept: &&KeptBackup| kept.file == id.file && kept.digest.as_deref() == Some(digest);
+    copies
+        .iter()
+        .filter(is_named)
+        .find(|kept| kept.place == id.place)
+        .or_else(|| copies.iter().find(is_named))
+        .cloned()
 }
 
 fn newest_first(left: &KeptBackup, right: &KeptBackup) -> std::cmp::Ordering {

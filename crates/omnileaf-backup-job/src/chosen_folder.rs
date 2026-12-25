@@ -76,23 +76,29 @@ impl Destination {
         kept.place == self.place && kept.folder.as_deref() == Some(self.tree.as_str())
     }
 
-    /// Whether both name one folder of the device's own storage, whose addresses spell out their path: the Backups folder of a home folder, reached through the home folder or picked itself.
-    fn is_same_folder_as(&self, other: &Self) -> bool {
-        self == other || self.is_home_of(other) || other.is_home_of(self)
-    }
-
-    fn is_home_of(&self, chosen: &Self) -> bool {
-        self.place == BackupPlace::HomeBackups
-            && chosen.place == BackupPlace::ChosenFolder
-            && self.tree.starts_with(EXTERNAL_STORAGE_TREES)
-            && chosen.tree.strip_suffix(BACKUPS_IN_A_TREE) == Some(self.tree.as_str())
-    }
-
     pub(crate) fn reach<'homes>(
         &self,
         homes: &'homes dyn HomeFolders,
     ) -> Option<Box<dyn BackupFolder + 'homes>> {
         reach(homes, self.place, Some(&self.tree))
+    }
+}
+
+/// Whether two addresses name one folder. Beside equal ones, only the device's own storage has such a pair, since its addresses spell out their path: the Backups folder of a home folder, reached through the home folder or picked itself.
+pub(crate) fn is_same_folder(
+    one: (BackupPlace, Option<&str>),
+    other: (BackupPlace, Option<&str>),
+) -> bool {
+    one == other || is_home_of(one, other) || is_home_of(other, one)
+}
+
+fn is_home_of(home: (BackupPlace, Option<&str>), chosen: (BackupPlace, Option<&str>)) -> bool {
+    match (home, chosen) {
+        ((BackupPlace::HomeBackups, Some(home)), (BackupPlace::ChosenFolder, Some(chosen))) => {
+            home.starts_with(EXTERNAL_STORAGE_TREES)
+                && chosen.strip_suffix(BACKUPS_IN_A_TREE) == Some(home)
+        }
+        _ => false,
     }
 }
 
@@ -116,17 +122,13 @@ pub fn choose_folder(data_folder: &Path, picked: ChosenFolder) -> io::Result<()>
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let home = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
-    let before = Destination::of(data_folder, home.clone());
     let chosen = (home.as_deref() != Some(picked.tree.as_str())).then_some(picked);
     ChosenFolder::save(chosen.as_ref(), data_folder)?;
     let now = Destination::of(data_folder, home);
     let mut record = BackupRecord::read(data_folder);
     record.folder_problem = None;
-    if let (Some(before), Some(now)) = (before, now)
-        && before != now
-        && before.is_same_folder_as(&now)
-    {
-        record.follow(&before, &now);
+    if let Some(now) = now {
+        record.readdress(&now);
     }
     record.save(data_folder)
 }

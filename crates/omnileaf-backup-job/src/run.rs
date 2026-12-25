@@ -385,8 +385,10 @@ pub fn drop_before_restore(
     let outside = reach(homes, copy.place, copy.folder.as_deref());
     let folder: &dyn BackupFolder = outside.as_deref().unwrap_or(&private);
     let mut record = BackupRecord::read(data_folder);
-    record.before_restore.retain(|kept| kept != copy);
-    record.unfinished.retain(|kept| kept != copy);
+    record
+        .before_restore
+        .retain(|kept| !kept.is_the_file_of(copy));
+    record.unfinished.retain(|kept| !kept.is_the_file_of(copy));
     let named = name_of_partial(&copy.file).map(|name| KeptBackup {
         file: name.to_owned(),
         ..copy.clone()
