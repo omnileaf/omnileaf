@@ -1137,6 +1137,12 @@ mod tests {
             self.asked_since(before)
         }
 
+        async fn list_folder_of(&self, book: BookId) -> (usize, usize) {
+            let before = self.asked();
+            self.router.list_folder_of(&self.library, book).await;
+            self.asked_since(before)
+        }
+
         fn asked(&self) -> (usize, usize) {
             (
                 self.documents.listings.load(Ordering::SeqCst),
@@ -1190,6 +1196,25 @@ mod tests {
 
         assert_eq!(asked, (0, 0));
         assert_eq!(shelf.listings_and_opens_to_open(first).await.0, 3);
+    }
+
+    #[tokio::test]
+    async fn opens_any_book_of_a_series_without_listing_a_folder_once_its_folder_was_listed() {
+        let shelf = SharedShelf::just_launched(ON_DEVICE).await;
+        let [first, other] = first_two_books(&shelf.library).await;
+
+        let asked = shelf.list_folder_of(first).await;
+
+        assert_eq!(asked, (3, 0));
+        assert_eq!(shelf.listings_and_opens_to_open(other).await.0, 0);
+    }
+
+    #[tokio::test]
+    async fn leaves_the_folder_of_a_book_only_looked_at_unlisted_in_a_cloud() {
+        let shelf = SharedShelf::just_launched(IN_A_CLOUD).await;
+        let [first, _] = first_two_books(&shelf.library).await;
+
+        assert_eq!(shelf.list_folder_of(first).await, (0, 0));
     }
 
     #[tokio::test]

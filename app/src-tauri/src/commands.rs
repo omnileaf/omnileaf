@@ -190,6 +190,7 @@ macro_rules! app_commands {
             mark_series_read,
             open_book,
             ready_book,
+            list_book_folder,
             page_panels,
             crate::panel_export::panel_export_capabilities,
             crate::panel_export::preview_panel_export::<tauri::Wry>,
@@ -1559,6 +1560,17 @@ async fn ready_book(
             },
         )
         .await;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn list_book_folder(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    id: BookId,
+) -> Result<(), IpcError> {
+    router.list_folder_of(&library, id).await;
     Ok(())
 }
 
