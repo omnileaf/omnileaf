@@ -922,8 +922,8 @@ mod tests {
     const DISTINCT_BOOKS: u32 = 100;
     const COPIES: u32 = 40;
     const COPIES_LOOKUPS: usize = 5;
-    const RECORDING_COPIES_NEW: usize = 3861;
-    const RECORDING_COPIES_CHANGED: usize = 2107;
+    const RECORDING_COPIES_NEW: usize = 3821;
+    const RECORDING_COPIES_CHANGED: usize = 2066;
 
     #[test]
     fn reads_what_identifies_a_book_through_the_keys_of_its_book_its_file_and_its_removal() {

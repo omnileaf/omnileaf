@@ -2741,6 +2741,34 @@ mod tests {
     }
 
     #[test]
+    fn finds_a_chapter_title_once_its_book_leaves_a_series_whose_number_outgrows_a_row_number() {
+        let scratch = ScratchLibrary::new("series-chapter-titles-edge-left");
+        drop(Database::open(&scratch.config).unwrap());
+        let connection = connection::open_writer(&scratch.config).unwrap();
+        add_book_to_series(&connection, LARGEST_SERIES_NUMBER + 1, 1);
+        add_book_to_series(&connection, 7, 2);
+        connection
+            .execute(
+                "INSERT INTO book_details (book_id, title) VALUES (?1, 'Harbour Gate at Night')",
+                [book(1).as_bytes()],
+            )
+            .unwrap();
+        let move_to = |series: i64| {
+            connection
+                .execute(
+                    "UPDATE book SET series_local_id = ?2 WHERE id = ?1",
+                    (book(1).as_bytes(), series),
+                )
+                .unwrap();
+            series_found_by_chapter_title(&connection, "harbour")
+        };
+
+        let found = [7, LARGEST_SERIES_NUMBER + 1, 7].map(move_to);
+
+        assert_eq!(found, [vec![7], vec![], vec![7]]);
+    }
+
+    #[test]
     fn reads_again_the_books_whose_comic_info_volume_is_a_year() {
         let scratch = ScratchLibrary::new("volume-year-upgrade");
         drop(Database::open_with(&scratch.config, &MIGRATIONS[..69]).unwrap());

@@ -125,12 +125,21 @@ pub(super) fn are_common(connection: &Connection, trigrams: &[String]) -> Result
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeSet, ops::Range};
+    use std::{
+        collections::BTreeSet,
+        ops::Range,
+        sync::{
+            Arc,
+            atomic::{AtomicU32, Ordering},
+        },
+    };
 
+    use omnileaf_sync_proto::SourceId;
     use proptest::{collection::vec, prelude::*};
+    use rusqlite::StatementStatus;
 
     use super::*;
-    use crate::{chapter_title::as_held, scratch::ScratchLibrary};
+    use crate::{Database, chapter_title::as_held, connection, scratch::ScratchLibrary};
 
     /// The index folds letter case in its own way, so it may tell apart fewer letters than the lines do.
     #[test]
@@ -265,6 +274,140 @@ mod tests {
 
         assert_eq!(common, [true; 3]);
         assert_eq!(not_common, [false; 6]);
+    }
+
+    const LONG_SERIES: u32 = 1;
+    const OTHER_SERIES: u32 = 2;
+
+    /// A library with so many titled chapters in one series, and another series without any.
+    fn long_series(scratch: &ScratchLibrary, chapters: u32) -> Connection {
+        drop(Database::open(&scratch.config).unwrap());
+        let mut connection = connection::open_writer(&scratch.config).unwrap();
+        let transaction = connection.transaction().unwrap();
+        for series in [LONG_SERIES, OTHER_SERIES] {
+            transaction
+                .execute(
+                    "INSERT INTO series
+                        (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                    VALUES (?1, ?2, ?3, ?1, 'Sample', x'', 0)",
+                    (series, book_id(series), SourceId::local().as_bytes()),
+                )
+                .unwrap();
+        }
+        for number in 1..=chapters {
+            transaction
+                .execute(
+                    "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                    VALUES (?1, ?2, 'Sample File', x'', 0)",
+                    (book_id(number), LONG_SERIES),
+                )
+                .unwrap();
+            transaction
+                .execute(
+                    "INSERT INTO book_details (book_id, title) VALUES (?1, 'The Harbour Lantern')",
+                    [book_id(number)],
+                )
+                .unwrap();
+        }
+        transaction.commit().unwrap();
+        connection
+    }
+
+    fn book_id(number: u32) -> [u8; 16] {
+        (0x8000_8000_0000_0000_0000_u128 | u128::from(number)).to_be_bytes()
+    }
+
+    #[test]
+    fn changes_a_title_in_as_many_steps_however_many_its_series_holds() {
+        let steps = [100, 600].map(|chapters| {
+            let scratch = ScratchLibrary::new("steps-in-a-long-series");
+            let connection = long_series(&scratch, chapters);
+            [
+                (50, "UPDATE book SET title = 'Renamed File' WHERE id = ?1"),
+                (
+                    51,
+                    "UPDATE book_details SET title = 'The Pale Rope' WHERE book_id = ?1",
+                ),
+                (52, "UPDATE book SET series_local_id = 2 WHERE id = ?1"),
+                (53, "DELETE FROM book WHERE id = ?1"),
+            ]
+            .map(|(number, sql)| {
+                let mut statement = connection.prepare(sql).unwrap();
+                assert_eq!(statement.execute([book_id(number)]).unwrap(), 1);
+                statement.get_status(StatementStatus::VmStep)
+            })
+        });
+
+        assert_eq!(steps[0], steps[1]);
+    }
+
+    #[test]
+    fn works_out_the_words_of_a_title_once_for_each_change_to_it() {
+        let scratch = ScratchLibrary::new("words-once");
+        let connection = long_series(&scratch, 1);
+        let calls = Arc::new(AtomicU32::new(0));
+        let counted = Arc::clone(&calls);
+        connection
+            .create_scalar_function(
+                "chapter_title_words",
+                2,
+                FunctionFlags::SQLITE_UTF8
+                    | FunctionFlags::SQLITE_DETERMINISTIC
+                    | FunctionFlags::SQLITE_INNOCUOUS,
+                move |context| {
+                    counted.fetch_add(1, Ordering::Relaxed);
+                    context.get::<String>(0)
+                },
+            )
+            .unwrap();
+
+        let calls_for_each = [
+            "UPDATE book SET title = 'Renamed File'",
+            "UPDATE book_details SET title = 'The Pale Rope'",
+            "UPDATE book SET series_local_id = 2",
+            "DELETE FROM book_details",
+            "INSERT INTO book_details (book_id, title) SELECT id, 'The Harbour Lantern' FROM book",
+            "DELETE FROM book",
+        ]
+        .map(|sql| {
+            assert_eq!(connection.execute(sql, []).unwrap(), 1);
+            calls.swap(0, Ordering::Relaxed)
+        });
+
+        assert_eq!(calls_for_each, [1, 1, 1, 0, 1, 0]);
+    }
+
+    #[test]
+    fn removes_a_series_without_rewriting_its_lines_for_each_title() {
+        let scratch = ScratchLibrary::new("long-series-removed");
+        let connection = long_series(&scratch, 200);
+        connection
+            .execute_batch(
+                "CREATE TEMP TABLE rewritten (place INTEGER);
+                CREATE TEMP TRIGGER notes_rewritten_lines
+                AFTER UPDATE ON main.series_chapter_title_lines
+                BEGIN INSERT INTO rewritten VALUES (new.place); END;",
+            )
+            .unwrap();
+
+        connection
+            .execute("DELETE FROM series WHERE local_id = ?1", [LONG_SERIES])
+            .unwrap();
+
+        let counts = [
+            "rewritten",
+            "book",
+            "series_chapter_title_lines",
+            "series_chapter_title_fts",
+        ]
+        .map(|table| -> u32 {
+            connection
+                .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap()
+        });
+        assert_eq!(counts, [0; 4]);
     }
 
     proptest! {

@@ -296,8 +296,8 @@ impl Library {
             .unwrap();
     }
 
-    /// What the index finds: the chapters each title's words name, and how many rows it holds in all.
-    async fn indexed(&self) -> (Indexed, usize) {
+    /// What the index finds: the chapters each title's words name, and how many rows it and the table of where each title's line is hold in all.
+    async fn indexed(&self) -> (Indexed, [usize; 2]) {
         self.store
             .database()
             .read(|connection| {
@@ -319,9 +319,10 @@ impl Library {
                     indexed.extend(found);
                 }
                 let rows = connection.query_row(
-                    "SELECT count(*) FROM series_chapter_title_fts",
+                    "SELECT (SELECT count(*) FROM series_chapter_title_fts),
+                        (SELECT count(*) FROM series_chapter_title_held)",
                     [],
-                    |row| row.get(0),
+                    |row| Ok([row.get(0)?, row.get(1)?]),
                 )?;
                 Ok((indexed, rows))
             })
@@ -329,28 +330,37 @@ impl Library {
             .unwrap()
     }
 
-    /// What the lines hold: each title beside its series and its book, with its words for a title.
+    /// What the lines hold: each title beside its series and its book, with its words for a title, once found to be in the row named for it.
     async fn lines(&self) -> Vec<(String, Vec<u8>, String)> {
         self.store
             .database()
             .read(|connection| {
                 let rows = connection
                     .prepare(
-                        "SELECT series.title, held.lines FROM series_chapter_title_lines AS held
+                        "SELECT series.title, held.place, held.lines
+                        FROM series_chapter_title_lines AS held
                         LEFT JOIN series ON series.local_id = held.place >> 32",
                     )?
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-                    .collect::<Result<Vec<(String, String)>, _>>()?;
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                    .collect::<Result<Vec<(String, i64, String)>, _>>()?;
                 let mut book =
                     connection.prepare("SELECT book_id FROM book_title_search WHERE id = ?1")?;
+                let mut row_named = connection.prepare(
+                    "SELECT lines_place FROM series_chapter_title_held
+                    WHERE place = (?1 & ~0xffffffff) | ?2",
+                )?;
                 let mut held = Vec::new();
-                for (series, lines) in rows {
+                for (series, place, lines) in rows {
                     let lines = lines
                         .strip_prefix('\n')
                         .and_then(|lines| lines.strip_suffix('\n'))
                         .unwrap();
                     for line in lines.split('\n') {
                         let (title_id, words) = line.split_once('\t').unwrap();
+                        let title_id: i64 = title_id.parse().unwrap();
+                        let named: i64 =
+                            row_named.query_row([place, title_id], |row| row.get(0))?;
+                        assert_eq!(named, place);
                         let book = book.query_row([title_id], |row| row.get(0))?;
                         held.push((series.clone(), book, words.to_owned()));
                     }
@@ -411,7 +421,7 @@ proptest! {
         });
 
         prop_assert_eq!(&indexed, &held);
-        prop_assert_eq!(rows, held.len());
+        prop_assert_eq!(rows, [held.len(); 2]);
         let mut held_in_lines: Vec<_> = held
             .into_iter()
             .map(|(series, book, title)| {
