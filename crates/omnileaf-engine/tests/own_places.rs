@@ -439,7 +439,7 @@ async fn files_a_saved_panel_under_its_own_folder_when_the_share_went_before() {
     fs::remove_dir_all(data.path().join(SHARE)).unwrap();
     let before = open_taking_everything(data.path()).await;
     rescan_home(&before).await;
-    assert_eq!(series_of(&before).await, [(SHARES_SERIES.to_owned(), 1)]);
+    assert_eq!(series_of(&before).await, [(SAVED_PANELS.to_owned(), 1)]);
     drop(before);
 
     let library = open(data.path(), all_private(data.path())).await;

@@ -3381,9 +3381,12 @@ impl Library {
                     self.noting_writes(on_progress),
                 )
                 .await?;
-                if let RescanOutcome::Rescanned(changes) = &rescanned.outcome
-                    && changes.removed.is_some_and(|removed| removed > 0)
-                {
+                let has_lost_books = matches!(
+                    &rescanned.outcome,
+                    RescanOutcome::Rescanned(changes)
+                        if changes.removed.is_some_and(|removed| removed > 0)
+                );
+                if has_lost_books || rescanned.has_named_books {
                     self.note_catalog_written();
                 }
                 Ok(rescanned)

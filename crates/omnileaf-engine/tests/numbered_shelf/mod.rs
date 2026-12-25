@@ -76,6 +76,13 @@ pub(crate) enum CutOff {
     RefusedOver(BookId),
 }
 
+/// A book's row, with the location of each of its files and the series that file's folder is filed in.
+struct ListedBook {
+    title: String,
+    series: i64,
+    files: Vec<(String, Option<i64>)>,
+}
+
 pub(crate) struct LinkedFolder {
     pub(crate) path: PathBuf,
     pub(crate) id: FolderId,
@@ -405,6 +412,64 @@ impl NumberedShelf {
             (series.title, books)
         })
         .collect()
+    }
+
+    /// Has the database refuse to rename any book or move it to another series, until allowed again.
+    pub(crate) fn refuse_to_rename(&self) {
+        self.connection()
+            .execute_batch(
+                "CREATE TRIGGER unnamed BEFORE UPDATE OF title, series_local_id ON book
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+    }
+
+    pub(crate) fn allow_to_rename(&self) {
+        self.connection()
+            .execute_batch("DROP TRIGGER unnamed")
+            .unwrap();
+    }
+
+    /// The books listed under a name or in a series that none of their files gives them, with the files they have.
+    pub(crate) fn not_named_after_a_file(&self) -> Vec<(String, Vec<String>)> {
+        let connection = self.connection();
+        let mut books: BTreeMap<BookId, ListedBook> = BTreeMap::new();
+        let mut statement = connection
+            .prepare(
+                "SELECT book.id, book.title, book.series_local_id, file.location, folder.series_local_id
+                 FROM book JOIN book_file AS file ON file.book_id = book.id
+                 LEFT JOIN series_folder AS folder ON folder.root_id = file.root_id
+                     AND CAST(folder.location AS TEXT) || '/' = substr(
+                         CAST(file.location AS TEXT), 1, length(CAST(folder.location AS TEXT)) + 1)",
+            )
+            .unwrap();
+        let mut rows = statement.query([]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            let book: [u8; 16] = row.get(0).unwrap();
+            let location: Vec<u8> = row.get(3).unwrap();
+            books
+                .entry(BookId::try_from(book.as_slice()).unwrap())
+                .or_insert_with(|| ListedBook {
+                    title: row.get(1).unwrap(),
+                    series: row.get(2).unwrap(),
+                    files: Vec::new(),
+                })
+                .files
+                .push((String::from_utf8(location).unwrap(), row.get(4).unwrap()));
+        }
+        books
+            .into_values()
+            .filter(|book| {
+                !book.files.iter().any(|(location, filed_in)| {
+                    Path::new(location).file_stem().unwrap() == book.title.as_str()
+                        && *filed_in == Some(book.series)
+                })
+            })
+            .map(|book| {
+                let locations = book.files.into_iter().map(|(location, _)| location);
+                (book.title, locations.collect())
+            })
+            .collect()
     }
 
     /// What was read of every book the library knows any reading of, whether or not a file still holds it.

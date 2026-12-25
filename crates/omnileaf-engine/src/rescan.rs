@@ -24,6 +24,7 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     FolderId, LibraryError, ScanProgress, SkippedType,
+    book_names::name_books_after_their_files,
     book_reader::{BOOKS_PER_BATCH, BookReader},
     content_digests::DigestPlaces,
     library_layout::{BookForm, FoundBook, Layout, folder_name},
@@ -85,6 +86,8 @@ impl Default for FileChanges {
 pub(crate) struct Rescan {
     pub(crate) outcome: RescanOutcome,
     pub(crate) skipped_types: Vec<SkippedType>,
+    /// Whether a book took its name and series from another of its files than before.
+    pub(crate) has_named_books: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -103,6 +106,7 @@ impl From<RescanOutcome> for Rescan {
         Self {
             outcome,
             skipped_types: Vec::new(),
+            has_named_books: false,
         }
     }
 }
@@ -174,8 +178,10 @@ pub(crate) async fn rescan(
     )
     .await?;
     settle_unsettled(store, &target, plan.unread_files()).await?;
+    let has_named_books = name_books_after_their_files(store).await?;
     let finished = plan.finish();
     Ok(Rescan {
+        has_named_books,
         outcome: RescanOutcome::Rescanned(FileChanges {
             removed: Some(removed),
             ..finished.changes
