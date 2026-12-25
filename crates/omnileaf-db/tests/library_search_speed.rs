@@ -101,7 +101,7 @@ const TAGS_PER_CROWDED_SERIES: u32 = 30;
 const PEOPLE_PER_CROWDED_SERIES: u32 = 20;
 const CROWDED: &str = "crowded";
 
-/// Found by chapter titles alone: in every generated series, in a few of them, in every chapter of the long series, and in one book.
+/// Found by chapter titles alone, the number typed after some of them looked for in none: in every generated series, in every chapter of the long series, and in one book.
 const CHAPTER_TITLE_TEXTS: [&str; 6] = [
     "harbor",
     "harbor gate",
@@ -155,8 +155,16 @@ const HIDE_THE_FIRST_NINE_TENTHS: &str = "UPDATE series SET adult_rated_books = 
 
 const TEXTS_AMONG_A_HIDDEN_BLOCK: [&str; 3] = ["volmue", "chaptr 12", "smaple sereis"];
 
-/// Every book of this library carries a title of its own, and nine in ten of the titles hold the word "the".
-const DENSE_TITLE_TEXTS: [&str; 5] = ["the", "the long", "the long tide", "lantern", "dense"];
+/// Held by nine in ten of the dense library's chapter titles, and by the title of no series.
+const DENSE_LITTLE_WORD: &str = "the";
+/// Every book of this library carries a title of its own.
+const DENSE_TITLE_TEXTS: [&str; 5] = [
+    DENSE_LITTLE_WORD,
+    "the long",
+    "the long tide",
+    "lantern",
+    "dense",
+];
 const DENSE_PAGE_FULL_OF_LONG_SERIES: u32 = 8;
 const DENSE_LONG_SERIES_BOOKS: usize = 200;
 const DENSE_SERIES_BOOKS: usize = 10;
@@ -356,11 +364,35 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn searches_100_000_chapter_titles_most_of_which_share_a_word_within_10_ms_at_p95() {
     let (database, _folder) = dense_library("search-speed-dense-titles", "The").await;
+    assert_no_series_listed(&database, DENSE_LITTLE_WORD).await;
 
     let mut over_budget = time_dense_titles(&database, &DENSE_TITLE_TEXTS).await;
     over_budget.extend(time_whether_any_is_found(&database, &DENSE_TITLE_TEXTS).await);
 
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+async fn assert_no_series_listed(database: &Database, text: &str) {
+    let search = SeriesSearch {
+        text: SearchText::parse(text).unwrap().unwrap(),
+        filter: SeriesFilter::NONE,
+    };
+    let (listed, counted) = database
+        .read(move |connection| {
+            let request = PageRequest {
+                after: None,
+                size: PageSize::try_from(PAGE_SIZE).unwrap(),
+            };
+            let page = search_page(connection, &search, &request)?;
+            Ok((page.items.len(), search_count(connection, &search)?))
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        (listed, counted),
+        (0, 0),
+        "{text:?} lists no series for its chapters"
+    );
 }
 
 /// Times the first page, the page after it and the count each on its own, since only the page reads why each series is listed.
