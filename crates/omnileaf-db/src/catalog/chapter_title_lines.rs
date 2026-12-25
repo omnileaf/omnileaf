@@ -76,72 +76,51 @@ pub(crate) fn add_holds_chapter_title(connection: &Connection) -> rusqlite::Resu
     )
 }
 
-/// The first matches from a place on, and where the last of them is.
-const MATCHES_FROM: &str = "SELECT count(*), max(rowid) FROM (
-        SELECT rowid FROM series_chapter_title_fts
-        WHERE series_chapter_title_fts MATCH :trigram AND rowid >= :from
-        ORDER BY rowid LIMIT 128
-    )";
+const FIRST_AND_LAST_PLACE: &str = "SELECT
+    (SELECT min(place) FROM series_chapter_title_lines),
+    (SELECT max(place) FROM series_chapter_title_lines)";
 
-const MATCHES_SAMPLED: u32 = 128;
+const LINES_FROM: &str = "SELECT place, lines FROM series_chapter_title_lines
+    WHERE place >= :from ORDER BY place LIMIT 1";
 
-/// Twice as many rows of lines on as the matches sampled, for reading a row takes about as long as reading two matches.
-const PLACE_AFTER_ROWS: &str = "SELECT place FROM series_chapter_title_lines
-    WHERE place >= :from ORDER BY place LIMIT 1 OFFSET 256";
+/// A prime, so that the rows read are not all alike in a library whose titles repeat in a pattern.
+const ROWS_SAMPLED: u32 = 17;
 
-const MIDDLE_PLACE: &str = "SELECT max(place) / 2 FROM series_chapter_title_lines";
+/// Reading a match from the index takes about as long as reading this many rows of lines.
+const ROWS_READ_IN_A_MATCH_S_TIME: u32 = 2;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Commonness {
-    Absent,
-    Rare,
-    /// In so many titles that reading all the lines is sooner done than reading its matches.
-    Common,
-}
-
-/// How common a trigram is, going by the first series and by those from the middle on, since the titles that share a word are often one series' own; never common in a library too small for either reading to take long.
-pub(super) fn commonness(connection: &Connection, trigram: &str) -> Result<Commonness, Error> {
-    let first = sample_from(connection, trigram, 0)?;
-    if first.matches == 0 {
-        return Ok(Commonness::Absent);
+/// Whether each trigram is in so many rows that reading them all is sooner done than reading its matches in the index, going by rows spread over the library, since the titles that share a word are often one series' own; never in a library too small for either to take long.
+pub(super) fn are_common(connection: &Connection, trigrams: &[String]) -> Result<bool, Error> {
+    let places: (Option<i64>, Option<i64>) = connection
+        .prepare_cached(FIRST_AND_LAST_PLACE)?
+        .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let (Some(first), Some(last)) = places else {
+        return Ok(false);
+    };
+    let mut rows_holding: Vec<(LineFinder, u32)> = trigrams
+        .iter()
+        .filter_map(|trigram| Some((LineFinder::of([trigram.as_str()])?, 0)))
+        .collect();
+    let mut lines_from = connection.prepare_cached(LINES_FROM)?;
+    let mut unread = first;
+    for row in 0..ROWS_SAMPLED {
+        let from = first + (last - first) / i64::from(ROWS_SAMPLED) * i64::from(row);
+        let read = lines_from
+            .query_row(named_params! { ":from": from.max(unread) }, |row| {
+                let lines = row.get_ref(1)?.as_bytes()?;
+                for (finder, count) in &mut rows_holding {
+                    *count += u32::from(finder.ids(lines).next().is_some());
+                }
+                row.get::<_, i64>(0)
+            })
+            .optional()?;
+        let Some(place) = read else {
+            return Ok(false);
+        };
+        unread = place + 1;
     }
-    if !first.is_dense {
-        return Ok(Commonness::Rare);
-    }
-    let middle = connection
-        .prepare_cached(MIDDLE_PLACE)?
-        .query_row([], |row| row.get(0))?;
-    Ok(if sample_from(connection, trigram, middle)?.is_dense {
-        Commonness::Common
-    } else {
-        Commonness::Rare
-    })
-}
-
-struct Sample {
-    matches: u32,
-    is_dense: bool,
-}
-
-fn sample_from(connection: &Connection, trigram: &str, from: i64) -> Result<Sample, Error> {
-    let (matches, last): (u32, Option<i64>) = connection.prepare_cached(MATCHES_FROM)?.query_row(
-        named_params! { ":trigram": trigram, ":from": from },
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    if matches < MATCHES_SAMPLED {
-        return Ok(Sample {
-            matches,
-            is_dense: false,
-        });
-    }
-    let after_rows: Option<i64> = connection
-        .prepare_cached(PLACE_AFTER_ROWS)?
-        .query_row(named_params! { ":from": from }, |row| row.get(0))
-        .optional()?;
-    Ok(Sample {
-        matches,
-        is_dense: last < after_rows,
-    })
+    let common_at = ROWS_SAMPLED.div_ceil(ROWS_READ_IN_A_MATCH_S_TIME);
+    Ok(rows_holding.iter().all(|(_, count)| *count >= common_at))
 }
 
 #[cfg(test)]
@@ -219,79 +198,73 @@ mod tests {
     }
 
     #[test]
-    fn samples_the_index_and_the_lines_from_a_place_on_without_sorting() {
+    fn samples_the_lines_by_their_places() {
         let scratch = ScratchLibrary::new("commonness-plan");
 
         assert_eq!(
-            [MATCHES_FROM, PLACE_AFTER_ROWS, MIDDLE_PLACE].map(|sql| scratch.query_plan(sql)),
+            [FIRST_AND_LAST_PLACE, LINES_FROM].map(|sql| scratch.query_plan(sql)),
             [
                 vec![
-                    "CO-ROUTINE (subquery-1)",
-                    "SCAN series_chapter_title_fts VIRTUAL TABLE INDEX 64:M1>",
-                    "SCAN (subquery-1)",
+                    "SCAN CONSTANT ROW",
+                    "SCALAR SUBQUERY 1",
+                    "SEARCH series_chapter_title_lines",
+                    "SCALAR SUBQUERY 2",
+                    "SEARCH series_chapter_title_lines",
                 ],
                 vec!["SEARCH series_chapter_title_lines USING INTEGER PRIMARY KEY (rowid>?)"],
-                vec!["SEARCH series_chapter_title_lines"],
             ]
         );
     }
 
-    /// An index and lines of one title for each of a thousand series, with the word in those the range and the step pick.
-    fn commonness_of_a_word_in(series: Range<i64>, step: usize) -> Commonness {
-        let connection = Connection::open_in_memory().unwrap();
+    /// Lines of one title for each series, with the word in those the range and the step pick.
+    fn is_common_in(
+        every_series: impl IntoIterator<Item = i64>,
+        with_the_word: Range<i64>,
+        step: usize,
+    ) -> bool {
+        let mut connection = Connection::open_in_memory().unwrap();
         connection
             .execute_batch(
-                "CREATE VIRTUAL TABLE series_chapter_title_fts USING fts5 (words, tokenize = 'trigram');
-                CREATE TABLE series_chapter_title_lines (place INTEGER PRIMARY KEY, lines TEXT);",
+                "CREATE TABLE series_chapter_title_lines (place INTEGER PRIMARY KEY, lines TEXT);",
             )
             .unwrap();
-        let with_the_word: BTreeSet<i64> = series.step_by(step).collect();
-        for series in 0..1_000 {
+        let with_the_word: BTreeSet<i64> = with_the_word.step_by(step).collect();
+        let transaction = connection.transaction().unwrap();
+        for series in every_series {
             let words = if with_the_word.contains(&series) {
                 "tide"
             } else {
                 "rope"
             };
-            connection
+            transaction
                 .execute(
-                    "INSERT INTO series_chapter_title_fts (rowid, words) VALUES (?1 << 32 | 7, ?2)",
+                    "INSERT INTO series_chapter_title_lines
+                    VALUES (?1 << 32, char(10) || ?1 || char(9) || ?2 || char(10))",
                     (series, words),
                 )
                 .unwrap();
-            connection
-                .execute(
-                    "INSERT INTO series_chapter_title_lines VALUES (?1 << 32, '')",
-                    [series],
-                )
-                .unwrap();
         }
-        commonness(&connection, "\"tid\"").unwrap()
+        are_common(&transaction, &["tid".to_owned()]).unwrap()
     }
 
     #[test]
     fn takes_a_word_for_common_only_where_every_second_row_holds_it_all_along() {
-        let words = [
-            commonness_of_a_word_in(0..1_000, 1),
-            commonness_of_a_word_in(0..1_000, 2),
-            commonness_of_a_word_in(0..1_000, 3),
-            commonness_of_a_word_in(0..400, 1),
-            commonness_of_a_word_in(400..1_000, 1),
-            commonness_of_a_word_in(999..1_000, 1),
-            commonness_of_a_word_in(0..0, 1),
+        let common = [
+            is_common_in(0..1_000, 0..1_000, 1),
+            is_common_in(0..1_000, 0..1_000, 2),
+            is_common_in((0..50).chain(90_000..91_000), 0..91_000, 1),
+        ];
+        let not_common = [
+            is_common_in(0..1_000, 0..1_000, 3),
+            is_common_in(0..1_000, 0..400, 1),
+            is_common_in(0..1_000, 600..1_000, 1),
+            is_common_in(0..1_000, 0..0, 1),
+            is_common_in(0..16, 0..16, 1),
+            is_common_in(0..0, 0..0, 1),
         ];
 
-        assert_eq!(
-            words,
-            [
-                Commonness::Common,
-                Commonness::Common,
-                Commonness::Rare,
-                Commonness::Rare,
-                Commonness::Rare,
-                Commonness::Rare,
-                Commonness::Absent,
-            ]
-        );
+        assert_eq!(common, [true; 3]);
+        assert_eq!(not_common, [false; 6]);
     }
 
     proptest! {

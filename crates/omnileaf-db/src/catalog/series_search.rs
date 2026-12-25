@@ -3,7 +3,7 @@ use rusqlite::{Connection, ToSql};
 use crate::{
     Error,
     catalog::{
-        chapter_title_lines::{Commonness, commonness},
+        chapter_title_lines::are_common,
         page::{Page, PageRequest},
         search_text::{ChapterWords, Lookup, SearchText},
         series_listing::{FilterParams, SeriesFilter, TagParams, counted_conditions},
@@ -318,14 +318,12 @@ impl ChapterSearch {
         let Some(words) = words else {
             return Ok(Self::by_index(None));
         };
-        for trigram in words.first_trigrams() {
-            match commonness(connection, &trigram)? {
-                Commonness::Absent => return Ok(Self::by_index(None)),
-                Commonness::Rare => return Ok(Self::by_index(Some(words))),
-                Commonness::Common => {}
-            }
-        }
-        Ok(Self::by_lines(words))
+        let trigrams: Vec<String> = words.first_trigrams().collect();
+        Ok(if are_common(connection, &trigrams)? {
+            Self::by_lines(words)
+        } else {
+            Self::by_index(Some(words))
+        })
     }
 
     const fn note_matches(&self) -> &'static str {

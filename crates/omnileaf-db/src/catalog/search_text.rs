@@ -78,11 +78,11 @@ impl ChapterWords {
         quoted(self.phrases())
     }
 
-    /// A full-text query for the first trigram of each phrase that is more than a little word, whose matches are at least as many as the phrase's.
+    /// The first trigram of each phrase that is more than a little word, held by at least as many titles as the phrase is.
     pub(crate) fn first_trigrams(&self) -> impl Iterator<Item = String> {
         self.phrases()
             .filter(|phrase| !is_little_word(phrase))
-            .map(|phrase| quoted([phrase.chars().take(TRIGRAM_CHARS).collect::<String>()]))
+            .map(|phrase| phrase.chars().take(TRIGRAM_CHARS).collect())
     }
 }
 
@@ -274,7 +274,7 @@ mod tests {
 
         let trigrams: Vec<_> = words.first_trigrams().collect();
 
-        assert_eq!(trigrams, [r#""har""#, r#""été""#]);
+        assert_eq!(trigrams, ["har", "été"]);
     }
 
     #[test]
