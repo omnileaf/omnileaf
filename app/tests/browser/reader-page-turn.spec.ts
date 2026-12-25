@@ -334,14 +334,21 @@ function slidesUnderWay(page: Page): Promise<number> {
 }
 
 /** WebKit counts a slide from its last frame, so on a slow machine a slide at the reader's own speed can end before the test sees it. */
+async function turnSlowly(
+  page: Page,
+  turn: () => Promise<void>,
+): Promise<void> {
+  await slowSlides(page);
+  await turn();
+  await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+}
+
 async function framesOfASlowTurn(
   page: Page,
   turn: () => Promise<void>,
   numbers: readonly number[],
 ): Promise<TurnFrames> {
-  await slowSlides(page);
-  await turn();
-  await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+  await turnSlowly(page, turn);
   return framesOfTheTurn(page, numbers);
 }
 
@@ -2063,7 +2070,7 @@ test.describe("turning between books", () => {
     const margin = (await placeOf(page, LAST_PAGE)).x - area.x;
     await dragBy(page, -DRAG_PX);
 
-    await page.mouse.up();
+    await turnSlowly(page, () => page.mouse.up());
     const { moving, frames } = await placesThroughTheTurn(page, [
       LAST_PAGE,
       UP_NEXT,
@@ -2087,7 +2094,7 @@ test.describe("turning between books", () => {
     await onTheLastPage(page, { pageTurn: "slide" });
     const area = await pageArea(page);
 
-    await page.keyboard.press("ArrowRight");
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
     const { moving, frames } = await placesThroughTheTurn(page, [UP_NEXT]);
 
     expect(moving).toBeGreaterThan(0);
@@ -2176,7 +2183,7 @@ test.describe("turning between books", () => {
     await onTheFirstPage(page, { pageTurn: "slide" });
     const area = await pageArea(page);
 
-    await page.keyboard.press("ArrowLeft");
+    await turnSlowly(page, () => page.keyboard.press("ArrowLeft"));
     const { moving, frames } = await placesThroughTheTurn(page, [
       FIRST_PAGE,
       BOOK_LOADING,
@@ -2196,7 +2203,7 @@ test.describe("turning between books", () => {
     await onUpNext(page, { pageTurn: "slide" });
     const area = await pageArea(page);
 
-    await page.keyboard.press("ArrowRight");
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
     const { moving, frames } = await placesThroughTheTurn(page, [
       UP_NEXT,
       BOOK_LOADING,
@@ -2446,7 +2453,7 @@ test.describe("turning between books", () => {
       await onTheFirstPage(page, { pageTurn: "slide" });
       const area = await pageArea(page);
 
-      await page.keyboard.press("ArrowRight");
+      await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
       const { frames } = await placesThroughTheTurn(page, [BOOK_LOADING]);
 
       expectNear(frames[0]?.[0]?.x, area.x + area.width);
