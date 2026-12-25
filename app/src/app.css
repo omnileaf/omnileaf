@@ -3281,6 +3281,11 @@
   font-weight: var(--font-weight-regular);
 }
 
+img[data-sideways] {
+  --turned-artwork-width: 100cqh;
+  --turned-artwork-height: 100cqw;
+}
+
 img[data-page-rotation] {
   position: absolute;
   inset: 50% auto auto 50%;
