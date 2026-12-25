@@ -621,6 +621,35 @@ test.describe(
           page.getByRole("heading", { level: 1, name: "Settings" }),
         ).toBeVisible();
       });
+
+      for (const presses of [2, 3]) {
+        test(`keep the dialog and its page through ${String(presses)} Backs pressed before the page handles the first, then one Back leaves`, async ({
+          page,
+        }) => {
+          await page.goto("/settings");
+          await page.getByRole("link", { name: /^Backups/ }).tap();
+          await page.getByRole("button", { name: "Restore…" }).tap();
+          const preview = page.getByRole("alertdialog");
+          await preview.getByRole("button", { name: "Restore" }).tap();
+          await expect(
+            preview.getByRole("button", { name: "Restoring…" }),
+          ).toBeVisible();
+
+          await page.evaluate((times) => {
+            for (let press = 0; press < times; press += 1) {
+              history.back();
+            }
+          }, presses);
+
+          await expect(notice(page, "Library restored")).toBeVisible();
+          await expect(preview).toBeHidden();
+          await expect(page).toHaveURL(/\/settings\/backups$/u);
+          await page.goBack();
+          await expect(
+            page.getByRole("heading", { level: 1, name: "Settings" }),
+          ).toBeVisible();
+        });
+      }
     });
 
     test.describe("left mid-way", () => {
