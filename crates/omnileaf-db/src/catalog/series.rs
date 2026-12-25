@@ -226,12 +226,8 @@ impl NamedSeries {
 #[tracing::instrument(skip_all, fields(series = %series.id))]
 pub fn add_series(transaction: &Transaction<'_>, series: &NewSeries) -> Result<(), Error> {
     let collation = TitleCollation::stored(transaction)?;
-    insert(
-        transaction,
-        &mut transaction.prepare(ADD_SERIES)?,
-        series,
-        &collation,
-    )
+    let mut add = transaction.prepare_cached(ADD_SERIES)?;
+    insert(transaction, &mut add, series, &collation)
 }
 
 impl<'t> SeriesAdder<'t> {

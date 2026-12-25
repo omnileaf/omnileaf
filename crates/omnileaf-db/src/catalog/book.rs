@@ -141,7 +141,8 @@ impl NewBook {
 
 #[tracing::instrument(skip_all, fields(book = %book.id(), series = %book.series))]
 pub fn add_book(transaction: &Transaction<'_>, book: &NewBook) -> Result<(), Error> {
-    if insert(&mut transaction.prepare(ADD_BOOK)?, book)? == 0 {
+    let mut add = transaction.prepare_cached(ADD_BOOK)?;
+    if insert(&mut add, book)? == 0 {
         return Err(Error::UnknownSeries { id: book.series });
     }
     Ok(())
