@@ -12,7 +12,7 @@
   import { keepsToastsAbovePageCard } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { readerGuideLook } from "./reader-guide-look.ts";
+  import { readerGuideLook, stripGuideLook } from "./reader-guide-look.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import type { TapZones } from "./reader-settings.svelte.ts";
   import {
@@ -57,7 +57,11 @@
 
   const titleId = $props.id();
   const chrome = getReaderChrome();
-  const look = $derived(readerGuideLook(chrome.platform, chrome.width));
+  const look = $derived(
+    isStrip
+      ? stripGuideLook(chrome.platform, chrome.width, chrome.isOnPhoneOnItsSide)
+      : readerGuideLook(chrome.platform, chrome.width),
+  );
   const isReversed = $derived(direction === "rightToLeft");
   const lShapeBottom = $derived(lShapeBottomFor(chrome.platform, chrome.width));
   const lShapeZones = $derived(

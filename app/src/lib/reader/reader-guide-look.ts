@@ -88,6 +88,23 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   done: "ms-auto",
 };
 
+const ANDROID_PHONE_STRIP_LOOK: ReaderGuideLook = {
+  ...ANDROID_PHONE_LOOK,
+  card: `${ANDROID_PHONE_LOOK.card} mx-auto max-block-reader-guide-limit max-inline-reader-guide-upright`,
+  header: `${ANDROID_PHONE_LOOK.header} overflow-y-auto min-block-none`,
+};
+
+/** A strip's guide keeps an Android phone's look on a phone on its side, where the wider look's card would run off the top. */
+export function stripGuideLook(
+  platform: Platform,
+  width: WidthClass,
+  isOnPhoneOnItsSide: boolean,
+): ReaderGuideLook {
+  return platform === "android" && isOnPhoneOnItsSide
+    ? ANDROID_PHONE_STRIP_LOOK
+    : readerGuideLook(platform, width);
+}
+
 export function readerGuideLook(
   platform: Platform,
   width: WidthClass,

@@ -1,15 +1,21 @@
 import { createContext } from "svelte";
+import { MediaQuery } from "svelte/reactivity";
 
 import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
-import { WindowWidth, type WidthClass } from "#lib/page/breakpoints.ts";
-import { isPhone } from "#lib/page/platform.ts";
+import {
+  TABLET_QUERY,
+  WindowWidth,
+  type WidthClass,
+} from "#lib/page/breakpoints.ts";
+import { isPhone, isPointer } from "#lib/page/platform.ts";
 
 import { floatsReaderBars, spansReaderBars } from "./reader-bar.ts";
 import { usesCommandBar } from "./windows-reader-bar.ts";
 
 export class ReaderChrome {
   readonly #width = new WindowWidth();
+  readonly #isTablet = new MediaQuery(TABLET_QUERY);
 
   constructor(readonly platform: Platform) {}
 
@@ -19,6 +25,14 @@ export class ReaderChrome {
 
   get isOnPhone(): boolean {
     return isPhone(this.platform, this.width);
+  }
+
+  get isOnPhoneOnItsSide(): boolean {
+    return (
+      !isPointer(this.platform) &&
+      this.width !== "compact" &&
+      !this.#isTablet.current
+    );
   }
 
   get floats(): boolean {

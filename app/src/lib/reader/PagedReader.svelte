@@ -1137,6 +1137,15 @@
   const showsReaderGuide = $derived(
     !isTryingPreset && !isStripFoundDue && isGuideDue && !isOffPages,
   );
+  const showsStripGuide = $derived(showsReaderGuide && isStrip);
+
+  function closeReaderGuide(): void {
+    settings.rememberDefaultPageTurn();
+    seenOnce(guideKey).see();
+    guidesSeenNow.add(guideKey);
+    hints.disarmReplay();
+  }
+
   const statusBarOverOverlay = $derived(
     platform === "android" && (showsReaderGuide || areShortcutsOpen),
   );
@@ -1402,6 +1411,9 @@
   }
 
   function onStripTouchStart(event: TouchEvent): void {
+    if (showsStripGuide) {
+      return;
+    }
     stripEndSwipe.started(
       event,
       !isPagePanning && strip?.isAtItsEnd() === true,
@@ -1409,12 +1421,31 @@
   }
 
   function onStripTouchEnd(event: TouchEvent): void {
+    if (showsStripGuide) {
+      closeStripGuideOnLift(event);
+      return;
+    }
     if (
       stripEndSwipe.ended(event) &&
       !isPagePanning &&
       strip?.isAtItsEnd() === true
     ) {
       act("next");
+    }
+  }
+
+  /** Holds back the click a touch ends in, which would press the zone once the guide is gone. */
+  function closeStripGuideOnLift(event: TouchEvent): void {
+    if (event.touches.length === 0) {
+      event.preventDefault();
+      closeReaderGuide();
+    }
+  }
+
+  function closeStripGuideOnClick(event: MouseEvent): void {
+    if (showsStripGuide && isPointerClick(event)) {
+      event.stopPropagation();
+      closeReaderGuide();
     }
   }
 
@@ -2667,8 +2698,15 @@
   <div
     role="presentation"
     data-tap-zones
-    class="absolute inset-none grid touch-pan-y touch-pinch-zoom grid-strip-zones"
+    class={[
+      "absolute inset-none grid grid-strip-zones",
+      showsStripGuide ? "touch-none" : "touch-pan-y touch-pinch-zoom",
+    ]}
+    onclickcapture={closeStripGuideOnClick}
     onpointerdown={(event) => {
+      if (showsStripGuide) {
+        return;
+      }
       notePress(event);
       pauseOnTouch();
     }}
@@ -3315,12 +3353,7 @@
         zones={look.tapZones}
         customZones={look.customTapZones}
         isTouch={!isPointer(platform)}
-        onDone={() => {
-          settings.rememberDefaultPageTurn();
-          seenOnce(guideKey).see();
-          guidesSeenNow.add(guideKey);
-          hints.disarmReplay();
-        }}
+        onDone={closeReaderGuide}
       />
     {/if}
     <ReadingSettings

@@ -758,6 +758,11 @@
   --spacing-reader-guide: 11rem;
   --spacing-reader-guide-wide: 26rem;
   --spacing-reader-guide-labels: 10rem;
+  --spacing-reader-guide-limit: calc(
+    100dvh - var(--spacing-safe-top) - var(--spacing-lg) -
+      var(--spacing-native-reader-guide-card-end)
+  );
+  --spacing-reader-guide-upright: 22.375rem;
   --spacing-reader-guide-edge-labels: 12.5rem;
   --spacing-reader-jump-progress: 7.5rem;
   --spacing-reader-shortcuts: 24rem;
