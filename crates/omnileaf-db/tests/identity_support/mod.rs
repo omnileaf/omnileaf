@@ -70,6 +70,7 @@ pub(crate) struct Library {
 #[derive(Clone, Default)]
 pub(crate) struct Disk {
     contents: BTreeMap<PathBuf, Result<ContentDigest, DigestFailure>>,
+    otherwise: Option<DigestFailure>,
     reads: Arc<AtomicUsize>,
 }
 
@@ -80,8 +81,14 @@ impl Disk {
                 .iter()
                 .map(|(location, content)| (PathBuf::from(location), *content))
                 .collect(),
+            otherwise: None,
             reads: Arc::default(),
         }
+    }
+
+    pub(crate) fn answering(mut self, otherwise: DigestFailure) -> Self {
+        self.otherwise = Some(otherwise);
+        self
     }
 
     pub(crate) fn reads(&self) -> usize {
@@ -93,7 +100,7 @@ impl Disk {
         self.contents
             .get(location)
             .copied()
-            .unwrap_or(Err(DigestFailure::Unreachable))
+            .unwrap_or(Err(self.otherwise.unwrap_or(DigestFailure::Unreachable)))
     }
 }
 
@@ -172,6 +179,20 @@ impl Library {
         self.book(THIRD_SERIES, THIRD, MODIFIED_AT_MS)
     }
 
+    pub(crate) async fn mark(&self, book: BookId, content: u8) {
+        self.store
+            .database()
+            .write(move |transaction| {
+                transaction.execute(
+                    "UPDATE book SET pages_digest = ?2 WHERE id = ?1",
+                    (book.as_bytes(), pages(content).as_bytes()),
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+
     pub(crate) async fn identify(&self, books: &[ScannedBook], disk: &Disk) -> BookIdentities {
         let files: Vec<FileToIdentify> = books
             .iter()
@@ -184,7 +205,7 @@ impl Library {
         self.store
             .database()
             .read(move |connection| {
-                identify_books(connection, &files, |_, location| disk.digest(location))
+                identify_books(connection, &files, |_, location, _| disk.digest(location))
             })
             .await
             .unwrap()

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -10,13 +10,21 @@ use omnileaf_db::{
         BookIdentities, DigestFailure, FileToIdentify, RootId, identify_books, library_root,
     },
 };
-use omnileaf_formats::{FormatError, Limits, Storage, pages_digest_in};
-use omnileaf_sync_proto::ContentDigest;
+use omnileaf_formats::{FormatError, Limits, Storage, open_book_in};
+use omnileaf_sync_proto::{ContentDigest, Fingerprint};
 use tokio::task::spawn_blocking;
 
 use crate::{LibraryError, scan_target::OpenRoot};
 
-type Digests = BTreeMap<(RootId, PathBuf), Result<ContentDigest, DigestFailure>>;
+type Digests = HashMap<Asked, Result<ContentDigest, DigestFailure>>;
+
+/// A file with the fingerprint it should have, since one file may be asked about for the book its row names and for the one it holds now.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Asked {
+    root: RootId,
+    location: PathBuf,
+    fingerprint: Fingerprint,
+}
 
 /// Where the files a scan may digest live: the folders already open, and a way to open any other library folder.
 #[derive(Clone)]
@@ -68,11 +76,15 @@ impl DigestPlaces {
     async fn digest(
         &self,
         database: &Database,
-        asked: BTreeSet<(RootId, PathBuf)>,
+        asked: HashSet<Asked>,
     ) -> Result<Digests, LibraryError> {
         let mut places = self.open.clone();
         let mut closed = BTreeSet::new();
-        for root in asked.iter().map(|(root, _)| *root).collect::<BTreeSet<_>>() {
+        for root in asked
+            .iter()
+            .map(|asked| asked.root)
+            .collect::<BTreeSet<_>>()
+        {
             if places.contains_key(&root) {
                 continue;
             }
@@ -95,14 +107,16 @@ impl DigestPlaces {
         Ok(spawn_blocking(move || {
             asked
                 .into_iter()
-                .map(|(root, location)| {
-                    let digest = match places.get(&root) {
-                        Some((storage, folder)) => {
-                            content_digest(&**storage, &folder.join(&location))
-                        }
+                .map(|asked| {
+                    let digest = match places.get(&asked.root) {
+                        Some((storage, folder)) => content_digest(
+                            storage,
+                            &folder.join(&asked.location),
+                            &asked.fingerprint,
+                        ),
                         None => Err(DigestFailure::Unreachable),
                     };
-                    ((root, location), digest)
+                    (asked, digest)
                 })
                 .collect()
         })
@@ -127,17 +141,24 @@ pub(crate) async fn identify(
         let reachable = places.clone();
         let (identities, asked) = database
             .read(move |connection| {
-                let mut asked = BTreeSet::new();
-                let identities = identify_books(connection, &asking, |root, location: &Path| {
-                    let key = (root, location.to_path_buf());
-                    if gone.contains(&key) || !reachable.may_digest(root) {
-                        return Err(DigestFailure::NotAsked);
-                    }
-                    answers.get(&key).copied().unwrap_or_else(|| {
-                        asked.insert(key);
-                        Err(DigestFailure::NotAsked)
-                    })
-                })?;
+                let mut asked = HashSet::new();
+                let identities =
+                    identify_books(connection, &asking, |root, location, fingerprint| {
+                        if gone.contains(&(root, location.to_path_buf()))
+                            || !reachable.may_digest(root)
+                        {
+                            return Err(DigestFailure::NotAsked);
+                        }
+                        let file = Asked {
+                            root,
+                            location: location.to_path_buf(),
+                            fingerprint: *fingerprint,
+                        };
+                        answers.get(&file).copied().unwrap_or_else(|| {
+                            asked.insert(file);
+                            Err(DigestFailure::NotAsked)
+                        })
+                    })?;
                 Ok((identities, asked))
             })
             .await?;
@@ -149,15 +170,22 @@ pub(crate) async fn identify(
     }
 }
 
-pub(crate) fn content_digest(
-    storage: &dyn Storage,
+/// Digests the pages of a file that still has the fingerprint, which is asked first, so a file holding another book by now costs no decoding.
+fn content_digest(
+    storage: &Arc<dyn Storage>,
     path: &Path,
+    fingerprint: &Fingerprint,
 ) -> Result<ContentDigest, DigestFailure> {
-    pages_digest_in(storage, path, &Limits::default()).map_err(|error| {
+    let failed = |error: FormatError| {
         let failure = digest_failure(&error);
         tracing::debug!(error = %error, ?failure, "keep a book's content undecided");
         failure
-    })
+    };
+    let mut book = open_book_in(Arc::clone(storage), path, &Limits::default()).map_err(failed)?;
+    if book.fingerprint().map_err(failed)? != *fingerprint {
+        return Err(DigestFailure::HoldsAnotherBook);
+    }
+    book.pages_digest().map_err(failed)
 }
 
 fn digest_failure(error: &FormatError) -> DigestFailure {

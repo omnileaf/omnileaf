@@ -20,7 +20,7 @@ pub use key::{BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, Ser
 pub(crate) use local::current_profile;
 use omnileaf_sync_proto::ProfileId;
 pub use reading_state::{ReadingState, reading_state};
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
 pub(crate) use tag_versions::{metadata_tag_version, personal_tag_version};
@@ -33,7 +33,10 @@ pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Resul
 
 use crate::{
     Database, Error, Language,
-    catalog::{RescanBatch, record_rescanned_books, remove_books_without_files},
+    catalog::{
+        RescanBatch, hand_overs_before_recording, has_a_file, record_rescanned_books,
+        remove_books_without_files,
+    },
     title_key::{Resorted, sort_titles_for},
 };
 
@@ -133,27 +136,17 @@ impl Store {
         async move { Ok(written.await?.0) }
     }
 
-    /// Finishes each replacement in its own batch so a retry can safely skip the unchanged file.
+    /// Records a batch, and hands what was read of a replaced book over to its new one when the catalog shows here that the old one was not moved and the new one was never held before the rescan.
     pub async fn record_rescan_batch(
         &self,
         mut batch: RescanBatch,
         observed: Arc<BTreeSet<PathBuf>>,
     ) -> Result<(), Error> {
-        let replaced = std::mem::take(&mut batch.replaced);
-        let mut previous = std::mem::take(&mut batch.displaced);
-        let record = move |transaction: &Transaction<'_>| {
-            record_rescanned_books(transaction, &batch, &observed)
-        };
-        if replaced.is_empty() {
-            if previous.is_empty() {
-                return self.database.write_deferring_volume_counts(record).await;
-            }
+        if batch.replaced.is_empty() && batch.displaced.is_empty() {
             return self
                 .database
                 .write_deferring_volume_counts(move |transaction| {
-                    record(transaction)?;
-                    remove_books_without_files(transaction, &previous)?;
-                    Ok(())
+                    record_rescanned_books(transaction, &batch, &observed)
                 })
                 .await;
         }
@@ -163,17 +156,35 @@ impl Store {
         self.database
             .write_deferring_volume_counts_then(
                 move |transaction| {
-                    record(transaction)?;
-                    let written = with_writer(transaction, clock.as_ref(), |writer| {
-                        replaced
-                            .iter()
-                            .try_for_each(|&(old, new)| writer.carry_reading_state(old, new))
-                    })?;
-                    previous.extend(replaced.into_iter().map(|(old, _)| old));
+                    batch.leave_out_books_read_since(transaction)?;
+                    let hand_overs =
+                        hand_overs_before_recording(transaction, &batch.replaced, &batch.unread)?;
+                    record_rescanned_books(transaction, &batch, &observed)?;
+                    let mut left = Vec::new();
+                    for file in hand_overs {
+                        if !has_a_file(transaction, file.previous)? {
+                            left.push((file.previous, file.book));
+                        }
+                    }
+                    let changed = if left.is_empty() {
+                        None
+                    } else {
+                        let ((), changed) = with_writer(transaction, clock.as_ref(), |writer| {
+                            left.iter()
+                                .try_for_each(|&(old, new)| writer.carry_reading_state(old, new))
+                        })?;
+                        Some(changed)
+                    };
+                    let mut previous = std::mem::take(&mut batch.displaced);
+                    previous.extend(batch.replaced.iter().map(|file| file.previous));
                     remove_books_without_files(transaction, &previous)?;
-                    Ok(written)
+                    Ok(changed)
                 },
-                move |((), changed)| announce(&subscribers, changed),
+                move |changed| {
+                    if let Some(changed) = changed {
+                        announce(&subscribers, changed);
+                    }
+                },
             )
             .await
             .map(drop)

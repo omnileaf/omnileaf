@@ -24,6 +24,7 @@ mod folder_series;
 mod fts_terms;
 mod gathered_ids;
 pub(crate) mod gathering;
+mod hand_over;
 mod hidden_series;
 mod home_root;
 mod labels;
@@ -108,6 +109,10 @@ pub use folder_joins::{
 };
 pub use folder_series::{folder_series_count, folder_series_page};
 pub(crate) use gathered_ids::add_gathered_ids;
+pub use hand_over::{
+    ReplacedFile, UnreadFile, UnreadFiles, books_never_held, replacements_to_hold_back,
+};
+pub(crate) use hand_over::{hand_overs_before_recording, has_a_file};
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};
 pub use labels::{
@@ -154,9 +159,9 @@ pub use root_names::{
 pub use root_share::{remember_root_share, root_share};
 pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
-    BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_identified_books,
-    record_moved_books, record_scanned_books, record_verified_move_details,
-    record_verified_placements,
+    BookFile, RefiledBook, RenumberedBook, RescanBatch, ScannedBook, ScannedPlacement,
+    record_identified_books, record_moved_books, record_scanned_books,
+    record_verified_move_details, record_verified_placements,
 };
 pub use search_findings::{
     MATCHED_FIELDS_NAMED, MatchedField, ReadingPlace, SeriesFindings, in_one_read, search_findings,

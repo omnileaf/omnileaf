@@ -119,6 +119,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0083_number_the_stand_ins_of_screenshot_mode"),
     migration!("0084_tell_apart_books_whose_fingerprints_match"),
     migration!("0085_keep_local_bookmark_notes"),
+    migration!("0086_remember_every_book_ever_held"),
 ];
 
 pub(crate) fn pending(
@@ -269,6 +270,7 @@ fn latest_version(migrations: &[Migration]) -> u32 {
 #[cfg(test)]
 mod tests {
     use std::{
+        collections::BTreeSet,
         fmt::Write,
         fs,
         path::{Path, PathBuf},
@@ -2982,6 +2984,76 @@ mod tests {
             digests,
             [(None, None, None, false), (None, None, None, false)]
         );
+    }
+
+    #[tokio::test]
+    async fn remembers_every_book_held_before_and_after_the_upgrade_once_it_is_gone() {
+        const BEFORE_BOOKS_WERE_REMEMBERED: usize = 85;
+        let scratch = ScratchLibrary::new("books-ever-held-upgrade");
+        let earlier =
+            Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_BOOKS_WERE_REMEMBERED])
+                .unwrap();
+        earlier
+            .write(|transaction| {
+                let mut writer = Writer::begin(transaction, 0)?;
+                writer.set_removed(book(3), true)?;
+                writer.set_position(book(4), 1)?;
+                writer.set_bookmark(book(5), 1, true)?;
+                writer.finish()?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        drop(earlier);
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (12, zeroblob(16), zeroblob(16), 'sample series 01', 'Sample Series 01', x'', 0);",
+            )
+            .unwrap();
+        add_book_row(&connection, book(1));
+        connection
+            .execute(
+                "INSERT INTO kept_book_pages (book_id, content_fp, pages_digest)
+                 VALUES (?1, zeroblob(32), zeroblob(32))",
+                [book(2).as_bytes()],
+            )
+            .unwrap();
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        assert_eq!(
+            books_ever_held(&connection),
+            (1..=5).map(book).collect::<BTreeSet<_>>()
+        );
+        add_book_row(&connection, book(6));
+        connection.execute("DELETE FROM book", []).unwrap();
+        add_book_row(&connection, book(6));
+        assert_eq!(
+            books_ever_held(&connection),
+            (1..=6).map(book).collect::<BTreeSet<_>>()
+        );
+    }
+
+    fn add_book_row(connection: &Connection, book: BookId) {
+        connection
+            .execute(
+                "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                 VALUES (?1, 12, 'Volume 01', x'', 0)",
+                [book.as_bytes()],
+            )
+            .unwrap();
+    }
+
+    fn books_ever_held(connection: &Connection) -> BTreeSet<BookId> {
+        connection
+            .prepare("SELECT book_id FROM book_ever_held")
+            .unwrap()
+            .query_map([], |row| row.get::<_, Vec<u8>>(0))
+            .unwrap()
+            .map(|id| BookId::try_from(id.unwrap().as_slice()).unwrap())
+            .collect()
     }
 
     fn files_and_books(connection: &Connection) -> Vec<(Vec<u8>, Vec<u8>, i64)> {

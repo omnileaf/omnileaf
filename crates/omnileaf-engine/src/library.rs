@@ -823,7 +823,7 @@ impl Library {
         let offers_order = !matches!(starter, ScanStarter::DroppedFolder) || is_new;
         let linked = (kind == RootKind::Linked && offers_order).then_some(FolderId(root));
         let target = self.target(root, RootKind::Linked, files).await?;
-        if replaced {
+        if replaced || !is_new {
             let result = rescan(
                 &self.store,
                 target,
