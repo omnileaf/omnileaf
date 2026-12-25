@@ -1,6 +1,6 @@
 import type { ElementHandle, Locator, Page } from "@playwright/test";
 
-import { framesPassed } from "./fixtures.ts";
+import { boxOf, framesPassed } from "./fixtures.ts";
 
 export interface Point {
   readonly x: number;
@@ -139,6 +139,7 @@ export async function watchTrustedTouchEndings(
 export async function tapWithVerticalExcursion(
   target: Locator,
   travel: number,
+  tap: () => Promise<void> = () => target.tap(),
 ): Promise<void> {
   await target.evaluate((node, distance) => {
     window.addEventListener(
@@ -169,7 +170,14 @@ export async function tapWithVerticalExcursion(
       { once: true },
     );
   }, travel);
-  await target.tap();
+  await tap();
+}
+
+/** Touches where a control is drawn, whatever takes the touch there. */
+export async function tapWhereDrawn(target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await boxOf(target);
+  await target.page().touchscreen.tap(x + width / 2, y + height / 2);
 }
 
 export interface TwoFingers {

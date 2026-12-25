@@ -46,6 +46,7 @@
   import BookSheet from "./BookSheet.svelte";
   import { bookRunStandIn } from "./series-stand-ins.ts";
   import { bookmarkToggleOf } from "./bookmark-toggle";
+  import { isPressOn, OUT_OF_REACH } from "./row-reach";
   import {
     ACT_PAST_OPEN_PX,
     fixedAction,
@@ -311,8 +312,14 @@
   }
 
   function swipeActionOf(row: HTMLElement): HTMLElement | undefined {
-    const action = row.parentElement?.querySelector("[data-swipe-action]");
+    const action = row.querySelector("[data-swipe-action]");
     return action instanceof HTMLElement ? action : undefined;
+  }
+
+  function isOnSwipeAction(
+    event: Event & { readonly currentTarget: HTMLElement },
+  ): boolean {
+    return isPressOn(event, swipeActionOf(event.currentTarget));
   }
 
   function unwrappedWidthOf(element: HTMLElement): number {
@@ -527,7 +534,77 @@
       marksNotConnected && book.file.kind === "notConnected"
         ? onNotConnected
         : undefined}
-    <div class="relative overflow-hidden">
+    <div
+      role="presentation"
+      {@attach watchRow}
+      class="relative touch-pan-y overflow-hidden"
+      onpointerdown={(event) => {
+        if (isOnSwipeAction(event)) {
+          return;
+        }
+        beginSwipe(event, book, event.currentTarget);
+        longPress.pressed(event, () => {
+          held(book);
+        });
+      }}
+      onpointermove={(event) => {
+        if (isOnSwipeAction(event)) {
+          return;
+        }
+        movePress(event);
+        if (ownsSwipe(event) && swipe.moved(event)) {
+          longPress.cancelForGesture(event);
+        }
+      }}
+      onpointerupcapture={(event) => {
+        if (isOnSwipeAction(event)) {
+          return;
+        }
+        const isRevealed = swipe.isRevealed(book.id);
+        const isSwipe = swipe.isDragging || isRevealed;
+        if (
+          isRevealed &&
+          ownsSwipe(event) &&
+          !longPress.isLongHold(event) &&
+          longPress.cancelForGesture(event)
+        ) {
+          swipe.close();
+        }
+        movePress(event);
+        longPress.released(event);
+        if (isSwipe || (isContextMenu && menuFor === book.id)) {
+          event.stopPropagation();
+        }
+        if (!ownsSwipe(event)) {
+          return;
+        }
+        swipePress = undefined;
+        const row = event.currentTarget;
+        const outcome = swipe.released(
+          swipeOpening === "capsule"
+            ? {
+                revealPx: () => capsuleRevealPx(row),
+                actPastOpenPx: ACT_PAST_OPEN_PX,
+              }
+            : undefined,
+          "handledByCaller",
+        );
+        swiped(book, outcome);
+        if (outcome.kind === "reveal" && swipeOpening === "fitted") {
+          void fitRevealToAction(book, outcome.side, row);
+        }
+      }}
+      onpointercancel={cancelPress}
+      onpointerleave={cancelPress}
+      onclickcapture={(event) => {
+        if (!isOnSwipeAction(event)) {
+          swipe.clicked(event, book.id);
+        }
+      }}
+      oncontextmenu={(event) => {
+        event.preventDefault();
+      }}
+    >
       {#if side !== undefined && deed !== undefined}
         <div
           class={[
@@ -619,12 +696,11 @@
         </div>
       {/if}
       <div
-        role="presentation"
-        {@attach watchRow}
         {@attach isJustRead ? acknowledgement?.ground(book.id) : undefined}
         data-swiped
         class={[
-          "relative flex touch-pan-y items-center select-none",
+          "relative flex items-center select-none",
+          swipe.isRevealed(book.id) && OUT_OF_REACH,
           phone === undefined
             ? "gap-xs bg-card py-sm ps-md pe-2xs min-block-book-row"
             : isJustRead
@@ -634,61 +710,6 @@
           !swipe.isDragging && ROW_SWIPE_MOTION.settle,
         ]}
         style:translate="{swipe.offsetOf(book.id)}px 0"
-        onpointerdown={(event) => {
-          beginSwipe(event, book, event.currentTarget);
-          longPress.pressed(event, () => {
-            held(book);
-          });
-        }}
-        onpointermove={(event) => {
-          movePress(event);
-          if (ownsSwipe(event) && swipe.moved(event)) {
-            longPress.cancelForGesture(event);
-          }
-        }}
-        onpointerupcapture={(event) => {
-          const isRevealed = swipe.isRevealed(book.id);
-          const isSwipe = swipe.isDragging || isRevealed;
-          if (
-            isRevealed &&
-            ownsSwipe(event) &&
-            !longPress.isLongHold(event) &&
-            longPress.cancelForGesture(event)
-          ) {
-            swipe.close();
-          }
-          movePress(event);
-          longPress.released(event);
-          if (isSwipe || (isContextMenu && menuFor === book.id)) {
-            event.stopPropagation();
-          }
-          if (!ownsSwipe(event)) {
-            return;
-          }
-          swipePress = undefined;
-          const row = event.currentTarget;
-          const outcome = swipe.released(
-            swipeOpening === "capsule"
-              ? {
-                  revealPx: () => capsuleRevealPx(row),
-                  actPastOpenPx: ACT_PAST_OPEN_PX,
-                }
-              : undefined,
-            "handledByCaller",
-          );
-          swiped(book, outcome);
-          if (outcome.kind === "reveal" && swipeOpening === "fitted") {
-            void fitRevealToAction(book, outcome.side, row);
-          }
-        }}
-        onpointercancel={cancelPress}
-        onpointerleave={cancelPress}
-        onclickcapture={(event) => {
-          swipe.clicked(event, book.id);
-        }}
-        oncontextmenu={(event) => {
-          event.preventDefault();
-        }}
       >
         {#if phone === undefined && whyAway !== undefined}
           <button

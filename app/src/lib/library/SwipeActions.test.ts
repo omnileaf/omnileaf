@@ -18,7 +18,10 @@ import {
   removeAnimationsOnThePhone,
   transitionsOn,
 } from "../../../tests/components/motion-states";
-import { swipeAcross } from "../../../tests/components/row-swipe-finger";
+import {
+  swipeAcross,
+  touchedAt,
+} from "../../../tests/components/row-swipe-finger";
 import type { SwipeSide } from "#lib/series/swipe.ts";
 
 import type { SwipeAction } from "./SwipeActions.svelte";
@@ -138,6 +141,77 @@ test("runs the full swipe when an open row is swiped on past the margin", async 
   swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
 
   swipeAcross(shown.row, -PAST_MARGIN_PX);
+
+  expect(shown.ran).toEqual(["full swipe"]);
+});
+
+function actionNamed(name: string): HTMLElement {
+  const action = page.getByRole("button", { name }).element();
+  if (!(action instanceof HTMLElement)) {
+    throw new Error(`no ${name} action`);
+  }
+  return action;
+}
+
+for (const { dir, toward } of [
+  { dir: "ltr", toward: -1 },
+  { dir: "rtl", toward: 1 },
+] as const) {
+  test(`takes a press on an action from the moment the row opens, while it still slides off it, in ${dir} text`, async () => {
+    const shown = await renderRow({ dir });
+
+    swipeAcross(shown.row, toward * shown.widthPx * SHORT_SWIPE);
+    flushSync();
+
+    const rename = actionNamed("rename Seinen");
+    expect(transitionsOn(shown.row)).toHaveLength(1);
+    expect(rename.contains(touchedAt(rename))).toBe(true);
+  });
+}
+
+test("takes no press on an action from the moment the row closes, while it still slides back over it", async () => {
+  const shown = await renderRow();
+  swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
+  flushSync();
+  await Promise.all(shown.row.getAnimations().map((each) => each.finished));
+
+  shown.row.click();
+  flushSync();
+
+  const remove = actionNamed("delete Seinen");
+  expect(transitionsOn(shown.row)).toHaveLength(1);
+  expect(remove.contains(touchedAt(remove))).toBe(false);
+});
+
+test("closes an open row pressed beside its actions, and runs nothing", async () => {
+  const shown = await renderRow();
+  swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
+  flushSync();
+  await Promise.all(shown.row.getAnimations().map((each) => each.finished));
+
+  await page
+    .getByRole("listitem")
+    .click({ position: { x: JUST_PAST_ACTIONS_PX, y: JUST_PAST_ACTIONS_PX } });
+  flushSync();
+
+  expect(Number.parseFloat(shown.row.style.translate)).toBe(0);
+  expect(shown.ran).toEqual([]);
+});
+
+test("runs the full swipe when a finger on an open row beside its actions swipes on past the margin", async () => {
+  const shown = await renderRow();
+  swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
+  flushSync();
+  const { left, top } = shown.row.parentElement?.getBoundingClientRect() ?? {
+    left: 0,
+    top: 0,
+  };
+  const beside = document.elementFromPoint(
+    left + JUST_PAST_ACTIONS_PX,
+    top + JUST_PAST_ACTIONS_PX,
+  );
+
+  swipeAcross(beside ?? document.body, -PAST_MARGIN_PX);
 
   expect(shown.ran).toEqual(["full swipe"]);
 });
