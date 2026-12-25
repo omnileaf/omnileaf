@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import {
   holdScrollPlace,
   holdScrollTop,
+  letGoOfScroll,
   placeAmongRows,
   placeOf,
 } from "./hold-scroll";
@@ -251,4 +252,19 @@ test("goes by the scroll position alone when no row was in view", () => {
     top: 0,
     anchor: undefined,
   });
+});
+
+test("moves a screen no more once something else takes its scroll position", async () => {
+  const { screen, lower, upperGap } = screenShowingSeriesTwice();
+  screen.scrollTop = SHOWN_LOWER_LINK_AT;
+  const place = placeOf(screen, new URL(lower.href), lower);
+  stops.push(holdScrollPlace(screen, place));
+  await framesDrawn();
+
+  letGoOfScroll(screen);
+  screen.scrollTop = SCROLLED_ELSEWHERE_TO;
+  upperGap.style.height = `${String(GAP_PX * 2)}px`;
+  await framesDrawn();
+
+  expect(screen.scrollTop).toBe(SCROLLED_ELSEWHERE_TO);
 });

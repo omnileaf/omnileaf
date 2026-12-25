@@ -1154,6 +1154,7 @@
         class={layout.list}
         style={coversPerRow}
         cell={layout.cell}
+        isHeld={() => place?.isHolding === true}
         onRevealReady={(ready: Reveal) => {
           reveal = ready;
         }}

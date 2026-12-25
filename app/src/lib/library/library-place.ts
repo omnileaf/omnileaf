@@ -8,7 +8,10 @@ import {
   type LibrarySection,
   type LibrarySeries,
 } from "#lib/ipc/bindings.ts";
-import { holdWhileContentResizes } from "#lib/navigation/hold-scroll.ts";
+import {
+  holdWhileContentResizes,
+  letGoOfScroll,
+} from "#lib/navigation/hold-scroll.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
 import {
@@ -18,8 +21,12 @@ import {
   viewOver,
 } from "#lib/virtual-grid/held-row.ts";
 import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
+import { firstIndexWhere } from "#lib/virtual-grid/stack-window.ts";
 
-import { type ReadFirstSeries, seriesPage } from "./library-series.svelte.ts";
+import {
+  type ReadFirstSeries,
+  seriesThrough,
+} from "./library-series.svelte.ts";
 
 const SLACK_PX = 1;
 const RAPID_MS = 400;
@@ -28,6 +35,16 @@ const CELL = "[data-series-id]";
 /** Enough beyond the rows in view that landing never asks for another page. */
 const SERIES_BEYOND_VIEW = 50;
 const MOST_READS = 2;
+const HALF_A_PX = 0.5;
+const SCROLL_KEYS: readonly string[] = [
+  "ArrowDown",
+  "ArrowUp",
+  "End",
+  "Home",
+  "PageDown",
+  "PageUp",
+  " ",
+];
 
 /** One grid of the Library's covers, with the series still drawn beside the ones it is about to draw. */
 export interface CoverGrid {
@@ -48,6 +65,10 @@ interface RowInView {
   readonly top: number;
   readonly height: number;
   readonly view: View;
+  /** Held for having the focus, wherever on the screen it stands, and otherwise for being the first row. */
+  readonly isFocused?: boolean;
+  /** From the top of the row of covers directly above to this one's, where there is one. */
+  readonly stride?: number | undefined;
 }
 
 interface GroupRead {
@@ -61,6 +82,8 @@ export interface KeptPlace {
   readonly order: readonly LibrarySeries[];
   readonly index: number;
   readonly row: RowInView;
+  /** The size the window had with the row there. */
+  readonly size: string;
 }
 
 /** The page stays still where it shows the start of the list, or none of it, and otherwise the series looked at stays where it is. */
@@ -106,6 +129,37 @@ export function keptTop(
   return Math.max(barsEnd, Math.min(row.top, lowest));
 }
 
+function isSameLength(one: number, other: number): boolean {
+  return Math.abs(one - other) < HALF_A_PX;
+}
+
+/** How far under the bars a row now `height` tall goes: in proportion under a row of covers, none of which then comes into view whole, and as far as before under anything else. */
+function distanceUnderBars(row: RowInView, height: number): number {
+  const below = row.top - row.view.top;
+  if (row.isFocused === true || row.stride === undefined) {
+    return below;
+  }
+  const gap = Math.max(0, row.stride - row.height);
+  return Math.min(below * (height / row.height), height + gap - SLACK_PX);
+}
+
+/** Where a row goes once the window has another size, moving only as far as that size makes it: nowhere at the same height under the same bars, and otherwise into view whole, unless it was cut off at the bottom and still shows. */
+export function resizedTop(row: RowInView, height: number, view: View): number {
+  const isAsBefore =
+    isSameLength(row.height, height) && isSameLength(row.view.top, view.top);
+  if (isAsBefore && row.top < view.bottom - SLACK_PX) {
+    return row.top;
+  }
+  if (row.top < row.view.top) {
+    return keptTop(row, height, view.top);
+  }
+  const top = view.top + distanceUnderBars(row, height);
+  const wasCutOff = row.top + row.height > row.view.bottom + SLACK_PX;
+  return wasCutOff && top < view.bottom - SLACK_PX
+    ? top
+    : Math.max(view.top, Math.min(top, view.bottom - height));
+}
+
 function seriesOf({ order, index }: KeptPlace): SeriesId | undefined {
   return order[index]?.id;
 }
@@ -126,35 +180,98 @@ function nearestTo(
 
 interface RowOnScreen {
   readonly grid: CoverGrid;
+  readonly order: readonly LibrarySeries[];
   readonly index: number;
+  readonly cell: HTMLElement;
   readonly box: DOMRect;
-  readonly isFocused: boolean;
 }
 
+/** What the screen showed as it was last drawn, which a resize has already changed by the time it is told of. */
+interface Screenful {
+  readonly size: string;
+  readonly top: number;
+  readonly view: View;
+  readonly rows: readonly RowOnScreen[];
+  readonly grids: readonly CoverGrid[];
+  readonly isFromStart: boolean;
+}
+
+function hasFocus({ cell }: RowOnScreen): boolean {
+  return cell.contains(document.activeElement);
+}
+
+function windowSize(): string {
+  return `${String(window.innerWidth)}x${String(window.innerHeight)}`;
+}
+
+/** Which of a list a cell drawn in it shows, by the place its row says it has unless the list has changed since. */
+function indexOf(
+  cell: HTMLElement,
+  row: Element,
+  order: readonly LibrarySeries[],
+): number {
+  const id = cell.dataset.seriesId;
+  const told = Number(row.getAttribute("aria-posinset")) - 1;
+  return order[told]?.id === id
+    ? told
+    : order.findIndex((series) => series.id === id);
+}
+
+function rowsOf(grid: CoverGrid, view: View): RowOnScreen[] {
+  const order = grid.drawn;
+  return [...grid.host.querySelectorAll<HTMLElement>(CELL)].flatMap((cell) => {
+    const row = cell.parentElement;
+    const box = row?.getBoundingClientRect();
+    if (row === null || box === undefined || !isIn(view, box)) {
+      return [];
+    }
+    const index = indexOf(cell, row, order);
+    return index === -1 ? [] : [{ grid, order, index, cell, box }];
+  });
+}
+
+/** Measures only the grids in view and the few a search for the first of them meets, since they stand one under another. */
 function rowsOnScreen(grids: readonly CoverGrid[], view: View): RowOnScreen[] {
-  return grids
-    .filter(({ host }) => isIn(view, host.getBoundingClientRect()))
-    .flatMap((grid) => {
-      const places = new Map<string, number>(
-        grid.drawn.map(({ id }, index) => [id, index]),
-      );
-      return [...grid.host.querySelectorAll<HTMLElement>(CELL)].flatMap(
-        (cell) => {
-          const index = places.get(cell.dataset.seriesId ?? "");
-          const box = cell.parentElement?.getBoundingClientRect();
-          return index === undefined || box === undefined || !isIn(view, box)
-            ? []
-            : [
-                {
-                  grid,
-                  index,
-                  box,
-                  isFocused: cell.contains(document.activeElement),
-                },
-              ];
-        },
-      );
-    });
+  const boxOf = (index: number): DOMRect | undefined =>
+    grids[index]?.host.getBoundingClientRect();
+  const rows: RowOnScreen[] = [];
+  let at = firstIndexWhere(
+    grids.length,
+    (index) => (boxOf(index)?.bottom ?? 0) > view.top,
+  );
+  for (
+    let grid = grids[at];
+    grid !== undefined && (boxOf(at)?.top ?? view.bottom) < view.bottom;
+    grid = grids[at]
+  ) {
+    rows.push(...rowsOf(grid, view));
+    at += 1;
+  }
+  return rows;
+}
+
+/** How far apart the rows of covers around one are, which a grid's first row has no use for. */
+function strideAt(
+  row: RowOnScreen,
+  rows: readonly RowOnScreen[],
+): number | undefined {
+  const apart = rows
+    .filter(({ grid }) => grid === row.grid)
+    .map(({ box }) => Math.abs(box.top - row.box.top));
+  const columns = apart.filter((distance) => distance < SLACK_PX).length;
+  const others = apart.filter((distance) => distance >= SLACK_PX);
+  if (row.index < columns) {
+    return undefined;
+  }
+  return others.length === 0 ? row.box.height : Math.min(...others);
+}
+
+function isBefore(one: CoverGrid, other: CoverGrid): boolean {
+  return (
+    (one.host.compareDocumentPosition(other.host) &
+      Node.DOCUMENT_POSITION_FOLLOWING) !==
+    0
+  );
 }
 
 function isSeenFromStart([first]: readonly CoverGrid[], view: View): boolean {
@@ -167,18 +284,12 @@ function isSeenFromStart([first]: readonly CoverGrid[], view: View): boolean {
   );
 }
 
-async function readThrough(
-  { section, listedBy }: SectionRead,
-  rows: number,
-): Promise<ReturnType<typeof seriesPage>> {
-  return seriesPage(
-    await commands.librarySeriesThrough(section, rows, listedBy()),
-  );
-}
-
-/** Keeps the reader looking at the same series while a filter or the size of the covers changes the list around it. */
+/** Keeps the reader looking at the same series while a filter, the size of the covers or the size of the window changes the list around it. */
 export class LibraryPlace {
-  readonly #grids = new Set<CoverGrid>();
+  /** In the order they stand in the document. */
+  #grids: readonly CoverGrid[] = [];
+  readonly #hosts = new Set<Node>();
+  #list: HTMLElement | undefined;
   #screen: Element | undefined;
   #kept: Kept | undefined;
   #found: Found | undefined;
@@ -186,12 +297,19 @@ export class LibraryPlace {
   #asksForPlace = false;
   #isRestored = false;
   #landedAt = 0;
+  #isAway = false;
+  #isOutOfReach = false;
+  #isScrolledByHand = false;
   #landedOn: StandIn | undefined;
   #landing = 0;
   #changedAt = -Infinity;
   #scrollEnding: ReturnType<typeof setTimeout> | undefined;
   #toldTop = 0;
   #letGo: (() => void) | undefined;
+  #seen: Screenful | undefined;
+  #isToBeSeen = false;
+  #sizeSeen = "";
+  #isResized = false;
 
   constructor(restored?: KeptPlace) {
     if (restored !== undefined) {
@@ -204,23 +322,56 @@ export class LibraryPlace {
 
   readonly follow: Attachment<HTMLElement> = (list) => {
     const screen = scrollerOf(list);
+    this.#list = list;
     this.#screen = screen;
     this.#toldTop = screen.scrollTop;
-    const stopListening = on(
-      screen,
-      "scroll",
-      () => {
-        if (this.#landing === 0 && screen.scrollTop !== this.#landedAt) {
-          this.#noteScrolling();
+    this.#sizeSeen = windowSize();
+    this.#seeOnceDrawn();
+    const stopListening = [
+      on(
+        screen,
+        "scroll",
+        () => {
+          if (this.#landing === 0 && screen.scrollTop !== this.#landedAt) {
+            this.#noteScrolling();
+          }
+          this.#toldTop = screen.scrollTop;
+          if (this.#hasMoved(screen)) {
+            this.#isResized = false;
+          }
+          this.#seeOnceDrawn();
+        },
+        { passive: true },
+      ),
+      on(screen, "wheel", this.#noteHand, { passive: true }),
+      on(screen, "touchmove", this.#noteHand, { passive: true }),
+      on(screen, "pointerdown", (event) => {
+        if (event.target === screen) {
+          this.#noteHand();
         }
-        this.#toldTop = screen.scrollTop;
-      },
-      { passive: true },
-    );
+      }),
+      on(screen, "keydown", (event) => {
+        if (event instanceof KeyboardEvent && SCROLL_KEYS.includes(event.key)) {
+          this.#noteHand();
+        }
+      }),
+      on(screen, "focusin", () => {
+        if (this.#landing === 0) {
+          this.#isResized = false;
+        }
+      }),
+      on(window, "resize", () => {
+        this.#holdThroughResize(screen);
+      }),
+    ];
     return () => {
-      stopListening();
+      for (const stop of stopListening) {
+        stop();
+      }
       this.#letGo?.();
+      this.#list = undefined;
       this.#screen = undefined;
+      this.#seen = undefined;
     };
   };
 
@@ -242,12 +393,38 @@ export class LibraryPlace {
     return this.#scrollEnding !== undefined || isUntold;
   }
 
+  /** Whether the page stays with a series, which a grid scrolling on its own would take it from. */
+  get isHolding(): boolean {
+    return (
+      this.#letGo !== undefined &&
+      this.#screen !== undefined &&
+      !this.#hasMoved(this.#screen)
+    );
+  }
+
   join(grid: CoverGrid): () => void {
-    this.#grids.add(grid);
+    const at = firstIndexWhere(this.#grids.length, (index) => {
+      const other = this.#grids[index];
+      return other !== undefined && isBefore(grid, other);
+    });
+    this.#grids = this.#grids.toSpliced(at, 0, grid);
+    this.#hosts.add(grid.host);
+    this.#seeOnceDrawn();
     void this.settle();
     return () => {
-      this.#grids.delete(grid);
+      this.#grids = this.#grids.filter((one) => one !== grid);
+      this.#hosts.delete(grid.host);
+      if (this.#grids.length === 0) {
+        this.#loseSight();
+      }
     };
+  }
+
+  /** Follows the lists being put in another order, which moves the grids already here. */
+  reorder(): void {
+    this.#grids = this.#grids.toSorted((one, other) =>
+      isBefore(one, other) ? -1 : 1,
+    );
   }
 
   /** Remembers what the reader is looking at, just before a change, unless nothing has moved since the last one. */
@@ -263,7 +440,7 @@ export class LibraryPlace {
     ) {
       this.#lookAgain(screen);
     }
-    this.#landedAt = screen.scrollTop;
+    this.#standAt(screen);
     const now = performance.now();
     this.#change = {
       kind,
@@ -291,11 +468,17 @@ export class LibraryPlace {
     this.#change = undefined;
     this.#asksForPlace = false;
     this.#isRestored = false;
+    this.#isResized = false;
+    this.#isAway = false;
+    this.#isOutOfReach = false;
   }
 
   /** What to come back to if the reader leaves while a new list is on its way. */
   leave(): KeptPlace | undefined {
-    if (this.#screen !== undefined && this.#hasMoved(this.#screen)) {
+    if (
+      this.#screen !== undefined &&
+      (this.#isResized || this.#hasMoved(this.#screen))
+    ) {
       this.#lookAgain(this.#screen);
     }
     return this.#kept?.kind === "series" ? this.#kept : undefined;
@@ -315,11 +498,12 @@ export class LibraryPlace {
     }
     return at === own
       ? (isOvertaken) => this.#readThroughPlace(read, isOvertaken)
-      : () => readThrough(read, before.length);
+      : () => seriesThrough(read.section, before.length, read.listedBy());
   }
 
   /** Holds the place through a change that is not the reader's own, until they scroll away from it. */
   async holdOn(): Promise<void> {
+    this.#seeOnceDrawn();
     if (this.#letGo === undefined || this.#screen === undefined) {
       return;
     }
@@ -342,7 +526,8 @@ export class LibraryPlace {
     this.#isRestored = false;
     const kept = this.#kept;
     if (kept.kind === "still") {
-      this.#landedAt = screen.scrollTop;
+      this.#isOutOfReach = false;
+      this.#standAt(screen);
       return undefined;
     }
     const landing = this.#landingFor(kept);
@@ -355,18 +540,23 @@ export class LibraryPlace {
             kept,
             found: this.#found,
           };
-    const barsEnd = this.#viewNow(screen)?.top;
+    const view = this.#viewNow(screen);
     this.#landing += 1;
     try {
       if (landing !== undefined) {
         await landing.grid.rows.keep({
           key: landing.id,
-          topFor: (height) => keptTop(kept.row, height, barsEnd),
+          topFor: (height) =>
+            kept.size !== windowSize() && view !== undefined
+              ? resizedTop(kept.row, height, view)
+              : keptTop(kept.row, height, view?.top),
         });
+        this.#isOutOfReach = false;
       }
     } finally {
       this.#landing -= 1;
-      this.#landedAt = screen.scrollTop;
+      this.#standAt(screen);
+      this.#seeOnceDrawn();
     }
     return landing;
   }
@@ -384,7 +574,7 @@ export class LibraryPlace {
         return undefined;
       }
       const rows = place + this.#drawnIn(read) + SERIES_BEYOND_VIEW;
-      const page = await readThrough(read, rows);
+      const page = await seriesThrough(read.section, rows, read.listedBy());
       if (change !== this.#change) {
         return page;
       }
@@ -437,7 +627,7 @@ export class LibraryPlace {
   }
 
   #drawnIn({ group }: SectionRead): number {
-    return [...this.#grids]
+    return this.#grids
       .filter((grid) => grid.group === group)
       .reduce(
         (drawn, { host }) => drawn + host.querySelectorAll(CELL).length,
@@ -453,18 +643,24 @@ export class LibraryPlace {
     });
   }
 
-  #lookAgain(screen: Element): void {
-    this.#kept = this.#placeNow(screen) ?? this.#kept;
-    this.#landedAt = screen.scrollTop;
-  }
-
-  #inOrder(): CoverGrid[] {
-    return [...this.#grids].sort((one, other) =>
-      one.host.compareDocumentPosition(other.host) &
-      Node.DOCUMENT_POSITION_FOLLOWING
-        ? -1
-        : 1,
-    );
+  /** Holds what the last frame showed before the window changed size, chosen once for as long as the reader leaves it there. */
+  #holdThroughResize(screen: Element): void {
+    this.#sizeSeen = windowSize();
+    if (!(screen instanceof HTMLElement)) {
+      return;
+    }
+    if (!this.#isResized) {
+      const seen = this.#seen;
+      if (seen === undefined || this.#isRestored) {
+        return;
+      }
+      if (!this.#isKeptIn(seen)) {
+        this.#kept = this.#placeIn(seen, seen.top <= SLACK_PX);
+      }
+      this.#isResized = true;
+    }
+    this.#standAt(screen);
+    this.#follow(screen);
   }
 
   /** A scroll goes on until a frame has come without more of it, however long the frames take. */
@@ -480,15 +676,76 @@ export class LibraryPlace {
     this.#scrollEnding = ending;
   }
 
-  /** A list growing shorter clamps the scroll position, which the reader did not do. */
+  #isKeptIn({ top, rows }: Screenful): boolean {
+    const focused = rows.find(hasFocus);
+    return (
+      this.#kept?.kind === "series" &&
+      Math.abs(top - this.#landedAt) <= SLACK_PX &&
+      (focused === undefined || !this.#focusesAnother())
+    );
+  }
+
+  /** Looks from a task the next frame queues, by when that frame is drawn and measuring it costs no layout. */
+  #seeOnceDrawn(): void {
+    if (this.#isToBeSeen) {
+      return;
+    }
+    this.#isToBeSeen = true;
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        this.#isToBeSeen = false;
+        if (this.#screen !== undefined && this.#sizeSeen === windowSize()) {
+          this.#seen = this.#screenfulNow(this.#screen) ?? this.#seen;
+        }
+      });
+    });
+  }
+
+  #lookAgain(screen: Element): void {
+    this.#isResized = false;
+    this.#kept = this.#placeNow(screen) ?? this.#kept;
+    this.#isOutOfReach = false;
+    this.#standAt(screen);
+  }
+
+  /** Takes where the page now is as where the place has it, so that only a later scroll is the reader's. */
+  #standAt(screen: Element): void {
+    this.#landedAt = screen.scrollTop;
+    this.#isAway = false;
+    this.#isScrolledByHand = false;
+  }
+
+  readonly #noteHand = (): void => {
+    this.#isScrolledByHand = true;
+  };
+
+  /** With the last grid gone the page is too short for the place, which is then the last one seen. */
+  #loseSight(): void {
+    if (this.#isAway && this.#kept !== undefined && this.#seen !== undefined) {
+      this.#kept = this.#placeIn(this.#seen, this.#seen.isFromStart);
+      this.#isAway = false;
+    }
+    this.#isOutOfReach = true;
+  }
+
+  /** A page too short for the place has its scroll position clamped, which the reader did not do, and it stays clamped once the page grows back. */
   #hasMoved(screen: Element): boolean {
     if (this.#landing > 0 || this.#isRestored) {
       return false;
     }
-    const isAtEnd =
-      screen.scrollTop >= screen.scrollHeight - screen.clientHeight - SLACK_PX;
-    const isClamped = isAtEnd && screen.scrollTop < this.#landedAt;
-    return !isClamped && Math.abs(screen.scrollTop - this.#landedAt) > SLACK_PX;
+    if (this.#isAway) {
+      return true;
+    }
+    if (Math.abs(screen.scrollTop - this.#landedAt) <= SLACK_PX) {
+      return false;
+    }
+    if (!this.#isScrolledByHand) {
+      const furthest = screen.scrollHeight - screen.clientHeight;
+      this.#isOutOfReach ||=
+        this.#grids.length === 0 || furthest < this.#landedAt - SLACK_PX;
+    }
+    this.#isAway = this.#isScrolledByHand || !this.#isOutOfReach;
+    return this.#isAway;
   }
 
   #focusesAnother(): boolean {
@@ -500,20 +757,38 @@ export class LibraryPlace {
   }
 
   #viewNow(screen: Element): View | undefined {
-    const [first] = this.#inOrder();
-    return first === undefined ? undefined : viewOver(first.host, screen);
+    const [first] = this.#grids;
+    return first === undefined
+      ? undefined
+      : viewOver(first.host, screen, this.#list);
   }
 
   /** Absent only while nothing is listed, as the reader then has nowhere else to look. */
   #placeNow(screen: Element): Kept | undefined {
-    const grids = this.#inOrder();
+    const seen = this.#screenfulNow(screen);
+    return seen === undefined
+      ? undefined
+      : this.#placeIn(seen, seen.isFromStart);
+  }
+
+  #screenfulNow(screen: Element): Screenful | undefined {
+    const grids = this.#grids;
     const view = this.#viewNow(screen);
-    if (view === undefined) {
-      return undefined;
-    }
-    const rows = rowsOnScreen(grids, view);
-    const focused = rows.find(({ isFocused }) => isFocused);
-    if (focused === undefined && isSeenFromStart(grids, view)) {
+    return view === undefined
+      ? undefined
+      : {
+          size: windowSize(),
+          top: screen.scrollTop,
+          view,
+          rows: rowsOnScreen(grids, view),
+          grids,
+          isFromStart: isSeenFromStart(grids, view),
+        };
+  }
+
+  #placeIn({ size, view, rows, grids }: Screenful, isAtStart: boolean): Kept {
+    const focused = rows.find(hasFocus);
+    if (focused === undefined && isAtStart) {
       return { kind: "still" };
     }
     const row =
@@ -534,14 +809,21 @@ export class LibraryPlace {
         key: group,
         length: drawn.length,
       })),
-      order: row.grid.drawn,
+      order: row.order,
       index: row.index,
-      row: { top: row.box.top, height: row.box.height, view },
+      row: {
+        top: row.box.top,
+        height: row.box.height,
+        view,
+        isFocused: row === focused,
+        stride: strideAt(row, rows),
+      },
+      size,
     };
   }
 
   #landingFor(kept: KeptPlace): Landing | undefined {
-    const listed = [...this.#grids].filter(({ series }) => series.length > 0);
+    const listed = this.#grids.filter(({ series }) => series.length > 0);
     const own = listed.find(({ group }) => group === kept.group);
     const looked = seriesOf(kept);
     if (own !== undefined && looked !== undefined && own.rows.has(looked)) {
@@ -597,12 +879,14 @@ export class LibraryPlace {
       : nearestTo(kept, (one) => grid.rows.has(one));
   }
 
-  /** Waiting for the content to be measured would leave a list arriving before then moving from where nobody saw it. */
+  /** Waiting for the content to be measured would leave a list arriving before then moving from where nobody saw it, and measuring once the last hold has let go would let the browser scroll to an anchor of its own. */
   #follow(screen: HTMLElement): void {
+    const hasMoved = this.#hasMoved(screen);
     this.#letGo?.();
-    if (this.#hasMoved(screen)) {
+    if (hasMoved) {
       return;
     }
+    letGoOfScroll(screen);
     const anchoring = screen.style.overflowAnchor;
     screen.style.overflowAnchor = "none";
     const aroundCovers = new MutationObserver((changes) => {
@@ -631,7 +915,12 @@ export class LibraryPlace {
   }
 
   #isInCovers(changed: Node): boolean {
-    return [...this.#grids].some(({ host }) => host.contains(changed));
+    for (let at: Node | null = changed; at !== null; at = at.parentNode) {
+      if (this.#hosts.has(at)) {
+        return true;
+      }
+    }
+    return false;
   }
 }
 

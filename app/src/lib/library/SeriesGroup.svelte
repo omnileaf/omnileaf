@@ -19,7 +19,11 @@
   import { AndroidPhone } from "./android-phone.svelte";
   import { creatorRoute } from "./creator-route";
   import CreatorHeadingLink from "./CreatorHeadingLink.svelte";
-  import { librarySeriesList, type ListSeries } from "./library-series.svelte";
+  import {
+    librarySeriesList,
+    type ListSeries,
+    seriesThrough,
+  } from "./library-series.svelte";
   import { libraryPlace } from "./library-place.ts";
   import type { KeepGroup, KeptGroup } from "./library-return";
   import SeriesCovers from "./SeriesCovers.svelte";
@@ -76,6 +80,7 @@
   const list = librarySeriesList(
     (after) => listSeries(after),
     keptAtStart?.series,
+    (rows) => seriesThrough(listedSection, rows, listedBy()),
   );
   let count: number | undefined = $state(keptAtStart?.count);
   const headingId = $props.id();
