@@ -292,6 +292,9 @@ test("fails Back up now and Save a copy, or cancels the copy, when asked", async
     kind: "failed",
     failure: "unwritable",
   });
+  expect(await backendFor("backupnow=stopped").backUpNow()).toEqual({
+    kind: "stopped",
+  });
   expect(await backendFor("backupnow=full").backUpNow()).toEqual({
     kind: "failed",
     failure: "outOfSpace",

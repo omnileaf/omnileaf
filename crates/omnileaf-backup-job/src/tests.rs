@@ -2832,6 +2832,23 @@ async fn backing_up_now_an_empty_library_writes_nothing() {
 }
 
 #[tokio::test]
+async fn backing_up_now_while_a_restore_begins_says_the_backup_stopped() {
+    let library = TestLibrary::with_a_folder("job-now-overtaken").await;
+
+    let run = crate::back_up_now(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &RestoredDuringTheRun(Cell::new(0)),
+    );
+
+    assert_eq!(run, BackupRun::Overtaken);
+    assert_eq!(crate::BackUpNow::from(run), crate::BackUpNow::Stopped);
+    assert_eq!(library.record().last_success, None);
+}
+
+#[tokio::test]
 async fn a_copy_before_restoring_goes_where_backups_go_and_is_never_pruned() {
     let scratch = ScratchFolder::new("job-before-restore-home");
     let homes = HomeBackups::in_scratch(&scratch);

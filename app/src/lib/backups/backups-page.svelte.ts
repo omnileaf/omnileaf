@@ -1,4 +1,4 @@
-import { CircleCheck } from "@lucide/svelte";
+import { CircleAlert, CircleCheck } from "@lucide/svelte";
 
 import type {
   AutomaticBackups,
@@ -232,6 +232,13 @@ export class BackupsPage {
           tone: "plain",
           icon: CircleCheck,
           title: m.backups_nothing_to_back_up(),
+        });
+        return;
+      case "stopped":
+        this.notices().show({
+          tone: "plain",
+          icon: CircleAlert,
+          title: m.backups_backup_stopped(),
         });
         return;
       case "failed":

@@ -429,7 +429,9 @@ export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeE
 /**  How "Back up now" ended. */
 export type BackUpNow = { kind: "written"; place: BackupPlace } | 
 /**  The library holds nothing a restore would bring back beyond its home folder's name and its preferences. */
-{ kind: "nothingToBackUp" } | { kind: "failed"; failure: FailureKind };
+{ kind: "nothingToBackUp" } | 
+/**  A restore replaced the library while the backup of it was being written. */
+{ kind: "stopped" } | { kind: "failed"; failure: FailureKind };
 
 export type BackupHolds = {
 	books: number,

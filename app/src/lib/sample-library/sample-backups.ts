@@ -47,6 +47,7 @@ export const RESTORE_OUTCOMES = [
 export const UNDO_OUTCOMES = ["succeeds", "fails", "bookopen"] as const;
 export const BACK_UP_NOW_OUTCOMES = [
   "written",
+  "stopped",
   "fails",
   "full",
   "slow",
@@ -413,6 +414,8 @@ export function sampleBackupCommands(
           return { kind: "failed", failure: "unwritable" };
         case "full":
           return { kind: "failed", failure: "outOfSpace" };
+        case "stopped":
+          return { kind: "stopped" };
         case "written":
           return written();
         case "slow":

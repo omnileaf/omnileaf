@@ -318,10 +318,21 @@ test("lets go of the chosen backup on Cancel", async () => {
   expect(discard).toHaveBeenCalledOnce();
 });
 
-test("says Backed up, and a full phone without Try again, after Back up now", async () => {
+test("says Backed up, a backup a restore stopped, and a full phone without Try again, after Back up now", async () => {
   const written = heard();
   await new BackupsPage(sample(), () => written.notices).backUpNow();
   expect(written.shown.map(({ title }) => title)).toEqual(["Backed up"]);
+
+  const stopped = heard();
+  await new BackupsPage(
+    sample({ backUpNow: "stopped" }),
+    () => stopped.notices,
+  ).backUpNow();
+  expect(stopped.shown[0]).toMatchObject({
+    tone: "plain",
+    title: "Backup stopped",
+  });
+  expect(stopped.shown[0]?.action).toBeUndefined();
 
   const full = heard();
   await new BackupsPage(

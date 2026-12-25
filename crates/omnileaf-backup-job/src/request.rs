@@ -58,6 +58,8 @@ pub enum BackUpNow {
     },
     /// The library holds nothing a restore would bring back beyond its home folder's name and its preferences.
     NothingToBackUp,
+    /// A restore replaced the library while the backup of it was being written.
+    Stopped,
     Failed {
         failure: FailureKind,
     },
@@ -68,6 +70,7 @@ impl From<BackupRun> for BackUpNow {
         match run {
             BackupRun::Written(place) => Self::Written { place },
             BackupRun::NothingToBackUp => Self::NothingToBackUp,
+            BackupRun::Overtaken => Self::Stopped,
             BackupRun::Failed(failure) => Self::Failed { failure },
             BackupRun::Off
             | BackupRun::NotDue
@@ -75,8 +78,7 @@ impl From<BackupRun> for BackUpNow {
             | BackupRun::WaitsForUpgrade
             | BackupRun::NoLibrary
             | BackupRun::FromNewerApp
-            | BackupRun::Unchanged
-            | BackupRun::Overtaken => Self::Failed {
+            | BackupRun::Unchanged => Self::Failed {
                 failure: FailureKind::Unwritable,
             },
         }
