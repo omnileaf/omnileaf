@@ -817,7 +817,8 @@ pub(crate) async fn settle_untold(app: &AppHandle, library: &Library, works: &Ba
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _noting = noting;
-        list(once_dropped(&app, unused_copies, outcome).await);
+        let are_dropped = drop_unused(&app, unused_copies).await;
+        list(outcome.once_dropped(are_dropped, false));
     });
 }
 
@@ -860,28 +861,15 @@ async fn settled<R: Runtime>(
             }
         }
         Untold::RestoreNotFinished { unused_copies } => {
-            once_dropped(app, unused_copies, BackupWorkOutcome::NotFinished).await
+            BackupWorkOutcome::NotFinished.once_dropped(drop_unused(app, unused_copies).await, true)
         }
         Untold::RestoreFailed { unused_copies } => {
-            once_dropped(app, unused_copies, RESTORE_FAILED).await
+            RESTORE_FAILED.once_dropped(drop_unused(app, unused_copies).await, true)
         }
         Untold::UndoNotFinished => BackupWorkOutcome::NotFinished,
         Untold::UndoFailed => BackupWorkOutcome::UndoEnded {
             outcome: UndoOutcome::Failed,
         },
-    }
-}
-
-/// Ends a restore that changed nothing with `outcome` once its copies are let go of, or as broken until they are, so its note stays and the next launch tries again.
-async fn once_dropped<R: Runtime>(
-    app: &AppHandle<R>,
-    unused_copies: Vec<KeptBackup>,
-    outcome: BackupWorkOutcome,
-) -> BackupWorkOutcome {
-    if drop_unused(app, unused_copies).await {
-        outcome
-    } else {
-        BackupWorkOutcome::Broke
     }
 }
 

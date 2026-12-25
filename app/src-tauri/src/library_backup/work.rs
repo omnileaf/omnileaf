@@ -209,6 +209,15 @@ pub(crate) enum BackupWorkOutcome {
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 impl BackupWorkOutcome {
+    /// How a restore that changed nothing ends, by whether the copies written for it were let go of and whether whoever asked for it is still there to be told.
+    pub(crate) fn once_dropped(self, are_dropped: bool, is_awaited: bool) -> Self {
+        if are_dropped || is_awaited {
+            self
+        } else {
+            Self::Broke
+        }
+    }
+
     /// What the command of a restore that ended this way answers.
     pub(crate) fn restore_answer(self) -> RestoreOutcome {
         match self {
@@ -911,6 +920,19 @@ mod tests {
         assert!(list.works[0].settled_at_launch);
         assert_eq!(list.works[0].told_mark(), Some([3; 16]));
         assert_eq!(works.take(list.works[0].id), list.works.first().cloned());
+    }
+
+    #[test]
+    fn a_failed_restore_whose_copy_stays_is_told_as_failed_to_whoever_waits_for_it() {
+        let failed = BackupWorkOutcome::RestoreEnded {
+            outcome: RestoreOutcome::Failed,
+        };
+
+        for are_dropped in [true, false] {
+            assert_eq!(failed.clone().once_dropped(are_dropped, true), failed);
+        }
+        assert_eq!(failed.clone().once_dropped(true, false), failed);
+        assert_eq!(failed.once_dropped(false, false), BackupWorkOutcome::Broke);
     }
 
     #[tokio::test]
