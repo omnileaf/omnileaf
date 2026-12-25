@@ -726,6 +726,20 @@ mod tests {
         connection.commit().unwrap();
     }
 
+    /// Each series beside how many rows hold its lines.
+    fn rows_of_lines(connection: &Connection) -> Vec<(u32, u32)> {
+        connection
+            .prepare(
+                "SELECT place >> 32, count(*) FROM series_chapter_title_lines
+                GROUP BY place >> 32",
+            )
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
     fn matched_series(connection: &Connection, chapters: &ChapterSearch) -> BTreeSet<u32> {
         note_matches(connection, "\"no such name\"", chapters).unwrap();
         connection
@@ -841,5 +855,33 @@ mod tests {
         });
 
         assert_eq!(reads_lines, [true, true, true, false, false]);
+    }
+
+    #[test]
+    fn counts_a_series_once_whichever_of_its_rows_of_lines_match() {
+        let scratch = ScratchLibrary::new("matches-in-later-rows");
+        let mut connection = searchable(&scratch);
+        let fills_a_row = "Low Water at the Pale Rope ".repeat(80);
+        let chapters = [
+            (1, fills_a_row.as_str()),
+            (1, "Harbour Lantern"),
+            (3, "Harbour Lantern"),
+            (3, fills_a_row.as_str()),
+            (3, "Harbour Lantern"),
+        ]
+        .map(|(series, title)| (series, title.to_owned()));
+        hold(&mut connection, &chapters);
+
+        let counted = ["lantern", "rope", "tide gate"].map(|typed| -> usize {
+            let search = SeriesSearch {
+                text: SearchText::parse(typed).unwrap().unwrap(),
+                filter: SeriesFilter::NONE,
+            };
+            let way = ChapterSearch::by_lines(search.text.in_chapter_titles.as_ref().unwrap());
+            one_answer(&connection, &search, &way, search.text.lookup.count(&way)).unwrap()
+        });
+
+        assert_eq!(rows_of_lines(&connection), [(1, 2), (3, 2)]);
+        assert_eq!(counted, [2, 2, 1]);
     }
 }
