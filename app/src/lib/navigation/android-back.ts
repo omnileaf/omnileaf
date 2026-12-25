@@ -1,6 +1,8 @@
 import { afterNavigate } from "$app/navigation";
 import { commands, type Platform } from "#lib/ipc/bindings.ts";
 
+import { type ArrivedBack, HistorySteps } from "./history-steps";
+
 type AfterEachNavigation = (listener: () => void) => void;
 
 const FOLLOWS_HISTORY_FOR_BACK = {
@@ -85,13 +87,42 @@ declare global {
   }
 }
 
-const stepListeners = new Set<() => void>();
+export const historySteps = new HistorySteps(
+  () => depth.level,
+  (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  },
+);
+
+const stepListeners = new Set<(back: ArrivedBack) => void>();
 
 /** A browser may let a whole navigation finish between two listeners of one popstate, and hears the window's in the order they were added, so each step is told on by the listener that was there before SvelteKit's. */
-export function onHistoryStep(run: () => void): () => void {
+export function onHistoryStep(run: (back: ArrivedBack) => void): () => void {
   stepListeners.add(run);
   return () => {
     stepListeners.delete(run);
+  };
+}
+
+/** Android's system Back is a `history.back()` in the page, while the app's own steps are each a `history.go()`. */
+function countStepsAsked(): void {
+  const back = history.back.bind(history);
+  const forward = history.forward.bind(history);
+  const go = history.go.bind(history);
+  history.back = () => {
+    historySteps.ask(-1, { isPersonsBack: true });
+    back();
+  };
+  history.forward = () => {
+    historySteps.ask(1, { isPersonsBack: false });
+    forward();
+  };
+  history.go = (delta = 0) => {
+    historySteps.ask(delta, { isPersonsBack: false });
+    go(delta);
   };
 }
 
@@ -117,9 +148,10 @@ function countEntriesPushed(): void {
   addEventListener("popstate", () => {
     window.__omnileafLastStepBack = Date.now();
     depth.arriveAt(history.state);
+    const back = historySteps.arrive();
     tellAndroidHowFarBack();
     for (const run of stepListeners) {
-      run();
+      run(back);
     }
   });
 }
@@ -132,6 +164,7 @@ export function tellAndroidHowFarBack(): void {
 }
 
 countEntriesPushed();
+countStepsAsked();
 
 export function followHistoryForBack(
   platform: () => Platform,

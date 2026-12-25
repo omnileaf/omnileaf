@@ -6,8 +6,13 @@ import {
   type BackGuardEnvironment,
   followHistoryEntries,
   makeBackGoUp,
-  STEP_BACK_SILENCE_MS,
 } from "./back-goes-up";
+import {
+  type AfterDelay,
+  type ArrivedBack,
+  HistorySteps,
+  STEP_SILENCE_MS,
+} from "./history-steps";
 
 type Registered<T> = (navigation: T) => void;
 
@@ -35,12 +40,27 @@ class FakeBrowser {
   #after: Registered<AfterNavigate>[] = [];
   #on: Registered<AfterNavigate>[] = [];
   #before: Registered<BeforeNavigate>[] = [];
-  #popstates: (() => void)[] = [];
+  #popstates: ((back: ArrivedBack) => void)[] = [];
   #asked: number[] = [];
+  readonly #delay: AfterDelay = (ms, run) => {
+    const timer = { due: this.#now + ms, run, isCancelled: false };
+    this.#timers.push(timer);
+    return () => {
+      timer.isCancelled = true;
+    };
+  };
+  readonly #steps = new HistorySteps(
+    () => this.#entries[this.#at]?.depth ?? 0,
+    this.#delay,
+  );
   holdsSteps = false;
+  /** SvelteKit asks nobody before a move that begins while another is under way. */
+  isMovingAlready = false;
+  showsNothingNew = false;
   readonly gone: string[] = [];
   readonly acrossOverlays: string[] = [];
   #takesTap: ((tap: LinkTap) => void) | undefined;
+  #stepping: URL | undefined;
   #loading: { readonly target: URL; readonly arrive: () => void } | undefined;
   #heldBack: { target: string; replace: boolean } | undefined;
   ignoredLandings = 0;
@@ -70,17 +90,15 @@ class FakeBrowser {
       this.#takesTap = run;
     },
     gotoByTap: ({ url }, options) => this.#goto(url.pathname, options, false),
-    headedTo: () => this.#loading?.target,
+    headedTo: () => this.#loading?.target ?? this.#stepping,
     depth: () => this.#entries[this.#at]?.depth ?? 0,
     noteSteppingBack: (isSteppingBack) => {
       this.isSteppingBack = isSteppingBack;
     },
     stepBackBy: (steps) => {
-      this.#asked.push(steps);
-      if (!this.holdsSteps) {
-        this.stepsArrive();
-      }
+      this.#goBack(steps, { isPersonsBack: false });
     },
+    steps: this.#steps,
     onHistoryStep: (run) => {
       this.#popstates.push(run);
       return () => {
@@ -90,16 +108,18 @@ class FakeBrowser {
     historyState: () => this.#entries[this.#at]?.state ?? "",
     browserAt: () => new URL(`${APP}${this.#entries[this.#at]?.path ?? "/"}`),
     pageAt: () => new URL(`${APP}${this.#shown}`),
-    after: (ms, run) => {
-      const timer = { due: this.#now + ms, run, isCancelled: false };
-      this.#timers.push(timer);
-      return () => {
-        timer.isCancelled = true;
-      };
-    },
+    after: this.#delay,
     mustLeaveOverlays: () => this.overlays.holds,
     leaveOverlays: () => this.overlays.leave(),
   };
+
+  #goBack(steps: number, by: { readonly isPersonsBack: boolean }): void {
+    this.#steps.ask(-steps, by);
+    this.#asked.push(steps);
+    if (!this.holdsSteps) {
+      this.stepsArrive();
+    }
+  }
 
   get timersPending(): number {
     return this.#timers.filter((timer) => !timer.isCancelled).length;
@@ -117,7 +137,15 @@ class FakeBrowser {
   }
 
   personGoesBack(): void {
-    this.environment.stepBackBy(1);
+    this.#goBack(1, { isPersonsBack: true });
+  }
+
+  /** Lets the first step back asked for arrive alone. */
+  stepArrives(): void {
+    const [steps] = this.#asked.splice(0, 1);
+    if (steps !== undefined) {
+      this.#stepBack(steps);
+    }
   }
 
   /** Lets the page a move is loading arrive. */
@@ -234,18 +262,23 @@ class FakeBrowser {
       return;
     }
     const isIgnored = landed.state === savedState;
+    const back = this.#steps.arrive();
     for (const run of this.#popstates) {
-      run();
+      run(back);
     }
     if (isIgnored) {
       this.ignoredLandings += 1;
       return;
+    }
+    if (this.slowNavigations) {
+      this.#stepping = new URL(landed.path, APP);
     }
     const completes = this.slowNavigations
       ? new Promise<void>((resolve) => {
           this.#timers.push({
             due: this.#now + SLOW_NAVIGATION_MS,
             run: () => {
+              this.#stepping = undefined;
               this.#shown = landed.path;
               this.#notify("popstate", landed.path, -steps);
               resolve();
@@ -254,14 +287,14 @@ class FakeBrowser {
           });
         })
       : Promise.resolve();
-    for (const run of this.#before) {
+    for (const run of this.isMovingAlready ? [] : this.#before) {
       run({
         type: "popstate",
         complete: completes,
         cancel: () => undefined,
       } as unknown as BeforeNavigate);
     }
-    if (!this.slowNavigations) {
+    if (!this.slowNavigations && !this.showsNothingNew) {
       this.#shown = landed.path;
       this.#notify("popstate", landed.path, -steps);
     }
@@ -364,7 +397,7 @@ test("does not recover from a step back whose navigation is only slow", async ()
   void guard.followLinkTo("/history").then(() => {
     settled.isDone = true;
   });
-  browser.pass(STEP_BACK_SILENCE_MS * 2);
+  browser.pass(STEP_SILENCE_MS * 2);
   await ticks();
   const whileSlow = [settled.isDone, [...browser.gone]];
   browser.pass(SLOW_NAVIGATION_MS);
@@ -383,10 +416,10 @@ test("settles a step back that never produces a popstate, and carries out the li
 
   void guard.followLinkTo("/history");
   browser.click("/settings");
-  browser.pass(STEP_BACK_SILENCE_MS);
+  browser.pass(STEP_SILENCE_MS);
   await ticks();
   browser.losesStepsBack = false;
-  browser.pass(STEP_BACK_SILENCE_MS);
+  browser.pass(STEP_SILENCE_MS);
   await ticks();
 
   expect(browser.gone.some((target) => target.includes("/settings"))).toBe(
@@ -401,7 +434,7 @@ test("lets a step back that arrives in time settle without looking again", async
   browser.open("/series/1");
 
   await guard.followLinkTo("/history");
-  browser.pass(STEP_BACK_SILENCE_MS);
+  browser.pass(STEP_SILENCE_MS);
 
   expect(browser.gone).toEqual([]);
   expect(guard.entries).toEqual(["/", "/history"]);
@@ -621,4 +654,148 @@ test("says it steps back itself only until the step has arrived", async () => {
 
   expect(during).toBe(true);
   expect(browser.isSteppingBack).toBe(false);
+});
+
+test("ends on the page tapped just after a Back that had yet to arrive", async () => {
+  const { browser } = guarded();
+  browser.open("/settings");
+  browser.open("/settings/general");
+  browser.holdsSteps = true;
+
+  browser.personGoesBack();
+  browser.click("/history");
+  const goneBeforeTheBack = [...browser.gone];
+  browser.holdsSteps = false;
+  browser.stepsArrive();
+  browser.pass(0);
+  await ticks();
+
+  expect(goneBeforeTheBack).toEqual([]);
+  expect(browser.history).toEqual(["/", "/history"]);
+});
+
+test("opens a page tapped again after a Back away from it, though it was still loading", async () => {
+  const { browser } = guarded();
+  browser.open("/settings");
+  browser.holdsGotos = true;
+  browser.click("/settings/about");
+  browser.holdsSteps = true;
+
+  browser.personGoesBack();
+  browser.click("/settings/about");
+  browser.stepsArrive();
+  browser.pass(0);
+  await ticks();
+  browser.loads();
+  await ticks();
+
+  expect(browser.history).toEqual(["/", "/settings/about"]);
+});
+
+test("ends on the newest tap when a Back asked for between two arrives after both", async () => {
+  const { browser } = guarded();
+  browser.open("/settings");
+  browser.open("/settings/about");
+  browser.holdsSteps = true;
+
+  browser.click("/history");
+  browser.personGoesBack();
+  browser.click("/browse");
+  browser.stepArrives();
+  await ticks();
+  browser.stepArrives();
+  browser.pass(0);
+  await ticks();
+
+  expect(browser.history).toEqual(["/", "/browse"]);
+});
+
+test("drops a tap that waited for a Back once the person goes back again", async () => {
+  const { browser } = guarded();
+  browser.open("/settings");
+  browser.open("/settings/about");
+  browser.holdsSteps = true;
+
+  browser.personGoesBack();
+  browser.click("/history");
+  browser.personGoesBack();
+  browser.stepsArrive();
+  browser.pass(0);
+  await ticks();
+
+  expect(browser.history).toEqual(["/"]);
+  expect(browser.gone).toEqual([]);
+});
+
+test("follows a tap after a Back that never arrives", async () => {
+  const { browser } = guarded();
+  browser.open("/settings");
+  browser.holdsSteps = true;
+
+  browser.personGoesBack();
+  browser.click("/settings/about");
+  browser.pass(STEP_SILENCE_MS);
+  browser.pass(0);
+  await ticks();
+
+  expect(browser.history).toEqual(["/", "/settings", "/settings/about"]);
+});
+
+test("ends a step back once the page is shown, though nobody was asked before it", async () => {
+  const browser = new FakeBrowser();
+  const entries = followHistoryEntries(browser.environment);
+  const shell = {
+    ...browser.environment,
+    afterNavigate: () => undefined,
+    onNavigate: () => undefined,
+  };
+  makeBackGoUp(shell, entries);
+  browser.enter("/");
+  browser.open("/read/1");
+  browser.open("/settings/general");
+  browser.isMovingAlready = true;
+
+  browser.click("/history");
+  await ticks();
+
+  expect(browser.isSteppingBack).toBe(false);
+  expect(browser.history).toEqual(["/", "/history"]);
+});
+
+test("ends a step back that SvelteKit moves nowhere for", async () => {
+  const { browser } = guarded();
+  browser.open("/search");
+  browser.open("/search");
+  browser.isMovingAlready = true;
+  browser.showsNothingNew = true;
+
+  browser.click("/browse");
+  await ticks();
+  const isStillSteppingBack = browser.isSteppingBack;
+  browser.pass(0);
+  await ticks();
+
+  expect(isStillSteppingBack).toBe(true);
+  expect(browser.isSteppingBack).toBe(false);
+  expect(browser.history).toEqual(["/", "/browse"]);
+});
+
+test("goes to the page of a waiting tap once, though the step before it had to recover", async () => {
+  const { browser, guard } = guarded();
+  browser.open("/history");
+  browser.open("/series/1");
+  browser.losesStepsBack = true;
+  void guard.followLinkTo("/history");
+  browser.click("/settings");
+  browser.pass(STEP_SILENCE_MS);
+  await ticks();
+  browser.losesStepsBack = false;
+  browser.pass(0);
+  await ticks();
+  const gone = browser.gone.length;
+
+  browser.click("/browse");
+  await ticks();
+
+  expect(browser.gone.slice(gone)).toEqual(["replace /browse"]);
 });

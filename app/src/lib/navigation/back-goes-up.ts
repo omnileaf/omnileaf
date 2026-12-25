@@ -10,9 +10,20 @@ import { navigating, page } from "$app/state";
 import type { ResolvedPathname } from "$app/types";
 import { reportFailure } from "#lib/errors/report-failure.ts";
 
-import { depth, entryStateOf, onHistoryStep } from "./android-back";
+import {
+  depth,
+  entryStateOf,
+  historySteps,
+  onHistoryStep,
+} from "./android-back";
 import { resolvedPathOf } from "./app-path";
 import { HistoryEntries } from "./history-entries";
+import {
+  type AfterDelay,
+  type ArrivedBack,
+  type HistorySteps,
+  STEP_SILENCE_MS,
+} from "./history-steps";
 import { getLinkTaps, type LinkTap } from "./link-taps";
 import {
   navigateAcrossOverlays,
@@ -22,9 +33,6 @@ import {
 import { giveBackOverlayEntries, mustLeaveOverlays } from "./overlay-back";
 import { isInAppShellAt } from "./sections";
 import { type HistoryMove, moveTo } from "./up-history";
-
-/** How long to wait for a step back to produce a popstate at all before looking where the browser is; a step SvelteKit will ignore is told from its popstate at once. */
-export const STEP_BACK_SILENCE_MS = 500;
 
 interface MoveOptions {
   readonly replace?: boolean;
@@ -45,11 +53,12 @@ export interface BackGuardEnvironment {
   readonly depth: () => number;
   readonly stepBackBy: (steps: number) => void;
   readonly noteSteppingBack: (isSteppingBack: boolean) => void;
-  readonly onHistoryStep: (run: () => void) => () => void;
+  readonly onHistoryStep: (run: (back: ArrivedBack) => void) => () => void;
+  readonly steps: Pick<HistorySteps, "backs" | "isUnderWay" | "onceArrived">;
   readonly historyState: () => string;
   readonly browserAt: () => URL;
   readonly pageAt: () => URL;
-  readonly after: (ms: number, run: () => void) => () => void;
+  readonly after: AfterDelay;
   readonly mustLeaveOverlays: () => boolean;
   readonly leaveOverlays: () => Promise<void>;
 }
@@ -83,6 +92,7 @@ const BROWSER: BackGuardEnvironment = {
     isAppSteppingBack = isSteppingBack;
   },
   onHistoryStep,
+  steps: historySteps,
   historyState: () => entryStateOf(history.state),
   browserAt: () => new URL(location.href),
   pageAt: () => new URL(page.url.href),
@@ -112,6 +122,7 @@ export function followHistoryEntries(
     if (navigation.type === "enter") {
       entries.record(navigation);
     }
+    entries.tellOfArrival();
   });
   return entries;
 }
@@ -127,6 +138,11 @@ export interface BackGoesUp {
 interface Followed {
   readonly url: URL;
   readonly go: (options?: MoveOptions) => Promise<unknown>;
+  readonly backsBefore: number;
+}
+
+function isOlderThan(link: Followed, back: ArrivedBack): boolean {
+  return back !== undefined && back > link.backsBefore;
 }
 
 /** Takes each tap on a link and each Back in the order they were made, so the newest of them decides where a move ends. */
@@ -137,6 +153,7 @@ export function makeBackGoUp(
   let isSteppingBack = false;
   let isReplacing = false;
   let isPassingThrough = false;
+  let isAwaitingSteps = false;
   let settle: (() => void) | undefined;
   let waiting: Followed | undefined;
   let didRecover = false;
@@ -150,6 +167,20 @@ export function makeBackGoUp(
     if (env.pageAt().pathname !== here.pathname) {
       await replaceWith(resolvedPathOf(here), env.gotoAcrossOverlays);
     }
+  }
+
+  /** SvelteKit moves nowhere for some steps, and has begun to by the next task for all the others. */
+  function waitForPage(arrived: () => void): void {
+    const stopListening = entries.onArrival(hasArrived);
+    settle = () => {
+      stopListening();
+      arrived();
+    };
+    env.after(0, () => {
+      if (env.headedTo() === undefined) {
+        hasArrived();
+      }
+    });
   }
 
   function goBack(
@@ -168,14 +199,14 @@ export function makeBackGoUp(
           reportFailure(error);
         });
       };
-      stopWaiting = env.after(STEP_BACK_SILENCE_MS, recover);
+      stopWaiting = env.after(STEP_SILENCE_MS, recover);
       stopListening = env.onHistoryStep(() => {
         if (env.historyState() === leftFrom) {
           recover();
         } else if (env.depth() <= landsAt) {
           stopWaiting();
           stopListening();
-          settle = arrived;
+          waitForPage(arrived);
         }
       });
       env.stepBackBy(env.depth() - landsAt);
@@ -189,10 +220,12 @@ export function makeBackGoUp(
     { passesThrough }: { readonly passesThrough: boolean },
   ): Promise<{ readonly isOvertaken: boolean }> {
     let isOvertaken = false;
-    const stopWatching = env.onHistoryStep(() => {
+    const stopWatching = env.onHistoryStep((back) => {
       if (env.depth() < landsAt) {
         isOvertaken = true;
-        waiting = undefined;
+        if (waiting !== undefined && isOlderThan(waiting, back)) {
+          waiting = undefined;
+        }
       }
     });
     isSteppingBack = true;
@@ -228,9 +261,31 @@ export function makeBackGoUp(
   async function followWaiting(): Promise<void> {
     const link = waiting;
     waiting = undefined;
-    if (link !== undefined && link.url.href !== env.browserAt().href) {
-      await follow(link);
+    if (
+      link !== undefined &&
+      !isOlderThan(link, env.steps.backs) &&
+      link.url.href !== env.browserAt().href
+    ) {
+      await take(link);
     }
+  }
+
+  function mustWait(): boolean {
+    return isSteppingBack || isAwaitingSteps || env.steps.isUnderWay;
+  }
+
+  /** A Back asked for before a tap would arrive after the move the tap makes at once, and undo it. */
+  async function followOnceStepsArrive(link: Followed): Promise<void> {
+    waiting = link;
+    if (isSteppingBack || isAwaitingSteps) {
+      return;
+    }
+    isAwaitingSteps = true;
+    await new Promise<void>((arrived) => {
+      env.steps.onceArrived(arrived);
+    });
+    isAwaitingSteps = false;
+    await followWaiting();
   }
 
   async function reachAfterRecovering(link: Followed): Promise<void> {
@@ -250,10 +305,11 @@ export function makeBackGoUp(
   }
 
   async function follow(link: Followed, canRetry = true): Promise<void> {
-    if (isSteppingBack) {
-      waiting = link;
+    if (mustWait()) {
+      await followOnceStepsArrive(link);
       return;
     }
+    didRecover = false;
     const planned: HistoryMove = isInAppShellAt(link.url.pathname)
       ? moveTo(entries.paths, link.url.pathname)
       : { kind: "push" };
@@ -302,25 +358,30 @@ export function makeBackGoUp(
     );
   }
 
+  async function take(link: Followed): Promise<void> {
+    if (mustWait()) {
+      await followOnceStepsArrive(link);
+    } else if (env.headedTo()?.href === link.url.href) {
+      return;
+    } else if (mustLeaveOverlaysFor(link.url)) {
+      await followOnceOverlaysAreLeft(link);
+    } else {
+      await follow(link);
+    }
+  }
+
   env.onLinkTap((tap) => {
-    const link: Followed = {
+    void take({
       url: tap.url,
       go: (options) => env.gotoByTap(tap, options),
-    };
-    if (isSteppingBack) {
-      waiting = link;
-    } else if (env.headedTo()?.href === tap.url.href) {
-      return;
-    } else if (mustLeaveOverlaysFor(tap.url)) {
-      void followOnceOverlaysAreLeft(link);
-    } else {
-      void follow(link);
-    }
+      backsBefore: env.steps.backs,
+    });
   });
 
   function hasArrived(): void {
-    settle?.();
+    const settled = settle;
     settle = undefined;
+    settled?.();
   }
 
   env.beforeNavigate(({ type, complete }) => {
@@ -328,8 +389,6 @@ export function makeBackGoUp(
       complete.then(hasArrived, hasArrived);
     }
   });
-
-  env.afterNavigate(hasArrived);
 
   return {
     get isPassingThrough() {
@@ -346,6 +405,7 @@ export function makeBackGoUp(
       follow({
         url: new URL(target, env.browserAt()),
         go: (options) => env.goto(target, options),
+        backsBefore: env.steps.backs,
       }),
   };
 }
