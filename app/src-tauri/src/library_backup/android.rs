@@ -24,7 +24,6 @@ use super::{
     chosen::{Choice, Chosen, KEPT_FOR},
     copy_failure, holds_nothing, newest_that_opens, not_opened,
     noted::{self, Untold},
-    pickers::Pickers,
     refusal_of,
     transfers::{Staged, Transfers},
     work::{
@@ -32,10 +31,11 @@ use super::{
         Previewed, Progress, Working, lists_automatic_runs,
     },
 };
-use crate::{automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder};
+use crate::{
+    automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder, system_pickers::PICKERS,
+};
 
 const TRANSFERS: &str = "backup-transfers";
-static PICKERS: Pickers = Pickers::new();
 /// Larger than the largest file a backup's format allows, a sealed one with every chunk it may hold, so a reader refuses any file past it unread.
 const LARGEST_BACKUP_BYTES: u64 = 300 * 1024 * 1024;
 

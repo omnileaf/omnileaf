@@ -7,8 +7,6 @@ mod chosen;
 #[cfg(any(target_os = "android", test))]
 mod noted;
 #[cfg(any(target_os = "android", test))]
-mod pickers;
-#[cfg(any(target_os = "android", test))]
 mod transfers;
 pub(crate) mod work;
 

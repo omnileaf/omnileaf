@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{future::pending, sync::Arc};
 
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ use tauri::{
 };
 
 use super::PanelExportOutcome;
+use crate::system_pickers::PICKERS;
 
 struct PanelExportPlugin<R: Runtime>(PluginHandle<R>);
 
@@ -79,7 +80,8 @@ pub(super) async fn pick(
     window: &Window<impl Runtime>,
     name: &str,
 ) -> Result<PickedDocument, PanelExportOutcome> {
-    match ask(window.app_handle(), "pickPanelDocument", Proposed { name }).await {
+    let asking = ask(window.app_handle(), "pickPanelDocument", Proposed { name });
+    match PICKERS.ask(asking, pending()).await {
         Ending::Picked => Ok(PickedDocument),
         other => Err(other.into()),
     }

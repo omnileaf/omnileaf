@@ -67,6 +67,8 @@ mod system_bold_text;
 mod system_clock;
 mod system_contrast;
 mod system_font_scale;
+#[cfg(any(target_os = "android", test))]
+mod system_pickers;
 mod system_reduced_motion;
 mod system_settings;
 mod system_sign_in;

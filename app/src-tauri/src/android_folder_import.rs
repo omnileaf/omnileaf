@@ -7,9 +7,10 @@ use std::{
 
 use crate::{
     commands::off_the_runtime,
-    grant_gate::{GrantGate, Picking, answer_within},
+    grant_gate::{GrantGate, Picking},
     home_folder::ChosenHome,
     ipc_error::IpcError,
+    system_pickers::PICKERS,
 };
 use omnileaf_backup_job::FolderToLink;
 use omnileaf_engine::{Library, RootLocator, ScanId, TreeUri, describe_error};
@@ -51,21 +52,22 @@ impl AndroidFolderImports {
     }
 }
 
-/// Waits for the picker's answer within [`PICKER_BOUND`], and gives back the access of a tree that answers later.
+/// Opens the picker in its turn among every picker of the app, waits for its answer within [`PICKER_BOUND`], and gives back the access of a tree that answers later.
 pub(crate) async fn picked<T: Send + 'static>(
     app: &AppHandle,
     pick: impl FnOnce() -> Result<Option<T>, IpcError> + Send + 'static,
     tree_of: fn(&T) -> Option<&TreeUri>,
 ) -> Result<Option<T>, IpcError> {
     let late_app = app.clone();
-    let answered = answer_within(PICKER_BOUND, off_the_runtime(pick), move |late| {
-        if let Ok(Some(late)) = late
-            && let Some(tree) = tree_of(&late)
-        {
-            release_if_unused(&late_app, tree.clone());
-        }
-    })
-    .await;
+    let answered = PICKERS
+        .ask_within(PICKER_BOUND, off_the_runtime(pick), move |late| {
+            if let Ok(Some(late)) = late
+                && let Some(tree) = tree_of(&late)
+            {
+                release_if_unused(&late_app, tree.clone());
+            }
+        })
+        .await;
     answered.unwrap_or(Ok(None))
 }
 
