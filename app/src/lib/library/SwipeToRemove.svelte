@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import { isPressOn, OUT_OF_REACH } from "#lib/series/row-reach.ts";
   import { ROW_SWIPE_MOTION } from "#lib/series/swipe-action-look.ts";
 
   import { m } from "#lib/paraglide/messages.js";
@@ -37,32 +38,37 @@
   }
 </script>
 
-<div class="relative isolate overflow-hidden bg-native-grouped-ground">
+<div
+  role="presentation"
+  class="relative isolate touch-pan-y overflow-hidden bg-native-grouped-ground"
+  onpointerdown={(event) => {
+    if (!isPressOn(event, actions)) {
+      swipe.pressed(event, key, event.currentTarget);
+    }
+  }}
+  onpointermove={(event) => {
+    swipe.moved(event);
+  }}
+  onpointerup={released}
+  onpointercancel={() => {
+    swipe.cancelled();
+  }}
+  onclickcapture={(event) => {
+    if (!isPressOn(event, actions)) {
+      swipe.clicked(event, key);
+    }
+  }}
+>
   <div
     bind:this={content}
-    role="presentation"
     data-swiped
     class={[
-      "relative touch-pan-y bg-native-group select-none",
+      "relative bg-native-group select-none",
       isOpen && "rounded-full",
+      swipe.isRevealed(key) && OUT_OF_REACH,
       !swipe.isDragging && ROW_SWIPE_MOTION.settle,
     ]}
     style:translate="{swipe.offsetOf(key)}px 0"
-    onpointerdown={(event) => {
-      if (event.currentTarget instanceof HTMLElement) {
-        swipe.pressed(event, key, event.currentTarget);
-      }
-    }}
-    onpointermove={(event) => {
-      swipe.moved(event);
-    }}
-    onpointerup={released}
-    onpointercancel={() => {
-      swipe.cancelled();
-    }}
-    onclickcapture={(event) => {
-      swipe.clicked(event, key);
-    }}
   >
     {@render children()}
   </div>
@@ -71,7 +77,7 @@
     class={[
       "absolute inset-e-none inset-bs-none inset-be-none z-behind flex ps-native-swipe-action-gap pe-native-row-end",
       ROW_SWIPE_MOTION.actionsFade,
-      !isOpen && "opacity-0",
+      !isOpen && ["opacity-0", OUT_OF_REACH],
     ]}
   >
     <button

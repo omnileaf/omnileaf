@@ -17,7 +17,10 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
-import { swipeAcross } from "../../../tests/components/row-swipe-finger";
+import {
+  swipeAcross,
+  touchedAt,
+} from "../../../tests/components/row-swipe-finger";
 import Toasts from "#lib/notices/Toasts.svelte";
 
 import { clearToasts } from "../../../tests/components/clear-toasts";
@@ -1971,11 +1974,7 @@ const FULL_SWIPE_SHARE = 0.75;
 const SHORT_SWIPE_PX = -80;
 
 function isUncovered(control: Locator): boolean {
-  const box = control.element().getBoundingClientRect();
-  const top = document.elementFromPoint(
-    box.x + box.width / 2,
-    box.y + box.height / 2,
-  );
+  const top = touchedAt(control.element());
   return top !== null && control.element().contains(top);
 }
 
@@ -1996,6 +1995,19 @@ test("keeps Remove behind the row until the row is swiped toward its start on an
 
   await expect.poll(() => isUncovered(remove)).toBe(true);
   await expect.element(remove).toHaveTextContent("Remove");
+});
+
+test("takes a press on Remove from the moment the row opens, while it still slides off it, on an iPhone", async () => {
+  const { folders } = await renderOnIphone();
+  const remove = folders.getByRole("button", { name: "Remove Sample Comics" });
+  await expect.element(remove).toBeInTheDocument();
+  const row = comicsTitle(folders).closest("[data-swiped]");
+
+  swipeAcross(comicsTitle(folders), SHORT_SWIPE_PX);
+  flushSync();
+
+  expect(row?.getAnimations()).toHaveLength(1);
+  expect(remove.element().contains(touchedAt(remove.element()))).toBe(true);
 });
 
 test("draws the swiped Remove as a red capsule 10 points past the row and 16 from its end on an iPhone", async () => {
