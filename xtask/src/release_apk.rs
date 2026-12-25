@@ -20,8 +20,6 @@ const APP_ID: &str = "app.omnileaf";
 const MAIN_SCREEN: &str = "app.omnileaf/.MainActivity";
 const ENGLISH_MESSAGES: &str = "app/messages/en.json";
 const FIRST_SCREEN_TITLE: &str = "first_launch_welcome_title";
-const FIRST_SCREEN_TIMEOUT: Duration = Duration::from_secs(60);
-const FIRST_SCREEN_POLL: Duration = Duration::from_secs(1);
 const DUMP_SCREEN: &[&str] = &["exec-out", "uiautomator", "dump", "/dev/tty"];
 const CRASH_LOG: &[&str] = &["logcat", "-b", "crash", "-d", "-v", "brief"];
 /// What the app logs when R8 removed or renamed something that is looked up by name, which Tauri catches and turns into a failed command.
@@ -39,6 +37,18 @@ const OWN_ERROR: &str = "ERROR omnileaf_";
 
 /// How a panic in Rust code reaches the device log, where it leaves the app running when it unwinds off the main thread.
 const PANIC: &str = "RustStdoutStderr: panic";
+
+/// How long to wait for the first screen, and how often to look for it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Patience {
+    timeout: Duration,
+    poll: Duration,
+}
+
+pub(crate) const FIRST_SCREEN: Patience = Patience {
+    timeout: Duration::from_secs(60),
+    poll: Duration::from_secs(1),
+};
 
 /// The package's size for phones of one ABI, as if it held no other ABI's native libraries.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,6 +131,7 @@ pub(crate) fn start(
     root: &Path,
     apk: &Path,
     chosen: Option<&str>,
+    patience: Patience,
 ) -> anyhow::Result<()> {
     let title = first_screen_title(root)?;
     let serial = test_device::ready_emulator(machine, toolchain, chosen)?;
@@ -134,7 +145,7 @@ pub(crate) fn start(
         "{APP_ID} is already on {serial}; uninstall it first, because this check starts from a first launch and removes the app after"
     );
     on_device(&["install", apk]).with_context(|| format!("install the APK on {serial}"))?;
-    let outcome = first_launch(on_device, &title);
+    let outcome = first_launch(on_device, &title, patience);
     on_device(&["uninstall", APP_ID]).with_context(|| format!("remove {APP_ID} from {serial}"))?;
     outcome
 }
@@ -151,10 +162,14 @@ fn first_screen_title(root: &Path) -> anyhow::Result<String> {
         .with_context(|| format!("find {FIRST_SCREEN_TITLE} in the English messages"))
 }
 
-fn first_launch(on_device: impl Fn(&[&str]) -> Option<String>, title: &str) -> anyhow::Result<()> {
+fn first_launch(
+    on_device: impl Fn(&[&str]) -> Option<String>,
+    title: &str,
+    patience: Patience,
+) -> anyhow::Result<()> {
     on_device(&["logcat", "-b", "all", "-c"]).context("clear the device log")?;
     on_device(&["shell", "am", "start", "-W", "-n", MAIN_SCREEN]).context("start the app")?;
-    let deadline = Instant::now() + FIRST_SCREEN_TIMEOUT;
+    let deadline = Instant::now() + patience.timeout;
     let is_drawn = loop {
         if on_device(DUMP_SCREEN).is_some_and(|screen| screen.contains(title)) {
             break true;
@@ -162,7 +177,7 @@ fn first_launch(on_device: impl Fn(&[&str]) -> Option<String>, title: &str) -> a
         if Instant::now() >= deadline {
             break false;
         }
-        thread::sleep(FIRST_SCREEN_POLL);
+        thread::sleep(patience.poll);
     };
     let crash = on_device(CRASH_LOG).context("read the crash log")?;
     anyhow::ensure!(!crash.contains(APP_ID), "the app crashed:\n{crash}");
@@ -188,7 +203,8 @@ fn first_launch(on_device: impl Fn(&[&str]) -> Option<String>, title: &str) -> a
     );
     anyhow::ensure!(
         is_drawn,
-        "the first screen was not drawn within {FIRST_SCREEN_TIMEOUT:?}:\n{log}"
+        "the first screen was not drawn within {:?}:\n{log}",
+        patience.timeout
     );
     Ok(())
 }
@@ -209,6 +225,10 @@ mod tests {
 
     const EMULATOR: &str = "emulator-5554";
     const TITLE: &str = "Welcome";
+    const ONE_LOOK: Patience = Patience {
+        timeout: Duration::ZERO,
+        poll: Duration::ZERO,
+    };
 
     fn scratch(name: &str) -> PathBuf {
         let folder = env::temp_dir().join(format!("xtask-release-apk-{name}-{}", process::id()));
@@ -358,7 +378,14 @@ mod tests {
             sdk: PathBuf::from("/sdk"),
             ndk: android::NdkSearch::NoneInstalled,
         };
-        let started = start(emulator, &toolchain, &root, Path::new("app.apk"), None);
+        let started = start(
+            emulator,
+            &toolchain,
+            &root,
+            Path::new("app.apk"),
+            None,
+            ONE_LOOK,
+        );
         fs::remove_dir_all(&root).unwrap();
         started
     }
@@ -372,6 +399,26 @@ mod tests {
         assert!(started.is_ok(), "{started:?}");
         assert!(emulator.has_run("install app.apk"));
         assert!(emulator.has_run("uninstall app.omnileaf"));
+    }
+
+    fn assert_not_drawn(screen: &'static str, name: &str) {
+        let emulator = FakeEmulator::showing(screen);
+
+        let started = start_on(&emulator, name);
+
+        let failure = started.unwrap_err().to_string();
+        assert!(failure.contains("was not drawn"), "{failure}");
+        assert!(emulator.has_run("uninstall app.omnileaf"));
+    }
+
+    #[test]
+    fn fails_when_the_screen_never_shows_the_title_and_still_removes_the_app() {
+        assert_not_drawn(r#"<node text="Something went wrong" />"#, "other-screen");
+    }
+
+    #[test]
+    fn counts_an_empty_dump_as_not_drawn() {
+        assert_not_drawn("", "empty-dump");
     }
 
     #[test]

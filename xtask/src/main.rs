@@ -590,6 +590,7 @@ fn check_release_apk(apk: &Path, start: bool, chosen: Option<&str>) -> anyhow::R
             &workspace::root(),
             apk,
             chosen,
+            release_apk::FIRST_SCREEN,
         )?;
         print_lines(&["the first screen was drawn, with no crash in the log"]);
     }
