@@ -30,7 +30,8 @@ export class NeedsAttention {
   #folderProblems: readonly Problem[] = $state.raw([]);
   #backupsStopped: BackupsStopped | undefined = $state.raw();
   #isShown = $state(false);
-  readonly #reads = new NewestRead();
+  readonly #folderReads = new NewestRead();
+  readonly #backupReads = new NewestRead();
   readonly #refreshedAlong = new SvelteSet<() => Promise<void>>();
 
   constructor(
@@ -83,19 +84,23 @@ export class NeedsAttention {
   }
 
   stop(): void {
-    this.#reads.end();
+    this.#folderReads.end();
+    this.#backupReads.end();
   }
 
   async gather(): Promise<void> {
-    const isNewest = this.#reads.begin();
+    const takesFolders = this.#folderReads.begin();
+    const takesBackups = this.#backupReads.begin();
     const [missing, stopped] = await Promise.all([
       this.sources.missingFolders(),
       this.sources.backupsStopped?.(),
     ]);
-    if (!isNewest()) {
+    if (takesBackups({ status: "ok" })) {
+      this.#backupsStopped = stopped;
+    }
+    if (!takesFolders(missing)) {
       return;
     }
-    this.#backupsStopped = stopped;
     if (missing.status === "error") {
       this.onError(missing.error);
       return;

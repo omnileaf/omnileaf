@@ -142,6 +142,73 @@ test("keeps to the newer answer when an older one comes after it", async () => {
   expect([attention.problems, reported]).toEqual([[], []]);
 });
 
+test("shows an older answer while a newer one is on its way, then the newer", async () => {
+  const { attention, answers } = gatheringWhenAnswered();
+  const older = attention.gather();
+  const newer = attention.gather();
+
+  answers[0]?.resolve({ status: "ok", data: [COMICS] });
+  await older;
+  const whileNewerRuns = attention.problems;
+  answers[1]?.resolve({ status: "ok", data: [] });
+  await newer;
+
+  expect([whileNewerRuns, attention.problems]).toEqual([
+    [{ kind: "missingFolder", missing: COMICS }],
+    [],
+  ]);
+});
+
+test("shows an older answer that comes after a newer read failed", async () => {
+  const { attention, answers, reported } = gatheringWhenAnswered();
+  const older = attention.gather();
+  const newer = attention.gather();
+
+  answers[1]?.resolve({ status: "error", error: UNREADABLE });
+  await newer;
+  answers[0]?.resolve({ status: "ok", data: [COMICS] });
+  await older;
+
+  expect([attention.problems, reported]).toEqual([
+    [{ kind: "missingFolder", missing: COMICS }],
+    [UNREADABLE],
+  ]);
+});
+
+const STOPPED = {
+  attention: { kind: "folder", problem: "unreachable" },
+  home: "Omnileaf",
+} as const;
+
+test("keeps the newest word on backups when only an older read tells of the folders", async () => {
+  const answers: PromiseWithResolvers<FoldersAnswer>[] = [];
+  const backups = [undefined, STOPPED];
+  const attention = new NeedsAttention(
+    {
+      missingFolders: () => {
+        const answer = Promise.withResolvers<FoldersAnswer>();
+        answers.push(answer);
+        return answer.promise;
+      },
+      storageUse: () => undefined,
+      backupsStopped: () => Promise.resolve(backups.shift()),
+    },
+    () => undefined,
+  );
+  const older = attention.gather();
+  const newer = attention.gather();
+
+  answers[1]?.resolve({ status: "error", error: UNREADABLE });
+  await newer;
+  answers[0]?.resolve({ status: "ok", data: [COMICS] });
+  await older;
+
+  expect(attention.problems).toEqual([
+    { kind: "missingFolder", missing: COMICS },
+    { kind: "backupsStopped", stopped: STOPPED },
+  ]);
+});
+
 test("drops an answer that comes once it has stopped, and one asked for since", async () => {
   const { attention, answers, reported } = gatheringWhenAnswered();
   const before = attention.gather();
@@ -221,15 +288,11 @@ test("starts with its sheet closed, opens it on asking and closes it again", () 
 });
 
 test("asks for attention once backups have stopped, after the problems before it", async () => {
-  const stopped = {
-    attention: { kind: "folder", problem: "unreachable" },
-    home: "Omnileaf",
-  } as const;
   const attention = new NeedsAttention(
     {
       missingFolders: () => Promise.resolve({ status: "ok", data: [COMICS] }),
       storageUse: () => undefined,
-      backupsStopped: () => Promise.resolve(stopped),
+      backupsStopped: () => Promise.resolve(STOPPED),
     },
     () => undefined,
   );
@@ -238,6 +301,6 @@ test("asks for attention once backups have stopped, after the problems before it
 
   expect(attention.problems).toEqual([
     { kind: "missingFolder", missing: COMICS },
-    { kind: "backupsStopped", stopped },
+    { kind: "backupsStopped", stopped: STOPPED },
   ]);
 });
