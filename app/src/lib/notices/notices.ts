@@ -501,6 +501,7 @@ export class Notices {
     if (!this.#shown.delete(id)) {
       return;
     }
+    this.#releaseRoomUnlessNextIsComing();
     this.#letNextInOnceGone();
     clearTimeout(this.#lapses.get(id)?.timer);
     this.#lapses.delete(id);

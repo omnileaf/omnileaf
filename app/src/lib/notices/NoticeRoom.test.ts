@@ -260,3 +260,24 @@ test("lets go of the page when the window grows past a phone's width, and keeps 
     .not.toBeNull();
   await restingRoomFor("First sample failure");
 });
+
+test("keeps no room for a notice closed while the window was wide", async () => {
+  const notices = await renderWith();
+  const closed = failure("First sample failure");
+  notices.show(closed);
+  await restingRoomFor(closed.title);
+
+  await page.viewport(TABLET.width, TABLET.height);
+  await expect
+    .poll(() => document.querySelector("[data-notice-room]"))
+    .toBeNull();
+  notices.withdraw(closed);
+  await expect.poll(() => isGone(closed.title)).toBe(true);
+  await page.viewport(PHONE.width, PHONE.height);
+  await expect
+    .poll(() => document.querySelector("[data-notice-room]"))
+    .not.toBeNull();
+
+  expect(notices.snackbarRoom.current).toBe(0);
+  expect(roomHeight()).toBe(0);
+});

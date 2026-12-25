@@ -405,9 +405,11 @@ export class SnackbarRoom {
     return this.#scrollersWithBar.has(scroller);
   }
 
-  /** Gives up the room a notice left for the next one when that one is no longer coming. */
+  /** Gives up the room a notice left for the next one when that one is no longer coming; a notice still on the page gives it up itself, at rest or as it goes. */
   release(): void {
-    this.#leftForNext.clear();
+    if (this.#cards.size === 0) {
+      this.#leftForNext.clear();
+    }
   }
 
   #keep(card: HTMLElement, measured: number): void {
