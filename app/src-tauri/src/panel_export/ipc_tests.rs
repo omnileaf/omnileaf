@@ -775,6 +775,39 @@ fn saves_the_reviewed_bytes_of_a_turned_page_under_the_same_name() {
 }
 
 #[test]
+fn refuses_a_crop_that_does_not_say_one_of_the_four_turns() {
+    let reader = Reader::open("panel-turn-refused");
+    let turns = [
+        json!("sideways"),
+        json!(90),
+        Value::Null,
+        json!("Quarter"),
+        json!(""),
+    ];
+    let requests = turns.map(|turn| {
+        let mut request = reader.request.clone();
+        request["turn"] = turn;
+        request
+    });
+    let mut unsaid = reader.request.clone();
+    unsaid.as_object_mut().unwrap().remove("turn");
+
+    for request in requests.iter().chain([&unsaid]) {
+        let refused = invoke(
+            &reader.window,
+            "preview_panel_export",
+            json!({ "request": request }),
+        );
+
+        let reason = refused.expect_err("a preview of a page turned no known way");
+        assert!(
+            reason.contains("invalid args `request`"),
+            "{request} was refused with {reason}"
+        );
+    }
+}
+
+#[test]
 fn a_crop_reviewed_at_one_angle_is_gone_once_another_angle_is_reviewed() {
     let reader = Reader::open("panel-turned-between");
     let mut turned = reader.request.clone();
