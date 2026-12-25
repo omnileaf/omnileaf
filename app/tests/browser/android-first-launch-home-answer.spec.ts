@@ -16,6 +16,7 @@ const HOME_TITLE = "Where Omnileaf saves your data";
 const BACKUPS_TITLE = "Backups are here";
 const LINK_TITLE = "Already have comics or books?";
 const SPINNER_DELAY_MS = 200;
+const WAIT_LIMIT_MS = 5000;
 
 const sample = freshSampleLibraryOn("android", {
   launch: "first",
@@ -177,6 +178,44 @@ test.describe(
       );
 
       expect(busyAfterMs).toBeGreaterThanOrEqual(SPINNER_DELAY_MS - 1);
+    });
+
+    for (const [unanswered, held] of [
+      ["whether there are backups", looks],
+      ["where the home folder is", folders],
+    ] as const) {
+      test(`Continue goes on after five seconds without an answer to ${unanswered}, and a late one changes nothing`, async ({
+        page,
+      }) => {
+        held.isHolding = true;
+        await openHomeStep(page);
+        await expect.poll(() => held.waiting.length).toBeGreaterThan(0);
+        await page.clock.install();
+
+        await button(page, "Continue").tap();
+        await page.clock.runFor(WAIT_LIMIT_MS / 2);
+        await expect(heading(page, HOME_TITLE)).toBeVisible();
+        await page.clock.runFor(WAIT_LIMIT_MS / 2);
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+        await answerAndDraw(page, held);
+
+        await expect(heading(page, LINK_TITLE)).toBeVisible();
+        expect(home.restores).toBe(0);
+      });
+    }
+
+    test("Back while Continue waits is not followed by going on once the wait is over", async ({
+      page,
+    }) => {
+      await openHomeStepUnanswered(page);
+      await page.clock.install();
+      await button(page, "Continue").tap();
+
+      await button(page, "Back").tap();
+      await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
+      await page.clock.runFor(WAIT_LIMIT_MS);
+
+      await expect(heading(page, "Welcome to Omnileaf")).toBeVisible();
     });
 
     test("Back while Continue waits stays on the welcome", async ({ page }) => {

@@ -224,6 +224,10 @@
   /** The entry Continue was pressed on while it was still unknown whether the home folder holds backups. */
   let continuingFrom: typeof page.state | undefined = $state.raw();
   const continuingDelay = new SkeletonDelay();
+  /** A folder on a slow card or a cloud may take a minute to list, so Continue goes on without its answer after this long. */
+  const ANSWER_LIMIT_MS = 5000;
+  /** Continue is going on without the answer, so one that comes before the next step shows is too late. */
+  let goesOnUnanswered = false;
   const isContinuingSlowly = $derived(
     continuingFrom !== undefined && continuingDelay.isDue,
   );
@@ -263,7 +267,16 @@
       return undefined;
     }
     continuingDelay.isDue = false;
-    return continuingDelay.wait();
+    goesOnUnanswered = false;
+    const stopWaiting = continuingDelay.wait();
+    const limit = setTimeout(() => {
+      goesOnUnanswered = true;
+      void next();
+    }, ANSWER_LIMIT_MS);
+    return () => {
+      stopWaiting();
+      clearTimeout(limit);
+    };
   });
 
   $effect(() => {
@@ -274,7 +287,7 @@
       continuingFrom = undefined;
       return;
     }
-    if (!isHomeAnswered) {
+    if (!isHomeAnswered || goesOnUnanswered) {
       return;
     }
     if (homeBackups === undefined) {
