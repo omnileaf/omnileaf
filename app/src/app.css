@@ -2124,8 +2124,16 @@
 }
 
 @utility toast-list-clip-below {
+  --toast-room-below: var(--spacing-md);
+
+  :root[data-platform="android"] & {
+    @variant max-medium {
+      --toast-room-below: var(--spacing-lg);
+    }
+  }
+
   &:not(:has([data-front="false"])) {
-    clip-path: inset(-100vh -100vw calc(-1 * var(--spacing-md)));
+    clip-path: inset(-100vh -100vw calc(-1 * var(--toast-room-below)));
   }
 }
 
