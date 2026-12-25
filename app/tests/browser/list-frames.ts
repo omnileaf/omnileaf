@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
-import { expect } from "./fixtures.ts";
+import { expect, framesPassed } from "./fixtures.ts";
 import { untilSettled } from "./library-frames.ts";
 
 const SLACK_PX = 2;
@@ -25,7 +25,30 @@ declare global {
   }
 }
 
-/** Notes every frame drawn once the screen shown now has gone, after it is laid out. */
+/** Scrolls until the list draws `row`, from the top again after the end, as a busy browser may scroll past rows before it draws them. */
+export async function scrollUntilDrawn(
+  page: Page,
+  row: Locator,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        if ((await row.count()) === 0) {
+          await page.getByRole("main").evaluate((scroller) => {
+            const { scrollTop, clientHeight, scrollHeight } = scroller;
+            const isAtEnd = scrollTop + clientHeight >= scrollHeight - 1;
+            scroller.scrollTop = isAtEnd ? 0 : scrollTop + clientHeight / 2;
+          });
+          await framesPassed(page);
+        }
+        return row.count();
+      },
+      { intervals: [0] },
+    )
+    .toBe(1);
+}
+
+/** Notes every frame drawn once the screen shown now has gone, by an observer told only of what was laid out, as WebKit runs animation frames it never draws. */
 export async function recordFrames(
   page: Page,
   { href }: Pick<OpenedRow, "href">,
@@ -67,15 +90,24 @@ export async function recordFrames(
               ?.getBoundingClientRect().top ?? null,
         });
       };
-      const { port1: drawn, port2: drawing } = new MessageChannel();
-      drawn.onmessage = note;
-      const eachFrame = (): void => {
-        if (left?.isConnected === false) {
-          drawing.postMessage(undefined);
+      const eachFrame = new IntersectionObserver((seen) => {
+        const wasStillDrawn = seen.some(
+          ({ target, boundingClientRect }) =>
+            target === left && boundingClientRect.height > 0,
+        );
+        if (left?.isConnected === false && !wasStillDrawn) {
+          note();
         }
-        requestAnimationFrame(eachFrame);
-      };
-      requestAnimationFrame(eachFrame);
+        watchNextFrame();
+      });
+      function watchNextFrame(): void {
+        eachFrame.disconnect();
+        eachFrame.observe(document.documentElement);
+        if (left?.isConnected === true) {
+          eachFrame.observe(left);
+        }
+      }
+      watchNextFrame();
     },
     [href, listed] as const,
   );

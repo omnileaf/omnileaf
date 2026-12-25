@@ -19,6 +19,7 @@ import {
   followLinkInApp,
   type OpenedRow,
   recordFrames,
+  scrollUntilDrawn,
   severalFramesDrawn,
 } from "./list-frames.ts";
 import {
@@ -170,24 +171,7 @@ async function searchFor(page: Page, words: string): Promise<void> {
 
 async function scrollTo(page: Page, index: number): Promise<void> {
   const row = rowAt(page, index);
-  await main(page).evaluate((scroller) => {
-    scroller.scrollTop = 0;
-  });
-  await framesPassed(page);
-  await expect
-    .poll(
-      async () => {
-        if ((await row.count()) === 0) {
-          await main(page).evaluate((scroller) => {
-            scroller.scrollBy({ top: scroller.clientHeight / 2 });
-          });
-          await framesPassed(page);
-        }
-        return row.count();
-      },
-      { intervals: [0] },
-    )
-    .toBe(1);
+  await scrollUntilDrawn(page, row);
   await row.evaluate((one) => {
     one.scrollIntoView({ block: "center" });
   });
