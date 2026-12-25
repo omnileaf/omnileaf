@@ -15,7 +15,12 @@ function tileNames(
         usesStandIns ? standInBook(tile.book) : tile.book,
       );
     case "volume":
-      return [volumeTileName(tile, usesStandIns)];
+      return usesStandIns
+        ? [volumeTileName(tile, usesStandIns)]
+        : [
+            volumeTileName(tile, usesStandIns),
+            ...tile.chapters.map((chapter) => chapter.title),
+          ];
     case "gap":
       return [];
   }

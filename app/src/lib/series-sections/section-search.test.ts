@@ -69,8 +69,14 @@ test("matches a volume of chapters whatever the case and the spaces around the s
   expect(keptNames("  VOLUME 2 ")).toEqual(["volume 2"]);
 });
 
-test("keeps no volume when a chapter's name inside the folder volume is typed", () => {
-  expect(keptNames("Tide Chapter")).toEqual([]);
+test("keeps a volume of chapters when the name of one of their files is typed", () => {
+  expect([keptNames("Shade Chapter"), keptNames("tide")]).toEqual([
+    ["volume 2"],
+    ["volume 2"],
+  ]);
+});
+
+test("keeps no volume of chapters by the number of one of them", () => {
   expect(keptNames("chapter 7")).toEqual([]);
 });
 
@@ -103,7 +109,12 @@ test("finds each tile by the stand-in it shows in Screenshot mode, and by no num
   const tiles = withChapterVolumesFolded(
     booksOnly([
       at(3, { kind: "volume", numbers: { first: 4, last: 4 } }),
-      at(4, { kind: "chapter", numbers: { first: 20, last: 20 }, volume: 7 }),
+      at(4, {
+        kind: "chapter",
+        numbers: { first: 20, last: 20 },
+        volume: 7,
+        title: "Tide Chapter",
+      }),
       at(5, { kind: "chapter", numbers: { first: 21, last: 21 }, volume: 7 }),
     ]),
     [],
@@ -117,5 +128,6 @@ test("finds each tile by the stand-in it shows in Screenshot mode, and by no num
     found("Books 4–5"),
     found("Volume 4"),
     found("Volume 7"),
-  ]).toEqual([["book"], ["volume 7"], [], []]);
+    found("Tide Chapter"),
+  ]).toEqual([["book"], ["volume 7"], [], [], []]);
 });
