@@ -74,7 +74,8 @@
     onActivate={isAway ? sayWhyAway : undefined}
     class={[
       look.link,
-      showsFinish && "bg-native-row-current text-native-on-row-current",
+      showsFinish &&
+        "-m-xs bg-native-row-current p-xs text-native-on-row-current",
     ]}
   >
     <span
@@ -106,7 +107,7 @@
     >
       <BookProgress {book} class="inline-full" />
     </span>
-    <span class={[look.caption, showsFinish && "items-start p-xs"]}>
+    <span class={[look.caption, showsFinish && "items-start"]}>
       <span
         class={[
           look.title,

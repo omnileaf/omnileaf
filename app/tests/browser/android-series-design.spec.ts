@@ -1,0 +1,70 @@
+import {
+  continueReading,
+  designsOnAndroid,
+  MANGA,
+} from "./android-design-screens.ts";
+import { boxOf, expect, test } from "./fixtures.ts";
+
+const HIGHLIGHT_REACH = 4;
+
+test.describe("a series page as designed", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "the Android phone’s designs");
+  });
+
+  test.describe("its books", () => {
+    test.use({ backend: designsOnAndroid() });
+
+    test("reaches 4 px past the book just read, whose words keep the cover’s width", async ({
+      page,
+    }) => {
+      await continueReading(page, MANGA);
+      await expect(
+        page.getByRole("button", { name: "Hide the controls" }),
+      ).toBeVisible();
+      await page.keyboard.press("End");
+      await expect(page.getByRole("img", { name: "Page 192" })).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await page.getByRole("link", { name: "Back to the series" }).click();
+      const line = page.getByText("Read just now · 192 pages", {
+        exact: true,
+      });
+      await expect(line).toBeVisible();
+
+      const tile = page
+        .getByRole("list", { name: "Volumes", exact: true })
+        .getByRole("listitem")
+        .filter({ has: line });
+      const cell = await boxOf(tile);
+      expect(await boxOf(tile.getByRole("link"))).toEqual({
+        x: cell.x - HIGHLIGHT_REACH,
+        y: cell.y - HIGHLIGHT_REACH,
+        width: cell.width + 2 * HIGHLIGHT_REACH,
+        height: cell.height + 2 * HIGHLIGHT_REACH,
+      });
+      expect((await boxOf(line)).width).toBeCloseTo(cell.width, 1);
+    });
+  });
+
+  test.describe("its writers", () => {
+    test.use({ backend: designsOnAndroid({ content: "designs-long-title" }) });
+  });
+
+  test.describe("its title being edited", () => {
+    test.use({
+      backend: designsOnAndroid({
+        content: "designs-edit-details",
+        details: "file",
+      }),
+    });
+  });
+
+  test.describe("a series that is not connected", () => {
+    test.use({
+      backend: designsOnAndroid({
+        content: "designs-not-connected",
+        missing: "folder",
+      }),
+    });
+  });
+});
