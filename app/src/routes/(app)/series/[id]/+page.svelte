@@ -374,6 +374,13 @@
       justRead = undefined;
       left = leftReading.get(complete);
       leftReading.delete(complete);
+      if (
+        isAndroidPhone &&
+        left !== undefined &&
+        returnedTo?.booksLeft.has(left.book) === true
+      ) {
+        acknowledgement.onArrival(left);
+      }
     }
   });
 

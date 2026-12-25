@@ -48,7 +48,7 @@ function shelfReadTo(page: number): FakeShelf {
         { length: booksAround },
         () => ({ state: "read" }) as const,
       ),
-      started(page),
+      page === PAGES ? ({ state: "read" } as const) : started(page),
       ...Array.from(
         { length: booksAround },
         () => ({ state: "notStarted" }) as const,
@@ -112,6 +112,40 @@ async function dropNotes(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as unknown as { dropNotes: () => void }).dropNotes();
   });
+}
+
+/** Notes, on every frame, how far a row's new words have faded in, reading them as fully shown where nothing fades them. */
+async function watchWords(page: Page, words: string): Promise<void> {
+  await page.evaluate(
+    ({ title, wanted }) => {
+      const seen: number[] = [];
+      Object.assign(window, { wordsSeen: seen });
+      const look = (): void => {
+        const link = [...document.querySelectorAll('a[data-slot="item"]')].find(
+          ({ textContent }) =>
+            textContent.includes(title) && textContent.includes(wanted),
+        );
+        if (link !== undefined) {
+          seen.push(
+            Math.min(
+              ...[...link.querySelectorAll("*")].map((element) =>
+                Number(getComputedStyle(element).opacity),
+              ),
+            ),
+          );
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    },
+    { title: shelf.titleOf(readingAt()), wanted: words },
+  );
+}
+
+function wordsSeen(page: Page): Promise<number[]> {
+  return page.evaluate(
+    () => (window as unknown as { wordsSeen: number[] }).wordsSeen,
+  );
 }
 
 function row(page: Page, index: number): Locator {
@@ -296,6 +330,34 @@ test.describe(
       expect(played).toHaveLength(2);
       expect(played.every(({ ms }) => ms === ANDROID_EFFECTS_MS)).toBe(true);
     });
+
+    for (const [reached, turns, words] of [
+      ["the page reached", 2, "Page 5 of 9"],
+      ["a book finished", PAGES - START_PAGE, "Read"],
+    ] as const) {
+      test(`never shows ${reached} and then fades it in again`, async ({
+        page,
+      }) => {
+        await notePlayedMotions(page);
+        await openSeries(page);
+        await openBook(page);
+        await turnPages(page, turns);
+        await watchWords(page, words);
+        await forgetPlayedMotions(page);
+        await page.goBack();
+        await expect
+          .poll(() => playedMotions(page, READING_NOTED))
+          .not.toEqual([]);
+        await expect(row(page, readingAt())).toContainText(words);
+        await settle(row(page, readingAt()));
+        await framesPassed(page);
+
+        const seen = await wordsSeen(page);
+        expect(seen.at(-1)).toBe(1);
+        const dimmed = seen.filter((shown, at) => shown < (seen[at - 1] ?? 0));
+        expect(dimmed).toEqual([]);
+      });
+    }
 
     test("notes nothing on coming back from a book left on its page", async ({
       page,

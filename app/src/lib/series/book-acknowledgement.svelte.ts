@@ -33,6 +33,7 @@ export class BookAcknowledgement {
     | undefined = $state.raw();
   #note: Note | undefined = $state.raw();
   #returned: LeftReading | undefined;
+  #onArrival: Note | undefined;
   #dropping: ReturnType<typeof setTimeout> | undefined;
 
   constructor(listed: () => ListState<SeriesBook> | undefined) {
@@ -58,12 +59,21 @@ export class BookAcknowledgement {
     this.#awaited = { book, before: this.#listed() };
   }
 
-  /** Coming back from one reading is noted once, however often the page looks at it again. */
+  /** A list kept as it was left already shows how far the book was read, so its note plays as the page arrives rather than when the list is read again. */
+  onArrival(reading: LeftReading): void {
+    this.#returned = reading;
+    this.#onArrival = this.#keep(reading.book);
+  }
+
+  /** Coming back from one reading is noted once, however often the page looks at it again, and a finished book noted on arrival has only its row's ground left to show. */
   onceReturned(reading: LeftReading): void {
     if (this.#returned !== reading) {
       this.#returned = reading;
       this.onceListed(reading.book);
+    } else if (this.#onArrival !== undefined && reading.hasFinished) {
+      this.#keep(reading.book, this.#onArrival.shownIn);
     }
+    this.#onArrival = undefined;
   }
 
   /** Many books marked together are summed up by the notice alone, so only a book marked by itself is shown in its row. */
@@ -126,13 +136,14 @@ export class BookAcknowledgement {
     };
   }
 
-  #keep(book: BookId): void {
+  #keep(book: BookId, shownIn = new WeakSet<Element>()): Note {
     clearTimeout(this.#dropping);
-    const note = { book, shownIn: new WeakSet<Element>() };
+    const note = { book, shownIn };
     this.#note = note;
     this.#dropping = setTimeout(() => {
       this.#drop(note);
     }, NOTE_KEPT_MS);
+    return note;
   }
 
   #drop(note: Note): void {
