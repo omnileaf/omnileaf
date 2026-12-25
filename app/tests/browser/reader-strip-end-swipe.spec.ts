@@ -24,6 +24,7 @@ import {
   servePageSized,
   waitForTheBook,
 } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 import type { Point } from "./touch-finger.ts";
 
 const SHORT_PAGE = { width: 800, height: 200 };
@@ -580,6 +581,7 @@ test.describe("a swipe up at the end of a strip", { tag: "@native" }, () => {
     await page
       .getByRole("button", { name: "Reading settings", exact: true })
       .click();
+    await showReadingSettingsTab(page, "Session");
     const lock = page.getByRole("switch", { name: "Lock progress" });
     await lock.press("Space");
     await expect(lock).toBeChecked();
