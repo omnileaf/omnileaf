@@ -85,6 +85,16 @@ declare global {
   }
 }
 
+const stepListeners = new Set<() => void>();
+
+/** A browser may let a whole navigation finish between two listeners of one popstate, and hears the window's in the order they were added, so each step is told on by the listener that was there before SvelteKit's. */
+export function onHistoryStep(run: () => void): () => void {
+  stepListeners.add(run);
+  return () => {
+    stepListeners.delete(run);
+  };
+}
+
 /** Android's WebView keeps no entry for a `pushState`, so the page counts the entries it pushes itself. */
 function countEntriesPushed(): void {
   const pushState = history.pushState.bind(history);
@@ -108,6 +118,9 @@ function countEntriesPushed(): void {
     window.__omnileafLastStepBack = Date.now();
     depth.arriveAt(history.state);
     tellAndroidHowFarBack();
+    for (const run of stepListeners) {
+      run();
+    }
   });
 }
 

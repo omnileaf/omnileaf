@@ -64,6 +64,7 @@
     followHistoryEntries,
     setHistoryEntries,
   } from "#lib/navigation/back-goes-up.ts";
+  import { hearLinkTaps, setLinkTaps } from "#lib/navigation/link-taps.ts";
   import { setOpenGroupsMemory } from "#lib/history/open-groups.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
@@ -334,6 +335,7 @@
       });
     }
   });
+  setLinkTaps(hearLinkTaps());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
