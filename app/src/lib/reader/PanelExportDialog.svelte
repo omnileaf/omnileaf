@@ -63,6 +63,8 @@
     onReturnFocus: () => void;
   } = $props();
 
+  /** Longer than Android takes to lock the app once it is back in front, which closes the dialog under the lock. */
+  const SEEN_AFTER_MS = 1000;
   const EDITING: Stage = { kind: "editing", isPreparing: false };
   const DELIVERIES = {
     save: {
@@ -90,6 +92,9 @@
   let asked = 0;
   /** Held until the dialog is gone, since a modal dialog keeps a screen reader from hearing a notice behind it. */
   let hasSavedToTell = false;
+  /** Whether the reader has yet to see that the file they were replacing is gone, so it is said again once the dialog is. */
+  let owesOldFileGone = false;
+  let isPageVisible = $state(document.visibilityState === "visible");
   /** Whether a save has gone past the picker, where taking its picture back could cost the file it replaces. */
   let isWriting = false;
   let isGone = false;
@@ -102,14 +107,40 @@
   onDestroy(() => {
     isGone = true;
     turnTo(EDITING);
-    tellSaved();
+    tellWhatIsOwed();
   });
 
-  function tellSaved(): void {
+  $effect(() => {
+    const saysOldFileGone = message === m.reader_crop_old_file_gone();
+    if (!saysOldFileGone || !isPageVisible || !isOpen) {
+      return;
+    }
+    const seen = setTimeout(() => {
+      owesOldFileGone = false;
+    }, SEEN_AFTER_MS);
+    return () => {
+      clearTimeout(seen);
+    };
+  });
+
+  function tellWhatIsOwed(): void {
     if (hasSavedToTell) {
       hasSavedToTell = false;
       onSaved();
     }
+    if (owesOldFileGone) {
+      owesOldFileGone = false;
+      onOldFileGone();
+    }
+  }
+
+  function sayOldFileGone(): void {
+    owesOldFileGone = true;
+    message = m.reader_crop_old_file_gone();
+  }
+
+  function clearMessage(): void {
+    message = owesOldFileGone ? m.reader_crop_old_file_gone() : "";
   }
 
   function forget(token: string): void {
@@ -134,10 +165,13 @@
     heading?.focus({ preventScroll: true });
   }
 
-  function edit(reason = ""): void {
+  function edit(reason?: string): void {
     asked += 1;
     turnTo(EDITING);
-    message = reason;
+    clearMessage();
+    if (reason !== undefined) {
+      message = reason;
+    }
     void focusHeading();
   }
 
@@ -145,7 +179,7 @@
     chosen = index;
     size = undefined;
     selection = undefined;
-    message = "";
+    clearMessage();
   }
 
   function refusal(preview: Exclude<PanelPreview, { kind: "ready" }>): string {
@@ -172,7 +206,7 @@
     }
     const ask = ++asked;
     turnTo({ kind: "editing", isPreparing: true });
-    message = "";
+    clearMessage();
     const answer = await commands
       .previewPanelExport({
         path: page.path,
@@ -214,6 +248,7 @@
     const { shown } = stage;
     const ask = ++asked;
     turnTo({ kind: "review", shown, delivering: delivery });
+    owesOldFileGone = false;
     message = "";
     const answer = await DELIVERIES[delivery]
       .deliver(shown.token, () => {
@@ -234,7 +269,7 @@
       if (outcome === "saved") {
         message = m.reader_crop_saved();
       } else if (outcome === "oldFileGone") {
-        message = m.reader_crop_old_file_gone();
+        sayOldFileGone();
       }
       return;
     }
@@ -272,7 +307,8 @@
         keepReviewing(shown, m.reader_crop_too_many_shares());
         return;
       case "oldFileGone":
-        keepReviewing(shown, m.reader_crop_old_file_gone());
+        turnTo({ kind: "review", shown, delivering: undefined });
+        sayOldFileGone();
         return;
       case "failed":
       case "unavailable":
@@ -305,6 +341,12 @@
   }
 </script>
 
+<svelte:document
+  onvisibilitychange={() => {
+    isPageVisible = document.visibilityState === "visible";
+  }}
+/>
+
 <Dialog.Root
   bind:open={
     () => isOpen,
@@ -316,7 +358,7 @@
   }
   onOpenChangeComplete={(open) => {
     if (!open) {
-      tellSaved();
+      tellWhatIsOwed();
       onClosed();
     }
   }}

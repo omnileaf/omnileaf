@@ -57,6 +57,9 @@ const FIRST_CROP = {
   height: 2026,
 };
 const FRAMES_MS = 50;
+const LOCKED_WITHIN_MS = 500;
+const SEEN_MS = 1000;
+const LONG_AWAY_MS = 30_000;
 const OLD_FILE_GONE =
   "The image couldn't be saved, and the old one is gone. Try again.";
 const WIDE = { width: 1001, height: 700 };
@@ -481,6 +484,185 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     await expect(cropDialog(page).getByRole("status")).toHaveText(
       OLD_FILE_GONE,
     );
+  });
+
+  test.describe("once the old image is gone", () => {
+    const oldFileGoneNotice = (page: Page): Locator =>
+      notice(page, OLD_FILE_GONE);
+
+    async function showPageAs(
+      page: Page,
+      state: DocumentVisibilityState,
+    ): Promise<void> {
+      await page.evaluate((shown) => {
+        Object.defineProperty(document, "visibilityState", {
+          value: shown,
+          configurable: true,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    }
+
+    /** Reviews a crop with the page's clock stopped, so the words are on screen for as long as a test says. */
+    async function replaceAnImage(
+      opening: OpeningFixtures,
+      outcomes: Outcome[] = ["oldFileGone"],
+    ): Promise<{ page: Page; review: Locator }> {
+      await opening.context.clock.install();
+      const { page } = await reading({
+        savePanelExport: () => outcomes.shift() ?? "failed",
+      })(opening);
+      const review = await openReview(page);
+      await stopTheClock(page);
+      return { page, review };
+    }
+
+    const save = (review: Locator): Promise<void> =>
+      review.getByRole("button", { name: "Save", exact: true }).click();
+
+    async function expectNoDialog(page: Page): Promise<void> {
+      await expect
+        .poll(async () => {
+          await page.clock.runFor(FRAMES_MS);
+          return page.getByRole("dialog").count();
+        })
+        .toBe(0);
+    }
+
+    test("says so again when the app locks as the reader comes back to it", async ({
+      context,
+      platform,
+    }) => {
+      const { page, review } = await replaceAnImage({ context, platform });
+      await showPageAs(page, "hidden");
+      await save(review);
+      await expect(review.getByRole("status")).toHaveText(OLD_FILE_GONE);
+      await page.clock.runFor(LONG_AWAY_MS);
+      await expect(oldFileGoneNotice(page)).toHaveCount(0);
+
+      await showPageAs(page, "visible");
+      await page.clock.runFor(LOCKED_WITHIN_MS);
+      await revoke(page);
+
+      await expectNoDialog(page);
+      await expect(oldFileGoneNotice(page)).toHaveCount(1);
+      await page.clock.runFor(LONG_AWAY_MS);
+      await expect(oldFileGoneNotice(page)).toBeVisible();
+      await oldFileGoneNotice(page)
+        .getByRole("button", { name: "Dismiss" })
+        .click();
+      await page.clock.runFor(LONG_AWAY_MS);
+      await expect(oldFileGoneNotice(page)).toHaveCount(0);
+    });
+
+    test("says nothing more when the app locks after the reader saw it", async ({
+      context,
+      platform,
+    }) => {
+      const { page, review } = await replaceAnImage({ context, platform });
+      await save(review);
+      await expect(review.getByRole("status")).toHaveText(OLD_FILE_GONE);
+      await page.clock.runFor(SEEN_MS);
+
+      await revoke(page);
+
+      await expectNoDialog(page);
+      await page.clock.runFor(LONG_AWAY_MS);
+      await expect(oldFileGoneNotice(page)).toHaveCount(0);
+    });
+
+    test("keeps saying so through Back until it was seen", async ({
+      context,
+      platform,
+    }) => {
+      const { page, review } = await replaceAnImage({ context, platform });
+      await save(review);
+      await expect(review.getByRole("status")).toHaveText(OLD_FILE_GONE);
+
+      await page.keyboard.press("Escape");
+      await expect(cropDialog(page).getByRole("status")).toHaveText(
+        OLD_FILE_GONE,
+      );
+      await expect(oldFileGoneNotice(page)).toHaveCount(0);
+      await page.keyboard.press("Escape");
+
+      await expectNoDialog(page);
+      await expect(oldFileGoneNotice(page)).toHaveCount(1);
+    });
+
+    test("says nothing more when Back closes the crop after the reader saw it", async ({
+      context,
+      platform,
+    }) => {
+      const { page, review } = await replaceAnImage({ context, platform });
+      await save(review);
+      await expect(review.getByRole("status")).toHaveText(OLD_FILE_GONE);
+      await page.clock.runFor(SEEN_MS);
+
+      await page.keyboard.press("Escape");
+      await expect(cropDialog(page).getByRole("status")).toHaveText("");
+      await page.keyboard.press("Escape");
+
+      await expectNoDialog(page);
+      await page.clock.runFor(LONG_AWAY_MS);
+      await expect(oldFileGoneNotice(page)).toHaveCount(0);
+    });
+
+    test("says only that the image is saved once saving again works", async ({
+      context,
+      platform,
+    }) => {
+      const { page, review } = await replaceAnImage({ context, platform }, [
+        "oldFileGone",
+        "saved",
+      ]);
+      await save(review);
+      await expect(review.getByRole("status")).toHaveText(OLD_FILE_GONE);
+
+      await save(review);
+
+      await expectNoDialog(page);
+      await expect(savedNotice(page)).toHaveCount(1);
+      await expect(oldFileGoneNotice(page)).toHaveCount(0);
+    });
+
+    test("says so again when Screenshot mode takes the crop away", async ({
+      context,
+      platform,
+    }) => {
+      const { page, review } = await replaceAnImage({ context, platform });
+      await save(review);
+      await expect(review.getByRole("status")).toHaveText(OLD_FILE_GONE);
+
+      await pressScreenshotMode(page, platform);
+
+      await expectNoDialog(page);
+      await expect
+        .poll(async () => {
+          await page.clock.runFor(SEEN_MS);
+          return oldFileGoneNotice(page).count();
+        })
+        .toBe(1);
+    });
+
+    test("keeps the words in the dialog when the screen turns", async ({
+      context,
+      platform,
+    }) => {
+      const { page } = await reading({
+        savePanelExport: () => "oldFileGone",
+      })({ context, platform });
+      const review = await openReview(page);
+      await showPageAs(page, "hidden");
+      await save(review);
+      await expect(review.getByRole("status")).toHaveText(OLD_FILE_GONE);
+      const { width, height } = page.viewportSize() ?? WIDE;
+
+      await page.setViewportSize({ width: height, height: width });
+
+      await expect(review.getByRole("status")).toHaveText(OLD_FILE_GONE);
+      await expect(oldFileGoneNotice(page)).toHaveCount(0);
+    });
   });
 
   test("crops and confirms with the keyboard alone", async ({
