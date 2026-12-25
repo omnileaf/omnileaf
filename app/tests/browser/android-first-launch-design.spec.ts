@@ -1,10 +1,19 @@
 import type { Page } from "@playwright/test";
 
 import { designsOnAndroid } from "./android-design-screens.ts";
-import { boxOf, expect, test } from "./fixtures.ts";
+import {
+  boxOf,
+  expect,
+  pixelAt,
+  pixelOf,
+  screenshotPixels,
+  test,
+  tokenColour,
+} from "./fixtures.ts";
 import { serveSampleArt } from "./screens.ts";
 
 const ART_SCALE = 1.05;
+const COVER = { width: 52, height: 78 };
 
 async function openFirstLaunch(page: Page): Promise<void> {
   await serveSampleArt(page);
@@ -64,6 +73,40 @@ test.describe("the first launch as designed", { tag: "@native" }, () => {
         content: "designs-first-launch",
         launch: "first",
       }),
+    });
+
+    test("stands the found covers on a 2 px line, without a ring", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openFirstLaunch(page);
+      await goOn(page, 3);
+      const covers = page.locator('[data-slot="list-cover"]');
+      await expect(covers).toHaveCount(5);
+      const shelf = await boxOf(page.locator('[data-slot="ready-shelf"]'));
+
+      for (const cover of await covers.all()) {
+        const { width, height, y } = await boxOf(cover);
+        expect(width).toBeCloseTo(COVER.width, 1);
+        expect(height).toBeCloseTo(COVER.height, 1);
+        expect(y + height).toBeCloseTo(shelf.y + shelf.height, 1);
+        await expect(cover).toHaveCSS("border-top-width", "0px");
+        await expect(cover).toHaveCSS("border-top-left-radius", "4px");
+      }
+      expect(shelf.height).toBe(96);
+      const line = await pixelOf(page, await tokenColour(page, "--border"));
+      const pixels = await screenshotPixels(page, {
+        x: shelf.x + 2,
+        y: shelf.y + shelf.height - 4,
+        width: 1,
+        height: 4,
+      });
+      const isLine = Array.from(
+        { length: pixels.height },
+        (_, row) => pixelAt(pixels, 1, row).join() === line.join(),
+      );
+      expect(isLine.filter(Boolean)).toHaveLength(2 * 3);
+      expect(isLine.slice(0, 2 * 3).some(Boolean)).toBe(false);
     });
 
     test("draws the kit’s own check in the seal", async ({ page }) => {
