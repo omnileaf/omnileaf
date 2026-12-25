@@ -982,12 +982,13 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     );
   }
 
-  for (const { name, size, angle, turn, halves } of [
+  for (const { name, size, angle, turn, direction, halves } of [
     {
       name: "a wide page turned upside down",
       size: WIDE,
       angle: "180deg",
       turn: "half",
+      direction: "leftToRight",
       halves: [
         { x: 501, y: 0, width: 500, height: 700 },
         { x: 0, y: 0, width: 501, height: 700 },
@@ -998,6 +999,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       size: TALL,
       angle: "90deg",
       turn: "quarter",
+      direction: "leftToRight",
       halves: [
         { x: 0, y: 501, width: 700, height: 500 },
         { x: 0, y: 0, width: 700, height: 501 },
@@ -1008,9 +1010,21 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       size: TALL,
       angle: "270deg",
       turn: "threeQuarters",
+      direction: "leftToRight",
       halves: [
         { x: 0, y: 0, width: 700, height: 500 },
         { x: 0, y: 500, width: 700, height: 501 },
+      ],
+    },
+    {
+      name: "a tall page turned on its right side and read right to left",
+      size: TALL,
+      angle: "90deg",
+      turn: "quarter",
+      direction: "rightToLeft",
+      halves: [
+        { x: 0, y: 0, width: 700, height: 501 },
+        { x: 0, y: 501, width: 700, height: 500 },
       ],
     },
   ] as const) {
@@ -1020,12 +1034,14 @@ test.describe("saving a panel", { tag: "@native" }, () => {
         async ({ context, shownOn }) => {
           const { page, asked } = await readingPagesOf(
             size,
-            "leftToRight",
+            direction,
           )({ context, platform: shownOn });
           await rotatePage(page, angle);
           await splitThePage(page);
           if (index === 1) {
-            await page.keyboard.press("ArrowRight");
+            await page.keyboard.press(
+              direction === "leftToRight" ? "ArrowRight" : "ArrowLeft",
+            );
             await expect(page.getByText("Half 2 of 2")).toBeAttached();
           }
 
