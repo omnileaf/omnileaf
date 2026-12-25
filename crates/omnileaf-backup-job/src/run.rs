@@ -181,7 +181,7 @@ pub fn back_up_if_due(
         Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
         Err(TryLockError::WouldBlock) => return BackupRun::Busy,
     };
-    adopt_travelled(data_folder, &mut BackupRecord::read(data_folder));
+    adopt_travelled(data_folder);
     let settings = AutomaticBackups::read(data_folder);
     if !settings.on {
         return BackupRun::Off;
@@ -397,7 +397,7 @@ fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
     match copy.find_in(folder) {
         Found::AsWritten(_) => is_deleted(folder, &copy.file),
         Found::Another(bytes) => !is_cut_backup(copy, &bytes),
-        Found::Unreadable(_) => is_absent(folder, &copy.file),
+        Found::Unreadable => is_absent(folder, &copy.file),
         Found::Unidentified => false,
     }
 }
@@ -588,11 +588,11 @@ impl Run<'_> {
             }
             let bytes = match kept.find_in(private) {
                 Found::AsWritten(bytes) => bytes,
-                Found::Unreadable(_) if is_absent(private, &kept.file) => {
+                Found::Unreadable if is_absent(private, &kept.file) => {
                     self.forget_inside(&kept);
                     continue;
                 }
-                Found::Unreadable(_) | Found::Another(_) | Found::Unidentified => continue,
+                Found::Unreadable | Found::Another(_) | Found::Unidentified => continue,
             };
             let Some(file) = self
                 .copy_at_home(&kept, target)
@@ -808,7 +808,7 @@ impl Run<'_> {
                     is_deleted(target.folder, &oldest.file)
                 }
                 Found::Another(_) => true,
-                Found::Unreadable(_) | Found::Unidentified => false,
+                Found::Unreadable | Found::Unidentified => false,
             };
             if is_forgotten {
                 self.record
@@ -833,7 +833,7 @@ fn is_left_unfinished(
     let is_ours = match kept.find_in(target.folder) {
         Found::AsWritten(_) => true,
         Found::Another(bytes) => is_cut_backup(kept, &bytes),
-        Found::Unreadable(_) => return true,
+        Found::Unreadable => return true,
         Found::Unidentified => false,
     };
     is_ours && (is_waited_for() || !is_deleted(target.folder, &kept.file))
@@ -864,7 +864,7 @@ fn find_named(kept: &KeptBackup, target: &Target<'_>, is_waited_for: &dyn Fn() -
     }
     match backup.find_in(target.folder) {
         Found::AsWritten(_) => Named::Whole(backup),
-        Found::Unreadable(_) => Named::Unknown,
+        Found::Unreadable => Named::Unknown,
         Found::Another(_) | Found::Unidentified => Named::Nothing,
     }
 }

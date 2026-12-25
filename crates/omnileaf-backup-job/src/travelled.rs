@@ -10,11 +10,12 @@ use crate::{
 };
 
 /// Records the whole backups in the app's own folder that no record lists, as a transfer to a new phone brings them without the record, each by the date and device it names, and as older than any this install wrote; every other file there is left alone and unlisted. The caller holds the folder steps.
-pub(crate) fn adopt_travelled(data_folder: &Path, record: &mut BackupRecord) {
+pub(crate) fn adopt_travelled(data_folder: &Path) {
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
     if !private.0.is_dir() {
         return;
     }
+    let mut record = BackupRecord::read(data_folder);
     let mut found: Vec<KeptBackup> = private
         .files()
         .unwrap_or_default()

@@ -68,7 +68,7 @@ pub(crate) enum Found {
     /// Another file's bytes, at most one more than the recorded backup has.
     Another(Vec<u8>),
     /// The folder could not read it now, so it may be either.
-    Unreadable(io::Error),
+    Unreadable,
     /// The record predates digests, so nothing tells whose the file is.
     Unidentified,
 }
@@ -111,7 +111,7 @@ impl KeptBackup {
         match folder.read(&self.file, size.saturating_add(1)) {
             Ok(bytes) if digest_of(&bytes) == *digest => Found::AsWritten(bytes),
             Ok(bytes) => Found::Another(bytes),
-            Err(error) => Found::Unreadable(error),
+            Err(_) => Found::Unreadable,
         }
     }
 
