@@ -1183,6 +1183,52 @@ async fn names_no_folder_that_only_looks_empty() {
     assert_eq!(waiting(&library).await, []);
 }
 
+#[tokio::test]
+async fn tells_nothing_of_a_folder_chosen_again_while_it_is_read() {
+    let (_home, tree, _now, library) = unreachable_phone_tree("tree-chosen-again", HELD).await;
+    assert_eq!(problems_of(&library).await, [FolderProblem::Missing]);
+    let library = Arc::new(library);
+    let linked = linked_folder(&library).await.id;
+    tree.regain_access();
+    tree.change_every_archive(SystemTime::UNIX_EPOCH + ARCHIVES_CHANGED_AT);
+    let mut held = tree.hold_the_next_open();
+    let relocating = Arc::clone(&library);
+    let mut choosing = tokio::spawn(async move {
+        relocating
+            .relocate_folder(linked, phone_storage_tree())
+            .await
+            .unwrap()
+    });
+    timeout(GENEROUS_WAIT, held.reached(&mut choosing))
+        .await
+        .unwrap();
+
+    let while_reading = (problems_of(&library).await, waiting(&library).await);
+    held.release();
+    timeout(GENEROUS_WAIT, choosing).await.unwrap().unwrap();
+
+    assert_eq!(while_reading, (vec![], vec![]));
+    assert!(linked_folder(&library).await.is_available);
+}
+
+#[tokio::test]
+async fn calls_a_folder_chosen_again_missing_once_its_rescan_failed_too() {
+    let (_home, _tree, _now, library) = unreachable_phone_tree("tree-again-gone", HELD).await;
+    let linked = linked_folder(&library).await.id;
+    let mut changes = library.changes();
+    caught_up(&mut changes).await;
+
+    let chosen = library
+        .relocate_folder(linked, phone_storage_tree())
+        .await
+        .unwrap();
+
+    assert_eq!(chosen.outcome, RescanOutcome::Unreachable);
+    assert!(tells_of_a_change(&mut changes).await);
+    assert_eq!(problems_of(&library).await, [FolderProblem::Missing]);
+    assert_eq!(waiting(&library).await, []);
+}
+
 async fn caught_up(changes: &mut LibraryChanges) {
     while timeout(LIBRARY_CHANGES_GATHERED_FOR * 2, changes.next())
         .await

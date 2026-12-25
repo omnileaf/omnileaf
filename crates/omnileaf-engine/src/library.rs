@@ -3051,6 +3051,7 @@ impl Library {
             RootChoice::Substituted => RescanRequest::CHOSEN_AGAIN,
             RootChoice::AlreadyLinked => return Err(LibraryError::FolderAlreadyInLibrary { id }),
         };
+        self.tree_standings.forget_failed_scan(id.0);
         self.note_catalog_written();
         let rescanned = self.rescan_while_scanning(id, reading, rescan).await.1;
         Ok(self.counts_told(rescanned?))
