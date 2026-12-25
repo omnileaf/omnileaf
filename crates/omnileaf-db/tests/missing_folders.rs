@@ -12,10 +12,10 @@ use omnileaf_db::{
     catalog::{
         BookDetails, BookFile, BookListing, NewRoot, NewSeries, PageRequest, PageSize, RootId,
         RootKind, RootLocator, ScannedBook, SearchText, SeriesFilter, SeriesListing, SeriesOrder,
-        SeriesSearch, SeriesSort, add_root, hidden_series_count, library_root, mark_root_available,
-        mark_root_unavailable, missing_root_of_book, missing_root_of_series, record_scanned_books,
-        search_chapters, series_books, series_count, series_overview, series_page,
-        show_root_while_missing, up_next,
+        SeriesSearch, SeriesSection, SeriesSort, add_root, hidden_series_count, library_root,
+        mark_root_available, mark_root_unavailable, missing_root_of_book, missing_root_of_series,
+        record_scanned_books, search_chapters, section_series_ids, series_books, series_count,
+        series_overview, series_page, show_root_while_missing, up_next,
     },
 };
 use omnileaf_sync_proto::{Fingerprint, ImageEntry, SeriesId};
@@ -121,6 +121,30 @@ impl Shelf {
             .into_iter()
             .map(|series| (series.title, series.is_connected))
             .collect()
+    }
+
+    async fn ids(&self) -> Vec<SeriesId> {
+        let mut ids = self
+            .database
+            .read(|connection| {
+                section_series_ids(connection, &SeriesSection::All, &SeriesFilter::NONE)
+            })
+            .await
+            .unwrap();
+        ids.sort_unstable();
+        ids
+    }
+
+    async fn connected_rows(&self) -> Vec<SeriesId> {
+        let mut rows: Vec<SeriesId> = self
+            .connections()
+            .await
+            .into_iter()
+            .filter(|(_, is_connected)| *is_connected)
+            .map(|(title, _)| series_id(&title))
+            .collect();
+        rows.sort_unstable();
+        rows
     }
 
     async fn book_connections(&self, series: &str) -> Vec<(String, bool)> {
@@ -307,6 +331,65 @@ async fn hides_them_again_when_the_folder_comes_back_and_goes_missing_once_more(
             3,
             vec!["Lantern Market".to_owned(), "Sea Stories".to_owned()]
         )
+    );
+}
+
+fn ids_of<const N: usize>(titles: [&str; N]) -> [SeriesId; N] {
+    let mut ids = titles.map(series_id);
+    ids.sort_unstable();
+    ids
+}
+
+#[tokio::test]
+async fn leaves_out_the_ids_of_series_not_connected_whether_hidden_or_shown() {
+    let shelf = Shelf::open("missing-ids").await;
+    let while_there = shelf.ids().await;
+
+    shelf.go_missing(shelf.comics).await;
+    let while_hidden = shelf.ids().await;
+    shelf.show_anyway(shelf.comics, true).await;
+    let while_shown = shelf.ids().await;
+
+    assert_eq!(
+        while_there,
+        ids_of(["Harbour Gate", "Lantern Market", "Sea Stories"])
+    );
+    assert_eq!(while_hidden, ids_of(["Lantern Market", "Sea Stories"]));
+    assert_eq!(while_shown, ids_of(["Lantern Market", "Sea Stories"]));
+}
+
+#[tokio::test]
+async fn gives_the_ids_of_the_connected_rows_whichever_folders_are_missing_or_shown() {
+    let shelf = Shelf::open("missing-ids-rows").await;
+    let mut read = vec![(shelf.ids().await, shelf.connected_rows().await)];
+
+    shelf.go_missing(shelf.comics).await;
+    read.push((shelf.ids().await, shelf.connected_rows().await));
+    shelf.show_anyway(shelf.comics, true).await;
+    read.push((shelf.ids().await, shelf.connected_rows().await));
+    shelf.go_missing(shelf.manga).await;
+    read.push((shelf.ids().await, shelf.connected_rows().await));
+    shelf.show_anyway(shelf.manga, true).await;
+    read.push((shelf.ids().await, shelf.connected_rows().await));
+
+    for (ids, rows) in &read {
+        assert_eq!(ids, rows);
+    }
+    let counts: Vec<usize> = read.iter().map(|(ids, _)| ids.len()).collect();
+    assert_eq!(counts, [3, 2, 2, 0, 0]);
+}
+
+#[tokio::test]
+async fn keeps_the_id_of_a_series_whose_book_has_a_file_still_there() {
+    let shelf = Shelf::open("missing-ids-two-folders").await;
+    shelf.shelve(shelf.manga, "Harbour Gate", 1).await;
+    shelf.go_missing(shelf.comics).await;
+
+    shelf.show_anyway(shelf.comics, true).await;
+
+    assert_eq!(
+        shelf.ids().await,
+        ids_of(["Harbour Gate", "Lantern Market", "Sea Stories"])
     );
 }
 

@@ -7,7 +7,7 @@ use crate::{
         RootId,
         category_series::{category_series_page, members_of_category},
         categoryless_series::{categoryless_series_page, in_no_category_candidates},
-        folder_series::{folder_series_page, series_in_folder},
+        folder_series::folder_series_page,
         page::{Page, PageRequest},
         series_listing::{
             FilterParams, SeriesListing, SeriesOrder, SeriesSort, SortDirection, TagParams,
@@ -16,8 +16,8 @@ use crate::{
         series_order::before_series,
         series_page::{SeriesSummary, series_page},
         staged_rows::snapshot,
-        writer_series::{series_naming_writer, writer_series_page},
-        writerless_series::{series_naming_a_writer, writerless_series_page},
+        writer_series::writer_series_page,
+        writerless_series::writerless_series_page,
     },
 };
 
@@ -30,6 +30,17 @@ pub enum SeriesSection {
     Folder(RootId),
     Writer(String),
     Writerless,
+}
+
+impl SeriesSection {
+    pub(crate) fn named(&self) -> Option<(&'static str, &dyn ToSql)> {
+        match self {
+            Self::Category(category) => Some((":category", category.as_bytes())),
+            Self::Folder(root) => Some((":root", &root.0)),
+            Self::Writer(name) => Some((":writer", name)),
+            Self::All | Self::Categoryless | Self::Writerless => None,
+        }
+    }
 }
 
 struct PlacesBothWays {
@@ -104,31 +115,59 @@ const IN_NO_CATEGORY: Places = places!(concat!(
     counted_conditions!()
 ));
 
-macro_rules! counted_among {
+macro_rules! series_among {
     ($within:expr) => {
         concat!(
-            "SELECT count(*) FROM series
+            " FROM series
             WHERE series.reading_stage IN (:unstarted, :in_progress, :finished)
                 AND series.local_id ",
             $within,
-            counted_conditions!()
+            $crate::catalog::series_listing::counted_conditions!()
         )
     };
 }
 
-const IN_FOLDER: Places = places!(counted_among!(concat!("IN (", series_in_folder!(), ")")));
+macro_rules! series_listed_in_folder {
+    () => {
+        $crate::catalog::series_place::series_among!(concat!(
+            "IN (",
+            $crate::catalog::folder_series::series_in_folder!(),
+            ")"
+        ))
+    };
+}
 
-const NAMING_WRITER: Places = places!(counted_among!(concat!(
-    "IN (",
-    series_naming_writer!(),
-    ")"
-)));
+macro_rules! series_listed_by_writer {
+    () => {
+        $crate::catalog::series_place::series_among!(concat!(
+            "IN (",
+            $crate::catalog::writer_series::series_naming_writer!(),
+            ")"
+        ))
+    };
+}
 
-const NAMING_NO_WRITER: Places = places!(counted_among!(concat!(
-    "NOT IN (",
-    series_naming_a_writer!(),
-    ")"
-)));
+macro_rules! series_listed_without_writer {
+    () => {
+        $crate::catalog::series_place::series_among!(concat!(
+            "NOT IN (",
+            $crate::catalog::writerless_series::series_naming_a_writer!(),
+            ")"
+        ))
+    };
+}
+
+pub(crate) use series_among;
+pub(crate) use series_listed_by_writer;
+pub(crate) use series_listed_in_folder;
+pub(crate) use series_listed_without_writer;
+
+const IN_FOLDER: Places = places!(concat!("SELECT count(*)", series_listed_in_folder!()));
+
+const NAMING_WRITER: Places = places!(concat!("SELECT count(*)", series_listed_by_writer!()));
+
+const NAMING_NO_WRITER: Places =
+    places!(concat!("SELECT count(*)", series_listed_without_writer!()));
 
 const IS_KNOWN: &str = "SELECT 1 FROM series WHERE id = ?1";
 
@@ -169,21 +208,17 @@ pub fn series_place(
     }
     let tags = TagParams::read(connection, &listing.filter)?;
     let filter = FilterParams::of(&listing.filter, &tags);
-    let category;
-    let (places, bound): (&Places, Option<(&str, &dyn ToSql)>) = match section {
-        SeriesSection::All => (&IN_LIBRARY, None),
-        SeriesSection::Category(shelf) => {
-            category = shelf.as_bytes();
-            (&IN_CATEGORY, Some((":category", &category)))
-        }
-        SeriesSection::Categoryless => (&IN_NO_CATEGORY, None),
-        SeriesSection::Folder(root) => (&IN_FOLDER, Some((":root", &root.0))),
-        SeriesSection::Writer(name) => (&NAMING_WRITER, Some((":writer", name))),
-        SeriesSection::Writerless => (&NAMING_NO_WRITER, None),
+    let places = match section {
+        SeriesSection::All => &IN_LIBRARY,
+        SeriesSection::Category(_) => &IN_CATEGORY,
+        SeriesSection::Categoryless => &IN_NO_CATEGORY,
+        SeriesSection::Folder(_) => &IN_FOLDER,
+        SeriesSection::Writer(_) => &NAMING_WRITER,
+        SeriesSection::Writerless => &NAMING_NO_WRITER,
     };
     let mut params = filter.named().to_vec();
     params.push((":placed", &id));
-    params.extend(bound);
+    params.extend(section.named());
     Ok(Some(
         connection
             .prepare(places.along(listing.sort))?

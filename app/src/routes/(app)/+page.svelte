@@ -128,6 +128,7 @@
   } from "#lib/library/tab-page.svelte.ts";
   import { TabPages } from "#lib/library/tab-pages.svelte.ts";
   import { PagerPlace } from "#lib/library/pager-place.svelte.ts";
+  import { WholeTabPicking } from "#lib/library/whole-tab-picking.ts";
   import { UnfilteredCounts } from "#lib/library/unfiltered-counts.svelte.ts";
   import FastScroll from "#lib/library/FastScroll.svelte";
   import NoMatches from "#lib/library/NoMatches.svelte";
@@ -146,7 +147,6 @@
   import LibrarySelectionActions from "#lib/library/LibrarySelectionActions.svelte";
   import { selectionReveal } from "#lib/library/selection-reveal.ts";
   import LibrarySelectionHeader from "#lib/library/LibrarySelectionHeader.svelte";
-  import { isNotConnected } from "#lib/library/not-connected.ts";
   import { selectionActions } from "#lib/library/selection-actions.ts";
   import {
     type LabelsFrom,
@@ -211,6 +211,7 @@
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
+  import { shortcut } from "#lib/shortcut.ts";
 
   import UpdateBanner from "#lib/updates/UpdateBanner.svelte";
   import {
@@ -1353,15 +1354,12 @@
     });
   });
 
-  function pickableSeries(): SeriesId[] {
-    return (loaded?.series.items ?? [])
-      .filter((one) => !isNotConnected(one, data.appInfo.platform))
-      .map(({ id }) => id);
-  }
-
-  function selectEverySeries(): void {
-    selection.pickAll(pickableSeries());
-  }
+  const wholeTab = new WholeTabPicking(selection, {
+    read: () => chosenPage.seriesIds(),
+    onFailure: (error) => {
+      noticeFailureOf(notices, error, m.library_series_failed(), MAY_LAPSE);
+    },
+  });
 
   let removing = $state<RemovalTarget[] | undefined>();
   const isAnotherSheetOpen = $derived(
@@ -1450,17 +1448,13 @@
     });
   }
 
-  function keyWhileSelecting(event: KeyboardEvent): void {
-    if (!selection.isSelecting || event.defaultPrevented) {
-      return;
-    }
-    if (event.key === "Escape") {
+  function endOnEscape(event: KeyboardEvent): void {
+    if (
+      selection.isSelecting &&
+      !event.defaultPrevented &&
+      event.key === "Escape"
+    ) {
       selection.end();
-      return;
-    }
-    if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      selectEverySeries();
     }
   }
 
@@ -1772,7 +1766,23 @@
   <SeriesCount count={seriesCount.count} {...countLine} />
 {/snippet}
 
-<svelte:window onkeydown={keyWhileSelecting} onclick={clearOnEmptySpace} />
+<svelte:window
+  {@attach shortcut(
+    ...(selection.isSelecting && !isAnotherSheetOpen
+      ? [
+          {
+            key: "a",
+            command: data.appInfo.platform,
+            run: () => {
+              void wholeTab.selectAll();
+            },
+          },
+        ]
+      : []),
+  )}
+  onkeydown={endOnEscape}
+  onclick={clearOnEmptySpace}
+/>
 
 <RemoveFromLibraryDialog
   targets={removing}
@@ -1842,9 +1852,11 @@
   <LibrarySelectionHeader
     platform={data.appInfo.platform}
     count={selection.count}
-    onSelectAll={selectEverySeries}
+    onSelectAll={() => {
+      void wholeTab.selectAll();
+    }}
     onInvert={() => {
-      selection.invert(pickableSeries());
+      void wholeTab.invert();
     }}
     onCancel={() => {
       selection.end();

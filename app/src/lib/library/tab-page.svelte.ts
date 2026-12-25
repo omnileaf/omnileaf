@@ -18,12 +18,14 @@ import {
   type CountSeries,
   LibrarySeriesCount,
 } from "./library-series-count.svelte.ts";
+import type { SeriesIdsRead } from "./whole-tab-picking.ts";
 
 const NOTHING_NEW: { status: "ok"; data: SeriesPage } = {
   status: "ok",
   data: { series: [], next: null },
 };
 const NONE_NEW = { status: "ok", data: 0 } as const;
+const NO_IDS: SeriesIdsRead = { status: "ok", data: [] };
 
 function seriesOf(tab: LibraryTabId, listing: LibraryListing): ListSeries {
   switch (tab.kind) {
@@ -77,6 +79,7 @@ export class TabPage {
   readonly series: ReturnType<typeof librarySeriesList>;
   readonly count: LibrarySeriesCount;
   #tab: LibraryTabId;
+  readonly #listedBy: TabReads["listedBy"];
 
   constructor(
     tab: LibraryTabId,
@@ -84,6 +87,7 @@ export class TabPage {
     kept?: KeptTabPage,
   ) {
     this.#tab = tab;
+    this.#listedBy = listedBy;
     this.series = librarySeriesList(
       (after) => seriesOf(this.#tab, listedBy())(after),
       kept?.series,
@@ -103,6 +107,14 @@ export class TabPage {
 
   get tab(): LibraryTabId {
     return this.#tab;
+  }
+
+  /** Reads the id of every series the tab lists and can open, loaded or not. */
+  seriesIds(): Promise<SeriesIdsRead> {
+    const section = sectionOf(this.#tab);
+    return section === undefined
+      ? Promise.resolve(NO_IDS)
+      : commands.librarySeriesIds(section, this.#listedBy().filter);
   }
 
   kept(shown: number): KeptTabPage | undefined {

@@ -532,7 +532,7 @@ fn book_up_next_in(
 }
 
 pub fn unread_books(connection: &Connection, series: SeriesId) -> Result<Vec<BookId>, Error> {
-    let mut statement = connection.prepare(UNREAD_IN_SERIES)?;
+    let mut statement = connection.prepare_cached(UNREAD_IN_SERIES)?;
     let books = statement
         .query_map([series.as_bytes()], |row| stored_id(row, "id"))?
         .collect::<rusqlite::Result<Vec<BookId>>>()?;

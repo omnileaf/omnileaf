@@ -746,9 +746,37 @@ async fn has_no_place_and_no_series_in_a_category_it_does_not_know() {
         .unwrap();
     let page = labelled
         .library
-        .section_through(section, 5, LibraryListing::default())
+        .section_through(section.clone(), 5, LibraryListing::default())
+        .await
+        .unwrap();
+    let ids = labelled
+        .library
+        .section_series_ids(section, LibraryListing::default().filter)
         .await
         .unwrap();
 
-    assert_eq!((place, page.series.len()), (None, 0));
+    assert_eq!((place, page.series.len(), ids.len()), (None, 0, 0));
+}
+
+fn sorted(ids: Vec<SeriesId>) -> Vec<String> {
+    let mut sorted: Vec<String> = ids.into_iter().map(String::from).collect();
+    sorted.sort_unstable();
+    sorted
+}
+
+#[tokio::test]
+async fn reads_the_ids_of_every_series_in_a_category() {
+    let labelled = Labelled::open("labels-ids").await;
+    labelled.label(3, creating("Sample Shelf")).await;
+    let shelf = LibrarySection::Category {
+        id: labelled.category("Sample Shelf").await.id,
+    };
+
+    let ids = labelled
+        .library
+        .section_series_ids(shelf, LibraryListing::default().filter)
+        .await
+        .unwrap();
+
+    assert_eq!(sorted(ids), sorted(labelled.ids(3)));
 }

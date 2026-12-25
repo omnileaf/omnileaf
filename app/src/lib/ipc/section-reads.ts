@@ -6,7 +6,7 @@ type Section = Wire<LibrarySection>;
 
 type SectionReads = Pick<
   FakeBackend,
-  "librarySeriesPlace" | "librarySeriesThrough"
+  "librarySeriesPlace" | "librarySeriesThrough" | "librarySeriesIds"
 >;
 
 const EVERYTHING: LibraryListing["filter"] = {
@@ -35,6 +35,7 @@ function leftToItsLists(): never {
 export const FROM_ITS_LISTS: SectionReads = {
   librarySeriesPlace: leftToItsLists,
   librarySeriesThrough: leftToItsLists,
+  librarySeriesIds: leftToItsLists,
 };
 
 function pageOf(
@@ -115,6 +116,20 @@ async function orFromItsLists<Answer>(
   }
 }
 
+async function idsOf(
+  backend: FakeBackend,
+  section: Section,
+  filter: LibraryListing["filter"],
+): Promise<string[]> {
+  const listed = await readThrough(backend, section, Number.POSITIVE_INFINITY, {
+    filter,
+    sort: { by: "title", direction: "ascending" },
+  });
+  return listed.series
+    .filter(({ isConnected }) => isConnected)
+    .map(({ id }) => id);
+}
+
 /** Answers for the parts of the Library by reading the backend's own lists, unless it has answers of its own, however those are wrapped. */
 export function answeringForSections(backend: FakeBackend): FakeBackend {
   return {
@@ -128,6 +143,11 @@ export function answeringForSections(backend: FakeBackend): FakeBackend {
       orFromItsLists(
         () => backend.librarySeriesThrough(section, rows, listing),
         () => readThrough(backend, section, rows, listing),
+      ),
+    librarySeriesIds: (section, filter) =>
+      orFromItsLists(
+        () => backend.librarySeriesIds(section, filter),
+        () => idsOf(backend, section, filter),
       ),
   };
 }

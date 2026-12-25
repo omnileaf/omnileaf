@@ -327,6 +327,60 @@ test.describe("with several series selected", () => {
   });
 });
 
+test.describe("with more series than Finder opens at once", () => {
+  const MANY = sampleSeries(12);
+  const MOST_OPENED = 10;
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: MANY, next: null }),
+      librarySeriesCount: () => MANY.length,
+      showSeriesInFolder: (series) => {
+        shownInFolder.push(series);
+        return null;
+      },
+    },
+  });
+
+  async function pickFirst(page: Page, count: number): Promise<Locator> {
+    await page.goto("/");
+    const links = covers(page).locator("[data-pickable-link]");
+    await expect(links).toHaveCount(MANY.length);
+    for (let index = 0; index < count; index += 1) {
+      await links.nth(index).click({ modifiers: ["Meta"] });
+    }
+    await expect(
+      covers(page).getByRole("checkbox", { checked: true }),
+    ).toHaveCount(count);
+    const menu = await rightClick(page, 0);
+    return menu.getByRole("menuitem", { name: "Show in Finder" });
+  }
+
+  test("opens the folders of ten series", async ({ page }) => {
+    const showInFinder = await pickFirst(page, MOST_OPENED);
+    await expect(showInFinder).toBeEnabled();
+
+    await showInFinder.click();
+
+    await expect
+      .poll(() => shownInFolder)
+      .toEqual(MANY.slice(0, MOST_OPENED).map(({ id }) => id));
+  });
+
+  test("greys Show in Finder out with eleven", async ({ page }) => {
+    const showInFinder = await pickFirst(page, MOST_OPENED + 1);
+
+    await expect(showInFinder).toBeDisabled();
+    await expect(showInFinder).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-native-on-menu-disabled"),
+    );
+    await showInFinder.click({ force: true });
+    await expect(page.getByRole("menu")).toBeVisible();
+    expect(shownInFolder).toEqual([]);
+  });
+});
+
 test.describe("opening the selected folders", () => {
   const reports = new ErrorReports();
 

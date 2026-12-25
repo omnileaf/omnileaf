@@ -14,8 +14,8 @@ use books::write_book_with;
 use omnileaf_db::{Config, Database, store::Store};
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CreatorSeries, CreditRole, DetailEdits, Inclusion, LabelChanges,
-    Library, LibraryError, LibraryFilter, LibraryListing, LibrarySeries, RelatedReason,
-    SeriesBookListing, SeriesCreator, SeriesFormat, SeriesId, SeriesPerson,
+    Library, LibraryError, LibraryFilter, LibraryListing, LibrarySection, LibrarySeries,
+    RelatedReason, SeriesBookListing, SeriesCreator, SeriesFormat, SeriesId, SeriesPerson,
 };
 use omnileaf_sync_proto::ProfileId;
 use support::{FixedClock, ScratchFolder};
@@ -1127,6 +1127,37 @@ async fn leaves_18_plus_series_out_of_the_related_series_while_they_are_hidden()
         .map(|related| related.title.as_str())
         .collect();
     assert_eq!(titles, ["Sample Series 03"]);
+}
+
+#[tokio::test]
+async fn leaves_the_ids_of_18_plus_series_out_while_they_are_hidden() {
+    let scanned = Scanned::with(
+        "adult-ids-hidden",
+        &[
+            ("Sample Series 01", EVERYONE_IN_ENGLISH),
+            ("Sample Series 02", ADULT_IN_JAPANESE),
+        ],
+    )
+    .await;
+    let read_ids = || {
+        scanned
+            .library
+            .section_series_ids(LibrarySection::All, LibraryListing::default().filter)
+    };
+    let shown = read_ids().await.unwrap();
+    scanned
+        .library
+        .set_adult_content(AdultContent {
+            treatment: AdultTreatment::Hide,
+            ..AdultContent::default()
+        })
+        .await
+        .unwrap();
+
+    let hidden = read_ids().await.unwrap();
+
+    assert_eq!(shown.len(), 2);
+    assert_eq!(hidden, [scanned.series_named("Sample Series 01").await]);
 }
 
 fn filtered(filter: LibraryFilter) -> LibraryListing {

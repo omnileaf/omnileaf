@@ -294,7 +294,7 @@ impl<'t> Writer<'t> {
 
 fn stage_of(connection: &Connection, book: BookId) -> Result<Option<ReadingStage>, Error> {
     Ok(connection
-        .prepare(STAGE_OF_BOOK)?
+        .prepare_cached(STAGE_OF_BOOK)?
         .query_row([book.as_bytes()], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?)
 }
