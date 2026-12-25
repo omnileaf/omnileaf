@@ -257,6 +257,7 @@
       isTakenOver: false,
       offer: {
         ...offerFor(removed),
+        ...(earlier === undefined ? {} : { inPlaceOf: earlier.offer }),
         undo: () => {
           for (const each of removed) {
             endRemoval(each);

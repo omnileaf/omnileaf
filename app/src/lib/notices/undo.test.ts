@@ -7,7 +7,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import { clearToasts } from "../../../tests/components/clear-toasts";
 import "../../app.css";
 
-import { Notices, UNDO_WINDOW_MS } from "./notices";
+import { Notices, UNDO_WINDOW_MS, type UndoOffer } from "./notices";
 import { NEW_UNDO_RULES, type UndoRules } from "./undo-setting.svelte";
 import Toasts from "./Toasts.svelte";
 
@@ -381,4 +381,146 @@ test("lets the offer lapse when no screen reader is on", async () => {
   vi.advanceTimersByTime(UNDO_WINDOW_MS);
 
   await expect.element(offer).toHaveAttribute("data-removed", "true");
+});
+
+/** Notices as an Android phone shows them, one at a time, each let in once `letGo` says the one before has gone. */
+function oneAtATime() {
+  const leaving: (() => void)[] = [];
+  const notices = new Notices(undefined, "infoBars", true);
+  const stopWaiting = notices.waitForExits(
+    () =>
+      new Promise((gone) => {
+        leaving.push(gone);
+      }),
+  );
+  const committed: string[] = [];
+  const undone: string[] = [];
+  const offer = (title: string): UndoOffer => ({
+    title,
+    undo: () => {
+      undone.push(title);
+    },
+    commit: () => {
+      committed.push(title);
+    },
+  });
+  return {
+    notices,
+    stopWaiting,
+    committed,
+    undone,
+    offer,
+    letGo: async () => {
+      leaving.shift()?.();
+      await settled();
+    },
+  };
+}
+
+async function settled(): Promise<void> {
+  for (let turn = 0; turn < 3; turn += 1) {
+    await Promise.resolve();
+  }
+}
+
+async function twoOffersWhileOneLeaves() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const queue = oneAtATime();
+  queue.notices.offerUndo(queue.offer("first"));
+  queue.notices.offerUndo(queue.offer("second"));
+  queue.notices.offerUndo(queue.offer("third"));
+  await settled();
+  return queue;
+}
+
+test("shows each of two offers made while a notice is leaving, one after the other for its whole time", async () => {
+  const { notices, committed, letGo } = await twoOffersWhileOneLeaves();
+  expect(notices.onScreen).toHaveLength(0);
+  expect(committed).toEqual(["first"]);
+
+  for (const [shown, title] of [
+    ["first", "second"],
+    ["second", "third"],
+  ]) {
+    await letGo();
+    expect(notices.onScreen).toHaveLength(1);
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+    await settled();
+    expect(committed.at(-1)).toBe(shown);
+    vi.advanceTimersByTime(1);
+    await settled();
+    expect(committed.at(-1)).toBe(title);
+  }
+
+  expect(committed).toEqual(["first", "second", "third"]);
+});
+
+test("lets an offer made while others wait their turn cut none of them short", async () => {
+  const { notices, committed, offer, letGo } = await twoOffersWhileOneLeaves();
+  await letGo();
+
+  notices.offerUndo(offer("fourth"));
+  await settled();
+
+  expect(notices.onScreen).toHaveLength(1);
+  expect(committed).toEqual(["first"]);
+  for (let turn = 0; turn < 3; turn += 1) {
+    vi.advanceTimersByTime(UNDO_WINDOW_MS);
+    await letGo();
+  }
+  expect(committed).toEqual(["first", "second", "third", "fourth"]);
+});
+
+test("undoes the offer on screen and still shows the one waiting behind it", async () => {
+  const { notices, committed, undone, letGo } = await twoOffersWhileOneLeaves();
+  await letGo();
+
+  notices.undo();
+  await letGo();
+
+  expect(undone).toEqual(["second"]);
+  expect(notices.onScreen).toHaveLength(1);
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await settled();
+  expect(committed).toEqual(["first", "third"]);
+});
+
+test("undoes the newest offer while every one waits, and shows the others", async () => {
+  const { notices, committed, undone, letGo } = await twoOffersWhileOneLeaves();
+
+  notices.undo();
+  await letGo();
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await settled();
+
+  expect(undone).toEqual(["third"]);
+  expect(committed).toEqual(["first", "second"]);
+});
+
+test("commits every waiting offer in turn once nothing tells when a notice has gone", async () => {
+  const { committed, stopWaiting, letGo } = await twoOffersWhileOneLeaves();
+  await letGo();
+  stopWaiting();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await settled();
+
+  expect(committed).toEqual(["first", "second", "third"]);
+});
+
+test("shows an offer that covers a waiting one in its place, and never the one it covers", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { notices, committed, offer, letGo } = oneAtATime();
+  const covered = offer("one folder");
+  notices.offerUndo(offer("before"));
+  notices.offerUndo(covered);
+  notices.offerUndo({ ...offer("two folders"), inPlaceOf: covered });
+  await letGo();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await letGo();
+
+  expect(committed).toEqual(["before", "two folders"]);
+  expect(notices.onScreen).toHaveLength(0);
 });

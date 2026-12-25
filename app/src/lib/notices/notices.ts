@@ -79,6 +79,8 @@ export interface UndoOffer {
   readonly waitsWhileHidden?: boolean;
   /** Makes the change for good once it can no longer be undone. */
   readonly commit?: () => void;
+  /** An earlier offer this one covers whole, whose place it takes while that one still waits to show. */
+  readonly inPlaceOf?: UndoOffer;
 }
 
 export interface ToastHandle {
@@ -119,7 +121,8 @@ export class Notices {
   readonly #waiting: Notice[] = [];
   #untilGone: (() => Promise<void> | undefined) | undefined;
   #leaving = 0;
-  #undoWaiting: UndoOffer | undefined;
+  /** Offers made while a notice was leaving or others already waited, each to show for its whole time. */
+  readonly #undosWaiting: UndoOffer[] = [];
   readonly #afterClear = new Set<() => void>();
   #toastBatch = new ToastBatch();
   #undoShown: (Shown & { readonly offer: UndoOffer }) | undefined;
@@ -150,7 +153,7 @@ export class Notices {
     return (
       this.#shown.size > 0 ||
       this.#waiting.length > 0 ||
-      this.#undoWaiting !== undefined
+      this.#undosWaiting.length > 0
     );
   }
 
@@ -160,8 +163,9 @@ export class Notices {
     }
   }
 
+  /** The newest offer still standing, shown or waiting. */
   get undoOffer(): UndoOffer | undefined {
-    return this.#undoShown?.offer ?? this.#undoWaiting;
+    return this.#undosWaiting.at(-1) ?? this.#undoShown?.offer;
   }
 
   /** Where notices show one at a time, the next comes in only once the one going has gone; `untilGone` answers undefined where nothing needs waiting for. */
@@ -263,10 +267,18 @@ export class Notices {
       offer.commit?.();
       return;
     }
-    this.#undoShown?.toast.dismiss();
-    if (this.#leaving > 0) {
-      this.#undoWaiting?.commit?.();
-      this.#undoWaiting = offer;
+    const covered = this.#undosWaiting.findIndex(
+      (waiting) => waiting === offer.inPlaceOf,
+    );
+    if (covered >= 0) {
+      this.#undosWaiting[covered] = offer;
+      return;
+    }
+    if (this.#undosWaiting.length === 0) {
+      this.#undoShown?.toast.dismiss();
+    }
+    if (this.#leaving > 0 || this.#undosWaiting.length > 0) {
+      this.#undosWaiting.push(offer);
       return;
     }
     this.#presentUndo(offer);
@@ -311,9 +323,8 @@ export class Notices {
 
   undo(): void {
     const waiting =
-      this.#undoShown === undefined ? this.#undoWaiting : undefined;
+      this.#undoShown === undefined ? this.#undosWaiting.pop() : undefined;
     if (waiting !== undefined) {
-      this.#undoWaiting = undefined;
       this.#releaseRoomUnlessNextIsComing();
       waiting.undo();
       return;
@@ -514,9 +525,9 @@ export class Notices {
   }
 
   #letNextIn(): void {
-    const offer = this.#undoWaiting;
+    const offer =
+      this.#undoShown === undefined ? this.#undosWaiting.shift() : undefined;
     if (offer !== undefined) {
-      this.#undoWaiting = undefined;
       this.#presentUndo(offer);
     }
     if (this.#shown.size > 0) {
@@ -532,8 +543,6 @@ export class Notices {
     if (!this.#shown.delete(id)) {
       return;
     }
-    this.#releaseRoomUnlessNextIsComing();
-    this.#letNextInOnceGone();
     clearTimeout(this.#lapses.get(id)?.timer);
     this.#lapses.delete(id);
     this.#heldWhileHidden.delete(id);
@@ -548,6 +557,7 @@ export class Notices {
     const undoShown = this.#undoShown;
     if (undoShown?.id === id) {
       this.#undoShown = undefined;
+      this.#undoSettling?.offer.commit?.();
       this.#undoSettling = undoShown;
       queueMicrotask(() => {
         if (this.#undoSettling === undoShown) {
@@ -556,6 +566,8 @@ export class Notices {
         }
       });
     }
+    this.#releaseRoomUnlessNextIsComing();
+    this.#letNextInOnceGone();
   }
 }
 
