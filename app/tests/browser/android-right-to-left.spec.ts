@@ -99,5 +99,31 @@ test.describe("right to left on an Android phone", { tag: "@native" }, () => {
         ),
       ).toHaveCSS("scale", MIRRORED);
     });
+
+    test("fills a left-to-right book's page slider as it does left to right", async ({
+      page,
+    }) => {
+      const drawn = async (reader: Page): Promise<string[]> => {
+        await openReader(reader);
+        return reader
+          .getByRole("slider")
+          .first()
+          .evaluate((slider) => {
+            const parts = [
+              ...(slider.closest("[data-slider-root]")?.querySelectorAll("*") ??
+                []),
+            ];
+            return parts.flatMap((part) => [
+              getComputedStyle(part).clipPath,
+              getComputedStyle(part, "::before").clipPath,
+            ]);
+          });
+      };
+      const leftToRight = await drawn(page);
+      await readRightToLeft(page);
+
+      expect(leftToRight.some((shape) => shape !== "none")).toBe(true);
+      expect(await drawn(page)).toEqual(leftToRight);
+    });
   });
 });
