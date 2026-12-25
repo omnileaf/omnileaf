@@ -744,20 +744,13 @@ test("comes back to the page's context through the older route when a native dri
 });
 
 test("goes on in the web view of the relaunched app once its page has loaded, not in the old one or a blank one", async () => {
-  const oldPage = { id: "WEBVIEW_1", title: "Omnileaf", url: "app://page" };
+  const oldPage = { id: "WEBVIEW_1", title: "Omnileaf" };
   const answers = [
     [{ id: "NATIVE_APP" }, oldPage],
     [{ id: "NATIVE_APP" }],
-    [
-      { id: "NATIVE_APP" },
-      oldPage,
-      { id: "WEBVIEW_2", title: "", url: "about:blank" },
-    ],
-    [{ id: "NATIVE_APP" }, { id: "WEBVIEW_2", title: "", url: "app://page" }],
-    [
-      { id: "NATIVE_APP" },
-      { id: "WEBVIEW_2", title: "Omnileaf", url: "app://page" },
-    ],
+    [{ id: "NATIVE_APP" }, oldPage, { id: "WEBVIEW_2", title: "" }],
+    [{ id: "NATIVE_APP" }, { id: "WEBVIEW_2", title: "" }],
+    [{ id: "NATIVE_APP" }, { id: "WEBVIEW_2", title: "Omnileaf" }],
   ];
   const switchedTo: unknown[] = [];
   let relaunches = 0;
