@@ -1,6 +1,7 @@
 import { isRecord, listOf } from "./json.ts";
 
 const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
+const RETURN_KEY = "\uE007";
 const STALE_ELEMENT = "stale element reference";
 const CLICK_INTERCEPTED = "element click intercepted";
 const UNKNOWN_COMMAND = "unknown command";
@@ -43,6 +44,7 @@ export interface WebElement {
   text(): Promise<string>;
   click(timeoutMs?: number): Promise<void>;
   clickUnlessStale(): Promise<void>;
+  pressReturn(): Promise<void>;
   size(): Promise<ElementSize>;
   rect(): Promise<ElementRect>;
 }
@@ -561,6 +563,7 @@ export class Session {
       text: () => use((element) => this.textOf(element)),
       click: (timeoutMs) => use((element) => this.clickOn(element, timeoutMs)),
       clickUnlessStale: () => this.clickUnlessStale(id),
+      pressReturn: () => use((element) => this.pressReturnOn(element)),
       size: () => use((element) => this.sizeOf(element)),
       rect: () => use((element) => this.rectOf(element)),
     };
@@ -631,6 +634,12 @@ export class Session {
       }
       await delay(POLL_INTERVAL_MS);
     }
+  }
+
+  private async pressReturnOn(element: string): Promise<void> {
+    await send(`${this.endpoint}/element/${element}/value`, "POST", {
+      text: RETURN_KEY,
+    });
   }
 
   private async sizeOf(element: string): Promise<ElementSize> {

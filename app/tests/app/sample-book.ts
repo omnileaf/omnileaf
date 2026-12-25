@@ -13,6 +13,7 @@ export const FIRST_SERIES_COVER = xpath(
   "//ul[@aria-label='Series']//a[.//*[normalize-space()='Sample Series 01']]",
 );
 
+const PICKS_COVERS_ON_CLICK = process.platform === "darwin";
 const GUIDE_TIMEOUT_MS = 3_000;
 const READER_PAGE_COUNT =
   "//main//span[@data-reader-count or @data-reader-resting-count]";
@@ -53,8 +54,14 @@ export async function showTheBooks(session: Session): Promise<void> {
   await session.waitUntil(SCROLL_TO_THE_BOOKS, "the series' books in view");
 }
 
+/** Opens the series from its cover, with Return on a Mac, where a click only selects it. */
+export async function openFirstSeriesCover(session: Session): Promise<void> {
+  const cover = await session.waitFor(FIRST_SERIES_COVER);
+  await (PICKS_COVERS_ON_CLICK ? cover.pressReturn() : cover.click());
+}
+
 export async function showSampleSeries(session: Session): Promise<void> {
-  await (await session.waitFor(FIRST_SERIES_COVER)).click();
+  await openFirstSeriesCover(session);
   await showTheBooks(session);
 }
 

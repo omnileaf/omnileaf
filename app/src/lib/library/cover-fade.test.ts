@@ -28,6 +28,7 @@ import type { ShownCover } from "./series-look";
 import { REMEMBERED_COVERS_LIMIT, shownCovers } from "./shown-covers";
 
 const FAST_EFFECTS_MS = 150;
+const FADE_START_LIMIT_MS = 5_000;
 const PICTURE_SIDE = 8;
 const THUMBNAIL = "thumb/v1/0190a3e4-0000-8000-8000-000000000001/1";
 const FIRST_COVER = `${THUMBNAIL}/1`;
@@ -150,21 +151,32 @@ function fadeOf(picture: string, container: Element): Animation | undefined {
     .find((animation) => animation instanceof CSSTransition);
 }
 
-/** Stops the fade to a picture part of the way, so a test can act while both covers are drawn. */
+/** Stops the coming fade to a picture part of the way before a frame of it is drawn, so a test can act while both covers are drawn. */
 async function holdFade(
   picture: string,
   container: Element,
 ): Promise<Animation> {
-  await expect
-    .poll(() => fadeOf(picture, container), { interval: 1 })
-    .toBeDefined();
-  const fade = fadeOf(picture, container);
-  if (fade === undefined) {
-    throw new Error("the fade ended before it could be held");
-  }
-  fade.pause();
-  fade.currentTime = FAST_EFFECTS_MS / 2;
-  return fade;
+  const { promise, resolve, reject } = Promise.withResolvers<Animation>();
+  const watcher = new MutationObserver(() => {
+    const fade = fadeOf(picture, container);
+    if (fade !== undefined) {
+      watcher.disconnect();
+      clearTimeout(givenUp);
+      fade.pause();
+      fade.currentTime = FAST_EFFECTS_MS / 2;
+      resolve(fade);
+    }
+  });
+  const givenUp = setTimeout(() => {
+    watcher.disconnect();
+    reject(new Error(`no fade to ${picture} started`));
+  }, FADE_START_LIMIT_MS);
+  watcher.observe(container, {
+    attributes: true,
+    childList: true,
+    subtree: true,
+  });
+  return promise;
 }
 
 async function showReplaceable(): Promise<{
@@ -469,8 +481,9 @@ test.each(["last", "first"] as const)(
   async (newest) => {
     const { container, pictures, covers, show } = await showReplaceable();
     const frames = recordFrames(container);
+    const held = holdFade(pictures.next, container);
     await show(covers.next);
-    const fade = await holdFade(pictures.next, container);
+    const fade = await held;
 
     await show(covers[newest]);
     await framesPass(frames);
@@ -496,8 +509,9 @@ describe.each(["decode", "crossfade"] as const)("during the %s", (moment) => {
   > {
     const shown = await showReplaceable();
     if (moment === "crossfade") {
+      const held = holdFade(shown.pictures.next, shown.container);
       await shown.show(shown.covers.next);
-      const fade = await holdFade(shown.pictures.next, shown.container);
+      const fade = await held;
       return {
         ...shown,
         finish: () => {

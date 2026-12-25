@@ -4,6 +4,7 @@ import { addSampleLibrary, useAppSession } from "./app-session.ts";
 import {
   BACK_TO_THE_SERIES,
   NEXT_PAGE,
+  openFirstSeriesCover,
   sampleBookEntry,
   sampleBookLink,
   sampleBookTitle,
@@ -12,9 +13,6 @@ import {
 } from "./sample-book.ts";
 import { xpath } from "./webdriver.ts";
 
-const FIRST_SERIES_COVER = xpath(
-  "//ul[@aria-label='Series']//a[.//*[normalize-space()='Sample Series 01']]",
-);
 const SERIES_HEADING = xpath("//h1[normalize-space()='Sample Series 01']");
 const FIRST_BOOK = xpath(sampleBookEntry(1));
 const LAST_BOOK_CHECKBOX = xpath(
@@ -36,7 +34,7 @@ const appSession = useAppSession();
 
 async function openFirstSeries(): Promise<void> {
   await addSampleLibrary(appSession());
-  await (await appSession().waitFor(FIRST_SERIES_COVER)).click();
+  await openFirstSeriesCover(appSession());
   await appSession().waitFor(SERIES_HEADING);
   await showTheBooks(appSession());
 }
