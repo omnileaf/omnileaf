@@ -16,6 +16,11 @@ pub use number::{Number, NumberRange};
 use tags::tags;
 use title::{Title, read_title};
 
+/// The endings of the files a comic comes in, whichever of them this build can open.
+pub const COMIC_FILE_TYPES: [&str; 4] = ["cbz", "cb7", "cbr", "rar"];
+
+/// A longer title is no file's name, so it is never read as one.
+const LONGEST_FILE_NAME_BYTES: usize = 1_024;
 const YEAR_DIGITS: usize = 4;
 const SERIES_YEARS: RangeInclusive<u16> = 1900..=2099;
 
@@ -49,6 +54,30 @@ pub fn read_book_name(name: &str, series_title: Option<&str>) -> BookName {
         number: numbers.number,
         number_after_volume: numbers.number_after_volume,
         language: tags(name).find_map(LanguageTag::parse),
+    }
+}
+
+/// Whether a title a book's details give is only its file's name again, `file_title` being what [`read_book_name`] read from that name.
+#[must_use]
+pub fn repeats_file_name(details_title: &str, file_title: &str) -> bool {
+    details_title.len() <= LONGEST_FILE_NAME_BYTES
+        && read_title(without_comic_file_type(details_title))
+            .into_string()
+            .to_lowercase()
+            == file_title.to_lowercase()
+}
+
+fn without_comic_file_type(name: &str) -> &str {
+    match name.rsplit_once('.') {
+        Some((stem, file_type))
+            if !stem.is_empty()
+                && COMIC_FILE_TYPES
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(file_type)) =>
+        {
+            stem
+        }
+        _ => name,
     }
 }
 

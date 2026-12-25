@@ -1,7 +1,21 @@
-use crate::{Error, letter_case::fold_case};
+use crate::{
+    Error,
+    chapter_title::{as_held, is_little_word, words_beyond_its_number},
+    letter_case::fold_case,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SearchText(pub(crate) Lookup);
+pub struct SearchText {
+    pub(crate) lookup: Lookup,
+    /// What to look for in the titles of a series' chapters, absent for text that says nothing of one.
+    pub(crate) in_chapter_titles: Option<ChapterWords>,
+}
+
+/// Phrases with their letter case folded, as a chapter title's words are held, each at least as long as a trigram.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ChapterWords {
+    phrases: Vec<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Lookup {
@@ -33,7 +47,42 @@ impl SearchText {
         } else {
             Lookup::Phrases(full_text_query(&words))
         };
-        Ok(Some(Self(lookup)))
+        Ok(Some(Self {
+            lookup,
+            in_chapter_titles: ChapterWords::typed(&joined),
+        }))
+    }
+}
+
+impl ChapterWords {
+    /// The words typed beside a chapter's number, absent where each is a little word or too short to be found alone.
+    fn typed(text: &str) -> Option<Self> {
+        let folded = as_held(words_beyond_its_number(text)?);
+        let words: Vec<&str> = folded.split(' ').collect();
+        words
+            .iter()
+            .any(|word| !is_shorter_than_a_trigram(word) && !is_little_word(word))
+            .then(|| Self {
+                phrases: phrases(&words)
+                    .iter()
+                    .map(|phrase| phrase.join(" "))
+                    .collect(),
+            })
+    }
+
+    pub(crate) fn phrases(&self) -> impl Iterator<Item = &str> {
+        self.phrases.iter().map(String::as_str)
+    }
+
+    pub(crate) fn full_text_query(&self) -> String {
+        quoted(self.phrases())
+    }
+
+    /// The first trigram of each phrase that is more than a little word, held by at least as many titles as the phrase is.
+    pub(crate) fn first_trigrams(&self) -> impl Iterator<Item = String> {
+        self.phrases()
+            .filter(|phrase| !is_little_word(phrase))
+            .map(|phrase| phrase.chars().take(TRIGRAM_CHARS).collect())
     }
 }
 
@@ -83,11 +132,15 @@ fn is_short(phrase: &[&str]) -> bool {
     is_shorter_than_a_trigram(&phrase.join(" "))
 }
 
-/// Quotes each phrase, so FTS5 reads every character typed as itself.
 fn full_text_query(words: &[&str]) -> String {
-    phrases(words)
-        .iter()
-        .map(|phrase| format!("\"{}\"", phrase.join(" ").replace('"', "\"\"")))
+    quoted(phrases(words).iter().map(|phrase| phrase.join(" ")))
+}
+
+/// Quotes each phrase, so FTS5 reads every character typed as itself.
+fn quoted(phrases: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+    phrases
+        .into_iter()
+        .map(|phrase| format!("\"{}\"", phrase.as_ref().replace('"', "\"\"")))
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -99,7 +152,7 @@ mod tests {
     use super::*;
 
     fn lookup(text: &str) -> Lookup {
-        SearchText::parse(text).unwrap().unwrap().0
+        SearchText::parse(text).unwrap().unwrap().lookup
     }
 
     fn phrases(text: &str) -> Lookup {
@@ -183,6 +236,45 @@ mod tests {
             Lookup::folded_phrases(&query),
             ["harbour", "say", r#""hi" 4 ü"#]
         );
+    }
+
+    #[test]
+    fn looks_in_chapter_titles_for_the_words_beside_a_number_unless_all_are_little_or_short() {
+        let queries = [
+            "The War",
+            "Chapter 12: The Long Tide",
+            "Tide of 7",
+            "the",
+            "The, und",
+            "it of the",
+            "a b c",
+            "Chapter 12",
+            "12: the",
+            "ab",
+        ]
+        .map(|text| {
+            let words = SearchText::parse(text).unwrap().unwrap().in_chapter_titles;
+            words.map(|words| words.full_text_query())
+        });
+
+        let expected = [
+            Some(r#""the" "war""#),
+            Some(r#""the" "long" "tide""#),
+            Some(r#""tide of""#),
+        ]
+        .into_iter()
+        .chain([None; 7])
+        .map(|query| query.map(str::to_owned));
+        assert!(queries.into_iter().eq(expected));
+    }
+
+    #[test]
+    fn asks_how_common_each_phrase_but_a_little_word_is_by_its_first_trigram() {
+        let words = ChapterWords::typed("The Harbour of E\u{301}te\u{301}s").unwrap();
+
+        let trigrams: Vec<_> = words.first_trigrams().collect();
+
+        assert_eq!(trigrams, ["har", "été"]);
     }
 
     #[test]

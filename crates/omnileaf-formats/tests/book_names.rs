@@ -5,7 +5,7 @@
 
 use omnileaf_formats::{
     Number, NumberRange, SeriesName, read_book_name, read_series_name, read_volume_folder_name,
-    title_past_own_numbers,
+    repeats_file_name, title_past_own_numbers,
 };
 use proptest::prelude::*;
 
@@ -35,6 +35,27 @@ fn volume_of(name: &str) -> Option<NumberRange> {
 
 fn chapter_of(name: &str) -> Option<NumberRange> {
     read_book_name(name, None).chapter
+}
+
+#[test]
+fn tells_a_title_that_only_repeats_its_file_s_name_from_one_that_says_more() {
+    let file_name = "Sample_Series 04 v03 (2019) (Digital)";
+    let file_title = title_of(file_name);
+    let titles = [
+        file_name,
+        "Sample_Series 04 v03 (2019) (Digital).cbz",
+        "sample series 04 v03.CBR",
+        "Harbour Gate at Night",
+        "Sample Series 04 v03.zip",
+        "",
+    ];
+
+    assert_eq!(
+        titles.map(|title| repeats_file_name(title, &file_title)),
+        [true, true, true, false, false, false]
+    );
+    let too_long = "Harbour ".repeat(200);
+    assert!(!repeats_file_name(&too_long, &title_of(&too_long)));
 }
 
 #[test]

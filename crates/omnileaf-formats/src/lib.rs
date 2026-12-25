@@ -25,8 +25,8 @@ pub use book::{
     salvage_book_and_details_in, salvage_book_in,
 };
 pub use book_name::{
-    BookName, LanguageTag, Number, NumberRange, SeriesName, read_book_name, read_series_name,
-    read_volume_folder_name, title_past_own_numbers,
+    BookName, COMIC_FILE_TYPES, LanguageTag, Number, NumberRange, SeriesName, read_book_name,
+    read_series_name, read_volume_folder_name, repeats_file_name, title_past_own_numbers,
 };
 pub use comic_info::{
     AgeRating, ComicInfo, ComicInfoError, PageInfo, PageKind, ReadingDirection, parse_comic_info,

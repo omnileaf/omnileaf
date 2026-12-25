@@ -191,7 +191,13 @@
           look.line,
         ]}
       >
-        {@render marked(why, away)}
+        {#each why as { parts, isName }, index (index)}
+          {#if isName}
+            <bdi>{@render marked(parts, away)}</bdi>
+          {:else}
+            {@render marked(parts, away)}
+          {/if}
+        {/each}
       </svelte:element>
     {/if}
     <svelte:element

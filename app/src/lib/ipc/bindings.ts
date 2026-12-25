@@ -888,7 +888,7 @@ export type FoundLibrary = {
 
 export type FoundSeries = {
 	series: LibrarySeries,
-	/**  The first fields the words matched, the title first, then tags, then people; empty for a search with no words. */
+	/**  The first fields the words matched, the title first, then tags, then people, then a chapter's title; empty for a search with no words. */
 	matched: SeriesMatch[],
 	place: ReadingPlace | null,
 };
@@ -1661,7 +1661,9 @@ export type SeriesLabels = {
 /**  A field of a series the searched words matched, named with the words it holds. */
 export type SeriesMatch = { field: "title" } | { field: "tag"; name: string } | 
 /**  The role is absent for a person their books credit without one. */
-{ field: "person"; name: string; role: CreditRole | null };
+{ field: "person"; name: string; role: CreditRole | null } | 
+/**  The first chapter in reading order whose own title, from its file's details, holds the words. */
+{ field: "chapterTitle"; title: string };
 
 export type SeriesNeighbour = {
 	id: string & { readonly __brand: "BookId" },

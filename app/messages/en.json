@@ -1896,6 +1896,7 @@
   "search_matched_editor": "Editor",
   "search_matched_translator": "Translator",
   "search_matched_creator": "Creator",
+  "search_matched_chapter_title": "Chapter title",
   "search_matched_fields": "{first} · {second}",
   "search_count_and_place": "{count} · {place}",
   "search_reading_place": [

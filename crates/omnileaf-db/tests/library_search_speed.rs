@@ -21,7 +21,8 @@ use omnileaf_db::{
 };
 use omnileaf_sync_proto::norm;
 use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget};
-use speed::add_generated_series;
+use rusqlite::Transaction;
+use speed::{SERIES_COUNT, add_generated_series};
 use support::{ScratchFolder, library_config};
 
 const BOOK_TITLES: [&str; 10] = [
@@ -36,7 +37,11 @@ const BOOK_TITLES: [&str; 10] = [
     "Side Story 3",
     "Extra",
 ];
+/// Leaves a tenth of the library's books holding the words "Harbor Gate", one in each generated series.
 const EVERY_TENTH_BOOK_TITLED_IN_COMIC_INFO: u32 = 10;
+const LONG_SERIES_CHAPTER_TITLE: &str = "Tide Bell";
+const RARE_CHAPTER_TITLE: &str = "Quartz Kite at Dusk";
+const SERIES_HOLDING_THE_RARE_CHAPTER: u32 = 4_321;
 const EVERY_HUNDREDTH_FINISHED: u32 = 100;
 /// The series left part-way through their third book, so a page of results says where reading stands.
 const EVERY_TENTH_BEING_READ: u32 = 10;
@@ -96,7 +101,17 @@ const TAGS_PER_CROWDED_SERIES: u32 = 30;
 const PEOPLE_PER_CROWDED_SERIES: u32 = 20;
 const CROWDED: &str = "crowded";
 
-const TEXTS: [&str; 18] = [
+/// Found by chapter titles alone, the number typed after some of them looked for in none: in every generated series, in every chapter of the long series, and in one book.
+const CHAPTER_TITLE_TEXTS: [&str; 6] = [
+    "harbor",
+    "harbor gate",
+    "harbor gate 77",
+    "tide",
+    "tide bell 14",
+    "quartz kite",
+];
+
+const TEXTS: [&str; 24] = [
     "sample",
     "sample series",
     "series 09",
@@ -115,6 +130,12 @@ const TEXTS: [&str; 18] = [
     "chapter 12",
     "special",
     CROWDED,
+    CHAPTER_TITLE_TEXTS[0],
+    CHAPTER_TITLE_TEXTS[1],
+    CHAPTER_TITLE_TEXTS[2],
+    CHAPTER_TITLE_TEXTS[3],
+    CHAPTER_TITLE_TEXTS[4],
+    CHAPTER_TITLE_TEXTS[5],
 ];
 
 const LONG_SPELLING_SERIES: &str = "The Long And Winding Chronicles Of The Lantern Keepers";
@@ -133,6 +154,22 @@ const HIDE_THE_FIRST_NINE_TENTHS: &str = "UPDATE series SET adult_rated_books = 
     WHERE added_at_ms < ?1";
 
 const TEXTS_AMONG_A_HIDDEN_BLOCK: [&str; 3] = ["volmue", "chaptr 12", "smaple sereis"];
+
+/// Held by nine in ten of the dense library's chapter titles, and by the title of no series.
+const DENSE_LITTLE_WORD: &str = "the";
+/// Every book of this library carries a title of its own.
+const DENSE_TITLE_TEXTS: [&str; 5] = [
+    DENSE_LITTLE_WORD,
+    "the long",
+    "the long tide",
+    "lantern",
+    "dense",
+];
+const DENSE_PAGE_FULL_OF_LONG_SERIES: u32 = 8;
+const DENSE_LONG_SERIES_BOOKS: usize = 200;
+const DENSE_SERIES_BOOKS: usize = 10;
+/// Shares no factor with the number of series, so stepping by it adds them all in an order their titles do not follow.
+const DENSE_SERIES_STEP: u32 = 3_677;
 
 struct Spelling {
     text: &'static str,
@@ -315,11 +352,97 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
         )
         .await,
     );
+    over_budget.extend(time_whether_any_is_found(&database, &CHAPTER_TITLE_TEXTS).await);
     over_budget.extend(time_whole_spellings(&database).await);
     over_budget.extend(time_spellings_among_hidden_series().await);
     over_budget.extend(time_spellings_behind_a_hidden_block().await);
 
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn searches_100_000_chapter_titles_most_of_which_share_a_word_within_10_ms_at_p95() {
+    let (database, _folder) = dense_library("search-speed-dense-titles", "The").await;
+    assert_no_series_listed(&database, DENSE_LITTLE_WORD).await;
+
+    let mut over_budget = time_dense_titles(&database, &DENSE_TITLE_TEXTS).await;
+    over_budget.extend(time_whether_any_is_found(&database, &DENSE_TITLE_TEXTS).await);
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+async fn assert_no_series_listed(database: &Database, text: &str) {
+    let search = SeriesSearch {
+        text: SearchText::parse(text).unwrap().unwrap(),
+        filter: SeriesFilter::NONE,
+    };
+    let (listed, counted) = database
+        .read(move |connection| {
+            let request = PageRequest {
+                after: None,
+                size: PageSize::try_from(PAGE_SIZE).unwrap(),
+            };
+            let page = search_page(connection, &search, &request)?;
+            Ok((page.items.len(), search_count(connection, &search)?))
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        (listed, counted),
+        (0, 0),
+        "{text:?} lists no series for its chapters"
+    );
+}
+
+/// Times the first page, the page after it and the count each on its own, since only the page reads why each series is listed.
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+async fn time_dense_titles(database: &Database, texts: &[&'static str]) -> Vec<String> {
+    let trial = SpeedTrial {
+        measured: "a search of 100,000 chapter titles most of which share a word",
+        sampling: Sampling::Repeated {
+            samples: NonZeroUsize::new(SAMPLES).unwrap(),
+            statistic: Statistic::Percentile95,
+        },
+        budget: TimingBudget::from_env(BUDGET),
+    };
+    let mut over_budget = Vec::new();
+    for text in texts {
+        for filter in FILTERS {
+            let search = SeriesSearch {
+                text: SearchText::parse(text).unwrap().unwrap(),
+                filter,
+            };
+            let first = page(database, Target::Series, search.clone(), None).await;
+            let reads = [
+                ("first page", Some(None)),
+                ("page after it", first.map(Some)),
+                ("count", None),
+            ];
+            for (name, after) in reads {
+                let outcome = trial
+                    .run(
+                        async |_| (),
+                        async |()| match after.clone() {
+                            Some(after) => {
+                                page(database, Target::Series, search.clone(), after).await;
+                            }
+                            None => count(database, Target::Series, search.clone()).await,
+                        },
+                    )
+                    .await;
+                let line = format!("{name} of {text:?} through {:?}: {outcome}", search.filter);
+                eprintln!("{line}");
+                if !outcome.is_within_budget() {
+                    over_budget.push(line);
+                }
+            }
+        }
+    }
+    over_budget
 }
 
 async fn assert_personal_tags_found(database: &Database) {
@@ -417,6 +540,39 @@ fn whole_spelling_filters() -> [SeriesFilter; 3] {
         SeriesFilter::NONE.with_finished(Inclusion::Only),
         SeriesFilter::NONE.with_tags(vec![NO_SERIES_TAG.to_owned()]),
     ]
+}
+
+/// Asking for a spelling of text that finds something ends once it is known to, so its time is that of asking whether any series is found.
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+async fn time_whether_any_is_found(database: &Database, texts: &[&'static str]) -> Vec<String> {
+    let trial = SpeedTrial {
+        measured: "whether a search of 100,000 books finds any series",
+        sampling: Sampling::Repeated {
+            samples: NonZeroUsize::new(SAMPLES).unwrap(),
+            statistic: Statistic::Percentile95,
+        },
+        budget: TimingBudget::from_env(BUDGET),
+    };
+    let mut over_budget = Vec::new();
+    for &text in texts {
+        let outcome = trial
+            .run(
+                async |_| (),
+                async |()| {
+                    assert!(!suggest_whole(database, text, SeriesFilter::NONE).await);
+                },
+            )
+            .await;
+        let case = format!("whether any series is found by {text:?}");
+        eprintln!("{case}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("{case}: {outcome}"));
+        }
+    }
+    over_budget
 }
 
 #[expect(
@@ -554,6 +710,66 @@ async fn add_late_crowd(database: &Database) {
     .await;
 }
 
+const DENSE_ADJECTIVES: [&str; 5] = ["Long", "Quiet", "Salt", "Last", "Pale"];
+const DENSE_NOUNS: [&str; 7] = ["Tide", "Lantern", "Gate", "Keeper", "Bell", "Quay", "Rope"];
+const EVERY_TENTH_TITLE_WITHOUT_THE_WORD: usize = 10;
+
+/// The titles of the library's chapters in turn: a number, then words of their own, nine in ten of them with the dense word.
+fn dense_chapter_titles(dense_word: &str) -> impl Iterator<Item = String> {
+    let words = DENSE_ADJECTIVES
+        .iter()
+        .cycle()
+        .zip(DENSE_NOUNS.iter().cycle());
+    words.enumerate().map(move |(number, (adjective, noun))| {
+        if number.is_multiple_of(EVERY_TENTH_TITLE_WITHOUT_THE_WORD) {
+            format!("Chapter {number}: {adjective} {noun}")
+        } else {
+            format!("Chapter {number}: {dense_word} {adjective} {noun}")
+        }
+    })
+}
+
+async fn dense_library(name: &str, dense_word: &'static str) -> (Database, ScratchFolder) {
+    let folder = ScratchFolder::new(name);
+    let database = Database::open(&library_config(&folder)).unwrap();
+    let files: Vec<String> = (1..=DENSE_LONG_SERIES_BOOKS)
+        .map(|number| format!("Sample File {number:04}"))
+        .collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let names: Vec<(u32, String)> = (0..SERIES_COUNT)
+        .map(|added| added * DENSE_SERIES_STEP % SERIES_COUNT)
+        .map(|number| (number, format!("Dense Series {number:05}")))
+        .collect();
+    let series: Vec<SeriesSeed<'_>> = names
+        .iter()
+        .map(|(number, name)| SeriesSeed {
+            book_titles: if *number < DENSE_PAGE_FULL_OF_LONG_SERIES {
+                &files
+            } else {
+                files.split_at(DENSE_SERIES_BOOKS).0
+            },
+            ..SeriesSeed::named(name)
+        })
+        .collect();
+    seed_library(&database, &series).await;
+    database
+        .write(move |transaction| {
+            let books = transaction
+                .prepare("SELECT id FROM book ORDER BY series_local_id, reading_order_key")?
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<Vec<Vec<u8>>, _>>()?;
+            let mut title =
+                transaction.prepare("INSERT INTO book_details (book_id, title) VALUES (?1, ?2)")?;
+            for (book, chapter) in books.iter().zip(dense_chapter_titles(dense_word)) {
+                title.execute((book, chapter))?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (database, folder)
+}
+
 async fn add_crowded_series(database: &Database) {
     let names: Vec<String> = (1..=CROWDED_SERIES)
         .map(|number| format!("Crowded Shelf {number:02}"))
@@ -589,6 +805,31 @@ async fn add_crowded_series(database: &Database) {
         })
         .await
         .unwrap();
+}
+
+fn title_every_chapter_of_the_long_series(
+    transaction: &Transaction<'_>,
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "UPDATE book_details SET title = ?1 || ' ' || ranked.position
+        FROM (
+            SELECT book.id, row_number() OVER (ORDER BY book.reading_order_key) AS position
+            FROM book JOIN series ON series.local_id = book.series_local_id
+            WHERE series.added_at_ms = ?2
+        ) AS ranked
+        WHERE book_details.book_id = ranked.id",
+        (LONG_SERIES_CHAPTER_TITLE, LONG_SERIES_ADDED_AT_MS),
+    )
+}
+
+fn title_the_rare_chapter(transaction: &Transaction<'_>) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "UPDATE book_details SET title = ?1 WHERE book_id = (
+            SELECT book.id FROM book JOIN series ON series.local_id = book.series_local_id
+            WHERE series.added_at_ms = ?2 ORDER BY book.reading_order_key DESC LIMIT 1
+        )",
+        (RARE_CHAPTER_TITLE, SERIES_HOLDING_THE_RARE_CHAPTER),
+    )
 }
 
 async fn add_generated_library(database: &Database) {
@@ -636,6 +877,8 @@ async fn add_generated_library(database: &Database) {
                 ) AS ranked",
                 [EVERY_TENTH_BOOK_TITLED_IN_COMIC_INFO],
             )?;
+            title_every_chapter_of_the_long_series(transaction)?;
+            title_the_rare_chapter(transaction)?;
             transaction.execute(
                 "INSERT INTO book_person (book_id, role, name)
                 SELECT book.id, 'writer', 'Writer ' || series.added_at_ms

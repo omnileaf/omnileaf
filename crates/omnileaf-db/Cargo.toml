@@ -12,6 +12,8 @@ blake3.workspace = true
 icu_collator.workspace = true
 icu_locale_core.workspace = true
 icu_provider.workspace = true
+memchr.workspace = true
+omnileaf-formats.workspace = true
 omnileaf-sync-proto.workspace = true
 ring.workspace = true
 rusqlite.workspace = true
@@ -25,7 +27,6 @@ unicode-normalization.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
-omnileaf-formats.workspace = true
 omnileaf-testkit.workspace = true
 proptest.workspace = true
 rusqlite = { workspace = true, features = ["trace"] }

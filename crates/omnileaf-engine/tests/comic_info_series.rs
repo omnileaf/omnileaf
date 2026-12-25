@@ -21,7 +21,7 @@ use std::{
 };
 
 use books::write_book_with;
-use omnileaf_db::rusqlite::{Connection, types::Value};
+use omnileaf_db::rusqlite::{Connection, functions::FunctionFlags, types::Value};
 use scanned::{Scanned, owned};
 use support::ScratchFolder;
 
@@ -374,6 +374,18 @@ async fn files_a_new_book_without_a_series_in_the_series_its_folder_joined() {
     assert_eq!(comics.scanned.series(), owned(&[("Sample Series 07", 2)]));
 }
 
+/// Stands in for the function the library gives its own connections, which a book moved by hand needs.
+fn index_no_chapter_titles(connection: &Connection) {
+    connection
+        .create_scalar_function(
+            "chapter_title_words",
+            2,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_INNOCUOUS,
+            |_| Ok(None::<String>),
+        )
+        .unwrap();
+}
+
 #[tokio::test]
 async fn joins_the_folders_of_a_library_kept_from_before_folders_were_joined_on_its_next_rescan() {
     let comics = ScannedComics::new(
@@ -390,8 +402,9 @@ async fn joins_the_folders_of_a_library_kept_from_before_folders_were_joined_on_
         ],
     )
     .await;
-    comics
-        .writer()
+    let writer = comics.writer();
+    index_no_chapter_titles(&writer);
+    writer
         .execute_batch(
             "DELETE FROM series_folder;
             DELETE FROM book_details;

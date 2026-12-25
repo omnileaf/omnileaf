@@ -311,13 +311,16 @@ mod tests {
     use rusqlite::Connection;
 
     use super::*;
-    use crate::{Database, catalog::RootId, scratch::ScratchLibrary};
+    use crate::{
+        Database, catalog::RootId, scratch::ScratchLibrary, sql_functions::add_sql_functions,
+    };
 
     #[test]
     fn refuses_a_book_whose_series_is_missing_from_the_catalog() {
         let scratch = ScratchLibrary::new("book-unknown-series");
         drop(Database::open(&scratch.config).unwrap());
         let mut connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
         let transaction = connection.transaction().unwrap();
         let book = NewBook {
             fingerprint: Fingerprint::pmf1([ImageEntry { crc32: 1, size: 1 }]).unwrap(),

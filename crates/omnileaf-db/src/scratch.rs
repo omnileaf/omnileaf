@@ -7,7 +7,7 @@ use std::{
 
 use rusqlite::{Connection, params_from_iter, types::Null};
 
-use crate::{Config, Database, catalog::add_gathered_ids, letter_case::add_fold_case};
+use crate::{Config, Database, sql_functions::add_sql_functions};
 
 static CREATED: AtomicUsize = AtomicUsize::new(0);
 
@@ -42,8 +42,7 @@ impl ScratchLibrary {
     pub(crate) fn query_plan_after(&self, setup: &str, sql: &str) -> Vec<String> {
         drop(Database::open(&self.config).unwrap());
         let connection = Connection::open(&self.config.path).unwrap();
-        add_fold_case(&connection).unwrap();
-        add_gathered_ids(&connection).unwrap();
+        add_sql_functions(&connection).unwrap();
         connection.execute_batch(setup).unwrap();
         let mut statement = connection
             .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))

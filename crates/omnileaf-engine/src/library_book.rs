@@ -1,18 +1,16 @@
-use std::{ffi::OsStr, fmt};
+use std::fmt;
 
 use omnileaf_db::catalog::{self, BookSummary, Cursor, Numbering, Page};
-use omnileaf_formats::{self as formats, read_book_name, title_past_own_numbers};
+use omnileaf_formats::{self as formats, repeats_file_name, title_past_own_numbers};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
 use crate::{
     BookKind, BookNumber, BookSection, CoverPath, NumberRange, SortDirection,
-    ipc_brand::branded_string, placement::book_name,
+    ipc_brand::branded_string,
 };
 
 const NEW_BADGE_DURATION_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
-/// A longer title is no file's name, so it is never read as one.
-const LONGEST_FILE_NAME_BYTES: usize = 1_024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -180,12 +178,7 @@ pub(crate) fn own_title(
 ) -> Option<String> {
     let details_title = details_title?;
     let own = details_title.trim();
-    let repeats_file = own.len() <= LONGEST_FILE_NAME_BYTES
-        && read_book_name(&book_name(OsStr::new(own)), None)
-            .title
-            .to_lowercase()
-            == file_title.to_lowercase();
-    if repeats_file {
+    if repeats_file_name(own, file_title) {
         return None;
     }
     let (volume, chapter) = own_volume_and_chapter(numbering);

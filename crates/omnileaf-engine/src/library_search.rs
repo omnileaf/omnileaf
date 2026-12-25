@@ -4,7 +4,7 @@ use omnileaf_db::{
         self, ChapterSuggestion, Page, PageRequest, SearchText, SeriesFilter, SeriesFindings,
         SeriesListing, SeriesOrder, SeriesSearch, SeriesSort, SeriesSummary, Spelling,
         SpellingAsked, findable_spelling, search_chapters, search_chapters_count, search_count,
-        search_findings, search_page, series_count, series_page,
+        search_findings, search_page, search_page_by_name, series_count, series_page,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -116,6 +116,10 @@ pub enum SeriesMatch {
         name: String,
         role: Option<CreditRole>,
     },
+    /// The first chapter in reading order whose own title, from its file's details, holds the words.
+    ChapterTitle {
+        title: String,
+    },
 }
 
 /// The book a series is being read in and the page it was left on, as its Continue card names them.
@@ -137,7 +141,7 @@ pub struct ReadingPlace {
 #[serde(rename_all = "camelCase")]
 pub struct FoundSeries {
     pub series: LibrarySeries,
-    /// The first fields the words matched, the title first, then tags, then people; empty for a search with no words.
+    /// The first fields the words matched, the title first, then tags, then people, then a chapter's title; empty for a search with no words.
     pub matched: Vec<SeriesMatch>,
     pub place: Option<ReadingPlace>,
 }
@@ -158,6 +162,7 @@ impl From<catalog::MatchedField> for SeriesMatch {
                 name,
                 role: role.map(Into::into),
             },
+            catalog::MatchedField::ChapterTitle { title } => Self::ChapterTitle { title },
         }
     }
 }
@@ -217,13 +222,18 @@ impl StoredSearch {
         })
     }
 
+    /// Leaves a series only a chapter's title finds out of a list of titles alone, which could not say why it is there.
     pub(crate) fn page(
         &self,
         connection: &Connection,
         request: &PageRequest,
+        detail: FoundDetail,
     ) -> Result<Page<SeriesSummary>, omnileaf_db::Error> {
         match self {
-            Self::Text(search) => search_page(connection, search, request),
+            Self::Text(search) => match detail {
+                FoundDetail::Reasons => search_page(connection, search, request),
+                FoundDetail::TitlesOnly => search_page_by_name(connection, search, request),
+            },
             Self::Filter(filter) => series_page(connection, &by_title(filter.clone()), request),
         }
     }
@@ -303,6 +313,9 @@ mod tests {
                 name: "Author B".to_owned(),
                 role: None,
             },
+            catalog::MatchedField::ChapterTitle {
+                title: "Harbour Gate at Night".to_owned(),
+            },
         ];
 
         let json: Vec<serde_json::Value> = fields
@@ -317,6 +330,7 @@ mod tests {
                 json!({ "field": "tag", "name": "Sea" }),
                 json!({ "field": "person", "name": "Author A", "role": "writer" }),
                 json!({ "field": "person", "name": "Author B", "role": null }),
+                json!({ "field": "chapterTitle", "title": "Harbour Gate at Night" }),
             ]
         );
     }

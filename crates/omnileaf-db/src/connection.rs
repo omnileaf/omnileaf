@@ -2,11 +2,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 
-use crate::{
-    Config, Error,
-    catalog::{add_gathered_ids, keep_search_matches},
-    letter_case::add_fold_case,
-};
+use crate::{Config, Error, catalog::keep_search_matches, sql_functions::add_sql_functions};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const WRITE_AHEAD_LOG: &str = "wal";
@@ -43,8 +39,7 @@ fn open(config: &Config, flags: OpenFlags) -> Result<Connection, Error> {
 
 fn configure(connection: &Connection, config: &Config) -> rusqlite::Result<()> {
     connection.busy_timeout(BUSY_TIMEOUT)?;
-    add_fold_case(connection)?;
-    add_gathered_ids(connection)?;
+    add_sql_functions(connection)?;
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.pragma_update(None, "mmap_size", i64::from(config.mmap_size_bytes))
 }

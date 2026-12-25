@@ -528,6 +528,38 @@ async fn finds_a_book_once_at_every_page_size_when_both_its_titles_match() {
 }
 
 #[tokio::test]
+async fn finds_a_book_once_when_more_matches_than_one_call_reads_part_its_two_titles() {
+    let library = Library::open("chapters-both-titles-apart").await;
+    for number in [1, 2] {
+        library
+            .record(Chapter::titled(number, LANTERNS, &gate_title(number)))
+            .await;
+    }
+    library
+        .record_titled(CROWD, 3..CHAPTER_CANDIDATES_PER_CALL + 10, gate_title)
+        .await;
+    for (number, comic_info_title) in [(1, "Harbor Gate"), (2, "The Lantern")] {
+        library
+            .record(
+                Chapter::titled(number, LANTERNS, &gate_title(number))
+                    .with_comic_info_title(comic_info_title),
+            )
+            .await;
+    }
+
+    let first_page = library
+        .page(&search("harbor gate", SeriesFilter::NONE), None, 2)
+        .await;
+
+    let titles: Vec<&str> = first_page
+        .hits
+        .iter()
+        .map(|hit| hit.title.as_str())
+        .collect();
+    assert_eq!(titles, [gate_title(2)]);
+}
+
+#[tokio::test]
 async fn finds_a_book_by_its_file_name_when_only_that_title_matches() {
     let library = Library::open("chapters-only-file-name-matches").await;
     library
