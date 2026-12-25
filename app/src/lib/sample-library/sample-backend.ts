@@ -3450,6 +3450,7 @@ export function sampleBackend(
       return isFullScreen;
     },
     readyBook: () => null,
+    listBookFolder: () => null,
     dropReadyBook: () => undefined,
     openBook: (id) => {
       const { series, index } = bookWith(id);

@@ -58,6 +58,7 @@
   } from "#lib/series/book-acknowledgement.svelte.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import { SERIES_OVERVIEW } from "#lib/series/series-overview.ts";
+  import { volumeKey } from "#lib/series/series-return.ts";
   import {
     shownVolumeName,
     standInBook,
@@ -79,22 +80,20 @@
   const screenshotMode = getScreenshotMode();
   const seriesId = $derived(data.overview.id);
   const volumeNumber = $derived(data.volume.volume);
-  const volumeKey = $derived(`${seriesId}:${String(volumeNumber)}`);
+  const shownKey = $derived(volumeKey(seriesId, volumeNumber));
   const volumeReturn = getReaderReturns().volume;
-  const returned = untrack(() => volumeReturn.take(navigating.type, volumeKey));
+  const returned = untrack(() => volumeReturn.take(navigating.type, shownKey));
   setFoundBookReturn(new FoundBookReturn(returned?.screen.foundBook));
   const view = returned?.screen.view ?? new SeriesView();
   let chosen: { volume: string; change: ListingChange } | undefined = $state(
     returned === undefined
       ? undefined
       : untrack(() => ({
-          volume: volumeKey,
+          volume: shownKey,
           change: returned.screen.chosen,
         })),
   );
-  const chosenHere = $derived(
-    chosen?.volume === volumeKey ? chosen.change : {},
-  );
+  const chosenHere = $derived(chosen?.volume === shownKey ? chosen.change : {});
   const everyChapter: SeriesBookListing = $derived({
     ...EVERY_BOOK_IN_ORDER,
     volume: volumeNumber,
@@ -115,10 +114,9 @@
   beforeNavigate(({ to }) => {
     const kept = listedBooks.kept();
     if (to?.route.id === READER_ROUTE_ID && kept !== undefined) {
-      volumeReturn.keep(volumeKey, {
-        series: seriesId,
-        volume: volumeNumber,
-        bookCount: data.volume.bookCount,
+      volumeReturn.keep(shownKey, {
+        overview: data.overview,
+        volume: data.volume,
         books: kept,
         chosen: chosenHere,
         ...view.onTheWayBack(data.appInfo.platform, to),
@@ -150,19 +148,35 @@
       `volume:${seriesId}:${String(data.volume.volume)}`,
     ).cover,
   );
+  let isUpNextStale = $state(untrack(() => data.isKept));
   let barHeight = $state(0);
   let isTitleUnderBar = $state(false);
 
-  async function readAgainOrLeave(): Promise<void> {
+  async function leaveIfGone(): Promise<boolean> {
     const left = await commands.seriesVolume(seriesId, volumeNumber);
-    if (left.status === "ok" && left.data === null) {
+    const isGone = left.status === "ok" && left.data === null;
+    if (isGone) {
       await backGoesUp.followLinkTo(
         resolve("/(app)/series/[id]", { id: seriesId }),
       );
-      return;
     }
-    void invalidate(SERIES_OVERVIEW);
-    void books?.load();
+    return isGone;
+  }
+
+  async function readAgainOrLeave(): Promise<void> {
+    if (!(await leaveIfGone())) {
+      void invalidate(SERIES_OVERVIEW);
+      void books?.load();
+    }
+  }
+
+  /** The chapter just closed may not be saved yet, and the volume would still name it as the next one. */
+  async function catchUp(): Promise<void> {
+    await readingReportsFor(document).settled;
+    if (!(await leaveIfGone())) {
+      await invalidate(SERIES_OVERVIEW);
+      isUpNextStale = false;
+    }
   }
 
   function readAgain(): void {
@@ -249,7 +263,7 @@
   }
 
   function choose(change: ListingChange): void {
-    chosen = { volume: volumeKey, change: { ...chosenHere, ...change } };
+    chosen = { volume: shownKey, change: { ...chosenHere, ...change } };
     listedBooks.startAgain();
   }
 
@@ -262,11 +276,14 @@
     });
   });
 
-  onMount(() =>
-    listenForLibraryChanges(readAgain, (error: unknown) => {
+  onMount(() => {
+    if (isUpNextStale) {
+      void catchUp();
+    }
+    return listenForLibraryChanges(readAgain, (error: unknown) => {
       reportError(error);
-    }),
-  );
+    });
+  });
 </script>
 
 <div
@@ -301,6 +318,7 @@
         {coverUrl}
         isWide={isWide.current}
         onFind={findBookFolder}
+        isWaiting={isUpNextStale}
       />
     {/snippet}
     <VolumeAbout

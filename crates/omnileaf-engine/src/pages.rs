@@ -7,7 +7,7 @@ use std::{
 };
 
 use omnileaf_cache::{CacheError, DiskCache, MemoryCache};
-use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading, BookToRead};
+use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading, BookToRead, RootLocator};
 use omnileaf_formats::{Book, Details, FileVersion, FormatError, Storage};
 use omnileaf_imaging::{
     BookSideBorders, ImagingError, PageFormat, Transcoded, crop_side_borders, crop_white_borders,
@@ -491,6 +491,29 @@ impl Pages {
             readying.give_up();
         }
         readying.settling().settled().await;
+    }
+
+    /// Lists the folders down to a book only looked at, since an Android folder is slow to list on the tap that opens a book in it.
+    pub(crate) async fn list_folder_of(&self, library: &Library, book: BookId) {
+        let found = match library.book_to_read(book).await {
+            Ok(Some(found)) => found,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::debug!(error = %describe_error(&error), "leave the folder of a book unlisted");
+                return;
+            }
+        };
+        if !matches!(found.root, RootLocator::AndroidTree(_)) || may_be_in_a_cloud(&found.root) {
+            return;
+        }
+        let Some(located) = library.book_file(&found) else {
+            return;
+        };
+        match tokio::task::spawn_blocking(move || located.storage.details(&located.path)).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => tracing::debug!(%error, "list the folder of a book looked at"),
+            Err(error) => tracing::warn!(%error, "list the folder of a book looked at"),
+        }
     }
 
     async fn ready_job(

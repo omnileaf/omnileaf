@@ -7,6 +7,7 @@ import {
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+import { readerReturnsFor } from "#lib/navigation/reader-returns.ts";
 import { failureTitleOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
@@ -105,6 +106,7 @@ export async function saveDetails(
       said: failureTitleOf(saved.error, m.edit_details_save_failed()),
     };
   }
+  readerReturnsFor(document).forgetFound();
   if (fields.length > 0) {
     respond("confirm");
   }
@@ -116,7 +118,9 @@ export async function saveDetails(
   if (saved.data === null) {
     notices.show({ ...notice, tone: "plain", icon: CircleCheck });
   } else {
-    offerLibraryUndo(notices, notice, saved.data);
+    offerLibraryUndo(notices, notice, saved.data, () => {
+      readerReturnsFor(document).forgetFound();
+    });
   }
   return {
     kind:

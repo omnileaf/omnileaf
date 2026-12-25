@@ -4,6 +4,7 @@ mod app_info;
 mod app_language;
 mod background_lane;
 mod book_details;
+mod book_names;
 mod book_numbering;
 mod book_numbers;
 mod book_reader;

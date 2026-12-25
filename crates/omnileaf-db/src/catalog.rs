@@ -4,6 +4,7 @@ mod book_bookmarks;
 mod book_details;
 mod book_files_to_remove;
 mod book_identity;
+mod book_names;
 mod book_to_read;
 mod category_series;
 mod categoryless_series;
@@ -86,6 +87,10 @@ pub use book_details::{
 pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books};
 pub use book_identity::{
     BookIdentities, DigestFailure, FileToIdentify, UnsettledFile, identify_books, unsettled_files,
+};
+pub use book_names::{
+    BookWithFiles, HeldFile, LocalSeries, NameFromFile, SeriesFolders, each_book_with_files,
+    name_books_after_files, series_folders,
 };
 pub use book_to_read::{BookCopyCursor, BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
