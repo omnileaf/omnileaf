@@ -32,6 +32,7 @@ const ONE_MORE_THAN_A_BATCH: u32 = 33;
 const ALIKE: Duration = Duration::from_secs(1_700_000_000);
 const ALIKE_BYTES: usize = 60_000;
 const LARGER_THAN_A_PAGE_MAY_BE: u64 = (256 << 20) + 1;
+const HOLDER: &str = "Sample Series 03/v01.cbz";
 const ELSEWHERE: &str = "Sample Series 05/v01.cbz";
 const STAYS_ELSEWHERE: &str = "Sample Series 05/v02.cbz";
 
@@ -548,11 +549,11 @@ async fn invariant_a_locked_book_keeps_its_id_while_another_of_its_fingerprint_a
     }
 }
 
-#[tokio::test]
-async fn invariant_a_known_book_put_over_a_file_waiting_to_settle_takes_no_reading() {
-    let mut shelf = NumberedShelf::new("replaced-settling", 2).await;
+/// A read book in one folder and, in another, a file filed provisionally as that book because the first could not be reached.
+async fn shelf_with_a_file_waiting_to_settle(name: &str) -> (NumberedShelf, BookId) {
+    let mut shelf = NumberedShelf::new(name, 2).await;
     let twins = colliding_books(Compression::Stored).unwrap();
-    let holder = shelf.path("Sample Series 03/v01.cbz");
+    let holder = shelf.path(HOLDER);
     shelf.put_bytes(&holder, &twins[0]);
     shelf.rescan().await;
     let shared = BookId::local(&fingerprint_book(&holder).unwrap());
@@ -560,19 +561,36 @@ async fn invariant_a_known_book_put_over_a_file_waiting_to_settle_takes_no_readi
         .write(move |writer| writer.set_position(shared, 1))
         .await;
     shelf.link_another(&[(ELSEWHERE, 700)]).await;
-    let folder = shelf.folders[0].path.clone();
+    let folder = shelf.folders.first().unwrap().path.clone();
     let unplugged = folder.with_extension("unplugged");
     fs::rename(&folder, &unplugged).unwrap();
-    let waiting = shelf.path_in(1, STAYS_ELSEWHERE);
-    shelf.put_bytes(&waiting, &twins[1]);
+    shelf.put_bytes(&shelf.path_in(1, STAYS_ELSEWHERE), &twins[1]);
     shelf.rescan_of(1).await;
-    assert_eq!(shelf.stored(1)[STAYS_ELSEWHERE], shared);
+    assert_eq!(shelf.stored(1).get(STAYS_ELSEWHERE), Some(&shared));
     fs::rename(&unplugged, &folder).unwrap();
-    shelf.put(&waiting, 2);
+    (shelf, shared)
+}
+
+#[tokio::test]
+async fn invariant_a_known_book_put_over_a_file_waiting_to_settle_takes_no_reading() {
+    let (shelf, shared) = shelf_with_a_file_waiting_to_settle("replaced-settling").await;
+    shelf.put(&shelf.path_in(1, STAYS_ELSEWHERE), 2);
 
     shelf.rescan().await;
 
     assert_eq!(shelf.stored(1)[STAYS_ELSEWHERE], shelf.book(2));
+    assert_eq!(shelf.readings().into_keys().collect::<Vec<_>>(), [shared]);
+}
+
+#[tokio::test]
+async fn invariant_a_new_book_put_over_a_file_waiting_to_settle_takes_no_reading() {
+    let (shelf, shared) = shelf_with_a_file_waiting_to_settle("replaced-settling-new").await;
+    fs::remove_file(shelf.path(HOLDER)).unwrap();
+    shelf.put(&shelf.path_in(1, STAYS_ELSEWHERE), NEW);
+
+    shelf.rescan().await;
+
+    assert_eq!(shelf.stored(1)[STAYS_ELSEWHERE], shelf.book(NEW));
     assert_eq!(shelf.readings().into_keys().collect::<Vec<_>>(), [shared]);
 }
 
