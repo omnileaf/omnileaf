@@ -4,15 +4,18 @@ import type {
   AutomaticBackups,
   BackUpNow,
   BackupStatus,
-  ChosenBackup,
   RecentBackup,
-  RestoreOutcome,
 } from "../../src/lib/ipc/bindings.ts";
 import { chooseHome, pickHomeFolder } from "./android-home-fixture.ts";
 import { ANDROID_TEST_APP_ID, adbShell } from "./android-settings.ts";
-import { bringAppBack, putAppInTheBackground } from "./app-in-background.ts";
+import {
+  bringAppBack,
+  putAppInTheBackground,
+  restartAppAsAndroidWould,
+} from "./app-in-background.ts";
 import {
   clickRowOfPage,
+  clickWhenShown,
   describeOnEmulator,
   openLibraryPage,
   openSettingsPage,
@@ -24,21 +27,30 @@ import {
 import { backOutOfThePicker } from "./documents-picker.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { clearFolderAccess } from "./folder-access.ts";
-import { type Session, xpath } from "./webdriver.ts";
+import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 5 * 60_000;
 const ANSWER_TIMEOUT_MS = 60_000;
 const RUNS = 5;
 const FOLDER_ROW = xpath("//main//button[.//*[normalize-space()='Folder']]");
-const BACK_UP_NOW = xpath("//main//button[normalize-space()='Back up now']");
 const BACKED_UP = xpath("//*[normalize-space()='Backed up']");
 const CHOOSE_AGAIN = xpath(
   "//main//button[normalize-space()='Choose the folder again']",
 );
+const NEWEST_BACKUP = xpath("(//main//li[@data-backup-at])[1]//button");
+const RESTORE = xpath(
+  "//*[@role='dialog' or @role='alertdialog']//button[normalize-space()='Restore']",
+);
+const UNDO = xpath(
+  "//*[@data-sonner-toast][.//*[normalize-space()='Library restored']]//button[normalize-space()='Undo']",
+);
+const UNDONE = xpath("//*[normalize-space()='Restore undone']");
 const STATUS =
   "return document.querySelector('main [data-backup-status]')?.textContent ?? '';";
 const AUTOMATIC_BACKUP =
   /^omnileaf-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
+const SAFETY_COPY =
+  /^omnileaf-before-restore-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
 const DAILY: AutomaticBackups = { on: true, every: "day", keep: "seven" };
 /** An older file of each kind a folder may already hold: a copy saved by hand or by another device, a copy made before a restore, and another app's. */
 const NOT_THIS_APPS = [
@@ -61,12 +73,17 @@ async function call<T>(
   ) as T;
 }
 
+interface Listing {
+  readonly sort: { readonly direction: string };
+}
+
+async function sortDirection(session: Session): Promise<string> {
+  return (await call<Listing>(session, "library_listing")).sort.direction;
+}
+
 /** Turns the library's sort direction over, a change a backup holds, and answers the direction it has now. */
 async function changeTheLibrary(session: Session): Promise<string> {
-  const listing = await call<{ sort: { direction: string } }>(
-    session,
-    "library_listing",
-  );
+  const listing = await call<Listing>(session, "library_listing");
   const direction =
     listing.sort.direction === "ascending" ? "descending" : "ascending";
   await call(session, "set_library_listing", {
@@ -99,6 +116,36 @@ async function waitForStatus(session: Session, said: string): Promise<void> {
   );
 }
 
+/** Whether this app still keeps its access to a folder, which Android lists apart from what the open screen was handed until it closes. */
+async function isGranted(folder: DocumentsFixture): Promise<boolean> {
+  const granted = await adbShell("dumpsys", "activity", "permissions");
+  return granted
+    .split("UriPermission{")
+    .some(
+      (permission) =>
+        permission.includes(folder.id) &&
+        /\bpersisted=0x[1-9a-f]/u.test(permission),
+    );
+}
+
+async function waitUntilGivenBack(folder: DocumentsFixture): Promise<void> {
+  await pollUntil(
+    async () => ((await isGranted(folder)) ? undefined : true),
+    ANSWER_TIMEOUT_MS,
+    "the access to the folder before to be given back",
+  );
+}
+
+/** Restores the newest backup in the list of the page, and waits for the notice that offers its Undo. */
+async function restoreNewest(session: Session): Promise<void> {
+  await openLibraryPage(session);
+  await openSettingsPage(session, "Backups");
+  await clickRowOfPage(session, NEWEST_BACKUP);
+  await clickWhenShown(session, RESTORE);
+  await session.waitFor(UNDO, ANSWER_TIMEOUT_MS);
+}
+
+/** Chooses a folder on the page and waits for the backup that starts there at once. */
 async function chooseOnThePage(
   session: Session,
   folder: DocumentsFixture,
@@ -136,32 +183,82 @@ describeOnEmulator("a folder chosen for backups alone", (appSession) => {
   });
 
   test(
-    "takes the next backup, while the library's folders and the older backups stay as they were",
+    "takes a backup at once, while the library's folders and the older backups stay as they were",
     { timeout: TEST_TIMEOUT_MS },
     async () => {
       const session = appSession();
-      const older = await backUp(session);
+      await backUp(session);
+      const older = await listed(`${home.path}/Backups`);
       const linked = await call(session, "library_folders");
       const folder = await newFolder();
 
       await chooseOnThePage(session, folder);
-      const recentAtFirst = await call<RecentBackup[]>(
-        session,
-        "recent_backups",
-      );
-      await clickRowOfPage(session, BACK_UP_NOW);
       await session.waitFor(BACKED_UP, ANSWER_TIMEOUT_MS);
 
       const written = await listed(folder.path);
-      expect(recentAtFirst).toEqual([]);
-      expect(written).toEqual([expect.stringMatching(AUTOMATIC_BACKUP)]);
-      expect(await listed(`${home.path}/Backups`)).toEqual([older]);
+      expect(written).not.toEqual([]);
+      expect(written.filter((name) => !AUTOMATIC_BACKUP.test(name))).toEqual(
+        [],
+      );
+      expect(await listed(`${home.path}/Backups`)).toEqual(older);
       expect(await call(session, "library_folders")).toEqual(linked);
-      expect(await call(session, "recent_backups")).toEqual([
-        expect.objectContaining({
-          id: { place: "chosenFolder", file: written[0] },
-        }),
-      ]);
+      const recent = await call<RecentBackup[]>(session, "recent_backups");
+      expect(recent.map(({ id }) => id.file).sort()).toEqual(written);
+      expect(recent.every(({ id }) => id.place === "chosenFolder")).toBe(true);
+    },
+  );
+
+  test(
+    "goes on taking backups after the app was closed, which gives back the access to the folder before",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const session = appSession();
+      const before = await newFolder();
+      const folder = await newFolder();
+      await chooseOnThePage(session, before);
+      await chooseOnThePage(session, folder);
+      const grantedMeanwhile = await isGranted(before);
+
+      await restartAppAsAndroidWould(session);
+      await openLibraryPage(session);
+      await waitUntilGivenBack(before);
+      const earlier = await listed(folder.path);
+      await changeTheLibrary(session);
+      const next = await backUp(session);
+
+      expect(grantedMeanwhile).toBe(true);
+      expect(await isGranted(folder)).toBe(true);
+      expect(await listed(folder.path)).toEqual([...earlier, next].sort());
+    },
+  );
+
+  test(
+    "leaves the Undo of a restore its copy after another folder is chosen",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const session = appSession();
+      const folder = await newFolder();
+      const other = await newFolder();
+      await chooseOnThePage(session, folder);
+      const held = await listed(folder.path);
+      const beforeRestore = await changeTheLibrary(session);
+
+      await restoreNewest(session);
+      const restoredTo = await sortDirection(session);
+      const heldAfterRestore = await listed(folder.path);
+      await chooseOnThePage(session, other);
+      const isStillGranted = await isGranted(folder);
+      await clickWhenShown(session, UNDO);
+      await session.waitFor(UNDONE, ANSWER_TIMEOUT_MS);
+
+      expect(restoredTo).not.toBe(beforeRestore);
+      expect(heldAfterRestore).toEqual(expect.arrayContaining(held));
+      expect(
+        heldAfterRestore.filter((name) => SAFETY_COPY.test(name)),
+      ).toHaveLength(1);
+      expect(isStillGranted).toBe(true);
+      expect(await sortDirection(session)).toBe(beforeRestore);
+      expect(await listed(folder.path)).toEqual(expect.arrayContaining(held));
     },
   );
 
@@ -194,14 +291,16 @@ describeOnEmulator("a folder chosen for backups alone", (appSession) => {
         settings: { ...DAILY, keep: "three" },
       });
 
-      const written: string[] = [];
+      const written = (await listed(folder.path)).filter(
+        (name) => !NOT_THIS_APPS.includes(name),
+      );
       for (let made = 0; made < RUNS; made += 1) {
         await changeTheLibrary(session);
         written.push(await backUp(session));
       }
 
       expect(await listed(folder.path)).toEqual(
-        [...written.slice(2), ...NOT_THIS_APPS].sort(),
+        [...written.slice(-3), ...NOT_THIS_APPS].sort(),
       );
     },
   );
@@ -212,8 +311,9 @@ describeOnEmulator("a folder chosen for backups alone", (appSession) => {
     async () => {
       const session = appSession();
       const folder = await newFolder();
+      await call(session, "change_automatic_backups", { settings: DAILY });
       await chooseOnThePage(session, folder);
-      const first = await backUp(session);
+      const earlier = await listed(folder.path);
 
       await putAppInTheBackground(session);
       await clearFolderAccess(session);
@@ -233,30 +333,21 @@ describeOnEmulator("a folder chosen for backups alone", (appSession) => {
         "the status to say the folder is back",
         ANSWER_TIMEOUT_MS,
       );
+      await waitForStatus(session, locationOf(folder));
+      const movedOut = await listed(folder.path);
       const kept = await changeTheLibrary(session);
       const second = await backUp(session);
       await changeTheLibrary(session);
-      const chosen = await call<ChosenBackup>(session, "choose_recent_backup", {
-        id: { place: "chosenFolder", file: second },
-      });
-      if (chosen.kind !== "preview") {
-        throw new Error(`expected the backup to open, got ${chosen.kind}`);
-      }
-      const restored = await call<RestoreOutcome>(session, "restore_backup", {
-        handle: chosen.handle,
-      });
-      const listing = await call<{ sort: { direction: string } }>(
-        session,
-        "library_listing",
-      );
+      await restoreNewest(session);
 
       expect(meanwhile).toEqual({ kind: "written", place: "insideApp" });
       expect(lost).toContain(locationOf(folder));
-      expect(heldWhileLost).toEqual([first]);
-      expect(restored.kind).toBe("restored");
-      expect(listing.sort.direction).toBe(kept);
+      expect(heldWhileLost).toEqual(earlier);
+      expect(movedOut).toEqual(expect.arrayContaining(earlier));
+      expect(movedOut.length).toBeGreaterThan(earlier.length + 1);
+      expect(await sortDirection(session)).toBe(kept);
       expect(await listed(folder.path)).toEqual(
-        expect.arrayContaining([first, second]),
+        expect.arrayContaining([...earlier, second]),
       );
     },
   );
