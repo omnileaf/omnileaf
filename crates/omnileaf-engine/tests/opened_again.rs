@@ -1,5 +1,6 @@
 #![expect(
     clippy::unwrap_used,
+    clippy::indexing_slicing,
     reason = "each test reads its own generated library in a scratch folder, so a failed set-up should stop the test"
 )]
 
