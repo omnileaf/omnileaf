@@ -24,6 +24,7 @@
   } from "#lib/ipc/bindings.ts";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { dateLocale } from "#lib/general/date-locale.ts";
+  import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
@@ -432,7 +433,7 @@
   );
 
   beforeNavigate((navigation) => {
-    if (navigation.type === "popstate" && navigation.delta < 0 && isPicking) {
+    if (isPersonsBack(navigation) && isPicking) {
       navigation.cancel();
       void end();
     }
