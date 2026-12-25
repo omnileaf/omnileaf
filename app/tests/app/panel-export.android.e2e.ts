@@ -185,10 +185,14 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   }
 
   afterEach(async () => {
-    for (const folder of folders.splice(0)) {
-      await folder.remove();
+    try {
+      for (const folder of [...folders]) {
+        await folder.remove();
+        folders.splice(folders.indexOf(folder), 1);
+      }
+    } finally {
+      await leaveTheReader();
     }
-    await leaveTheReader();
   });
 
   async function newFolder(): Promise<DocumentsFixture> {
