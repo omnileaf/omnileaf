@@ -1,11 +1,8 @@
 //! One system picker at a time: Android hands an answer to the picker opened last, so of two open at once one would never hear its own.
 
-use std::{future::poll_fn, pin::pin, task::Poll, time::Duration};
+use std::{future::poll_fn, pin::pin, task::Poll};
 
-use tokio::{sync::Mutex, time::timeout};
-
-/// Long enough for anyone browsing a picker; after it, one whose answer was lost with a rebuilt activity no longer keeps the next from opening.
-const PICKER_BOUND: Duration = Duration::from_mins(10);
+use tokio::sync::Mutex;
 
 /// Whose turn it is to have a picker open.
 pub(super) struct Pickers {
@@ -19,37 +16,36 @@ impl Pickers {
         }
     }
 
-    /// Opens a picker with `asking` once no other is open and answers as it does, giving up its turn as soon as something is `picked`, or nothing when the picker never answers.
+    /// Opens a picker with `asking` once no other is open and answers as it does, giving up its turn as soon as something is `picked`; however long a picker stays open, it keeps its turn, since its answer still comes.
     pub(super) async fn ask<Answer>(
         &self,
         asking: impl Future<Output = Answer>,
         picked: impl Future<Output = ()>,
-    ) -> Option<Answer> {
+    ) -> Answer {
         let turn = self.turn.lock().await;
         let mut asking = pin!(asking);
         let mut picked = pin!(picked);
-        let heard = timeout(
-            PICKER_BOUND,
-            poll_fn(|context| match asking.as_mut().poll(context) {
-                Poll::Ready(answer) => Poll::Ready(Some(answer)),
-                Poll::Pending => picked.as_mut().poll(context).map(|()| None),
-            }),
-        )
+        let heard = poll_fn(|context| match asking.as_mut().poll(context) {
+            Poll::Ready(answer) => Poll::Ready(Some(answer)),
+            Poll::Pending => picked.as_mut().poll(context).map(|()| None),
+        })
         .await;
         drop(turn);
         match heard {
-            Ok(Some(answer)) => Some(answer),
-            Ok(None) => Some(asking.await),
-            Err(_) => None,
+            Some(answer) => answer,
+            None => asking.await,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::future::{pending, ready};
+    use std::{
+        future::{pending, ready},
+        time::Duration,
+    };
 
-    use tokio::sync::oneshot;
+    use tokio::{sync::oneshot, time::timeout};
 
     use super::*;
 
@@ -70,11 +66,8 @@ mod tests {
 
         assert!(first_is_open);
         assert!(second_waits);
-        assert_eq!(first.await, Some(Ok("first")));
-        assert_eq!(
-            pickers.ask(ready("second"), pending()).await,
-            Some("second")
-        );
+        assert_eq!(first.await, Ok("first"));
+        assert_eq!(pickers.ask(ready("second"), pending()).await, "second");
     }
 
     #[tokio::test]
@@ -95,17 +88,29 @@ mod tests {
 
         assert!(waited_before);
         assert!(still_copies);
-        assert_eq!(second, Some("second"));
-        assert_eq!(first.await, Some(Ok("first")));
+        assert_eq!(second, "second");
+        assert_eq!(first.await, Ok("first"));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_picker_whose_answer_never_comes_gives_up_its_turn() {
+    async fn a_picker_left_open_for_an_hour_keeps_its_turn_and_each_gets_its_own_answer() {
         let pickers = Pickers::new();
+        let (answer, answered) = oneshot::channel();
+        let (second_answer, second_answered) = oneshot::channel();
+        let mut first = pin!(pickers.ask(answered, pending()));
+        let mut second = pin!(pickers.ask(second_answered, pending()));
 
-        let lost = timeout(2 * PICKER_BOUND, pickers.ask(pending::<()>(), pending())).await;
+        let an_hour = Duration::from_hours(1);
+        let first_is_open = timeout(an_hour, first.as_mut()).await.is_err();
+        let second_waits = timeout(an_hour, second.as_mut()).await.is_err();
+        second_answer.send("second").unwrap();
+        let still_waits = is_waiting(second.as_mut()).await;
+        answer.send("first").unwrap();
 
-        assert_eq!(lost, Ok(None));
-        assert_eq!(pickers.ask(ready("next"), pending()).await, Some("next"));
+        assert!(first_is_open);
+        assert!(second_waits);
+        assert!(still_waits);
+        assert_eq!(first.await, Ok("first"));
+        assert_eq!(second.await, Ok("second"));
     }
 }

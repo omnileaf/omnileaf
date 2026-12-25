@@ -310,13 +310,10 @@ async fn write_copy<R: Runtime>(
             progress: copying(move |_| picked.reached(BackupStage::Saving)),
         },
     );
-    let Some(reply) = PICKERS
+    let reply = PICKERS
         .ask(asking, progress.left(BackupStage::Picking))
-        .await
-    else {
-        return Ok(SavedCopy::Cancelled);
-    };
-    Ok(match reply? {
+        .await?;
+    Ok(match reply {
         SaveReply::Saved { provider, folder } => SavedCopy::Saved { provider, folder },
         SaveReply::Cancelled => SavedCopy::Cancelled,
         SaveReply::NameTaken => SavedCopy::Failed {
@@ -372,13 +369,9 @@ async fn pick<R: Runtime>(
             progress: fetching(progress),
         },
     );
-    let copied: CopyReply = match PICKERS
+    let copied: CopyReply = PICKERS
         .ask(asking, progress.left(BackupStage::Picking))
-        .await
-    {
-        Some(copied) => copied?,
-        None => CopyReply::Cancelled,
-    };
+        .await?;
     let source = BackupSource::File;
     chosen_from(app, library, (copied, staged), (source, None), progress).await
 }
