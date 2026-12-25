@@ -328,14 +328,16 @@ jobs:
         if: needs.changes.outputs.vendor != 'false'
         run: cargo xtask vendor-check --upstream
 
-  coverage:
-    name: coverage
+  coverage-parts:
+    name: coverage (part ${{ matrix.part }}/2)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.native != 'false' && (github.event_name != 'pull_request' || github.base_ref == 'main') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      CORE_LINE_COVERAGE_FLOOR: 76
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -351,25 +353,72 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+          shared-key: coverage
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 1 }}
 
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.146,cargo-llvm-cov@0.9.1
 
-      - name: Measure the tests' coverage
-        run: cargo llvm-cov nextest --workspace --all-features --locked --no-report
+      - name: Measure this part of the tests' coverage
+        env:
+          PART: ${{ matrix.part }}
+        run: cargo llvm-cov nextest --workspace --all-features --locked --no-report --partition "hash:$PART/2"
+
+      - name: Write down how often each line ran
+        env:
+          PART: ${{ matrix.part }}
+        run: cargo llvm-cov report --lcov --output-path "coverage-$PART.lcov"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.part }}
+          path: coverage-${{ matrix.part }}.lcov
+          if-no-files-found: error
+          retention-days: 7
+
+  coverage:
+    name: coverage
+    needs: [changes, coverage-parts]
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' && (github.event_name != 'pull_request' || github.base_ref == 'main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CORE_LINE_COVERAGE_FLOOR: 76
+    steps:
+      - name: Stop unless every part was measured
+        env:
+          PARTS: ${{ needs.coverage-parts.result }}
+        run: test "$PARTS" = success
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: xtask
+          save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: target/coverage
+          merge-multiple: true
 
       - name: Report coverage
         run: |
           {
             echo '```'
-            cargo llvm-cov report --summary-only
+            cargo xtask coverage target/coverage/coverage-{1,2}.lcov
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Hold the core crates to their coverage floor
-        run: cargo llvm-cov report --summary-only --ignore-filename-regex '(^|/)(app|xtask)/' --fail-under-lines "$CORE_LINE_COVERAGE_FLOOR"
+        run: cargo xtask coverage target/coverage/coverage-{1,2}.lcov --leave-out app --leave-out xtask --fail-under-lines "$CORE_LINE_COVERAGE_FLOOR"
 
   fixtures:
     name: fixtures (${{ matrix.platform }})
