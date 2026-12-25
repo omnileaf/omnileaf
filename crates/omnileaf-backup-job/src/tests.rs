@@ -1242,6 +1242,100 @@ async fn a_home_folder_that_can_no_longer_be_listed_after_a_slow_rename_gets_no_
     assert!(library.private_names().is_empty());
 }
 
+/// Why the record of a backup brought home does not reach the disk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unrecorded {
+    NotSaved,
+    #[cfg(unix)]
+    FolderNotSynced,
+}
+
+impl Unrecorded {
+    const EACH: &[Self] = &[
+        Self::NotSaved,
+        #[cfg(unix)]
+        Self::FolderNotSynced,
+    ];
+
+    fn set(self, data_folder: &Path, is_failing: bool) {
+        match self {
+            Self::NotSaved => {
+                let in_the_way = data_folder.join("automatic-backup-record.json.partial");
+                if is_failing {
+                    fs::create_dir(in_the_way).unwrap();
+                } else {
+                    fs::remove_dir(in_the_way).unwrap();
+                }
+            }
+            #[cfg(unix)]
+            Self::FolderNotSynced => {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = if is_failing { 0o300 } else { 0o700 };
+                fs::set_permissions(data_folder, fs::Permissions::from_mode(mode)).unwrap();
+            }
+        }
+    }
+}
+
+/// Names a file and then stops the record in `data_folder` from reaching the disk, once.
+struct UnrecordedAfterRename<'a> {
+    inner: ProviderFolder,
+    data_folder: &'a Path,
+    why: Cell<Option<Unrecorded>>,
+}
+
+impl BackupFolder for UnrecordedAfterRename<'_> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)?;
+        if let Some(why) = self.why.take() {
+            why.set(self.data_folder, true);
+        }
+        Ok(())
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_moved_home_stays_inside_until_the_record_of_its_copy_is_on_the_disk() {
+    for &why in Unrecorded::EACH {
+        let (library, scratch) = keeping_three("job-unrecorded-moving").await;
+        let path = scratch.path().join("Backups");
+        let folder = UnrecordedAfterRename {
+            inner: ProviderFolder(path.clone()),
+            data_folder: library.path(),
+            why: Cell::new(Some(why)),
+        };
+        let inside = kept_inside(&library, 0, 2).await;
+
+        run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * DAY_MS);
+        why.set(library.path(), false);
+        let still_inside = library.private_names();
+        run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 3 * DAY_MS);
+
+        assert_eq!(still_inside, inside, "{why:?}");
+        let home = names_in(&path);
+        assert!(home.starts_with(&inside), "{why:?}: {home:?}");
+        assert!(library.private_names().is_empty(), "{why:?}");
+        let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+        assert!(recorded.into_iter().map(|(name, _)| name).eq(home));
+    }
+}
+
 /// A turn free when the run takes it, and wanted by a restore ever after.
 struct WantedAtOnce(Cell<bool>);
 
@@ -2422,15 +2516,22 @@ async fn a_lost_record_prunes_nothing_older_in_the_home_folder() {
 
 /// Three automatic backups and a copy made before a restore on an earlier phone, brought to a new one inside the app without their record.
 async fn on_a_new_phone(name: &str) -> (TestLibrary, Vec<String>) {
-    let earlier = TestLibrary::with_a_folder(&format!("{name}-earlier")).await;
-    backed_up_daily(&earlier, &NoHomeFolders, 3).await;
-    let bytes = backup_of(&earlier).await;
-    keep_copy_at(&earlier, &NoHomeFolders, FIRST_RUN_MS + 3 * DAY_MS, &bytes).unwrap();
     let new = TestLibrary::with_a_folder(name).await;
     new.choose(AutomaticBackups {
         keep: Keep::Three,
         ..AutomaticBackups::default()
     });
+    let names = brought_to(&new, name).await;
+    assert_eq!(new.private_names(), names);
+    (new, names)
+}
+
+/// Brings `new` what an earlier phone kept inside the app, without its record, and answers the names.
+async fn brought_to(new: &TestLibrary, name: &str) -> Vec<String> {
+    let earlier = TestLibrary::with_a_folder(&format!("{name}-earlier")).await;
+    backed_up_daily(&earlier, &NoHomeFolders, 3).await;
+    let bytes = backup_of(&earlier).await;
+    keep_copy_at(&earlier, &NoHomeFolders, FIRST_RUN_MS + 3 * DAY_MS, &bytes).unwrap();
     let brought = new.path().join(PRIVATE_FOLDER);
     fs::create_dir_all(&brought).unwrap();
     for file in earlier.private_names() {
@@ -2440,9 +2541,9 @@ async fn on_a_new_phone(name: &str) -> (TestLibrary, Vec<String>) {
         )
         .unwrap();
     }
-    let names = new.private_names();
+    let names = earlier.private_names();
     assert_eq!(names.len(), 4);
-    (new, names)
+    names
 }
 
 fn asked_for_recent(
@@ -2521,6 +2622,22 @@ async fn backups_brought_to_a_new_phone_are_pruned_before_any_it_makes_and_safet
     kept.sort_unstable();
     assert_eq!(library.private_names(), kept);
     assert_eq!(library.record().before_restore.len(), 1);
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_phone_that_has_its_own_go_before_any_of_those() {
+    let library = TestLibrary::with_a_folder("job-brought-after-own").await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let mut own = backed_up_later(&library, &NoHomeFolders, 10, 2).await;
+    let brought = brought_to(&library, "job-brought-after-own").await;
+
+    own.extend(backed_up_later(&library, &NoHomeFolders, 12, 1).await);
+
+    let kept = [&own[..], &brought[3..]].concat();
+    assert_eq!(library.private_names(), kept);
 }
 
 #[tokio::test]
