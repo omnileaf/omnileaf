@@ -1,13 +1,6 @@
 import { createHash } from "node:crypto";
 
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  expect,
-  onTestFinished,
-  test,
-} from "vitest";
+import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
 
 import {
   ANDROID_TEST_APP_ID,
@@ -191,12 +184,11 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     );
   }
 
-  afterEach(leaveTheReader);
-
-  afterAll(async () => {
-    for (const folder of folders) {
+  afterEach(async () => {
+    for (const folder of folders.splice(0)) {
       await folder.remove();
     }
+    await leaveTheReader();
   });
 
   async function newFolder(): Promise<DocumentsFixture> {
