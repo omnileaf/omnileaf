@@ -617,7 +617,7 @@
       const page = book.pages[index];
       return page === undefined
         ? []
-        : [{ index, path: page.path, shown: splitPanel?.rect }];
+        : [{ index, path: page.path, rotation, shown: splitPanel?.rect }];
     });
     if (pages.length === 0) {
       return;

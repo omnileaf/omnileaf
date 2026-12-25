@@ -55,6 +55,7 @@ const FIRST_CROP = {
   y: 337,
   width: 1350,
   height: 2026,
+  turn: "upright",
 };
 const FRAMES_MS = 50;
 const LOCKED_WITHIN_MS = 500;
@@ -300,6 +301,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       generation: GENERATION,
       pageWidth: PAGE_WIDTH,
       pageHeight: PAGE_HEIGHT,
+      turn: "upright",
     });
     const slack = 12;
     for (const [drawn, wanted] of [

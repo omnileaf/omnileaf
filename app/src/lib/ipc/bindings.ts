@@ -1324,7 +1324,11 @@ export type PanelPreviewRequest = {
 	height: number,
 	pageWidth: number,
 	pageHeight: number,
+	turn: PanelTurn,
 };
+
+/**  How far clockwise the reader had turned the page when its crop was opened. */
+export type PanelTurn = "upright" | "quarter" | "half" | "threeQuarters";
 
 export type Platform = "android" | "ios" | "macos" | "windows" | "linux";
 

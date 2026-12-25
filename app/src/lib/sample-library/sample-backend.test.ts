@@ -6,6 +6,7 @@ import {
   type DetailField,
   type LibraryFilter,
   type LibraryListing,
+  type PanelTurn,
 } from "#lib/ipc/bindings.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
 
@@ -4434,6 +4435,83 @@ test("returns whole-page panel metadata only for paths in the open sample book",
   expect(await backend.pagePanels(request)).toBeNull();
 });
 
+type ShownAt = (x: number, y: number) => readonly [number, number];
+
+test("turns the selected sample pixels with the page", async () => {
+  const { backend } = backendFor();
+  const opened = await backend.openBook(sampleBookId(4, 1), []);
+  const [page] = opened.pages;
+  if (page?.size == null || opened.generation == null) {
+    throw new Error("the sample book has no open page");
+  }
+  const { width, height } = page.size;
+  const { path } = page;
+  const { generation } = opened;
+
+  const pixelsTurned = async (turn: PanelTurn): Promise<ImageData> => {
+    const preview = await backend.previewPanelExport({
+      path,
+      generation,
+      x: 0,
+      y: 0,
+      width,
+      height,
+      pageWidth: width,
+      pageHeight: height,
+      turn,
+    });
+    if (preview.kind !== "ready") {
+      throw new Error("the sample crop could not be rendered");
+    }
+    const image = new Image();
+    image.src = `data:image/png;base64,${preview.pngBase64}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("the crop cannot be read");
+    }
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, canvas.width, canvas.height);
+  };
+  /** How far each colour of the turned picture is, on average, from the upright pixel it should show. */
+  const differenceFrom = (
+    upright: ImageData,
+    turned: ImageData,
+    shownAt: ShownAt,
+  ): number => {
+    let difference = 0;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const [across, down] = shownAt(x, y);
+        const from = 4 * (y * width + x);
+        const to = 4 * (down * turned.width + across);
+        difference += Math.abs(
+          (upright.data[from] ?? 0) - (turned.data[to] ?? 0),
+        );
+      }
+    }
+    return difference / (width * height);
+  };
+  const upright = await pixelsTurned("upright");
+  const turns: readonly (readonly [PanelTurn, ShownAt])[] = [
+    ["quarter", (x, y) => [height - 1 - y, x]],
+    ["half", (x, y) => [width - 1 - x, height - 1 - y]],
+    ["threeQuarters", (x, y) => [y, width - 1 - x]],
+  ];
+  expect(
+    differenceFrom(upright, upright, (x, y) => [width - 1 - x, y]),
+  ).toBeGreaterThan(1);
+
+  for (const [turn, shownAt] of turns) {
+    const turned = await pixelsTurned(turn);
+
+    expect(turned.width).toBe(turn === "half" ? width : height);
+    expect(turned.height).toBe(turn === "half" ? height : width);
+    expect(differenceFrom(upright, turned, shownAt)).toBeLessThan(1);
+  }
+});
+
 test("previews the selected sample pixels and expires the token in Screenshot mode", async () => {
   const { backend } = backendFor();
   const opened = await backend.openBook(sampleBookId(4, 1), []);
@@ -4450,6 +4528,7 @@ test("previews the selected sample pixels and expires the token in Screenshot mo
     height: 5,
     pageWidth: page.size.width,
     pageHeight: page.size.height,
+    turn: "upright",
   } as const;
 
   const preview = await backend.previewPanelExport(request);

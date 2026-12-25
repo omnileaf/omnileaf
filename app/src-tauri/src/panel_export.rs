@@ -52,6 +52,28 @@ pub(crate) struct PanelPreviewRequest {
     height: u32,
     page_width: u32,
     page_height: u32,
+    turn: PanelTurn,
+}
+
+/// How far clockwise the reader had turned the page when its crop was opened.
+#[derive(Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PanelTurn {
+    Upright,
+    Quarter,
+    Half,
+    ThreeQuarters,
+}
+
+impl From<PanelTurn> for CropTurn {
+    fn from(turn: PanelTurn) -> Self {
+        match turn {
+            PanelTurn::Upright => Self::Upright,
+            PanelTurn::Quarter => Self::Quarter,
+            PanelTurn::Half => Self::Half,
+            PanelTurn::ThreeQuarters => Self::ThreeQuarters,
+        }
+    }
 }
 
 impl From<PanelPreviewRequest> for PagePanelCropRequest {
@@ -70,7 +92,7 @@ impl From<PanelPreviewRequest> for PagePanelCropRequest {
                     width: request.page_width,
                     height: request.page_height,
                 },
-                turn: CropTurn::Upright,
+                turn: request.turn.into(),
             },
         }
     }

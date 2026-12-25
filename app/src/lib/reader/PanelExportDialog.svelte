@@ -21,7 +21,11 @@
 
   import type { Size } from "./page-fit.ts";
   import PanelCropEditor from "./PanelCropEditor.svelte";
-  import type { CropPage, Selection } from "./panel-selection.ts";
+  import {
+    cropArea,
+    type CropPage,
+    type Selection,
+  } from "./panel-selection.ts";
 
   type Delivery = "save" | "share";
 
@@ -212,12 +216,7 @@
       .previewPanelExport({
         path: page.path,
         generation,
-        x: selection.left,
-        y: selection.top,
-        width: selection.right - selection.left,
-        height: selection.bottom - selection.top,
-        pageWidth: size.width,
-        pageHeight: size.height,
+        ...cropArea(selection, size, page.rotation),
       })
       .catch(() => undefined);
     const preview = answer?.status === "ok" ? answer.data : undefined;
