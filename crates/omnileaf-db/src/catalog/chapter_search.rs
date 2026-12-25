@@ -296,7 +296,7 @@ pub fn search_chapters(
     search: &SeriesSearch,
     request: &PageRequest,
 ) -> Result<Page<ChapterHit>, Error> {
-    let Lookup::Phrases(phrases) = &search.text.0 else {
+    let Lookup::Phrases(phrases) = &search.text.lookup else {
         return Ok(Page {
             items: Vec::new(),
             next: None,
@@ -331,7 +331,7 @@ pub fn search_chapters_count(
     connection: &Connection,
     search: &SeriesSearch,
 ) -> Result<Option<u32>, Error> {
-    let Lookup::Phrases(phrases) = &search.text.0 else {
+    let Lookup::Phrases(phrases) = &search.text.lookup else {
         return Ok(Some(0));
     };
     let _snapshot = snapshot(connection)?;
@@ -355,7 +355,7 @@ pub(crate) fn search_finds_a_chapter(
     connection: &Connection,
     search: &SeriesSearch,
 ) -> Result<bool, Error> {
-    let Lookup::Phrases(phrases) = &search.text.0 else {
+    let Lookup::Phrases(phrases) = &search.text.lookup else {
         return Ok(false);
     };
     let _snapshot = snapshot(connection)?;

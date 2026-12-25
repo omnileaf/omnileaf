@@ -60,10 +60,11 @@ macro_rules! series_matching_by_tag_or_person {
     };
 }
 
+/// Looks for a phrase with no trigram, which FTS5 finds in no row, where no query for chapter titles is bound.
 macro_rules! series_matching_by_chapter_title {
     () => {
         "SELECT rowid >> 32 FROM series_chapter_title_fts
-            WHERE series_chapter_title_fts MATCH :phrases"
+            WHERE series_chapter_title_fts MATCH coalesce(:chapter_phrases, '\"\"')"
     };
 }
 
@@ -76,13 +77,6 @@ const FORGET_MATCHES: &str = "DELETE FROM temp.search_matches";
 const NOTE_MATCHES: &str = concat!(
     "INSERT OR IGNORE INTO temp.search_matches (local_id) ",
     matching_series!()
-);
-
-const NOTE_MATCHES_BY_NAME: &str = concat!(
-    "INSERT OR IGNORE INTO temp.search_matches (local_id) ",
-    series_matching_by_title!(),
-    " UNION ALL ",
-    series_matching_by_tag_or_person!()
 );
 
 /// Lists each stage's series found in the table of the search's matches, which `note_matches` fills once for the page.
@@ -157,7 +151,12 @@ pub fn search_page(
     search: &SeriesSearch,
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
-    page_noting(NOTE_MATCHES, connection, search, request)
+    page_of(
+        connection,
+        search,
+        search.text.in_chapter_titles.as_deref(),
+        request,
+    )
 }
 
 /// The page of a search by the series' own titles, tags and people, for a list that says nothing of a chapter's title and so has no reason to show for one.
@@ -166,24 +165,24 @@ pub fn search_page_by_name(
     search: &SeriesSearch,
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
-    page_noting(NOTE_MATCHES_BY_NAME, connection, search, request)
+    page_of(connection, search, None, request)
 }
 
 #[tracing::instrument(name = "search_page", skip_all, fields(filter = ?search.filter, size = ?request.size))]
-fn page_noting(
-    note_matches_with: &str,
+fn page_of(
     connection: &Connection,
     search: &SeriesSearch,
+    in_chapter_titles: Option<&str>,
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
-    let lookup = &search.text.0;
+    let lookup = &search.text.lookup;
     if connection.is_autocommit() {
         keep_search_matches(connection)?;
     }
     let _snapshot = snapshot(connection)?;
     let bound: &[(&str, &dyn ToSql)] = match lookup {
         Lookup::Phrases(phrases) => {
-            note_matches(connection, note_matches_with, phrases)?;
+            note_matches(connection, phrases, in_chapter_titles)?;
             &[]
         }
         Lookup::Characters(characters) => &[(":characters", characters)],
@@ -202,7 +201,7 @@ fn page_noting(
 
 #[tracing::instrument(skip_all, fields(filter = ?search.filter))]
 pub fn search_count(connection: &Connection, search: &SeriesSearch) -> Result<u32, Error> {
-    one_answer(connection, search, search.text.0.count())
+    one_answer(connection, search, search.text.lookup.count())
 }
 
 #[tracing::instrument(skip_all, fields(filter = ?search.filter))]
@@ -210,7 +209,7 @@ pub(crate) fn search_finds_a_series(
     connection: &Connection,
     search: &SeriesSearch,
 ) -> Result<bool, Error> {
-    one_answer(connection, search, search.text.0.any())
+    one_answer(connection, search, search.text.lookup.any())
 }
 
 fn one_answer<T: rusqlite::types::FromSql>(
@@ -218,12 +217,11 @@ fn one_answer<T: rusqlite::types::FromSql>(
     search: &SeriesSearch,
     sql: &str,
 ) -> Result<T, Error> {
-    let lookup = &search.text.0;
     let _snapshot = snapshot(connection)?;
     let tags = TagParams::read(connection, &search.filter)?;
     let filter = FilterParams::of(&search.filter, &tags);
     let mut params = filter.named().to_vec();
-    params.extend_from_slice(&lookup.bound());
+    params.extend(search.text.bound());
     Ok(connection
         .prepare_cached(sql)?
         .query_row(params.as_slice(), |row| row.get(0))?)
@@ -234,22 +232,34 @@ pub(crate) fn keep_search_matches(connection: &Connection) -> rusqlite::Result<(
     connection.execute(KEEP_MATCHES, []).map(drop)
 }
 
-fn note_matches(connection: &Connection, note_with: &str, phrases: &str) -> Result<(), Error> {
+fn note_matches(
+    connection: &Connection,
+    phrases: &str,
+    in_chapter_titles: Option<&str>,
+) -> Result<(), Error> {
     connection.prepare_cached(FORGET_MATCHES)?.execute([])?;
     connection
-        .prepare_cached(note_with)?
-        .execute(named_params! { ":phrases": phrases })?;
+        .prepare_cached(NOTE_MATCHES)?
+        .execute(named_params! {
+            ":phrases": phrases,
+            ":chapter_phrases": in_chapter_titles,
+        })?;
     Ok(())
 }
 
-impl Lookup {
-    fn bound(&self) -> [(&'static str, &dyn ToSql); 1] {
-        match self {
-            Self::Phrases(query) => [(":phrases", query)],
-            Self::Characters(characters) => [(":characters", characters)],
+impl SearchText {
+    fn bound(&self) -> Vec<(&'static str, &dyn ToSql)> {
+        match &self.lookup {
+            Lookup::Phrases(query) => vec![
+                (":phrases", query),
+                (":chapter_phrases", &self.in_chapter_titles),
+            ],
+            Lookup::Characters(characters) => vec![(":characters", characters)],
         }
     }
+}
 
+impl Lookup {
     const fn listing(&self) -> &'static Listing<TitlePlace> {
         match self {
             Self::Phrases(_) => &MATCHED,
@@ -307,8 +317,6 @@ mod tests {
         "UNION ALL",
         "SCAN series_chapter_title_fts VIRTUAL TABLE INDEX 0:M1",
     ];
-
-    const CHAPTER_TITLE_STEPS_FROM: usize = 17;
 
     /// Each series is looked up as the first of its matches is met, with nothing listed beforehand.
     fn looking_each_match_up_once(subquery: u8) -> Vec<String> {
@@ -378,10 +386,6 @@ mod tests {
         assert_eq!(
             scratch.query_plan_after(KEEP_MATCHES, NOTE_MATCHES),
             MATCHING_FIELDS
-        );
-        assert_eq!(
-            scratch.query_plan_after(KEEP_MATCHES, NOTE_MATCHES_BY_NAME),
-            MATCHING_FIELDS[..CHAPTER_TITLE_STEPS_FROM]
         );
     }
 

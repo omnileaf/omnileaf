@@ -1059,6 +1059,71 @@ async fn finds_no_series_by_the_file_names_or_the_numbers_of_its_chapters() {
     );
 }
 
+#[tokio::test]
+async fn searches_chapter_titles_for_little_words_only_beside_another_word() {
+    let library = Library::with("chapter-title-little-words", &CHAPTERED_SHELF).await;
+    library
+        .title_chapter("Sample Series 01", "Chapter 1", "The War of the Tides")
+        .await;
+
+    let the = named("The Harbour Letters", vec![MatchedField::Title]);
+    let war = named(
+        "Sample Series 01",
+        vec![chapter_title("The War of the Tides")],
+    );
+    for (text, found) in [
+        ("the", vec![the.clone()]),
+        ("THE", vec![the]),
+        ("of the", vec![]),
+        ("the, der und", vec![]),
+        ("the war", vec![war.clone()]),
+        ("war", vec![war]),
+    ] {
+        assert_eq!(library.matched(text).await, found, "{text}");
+        assert_eq!(
+            library.count(search(text, SeriesFilter::NONE)).await,
+            u32::try_from(found.len()).unwrap(),
+            "{text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn looks_for_the_words_typed_beside_a_chapter_s_number_in_chapter_titles_alone() {
+    let library = Library::with("chapter-title-typed-number", &CHAPTERED_SHELF).await;
+    library
+        .title_chapter("Sample Series 01", "Chapter 1", "Chapter 12: The Long Tide")
+        .await;
+    library
+        .title_chapter("Sample Series 02", VOLUME_ONE, "The Long Tide")
+        .await;
+
+    let both = vec![
+        named(
+            "Sample Series 01",
+            vec![chapter_title("Chapter 12: The Long Tide")],
+        ),
+        named("Sample Series 02", vec![chapter_title("The Long Tide")]),
+    ];
+    for (text, found) in [
+        ("chapter 12: the long tide", both.clone()),
+        ("Long Tide, Part 2", both),
+        ("chapter 12", vec![]),
+        ("chapter 12: the", vec![]),
+        (
+            "series 01",
+            vec![named("Sample Series 01", vec![MatchedField::Title])],
+        ),
+    ] {
+        assert_eq!(library.matched(text).await, found, "{text}");
+        assert_eq!(
+            library.count(search(text, SeriesFilter::NONE)).await,
+            u32::try_from(found.len()).unwrap(),
+            "{text}"
+        );
+    }
+}
+
 /// More matches than make a word common, all in one series that sorts after the others.
 const TITLE_MOST_CHAPTERS_ALIKE: &str = "WITH RECURSIVE counted(number) AS (
         SELECT 1 UNION ALL SELECT number + 1 FROM counted WHERE number < 1000
@@ -1068,7 +1133,7 @@ const TITLE_MOST_CHAPTERS_ALIKE: &str = "WITH RECURSIVE counted(number) AS (
         'Sample File', CAST(printf('%08d', counted.number) AS BLOB), 0
     FROM counted CROSS JOIN series WHERE series.title = ?1";
 const DETAIL_EVERY_BOOK: &str = "INSERT INTO book_details (book_id, title)
-    SELECT book.id, 'The Tide ' || hex(book.reading_order_key) FROM book
+    SELECT book.id, 'Harbour Tide ' || hex(book.reading_order_key) FROM book
     JOIN series ON series.local_id = book.series_local_id WHERE series.title = ?1
         AND book.title = 'Sample File'";
 
@@ -1083,10 +1148,10 @@ async fn names_the_first_matching_chapter_of_each_series_for_a_word_most_chapter
     let library = Library::with("chapter-title-common", &shelf).await;
     for (series, book, title) in [
         ("Early", "File 01", "Salt and Rope"),
-        ("Early", "File 03", "Chapter 3: The Gate"),
-        ("Early", "File 04", "The Keeper"),
-        ("Late", "File 29", "The Lantern"),
-        ("Late", "File 28", "Part 28: The Quay"),
+        ("Early", "File 03", "Chapter 3: Harbour Gate"),
+        ("Early", "File 04", "Harbour Keeper"),
+        ("Late", "File 29", "Harbour Lantern"),
+        ("Late", "File 28", "Part 28: Harbour Quay"),
         ("Named", "File 02", "File_02"),
         ("Numbered", "File 01", "Chapter 1"),
     ] {
@@ -1096,15 +1161,18 @@ async fn names_the_first_matching_chapter_of_each_series_for_a_word_most_chapter
         library.run(sql, vec!["Zeta".to_owned()]).await;
     }
 
-    let found = [library.matched("the").await, library.matched("tide").await];
+    let found = [
+        library.matched("harbour").await,
+        library.matched("tide").await,
+    ];
 
-    let zeta = || named("Zeta", vec![chapter_title("The Tide 3030303030303031")]);
+    let zeta = || named("Zeta", vec![chapter_title("Harbour Tide 3030303030303031")]);
     assert_eq!(
         found,
         [
             vec![
-                named("Early", vec![chapter_title("Chapter 3: The Gate")]),
-                named("Late", vec![chapter_title("Part 28: The Quay")]),
+                named("Early", vec![chapter_title("Chapter 3: Harbour Gate")]),
+                named("Late", vec![chapter_title("Part 28: Harbour Quay")]),
                 zeta(),
             ],
             vec![zeta()],

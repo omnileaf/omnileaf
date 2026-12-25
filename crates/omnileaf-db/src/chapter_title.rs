@@ -273,6 +273,15 @@ const SPELLED_NUMBERS: &[&str] = &[
     "dört",
 ];
 
+/// Words English, German, French, Spanish, Portuguese and Italian titles share whatever they are about, so a search for nothing else says nothing of a chapter.
+const LITTLE_WORDS: &[&str] = &[
+    "and", "are", "auf", "aus", "aux", "avec", "bei", "but", "che", "com", "con", "dans", "das",
+    "degli", "dei", "del", "della", "delle", "dello", "dem", "den", "der", "des", "die", "dos",
+    "ein", "eine", "einem", "einen", "einer", "eines", "for", "from", "für", "gli", "into", "las",
+    "les", "los", "mit", "nel", "nella", "par", "para", "per", "por", "pour", "que", "that", "the",
+    "uma", "una", "unas", "und", "une", "unos", "vom", "von", "was", "with", "zum", "zur",
+];
+
 /// The most words a spelled number runs to.
 const LONGEST_SPELLED_NUMBER: usize = 4;
 
@@ -285,8 +294,20 @@ pub(crate) fn chapter_title_words<'t>(title: &'t str, file_title: &str) -> Optio
     if title.is_empty() || repeats_file_name(title, file_title) {
         return None;
     }
+    words_beyond_its_number(title)
+}
+
+/// The words of a title, or of a search for one, beyond its number, absent where there is only a number.
+pub(crate) fn words_beyond_its_number(title: &str) -> Option<&str> {
     let rest = words_beyond_a_number(title);
     rest.contains(char::is_alphanumeric).then_some(rest)
+}
+
+/// Whether a typed word, whatever its letter case and the marks around it, is one that titles share whatever they are about.
+pub(crate) fn is_little_word(word: &str) -> bool {
+    let bare =
+        word.trim_matches(|letter: char| !letter.is_alphanumeric() && !is_combining_mark(letter));
+    LITTLE_WORDS.contains(&fold_case(bare).as_str())
 }
 
 /// The title without the number expressions at its start and at its end, whole where it has neither.
@@ -803,6 +824,18 @@ mod tests {
         let kept: Vec<_> = titles.map(|(title, _)| (title, words(title))).to_vec();
 
         assert_eq!(kept, titles.map(|(title, rest)| (title, Some(rest))));
+    }
+
+    #[test]
+    fn tells_a_little_word_by_its_letters_alone() {
+        for word in LITTLE_WORDS {
+            assert_eq!(fold_case(word), *word, "{word} is compared folded");
+        }
+
+        let little = ["THE", "the,", "“Der", "FÜR", "Fu\u{308}r"].map(is_little_word);
+        let others = ["war", "then", "sin", "est", "the-end", "", "…"].map(is_little_word);
+
+        assert_eq!((little, others), ([true; 5], [false; 7]));
     }
 
     #[test]

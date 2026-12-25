@@ -149,17 +149,19 @@ pub fn search_findings(
     }
     let _snapshot = snapshot(connection)?;
     let series = json_numbers(found.iter().map(|one| one.local_number));
-    match text.map(|text| &text.0) {
+    match text.map(|text| (&text.lookup, &text.in_chapter_titles)) {
         None => {}
-        Some(Lookup::Characters(_)) => {
+        Some((Lookup::Characters(_), _)) => {
             for one in &mut findings {
                 one.matched.push(MatchedField::Title);
             }
         }
-        Some(Lookup::Phrases(query)) => {
+        Some((Lookup::Phrases(query), in_chapter_titles)) => {
             let phrases = Lookup::folded_phrases(query);
             note_matched_fields(connection, &phrases, &series, &mut findings)?;
-            note_chapter_titles(connection, query, &phrases, found, &mut findings)?;
+            if let Some(query) = in_chapter_titles {
+                note_chapter_titles(connection, query, found, &mut findings)?;
+            }
         }
     }
     if found.iter().any(|one| one.continues_from.is_some()) {
@@ -227,7 +229,6 @@ type ReadingOrderPlace = (Vec<u8>, Vec<u8>);
 fn note_chapter_titles(
     connection: &Connection,
     query: &str,
-    phrases: &[String],
     found: &[SeriesSummary],
     findings: &mut [SeriesFindings],
 ) -> Result<(), Error> {
@@ -248,7 +249,7 @@ fn note_chapter_titles(
     let matches = if let Some(matches) = few {
         matches
     } else {
-        name_first_chapters(connection, phrases, &mut unexplained)?;
+        name_first_chapters(connection, &Lookup::folded_phrases(query), &mut unexplained)?;
         matches_in_places(
             connection,
             CHAPTER_TITLE_MATCHES_FROM,

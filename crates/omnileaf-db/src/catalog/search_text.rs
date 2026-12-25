@@ -1,7 +1,15 @@
-use crate::{Error, letter_case::fold_case};
+use crate::{
+    Error,
+    chapter_title::{is_little_word, words_beyond_its_number},
+    letter_case::fold_case,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SearchText(pub(crate) Lookup);
+pub struct SearchText {
+    pub(crate) lookup: Lookup,
+    /// The full-text query for the titles of a series' chapters, absent for text that says nothing of one.
+    pub(crate) in_chapter_titles: Option<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Lookup {
@@ -33,8 +41,20 @@ impl SearchText {
         } else {
             Lookup::Phrases(full_text_query(&words))
         };
-        Ok(Some(Self(lookup)))
+        Ok(Some(Self {
+            lookup,
+            in_chapter_titles: chapter_title_query(&joined),
+        }))
     }
+}
+
+/// Looks for the words typed beside a chapter's number, as the index holds them, unless each is a little word or too short to be found alone.
+fn chapter_title_query(text: &str) -> Option<String> {
+    let words: Vec<&str> = words_beyond_its_number(text)?.split_whitespace().collect();
+    words
+        .iter()
+        .any(|word| !is_shorter_than_a_trigram(word) && !is_little_word(word))
+        .then(|| full_text_query(&words))
 }
 
 impl Lookup {
@@ -99,7 +119,7 @@ mod tests {
     use super::*;
 
     fn lookup(text: &str) -> Lookup {
-        SearchText::parse(text).unwrap().unwrap().0
+        SearchText::parse(text).unwrap().unwrap().lookup
     }
 
     fn phrases(text: &str) -> Lookup {
@@ -183,6 +203,33 @@ mod tests {
             Lookup::folded_phrases(&query),
             ["harbour", "say", r#""hi" 4 ü"#]
         );
+    }
+
+    #[test]
+    fn looks_in_chapter_titles_for_the_words_beside_a_number_unless_all_are_little_or_short() {
+        let queries = [
+            "The War",
+            "Chapter 12: The Long Tide",
+            "Tide of 7",
+            "the",
+            "The, und",
+            "it of the",
+            "a b c",
+            "Chapter 12",
+            "12: the",
+            "ab",
+        ]
+        .map(|text| SearchText::parse(text).unwrap().unwrap().in_chapter_titles);
+
+        let expected = [
+            Some(r#""The" "War""#),
+            Some(r#""The" "Long" "Tide""#),
+            Some(r#""Tide of""#),
+        ]
+        .into_iter()
+        .chain([None; 7])
+        .map(|query| query.map(str::to_owned));
+        assert!(queries.into_iter().eq(expected));
     }
 
     #[test]
