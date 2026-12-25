@@ -3868,6 +3868,22 @@ test("finds a series by the title of a chapter its file names, and says which", 
   expect(await backend.librarySearchCount(search)).toBe(1);
 });
 
+test("leaves a series only its chapter's title names out of a list of titles alone", async () => {
+  const { backend } = backendFor();
+  const titlesFor = async (text: string) => {
+    const page = await backend.librarySearch(
+      null,
+      chapterSearch(text),
+      "titlesOnly",
+    );
+    return page.series.map(({ series }) => series.id);
+  };
+
+  expect(await titlesFor("breakwater station")).toEqual([]);
+  expect(await titlesFor("series 08")).toEqual([sampleSeriesId(8)]);
+  expect(await titlesFor("")).toContain(sampleSeriesId(8));
+});
+
 async function chapterFileStatesOfSeries(backend: FakeBackend, number: number) {
   const hits = await everyChapterHit(backend, "volume");
   return new Set(

@@ -1632,6 +1632,15 @@ export function sampleBackend(
     );
   const namesMatching = (series: SampleSeries, text: string): boolean =>
     fieldsMatching(series, text) !== null;
+  /** Whether a list of titles alone holds the series, which one found only by a chapter's title could not say why. */
+  const isNamedBy = (series: SampleSeries, text: string): boolean => {
+    const matched = fieldsMatching(series, text);
+    return (
+      matched !== null &&
+      (matched.length === 0 ||
+        matched.some(({ field }) => field !== "chapterTitle"))
+    );
+  };
   const passesTextSearch = (
     series: SampleSeries,
     filter: LibraryFilter,
@@ -3123,13 +3132,13 @@ export function sampleBackend(
     librarySearch: async (after, search, detail) => {
       await libraryReady();
       const text = search.text.trim().toLocaleLowerCase();
+      const finds = detail === "reasons" ? namesMatching : isNamedBy;
       const found = sorted({
         ...listing,
         filter: { ...search.filter, formats: [] },
       }).filter(
         (series) =>
-          holdsFormats(search.filter.formats, series) &&
-          namesMatching(series, text),
+          holdsFormats(search.filter.formats, series) && finds(series, text),
       );
       const page = pageOf(found, after);
       return {
