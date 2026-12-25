@@ -220,7 +220,7 @@ test("leaves the raised shadow off the macOS box", async () => {
 });
 
 for (const checked of [true, "indeterminate"] as const) {
-  test(`draws an Android phone's ${checked === true ? "tick" : "dash"} as the box's own heavy mark, not a Material icon`, async () => {
+  test(`draws an Android phone's ${checked === true ? "tick" : "dash"} as the box's own 2 px mark, not a Material icon`, async () => {
     await page.viewport(390, 844);
     document.documentElement.dataset.platform = "android";
     const { container } = await render(Checkbox, {
@@ -230,8 +230,10 @@ for (const checked of [true, "indeterminate"] as const) {
     });
 
     expect(container.querySelector("[data-icon]")).toBeNull();
-    expect(container.querySelector("svg")?.getAttribute("stroke-width")).toBe(
-      "3",
+    const mark = container.querySelector("svg");
+    expect(mark?.getAttribute("stroke-width")).toBe("2");
+    expect(mark?.querySelector("path")?.getAttribute("d")).toBe(
+      checked === true ? "M1.697 6.561 5.232 10.096 12.303 3.025" : "M2 7H12",
     );
   });
 }
