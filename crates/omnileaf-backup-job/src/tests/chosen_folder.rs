@@ -168,7 +168,8 @@ async fn backups_go_inside_the_app_while_the_chosen_folder_is_gone_and_return_wi
     assert_eq!(while_gone[0].0, BackupPlace::InsideApp);
     assert_eq!(back, BackupRun::Written(BackupPlace::ChosenFolder));
     assert_eq!(recovered.folder_problem, None);
-    assert_eq!(folders.names(CHOSEN_TREE).len(), 2);
+    assert_eq!(folders.names(CHOSEN_TREE).len(), 3);
+    assert!(library.private_names().is_empty());
     assert!(!folders.home().exists());
 }
 
@@ -351,4 +352,139 @@ async fn an_unchanged_library_is_not_backed_up_again_into_the_folder_that_holds_
 
     assert_eq!(unchanged, BackupRun::Unchanged);
     assert_eq!(elsewhere, BackupRun::Written(BackupPlace::ChosenFolder));
+}
+
+#[tokio::test]
+async fn backups_kept_inside_while_the_chosen_folder_was_gone_move_there_once_it_is_back() {
+    let (library, folders) = library_at_home("job-chosen-back").await;
+    choose(&library, CHOSEN_TREE);
+    let first = backed_up_by_hand(&library, &folders, 0..2);
+    folders.gone.set(true);
+    let inside = backed_up_later(&library, &folders, 2, 2).await;
+    folders.gone.set(false);
+
+    let back = run_at(&library, &folders, FIRST_RUN_MS + 5 * DAY_MS);
+
+    assert_eq!(back, BackupRun::Unchanged);
+    assert!(library.private_names().is_empty());
+    let kept = [&first[1..], &inside[..]].concat();
+    assert_eq!(folders.names(CHOSEN_TREE), kept);
+    assert!(!folders.home().exists());
+    let recorded = recorded_in(&library, BackupPlace::ChosenFolder);
+    assert!(recorded.into_iter().map(|(file, _)| file).eq(kept));
+    let last = library.record().last_success.unwrap();
+    assert_eq!(last.place, BackupPlace::ChosenFolder);
+    assert_eq!(last.file, inside[1]);
+    assert_eq!(library.record().folder_problem, None);
+}
+
+#[tokio::test]
+async fn backups_kept_inside_the_app_go_to_the_folder_chosen_since_never_to_the_ones_before() {
+    let (library, folders) = library_at_home("job-inside-then-chosen").await;
+    choose(&library, CHOSEN_TREE);
+    folders.gone.set(true);
+    let inside = backed_up_later(&library, &folders, 0, 2).await;
+    folders.gone.set(false);
+
+    choose(&library, OTHER_TREE);
+    run_at(&library, &folders, FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(folders.names(OTHER_TREE), inside);
+    assert!(folders.names(CHOSEN_TREE).is_empty());
+    assert!(!folders.home().exists());
+    assert!(library.private_names().is_empty());
+}
+
+#[tokio::test]
+async fn a_chosen_folder_that_can_no_longer_be_listed_while_backups_move_there_has_the_problem() {
+    let (library, scratch) = keeping_three("job-chosen-gone-moving").await;
+    let folder = GoneAfterRename {
+        inner: UnheardRename {
+            inner: ProviderFolder(scratch.path().join("Saved")),
+            ends: Cell::new(RenameEnds::TimedOut),
+        },
+        offline: Cell::new(true),
+        renames: Cell::new(0),
+    };
+    let inside = kept_inside(&library, 0, 1).await;
+    choose(&library, CHOSEN_TREE);
+    library.link_folder("Another shelf").await;
+
+    let ended = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(ended, BackupRun::Written(BackupPlace::InsideApp));
+    let problem = library.record().folder_problem.unwrap();
+    assert_eq!(problem.kind, FolderProblemKind::Unreachable);
+    assert_eq!(problem.tree, CHOSEN_TREE);
+    assert!(library.private_names().contains(&inside[0]));
+}
+
+#[tokio::test]
+async fn a_run_stopped_anywhere_while_moving_backups_to_a_chosen_folder_loses_none() {
+    let mut stopped = 0;
+    for step in 0.. {
+        let (library, scratch) = keeping_three("job-chosen-stopped-moving").await;
+        let path = scratch.path().join("Saved");
+        let folder = StoppableFolder::new(path.clone());
+        let inside = kept_inside(&library, 0, 3).await;
+        choose(&library, CHOSEN_TREE);
+
+        let ended = folder.run_stopped_at(&library, Some(step), FIRST_RUN_MS + 3 * DAY_MS);
+        let kept_somewhere: std::collections::BTreeSet<String> = library
+            .private_names()
+            .into_iter()
+            .chain(names_in(&path))
+            .filter(|name| crate::names::name_of_partial(name).is_none())
+            .collect();
+        folder.run_stopped_at(&library, None, FIRST_RUN_MS + 4 * DAY_MS);
+
+        assert!(
+            kept_somewhere.into_iter().eq(inside.clone()),
+            "stopped at {step}"
+        );
+        assert_eq!(names_in(&path), inside, "stopped at {step}");
+        assert!(library.private_names().is_empty(), "stopped at {step}");
+        let recorded = recorded_in(&library, BackupPlace::ChosenFolder);
+        assert!(
+            recorded.into_iter().map(|(name, _)| name).eq(inside),
+            "stopped at {step}"
+        );
+        assert!(library.record().unfinished.is_empty());
+        if ended.is_some() {
+            break;
+        }
+        stopped += 1;
+    }
+    assert!(stopped >= 7, "stopped at {stopped} steps of moving");
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_show_beside_a_chosen_folder_until_a_run_moves_them() {
+    let (library, brought) = on_a_new_phone("job-chosen-brought").await;
+    let folders = Folders::new("job-chosen-brought-folders");
+    choose(&library, CHOSEN_TREE);
+
+    let before = asked_for_recent(&library, &folders, &Mutex::new(()));
+    run_at(&library, &folders, FIRST_RUN_MS + 10 * DAY_MS);
+    let after = asked_for_recent(&library, &folders, &Mutex::new(()));
+
+    assert_eq!(before.len(), 4);
+    assert_eq!(library.private_names(), brought[3..]);
+    assert_eq!(folders.names(CHOSEN_TREE).len(), 3);
+    assert_eq!(folders.names(CHOSEN_TREE)[..2], brought[1..3]);
+    assert_eq!(after.len(), 4);
+}
+
+#[tokio::test]
+async fn backing_up_by_hand_after_a_choice_moves_what_was_kept_inside_the_app_too() {
+    let (library, folders) = library_at_home("job-chosen-by-hand").await;
+    let inside = kept_inside(&library, 0, 2).await;
+    choose(&library, CHOSEN_TREE);
+
+    now_at(&library, &folders, FIRST_RUN_MS + 3 * DAY_MS);
+
+    assert!(library.private_names().is_empty());
+    let kept = folders.names(CHOSEN_TREE);
+    assert_eq!(kept.len(), 3);
+    assert_eq!(kept[..2], inside);
 }

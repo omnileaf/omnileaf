@@ -202,12 +202,17 @@ impl BackupRecord {
             .filter(move |kept| kept.is_in(place, folder))
     }
 
-    /// Has the copy of `inside` made at home as `file` take its place, so it keeps its turn to be pruned, with the one inside after it until that is deleted.
-    pub(crate) fn brought_home(&mut self, inside: &KeptBackup, tree: Option<&str>, file: &str) {
+    /// Has the copy of `inside` made as `file` in the folder outside the app take its place, so it keeps its turn to be pruned, with the one inside after it until that is deleted.
+    pub(crate) fn moved_out(
+        &mut self,
+        inside: &KeptBackup,
+        (place, tree): (BackupPlace, Option<&str>),
+        file: &str,
+    ) {
         let copied = self
             .written
             .iter()
-            .position(|kept| kept.is_in(BackupPlace::HomeBackups, tree) && kept.file == file)
+            .position(|kept| kept.is_in(place, tree) && kept.file == file)
             .map(|at| self.written.remove(at));
         let turn = self.written.iter().position(|kept| kept == inside);
         if let (Some(copied), Some(turn)) = (copied, turn) {
@@ -217,7 +222,7 @@ impl BackupRecord {
             && success.place == inside.place
             && success.file == inside.file
         {
-            success.place = BackupPlace::HomeBackups;
+            success.place = place;
             file.clone_into(&mut success.file);
         }
     }

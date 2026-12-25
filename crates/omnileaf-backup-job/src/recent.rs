@@ -77,7 +77,7 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
         .written_in(current.0, current.1)
         .filter(|kept| current.2.contains(&kept.file))
         .collect();
-    if current.0 == BackupPlace::HomeBackups {
+    if current.0 != BackupPlace::InsideApp {
         let travelled = record
             .written_in(BackupPlace::InsideApp, None)
             .filter(|kept| kept.travelled && is_listed(kept));

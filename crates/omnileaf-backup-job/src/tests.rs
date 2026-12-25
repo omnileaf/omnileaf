@@ -2099,6 +2099,7 @@ impl BackupFolder for UnheardRename {
 async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_in_its_turn() {
     for ends in [RenameEnds::TimedOut, RenameEnds::Stopped] {
         let (library, scratch) = keeping_three("job-unheard").await;
+        library.choose(AutomaticBackups::default());
         let path = scratch.path().join("Backups");
         let folder = UnheardRename {
             inner: ProviderFolder(path.clone()),
@@ -2111,6 +2112,10 @@ async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_
         }
         assert_eq!(names_in(&path).len(), 5, "{ends:?}");
         folder.ends.set(RenameEnds::Heard);
+        library.choose(AutomaticBackups {
+            keep: Keep::Three,
+            ..AutomaticBackups::default()
+        });
 
         let last = backed_up_by_hand(&library, &Fixed(&folder), 5..6);
 

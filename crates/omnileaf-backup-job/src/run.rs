@@ -275,10 +275,7 @@ fn back_up<T: SharedTurn>(
     let Some(mut target) = run.target(destination.as_ref(), folder.as_deref(), &private) else {
         return run.fail(FailureKind::Unwritable);
     };
-    if ask == Ask::IfDue
-        && target.place == BackupPlace::HomeBackups
-        && run.bring_home(&mut target, &private).is_err()
-    {
+    if target.tree.is_some() && run.move_out(&mut target, &private).is_err() {
         if let Some(destination) = &destination {
             run.note_problem(FolderProblemKind::Unreachable, &destination.tree);
         }
@@ -587,8 +584,8 @@ impl Run<'_> {
         drop(self.record.save(self.data_folder));
     }
 
-    /// Copies the automatic backups kept inside the app into the home folder's Backups folder, the first written first, each deleted inside only once its copy is whole there and recorded, so a run stopped anywhere leaves one of the two; the rest wait for a later run once a restore waits or the folder takes no more; it fails only when the folder can no longer be listed.
-    fn bring_home(&mut self, target: &mut Target<'_>, private: &PathFolder) -> io::Result<()> {
+    /// Copies the automatic backups kept inside the app into the folder backups go to now, the first written first, each deleted inside only once its copy is whole there and recorded, so a run stopped anywhere leaves one of the two; the rest wait for a later run once a restore waits or the folder takes no more; it fails only when the folder can no longer be listed.
+    fn move_out(&mut self, target: &mut Target<'_>, private: &PathFolder) -> io::Result<()> {
         let inside: Vec<KeptBackup> = self
             .record
             .written_in(BackupPlace::InsideApp, None)
@@ -612,14 +609,14 @@ impl Run<'_> {
                 Found::Unreadable | Found::Another(_) | Found::Unidentified => continue,
             };
             let Some(file) = self
-                .copy_at_home(&kept, target)
-                .or_else(|| self.copy_home(&kept, &bytes, target))
+                .copy_out_there(&kept, target)
+                .or_else(|| self.copy_out(&kept, &bytes, target))
             else {
                 target.files = target.folder.files()?;
                 return Ok(());
             };
             self.record
-                .brought_home(&kept, target.tree.as_deref(), &file);
+                .moved_out(&kept, (target.place, target.tree.as_deref()), &file);
             if self.record.save_onto_disk(self.data_folder).is_err() {
                 return Ok(());
             }
@@ -646,7 +643,7 @@ impl Run<'_> {
     }
 
     /// The copy an earlier run made of `inside` before it was stopped, still whole where it was written.
-    fn copy_at_home(&self, inside: &KeptBackup, target: &Target<'_>) -> Option<String> {
+    fn copy_out_there(&self, inside: &KeptBackup, target: &Target<'_>) -> Option<String> {
         self.record
             .written_in(target.place, target.tree.as_deref())
             .find(|copy| {
@@ -657,7 +654,7 @@ impl Run<'_> {
             .map(|copy| copy.file.clone())
     }
 
-    fn copy_home(
+    fn copy_out(
         &mut self,
         inside: &KeptBackup,
         bytes: &[u8],
