@@ -5,10 +5,11 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
-  import { contentEnd } from "./notice-reach";
+  import { contentEnd, firstControlHeight } from "./notice-reach";
   import {
     DOCKED_BAR_TOAST_ROOM,
     getSnackbarRoom,
+    keepsNoticesUnder,
     roomBelow,
     startWithin,
   } from "./toast-room";
@@ -27,6 +28,7 @@
   let isSettling = $state(false);
   let overhang = $state(0);
   let isReached = $state(false);
+  let isCrowded = $state(false);
 
   const scroller = $derived(spacer === null ? undefined : scrollerOf(spacer));
   const covered = $derived(
@@ -37,7 +39,9 @@
       scroller !== undefined &&
       room?.isHeldAboveBarIn(scroller) === true,
   );
-  const needed = $derived(isHeldByBar || !isReached ? 0 : covered + overhang);
+  const needed = $derived(
+    isHeldByBar || isCrowded || !isReached ? 0 : covered + overhang,
+  );
   const size = $derived.by(() => {
     if (shown === 0) {
       return "0px";
@@ -81,10 +85,13 @@
       !(scroller instanceof HTMLElement)
     ) {
       isReached = false;
+      isCrowded = false;
       return;
     }
     const area = scroller;
     const end = spacer;
+    const isInModal =
+      area.closest("[role=dialog], [role=alertdialog]") !== null;
     const measure = (): void => {
       const clear = area.clientHeight - covered;
       const start = startWithin(end, area);
@@ -93,6 +100,8 @@
       const ownEnd = Number.parseFloat(getComputedStyle(area).paddingBlockEnd);
       overhang = Math.min(ownEnd, Math.max(0, Math.ceil(reach - start)));
       isReached = start > clear && (start > area.clientHeight || reach > clear);
+      isCrowded =
+        isInModal && isReached && (firstControlHeight(area) ?? clear) > clear;
     };
     measure();
     const layouts = new ResizeObserver(measure);
@@ -123,6 +132,13 @@
   });
 
   $effect(() => {
+    const sheet = scroller?.closest("[role=dialog], [role=alertdialog]");
+    return isCrowded && sheet instanceof HTMLElement
+      ? keepsNoticesUnder(sheet)
+      : undefined;
+  });
+
+  $effect(() => {
     if (!isAboveDockedBar || scroller === undefined) {
       return;
     }
@@ -132,6 +148,7 @@
   $effect(() => {
     if (
       isAboveDockedBar ||
+      isCrowded ||
       covered === 0 ||
       !(scroller instanceof HTMLElement)
     ) {

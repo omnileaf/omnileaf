@@ -306,6 +306,14 @@ export function isModalOverNotices(): boolean {
   return modalsOverNotices.size > 0;
 }
 
+/** Has a notice wait under a sheet that can't scroll its own controls clear of it. */
+export function keepsNoticesUnder(sheet: HTMLElement): () => void {
+  untrack(() => modalsOverNotices.add(sheet));
+  return () => {
+    untrack(() => modalsOverNotices.delete(sheet));
+  };
+}
+
 type Place = "own row" | "under" | { readonly room: number };
 
 /** An Android phone's notice goes above a whole sheet or dialog in which nothing scrolls clear of it. Without the space for that it stays above the action row of a sheet tall enough to keep its heading clear, and waits under any other. */

@@ -34,3 +34,11 @@ export function contentEnd(scroller: HTMLElement, end: Element): number {
   }
   return lowest - area.top - scroller.clientTop + scroller.scrollTop;
 }
+
+/** The height of the control a sheet's list opens on; taller rows further down can be read and tapped a part at a time as they scroll by. */
+export function firstControlHeight(scroller: HTMLElement): number | undefined {
+  const heights = [...scroller.querySelectorAll(CONTROLS)].map(
+    (control) => control.getBoundingClientRect().height,
+  );
+  return heights.find((height) => height > 1);
+}
