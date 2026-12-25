@@ -757,6 +757,39 @@ async function stopTheAppOnce(
   }
 }
 
+const TRIES_AT_A_MOMENT = 5;
+
+/** Tries a moment again after a miss, once the app has told of the restore that went past it. */
+async function untilCaught(
+  session: Session,
+  round: () => Promise<void>,
+): Promise<void> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      await round();
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof MomentMissedError) ||
+        tries === TRIES_AT_A_MOMENT
+      ) {
+        throw error;
+      }
+      await reopenTestApp(session);
+      await restoreNoteToGo();
+      await openLibraryPage(session);
+    }
+  }
+}
+
+async function restoreNoteToGo(): Promise<void> {
+  await pollUntil(
+    async () => ((await isOnPhone(RESTORE_NOTE)) ? undefined : true),
+    ANSWER_TIMEOUT_MS,
+    "the note of the restore to go once it is told",
+  );
+}
+
 async function holdsForTheApp(condition: string): Promise<boolean> {
   return (await asTheApp(`if ${condition}; then echo yes; fi`)) === "yes";
 }
@@ -790,7 +823,9 @@ describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
             );
           await call(session, "back_up_now");
 
-          for (const stop of STOPPED_ONCE) {
+          const stopAt = async (
+            stop: (typeof STOPPED_ONCE)[number],
+          ): Promise<void> => {
             const { moment, copiesRecorded, isRestored } = stop;
             await session.run(SHELF_A_SERIES(`Shelf ${moment}`));
             const before = await categories(session);
@@ -828,11 +863,7 @@ describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
                 : LIBRARY_HEADING,
               ANSWER_TIMEOUT_MS,
             );
-            await pollUntil(
-              async () => ((await isOnPhone(RESTORE_NOTE)) ? undefined : true),
-              ANSWER_TIMEOUT_MS,
-              "the note of the restore to go once it is told",
-            );
+            await restoreNoteToGo();
             expect(await session.run(SHOWS_RESTORED), moment).toBe(isRestored);
             const copies = await safetyCopies();
             if (isRestored) {
@@ -841,6 +872,10 @@ describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
               expect(copies, moment).toEqual(copiesBefore);
             }
             await openLibraryPage(session);
+          };
+
+          for (const stop of STOPPED_ONCE) {
+            await untilCaught(session, () => stopAt(stop));
           }
         });
       });
