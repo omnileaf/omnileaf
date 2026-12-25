@@ -573,7 +573,10 @@ test.each([1, 2])(
       width: PHONE_BOOKS_COLUMN,
     });
 
-    for (const name of ["Volume 1 New Read", "A winter special New Unread"]) {
+    for (const name of [
+      "Volume 1 New Bookmarked Read",
+      "A winter special New Unread",
+    ]) {
       const link = page.getByRole("link", { name, exact: true });
       await expect.element(link).toBeVisible();
       const badge = newBadgeIn(link.element());
@@ -588,7 +591,7 @@ test.each([1, 2])(
       expect(badge.scrollHeight).toBeLessThanOrEqual(badge.clientHeight);
     }
     const read = page.getByRole("link", {
-      name: "Volume 1 New Read",
+      name: "Volume 1 New Bookmarked Read",
       exact: true,
     });
     const check = read.element().querySelector("[data-read-mark]");
@@ -623,7 +626,7 @@ test("keeps New and Just read visible together on an Android phone cover", async
   });
 
   const link = page.getByRole("link", {
-    name: "Volume 1 New Read just now · 190 pages",
+    name: "Volume 1 New Bookmarked Read just now · 190 pages",
     exact: true,
   });
   await expect.element(link).toBeVisible();

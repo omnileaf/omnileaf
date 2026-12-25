@@ -120,6 +120,13 @@
       {#if showsNew}
         <span class="sr-only">{m.series_book_new()}</span>
       {/if}
+      {#if book.isBookmarked}
+        <span
+          class="hidden android:max-medium:sr-only android:max-medium:block"
+        >
+          {m.series_book_bookmarked()}
+        </span>
+      {/if}
       {#if showsFinish}
         <JustReadBadge />
         <span

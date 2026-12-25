@@ -2,6 +2,7 @@ import {
   continueReading,
   designsOnAndroid,
   MANGA,
+  openSeriesPage,
 } from "./android-design-screens.ts";
 import { boxOf, expect, test } from "./fixtures.ts";
 
@@ -43,6 +44,16 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
         height: cell.height + 2 * HIGHLIGHT_REACH,
       });
       expect((await boxOf(line)).width).toBeCloseTo(cell.width, 1);
+    });
+
+    test("says that a book is bookmarked", async ({ page }) => {
+      await openSeriesPage(page, MANGA);
+
+      await expect(
+        page
+          .getByRole("list", { name: "Volumes", exact: true })
+          .getByRole("link", { name: /^Volume 2.*Bookmarked.*Read/ }),
+      ).toBeVisible();
     });
   });
 
