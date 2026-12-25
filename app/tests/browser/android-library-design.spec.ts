@@ -128,6 +128,17 @@ test.describe("the library as designed", { tag: "@native" }, () => {
       );
     });
 
+    test("announces how many series are selected", async ({ page }) => {
+      await openLibrary(page);
+      await page.getByRole("button", { name: "More for the library" }).click();
+      await page.getByRole("menuitem", { name: "Select series" }).click();
+      await tiles(page).nth(1).getByRole("checkbox").click();
+
+      await expect(
+        page.getByRole("status").filter({ hasText: "1 selected" }),
+      ).toBeVisible();
+    });
+
     test("shades the title on a compact cover the way the designs do", async ({
       page,
     }) => {
