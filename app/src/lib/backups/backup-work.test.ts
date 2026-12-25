@@ -692,9 +692,19 @@ test.each([
   ["gettingFile", undefined, ["Couldn’t restore. Nothing changed."]],
   ["restoring", RESTORED, ["Library restored"]],
   [
+    "restoring",
+    { kind: "restoreEnded", outcome: { kind: "failed" } } as const,
+    ["Couldn’t restore. Nothing changed."],
+  ],
+  [
     "undoing",
     { kind: "undoEnded", outcome: "undone" } as const,
     ["Restore undone"],
+  ],
+  [
+    "undoing",
+    { kind: "undoEnded", outcome: "failed" } as const,
+    ["Couldn’t undo. Your earlier library is in Recent as Before restoring."],
   ],
   ["backingUp", undefined, ["Couldn’t back up. Nothing was saved."]],
   ["savingCopy", undefined, ["Couldn’t save the copy."]],
@@ -719,7 +729,6 @@ test.each(["restoring", "undoing"] as const)(
 test.each([
   { kind: "broke" },
   { kind: "notFinished" },
-  { kind: "restoreEnded", outcome: { kind: "notFinished" } },
 ] as const satisfies BackupWorkOutcome[])(
   "a restore that ended as %o once its page was left claims nothing",
   async (outcome) => {

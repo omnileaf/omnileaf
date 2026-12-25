@@ -527,9 +527,6 @@ export class RestoreFlow {
       case "failed":
         this.#failed();
         return;
-      case "notFinished":
-        this.tellNotFinished();
-        return;
       default:
         assertNever(outcome);
     }
@@ -571,9 +568,6 @@ export class RestoreFlow {
         break;
       case "failed":
         this.#fail(failureNotice(m.backups_undo_failed()));
-        break;
-      case "notFinished":
-        this.tellNotFinished();
         break;
       default:
         assertNever(answer);

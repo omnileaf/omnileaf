@@ -207,26 +207,12 @@ pub(crate) enum BackupWorkOutcome {
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 impl BackupWorkOutcome {
-    pub(crate) fn of_restore(outcome: RestoreOutcome) -> Self {
-        match outcome {
-            RestoreOutcome::NotFinished => Self::NotFinished,
-            outcome => Self::RestoreEnded { outcome },
-        }
-    }
-
-    pub(crate) const fn of_undo(outcome: UndoOutcome) -> Self {
-        match outcome {
-            UndoOutcome::NotFinished => Self::NotFinished,
-            outcome => Self::UndoEnded { outcome },
-        }
-    }
-
     /// What the command of a restore that ended this way answers.
     pub(crate) fn restore_answer(self) -> RestoreOutcome {
         match self {
             Self::RestoreEnded { outcome } => outcome,
             Self::UndoEnded { outcome } => outcome.into(),
-            _ => RestoreOutcome::NotFinished,
+            _ => RestoreOutcome::Failed,
         }
     }
 
@@ -234,7 +220,7 @@ impl BackupWorkOutcome {
     pub(crate) const fn undo_answer(&self) -> UndoOutcome {
         match self {
             Self::UndoEnded { outcome } => *outcome,
-            _ => UndoOutcome::NotFinished,
+            _ => UndoOutcome::Failed,
         }
     }
 }

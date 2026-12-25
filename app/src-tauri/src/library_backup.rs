@@ -215,8 +215,6 @@ pub(crate) enum RestoreOutcome {
     },
     /// The restore rolled back and its safety copy was deleted; the backup must be chosen again.
     Failed,
-    /// The app stopped on an error of its own before anything changed, as the library's own mark tells; the backup must be chosen again.
-    NotFinished,
 }
 
 impl From<UndoOutcome> for RestoreOutcome {
@@ -225,7 +223,6 @@ impl From<UndoOutcome> for RestoreOutcome {
             UndoOutcome::Undone => Self::Undone,
             UndoOutcome::BookOpen => Self::BookOpen,
             UndoOutcome::Failed => Self::Failed,
-            UndoOutcome::NotFinished => Self::NotFinished,
         }
     }
 }
@@ -241,8 +238,6 @@ pub(crate) enum UndoOutcome {
     BookOpen,
     /// Nothing changed, and the safety copy stays in Recent.
     Failed,
-    /// The app stopped on an error of its own before anything changed, as the library's own mark tells.
-    NotFinished,
 }
 
 /// The folders the last restored backup named that this library still lacks, for the card that asks for them to be linked again.

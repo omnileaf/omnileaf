@@ -106,7 +106,7 @@ pub(super) async fn undo(
     undone
 }
 
-/// Runs a whole restore or Undo and answers as it does. Should any part of it panic, answers instead what the library's own mark tells became of it, since a panic after the commit leaves the library replaced, or nothing when neither the mark nor the note can tell.
+/// Runs a whole restore or Undo and answers as it does. Should any part of it panic, answers instead what the library's own mark tells became of it, since a panic after the commit leaves the library replaced, or nothing when neither the mark nor the note can tell; one that changed nothing has failed, for the person who asked for it is still there to be told.
 #[expect(
     clippy::result_large_err,
     reason = "the command that hears it settles it at once"
@@ -122,13 +122,13 @@ pub(super) async fn run<Answer>(
     }
     tracing::error!("a restore or its undo panicked");
     let Some(mark) = working.mark() else {
-        return Err(Some(Untold::RestoreNotFinished {
+        return Err(Some(Untold::RestoreFailed {
             unused_copies: Vec::new(),
         }));
     };
     let _noting = NOTING.lock().await;
     let told = untold(library, data_folder).await;
-    Err(told.and_then(|(noted, untold)| (noted == mark).then_some(untold)))
+    Err(told.and_then(|(noted, untold)| (noted == mark).then(|| untold.or_failed())))
 }
 
 /// Polls `body` to its answer, or to nothing once it panics, after which it is never polled again.
@@ -162,6 +162,17 @@ pub(super) enum Untold {
         unused_copies: Vec<KeptBackup>,
     },
     UndoFailed,
+}
+
+impl Untold {
+    /// What stopped before its end and changed nothing, as failed.
+    fn or_failed(self) -> Self {
+        match self {
+            Self::RestoreNotFinished { unused_copies } => Self::RestoreFailed { unused_copies },
+            Self::UndoNotFinished => Self::UndoFailed,
+            told => told,
+        }
+    }
 }
 
 /// What this install's note and the library's own mark tell together; a missing or torn note, or a library neither knows, tells nothing.
@@ -540,7 +551,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_restore_whose_command_panics_before_its_commit_names_the_copy_it_leaves() {
+    async fn a_restore_whose_command_panics_before_its_commit_failed_and_names_the_copy_it_leaves()
+    {
         for killed in [Killed::BeforeTheSafetyCopy, Killed::AfterTheSafetyCopy] {
             let data = ScratchFolder::new("restore-panics-early");
             let library = open(data.path()).await;
@@ -549,7 +561,7 @@ mod tests {
 
             let stopped = run(&library, data.path(), &progress, Box::pin(body)).await;
 
-            let Err(Some(Untold::RestoreNotFinished { unused_copies })) = stopped else {
+            let Err(Some(Untold::RestoreFailed { unused_copies })) = stopped else {
                 panic!("{killed:?}: {stopped:?}");
             };
             assert_eq!(unused_copies, recorded_copies(data.path()));
@@ -573,12 +585,21 @@ mod tests {
             panic!("the command panics once the Undo has committed")
         });
         let after: Result<(), _> = run(&library, data.path(), &late, undoing).await;
+        let noted = working();
+        let (mark, earlier) = marks(&library).await;
+        let stopping = async {
+            save(data.path(), RestoreNote::of_undo(mark, earlier)).await;
+            noted.marked(mark);
+            panic!("the command panics once the Undo is noted")
+        };
+        let stopped: Result<(), _> = run(&library, data.path(), &noted, stopping).await;
 
         assert!(matches!(
             before,
-            Err(Some(Untold::RestoreNotFinished { unused_copies })) if unused_copies.is_empty()
+            Err(Some(Untold::RestoreFailed { unused_copies })) if unused_copies.is_empty()
         ));
         assert!(matches!(after, Err(Some(Untold::Undone))));
+        assert!(matches!(stopped, Err(Some(Untold::UndoFailed))));
     }
 
     #[tokio::test]

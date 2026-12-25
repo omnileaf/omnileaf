@@ -651,7 +651,9 @@ pub(super) async fn restore<R: Runtime>(
                     .await
                     .map(BackupWorkOutcome::restore_answer),
             };
-            working.answered(answer, BackupWorkOutcome::of_restore)
+            working.answered(answer, |outcome| BackupWorkOutcome::RestoreEnded {
+                outcome,
+            })
         }
         Some(Choice::SafetyCopy(arrived)) => {
             let kind = BackupWorkKind::Undoing {
@@ -668,7 +670,9 @@ pub(super) async fn restore<R: Runtime>(
                     .await
                     .map(BackupWorkOutcome::restore_answer),
             };
-            working.answered(answer, BackupWorkOutcome::of_restore)
+            working.answered(answer, |outcome| BackupWorkOutcome::RestoreEnded {
+                outcome,
+            })
         }
         Some(sealed @ Choice::Sealed(_)) => {
             put_back(app, handle, sealed);
@@ -940,7 +944,7 @@ pub(super) async fn undo<R: Runtime>(
             .await
             .map(|outcome| outcome.undo_answer()),
     };
-    working.answered(answer, BackupWorkOutcome::of_undo)
+    working.answered(answer, |outcome| BackupWorkOutcome::UndoEnded { outcome })
 }
 
 /// Answers failed whatever goes wrong before the library is touched, since nothing changed then.

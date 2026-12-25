@@ -1488,9 +1488,7 @@ historyLeftOut: HistoryLeftOutShown | null } | { kind: "undone" } | { kind: "boo
 /**  The safety copy could not be written, so nothing was restored. */
 { kind: "safetyCopyNotKept"; failure: FailureKind } | 
 /**  The restore rolled back and its safety copy was deleted; the backup must be chosen again. */
-{ kind: "failed" } | 
-/**  The app stopped on an error of its own before anything changed, as the library's own mark tells; the backup must be chosen again. */
-{ kind: "notFinished" };
+{ kind: "failed" };
 
 /**  What a restore preview tells of a backup on this device. */
 export type RestorePreview = {
@@ -1840,9 +1838,7 @@ export type TrayShortcut = {
 
 export type UndoOutcome = "undone" | "bookOpen" | 
 /**  Nothing changed, and the safety copy stays in Recent. */
-"failed" | 
-/**  The app stopped on an error of its own before anything changed, as the library's own mark tells. */
-"notFinished";
+"failed";
 
 export type UndoableCategoryRename = { kind: "renamed"; undo: number & { readonly __brand: "LibraryUndoId" } } | { kind: "nameEmpty" } | { kind: "nameTaken" } | { kind: "gone" };
 
