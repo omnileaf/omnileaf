@@ -50,7 +50,7 @@ export class BackupsPage {
   #foldersRead = 0;
   #active = true;
   #leaveWork: (() => void) | undefined;
-  #changing: Promise<undefined> | undefined;
+  #changing: Promise<unknown> | undefined;
 
   constructor(
     private readonly backups: BackupsCommands,
@@ -124,8 +124,15 @@ export class BackupsPage {
       return;
     }
     this.isChanging = true;
-    const changed = Promise.withResolvers<undefined>();
-    this.#changing = changed.promise;
+    const saving = this.#save(before, settings);
+    this.#changing = Promise.allSettled([saving]);
+    await saving;
+  }
+
+  async #save(
+    before: BackupStatus,
+    settings: Partial<AutomaticBackups>,
+  ): Promise<void> {
     ++this.#statusRead;
     const next = { ...before.settings, ...settings };
     const reloadsRecent = next.keep !== before.settings.keep;
@@ -145,7 +152,6 @@ export class BackupsPage {
       }
     } finally {
       this.isChanging = false;
-      changed.resolve(undefined);
     }
   }
 
