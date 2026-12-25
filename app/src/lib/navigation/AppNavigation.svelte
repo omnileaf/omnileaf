@@ -4,7 +4,7 @@
 
   import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { navigating } from "$app/state";
+  import { navigating, page } from "$app/state";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { paneFoldQuery } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
@@ -20,6 +20,7 @@
 
   import { DESTINATIONS, SIDE_END_SECTION } from "./destinations";
   import NavigationIcon from "./NavigationIcon.svelte";
+  import { pageShownLink } from "./page-shown-link.ts";
   import { paneArrowKeys } from "./pane-arrow-keys.ts";
   import PaneToggle from "./PaneToggle.svelte";
   import { type Section, SECTION_ROUTE_IDS } from "./sections";
@@ -247,6 +248,7 @@
       {@const isWayBack = isCollapsed && isSelected}
       {@const isArriving = destination.section === arriving}
       {@const isAtSideEnd = destination.section === SIDE_END_SECTION}
+      {@const href = resolve(SECTION_ROUTE_IDS[destination.section])}
       {#if isAtSideEnd && attention !== undefined}
         <li class="hidden desktop-shell:mbs-auto desktop-shell:flex">
           {@render attention({ isFolded })}
@@ -280,7 +282,8 @@
           {#snippet child({ props })}
             <a
               {...props}
-              href={resolve(SECTION_ROUTE_IDS[destination.section])}
+              {...pageShownLink(href, page.url)}
+              {href}
               aria-current={isSelected && !isWayBack ? "page" : undefined}
               aria-label={isWayBack ? m.search_back() : undefined}
               data-back-link={isWayBack || undefined}
