@@ -318,6 +318,7 @@ test(
   "keeps the shell still while a tapped cover travels",
   { tag: "@native" },
   async ({ page, isMobile }) => {
+    await holdScriptedAnimations(page);
     const source = await showTile(page);
     const main = page.getByRole("main");
     const shell = page.getByRole("navigation", { name: "Main" });
