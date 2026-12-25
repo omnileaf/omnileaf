@@ -518,7 +518,7 @@ export async function zoomTextLikeAndroid(
 
 type BrowserName = PlaywrightWorkerOptions["browserName"];
 
-type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
+export type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
 
 export async function tokenColour(
   page: Page,
