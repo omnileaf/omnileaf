@@ -21,6 +21,7 @@ const ANDROID_PACKAGE: &str = "app.omnileaf.folderaccess";
 const ANDROID_PLUGIN_CLASS: &str = "FolderAccessPlugin";
 const PICK_FOLDER: &str = "pickFolder";
 const LIST_DOCUMENTS: &str = "listDocuments";
+const DESCRIBE_DOCUMENT: &str = "describeDocument";
 const OPEN_DOCUMENT: &str = "openDocument";
 const OPEN_HANDED_DOCUMENT: &str = "openHandedDocument";
 const DELETE_DOCUMENT: &str = "deleteDocument";
@@ -128,6 +129,14 @@ impl<R: Runtime> Documents for FolderAccess<R> {
             .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::children_of(tree, folder))
             .map_err(io_error)?;
         Ok(listing.into_documents())
+    }
+
+    fn describe(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<Document> {
+        let listing: Listing = self
+            .0
+            .run_mobile_plugin(DESCRIBE_DOCUMENT, DocumentRequest::document(tree, document))
+            .map_err(io_error)?;
+        listing.into_document()
     }
 
     fn open(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<File> {

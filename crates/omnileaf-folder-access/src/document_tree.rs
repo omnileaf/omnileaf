@@ -19,6 +19,8 @@ const LISTED_DOCUMENTS_KEPT: usize = 20_000;
 /// A documents provider's view of the folders and files under the trees it granted.
 pub trait Documents: fmt::Debug + Send + Sync {
     fn children(&self, tree: &TreeUri, folder: Option<&DocumentId>) -> io::Result<Vec<Document>>;
+    /// The document as the provider describes it now, asked of it alone.
+    fn describe(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<Document>;
     fn open(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<File>;
     fn delete(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<()>;
     /// Also names the folders from below the tree's top down to the folder, then the folder, or nothing when the provider can't tell.
@@ -79,6 +81,19 @@ impl Document {
         } else {
             SystemTime::UNIX_EPOCH.checked_add(since_epoch)
         }
+    }
+
+    /// What the provider itself says of the document, or nothing while it leaves out the date or a file's size.
+    fn details(&self) -> Option<Details> {
+        let modified = Some(self.modified()?);
+        Some(if self.is_folder {
+            Details::Folder { modified }
+        } else {
+            Details::File {
+                size: self.size?,
+                modified,
+            }
+        })
     }
 }
 
@@ -296,17 +311,34 @@ impl<D: Documents> DocumentTree<D> {
         if document.is_folder {
             return self.folder_details(inside, document.modified());
         }
-        if let (Some(size), Some(modified)) = (document.size, document.modified()) {
-            return Ok(Details::File {
-                size,
-                modified: Some(modified),
-            });
+        if let Some(details) = document.details() {
+            return Ok(details);
         }
         let metadata = self.open_document(&document)?.metadata()?;
         Ok(Details::File {
             size: metadata.len(),
             modified: metadata.modified().ok(),
         })
+    }
+
+    fn described_details(&self, path: &Path) -> io::Result<Option<Details>> {
+        let Some((folder, name)) = split(self.inside(path)?) else {
+            return Ok(None);
+        };
+        let kept = self
+            .listings()
+            .get(folder)
+            .map(|listing| named(listing, name));
+        let Some(Ok(kept)) = kept else {
+            return Ok(None);
+        };
+        let now = self.documents.describe(&self.tree, &kept.id)?;
+        if now.name != kept.name {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        let details = now.details();
+        self.listings().replace(folder, now);
+        Ok(details)
     }
 
     fn open_document(&self, document: &Document) -> io::Result<File> {
@@ -336,6 +368,10 @@ impl<D: Documents> Storage for DocumentTree<D> {
 
     fn details(&self, path: &Path) -> io::Result<Details> {
         self.through_listings(path, || self.listed_details(path))
+    }
+
+    fn details_now(&self, path: &Path) -> io::Result<Option<Details>> {
+        self.described_details(path)
     }
 
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
@@ -410,7 +446,9 @@ mod tests {
         RootLocator, SeriesBookListing, SystemClock,
     };
     use omnileaf_formats::{Limits, open_book_in};
-    use omnileaf_testkit::{ArchiveEntry, Compression, ScratchFolder, cbz, write_sample_library};
+    use omnileaf_testkit::{
+        ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png, write_sample_library,
+    };
 
     use super::*;
 
@@ -425,6 +463,7 @@ mod tests {
         failure: Mutex<Option<io::ErrorKind>>,
         listings: AtomicUsize,
         opens: AtomicUsize,
+        descriptions: AtomicUsize,
         is_streaming: AtomicBool,
         hides_stamps: AtomicBool,
         delete_failure: Mutex<Option<io::ErrorKind>>,
@@ -444,6 +483,7 @@ mod tests {
                 failure: Mutex::default(),
                 listings: AtomicUsize::new(0),
                 opens: AtomicUsize::new(0),
+                descriptions: AtomicUsize::new(0),
                 is_streaming: AtomicBool::new(false),
                 hides_stamps: AtomicBool::new(false),
                 delete_failure: Mutex::default(),
@@ -539,18 +579,18 @@ mod tests {
                 .map_or(Ok(()), |kind| Err(kind.into()))
         }
 
-        fn document(&self, path: PathBuf) -> Document {
-            let metadata = fs::metadata(&path).unwrap();
+        fn document(&self, path: PathBuf) -> io::Result<Document> {
+            let metadata = fs::metadata(&path)?;
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             let served = self.served_names.lock().unwrap().get(&name).cloned();
             let hides_stamps = self.hides_stamps.load(Ordering::SeqCst);
-            Document {
+            Ok(Document {
                 name: served.unwrap_or(name),
                 is_folder: metadata.is_dir(),
                 size: (!hides_stamps).then_some(metadata.len()),
                 modified_ms: (!hides_stamps).then(|| ms_of(metadata.modified().unwrap())),
                 id: self.id_of(path),
-            }
+            })
         }
     }
 
@@ -582,7 +622,13 @@ mod tests {
                 .map(|entry| entry.map(|entry| entry.path()))
                 .collect::<io::Result<_>>()?;
             found.sort();
-            Ok(found.into_iter().map(|path| self.document(path)).collect())
+            found.into_iter().map(|path| self.document(path)).collect()
+        }
+
+        fn describe(&self, _tree: &TreeUri, document: &DocumentId) -> io::Result<Document> {
+            self.failed()?;
+            self.descriptions.fetch_add(1, Ordering::SeqCst);
+            self.document(self.path_of(document)?)
         }
 
         fn open(&self, _tree: &TreeUri, document: &DocumentId) -> io::Result<File> {
@@ -1037,7 +1083,7 @@ mod tests {
         assert_eq!(fixture.places(), 0);
     }
 
-    async fn first_two_books(library: &Library) -> [BookId; 2] {
+    async fn first_books<const COUNT: usize>(library: &Library) -> [BookId; COUNT] {
         let series = library
             .series(LibraryListing::default(), None)
             .await
@@ -1051,7 +1097,7 @@ mod tests {
             .await
             .unwrap();
         let mut ids = books.books.iter().map(|book| book.id);
-        [ids.next().unwrap(), ids.next().unwrap()]
+        std::array::from_fn(|_| ids.next().unwrap())
     }
 
     #[tokio::test]
@@ -1093,7 +1139,7 @@ mod tests {
             .await
             .unwrap();
         let router = ResourceRouter::open(cache.path()).unwrap();
-        let [first, next] = first_two_books(&library).await;
+        let [first, next] = first_books(&library).await;
         let [one, two] = {
             let mut paths = Vec::new();
             for book in [next, first] {
@@ -1141,8 +1187,15 @@ mod tests {
 
     impl SharedShelf {
         async fn just_launched(provider: &str) -> Self {
+            Self::launched_over(provider, |folder| {
+                write_sample_library(folder.path()).unwrap();
+            })
+            .await
+        }
+
+        async fn launched_over(provider: &str, write: impl FnOnce(&ScratchFolder)) -> Self {
             let documents = FakeDocuments::new();
-            write_sample_library(documents.folder.path()).unwrap();
+            write(&documents.folder);
             let folders = ["shelf-home", "shelf-cache", "shelf-copies"].map(ScratchFolder::new);
             let [home, cache, copies] = &folders;
             let (scanned, kept) = (Arc::clone(&documents), Arc::clone(&documents));
@@ -1220,11 +1273,117 @@ mod tests {
         }
     }
 
+    fn page(index: u32) -> Vec<u8> {
+        page_png(1, index, PageShape::Portrait).unwrap()
+    }
+
+    fn write_a_folder_book(folder: &ScratchFolder) {
+        for index in 0..2 {
+            folder.write(&format!("Series/Book/{index:03}.png"), &page(index));
+        }
+    }
+
+    fn write_a_zip_book(folder: &ScratchFolder) {
+        folder.write("Series/Book.cbz", &zip_of(2));
+    }
+
+    fn zip_of(pages: u32) -> Vec<u8> {
+        let entries: Vec<_> = (0..pages)
+            .map(|index| ArchiveEntry {
+                name: format!("{index:03}.png"),
+                bytes: page(index),
+            })
+            .collect();
+        cbz(&entries, Compression::Stored).unwrap()
+    }
+
+    /// Listings, opens and lone descriptions, in that order.
+    type Asked = (usize, usize, usize);
+
+    impl SharedShelf {
+        async fn reopen(&self) -> (usize, Asked) {
+            let [book] = first_books(&self.library).await;
+            let (before, described) = (self.asked(), self.described());
+            let opened = self.router.open_book(&self.library, book, Vec::new()).await;
+            let (listings, opens) = self.asked_since(before);
+            let asked = (listings, opens, self.described() - described);
+            (opened.unwrap().pages.len(), asked)
+        }
+
+        fn described(&self) -> usize {
+            self.documents.descriptions.load(Ordering::SeqCst)
+        }
+    }
+
+    #[tokio::test]
+    async fn opens_an_unchanged_book_again_by_asking_for_it_alone_once() {
+        for write in [write_a_folder_book, write_a_zip_book] {
+            let shelf = SharedShelf::launched_over(ON_DEVICE, write).await;
+            shelf.reopen().await;
+
+            let again = [shelf.reopen().await, shelf.reopen().await];
+
+            assert_eq!(again, [(2, (0, 0, 1)); 2]);
+        }
+    }
+
+    #[tokio::test]
+    async fn opens_a_folder_book_again_with_the_page_added_since_by_listing_only_that_folder() {
+        let shelf = SharedShelf::launched_over(ON_DEVICE, write_a_folder_book).await;
+        shelf.reopen().await;
+
+        shelf
+            .documents
+            .folder
+            .write("Series/Book/002.png", &page(2));
+
+        let (pages, (listings, _, _)) = shelf.reopen().await;
+        let (pages_again, (listings_again, _, _)) = shelf.reopen().await;
+        assert_eq!((pages, listings), (3, 1));
+        assert_eq!((pages_again, listings_again), (3, 0));
+    }
+
+    #[tokio::test]
+    async fn opens_a_book_file_changed_since_without_listing_a_folder() {
+        let shelf = SharedShelf::launched_over(ON_DEVICE, write_a_zip_book).await;
+        shelf.reopen().await;
+
+        shelf.documents.folder.write("Series/Book.cbz", &zip_of(3));
+
+        let (pages, (listings, _, _)) = shelf.reopen().await;
+        assert_eq!((pages, listings), (3, 0));
+        assert_eq!(shelf.reopen().await, (3, (0, 0, 1)));
+    }
+
+    #[tokio::test]
+    async fn opens_the_file_put_in_place_of_a_book_renamed_aside_under_its_kept_id() {
+        let shelf = SharedShelf::launched_over(ON_DEVICE, write_a_zip_book).await;
+        shelf.reopen().await;
+
+        shelf
+            .documents
+            .rename("Series/Book.cbz", "Series/Book-old.cbz");
+        shelf.documents.folder.write("Series/Book.cbz", &zip_of(3));
+
+        assert_eq!(shelf.reopen().await.0, 3);
+    }
+
+    #[tokio::test]
+    async fn opens_an_undated_book_again_as_it_was_rather_than_list_or_download_it() {
+        for write in [write_a_folder_book, write_a_zip_book] {
+            let shelf = SharedShelf::launched_over(IN_A_CLOUD, write).await;
+            shelf.documents.hides_stamps.store(true, Ordering::SeqCst);
+            shelf.reopen().await;
+
+            assert_eq!(shelf.reopen().await, (2, (0, 0, 1)));
+        }
+    }
+
     #[tokio::test]
     async fn opens_any_book_of_a_series_without_listing_a_folder_once_one_was_made_ready() {
         let cold = SharedShelf::just_launched(ON_DEVICE).await;
         let warm = SharedShelf::just_launched(ON_DEVICE).await;
-        let [first, other] = first_two_books(&warm.library).await;
+        let [first, other] = first_books(&warm.library).await;
         let unready = cold.listings_and_opens_to_open(other).await.0;
 
         warm.ready(first, ReadyCause::SeriesShown).await;
@@ -1236,7 +1395,7 @@ mod tests {
     #[tokio::test]
     async fn opens_the_book_made_ready_by_only_checking_that_its_file_is_still_the_same() {
         let shelf = SharedShelf::just_launched(ON_DEVICE).await;
-        let [first, _] = first_two_books(&shelf.library).await;
+        let [first, _] = first_books(&shelf.library).await;
         shelf.ready(first, ReadyCause::SeriesShown).await;
 
         assert_eq!(shelf.listings_and_opens_to_open(first).await, (0, 1));
@@ -1245,7 +1404,7 @@ mod tests {
     #[tokio::test]
     async fn leaves_a_cloud_folder_alone_until_a_book_only_looked_at_is_opened() {
         let shelf = SharedShelf::just_launched(IN_A_CLOUD).await;
-        let [first, _] = first_two_books(&shelf.library).await;
+        let [first, _] = first_books(&shelf.library).await;
 
         let asked = shelf.ready(first, ReadyCause::SeriesShown).await;
 
@@ -1256,7 +1415,7 @@ mod tests {
     #[tokio::test]
     async fn opens_any_book_of_a_series_without_listing_a_folder_once_its_folder_was_listed() {
         let shelf = SharedShelf::just_launched(ON_DEVICE).await;
-        let [first, other] = first_two_books(&shelf.library).await;
+        let [first, other] = first_books(&shelf.library).await;
 
         let asked = shelf.list_folder_of(first).await;
 
@@ -1267,7 +1426,7 @@ mod tests {
     #[tokio::test]
     async fn leaves_the_folder_of_a_book_only_looked_at_unlisted_in_a_cloud() {
         let shelf = SharedShelf::just_launched(IN_A_CLOUD).await;
-        let [first, _] = first_two_books(&shelf.library).await;
+        let [first, _] = first_books(&shelf.library).await;
 
         assert_eq!(shelf.list_folder_of(first).await, (0, 0));
     }
@@ -1275,7 +1434,7 @@ mod tests {
     #[tokio::test]
     async fn makes_the_book_up_next_ready_in_a_cloud_folder() {
         let shelf = SharedShelf::just_launched(IN_A_CLOUD).await;
-        let [first, _] = first_two_books(&shelf.library).await;
+        let [first, _] = first_books(&shelf.library).await;
 
         shelf.ready(first, ReadyCause::UpNext).await;
 
