@@ -8,6 +8,7 @@ import {
   framesPassed,
   onPlatform,
   test,
+  settle,
 } from "./fixtures.ts";
 import {
   BOOK_SERIES_ID,
@@ -763,6 +764,7 @@ test.describe("a long strip that changes size", () => {
           .or(page.getByRole("button", { name: "Jump to page" }))
           .click();
         const dialog = page.getByRole("dialog", { name: "Jump to page" });
+        await settle(dialog);
         await dialog.getByRole("textbox", { name: "Page number" }).fill("5");
         await dialog.getByRole("button", { name: "Jump", exact: true }).click();
       },

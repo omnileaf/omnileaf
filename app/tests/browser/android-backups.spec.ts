@@ -9,7 +9,7 @@ import {
   emitFakeEvent,
   type FakeBackend,
 } from "./fake-backend.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, settle, test } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import {
   SCREENSHOT_MODE_SHORTCUT,
@@ -155,6 +155,7 @@ test.describe(
         await backups(page);
         await page.getByRole("button", { name: "Save a copy…" }).tap();
         const sheet = page.getByRole("dialog", { name: "Save a copy" });
+        await settle(sheet);
 
         await sheet.getByLabel("Password (optional)").fill("harbour-gate");
         await sheet.getByLabel("Confirm password").fill("harbor-gate");
@@ -350,6 +351,7 @@ test.describe(
         const asked = page.getByRole("dialog", {
           name: "This backup has a password",
         });
+        await settle(asked);
 
         await asked.getByLabel("Password").fill("   ");
         await asked.getByRole("button", { name: "Open" }).tap();
@@ -942,6 +944,7 @@ test.describe(
         const asked = page.getByRole("dialog", {
           name: "This backup has a password",
         });
+        await settle(asked);
 
         await asked.getByLabel("Password").fill("harbour-gate");
         await asked.getByRole("button", { name: "Open" }).tap();
