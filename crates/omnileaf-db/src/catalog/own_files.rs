@@ -44,7 +44,7 @@ pub fn forget_own_files(
 ) -> Result<usize, Error> {
     let locations = files_in(transaction, root.id, folder)?;
     let removed = delete_book_files_leaving_no_place(transaction, root.id, &locations)?;
-    let books: BTreeSet<BookId> = removed.into_iter().map(|file| file.book).collect();
+    let books: BTreeSet<BookId> = removed.files.into_iter().map(|file| file.book).collect();
     let mut forgotten = 0_usize;
     for book in books {
         let series = local_series_of(transaction, book)?;
