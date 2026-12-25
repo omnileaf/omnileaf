@@ -219,6 +219,9 @@ export class Notices {
   }
 
   #followPageVisibility(): void {
+    if (this.#leaving === 0) {
+      this.#letNextIn();
+    }
     for (const id of this.#heldWhileHidden) {
       const lapse = this.#lapses.get(id);
       if (lapse === undefined) {
@@ -541,7 +544,11 @@ export class Notices {
     void gone.then(letIn, letIn);
   }
 
+  /** Lets the next notice in, but no waiting Undo offer while the page is hidden, where its time would run out unseen. */
   #letNextIn(): void {
+    if (this.#undosWaiting.length > 0 && this.#page.isHidden()) {
+      return;
+    }
     const offer =
       this.#undoShown === undefined ? this.#undosWaiting.shift() : undefined;
     if (offer !== undefined) {
