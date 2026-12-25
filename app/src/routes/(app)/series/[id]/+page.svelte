@@ -283,6 +283,11 @@
         : books.list.items
       : [],
   );
+  const isBookListSettled = $derived(
+    !holdsBooks ||
+      books?.list.kind === "failed" ||
+      (books?.list.kind === "loaded" && books.list.isComplete),
+  );
   const partlyAway = $derived.by(() => {
     const connection = found?.overview.connection;
     if (
@@ -846,7 +851,7 @@
             </div>
           {/key}
         {/if}
-        {#if adultTreatment !== undefined && !(isAndroidPhone && overview.bookCount === 0)}
+        {#if adultTreatment !== undefined && isBookListSettled && !(isAndroidPhone && overview.bookCount === 0)}
           <RelatedSeries
             related={found.overview.related}
             usesStandIns={screenshotMode.isOn}
