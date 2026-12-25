@@ -8,6 +8,7 @@ import {
   type DetailField,
   type FileOutcome,
   type FolderProblem,
+  type HistoryOf,
   type Inclusion,
   type IpcErrorCode,
   type LabelTagSources,
@@ -45,6 +46,7 @@ import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
 import { matchedFields } from "./sample-search-match.ts";
 import { isShownBy } from "#lib/series/books-shown.ts";
 import { cleanDetailText } from "#lib/series/detail-text.ts";
+import { bookWords } from "#lib/series-sections/book-number-words.ts";
 import {
   bookNumberingOf,
   chapterCountOf,
@@ -2175,7 +2177,10 @@ export function sampleBackend(
     );
   }
 
-  function booksRead(matching: string) {
+  function booksRead({
+    matching,
+    names,
+  }: Extract<HistoryOf, { kind: "books" }>) {
     const now = Date.now();
     const typed = matching.trim().toLocaleLowerCase();
     const started = new Set(historyEntries().map(({ series }) => series));
@@ -2215,7 +2220,12 @@ export function sampleBackend(
           entry.startedAtMs > (hiddenFromHistory.get(entry.book) ?? -1) &&
           (typed === "" ||
             entry.seriesTitle.toLocaleLowerCase().includes(typed) ||
-            entry.bookTitle.toLocaleLowerCase().includes(typed)),
+            entry.bookTitle.toLocaleLowerCase().includes(typed) ||
+            (names !== undefined &&
+              names !== null &&
+              bookWords({ ...entry, title: entry.bookTitle })
+                .toLocaleLowerCase()
+                .includes(typed))),
       );
   }
 
@@ -3706,7 +3716,7 @@ export function sampleBackend(
     readingHistory: async (after, of) => {
       await libraryReady();
       const page = pageOf(
-        of.kind === "books" ? booksRead(of.matching) : historyEntries(),
+        of.kind === "books" ? booksRead(of) : historyEntries(),
         after,
       );
       return { entries: page.items, next: page.next };

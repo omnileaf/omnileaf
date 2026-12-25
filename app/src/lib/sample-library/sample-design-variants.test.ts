@@ -4,6 +4,7 @@ import type { LibraryListing } from "#lib/ipc/bindings.ts";
 import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { rolesWording } from "#lib/series/creator-role.ts";
+import { numberedNames } from "#lib/series-sections/book-number-words.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { CONTENT_KINDS } from "./sample-content.ts";
@@ -1307,4 +1308,21 @@ test("keeps every chapter of Series 07 connected while no folder is missing, and
 
   expect(books.every(({ file }) => file.kind === "present")).toBe(true);
   expect(await webtoonTilesApart("designs-chapter-not-connected")).toEqual([]);
+});
+
+test("finds a book read by the name its number gives it only once told such names", async () => {
+  const backend = backendFor("designs-file-named");
+  const typed = { kind: "books", matching: "volume 3" } as const;
+
+  const named = await backend.readingHistory(null, {
+    ...typed,
+    names: numberedNames(),
+  });
+  const untold = await backend.readingHistory(null, typed);
+
+  const titles = [named, untold].map(({ entries }) =>
+    entries.map((entry) => entry.bookTitle),
+  );
+  expect(titles[0]).toContain("Sample Series 22 v03");
+  expect(titles[1]).not.toContain("Sample Series 22 v03");
 });

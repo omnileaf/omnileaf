@@ -60,6 +60,17 @@ let removed = new Set<string>();
 let isCleared = false;
 let asked: string[] = [];
 
+function nameByNumber(
+  { numbers }: WireEntry,
+  of: Parameters<FakeBackend["readingHistory"]>[1],
+): string {
+  return of.kind === "books" && numbers !== null
+    ? (of.names?.volume ?? "")
+        .toLowerCase()
+        .replace("{first}", String(numbers.first))
+    : "";
+}
+
 function booksBackend(books: readonly WireEntry[]): FakeBackend {
   return {
     ...DEFAULT_BACKEND,
@@ -70,7 +81,8 @@ function booksBackend(books: readonly WireEntry[]): FakeBackend {
           !isCleared &&
           !removed.has(one.book) &&
           (one.seriesTitle.toLowerCase().includes(matching) ||
-            one.bookTitle.toLowerCase().includes(matching)),
+            one.bookTitle.toLowerCase().includes(matching) ||
+            nameByNumber(one, of).includes(matching)),
       );
       const start = after === null ? 0 : Number(after);
       const end = start + ENTRIES_PER_PAGE;
@@ -426,6 +438,25 @@ test.describe("with books read", () => {
       expect(await accessibilityViolations(page)).toEqual([]);
     });
   }
+});
+
+test.describe("with a volume whose file only gives its number", () => {
+  const volume: WireEntry = {
+    ...entry(4, "2026-10-08T21:40:00.000Z", { state: "end" }),
+    bookTitle: "v12",
+    kind: "volume",
+    numbers: { first: 12, last: 12 },
+  };
+  test.use({ backend: booksBackend([volume, ...BOOKS.slice(1)]) });
+
+  test("finds it by the name its row shows", async ({ page }) => {
+    await openHistory(page);
+
+    await search(page, "volume 12");
+
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rowOf(page, 4)).toContainText("Volume 12");
+  });
 });
 
 test.describe("before anything is read", () => {

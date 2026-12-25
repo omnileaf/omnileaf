@@ -1,4 +1,8 @@
-import type { NumberRange, SeriesBook } from "#lib/ipc/bindings.ts";
+import type {
+  NumberedNames,
+  NumberRange,
+  SeriesBook,
+} from "#lib/ipc/bindings.ts";
 import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
@@ -73,6 +77,8 @@ export function bookWords(book: NamedBook): string {
   }
 }
 
+const A_NUMBER_WITH_EVERY_MARK = 12_345.5;
+
 const ONLY_A_NUMBER =
   /^(?:(?:vol(?:ume)?|chapter|ch|tome|book|part|episode|ep|issue|no|v)\.? ?)?[#第제]?\p{Nd}+(?:\.\p{Nd}+)?(?: ?[巻卷話话권화])?$/iu;
 
@@ -93,6 +99,35 @@ export function bookListWords(book: TitledBook): string {
 /** Every name a search finds a book by: the words lists show and the name of its file. */
 export function searchedBookNames(book: TitledBook): readonly string[] {
   return [bookListWords(book), book.title];
+}
+
+function numberMark(
+  type: "decimal" | "group",
+  numbers: Intl.NumberFormat,
+): string {
+  return (
+    numbers
+      .formatToParts(A_NUMBER_WITH_EVERY_MARK)
+      .find((part) => part.type === type)?.value ?? ""
+  );
+}
+
+/** How a book is named by its numbers in the language shown, for a search outside the interface. */
+export function numberedNames(): NumberedNames {
+  const [first, last] = [1, 2];
+  const numbers = new Intl.NumberFormat(getLocale());
+  const named = (words: string): string =>
+    words
+      .replace(numbers.format(first), "{first}")
+      .replace(numbers.format(last), "{last}");
+  return {
+    volume: named(VOLUME_NAMES.one({ number: first })),
+    volumes: named(VOLUME_NAMES.many({ first, last })),
+    chapter: named(CHAPTER_NAMES.one({ number: first })),
+    chapters: named(CHAPTER_NAMES.many({ first, last })),
+    decimalMark: numberMark("decimal", numbers),
+    groupMark: numberMark("group", numbers),
+  };
 }
 
 export function chapterRunWords(chapters: NumberRange | undefined): string {
