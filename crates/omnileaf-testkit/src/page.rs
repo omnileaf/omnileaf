@@ -193,19 +193,21 @@ impl RgbImage {
 }
 
 fn page_pixels(seed: u64, index: u32, shape: PageShape) -> Vec<u8> {
-    let ground = tint(seed, index);
+    let row_of = |colour: [u8; 3]| -> Vec<u8> { (0..shape.width()).flat_map(|_| colour).collect() };
+    let ground = row_of(tint(seed, index));
+    let ink = row_of(INK);
     let band = index % BAND_COUNT;
     let band_height = PAGE_HEIGHT / BAND_COUNT;
     (0..PAGE_HEIGHT)
-        .flat_map(|row| {
-            let colour = if row / band_height == band {
-                INK
+        .map(|row| {
+            if row / band_height == band {
+                ink.as_slice()
             } else {
-                ground
-            };
-            (0..shape.width()).flat_map(move |_| colour)
+                ground.as_slice()
+            }
         })
-        .collect()
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 fn tint(seed: u64, index: u32) -> [u8; 3] {
