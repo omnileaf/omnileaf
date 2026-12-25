@@ -299,6 +299,7 @@
   --color-native-on-bar-badge: var(--native-color-on-bar-badge);
   --color-native-tab-bar: var(--native-color-tab-bar);
   --color-native-tab-pill: var(--native-color-tab-pill);
+  --color-native-slider-rest: var(--native-color-slider-rest);
   --color-native-accent-soft: var(--native-color-accent-soft);
   --color-native-jump-current: var(--native-color-jump-current);
   --color-native-on-jump-current: var(--native-color-on-jump-current);

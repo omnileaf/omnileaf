@@ -14,6 +14,7 @@ const TITLE_REACH = 194;
 const PRESSED_STRENGTH = "0.12";
 const CHAPTERS = sampleSeriesId(11);
 const MUTED = "rgb(164, 174, 165)";
+const REST_IN_MEDIUM_CONTRAST = "rgb(100, 122, 107)";
 const ZONE_LINE = "2px 0px 0px 0px inset";
 
 test.describe("the reader as designed", { tag: "@native" }, () => {
@@ -263,6 +264,25 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
       await done.click();
 
       await expect(count).toBeVisible();
+    });
+  });
+
+  test.describe("a long strip with more contrast", () => {
+    test.use({
+      backend: designsOnAndroid({
+        content: "designs-strip",
+        systemcontrast: "medium",
+      }),
+    });
+
+    test("draws the unread part of its slider stronger", async ({ page }) => {
+      await continueReading(page, LONG_STRIP);
+      await page.getByRole("button", { name: "Show the controls" }).click();
+
+      await expect(page.locator("[data-scrubber-rest]")).toHaveCSS(
+        "background-color",
+        REST_IN_MEDIUM_CONTRAST,
+      );
     });
   });
 

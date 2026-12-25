@@ -4,7 +4,7 @@ export const STRIP_SCRUBBER = {
     "absolute inset-x-none inset-y-lg reader-scrubber-track has-focus-visible:focus-ring",
   range:
     "absolute inset-x-none inset-bs-none mx-auto rounded-t-slider-cap rounded-b-slider-join bg-native-button-primary inline-native-slider-track reader-scrubber-range",
-  rest: "absolute inset-x-none inset-be-none mx-auto rounded-t-slider-join rounded-b-slider-cap bg-native-tab-pill inline-native-slider-track reader-scrubber-rest",
+  rest: "absolute inset-x-none inset-be-none mx-auto rounded-t-slider-join rounded-b-slider-cap bg-native-slider-rest inline-native-slider-track reader-scrubber-rest",
   handle:
     "absolute inset-x-none inset-bs-(--handle) mx-auto -translate-y-1/2 rounded-slider-join bg-native-button-primary outline-none inline-native-slider block-native-slider-thumb data-active:block-2xs",
   count:
