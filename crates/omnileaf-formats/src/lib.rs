@@ -22,7 +22,7 @@ mod zip_book;
 
 pub use book::{
     Book, Damage, Page, RecognisedBook, open_book, open_book_in, open_book_with, recognise_book_in,
-    salvage_book_in,
+    salvage_book_and_details_in, salvage_book_in,
 };
 pub use book_name::{
     BookName, LanguageTag, Number, NumberRange, SeriesName, read_book_name, read_series_name,
