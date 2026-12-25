@@ -306,19 +306,23 @@ function notice(page: Page, words: string): Locator {
     .filter({ hasText: words });
 }
 
-/** The names of the dialog's buttons that a notice takes some of the taps of. */
+/** The names of the dialog's buttons that a notice is drawn over; one that was pointed at also takes taps in a thin strip above itself, where nothing is drawn. */
 function buttonsUnderNotices(dialog: Locator): Promise<readonly string[]> {
   return dialog.getByRole("button").evaluateAll((buttons) => {
     const STEPS = [0.1, 0.5, 0.9];
+    const isUnderNotice = (x: number, y: number): boolean => {
+      const drawn = document
+        .elementFromPoint(x, y)
+        ?.closest("[data-sonner-toast]")
+        ?.getBoundingClientRect();
+      return drawn !== undefined && y >= drawn.top;
+    };
     return buttons
       .filter((button) => {
         const { left, top, width, height } = button.getBoundingClientRect();
         return STEPS.some((across) =>
-          STEPS.some(
-            (down) =>
-              document
-                .elementFromPoint(left + width * across, top + height * down)
-                ?.closest("[data-notice-region]") instanceof Element,
+          STEPS.some((down) =>
+            isUnderNotice(left + width * across, top + height * down),
           ),
         );
       })
