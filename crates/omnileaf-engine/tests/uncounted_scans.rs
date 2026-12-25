@@ -361,7 +361,7 @@ async fn uses_the_restored_adult_setting_for_kept_scan_counts_after_restore_and_
         .restore_backup_keeping(
             LibraryBackup::parse(&hidden).unwrap(),
             making,
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap();

@@ -4,9 +4,16 @@
 mod android;
 #[cfg(any(target_os = "android", test))]
 mod chosen;
+#[cfg(any(target_os = "android", test))]
+mod noted;
+#[cfg(any(target_os = "android", test))]
+mod pickers;
+#[cfg(any(target_os = "android", test))]
+mod transfers;
+pub(crate) mod work;
 
 #[cfg(target_os = "android")]
-pub(crate) use android::{chosen_backups, expire_choices};
+pub(crate) use android::{chosen_backups, expire_choices, settle_untold, transfers};
 use omnileaf_backup_job::{
     BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, LeftInHome,
     RecentBackup, RecentId,
@@ -21,6 +28,8 @@ use tauri::{AppHandle, State};
 
 use crate::{ipc_error::IpcError, storage::StoragePlaces};
 
+use work::{BackupWorkList, BackupWorks};
+
 /// How saving a copy through the system's Save picker ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(
@@ -29,7 +38,7 @@ use crate::{ipc_error::IpcError, storage::StoragePlaces};
     rename_all_fields = "camelCase"
 )]
 #[cfg_attr(
-    not(target_os = "android"),
+    not(any(target_os = "android", test)),
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 pub(crate) enum SavedCopy {
@@ -116,6 +125,21 @@ pub(crate) enum Refusal {
     Unreadable,
 }
 
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+impl ChosenBackup {
+    fn handle(&self) -> Option<&str> {
+        match self {
+            Self::NeedsPassword { handle }
+            | Self::Preview { handle, .. }
+            | Self::SafetyCopy { handle, .. } => Some(handle),
+            Self::Cancelled | Self::Refused { .. } => None,
+        }
+    }
+}
+
 /// How opening a backup sealed with a password ended; every outcome but a preview, damage and an expired handle keeps the backup for another try.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(
@@ -193,6 +217,16 @@ pub(crate) enum RestoreOutcome {
     Failed,
 }
 
+impl From<UndoOutcome> for RestoreOutcome {
+    fn from(undone: UndoOutcome) -> Self {
+        match undone {
+            UndoOutcome::Undone => Self::Undone,
+            UndoOutcome::BookOpen => Self::BookOpen,
+            UndoOutcome::Failed => Self::Failed,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -214,6 +248,35 @@ pub(crate) struct FoldersToLink {
     pub(crate) restored: bool,
     pub(crate) folders: Vec<FolderToLink>,
     pub(crate) put_off: bool,
+}
+
+/// Every piece of backup work under way, with the results nobody was told of yet.
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn backup_work(works: State<'_, BackupWorks>) -> BackupWorkList {
+    works.current()
+}
+
+/// Takes the result of a piece of work that ended, answering whether it was still there to take, so only one page ever tells it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn take_backup_result(
+    works: State<'_, BackupWorks>,
+    places: State<'_, StoragePlaces>,
+    id: u32,
+) -> Result<bool, IpcError> {
+    let taken = works.take(id);
+    #[cfg(target_os = "android")]
+    if let Some(mark) = taken.as_ref().and_then(work::BackupWork::told_mark) {
+        noted::forget(&places.database_folder, mark).await;
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = places;
+    Ok(taken.is_some())
 }
 
 #[tauri::command]
@@ -501,7 +564,7 @@ where
 )]
 async fn newest_that_opens<Opening>(
     left: Vec<LeftInHome>,
-    open: impl Fn(LeftInHome) -> Opening,
+    open: impl Fn(LeftInHome, Option<String>) -> Opening,
 ) -> Result<HomeBackupChosen, IpcError>
 where
     Opening: Future<Output = Result<ChosenBackup, IpcError>>,
@@ -509,7 +572,8 @@ where
     let mut newest_refused = None;
     for backup in left {
         let made_on = Some(backup.made_on.clone());
-        let chosen = open(backup).await?;
+        let older_day = newest_refused.as_ref().and(made_on.clone());
+        let chosen = open(backup, older_day).await?;
         let is_passed_over = matches!(
             chosen,
             ChosenBackup::Refused { refusal } if refusal != Refusal::FromNewerApp
@@ -968,7 +1032,7 @@ mod tests {
 
     async fn opened(days: &[&str], answers: &[(&str, ChosenBackup)]) -> (HomeBackupChosen, usize) {
         let tried = std::cell::Cell::new(0);
-        let chosen = newest_that_opens(left(days), async |backup: LeftInHome| {
+        let chosen = newest_that_opens(left(days), async |backup: LeftInHome, _| {
             tried.set(tried.get() + 1);
             Ok(answers
                 .iter()
@@ -1011,6 +1075,23 @@ mod tests {
                 2
             )
         );
+    }
+
+    #[tokio::test]
+    async fn a_backup_at_home_is_opened_with_its_day_only_once_a_newer_one_was_refused() {
+        let days = std::cell::RefCell::new(Vec::new());
+
+        newest_that_opens(
+            left(&["2026-10-12", "2026-10-11"]),
+            async |_, older_day: Option<String>| {
+                days.borrow_mut().push(older_day);
+                Ok(refused(Refusal::Damaged))
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(days.into_inner(), [None, Some("2026-10-11".to_owned())]);
     }
 
     #[tokio::test]

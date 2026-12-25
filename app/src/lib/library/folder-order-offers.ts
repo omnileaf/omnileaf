@@ -170,7 +170,7 @@ export class FolderOrderOffers implements FolderScanFollower {
     }
   }
 
-  /** Kept offers outlive the library they were made in, so those whose folder is gone are never asked again. */
+  /** Kept offers outlive the library they were made in, and another library counts its folders from the same number, so only a linked folder of the same name is still asked about. */
   async forgetGone(
     readFolders: () => Promise<readonly LibraryFolder[] | undefined>,
   ): Promise<void> {
@@ -182,12 +182,12 @@ export class FolderOrderOffers implements FolderScanFollower {
     if (folders === undefined) {
       return;
     }
-    const there = new Set(folders.map(({ id }) => id));
     for (const offer of kept) {
-      if (
-        !there.has(offer.folder) &&
-        this.#offers.get(offer.folder) === offer
-      ) {
+      const isThere = folders.some(
+        ({ id, kind, name }) =>
+          id === offer.folder && kind === "linked" && name === offer.name,
+      );
+      if (!isThere && this.#offers.get(offer.folder) === offer) {
         this.dismiss(offer.folder);
       }
     }

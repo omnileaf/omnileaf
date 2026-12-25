@@ -1,15 +1,20 @@
 import { CircleCheck } from "@lucide/svelte";
 
-import { namedDay } from "#lib/backups/backup-dates.ts";
+import {
+  type PageBackupWork,
+  UNFOLLOWED_WORK,
+} from "#lib/backups/backup-work.svelte.ts";
 import { refusalWords } from "#lib/backups/backup-words.ts";
 import {
   type RestoreCommands,
+  restoredOlderNotice,
   RestoreFlow,
   type RestoreSource,
 } from "#lib/backups/restore-flow.svelte.ts";
 import type {
   commands,
   FolderToLink,
+  HomeBackupChosen,
   Refusal,
   RestorePreview,
 } from "#lib/ipc/bindings.ts";
@@ -61,6 +66,7 @@ export class Returning {
     private readonly notices: () => Pick<Notices, "show" | "withdraw">,
     private readonly history: StepHistory,
     isRestored: boolean,
+    works: PageBackupWork = UNFOLLOWED_WORK,
   ) {
     this.isRestored = isRestored;
     this.flow = new RestoreFlow(
@@ -86,11 +92,13 @@ export class Returning {
           kind === "home" && this.#offerFile(refusal),
         restoredNotice: () =>
           this.#source === "home" && this.#olderDay !== undefined
-            ? failureNotice(
-                m.backups_restored_older({ day: namedDay(this.#olderDay) }),
-              )
+            ? restoredOlderNotice(this.#olderDay)
             : undefined,
         keepsRefused: true,
+        arrivedFromHome: (home) => {
+          this.#noteHome(home);
+        },
+        works,
       },
     );
   }
@@ -149,11 +157,19 @@ export class Returning {
       return;
     }
     this.#letGoOfEarlierTry();
+    await this.#readNewest(this.history.step(), () =>
+      this.flow.choose({ kind: "home" }),
+    );
+  }
+
+  async #readNewest(
+    at: FirstLaunchStep,
+    choosing: () => Promise<void>,
+  ): Promise<void> {
     this.#source = "home";
-    const at = this.history.step();
     this.restoringAt = at;
     try {
-      await this.flow.choose({ kind: "home" });
+      await choosing();
       if (this.history.step() !== at) {
         await this.history.push(at);
       }
@@ -161,6 +177,65 @@ export class Returning {
       this.restoringAt = undefined;
     }
     await this.#settle();
+  }
+
+  /** Goes on with a restore, or a backup being read for one, that was under way as the page was loaded again. */
+  async resume(): Promise<void> {
+    const work = this.flow.toResume;
+    if (work === undefined || this.restoringAt !== undefined) {
+      return;
+    }
+    const { kind } = work;
+    const resumingAt = (...steps: FirstLaunchStep[]): Promise<void> =>
+      this.flow.resume(work, () => this.#goThrough(steps));
+    if (kind.kind === "gettingFile") {
+      if (kind.source.kind === "home") {
+        await this.#readNewest("home", () => resumingAt("home"));
+      } else {
+        this.#source = "file";
+        await this.#settleAfter(resumingAt("welcome-back"), "welcome-back");
+      }
+    } else if (kind.kind === "restoring" && kind.previewed !== null) {
+      this.#source = kind.source.kind;
+      if (kind.source.kind === "home") {
+        this.#olderDay = kind.source.olderDay ?? undefined;
+        await this.#restoreAt("home", () => resumingAt("home"));
+      } else {
+        this.preview = kind.previewed.preview;
+        await this.#restoreAt("your-backup", () =>
+          resumingAt("welcome-back", "your-backup"),
+        );
+      }
+    }
+  }
+
+  /** Puts the steps that lead to where the person was back into a history a page load emptied. */
+  async #goThrough(steps: readonly FirstLaunchStep[]): Promise<void> {
+    if (this.history.step() === steps.at(-1)) {
+      return;
+    }
+    for (const step of steps) {
+      await this.history.push(step);
+    }
+  }
+
+  /** Goes on to the home folder step once the library was restored with this page none the wiser. */
+  async goOnIfRestored(): Promise<void> {
+    if (this.isRestored) {
+      return;
+    }
+    const folders = await this.restoring.foldersToLink();
+    if (
+      folders.status === "ok" &&
+      folders.data.restored &&
+      !this.#isRestoredNow()
+    ) {
+      await this.#restored(folders.data.folders);
+    }
+  }
+
+  #isRestoredNow(): boolean {
+    return this.isRestored;
   }
 
   async open(password: string): Promise<void> {
@@ -176,10 +251,16 @@ export class Returning {
     if (this.restoringAt !== undefined) {
       return;
     }
-    const at = this.history.step();
+    await this.#restoreAt(this.history.step(), () => this.flow.confirm());
+  }
+
+  async #restoreAt(
+    at: FirstLaunchStep,
+    restoring: () => Promise<void>,
+  ): Promise<void> {
     this.restoringAt = at;
     try {
-      await this.flow.confirm();
+      await restoring();
     } finally {
       this.restoringAt = undefined;
     }
@@ -227,12 +308,15 @@ export class Returning {
     if (answer.status === "error") {
       return answer;
     }
-    const { chosen, madeOn, skippedNewer } = answer.data;
+    this.#noteHome(answer.data);
+    return { status: "ok", data: answer.data.chosen };
+  }
+
+  #noteHome({ chosen, madeOn, skippedNewer }: HomeBackupChosen): void {
     this.#olderDay = skippedNewer ? (madeOn ?? undefined) : undefined;
     if (chosen.kind !== "refused" && madeOn !== null) {
       this.homeBackupMadeOn = madeOn;
     }
-    return { status: "ok", data: chosen };
   }
 
   /** Restores a backup still held, or asks for one again the way it was asked for. */
@@ -295,8 +379,10 @@ export class Returning {
   }
 
   /** Lets go of a backup read only once the person had left the step that asked for it. */
-  async #settleAfter(asked: Promise<void>): Promise<void> {
-    const from = this.history.step();
+  async #settleAfter(
+    asked: Promise<void>,
+    from: FirstLaunchStep = this.history.step(),
+  ): Promise<void> {
     await asked;
     if (this.history.step() === from) {
       await this.#settle();

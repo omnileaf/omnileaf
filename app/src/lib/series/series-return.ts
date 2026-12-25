@@ -3,6 +3,7 @@ import type {
   AdultTreatment,
   BookReading,
   SeriesOverview,
+  SeriesVolume,
 } from "#lib/ipc/bindings.ts";
 import { type BooksLeft, ScreenReturn } from "#lib/navigation/screen-return.ts";
 import type { ListingChange } from "#lib/series-sections/section-listing.ts";
@@ -32,13 +33,19 @@ export interface ReturnedSeries extends SeriesScreen {
 
 /** A volume's page as it was left. */
 export interface KeptVolume {
-  readonly series: SeriesOverview["id"];
-  readonly volume: number;
-  readonly bookCount: number;
+  readonly overview: SeriesOverview;
+  readonly volume: SeriesVolume;
   readonly books: KeptBooks;
   readonly chosen: ListingChange;
   readonly view: SeriesView;
   readonly foundBook: FoundBook | undefined;
+}
+
+export function volumeKey(
+  series: SeriesOverview["id"],
+  volume: number,
+): string {
+  return `${series}:${String(volume)}`;
 }
 
 export type ReadOverview = (

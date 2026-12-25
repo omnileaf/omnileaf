@@ -11,25 +11,31 @@ const STEPS = [
       "Where Omnileaf saves your data",
       "Your backups and books are in Files",
     ],
-    leaveWith: "Continue",
+    leaveWith: ["Continue*"],
   },
-  { headings: ["Already have comics or books?"], leaveWith: "Skip" },
-  { headings: ["A few choices"], leaveWith: "Continue" },
+  {
+    headings: ["Already have comics or books?"],
+    leaveWith: ["Skip, *", "Skip for now*"],
+  },
+  { headings: ["A few choices"], leaveWith: ["Continue*"] },
   {
     headings: ["You’re all set", "Your library is empty for now", "Found *"],
-    leaveWith: "Open my library",
+    leaveWith: ["Open my library*"],
   },
 ] as const;
 
-function headingNamed(names: readonly string[]): Locator {
-  const anyName = names
+function anyOf(names: readonly string[]): string {
+  return names
     .map((name) =>
       name.endsWith("*")
         ? `starts-with(normalize-space(), "${name.slice(0, -1)}")`
         : `normalize-space()="${name}"`,
     )
     .join(" or ");
-  return xpath(`//h1[${anyName}]`);
+}
+
+function headingNamed(names: readonly string[]): Locator {
+  return xpath(`//h1[${anyOf(names)}]`);
 }
 
 export async function finishFirstLaunchIfShown(
@@ -42,9 +48,7 @@ export async function finishFirstLaunchIfShown(
   await (await session.waitFor(GET_STARTED)).click();
   for (const step of STEPS) {
     await session.waitFor(headingNamed(step.headings));
-    const leave = xpath(
-      `//main//button[starts-with(normalize-space(), "${step.leaveWith}")]`,
-    );
+    const leave = xpath(`//main//button[${anyOf(step.leaveWith)}]`);
     await (await session.waitFor(leave)).click();
   }
 }

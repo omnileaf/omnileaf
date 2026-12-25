@@ -8,6 +8,12 @@
   import { page } from "$app/state";
 
   import { LinkOpening } from "#lib/about/link-opening.svelte.ts";
+  import { backupResultsTeller } from "#lib/backups/backup-results.ts";
+  import {
+    BackupWorks,
+    CORE_BACKUP_WORK,
+    setBackupWorks,
+  } from "#lib/backups/backup-work.svelte.ts";
   import {
     coloursSettingForDocument,
     setColoursSetting,
@@ -94,6 +100,7 @@
     undoSettingForDocument,
   } from "#lib/notices/undo-setting.svelte.ts";
   import { afterNextPaint } from "#lib/page/after-next-paint.ts";
+  import { SeenPage } from "#lib/page/seen-page.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { followWindowBackdropOnceThemed } from "#lib/page/display-modes.ts";
   import { isPhone, isPointer, opensHandedFiles } from "#lib/page/platform.ts";
@@ -126,7 +133,7 @@
     setScheduledRescansSetting,
   } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
   import {
-    ReaderReturns,
+    readerReturnsFor,
     setReaderReturns,
   } from "#lib/navigation/reader-returns.ts";
   import {
@@ -162,6 +169,7 @@
     screenshotModeShortcutForDocument,
     setScreenshotModeShortcut,
   } from "#lib/screenshot-mode/shortcut-setting.svelte.ts";
+  import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import { shortcut } from "#lib/shortcut.ts";
   import FileDropSync from "#lib/drop/FileDropSync.svelte";
   import { reportFailure } from "#lib/errors/report-failure.ts";
@@ -241,12 +249,20 @@
   const folderOrders = shareFolderOrderOffers(
     new FolderOrderOffers(browserPreferenceStore()),
   );
+  const seenPage = new SeenPage(
+    () => data.appInfo.platform,
+    async () => {
+      const covering = await commands.appLockCovering();
+      return covering.status === "ok" && covering.data;
+    },
+  );
   const notices = setNotices(
     new Notices(
       () => undo.rules,
       undefined,
       undefined,
       () => commands.screenReaderIsRunning(),
+      seenPage,
     ),
   );
   const readerBookmarks = setReaderBookmarks(
@@ -277,6 +293,21 @@
     ),
   );
   const bookPresence = setBookPresence(new BookPresence());
+  const backupWorks = new BackupWorks(CORE_BACKUP_WORK, {
+    isSeen: () => !seenPage.isHidden(),
+    isBookOpen: () => bookPresence.isOpen,
+  });
+  setBackupWorks(backupWorks);
+  seenPage.onChange(() => {
+    backupWorks.check();
+  });
+  $effect(() => {
+    if (!bookPresence.isOpen) {
+      untrack(() => {
+        backupWorks.check();
+      });
+    }
+  });
   const libraryReturn = setLibraryReturn(new LibraryReturn(resolve("/(app)")));
   setPreviousScreens(
     new PreviousScreens(
@@ -287,7 +318,8 @@
   );
   setScrollMemory(new ScrollMemory());
   setOpenGroupsMemory(new ScreenMemory());
-  const readerReturns = setReaderReturns(new ReaderReturns());
+  const readerReturns = setReaderReturns(readerReturnsFor(document));
+  const historyEntries = setHistoryEntries(followHistoryEntries());
   onMount(() =>
     screenshotMode.onMaskChanged(() => {
       readerReturns.forgetLists();
@@ -295,10 +327,13 @@
   );
   afterNavigate(({ to, shallow }) => {
     if (!shallow && to?.route.id !== READER_ROUTE_ID) {
-      readerReturns.forget();
+      readerReturns.arrived({
+        isSearchBehind: historyEntries.paths
+          .slice(0, -1)
+          .includes(resolve(SEARCH_ROUTE_ID)),
+      });
     }
   });
-  setHistoryEntries(followHistoryEntries());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
@@ -543,6 +578,20 @@
         .forgetGone(() => readAllFolders(commands.libraryFolders))
         .catch(reportFailure);
     }
+    const stopFollowingSight = seenPage.follow();
+    const stopFollowingBackups =
+      data.appInfo.platform === "android" && data.libraryProblem === null
+        ? backupWorks.start(
+            backupResultsTeller({
+              commands,
+              works: backupWorks.unheld,
+              notices: () => notices,
+              offersUndo: () => !data.isFirstLaunch,
+              isUndoOn: () => undo.rules.isOffered,
+              usesStandIns: () => screenshotMode.isOn,
+            }),
+          )
+        : undefined;
     const stopFollowingWindow = followWindowActivity(window);
     const stopFollowingFolderOrders = followFolderScans(CORE_FOLDER_SCANS, [
       folderOrders,
@@ -551,6 +600,8 @@
       void crashReporting.offerInterfaceError(error);
     });
     return () => {
+      stopFollowingSight();
+      stopFollowingBackups?.();
       stopFollowingWindow();
       stopFollowingFolderOrders();
       stopDelivering();
