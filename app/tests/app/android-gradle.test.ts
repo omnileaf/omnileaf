@@ -8,6 +8,7 @@ import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 
 const ANDROID_TEST_BUILD = "OMNILEAF_ANDROID_TEST_BUILD";
 const TEST_LAUNCHER_LABEL = "Omnileaf Test";
+const RELEASE_TEST_MANIFEST = "src/releaseTest/AndroidManifest.xml";
 const ANDROID_PROJECT = resolve(
   import.meta.dirname,
   "../../src-tauri/gen/android/app",
@@ -39,4 +40,25 @@ test("the test build is labelled apart from the shipping app", async () => {
 
   expect(gradle).toContain(quoted(TEST_LAUNCHER_LABEL));
   expect(manifest).not.toMatch(/android:label="@string\//);
+});
+
+test("a release test build keeps the shipping build type and only lets the harness in through its manifest", async () => {
+  const gradle = await readFile(`${ANDROID_PROJECT}/build.gradle.kts`, "utf8");
+  const overlay = await readFile(
+    `${ANDROID_PROJECT}/${RELEASE_TEST_MANIFEST}`,
+    "utf8",
+  );
+  const shipped = await readFile(
+    `${ANDROID_PROJECT}/src/main/AndroidManifest.xml`,
+    "utf8",
+  );
+
+  expect(gradle).toMatch(
+    new RegExp(
+      `if \\(isAppTestBuild\\) \\{\\s+variant\\.sources\\.manifests\\.addStaticManifestFile\\("${RELEASE_TEST_MANIFEST.replaceAll(".", "\\.")}"\\)`,
+    ),
+  );
+  expect(gradle.match(/isDebuggable = true/g)).toHaveLength(1);
+  expect(overlay).toContain('android:debuggable="true"');
+  expect(shipped).not.toContain("android:debuggable");
 });

@@ -21,6 +21,9 @@ val keepDeprecationsAsWarnings = "-Xwarning-level=DEPRECATION:warning"
 
 val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
+/** Crash reports name their functions from the native library's symbols, so a release keeps them. */
+val everyNativeLibrary = "**/*.so"
+
 val isBuiltWithUpdateCheck = providers.environmentVariable("OMNILEAF_UPDATE_CHECK").orNull == "on"
 
 val isAppTestBuild = providers.environmentVariable("OMNILEAF_ANDROID_TEST_BUILD").orNull == "1"
@@ -68,6 +71,7 @@ android {
         }
         getByName("release") {
             signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug").takeIf { isAppTestBuild }
             optimization {
                enable = true
             }
@@ -93,7 +97,7 @@ android {
 
 /** Tauri’s CLI rewrites an `applicationIdSuffix` line in the debug build type, so the test ID is set on the variant instead. */
 androidComponents {
-    onVariants(selector().withBuildType("debug")) { variant ->
+    onVariants { variant ->
         if (isAppTestBuild) {
             variant.applicationId.set("app.omnileaf.e2e")
             variant.manifestPlaceholders.put("appLabel", "Omnileaf Test")
@@ -101,16 +105,25 @@ androidComponents {
         }
     }
 
-    onVariants(selector().withName("universalDebug")) { variant ->
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        variant.packaging.jniLibs.keepDebugSymbols.add(everyNativeLibrary)
         if (isAppTestBuild) {
-            val exportTestApk = tasks.register<Copy>("exportAndroidTestApk") {
+            variant.sources.manifests.addStaticManifestFile("src/releaseTest/AndroidManifest.xml")
+        }
+    }
+
+    onVariants(selector().withFlavor("abi" to "universal")) { variant ->
+        if (isAppTestBuild) {
+            val variantName = variant.name.replaceFirstChar(Char::uppercase)
+            val exportTestApk = tasks.register<Copy>("export${variantName}TestApk") {
                 from(variant.artifacts.get(SingleArtifact.APK)) {
                     include("*.apk")
                     rename { "omnileaf-e2e.apk" }
                 }
                 into(rootProject.layout.buildDirectory.dir("test-apk"))
             }
-            tasks.matching { it.name == "assembleUniversalDebug" }.configureEach {
+            tasks.matching { it.name == "assemble$variantName" }.configureEach {
                 finalizedBy(exportTestApk)
             }
         }

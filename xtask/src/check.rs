@@ -135,7 +135,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-formats",
             "--test",
             "listing_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -153,7 +154,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-formats",
             "--test",
             "cb7_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -173,7 +175,8 @@ pub(crate) const STEPS: &[Step] = &[
             "rar",
             "--test",
             "rar_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -191,7 +194,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "stand_ins_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -209,7 +213,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "title_page_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -227,7 +232,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "series_books_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -245,7 +251,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "library_filter_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -263,7 +270,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "library_search_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -281,7 +289,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "title_rekey_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -299,7 +308,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "profile_switch_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -317,7 +327,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "scan_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -335,7 +346,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "cover_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -353,7 +365,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "page_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -371,7 +384,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "cropped_page_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -389,7 +403,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "next_book_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--test-threads",
@@ -906,6 +921,29 @@ mod tests {
                 "comment rules",
             ]
         );
+    }
+
+    #[test]
+    fn every_speed_gate_builds_without_the_link_time_optimization_a_release_uses() {
+        let manifest =
+            std::fs::read_to_string(crate::workspace::root().join("Cargo.toml")).unwrap();
+        let gate = manifest
+            .split("\n[")
+            .find_map(|table| table.strip_prefix("profile.speed-gate]\n"))
+            .unwrap();
+
+        assert!(gate.contains("inherits = \"release\""));
+        assert!(gate.contains("lto = false"));
+        for step in STEPS.iter().filter(|step| step.name.ends_with("speed")) {
+            assert!(!step.args.contains(&"--release"), "{}", step.name);
+            assert!(
+                step.args
+                    .windows(2)
+                    .any(|pair| pair == ["--cargo-profile", "speed-gate"]),
+                "{}",
+                step.name
+            );
+        }
     }
 
     #[test]

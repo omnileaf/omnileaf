@@ -29,6 +29,7 @@ mod port_forward;
 mod pre_push;
 mod process;
 mod rar_fixtures;
+mod release_apk;
 mod sample;
 mod screenshot;
 mod test_device;
@@ -276,6 +277,17 @@ enum Command {
         #[arg(long)]
         rar4: PathBuf,
     },
+    /// Print a release APK's size for each ABI and fail over the 25 MB budget, then start it on an emulator if asked.
+    ReleaseApk {
+        /// The APK to check.
+        apk: PathBuf,
+        /// Also install it on an emulator, wait for the first screen, look for crashes in the log, and remove it again.
+        #[arg(long)]
+        start: bool,
+        /// The Android emulator `--start` uses, by name; it picks a running one, or boots one, when left out.
+        #[arg(long, requires = "start")]
+        android_device: Option<String>,
+    },
     /// Check that comments hold no plain notes, warning words or references, and that doc comments stay short and don't restate their item.
     LintComments,
     /// Check that only the write path writes synced state and the projections built from it.
@@ -365,25 +377,7 @@ fn main() -> anyhow::Result<()> {
             fresh.then(|| PhysicalDevices::from(allow_physical_device)),
         )?,
         Command::Devices => list_devices()?,
-        Command::Doctor => {
-            let os = std::env::consts::OS;
-            let android = android::Toolchain::locate(|key| std::env::var_os(key), os);
-            let pinned_ndk = android::pinned_ndk(&workspace::root())?;
-            let host = doctor::Host {
-                os,
-                android: android.as_ref(),
-                pinned_ndk: &pinned_ndk,
-            };
-            let report = doctor::render(doctor::REQUIREMENTS, &Process::in_workspace(), &host);
-            print_lines(&report.lines);
-            if report.missing_for_phones > 0 {
-                print_lines(&[format!(
-                    "{} phone tool(s) missing, which only Android and iOS work needs",
-                    report.missing_for_phones
-                )]);
-            }
-            anyhow::ensure!(report.missing == 0, "{} tool(s) missing", report.missing);
-        }
+        Command::Doctor => check_tools()?,
         Command::Fixtures { out } => {
             let out = workspace::root().join(out);
             let written = fixtures::generate(&out)?;
@@ -404,6 +398,11 @@ fn main() -> anyhow::Result<()> {
             licences::regenerate(&workspace::root(), mode)?;
         }
         Command::RarFixtures { rar5, rar4 } => write_rar_fixtures(rar5, rar4)?,
+        Command::ReleaseApk {
+            apk,
+            start,
+            android_device,
+        } => check_release_apk(&apk, start, android_device.as_deref())?,
         Command::LintComments => lint_comments()?,
         Command::LintSync => lint_sync()?,
         Command::Policy => enforce_policy()?,
@@ -436,6 +435,27 @@ fn report_coverage(request: &Coverage) -> anyhow::Result<()> {
     if let Some(floor) = request.fail_under_lines {
         hits.total().hold_to_floor(floor)?;
     }
+    Ok(())
+}
+
+fn check_tools() -> anyhow::Result<()> {
+    let os = std::env::consts::OS;
+    let android = android::Toolchain::locate(|key| std::env::var_os(key), os);
+    let pinned_ndk = android::pinned_ndk(&workspace::root())?;
+    let host = doctor::Host {
+        os,
+        android: android.as_ref(),
+        pinned_ndk: &pinned_ndk,
+    };
+    let report = doctor::render(doctor::REQUIREMENTS, &Process::in_workspace(), &host);
+    print_lines(&report.lines);
+    if report.missing_for_phones > 0 {
+        print_lines(&[format!(
+            "{} phone tool(s) missing, which only Android and iOS work needs",
+            report.missing_for_phones
+        )]);
+    }
+    anyhow::ensure!(report.missing == 0, "{} tool(s) missing", report.missing);
     Ok(())
 }
 
@@ -555,6 +575,28 @@ fn ready_for_android_tests(
         .with_step_env(android::ANDROID_HOME, toolchain.sdk)
         .with_step_env(android::LINT_CC, compilers.cc)
         .with_step_env(android::LINT_AR, compilers.ar))
+}
+
+fn check_release_apk(apk: &Path, start: bool, chosen: Option<&str>) -> anyhow::Result<()> {
+    let apk_sizes = release_apk::sizes(apk)?;
+    let sizes = apk_sizes.for_each_abi();
+    print_lines(&sizes);
+    print_lines(apk_sizes.published().as_slice());
+    if start {
+        let toolchain =
+            android::Toolchain::locate(|key| std::env::var_os(key), std::env::consts::OS)
+                .context("find the Android SDK; cargo xtask doctor shows how to install it")?;
+        release_apk::start(
+            &Process::in_workspace(),
+            &toolchain,
+            &workspace::root(),
+            apk,
+            chosen,
+            release_apk::FIRST_SCREEN,
+        )?;
+        print_lines(&["the first screen was drawn, with no crash in the log"]);
+    }
+    release_apk::ensure_within_budget(&sizes)
 }
 
 fn take_screenshot(chosen: Option<&str>) -> anyhow::Result<()> {

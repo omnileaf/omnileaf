@@ -24,6 +24,8 @@ pub(crate) const ANDROID_TEST_BUILD: &str = "OMNILEAF_ANDROID_TEST_BUILD";
 pub(crate) const ANDROID_TEST_APK: &str =
     "app/src-tauri/gen/android/build/test-apk/omnileaf-e2e.apk";
 
+const EMULATOR_ONLY: &str =
+    "this check runs only on an emulator; start one, or name one with --android-device";
 const BOOT_TIMEOUT: Duration = Duration::from_secs(300);
 const BOOT_POLL: Duration = Duration::from_secs(2);
 const BOOT_COMPLETED: &[&str] = &["shell", "getprop", "sys.boot_completed"];
@@ -306,6 +308,29 @@ pub(crate) fn ready_android(
     })
 }
 
+/// Never settles on a phone, since the release check installs and removes the shipping app.
+pub(crate) fn ready_emulator(
+    machine: &impl Machine,
+    toolchain: &android::Toolchain,
+    chosen: Option<&str>,
+) -> anyhow::Result<String> {
+    let devices = devices::android_devices(machine, toolchain);
+    ready_serial(machine, toolchain, &pick_emulator(&devices, chosen)?)
+}
+
+fn pick_emulator<'a>(devices: &'a [Device], chosen: Option<&str>) -> anyhow::Result<Pick<'a>> {
+    pick_android(devices, chosen, PhysicalDevices::Refused).map_err(|refusal| match refusal {
+        NoTestDevice::OnlyPhysical { .. }
+        | NoTestDevice::PhysicalNotNamedBySerial { .. }
+        | NoTestDevice::PhysicalNotAllowed { .. } => anyhow::anyhow!(EMULATOR_ONLY),
+        NoTestDevice::NotListed { .. }
+        | NoTestDevice::Unusable { .. }
+        | NoTestDevice::NotASimulator { .. }
+        | NoTestDevice::NoAndroidDevice
+        | NoTestDevice::NoSimulator => refusal.into(),
+    })
+}
+
 pub(crate) fn session_env(kind: Kind, serial: &str, fresh: bool) -> Vec<(&'static str, String)> {
     let allowance =
         (kind == Kind::AndroidDevice).then(|| (ALLOWED_PHYSICAL_SERIAL, serial.to_owned()));
@@ -528,6 +553,16 @@ mod tests {
             devices: vec!["Test Pixel (R5CX20TESTA)".to_owned()],
         });
         assert_eq!(picked, [refusal.clone(), refusal]);
+    }
+
+    #[test]
+    fn refuses_a_phone_for_an_emulator_check_however_it_is_named() {
+        let devices = vec![phone()];
+
+        for chosen in [None, Some("R5CX20TESTA"), Some("Test Pixel")] {
+            let refusal = pick_emulator(&devices, chosen).unwrap_err().to_string();
+            assert_eq!(refusal, EMULATOR_ONLY, "{chosen:?}");
+        }
     }
 
     #[test]

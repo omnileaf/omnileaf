@@ -126,6 +126,15 @@ todo = "warn"
 unimplemented = "warn"
 unwrap_used = "warn"
 
+[profile.release]
+codegen-units = 1
+
+# The speed gates build many test binaries, so they split each crate again, which builds faster.
+[profile.speed-gate]
+inherits = "release"
+codegen-units = 16
+lto = false
+
 [profile.dev.package]
 argon2.opt-level = 3
 blake2.opt-level = 3
