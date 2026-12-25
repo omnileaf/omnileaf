@@ -1,6 +1,6 @@
 use crate::{
     Error,
-    chapter_title::{is_little_word, words_beyond_its_number},
+    chapter_title::{as_held, is_little_word, words_beyond_its_number},
     letter_case::fold_case,
 };
 
@@ -57,7 +57,7 @@ impl SearchText {
 impl ChapterWords {
     /// The words typed beside a chapter's number, absent where each is a little word or too short to be found alone.
     fn typed(text: &str) -> Option<Self> {
-        let folded = fold_case(words_beyond_its_number(text)?);
+        let folded = as_held(words_beyond_its_number(text)?);
         let words: Vec<&str> = folded.split(' ').collect();
         words
             .iter()

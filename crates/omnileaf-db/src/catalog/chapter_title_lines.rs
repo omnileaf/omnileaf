@@ -130,7 +130,7 @@ mod tests {
     use proptest::{collection::vec, prelude::*};
 
     use super::*;
-    use crate::{letter_case::fold_case, scratch::ScratchLibrary};
+    use crate::{chapter_title::as_held, scratch::ScratchLibrary};
 
     /// The index folds letter case in its own way, so it may tell apart fewer letters than the lines do.
     #[test]
@@ -143,9 +143,9 @@ mod tests {
             )
             .unwrap();
         let folded: Vec<String> = ('\0'..=char::MAX)
-            .filter(|letter| letter.is_alphanumeric())
+            .filter(|letter| *letter <= '\u{ffff}' || letter.is_alphanumeric())
             .map(|letter| letter.to_string().repeat(3))
-            .filter(|letters| fold_case(letters) == *letters)
+            .filter(|letters| as_held(letters) == *letters)
             .collect();
 
         let transaction = connection.transaction().unwrap();

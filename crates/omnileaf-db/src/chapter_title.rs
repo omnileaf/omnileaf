@@ -635,9 +635,17 @@ fn without_roman_digit<'w>(word: &'w str, [nine, four, five, one]: [&str; 4]) ->
     rest
 }
 
-/// Folds the words as a search for them is folded, and parts them where a zero character would end the text in SQLite.
-fn as_held(words: &str) -> String {
-    fold_case(&words.replace('\0', " "))
+/// Folds the words of a title, or of a search for one, alike: parts them where a zero character would end the text in SQLite, and reads the two characters that FTS5 takes for U+FFFD as it does.
+pub(crate) fn as_held(words: &str) -> String {
+    let words: String = words
+        .chars()
+        .map(|letter| match letter {
+            '\0' => ' ',
+            '\u{fffe}' | '\u{ffff}' => char::REPLACEMENT_CHARACTER,
+            _ => letter,
+        })
+        .collect();
+    fold_case(&words)
 }
 
 /// Lets SQL call `chapter_title_words(title, file_title)`, which the triggers that index chapter titles do on every write.
@@ -865,13 +873,20 @@ mod tests {
                 .unwrap()
         };
 
-        let words = ["12:  The\n\tSTRASSE\0E\u{301}té", "Straße", "Chapter 12"].map(held);
+        let words = [
+            "12:  The\n\tSTRASSE\0E\u{301}té",
+            "Straße",
+            "Tide\u{fffe}Gate\u{ffff}",
+            "Chapter 12",
+        ]
+        .map(held);
 
         assert_eq!(
             words,
             [
                 Some("the strasse été".to_owned()),
                 Some("strasse".to_owned()),
+                Some("tide\u{fffd}gate\u{fffd}".to_owned()),
                 None
             ]
         );

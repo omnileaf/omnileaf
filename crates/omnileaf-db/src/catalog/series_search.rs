@@ -394,7 +394,7 @@ mod tests {
                 tag_probe_steps, with_covers,
             },
         },
-        chapter_title::words_beyond_its_number,
+        chapter_title::{as_held, words_beyond_its_number},
         database::Database,
         letter_case::fold_case,
         scratch::ScratchLibrary,
@@ -643,7 +643,7 @@ mod tests {
         assert_eq!(plans, [matched, containing]);
     }
 
-    const WORDS: [&str; 12] = [
+    const WORDS: [&str; 14] = [
         "The",
         "long",
         "tide",
@@ -656,6 +656,8 @@ mod tests {
         "Straße",
         "\"night\"",
         "灯台",
+        "gate\u{fffe}lamp",
+        "gate\u{fffd}lamp",
     ];
     const FILE_TITLE: &str = "Sample File 01";
 
@@ -771,7 +773,7 @@ mod tests {
                 let mut expected: BTreeMap<u32, Vec<(usize, usize)>> = BTreeMap::new();
                 for (number, (series, title)) in chapters.iter().enumerate() {
                     let held = words_beyond_its_number(title)
-                        .map(fold_case)
+                        .map(as_held)
                         .unwrap_or_default();
                     if words.phrases().all(|phrase| held.contains(phrase)) {
                         expected
