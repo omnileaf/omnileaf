@@ -80,6 +80,30 @@ test("keeps no volume of chapters by the number of one of them", () => {
   expect(keptNames("chapter 7")).toEqual([]);
 });
 
+test("keeps a volume of chapters by a file name with a number in it, and not by the number alone", () => {
+  const tiles = withChapterVolumesFolded(
+    booksOnly([
+      namedBook("numbered-chapter", {
+        kind: "chapter",
+        numbers: { first: 6, last: 6 },
+        volume: 2,
+        title: "Shade c006.5",
+      }),
+    ]),
+    [],
+    "ascending",
+  );
+  const found = (search: string) =>
+    namesOf(tilesMatching(tiles, search, "en", false));
+
+  expect([found("c006"), found("6"), found(" 6.5 "), found("2")]).toEqual([
+    ["volume 2"],
+    [],
+    [],
+    ["volume 2"],
+  ]);
+});
+
 test("keeps every tile while the search is blank", () => {
   expect(keptNames("  ")).toEqual(["book", "volume 2"]);
 });
