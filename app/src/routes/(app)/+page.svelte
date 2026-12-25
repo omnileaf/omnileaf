@@ -28,6 +28,7 @@
     type MissingFolder,
     type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
+  import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import ActiveFilters from "#lib/library/ActiveFilters.svelte";
@@ -547,7 +548,7 @@
     const takesFolders = folderReads.begin();
     const takesHidden = hiddenReads.begin();
     const [missing, hidden] = await Promise.all([
-      commands.missingLibraryFolders(),
+      askMissingFolders(),
       commands.libraryHiddenSeriesCount(),
     ]);
     if (takesFolders(missing) && missing.status === "ok") {
