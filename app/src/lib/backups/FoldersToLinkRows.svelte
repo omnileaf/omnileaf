@@ -2,6 +2,8 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { FolderToLink } from "#lib/ipc/bindings.ts";
+  import { FOLDER_ACTION } from "#lib/library/folder-action-look.ts";
+  import RowActionButton from "#lib/library/RowActionButton.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import {
     folderStandIn,
@@ -13,6 +15,8 @@
     usesStandIns,
     isLinking,
     onLink,
+    onGiveUp,
+    label,
     rowClass,
     class: className,
   }: {
@@ -20,6 +24,8 @@
     usesStandIns: boolean;
     isLinking: boolean;
     onLink: () => void;
+    onGiveUp?: (folder: FolderToLink) => void;
+    label?: string;
     rowClass?: string;
     class?: string;
   } = $props();
@@ -46,7 +52,7 @@
   }
 </script>
 
-<ul class={["flex flex-col", className]}>
+<ul aria-label={label} class={["flex flex-col", className]}>
   {#each rows as { folder, key } (key)}
     {@const name = nameOf(folder)}
     <li
@@ -78,6 +84,18 @@
       >
         {m.backups_link()}
       </Button>
+      {#if onGiveUp !== undefined}
+        <RowActionButton
+          label={m.library_remove_folder_label({ name })}
+          tooltip={m.library_remove_folder()}
+          class={FOLDER_ACTION}
+          onclick={() => {
+            onGiveUp(folder);
+          }}
+        >
+          <Icon name="folder-minus" />
+        </RowActionButton>
+      {/if}
     </li>
   {/each}
 </ul>

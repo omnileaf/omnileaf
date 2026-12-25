@@ -3208,6 +3208,40 @@ fn the_folders_a_restore_named_are_asked_for_until_put_off_and_again_after_the_n
 }
 
 #[test]
+fn a_folder_given_up_is_asked_for_no_more_and_one_like_it_still_is() {
+    let folder = |name: &str| crate::FolderToLink {
+        name: name.to_owned(),
+        place: "Internal storage".to_owned(),
+    };
+    let mut asked =
+        crate::RestoredFolders::named(vec![folder("Shelf"), folder("Attic"), folder("Shelf")]);
+    asked.put_off = true;
+
+    asked.give_up(&folder("Shelf"));
+    asked.give_up(&folder("Never named"));
+
+    assert_eq!(asked.folders, [folder("Attic"), folder("Shelf")]);
+    assert!(asked.restored && asked.put_off);
+}
+
+#[test]
+fn a_linked_folder_removed_from_the_library_is_not_asked_for_again() {
+    let folder = |name: &str| crate::FolderToLink {
+        name: name.to_owned(),
+        place: "Internal storage".to_owned(),
+    };
+    let mut asked =
+        crate::RestoredFolders::named(vec![folder("Shelf"), folder("Shelf"), folder("Attic")]);
+
+    asked.give_up_removed(
+        &[folder("Shelf"), folder("Attic")],
+        &[folder("Shelf"), folder("Shelf"), folder("Attic")],
+    );
+
+    assert_eq!(asked.folders, [folder("Shelf"), folder("Attic")]);
+}
+
+#[test]
 fn a_folder_request_and_its_reply_cross_as_tagged_json() {
     let request = serde_json::to_value(crate::FolderRequest::KeepBeforeRestore {
         staged: PathBuf::from("/cache/staged"),

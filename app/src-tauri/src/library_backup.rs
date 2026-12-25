@@ -461,13 +461,45 @@ pub(crate) async fn folders_to_link(
     places: State<'_, StoragePlaces>,
 ) -> Result<FoldersToLink, IpcError> {
     let restored = places.restored_folders();
-    let named: Vec<BackupFolder> = restored.folders.into_iter().map(linked).collect();
-    let missing = library.folders_to_link(&named).await?;
     Ok(FoldersToLink {
         restored: restored.restored,
-        folders: missing.into_iter().map(to_link).collect(),
+        folders: still_to_link(&library, restored.folders).await?,
         put_off: restored.put_off,
     })
+}
+
+async fn still_to_link(
+    library: &Library,
+    named: Vec<FolderToLink>,
+) -> Result<Vec<FolderToLink>, LibraryError> {
+    let named: Vec<BackupFolder> = named.into_iter().map(linked).collect();
+    let missing = library.folders_to_link(&named).await?;
+    Ok(missing.into_iter().map(to_link).collect())
+}
+
+/// Removes a linked folder with `remove`, after which a backup that named it no longer asks for it, whether or not that could be saved.
+pub(crate) async fn removing_a_linked_folder(
+    library: &Library,
+    places: &StoragePlaces,
+    remove: impl Future<Output = Result<(), LibraryError>>,
+) -> Result<(), LibraryError> {
+    let named = places.restored_folders().folders;
+    if named.is_empty() {
+        return remove.await;
+    }
+    let before = still_to_link(library, named.clone()).await?;
+    remove.await?;
+    let given_up = match still_to_link(library, named).await {
+        Ok(now) => places
+            .change_restored_folders(move |stored| stored.give_up_removed(&before, &now))
+            .await
+            .map_err(|error| describe_error(&error)),
+        Err(error) => Err(describe_error(&error)),
+    };
+    if let Err(error) = given_up {
+        tracing::warn!(error = %error, "stop asking for a folder removed from the library");
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -477,6 +509,19 @@ pub(crate) async fn put_off_linking_folders(
 ) -> Result<(), IpcError> {
     places
         .change_restored_folders(|folders| folders.put_off = true)
+        .await
+        .map_err(|error| IpcError::internal(&error))
+}
+
+/// Stops asking for a folder a restored backup named.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn give_up_linking_folder(
+    places: State<'_, StoragePlaces>,
+    folder: FolderToLink,
+) -> Result<(), IpcError> {
+    places
+        .change_restored_folders(move |folders| folders.give_up(&folder))
         .await
         .map_err(|error| IpcError::internal(&error))
 }

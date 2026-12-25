@@ -322,6 +322,8 @@ export const commands = {
 	recentBackups: () => typedError<RecentBackup[], IpcError>(__TAURI_INVOKE("recent_backups")),
 	foldersToLink: () => typedError<FoldersToLink, IpcError>(__TAURI_INVOKE("folders_to_link")),
 	putOffLinkingFolders: () => typedError<null, IpcError>(__TAURI_INVOKE("put_off_linking_folders")),
+	/**  Stops asking for a folder a restored backup named. */
+	giveUpLinkingFolder: (folder: FolderToLink) => typedError<null, IpcError>(__TAURI_INVOKE("give_up_linking_folder", { folder })),
 	clearCachedPages: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_cached_pages")),
 	clearCovers: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_covers")),
 	showTrayMenu: (menu: TrayMenu) => typedError<null, IpcError>(__TAURI_INVOKE("show_tray_menu", { menu })),

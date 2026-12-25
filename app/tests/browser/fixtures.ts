@@ -433,6 +433,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   recentBackups: () => [],
   foldersToLink: () => ({ restored: false, folders: [], putOff: false }),
   putOffLinkingFolders: () => null,
+  giveUpLinkingFolder: () => null,
   clearCachedPages: () => null,
   clearCovers: () => null,
   showTrayMenu: () => null,

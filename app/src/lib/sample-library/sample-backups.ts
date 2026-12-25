@@ -225,6 +225,7 @@ type BackupCommands = Pick<
   | "recentBackups"
   | "foldersToLink"
   | "putOffLinkingFolders"
+  | "giveUpLinkingFolder"
 >;
 
 const SAVED: SavedCopy = {
@@ -475,6 +476,16 @@ export function sampleBackupCommands(
     foldersToLink: () => foldersToLink,
     putOffLinkingFolders: () => {
       foldersToLink = { ...foldersToLink, putOff: true };
+      return null;
+    },
+    giveUpLinkingFolder: ({ name, place }) => {
+      const at = foldersToLink.folders.findIndex(
+        (folder) => folder.name === name && folder.place === place,
+      );
+      foldersToLink = {
+        ...foldersToLink,
+        folders: foldersToLink.folders.filter((_, index) => index !== at),
+      };
       return null;
     },
   };

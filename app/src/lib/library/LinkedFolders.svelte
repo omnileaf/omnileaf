@@ -198,6 +198,10 @@
     }
   });
 
+  export function focusHeading(): void {
+    foldersHeading?.focus();
+  }
+
   export function focusRow(folder: LibraryFolder): void {
     rows[folder.id]?.focus();
   }
@@ -511,6 +515,7 @@
       </p>
     {/if}
     {#if isInCard}
+      {@render aboveAdd?.()}
       {#if isNative || android.isOn}
         <div
           class={[

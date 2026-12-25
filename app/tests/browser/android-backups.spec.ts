@@ -286,6 +286,77 @@ test.describe(
       });
     });
 
+    test.describe("folders put off after a restore", () => {
+      sampleWith();
+
+      async function putOffLinking(page: Page): Promise<Locator> {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        await expect(
+          page.getByRole("button", { name: "Link Comics" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Not now" }).tap();
+        await page.goto("/settings/library");
+        const waiting = page.getByRole("list", { name: "From your backup" });
+        await expect(waiting.getByRole("listitem")).toHaveCount(2);
+        return waiting;
+      }
+
+      test("wait above Add a folder in Settings, Library, and drop off as each is linked", async ({
+        page,
+      }) => {
+        const waiting = await putOffLinking(page);
+        await expect(waiting).toContainText("was Internal storage › Comics");
+        await expect(waiting).toContainText("was SD card › Manga");
+        const last = await waiting.boundingBox();
+        const add = await page
+          .getByRole("button", { name: "Add a folder" })
+          .boundingBox();
+        expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(
+          add?.y ?? 0,
+        );
+
+        await waiting.getByRole("button", { name: "Link Comics" }).tap();
+        await expect(waiting.getByRole("listitem")).toHaveText([/^\s*Manga/u]);
+        await waiting.getByRole("button", { name: "Link Manga" }).tap();
+
+        await expect(waiting).toHaveCount(0);
+      });
+
+      test("are removed there for good unless Undo brings them back", async ({
+        page,
+      }) => {
+        const waiting = await putOffLinking(page);
+        const comics = waiting.getByRole("button", { name: "Link Comics" });
+
+        await waiting.getByRole("button", { name: "Remove Comics" }).tap();
+        await expect(comics).toHaveCount(0);
+        await notice(page, "Comics removed")
+          .getByRole("button", { name: "Undo" })
+          .tap();
+        await expect(comics).toBeVisible();
+        await waiting.getByRole("button", { name: "Remove Comics" }).tap();
+        await waiting.getByRole("button", { name: "Remove Manga" }).tap();
+        await expect(waiting).toHaveCount(0);
+        await notice(page, "Manga removed")
+          .getByRole("button", { name: "Dismiss" })
+          .tap();
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+
+        await page.reload();
+        await expect(
+          page.getByRole("button", { name: "Add a folder" }),
+        ).toBeVisible();
+        await expect(waiting).toHaveCount(0);
+      });
+    });
+
     test.describe("two folders with the same backup hint", () => {
       sampleWith({}, (backend) => ({
         ...backend,
