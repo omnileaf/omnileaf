@@ -743,31 +743,33 @@ test("comes back to the page's context through the older route when a native dri
   expect(switchedTo).toEqual([{ name: "NATIVE_APP" }, { name: "WEBVIEW_1" }]);
 });
 
-test("relaunches the app the way it is given and goes on in the web view of the new launch, not the old one", async () => {
+test("goes on in the web view of the relaunched app once its page has loaded, not in the old one or a blank one", async () => {
+  const oldPage = { id: "WEBVIEW_1", title: "Omnileaf" };
+  const answers = [
+    [{ id: "NATIVE_APP" }, oldPage],
+    [{ id: "NATIVE_APP" }],
+    [{ id: "NATIVE_APP" }, oldPage, { id: "WEBVIEW_2", title: "" }],
+    [{ id: "NATIVE_APP" }, { id: "WEBVIEW_2", title: "" }],
+    [{ id: "NATIVE_APP" }, { id: "WEBVIEW_2", title: "Omnileaf" }],
+  ];
   const switchedTo: unknown[] = [];
-  const driverScripts: unknown[] = [];
   let relaunches = 0;
-  let contextsAsked = 0;
+  let asked = 0;
   const server = await serve((route, response, body) => {
     if (route === "POST /session") {
       reply(response, 200, { sessionId: "relaunch" });
     } else if (route === "GET /session/relaunch/appium/context") {
       reply(response, 200, "WEBVIEW_1");
-    } else if (route === "GET /session/relaunch/contexts") {
-      contextsAsked += 1;
-      reply(
-        response,
-        200,
-        contextsAsked < 3
-          ? ["NATIVE_APP", "WEBVIEW_1"]
-          : ["NATIVE_APP", "WEBVIEW_1", "WEBVIEW_2"],
-      );
     } else if (route === "POST /session/relaunch/appium/context") {
-      switchedTo.push(JSON.parse(body));
+      switchedTo.push({ asked, ...(JSON.parse(body) as object) });
       reply(response, 200, null);
     } else if (route === "POST /session/relaunch/execute/sync") {
-      driverScripts.push(JSON.parse(body));
-      reply(response, 200, null);
+      expect(JSON.parse(body)).toEqual({
+        script: "mobile: getContexts",
+        args: [{}],
+      });
+      reply(response, 200, answers[asked]);
+      asked += 1;
     } else {
       reply(response, 404, { error: "no such element", message: "" });
     }
@@ -780,8 +782,7 @@ test("relaunches the app the way it is given and goes on in the web view of the 
   });
 
   expect(relaunches).toBe(1);
-  expect(driverScripts).toEqual([]);
-  expect(switchedTo).toEqual([{ name: "WEBVIEW_2" }]);
+  expect(switchedTo).toEqual([{ asked: answers.length, name: "WEBVIEW_2" }]);
 });
 
 test("reports a failed native step, not the failed return from it", async () => {
