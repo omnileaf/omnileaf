@@ -11,7 +11,7 @@ mod books;
 mod support;
 
 use books::write_book_with;
-use omnileaf_db::{Config, Database, store::Store};
+use omnileaf_db::{Config, Database, limits::MAX_NAME_BYTES, store::Store};
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CreatorSeries, CreditRole, DetailEdits, Inclusion, LabelChanges,
     Library, LibraryError, LibraryFilter, LibraryListing, LibrarySection, LibrarySeries,
@@ -193,6 +193,24 @@ async fn leaves_a_books_own_number_out_of_the_title_its_details_give() {
             None
         ]
     );
+}
+
+#[tokio::test]
+async fn cuts_a_title_longer_than_a_name_can_be_between_two_letters() {
+    let long = "é".repeat(MAX_NAME_BYTES);
+    let details = format!("<ComicInfo><Title>a{long}</Title></ComicInfo>");
+    let scanned = Scanned::with("long-title", &[(SERIES_01, &details)]).await;
+    let series = scanned.series_named(SERIES_01).await;
+
+    let listed = scanned
+        .library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap();
+
+    let own_title = listed.books[0].own_title.as_deref().unwrap();
+    assert_eq!(own_title.len(), MAX_NAME_BYTES - 1);
+    assert!(long.starts_with(own_title.trim_start_matches('a')));
 }
 
 #[tokio::test]
