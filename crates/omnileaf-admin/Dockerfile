@@ -7,6 +7,7 @@ FROM node:26.10.0-bookworm-slim@sha256:3ffc19ea878019d9e9ae8971732ad4a03cda44f16
 RUN npm install --global --ignore-scripts pnpm@12.10.1
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches patches
 COPY admin-ui/package.json admin-ui/package.json
 RUN pnpm --filter @omnileaf/admin-ui... install --frozen-lockfile --ignore-scripts
 COPY admin-ui admin-ui

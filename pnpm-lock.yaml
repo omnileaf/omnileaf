@@ -162,6 +162,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@vitest/browser@5.1.2': caa57f768c47199d51367ea84b53a9fae687f91ac7b3c1e992b628649531fc42
+
 importers:
 
   .: {}
@@ -2943,7 +2946,7 @@ snapshots:
 
   '@vitest/browser-playwright@5.1.2(playwright@1.66.0)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)':
     dependencies:
-      '@vitest/browser': 5.1.2(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)
+      '@vitest/browser': 5.1.2(patch_hash=caa57f768c47199d51367ea84b53a9fae687f91ac7b3c1e992b628649531fc42)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)
       '@vitest/mocker': 5.1.2(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0))
       playwright: 1.66.0
       tinyrainbow: 3.2.0
@@ -2954,7 +2957,7 @@ snapshots:
       - utf-8-validate
       - vite
 
-  '@vitest/browser@5.1.2(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)':
+  '@vitest/browser@5.1.2(patch_hash=caa57f768c47199d51367ea84b53a9fae687f91ac7b3c1e992b628649531fc42)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)':
     dependencies:
       '@blazediff/core': 1.10.0
       '@vitest/mocker': 5.1.2(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0))
