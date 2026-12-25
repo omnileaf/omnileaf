@@ -142,8 +142,7 @@ impl Store {
         mut batch: RescanBatch,
         observed: Arc<BTreeSet<PathBuf>>,
     ) -> Result<(), Error> {
-        let mut previous = std::mem::take(&mut batch.displaced);
-        if batch.replaced.is_empty() && previous.is_empty() {
+        if batch.replaced.is_empty() && batch.displaced.is_empty() {
             return self
                 .database
                 .write_deferring_volume_counts(move |transaction| {
@@ -157,6 +156,7 @@ impl Store {
         self.database
             .write_deferring_volume_counts_then(
                 move |transaction| {
+                    batch.leave_out_books_read_since(transaction)?;
                     let hand_overs =
                         hand_overs_before_recording(transaction, &batch.replaced, &batch.unread)?;
                     record_rescanned_books(transaction, &batch, &observed)?;
@@ -175,6 +175,7 @@ impl Store {
                         })?;
                         Some(changed)
                     };
+                    let mut previous = std::mem::take(&mut batch.displaced);
                     previous.extend(batch.replaced.iter().map(|file| file.previous));
                     remove_books_without_files(transaction, &previous)?;
                     Ok(changed)

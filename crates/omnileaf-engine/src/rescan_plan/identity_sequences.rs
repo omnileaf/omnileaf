@@ -7,8 +7,8 @@ use std::{
 use omnileaf_db::{
     Config, Database,
     catalog::{
-        BookDetails, BookFile, DigestFailure, FileToIdentify, NewRoot, NewSeries, RootId, RootKind,
-        RootLocator, ScannedBook, add_root, identify_books, remove_book_files,
+        BookDetails, BookFile, DigestFailure, FileToIdentify, NewRoot, NewSeries, RescanBatch,
+        RootId, RootKind, RootLocator, ScannedBook, add_root, identify_books, remove_book_files,
         remove_books_without_files, root_files,
     },
     store::{Store, reading_state},
@@ -103,6 +103,15 @@ impl Shelf {
     }
 
     async fn read(&mut self, locations: &[&str], gone: &[&str]) {
+        self.read_with(locations, gone, |_| {}).await;
+    }
+
+    async fn read_with(
+        &mut self,
+        locations: &[&str],
+        gone: &[&str],
+        prepare: impl FnOnce(&mut RescanBatch),
+    ) {
         self.stamp += 1;
         let mut reads = Vec::new();
         let mut plan = Plan::default();
@@ -147,7 +156,8 @@ impl Shelf {
             .await
             .unwrap();
         let removed = identities.removed().clone();
-        let recording = plan.sort(reads, &removed, identities);
+        let mut recording = plan.sort(reads, &removed, identities);
+        prepare(&mut recording);
         self.store
             .record_rescan_batch(recording, Arc::new(BTreeSet::new()))
             .await
@@ -294,6 +304,28 @@ fn split(content: u8) -> BookId {
 async fn invariant_progress_moves_with_a_file_settled_as_its_book_s_content() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.put(A, Ok(pages(3)));
+
+    shelf.read(&[A], &[]).await;
+
+    shelf
+        .expect(
+            &[(A, split(3)), (B, split(2))],
+            &[(v1(), PROGRESS), (split(3), PROGRESS)],
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn keeps_a_file_as_it_was_when_its_book_is_first_read_before_an_early_batch_is_written() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.put(A, Ok(pages(3)));
+
+    shelf
+        .read_with(&[A], &[], RescanBatch::hand_nothing_over)
+        .await;
+
+    let as_before = [(A, v1()), (B, split(2))];
+    shelf.expect(&as_before, &[(v1(), PROGRESS)]).await;
 
     shelf.read(&[A], &[]).await;
 

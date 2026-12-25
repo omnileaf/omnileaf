@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, path::PathBuf};
 
 use omnileaf_sync_proto::{BookId, Fingerprint, SeriesId};
-use rusqlite::{OptionalExtension, Statement, Transaction};
+use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
@@ -13,7 +13,7 @@ use crate::{
         book_identity::record_learned_digests,
         emptied_series_place::FilingPlaces,
         folder_joins::{FolderJoins, FoundIn},
-        native_path,
+        native_path, replacements_to_hold_back,
         series::SeriesAdder,
         stored_id::stored_id,
     },
@@ -64,6 +64,7 @@ pub struct RescanBatch {
     pub replaced: Vec<ReplacedFile>,
     pub unread: UnreadFiles,
     pub displaced: Vec<BookId>,
+    pub is_before_every_file_is_read: bool,
     pub replacing_root: bool,
     pub scope_named_joins: bool,
     pub verifying_folders: BTreeSet<PathBuf>,
@@ -85,10 +86,34 @@ pub struct RefiledBook {
 }
 
 impl RescanBatch {
-    /// Records each replaced file without handing anything over, for books known to have nothing to give or to receive.
-    pub fn hand_nothing_over(&mut self) {
-        self.displaced
-            .extend(self.replaced.drain(..).map(|file| file.previous));
+    /// Records each replaced file without handing anything over, for books found to have nothing to give or to receive while other files are still to be read.
+    pub const fn hand_nothing_over(&mut self) {
+        self.is_before_every_file_is_read = true;
+    }
+
+    /// Leaves the row of each file as it is whose old book was read since the batch was sorted, so that the next rescan holds its new book back.
+    pub(crate) fn leave_out_books_read_since(
+        &mut self,
+        connection: &Connection,
+    ) -> Result<(), Error> {
+        if !self.is_before_every_file_is_read {
+            return Ok(());
+        }
+        let read_since = replacements_to_hold_back(connection, &self.replaced)?;
+        for file in self.scanned.iter().map(|book| &book.file) {
+            if read_since.contains(&file.location) {
+                self.identities.hold_back(file);
+            }
+        }
+        self.scanned
+            .retain(|book| !read_since.contains(&book.file.location));
+        let recorded = self.replaced.drain(..);
+        self.displaced.extend(
+            recorded
+                .filter(|file| !read_since.contains(&file.location))
+                .map(|file| file.previous),
+        );
+        Ok(())
     }
 }
 
