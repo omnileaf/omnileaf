@@ -28,6 +28,7 @@ import type { ShownCover } from "./series-look";
 import { REMEMBERED_COVERS_LIMIT, shownCovers } from "./shown-covers";
 
 const FAST_EFFECTS_MS = 150;
+const FADE_START_LIMIT_MS = 5_000;
 const PICTURE_SIDE = 8;
 const THUMBNAIL = "thumb/v1/0190a3e4-0000-8000-8000-000000000001/1";
 const FIRST_COVER = `${THUMBNAIL}/1`;
@@ -155,16 +156,21 @@ async function holdFade(
   picture: string,
   container: Element,
 ): Promise<Animation> {
-  const { promise, resolve } = Promise.withResolvers<Animation>();
+  const { promise, resolve, reject } = Promise.withResolvers<Animation>();
   const watcher = new MutationObserver(() => {
     const fade = fadeOf(picture, container);
     if (fade !== undefined) {
       watcher.disconnect();
+      clearTimeout(givenUp);
       fade.pause();
       fade.currentTime = FAST_EFFECTS_MS / 2;
       resolve(fade);
     }
   });
+  const givenUp = setTimeout(() => {
+    watcher.disconnect();
+    reject(new Error(`no fade to ${picture} started`));
+  }, FADE_START_LIMIT_MS);
   watcher.observe(container, {
     attributes: true,
     childList: true,
