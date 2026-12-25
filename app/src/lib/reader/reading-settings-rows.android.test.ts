@@ -7,6 +7,7 @@ import "../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { showReadingSettingsTab } from "../../../tests/components/reading-settings-tab";
 import { screenshotModeTurned } from "../../../tests/components/screenshot-mode";
 import WithAppContext from "../../../tests/components/WithAppContext.svelte";
 import ReadingSettingsHarness from "./ReadingSettingsHarness.svelte";
@@ -16,6 +17,7 @@ const SheetWithAppContext = WithAppContext<{ platform: Platform }>;
 
 const PHONE = { width: 400, height: 800 };
 const ROW_START = 16;
+const LIST_START = 16;
 const SWITCH_END = 24;
 const ONE_LINE_ROW = 56;
 const TWO_LINE_ROW = 72;
@@ -96,6 +98,7 @@ test("sets a switch row 56px tall across the sheet, its title in the row's own t
 
 test("sets a switch row with one line under its title 72px tall, the switch centred", async () => {
   await openSheet();
+  await showReadingSettingsTab("Session");
 
   const skip = row("Skip Up next");
   const box = skip.getBoundingClientRect();
@@ -186,11 +189,12 @@ test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, an
   expect(helperType("Pinch or double-tap a page to zoom.")).toEqual(
     FOOTNOTE_TYPE,
   );
+  await showReadingSettingsTab("Controls");
   expect(helperType(PAGE_TURN_HELP)).toEqual(HELPER_TYPE);
 });
 
 test.each([1, 2])(
-  "starts Preset's label immediately below the sheet's draggable header at %sx text",
+  "starts Preset's label 16px below the sheet's draggable header at %sx text",
   async (scale) => {
     await openSheet();
     document.documentElement.style.setProperty("--text-scale", String(scale));
@@ -203,7 +207,10 @@ test.each([1, 2])(
       page.getByText("Preset", { exact: true }).element(),
     ).getBoundingClientRect();
 
-    expect(preset.top).toBe(header.getBoundingClientRect().bottom);
+    expect(preset.top - header.getBoundingClientRect().bottom).toBeCloseTo(
+      LIST_START,
+      0,
+    );
   },
 );
 
@@ -221,6 +228,7 @@ test("tracks the sheet's setting labels 0.1px, as a headline", async () => {
 
 test("shows the speed and its help on Android and lets the keyboard choose Instant", async () => {
   await openSheet();
+  await showReadingSettingsTab("Controls");
   const pageTurn = page.getByRole("combobox", { name: "Page turn" });
 
   await expect.element(pageTurn).toHaveTextContent("Normal · 350 ms");
@@ -241,6 +249,7 @@ test("sets every helper line of a long strip's settings at 14px on a 20px line, 
   await openSheet();
   await page.getByRole("combobox", { name: "Reading mode" }).click();
   await page.getByRole("option", { name: "Long strip", exact: true }).click();
+  await showReadingSettingsTab("Controls");
   await page.getByRole("radio", { name: /^Set speed/ }).click();
 
   expect(helperType("The middle always shows the controls.")).toEqual(
@@ -289,6 +298,7 @@ test("puts Screens a minute above a Material slider as wide as the sheet's rows"
   await openSheet();
   await page.getByRole("combobox", { name: "Reading mode" }).click();
   await page.getByRole("option", { name: "Long strip", exact: true }).click();
+  await showReadingSettingsTab("Controls");
   await page.getByRole("radio", { name: /^Set speed/ }).click();
 
   expectAboveAcrossTheSheet("Screens a minute: 3", /^Screens a minute/);

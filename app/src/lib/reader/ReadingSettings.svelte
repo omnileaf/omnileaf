@@ -9,7 +9,11 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
-  import { sheetDragZone } from "#lib/components/ui/drawer/sheet.ts";
+  import {
+    SHEET_DRAG_ZONE_CLASS,
+    sheetDragZone,
+  } from "#lib/components/ui/drawer/sheet.ts";
+  import { Tabs } from "#lib/components/ui/tabs/index.ts";
   import {
     getNotices,
     NOTICE_WINDOW_MS,
@@ -32,6 +36,12 @@
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import type { ReaderSettings } from "./reader-settings.svelte.ts";
   import ReadingSettingsContent from "./ReadingSettingsContent.svelte";
+  import {
+    FIRST_TAB,
+    READING_SETTINGS_TABS,
+    type ReadingSettingsTab,
+  } from "./reading-settings-tabs.ts";
+  import ReadingSettingsTabList from "./ReadingSettingsTabList.svelte";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
   import { closesPaneOnEscape, holdsFocusFor } from "./pane-focus.ts";
   import { readingSettingsSheetLook } from "./reading-settings-look.ts";
@@ -68,21 +78,42 @@
     bookmarks?: Snippet | undefined;
   } = $props();
 
-  let showsBookmarks = $state(false);
-  $effect(() => {
-    if (!isOpen || bookmarks === undefined) {
-      showsBookmarks = false;
+  let tab = $state<ReadingSettingsTab>(FIRST_TAB);
+  $effect.pre(() => {
+    if (isOpen) {
+      tab = FIRST_TAB;
     }
   });
+  $effect.pre(() => {
+    if (bookmarks === undefined && tab === "notes") {
+      tab = FIRST_TAB;
+    }
+  });
+  const tabs = $derived(
+    READING_SETTINGS_TABS.filter(
+      (name) => name !== "notes" || bookmarks !== undefined,
+    ),
+  );
+
+  let isTabPressed = $state(false);
+  let scroller = $state<HTMLElement>();
+
+  function showTab(chosen: string): void {
+    const next = tabs.find((name) => name === chosen);
+    if (next !== undefined && next !== tab) {
+      tab = next;
+      scroller?.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }
 
   const bookmarksPane = $derived(
     bookmarks === undefined
       ? undefined
       : {
           content: bookmarks,
-          isShown: showsBookmarks,
+          isShown: tab === "notes",
           toggle: () => {
-            showsBookmarks = !showsBookmarks;
+            tab = tab === "notes" ? FIRST_TAB : "notes";
           },
         },
   );
@@ -91,6 +122,12 @@
   const titleId = $props.id();
   const chrome = getReaderChrome();
   const isAside = $derived(isWide.current || chrome.isCommandBar);
+  const sheet = $derived(
+    readingSettingsSheetLook(chrome.platform, chrome.width),
+  );
+  const layout = $derived(
+    isAside ? "aside" : sheet.tabs === undefined ? "list" : "tabs",
+  );
   $effect(() => {
     if (isOpen) {
       orientation?.refresh();
@@ -101,6 +138,7 @@
   let isTransferringOrientationFocus = false;
 
   $effect.pre(() => {
+    const isInTabs = layout === "tabs";
     const movesToAside = isAside && !wasAside;
     wasAside = isAside;
     const panel = isAside ? "aside" : '[role="dialog"]';
@@ -118,6 +156,9 @@
       return;
     }
     isTransferringOrientationFocus = true;
+    if (isInTabs) {
+      tab = "controls";
+    }
 
     void tick().then(() => {
       if (focused.isConnected) {
@@ -139,10 +180,6 @@
       onReturnToPage?.();
     }
   }
-
-  const sheet = $derived(
-    readingSettingsSheetLook(chrome.platform, chrome.width),
-  );
 
   const notices = getNotices();
   let reminder: Notice | undefined;
@@ -225,6 +262,72 @@
   }}
 />
 
+{#snippet content(shownTab?: ReadingSettingsTab)}
+  <ReadingSettingsContent
+    tab={shownTab}
+    {orientation}
+    {settings}
+    {bookmarksPane}
+    {reading}
+    {seriesTitle}
+    {onRotate}
+    {canUseMyPace}
+    {timer}
+    {progressLock}
+  />
+{/snippet}
+
+{#snippet heading()}
+  {#if sheet.phone === undefined}
+    <span
+      class="flex items-center justify-center rounded-shadcn-control bg-chip block-reader-dense inline-reader-dense"
+    >
+      <SlidersHorizontal size={READER_ICON_SIZE} aria-hidden="true" />
+    </span>
+  {/if}
+  <DialogTitle class={sheet.title}>
+    {m.reader_settings()}
+  </DialogTitle>
+  {#if sheet.phone === "android"}
+    <Button
+      type="button"
+      look="icon"
+      iconOnly
+      label={m.reader_settings_close()}
+      class="shrink-0 touch-auto min-block-native-target min-inline-native-target"
+      onclick={onClose}
+    >
+      <X size={20} aria-hidden="true" />
+    </Button>
+  {:else}
+    <Button
+      type="button"
+      look={sheet.phone === "ios" ? "quiet" : "bar-icon"}
+      class={sheet.phone === "ios"
+        ? "touch-auto justify-self-end rounded-full px-sm text-body min-block-native-target min-inline-native-target"
+        : "px-md font-medium min-block-touch-target"}
+      onclick={onClose}
+    >
+      {m.reader_settings_done()}
+    </Button>
+  {/if}
+{/snippet}
+
+{#snippet list(shownTab?: ReadingSettingsTab)}
+  <div
+    bind:this={scroller}
+    data-reader-settings={titleId}
+    {@attach showsFieldOverKeyboard}
+    class={[
+      "overflow-y-auto pbe-sheet-bottom keyboard-shown:scroll-py-xs",
+      sheet.list,
+      sheet.body,
+    ]}
+  >
+    {@render content(shownTab)}
+  </div>
+{/snippet}
+
 {#if isAside}
   {#if isOpen}
     <aside
@@ -266,17 +369,7 @@
         {@attach showsFieldOverKeyboard}
         class="flex-1 scroll-py-xs overflow-y-auto p-lg"
       >
-        <ReadingSettingsContent
-          {orientation}
-          {settings}
-          {bookmarksPane}
-          {reading}
-          {seriesTitle}
-          {onRotate}
-          {canUseMyPace}
-          {timer}
-          {progressLock}
-        />
+        {@render content()}
       </div>
     </aside>
   {/if}
@@ -295,62 +388,40 @@
       backdrop={sheet.backdrop}
       onDismiss={onClose}
       readerStops={sheet.phone === undefined ? undefined : true}
+      readerHandle={sheet.handle}
+      readerListMinimum={sheet.listMinimum}
       reportsGenericHeight
       {onReaderHeight}
       onCloseAutoFocus={returnFocus}
       class={[sheet.height, sheet.surface]}
     >
-      <div {...sheetDragZone} class={sheet.header}>
-        {#if sheet.phone === undefined}
-          <span
-            class="flex items-center justify-center rounded-shadcn-control bg-chip block-reader-dense inline-reader-dense"
-          >
-            <SlidersHorizontal size={READER_ICON_SIZE} aria-hidden="true" />
-          </span>
-        {/if}
-        <DialogTitle class={sheet.title}>
-          {m.reader_settings()}
-        </DialogTitle>
-        {#if sheet.phone === "android"}
-          <Button
-            type="button"
-            look="icon"
-            iconOnly
-            label={m.reader_settings_close()}
-            class="shrink-0 touch-auto min-block-native-target min-inline-native-target"
-            onclick={onClose}
-          >
-            <X size={20} aria-hidden="true" />
-          </Button>
-        {:else}
-          <Button
-            type="button"
-            look={sheet.phone === "ios" ? "quiet" : "bar-icon"}
-            class={sheet.phone === "ios"
-              ? "touch-auto justify-self-end rounded-full px-sm text-body min-block-native-target min-inline-native-target"
-              : "px-md font-medium min-block-touch-target"}
-            onclick={onClose}
-          >
-            {m.reader_settings_done()}
-          </Button>
-        {/if}
-      </div>
-      <div
-        data-reader-settings={titleId}
-        class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}
-      >
-        <ReadingSettingsContent
-          {orientation}
-          {settings}
-          {bookmarksPane}
-          {reading}
-          {seriesTitle}
-          {onRotate}
-          {canUseMyPace}
-          {timer}
-          {progressLock}
-        />
-      </div>
+      {#if sheet.tabs === undefined}
+        <div {...sheetDragZone} class={sheet.header}>
+          {@render heading()}
+        </div>
+        {@render list()}
+      {:else}
+        <Tabs
+          bind:value={() => tab, showTab}
+          activationMode={isTabPressed ? "manual" : "automatic"}
+          class="flex flex-1 flex-col min-block-none"
+        >
+          <div {...sheetDragZone} class={["shrink-0", SHEET_DRAG_ZONE_CLASS]}>
+            <div class={sheet.header}>
+              {@render heading()}
+            </div>
+            <ReadingSettingsTabList
+              {tabs}
+              chosen={tab}
+              look={sheet.tabs}
+              onPress={(isPressed: boolean) => {
+                isTabPressed = isPressed;
+              }}
+            />
+          </div>
+          {@render list(tab)}
+        </Tabs>
+      {/if}
     </DrawerContent>
   </Dialog.Root>
 {/if}

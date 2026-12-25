@@ -22,6 +22,8 @@ export interface ReadingSettingsContentLook {
   readonly helper: string;
   readonly pagedNote: string;
   readonly firstRow: string;
+  readonly firstChoice: string;
+  readonly firstSession: string;
   readonly smartFeatures: string;
   readonly smartFeaturesSize: "small" | "flat";
   readonly switchRow: SheetSwitchRowLook;
@@ -42,6 +44,8 @@ const TODAYS_LOOK: ReadingSettingsContentLook = {
   helper: "text-caption text-muted",
   pagedNote: "text-caption text-muted",
   firstRow: "",
+  firstChoice: "",
+  firstSession: "-mbs-sm",
   smartFeatures: "pbs-xl",
   smartFeaturesSize: "small",
   switchRow: TODAYS_SWITCH_ROW,
@@ -59,6 +63,8 @@ const ANDROID_PHONE_LOOK: ReadingSettingsContentLook = {
   pagedNote:
     "text-native-group-footer/native-group-footer tracking-native-group-footer text-muted",
   firstRow: "text-native-group-footer/native-group-footer pbs-[0.5lh]",
+  firstChoice: "pbs-none",
+  firstSession: "-mbs-xl",
   smartFeatures: "",
   smartFeaturesSize: "flat",
   switchRow: ANDROID_SHEET_SWITCH_ROW,

@@ -12,6 +12,7 @@ import {
   openLongStrip,
   tallStripBackend,
 } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const SHARED_KEY = "omnileaf.readerSettings.all";
 const SERIES_KEY = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
@@ -37,6 +38,7 @@ async function openSpeed(page: Page): Promise<Locator> {
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
+  await showReadingSettingsTab(page, "Controls");
   return page
     .getByRole("dialog", { name: "Reading settings" })
     .getByRole("region", { name: "Auto scroll" });

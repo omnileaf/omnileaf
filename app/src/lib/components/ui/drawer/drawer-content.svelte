@@ -82,6 +82,8 @@
     backdrop = "dimmed",
     ground = "plain",
     readerStops,
+    readerHandle,
+    readerListMinimum,
     reportsGenericHeight = false,
     keepsHeight = false,
     onReaderHeight,
@@ -98,6 +100,8 @@
     backdrop?: SheetBackdrop;
     ground?: SheetGround;
     readerStops?: boolean | undefined;
+    readerHandle?: string | undefined;
+    readerListMinimum?: string | undefined;
     reportsGenericHeight?: boolean;
     /** Holds the height the sheet opened at while its content grows or shrinks, so the control just used stays under the finger. */
     keepsHeight?: boolean;
@@ -108,6 +112,7 @@
 
   const DRAG_ZONES = `[data-sheet-handle], [${SHEET_DRAG_ZONE}]`;
   const READER_DRAG_HANDLE = "[data-sheet-handle]";
+  const TAB = '[role="tab"]';
   const HANDLE =
     "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
   const READER_HANDLE =
@@ -222,7 +227,7 @@
               readerDrag.keyPressed(event, readerSizes);
             }
           },
-          class: READER_HANDLE,
+          class: cn(READER_HANDLE, readerHandle),
         }
       : isAndroidPhone
         ? {
@@ -345,13 +350,26 @@
 
   function hasReaderHeaderAction(target: Element): boolean {
     const button = target.closest("button");
-    return button !== null && !button.matches(READER_DRAG_HANDLE);
+    return button !== null && !button.matches(`${READER_DRAG_HANDLE}, ${TAB}`);
+  }
+
+  function scrollsTabsSideways(target: Element): boolean {
+    const row = target.closest('[role="tablist"]');
+    return (
+      row !== null &&
+      row.scrollWidth > row.clientWidth &&
+      !readerDrag.isDragging
+    );
   }
 
   function consumeTouchMove(event: TouchEvent): void {
     if (
       event.cancelable &&
-      !(event.target instanceof Element && hasReaderHeaderAction(event.target))
+      !(
+        event.target instanceof Element &&
+        (hasReaderHeaderAction(event.target) ||
+          scrollsTabsSideways(event.target))
+      )
     ) {
       event.preventDefault();
     }
@@ -482,7 +500,10 @@
       ></span>
       <span
         aria-hidden="true"
-        class="pointer-events-none invisible absolute inset-bs-none box-content pbe-safe-bottom block-touch-target"
+        class={cn(
+          "pointer-events-none invisible absolute inset-bs-none box-content pbe-safe-bottom block-touch-target",
+          readerListMinimum,
+        )}
         bind:offsetHeight={readerBodyMinimum}
       ></span>
     {/if}

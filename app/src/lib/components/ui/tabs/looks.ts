@@ -39,7 +39,7 @@ export const WINDOWS_SELECTOR_BAR_LOOK: TabsLook = {
 };
 
 export const ANDROID_TAB_RULE =
-  "inset-shadow-[0_-1px_0_var(--color-native-tab-rule)]";
+  "inset-shadow-[0_-1px_0_var(--native-color-tab-rule)]";
 
 export const ANDROID_PHONE_LOOK: TabsLook = {
   list: `-ms-page-start -me-page-end flex ${ANDROID_TAB_RULE}`,

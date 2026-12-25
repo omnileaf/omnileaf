@@ -7,6 +7,7 @@ import "../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { showReadingSettingsTab } from "../../../tests/components/reading-settings-tab";
 import { screenshotModeTurned } from "../../../tests/components/screenshot-mode";
 import WithAppContext from "../../../tests/components/WithAppContext.svelte";
 import ReadingSettingsHarness from "./ReadingSettingsHarness.svelte";
@@ -67,7 +68,6 @@ test("draws Android's phone settings as one row of 40px pills under their label"
   );
 
   expect(automatic.getBoundingClientRect().height).toBeCloseTo(40, 0);
-  expect(segments.length).toBeGreaterThan(8);
   expect(
     label("Page layout").getBoundingClientRect().bottom,
   ).toBeLessThanOrEqual(layout.top);
@@ -79,6 +79,10 @@ test("draws Android's phone settings as one row of 40px pills under their label"
         .map((child) => Math.round(child.getBoundingClientRect().top)),
     ).size,
   ).toBe(1);
+
+  await showReadingSettingsTab("Controls");
+  segments.push(...page.getByRole("radio").elements());
+  expect(segments.length).toBeGreaterThan(8);
 });
 
 test.each([
@@ -91,6 +95,9 @@ test.each([
     await openSheet(platform, size);
 
     for (const name of ["Apply to", "Page layout", "Background", "Controls"]) {
+      if (name === "Controls") {
+        await showReadingSettingsTab("Controls");
+      }
       await expect
         .element(page.getByRole("group", { name, exact: true }))
         .toHaveAttribute("data-slot", "toggle-group");
@@ -107,6 +114,7 @@ async function chooseMode(name: string): Promise<void> {
 test("greys out My pace on Android when the series has no pace to follow", async () => {
   await openSheet("android", PHONE, false);
   await chooseMode("Long strip");
+  await showReadingSettingsTab("Controls");
 
   const myPace = page.getByRole("radio", { name: /^My pace/ });
 
@@ -146,6 +154,7 @@ function settingRowEdges(): string[] {
 
 test("sets Android's section headings at 14 over 20 in medium weight and the accent", async () => {
   await openSheet("android");
+  await showReadingSettingsTab("Controls");
   const style = getComputedStyle(heading("Pages"));
 
   expect(style.fontSize).toBe("14px");
@@ -158,6 +167,8 @@ test("sets Android's settings flush at 16px with no dividers between them", asyn
   await openSheet("android");
 
   expect(group("Page layout").getBoundingClientRect().left).toBeCloseTo(16, 0);
+  expect(new Set(settingRowEdges())).toEqual(new Set(["0px 0px"]));
+  await showReadingSettingsTab("Controls");
   expect(heading("Pages").getBoundingClientRect().left).toBeCloseTo(16, 0);
   expect(new Set(settingRowEdges())).toEqual(new Set(["0px 0px"]));
 });
@@ -170,6 +181,7 @@ test.each([
   "keeps %s's semibold headings and divided rows at this width",
   async (platform, size) => {
     await openSheet(platform, size);
+    await showReadingSettingsTab("Controls");
 
     expect(getComputedStyle(heading("Pages")).fontWeight).toBe("600");
     expect(new Set(settingRowEdges()).size).toBeGreaterThan(1);

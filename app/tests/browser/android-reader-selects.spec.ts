@@ -14,21 +14,20 @@ import {
   readerBackend,
   servePages,
 } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const TOUCH_TARGET = 48;
 const SAVED_PRESET = "Evening scans";
-const PAGED_FIELDS = [
-  "Preset",
-  "Fit",
-  "Page filter",
-  "Tap zones",
-  "Left",
-  "Middle",
-  "Right",
-  "Page turn",
-  "Duration",
-] as const;
-const STRIP_FIELDS = ["Page filter", "Duration"] as const;
+const PAGED_FIELDS = {
+  Page: ["Preset", "Reading mode", "Fit", "Page filter"],
+  Controls: ["Tap zones", "Left", "Middle", "Right", "Page turn"],
+  Session: ["Duration"],
+} as const;
+const STRIP_FIELDS = {
+  Page: ["Preset", "Page filter"],
+  Controls: [],
+  Session: ["Duration"],
+} as const;
 const THEMES = [
   { colorScheme: "dark", controls: "dark" },
   { colorScheme: "light", controls: "dark" },
@@ -87,6 +86,20 @@ async function openSettings(
 
 function fieldNamed(sheet: Locator, name: string): Locator {
   return sheet.getByRole("combobox", { name, exact: true });
+}
+
+async function expectFieldsDrawnAs(
+  sheet: Locator,
+  look: Awaited<ReturnType<typeof lookOf>>,
+  fields: typeof PAGED_FIELDS | typeof STRIP_FIELDS,
+): Promise<void> {
+  for (const tab of ["Page", "Controls", "Session"] as const) {
+    await showReadingSettingsTab(sheet.page(), tab);
+    for (const name of fields[tab]) {
+      expect.soft(await lookOf(fieldNamed(sheet, name)), name).toEqual(look);
+    }
+    await expect(sheet.getByRole("combobox")).toHaveCount(fields[tab].length);
+  }
 }
 
 /** Everything a reader sees of a closed field but its words and its width, so two fields can be compared with each other. */
@@ -167,14 +180,7 @@ test.describe(
         const mode = await lookOf(fieldNamed(sheet, "Reading mode"));
 
         expect(mode.label.aboveBorder).toBe(0);
-        for (const name of PAGED_FIELDS) {
-          expect
-            .soft(await lookOf(fieldNamed(sheet, name)), name)
-            .toEqual(mode);
-        }
-        await expect(sheet.getByRole("combobox")).toHaveCount(
-          PAGED_FIELDS.length + 1,
-        );
+        await expectFieldsDrawnAs(sheet, mode, PAGED_FIELDS);
       });
     }
 
@@ -185,14 +191,7 @@ test.describe(
       const preset = await lookOf(fieldNamed(sheet, "Preset"));
 
       expect(preset.label.aboveBorder).toBe(0);
-      for (const name of STRIP_FIELDS) {
-        expect
-          .soft(await lookOf(fieldNamed(sheet, name)), name)
-          .toEqual(preset);
-      }
-      await expect(sheet.getByRole("combobox")).toHaveCount(
-        STRIP_FIELDS.length + 1,
-      );
+      await expectFieldsDrawnAs(sheet, preset, STRIP_FIELDS);
     });
 
     test("draws Preset focused while its menu is open, as Reading mode is", async ({

@@ -27,6 +27,8 @@ const LOW = 0.3;
 const MEDIUM = 0.54;
 const HIGH = 0.74;
 const GENERIC = 0.6;
+const LIST_START = 16;
+const TOUCH_TARGET = 48;
 const BACK_PROGRESS = 0.7;
 const backSwipes = new BackSwipes();
 const backend = { ...DEFAULT_BACKEND, watchBackSwipes: backSwipes.watch };
@@ -553,7 +555,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
           const box = await boxOf(header);
           return viewportOf(page).height - box.y - box.height - 24;
         })
-        .toBeCloseTo(48, 0);
+        .toBeCloseTo(LIST_START + TOUCH_TARGET, 0);
       const expand = sheet.getByRole("button", {
         name: "Expand",
         exact: true,
@@ -581,7 +583,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
         .poll(() => scroller.evaluate((node) => node.scrollTop))
         .toBeGreaterThan(0);
 
-      const last = sheet.getByRole("switch", { name: "Skip Up next" });
+      const last = sheet.getByRole("slider", { name: "Brightness" });
       await last.scrollIntoViewIfNeeded();
       await expect(last).toBeInViewport({ ratio: 1 });
       await expectHeight(sheet, HIGH);

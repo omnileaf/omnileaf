@@ -23,6 +23,11 @@ import {
   tallStripBook,
 } from "./reader-book.ts";
 import { stopTheClock } from "./stopped-clock.ts";
+import {
+  leaveBookmarkNotes,
+  openBookmarkNotes,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 const READER = `/read/${BOOK_ID}`;
 const ALL = "omnileaf.readerSettings.all";
@@ -266,6 +271,7 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await expect(image(page, 1)).toHaveCSS("filter", "sepia(0.94)");
     await openSettings(page);
     await expect(picker(page)).toHaveText("Evening scans");
+    await showReadingSettingsTab(page, "Controls");
     await expect(
       page.getByRole("combobox", { name: "Tap zones", exact: true }),
     ).toHaveText("Left hand");
@@ -486,10 +492,10 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await openSettings(page);
     await pick(page, "Evening scans");
 
-    await button(page, "Bookmark notes").click();
+    await openBookmarkNotes(page);
     await expect(picker(page)).toHaveCount(0);
     await expect(image(page, 1)).toHaveCSS("filter", "none");
-    await button(page, "Bookmark notes").click();
+    await leaveBookmarkNotes(page);
 
     await expect(picker(page)).toHaveText("Custom");
   });
@@ -644,6 +650,7 @@ test.describe("saved progress", { tag: "@native" }, () => {
     book = opened(2, 5);
     await open(page, SPREAD);
     await openSettings(page);
+    await showReadingSettingsTab(page, "Session");
     const lock = page.getByRole("switch", { name: "Lock progress" });
     await lock.press("Space");
     await expect(lock).toBeChecked();
@@ -654,9 +661,12 @@ test.describe("saved progress", { tag: "@native" }, () => {
 
     await openSettings(page);
     await pick(page, "Evening scans");
+    await showReadingSettingsTab(page, "Session");
     await expect(page.locator("[inert]").filter({ has: lock })).toHaveCount(1);
+    await showReadingSettingsTab(page, "Page");
     await button(page, "Apply preset").click();
     await expect(shownPage(page)).toHaveAttribute("data-shown-page", "4");
+    await showReadingSettingsTab(page, "Session");
     await expect(lock).toBeChecked();
     expect(reports).toEqual(["restored 2"]);
 
