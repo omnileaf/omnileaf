@@ -36,7 +36,7 @@
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
+  import { getNotices, type Notice } from "#lib/notices/notices.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
@@ -1888,13 +1888,26 @@
     }
   }
 
+  let openingNotice: Notice | undefined;
+  onDestroy(() => {
+    if (openingNotice !== undefined) {
+      notices.withdraw(openingNotice);
+    }
+  });
+
+  /** Shows a notice that is only true while this book is open, and takes it down once the book is left. */
+  function sayOfThisBook(notice: Notice): void {
+    notices.show(notice);
+    openingNotice = notice;
+  }
+
   function sayWhereItOpened(): void {
     if (opensAtEnd || !saysWhereABookOpened(platform)) {
       return;
     }
     if (book.startPage === 0) {
       if (hasJumped) {
-        notices.show({
+        sayOfThisBook({
           tone: "plain",
           icon: BookOpen,
           title: m.reader_starting({ title: named.title }),
@@ -1908,7 +1921,7 @@
     if (!hints.showsResumeNotice(chrome.isOnPhone)) {
       return;
     }
-    notices.show({
+    sayOfThisBook({
       tone: "plain",
       icon: BookOpen,
       title: look.showsPageCount
