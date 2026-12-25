@@ -12,6 +12,7 @@
 {#if isRound}
   <span
     data-slot="app-mark"
+    aria-hidden="true"
     class={["block shrink-0 overflow-hidden rounded-full", className]}
   >
     <img
