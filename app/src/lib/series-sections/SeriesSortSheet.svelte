@@ -11,6 +11,7 @@
     ANDROID_FILTER_SHEET,
   } from "#lib/library/filter-sheet-look.ts";
   import FilterSetting from "#lib/library/FilterSetting.svelte";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import {
     type SortAndFilter,
@@ -88,6 +89,7 @@
       <p class="{ROW_SUBTITLE_TYPE} py-sm ps-lg pe-xl text-muted">
         {m.series_gaps_with_all_only()}
       </p>
+      <NoticeRoom />
     </div>
   </ModalContent>
 </Dialog.Root>

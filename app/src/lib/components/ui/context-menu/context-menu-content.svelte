@@ -6,6 +6,7 @@
 
   import { cn } from "#lib/components/cn.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
+  import { countsAsOpenMenu } from "#lib/notices/open-overlays.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import {
     gapInsideSafeArea,
@@ -36,6 +37,7 @@
   <ContextMenuPrimitive.Content
     bind:ref
     {@attach closesOnBack}
+    {@attach countsAsOpenMenu}
     {@attach takesTapsUnderReveal}
     {@attach leavesFocusOnceClosed}
     {@attach ignoresRestingMouse}

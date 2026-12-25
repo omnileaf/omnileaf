@@ -104,6 +104,7 @@ let toastsMade = 0;
 export class Notices {
   readonly snackbarRoom = new SnackbarRoom(() => this.#isNextComing());
   #isHeld = false;
+  #isUnderMenu = false;
   readonly #undoRules: () => UndoRules;
   readonly #surface: NoticeSurface;
   readonly #isScreenReaderOn: () => Promise<boolean>;
@@ -211,7 +212,7 @@ export class Notices {
       if (this.#page.isHidden()) {
         clearTimeout(lapse.timer);
         lapse.timer = undefined;
-      } else if (!this.#isHeld) {
+      } else if (!this.#isPaused) {
         this.#startLapse(id, lapse);
       }
     }
@@ -371,14 +372,39 @@ export class Notices {
       return;
     }
     this.#isHeld = true;
+    this.#stopLapses();
+  }
+
+  release(): void {
+    this.#isHeld = false;
+    this.#startLapsesUnlessPaused();
+  }
+
+  /** Stops every notice's time while a menu lies over them, whatever the reader chose for holding a notice themselves; the function it answers gives each its whole time again. */
+  waitUnderMenu(): () => void {
+    this.#isUnderMenu = true;
+    this.#stopLapses();
+    return () => {
+      this.#isUnderMenu = false;
+      this.#startLapsesUnlessPaused();
+    };
+  }
+
+  get #isPaused(): boolean {
+    return this.#isHeld || this.#isUnderMenu;
+  }
+
+  #stopLapses(): void {
     for (const lapse of this.#lapses.values()) {
       clearTimeout(lapse.timer);
       lapse.timer = undefined;
     }
   }
 
-  release(): void {
-    this.#isHeld = false;
+  #startLapsesUnlessPaused(): void {
+    if (this.#isPaused) {
+      return;
+    }
     for (const [id, lapse] of this.#lapses) {
       this.#startLapse(id, lapse);
     }
@@ -416,7 +442,7 @@ export class Notices {
       lapse: (windowMs) => {
         const lapse: Lapse = { windowMs, timer: undefined };
         this.#lapses.set(id, lapse);
-        if (!this.#isHeld) {
+        if (!this.#isPaused) {
           this.#startLapse(id, lapse);
         }
       },

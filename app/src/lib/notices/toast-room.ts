@@ -4,6 +4,8 @@ import { on } from "svelte/events";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { EXPANDED_QUERY, MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+import { currentPlatform } from "#lib/page/platform.ts";
+import { safeAreaInsets } from "#lib/page/safe-area.ts";
 
 export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
 export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
@@ -14,6 +16,8 @@ const PAGE_CARD_TOAST_ROOM = "--page-card-toast-room";
 const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 
 const toastPlaces = new Set<() => void>();
+
+const rowPlaces = new Set<() => void>();
 
 /** The toasts' own place follows these properties at once, with no resize or transition to tell of it. */
 function writeToastRoom(property: string, room: number | undefined): void {
@@ -280,15 +284,70 @@ export function restingBoxOf(row: HTMLElement): DOMRect {
   return resting;
 }
 
-function actionRowRoom(row: HTMLElement): number {
-  const box = restingBoxOf(row);
+const NOTICE_GAP_PX = 16;
+const SCREEN_EDGE_GAP_PX = 8;
+
+function isAndroidPhone(): boolean {
+  return currentPlatform() === "android" && !matchMedia(MEDIUM_QUERY).matches;
+}
+
+const modalsOverNotices = new SvelteSet<HTMLElement>();
+
+/** Whether an Android phone's sheet or dialog leaves a notice no place clear of its words, so that the notice waits under it. */
+export function isModalOverNotices(): boolean {
+  return modalsOverNotices.size > 0;
+}
+
+type Place = "own row" | "under" | { readonly room: number };
+
+/** An Android phone's notice goes above a whole sheet or dialog in which nothing scrolls clear of it. Without the space for that it stays above the action row of a sheet tall enough to keep its heading clear, and waits under any other. */
+function placeAround(row: HTMLElement): Place {
+  const modal = row.closest<HTMLElement>("[role=dialog], [role=alertdialog]");
+  if (
+    modal === null ||
+    !isAndroidPhone() ||
+    modal.querySelector("[data-notice-room]") !== null
+  ) {
+    return "own row";
+  }
+  const { top } = restingBoxOf(modal);
+  const highest = safeAreaInsets().top + SCREEN_EDGE_GAP_PX + noticeBlock();
+  if (top >= highest) {
+    return {
+      room: window.innerHeight - Math.max(top, highest + NOTICE_GAP_PX),
+    };
+  }
+  const isSheet = modal.querySelector("[data-sheet-handle]") !== null;
+  const aboveRow = restingBoxOf(row).top - top;
+  return isSheet && aboveRow >= noticeBlock() + 2 * NOTICE_GAP_PX
+    ? "own row"
+    : "under";
+}
+
+function reachesNotices(box: DOMRect): boolean {
   const band = window.innerHeight - NOTICE_EDGE_PX - noticeBlock();
-  return box.height > 0 &&
+  return (
+    box.height > 0 &&
     box.top < window.innerHeight &&
     box.bottom > band &&
     crossesNoticeColumn(box)
-    ? window.innerHeight - box.top
-    : 0;
+  );
+}
+
+function actionRowRoom(row: HTMLElement): number {
+  const box = restingBoxOf(row);
+  const place = reachesNotices(box) ? placeAround(row) : { room: 0 };
+  untrack(() => {
+    if (place === "under") {
+      modalsOverNotices.add(row);
+    } else {
+      modalsOverNotices.delete(row);
+    }
+  });
+  if (place === "own row") {
+    return window.innerHeight - box.top;
+  }
+  return place === "under" ? 0 : place.room;
 }
 
 function barRoom(bar: HTMLElement): number {
@@ -310,6 +369,7 @@ function holdsRoom(
       write();
     };
     measure();
+    rowPlaces.add(measure);
     const resizes = new ResizeObserver(measure);
     resizes.observe(element);
     const modal =
@@ -329,6 +389,7 @@ function holdsRoom(
       for (const stop of stops) {
         stop();
       }
+      rowPlaces.delete(measure);
       rooms.delete(element);
       if (rooms.size === 0) {
         writeToastRoom(property, undefined);
@@ -368,8 +429,19 @@ export const marksActionRow: Attachment<HTMLElement> = (row) => {
   return () => {
     row.removeAttribute(ACTION_ROW);
     stop?.();
+    untrack(() => modalsOverNotices.delete(row));
   };
 };
+
+export const marksAndroidPhoneActionRow: Attachment<HTMLElement> = (row) =>
+  isAndroidPhone() ? marksActionRow(row) : undefined;
+
+/** A row's room depends on how tall the notice over it is. */
+function measureRowsAgain(): void {
+  for (const measure of rowPlaces) {
+    measure();
+  }
+}
 
 function isOnTheMove(toast: HTMLElement | null): boolean {
   return (
@@ -437,12 +509,20 @@ export class SnackbarRoom {
   }
 
   watches: Attachment<HTMLElement> = (card) => {
+    if (card.closest("[data-sonner-toast]") === null) {
+      return undefined;
+    }
+    let height = -1;
     const stop = watchRoomBelow(
       card,
       (measured) => {
         untrack(() => {
           this.#keep(card, measured);
         });
+        if (card.offsetHeight !== height) {
+          height = card.offsetHeight;
+          queueMicrotask(measureRowsAgain);
+        }
       },
       card.parentElement ?? undefined,
     );

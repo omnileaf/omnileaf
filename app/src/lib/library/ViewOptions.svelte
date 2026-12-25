@@ -10,6 +10,7 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { LibraryView } from "#lib/ipc/bindings.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { MEDIUM_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
@@ -237,6 +238,7 @@
           onChoose={chooseInSheet}
           look={groupLook(isIos)}
         />
+        <NoticeRoom />
         {#if leastContent > 0}
           <span
             aria-hidden="true"
