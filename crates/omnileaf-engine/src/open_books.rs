@@ -464,11 +464,11 @@ impl OpenBooks {
     ) -> Result<OpenBook, FormatError> {
         let current = self.get(file).or_else(|| self.state().current_solid(file));
         if let Some(book) = current.filter(|book| {
-            book.archive.verification == ContentVerification::Catalog && book.is_from(stored)
+            book.archive.verification == ContentVerification::Catalog
+                && book.is_from(stored)
+                && book.is_unchanged_in(stored)
         }) {
-            if book.is_unchanged_in(stored) {
-                return Ok(book);
-            }
+            return Ok(book);
         }
         OpenBook::open(file, stored)
     }
