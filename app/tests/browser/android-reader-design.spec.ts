@@ -13,6 +13,7 @@ const ROOM_ABOVE_WORDS = 12;
 const TITLE_REACH = 194;
 const PRESSED_STRENGTH = "0.12";
 const CHAPTERS = sampleSeriesId(11);
+const MUTED = "rgb(164, 174, 165)";
 const ZONE_LINE = "2px 0px 0px 0px inset";
 
 test.describe("the reader as designed", { tag: "@native" }, () => {
@@ -172,6 +173,26 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
           )
           .toBe(ROOM_ABOVE_WORDS);
       });
+    });
+  });
+
+  test.describe("the quick settings", () => {
+    test.use({ backend: designsOnAndroid() });
+
+    test("mutes the icons of the directions not chosen", async ({ page }) => {
+      await continueReading(page, MANGA);
+      await page.getByRole("button", { name: /^Left to right/ }).click();
+      const choices = page.getByRole("menu").getByRole("menuitemradio");
+      await expect(choices).toHaveCount(3);
+
+      for (const choice of await choices.all()) {
+        const isChosen = (await choice.getAttribute("aria-checked")) === "true";
+        const icon = choice.locator("svg, [data-icon]").first();
+        const words = await choice.evaluate(
+          (item) => getComputedStyle(item).color,
+        );
+        await expect(icon).toHaveCSS("color", isChosen ? words : MUTED);
+      }
     });
   });
 

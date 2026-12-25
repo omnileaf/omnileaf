@@ -169,7 +169,13 @@
         {@const Icon = CHOICE_ICONS[choice]}
         <DropdownMenuRadioItem value={choice}>
           <span class={popup.choice}>
-            <Icon size={popup.choiceIconSize} aria-hidden="true" />
+            <Icon
+              size={popup.choiceIconSize}
+              aria-hidden="true"
+              class={choice === reading.choice
+                ? undefined
+                : popup.otherChoiceIcon}
+            />
             {choiceName(choice)}
           </span>
         </DropdownMenuRadioItem>
