@@ -320,7 +320,14 @@ mod tests {
 
     #[test]
     fn passes_over_a_file_that_went_since() {
-        let gone = format!("DELETE FROM book_file WHERE CAST(location AS TEXT) = '{COPY}'");
+        let copy: Vec<String> = native_path::to_bytes(Path::new(COPY))
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let gone = format!(
+            "DELETE FROM book_file WHERE location = x'{}'",
+            copy.concat()
+        );
 
         assert_eq!(
             listed_after_naming_it_by_its_copy("name-after-gone", &gone),
