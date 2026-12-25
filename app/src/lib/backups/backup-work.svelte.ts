@@ -169,6 +169,8 @@ export class BackupWorks implements SharedBackupWork {
   toldByApp: EndedWork | undefined = $state.raw();
   #list: BackupWorkList = $state.raw({ revision: 0, works: [] });
   #newestId = 0;
+  /** Work seen running, the first seen first. */
+  #ran: readonly Pick<BackupWork, "id" | "kind">[] = [];
   #held: readonly Hold[] = [];
   #failures: readonly ToldFailure[] = [];
   #waiting: readonly (() => boolean)[] = [];
@@ -320,9 +322,13 @@ export class BackupWorks implements SharedBackupWork {
     };
   }
 
+  /** Matches the first work of a kind seen running from now on, or any new one while none was, since one from before the app was closed is listed late and only as ended. */
   #begunFromNow(kind: BackupWorkKind): (work: BackupWork) => boolean {
     const earlier = this.#newestId;
-    return (work) => work.kind.kind === kind && work.id > earlier;
+    const isNew = (work: Pick<BackupWork, "id" | "kind">): boolean =>
+      work.kind.kind === kind && work.id > earlier;
+    return (work) =>
+      isNew(work) && (this.#ran.find(isNew) ?? work).id === work.id;
   }
 
   #ended(matches: (work: BackupWork) => boolean): EndedWork | undefined {
@@ -419,6 +425,15 @@ export class BackupWorks implements SharedBackupWork {
       this.#newestId,
       ...list.works.map(({ id }) => id),
     );
+    this.#ran = [
+      ...this.#ran,
+      ...this.#list.works
+        .filter(
+          (work) =>
+            !hasEnded(work) && this.#ran.every(({ id }) => id !== work.id),
+        )
+        .map(({ id, kind }) => ({ id, kind })),
+    ];
     for (const hold of this.#held) {
       hold.wasListed ||= this.#list.works.some(hold.matches);
     }

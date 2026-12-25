@@ -733,6 +733,54 @@ test.each([
   },
 );
 
+test("a page waits for the restore it began while an earlier one's end is listed", async () => {
+  const at = app();
+  const flow = at.restoreFlow();
+  await flow.choose({ kind: "file" });
+  at.hold();
+  const restoring = flow.confirm();
+  await settled();
+
+  at.work.leave(
+    { kind: "restoring", source: { kind: "file" }, previewed: null },
+    { kind: "restoreEnded", outcome: { kind: "failed" } },
+  );
+  await settled();
+  const whileEarlierEnded = flow.step;
+  at.letThrough();
+  await restoring;
+
+  expect(whileEarlierEnded).toMatchObject({
+    kind: "preview",
+    isRestoring: true,
+  });
+  expect(titles(at.offers)).toEqual(["Library restored"]);
+  expect(at.isListed().works).toEqual([]);
+});
+
+test("an Undo from the app's notice waits for its own end while an earlier one's is listed", async () => {
+  const at = app();
+  const undo = at.restoreFlow(at.works.unheld);
+  at.hold();
+  const undoing = undo.undo(SAFETY_COPY);
+  let hasEnded = false;
+  void undoing.then(() => {
+    hasEnded = true;
+  });
+  await settled();
+
+  at.work.leave(
+    { kind: "undoing", previewed: null },
+    { kind: "undoEnded", outcome: "failed" },
+  );
+  await settled();
+  const endedEarly = hasEnded;
+  at.letThrough();
+  await undoing;
+
+  expect(endedEarly).toBe(false);
+});
+
 test("a restore whose command answers that it was not finished lets its page go without a claim", async () => {
   const at = app();
   const flow = at.restoreFlow();
