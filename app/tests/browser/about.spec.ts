@@ -47,7 +47,8 @@ function linkRow(page: Page, name: string) {
 }
 
 function appIcon(page: Page) {
-  return page.getByRole("main").locator("img");
+  const mark = page.locator('[data-slot="app-mark"]');
+  return mark.or(page.getByRole("main").locator("img")).first();
 }
 
 async function expectCopyButtonInsideCard(page: Page): Promise<void> {
