@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 
-use omnileaf_sync_proto::{BookId, BookmarkId, CategoryId, IdError, ProfileId, SeriesId, TagId};
+use omnileaf_sync_proto::{
+    BookId, BookmarkId, CategoryId, IdError, NodeId, ProfileId, SeriesId, TagId,
+};
 
 const BOOK: &str = "book";
 const POSITION: &str = "pos";
@@ -23,6 +25,8 @@ const META_PEOPLE: &str = "meta.people";
 const META_TAGS: &str = "meta.tags";
 const META_ADULT: &str = "meta.adult";
 const REMOVED: &str = "removed";
+const LIBRARY: &str = "library";
+const RESTORED: &str = "restored";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LatestKey {
@@ -309,6 +313,16 @@ impl Key {
 
 pub(crate) const fn read_inheritance_address(profile: ProfileId, book: BookId) -> Address {
     book_field(profile, book, READ_INHERITED)
+}
+
+/// Where a device's own library keeps the id of the last restore it was marked with, by the device since another's restore says nothing about this one.
+pub(crate) fn restore_mark_address(node: NodeId) -> Address {
+    Address {
+        profile: ProfileId::default_profile(),
+        entity: LIBRARY,
+        id: *node.as_bytes(),
+        field: Cow::Borrowed(RESTORED),
+    }
 }
 
 impl LatestKey {

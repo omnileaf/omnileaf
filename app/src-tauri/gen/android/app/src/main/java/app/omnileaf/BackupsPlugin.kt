@@ -12,6 +12,7 @@ import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
@@ -44,6 +45,7 @@ class BackupRequestArgs {
 class SaveCopyArgs {
     lateinit var path: String
     lateinit var name: String
+    lateinit var progress: Channel
 }
 
 @InvokeArg
@@ -51,6 +53,7 @@ class ChooseBackupArgs {
     lateinit var path: String
     var limit: Long = 0
     var startTree: String? = null
+    lateinit var progress: Channel
 }
 
 @InvokeArg
@@ -59,6 +62,7 @@ class ReadBackupArgs {
     lateinit var file: String
     lateinit var path: String
     var limit: Long = 0
+    lateinit var progress: Channel
 }
 
 @TauriPlugin
@@ -126,6 +130,7 @@ class BackupsPlugin(
             }
 
             PickedBackup.Ready -> {
+                args.progress.tell(0, null)
                 TRANSFERS.execute {
                     val saved = requireNotNull(document)
                     val staged = File(args.path)
@@ -183,7 +188,7 @@ class BackupsPlugin(
             PickedBackup.Ready -> {
                 TRANSFERS.execute {
                     val chosen = requireNotNull(document)
-                    resolve(invoke, providers.copy(chosen, args.limit, File(args.path)).status)
+                    resolve(invoke, providers.copy(chosen, args.limit, File(args.path), args.progress::tell).status)
                 }
             }
         }
@@ -194,7 +199,7 @@ class BackupsPlugin(
         val args = invoke.parseArgs(ReadBackupArgs::class.java)
         TRANSFERS.execute {
             val document = TimedSteps().run(transferLimit(0), { reached { documents.file(args.tree.toUri(), args.file) } })
-            val transfer = document?.let { providers.copy(it, args.limit, File(args.path)) } ?: BackupTransfer.Failed
+            val transfer = document?.let { providers.copy(it, args.limit, File(args.path), args.progress::tell) } ?: BackupTransfer.Failed
             resolve(invoke, transfer.status)
         }
     }
@@ -219,6 +224,13 @@ private fun picked(
     result: ActivityResult,
     document: Uri?,
 ): PickedBackup = pickedBackup(result.resultCode == Activity.RESULT_OK, result.resultCode == Activity.RESULT_CANCELED, document?.scheme)
+
+private fun Channel.tell(
+    bytes: Long,
+    listed: Long?,
+) {
+    sendObject(mapOf("bytes" to bytes, "listedBytes" to listed))
+}
 
 private fun resolve(
     invoke: Invoke,

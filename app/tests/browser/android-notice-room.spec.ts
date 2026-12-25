@@ -631,6 +631,8 @@ test.describe(
         name: "Choose Sample folder 1 again",
         backend: FOLDERS_AWAY,
         show: async (page: Page) => {
+          const answer = Promise.withResolvers<StorageUse>();
+          storageAnswer = answer.promise;
           await open(page, "/", {
             screen: NARROW,
             scale: LARGEST_TEXT_SCALE,
@@ -639,6 +641,7 @@ test.describe(
             .getByRole("button", { name: "Choose it again" })
             .first()
             .click();
+          answer.resolve(LOW);
         },
         last: (sheet: Locator) => sheet.getByRole("listitem").last(),
       },

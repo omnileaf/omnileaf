@@ -418,11 +418,34 @@ impl Library {
         if self.schedule_gate.borrow().is_book_open {
             return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
         }
+        self.replace_with(backup, guards).await
+    }
+
+    /// Restores `backup`, failing only when the library was left as it was: whatever goes wrong after the commit is logged instead.
+    async fn replace_with(
+        &self,
+        backup: crate::LibraryBackup,
+        guards: RestoreGuards,
+    ) -> Result<(), LibraryError> {
         crate::library_backup::note_restore_begun();
-        let committed = self.backup_committed(&backup, guards, || {});
-        self.reading.restore_backup(backup.0, committed).await?;
+        let committed = Arc::new(AtomicBool::new(false));
+        let noted = Arc::clone(&committed);
+        let note = self.backup_committed(&backup, guards, move || {
+            noted.store(true, Ordering::SeqCst);
+        });
+        if let Err(error) = self.reading.restore_backup(backup.0, note).await {
+            if !committed.load(Ordering::SeqCst) {
+                return Err(error);
+            }
+            tracing::warn!(error = %crate::describe_error(&error), "report a restore that committed");
+        }
         self.note_catalog_written();
         Ok(())
+    }
+
+    /// The id of the last marked restore this library went through on this device, which tells whether one the app never saw end did.
+    pub async fn last_marked_restore(&self) -> Result<Option<crate::RestoreId>, LibraryError> {
+        Ok(self.store.last_marked_restore().await?)
     }
 
     /// Writes a backup of the library as it is, hands it to `keep` and only once that kept it restores `backup` over it, all in one turn, so the safety copy is exactly the library the restore replaced.
@@ -430,7 +453,7 @@ impl Library {
         &self,
         backup: crate::LibraryBackup,
         making: crate::BackupMaking,
-        keep: impl FnOnce(Vec<u8>) -> Kept,
+        keep: impl FnOnce(crate::SafetyCopy) -> Kept,
     ) -> Result<crate::Restored<K>, crate::RestoreRefused<K, E>>
     where
         Kept: Future<Output = Result<K, E>>,
@@ -445,7 +468,7 @@ impl Library {
         backup: crate::LibraryBackup,
         making: crate::BackupMaking,
         most_sessions: Option<usize>,
-        keep: impl FnOnce(Vec<u8>) -> Kept,
+        keep: impl FnOnce(crate::SafetyCopy) -> Kept,
     ) -> Result<crate::Restored<K>, crate::RestoreRefused<K, E>>
     where
         Kept: Future<Output = Result<K, E>>,
@@ -462,12 +485,15 @@ impl Library {
         if is_reading || self.schedule_gate.borrow().is_book_open {
             return Err(Refused::BookOpen(Box::new(backup)));
         }
-        let (safety_copy, history_left_out) =
-            match self.export_safety_copy(making, most_sessions).await {
-                Ok(exported) => (exported.out, exported.history_left_out),
-                Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
-            };
-        if let Err(error) = crate::library_backup::checked_backup(&safety_copy, None) {
+        let safety_copy = match self.export_safety_copy(making, most_sessions).await {
+            Ok(exported) => crate::SafetyCopy {
+                bytes: exported.out,
+                history_left_out: exported.history_left_out,
+            },
+            Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
+        };
+        let history_left_out = safety_copy.history_left_out;
+        if let Err(error) = crate::library_backup::checked_backup(&safety_copy.bytes, None) {
             return Err(Refused::NotExported(error, Box::new(backup)));
         }
         let kept = match keep(safety_copy).await {
@@ -475,20 +501,9 @@ impl Library {
             Err(error) => return Err(Refused::NotKept(error, Box::new(backup))),
         };
         let folders = backup.folders().to_vec();
-        crate::library_backup::note_restore_begun();
-        let committed = Arc::new(AtomicBool::new(false));
-        let noted = Arc::clone(&committed);
-        let note = self.backup_committed(&backup, guards, move || {
-            noted.store(true, Ordering::SeqCst);
-        });
-        let restored = self.reading.restore_backup(backup.0, note).await;
-        if let Err(error) = restored {
-            if !committed.load(Ordering::SeqCst) {
-                return Err(Refused::Failed(error, kept));
-            }
-            tracing::warn!(error = %crate::describe_error(&error), "report a restore that committed");
+        if let Err(error) = self.replace_with(backup, guards).await {
+            return Err(Refused::Failed(error, kept));
         }
-        self.note_catalog_written();
         Ok(crate::Restored {
             kept,
             folders,
@@ -515,9 +530,9 @@ impl Library {
         let end_undo = self.recent_undo.end_session_on_commit();
         move || {
             let _guards = guards;
+            note();
             end_undo();
             scans.adult_hiding_set(hides_adult);
-            note();
         }
     }
 

@@ -49,8 +49,8 @@ use crate::{
     icon_actions::{self, IconActionsMenu},
     ipc_error::IpcError,
     library_events::{
-        FolderCountVisibilityChanged, FolderScanChanged, FolderScansReplaced, LibraryChanged,
-        ReadingSaved, tell_folder_count_visibility,
+        BackupWorkChanged, FolderCountVisibilityChanged, FolderScanChanged, FolderScansReplaced,
+        LibraryChanged, ReadingSaved, tell_folder_count_visibility,
     },
     library_problem::{LibraryAtLaunch, LibraryProblem},
     open_with,
@@ -101,6 +101,7 @@ macro_rules! app_commands {
             opening_page_shown,
             system_clock,
             app_lock,
+            app_lock_covering,
             turn_app_lock_on,
             turn_app_lock_off,
             remember_app_lock_words,
@@ -287,6 +288,8 @@ macro_rules! app_commands {
             check_storage,
             automatic_backups,
             change_automatic_backups,
+            crate::library_backup::backup_work,
+            crate::library_backup::take_backup_result,
             crate::library_backup::back_up_now,
             crate::library_backup::save_backup_copy,
             crate::library_backup::choose_backup,
@@ -320,6 +323,7 @@ pub(crate) fn builder() -> Builder<Wry> {
     Builder::new()
         .commands(registered_commands())
         .events(collect_events![
+            BackupWorkChanged,
             FileOpenRequested,
             FolderCountVisibilityChanged,
             FolderScanChanged,
@@ -721,6 +725,13 @@ async fn system_clock(app: AppHandle) -> Result<SystemClock, IpcError> {
 #[specta::specta]
 async fn app_lock(app: AppHandle) -> Result<AppLock, IpcError> {
     app_lock::read(&app).await
+}
+
+/// Whether the lock screen hides the page, which the page cannot tell by itself.
+#[tauri::command]
+#[specta::specta]
+async fn app_lock_covering(app: AppHandle) -> Result<bool, IpcError> {
+    app_lock::is_covering(&app).await
 }
 
 #[tauri::command]

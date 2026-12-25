@@ -50,6 +50,12 @@ class AppLockPlugin(
         )
     }
 
+    /** Whether the lock screen hides the page, which the page itself still counts as shown. */
+    @Command
+    fun isCovering(invoke: Invoke) {
+        invoke.resolve(JSObject().put("isCovering", AppLocks.state.isLocked(choices.isOn, choices.lockAfter)))
+    }
+
     @Command
     fun turnOn(invoke: Invoke) {
         val title = invoke.parseArgs(ConfirmingPrompt::class.java).title

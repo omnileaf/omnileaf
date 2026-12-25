@@ -75,6 +75,8 @@ export interface UndoOffer {
   readonly runsIntoTitle?: boolean;
   readonly detail?: string;
   readonly undo: () => void;
+  /** Counts its time only while the page can be seen, for a change too large to lose the way back from unseen. */
+  readonly waitsWhileHidden?: boolean;
   /** Makes the change for good once it can no longer be undone. */
   readonly commit?: () => void;
 }
@@ -287,6 +289,9 @@ export class Notices {
       "polite",
     );
     this.#undoShown = { ...shown, offer };
+    if (offer.waitsWhileHidden === true) {
+      this.#heldWhileHidden.add(shown.id);
+    }
     this.#setUndoWindow(shown);
   }
 
