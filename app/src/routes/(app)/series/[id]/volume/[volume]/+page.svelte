@@ -45,6 +45,7 @@
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { type LeftReading, leftReading } from "#lib/reader/left-reading.ts";
   import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
+  import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import {
     FoundBookReturn,
     setFoundBookReturn,
@@ -109,6 +110,7 @@
     returned === undefined
       ? undefined
       : keptBooksReadTo(returned.screen.books, returned.booksLeft),
+    readingReportsFor(document).settled,
   );
   beforeNavigate(({ to }) => {
     const kept = listedBooks.kept();

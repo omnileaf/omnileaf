@@ -7,8 +7,6 @@ import type {
   SortDirection,
 } from "#lib/ipc/bindings.ts";
 
-import { readingReportsFor } from "#lib/reader/reading-report.ts";
-
 import { isShownBy } from "./books-shown.ts";
 import { type KeptBookPages, seriesBookList } from "./series-books.svelte.ts";
 import type { SeriesId } from "./series-id";
@@ -58,6 +56,8 @@ export function listedSeriesBooks(
   series: () => SeriesId | undefined,
   listing: () => SeriesBookListing,
   returnedTo?: KeptBooks,
+  /** Settles once the book just closed is saved, before which the list would be read as it was. */
+  saved?: Promise<void>,
 ): {
   readonly pages: SeriesBookPages | undefined;
   /** The order the books shown came in, which a newly chosen one replaces only along with them. */
@@ -86,9 +86,10 @@ export function listedSeriesBooks(
   );
   let startedFor: string | undefined;
 
-  /** The book just closed may not be saved yet, and would be listed as it was before. */
   async function loadOnceSaved(list: SeriesBookPages): Promise<void> {
-    await readingReportsFor(document).settled;
+    if (saved !== undefined) {
+      await saved;
+    }
     if (pages === list) {
       await list.load();
     }
