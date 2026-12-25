@@ -57,6 +57,18 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
           .getByRole("link", { name: /^Volume 2.*Bookmarked.*Read/ }),
       ).toBeVisible();
     });
+
+    test("spaces the words typed in its search like other text", async ({
+      page,
+    }) => {
+      await openSeriesPage(page, MANGA);
+      await page.getByRole("button", { name: "Find a book" }).click();
+
+      await expect(page.getByRole("searchbox")).toHaveCSS(
+        "letter-spacing",
+        "0.5px",
+      );
+    });
   });
 
   test.describe("its writers", () => {
