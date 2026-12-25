@@ -1077,12 +1077,15 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       const { page, asked } = await reading(
         {
           openBook: () => ({
-            ...readerBook({ ...NOT_STARTED, startPage: 1 }),
+            ...readerBook(NOT_STARTED),
             generation: GENERATION,
           }),
         },
         { layout: "two" },
       )({ context, platform: shownOn });
+      await expect(pageImage(page, 1)).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect(pageImage(page, 3)).toBeVisible();
       await rotatePage(page, "270deg", 2);
 
       const dialog = await openCrop(page, 2);
