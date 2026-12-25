@@ -181,7 +181,7 @@ export class NoticeRegion {
   };
 
   undoFromKeyboard = (): void => {
-    if (this.#notices.undoOffer === undefined) {
+    if (!this.#notices.isUndoShown) {
       return;
     }
     this.#returnFocus();

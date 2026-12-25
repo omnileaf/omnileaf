@@ -14,9 +14,12 @@ import Toasts from "./Toasts.svelte";
 const REMOVED = "Removed Sample Series 07";
 const FILES_KEPT = "Its files stay on the SD card.";
 
+const PHONE = { width: 390, height: 844 };
+
 const placed: HTMLElement[] = [];
 
 afterEach(async () => {
+  delete document.documentElement.dataset.platform;
   for (const element of placed.splice(0)) {
     element.remove();
   }
@@ -485,16 +488,18 @@ test("undoes the offer on screen and still shows the one waiting behind it", asy
   expect(committed).toEqual(["first", "third"]);
 });
 
-test("undoes the newest offer while every one waits, and shows the others", async () => {
+test("undoes nothing from the keyboard while the offers made since wait unseen, and shows each", async () => {
   const { notices, committed, undone, letGo } = await twoOffersWhileOneLeaves();
 
   notices.undo();
-  await letGo();
-  vi.advanceTimersByTime(UNDO_WINDOW_MS);
-  await settled();
+  for (let turn = 0; turn < 2; turn += 1) {
+    await letGo();
+    vi.advanceTimersByTime(UNDO_WINDOW_MS);
+    await settled();
+  }
 
-  expect(undone).toEqual(["third"]);
-  expect(committed).toEqual(["first", "second"]);
+  expect(undone).toEqual([]);
+  expect(committed).toEqual(["first", "second", "third"]);
 });
 
 test("commits every waiting offer in turn once nothing tells when a notice has gone", async () => {
@@ -523,4 +528,160 @@ test("shows an offer that covers a waiting one in its place, and never the one i
 
   expect(committed).toEqual(["before", "two folders"]);
   expect(notices.onScreen).toHaveLength(0);
+});
+
+/** Changes on an Android phone whose notices are held as they leave, so each test chooses when the next comes in. */
+async function changesOnAPhone() {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.platform = "android";
+  const notices = new Notices(undefined, "toasts", true);
+  await render(Toasts, { notices, platform: "android", theme: "light" });
+  const leaving: PromiseWithResolvers<undefined>[] = [];
+  notices.waitForExits(() => {
+    const exit = Promise.withResolvers<undefined>();
+    leaving.push(exit);
+    return exit.promise;
+  });
+  const committed: string[] = [];
+  const undone: string[] = [];
+  return {
+    notices,
+    committed,
+    undone,
+    change: (title: string) => {
+      notices.offerUndo({
+        title,
+        undo: () => {
+          undone.push(title);
+        },
+        commit: () => {
+          committed.push(title);
+        },
+      });
+    },
+    letGo: async () => {
+      leaving.shift()?.resolve(undefined);
+      await settled();
+    },
+  };
+}
+
+async function undoButtonOf(title: string): Promise<HTMLElement> {
+  const toast = page.getByRole("listitem").filter({ hasText: title });
+  await expect.element(toast).toBeVisible();
+  return toast.getByRole("button", { name: "Undo" }).element() as HTMLElement;
+}
+
+async function secondShownWithThirdWaiting() {
+  const changes = await changesOnAPhone();
+  changes.change("Change 1");
+  await undoButtonOf("Change 1");
+  changes.change("Change 2");
+  changes.change("Change 3");
+  await changes.letGo();
+  return { ...changes, undoSecond: await undoButtonOf("Change 2") };
+}
+
+test("undoes the change its own notice names while another waits behind it", async () => {
+  const { committed, undone, undoSecond } = await secondShownWithThirdWaiting();
+
+  undoSecond.click();
+  await settled();
+
+  expect({ undone, committed }).toEqual({
+    undone: ["Change 2"],
+    committed: ["Change 1"],
+  });
+});
+
+test("undoes one change when its Undo button is tapped twice, and still shows the next", async () => {
+  const { committed, undone, letGo, undoSecond } =
+    await secondShownWithThirdWaiting();
+
+  undoSecond.click();
+  undoSecond.click();
+  await settled();
+  undoSecond.click();
+  await letGo();
+  undoSecond.click();
+
+  expect({ undone, committed }).toEqual({
+    undone: ["Change 2"],
+    committed: ["Change 1"],
+  });
+  (await undoButtonOf("Change 3")).click();
+  expect(undone).toEqual(["Change 2", "Change 3"]);
+});
+
+test("undoes nothing from a notice that is leaving for a newer change", async () => {
+  const { change, committed, undone, letGo } = await changesOnAPhone();
+  change("Change 1");
+  const undoFirst = await undoButtonOf("Change 1");
+  change("Change 2");
+  await settled();
+
+  undoFirst.click();
+  await letGo();
+  undoFirst.click();
+  await settled();
+
+  expect({ undone, committed }).toEqual({
+    undone: [],
+    committed: ["Change 1"],
+  });
+  (await undoButtonOf("Change 2")).click();
+  expect(undone).toEqual(["Change 2"]);
+});
+
+test("undoes nothing from an older notice still going as a newer one shows on a computer", async () => {
+  const { notices, offer, undoButton, timesUndone } = await offerUndo();
+  await expect.element(offer).toBeVisible();
+  const undoFirst = undoButton.element() as HTMLElement;
+  let newerUndone = 0;
+  notices.offerUndo({
+    title: "Removed Sample Series 08",
+    undo: () => {
+      newerUndone += 1;
+    },
+  });
+  await settled();
+
+  undoFirst.click();
+
+  expect([timesUndone(), newerUndone]).toEqual([0, 0]);
+  expect(notices.undoOffer?.title).toBe("Removed Sample Series 08");
+});
+
+test("commits a change whose place a newer one took even when that one is undone at once", async () => {
+  const { notices, committed, undone, offer } = oneAtATime();
+  notices.waitForExits(() => undefined);
+  notices.offerUndo(offer("first"));
+  notices.offerUndo(offer("second"));
+
+  notices.undo();
+  await settled();
+
+  expect({ undone, committed }).toEqual({
+    undone: ["second"],
+    committed: ["first"],
+  });
+});
+
+test("undoes nothing with Ctrl Z while the change just made waits for the notice before it to go", async () => {
+  const { change, committed, undone, letGo } = await changesOnAPhone();
+  change("Change 1");
+  await undoButtonOf("Change 1");
+  change("Change 2");
+  await settled();
+
+  pressKey({ key: "z", code: "KeyZ", ctrlKey: true });
+  await letGo();
+
+  expect({ undone, committed }).toEqual({
+    undone: [],
+    committed: ["Change 1"],
+  });
+  await undoButtonOf("Change 2");
+  pressKey({ key: "z", code: "KeyZ", ctrlKey: true });
+  expect(undone).toEqual(["Change 2"]);
 });

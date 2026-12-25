@@ -103,6 +103,10 @@ interface Shown {
   readonly toast: ToastHandle;
 }
 
+interface ShownOffer extends Shown {
+  readonly offer: UndoOffer;
+}
+
 let toastsMade = 0;
 
 export class Notices {
@@ -125,8 +129,9 @@ export class Notices {
   readonly #undosWaiting: UndoOffer[] = [];
   readonly #afterClear = new Set<() => void>();
   #toastBatch = new ToastBatch();
-  #undoShown: (Shown & { readonly offer: UndoOffer }) | undefined;
-  #undoSettling: (Shown & { readonly offer: UndoOffer }) | undefined;
+  #undoShown: ShownOffer | undefined;
+  /** The offer whose notice was just dismissed, which its Undo button does before it undoes, so the change is made for good only once that button had its say. */
+  #undoSettling: ShownOffer | undefined;
 
   constructor(
     undoRules: () => UndoRules = () => NEW_UNDO_RULES,
@@ -166,6 +171,10 @@ export class Notices {
   /** The newest offer still standing, shown or waiting. */
   get undoOffer(): UndoOffer | undefined {
     return this.#undosWaiting.at(-1) ?? this.#undoShown?.offer;
+  }
+
+  get isUndoShown(): boolean {
+    return this.#undoShown !== undefined;
   }
 
   /** Where notices show one at a time, the next comes in only once the one going has gone; `untilGone` answers undefined where nothing needs waiting for. */
@@ -293,7 +302,7 @@ export class Notices {
         offer: {
           ...offer,
           undo: () => {
-            this.undo();
+            this.#undoFrom(toast);
           },
         },
         toast,
@@ -321,22 +330,27 @@ export class Notices {
     }
   }
 
+  /** Undoes the change named by the notice on screen, and nothing while the newest change still waits to be named there. */
   undo(): void {
-    const waiting =
-      this.#undoShown === undefined ? this.#undosWaiting.pop() : undefined;
-    if (waiting !== undefined) {
-      this.#releaseRoomUnlessNextIsComing();
-      waiting.undo();
+    if (this.#undoShown !== undefined) {
+      this.#undoFrom(this.#undoShown.toast);
+    }
+  }
+
+  #undoFrom(toast: ToastHandle): void {
+    const undone = [this.#undoShown, this.#undoSettling].find(
+      (offered) => offered?.toast === toast,
+    );
+    if (undone === undefined) {
       return;
     }
-    const shown = this.#undoShown ?? this.#undoSettling;
-    if (shown === undefined) {
-      return;
+    if (undone === this.#undoShown) {
+      this.#undoShown = undefined;
+    } else {
+      this.#undoSettling = undefined;
     }
-    this.#undoShown = undefined;
-    this.#undoSettling = undefined;
-    shown.toast.dismiss();
-    shown.offer.undo();
+    toast.dismiss();
+    undone.offer.undo();
   }
 
   withdraw(notice: Notice): void {
