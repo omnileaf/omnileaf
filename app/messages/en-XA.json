@@ -3215,6 +3215,21 @@
       }
     }
   ],
+  "reader_jump_subtitle_chapters": [
+    {
+      "declarations": [
+        "input series",
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{series} · {formattedCount} çĥáþţéŕ··············⟧",
+        "countPlural=other": "⟦{series} · {formattedCount} çĥáþţéŕš···············⟧"
+      }
+    }
+  ],
   "reader_jump_reading": "⟦Ŕéáðíñĝ···⟧",
   "reader_jump_file_missing": "⟦Ƒíļé ɱíššíñĝ: ɱöṽéð öŕ ðéļéţéð············⟧",
   "reader_jump_or_close": "⟦Ĵûɱþ ţö á ƀööķ, öŕ çļöšé íţ···········⟧",

@@ -1,3 +1,4 @@
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { boxOf, expect, test } from "./fixtures.ts";
 import {
   continueReading,
@@ -10,6 +11,7 @@ const LIST_BELOW_TOOLS = 8;
 const LIST_ABOVE_SHEET_END = 24;
 const TITLE_REACH = 194;
 const PRESSED_STRENGTH = "0.12";
+const CHAPTERS = sampleSeriesId(11);
 const ZONE_LINE = "2px 0px 0px 0px inset";
 
 test.describe("the reader as designed", { tag: "@native" }, () => {
@@ -95,6 +97,23 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
       await expect
         .poll(roomAround)
         .toEqual({ below: LIST_BELOW_TOOLS, above: LIST_ABOVE_SHEET_END });
+    });
+  });
+
+  test.describe("the jump list", () => {
+    test.describe("of chapters", () => {
+      test.use({
+        backend: designsOnAndroid({ content: "designs-200-chapters" }),
+      });
+
+      test("counts chapters", async ({ page }) => {
+        await continueReading(page, CHAPTERS);
+        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+
+        await expect(
+          page.getByRole("dialog").getByText(/ · 200 chapters$/),
+        ).toBeVisible();
+      });
     });
   });
 

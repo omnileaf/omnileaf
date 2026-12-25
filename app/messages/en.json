@@ -3216,6 +3216,21 @@
       }
     }
   ],
+  "reader_jump_subtitle_chapters": [
+    {
+      "declarations": [
+        "input series",
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{series} · {formattedCount} chapter",
+        "countPlural=other": "{series} · {formattedCount} chapters"
+      }
+    }
+  ],
   "reader_jump_reading": "Reading",
   "reader_jump_file_missing": "File missing: moved or deleted",
   "reader_jump_or_close": "Jump to a book, or close it",
