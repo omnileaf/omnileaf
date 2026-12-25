@@ -18,6 +18,7 @@ const PICKED_ROOM_BELOW = 4;
 const SCREEN_SCALE = 3;
 const EVEN_WITHIN = 24;
 const WRAPPED_SEGMENT_CORNER = "24px";
+const CHIP_TO_WORDS = 4;
 const CHECK_CENTRE_FROM_END = 44;
 const CHIP_REMOVE = 24;
 
@@ -64,6 +65,27 @@ test.describe("the library as designed", { tag: "@native" }, () => {
         }
       });
     }
+  });
+
+  test.describe("search with a filter", () => {
+    test.use({ backend: designsOnAndroid({ search: "harbour" }) });
+
+    test("starts the words 4 px after the filter’s chip", async ({ page }) => {
+      await serveSampleArt(page);
+      await page.goto("/search");
+      const field = page.getByRole("searchbox");
+      await field.fill("unread harbour");
+      const chip = page
+        .getByRole("list", { name: "Filters" })
+        .getByRole("listitem");
+      await expect(chip).toHaveCount(1);
+
+      const { x, width } = await boxOf(chip);
+      expect((await boxOf(field)).x - (x + width)).toBeCloseTo(
+        CHIP_TO_WORDS,
+        1,
+      );
+    });
   });
 
   test.describe("search with a folder away", () => {
