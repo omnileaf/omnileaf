@@ -33,11 +33,14 @@ afterEach(async () => {
   await clearToasts();
 });
 
-function openMenu(): void {
-  const stop = countsAsOpenMenu(document.createElement("div"));
+function openMenu(): HTMLElement {
+  const menu = document.createElement("div");
+  menu.dataset.state = "open";
+  const stop = countsAsOpenMenu(menu);
   closeMenu = () => {
     stop?.();
   };
+  return menu;
 }
 
 async function noticesOn(platform: Platform) {
@@ -98,3 +101,17 @@ test.each([
     expect(isUp(notices)).toBe(false);
   },
 );
+
+test("starts a notice's time as soon as a menu begins to close", async () => {
+  const notices = await noticesOn("android");
+  offerUndo(notices);
+  const menu = openMenu();
+  await tick();
+
+  menu.dataset.state = "closed";
+  await tick();
+  await tick();
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+
+  expect(isUp(notices)).toBe(false);
+});

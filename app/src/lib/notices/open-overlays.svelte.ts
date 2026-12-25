@@ -13,7 +13,23 @@ function keepsIn(open: SvelteSet<Element>): Attachment<HTMLElement> {
   };
 }
 
-export const countsAsOpenMenu = keepsIn(menus);
+/** A menu on its way out already takes no taps, so it holds nothing back while it fades. */
+export const countsAsOpenMenu: Attachment<HTMLElement> = (menu) => {
+  const follow = (): void => {
+    if (menu.dataset.state === "closed") {
+      menus.delete(menu);
+    } else {
+      menus.add(menu);
+    }
+  };
+  follow();
+  const states = new MutationObserver(follow);
+  states.observe(menu, { attributeFilter: ["data-state"] });
+  return () => {
+    states.disconnect();
+    menus.delete(menu);
+  };
+};
 export const countsAsOpenModal = keepsIn(modals);
 
 export function isMenuOpen(): boolean {
