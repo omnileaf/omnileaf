@@ -22,7 +22,7 @@ use omnileaf_db::{
 use omnileaf_sync_proto::norm;
 use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget};
 use rusqlite::Transaction;
-use speed::add_generated_series;
+use speed::{SERIES_COUNT, add_generated_series};
 use support::{ScratchFolder, library_config};
 
 const BOOK_TITLES: [&str; 10] = [
@@ -154,6 +154,14 @@ const HIDE_THE_FIRST_NINE_TENTHS: &str = "UPDATE series SET adult_rated_books = 
     WHERE added_at_ms < ?1";
 
 const TEXTS_AMONG_A_HIDDEN_BLOCK: [&str; 3] = ["volmue", "chaptr 12", "smaple sereis"];
+
+/// Every book of this library carries a title of its own, and nine in ten of the titles hold the word "the".
+const DENSE_TITLE_TEXTS: [&str; 5] = ["the", "the long", "the long tide", "lantern", "dense"];
+const DENSE_PAGE_FULL_OF_LONG_SERIES: u32 = 8;
+const DENSE_LONG_SERIES_BOOKS: usize = 200;
+const DENSE_SERIES_BOOKS: usize = 10;
+/// Shares no factor with the number of series, so stepping by it adds them all in an order their titles do not follow.
+const DENSE_SERIES_STEP: u32 = 3_677;
 
 struct Spelling {
     text: &'static str,
@@ -336,12 +344,73 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
         )
         .await,
     );
-    over_budget.extend(time_whether_any_is_found(&database).await);
+    over_budget.extend(time_whether_any_is_found(&database, &CHAPTER_TITLE_TEXTS).await);
     over_budget.extend(time_whole_spellings(&database).await);
     over_budget.extend(time_spellings_among_hidden_series().await);
     over_budget.extend(time_spellings_behind_a_hidden_block().await);
 
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn searches_100_000_chapter_titles_most_of_which_share_a_word_within_10_ms_at_p95() {
+    let (database, _folder) = dense_library("search-speed-dense-titles", "The").await;
+
+    let mut over_budget = time_dense_titles(&database, &DENSE_TITLE_TEXTS).await;
+    over_budget.extend(time_whether_any_is_found(&database, &DENSE_TITLE_TEXTS).await);
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+/// Times the first page, the page after it and the count each on its own, since only the page reads why each series is listed.
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+async fn time_dense_titles(database: &Database, texts: &[&'static str]) -> Vec<String> {
+    let trial = SpeedTrial {
+        measured: "a search of 100,000 chapter titles most of which share a word",
+        sampling: Sampling::Repeated {
+            samples: NonZeroUsize::new(SAMPLES).unwrap(),
+            statistic: Statistic::Percentile95,
+        },
+        budget: TimingBudget::from_env(BUDGET),
+    };
+    let mut over_budget = Vec::new();
+    for text in texts {
+        for filter in FILTERS {
+            let search = SeriesSearch {
+                text: SearchText::parse(text).unwrap().unwrap(),
+                filter,
+            };
+            let first = page(database, Target::Series, search.clone(), None).await;
+            let reads = [
+                ("first page", Some(None)),
+                ("page after it", first.map(Some)),
+                ("count", None),
+            ];
+            for (name, after) in reads {
+                let outcome = trial
+                    .run(
+                        async |_| (),
+                        async |()| match after.clone() {
+                            Some(after) => {
+                                page(database, Target::Series, search.clone(), after).await;
+                            }
+                            None => count(database, Target::Series, search.clone()).await,
+                        },
+                    )
+                    .await;
+                let line = format!("{name} of {text:?} through {:?}: {outcome}", search.filter);
+                eprintln!("{line}");
+                if !outcome.is_within_budget() {
+                    over_budget.push(line);
+                }
+            }
+        }
+    }
+    over_budget
 }
 
 async fn assert_personal_tags_found(database: &Database) {
@@ -446,7 +515,7 @@ fn whole_spelling_filters() -> [SeriesFilter; 3] {
     clippy::print_stderr,
     reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
 )]
-async fn time_whether_any_is_found(database: &Database) -> Vec<String> {
+async fn time_whether_any_is_found(database: &Database, texts: &[&'static str]) -> Vec<String> {
     let trial = SpeedTrial {
         measured: "whether a search of 100,000 books finds any series",
         sampling: Sampling::Repeated {
@@ -456,7 +525,7 @@ async fn time_whether_any_is_found(database: &Database) -> Vec<String> {
         budget: TimingBudget::from_env(BUDGET),
     };
     let mut over_budget = Vec::new();
-    for text in CHAPTER_TITLE_TEXTS {
+    for &text in texts {
         let outcome = trial
             .run(
                 async |_| (),
@@ -607,6 +676,66 @@ async fn add_late_crowd(database: &Database) {
         }],
     )
     .await;
+}
+
+const DENSE_ADJECTIVES: [&str; 5] = ["Long", "Quiet", "Salt", "Last", "Pale"];
+const DENSE_NOUNS: [&str; 7] = ["Tide", "Lantern", "Gate", "Keeper", "Bell", "Quay", "Rope"];
+const EVERY_TENTH_TITLE_WITHOUT_THE_WORD: usize = 10;
+
+/// The titles of the library's chapters in turn: a number, then words of their own, nine in ten of them with the dense word.
+fn dense_chapter_titles(dense_word: &str) -> impl Iterator<Item = String> {
+    let words = DENSE_ADJECTIVES
+        .iter()
+        .cycle()
+        .zip(DENSE_NOUNS.iter().cycle());
+    words.enumerate().map(move |(number, (adjective, noun))| {
+        if number.is_multiple_of(EVERY_TENTH_TITLE_WITHOUT_THE_WORD) {
+            format!("Chapter {number}: {adjective} {noun}")
+        } else {
+            format!("Chapter {number}: {dense_word} {adjective} {noun}")
+        }
+    })
+}
+
+async fn dense_library(name: &str, dense_word: &'static str) -> (Database, ScratchFolder) {
+    let folder = ScratchFolder::new(name);
+    let database = Database::open(&library_config(&folder)).unwrap();
+    let files: Vec<String> = (1..=DENSE_LONG_SERIES_BOOKS)
+        .map(|number| format!("Sample File {number:04}"))
+        .collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let names: Vec<(u32, String)> = (0..SERIES_COUNT)
+        .map(|added| added * DENSE_SERIES_STEP % SERIES_COUNT)
+        .map(|number| (number, format!("Dense Series {number:05}")))
+        .collect();
+    let series: Vec<SeriesSeed<'_>> = names
+        .iter()
+        .map(|(number, name)| SeriesSeed {
+            book_titles: if *number < DENSE_PAGE_FULL_OF_LONG_SERIES {
+                &files
+            } else {
+                files.split_at(DENSE_SERIES_BOOKS).0
+            },
+            ..SeriesSeed::named(name)
+        })
+        .collect();
+    seed_library(&database, &series).await;
+    database
+        .write(move |transaction| {
+            let books = transaction
+                .prepare("SELECT id FROM book ORDER BY series_local_id, reading_order_key")?
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<Vec<Vec<u8>>, _>>()?;
+            let mut title =
+                transaction.prepare("INSERT INTO book_details (book_id, title) VALUES (?1, ?2)")?;
+            for (book, chapter) in books.iter().zip(dense_chapter_titles(dense_word)) {
+                title.execute((book, chapter))?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (database, folder)
 }
 
 async fn add_crowded_series(database: &Database) {
