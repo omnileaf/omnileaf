@@ -30,6 +30,7 @@ import {
   tallStripBook,
   waitForTheBook,
 } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const SETTINGS_REVEAL = "dependent-settings-reveal";
 const STRIP_MODE = `omnileaf.readingDirection.${BOOK_SERIES_ID}`;
@@ -259,6 +260,7 @@ test.describe(
           .getByRole("button", { name: "Reading settings", exact: true })
           .click();
         await settle(sheet(page));
+        await showReadingSettingsTab(page, "Controls");
       }
 
       for (const [still, plays] of [

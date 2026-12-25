@@ -19,6 +19,7 @@ import {
   REDUCED_FADE_MS,
 } from "./played-motion.ts";
 import { readerBook, servePages } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const READING_NOTED = "series-reading-noted";
@@ -385,6 +386,7 @@ test.describe(
       await page
         .getByRole("button", { name: "Reading settings", exact: true })
         .click();
+      await showReadingSettingsTab(page, "Session");
       await page
         .getByRole("dialog", { name: "Reading settings" })
         .getByRole("switch", { name: "Lock progress" })
