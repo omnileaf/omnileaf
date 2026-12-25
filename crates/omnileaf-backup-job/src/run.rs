@@ -370,9 +370,9 @@ pub fn drop_before_restore(
 /// Whether nothing of `copy` is left to delete, once it is deleted where the file is still the one written.
 fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
     match copy.find_in(folder) {
-        Found::AsWritten => is_gone(folder.delete(&copy.file)),
+        Found::AsWritten => is_deleted(folder, &copy.file),
         Found::Another(bytes) => !is_cut_backup(copy, &bytes),
-        Found::Unreadable(error) => is_missing(&error),
+        Found::Unreadable(_) => is_absent(folder, &copy.file),
         Found::Unidentified => false,
     }
 }
@@ -694,7 +694,7 @@ impl Run<'_> {
                     if (self.is_waited_for)() {
                         return;
                     }
-                    is_gone(target.folder.delete(&oldest.file))
+                    is_deleted(target.folder, &oldest.file)
                 }
                 Found::Another(_) => true,
                 Found::Unreadable(_) | Found::Unidentified => false,
@@ -725,7 +725,7 @@ fn is_left_unfinished(
         Found::Unreadable(_) => return true,
         Found::Unidentified => false,
     };
-    is_ours && (is_waited_for() || !is_gone(target.folder.delete(&kept.file)))
+    is_ours && (is_waited_for() || !is_deleted(target.folder, &kept.file))
 }
 
 /// What the name a partial file was to be given holds.
@@ -800,15 +800,15 @@ fn refusal(error: &io::Error) -> WriteFailure {
     })
 }
 
-fn is_gone(deleted: io::Result<()>) -> bool {
-    match deleted {
-        Ok(()) => true,
-        Err(error) => is_missing(&error),
-    }
+/// Deletes a file, or finds it gone already, which a documents provider tells only by no longer listing it.
+fn is_deleted(folder: &dyn BackupFolder, name: &str) -> bool {
+    folder.delete(name).is_ok() || is_absent(folder, name)
 }
 
-fn is_missing(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::NotFound
+fn is_absent(folder: &dyn BackupFolder, name: &str) -> bool {
+    folder
+        .names()
+        .is_ok_and(|names| names.iter().all(|listed| listed != name))
 }
 
 /// Whether `bytes` are what a stopped run leaves of `partial`: nothing, or a backup without a password cut short, which a whole or sealed one saved there since never is.

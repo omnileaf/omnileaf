@@ -50,6 +50,49 @@ impl BackupFolder for GoneFolder {
     }
 }
 
+/// A folder on disk that answers as one reached through Android does: a file that is missing is only one that was not read, renamed or deleted, and listing makes no folder.
+struct ProviderFolder(PathBuf);
+
+impl ProviderFolder {
+    fn unanswered(error: &io::Error) -> io::Error {
+        io::Error::other(format!("the documents provider did not do it: {error}"))
+    }
+}
+
+impl BackupFolder for ProviderFolder {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        if self.0.exists() {
+            PathFolder(self.0.clone()).files()
+        } else {
+            Ok(Vec::new())
+        }
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        PathFolder(self.0.clone())
+            .put(name, bytes)
+            .map_err(|error| Self::unanswered(&error))
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        PathFolder(self.0.clone())
+            .read(name, limit)
+            .map_err(|error| Self::unanswered(&error))
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        PathFolder(self.0.clone())
+            .rename(from, to)
+            .map_err(|error| Self::unanswered(&error))
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        PathFolder(self.0.clone())
+            .delete(name)
+            .map_err(|error| Self::unanswered(&error))
+    }
+}
+
 struct NoHomeFolders;
 
 impl HomeFolders for NoHomeFolders {
@@ -83,7 +126,7 @@ impl HomeFolders for HomeBackups {
     fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
         self.asked_for.set(Some(tree.to_owned()));
         if self.reachable.get() {
-            Box::new(PathFolder(self.folder.clone()))
+            Box::new(ProviderFolder(self.folder.clone()))
         } else {
             Box::new(GoneFolder)
         }
@@ -91,7 +134,7 @@ impl HomeFolders for HomeBackups {
 }
 
 /// Keeps only half of each file, so reading a backup back fails as it does on a provider that cuts files.
-struct UnreadableFolder(PathFolder);
+struct UnreadableFolder(ProviderFolder);
 
 impl BackupFolder for UnreadableFolder {
     fn files(&self) -> io::Result<Vec<ListedFile>> {
@@ -127,7 +170,7 @@ enum RefusedStep {
 
 /// A documents provider that lists and deletes but refuses one step for good, as the Kotlin side reports such a provider.
 struct RefusingFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     refuses: RefusedStep,
 }
 
@@ -845,7 +888,7 @@ async fn a_home_backups_folder_that_cannot_be_made_sends_the_backup_inside_the_a
     library.home_on_android().await;
     let not_a_folder = ScratchFolder::new("job-in-the-way-home");
     let file_in_the_way = not_a_folder.write("Backups", b"not a folder");
-    let blocked = PathFolder(file_in_the_way);
+    let blocked = ProviderFolder(file_in_the_way);
 
     let run = run_at(&library, &Fixed(&blocked), FIRST_RUN_MS);
 
@@ -1108,7 +1151,7 @@ async fn a_copy_saved_over_a_safety_copy_outlives_the_restore_it_was_made_for() 
 
 /// Counts the steps taken in a folder and stops the process, as Android may, at the one chosen; a panic stands in for the stop, since nothing after it runs.
 struct StoppableFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     steps: Cell<usize>,
     full_reads: Cell<usize>,
     stops_at: Cell<Option<usize>>,
@@ -1117,7 +1160,7 @@ struct StoppableFolder {
 impl StoppableFolder {
     fn new(folder: PathBuf) -> Self {
         Self {
-            inner: PathFolder(folder),
+            inner: ProviderFolder(folder),
             steps: Cell::new(0),
             full_reads: Cell::new(0),
             stops_at: Cell::new(None),
@@ -1306,7 +1349,7 @@ async fn a_backup_that_could_not_be_recorded_is_never_written() {
 }
 
 /// Lists every file as holding nothing, as a provider that tells no size may.
-struct UnsizedFolder(PathFolder);
+struct UnsizedFolder(ProviderFolder);
 
 impl BackupFolder for UnsizedFolder {
     fn files(&self) -> io::Result<Vec<ListedFile>> {
@@ -1337,7 +1380,7 @@ impl BackupFolder for UnsizedFolder {
 #[tokio::test]
 async fn a_folder_that_lists_every_size_as_nothing_is_still_pruned() {
     let (library, scratch) = keeping_three("job-unsized").await;
-    let folder = UnsizedFolder(PathFolder(scratch.path().join("Backups")));
+    let folder = UnsizedFolder(ProviderFolder(scratch.path().join("Backups")));
 
     let written = backed_up_by_hand(&library, &Fixed(&folder), 0..5);
 
@@ -1346,7 +1389,7 @@ async fn a_folder_that_lists_every_size_as_nothing_is_still_pruned() {
 
 /// A provider that stalls on every read, or on every delete, until told to go on, and says when each begins.
 struct StallingFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     begun: std::sync::mpsc::Sender<()>,
     go_on: std::sync::mpsc::Receiver<()>,
     stalls_on: StalledStep,
@@ -1408,7 +1451,7 @@ async fn waits_for_one_step(step: StalledStep, unfinished_files: usize, left: us
         keep: Keep::Seven,
         ..AutomaticBackups::default()
     });
-    backed_up_by_hand(&library, &Fixed(&PathFolder(path.clone())), 0..7);
+    backed_up_by_hand(&library, &Fixed(&ProviderFolder(path.clone())), 0..7);
     library.choose(AutomaticBackups {
         keep: Keep::Three,
         ..AutomaticBackups::default()
@@ -1447,7 +1490,7 @@ async fn waits_for_one_step(step: StalledStep, unfinished_files: usize, left: us
             )
         });
         let folder = StallingFolder {
-            inner: PathFolder(path.clone()),
+            inner: ProviderFolder(path.clone()),
             begun,
             go_on: told,
             stalls_on: step,
@@ -1470,7 +1513,7 @@ async fn waits_for_one_step(step: StalledStep, unfinished_files: usize, left: us
     library.link_folder("After the restore").await;
     run_at(
         &library,
-        &Fixed(&PathFolder(path.clone())),
+        &Fixed(&ProviderFolder(path.clone())),
         FIRST_RUN_MS + 9 * DAY_MS,
     );
     assert_eq!(names_in(&path).len(), 3);
@@ -1489,7 +1532,7 @@ fn reads_a_listed_file_s_size_and_name() {
 
 /// Renames a file but answers that it did not, or stops the process, as a rename that outlasts its time limit or a run stopped just after it does.
 struct UnheardRename {
-    inner: PathFolder,
+    inner: ProviderFolder,
     ends: Cell<RenameEnds>,
 }
 
@@ -1533,7 +1576,7 @@ async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_
         let (library, scratch) = keeping_three("job-unheard").await;
         let path = scratch.path().join("Backups");
         let folder = UnheardRename {
-            inner: PathFolder(path.clone()),
+            inner: ProviderFolder(path.clone()),
             ends: Cell::new(ends),
         };
         for day in 0..5 {
@@ -1563,7 +1606,7 @@ async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_
 
 /// Refuses to delete one file while `refusing`, as a provider busy with it.
 struct UndeletableFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     name: String,
     refusing: Cell<bool>,
 }
@@ -1611,7 +1654,7 @@ async fn a_backup_copied_to_its_name_before_its_partial_went_is_recorded_once_an
     });
     record.save(library.path()).unwrap();
     let folder = UndeletableFolder {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         name: partial.clone(),
         refusing: Cell::new(true),
     };
@@ -1641,7 +1684,7 @@ async fn a_safety_copy_named_but_not_recorded_is_listed_and_never_pruned() {
     let (library, scratch) = keeping_three("job-unheard-safety").await;
     let path = scratch.path().join("Backups");
     let folder = UnheardRename {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         ends: Cell::new(RenameEnds::TimedOut),
     };
     let bytes = backup_of(&library).await;
@@ -1668,7 +1711,7 @@ async fn a_file_saved_under_the_name_an_unrecorded_backup_was_given_is_not_taken
     let (library, scratch) = keeping_three("job-unheard-saved-over").await;
     let path = scratch.path().join("Backups");
     let folder = UnheardRename {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         ends: Cell::new(RenameEnds::TimedOut),
     };
     now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
@@ -1688,7 +1731,7 @@ async fn a_file_saved_under_the_name_an_unrecorded_backup_was_given_is_not_taken
 
 /// Reads nothing while `failing`, as a provider gone offline since it listed the folder, or not the one file `only` names.
 struct UnreadFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     only: Option<String>,
     failing: Cell<bool>,
 }
@@ -1723,7 +1766,7 @@ async fn backups_that_cannot_be_read_now_are_kept_until_a_run_can_tell_whose_the
     let (library, scratch) = keeping_three("job-unread").await;
     let folder = scratch.path().join("Backups");
     let unread = UnreadFolder {
-        inner: PathFolder(folder.clone()),
+        inner: ProviderFolder(folder.clone()),
         only: None,
         failing: Cell::new(false),
     };
@@ -1747,7 +1790,7 @@ async fn backups_that_cannot_be_read_now_are_kept_until_a_run_can_tell_whose_the
 #[tokio::test]
 async fn a_backup_that_can_never_be_read_costs_no_newer_backup() {
     let (library, scratch) = keeping_three("job-never-read").await;
-    let folder = PathFolder(scratch.path().join("Backups"));
+    let folder = ProviderFolder(scratch.path().join("Backups"));
     let [unread] = backed_up_by_hand(&library, &Fixed(&folder), 0..1)
         .try_into()
         .unwrap();
@@ -1771,7 +1814,7 @@ async fn an_unfinished_file_that_cannot_be_read_now_is_left_for_a_run_that_can()
     let scratch = ScratchFolder::new("job-unfinished-unread-home");
     let path = scratch.path().join("Backups");
     let folder = UnreadFolder {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         only: None,
         failing: Cell::new(true),
     };
@@ -2069,7 +2112,7 @@ async fn a_backup_that_does_not_read_back_is_never_named_prunes_nothing_and_goes
     let scratch = ScratchFolder::new("job-unreadable-home");
     let home = HomeBackups::in_scratch(&scratch);
     let older = backed_up_daily(&library, &home, 3).await;
-    let unreadable = UnreadableFolder(PathFolder(home.folder.clone()));
+    let unreadable = UnreadableFolder(ProviderFolder(home.folder.clone()));
     library.link_folder("Unreadable").await;
 
     let run = run_at(&library, &Fixed(&unreadable), FIRST_RUN_MS + 3 * DAY_MS);
@@ -2095,7 +2138,7 @@ async fn a_folder_that_refuses_writing_or_renaming_sends_backups_inside_the_app_
         library.home_on_android().await;
         let scratch = ScratchFolder::new("job-refusing-home");
         let refusing = RefusingFolder {
-            inner: PathFolder(scratch.path().join("Backups")),
+            inner: ProviderFolder(scratch.path().join("Backups")),
             refuses,
         };
 
@@ -2159,7 +2202,7 @@ fn unfinished(file: String, bytes: &[u8]) -> crate::KeptBackup {
 
 /// Notes whether the shared turn was free each time the run listed the folder.
 struct TurnWatchingFolder<'a> {
-    inner: PathFolder,
+    inner: ProviderFolder,
     turn: &'a Mutex<()>,
     turn_was_free: Cell<bool>,
 }
@@ -2195,7 +2238,7 @@ async fn the_shared_turn_is_free_before_any_folder_step_so_a_slow_folder_never_h
     let scratch = ScratchFolder::new("job-turn-free-home");
     let turn = Mutex::new(());
     let watching = TurnWatchingFolder {
-        inner: PathFolder(scratch.path().join("Backups")),
+        inner: ProviderFolder(scratch.path().join("Backups")),
         turn: &turn,
         turn_was_free: Cell::new(false),
     };
@@ -2247,7 +2290,7 @@ impl HomeFolders for HomesByTree {
         } else {
             &self.first
         };
-        Box::new(PathFolder(folder.clone()))
+        Box::new(ProviderFolder(folder.clone()))
     }
 }
 
@@ -2288,7 +2331,7 @@ async fn a_new_home_folder_prunes_only_what_was_written_there() {
 
 /// A folder whose writes fail for a while, as an offline cloud provider's do, and work again afterwards.
 struct FlakyFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     failing: Cell<bool>,
 }
 
@@ -2323,7 +2366,7 @@ async fn recent_lists_private_fallback_and_readable_home_safety_copies() {
     library.home_on_android().await;
     let home = ScratchFolder::new("recent-private-fallback-home");
     let provider = FlakyFolder {
-        inner: PathFolder(home.path().join("Backups")),
+        inner: ProviderFolder(home.path().join("Backups")),
         failing: Cell::new(true),
     };
     let homes = Fixed(&provider);
@@ -2371,7 +2414,7 @@ async fn a_transient_failure_is_tried_again_on_the_next_run_and_keeps_its_first_
     library.home_on_android().await;
     let scratch = ScratchFolder::new("job-flaky-home");
     let flaky = FlakyFolder {
-        inner: PathFolder(scratch.path().join("Backups")),
+        inner: ProviderFolder(scratch.path().join("Backups")),
         failing: Cell::new(true),
     };
 
@@ -2399,10 +2442,10 @@ async fn a_folder_that_cannot_hold_backups_is_tried_again_once_a_home_folder_is_
     library.home_on_android().await;
     let scratch = ScratchFolder::new("job-chosen-again-home");
     let refusing = RefusingFolder {
-        inner: PathFolder(scratch.path().join("Backups")),
+        inner: ProviderFolder(scratch.path().join("Backups")),
         refuses: RefusedStep::OpeningForWriting,
     };
-    let working = PathFolder(scratch.path().join("Backups"));
+    let working = ProviderFolder(scratch.path().join("Backups"));
 
     let refused = run_at(&library, &Fixed(&refusing), FIRST_RUN_MS);
     library.link_folder("Another shelf").await;
@@ -3349,7 +3392,7 @@ async fn a_backup_this_install_named_but_never_recorded_is_not_one_an_earlier_in
     let library = TestLibrary::with_a_folder("job-left-unheard").await;
     library.home_on_android().await;
     let folder = UnheardRename {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         ends: Cell::new(RenameEnds::TimedOut),
     };
     now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
