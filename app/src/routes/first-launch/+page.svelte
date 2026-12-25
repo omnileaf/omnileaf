@@ -442,7 +442,8 @@
   }
 
   async function leaveChoices(): Promise<void> {
-    if (await keepAdultTreatment()) {
+    const entry = page.state;
+    if ((await keepAdultTreatment()) && page.state === entry) {
       await next();
     }
   }
