@@ -756,6 +756,7 @@ fn a_choice_waits_for_the_run_under_way_and_says_that_it_waits() {
         location: LOCATION.to_owned(),
     };
     let limit = std::time::Duration::from_secs(30);
+    let long_enough_to_choose = std::time::Duration::from_millis(500);
 
     let running = crate::FOLDER_STEPS.lock().unwrap();
     std::thread::scope(|scope| {
@@ -764,8 +765,8 @@ fn a_choice_waits_for_the_run_under_way_and_says_that_it_waits() {
             done.send(()).unwrap();
         });
         tells.recv_timeout(limit).unwrap();
+        assert!(ends.recv_timeout(long_enough_to_choose).is_err());
         assert_eq!(ChosenFolder::read(data.path()), None);
-        assert!(ends.try_recv().is_err());
         drop(running);
         ends.recv_timeout(limit).unwrap();
     });
