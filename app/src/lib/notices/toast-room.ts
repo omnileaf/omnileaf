@@ -13,6 +13,21 @@ const PAGE_CARD_TOAST_ROOM = "--page-card-toast-room";
 
 const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 
+const toastPlaces = new Set<() => void>();
+
+/** The toasts' own place follows these properties at once, with no resize or transition to tell of it. */
+function writeToastRoom(property: string, room: number | undefined): void {
+  const { style } = document.documentElement;
+  const next = room === undefined ? "" : `${String(room)}px`;
+  if (style.getPropertyValue(property) === next) {
+    return;
+  }
+  style.setProperty(property, next);
+  for (const measure of toastPlaces) {
+    measure();
+  }
+}
+
 const RISE_STEPS = 100;
 const RISE_SHARES = Array.from(
   { length: RISE_STEPS + 1 },
@@ -51,7 +66,7 @@ function watchRise(element: HTMLElement, onRise: () => void): () => void {
 function watchRoomBelow(
   element: HTMLElement,
   report: (room: number) => void,
-  motion?: HTMLElement,
+  toast?: HTMLElement,
 ): () => void {
   const measure = (): void => {
     const box = element.getBoundingClientRect();
@@ -73,13 +88,17 @@ function watchRoomBelow(
     { capture: true, passive: true },
   );
   const stopWatchingMotion =
-    motion === undefined ? undefined : on(motion, "transitionend", measure);
+    toast === undefined ? undefined : on(toast, "transitionend", measure);
+  if (toast !== undefined) {
+    toastPlaces.add(measure);
+  }
   return () => {
     resizes.disconnect();
     stopWatchingRise();
     stopListening();
     stopFollowingScroll();
     stopWatchingMotion?.();
+    toastPlaces.delete(measure);
   };
 }
 
@@ -94,16 +113,12 @@ export function dockedBarRoom(): number {
 
 export function makesToastRoom(property: string): Attachment<HTMLElement> {
   return (element) => {
-    const root = document.documentElement;
     const stop = watchRoomBelow(element, (room) => {
-      const length = `${String(room)}px`;
-      if (root.style.getPropertyValue(property) !== length) {
-        root.style.setProperty(property, length);
-      }
+      writeToastRoom(property, room);
     });
     return () => {
       stop();
-      root.style.removeProperty(property);
+      writeToastRoom(property, undefined);
     };
   };
 }
@@ -283,14 +298,10 @@ function holdsRoom(
   roomOf: (element: HTMLElement) => number,
 ): Attachment<HTMLElement> {
   return (element) => {
-    const root = document.documentElement;
     const rooms = sheetRooms.get(property) ?? new Map<HTMLElement, number>();
     sheetRooms.set(property, rooms);
     const write = (): void => {
-      root.style.setProperty(
-        property,
-        `${String(Math.max(0, ...rooms.values()))}px`,
-      );
+      writeToastRoom(property, Math.max(0, ...rooms.values()));
     };
     const measure = (): void => {
       rooms.set(element, roomOf(element));
@@ -318,7 +329,7 @@ function holdsRoom(
       }
       rooms.delete(element);
       if (rooms.size === 0) {
-        root.style.removeProperty(property);
+        writeToastRoom(property, undefined);
       } else {
         write();
       }

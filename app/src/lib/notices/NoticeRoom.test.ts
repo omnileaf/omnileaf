@@ -8,7 +8,12 @@ import "../../app.css";
 
 import { type Notice, Notices, type UndoOffer } from "./notices";
 import NoticeRoomHarness from "./NoticeRoomHarness.svelte";
-import { DOCKED_BAR_TOAST_ROOM } from "./toast-room";
+import {
+  DOCKED_BAR_TOAST_ROOM,
+  makesToastRoom,
+  marksActionRow,
+  SHEET_FOOT_TOAST_ROOM,
+} from "./toast-room";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
@@ -194,6 +199,30 @@ for (const { how, queue, callOff } of [
     await expect.poll(() => roomHeight()).toBe(0);
     expect(notices.snackbarRoom.current).toBe(0);
     exit.resolve(undefined);
+  });
+}
+
+for (const { what, raises } of [
+  { what: "a bar", raises: makesToastRoom(SHEET_FOOT_TOAST_ROOM) },
+  { what: "a sheet's buttons", raises: marksActionRow },
+] as const) {
+  test(`follows a notice at rest that ${what} moves up and lets down again`, async () => {
+    const notices = await renderWith();
+    dockABar(DOCKED_PX);
+    notices.show(failure("First sample failure"));
+    const room = await restingRoomFor("First sample failure");
+    const foot = document.createElement("div");
+    foot.style.cssText = `position: fixed; inset: auto 0 0; height: ${String(2 * DOCKED_PX)}px`;
+    document.body.append(foot);
+
+    const letDown = raises(foot);
+
+    expect(await restingRoomFor("First sample failure")).toBe(room + DOCKED_PX);
+
+    foot.remove();
+    letDown?.();
+
+    expect(await restingRoomFor("First sample failure")).toBe(room);
   });
 }
 
