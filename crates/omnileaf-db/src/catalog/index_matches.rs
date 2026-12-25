@@ -43,6 +43,40 @@ pub(super) fn matches_in_places(
     Ok(matches)
 }
 
+/// The same matches where reading every match from the first wanted place to the last takes at most `most` of them, and nothing for phrases more common than that.
+pub(super) fn matches_in_places_if_few(
+    connection: &Connection,
+    matches_from: &str,
+    phrases: &str,
+    wanted: &BTreeSet<i64>,
+    bits_within_a_place: u32,
+    most: usize,
+) -> Result<Option<Vec<i64>>, Error> {
+    let (Some(first), Some(last)) = (wanted.first(), wanted.last()) else {
+        return Ok(Some(Vec::new()));
+    };
+    let mut statement = connection.prepare_cached(matches_from)?;
+    let mut rows = statement.query(named_params! {
+        ":phrases": phrases,
+        ":from": first << bits_within_a_place,
+    })?;
+    let mut matches = Vec::new();
+    for _ in 0..=most {
+        let Some(row) = rows.next()? else {
+            return Ok(Some(matches));
+        };
+        let id: i64 = row.get(0)?;
+        let place = id >> bits_within_a_place;
+        if place > *last {
+            return Ok(Some(matches));
+        }
+        if wanted.contains(&place) {
+            matches.push(id);
+        }
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,5 +146,36 @@ mod tests {
     #[test]
     fn finds_nothing_in_no_places() {
         assert_eq!(found(&index_matching_every(1), &[]), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn gives_up_on_phrases_with_more_matches_between_the_wanted_places_than_it_may_read() {
+        let connection = index_matching_every(1);
+        let few = |wanted: &[i64], most| {
+            matches_in_places_if_few(
+                &connection,
+                MATCHES_FROM,
+                "\"lantern\"",
+                &wanted.iter().copied().collect(),
+                BITS_WITHIN_A_PLACE,
+                most,
+            )
+            .unwrap()
+        };
+
+        assert_eq!(
+            [
+                few(&[1, 3], 12),
+                few(&[1, 3], 11),
+                few(&[999], 4),
+                few(&[], 0)
+            ],
+            [
+                Some(vec![4, 5, 6, 7, 12, 13, 14, 15]),
+                None,
+                Some(vec![3_996, 3_997, 3_998, 3_999]),
+                Some(Vec::new()),
+            ]
+        );
     }
 }

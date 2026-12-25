@@ -1059,6 +1059,59 @@ async fn finds_no_series_by_the_file_names_or_the_numbers_of_its_chapters() {
     );
 }
 
+/// More matches than make a word common, all in one series that sorts after the others.
+const TITLE_MOST_CHAPTERS_ALIKE: &str = "WITH RECURSIVE counted(number) AS (
+        SELECT 1 UNION ALL SELECT number + 1 FROM counted WHERE number < 1000
+    )
+    INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+    SELECT CAST(printf('%016d', counted.number) AS BLOB), series.local_id,
+        'Sample File', CAST(printf('%08d', counted.number) AS BLOB), 0
+    FROM counted CROSS JOIN series WHERE series.title = ?1";
+const DETAIL_EVERY_BOOK: &str = "INSERT INTO book_details (book_id, title)
+    SELECT book.id, 'The Tide ' || hex(book.reading_order_key) FROM book
+    JOIN series ON series.local_id = book.series_local_id WHERE series.title = ?1
+        AND book.title = 'Sample File'";
+
+#[tokio::test]
+async fn names_the_first_matching_chapter_of_each_series_for_a_word_most_chapters_hold() {
+    let numbered: Vec<String> = (1..=30).map(|number| format!("File {number:02}")).collect();
+    let numbered: Vec<&str> = numbered.iter().map(String::as_str).collect();
+    let shelf = ["Early", "Late", "Named", "Numbered", "Zeta"].map(|name| SeriesSeed {
+        book_titles: &numbered,
+        ..SeriesSeed::named(name)
+    });
+    let library = Library::with("chapter-title-common", &shelf).await;
+    for (series, book, title) in [
+        ("Early", "File 01", "Salt and Rope"),
+        ("Early", "File 03", "Chapter 3: The Gate"),
+        ("Early", "File 04", "The Keeper"),
+        ("Late", "File 29", "The Lantern"),
+        ("Late", "File 28", "Part 28: The Quay"),
+        ("Named", "File 02", "File_02"),
+        ("Numbered", "File 01", "Chapter 1"),
+    ] {
+        library.title_chapter(series, book, title).await;
+    }
+    for sql in [TITLE_MOST_CHAPTERS_ALIKE, DETAIL_EVERY_BOOK] {
+        library.run(sql, vec!["Zeta".to_owned()]).await;
+    }
+
+    let found = [library.matched("the").await, library.matched("tide").await];
+
+    let zeta = || named("Zeta", vec![chapter_title("The Tide 3030303030303031")]);
+    assert_eq!(
+        found,
+        [
+            vec![
+                named("Early", vec![chapter_title("Chapter 3: The Gate")]),
+                named("Late", vec![chapter_title("Part 28: The Quay")]),
+                zeta(),
+            ],
+            vec![zeta()],
+        ]
+    );
+}
+
 #[tokio::test]
 async fn names_the_first_matching_chapter_in_reading_order_after_the_other_reasons() {
     let library = Library::with("chapter-title-order", &CHAPTERED_SHELF).await;

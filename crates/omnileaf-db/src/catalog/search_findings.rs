@@ -1,4 +1,7 @@
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    mem,
+};
 
 use omnileaf_sync_proto::BookId;
 use rusqlite::{Connection, Row, named_params};
@@ -7,7 +10,7 @@ use crate::{
     Error,
     catalog::{
         Numbering, PersonRole,
-        index_matches::matches_in_places,
+        index_matches::{matches_in_places, matches_in_places_if_few},
         numbering::stored_numbering,
         search_text::{Lookup, SearchText},
         series_books::book_up_next,
@@ -16,6 +19,7 @@ use crate::{
         stored_id::stored_id,
         value_list::json_numbers,
     },
+    chapter_title::chapter_title_words,
     letter_case::fold_case,
 };
 
@@ -47,6 +51,20 @@ const BITS_WITHIN_A_SERIES: u32 = 32;
 
 const CHAPTER_TITLE_MATCHES_FROM: &str = "SELECT rowid FROM series_chapter_title_fts
     WHERE series_chapter_title_fts MATCH :phrases AND rowid >= :from ORDER BY rowid";
+
+/// How many matches are read before the words are taken for common ones, when a listed series' first match is sooner met by reading its chapters than found among all its matches.
+const COMMON_FROM: usize = 512;
+
+/// How far into a listed series its chapters are read for common words before the index is asked for the series' matches.
+const CHAPTERS_READ_FOR_COMMON_WORDS: u32 = 64;
+
+const FIRST_CHAPTER_TITLES: &str = "SELECT named.title, first.title FROM (
+        SELECT id, title, reading_order_key FROM book WHERE series_local_id = :series
+        ORDER BY reading_order_key, id LIMIT :chapters
+    ) AS first
+    CROSS JOIN book_title_search AS named
+        ON named.book_id = first.id AND named.kind = 'comic_info'
+    ORDER BY first.reading_order_key, first.id";
 
 const MATCHED_CHAPTER_TITLES: &str = "SELECT matched.value >> 32, book.reading_order_key, book.id,
         book_title_search.title
@@ -141,7 +159,7 @@ pub fn search_findings(
         Some(Lookup::Phrases(query)) => {
             let phrases = Lookup::folded_phrases(query);
             note_matched_fields(connection, &phrases, &series, &mut findings)?;
-            note_chapter_titles(connection, query, found, &mut findings)?;
+            note_chapter_titles(connection, query, &phrases, found, &mut findings)?;
         }
     }
     if found.iter().any(|one| one.continues_from.is_some()) {
@@ -208,7 +226,8 @@ type ReadingOrderPlace = (Vec<u8>, Vec<u8>);
 /// Names a chapter for the series that still have room for a reason, since the reasons before it are the ones shown.
 fn note_chapter_titles(
     connection: &Connection,
-    phrases: &str,
+    query: &str,
+    phrases: &[String],
     found: &[SeriesSummary],
     findings: &mut [SeriesFindings],
 ) -> Result<(), Error> {
@@ -218,13 +237,26 @@ fn note_chapter_titles(
         .filter(|(_, one)| one.matched.len() < MATCHED_FIELDS_NAMED)
         .map(|(series, one)| (series.local_number, one))
         .collect();
-    let matches = matches_in_places(
+    let few = matches_in_places_if_few(
         connection,
         CHAPTER_TITLE_MATCHES_FROM,
-        phrases,
-        &unexplained.keys().copied().map(i64::from).collect(),
+        query,
+        &places(&unexplained),
         BITS_WITHIN_A_SERIES,
+        COMMON_FROM,
     )?;
+    let matches = if let Some(matches) = few {
+        matches
+    } else {
+        name_first_chapters(connection, phrases, &mut unexplained)?;
+        matches_in_places(
+            connection,
+            CHAPTER_TITLE_MATCHES_FROM,
+            query,
+            &places(&unexplained),
+            BITS_WITHIN_A_SERIES,
+        )?
+    };
     let mut earliest: BTreeMap<u32, ChapterTitle> = BTreeMap::new();
     let mut statement = connection.prepare_cached(MATCHED_CHAPTER_TITLES)?;
     let mut rows = statement.query(named_params! { ":matches": json_numbers(matches) })?;
@@ -247,6 +279,52 @@ fn note_chapter_titles(
         }
     }
     Ok(())
+}
+
+fn places(series: &BTreeMap<u32, &mut SeriesFindings>) -> BTreeSet<i64> {
+    series.keys().copied().map(i64::from).collect()
+}
+
+/// Names a chapter for each series whose opening chapters hold the phrases, and leaves the other series unexplained.
+fn name_first_chapters(
+    connection: &Connection,
+    phrases: &[String],
+    unexplained: &mut BTreeMap<u32, &mut SeriesFindings>,
+) -> Result<(), Error> {
+    for (series, one) in mem::take(unexplained) {
+        match first_chapter_title(connection, series, phrases)? {
+            Some(title) => one.matched.push(MatchedField::ChapterTitle { title }),
+            None => {
+                unexplained.insert(series, one);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The first of the series' opening chapters whose title holds the phrases beyond its number, as the index holds it.
+fn first_chapter_title(
+    connection: &Connection,
+    series: u32,
+    phrases: &[String],
+) -> Result<Option<String>, Error> {
+    let mut statement = connection.prepare_cached(FIRST_CHAPTER_TITLES)?;
+    let mut rows = statement.query(named_params! {
+        ":series": series,
+        ":chapters": CHAPTERS_READ_FOR_COMMON_WORDS,
+    })?;
+    while let Some(row) = rows.next()? {
+        let title: String = row.get(0)?;
+        if !holds_every(Some(&title), phrases) {
+            continue;
+        }
+        let file_title: String = row.get(1)?;
+        let words = chapter_title_words(&title, &file_title);
+        if words.is_some_and(|words| holds_every(Some(words), phrases)) {
+            return Ok(Some(title));
+        }
+    }
+    Ok(None)
 }
 
 /// Whether the text holds every searched phrase, as the trigram index finds them.
@@ -371,6 +449,21 @@ mod tests {
                     "SEARCH book_title_search USING INTEGER PRIMARY KEY (rowid=?)",
                     "SEARCH book USING PRIMARY KEY (id=?)",
                 ],
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_a_series_opening_chapters_in_order_from_its_own_books_without_sorting() {
+        let scratch = ScratchLibrary::new("first-chapter-titles-plan");
+
+        assert_eq!(
+            scratch.query_plan(FIRST_CHAPTER_TITLES),
+            [
+                "CO-ROUTINE first",
+                "SEARCH book USING INDEX book_by_series (series_local_id=?)",
+                "SCAN first",
+                "SEARCH named USING INDEX sqlite_autoindex_book_title_search_1 (book_id=? AND kind=?)",
             ]
         );
     }
