@@ -252,8 +252,10 @@ async fn places_the_last_series_in_each_order_among_10_000_through_each_filter_w
     reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
 )]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn reads_each_sorted_page_of_10_000_series_in_a_missing_folder_within_2_ms_at_p95() {
+async fn reads_each_sorted_page_and_the_ids_of_10_000_series_in_or_beside_a_missing_folder_within_2_ms_at_p95()
+ {
     let trial = trial_of("a sorted page of 100 from 10,000 series in a missing folder");
+    let ids_trial = trial_of("the ids of 10,000 series beside a missing folder");
     let folder = ScratchFolder::new("missing-folder-page-speed");
     let database = Database::open(&library_config(&folder)).unwrap();
     add_generated_library(&database).await;
@@ -288,24 +290,8 @@ async fn reads_each_sorted_page_of_10_000_series_in_a_missing_folder_within_2_ms
         }
     }
 
-    assert_eq!(over_budget, Vec::<String>::new());
-}
-
-#[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
-#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn reads_the_ids_of_10_000_series_beside_a_missing_folder_within_2_ms_at_p95() {
-    let trial = trial_of("the ids of 10,000 series beside a missing folder");
-    let folder = ScratchFolder::new("missing-folder-ids-speed");
-    let database = Database::open(&library_config(&folder)).unwrap();
-    add_generated_library(&database).await;
     store_every_book(&database).await;
     let copies = lose_copies_folder(&database).await;
-
-    let mut over_budget = Vec::new();
     for shows_while_missing in [false, true] {
         database
             .write(move |transaction| {
@@ -313,16 +299,16 @@ async fn reads_the_ids_of_10_000_series_beside_a_missing_folder_within_2_ms_at_p
             })
             .await
             .unwrap();
-        let outcome = trial
+        let outcome = ids_trial
             .run(
                 async |_| (),
                 async |()| read_ids(&database, SeriesSection::All, SeriesFilter::NONE).await,
             )
             .await;
-        eprintln!("shown while missing {shows_while_missing}: {outcome}");
+        eprintln!("ids shown while missing {shows_while_missing}: {outcome}");
         if !outcome.is_within_budget() {
             over_budget.push(format!(
-                "shown while missing {shows_while_missing}: {outcome}"
+                "ids shown while missing {shows_while_missing}: {outcome}"
             ));
         }
     }
@@ -530,8 +516,9 @@ async fn counts_the_series_a_missing_folder_of_10_000_hides_within_500_us_at_p95
     reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
 )]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn counts_the_filtered_series_of_10_000_within_2_ms_at_p95() {
+async fn counts_and_reads_the_ids_of_the_filtered_series_of_10_000_within_2_ms_at_p95() {
     let trial = trial_of("a filtered count of 10,000 series");
+    let ids_trial = trial_of("the ids of the filtered series of 10,000");
     let folder = ScratchFolder::new("filtered-count-speed");
     let database = Database::open(&library_config(&folder)).unwrap();
     add_generated_library(&database).await;
@@ -548,6 +535,16 @@ async fn counts_the_filtered_series_of_10_000_within_2_ms_at_p95() {
         if !outcome.is_within_budget() {
             over_budget.push(format!("{filter:?}: {outcome}"));
         }
+        let outcome = ids_trial
+            .run(
+                async |_| (),
+                async |()| read_ids(&database, SeriesSection::All, filter.clone()).await,
+            )
+            .await;
+        eprintln!("ids {filter:?}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("ids {filter:?}: {outcome}"));
+        }
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
@@ -559,10 +556,14 @@ async fn counts_the_filtered_series_of_10_000_within_2_ms_at_p95() {
     reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
 )]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn reads_each_page_and_count_of_a_category_of_a_hundredth_or_a_tenth_of_10_000_series_within_4_ms_at_p95()
+async fn reads_each_page_count_and_ids_of_a_category_of_a_hundredth_or_a_tenth_of_10_000_series_within_4_ms_at_p95()
  {
     let trial = trial_within(
         "a page of 100 or a count of the series in a category of a hundredth or a tenth of 10,000 series",
+        CROWDED_BUDGET,
+    );
+    let ids_trial = trial_within(
+        "the ids of the series in a category of a hundredth or a tenth of 10,000 series",
         CROWDED_BUDGET,
     );
     let folder = ScratchFolder::new("category-speed");
@@ -611,66 +612,11 @@ async fn reads_each_page_and_count_of_a_category_of_a_hundredth_or_a_tenth_of_10
         if !outcome.is_within_budget() {
             over_budget.push(format!("{category} count: {outcome}"));
         }
-    }
-
-    assert_eq!(over_budget, Vec::<String>::new());
-}
-
-#[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
-#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn reads_the_ids_of_the_filtered_series_of_10_000_within_2_ms_at_p95() {
-    let trial = trial_of("the ids of the filtered series of 10,000");
-    let folder = ScratchFolder::new("filtered-ids-speed");
-    let database = Database::open(&library_config(&folder)).unwrap();
-    add_generated_library(&database).await;
-
-    let mut over_budget = Vec::new();
-    for filter in filters() {
-        let outcome = trial
-            .run(
-                async |_| (),
-                async |()| read_ids(&database, SeriesSection::All, filter.clone()).await,
-            )
-            .await;
-        eprintln!("{filter:?}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{filter:?}: {outcome}"));
-        }
-    }
-
-    assert_eq!(over_budget, Vec::<String>::new());
-}
-
-#[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
-#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn reads_the_ids_of_a_category_of_a_hundredth_or_a_tenth_of_10_000_series_within_4_ms_at_p95()
-{
-    let trial = trial_within(
-        "the ids of the series in a category of a hundredth or a tenth of 10,000 series",
-        CROWDED_BUDGET,
-    );
-    let folder = ScratchFolder::new("category-ids-speed");
-    let database = Database::open(&library_config(&folder)).unwrap();
-    add_generated_library(&database).await;
-    add_generated_categories(&database).await;
-
-    let mut over_budget = Vec::new();
-    for category in
-        [RARE_CATEGORY, COMMON_CATEGORY].map(|name| CategoryId::from_name(name).unwrap())
-    {
         for filter in [
             SeriesFilter::NONE,
             SeriesFilter::NONE.with_unread(Inclusion::Only),
         ] {
-            let outcome = trial
+            let outcome = ids_trial
                 .run(
                     async |_| (),
                     async |()| {
@@ -679,9 +625,9 @@ async fn reads_the_ids_of_a_category_of_a_hundredth_or_a_tenth_of_10_000_series_
                     },
                 )
                 .await;
-            eprintln!("{category} {filter:?}: {outcome}");
+            eprintln!("{category} ids {filter:?}: {outcome}");
             if !outcome.is_within_budget() {
-                over_budget.push(format!("{category} {filter:?}: {outcome}"));
+                over_budget.push(format!("{category} ids {filter:?}: {outcome}"));
             }
         }
     }
