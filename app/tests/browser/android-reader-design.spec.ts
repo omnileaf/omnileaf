@@ -9,6 +9,7 @@ import {
 
 const LIST_BELOW_TOOLS = 8;
 const LIST_ABOVE_SHEET_END = 24;
+const ROOM_ABOVE_WORDS = 12;
 const TITLE_REACH = 194;
 const PRESSED_STRENGTH = "0.12";
 const CHAPTERS = sampleSeriesId(11);
@@ -113,6 +114,63 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
         await expect(
           page.getByRole("dialog").getByText(/ · 200 chapters$/),
         ).toBeVisible();
+      });
+    });
+
+    test.describe("of volumes", () => {
+      test.use({
+        backend: designsOnAndroid({ content: "designs-volume-5-started" }),
+      });
+
+      test("counts books and centres the words of a row without a progress bar", async ({
+        page,
+      }) => {
+        await continueReading(page, MANGA);
+        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+        const sheet = page.getByRole("dialog");
+        await expect(sheet.getByText(/ · 8 books$/)).toBeVisible();
+
+        const row = sheet
+          .getByRole("link")
+          .filter({ hasNot: page.locator("[role=progressbar]") })
+          .filter({ hasText: /^Volume 1\b/ });
+        await expect
+          .poll(() =>
+            row.evaluate((link) => {
+              const whole = link.getBoundingClientRect();
+              const first = link.firstElementChild?.getBoundingClientRect();
+              const last = link.children[1]?.getBoundingClientRect();
+              return Math.round(
+                (first?.top ?? 0) -
+                  whole.top -
+                  (whole.bottom - (last?.bottom ?? 0)),
+              );
+            }),
+          )
+          .toBe(0);
+      });
+
+      test("starts the words of a row with a progress bar 12 px down", async ({
+        page,
+      }) => {
+        await continueReading(page, MANGA);
+        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+
+        const row = page
+          .getByRole("dialog")
+          .getByRole("link")
+          .filter({ has: page.locator("[role=progressbar]") })
+          .filter({ hasText: /^Volume 5\b/ });
+        await expect
+          .poll(() =>
+            row.evaluate((link) => {
+              const first = link.firstElementChild?.getBoundingClientRect();
+              return Math.round(
+                (first?.top ?? 0) - link.getBoundingClientRect().top,
+              );
+            }),
+          )
+          .toBe(ROOM_ABOVE_WORDS);
       });
     });
   });
