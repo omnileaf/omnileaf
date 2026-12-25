@@ -194,6 +194,40 @@ test.describe("the library as designed", { tag: "@native" }, () => {
       expect(pressed.cover).not.toEqual(atRest.cover);
     });
 
+    test("centres Continue in a row without a progress bar and keeps it at the top beside one", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      await page.getByRole("button", { name: "View options" }).click();
+      await page.getByRole("radio", { name: "List" }).click();
+      await page
+        .getByRole("switch", { name: "Continue reading button" })
+        .click();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+
+      const rows = tiles(page).filter({
+        has: page.getByRole("link", { name: /^Continue/ }),
+      });
+      const offsets = async (row: Locator): Promise<[number, number]> => {
+        const whole = await boxOf(row);
+        const button = await boxOf(
+          row.getByRole("link", { name: /^Continue/ }),
+        );
+        return [
+          button.y - whole.y,
+          whole.y + whole.height - (button.y + button.height),
+        ];
+      };
+      const progress = page.getByRole("progressbar");
+      const [above, below] = await offsets(
+        rows.filter({ hasNot: progress }).first(),
+      );
+      expect(above).toBeCloseTo(below, 0);
+      const [top] = await offsets(rows.filter({ has: progress }).first());
+      expect(top).toBe(0);
+    });
+
     test("blurs an 18+ cover evenly up to its edges", async ({ page }) => {
       await serveSampleArt(page);
       await page.goto("/settings/library/adult-content");
