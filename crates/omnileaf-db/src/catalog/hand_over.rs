@@ -22,7 +22,7 @@ const SETTLED_FILE_OF_A_NEW_BOOK_S: &str = "SELECT file.size_bytes
     WHERE file.root_id = ?1 AND file.location = ?2 AND file.book_id = ?3
         AND NOT EXISTS (SELECT 1 FROM book_ever_held WHERE book_id = ?4)
         AND CASE WHEN book.pages_digest IS NULL
-            THEN file.pages_unsettled = 0 AND file.pages_digest_rev IS NULL
+            THEN file.pages_unsettled = 0 AND file.pages_digest_rev IS NOT file.rev
             ELSE file.pages_digest IS book.pages_digest
         END";
 const HAS_A_FILE: &str = "SELECT EXISTS (SELECT 1 FROM book_file WHERE book_id = ?1)";

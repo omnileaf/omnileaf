@@ -381,6 +381,28 @@ async fn a_rescan_of_replaced_files_cut_off_goes_on_with_the_rest_and_hands_read
     );
 }
 
+#[tokio::test]
+async fn hands_reading_over_at_each_replacement_of_a_file_whose_copy_was_once_seen() {
+    let shelf = NumberedShelf::new("replaced-copy-once-seen", 2).await;
+    shelf.read(1).await;
+    let copy = shelf.path(ELSEWHERE);
+    shelf.put(&copy, 1);
+    shelf.rescan().await;
+    fs::remove_file(&copy).unwrap();
+    shelf.rescan().await;
+
+    for replacement in [NEW, NEW + 1] {
+        shelf.put(&shelf.path(&volume(1)), replacement);
+        shelf.rescan().await;
+
+        assert_eq!(
+            shelf.readings().get(&shelf.book(replacement)),
+            Some(&Reading::of(shelf.book(1))),
+            "replacement {replacement}"
+        );
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn invariant_a_locked_book_keeps_its_id_while_another_of_its_fingerprint_arrives() {
