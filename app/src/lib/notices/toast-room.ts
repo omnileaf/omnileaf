@@ -306,12 +306,13 @@ export function isModalOverNotices(): boolean {
   return modalsOverNotices.size > 0;
 }
 
-/** Has a notice wait under a sheet that can't scroll its own controls clear of it. */
-export function keepsNoticesUnder(sheet: HTMLElement): () => void {
-  untrack(() => modalsOverNotices.add(sheet));
-  return () => {
-    untrack(() => modalsOverNotices.delete(sheet));
-  };
+/** The room that sets a notice above the whole of a sheet or dialog, or nothing where the window has no space for it there. */
+function roomAboveWhole(modal: HTMLElement): number | undefined {
+  const { top } = restingBoxOf(modal);
+  const highest = safeAreaInsets().top + SCREEN_EDGE_GAP_PX + noticeBlock();
+  return top >= highest
+    ? window.innerHeight - Math.max(top, highest + NOTICE_GAP_PX)
+    : undefined;
 }
 
 type Place = "own row" | "under" | { readonly room: number };
@@ -326,13 +327,11 @@ function placeAround(row: HTMLElement): Place {
   ) {
     return "own row";
   }
-  const { top } = restingBoxOf(modal);
-  const highest = safeAreaInsets().top + SCREEN_EDGE_GAP_PX + noticeBlock();
-  if (top >= highest) {
-    return {
-      room: window.innerHeight - Math.max(top, highest + NOTICE_GAP_PX),
-    };
+  const room = roomAboveWhole(modal);
+  if (room !== undefined) {
+    return { room };
   }
+  const { top } = restingBoxOf(modal);
   const isSheet = modal.querySelector("[data-sheet-handle]") !== null;
   const aboveRow = restingBoxOf(row).top - top;
   return isSheet && aboveRow >= noticeBlock() + 2 * NOTICE_GAP_PX
@@ -438,6 +437,64 @@ const keepsToastsAboveRow: Attachment<HTMLElement> = holdsRoom(
   SHEET_FOOT_TOAST_ROOM,
   actionRowRoom,
 );
+
+/** How far above the window's bottom a notice comes to rest, wherever it is on its way there. */
+export function noticesRest(): number {
+  const list = document.querySelector("[data-sonner-toaster]");
+  return list === null
+    ? 0
+    : window.innerHeight - list.getBoundingClientRect().bottom;
+}
+
+export function tallestNotice(): number {
+  return Math.max(
+    0,
+    ...[
+      ...document.querySelectorAll<HTMLElement>("[data-sonner-toast] > div"),
+    ].map((card) => card.offsetHeight),
+  );
+}
+
+function crowdedSheetRoom(sheet: HTMLElement): number {
+  const room = roomAboveWhole(sheet);
+  untrack(() => {
+    if (room === undefined) {
+      modalsOverNotices.add(sheet);
+    } else {
+      modalsOverNotices.delete(sheet);
+    }
+  });
+  return room ?? 0;
+}
+
+const keepsToastsAboveSheet = holdsRoom(
+  SHEET_FOOT_TOAST_ROOM,
+  crowdedSheetRoom,
+);
+
+/** Sets a notice above a sheet that can't scroll its own controls clear of it, or has it wait under one with no space above, until the sheet starts to leave. */
+export function keepsNoticesClearOf(sheet: HTMLElement): () => void {
+  let stop: (() => void) | undefined;
+  const letGo = (): void => {
+    stop?.();
+    stop = undefined;
+    untrack(() => modalsOverNotices.delete(sheet));
+  };
+  const follow = (): void => {
+    if (sheet.dataset.state === "closed") {
+      letGo();
+    } else {
+      stop ??= untrack(() => keepsToastsAboveSheet(sheet)) ?? undefined;
+    }
+  };
+  follow();
+  const states = new MutationObserver(follow);
+  states.observe(sheet, { attributeFilter: ["data-state"] });
+  return () => {
+    states.disconnect();
+    letGo();
+  };
+}
 
 export const marksActionRow: Attachment<HTMLElement> = (row) => {
   row.setAttribute(ACTION_ROW, "");

@@ -698,10 +698,7 @@ test.describe(
         show: async (page: Page) => {
           const answer = Promise.withResolvers<StorageUse>();
           storageAnswer = answer.promise;
-          await open(page, "/", {
-            screen: NARROW,
-            scale: LARGEST_TEXT_SCALE,
-          });
+          await open(page, "/", { screen: NARROW });
           await page
             .getByRole("button", { name: "Choose it again" })
             .first()

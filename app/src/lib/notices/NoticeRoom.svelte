@@ -9,9 +9,11 @@
   import {
     DOCKED_BAR_TOAST_ROOM,
     getSnackbarRoom,
-    keepsNoticesUnder,
+    keepsNoticesClearOf,
+    noticesRest,
     roomBelow,
     startWithin,
+    tallestNotice,
   } from "./toast-room";
 
   /** Looking for where content ends is only worth its cost on a page as short as an empty one, whose words may reach into the page's own padding. */
@@ -29,6 +31,8 @@
   let overhang = $state(0);
   let isReached = $state(false);
   let isCrowded = $state(false);
+  let isMovingNotices = false;
+  let restUnmoved = 0;
 
   const scroller = $derived(spacer === null ? undefined : scrollerOf(spacer));
   const covered = $derived(
@@ -85,6 +89,7 @@
       !(scroller instanceof HTMLElement)
     ) {
       isReached = false;
+      isMovingNotices = false;
       isCrowded = false;
       return;
     }
@@ -100,8 +105,16 @@
       const ownEnd = Number.parseFloat(getComputedStyle(area).paddingBlockEnd);
       overhang = Math.min(ownEnd, Math.max(0, Math.ceil(reach - start)));
       isReached = start > clear && (start > area.clientHeight || reach > clear);
-      isCrowded =
-        isInModal && isReached && (firstControlHeight(area) ?? clear) > clear;
+      restUnmoved = isMovingNotices
+        ? Math.min(restUnmoved, noticesRest())
+        : noticesRest();
+      const clearUnmoved =
+        area.clientHeight - (restUnmoved + tallestNotice() - roomBelow(area));
+      isMovingNotices =
+        isInModal &&
+        reach > clearUnmoved &&
+        firstControlHeight(area) > clearUnmoved;
+      isCrowded = isMovingNotices;
     };
     measure();
     const layouts = new ResizeObserver(measure);
@@ -134,7 +147,7 @@
   $effect(() => {
     const sheet = scroller?.closest("[role=dialog], [role=alertdialog]");
     return isCrowded && sheet instanceof HTMLElement
-      ? keepsNoticesUnder(sheet)
+      ? keepsNoticesClearOf(sheet)
       : undefined;
   });
 

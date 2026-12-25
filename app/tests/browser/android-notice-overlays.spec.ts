@@ -3,11 +3,16 @@ import type { Locator, Page } from "@playwright/test";
 import english from "../../messages/en.json" with { type: "json" };
 import type {
   LibraryCategory,
+  MissingFolder,
   SavedProblemReport,
   SeriesDetails,
   StorageUse,
 } from "../../src/lib/ipc/bindings.ts";
-import { WRITE_REFUSED } from "./failed-actions.ts";
+import {
+  expectTheNoticeToLapse,
+  refused,
+  WRITE_REFUSED,
+} from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -169,6 +174,18 @@ function coveredIn(overlay: Locator): Promise<string[]> {
         : [
             `${part.getAttribute("aria-label") ?? part.textContent.trim()} under ${found?.outerHTML.slice(0, 120) ?? "nothing"}`,
           ];
+    });
+  });
+}
+
+async function holdTheSheetAsItLeaves(sheet: Locator): Promise<void> {
+  await sheet.evaluate((element) => {
+    element.addEventListener("transitionrun", ({ target }) => {
+      if (target === element) {
+        for (const motion of element.getAnimations()) {
+          motion.pause();
+        }
+      }
     });
   });
 }
@@ -380,11 +397,64 @@ async function openCropByScript(page: Page): Promise<Locator> {
   return dialog;
 }
 
+const MISSING_FOLDER = {
+  folder: { ...FOLDER, location: "nas › shelf", isAvailable: false },
+  problem: { kind: "needsSignIn", share: { server: "nas", name: "nas/shelf" } },
+  hiddenSeries: 4,
+  isShownAnyway: false,
+} as MissingFolder;
+const FOLDER_AWAY = {
+  ...BACKEND,
+  missingLibraryFolders: () => [MISSING_FOLDER],
+  libraryHiddenSeriesCount: () => MISSING_FOLDER.hiddenSeries,
+  signInToLibraryFolder: refused,
+} satisfies FakeBackend;
+const FOLDER_UNREACHABLE = {
+  ...FOLDER_AWAY,
+  missingLibraryFolders: () => [
+    {
+      ...MISSING_FOLDER,
+      problem: {
+        kind: "shareUnreachable",
+        share: { server: "nas", name: "nas/shelf" },
+      },
+    },
+  ],
+} satisfies FakeBackend;
+
+const NEEDS_ATTENTION: Overlay = {
+  name: "Needs attention",
+  place: "app",
+  path: "/",
+  open: async (page) => {
+    await page
+      .getByRole("button", { name: /need.*attention/i })
+      .dispatchEvent("click");
+  },
+  shown: (page) => page.getByRole("dialog", { name: "Needs attention" }),
+};
+
+const CHOOSE_AGAIN: Overlay = {
+  name: "Choose again",
+  place: "app",
+  path: "/",
+  open: async (page) => {
+    await page
+      .getByRole("button", { name: "Choose it again" })
+      .first()
+      .dispatchEvent("click");
+  },
+  shown: (page) =>
+    page.getByRole("dialog", { name: `Choose ${FOLDER.name} again` }),
+};
+
 const OTHER_OVERLAYS: readonly {
   readonly backend: FakeBackend;
   readonly prepare?: (page: Page) => Promise<void>;
   readonly overlays: readonly Overlay[];
 }[] = [
+  { backend: FOLDER_AWAY, overlays: [NEEDS_ATTENTION] },
+  { backend: FOLDER_UNREACHABLE, overlays: [CHOOSE_AGAIN] },
   {
     backend: BACKEND,
     overlays: [ADD_PERSON],
@@ -725,6 +795,70 @@ test.describe(
         }
       });
     }
+
+    test.describe("in Needs attention, too short to scroll clear of a notice", () => {
+      test.use({ backend: FOLDER_AWAY });
+
+      for (const screen of [SMALL_PHONE, { width: 412, height: 915 }]) {
+        const size = `${String(screen.width)}x${String(screen.height)}`;
+
+        async function openTheSheet(page: Page): Promise<Locator> {
+          await page.setViewportSize(screen);
+          storageAnswer.resolve(PLENTY);
+          await page.goto("/");
+          await NEEDS_ATTENTION.open(page);
+          const sheet = NEEDS_ATTENTION.shown(page);
+          await settle(sheet);
+          return sheet;
+        }
+
+        test(`sets a notice whole above the sheet at ${size}`, async ({
+          page,
+        }) => {
+          await page.setViewportSize(screen);
+          await openUnderANotice(page, NEEDS_ATTENTION, "while it is open");
+          const sheet = NEEDS_ATTENTION.shown(page);
+
+          await expect
+            .poll(async () => {
+              const card = await boxOf(notice(page));
+              return (await boxOf(sheet)).y - (card.y + card.height);
+            })
+            .toBeGreaterThanOrEqual(0);
+
+          expect((await boxOf(notice(page))).y).toBeGreaterThanOrEqual(0);
+          expect(await coveredIn(notice(page))).toEqual([]);
+          expect(await coveredIn(sheet)).toEqual([]);
+        });
+
+        test(`shows the failure of the sheet's own button in full as the sheet leaves, at ${size}`, async ({
+          page,
+        }) => {
+          const sheet = await openTheSheet(page);
+          await holdTheSheetAsItLeaves(sheet);
+
+          await sheet.getByRole("button", { name: "Sign in" }).tap();
+
+          await noticeAtRest(page);
+          await expect(sheet).toHaveAttribute("data-state", "closed");
+          await expect.poll(() => coveredIn(notice(page))).toEqual([]);
+        });
+
+        test(`lets the failure of the sheet's own button go by itself, at ${size}`, async ({
+          page,
+        }) => {
+          await page.addInitScript(() => {
+            localStorage.removeItem("omnileaf.undo");
+          });
+          await page.clock.install();
+          const sheet = await openTheSheet(page);
+
+          await sheet.getByRole("button", { name: "Sign in" }).tap();
+
+          await expectTheNoticeToLapse(page, "Couldn’t sign in");
+        });
+      }
+    });
 
     for (const overlay of [PRESET, READER_LIGHT]) {
       test(`stops a notice's time while ${overlay.name} is open and gives it back in full after`, async ({
