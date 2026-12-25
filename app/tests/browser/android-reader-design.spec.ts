@@ -1,10 +1,13 @@
-import { expect, test } from "./fixtures.ts";
+import { boxOf, expect, test } from "./fixtures.ts";
 import {
   continueReading,
   designsOnAndroid,
   LONG_STRIP,
   MANGA,
 } from "./android-design-screens.ts";
+
+const LIST_BELOW_TOOLS = 8;
+const LIST_ABOVE_SHEET_END = 24;
 
 test.describe("the reader as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -24,6 +27,42 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
       await expect(
         bar.getByRole("link", { name: /^Next chapter/ }),
       ).toBeVisible();
+    });
+
+    test("starts the jump list right under its tools and ends it above the sheet’s end", async ({
+      page,
+    }) => {
+      await continueReading(page, MANGA);
+      await page.evaluate((inset) => {
+        document.documentElement.style.setProperty(
+          "--system-inset-bottom",
+          `${String(inset)}px`,
+        );
+      }, LIST_ABOVE_SHEET_END);
+      await page.getByRole("button", { name: /Jump to a book$/ }).click();
+      const sheet = page.getByRole("dialog");
+      const list = sheet.getByRole("list");
+      const tools = sheet.getByRole("button", { name: /^Sort/ });
+      await expect(list.getByRole("listitem").first()).toBeVisible();
+
+      const roomAround = async () =>
+        list.evaluate(
+          (shown, [above, whole]) => {
+            const { top, bottom } = shown.getBoundingClientRect();
+            return {
+              below: Math.round(
+                top - (above?.getBoundingClientRect().bottom ?? 0),
+              ),
+              above: Math.round(
+                (whole?.getBoundingClientRect().bottom ?? 0) - bottom,
+              ),
+            };
+          },
+          [await tools.elementHandle(), await sheet.elementHandle()],
+        );
+      await expect
+        .poll(roomAround)
+        .toEqual({ below: LIST_BELOW_TOOLS, above: LIST_ABOVE_SHEET_END });
     });
   });
 
