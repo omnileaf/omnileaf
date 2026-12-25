@@ -109,7 +109,9 @@ pub use folder_joins::{
 };
 pub use folder_series::{folder_series_count, folder_series_page};
 pub(crate) use gathered_ids::add_gathered_ids;
-pub use hand_over::{ReplacedFile, UnreadFiles, books_never_held, replacements_to_hold_back};
+pub use hand_over::{
+    ReplacedFile, UnreadFile, UnreadFiles, books_never_held, replacements_to_hold_back,
+};
 pub(crate) use hand_over::{hand_overs_before_recording, has_a_file};
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};

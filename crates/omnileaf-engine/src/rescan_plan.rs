@@ -5,7 +5,7 @@ use std::{
 
 use omnileaf_db::catalog::{
     BookIdentities, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch, ScannedBook,
-    ScannedPlacement, StoredFile, UnreadFiles,
+    ScannedPlacement, StoredFile, UnreadFile, UnreadFiles,
 };
 use omnileaf_sync_proto::BookId;
 
@@ -154,8 +154,8 @@ impl Plan {
         }
     }
 
-    pub(crate) fn note_unread(&mut self, size_bytes: Option<u64>) {
-        self.unread_files.note(size_bytes);
+    pub(crate) fn note_unread(&mut self, unread: UnreadFile) {
+        self.unread_files.note(unread);
     }
 
     pub(crate) const fn unread_files(&self) -> &UnreadFiles {
@@ -472,7 +472,7 @@ impl Plan {
             Err(error) => {
                 warn_unreadable(&found, &error);
                 self.unread.count(&error);
-                self.unread_files.note(found.form.listed_size());
+                self.note_unread(found.form.unread());
                 None
             }
         }

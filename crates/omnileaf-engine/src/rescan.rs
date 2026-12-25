@@ -9,7 +9,7 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, BookIdentities, FolderRenameProof, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, StoredFile, books_never_held, has_protected_named_series,
+        SeriesFolderScan, StoredFile, UnreadFile, books_never_held, has_protected_named_series,
         prior_replacement_files, protected_series, record_renamed_folder,
         record_verified_move_details, record_verified_placements, remember_replacement_series,
         remove_book_files, remove_books_without_files, replacement_folder_aliases,
@@ -732,7 +732,7 @@ async fn read_batch(
         .unzip();
     let read = reader.read(found).await?;
     for (_, size) in read.iter().zip(sizes).filter(|(read, _)| read.is_err()) {
-        plan.note_unread(Some(size));
+        plan.note_unread(UnreadFile::OfSize(size));
     }
     Ok(read
         .into_iter()

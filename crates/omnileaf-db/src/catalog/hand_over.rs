@@ -18,7 +18,8 @@ const WAITS_FOR_EVERY_FILE: &str = "SELECT
         )
         OR EXISTS (SELECT 1 FROM book_bookmark WHERE book_id = ?2)
     )";
-const SETTLED_FILE_OF_A_NEW_BOOK_S: &str = "SELECT file.size_bytes
+const SETTLED_FILE_OF_A_NEW_BOOK_S: &str = "SELECT
+        file.size_bytes, book.fp_kind = 'dir1' AS is_folder
     FROM book_file AS file JOIN book ON book.id = file.book_id
     WHERE file.root_id = ?1 AND file.location = ?2 AND file.book_id = ?3
         AND (?5 OR NOT EXISTS (SELECT 1 FROM book_ever_held WHERE book_id = ?4))
@@ -39,25 +40,44 @@ pub struct ReplacedFile {
     pub is_first_found_now: bool,
 }
 
-/// The present sizes of the files a rescan found but could not read, any of which may be a book moved there.
+/// What a rescan could tell of a book it found but could not read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnreadFile {
+    OfSize(u64),
+    FileOfUnknownSize,
+    FolderOfUnknownSize,
+}
+
+/// The books a rescan found but could not read, any of which may be a replaced book moved there.
 #[derive(Clone, Debug, Default)]
 pub struct UnreadFiles {
     sizes: BTreeSet<u64>,
-    has_unknown_size: bool,
+    has_file_of_unknown_size: bool,
+    has_folder_of_unknown_size: bool,
+}
+
+/// The size a book had as its row tells, and whether it was a folder of images where that is known.
+#[derive(Clone, Copy, Debug)]
+struct StoredForm {
+    size_bytes: u64,
+    is_folder: Option<bool>,
 }
 
 impl UnreadFiles {
-    pub fn note(&mut self, size_bytes: Option<u64>) {
-        match size_bytes {
-            Some(size) => {
+    pub fn note(&mut self, unread: UnreadFile) {
+        match unread {
+            UnreadFile::OfSize(size) => {
                 self.sizes.insert(size);
             }
-            None => self.has_unknown_size = true,
+            UnreadFile::FileOfUnknownSize => self.has_file_of_unknown_size = true,
+            UnreadFile::FolderOfUnknownSize => self.has_folder_of_unknown_size = true,
         }
     }
 
-    fn may_hold_a_file_of(&self, size_bytes: u64) -> bool {
-        self.has_unknown_size || self.sizes.contains(&size_bytes)
+    fn may_hold(&self, book: StoredForm) -> bool {
+        self.sizes.contains(&book.size_bytes)
+            || (self.has_file_of_unknown_size && book.is_folder != Some(true))
+            || (self.has_folder_of_unknown_size && book.is_folder != Some(false))
     }
 }
 
@@ -117,7 +137,7 @@ pub(crate) fn hand_overs_before_recording<'a>(
     let mut settled = connection.prepare_cached(SETTLED_FILE_OF_A_NEW_BOOK_S)?;
     let mut hand_overs = Vec::new();
     for file in replaced {
-        let size: Option<u64> = settled
+        let form = settled
             .query_row(
                 (
                     file.root.0,
@@ -126,10 +146,15 @@ pub(crate) fn hand_overs_before_recording<'a>(
                     file.book.as_bytes(),
                     file.is_first_found_now,
                 ),
-                |row| row.get(0),
+                |row| {
+                    Ok(StoredForm {
+                        size_bytes: row.get("size_bytes")?,
+                        is_folder: row.get("is_folder")?,
+                    })
+                },
             )
             .optional()?;
-        if size.is_some_and(|size| !unread.may_hold_a_file_of(size)) {
+        if form.is_some_and(|form| !unread.may_hold(form)) {
             hand_overs.push(file);
         }
     }
@@ -149,16 +174,40 @@ mod tests {
     use crate::scratch::ScratchLibrary;
 
     #[test]
-    fn takes_an_unread_file_of_its_size_or_of_no_known_size_for_a_replaced_book_moved() {
-        let mut unread = UnreadFiles::default();
-        assert!(!unread.may_hold_a_file_of(7));
+    fn takes_an_unread_book_of_its_size_or_of_its_form_and_no_known_size_for_a_replaced_one_moved()
+    {
+        const FORMS: [(u64, Option<bool>); 4] = [
+            (7, Some(false)),
+            (8, Some(false)),
+            (8, Some(true)),
+            (8, None),
+        ];
+        for (unread, held) in [
+            (None, [false; 4]),
+            (Some(UnreadFile::OfSize(7)), [true, false, false, false]),
+            (
+                Some(UnreadFile::FileOfUnknownSize),
+                [true, true, false, true],
+            ),
+            (
+                Some(UnreadFile::FolderOfUnknownSize),
+                [false, false, true, true],
+            ),
+        ] {
+            let mut files = UnreadFiles::default();
+            if let Some(unread) = unread {
+                files.note(unread);
+            }
 
-        unread.note(Some(7));
-        assert!(unread.may_hold_a_file_of(7));
-        assert!(!unread.may_hold_a_file_of(8));
+            let may_hold = FORMS.map(|(size_bytes, is_folder)| {
+                files.may_hold(StoredForm {
+                    size_bytes,
+                    is_folder,
+                })
+            });
 
-        unread.note(None);
-        assert!(unread.may_hold_a_file_of(8));
+            assert_eq!(may_hold, held, "{unread:?}");
+        }
     }
 
     #[test]

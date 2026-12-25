@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use omnileaf_db::catalog::UnreadFile;
 use omnileaf_formats::{self as formats, Entry, Storage, is_ignored, is_page_image};
 
 use crate::file_type::FileType;
@@ -30,10 +31,11 @@ impl BookForm {
         })
     }
 
-    pub(crate) fn listed_size(&self) -> Option<u64> {
+    pub(crate) const fn unread(self) -> UnreadFile {
         match self {
-            Self::File { listed_bytes } => Some(listed_bytes.get()),
-            Self::FileOfUnlistedSize | Self::FolderOfImages => None,
+            Self::File { listed_bytes } => UnreadFile::OfSize(listed_bytes.get()),
+            Self::FileOfUnlistedSize => UnreadFile::FileOfUnknownSize,
+            Self::FolderOfImages => UnreadFile::FolderOfUnknownSize,
         }
     }
 }

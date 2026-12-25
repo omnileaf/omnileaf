@@ -31,6 +31,7 @@ const NEW: u64 = 900;
 const ONE_MORE_THAN_A_BATCH: u32 = 33;
 const ALIKE: Duration = Duration::from_secs(1_700_000_000);
 const ALIKE_BYTES: usize = 60_000;
+const LARGER_THAN_A_PAGE_MAY_BE: u64 = (256 << 20) + 1;
 const ELSEWHERE: &str = "Sample Series 05/v01.cbz";
 const STAYS_ELSEWHERE: &str = "Sample Series 05/v02.cbz";
 
@@ -452,6 +453,28 @@ async fn hands_reading_over_to_a_new_book_arriving_at_another_path_too() {
             "copied to {copy}, filling a batch: {fills_a_batch}"
         );
     }
+}
+
+#[tokio::test]
+async fn hands_reading_over_beside_a_folder_of_images_that_cannot_be_opened() {
+    let shelf = NumberedShelf::new("replaced-beside-big-folder", 2).await;
+    shelf.read(1).await;
+    let page = shelf.path("Sample Series 05/Volume 01/001.png");
+    fs::create_dir_all(page.parent().unwrap()).unwrap();
+    fs::File::create(&page)
+        .unwrap()
+        .set_len(LARGER_THAN_A_PAGE_MAY_BE)
+        .unwrap();
+    shelf.put(&shelf.path(&volume(1)), NEW);
+
+    let changes = shelf.rescan().await;
+
+    assert_eq!(changes.unreadable_books, Some(1));
+    let read = Reading::of(shelf.book(1));
+    assert_eq!(
+        shelf.readings(),
+        BTreeMap::from([(shelf.book(1), read.clone()), (shelf.book(NEW), read)])
+    );
 }
 
 #[cfg(unix)]
