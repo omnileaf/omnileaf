@@ -55,6 +55,39 @@ test.describe("the first launch as designed", { tag: "@native" }, () => {
       expect(art.width).toBeCloseTo(frame.width * ART_SCALE, 1);
       expect(art.x + art.width / 2).toBeCloseTo(frame.x + frame.width / 2, 1);
     });
+
+    test("breaks the path of the home folder after an arrow", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await goOn(page, 0);
+      const path = page.getByText("Internal storage › Documents › Omnileaf");
+      await expect(path).toBeVisible();
+
+      const secondLine = await path.evaluate((element) => {
+        const words = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        let first: number | undefined;
+        while (words.nextNode() !== null) {
+          const text = words.currentNode;
+          const value = text.nodeValue ?? "";
+          for (let at = 0; at < value.length; at += 1) {
+            range.setStart(text, at);
+            range.setEnd(text, at + 1);
+            const { top } = range.getBoundingClientRect();
+            if (value[at]?.trim() === "") {
+              continue;
+            }
+            first ??= top;
+            if (top > first + 1) {
+              return value.slice(at).trim();
+            }
+          }
+        }
+        return undefined;
+      });
+      expect(secondLine).toBe("Omnileaf");
+    });
   });
 
   test.describe("counting", () => {
