@@ -66,17 +66,27 @@
     data-settings-end={phone.isOn ? "" : undefined}
     class={android.isOn ? ANDROID_SWITCH_CARD : SWITCH_CARD}
   >
-    <SettingSwitch
-      class={android.isOn ? ANDROID_CARD_SWITCH : CARD_SWITCH}
-      label={m.app_lock_switch()}
-      isOn={lock.isOn}
-      disabled={setting.isAsking}
-      onToggle={() => {
-        void (lock.isOn
-          ? setting.turnOff()
-          : setting.turnOn(m.app_lock_confirm_title()));
-      }}
-    />
+    <div
+      role={android.isOn ? "list" : undefined}
+      class={android.isOn ? "flex flex-col" : "contents"}
+    >
+      <div
+        role={android.isOn ? "listitem" : undefined}
+        class={android.isOn ? "flex flex-col" : "contents"}
+      >
+        <SettingSwitch
+          class={android.isOn ? ANDROID_CARD_SWITCH : CARD_SWITCH}
+          label={m.app_lock_switch()}
+          isOn={lock.isOn}
+          disabled={setting.isAsking}
+          onToggle={() => {
+            void (lock.isOn
+              ? setting.turnOff()
+              : setting.turnOn(m.app_lock_confirm_title()));
+          }}
+        />
+      </div>
+    </div>
   </section>
   <DependentSettings isShown={lock.isOn}>
     <div

@@ -95,6 +95,27 @@ test.describe("settings as designed", { tag: "@native" }, () => {
       },
       { where: "/settings/privacy/app-lock", row: "Lock Omnileaf" },
     ]) {
+      test(`lists the switch on ${where}`, async ({ page }) => {
+        await page.goto(where);
+
+        await expect(
+          page
+            .getByRole("main")
+            .getByRole("listitem")
+            .getByRole("switch", { name: row }),
+        ).toBeVisible();
+      });
     }
+
+    test("lists what can be cleared from storage", async ({ page }) => {
+      await page.goto("/settings/storage");
+
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("listitem")
+          .getByRole("button", { name: /^Clear/ }),
+      ).toHaveCount(2);
+    });
   });
 });
