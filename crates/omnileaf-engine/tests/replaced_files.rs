@@ -123,6 +123,26 @@ async fn invariant_a_volume_put_in_at_the_front_takes_nothing_while_the_one_it_m
     shelf.assert_read_only(&[1]);
 }
 
+#[tokio::test]
+async fn invariant_a_volume_put_in_at_the_front_takes_nothing_while_the_one_it_moved_is_half_written()
+ {
+    let shelf = NumberedShelf::new("replaced-inserted-half-written", 2).await;
+    shelf.read(1).await;
+    let whole = fs::read(shelf.path(&volume(1))).unwrap();
+    shelf.rename(&[(2, 3)]);
+    let moved = shelf.path(&volume(2));
+    shelf.put_bytes(&moved, &whole[..whole.len() / 2]);
+    shelf.put(&shelf.path(&volume(1)), NEW);
+    shelf.rescan().await;
+    shelf.assert_read_only(&[1]);
+    shelf.put_bytes(&moved, &whole);
+
+    shelf.rescan().await;
+
+    shelf.assert_volumes(&[(1, NEW), (2, 1), (3, 2)]);
+    shelf.assert_read_only(&[1]);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn invariant_a_volume_takes_nothing_from_one_moved_to_a_new_path_that_is_locked() {
@@ -470,6 +490,24 @@ async fn hands_reading_over_beside_a_folder_of_images_that_cannot_be_opened() {
     let changes = shelf.rescan().await;
 
     assert_eq!(changes.unreadable_books, Some(1));
+    let read = Reading::of(shelf.book(1));
+    assert_eq!(
+        shelf.readings(),
+        BTreeMap::from([(shelf.book(1), read.clone()), (shelf.book(NEW), read)])
+    );
+}
+
+#[tokio::test]
+async fn hands_reading_over_beside_a_half_written_file_whose_book_was_found_nowhere_else() {
+    let shelf = NumberedShelf::new("replaced-beside-half-written", 2).await;
+    shelf.read(1).await;
+    let other = shelf.path(&volume(2));
+    let whole = fs::read(&other).unwrap();
+    shelf.put_bytes(&other, &whole[..whole.len() / 2]);
+    shelf.put(&shelf.path(&volume(1)), NEW);
+
+    shelf.rescan().await;
+
     let read = Reading::of(shelf.book(1));
     assert_eq!(
         shelf.readings(),

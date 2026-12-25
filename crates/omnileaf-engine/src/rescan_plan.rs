@@ -72,6 +72,8 @@ pub(crate) struct Plan {
     held_back: VecDeque<ReadBook>,
     unread_files: UnreadFiles,
     first_found_now: BTreeSet<BookId>,
+    arrived: BTreeSet<BookId>,
+    unread_over: Vec<(BookId, UnreadFile)>,
 }
 
 pub(crate) struct ReadBook {
@@ -160,6 +162,26 @@ impl Plan {
 
     pub(crate) const fn unread_files(&self) -> &UnreadFiles {
         &self.unread_files
+    }
+
+    /// Notes a changed file that could not be read, by the book its row names and what it would count as were its size not known.
+    pub(crate) fn note_unread_over(&mut self, known: &Known, unread: UnreadFile) {
+        if let Known::Changed(former) = known {
+            self.unread_over.push((former.book, unread));
+        }
+    }
+
+    pub(crate) fn note_arrived(&mut self, books: &BTreeSet<BookId>) {
+        self.arrived.extend(books);
+    }
+
+    /// Counts a file that could not be read as one of unknown size once the book it held is found at another place, since files being renumbered may still be half written.
+    pub(crate) fn note_half_written(&mut self) {
+        for (former, unread) in std::mem::take(&mut self.unread_over) {
+            if self.arrived.contains(&former) {
+                self.note_unread(unread);
+            }
+        }
     }
 
     /// Remembers the books that this library had never held when this rescan first read them.

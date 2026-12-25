@@ -34,7 +34,13 @@ impl BookForm {
     pub(crate) const fn unread(self) -> UnreadFile {
         match self {
             Self::File { listed_bytes } => UnreadFile::OfSize(listed_bytes.get()),
-            Self::FileOfUnlistedSize => UnreadFile::FileOfUnknownSize,
+            Self::FileOfUnlistedSize | Self::FolderOfImages => self.unread_of_unknown_size(),
+        }
+    }
+
+    pub(crate) const fn unread_of_unknown_size(self) -> UnreadFile {
+        match self {
+            Self::File { .. } | Self::FileOfUnlistedSize => UnreadFile::FileOfUnknownSize,
             Self::FolderOfImages => UnreadFile::FolderOfUnknownSize,
         }
     }

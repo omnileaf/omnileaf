@@ -328,7 +328,7 @@ async fn record_batches(
         .await?;
         scanned = scanned.saturating_add(saturating_u32(read.len()));
         plan.note_former_files_read(&read, &removed, &identities);
-        note_first_found(store, plan, &read, &identities).await?;
+        note_arrivals(store, plan, &read, &identities).await?;
         let read = match &mut replacement {
             Some(replacement) => {
                 identified.keep(&identities);
@@ -376,8 +376,8 @@ async fn record_batches(
     Ok(removed.saturating_add(removed_since))
 }
 
-/// Remembers which books read here are new to the library, before the batch that records them.
-async fn note_first_found(
+/// Remembers which books were read at places not listed as theirs, and which of them are new to the library, before the batch that records them.
+async fn note_arrivals(
     store: &Store,
     plan: &mut Plan,
     read: &[ReadBook],
@@ -390,6 +390,7 @@ async fn note_first_found(
     if arrived.is_empty() {
         return Ok(());
     }
+    plan.note_arrived(&arrived);
     let first_found = store
         .database()
         .read(move |connection| books_never_held(connection, &arrived))
@@ -425,6 +426,7 @@ async fn record_held_back(
     removed_books: &RemovedBooks,
     observed: &Arc<BTreeSet<PathBuf>>,
 ) -> Result<(), LibraryError> {
+    plan.note_half_written();
     plan.order_held_back();
     loop {
         let read = plan.take_held_back();
@@ -725,14 +727,20 @@ async fn read_batch(
     plan: &mut Plan,
     batch: Vec<ToRead>,
 ) -> Result<Vec<ReadBook>, LibraryError> {
-    let sizes: Vec<u64> = batch.iter().map(|file| file.size_bytes).collect();
+    let sizes: Vec<_> = batch
+        .iter()
+        .map(|file| (file.size_bytes, file.found.form))
+        .collect();
     let (found, known): (Vec<_>, Vec<_>) = batch
         .into_iter()
         .map(|to_read| (to_read.found, to_read.known))
         .unzip();
     let read = reader.read(found).await?;
-    for (_, size) in read.iter().zip(sizes).filter(|(read, _)| read.is_err()) {
-        plan.note_unread(UnreadFile::OfSize(size));
+    for ((read, known), (size, form)) in read.iter().zip(&known).zip(sizes) {
+        if read.is_err() {
+            plan.note_unread(UnreadFile::OfSize(size));
+            plan.note_unread_over(known, form.unread_of_unknown_size());
+        }
     }
     Ok(read
         .into_iter()
