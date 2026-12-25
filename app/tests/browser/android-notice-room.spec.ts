@@ -1,12 +1,20 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { StorageUse } from "../../src/lib/ipc/bindings.ts";
+import type {
+  LibraryCategory,
+  MissingFolder,
+  SeriesDetails,
+  StorageUse,
+} from "../../src/lib/ipc/bindings.ts";
+import { refused } from "./failed-actions.ts";
+import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   appPageShown,
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  FAKE_APP_VERSION,
   framesPassed,
   LARGEST_TEXT_SCALE,
   selectByLongPress,
@@ -15,9 +23,14 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
-import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
+import {
+  freshSampleLibraryOn,
+  serveSampleArt,
+  settleOnceAnswered,
+} from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { devToolsFinger } from "./touch-finger.ts";
 
 const GAP = 16;
 const ROW_GAP = 16;
@@ -41,6 +54,11 @@ const LOW: StorageUse = {
   totalBytes: 128 * GIGABYTE,
   isLow: true,
 };
+const PLENTY: StorageUse = {
+  ...LOW,
+  freeBytes: 64 * GIGABYTE,
+  isLow: false,
+};
 const SERIES_PAGE = `/series/${SERIES_ID}`;
 const PAGES = [
   { name: "Settings", path: "/settings" },
@@ -55,6 +73,7 @@ const sample = freshSampleLibraryOn("android", { backups: "recent" });
 const library = sampleSeries(30);
 
 let storageAnswer: Promise<StorageUse> = Promise.resolve(LOW);
+let lowSpace = Promise.withResolvers<StorageUse>();
 
 test.use({
   backend: {
@@ -63,11 +82,93 @@ test.use({
   },
 });
 
+const DETAILS = {
+  title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
+  people: { fromFile: [], edited: null },
+  tags: { fromFile: [], edited: null },
+  summary: { fromFile: null, edited: null },
+  year: null,
+  language: null,
+  isMarkedAdult: false,
+  isRatedAdult: false,
+} satisfies SeriesDetails;
+const TAGS = Array.from(
+  { length: 24 },
+  (_, index) => `Sample tag ${String(index + 1)}`,
+);
 const LONG_SERIES = {
   ...DEFAULT_BACKEND,
   ...shelf.backend(),
   checkStorage: () => storageAnswer,
+  seriesLabels: () => ({
+    keepsLabels: true,
+    categories: [],
+    tags: TAGS.map((tag) => ({ tag, holding: 1 })),
+    suggestedTags: [],
+  }),
 };
+const REFUSING_SERIES = {
+  ...LONG_SERIES,
+  markBooks: refused,
+  keepsDetailEdits: () => true,
+  seriesDetails: () => DETAILS,
+  editSeriesDetailsUndoable: refused,
+};
+const MARK_FAILED = "Couldn’t mark those books. Try again.";
+const SAVE_FAILED = "Couldn’t save the details. Try again.";
+const LOW_SPACE = "Almost out of space";
+const ONE_LINE_PX = 60;
+const GESTURE_BAR_PX = 24;
+const NAVIGATION_BUTTONS_PX = 48;
+const CATEGORIES = Array.from({ length: 16 }, (_, index) => ({
+  id: `category-${String(index + 1)}`,
+  name: `Sample category ${String(index + 1)}`,
+})) as LibraryCategory[];
+const SHARE = { server: "nas", name: "nas/shelf" };
+
+function missingFolder(number: number): MissingFolder {
+  return {
+    folder: {
+      id: `5a4d1e00-0000-4000-8002-${String(number).padStart(12, "0")}`,
+      kind: "linked",
+      name: `Sample folder ${String(number)}`,
+      location: "nas › shelf",
+      isAvailable: false,
+    },
+    problem: { kind: "shareUnreachable", share: SHARE },
+    hiddenSeries: 4,
+    isShownAnyway: false,
+  } as MissingFolder;
+}
+
+const FULL_LIBRARY = {
+  ...DEFAULT_BACKEND,
+  checkStorage: () => storageAnswer,
+  librarySeries: () => ({ series: library, next: null }),
+  librarySeriesCount: () => library.length,
+  libraryCategories: () => CATEGORIES,
+  categorySeriesCount: () => 1,
+  libraryTags: () => TAGS.map((name) => ({ name, seriesCount: 1 })),
+} satisfies FakeBackend;
+const FOLDERS_AWAY = {
+  ...FULL_LIBRARY,
+  missingLibraryFolders: () =>
+    Array.from({ length: 8 }, (_, index) => missingFolder(index + 1)),
+  libraryHiddenSeriesCount: () => 32,
+} satisfies FakeBackend;
+const JUST_UPDATED = {
+  ...FULL_LIBRARY,
+  whatsNewNotice: () => ({
+    kind: "show",
+    notes: {
+      version: FAKE_APP_VERSION,
+      entries: Array.from({ length: 5 }, (_, index) => ({
+        kind: "feat",
+        summary: `Sample change ${String(index + 1)} says at some length what is new here, so that the notes run on past the end of a small phone's sheet and have to be scrolled`,
+      })),
+    },
+  }),
+} satisfies FakeBackend;
 
 function notice(page: Page): Locator {
   return page.locator("[data-sonner-toast] > div");
@@ -147,6 +248,62 @@ function scrollsSeen(page: Page): Promise<number[]> {
   );
 }
 
+async function chooseInSeriesMenu(page: Page, item: string): Promise<void> {
+  await page
+    .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+async function markEveryBookRead(page: Page): Promise<void> {
+  await page
+    .getByRole("button", { name: `Mark ${SERIES_TITLE} read`, exact: true })
+    .click();
+}
+
+/** Keeps a notice that goes by itself up for as long as the app lets a reader choose. */
+async function keepNoticesUpLonger(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "omnileaf.undo",
+      JSON.stringify({
+        isOffered: true,
+        windowSeconds: 30,
+        holdsWhileHoveredOrFocused: true,
+      }),
+    );
+  });
+}
+
+async function giveTheScreenABottomInset(
+  page: Page,
+  px: number,
+): Promise<void> {
+  await page.evaluate((inset) => {
+    document.documentElement.style.setProperty(
+      "--system-inset-bottom",
+      `${String(inset)}px`,
+    );
+  }, px);
+}
+
+async function gapAtTheEndOfItsList(
+  card: Locator,
+  last: Locator,
+): Promise<number> {
+  await last.evaluate((row) => {
+    const scrolls = (element: Element): boolean =>
+      /auto|scroll/u.test(getComputedStyle(element).overflowY);
+    let scroller = row.parentElement;
+    while (scroller !== null && !scrolls(scroller)) {
+      scroller = scroller.parentElement;
+    }
+    scroller?.scrollTo({ top: scroller.scrollHeight });
+  });
+  const row = await boxOf(last);
+  return (await boxOf(card)).y - (row.y + row.height);
+}
+
 async function open(
   page: Page,
   path: string,
@@ -212,6 +369,16 @@ test.describe(
         page,
       }) => {
         await open(page, SERIES_PAGE);
+        const card = await noticeAtRest(page);
+
+        await expect.poll(() => gapAtTheEnd(page, card)).toBeCloseTo(GAP, 0);
+      });
+
+      test("counts the gesture bar once: a long page ends 16px above the notice", async ({
+        page,
+      }) => {
+        await open(page, SERIES_PAGE);
+        await giveTheScreenABottomInset(page, GESTURE_BAR_PX);
         const card = await noticeAtRest(page);
 
         await expect.poll(() => gapAtTheEnd(page, card)).toBeCloseTo(GAP, 0);
@@ -311,56 +478,233 @@ test.describe(
       expect(await accessibilityViolations(page)).toEqual([]);
     });
 
-    test.describe("in a sheet under the notice", () => {
-      const tags = Array.from(
-        { length: 24 },
-        (_, index) => `Sample tag ${String(index + 1)}`,
-      );
-      test.use({
-        backend: {
-          ...DEFAULT_BACKEND,
-          ...shelf.backend(),
-          checkStorage: () => storageAnswer,
-          seriesLabels: () => ({
-            keepsLabels: true,
-            categories: [],
-            tags: tags.map((tag) => ({ tag, holding: 1 })),
-            suggestedTags: [],
-          }),
-        },
+    test.describe("after a change the core refuses", () => {
+      test.use({ backend: REFUSING_SERIES });
+
+      test.beforeEach(async ({ page }) => {
+        storageAnswer = Promise.resolve(PLENTY);
+        await keepNoticesUpLonger(page);
       });
 
-      test("lets the last row of Categories and tags clear the notice above its buttons", async ({
+      async function oneLineNotice(page: Page, words: string) {
+        const card = notice(page).filter({ hasText: words });
+        await expect(card).toBeVisible();
+        await settle(card.locator(".."));
+        expect((await boxOf(card)).height).toBeLessThan(ONE_LINE_PX);
+        return card;
+      }
+
+      for (const { next, words, isStorageHeld, queue } of [
+        {
+          next: "another of one line",
+          words: MARK_FAILED,
+          isStorageHeld: false,
+          queue: markEveryBookRead,
+        },
+        {
+          next: "a taller one with an action",
+          words: LOW_SPACE,
+          isStorageHeld: true,
+          queue: () => {
+            lowSpace.resolve(LOW);
+            return Promise.resolve();
+          },
+        },
+      ] as const) {
+        test(`leaves a page at its end where it is as ${next} replaces a one-line notice`, async ({
+          page,
+        }) => {
+          lowSpace = Promise.withResolvers<StorageUse>();
+          storageAnswer = isStorageHeld
+            ? lowSpace.promise
+            : Promise.resolve(PLENTY);
+          await open(page, SERIES_PAGE);
+          await markEveryBookRead(page);
+          const card = await oneLineNotice(page, MARK_FAILED);
+          await queue(page);
+          await settleOnceAnswered(page);
+          await expect.poll(() => gapAtTheEnd(page, card)).toBeCloseTo(GAP, 0);
+          const place = await scrolledTo(page);
+          await watchScrolls(page);
+          const leaving = await card.elementHandle();
+
+          await card.getByRole("button", { name: "Dismiss" }).click();
+
+          await leaving.waitForElementState("hidden");
+          await noticeAtRest(page);
+          await expect(notice(page)).toContainText(words);
+          await framesPassed(page);
+          expect(new Set([...(await scrollsSeen(page)), place]).size).toBe(1);
+          await expect
+            .poll(() => gapAtTheEnd(page, notice(page)))
+            .toBeCloseTo(GAP, 0);
+        });
+      }
+
+      test("lets a sheet's last row clear a one-line notice that was at rest before it opened", async ({
         page,
       }) => {
-        await open(page, SERIES_PAGE, { screen: NARROW });
-        const card = await noticeAtRest(page);
-        await page
-          .getByRole("button", {
-            name: `More for ${SERIES_TITLE}`,
-            exact: true,
-          })
-          .click();
-        await page
-          .getByRole("menuitem", { name: "Categories and tags…" })
-          .click();
+        await open(page, SERIES_PAGE);
+        await markEveryBookRead(page);
+        const card = await oneLineNotice(page, MARK_FAILED);
+
+        await chooseInSeriesMenu(page, "Categories and tags…");
         const sheet = page.getByRole("dialog", { name: "Categories and tags" });
         await expect(sheet).toBeVisible();
         await settle(sheet);
-        await settle(card.locator(".."));
+
         const last = sheet.getByRole("button", { name: /Sample tag/ }).last();
+        await expect
+          .poll(() => gapAtTheEndOfItsList(card, last))
+          .toBeGreaterThanOrEqual(GAP - ROUNDING);
+      });
+
+      test("keeps the room as a notice goes from Edit details back to a page with the navigation bar, over 48px of system buttons", async ({
+        page,
+      }) => {
+        await open(page, SERIES_PAGE);
+        await giveTheScreenABottomInset(page, NAVIGATION_BUTTONS_PX);
+        await chooseInSeriesMenu(page, "Edit details…");
+        await page.getByRole("textbox", { name: "Title" }).fill("Sample title");
+        await page.getByRole("button", { name: "Save" }).click();
+        const card = await oneLineNotice(page, SAVE_FAILED);
+
+        await page.goBack();
+        await page.getByRole("button", { name: "Discard" }).click();
+        await expect(page).toHaveURL(SERIES_PAGE);
+        await appPageShown(page);
+
+        await expect.poll(() => gapAtTheEnd(page, card)).toBeCloseTo(GAP, 0);
+      });
+    });
+
+    for (const { name, backend, show, last } of [
+      {
+        name: "Categories",
+        backend: FULL_LIBRARY,
+        show: async (page: Page) => {
+          await open(page, "/", { screen: NARROW });
+          await page.getByRole("button", { name: "Every category" }).click();
+        },
+        last: (sheet: Locator) => sheet.getByRole("radio").last(),
+      },
+      {
+        name: "Sort and filter",
+        backend: FULL_LIBRARY,
+        show: async (page: Page) => {
+          await open(page, "/", { screen: NARROW });
+          await page.getByRole("button", { name: /^Sort and filter/ }).click();
+        },
+        last: (sheet: Locator) =>
+          sheet
+            .locator("[data-sheet-body]")
+            .locator("button, [role=switch], [role=radio], p")
+            .last(),
+      },
+      {
+        name: "Needs attention",
+        backend: FOLDERS_AWAY,
+        show: async (page: Page) => {
+          await open(page, "/", { screen: NARROW });
+          await page.getByRole("button", { name: /need.*attention/i }).click();
+        },
+        last: (sheet: Locator) => sheet.getByRole("listitem").last(),
+      },
+      {
+        name: "Categories and tags",
+        backend: LONG_SERIES,
+        show: async (page: Page) => {
+          await open(page, SERIES_PAGE, { screen: NARROW });
+          await noticeAtRest(page);
+          await chooseInSeriesMenu(page, "Categories and tags…");
+        },
+        last: (sheet: Locator) =>
+          sheet.getByRole("button", { name: /Sample tag/ }).last(),
+      },
+      {
+        name: `What’s new in ${FAKE_APP_VERSION}`,
+        backend: JUST_UPDATED,
+        show: (page: Page) => open(page, "/", { screen: NARROW }),
+        last: (sheet: Locator) => sheet.getByRole("listitem").last(),
+      },
+      {
+        name: "Choose Sample folder 1 again",
+        backend: FOLDERS_AWAY,
+        show: async (page: Page) => {
+          await open(page, "/", {
+            screen: NARROW,
+            scale: LARGEST_TEXT_SCALE,
+          });
+          await page
+            .getByRole("button", { name: "Choose it again" })
+            .first()
+            .click();
+        },
+        last: (sheet: Locator) => sheet.getByRole("listitem").last(),
+      },
+      {
+        name: "The library opens on",
+        backend: FULL_LIBRARY,
+        show: async (page: Page) => {
+          await open(page, "/settings/library/tabs", { screen: NARROW });
+          await page
+            .getByRole("button", { name: /^The library opens on/ })
+            .click();
+        },
+        last: (sheet: Locator) => sheet.getByRole("radio").last(),
+      },
+    ] as const) {
+      test.describe(`in ${name}`, () => {
+        test.use({ backend });
+
+        test("lets the last row of the list clear a notice", async ({
+          page,
+        }) => {
+          await show(page);
+          const sheet = page.getByRole("dialog", { name });
+          await expect(sheet).toBeVisible();
+          await settle(sheet);
+          const card = await noticeAtRest(page);
+
+          await expect
+            .poll(() => gapAtTheEndOfItsList(card, last(sheet)))
+            .toBeGreaterThanOrEqual(GAP - ROUNDING);
+        });
+      });
+    }
+
+    test.describe("in Choose again, short enough to need no scrolling", () => {
+      test.use({ backend: FOLDERS_AWAY });
+
+      test("lets a finger scroll the steps the notice covers", async ({
+        page,
+      }) => {
+        await open(page, "/");
+        await noticeAtRest(page);
+        await page
+          .getByRole("button", { name: "Choose it again" })
+          .first()
+          .click();
+        const sheet = page.getByRole("dialog", {
+          name: "Choose Sample folder 1 again",
+        });
+        await expect(sheet).toBeVisible();
+        await settle(sheet);
+        const steps = sheet.getByRole("region");
+        const box = await boxOf(steps);
+        const finger = await devToolsFinger(
+          page,
+          { x: box.x + box.width / 2, y: box.y + box.height / 4 },
+          { steps: 8 },
+        );
+
+        await finger.to(0, -60);
+        await finger.release();
 
         await expect
-          .poll(async () => {
-            await last.evaluate((row) => {
-              row
-                .closest(".overflow-y-auto")
-                ?.scrollTo({ top: Number.MAX_SAFE_INTEGER });
-            });
-            const row = await boxOf(last);
-            return (await boxOf(card)).y - (row.y + row.height);
-          })
-          .toBeGreaterThanOrEqual(GAP - ROUNDING);
+          .poll(() => steps.evaluate((element) => element.scrollTop))
+          .toBeGreaterThan(0);
+        await expect(sheet).toBeVisible();
       });
     });
 
@@ -374,11 +718,13 @@ test.describe(
         },
       });
 
-      for (const scale of TEXT_SIZES) {
-        test(`ends the covers just above a notice over the docked bar, and keeps the bar docked, at ${String(scale * 100)}%`, async ({
+      for (const [screen, scale] of SCREENS.flatMap((size) =>
+        TEXT_SIZES.map((text) => [size, text] as const),
+      )) {
+        test(`ends the covers just above a notice over the docked bar, and keeps the bar docked, at ${String(screen.width)}x${String(screen.height)}, text at ${String(scale * 100)}%`, async ({
           page,
         }) => {
-          await open(page, "/", { scale });
+          await open(page, "/", { screen, scale });
           const covers = page
             .getByRole("list", { name: "Series" })
             .getByRole("listitem");
