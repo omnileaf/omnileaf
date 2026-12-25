@@ -19,6 +19,7 @@
     NOTICE_WINDOW_MS,
     type Notice,
   } from "#lib/notices/notices.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
@@ -325,6 +326,7 @@
     ]}
   >
     {@render content(shownTab)}
+    <NoticeRoom />
   </div>
 {/snippet}
 

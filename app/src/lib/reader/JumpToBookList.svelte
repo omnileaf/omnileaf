@@ -35,6 +35,7 @@
   } from "#lib/ipc/bindings.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import {
     bookListWords,
@@ -394,5 +395,6 @@
         {/if}
       </li>
     {/each}
+    <NoticeRoom />
   </ul>
 </div>

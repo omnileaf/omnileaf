@@ -14,7 +14,16 @@
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import {
+    isMenuOpen,
+    isModalOpen,
+  } from "#lib/notices/open-overlays.svelte.ts";
+  import {
+    isDialogOverNotices,
+    setSnackbarRoom,
+  } from "#lib/notices/toast-room.ts";
   import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
@@ -98,6 +107,21 @@
   });
   const screenshotMode = getScreenshotMode();
   const notices = getNotices();
+  notices.snackbarRoom.release();
+  setSnackbarRoom(notices.snackbarRoom);
+  const androidPhone = new AndroidPhone();
+  /** The reader is a layer of its own and its menus open inside it, so a notice lies under them only by lying under the reader. */
+  const noticeLayer = $derived.by(() => {
+    if (androidPhone.isOn && isMenuOpen()) {
+      return "z-behind";
+    }
+    return isDialogOverNotices() ? "z-dialog" : "z-notice";
+  });
+  const readerFoot = $derived(
+    androidPhone.isOn && isModalOpen()
+      ? "var(--spacing-safe-bottom)"
+      : "var(--reader-toast-room, var(--spacing-safe-bottom))",
+  );
   const hiddenFileTypes = getHiddenFileTypes();
   const hideFilesLike: typeof commands.hideFilesLike = (book) =>
     hiddenFileTypes.hideLike(book);
@@ -283,12 +307,12 @@
   />
 {/if}
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
-<div class="fixed inset-x-none inset-be-none z-notice">
+<div class={["fixed inset-x-none inset-be-none", noticeLayer]}>
   <Toasts
     {notices}
     platform={data.appInfo.platform}
     theme={theme.resolved}
-    bottom="calc(max(var(--reader-toast-room, var(--spacing-safe-bottom)), var(--page-card-toast-room, 0px)) + var(--spacing-lg))"
+    bottom="calc(max({readerFoot}, var(--page-card-toast-room, 0px)) + var(--spacing-lg))"
   />
 </div>
 

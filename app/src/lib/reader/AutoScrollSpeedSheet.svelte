@@ -4,6 +4,7 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
   import AutoScrollSpeedSetting from "./AutoScrollSpeedSetting.svelte";
@@ -79,6 +80,7 @@
         sliders={content.sliders}
         helper={content.helper}
       />
+      <NoticeRoom />
     </div>
   </DrawerContent>
 </Dialog.Root>
