@@ -21,11 +21,14 @@ import {
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
+  MEDIUM_MIN_WIDTH,
 } from "./fixtures.ts";
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { foundByTitle } from "./found-series.ts";
+import { goToReturningStep, RETURNING_STEPS } from "./first-launch-steps.ts";
+import { sampleLibraryOn } from "./screens.ts";
 
 const PAGES = [
   ...APP_PAGES,
@@ -572,5 +575,31 @@ for (const platform of PLATFORMS) {
         });
       }
     });
+
+    if (platform === "android") {
+      test.describe("on the first launch of someone coming back", () => {
+        test.use({
+          backend: sampleLibraryOn(platform, {
+            launch: "first",
+            home: "backups",
+          }),
+        });
+
+        for (const step of RETURNING_STEPS) {
+          test(`fits the ${step} step without spilling`, async ({
+            page,
+            viewport,
+          }) => {
+            test.skip(
+              (viewport?.width ?? 0) >= MEDIUM_MIN_WIDTH,
+              "only an Android phone shows it",
+            );
+            await goToReturningStep(page, step);
+
+            await expectNothingSpills(page);
+          });
+        }
+      });
+    }
   });
 }

@@ -3,7 +3,6 @@ package app.omnileaf
 import android.content.Context
 import android.os.Build
 import org.json.JSONObject
-import java.io.File
 import java.time.ZonedDateTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -34,7 +33,7 @@ internal class BackgroundBackups(
         }
 
     private fun noteFailure(now: ZonedDateTime) {
-        guarded(APP_LOG, {}) { BackupCrashNote(File(dataFolder)).failedAt(now.toInstant().toEpochMilli()) }
+        guarded(APP_LOG, {}) { BackupCrashNote(context.noBackupFilesDir).failedAt(now.toInstant().toEpochMilli()) }
     }
 
     /** Answers a request about the backup folders on the calling thread, or a crash when the engine could not run. */

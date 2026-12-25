@@ -7,9 +7,9 @@ private val FIRST_AT = Regex(""""firstAtMs":(\d+)""")
 
 /** Notes a backup that failed before the engine could record it, such as when its native library fails to load, for the engine to read. */
 internal class BackupCrashNote(
-    dataFolder: File,
+    folder: File,
 ) {
-    private val note = File(dataFolder, NOTE_FILE)
+    private val note = File(folder, NOTE_FILE)
 
     /** Keeps the first such failure's time, so a run that never gets as far as the engine still turns late. */
     fun failedAt(atMs: Long) {

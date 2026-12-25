@@ -2,6 +2,7 @@
 #[cfg(target_os = "android")]
 pub mod android;
 mod folder;
+mod left_in_home;
 mod names;
 mod recent;
 mod record;
@@ -11,8 +12,10 @@ mod run;
 mod saved_file;
 mod settings;
 mod status;
+mod this_install;
 
 pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder};
+pub use left_in_home::{LeftInHome, left_in_home};
 pub use names::backup_name;
 pub use recent::{
     RecentBackup, RecentId, RecentKind, recent, recorded, recorded_safety_copy, recorded_with_kind,

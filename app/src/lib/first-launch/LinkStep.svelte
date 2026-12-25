@@ -1,7 +1,13 @@
 <script lang="ts">
   import { LinkHorizontal } from "@lucide/svelte";
 
-  import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
+  import FoldersToLinkRows from "#lib/backups/FoldersToLinkRows.svelte";
+  import type {
+    FolderToLink,
+    LibraryFolder,
+    Platform,
+  } from "#lib/ipc/bindings.ts";
+  import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
   import { linkFolder } from "#lib/library/add-folder.ts";
   import type { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import { FolderBookCounts } from "#lib/library/folder-book-counts.svelte.ts";
@@ -29,6 +35,8 @@
     adding,
     pickerQuestion,
     notices,
+    fromBackup,
+    isCounted,
     onBack,
     onNext,
     onShowFolderGuide,
@@ -38,6 +46,9 @@
     adding: FolderAdding;
     pickerQuestion: PickerQuestion;
     notices: Notices;
+    /** The folders a restored backup names that are not linked yet. */
+    fromBackup: readonly FolderToLink[];
+    isCounted: boolean;
     onBack: () => void;
     onNext: () => void;
     onShowFolderGuide: () => void;
@@ -53,7 +64,22 @@
     void counts.load(linked);
   });
 
-  const goesOn = $derived(linked.length > 0 || adding.isAdding);
+  const placesLinked = $derived(
+    new Set([
+      ...linked.map(({ location }) => location),
+      ...adding.pendingImports.map(({ beingAdded }) => beingAdded.location),
+    ]),
+  );
+  const stillToLink = $derived(
+    fromBackup.filter(
+      ({ name, place }) => !placesLinked.has(`${place} › ${name}`),
+    ),
+  );
+  const fromBackupId = $props.id();
+
+  const goesOn = $derived(
+    linked.length > 0 || adding.isAdding || stillToLink.length > 0,
+  );
   const takesDrops = $derived(deviceKindOf(platform) === "desktop");
   const drops = new FolderDrops((folder) => adding.addWith(linkFolder(folder)));
 
@@ -84,7 +110,25 @@
   </FolderDropArea>
 {/snippet}
 
-<StepFrame step="link" {onBack}>
+{#snippet foldersFromBackup()}
+  <section aria-labelledby={fromBackupId} class="flex flex-col gap-sm">
+    <h2 id={fromBackupId} class={[FILTER_SETTING_LABEL_TYPE, "text-accent"]}>
+      {m.first_launch_from_backup()}
+    </h2>
+    <FoldersToLinkRows
+      folders={stillToLink}
+      usesStandIns={screenshotMode.isOn}
+      isLinking={adding.isPickDisabled}
+      onLink={() => {
+        void adding.add();
+      }}
+      class="overflow-hidden rounded-card inset-ring inset-ring-border"
+      rowClass="not-first:rule-above"
+    />
+  </section>
+{/snippet}
+
+<StepFrame step="link" {isCounted} {onBack}>
   <div data-step-body class="flex flex-col gap-lg">
     <StepHeader>
       {#snippet badge()}
@@ -103,6 +147,7 @@
       usesStandIns={screenshotMode.isOn}
       addPlacement="below-list"
       addArea={takesDrops ? dropArea : undefined}
+      aboveAdd={stillToLink.length > 0 ? foldersFromBackup : undefined}
     >
       {#snippet rowDetail(folder: LibraryFolder)}
         {@const books = counts.of(folder)}

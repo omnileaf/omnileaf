@@ -73,6 +73,14 @@ export function madeOn(atMs: number, hourCycle: Clock["hourCycle"]): string {
   });
 }
 
+/** The day an app-named backup gives as `2026-12-20`, which is that day wherever it is read. */
+export function namedDay(day: string): string {
+  return new Intl.DateTimeFormat(dateLocale(), {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(day));
+}
+
 export function longDate(atMs: number): string {
   return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "long" }).format(
     atMs,

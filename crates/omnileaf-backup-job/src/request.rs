@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    BackupPlace, BackupRun, FailureKind, KeptBackup, Making, RecentBackup, SharedTurn, back_up_now,
-    drop_before_restore, folder::HomeFolders, keep_before_restore, recent,
+    BackupPlace, BackupRun, FailureKind, KeptBackup, LeftInHome, Making, RecentBackup, SharedTurn,
+    back_up_now, drop_before_restore, folder::HomeFolders, keep_before_restore, left_in_home,
+    recent,
 };
 
 /// What the app asks of the backup folders, which it reaches through the Android side since only that side can reach a folder picked on Android.
@@ -21,6 +22,8 @@ pub enum FolderRequest {
         copy: KeptBackup,
     },
     Recent,
+    /// Finds the newest backups an earlier install left in the home folder.
+    LeftInHome,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +41,9 @@ pub enum FolderReply {
     Dropped,
     Recent {
         backups: Vec<RecentBackup>,
+    },
+    LeftInHome {
+        backups: Vec<LeftInHome>,
     },
     /// The Android side or the engine stopped on an error of its own before answering.
     Crashed,
@@ -106,6 +112,9 @@ pub fn answer(
         }
         FolderRequest::Recent => FolderReply::Recent {
             backups: recent(data_folder, homes, &making.device),
+        },
+        FolderRequest::LeftInHome => FolderReply::LeftInHome {
+            backups: left_in_home(data_folder, homes),
         },
     }
 }

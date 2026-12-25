@@ -59,6 +59,59 @@ pub(crate) fn is_before_restore_name(name: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(BEFORE_RESTORE))
 }
 
+/// The last year an app-named backup and an ISO date both write in four digits.
+const LAST_YEAR: u32 = 9999;
+
+/// When an app-named backup says it was made, in the order such backups were written.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct NamedMinute {
+    /// `2026-12-20`, in the local time of the device that made it.
+    pub(crate) day: String,
+    minute: u32,
+    number: u32,
+}
+
+/// Reads the minute out of the name `backup_name` gives a backup, numbered or not, and nothing out of any other name, a copy made before a restore included.
+pub(crate) fn named_minute(name: &str) -> Option<NamedMinute> {
+    let stem = name.strip_prefix(PREFIX)?.strip_suffix(EXTENSION)?;
+    let mut parts = stem.split('-').map(|part| {
+        part.bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| part.parse::<u32>().ok())
+            .flatten()
+    });
+    let mut next = || parts.next().flatten();
+    let (year, month, day, time) = (next()?, next()?, next()?, next()?);
+    let number = parts.next().unwrap_or(Some(1))?;
+    let named = NamedMinute {
+        day: format!("{year:04}-{month:02}-{day:02}"),
+        minute: time,
+        number,
+    };
+    let is_real = year <= LAST_YEAR
+        && (1..=12).contains(&month)
+        && (1..=days_in(year, month)).contains(&day)
+        && time / 100 < 24
+        && time % 100 < 60;
+    let is_as_written = [
+        format!("{}-{time:04}", named.day),
+        format!("{}-{time:04}-{number}", named.day),
+    ]
+    .contains(&stem.to_owned());
+    (is_real && is_as_written).then_some(named)
+}
+
+const fn days_in(year: u32, month: u32) -> u32 {
+    match month {
+        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
+            29
+        }
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);

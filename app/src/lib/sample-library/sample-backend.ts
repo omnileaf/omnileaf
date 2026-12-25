@@ -344,7 +344,7 @@ const SAMPLE_DOWNLOADS = {
 const LAUNCH_KINDS = ["returning", "first"] as const;
 
 type LaunchKind = (typeof LAUNCH_KINDS)[number];
-const HOME_KINDS = ["empty", "library"] as const;
+const HOME_KINDS = ["empty", "library", "backups"] as const;
 
 type HomeKind = (typeof HOME_KINDS)[number];
 const HOME_READS = ["done", "counting"] as const;
@@ -1540,6 +1540,8 @@ export function sampleBackend(
     backUpNow: scenario.backUpNow,
     copy: scenario.copy,
     hidesAdult,
+    leftInHome: scenario.home === "backups",
+    isFirstLaunch: () => !hasFinishedFirstLaunch,
     settings: () => automaticBackups,
     restoreCommitted: () => {
       undo.clear();

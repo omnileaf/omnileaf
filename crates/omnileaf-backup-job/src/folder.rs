@@ -10,16 +10,20 @@ pub static FOLDER_STEPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// The app's own folder that backups go to when the home folder is inside the app or its Backups folder cannot be reached.
 pub const PRIVATE_FOLDER: &str = "backups";
 
-/// A file as its folder lists it.
+/// What Android's side lists in place of a folder's size.
+const FOLDER_SIZE: &str = "folder";
+
+/// A file, or a folder, as the folder that holds it lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedFile {
     pub name: String,
     /// Absent when the folder tells no size.
     pub size: Option<u64>,
+    pub is_folder: bool,
 }
 
 impl ListedFile {
-    /// Reads a file as Android's side lists it: its size, empty when unknown, a slash and its name.
+    /// Reads a file as Android's side lists it: its size, empty when unknown, or `folder`, then a slash and its name.
     pub fn parse(listed: &str) -> io::Result<Self> {
         let (size, name) = listed
             .split_once('/')
@@ -27,6 +31,7 @@ impl ListedFile {
         Ok(Self {
             name: name.to_owned(),
             size: size.parse().ok(),
+            is_folder: size == FOLDER_SIZE,
         })
     }
 }
@@ -66,9 +71,11 @@ impl BackupFolder for PathFolder {
         fs::read_dir(&self.0)?
             .map(|entry| {
                 let entry = entry?;
+                let details = entry.metadata().ok();
                 Ok(ListedFile {
                     name: entry.file_name().to_string_lossy().into_owned(),
-                    size: entry.metadata().ok().map(|metadata| metadata.len()),
+                    is_folder: details.as_ref().is_some_and(fs::Metadata::is_dir),
+                    size: details.map(|details| details.len()),
                 })
             })
             .collect()

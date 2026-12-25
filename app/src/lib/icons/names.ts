@@ -91,6 +91,7 @@ export const ICON_NAMES = [
   "play",
   "plus",
   "power",
+  "refresh-ccw",
   "refresh-cw",
   "rotate-ccw",
   "save",

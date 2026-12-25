@@ -7,8 +7,9 @@ use std::{
 };
 
 use omnileaf_backup_job::{
-    BackUpNow, FailureKind, FolderReply, FolderRequest, KeptBackup, PRIVATE_FOLDER, RecentBackup,
-    RecentId, RecentKind, RestoredFolders, backup_name, recorded_safety_copy, recorded_with_kind,
+    BackUpNow, FailureKind, FolderReply, FolderRequest, KeptBackup, LeftInHome, PRIVATE_FOLDER,
+    RecentBackup, RecentId, RecentKind, RestoredFolders, backup_name, recorded_safety_copy,
+    recorded_with_kind,
 };
 use omnileaf_engine::{
     BackupMaking, BackupPassword, BackupRefusal, Library, LibraryBackup, LibraryError,
@@ -18,10 +19,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::{
-    ChosenBackup, CopyFailure, OpenedBackup, Refusal, RestoreOutcome, SafetyCopyId, SavedCopy,
-    UndoOutcome,
+    ChosenBackup, CopyFailure, HomeBackupChosen, OpenedBackup, Refusal, RestoreOutcome,
+    SafetyCopyId, SavedCopy, UndoOutcome,
     chosen::{Choice, Chosen, KEPT_FOR},
-    copy_failure, kept_for_another_try, refusal_of,
+    copy_failure, holds_nothing, kept_for_another_try, newest_that_opens, refusal_of,
 };
 use crate::{automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder};
 
@@ -199,6 +200,18 @@ pub(super) async fn recent<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<RecentB
     }
 }
 
+/// The newest backups an earlier install left in the home folder's Backups folder.
+pub(super) async fn left_in_home<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Vec<LeftInHome>, IpcError> {
+    match folder_request(app, &FolderRequest::LeftInHome).await? {
+        FolderReply::LeftInHome { backups } => Ok(backups),
+        _ => Err(IpcError::internal(&io::Error::other(
+            "Android's side of backups did not look in the home folder",
+        ))),
+    }
+}
+
 /// Writes the library into the app's cache, sealed when a password is given, and hands it to the system's Save picker named as an automatic backup is, which deletes the document it began on any failure and an older backup only once the new one is whole beside it.
 pub(super) async fn save_copy<R: Runtime>(
     app: &AppHandle<R>,
@@ -285,6 +298,38 @@ pub(super) async fn choose_recent<R: Runtime>(
     chosen_from(app, library, (copied, staged), trusted).await
 }
 
+/// Reads the newest backup an earlier install left in the home folder that opens, the way a chosen file is read.
+pub(super) async fn choose_home_backup<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+) -> Result<HomeBackupChosen, IpcError> {
+    newest_that_opens(left_in_home(app).await?, |left| async move {
+        let staged = Staged::new(app)?;
+        let copied = copy_from_home(app, &left.tree, &left.file, &staged).await?;
+        chosen_from(app, library, (copied, staged), None).await
+    })
+    .await
+}
+
+async fn copy_from_home<R: Runtime>(
+    app: &AppHandle<R>,
+    tree: &str,
+    file: &str,
+    staged: &Staged,
+) -> Result<CopyReply, IpcError> {
+    ask(
+        app,
+        "readBackup",
+        ReadRequest {
+            tree,
+            file,
+            path: &staged.0,
+            limit: LARGEST_BACKUP_BYTES,
+        },
+    )
+    .await
+}
+
 async fn copy_recorded<R: Runtime>(
     app: &AppHandle<R>,
     database_folder: &Path,
@@ -292,17 +337,7 @@ async fn copy_recorded<R: Runtime>(
 ) -> Result<(CopyReply, Staged), IpcError> {
     let staged = Staged::new(app)?;
     let copied = if let Some(tree) = kept.folder.as_deref() {
-        ask(
-            app,
-            "readBackup",
-            ReadRequest {
-                tree,
-                file: &kept.file,
-                path: &staged.0,
-                limit: LARGEST_BACKUP_BYTES,
-            },
-        )
-        .await?
+        copy_from_home(app, tree, &kept.file, &staged).await?
     } else {
         let file = database_folder.join(PRIVATE_FOLDER).join(&kept.file);
         if fs::copy(file, &staged.0).is_ok() {
@@ -321,6 +356,7 @@ enum CopiedBackup {
     Refused(Refusal),
 }
 
+/// Reads a copied backup and holds it, letting go of any chosen before first, so two are never in memory at once.
 async fn chosen_from<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
@@ -334,6 +370,7 @@ async fn chosen_from<R: Runtime>(
         CopyReply::TooLarge => return refused(Refusal::NotABackup),
         CopyReply::Failed => return refused(Refusal::Unreadable),
     }
+    with_chosen(app, Chosen::forget_all);
     let (read, staged) = tauri::async_runtime::spawn_blocking(move || {
         let read = match trusted {
             Some(kept) => match staged.read_safety(&kept) {
@@ -429,7 +466,7 @@ pub(super) async fn open_sealed<R: Runtime>(
     }
 }
 
-/// Restores the chosen backup after writing a safety copy of the library where automatic backups go, deleting that copy again when the restore fails.
+/// Restores the chosen backup after writing a safety copy of the library where automatic backups go, deleting that copy again when the restore fails; the first launch keeps none of a library still holding nothing.
 pub(super) async fn restore<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
@@ -457,9 +494,13 @@ pub(super) async fn restore<R: Runtime>(
             return Err(error);
         }
     };
+    let is_first_launch = !library.first_launch_finished().await.unwrap_or(true);
     let restored = library
-        .restore_backup_keeping(backup, making.backup(app), |copy| {
-            keep_safety_copy(app, copy)
+        .restore_backup_keeping(backup, making.backup(app), |copy| async move {
+            if is_first_launch && holds_nothing(&copy) {
+                return Ok(None);
+            }
+            keep_safety_copy(app, copy).await.map(Some)
         })
         .await;
     let kept_back =
@@ -472,10 +513,7 @@ pub(super) async fn restore<R: Runtime>(
                 |named| async {
                     places
                         .change_restored_folders(move |stored| {
-                            *stored = RestoredFolders {
-                                folders: named,
-                                put_off: false,
-                            };
+                            *stored = RestoredFolders::named(named);
                         })
                         .await
                 },
@@ -501,7 +539,9 @@ pub(super) async fn restore<R: Runtime>(
         }
         Err(RestoreRefused::Failed(error, copy)) => {
             tracing::warn!(error = %omnileaf_engine::describe_error(&error), "restore a backup");
-            drop(folder_request(app, &FolderRequest::DropBeforeRestore { copy }).await);
+            if let Some(copy) = copy {
+                drop(folder_request(app, &FolderRequest::DropBeforeRestore { copy }).await);
+            }
             Ok(RestoreOutcome::Failed)
         }
     }

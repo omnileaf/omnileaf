@@ -19,10 +19,10 @@ const RISE_SHARES = Array.from(
   (_, step) => step / RISE_STEPS,
 );
 
-function watchRiseOffTheBottom(
-  element: HTMLElement,
-  onRise: () => void,
-): () => void {
+/** Follows an element as it comes up from below the window, and as it rises off the window's bottom edge once it is whole. */
+function watchRise(element: HTMLElement, onRise: () => void): () => void {
+  const arrivals = new IntersectionObserver(onRise, { threshold: RISE_SHARES });
+  arrivals.observe(element);
   let height = -1;
   let rises: IntersectionObserver | undefined;
   const follow = (): void => {
@@ -42,6 +42,7 @@ function watchRiseOffTheBottom(
   const resizes = new ResizeObserver(follow);
   resizes.observe(element);
   return () => {
+    arrivals.disconnect();
     resizes.disconnect();
     rises?.disconnect();
   };
@@ -54,19 +55,30 @@ function watchRoomBelow(
 ): () => void {
   const measure = (): void => {
     const box = element.getBoundingClientRect();
-    report(box.height === 0 ? 0 : window.innerHeight - box.top);
+    report(box.height === 0 ? 0 : Math.max(0, window.innerHeight - box.top));
   };
   measure();
   const resizes = new ResizeObserver(measure);
   resizes.observe(element);
-  const stopWatchingRise = watchRiseOffTheBottom(element, measure);
+  const stopWatchingRise = watchRise(element, measure);
   const stopListening = on(window, "resize", measure);
+  const stopFollowingScroll = on(
+    window,
+    "scroll",
+    ({ target }) => {
+      if (target instanceof Node && target.contains(element)) {
+        measure();
+      }
+    },
+    { capture: true, passive: true },
+  );
   const stopWatchingMotion =
     motion === undefined ? undefined : on(motion, "transitionend", measure);
   return () => {
     resizes.disconnect();
     stopWatchingRise();
     stopListening();
+    stopFollowingScroll();
     stopWatchingMotion?.();
   };
 }
@@ -84,7 +96,10 @@ export function makesToastRoom(property: string): Attachment<HTMLElement> {
   return (element) => {
     const root = document.documentElement;
     const stop = watchRoomBelow(element, (room) => {
-      root.style.setProperty(property, `${String(room)}px`);
+      const length = `${String(room)}px`;
+      if (root.style.getPropertyValue(property) !== length) {
+        root.style.setProperty(property, length);
+      }
     });
     return () => {
       stop();

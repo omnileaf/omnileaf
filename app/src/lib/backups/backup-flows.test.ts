@@ -1,6 +1,10 @@
 import { expect, test, vi } from "vitest";
 
-import type { BackupSettingsChange, BackupStatus } from "#lib/ipc/bindings.ts";
+import type {
+  BackupSettingsChange,
+  BackupStatus,
+  ChosenBackup,
+} from "#lib/ipc/bindings.ts";
 import type { Notice, UndoOffer } from "#lib/notices/notices.ts";
 import {
   applyBackupSettings,
@@ -66,6 +70,9 @@ function sample(change: Partial<Choice> = {}) {
   return {
     chooseBackup: answered(commands.chooseBackup),
     chooseRecentBackup: answered(commands.chooseRecentBackup),
+    chooseAtHome: answered(
+      async () => (await commands.chooseHomeBackup()).chosen,
+    ),
     openSealedBackup: answered(commands.openSealedBackup),
     discardChosenBackup: async (handle: string) => {
       await commands.discardChosenBackup(handle);
@@ -96,6 +103,60 @@ function restoreFlow(change: Partial<Choice> = {}, offersUndo = true) {
   );
   return { flow, said, changed };
 }
+
+test("keeps the previewed backup when choosing another is left, and drops it once another is read", async () => {
+  const commands = sample();
+  const answers = [
+    commands.chooseBackup,
+    answered((): ChosenBackup => ({ kind: "cancelled" })),
+    answered((): ChosenBackup => ({ kind: "refused", refusal: "damaged" })),
+  ];
+  const discarded: string[] = [];
+  const flow = new RestoreFlow(
+    {
+      ...commands,
+      chooseBackup: () => (answers.shift() ?? commands.chooseBackup)(),
+      discardChosenBackup: (handle) => {
+        discarded.push(handle);
+        return Promise.resolve();
+      },
+    },
+    () => heard().notices,
+    () => Promise.resolve(),
+    () => true,
+  );
+  await flow.choose({ kind: "file" });
+  const previewed = flow.step;
+
+  await flow.choose({ kind: "file" });
+  const afterLeaving = flow.step;
+  await flow.choose({ kind: "file" });
+
+  expect(previewed.kind).toBe("preview");
+  expect(afterLeaving).toEqual(previewed);
+  expect(flow.step.kind).toBe("idle");
+  expect(discarded).toEqual([
+    previewed.kind === "preview" ? previewed.handle : undefined,
+  ]);
+});
+
+test("tries the newest backup at home again the way its page asks", async () => {
+  const said = heard();
+  const retry = vi.fn();
+  const flow = new RestoreFlow(
+    sample({ leftInHome: true, restore: "fails" }),
+    () => said.notices,
+    () => Promise.resolve(),
+    () => true,
+    { retry },
+  );
+
+  await flow.choose({ kind: "home" });
+  await flow.confirm();
+  said.shown[0]?.action?.run();
+
+  expect(retry).toHaveBeenCalledWith({ kind: "home" });
+});
 
 test("restores through the preview, then offers Undo, which says the restore was undone", async () => {
   const { flow, said, changed } = restoreFlow();

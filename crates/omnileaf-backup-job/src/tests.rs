@@ -1412,6 +1412,8 @@ async fn waits_for_one_step(step: StalledStep, unfinished_files: usize, left: us
 
 #[test]
 fn reads_a_listed_file_s_size_and_name() {
+    assert!(ListedFile::parse("folder/Older").unwrap().is_folder);
+    assert!(!ListedFile::parse("/Older").unwrap().is_folder);
     let listed = |text| ListedFile::parse(text).map(|file| (file.size, file.name));
 
     assert_eq!(listed("3/copy").unwrap(), (Some(3), "copy".to_owned()));
@@ -2981,6 +2983,7 @@ fn the_folders_a_restore_named_are_asked_for_until_put_off_and_again_after_the_n
         place: "Internal storage".to_owned(),
     };
 
+    let never = crate::RestoredFolders::read(data.path());
     crate::RestoredFolders::restored(data.path(), vec![folder("Comics")]).unwrap();
     let asked = crate::RestoredFolders::read(data.path());
     crate::RestoredFolders::put_off(data.path()).unwrap();
@@ -2988,6 +2991,10 @@ fn the_folders_a_restore_named_are_asked_for_until_put_off_and_again_after_the_n
     crate::RestoredFolders::restored(data.path(), vec![folder("Manga")]).unwrap();
     let again = crate::RestoredFolders::read(data.path());
 
+    assert_eq!(
+        (never.restored, asked.restored, put_off.restored),
+        (false, true, true)
+    );
     assert_eq!(
         (asked.folders, asked.put_off),
         (vec![folder("Comics")], false)
@@ -3060,4 +3067,176 @@ async fn a_copy_before_restoring_that_cannot_be_recorded_is_deleted_and_refused(
 
     assert_eq!(kept, Err(FailureKind::Unwritable));
     assert!(library.private_names().is_empty());
+}
+
+fn put_in(homes: &HomeBackups, names: &[&str]) {
+    fs::create_dir_all(&homes.folder).unwrap();
+    for name in names {
+        fs::write(homes.folder.join(name), "a backup").unwrap();
+    }
+}
+
+fn left_in_home(library: &TestLibrary, homes: &dyn HomeFolders) -> Option<(String, String)> {
+    crate::left_in_home(library.path(), homes)
+        .into_iter()
+        .next()
+        .map(|left| (left.file, left.made_on))
+}
+
+#[tokio::test]
+async fn a_new_install_finds_the_newest_backup_an_earlier_one_left_in_the_home_folder() {
+    let scratch = ScratchFolder::new("job-left-in-home");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::empty("job-left").await;
+    library.home_on_android().await;
+    put_in(
+        &homes,
+        &[
+            "omnileaf-2026-10-12-0900.omnileaf-backup",
+            "omnileaf-2026-10-12-0900-2.omnileaf-backup",
+            "omnileaf-2026-10-12-0900-10.omnileaf-backup",
+            "omnileaf-2026-09-30-2359.omnileaf-backup",
+        ],
+    );
+
+    let left = left_in_home(&library, &homes);
+
+    assert_eq!(
+        left,
+        Some((
+            "omnileaf-2026-10-12-0900-10.omnileaf-backup".to_owned(),
+            "2026-10-12".to_owned()
+        ))
+    );
+    assert_eq!(homes.asked_for.take().as_deref(), Some(HOME_TREE));
+}
+
+#[tokio::test]
+async fn only_whole_backups_named_by_the_app_count_as_left_in_the_home_folder() {
+    let scratch = ScratchFolder::new("job-left-other-files");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::empty("job-left-other").await;
+    library.home_on_android().await;
+    put_in(
+        &homes,
+        &[
+            "omnileaf-before-restore-2026-10-12-0900.omnileaf-backup",
+            "omnileaf-2026-10-12-0900.omnileaf-backup.partial",
+            "omnileaf-2026-10-12-0900 (1).omnileaf-backup",
+            "omnileaf-2026-10-12-0900-+2.omnileaf-backup",
+            "omnileaf-2026-10-12-2460.omnileaf-backup",
+            "omnileaf-2026-02-30-0900.omnileaf-backup",
+            "omnileaf-2026-00-10-0900.omnileaf-backup",
+            "omnileaf-2026-10-12-é00.omnileaf-backup",
+            "omnileaf-275761-01-01-0000.omnileaf-backup",
+            "my library.omnileaf-backup",
+            "library.sqlite",
+        ],
+    );
+
+    assert_eq!(left_in_home(&library, &homes), None);
+}
+
+#[tokio::test]
+async fn a_backup_this_install_wrote_is_never_one_an_earlier_install_left() {
+    let scratch = ScratchFolder::new("job-left-own");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::with_a_folder("job-left-own").await;
+    library.home_on_android().await;
+    put_in(&homes, &["omnileaf-2026-10-12-0900.omnileaf-backup"]);
+
+    assert_eq!(
+        run_at(&library, &homes, FIRST_RUN_MS),
+        BackupRun::Written(BackupPlace::HomeBackups)
+    );
+
+    assert_eq!(
+        left_in_home(&library, &homes).map(|(file, _)| file),
+        Some("omnileaf-2026-10-12-0900.omnileaf-backup".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn no_backup_is_left_in_a_home_folder_inside_the_app_or_out_of_reach() {
+    let scratch = ScratchFolder::new("job-left-nowhere");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::empty("job-left-nowhere").await;
+    put_in(&homes, &["omnileaf-2026-10-12-0900.omnileaf-backup"]);
+
+    let inside_the_app = left_in_home(&library, &homes);
+    library.home_on_android().await;
+    let out_of_reach = left_in_home(&library, &NoHomeFolders);
+
+    assert_eq!((inside_the_app, out_of_reach), (None, None));
+}
+
+#[tokio::test]
+async fn a_folder_named_like_a_backup_is_not_one_left_in_the_home_folder() {
+    let scratch = ScratchFolder::new("job-left-folder");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::empty("job-left-folder").await;
+    library.home_on_android().await;
+    put_in(&homes, &["omnileaf-2026-10-12-0900.omnileaf-backup"]);
+    fs::create_dir(
+        homes
+            .folder
+            .join("omnileaf-2026-12-25-0900.omnileaf-backup"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        left_in_home(&library, &homes).map(|(_, made_on)| made_on),
+        Some("2026-10-12".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn the_newest_backups_left_in_the_home_folder_come_first_and_no_more_than_are_tried() {
+    let scratch = ScratchFolder::new("job-left-order");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::empty("job-left-order").await;
+    library.home_on_android().await;
+    put_in(
+        &homes,
+        &[
+            "omnileaf-2026-10-09-0900.omnileaf-backup",
+            "omnileaf-2026-10-12-0900.omnileaf-backup",
+            "omnileaf-2026-10-10-0900.omnileaf-backup",
+            "omnileaf-2026-10-11-0900.omnileaf-backup",
+        ],
+    );
+
+    let days: Vec<String> = crate::left_in_home(library.path(), &homes)
+        .into_iter()
+        .map(|left| left.made_on)
+        .collect();
+
+    assert_eq!(days, ["2026-10-12", "2026-10-11", "2026-10-10"]);
+}
+
+#[tokio::test]
+async fn a_backup_this_install_named_but_never_recorded_is_not_one_an_earlier_install_left() {
+    let scratch = ScratchFolder::new("job-left-unheard");
+    let path = scratch.path().join("Backups");
+    let library = TestLibrary::with_a_folder("job-left-unheard").await;
+    library.home_on_android().await;
+    let folder = UnheardRename {
+        inner: PathFolder(path.clone()),
+        ends: Cell::new(RenameEnds::TimedOut),
+    };
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let own = names_in(&path);
+    fs::write(
+        path.join("omnileaf-2026-10-12-0900.omnileaf-backup"),
+        "a backup",
+    )
+    .unwrap();
+
+    let left = left_in_home(&library, &Fixed(&folder));
+
+    assert_eq!(own.len(), 1);
+    assert_eq!(
+        left.map(|(file, _)| file),
+        Some("omnileaf-2026-10-12-0900.omnileaf-backup".to_owned())
+    );
 }

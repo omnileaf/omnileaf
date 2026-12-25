@@ -15,12 +15,15 @@
     kind,
     disabled = false,
     isBusy = false,
+    isWorking = false,
     onclick,
     children,
   }: {
     kind: StepButtonKind;
     disabled?: boolean;
     isBusy?: boolean;
+    /** Shows the spinner beside the words while the button does what it was asked. */
+    isWorking?: boolean;
     onclick: () => void;
     children: Snippet;
   } = $props();
@@ -30,7 +33,7 @@
   const classes = $derived(stepButtonClass(kind, platform));
 
   function click(): void {
-    if (!isBusy) {
+    if (!isBusy && !isWorking) {
       onclick();
     }
   }
@@ -52,7 +55,8 @@
     type="button"
     look={kind}
     {disabled}
-    aria-disabled={isBusy || undefined}
+    isBusy={isWorking}
+    aria-disabled={isBusy || isWorking || undefined}
     class={classes}
     onclick={click}
   >

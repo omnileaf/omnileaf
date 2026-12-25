@@ -18,8 +18,13 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { ALL_SERIES } from "../../src/lib/library/library-tab.svelte.ts";
-import { goToStep } from "./first-launch-steps.ts";
+import {
+  goToReturningStep,
+  goToStep,
+  RETURNING_STEPS,
+} from "./first-launch-steps.ts";
 import { LONG_FOLDER_NAME, longFoldersOn } from "./long-folders.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -319,6 +324,35 @@ for (const platform of PLATFORMS) {
           });
         }
       });
+
+      if (platform === "android") {
+        test.describe("on the first launch of someone coming back", () => {
+          test.use({
+            backend: sampleLibraryOn(platform, {
+              launch: "first",
+              home: "backups",
+            }),
+          });
+
+          for (const step of RETURNING_STEPS) {
+            test(`fits the ${step} step to the screen`, async ({
+              page,
+              viewport,
+            }) => {
+              test.skip(
+                (viewport?.width ?? 0) >= MEDIUM_MIN_WIDTH,
+                "only an Android phone shows it",
+              );
+              await goToReturningStep(page, step, messages);
+              await settle(page.getByRole("main"));
+
+              const overflowing = await sidewaysOverflow(page);
+
+              expect(overflowing).toEqual([]);
+            });
+          }
+        });
+      }
     });
   }
 }

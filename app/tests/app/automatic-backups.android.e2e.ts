@@ -11,6 +11,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import type {
   AutomaticBackups,
   BackupPlace,
+  BackupStatus,
   FailureKind,
   FolderProblemKind,
 } from "../../src/lib/ipc/bindings.ts";
@@ -39,7 +40,12 @@ const SCANNED_SERIES = 30;
 const BOOKS_PER_SERIES = 10;
 const PAGE_SIDE = 64;
 const READ_SCANS = `return window.__TAURI_INTERNALS__.invoke("library_folder_scans").then((scans) => JSON.stringify(scans));`;
-const RECORD = "automatic-backup-record.json";
+const NOT_TRANSFERRED = "no_backup";
+const RECORD_FILE = "automatic-backup-record.json";
+const RECORD = `${NOT_TRANSFERRED}/${RECORD_FILE}`;
+const CRASH_NOTE = `${NOT_TRANSFERRED}/automatic-backup-crash.json`;
+const NOTED_AT_MS = 4_000_000_000_000;
+const READ_STATUS = `return window.__TAURI_INTERNALS__.invoke("automatic_backups").then((status) => JSON.stringify(status));`;
 const DUE_MARK = 1;
 const SETTINGS = "automatic-backups.json";
 /** Together well past the heap an app is given, so the run finishes only if it lets go of each file it has read. */
@@ -294,6 +300,50 @@ describeOnEmulator("automatic backups", (appSession) => {
       expect(backups).toEqual([recorded.lastSuccess?.file]);
       expect(backups[0]).toMatch(AUTOMATIC_BACKUP);
       expect(written.subarray(0, BACKUP_START.length)).toEqual(BACKUP_START);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "keeps what this phone did where a new phone is never given it, and the choices where it is",
+    async () => {
+      await choose(appSession(), { on: true, every: "day", keep: "seven" });
+      await forgetBackups(home);
+      await runTheJob();
+
+      const given = (await asTheApp("ls")).split(/\s+/u);
+      const keptHere = (await asTheApp(`ls ${NOT_TRANSFERRED}`)).split(/\s+/u);
+      const note = Buffer.from(
+        JSON.stringify({ atMs: NOTED_AT_MS, firstAtMs: NOTED_AT_MS }),
+      ).toString("base64");
+      await asTheApp(`echo ${note} | base64 -d > ${CRASH_NOTE}`);
+      const status = JSON.parse(
+        String(await appSession().run(READ_STATUS)),
+      ) as BackupStatus;
+      await asTheApp(`rm ${CRASH_NOTE}`);
+
+      expect(keptHere).toContain(RECORD_FILE);
+      expect(given).toContain(SETTINGS);
+      expect(given).not.toContain(RECORD_FILE);
+      expect(status.failure).toEqual({ atMs: NOTED_AT_MS, kind: "crashed" });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "takes over the record an older build kept with the library, once",
+    async () => {
+      await forgetBackups(home);
+      const recorded = await runTheJob();
+      await asTheApp(`mv ${RECORD} ${RECORD_FILE}`);
+
+      const status = JSON.parse(
+        String(await appSession().run(READ_STATUS)),
+      ) as BackupStatus;
+
+      expect(status.lastBackup?.place).toBe("homeBackups");
+      expect((await record())?.lastSuccess).toEqual(recorded.lastSuccess);
+      expect((await asTheApp("ls")).split(/\s+/u)).not.toContain(RECORD_FILE);
     },
     TEST_TIMEOUT_MS,
   );

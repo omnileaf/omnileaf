@@ -149,6 +149,12 @@ const ROUTE_STATES = {
     reach: letTheControlsHide,
   },
   "first-launch": swept("first launch welcome"),
+  "first-launch-welcome-back": swept("first launch welcome back"),
+  "first-launch-your-backup": swept("first launch your backup"),
+  "first-launch-backups-here": swept(
+    "first launch with backups in the home folder",
+  ),
+  "first-launch-from-your-backup": swept("first launch folders from a backup"),
   "missing-page": swept("missing page"),
   settings: swept("settings"),
   "settings-library": swept("library settings"),

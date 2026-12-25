@@ -24,6 +24,8 @@
     usesStandIns,
     scan,
     isChanging,
+    isReadingFile,
+    isCounted,
     onBack,
     onNext,
     onChange,
@@ -33,6 +35,9 @@
     usesStandIns: boolean;
     scan: RescanStatus;
     isChanging: boolean;
+    /** A backup file chosen from this step is being picked or read. */
+    isReadingFile: boolean;
+    isCounted: boolean;
     onBack: () => void;
     onNext: () => void;
     onChange: () => void;
@@ -86,7 +91,7 @@
   );
 </script>
 
-<StepFrame step="home" {onBack}>
+<StepFrame step="home" {isCounted} {onBack}>
   <StepHeader>
     {#snippet badge()}
       <StepBadge icon={House} androidIcon="house" />
@@ -121,7 +126,7 @@
           <ChangeHomeRow
             {titleId}
             {pathId}
-            isBusy={isChanging}
+            isBusy={isChanging || isReadingFile}
             onclick={onChange}
           />
         {/if}
@@ -139,7 +144,7 @@
     <p class="px-xs">{m.library_folders_failed()}</p>
   {/if}
   {#snippet actions()}
-    <StepButton kind="primary" onclick={onNext}>
+    <StepButton kind="primary" isWorking={isReadingFile} onclick={onNext}>
       {m.first_launch_continue()}
     </StepButton>
   {/snippet}

@@ -73,6 +73,7 @@ test("restores the chosen backup once, keeping a safety copy Recent lists and Un
     recent[0]?.id,
   );
   expect(folders).toEqual({
+    restored: true,
     folders: [
       { name: "Comics", place: "Internal storage" },
       { name: "Manga", place: "SD card" },
@@ -85,6 +86,37 @@ test("restores the chosen backup once, keeping a safety copy Recent lists and Un
   }
   expect(await backend.undoRestore(restored.safetyCopy)).toBe("undone");
   expect((await backend.foldersToLink()).folders).toEqual([]);
+});
+
+test("keeps no safety copy of the empty library a first launch restores over", async () => {
+  const backend = backendFor("launch=first");
+  const before = await backend.foldersToLink();
+
+  const restored = await backend.restoreBackup(await previewedHandle(backend));
+  const after = await backend.foldersToLink();
+
+  expect(before.restored).toBe(false);
+  expect(restored.kind === "restored" && restored.safetyCopy).toBeNull();
+  expect(await backend.recentBackups()).toEqual([]);
+  expect(after.restored).toBe(true);
+});
+
+test("finds a backup an earlier install left in the home folder only when asked to", async () => {
+  const left = backendFor("launch=first&home=backups");
+  const nothing = backendFor("launch=first");
+
+  expect(await left.homeBackupMadeOn()).toBe("2026-10-12");
+  const chosen = await left.chooseHomeBackup();
+  expect([chosen.madeOn, chosen.chosen.kind]).toEqual([
+    "2026-10-12",
+    "preview",
+  ]);
+  expect(await nothing.homeBackupMadeOn()).toBeNull();
+  expect(await nothing.chooseHomeBackup()).toEqual({
+    madeOn: null,
+    skippedNewer: false,
+    chosen: { kind: "refused", refusal: "unreadable" },
+  });
 });
 
 const BOOKMARKED_BOOK = sampleBookId(4, 1);

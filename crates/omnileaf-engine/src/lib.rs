@@ -156,7 +156,7 @@ pub use library::{
 pub use library_backup::{
     BackupFolder, BackupFolderKind, BackupHeader, BackupHolds, BackupMaking, BackupPassword,
     BackupRefusal, BackupSaveFailure, BackupSnapshot, BackupTurn, ExportedBackup, HistoryLeftOut,
-    LibraryBackup, LibraryBackupPreview, RestorePreview, RestoreRefused, Restored,
+    LibraryBackup, LibraryBackupPreview, RecordCounts, RestorePreview, RestoreRefused, Restored,
     read_backup_snapshot, read_home_tree, restores_begun, take_backup_turn,
     take_backup_turn_blocking, try_take_backup_turn,
 };

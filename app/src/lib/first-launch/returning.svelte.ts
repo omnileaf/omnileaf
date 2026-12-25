@@ -1,0 +1,349 @@
+import { CircleCheck } from "@lucide/svelte";
+
+import { namedDay } from "#lib/backups/backup-dates.ts";
+import { refusalWords } from "#lib/backups/backup-words.ts";
+import {
+  type RestoreCommands,
+  RestoreFlow,
+  type RestoreSource,
+} from "#lib/backups/restore-flow.svelte.ts";
+import type {
+  commands,
+  FolderToLink,
+  Refusal,
+  RestorePreview,
+} from "#lib/ipc/bindings.ts";
+import { failureNotice } from "#lib/notices/notice-failure.ts";
+import type { Notice, Notices } from "#lib/notices/notices.ts";
+import { m } from "#lib/paraglide/messages.js";
+
+import type { FirstLaunchStep } from "./steps.ts";
+
+export type ReturningCommands = Omit<RestoreCommands, "chooseAtHome"> &
+  Pick<
+    typeof commands,
+    "foldersToLink" | "homeBackupMadeOn" | "chooseHomeBackup"
+  >;
+
+/** The steps the first launch's history holds, as someone bringing their library back moves over them. */
+export interface StepHistory {
+  readonly step: () => FirstLaunchStep;
+  readonly push: (step: FirstLaunchStep) => Promise<void>;
+  /** Goes back to the welcome and on from there over these steps alone. */
+  readonly restart: (steps: readonly FirstLaunchStep[]) => Promise<void>;
+  readonly back: () => Promise<void>;
+}
+
+/** Bringing a library back during the first launch: from a chosen file, or from the newest backup an earlier install left in the home folder. */
+export class Returning {
+  isRestored: boolean = $state(false);
+  foldersToLink: readonly FolderToLink[] = $state.raw([]);
+  homeBackupMadeOn: string | undefined = $state.raw();
+  /** The backup Your backup shows, kept while another is being picked. */
+  preview: RestorePreview | undefined = $state.raw();
+  /** Where a restore under way, or the newest at home being read for one, keeps the person, whichever way Back takes the history meanwhile. */
+  restoringAt: FirstLaunchStep | undefined = $state.raw();
+  /** The home folder is being looked in, so what is known of it may be about an earlier one. */
+  isLooking: boolean = $state(false);
+  readonly flow: RestoreFlow;
+  #source: RestoreSource["kind"] = $state.raw("file");
+  #chosenFrom: FirstLaunchStep = "welcome-back";
+  /** What offers a file while no backup at home can be read, kept while a choice begun from it runs. */
+  #fileOffer: Notice | undefined;
+  #isFileOffered = false;
+  /** The day of the backup at home being restored when newer ones there could not be read. */
+  #olderDay: string | undefined;
+  #homeRead = 0;
+  #foldersRead = 0;
+
+  constructor(
+    private readonly restoring: ReturningCommands,
+    private readonly notices: () => Pick<Notices, "show" | "withdraw">,
+    private readonly history: StepHistory,
+    isRestored: boolean,
+  ) {
+    this.isRestored = isRestored;
+    this.flow = new RestoreFlow(
+      { ...restoring, chooseAtHome: () => this.#chooseAtHome() },
+      () => ({
+        show: (notice) => {
+          notices().show(notice);
+        },
+        withdraw: (notice) => {
+          notices().withdraw(notice);
+        },
+        offerUndo: ({ title }) => {
+          notices().show({ tone: "plain", icon: CircleCheck, title });
+        },
+      }),
+      (folders) => this.#restored(folders ?? []),
+      () => false,
+      {
+        retry: (source) => {
+          void this.#tryAgain(source);
+        },
+        tellRefusal: (refusal, { kind }) =>
+          kind === "home" && this.#offerFile(refusal),
+        restoredNotice: () =>
+          this.#source === "home" && this.#olderDay !== undefined
+            ? failureNotice(
+                m.backups_restored_older({ day: namedDay(this.#olderDay) }),
+              )
+            : undefined,
+        keepsRefused: true,
+      },
+    );
+  }
+
+  get isChoosing(): boolean {
+    return this.flow.step.kind === "choosing";
+  }
+
+  /** From the tap on Restore the newest until it ends, apart from while its password is asked for. */
+  get isRestoringNewest(): boolean {
+    return (
+      this.#source === "home" &&
+      (this.isChoosing || this.restoringAt !== undefined)
+    );
+  }
+
+  get isReadingFile(): boolean {
+    return this.#source === "file" && this.isChoosing;
+  }
+
+  async lookInHome(): Promise<void> {
+    const read = ++this.#homeRead;
+    this.#letGoOfEarlierTry();
+    this.isLooking = true;
+    const found = await this.restoring.homeBackupMadeOn();
+    if (read === this.#homeRead) {
+      this.isLooking = false;
+      this.homeBackupMadeOn =
+        found.status === "ok" ? (found.data ?? undefined) : undefined;
+    }
+  }
+
+  async readFolders(): Promise<void> {
+    const read = ++this.#foldersRead;
+    const folders = await this.restoring.foldersToLink();
+    if (read === this.#foldersRead && folders.status === "ok") {
+      this.foldersToLink = folders.data.folders;
+    }
+  }
+
+  async chooseFile(): Promise<void> {
+    if (!this.flow.canChoose) {
+      return;
+    }
+    this.#hideFileOffer();
+    this.#source = "file";
+    const from = this.history.step();
+    if (from !== "your-backup") {
+      this.#chosenFrom = from;
+    }
+    await this.#settleAfter(this.flow.choose({ kind: "file" }));
+  }
+
+  async restoreNewest(): Promise<void> {
+    if (!this.flow.canChoose) {
+      return;
+    }
+    this.#letGoOfEarlierTry();
+    this.#source = "home";
+    const at = this.history.step();
+    this.restoringAt = at;
+    try {
+      await this.flow.choose({ kind: "home" });
+      if (this.history.step() !== at) {
+        await this.history.push(at);
+      }
+    } finally {
+      this.restoringAt = undefined;
+    }
+    await this.#settle();
+  }
+
+  async open(password: string): Promise<void> {
+    await this.#settleAfter(this.flow.open(password));
+  }
+
+  async cancelPassword(): Promise<void> {
+    this.flow.cancel();
+    await this.#showWhatIsHeld();
+  }
+
+  async restore(): Promise<void> {
+    if (this.restoringAt !== undefined) {
+      return;
+    }
+    const at = this.history.step();
+    this.restoringAt = at;
+    try {
+      await this.flow.confirm();
+    } finally {
+      this.restoringAt = undefined;
+    }
+    const now = this.history.step();
+    if (!this.isRestored && now !== at) {
+      this.moved(at, now);
+    }
+    await this.#showWhatIsHeld();
+  }
+
+  /** Lets go of what belongs to a step the person has left: the backup it previewed and any notice offering another try there. */
+  moved(from: FirstLaunchStep, to: FirstLaunchStep): void {
+    if (this.restoringAt !== undefined) {
+      return;
+    }
+    const isHeld = this.flow.step.kind === "preview";
+    const leftHeldBackup =
+      isHeld &&
+      (this.#source === "home" ? to !== "home" : from === "your-backup");
+    if (leftHeldBackup) {
+      this.flow.cancel();
+    }
+    if (from === "your-backup") {
+      this.preview = undefined;
+    }
+    const isWhereItBelongs =
+      this.#source === "home"
+        ? to === "home"
+        : to === "your-backup" || to === this.#chosenFrom;
+    if (leftHeldBackup || !isWhereItBelongs) {
+      this.flow.withdrawRetry();
+    }
+    if (to !== "home" && to !== "your-backup") {
+      this.#dropFileOffer();
+    }
+  }
+
+  dispose(): void {
+    this.#dropFileOffer();
+    this.flow.dispose();
+  }
+
+  async #chooseAtHome(): ReturnType<(typeof commands)["chooseBackup"]> {
+    const answer = await this.restoring.chooseHomeBackup();
+    if (answer.status === "error") {
+      return answer;
+    }
+    const { chosen, madeOn, skippedNewer } = answer.data;
+    this.#olderDay = skippedNewer ? (madeOn ?? undefined) : undefined;
+    if (chosen.kind !== "refused" && madeOn !== null) {
+      this.homeBackupMadeOn = madeOn;
+    }
+    return { status: "ok", data: chosen };
+  }
+
+  /** Restores a backup still held, or asks for one again the way it was asked for. */
+  #tryAgain({ kind }: RestoreSource): Promise<void> {
+    if (this.flow.step.kind === "preview") {
+      return this.restore();
+    }
+    return kind === "home" ? this.restoreNewest() : this.chooseFile();
+  }
+
+  /** None of the newest backups at home opened, so the step stops offering them and a file can be chosen instead. */
+  #offerFile(refusal: Refusal): boolean {
+    this.homeBackupMadeOn = undefined;
+    this.#fileOffer = {
+      ...failureNotice(
+        refusal === "fromNewerApp"
+          ? refusalWords(refusal)
+          : m.first_launch_backups_unreadable(),
+      ),
+      action: {
+        label: m.first_launch_choose_file(),
+        run: () => {
+          void this.chooseFile();
+        },
+      },
+    };
+    return true;
+  }
+
+  #showFileOffer(): void {
+    if (
+      this.#fileOffer !== undefined &&
+      !this.#isFileOffered &&
+      this.history.step() === "home"
+    ) {
+      this.#isFileOffered = true;
+      this.notices().show(this.#fileOffer);
+    }
+  }
+
+  #hideFileOffer(): void {
+    if (this.#fileOffer !== undefined && this.#isFileOffered) {
+      this.#isFileOffered = false;
+      this.notices().withdraw(this.#fileOffer);
+    }
+  }
+
+  #dropFileOffer(): void {
+    this.#hideFileOffer();
+    this.#fileOffer = undefined;
+  }
+
+  /** Lets go of a backup at home still held, and of the notices about an earlier try or an earlier home folder. */
+  #letGoOfEarlierTry(): void {
+    if (this.#source === "home") {
+      this.flow.cancel();
+    }
+    this.flow.withdrawRetry();
+    this.#dropFileOffer();
+  }
+
+  /** Lets go of a backup read only once the person had left the step that asked for it. */
+  async #settleAfter(asked: Promise<void>): Promise<void> {
+    const from = this.history.step();
+    await asked;
+    if (this.history.step() === from) {
+      await this.#settle();
+    } else {
+      this.flow.cancel();
+      this.preview = undefined;
+    }
+  }
+
+  /** Shows where the flow got to: a chosen file's preview on its own step, and the home folder's newest restored at once. */
+  async #settle(): Promise<void> {
+    const { step } = this.flow;
+    if (step.kind !== "preview") {
+      await this.#showWhatIsHeld();
+    } else if (this.#source === "home") {
+      await this.restore();
+    } else {
+      this.#dropFileOffer();
+      this.preview = step.preview;
+      if (this.history.step() !== "your-backup") {
+        await this.history.push("your-backup");
+      }
+    }
+  }
+
+  /** Leaves Your backup for the step the file was chosen from once no backup is held any more, where a file is offered again if nothing else is. */
+  async #showWhatIsHeld(): Promise<void> {
+    if (this.flow.step.kind !== "idle") {
+      return;
+    }
+    if (this.preview !== undefined) {
+      if (this.history.step() === "your-backup") {
+        await this.history.back();
+      }
+      this.preview = undefined;
+    }
+    this.#showFileOffer();
+  }
+
+  /** Nothing leads back to choosing a backup once one is restored, so only the steps still ahead stay in history. */
+  async #restored(folders: FolderToLink[]): Promise<void> {
+    ++this.#foldersRead;
+    this.isRestored = true;
+    this.foldersToLink = folders;
+    this.#letGoOfEarlierTry();
+    await this.history.restart(
+      this.#source === "home" ? ["home", "link"] : ["home"],
+    );
+  }
+}

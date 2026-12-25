@@ -292,6 +292,8 @@ macro_rules! app_commands {
             crate::library_backup::discard_chosen_backup,
             crate::library_backup::restore_backup,
             crate::library_backup::undo_restore,
+            crate::library_backup::home_backup_made_on,
+            crate::library_backup::choose_home_backup,
             crate::library_backup::recent_backups,
             crate::library_backup::folders_to_link,
             crate::library_backup::put_off_linking_folders,

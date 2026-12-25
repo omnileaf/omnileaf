@@ -8,13 +8,12 @@ mod chosen;
 #[cfg(target_os = "android")]
 pub(crate) use android::{chosen_backups, expire_choices};
 use omnileaf_backup_job::{
-    BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, RecentBackup, RecentId,
+    BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, LeftInHome,
+    RecentBackup, RecentId,
 };
-#[cfg(any(target_os = "android", test))]
-use omnileaf_engine::LibraryBackup;
 use omnileaf_engine::{
-    BackupFolder, BackupFolderKind, BackupRefusal, BackupSaveFailure, Library, LibraryError,
-    RestorePreview, Restored, describe_error,
+    BackupFolder, BackupFolderKind, BackupRefusal, BackupSaveFailure, Library, LibraryBackup,
+    LibraryError, RecordCounts, RestorePreview, Restored, describe_error,
 };
 use serde::Serialize;
 use specta::Type;
@@ -93,6 +92,16 @@ pub(crate) enum ChosenBackup {
         handle: String,
         preview: RestorePreview,
     },
+}
+
+/// The backup taken from the ones an earlier install left in the home folder, with the day in its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HomeBackupChosen {
+    made_on: Option<String>,
+    /// A newer one there could not be read, so this is not the newest.
+    skipped_newer: bool,
+    chosen: ChosenBackup,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -201,6 +210,8 @@ pub(crate) enum UndoOutcome {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FoldersToLink {
+    /// This library came from a backup, until that restore is undone.
+    pub(crate) restored: bool,
     pub(crate) folders: Vec<FolderToLink>,
     pub(crate) put_off: bool,
 }
@@ -265,6 +276,39 @@ pub(crate) async fn choose_recent_backup(
     #[cfg(not(target_os = "android"))]
     {
         let _ = (app, library, places, id);
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+/// The day, as `2026-12-20`, of the newest backup an earlier install left in the home folder, when there is one.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn home_backup_made_on(app: AppHandle) -> Result<Option<String>, IpcError> {
+    #[cfg(target_os = "android")]
+    return Ok(android::left_in_home(&app)
+        .await?
+        .into_iter()
+        .next()
+        .map(|left| left.made_on));
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+/// Chooses the newest backup an earlier install left in the home folder that reads as one, as picking its file would, or answers why the newest was refused when none of those tried does.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn choose_home_backup(
+    app: AppHandle,
+    library: State<'_, Library>,
+) -> Result<HomeBackupChosen, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::choose_home_backup(&app, &library).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, library);
         Err(IpcError::backups_unavailable())
     }
 }
@@ -357,6 +401,7 @@ pub(crate) async fn folders_to_link(
     let named: Vec<BackupFolder> = restored.folders.into_iter().map(linked).collect();
     let missing = library.folders_to_link(&named).await?;
     Ok(FoldersToLink {
+        restored: restored.restored,
         folders: missing.into_iter().map(to_link).collect(),
         put_off: restored.put_off,
     })
@@ -407,7 +452,7 @@ fn linked_folders(folders: Vec<BackupFolder>) -> Vec<FolderToLink> {
     expect(dead_code, reason = "only Android restores a backup so far")
 )]
 async fn restored_outcome<Remembered, Filtered>(
-    restored: Restored<KeptBackup>,
+    restored: Restored<Option<KeptBackup>>,
     remember: impl FnOnce(Vec<FolderToLink>) -> Remembered,
     filter: impl FnOnce(Vec<BackupFolder>) -> Filtered,
     tells_counts: impl Future<Output = Result<bool, LibraryError>>,
@@ -430,12 +475,14 @@ where
     };
     let tells_counts = tells_counts.await.unwrap_or(false);
     RestoreOutcome::Restored {
-        safety_copy: restored.kept.digest.map(|digest| SafetyCopyId {
-            id: RecentId {
-                place: restored.kept.place,
-                file: restored.kept.file,
-            },
-            digest,
+        safety_copy: restored.kept.and_then(|kept| {
+            Some(SafetyCopyId {
+                id: RecentId {
+                    place: kept.place,
+                    file: kept.file,
+                },
+                digest: kept.digest?,
+            })
         }),
         folders_to_link,
         history_left_out: restored
@@ -445,6 +492,62 @@ where
                 kept_from_ms: left_out.kept_from_ms,
             }),
     }
+}
+
+/// Opens the backups left in the home folder, the newest first, passing over those that are damaged or cannot be read; a password asked for is an answer, and so is a backup from a newer app, since updating brings back more than an older backup would.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android restores a backup so far")
+)]
+async fn newest_that_opens<Opening>(
+    left: Vec<LeftInHome>,
+    open: impl Fn(LeftInHome) -> Opening,
+) -> Result<HomeBackupChosen, IpcError>
+where
+    Opening: Future<Output = Result<ChosenBackup, IpcError>>,
+{
+    let mut newest_refused = None;
+    for backup in left {
+        let made_on = Some(backup.made_on.clone());
+        let chosen = open(backup).await?;
+        let is_passed_over = matches!(
+            chosen,
+            ChosenBackup::Refused { refusal } if refusal != Refusal::FromNewerApp
+        );
+        let answer = HomeBackupChosen {
+            made_on,
+            skipped_newer: newest_refused.is_some(),
+            chosen,
+        };
+        if !is_passed_over {
+            return Ok(answer);
+        }
+        newest_refused.get_or_insert(answer);
+    }
+    Ok(newest_refused.unwrap_or(HomeBackupChosen {
+        made_on: None,
+        skipped_newer: false,
+        chosen: ChosenBackup::Refused {
+            refusal: Refusal::Unreadable,
+        },
+    }))
+}
+
+/// Whether the library a restore is about to replace holds nothing of the person's, as its safety copy's own counts tell, so the first launch keeps no copy of it; Library preferences have no count and are not looked at, since the backup's are what the person asked for.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android restores a backup so far")
+)]
+fn holds_nothing(safety_copy: &[u8]) -> bool {
+    let header = LibraryBackup::header(safety_copy).ok().flatten();
+    header
+        .and_then(|header| header.counts)
+        .is_some_and(|counts| {
+            RecordCounts {
+                folders: 0,
+                ..counts
+            } == RecordCounts::default()
+        })
 }
 
 /// Why a file could not be read as a backup, a password aside, which the caller asks for on its own.
@@ -675,14 +778,16 @@ mod tests {
         );
     }
 
-    fn restored(history_left_out: Option<omnileaf_engine::HistoryLeftOut>) -> Restored<KeptBackup> {
+    fn restored(
+        history_left_out: Option<omnileaf_engine::HistoryLeftOut>,
+    ) -> Restored<Option<KeptBackup>> {
         let folder = |kind, name: &str| BackupFolder {
             kind,
             name: name.into(),
             place: "Internal storage".into(),
         };
         Restored {
-            kept: KeptBackup {
+            kept: Some(KeptBackup {
                 place: omnileaf_backup_job::BackupPlace::InsideApp,
                 folder: None,
                 file: "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup".into(),
@@ -690,7 +795,7 @@ mod tests {
                 device: None,
                 size: None,
                 digest: Some("test safety copy digest".to_owned()),
-            },
+            }),
             folders: vec![
                 folder(BackupFolderKind::Home, "Omnileaf"),
                 folder(BackupFolderKind::Linked, "Comics"),
@@ -791,6 +896,167 @@ mod tests {
                 "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_restore_that_kept_no_safety_copy_offers_none_to_undo_with() {
+        let outcome = restored_outcome(
+            Restored {
+                kept: None,
+                ..restored(None)
+            },
+            |_| async { Ok(()) },
+            |named| async { Ok(named) },
+            async { Ok(true) },
+        )
+        .await;
+
+        assert_eq!(
+            outcome,
+            RestoreOutcome::Restored {
+                safety_copy: None,
+                folders_to_link: named(&["Comics", "Manga"]),
+                history_left_out: None,
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn only_a_library_without_anything_of_the_person_s_holds_nothing() {
+        let data = omnileaf_testkit::ScratchFolder::new("holds-nothing");
+        let library = Library::open(data.path().to_path_buf(), omnileaf_engine::SystemClock)
+            .await
+            .unwrap();
+        let copy = async |tells_counts| {
+            let making = omnileaf_engine::BackupMaking {
+                app_version: "0.1.0".into(),
+                device: "Test Phone".into(),
+                made_at_ms: 1,
+                utc_offset_minutes: 0,
+                tells_counts,
+            };
+            library.export_backup(making, Vec::new()).await.unwrap().out
+        };
+        let new = copy(true).await;
+        let uncounted = copy(false).await;
+        let restored = LibraryBackup::parse(include_bytes!(
+            "../../../crates/omnileaf-db/tests/fixtures/library-backup-v2.omnileaf-backup"
+        ));
+        library.restore_backup(restored.unwrap()).await.unwrap();
+        let used = copy(true).await;
+
+        assert_eq!(
+            [
+                holds_nothing(&new),
+                holds_nothing(&uncounted),
+                holds_nothing(&used),
+                holds_nothing(b"not a backup"),
+            ],
+            [true, false, false, false]
+        );
+    }
+
+    fn left(days: &[&str]) -> Vec<LeftInHome> {
+        days.iter()
+            .map(|day| LeftInHome {
+                tree: "content://documents.test/tree/home".into(),
+                file: format!("omnileaf-{day}-0900.omnileaf-backup"),
+                made_on: (*day).to_owned(),
+            })
+            .collect()
+    }
+
+    async fn opened(days: &[&str], answers: &[(&str, ChosenBackup)]) -> (HomeBackupChosen, usize) {
+        let tried = std::cell::Cell::new(0);
+        let chosen = newest_that_opens(left(days), async |backup: LeftInHome| {
+            tried.set(tried.get() + 1);
+            Ok(answers
+                .iter()
+                .find(|(day, _)| *day == backup.made_on)
+                .map(|(_, answer)| answer.clone())
+                .unwrap())
+        })
+        .await
+        .unwrap();
+        (chosen, tried.get())
+    }
+
+    fn refused(refusal: Refusal) -> ChosenBackup {
+        ChosenBackup::Refused { refusal }
+    }
+
+    #[tokio::test]
+    async fn an_older_backup_at_home_opens_when_the_newer_ones_are_refused() {
+        let sealed = ChosenBackup::NeedsPassword {
+            handle: "sealed".into(),
+        };
+        let (chosen, tried) = opened(
+            &["2026-10-12", "2026-10-11", "2026-10-10"],
+            &[
+                ("2026-10-12", refused(Refusal::Damaged)),
+                ("2026-10-11", sealed.clone()),
+                ("2026-10-10", refused(Refusal::NotABackup)),
+            ],
+        )
+        .await;
+
+        assert_eq!(
+            (chosen, tried),
+            (
+                HomeBackupChosen {
+                    made_on: Some("2026-10-11".into()),
+                    skipped_newer: true,
+                    chosen: sealed,
+                },
+                2
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn a_backup_at_home_from_a_newer_app_is_never_passed_over_for_older_reading() {
+        let older = ChosenBackup::NeedsPassword {
+            handle: "older".into(),
+        };
+        let (newest, tried) = opened(
+            &["2026-10-12", "2026-10-11"],
+            &[
+                ("2026-10-12", refused(Refusal::FromNewerApp)),
+                ("2026-10-11", older.clone()),
+            ],
+        )
+        .await;
+        let (second, tried_to_second) = opened(
+            &["2026-10-12", "2026-10-11", "2026-10-10"],
+            &[
+                ("2026-10-12", refused(Refusal::Damaged)),
+                ("2026-10-11", refused(Refusal::FromNewerApp)),
+                ("2026-10-10", older),
+            ],
+        )
+        .await;
+
+        assert_eq!(newest.chosen, refused(Refusal::FromNewerApp));
+        assert_eq!(second.chosen, refused(Refusal::FromNewerApp));
+        assert_eq!((tried, tried_to_second), (1, 2));
+    }
+
+    #[tokio::test]
+    async fn backups_at_home_that_all_fail_answer_why_the_newest_did() {
+        let (chosen, tried) = opened(
+            &["2026-10-12", "2026-10-11"],
+            &[
+                ("2026-10-12", refused(Refusal::NotABackup)),
+                ("2026-10-11", refused(Refusal::Damaged)),
+            ],
+        )
+        .await;
+        let (none_left, _) = opened(&[], &[]).await;
+
+        assert_eq!(chosen.chosen, refused(Refusal::NotABackup));
+        assert_eq!(chosen.made_on.as_deref(), Some("2026-10-12"));
+        assert_eq!(tried, 2);
+        assert_eq!(none_left.chosen, refused(Refusal::Unreadable));
     }
 
     #[test]

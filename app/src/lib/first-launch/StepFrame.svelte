@@ -29,19 +29,25 @@
   let {
     step,
     title,
+    isCounted = true,
     onBack,
     children,
     actions,
   }: FrameTop & {
+    isCounted?: boolean;
     onBack?: () => void;
     children: Snippet;
     actions?: Snippet;
   } = $props();
 
-  const position = $derived(step === undefined ? undefined : numberOf(step));
+  const position = $derived(
+    step === undefined || !isCounted ? undefined : numberOf(step),
+  );
   const isDialog = new MediaQuery(EXPANDED_QUERY);
   const isSetupPage = usesSetupPages(currentPlatform());
-  const hasTopBar = $derived(title !== undefined || position !== undefined);
+  const hasTopBar = $derived(
+    title !== undefined || position !== undefined || onBack !== undefined,
+  );
   const hasFooter = $derived(
     actions !== undefined || (onBack !== undefined && isDialog.current),
   );
