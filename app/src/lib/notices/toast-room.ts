@@ -1,4 +1,4 @@
-import { getContext, setContext } from "svelte";
+import { getContext, setContext, untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -361,7 +361,8 @@ export const marksActionRow: Attachment<HTMLElement> = (row) => {
 function isOnTheMove(toast: HTMLElement | null): boolean {
   return (
     toast !== null &&
-    (toast.dataset.swiping === "true" ||
+    (toast.dataset.mounted !== "true" ||
+      toast.dataset.swiping === "true" ||
       toast.dataset.removed === "true" ||
       toast.getAnimations().length > 0)
   );
@@ -398,30 +399,41 @@ export class SnackbarRoom {
     this.#leftForNext.clear();
   }
 
-  watches: Attachment<HTMLElement> = (element) => {
+  #keep(card: HTMLElement, measured: number): void {
+    const next = Math.ceil(measured);
+    if (!isOnTheMove(card.parentElement)) {
+      this.#cards.set(card, next);
+      this.#leftForNext.clear();
+    } else if (next > (this.#cards.get(card) ?? 0)) {
+      this.#cards.set(card, next);
+    }
+  }
+
+  #letGo(card: HTMLElement): void {
+    const room = this.current;
+    this.#cards.delete(card);
+    if (!this.#isNextComing()) {
+      this.#leftForNext.clear();
+    } else if (
+      [...this.#cards.keys()].every((other) => isOnTheMove(other.parentElement))
+    ) {
+      this.#leftForNext.set("room", room);
+    }
+  }
+
+  watches: Attachment<HTMLElement> = (card) => {
     const stop = watchRoomBelow(
-      element,
+      card,
       (measured) => {
-        const next = Math.ceil(measured);
-        const isMoving = isOnTheMove(element.parentElement);
-        if (isMoving && next < (this.#cards.get(element) ?? 0)) {
-          return;
-        }
-        this.#cards.set(element, next);
-        if (!isMoving) {
-          this.release();
-        }
+        untrack(() => {
+          this.#keep(card, measured);
+        });
       },
-      element.parentElement ?? undefined,
+      card.parentElement ?? undefined,
     );
     return () => {
       stop();
-      if (!this.#isNextComing()) {
-        this.release();
-      } else if (this.#cards.size === 1) {
-        this.#leftForNext.set("room", this.current);
-      }
-      this.#cards.delete(element);
+      this.#letGo(card);
     };
   };
 }

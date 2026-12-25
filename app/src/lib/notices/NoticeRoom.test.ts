@@ -6,12 +6,15 @@ import { render } from "vitest-browser-svelte";
 import { clearToasts } from "../../../tests/components/clear-toasts";
 import "../../app.css";
 
-import { type Notice, Notices } from "./notices";
+import { type Notice, Notices, type UndoOffer } from "./notices";
 import NoticeRoomHarness from "./NoticeRoomHarness.svelte";
+import { DOCKED_BAR_TOAST_ROOM } from "./toast-room";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const GAP = 16;
+/** Rests a one-line notice further above the window's foot than its own height, as the bottom navigation does. */
+const DOCKED_PX = 120;
 
 beforeEach(() => {
   document.documentElement.dataset.platform = "android";
@@ -21,6 +24,7 @@ afterEach(async () => {
   await page.viewport(PHONE.width, PHONE.height);
   await clearToasts();
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty(DOCKED_BAR_TOAST_ROOM);
 });
 
 function failure(title: string): Notice {
@@ -57,15 +61,7 @@ function noticeTop(title: string): number {
 
 async function restingRoomFor(title: string, belowPx = 0): Promise<number> {
   await expect.element(cardOf(title)).toBeVisible();
-  await expect
-    .poll(() => {
-      const toast = cardOf(title).element();
-      return (
-        toast.getAttribute("data-mounted") === "true" &&
-        toast.getAnimations().length === 0
-      );
-    })
-    .toBe(true);
+  await expect.poll(() => isAtRest(title)).toBe(true);
   await expect
     .poll(
       () =>
@@ -75,47 +71,131 @@ async function restingRoomFor(title: string, belowPx = 0): Promise<number> {
   return roomHeight();
 }
 
-async function lowestRoomUntil(isDone: () => boolean): Promise<number> {
-  let lowest = roomHeight();
-  while (!isDone()) {
-    await new Promise(requestAnimationFrame);
-    lowest = Math.min(lowest, roomHeight());
-  }
-  return lowest;
+function isAtRest(title: string): boolean {
+  const toast = cardOf(title).elements()[0];
+  return (
+    toast instanceof HTMLElement &&
+    toast.dataset.mounted === "true" &&
+    toast.getAnimations().length === 0
+  );
 }
 
-test("keeps the room while one notice makes way for the next", async () => {
-  const notices = await renderWith();
-  const first = failure("First sample failure");
-  notices.show(first);
-  notices.show(failure("Second sample failure"));
-  const room = await restingRoomFor(first.title);
+function isGone(title: string): boolean {
+  return cardOf(title).elements().length === 0;
+}
 
-  notices.withdraw(first);
-  const lowest = await lowestRoomUntil(
-    () =>
-      cardOf("Second sample failure").elements().length > 0 &&
-      cardOf(first.title).elements().length === 0,
+function scrollToTheEnd(): HTMLElement {
+  const scroller = elementMatching("[data-testid=scroller]");
+  scroller.scrollTop = scroller.scrollHeight;
+  return scroller;
+}
+
+async function placesUntil(
+  scroller: HTMLElement,
+  isDone: () => boolean,
+): Promise<ReadonlySet<number>> {
+  const places = new Set([scroller.scrollTop]);
+  while (!isDone()) {
+    await new Promise(requestAnimationFrame);
+    places.add(scroller.scrollTop);
+  }
+  return places;
+}
+
+function dockABar(heightPx: number): void {
+  document.documentElement.style.setProperty(
+    DOCKED_BAR_TOAST_ROOM,
+    `${String(heightPx)}px`,
   );
+}
 
-  expect(lowest).toBe(room);
-  expect(await restingRoomFor("Second sample failure")).toBe(room);
-});
+for (const { order, letsNextIn } of [
+  {
+    order: "once the first has left the page",
+    letsNextIn: (first: string) => expect.poll(() => isGone(first)).toBe(true),
+  },
+  {
+    order: "while the first is still leaving",
+    letsNextIn: () => Promise.resolve(),
+  },
+] as const) {
+  test(`keeps a page at its end where it is as the next notice rises ${order}`, async () => {
+    const notices = await renderWith();
+    dockABar(DOCKED_PX);
+    const first = failure("First sample failure");
+    const next = failure("Second sample failure");
+    notices.waitForExits(() => letsNextIn(first.title));
+    notices.show(first);
+    notices.show(next);
+    const room = await restingRoomFor(first.title);
+    const scroller = scrollToTheEnd();
+    const end = scroller.scrollTop;
 
-test("gives the room up when the notice that was to follow is withdrawn", async () => {
-  const notices = await renderWith();
-  const first = failure("First sample failure");
-  const next = failure("Second sample failure");
-  notices.show(first);
-  notices.show(next);
-  await restingRoomFor(first.title);
+    notices.withdraw(first);
+    const places = await placesUntil(
+      scroller,
+      () => isGone(first.title) && isAtRest(next.title),
+    );
 
-  notices.withdraw(first);
-  notices.withdraw(next);
+    expect([...places]).toEqual([end]);
+    expect(await restingRoomFor(next.title)).toBe(room);
+  });
+}
 
-  await expect.poll(() => roomHeight()).toBe(0);
-  expect(notices.snackbarRoom.current).toBe(0);
-});
+const SAMPLE_OFFER: UndoOffer = {
+  title: "Sample change",
+  undo: () => undefined,
+};
+
+for (const { how, queue, callOff } of [
+  {
+    how: "withdrawn",
+    queue: (notices: Notices, next: Notice) => {
+      notices.show(next);
+    },
+    callOff: (notices: Notices, next: Notice) => {
+      notices.withdraw(next);
+    },
+  },
+  {
+    how: "cleared for screenshot mode",
+    queue: (notices: Notices, next: Notice) => {
+      notices.show(next);
+    },
+    callOff: (notices: Notices) => {
+      notices.clearForScreenshotMode();
+    },
+  },
+  {
+    how: "an offer already taken up",
+    queue: (notices: Notices) => {
+      notices.offerUndo(SAMPLE_OFFER);
+    },
+    callOff: (notices: Notices) => {
+      notices.undo();
+    },
+  },
+] as const) {
+  test(`gives the room up when the notice that was to follow is ${how}`, async () => {
+    const notices = await renderWith();
+    const exit = Promise.withResolvers<undefined>();
+    notices.waitForExits(() => exit.promise);
+    const first = failure("First sample failure");
+    const next = failure("Second sample failure");
+    notices.show(first);
+    const room = await restingRoomFor(first.title);
+    notices.withdraw(first);
+    queue(notices, next);
+    await expect.poll(() => isGone(first.title)).toBe(true);
+    expect(roomHeight()).toBe(room);
+
+    callOff(notices, next);
+
+    await expect.poll(() => roomHeight()).toBe(0);
+    expect(notices.snackbarRoom.current).toBe(0);
+    exit.resolve(undefined);
+  });
+}
 
 test("counts only what the notice covers of a list that ends above the window's foot", async () => {
   const notices = await renderWith(40);
