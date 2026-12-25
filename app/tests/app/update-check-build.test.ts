@@ -15,15 +15,15 @@ interface AndroidBuildStep {
   readonly turnsKotlinFlagOn: boolean;
 }
 
-async function releaseBuildSteps(workflow: string): Promise<string[]> {
+async function androidBuildStepsIn(workflow: string): Promise<string[]> {
   const steps = await readFile(resolve(WORKFLOWS, workflow), "utf8");
   return steps
     .split(STEP_START)
-    .filter((step) => step.includes("tauri android build --apk"));
+    .filter((step) => step.includes("tauri android build"));
 }
 
 async function androidBuildSteps(): Promise<AndroidBuildStep[]> {
-  const steps = await releaseBuildSteps("release.yml");
+  const steps = await androidBuildStepsIn("release.yml");
   return steps.map((step) => ({
     hasCargoFeature: /--features[^\n]*\bupdate-check\b/.test(step),
     turnsKotlinFlagOn: /\n\s+OMNILEAF_UPDATE_CHECK: "?on"?\n/.test(`${step}\n`),
@@ -46,10 +46,11 @@ test("turns the Kotlin update check on exactly where the release builds the APK 
 });
 
 test("the nightly release check builds what the release builds, and the emulator's ABI", async () => {
-  const [released = ""] = await releaseBuildSteps("release.yml");
-  const nightly = await releaseBuildSteps("nightly.yml");
+  const [released = ""] = await androidBuildStepsIn("release.yml");
+  const nightly = await androidBuildStepsIn("nightly.yml");
+  const nightlyReleases = nightly.filter((step) => !step.includes("--debug"));
 
-  expect(nightly.map(environmentAndCommand)).toEqual([
+  expect(nightlyReleases.map(environmentAndCommand)).toEqual([
     environmentAndCommand(released).replace(
       "aarch64 armv7",
       "aarch64 armv7 x86_64",
