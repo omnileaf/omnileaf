@@ -54,7 +54,10 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
-  import { setSnackbarRoom } from "#lib/notices/toast-room.ts";
+  import {
+    isDialogOverNotices,
+    setSnackbarRoom,
+  } from "#lib/notices/toast-room.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
@@ -365,7 +368,10 @@
     {@render navigation()}
   {/if}
   <div
-    class="relative z-notice order-1 desktop-shell:max-medium:fixed desktop-shell:max-medium:inset-x-none desktop-shell:max-medium:inset-be-none"
+    class={[
+      "relative order-1 desktop-shell:max-medium:fixed desktop-shell:max-medium:inset-x-none desktop-shell:max-medium:inset-be-none",
+      isDialogOverNotices() ? "z-dialog" : "z-notice",
+    ]}
   >
     {#key language.resolved}
       <Toasts

@@ -6,6 +6,7 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -109,7 +110,10 @@
           {isInvalid ? m.reader_jump_page_invalid({ count }) : ""}
         </p>
       </div>
-      <div class="flex flex-wrap justify-end gap-sm">
+      <div
+        {@attach marksAndroidPhoneActionRow}
+        class="flex flex-wrap justify-end gap-sm"
+      >
         <Button type="button" look="confirm-cancel" onclick={onClose}>
           {m.library_cancel()}
         </Button>

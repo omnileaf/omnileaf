@@ -13,6 +13,7 @@
   } from "#lib/components/ui/dialog/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
+  import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -181,7 +182,10 @@
         />
       {/key}
     {/if}
-    <div class={cn("flex flex-wrap justify-end gap-sm", look.actions)}>
+    <div
+      {@attach marksAndroidPhoneActionRow}
+      class={cn("flex flex-wrap justify-end gap-sm", look.actions)}
+    >
       {#if screenshot.checking !== undefined}
         <Button variant="plain" class={look.cancel} onclick={close}>
           {m.report_screenshot_cancel()}

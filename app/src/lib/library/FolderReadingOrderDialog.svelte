@@ -10,6 +10,7 @@
     RadioGroupItem,
   } from "#lib/components/ui/radio-group/index.ts";
   import type { LibraryFolder } from "#lib/ipc/bindings.ts";
+  import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import {
@@ -118,7 +119,10 @@
         {/each}
       </RadioGroup>
     </div>
-    <div class="flex flex-wrap justify-end gap-sm">
+    <div
+      {@attach marksAndroidPhoneActionRow}
+      class="flex flex-wrap justify-end gap-sm"
+    >
       <Button look="dialog-secondary" onclick={onClose}>
         {m.library_cancel()}
       </Button>
