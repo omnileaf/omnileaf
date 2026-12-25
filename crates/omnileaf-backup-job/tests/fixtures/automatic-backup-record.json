@@ -2,6 +2,7 @@
   "lastSuccess": {
     "atMs": 1797775320000,
     "place": "homeBackups",
+    "folder": "content://com.android.externalstorage.documents/tree/home",
     "file": "omnileaf-2026-12-20-1402.omnileaf-backup",
     "digest": "a1b2"
   },

@@ -748,6 +748,8 @@ fn the_status_tells_when_backups_began_to_fail_find_no_folder_or_run_late() {
         last_success: Some(crate::record::LastSuccess {
             at_ms: FIRST_RUN_MS,
             place: BackupPlace::InsideApp,
+            folder: None,
+            location: None,
             file: "omnileaf-backup".to_owned(),
             digest: String::new(),
         }),
@@ -2519,6 +2521,8 @@ fn sample_record() -> BackupRecord {
         last_success: Some(crate::LastSuccess {
             at_ms: FIRST_RUN_MS,
             place: BackupPlace::HomeBackups,
+            folder: Some(tree.clone()),
+            location: None,
             file: "omnileaf-2026-12-20-1402.omnileaf-backup".to_owned(),
             digest: "a1b2".to_owned(),
         }),
@@ -2595,6 +2599,9 @@ fn a_record_from_before_contents_were_kept_reads_with_its_backups_unidentified()
     expected.folder_problem = None;
     expected.history_left_out = None;
     expected.unfinished = Vec::new();
+    if let Some(success) = &mut expected.last_success {
+        success.folder = None;
+    }
     for kept in &mut expected.written {
         kept.size = None;
         kept.digest = None;

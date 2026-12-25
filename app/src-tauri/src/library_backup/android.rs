@@ -226,9 +226,28 @@ pub(super) async fn back_up_now<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
 ) -> Result<BackUpNow, IpcError> {
-    let working = works(app).begin(BackupWorkKind::BackingUp, BackupStage::Saving);
+    let working = begin_backup(app, BackupStage::Saving);
     let backed_up = write_backup(app, library).await;
     working.answered(backed_up, |outcome| BackupWorkOutcome::BackedUp { outcome })
+}
+
+/// Lists a backup as under way, for one that first waits or that no page asked for.
+pub(crate) fn begin_backup<R: Runtime>(app: &AppHandle<R>, stage: BackupStage) -> Working {
+    works(app).begin(BackupWorkKind::BackingUp, stage)
+}
+
+/// Backs up into a folder just chosen, with nobody waiting for its answer, since whichever page is open follows it as `working`.
+pub(crate) fn back_up_after_choice<R: Runtime>(app: &AppHandle<R>, working: Working) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        working.reached(BackupStage::Saving);
+        let backed_up = write_backup(&app, &app.state::<Library>()).await;
+        if let Err(error) =
+            working.answered(backed_up, |outcome| BackupWorkOutcome::BackedUp { outcome })
+        {
+            tracing::warn!(?error, "back up into the folder just chosen");
+        }
+    });
 }
 
 async fn write_backup<R: Runtime>(

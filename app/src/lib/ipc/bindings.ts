@@ -306,8 +306,8 @@ export const commands = {
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
 	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
 	changeAutomaticBackups: (settings: BackupSettingsChange_Deserialize) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
-	/**  Asks for a folder for backups alone and keeps it, answering whether one was picked. */
-	chooseBackupsFolder: () => typedError<boolean, IpcError>(__TAURI_INVOKE("choose_backups_folder")),
+	/**  Asks for a folder for backups alone, keeps it and backs up into it at once. */
+	chooseBackupsFolder: () => typedError<BackupsFolderPick, IpcError>(__TAURI_INVOKE("choose_backups_folder")),
 	/**  Every piece of backup work under way, with the results nobody was told of yet. */
 	backupWork: () => __TAURI_INVOKE<BackupWorkList>("backup_work"),
 	/**  Takes the result of a piece of work that ended, answering whether it was still there to take, so only one page ever tells it. */
@@ -349,6 +349,7 @@ export const events = {
 	backupWorkChanged: makeEvent<BackupWorkChanged>("backup-work-changed"),
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
 	folderCountVisibilityChanged: makeEvent<FolderCountVisibilityChanged>("folder-count-visibility-changed"),
+	folderPickedTooLate: makeEvent<FolderPickedTooLate>("folder-picked-too-late"),
 	folderScanChanged: makeEvent<FolderScanChanged>("folder-scan-changed"),
 	folderScansReplaced: makeEvent<FolderScansReplaced>("folder-scans-replaced"),
 	libraryChanged: makeEvent<LibraryChanged>("library-changed"),
@@ -470,6 +471,8 @@ export type BackupSource = { kind: "file" } | { kind: "recent"; id: RecentId } |
 olderDay: string | null };
 
 export type BackupStage = 
+/**  A backup already under way is let finish first, before a folder chosen meanwhile takes effect. */
+"waiting" | 
 /**  A system picker is open, so the work waits for the person. */
 "picking" | "gettingFile" | "checking" | "keepingCopy" | "restoring" | "saving";
 
@@ -526,6 +529,13 @@ export type BackupWorkOutcome = { kind: "chosen"; chosen: ChosenBackup } | { kin
 { kind: "automaticRunEnded" } | 
 /**  The work stopped on an error of the app's own; of a restore or its Undo, nothing tells whether it happened. */
 { kind: "broke" };
+
+/**  How asking for a folder for backups alone ended. */
+export type BackupsFolderPick = "cancelled" | 
+/**  Backups go there from now on, and one is already on its way. */
+"chosen" | 
+/**  Android lets the app only read the folder, so backups go where they went. */
+"readOnly";
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */
 export type BookDamage = {
@@ -834,13 +844,18 @@ export type FolderPage = {
 	next: string & { readonly __brand: "FolderCursor" } | null,
 };
 
+/**  A folder was picked after the app had stopped waiting for one, so nothing came of it. */
+export type FolderPickedTooLate = null;
+
 export type FolderProblem = { kind: "missing" } | { kind: "driveDisconnected" } | { kind: "lostAccess" } | { kind: "looksEmpty" } | { kind: "needsSignIn"; share: NetworkShare } | { kind: "needsMounting"; share: NetworkShare } | { kind: "shareUnreachable"; share: NetworkShare };
 
 export type FolderProblemKind = 
 /**  The folder was moved, deleted or its grant revoked, so choosing it again fixes it. */
 "unreachable" | 
 /**  The folder's documents provider refuses to open a file for writing or to rename one, so only another folder fixes it. */
-"cannotHoldBackups";
+"cannotHoldBackups" | 
+/**  The app can no longer read which folder was chosen, so only choosing one again fixes it. */
+"choiceLost";
 
 export type FolderRescan = {
 	id: string & { readonly __brand: "FolderId" },
@@ -1043,6 +1058,8 @@ export type LastBackup = {
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	atMs: number,
 	place: BackupPlace,
+	/**  Where the folder chosen for backups alone was when it was written there, which may not be the one chosen now. */
+	location: string | null,
 };
 
 export type LastFailure = {

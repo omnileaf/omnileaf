@@ -31,6 +31,17 @@ pub(crate) struct FolderScansReplaced(Vec<FolderScanState>);
 #[serde(transparent)]
 pub(crate) struct BackupWorkChanged(BackupWorkList);
 
+/// A folder was picked after the app had stopped waiting for one, so nothing came of it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Type, Event)]
+pub(crate) struct FolderPickedTooLate;
+
+#[cfg(target_os = "android")]
+pub(crate) fn tell_folder_picked_too_late(app: &AppHandle) {
+    if let Err(error) = FolderPickedTooLate.emit(app) {
+        tracing::warn!(%error, "tell the interface a folder was picked too late");
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum ScansTold {
     One(FolderScanState),

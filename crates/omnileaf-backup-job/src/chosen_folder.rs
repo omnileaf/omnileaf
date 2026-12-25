@@ -1,4 +1,8 @@
-use std::{io, path::Path};
+use std::{
+    fs, io,
+    path::Path,
+    sync::{PoisonError, TryLockError},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +30,10 @@ impl ChosenFolder {
     /// The folder chosen, or none while backups go to the home folder's Backups folder as they do without a choice.
     #[must_use]
     pub fn read(data_folder: &Path) -> Option<Self> {
-        saved_file::read_or_default(&file_of_this_install(data_folder, CHOSEN_FOLDER_FILE))
+        match Choice::read(data_folder) {
+            Choice::Folder(chosen) => Some(chosen),
+            Choice::Home | Choice::Lost => None,
+        }
     }
 
     fn save(chosen: Option<&Self>, data_folder: &Path) -> io::Result<()> {
@@ -36,41 +43,81 @@ impl ChosenFolder {
     }
 }
 
-/// The folder outside the app that backups go to: the one chosen for them, or else the home folder's Backups folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Destination {
-    pub(crate) place: BackupPlace,
-    pub(crate) tree: String,
+/// What the person chose for backups, as saved.
+pub(crate) enum Choice {
+    /// The home folder's Backups folder, as without a choice.
+    Home,
+    Folder(ChosenFolder),
+    /// A folder was chosen, but the file that names it can no longer be read.
+    Lost,
 }
 
-impl Destination {
-    pub(crate) fn of(data_folder: &Path, home_tree: Option<String>) -> Option<Self> {
-        ChosenFolder::read(data_folder)
-            .map(|chosen| Self::chosen(chosen.tree))
-            .or_else(|| home_tree.map(Self::in_home))
+impl Choice {
+    pub(crate) fn read(data_folder: &Path) -> Self {
+        match fs::read(file_of_this_install(data_folder, CHOSEN_FOLDER_FILE)) {
+            Ok(saved) => match serde_json::from_slice(&saved) {
+                Ok(Some(chosen)) => Self::Folder(chosen),
+                Ok(None) => Self::Home,
+                Err(_) => Self::Lost,
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Self::Home,
+            Err(_) => Self::Lost,
+        }
+    }
+}
+
+/// Where backups are meant to go now.
+pub(crate) enum Meant {
+    Folder(Destination),
+    /// The home folder is inside the app, or there is none.
+    InsideApp,
+    /// The folder chosen is not known any more, so backups stay inside the app and never go where nobody chose.
+    ChoiceLost,
+}
+
+impl Meant {
+    pub(crate) fn of(data_folder: &Path, home_tree: Option<String>) -> Self {
+        match (Choice::read(data_folder), home_tree) {
+            (Choice::Folder(chosen), _) => Self::Folder(Destination {
+                place: BackupPlace::ChosenFolder,
+                tree: chosen.tree,
+                location: Some(chosen.location),
+            }),
+            (Choice::Lost, _) => Self::ChoiceLost,
+            (Choice::Home, Some(tree)) => Self::Folder(Destination {
+                place: BackupPlace::HomeBackups,
+                tree,
+                location: None,
+            }),
+            (Choice::Home, None) => Self::InsideApp,
+        }
     }
 
-    pub(crate) fn read(data_folder: &Path) -> Option<Self> {
+    pub(crate) fn read(data_folder: &Path) -> Self {
         Self::of(
             data_folder,
             omnileaf_engine::read_home_tree(data_folder).ok().flatten(),
         )
     }
 
-    fn in_home(tree: String) -> Self {
-        Self {
-            place: BackupPlace::HomeBackups,
-            tree,
+    pub(crate) const fn folder(&self) -> Option<&Destination> {
+        match self {
+            Self::Folder(destination) => Some(destination),
+            Self::InsideApp | Self::ChoiceLost => None,
         }
     }
+}
 
-    fn chosen(tree: String) -> Self {
-        Self {
-            place: BackupPlace::ChosenFolder,
-            tree,
-        }
-    }
+/// The folder outside the app that backups go to: the one chosen for them, or else the home folder's Backups folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Destination {
+    pub(crate) place: BackupPlace,
+    pub(crate) tree: String,
+    /// Where a chosen folder is, as the page tells it.
+    pub(crate) location: Option<String>,
+}
 
+impl Destination {
     /// Whether `kept` was written there.
     pub(crate) fn holds(&self, kept: &KeptBackup) -> bool {
         kept.place == self.place && kept.folder.as_deref() == Some(self.tree.as_str())
@@ -116,19 +163,29 @@ pub(crate) fn reach<'homes>(
     }
 }
 
-/// Sends backups to `picked` from the next run on, or back to the home folder's Backups folder when the home folder itself was picked, and forgets why they could not go where they went before; what earlier folders hold stays there, untouched and uncounted.
-pub fn choose_folder(data_folder: &Path, picked: ChosenFolder) -> io::Result<()> {
-    let _folder_steps = FOLDER_STEPS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+/// Sends backups to `picked` from the next run on, which is due at once, or back to the home folder's Backups folder when the home folder itself was picked, and forgets why they could not go where they went before; what earlier folders hold stays there, untouched and uncounted. Once the choice is saved nothing here fails, since the next run mends a record that could not follow it. A run under way is let finish first, `waits` called before waiting for it.
+pub fn choose_folder(
+    data_folder: &Path,
+    picked: ChosenFolder,
+    waits: impl FnOnce(),
+) -> io::Result<()> {
+    let _folder_steps = match FOLDER_STEPS.try_lock() {
+        Ok(held) => held,
+        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+        Err(TryLockError::WouldBlock) => {
+            waits();
+            FOLDER_STEPS.lock().unwrap_or_else(PoisonError::into_inner)
+        }
+    };
     let home = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
     let chosen = (home.as_deref() != Some(picked.tree.as_str())).then_some(picked);
     ChosenFolder::save(chosen.as_ref(), data_folder)?;
-    let now = Destination::of(data_folder, home);
     let mut record = BackupRecord::read(data_folder);
     record.folder_problem = None;
-    if let Some(now) = now {
+    record.make_due();
+    if let Meant::Folder(now) = Meant::of(data_folder, home) {
         record.readdress(&now);
     }
-    record.save(data_folder)
+    drop(record.save(data_folder));
+    Ok(())
 }

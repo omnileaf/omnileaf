@@ -150,6 +150,8 @@ impl BackupSource {
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 pub(crate) enum BackupStage {
+    /// A backup already under way is let finish first, before a folder chosen meanwhile takes effect.
+    Waiting,
     /// A system picker is open, so the work waits for the person.
     Picking,
     GettingFile,
@@ -688,6 +690,28 @@ mod tests {
                 })
             )]
         );
+    }
+
+    #[test]
+    fn a_backup_into_a_folder_just_chosen_is_listed_as_waiting_until_the_one_under_way_ended() {
+        let works = BackupWorks::default();
+        let under_way = works.begin(BackupWorkKind::BackingUp, BackupStage::Saving);
+        let waiting = works.begin(BackupWorkKind::BackingUp, BackupStage::Waiting);
+        let stages = || {
+            works
+                .current()
+                .works
+                .iter()
+                .map(|work| work.stage)
+                .collect::<Vec<_>>()
+        };
+        let at_first = stages();
+
+        under_way.ended(backed_up());
+        waiting.reached(BackupStage::Saving);
+
+        assert_eq!(at_first, [BackupStage::Saving, BackupStage::Waiting]);
+        assert_eq!(stages(), [BackupStage::Saving, BackupStage::Saving]);
     }
 
     #[test]

@@ -4,8 +4,9 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::{
-    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblemKind, LastFailure,
-    chosen_folder::{ChosenFolder, Destination},
+    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
+    LastFailure,
+    chosen_folder::{ChosenFolder, Meant},
     record::CrashNote,
 };
 
@@ -53,13 +54,15 @@ pub struct HomeFolderProblem {
     pub since_ms: i64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LastBackup {
     /// Crosses as a plain number, which holds every such date exactly.
     #[specta(type = i32)]
     pub at_ms: i64,
     pub place: BackupPlace,
+    /// Where the folder chosen for backups alone was when it was written there, which may not be the one chosen now.
+    pub location: Option<String>,
 }
 
 impl BackupStatus {
@@ -90,9 +93,28 @@ impl BackupStatus {
                 );
             }
         }
+        let meant = Meant::read(data_folder);
+        match &meant {
+            Meant::Folder(destination) => {
+                record
+                    .folder_problem
+                    .take_if(|problem| problem.tree != destination.tree);
+            }
+            Meant::InsideApp => record.folder_problem = None,
+            Meant::ChoiceLost => {
+                record
+                    .folder_problem
+                    .take_if(|problem| problem.kind != FolderProblemKind::ChoiceLost);
+                record.folder_problem.get_or_insert(FolderProblem {
+                    kind: FolderProblemKind::ChoiceLost,
+                    since_ms: now_ms,
+                    tree: String::new(),
+                });
+            }
+        }
         let mut status = Self::of(AutomaticBackups::read(data_folder), &record, now_ms);
         if status.folder_problem.is_none()
-            && let Some(destination) = Destination::read(data_folder)
+            && let Some(destination) = meant.folder()
         {
             status.destination = destination.place;
         }
@@ -105,9 +127,12 @@ impl BackupStatus {
         let last_backup = record.last_success.as_ref().map(|success| LastBackup {
             at_ms: success.at_ms,
             place: success.place,
+            location: success.location.clone(),
         });
         let failure = record.last_failure.filter(|failure| {
-            last_backup.is_none_or(|backup| failure.at_ms > backup.at_ms)
+            last_backup
+                .as_ref()
+                .is_none_or(|backup| failure.at_ms > backup.at_ms)
                 && record
                     .checked_at_ms
                     .is_none_or(|checked| failure.at_ms > checked)

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ChosenFolder, RecentKind, choose_folder, recent};
+use crate::{ChosenFolder, RecentKind, choose_folder, recent, this_install::this_install};
 
 const CHOSEN_TREE: &str = "content://documents.test/tree/cloud%3ASaved";
 const OTHER_TREE: &str = "content://documents.test/tree/cloud%3AElsewhere";
@@ -83,6 +83,7 @@ fn choose_at(library: &TestLibrary, tree: &str, location: &str) -> io::Result<()
             tree: tree.to_owned(),
             location: location.to_owned(),
         },
+        || panic!("no run is under way"),
     )
 }
 
@@ -574,6 +575,381 @@ async fn an_undo_finds_the_copy_its_restore_wrote_never_one_like_it_in_another_f
     assert_eq!(first, Some(copy.clone()));
     assert_eq!(second, Some(twin));
     assert_eq!(library.record().before_restore, [copy]);
+}
+
+#[tokio::test]
+async fn choosing_a_folder_makes_a_backup_due_at_once_however_lately_one_was_made() {
+    let (library, folders) = library_at_home("job-chosen-due").await;
+    run_at(&library, &folders, FIRST_RUN_MS);
+
+    choose(&library, CHOSEN_TREE);
+    let run = run_at(&library, &folders, FIRST_RUN_MS + 60_000);
+    crate::home_folder_chosen(library.path()).unwrap();
+    let home_has_no_say = run_at(&library, &folders, FIRST_RUN_MS + 120_000);
+    choose(&library, HOME_TREE);
+    run_at(&library, &folders, FIRST_RUN_MS + 180_000);
+    crate::home_folder_chosen(library.path()).unwrap();
+    let home_chosen_again = run_at(&library, &folders, FIRST_RUN_MS + 240_000);
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::ChosenFolder));
+    assert_eq!(home_has_no_say, BackupRun::NotDue);
+    assert_eq!(home_chosen_again, BackupRun::Unchanged);
+}
+
+#[tokio::test]
+async fn the_page_tells_where_the_last_backup_really_is_until_one_reaches_the_new_folder() {
+    let (library, folders) = library_at_home("job-chosen-truth").await;
+    choose(&library, CHOSEN_TREE);
+    run_at(&library, &folders, FIRST_RUN_MS);
+
+    choose_at(&library, OTHER_TREE, "Drive › Elsewhere").unwrap();
+    let chosen = BackupStatus::read(library.path(), FIRST_RUN_MS + 60_000);
+    now_at(&library, &folders, FIRST_RUN_MS + 60_000);
+    let backed_up = BackupStatus::read(library.path(), FIRST_RUN_MS + 60_000);
+
+    assert_eq!(chosen.chosen_folder.as_deref(), Some("Drive › Elsewhere"));
+    let last = chosen.last_backup.unwrap();
+    assert_eq!(last.at_ms, FIRST_RUN_MS);
+    assert_eq!(last.place, BackupPlace::ChosenFolder);
+    assert_eq!(last.location.as_deref(), Some(LOCATION));
+    let last = backed_up.last_backup.unwrap();
+    assert_eq!(last.location.as_deref(), Some("Drive › Elsewhere"));
+}
+
+#[tokio::test]
+async fn a_folder_chosen_while_backups_are_inside_the_app_is_not_where_the_last_one_is_yet() {
+    let (library, folders) = library_at_home("job-chosen-truth-inside").await;
+    kept_inside(&library, 0, 1).await;
+
+    choose(&library, CHOSEN_TREE);
+    let chosen = BackupStatus::read(library.path(), FIRST_RUN_MS);
+    run_at(&library, &folders, FIRST_RUN_MS + 60_000);
+    let moved = BackupStatus::read(library.path(), FIRST_RUN_MS + 60_000);
+
+    assert_eq!(chosen.destination, BackupPlace::ChosenFolder);
+    let last = chosen.last_backup.unwrap();
+    assert_eq!((last.place, last.location), (BackupPlace::InsideApp, None));
+    let last = moved.last_backup.unwrap();
+    assert_eq!(last.place, BackupPlace::ChosenFolder);
+    assert_eq!(last.location.as_deref(), Some(LOCATION));
+}
+
+#[tokio::test]
+async fn a_folder_picked_by_another_address_is_where_the_last_backup_is() {
+    let (library, folders) = library_at_home("job-chosen-truth-address").await;
+    run_at(&library, &folders, FIRST_RUN_MS);
+
+    choose(&library, HOME_BACKUPS_TREE);
+    let itself = BackupStatus::read(library.path(), FIRST_RUN_MS)
+        .last_backup
+        .unwrap();
+    choose(&library, HOME_TREE);
+    let through_home = BackupStatus::read(library.path(), FIRST_RUN_MS)
+        .last_backup
+        .unwrap();
+
+    assert_eq!(itself.place, BackupPlace::ChosenFolder);
+    assert_eq!(itself.location.as_deref(), Some(LOCATION));
+    assert_eq!(through_home.place, BackupPlace::HomeBackups);
+    assert_eq!(through_home.location, None);
+}
+
+#[tokio::test]
+async fn a_problem_of_a_folder_backups_no_longer_go_to_is_not_told() {
+    let (library, folders) = library_at_home("job-chosen-other-problem").await;
+    choose(&library, CHOSEN_TREE);
+    folders.gone.set(true);
+    run_at(&library, &folders, FIRST_RUN_MS);
+    let problem = library.record().folder_problem;
+    choose(&library, OTHER_TREE);
+    BackupRecord {
+        folder_problem: problem,
+        ..library.record()
+    }
+    .save(library.path())
+    .unwrap();
+
+    let status = BackupStatus::read(library.path(), FIRST_RUN_MS);
+
+    assert_eq!(status.folder_problem, None);
+    assert_eq!(status.stopped_since_ms, None);
+    assert_eq!(status.destination, BackupPlace::ChosenFolder);
+}
+
+#[tokio::test]
+async fn a_choice_saved_without_its_record_is_no_failure_and_the_next_run_mends_the_record() {
+    let (library, folders) = library_at_home("job-chosen-unrecorded").await;
+    backed_up_daily(&library, &folders, 3).await;
+    let blocked = this_install(library.path()).join("automatic-backup-record.json.partial");
+    fs::create_dir(&blocked).unwrap();
+
+    let chosen = choose_at(&library, HOME_BACKUPS_TREE, LOCATION);
+    fs::remove_dir(&blocked).unwrap();
+    now_at(&library, &folders, FIRST_RUN_MS + 5 * DAY_MS);
+
+    assert!(chosen.is_ok());
+    assert_eq!(folders.names(HOME_BACKUPS_TREE).len(), 3);
+}
+
+#[tokio::test]
+async fn choosing_a_folder_tells_no_failure_a_later_check_had_settled() {
+    let (library, folders) = library_at_home("job-chosen-settled-failure").await;
+    run_at(&library, &folders, FIRST_RUN_MS);
+    crate::record_crash(library.path(), FIRST_RUN_MS + HOUR_MS).unwrap();
+    run_at(&library, &folders, FIRST_RUN_MS + DAY_MS);
+
+    choose(&library, CHOSEN_TREE);
+    let settled = BackupStatus::read(library.path(), FIRST_RUN_MS + DAY_MS);
+    crate::record_crash(library.path(), FIRST_RUN_MS + 2 * DAY_MS).unwrap();
+    choose(&library, OTHER_TREE);
+    let unsettled = BackupStatus::read(library.path(), FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(settled.failure, None);
+    assert_eq!(settled.stopped_since_ms, None);
+    assert!(unsettled.failure.is_some());
+}
+
+fn damage_the_choice(library: &TestLibrary) {
+    fs::write(
+        this_install(library.path()).join("backups-folder.json"),
+        r#"{"tree":"content://doc"#,
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_choice_that_can_no_longer_be_read_is_a_problem_until_a_folder_is_chosen() {
+    let (library, folders) = library_at_home("job-chosen-damaged").await;
+    choose(&library, CHOSEN_TREE);
+    run_at(&library, &folders, FIRST_RUN_MS);
+    damage_the_choice(&library);
+    let later = FIRST_RUN_MS + DAY_MS;
+
+    let at_once = BackupStatus::read(library.path(), later);
+    library.link_folder("While lost").await;
+    let run = run_at(&library, &folders, later);
+    crate::home_folder_chosen(library.path()).unwrap();
+    let after = BackupStatus::read(library.path(), later + DAY_MS);
+    choose(&library, HOME_TREE);
+    let mended = BackupStatus::read(library.path(), later + DAY_MS);
+
+    let problem = at_once.folder_problem.unwrap();
+    assert_eq!(problem.kind, FolderProblemKind::ChoiceLost);
+    assert_eq!(at_once.destination, BackupPlace::InsideApp);
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+    assert!(!folders.home().exists());
+    let problem = after.folder_problem.unwrap();
+    assert_eq!(problem.kind, FolderProblemKind::ChoiceLost);
+    assert_eq!(problem.since_ms, later);
+    assert_eq!(after.stopped_since_ms, Some(later));
+    assert_eq!(mended.folder_problem, None);
+    assert_eq!(mended.destination, BackupPlace::HomeBackups);
+}
+
+#[test]
+fn a_choice_waits_for_the_run_under_way_and_says_that_it_waits() {
+    let data = ScratchFolder::new("job-chosen-waits");
+    let (told, tells) = std::sync::mpsc::channel();
+    let (done, ends) = std::sync::mpsc::channel();
+    let picked = ChosenFolder {
+        tree: CHOSEN_TREE.to_owned(),
+        location: LOCATION.to_owned(),
+    };
+    let limit = std::time::Duration::from_secs(30);
+
+    let running = crate::FOLDER_STEPS.lock().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            choose_folder(data.path(), picked.clone(), || told.send(()).unwrap()).unwrap();
+            done.send(()).unwrap();
+        });
+        tells.recv_timeout(limit).unwrap();
+        assert_eq!(ChosenFolder::read(data.path()), None);
+        assert!(ends.try_recv().is_err());
+        drop(running);
+        ends.recv_timeout(limit).unwrap();
+    });
+
+    assert_eq!(ChosenFolder::read(data.path()), Some(picked));
+}
+
+fn in_use(trees: &[&str]) -> std::collections::BTreeSet<String> {
+    trees.iter().map(|&tree| tree.to_owned()).collect()
+}
+
+#[tokio::test]
+async fn a_folder_left_for_another_stays_in_use_until_no_undo_can_need_it() {
+    let (library, folders) = library_at_home("job-chosen-in-use").await;
+    let bytes = backup_of(&library).await;
+    choose(&library, CHOSEN_TREE);
+    let note = crate::RestoreNote::of_restore(library.path(), ([1; 16], None), Vec::new());
+    note.save(library.path()).unwrap();
+    keep_copy_at(&library, &folders, FIRST_RUN_MS, &bytes).unwrap();
+
+    choose(&library, OTHER_TREE);
+    let while_open = crate::trees_in_use(library.path());
+    let untold = crate::trees_in_use_at_launch(library.path());
+    crate::RestoreNote::remove(library.path(), [1; 16]).unwrap();
+    let told = crate::trees_in_use_at_launch(library.path());
+    damage_the_choice(&library);
+
+    assert_eq!(while_open, Some(in_use(&[CHOSEN_TREE, OTHER_TREE])));
+    assert_eq!(untold, Some(in_use(&[CHOSEN_TREE, OTHER_TREE])));
+    assert_eq!(told, Some(in_use(&[OTHER_TREE])));
+    assert_eq!(crate::trees_in_use(library.path()), None);
+    assert_eq!(crate::trees_in_use_at_launch(library.path()), None);
+}
+
+#[tokio::test]
+async fn a_copy_a_failed_restore_left_in_the_folder_before_is_deleted_by_the_next_run() {
+    let (library, folders) = library_at_home("job-chosen-unused-copy").await;
+    let bytes = backup_of(&library).await;
+    choose(&library, CHOSEN_TREE);
+    let copy = keep_copy_at(&library, &folders, FIRST_RUN_MS, &bytes).unwrap();
+    choose(&library, OTHER_TREE);
+    folders.gone.set(true);
+    crate::drop_before_restore(library.path(), &folders, &Mutex::new(()), &copy);
+    let left = library.record().unfinished;
+    let kept_for_it = crate::trees_in_use_at_launch(library.path());
+
+    folders.gone.set(false);
+    now_at(&library, &folders, FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(left, [copy]);
+    assert_eq!(kept_for_it, Some(in_use(&[CHOSEN_TREE, OTHER_TREE])));
+    assert!(folders.names(CHOSEN_TREE).is_empty());
+    assert!(library.record().unfinished.is_empty());
+    assert_eq!(
+        crate::trees_in_use_at_launch(library.path()),
+        Some(in_use(&[OTHER_TREE]))
+    );
+}
+
+#[tokio::test]
+async fn what_was_begun_in_a_folder_the_app_lost_is_forgotten_at_launch() {
+    let (library, folders) = library_at_home("job-chosen-lost-unfinished").await;
+    let bytes = backup_of(&library).await;
+    let mut left = Vec::new();
+    for (minute, tree) in [CHOSEN_TREE, HOME_BACKUPS_TREE, OTHER_TREE]
+        .into_iter()
+        .enumerate()
+    {
+        choose(&library, tree);
+        let at_ms = FIRST_RUN_MS + i64::try_from(minute).unwrap() * 60_000;
+        left.push(keep_copy_at(&library, &folders, at_ms, &bytes).unwrap());
+    }
+    let mut record = library.record();
+    record.before_restore.clear();
+    record.unfinished.clone_from(&left);
+    record.save(library.path()).unwrap();
+
+    crate::forget_begun_out_of_reach(library.path(), &[HOME_BACKUPS_TREE.to_owned()]);
+
+    assert_eq!(library.record().unfinished, left[1..]);
+}
+
+#[tokio::test]
+async fn a_restore_a_change_of_folder_and_an_undo_bring_the_library_back() {
+    for next in [OTHER_TREE, HOME_BACKUPS_TREE, HOME_TREE] {
+        let (library, folders) = library_at_home("job-chosen-undo").await;
+        let earlier = backup_of(&library).await;
+        categorise(&library, "Later").await;
+        if next != HOME_BACKUPS_TREE {
+            choose(&library, CHOSEN_TREE);
+        }
+        let replaced = backup_of(&library).await;
+        let copy = keep_copy_at(&library, &folders, FIRST_RUN_MS, &replaced).unwrap();
+        open(library.path())
+            .await
+            .restore_backup(LibraryBackup::parse(&earlier).unwrap())
+            .await
+            .unwrap();
+        assert!(category_names(&library).await.is_empty());
+
+        choose(&library, next);
+        now_at(&library, &folders, FIRST_RUN_MS + 60_000);
+        now_at(&library, &folders, FIRST_RUN_MS + 120_000);
+        let told = crate::RecentId {
+            place: copy.place,
+            file: copy.file.clone(),
+        };
+        let found =
+            crate::recorded_safety_copy(library.path(), &told, copy.digest.as_deref().unwrap())
+                .unwrap();
+        let tree = found.folder.clone().unwrap();
+        assert!(crate::trees_in_use(library.path()).unwrap().contains(&tree));
+        let folder = crate::chosen_folder::reach(&folders, found.place, Some(&tree)).unwrap();
+        let read = folder.read(&found.file, u64::MAX >> 1).unwrap();
+        assert!(found.matches_safety_copy(read.as_slice()).unwrap());
+        open(library.path())
+            .await
+            .restore_backup(LibraryBackup::parse(&read).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(category_names(&library).await, ["Later"], "{next}");
+    }
+}
+
+#[tokio::test]
+async fn a_backup_like_the_last_in_the_new_folder_is_not_this_app_s_last_one() {
+    let (library, folders) = library_at_home("job-chosen-look-alike").await;
+    choose(&library, CHOSEN_TREE);
+    run_at(&library, &folders, FIRST_RUN_MS);
+    let bytes = backup_of(&library).await;
+    keep_copy_at(&library, &folders, FIRST_RUN_MS, &bytes).unwrap();
+    fs::create_dir_all(folders.at(OTHER_TREE)).unwrap();
+    for file in folders.names(CHOSEN_TREE) {
+        let copied = folders.at(OTHER_TREE).join(&file);
+        fs::copy(folders.at(CHOSEN_TREE).join(&file), copied).unwrap();
+    }
+
+    choose(&library, OTHER_TREE);
+    let shown = listed(&library, &folders);
+    let run = run_at(&library, &folders, FIRST_RUN_MS + DAY_MS);
+
+    assert!(shown.is_empty());
+    assert_eq!(run, BackupRun::Written(BackupPlace::ChosenFolder));
+    assert_eq!(listed(&library, &folders).len(), 1);
+}
+
+#[test]
+fn only_the_device_s_own_storage_has_two_addresses_for_one_folder() {
+    let same = |home: &str, chosen: &str| {
+        let home = (BackupPlace::HomeBackups, Some(home));
+        let chosen = (BackupPlace::ChosenFolder, Some(chosen));
+        let is_same = crate::chosen_folder::is_same_folder(home, chosen);
+        assert_eq!(is_same, crate::chosen_folder::is_same_folder(chosen, home));
+        is_same
+    };
+
+    assert!(same(HOME_TREE, HOME_BACKUPS_TREE));
+    assert!(!same(HOME_TREE, HOME_TREE));
+    assert!(!same(HOME_BACKUPS_TREE, HOME_TREE));
+    assert!(!same(CHOSEN_TREE, &format!("{CHOSEN_TREE}%2FBackups")));
+}
+
+#[tokio::test]
+async fn a_chosen_folder_that_fails_to_list_while_tidying_keeps_every_backup_in_the_record() {
+    let (library, scratch) = keeping_three("job-chosen-unlisted").await;
+    let folder = GoneAfterRename {
+        inner: UnheardRename {
+            inner: ProviderFolder(scratch.path().join("Saved")),
+            ends: Cell::new(RenameEnds::Heard),
+        },
+        offline: Cell::new(false),
+        renames: Cell::new(0),
+    };
+    choose(&library, CHOSEN_TREE);
+    let mut written = backed_up_by_hand(&library, &Fixed(&folder), 0..3);
+    folder.renames.set(0);
+    folder.offline.set(true);
+    let offline = now_at(&library, &Fixed(&folder), FIRST_RUN_MS + 3 * DAY_MS);
+    written.push(library.record().last_success.unwrap().file);
+
+    assert_eq!(offline, BackupRun::Written(BackupPlace::ChosenFolder));
+    let recorded = recorded_in(&library, BackupPlace::ChosenFolder);
+    assert!(recorded.into_iter().map(|(file, _)| file).eq(written));
 }
 
 /// Holds another file under `name` as soon as the one there has been read, as somebody saving over it does.

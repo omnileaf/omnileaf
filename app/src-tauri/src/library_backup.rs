@@ -11,7 +11,9 @@ mod transfers;
 pub(crate) mod work;
 
 #[cfg(target_os = "android")]
-pub(crate) use android::{chosen_backups, expire_choices, settle_untold, transfers};
+pub(crate) use android::{
+    back_up_after_choice, begin_backup, chosen_backups, expire_choices, settle_untold, transfers,
+};
 use omnileaf_backup_job::{
     BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, LeftInHome,
     RecentBackup, RecentId,

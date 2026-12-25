@@ -9,6 +9,8 @@ use std::{
 pub(crate) use android::{ask, back_up_if_due, opened, plugin};
 use omnileaf_backup_job::{BackupSettingsChange, BackupStatus};
 use omnileaf_engine::Library;
+use serde::Serialize;
+use specta::Type;
 use tauri::{AppHandle, Runtime};
 
 use crate::ipc_error::IpcError;
@@ -31,6 +33,21 @@ pub(crate) async fn status(
     } else {
         status.without_counts()
     })
+}
+
+/// How asking for a folder for backups alone ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum BackupsFolderPick {
+    Cancelled,
+    /// Backups go there from now on, and one is already on its way.
+    Chosen,
+    /// Android lets the app only read the folder, so backups go where they went.
+    ReadOnly,
 }
 
 static CHANGE_SETTINGS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

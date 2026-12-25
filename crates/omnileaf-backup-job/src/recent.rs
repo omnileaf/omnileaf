@@ -5,7 +5,7 @@ use specta::Type;
 
 use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, KeptBackup,
-    chosen_folder::Destination,
+    chosen_folder::Meant,
     folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder},
 };
 
@@ -43,20 +43,19 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
     let settings = AutomaticBackups::read(data_folder);
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
     let private_names = private.names().unwrap_or_default();
-    let destination = Destination::read(data_folder);
-    let outside_names = destination
-        .as_ref()
-        .and_then(|destination| destination.reach(homes)?.names().ok());
+    let meant = Meant::read(data_folder);
+    let destination = meant.folder();
+    let outside_names = destination.and_then(|destination| destination.reach(homes)?.names().ok());
     let fell_back = record
         .folder_problem
         .as_ref()
-        .zip(destination.as_ref())
+        .zip(destination)
         .is_some_and(|(problem, destination)| destination.tree == problem.tree)
         || record
             .last_success
             .as_ref()
             .is_some_and(|backup| backup.place == BackupPlace::InsideApp);
-    let current = match (&destination, &outside_names) {
+    let current = match (destination, &outside_names) {
         (Some(destination), Some(names)) if !fell_back => {
             (destination.place, Some(destination.tree.as_str()), names)
         }
@@ -65,9 +64,7 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
     let is_listed = |kept: &KeptBackup| match kept.place {
         BackupPlace::InsideApp => private_names.contains(&kept.file),
         BackupPlace::HomeBackups | BackupPlace::ChosenFolder => {
-            destination
-                .as_ref()
-                .is_some_and(|destination| destination.holds(kept))
+            destination.is_some_and(|destination| destination.holds(kept))
                 && outside_names
                     .as_ref()
                     .is_some_and(|names| names.contains(&kept.file))
@@ -113,12 +110,10 @@ pub fn recorded(data_folder: &Path, id: &RecentId) -> Option<KeptBackup> {
 #[must_use]
 pub fn recorded_with_kind(data_folder: &Path, id: &RecentId) -> Option<(KeptBackup, RecentKind)> {
     let record = BackupRecord::read(data_folder);
-    let destination = Destination::read(data_folder);
-    let is_current = |kept: &KeptBackup| {
-        destination
-            .as_ref()
-            .is_some_and(|destination| destination.holds(kept))
-    };
+    let meant = Meant::read(data_folder);
+    let destination = meant.folder();
+    let is_current =
+        |kept: &KeptBackup| destination.is_some_and(|destination| destination.holds(kept));
     let mut named = record
         .written
         .into_iter()

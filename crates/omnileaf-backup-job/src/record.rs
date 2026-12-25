@@ -140,7 +140,7 @@ impl KeptBackup {
 pub struct FolderProblem {
     pub kind: FolderProblemKind,
     pub since_ms: i64,
-    /// The home folder or the chosen one the problem was found in, so choosing another one tries it at once.
+    /// The home folder or the chosen one the problem was found in, so choosing another one tries it at once; empty when the choice itself was lost.
     pub tree: String,
 }
 
@@ -151,6 +151,8 @@ pub enum FolderProblemKind {
     Unreachable,
     /// The folder's documents provider refuses to open a file for writing or to rename one, so only another folder fixes it.
     CannotHoldBackups,
+    /// The app can no longer read which folder was chosen, so only choosing one again fixes it.
+    ChoiceLost,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,9 +160,32 @@ pub enum FolderProblemKind {
 pub struct LastSuccess {
     pub at_ms: i64,
     pub place: BackupPlace,
+    /// The tree of the folder it was written into, absent inside the app and for one recorded before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// Where a folder chosen for backups alone was then, which the page tells once backups go elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
     pub file: String,
     /// The hex digest of the records the backup holds, which the next run compares to tell whether anything changed.
     pub digest: String,
+}
+
+impl LastSuccess {
+    /// Where it was written, by the backup of its name in `written` when the record is from before folders were kept with it.
+    fn address<'record>(
+        &'record self,
+        written: &'record [KeptBackup],
+    ) -> (BackupPlace, Option<&'record str>) {
+        let folder = self.folder.as_deref().or_else(|| {
+            written
+                .iter()
+                .rev()
+                .find(|kept| kept.place == self.place && kept.file == self.file)
+                .and_then(|kept| kept.folder.as_deref())
+        });
+        (self.place, folder)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
@@ -217,16 +242,11 @@ impl BackupRecord {
     }
 
     /// Has the copy of `inside` made as `file` in the folder outside the app take its place, so it keeps its turn to be pruned, with the one inside after it until that is deleted.
-    pub(crate) fn moved_out(
-        &mut self,
-        inside: &KeptBackup,
-        (place, tree): (BackupPlace, Option<&str>),
-        file: &str,
-    ) {
+    pub(crate) fn moved_out(&mut self, inside: &KeptBackup, to: &Destination, file: &str) {
         let copied = self
             .written
             .iter()
-            .position(|kept| kept.is_in(place, tree) && kept.file == file)
+            .position(|kept| kept.is_in(to.place, Some(&to.tree)) && kept.file == file)
             .map(|at| self.written.remove(at));
         let turn = self.written.iter().position(|kept| kept == inside);
         if let (Some(copied), Some(turn)) = (copied, turn) {
@@ -236,7 +256,9 @@ impl BackupRecord {
             && success.place == inside.place
             && success.file == inside.file
         {
-            success.place = place;
+            success.place = to.place;
+            success.folder = Some(to.tree.clone());
+            success.location.clone_from(&to.location);
             file.clone_into(&mut success.file);
         }
     }
@@ -287,20 +309,23 @@ impl BackupRecord {
             .retain(|kept| !kept.is_in(place, folder) || keep(kept));
     }
 
+    /// Has the next run back up whenever it comes, without telling again of a failure from before the last check.
+    pub(crate) fn make_due(&mut self) {
+        let checked = self.checked_at_ms.take();
+        self.last_failure
+            .take_if(|failure| checked.is_some_and(|checked| failure.at_ms <= checked));
+    }
+
     /// Gives every backup recorded in the folder `now` names that address of it, whichever it was written by, so all of them are listed and pruned there.
     pub(crate) fn readdress(&mut self, now: &Destination) {
         let address = (now.place, Some(now.tree.as_str()));
-        let last_folder = self.last_success.as_ref().and_then(|success| {
-            self.written
-                .iter()
-                .rev()
-                .find(|kept| kept.place == success.place && kept.file == success.file)
-        });
-        let is_last_there = last_folder.is_some_and(|kept| is_same_folder(kept.address(), address));
+        let written = &self.written;
         if let Some(success) = &mut self.last_success
-            && is_last_there
+            && is_same_folder(success.address(written), address)
         {
             success.place = now.place;
+            success.folder = Some(now.tree.clone());
+            success.location.clone_from(&now.location);
         }
         for kept in self
             .written

@@ -10,7 +10,7 @@ use omnileaf_engine::{BackupMaking, BackupRefusal, BackupSnapshot, LibraryBackup
 use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
-    chosen_folder::{ChosenFolder, Destination, reach},
+    chosen_folder::{Choice, Destination, Meant, reach},
     folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder},
     names::{
         backup_name, before_restore_name, free_name, is_before_restore_name, name_of_partial,
@@ -126,6 +126,8 @@ struct Target<'a> {
     place: BackupPlace,
     /// The tree of the folder outside the app, absent inside it.
     tree: Option<String>,
+    /// Where a folder chosen for backups alone is, as the page tells it.
+    location: Option<String>,
     folder: &'a dyn BackupFolder,
     files: Vec<ListedFile>,
 }
@@ -136,6 +138,7 @@ impl<'a> Target<'a> {
         private.files().ok().map(|files| Self {
             place: BackupPlace::InsideApp,
             tree: None,
+            location: None,
             folder: private,
             files,
         })
@@ -270,15 +273,19 @@ fn back_up<T: SharedTurn>(
         return BackupRun::NothingToBackUp;
     }
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
-    let destination = Destination::of(data_folder, snapshot.home_tree().map(str::to_owned));
-    let folder = run.reach(destination.as_ref(), homes);
-    let Some(mut target) = run.target(destination.as_ref(), folder.as_deref(), &private) else {
+    let meant = Meant::of(data_folder, snapshot.home_tree().map(str::to_owned));
+    if let Meant::Folder(destination) = &meant {
+        run.record.readdress(destination);
+    }
+    let folder = run.reach(&meant, homes);
+    let Some(mut target) = run.target(&meant, folder.as_deref(), &private) else {
         return run.fail(FailureKind::Unwritable);
     };
-    if target.tree.is_some() && run.move_out(&mut target, &private).is_err() {
-        if let Some(destination) = &destination {
-            run.note_problem(FolderProblemKind::Unreachable, &destination.tree);
-        }
+    if let Meant::Folder(destination) = &meant
+        && target.tree.is_some()
+        && run.move_out(destination, &mut target, &private).is_err()
+    {
+        run.note_problem(FolderProblemKind::Unreachable, &destination.tree);
         let Some(inside) = Target::inside(&private) else {
             return run.fail(FailureKind::Unwritable);
         };
@@ -293,6 +300,7 @@ fn back_up<T: SharedTurn>(
             run.record.folder_problem = None;
         }
         run.checked();
+        run.settle_elsewhere(&target, &private, homes);
         return BackupRun::Unchanged;
     }
     let (bytes, history_left_out) = match backup_bytes(snapshot, making) {
@@ -313,7 +321,11 @@ fn back_up<T: SharedTurn>(
     );
     match written {
         Ok(_) if overtaken() => BackupRun::Overtaken,
-        Ok((file, written_to)) => run.succeeded(&written_to, &file, digest, history_left_out),
+        Ok((file, written_to)) => {
+            let ended = run.succeeded(&written_to, &file, digest, history_left_out);
+            run.settle_elsewhere(&written_to, &private, homes);
+            ended
+        }
         Err(WriteFailure::Failed(kind) | WriteFailure::Unrecorded(kind)) => run.fail(kind),
         Err(WriteFailure::Refused(_)) => run.fail(FailureKind::Unwritable),
     }
@@ -338,10 +350,10 @@ pub fn keep_before_restore(
         is_waited_for: &|| false,
     };
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
-    let destination = Destination::read(data_folder);
-    let folder = run.reach(destination.as_ref(), homes);
+    let meant = Meant::read(data_folder);
+    let folder = run.reach(&meant, homes);
     let target = run
-        .target(destination.as_ref(), folder.as_deref(), &private)
+        .target(&meant, folder.as_deref(), &private)
         .ok_or(FailureKind::Unwritable)?;
     let name = before_restore_name(making.now_ms, making.utc_offset_minutes);
     match run.write_with_fallback(
@@ -411,19 +423,18 @@ fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
     }
 }
 
-/// Forgets why backups could not go to the home folder, so a home folder chosen again, even the same one, is tried on the next run; while a folder is chosen for backups alone, the home folder has no say in them.
+/// Forgets why backups could not go to the home folder, so a home folder chosen again, even the same one, is tried on the next run, which is due at once; while a folder is chosen for backups alone, the home folder has no say in them.
 pub fn home_folder_chosen(data_folder: &Path) -> io::Result<()> {
     let _folder_steps = FOLDER_STEPS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if ChosenFolder::read(data_folder).is_some() {
+    if !matches!(Choice::read(data_folder), Choice::Home) {
         return Ok(());
     }
     let mut record = BackupRecord::read(data_folder);
-    if record.folder_problem.take().is_some() {
-        record.save(data_folder)?;
-    }
-    Ok(())
+    record.folder_problem = None;
+    record.make_due();
+    record.save(data_folder)
 }
 
 /// Records a run that stopped on a panic, once its folder lock has been given back by the unwinding.
@@ -456,10 +467,11 @@ impl Run<'_> {
     /// The folder backups are meant for, unless it refused to hold them.
     fn reach<'homes>(
         &self,
-        destination: Option<&Destination>,
+        meant: &Meant,
         homes: &'homes dyn HomeFolders,
     ) -> Option<Box<dyn BackupFolder + 'homes>> {
-        destination
+        meant
+            .folder()
             .filter(|destination| !self.refused_by(&destination.tree))
             .and_then(|destination| destination.reach(homes))
     }
@@ -467,24 +479,26 @@ impl Run<'_> {
     /// The folder backups are meant for while it can be listed, noting a problem when it can't, or else the app's own folder.
     fn target<'folder>(
         &mut self,
-        destination: Option<&Destination>,
+        meant: &Meant,
         folder: Option<&'folder dyn BackupFolder>,
         private: &'folder PathFolder,
     ) -> Option<Target<'folder>> {
-        match (destination, folder) {
-            (Some(destination), Some(folder)) => {
+        match (meant, folder) {
+            (Meant::Folder(destination), Some(folder)) => {
                 if let Ok(files) = folder.files() {
                     return Some(Target {
                         place: destination.place,
                         tree: Some(destination.tree.clone()),
+                        location: destination.location.clone(),
                         folder,
                         files,
                     });
                 }
                 self.note_problem(FolderProblemKind::Unreachable, &destination.tree);
             }
-            (None, _) => self.record.folder_problem = None,
-            (Some(_), None) => {}
+            (Meant::Folder(_), None) => {}
+            (Meant::InsideApp, _) => self.record.folder_problem = None,
+            (Meant::ChoiceLost, _) => self.note_problem(FolderProblemKind::ChoiceLost, ""),
         }
         Target::inside(private)
     }
@@ -568,6 +582,8 @@ impl Run<'_> {
         self.record.last_success = Some(LastSuccess {
             at_ms: self.making.now_ms,
             place,
+            folder: target.tree.clone(),
+            location: target.location.clone(),
             file: file.to_owned(),
             digest,
         });
@@ -587,7 +603,12 @@ impl Run<'_> {
     }
 
     /// Copies the automatic backups kept inside the app into the folder backups go to now, the first written first, each deleted inside only once its copy is whole there and recorded, so a run stopped anywhere leaves one of the two; the rest wait for a later run once a restore waits or the folder takes no more; it fails only when the folder can no longer be listed.
-    fn move_out(&mut self, target: &mut Target<'_>, private: &PathFolder) -> io::Result<()> {
+    fn move_out(
+        &mut self,
+        destination: &Destination,
+        target: &mut Target<'_>,
+        private: &PathFolder,
+    ) -> io::Result<()> {
         let inside: Vec<KeptBackup> = self
             .record
             .written_in(BackupPlace::InsideApp, None)
@@ -617,8 +638,7 @@ impl Run<'_> {
                 target.files = target.folder.files()?;
                 return Ok(());
             };
-            self.record
-                .moved_out(&kept, (target.place, target.tree.as_deref()), &file);
+            self.record.moved_out(&kept, destination, &file);
             if self.record.save_onto_disk(self.data_folder).is_err() {
                 return Ok(());
             }
@@ -780,6 +800,47 @@ impl Run<'_> {
             };
             if !list.contains(&backup) {
                 list.push(backup);
+            }
+        }
+    }
+
+    /// Settles what earlier runs left unfinished in every folder but `target`, such as one backups went to before, so nothing waits there for a run that never comes again; the folder this run found a problem in is left for a later one.
+    fn settle_elsewhere(
+        &mut self,
+        target: &Target<'_>,
+        private: &PathFolder,
+        homes: &dyn HomeFolders,
+    ) {
+        let mut folders: Vec<(BackupPlace, Option<String>)> = Vec::new();
+        for kept in &self.record.unfinished {
+            let folder = (kept.place, kept.folder.clone());
+            let is_out_of_reach = self
+                .record
+                .folder_problem
+                .as_ref()
+                .is_some_and(|problem| folder.1.as_ref() == Some(&problem.tree));
+            if folder != (target.place, target.tree.clone())
+                && !is_out_of_reach
+                && !folders.contains(&folder)
+            {
+                folders.push(folder);
+            }
+        }
+        for (place, tree) in folders {
+            if (self.is_waited_for)() {
+                return;
+            }
+            let outside = reach(homes, place, tree.as_deref());
+            let folder: &dyn BackupFolder = outside.as_deref().unwrap_or(private);
+            if let Ok(files) = folder.files() {
+                self.settle_unfinished(&Target {
+                    place,
+                    tree,
+                    location: None,
+                    folder,
+                    files,
+                });
+                self.keep();
             }
         }
     }
