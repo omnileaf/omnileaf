@@ -641,6 +641,13 @@
     });
   }
 
+  /** Waits a tick, as Screenshot mode clears the notices in the same turn as it takes the crop away. */
+  function sayOldFileGone(): void {
+    void tick().then(() => {
+      noticeFailure(notices, m.reader_crop_old_file_gone());
+    });
+  }
+
   /** Takes the crop off the screen at once, with no motion that would still show it. */
   function revokePanelExport(): void {
     panelExport = undefined;
@@ -3314,9 +3321,7 @@
           panelExport = undefined;
         }}
         onSaved={sayPanelSaved}
-        onOldFileGone={() => {
-          noticeFailure(notices, m.reader_crop_old_file_gone());
-        }}
+        onOldFileGone={sayOldFileGone}
         onReturnFocus={() => {
           moreMenu?.focusTrigger();
         }}
