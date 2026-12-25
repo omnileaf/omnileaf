@@ -92,6 +92,17 @@ const BACKEND: FakeBackend = {
     markedBack = [...books];
     return null;
   },
+  seriesLabels: () => ({
+    keepsLabels: true,
+    categories: [],
+    tags: [],
+    suggestedTags: [],
+  }),
+  previewRemoval: (targets) => ({
+    books: targets.length,
+    files: targets.length,
+    folders: 1,
+  }),
   offerInterfaceErrorReport: reports.offer,
 };
 
@@ -325,4 +336,47 @@ test("picks every series of the tab with Ctrl A", async ({ page }) => {
   await expect(selectedCount(page, LIBRARY.length)).toBeVisible();
   await scrollToTheEnd(page, choice(page, LIBRARY.length - 1));
   await expect(choice(page, LIBRARY.length - 1)).toBeChecked();
+});
+
+test.describe("with a dialog open over the picked series", () => {
+  test.skip(({ hasTouch }) => hasTouch, "a keyboard and pointer");
+
+  test("selects the text of the tag field with Ctrl A, not the tab", async ({
+    page,
+  }) => {
+    await openSelecting(page);
+    await page.getByRole("button", { name: "Tags", exact: true }).click();
+    const field = page.getByRole("textbox", { name: "Add a tag" });
+    await field.fill("harbour");
+
+    await field.press("ControlOrMeta+A");
+    await framesPassed(page);
+
+    expect(
+      await field.evaluate((input: HTMLInputElement) => [
+        input.selectionStart,
+        input.selectionEnd,
+      ]),
+    ).toEqual([0, "harbour".length]);
+    expect(idsAsked).toEqual([]);
+    await expect(selectedCount(page, 1)).toBeVisible();
+  });
+
+  test("keeps the picks when Ctrl A is pressed over Remove", async ({
+    page,
+  }) => {
+    await openSelecting(page);
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    const dialog = page.getByRole("alertdialog", {
+      name: "Remove from your library?",
+    });
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press("ControlOrMeta+A");
+    await framesPassed(page);
+
+    expect(idsAsked).toEqual([]);
+    await expect(dialog).toBeVisible();
+    await expect(selectedCount(page, 1)).toBeVisible();
+  });
 });

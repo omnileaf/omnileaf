@@ -207,6 +207,7 @@
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
+  import { shortcut } from "#lib/shortcut.ts";
 
   import UpdateBanner from "#lib/updates/UpdateBanner.svelte";
   import {
@@ -1406,17 +1407,13 @@
     });
   }
 
-  function keyWhileSelecting(event: KeyboardEvent): void {
-    if (!selection.isSelecting || event.defaultPrevented) {
-      return;
-    }
-    if (event.key === "Escape") {
+  function endOnEscape(event: KeyboardEvent): void {
+    if (
+      selection.isSelecting &&
+      !event.defaultPrevented &&
+      event.key === "Escape"
+    ) {
       selection.end();
-      return;
-    }
-    if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      void wholeTab.selectAll();
     }
   }
 
@@ -1688,7 +1685,23 @@
   <SeriesCount count={seriesCount.count} {...countLine} />
 {/snippet}
 
-<svelte:window onkeydown={keyWhileSelecting} onclick={clearOnEmptySpace} />
+<svelte:window
+  {@attach shortcut(
+    ...(selection.isSelecting && !isAnotherSheetOpen
+      ? [
+          {
+            key: "a",
+            command: data.appInfo.platform,
+            run: () => {
+              void wholeTab.selectAll();
+            },
+          },
+        ]
+      : []),
+  )}
+  onkeydown={endOnEscape}
+  onclick={clearOnEmptySpace}
+/>
 
 <RemoveFromLibraryDialog
   targets={removing}
