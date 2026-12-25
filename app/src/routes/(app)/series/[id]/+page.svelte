@@ -73,6 +73,7 @@
   } from "#lib/series/book-acknowledgement.svelte.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
+  import { listReadSeriesFolder } from "#lib/series/list-read-series-folder.svelte.ts";
   import {
     keptBooksReadTo,
     listedSeriesBooks,
@@ -292,6 +293,11 @@
     !holdsBooks ||
       books?.list.kind === "failed" ||
       (books?.list.kind === "loaded" && books.list.isComplete),
+  );
+  listReadSeriesFolder(() =>
+    found === undefined || isUpNextStale || books?.list.kind !== "loaded"
+      ? undefined
+      : { upNext: found.overview.upNext, firstShown: books.list.items[0] },
   );
   const partlyAway = $derived.by(() => {
     const connection = found?.overview.connection;

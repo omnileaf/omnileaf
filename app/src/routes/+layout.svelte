@@ -126,7 +126,7 @@
     setScheduledRescansSetting,
   } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
   import {
-    ReaderReturns,
+    readerReturnsFor,
     setReaderReturns,
   } from "#lib/navigation/reader-returns.ts";
   import {
@@ -162,6 +162,7 @@
     screenshotModeShortcutForDocument,
     setScreenshotModeShortcut,
   } from "#lib/screenshot-mode/shortcut-setting.svelte.ts";
+  import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import { shortcut } from "#lib/shortcut.ts";
   import FileDropSync from "#lib/drop/FileDropSync.svelte";
   import { reportFailure } from "#lib/errors/report-failure.ts";
@@ -287,7 +288,8 @@
   );
   setScrollMemory(new ScrollMemory());
   setOpenGroupsMemory(new ScreenMemory());
-  const readerReturns = setReaderReturns(new ReaderReturns());
+  const readerReturns = setReaderReturns(readerReturnsFor(document));
+  const historyEntries = setHistoryEntries(followHistoryEntries());
   onMount(() =>
     screenshotMode.onMaskChanged(() => {
       readerReturns.forgetLists();
@@ -295,10 +297,13 @@
   );
   afterNavigate(({ to, shallow }) => {
     if (!shallow && to?.route.id !== READER_ROUTE_ID) {
-      readerReturns.forget();
+      readerReturns.arrived({
+        isSearchBehind: historyEntries.paths
+          .slice(0, -1)
+          .includes(resolve(SEARCH_ROUTE_ID)),
+      });
     }
   });
-  setHistoryEntries(followHistoryEntries());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();

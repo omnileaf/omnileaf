@@ -126,6 +126,11 @@ impl ResourceRouter {
         self.pages.ready_book(library, request).await;
     }
 
+    #[tracing::instrument(skip_all, fields(%book))]
+    pub async fn list_folder_of(&self, library: &Library, book: BookId) {
+        self.pages.list_folder_of(library, book).await;
+    }
+
     pub fn drop_ready_book(&self, generation: u64) {
         self.pages.drop_ready_book(generation);
     }

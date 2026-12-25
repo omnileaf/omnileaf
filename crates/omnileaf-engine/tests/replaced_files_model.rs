@@ -267,6 +267,7 @@ impl Model {
                 self.check(folder);
                 self.check_handed_over(&due);
                 self.check_rows(folder);
+                self.check_names();
             }
         }
     }
@@ -308,6 +309,7 @@ impl Model {
         self.check(folder);
         self.check_handed_over(&due);
         self.check_rows(folder);
+        self.check_names();
         changes
     }
 
@@ -431,6 +433,11 @@ impl Model {
         }
     }
 
+    /// Checks that every book is named and filed after a file it has, as every rescan that ran to its end leaves it.
+    fn check_names(&self) {
+        assert_eq!(self.shelf.not_named_after_a_file(), []);
+    }
+
     async fn settle(&mut self) {
         self.unlock_all();
         for _ in 0..2 {
@@ -506,6 +513,25 @@ fn holds_when_a_new_book_arrives_at_two_places_at_once() {
     hold(&[
         Step::Read((0, 3)),
         Step::PutNewTwice((0, 3), (0, 5)),
+        Step::Rescan(0),
+    ]);
+}
+
+#[test]
+fn holds_when_the_volumes_after_a_deleted_one_are_overwritten_one_at_a_time() {
+    let mut steps = vec![Step::Remove((0, 1))];
+    for slot in 2..=SLOTS {
+        steps.extend([Step::Copy((0, slot), (0, slot - 1)), Step::Rescan(0)]);
+    }
+    hold(&steps);
+}
+
+#[test]
+fn holds_when_the_file_a_book_is_named_after_goes_from_one_of_two_folders() {
+    hold(&[
+        Step::Remove((0, 1)),
+        Step::PutNew((0, 2)),
+        Step::CutOff(0, 1),
         Step::Rescan(0),
     ]);
 }

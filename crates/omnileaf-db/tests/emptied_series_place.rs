@@ -10,13 +10,14 @@
 mod store_support;
 mod support;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use omnileaf_db::{
     catalog::{
         BookDetails, BookFile, EmptiedPlace, NewRoot, NewSeries, RootId, RootKind, RootLocator,
-        ScannedBook, add_root, emptied_series_place, record_moved_books, record_scanned_books,
-        remove_book_files, remove_books_without_files, remove_root,
+        ScannedBook, SeriesFolder, SeriesNaming, Sourced, ValueSource, add_root,
+        emptied_series_place, record_moved_books, record_scanned_books, remove_book_files,
+        remove_books_without_files, remove_root,
     },
     store::Store,
 };
@@ -186,6 +187,59 @@ async fn remembers_the_folder_of_the_last_file_a_rescan_removes_from_a_series() 
         Some(EmptiedPlace {
             root: library.comics,
             folder: PathBuf::from("Sample Series 01/Part 2"),
+        })
+    );
+}
+
+/// The book of that number found in a folder of its own, whose name is that of its series.
+fn found_in(root: RootId, linked_folder: &str, folder: &str, number: u32) -> ScannedBook {
+    let naming = SeriesNaming {
+        title: Sourced {
+            value: folder.to_owned(),
+            source: ValueSource::FolderName,
+        },
+        year: None,
+    };
+    let place = SeriesFolder {
+        linked_folder,
+        location: Path::new(folder),
+    };
+    ScannedBook {
+        series: NewSeries::folder(place, naming, ADDED_AT_MS).unwrap(),
+        ..scanned(root, folder, &format!("{folder}/v01.cbz"), number)
+    }
+}
+
+#[tokio::test]
+async fn remembers_the_folder_of_a_series_that_only_lists_a_book_held_elsewhere() {
+    let library = Library::open("emptied-place-copy-elsewhere").await;
+    let scanned = [
+        found_in(library.comics, "Comics", EMPTIED, 1),
+        found_in(library.manga, "Manga", OTHER, 1),
+    ];
+    let series = scanned.first().unwrap().series.id();
+    library
+        .store
+        .database()
+        .write(move |transaction| record_scanned_books(transaction, &scanned))
+        .await
+        .unwrap();
+
+    library
+        .rescan_without(library.comics, &["Sample Series 01/v01.cbz"])
+        .await;
+
+    let place = library
+        .store
+        .database()
+        .read(move |connection| emptied_series_place(connection, series))
+        .await
+        .unwrap();
+    assert_eq!(
+        place,
+        Some(EmptiedPlace {
+            root: library.comics,
+            folder: PathBuf::from(EMPTIED),
         })
     );
 }
