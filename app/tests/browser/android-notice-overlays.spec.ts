@@ -1,7 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 
+import english from "../../messages/en.json" with { type: "json" };
 import type {
   LibraryCategory,
+  SavedProblemReport,
   SeriesDetails,
   StorageUse,
 } from "../../src/lib/ipc/bindings.ts";
@@ -17,13 +19,23 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { entry, seriesTitle } from "./history-entries.ts";
+import { croppingBackend, GENERATION, PNG_BASE64 } from "./panel-export.ts";
 import {
   NOT_STARTED,
   readerBook,
   READER_MORE,
   servePages,
+  tallStripBook,
 } from "./reader-book.ts";
+import { arriveToCapture, takeReportPicture } from "./report-picture.ts";
+import {
+  freshSampleLibraryOn,
+  serveSampleArt,
+  settleOnceAnswered,
+} from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const GIGABYTE = 1_000_000_000;
@@ -33,6 +45,10 @@ const SCREENS = [
 ] as const;
 const [SMALL_PHONE] = SCREENS;
 const NARROWEST = { width: 320, height: 640 };
+const EVERY_SIZE = [
+  ...SCREENS.map((screen) => ({ screen, scale: 1 })),
+  { screen: NARROWEST, scale: LARGEST_TEXT_SCALE },
+];
 const NOTICE_SECONDS = 30;
 const SECOND_MS = 1000;
 const LOW: StorageUse = {
@@ -73,28 +89,40 @@ const library = sampleSeries(30);
 
 let storageAnswer = Promise.withResolvers<StorageUse>();
 let bookmarkAnswer = Promise.withResolvers<null>();
+let saveAnswer = Promise.withResolvers<SavedProblemReport>();
 
-test.use({
-  backend: {
-    ...DEFAULT_BACKEND,
-    ...shelf.backend(),
-    checkStorage: () => storageAnswer.promise,
-    bookmarkPages: () => bookmarkAnswer.promise,
-    keepsDetailEdits: () => true,
-    seriesDetails: () => DETAILS,
-    librarySeries: () => ({ series: library, next: null }),
-    librarySeriesCount: () => library.length,
-    libraryCategories: () => CATEGORIES,
-    categorySeriesCount: () => 1,
-    openBook: (id) => ({
-      ...readerBook(NOT_STARTED),
-      id,
-      series: SERIES_ID,
-      seriesTitle: SERIES_TITLE,
-      bookmarkedPages: [],
-    }),
-  } satisfies FakeBackend,
+const BACKEND = {
+  ...DEFAULT_BACKEND,
+  ...shelf.backend(),
+  checkStorage: () => storageAnswer.promise,
+  bookmarkPages: () => bookmarkAnswer.promise,
+  keepsDetailEdits: () => true,
+  seriesDetails: () => DETAILS,
+  librarySeries: () => ({ series: library, next: null }),
+  librarySeriesCount: () => library.length,
+  libraryCategories: () => CATEGORIES,
+  categorySeriesCount: () => 1,
+  openBook: (id) => ({
+    ...readerBook(NOT_STARTED),
+    id,
+    series: SERIES_ID,
+    seriesTitle: SERIES_TITLE,
+    bookmarkedPages: [],
+  }),
+} satisfies FakeBackend;
+const FOLDER = {
+  id: "5a4d1e00-0000-4000-8002-000000000001",
+  kind: "linked",
+  name: "Sample folder",
+  location: "/media/Sample folder",
+  isAvailable: true,
+} as const;
+const sample = freshSampleLibraryOn("android", {
+  backups: "recent",
+  restore: "password",
 });
+
+test.use({ backend: BACKEND });
 
 function notice(page: Page): Locator {
   return page.locator("[data-sonner-toast][data-removed='false'] > div");
@@ -147,7 +175,7 @@ function coveredIn(overlay: Locator): Promise<string[]> {
 
 interface Overlay {
   readonly name: string;
-  readonly place: "app" | "reader";
+  readonly place: "app" | "reader" | "report";
   readonly path?: string;
   readonly open: (page: Page) => Promise<void>;
   readonly shown: (page: Page) => Locator;
@@ -206,6 +234,23 @@ const READER_LIGHT: Overlay = {
   shown: (page) => page.getByRole("dialog", { name: /^Light/ }),
 };
 
+const READING_SETTINGS: Overlay = {
+  name: "a sheet in the reader",
+  place: "reader",
+  open: openReadingSettings,
+  shown: (page) => page.getByRole("dialog", { name: "Reading settings" }),
+};
+
+/** Clicks by script rather than taps, since the tallest notice lies over the reader's own bar. */
+const READING_SETTINGS_BY_SCRIPT: Overlay = {
+  ...READING_SETTINGS,
+  open: async (page) => {
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .dispatchEvent("click");
+  },
+};
+
 const OVERLAYS: readonly Overlay[] = [
   PRESET,
   {
@@ -217,12 +262,7 @@ const OVERLAYS: readonly Overlay[] = [
     },
     shown: (page) => page.getByRole("listbox", { name: "Reading mode" }),
   },
-  {
-    name: "a sheet in the reader",
-    place: "reader",
-    open: openReadingSettings,
-    shown: (page) => page.getByRole("dialog", { name: "Reading settings" }),
-  },
+  READING_SETTINGS,
   {
     name: "the reader's book menu",
     place: "reader",
@@ -300,6 +340,214 @@ const OVERLAYS: readonly Overlay[] = [
   },
 ];
 
+const ADD_PERSON: Overlay = {
+  name: "Add a person",
+  place: "app",
+  path: SERIES_PAGE,
+  open: async (page) => {
+    await page
+      .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Edit details…" }).click();
+    await page
+      .getByRole("button", { name: "Add a person", exact: true })
+      .click();
+  },
+  shown: (page) => page.getByRole("dialog", { name: "Add a person" }),
+};
+
+const SCREENSHOT_CHECK: Overlay = {
+  name: "the report's screenshot check",
+  place: "report",
+  open: async (page) => {
+    await page.getByRole("button", { name: "Preview screenshot" }).click();
+  },
+  shown: (page) => page.getByRole("dialog", { name: "Check screenshot" }),
+};
+
+/** Clicks by script rather than taps, since a tall notice may lie over the reader's own bar. */
+async function openCropByScript(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: READER_MORE }).dispatchEvent("click");
+  await settle(page.getByRole("dialog"));
+  await page
+    .getByRole("menuitem", { name: "Save a panel" })
+    .dispatchEvent("click");
+  const dialog = page.getByRole("dialog", { name: "Save a panel" });
+  await expect(
+    dialog.getByRole("button", { name: "Top left corner" }),
+  ).toBeVisible();
+  await settle(dialog);
+  return dialog;
+}
+
+const OTHER_OVERLAYS: readonly {
+  readonly backend: FakeBackend;
+  readonly prepare?: (page: Page) => Promise<void>;
+  readonly overlays: readonly Overlay[];
+}[] = [
+  {
+    backend: BACKEND,
+    overlays: [ADD_PERSON],
+  },
+  {
+    backend: {
+      ...BACKEND,
+      ...new SectionShelf([...volumes(1, 2), ...chapters(13, 14)]).backend(),
+      checkStorage: BACKEND.checkStorage,
+    },
+    overlays: [
+      {
+        name: "a series' Sort and filter",
+        place: "app",
+        path: SERIES_PAGE,
+        open: async (page) => {
+          await page.getByRole("button", { name: "Sort and filter" }).click();
+        },
+        shown: (page) => page.getByRole("dialog", { name: "Sort and filter" }),
+      },
+    ],
+  },
+  {
+    backend: {
+      ...BACKEND,
+      readingHistory: () => ({
+        entries: [
+          entry(1, "2026-10-08T21:40:00.000Z", {
+            state: "page",
+            page: 14,
+            pageCount: 192,
+          }),
+        ],
+        next: null,
+      }),
+    },
+    overlays: [
+      {
+        name: "a History entry's menu",
+        place: "app",
+        path: "/history",
+        open: async (page) => {
+          await page
+            .getByRole("button", {
+              name: `More for ${seriesTitle(1)}, Volume 1`,
+            })
+            .click();
+        },
+        shown: (page) => page.getByRole("menu"),
+      },
+    ],
+  },
+  {
+    backend: {
+      ...BACKEND,
+      libraryFolders: () => ({ folders: [FOLDER], next: null }),
+    },
+    overlays: [
+      {
+        name: "a folder's Reading order",
+        place: "app",
+        path: "/settings/library",
+        open: async (page) => {
+          await page
+            .getByRole("button", { name: `Reading order for ${FOLDER.name}` })
+            .click();
+        },
+        shown: (page) => page.getByRole("dialog", { name: "Reading order" }),
+      },
+    ],
+  },
+  {
+    backend: { ...sample.backend, checkStorage: () => storageAnswer.promise },
+    prepare: serveSampleArt,
+    overlays: [
+      {
+        name: "a backup's password",
+        place: "app",
+        path: "/settings/backups",
+        open: async (page) => {
+          await page.getByRole("button", { name: "Restore…" }).click();
+        },
+        shown: (page) =>
+          page.getByRole("dialog", { name: "This backup has a password" }),
+      },
+    ],
+  },
+  {
+    backend: {
+      ...sample.backend,
+      checkStorage: () => PLENTY,
+      captureProblemReportScreenshot: () => PNG_BASE64,
+      saveProblemReportWithScreenshot: () => saveAnswer.promise,
+    },
+    prepare: async (page) => {
+      await serveSampleArt(page);
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.screenshotMode",
+          JSON.stringify({ activity: { kind: "on" } }),
+        );
+      });
+    },
+    overlays: [SCREENSHOT_CHECK],
+  },
+  {
+    backend: {
+      ...croppingBackend(BACKEND),
+      openBook: (id) => ({ ...BACKEND.openBook(id), generation: GENERATION }),
+    },
+    overlays: [
+      {
+        name: "Save a panel",
+        place: "reader",
+        open: async (page) => {
+          await openCropByScript(page);
+        },
+        shown: (page) => page.getByRole("dialog", { name: "Save a panel" }),
+      },
+      {
+        name: "Review crop",
+        place: "reader",
+        open: async (page) => {
+          const crop = await openCropByScript(page);
+          await crop.getByRole("button", { name: "Review crop" }).click();
+        },
+        shown: (page) => page.getByRole("dialog", { name: "Review crop" }),
+      },
+    ],
+  },
+  {
+    backend: {
+      ...BACKEND,
+      openBook: (id) => ({
+        ...BACKEND.openBook(id),
+        pages: tallStripBook().pages,
+      }),
+    },
+    prepare: async (page) => {
+      await page.addInitScript((series) => {
+        localStorage.setItem(`omnileaf.stripFound.${series}`, "seen");
+        localStorage.setItem("omnileaf.readerGuide.strip", "seen");
+      }, SERIES_ID);
+    },
+    overlays: [
+      {
+        name: "Auto scroll speed",
+        place: "reader",
+        open: async (page) => {
+          await page
+            .getByRole("button", { name: "Start auto scroll" })
+            .dispatchEvent("click");
+          await page
+            .getByRole("button", { name: /^Auto scroll speed/ })
+            .dispatchEvent("click");
+        },
+        shown: (page) =>
+          page.getByRole("dialog", { name: "Auto scroll speed" }),
+      },
+    ],
+  },
+];
+
 /** Keeps a failure on screen for as long as the app lets a reader choose. */
 async function keepNoticesUpLonger(page: Page): Promise<void> {
   await page.addInitScript((seconds) => {
@@ -327,6 +575,22 @@ async function goTo(
     }
     return;
   }
+  if (overlay.place === "report") {
+    await page.goto("/settings/about/report");
+    await page
+      .getByRole("button", { name: english.report_screenshot_add })
+      .click();
+    await arriveToCapture(page, /\/$/u);
+    await settleOnceAnswered(page);
+    const check = await takeReportPicture(page);
+    await check.getByRole("button", { name: "Use screenshot" }).click();
+    await page.getByRole("button", { name: "Save as a file" }).click();
+    if (timing === "before it opens") {
+      letTheNoticeArrive(overlay);
+      await noticeAtRest(page);
+    }
+    return;
+  }
   await page.goto(SERIES_PAGE);
   if (timing === "before it opens") {
     storageAnswer.resolve(LOW);
@@ -342,6 +606,11 @@ async function goTo(
   await expect(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   ).toBeVisible();
+  if (
+    await page.getByRole("button", { name: "Show the controls" }).isVisible()
+  ) {
+    await page.keyboard.press("m");
+  }
   if (timing === "while it is open") {
     await page.getByRole("button", { name: "Bookmark this page" }).click();
   }
@@ -350,6 +619,11 @@ async function goTo(
 function letTheNoticeArrive(overlay: Overlay): void {
   if (overlay.place === "app") {
     storageAnswer.resolve(LOW);
+  } else if (overlay.place === "report") {
+    saveAnswer.resolve({
+      place: { kind: "folder", folder: "Downloads" },
+      file: "report.zip",
+    });
   } else {
     bookmarkAnswer.reject(WRITE_REFUSED);
   }
@@ -380,6 +654,7 @@ test.describe(
       storageAnswer = Promise.withResolvers<StorageUse>();
       bookmarkAnswer = Promise.withResolvers<null>();
       bookmarkAnswer.promise.catch(() => undefined);
+      saveAnswer = Promise.withResolvers<SavedProblemReport>();
       await page.setViewportSize(SMALL_PHONE);
       await keepNoticesUpLonger(page);
       await servePages(page);
@@ -402,7 +677,7 @@ test.describe(
       }
     }
 
-    for (const overlay of [SERIES_MENU, DIALOG]) {
+    for (const overlay of [SERIES_MENU, DIALOG, READING_SETTINGS_BY_SCRIPT]) {
       for (const timing of TIMINGS) {
         test(`leaves all of ${overlay.name} to be seen and tapped on the narrowest phone with the largest text, with a notice there ${timing}`, async ({
           page,
@@ -418,6 +693,37 @@ test.describe(
           await expect.poll(() => coveredIn(notice(page))).toEqual([]);
         });
       }
+    }
+
+    for (const { backend, prepare, overlays } of OTHER_OVERLAYS) {
+      test.describe(overlays.map(({ name }) => name).join(", "), () => {
+        test.use({ backend });
+
+        test.beforeEach(async ({ page }) => {
+          sample.startAfresh();
+          await prepare?.(page);
+        });
+
+        for (const overlay of overlays) {
+          for (const { screen, scale } of EVERY_SIZE) {
+            for (const timing of TIMINGS) {
+              test(`leaves all of ${overlay.name} to be seen and tapped at ${String(screen.width)}x${String(screen.height)}, text at ${String(scale * 100)}%, with a notice there ${timing}`, async ({
+                page,
+              }) => {
+                await page.setViewportSize(screen);
+                await setTextScale(page, scale);
+                await openUnderANotice(page, overlay, timing);
+
+                await expect
+                  .poll(() => coveredIn(overlay.shown(page)))
+                  .toEqual([]);
+                const { y } = await boxOf(notice(page));
+                expect(y).toBeGreaterThanOrEqual(0);
+              });
+            }
+          }
+        }
+      });
     }
 
     for (const overlay of [PRESET, READER_LIGHT]) {
