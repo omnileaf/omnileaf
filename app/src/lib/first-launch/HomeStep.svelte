@@ -102,20 +102,18 @@
     {/snippet}
   </StepHeader>
   {#if folders.kind === "loaded" && folders.home !== undefined}
+    {@const home = libraryFolderShown(folders.home, usesStandIns)}
     <HomeCard
       title={isInFiles
         ? m.first_launch_home_in_files()
         : m.library_settings_home_folder()}
-      location={folderLocation(
-        libraryFolderShown(folders.home, usesStandIns),
-        platform,
-      )}
+      location={folderLocation(home, platform)}
       {facts}
     >
       {#snippet counting()}
         {#if isCounting}
           <div class="text-native-row-subtitle text-muted">
-            <FolderCounting outcome={scan} inList />
+            <FolderCounting outcome={scan} folder={home.name} inList />
           </div>
         {/if}
       {/snippet}

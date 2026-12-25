@@ -725,6 +725,7 @@
   "library_import_removed_files_stay": "The files stay where they are.",
   "library_folder_waiting_to_count": "Waiting to count",
   "library_folder_counting": "Counting…",
+  "library_folder_counting_name": "Counting {name}",
   "library_folder_counting_so_far": [
     {
       "declarations": ["input found", "local formattedFound = found: number"],
@@ -3307,8 +3308,8 @@
   "reader_background_grey": "Grey",
   "reader_background_white": "White",
   "reader_rotate_page": "Rotate",
-  "reader_controls": "Controls",
   "reader_bars": "Reader controls",
+  "reader_controls": "Controls",
   "reader_controls_dark": "Dark",
   "reader_controls_match": "Match the app",
   "reader_light_title": "Light, for this reader only",

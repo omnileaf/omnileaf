@@ -725,6 +725,7 @@
   "library_import_removed_files_stay": "⟦Ţĥé ƒíļéš šţáý ŵĥéŕé ţĥéý áŕé.············⟧",
   "library_folder_waiting_to_count": "⟦Ŵáíţíñĝ ţö çöûñţ·······⟧",
   "library_folder_counting": "⟦Çöûñţíñĝ…····⟧",
+  "library_folder_counting_name": "⟦Çöûñţíñĝ {name}······⟧",
   "library_folder_counting_so_far": [
     {
       "declarations": ["input found", "local formattedFound = found: number"],
@@ -3306,8 +3307,8 @@
   "reader_background_grey": "⟦Ĝŕéý··⟧",
   "reader_background_white": "⟦Ŵĥíţé··⟧",
   "reader_rotate_page": "⟦Ŕöţáţé···⟧",
-  "reader_controls": "⟦Çöñţŕöļš····⟧",
   "reader_bars": "⟦Ŕéáðéŕ çöñţŕöļš······⟧",
+  "reader_controls": "⟦Çöñţŕöļš····⟧",
   "reader_controls_dark": "⟦Ðáŕķ··⟧",
   "reader_controls_match": "⟦Ṁáţçĥ ţĥé áþþ······⟧",
   "reader_light_title": "⟦Ļíĝĥţ, ƒöŕ ţĥíš ŕéáðéŕ öñļý···········⟧",

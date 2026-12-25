@@ -14,6 +14,7 @@ import { serveSampleArt } from "./screens.ts";
 
 const ART_SCALE = 1.05;
 const COVER = { width: 52, height: 78 };
+const THIN_RING = 1.6;
 
 async function openFirstLaunch(page: Page): Promise<void> {
   await serveSampleArt(page);
@@ -97,6 +98,21 @@ test.describe("the first launch as designed", { tag: "@native" }, () => {
         launch: "first",
         folders: "importing-one",
       }),
+    });
+
+    test("says which folder the counting wheel counts, with a ring of 1.6 px", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await goOn(page, 1);
+
+      const wheel = page.getByRole("progressbar", { name: "Counting Comics" });
+      await expect(wheel).toBeVisible();
+      await expect(wheel).toHaveCSS("width", "16px");
+      await expect(wheel.locator("circle")).toHaveAttribute(
+        "stroke-width",
+        String(THIN_RING),
+      );
     });
   });
 
