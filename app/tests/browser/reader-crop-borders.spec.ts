@@ -646,6 +646,7 @@ test.describe("the long strip opened partway", () => {
       await expect(artwork).toHaveCSS("rotate", "90deg");
       await rotate.press("Enter");
       await expect(artwork).toHaveCSS("rotate", "180deg");
+      await framesPassed(page);
       const share = await shareAboveStripTop(page, READ_PAGE);
       expect(share).toBeGreaterThan(0.1);
 
