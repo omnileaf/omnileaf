@@ -7,6 +7,7 @@ import {
   LARGEST_TEXT_SCALE,
   setTextScale,
   settle,
+  sidewaysOverflow,
   test,
 } from "./fixtures.ts";
 import {
@@ -16,11 +17,20 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
+import { type Screen, SCREENS, visit } from "./screens.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
 const SMALL_PHONE = { width: 320, height: 640 };
 const FINGER_STEPS = 8;
 const PULL_PX = 260;
+
+function screenNamed(name: string): Screen {
+  const found = SCREENS.find((screen) => screen.name === name);
+  if (found === undefined) {
+    throw new Error(`no screen is called ${name}`);
+  }
+  return found;
+}
 
 async function pullFrom(target: Locator, by: number): Promise<void> {
   const { x, y, width, height } = await boxOf(target);
@@ -80,5 +90,37 @@ test.describe(
 
       await expect(sheet).toHaveCount(0);
     });
+  },
+);
+
+const FITTING_SCREENS = [
+  "series with its More menu open",
+  "history with an entry's menu open",
+] as const;
+
+test.describe(
+  "at the largest text on a small Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: SMALL_PHONE });
+
+    test.beforeEach(async ({ platform, page }) => {
+      test.skip(platform !== "android", "Android's phone look");
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+    });
+
+    for (const name of FITTING_SCREENS) {
+      const screen = screenNamed(name);
+
+      test.describe(name, () => {
+        test.use({ backend: screen.backend("android") });
+
+        test("stays within the window's width", async ({ page }) => {
+          await visit(page, screen, "android");
+
+          expect(await sidewaysOverflow(page, "body")).toEqual([]);
+        });
+      });
+    }
   },
 );

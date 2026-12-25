@@ -115,7 +115,7 @@
     aria-label={ownLabel}
     aria-labelledby={labelledBy}
     class={cn(
-      "z-menu flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout max-block-(--bits-dropdown-menu-content-available-height) *:shrink-0 android:max-medium:fade-when-reduced android:medium:px-none android:medium:py-sm",
+      "z-menu flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout max-block-(--bits-dropdown-menu-content-available-height) max-inline-(--bits-dropdown-menu-content-available-width) *:shrink-0 android:max-medium:fade-when-reduced android:medium:px-none android:medium:py-sm",
       look.surface,
       className,
     )}
