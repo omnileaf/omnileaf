@@ -22,30 +22,38 @@ const ROLE_NAMES: Record<CreditRole, () => string> = {
   translator: m.search_matched_translator,
 };
 
+/** A run of the line's words, set apart where it is a name out of the library, whose own direction is not the line's. */
+export interface LineRun {
+  readonly parts: readonly TitlePart[];
+  readonly isName: boolean;
+}
+
 const FIRST_SLOT = "\u0001";
 const SECOND_SLOT = "\u0002";
 
-function plain(text: string): TitlePart[] {
-  return text === "" ? [] : [{ text, isMatch: false }];
+function plain(text: string): LineRun[] {
+  return text === ""
+    ? []
+    : [{ parts: [{ text, isMatch: false }], isName: false }];
 }
 
 /** Fills a message's two slots with runs of words, keeping the message's own words and order around them. */
 function filled(
   formatted: string,
-  first: readonly TitlePart[],
-  second: readonly TitlePart[] = [],
-): TitlePart[] {
-  const parts: TitlePart[] = [];
+  first: readonly LineRun[],
+  second: readonly LineRun[] = [],
+): LineRun[] {
+  const runs: LineRun[] = [];
   let run = "";
   for (const letter of formatted) {
     if (letter === FIRST_SLOT || letter === SECOND_SLOT) {
-      parts.push(...plain(run), ...(letter === FIRST_SLOT ? first : second));
+      runs.push(...plain(run), ...(letter === FIRST_SLOT ? first : second));
       run = "";
     } else {
       run += letter;
     }
   }
-  return [...parts, ...plain(run)];
+  return [...runs, ...plain(run)];
 }
 
 function fieldName(match: SeriesMatch): string {
@@ -77,18 +85,21 @@ function shownWords(match: SeriesMatch, usesStandIns: boolean): string | null {
   }
 }
 
-function fieldParts(
+function fieldRuns(
   match: SeriesMatch,
   typed: string,
   usesStandIns: boolean,
-): TitlePart[] {
+): LineRun[] {
   const words = shownWords(match, usesStandIns);
   if (words === null) {
     return plain(fieldName(match));
   }
+  const parts = usesStandIns
+    ? [{ text: words, isMatch: false }]
+    : matchedWords(words, typed);
   return filled(
     m.search_matched_in({ field: fieldName(match), words: FIRST_SLOT }),
-    usesStandIns ? plain(words) : matchedWords(words, typed),
+    [{ parts, isName: true }],
   );
 }
 
@@ -97,9 +108,9 @@ export function matchedLine(
   matched: readonly SeriesMatch[],
   typed: string,
   usesStandIns: boolean,
-): TitlePart[] {
+): LineRun[] {
   const [first, second] = matched.map((match) =>
-    fieldParts(match, typed, usesStandIns),
+    fieldRuns(match, typed, usesStandIns),
   );
   if (first === undefined) {
     return [];
@@ -147,7 +158,7 @@ export function resultName(
   usesStandIns: boolean,
 ): string {
   const matched = matchedLine(found.matched, typed, usesStandIns)
-    .map((part) => part.text)
+    .flatMap(({ parts }) => parts.map(({ text }) => text))
     .join("");
   return matched === ""
     ? m.search_result_name_unmatched({ title, count: countLine })

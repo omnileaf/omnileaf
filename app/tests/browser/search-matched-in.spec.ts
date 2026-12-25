@@ -232,3 +232,54 @@ test.describe(
     });
   },
 );
+
+const RIGHT_TO_LEFT_TITLE =
+  "שער הנמל בלילה וכל הפנסים שהשומר הדליק לאורך הרציף עד שהגאות חזרה בבוקר!";
+
+test.describe(
+  "a series found by a chapter's title written right to left",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySearch: () => ({
+          series: [
+            {
+              series: FIRST,
+              matched: [{ field: "chapterTitle", title: RIGHT_TO_LEFT_TITLE }],
+              place: null,
+            },
+          ],
+          next: null,
+        }),
+        librarySearchCount: () => 1,
+        librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
+      },
+    });
+
+    test("keeps the title's closing mark at the title's own end", async ({
+      page,
+    }) => {
+      await searchHarbour(page);
+      const name = page.locator("[data-matched-in] bdi");
+      await expect(name).toHaveText(RIGHT_TO_LEFT_TITLE);
+
+      const leftOf = await name.evaluate((bdi) => {
+        const text = document
+          .createTreeWalker(bdi, NodeFilter.SHOW_TEXT)
+          .nextNode() as Text;
+        const letterAt = (at: number): number => {
+          const range = document.createRange();
+          range.setStart(text, at);
+          range.setEnd(text, at + 1);
+          return range.getBoundingClientRect().left;
+        };
+        const end = text.data.trimEnd().length - 1;
+        return { mark: letterAt(end), lastLetter: letterAt(end - 1) };
+      });
+
+      expect(leftOf.mark).toBeLessThan(leftOf.lastLetter);
+    });
+  },
+);

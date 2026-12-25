@@ -6,7 +6,12 @@ import {
   forgetStandIns,
   keepStandIns,
 } from "../../../tests/components/kept-stand-ins";
-import { countAndPlace, matchedLine, resultName } from "./result-lines";
+import {
+  countAndPlace,
+  type LineRun,
+  matchedLine,
+  resultName,
+} from "./result-lines";
 
 afterEach(forgetStandIns);
 
@@ -29,8 +34,9 @@ const PLACE = {
   page: 14,
 } as unknown as ReadingPlace;
 
-function shown(parts: readonly { text: string; isMatch: boolean }[]): string {
-  return parts
+function shown(line: readonly LineRun[]): string {
+  return line
+    .flatMap(({ parts }) => parts)
     .map(({ text, isMatch }) => (isMatch ? `[${text}]` : text))
     .join("");
 }
@@ -58,6 +64,14 @@ describe("matchedLine", () => {
       "Tag: [Harbour] life · Chapter title: [Harbour] Gate at Night",
       "Creator: [Author] A",
     ]);
+  });
+
+  it("sets each name out of the library apart whole, whatever was marked in it", () => {
+    const names = matchedLine([TAG, WRITER], "harbour", false)
+      .filter(({ isName }) => isName)
+      .map((run) => shown([run]));
+
+    expect(names).toEqual(["[Harbour] life", "Author [Harbour]"]);
   });
 
   it("says nothing for a search with no words", () => {
