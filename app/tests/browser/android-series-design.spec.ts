@@ -11,6 +11,7 @@ const LONG_TITLE = sampleSeriesId(19);
 const HIGHLIGHT_REACH = 4;
 const FIELD_ROOM = 16;
 const LINE_BELOW_CHIP = 6;
+const GAP_TO_WORDS = 4;
 
 test.describe("a series page as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -70,6 +71,23 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
         "letter-spacing",
         "0.5px",
       );
+    });
+  });
+
+  test.describe("volumes that are not in the folder", () => {
+    test.use({ backend: designsOnAndroid({ content: "designs-volume-gaps" }) });
+
+    test("keep their words 4 px below their frame", async ({ page }) => {
+      await openSeriesPage(page, MANGA);
+      const gap = page.getByRole("img", {
+        name: "Volumes 5 and 6 are not in the folder",
+      });
+      const [box, words] = await Promise.all([
+        boxOf(gap.locator("> span").first()),
+        boxOf(gap.locator("> span").last()),
+      ]);
+
+      expect(words.y - (box.y + box.height)).toBeCloseTo(GAP_TO_WORDS, 1);
     });
   });
 

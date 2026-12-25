@@ -27,7 +27,7 @@
 <div
   role="img"
   aria-label={words.label}
-  class="flex flex-col gap-cover-caption"
+  class={["flex flex-col", look.gapTile]}
 >
   <span class={look.gap}>
     <Icon name="folder-search" size={ICON_SIZE} />

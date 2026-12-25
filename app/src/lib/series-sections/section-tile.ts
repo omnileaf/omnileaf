@@ -18,6 +18,7 @@ export interface SectionTileLook {
   readonly readMark: string;
   readonly readCheckSize: number;
   readonly gap: string;
+  readonly gapTile: string;
   readonly title: string;
   readonly meta: string;
   readonly away: string;
@@ -43,6 +44,7 @@ const SHADCN_TILE: SectionTileLook = {
   readMark: `${READ_MARK_CIRCLE} inset-e-read-mark-inset inset-bs-read-mark-inset ring-2 ring-background`,
   readCheckSize: 14,
   gap: `${MISSING_RUN_BOX} rounded-cover border-muted`,
+  gapTile: "gap-cover-caption",
   title: "truncate text-small font-medium",
   meta: "truncate text-caption text-muted",
   away: "",
@@ -59,6 +61,7 @@ const ANDROID_TILE: SectionTileLook = {
   readMark: `${READ_MARK_CIRCLE} inset-s-xs inset-bs-xs`,
   readCheckSize: 16,
   gap: `${MISSING_RUN_BOX} rounded-native-cover border-native-gap-edge`,
+  gapTile: "gap-cover-caption max-medium:gap-xs",
   title: `truncate text-native-tile-title/native-tile-title font-native-tile-title tracking-native-tile-title ${ANDROID_PICKED_CAPTION}`,
   meta: `truncate text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta text-muted ${ANDROID_PICKED_CAPTION}`,
   away: "bg-chip/45 has-[>img:not([data-failed])]:bg-transparent *:not-data-read-mark:not-data-[slot=badge]:opacity-45",
