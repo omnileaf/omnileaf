@@ -6,6 +6,7 @@ import type {
 } from "@playwright/test";
 
 import type { Platform, ReadingDirection } from "../../src/lib/ipc/bindings.ts";
+import { NOTICE_WINDOW_MS } from "../../src/lib/notices/notice-window.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxesOverlap,
@@ -303,6 +304,26 @@ function notice(page: Page, words: string): Locator {
     .getByRole("region", { name: "Notifications F6" })
     .getByRole("listitem")
     .filter({ hasText: words });
+}
+
+/** The names of the dialog's buttons that a notice takes some of the taps of. */
+function buttonsUnderNotices(dialog: Locator): Promise<readonly string[]> {
+  return dialog.getByRole("button").evaluateAll((buttons) => {
+    const STEPS = [0.1, 0.5, 0.9];
+    return buttons
+      .filter((button) => {
+        const { left, top, width, height } = button.getBoundingClientRect();
+        return STEPS.some((across) =>
+          STEPS.some(
+            (down) =>
+              document
+                .elementFromPoint(left + width * across, top + height * down)
+                ?.closest("[data-notice-region]") instanceof Element,
+          ),
+        );
+      })
+      .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+  });
 }
 
 const savedNotice = (page: Page): Locator => notice(page, "Image saved.");
@@ -1106,6 +1127,43 @@ test.describe("saving a panel", { tag: "@native" }, () => {
   });
 
   turnedTest(
+    "keeps a notice still up off the crop's buttons",
+    async ({ context, shownOn }) => {
+      const pending = Promise.withResolvers<Outcome>();
+      const told = Promise.withResolvers<null>();
+      const { page } = await reading(
+        {
+          savePanelExport: async (_token, onWriting) => {
+            await onWriting.send(null);
+            told.resolve(null);
+            return pending.promise;
+          },
+        },
+        { layout: "two" },
+      )({ context, platform: shownOn });
+      await saveReviewed(page);
+      await told.promise;
+      await revoke(page);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.keyboard.press("ArrowRight");
+      await expect(pageImage(page, 3)).toBeVisible();
+      pending.resolve("oldFileGone");
+      const warning = notice(page, OLD_FILE_GONE);
+      await expect(warning).toBeVisible();
+
+      const dialog = await openCrop(page, 2);
+
+      await expect.poll(() => buttonsUnderNotices(dialog)).toEqual([]);
+      await expect(warning).toBeAttached();
+      await dialog.getByRole("button", { name: "Review crop" }).click();
+      await expect(reviewDialog(page)).toBeVisible();
+      await expect
+        .poll(() => buttonsUnderNotices(reviewDialog(page)))
+        .toEqual([]);
+    },
+  );
+
+  turnedTest(
     "offers either page of a turned spread",
     async ({ context, shownOn }) => {
       const { page, asked } = await reading(
@@ -1425,6 +1483,45 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     });
   }
 });
+
+for (const angle of ["none", "90deg"] as const) {
+  test(`keeps where the book opened off the crop's buttons over a page turned ${angle}`, async ({
+    context,
+    platform,
+  }) => {
+    await context.addInitScript(
+      ([key, noticeWindowMs]) => {
+        localStorage.setItem(key, "on");
+        const start = window.setTimeout.bind(window);
+        const startOthers = (run: TimerHandler, delayMs?: number): number =>
+          delayMs === noticeWindowMs ? 0 : start(run, delayMs);
+        window.setTimeout = startOthers as typeof window.setTimeout;
+      },
+      ["omnileaf.readerHints.resumeNotice", NOTICE_WINDOW_MS] as const,
+    );
+    const { page } = await reading(
+      {
+        openBook: () => ({
+          ...readerBook({ ...NOT_STARTED, startPage: 1 }),
+          generation: GENERATION,
+        }),
+      },
+      { layout: "two" },
+    )({ context, platform });
+    const opened = notice(page, "Back on page 2");
+    await expect(opened).toBeVisible();
+    if (angle !== "none") {
+      await rotatePage(page, angle, 2);
+    }
+
+    const dialog = await openCrop(page, 2);
+
+    await expect.poll(() => buttonsUnderNotices(dialog)).toEqual([]);
+    await expect(opened).toBeAttached();
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+    await expect(reviewDialog(page)).toBeVisible();
+  });
+}
 
 for (const stage of ["crop", "review"] as const) {
   test(`keeps Rotate in the settings beside it out of reach, and the ${stage} as it was opened if the page turns`, async ({

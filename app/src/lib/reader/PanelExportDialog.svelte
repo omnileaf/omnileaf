@@ -15,7 +15,7 @@
     type PanelExportOutcome,
     type PanelPreview,
   } from "#lib/ipc/bindings.ts";
-  import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -434,7 +434,7 @@
       <p role="status">{message}</p>
     </div>
     <div
-      {@attach marksAndroidPhoneActionRow}
+      {@attach marksActionRow}
       class="flex flex-none flex-wrap justify-end gap-sm"
     >
       {#if stage.kind === "editing"}
