@@ -9,6 +9,7 @@ import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 
 const LONG_TITLE = sampleSeriesId(19);
 const HIGHLIGHT_REACH = 4;
+const FIELD_ROOM = 16;
 
 test.describe("a series page as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -90,6 +91,33 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
         content: "designs-edit-details",
         details: "file",
       }),
+    });
+
+    test("leaves 16 px above and below the lines of a long title", async ({
+      page,
+    }) => {
+      await openSeriesPage(page, MANGA);
+      await page
+        .locator("header")
+        .getByRole("button", { name: /^More for/ })
+        .click();
+      await page.getByRole("menuitem", { name: "Edit details" }).click();
+      const title = page.getByRole("textbox", { name: "Title" });
+
+      await expect
+        .poll(() =>
+          title.evaluate((field) => {
+            const frame = field.closest('[data-slot="outlined-field"]');
+            const lines = getComputedStyle(field);
+            return (
+              (frame ?? field).getBoundingClientRect().height -
+              (field.clientHeight -
+                Number.parseFloat(lines.paddingBlockStart) -
+                Number.parseFloat(lines.paddingBlockEnd))
+            );
+          }),
+        )
+        .toBe(2 * FIELD_ROOM);
     });
   });
 

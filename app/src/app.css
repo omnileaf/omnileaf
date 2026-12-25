@@ -390,6 +390,7 @@
   --spacing-android-dialog-limit: calc(100% - 2 * var(--spacing-xl));
   --spacing-report-screenshot-check: 25.6875rem;
   --spacing-android-field: min(15rem, 100%);
+  --spacing-android-field-lines: calc(var(--spacing-lg) - 1px);
   --spacing-android-field-trail: 3.25rem;
   --spacing-android-full-screen-bar: 3.5rem;
   --spacing-android-summary-field: calc(4lh + 2 * var(--spacing-lg) - 2px);
