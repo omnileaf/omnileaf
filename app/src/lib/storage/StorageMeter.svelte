@@ -91,7 +91,10 @@
     {#if android.isOn}
       <span
         aria-hidden="true"
-        class="rounded-full border border-border bg-chip block-sm inline-sm"
+        class={[
+          "rounded-full border bg-chip block-sm inline-sm",
+          phone.isOn ? "border-native-button-outline-edge" : "border-border",
+        ]}
       ></span>
     {/if}
     {m.storage_free({ size: formatBytes(used.freeBytes) })}

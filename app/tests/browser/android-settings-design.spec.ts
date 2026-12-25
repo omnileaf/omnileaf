@@ -142,6 +142,21 @@ test.describe("settings as designed", { tag: "@native" }, () => {
       }
     });
 
+    test("rings the free space’s swatch in the outline’s colour", async ({
+      page,
+    }) => {
+      await page.goto("/settings/storage");
+      const swatch = page
+        .getByRole("listitem")
+        .filter({ hasText: / free$/ })
+        .locator('[aria-hidden="true"]');
+
+      await expect(swatch).toHaveCSS(
+        "border-block-start-color",
+        "rgb(115, 125, 117)",
+      );
+    });
+
     test("lists what can be cleared from storage", async ({ page }) => {
       await page.goto("/settings/storage");
 
