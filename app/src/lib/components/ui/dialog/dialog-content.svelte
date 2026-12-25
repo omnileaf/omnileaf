@@ -7,6 +7,7 @@
 
   import { cn } from "#lib/components/cn.ts";
   import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
+  import { countsAsOpenModal } from "#lib/notices/open-overlays.svelte.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
 
   let {
@@ -30,6 +31,7 @@
   />
   <DialogPrimitive.Content
     bind:ref
+    {@attach countsAsOpenModal}
     {@attach holdsBackHistory ? closesOnBack : undefined}
     class={cn("fixed z-dialog", className)}
     onInteractOutside={keepsOpenOnNotices(onInteractOutside)}

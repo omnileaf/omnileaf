@@ -13,11 +13,13 @@
   import { NoticeRegion } from "./notice-region.svelte";
   import { MARKS_NOTICE_REGION, TAKES_TAPS_ABOVE_MODALS } from "./notice-taps";
   import type { Notices } from "./notices";
+  import { isMenuOpen } from "./open-overlays.svelte";
   import { untilToastsGone } from "./toast-exit";
   import {
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
     SHEET_BAR_TOAST_ROOM,
+    isDialogOverNotices,
     SHEET_FOOT_TOAST_ROOM,
   } from "./toast-room";
   import { setUndoShortcut, undoShortcutOn } from "./undo-shortcut";
@@ -103,6 +105,14 @@
     untrack(() => notices),
     () => platform === "android" && !isWide.current,
   );
+
+  const waitsUnderMenu = $derived(
+    platform === "android" &&
+      !isWide.current &&
+      (isMenuOpen() || isDialogOverNotices()),
+  );
+
+  $effect(() => (waitsUnderMenu ? notices.waitUnderMenu() : undefined));
 
   $effect(() =>
     notices.waitForExits(() =>

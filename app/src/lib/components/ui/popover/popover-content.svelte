@@ -9,6 +9,7 @@
   import { cn } from "#lib/components/cn.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
   import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
+  import { countsAsOpenMenu } from "#lib/notices/open-overlays.svelte.ts";
 
   const OPENER_GAP_PX = 8;
   const SCREEN_EDGE_GAP_PX = 8;
@@ -31,6 +32,7 @@
   <PopoverPrimitive.Content
     bind:ref
     {@attach closesOnBack}
+    {@attach countsAsOpenMenu}
     role="dialog"
     sideOffset={OPENER_GAP_PX}
     collisionPadding={SCREEN_EDGE_GAP_PX}

@@ -7,6 +7,7 @@
   import { cn } from "#lib/components/cn.ts";
   import { menuLook } from "#lib/components/ui/menu-look.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
+  import { countsAsOpenMenu } from "#lib/notices/open-overlays.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import {
     gapInsideSafeArea,
@@ -127,6 +128,7 @@
   <MenuShield bind:safeArea />
   <SelectPrimitive.Content
     {@attach closesOnBack}
+    {@attach countsAsOpenMenu}
     {@attach holdsHighlightUntilUsed}
     {@attach reportsNaturalHeight}
     {@attach takesTapsUnderReveal}
