@@ -60,6 +60,7 @@
     rowNotice,
     listNotice,
     isFoundEmpty,
+    isWaiting,
     unavailableLine,
     status,
     usesStandIns,
@@ -79,6 +80,8 @@
     rowNotice?: Snippet<[LibraryFolder]> | undefined;
     listNotice?: Snippet<[readonly LibraryFolder[]]> | undefined;
     isFoundEmpty?: (folder: LibraryFolder) => boolean;
+    /** Tells a folder that only waits to be read again, whose row says nothing is wrong. */
+    isWaiting?: (folder: LibraryFolder) => boolean;
     unavailableLine?: string | undefined;
     status?: Snippet;
     usesStandIns: boolean;
@@ -389,7 +392,9 @@
   {@const count =
     folder.isAvailable && !foundEmpty ? bookCount?.(folder) : undefined}
   <FolderRow
-    folder={shown}
+    folder={isWaiting?.(folder) === true
+      ? { ...shown, isAvailable: true }
+      : shown}
     isOwnCard={!isInCard}
     isFoundEmpty={foundEmpty}
     {unavailableLine}

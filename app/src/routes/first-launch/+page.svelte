@@ -11,6 +11,7 @@
   import BackupsHereStep from "#lib/first-launch/BackupsHereStep.svelte";
   import ChoicesStep from "#lib/first-launch/ChoicesStep.svelte";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
+  import { FolderCauses } from "#lib/first-launch/folder-causes.svelte.ts";
   import FolderGuideStep from "#lib/first-launch/FolderGuideStep.svelte";
   import FoundLibraryStep from "#lib/first-launch/FoundLibraryStep.svelte";
   import { FIRST_LAUNCH_ROUTE } from "#lib/first-launch/gate.ts";
@@ -36,6 +37,7 @@
     type LibrarySeries,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+  import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { addFolderOnce } from "#lib/library/add-folder.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
@@ -98,6 +100,17 @@
     commands.removeLibraryFolder,
     commands.libraryFolderVisibleBookCount,
   );
+
+  const causes = new FolderCauses(askMissingFolders);
+
+  $effect(() => {
+    if (
+      folders.list.kind === "loaded" &&
+      folders.list.linked.some((folder) => !folder.isAvailable)
+    ) {
+      void causes.load();
+    }
+  });
 
   const pickerQuestion = new PickerQuestion(
     () => data.appInfo.platform === "android",
@@ -601,6 +614,7 @@
         <ReadyStep
           platform={data.appInfo.platform}
           {folders}
+          {causes}
           {adding}
           {notices}
           {countSeriesIn}
