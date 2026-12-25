@@ -11,7 +11,7 @@ export function historySeries(
 ): readonly HistorySeries[] {
   const byDayAndSeries = new Map<
     string,
-    HistorySeries & { entries: HistoryEntry[] }
+    { key: string; latest: HistoryEntry; entries: HistoryEntry[] }
   >();
   for (const entry of entries) {
     const key = `${String(entry.day.day)}:${entry.series}`;
@@ -20,6 +20,9 @@ export function historySeries(
       byDayAndSeries.set(key, { key, latest: entry, entries: [entry] });
     } else {
       series.entries.push(entry);
+      if (entry.startedAtMs > series.latest.startedAtMs) {
+        series.latest = entry;
+      }
     }
   }
   return [...byDayAndSeries.values()];

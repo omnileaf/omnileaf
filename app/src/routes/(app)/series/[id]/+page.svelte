@@ -77,13 +77,16 @@
     keptBooksReadTo,
     listedSeriesBooks,
   } from "#lib/series/listed-series-books.svelte.ts";
-  import { followsHistoryForBack } from "#lib/navigation/android-back.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import {
     SERIES_OVERVIEW,
     type SeriesShown,
   } from "#lib/series/series-overview.ts";
-  import { getSeriesReturn } from "#lib/series/series-return.ts";
+  import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
+  import {
+    FoundBookReturn,
+    setFoundBookReturn,
+  } from "#lib/series/found-book.ts";
   import { SeriesView } from "#lib/series/series-view.svelte.ts";
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
@@ -149,7 +152,7 @@
 
   let { data }: PageProps = $props();
 
-  const seriesReturn = getSeriesReturn();
+  const seriesReturn = getReaderReturns().series;
   const returnedTo = untrack(() => seriesReturn.take(navigating.type, data.id));
   let settled:
     | {
@@ -255,6 +258,7 @@
       : keptBooksReadTo(returnedTo.books, returnedTo.booksLeft),
   );
   const seriesId = $derived(data.id);
+  setFoundBookReturn(new FoundBookReturn(returnedTo?.foundBook));
   let returningView = returnedTo?.view;
   const view = $derived.by(() => {
     const kept = returningView;
@@ -358,9 +362,7 @@
     if (to?.route.id === READER_ROUTE_ID && found !== undefined) {
       seriesReturn.keep({
         shown: found,
-        view: followsHistoryForBack(data.appInfo.platform)
-          ? view.withoutSearch()
-          : view,
+        ...view.onTheWayBack(data.appInfo.platform, to),
         books: listedBooks.kept(),
         adultTreatment,
         keepsDetailEdits,

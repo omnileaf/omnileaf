@@ -34,12 +34,14 @@
     type ChapterRow,
     chapterRuns,
   } from "#lib/series-sections/chapter-runs.ts";
+  import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { bookAcknowledgement } from "./book-acknowledgement.svelte.ts";
   import { bookActions } from "./book-actions";
   import type { BookRows } from "./book-listing";
   import BookMenu from "./BookMenu.svelte";
+  import { foundBookReturn } from "./found-book.ts";
   import BookRowText from "./BookRowText.svelte";
   import PhoneBookRowText from "./PhoneBookRowText.svelte";
   import type { Selection } from "#lib/page/selection.svelte.ts";
@@ -198,6 +200,7 @@
       : books.map((book) => ({ kind: "book", key: book.id, book })),
   );
   const acknowledgement = bookAcknowledgement();
+  const foundBook = foundBookReturn();
   const grid = $derived({
     items: listedRows,
     key: (listed: ChapterRow) => listed.key,
@@ -209,6 +212,9 @@
     itemRole: (listed: ChapterRow) =>
       listed.kind === "run" ? "presentation" : "listitem",
     isHeading: (listed: ChapterRow) => listed.kind === "run",
+    onRowsReady: (rows: GridRows) => {
+      foundBook?.rowsReady(rows);
+    },
   });
   const ids = $derived(books.map((book) => book.id));
   const swipeActions = getSwipeActionsSetting();

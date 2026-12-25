@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -28,6 +30,7 @@
     isComplete,
     hasFailed,
     isCurrent = true,
+    startsExpanded = false,
     onShowAll,
     onNotConnected,
     onFind,
@@ -41,6 +44,7 @@
     isComplete: boolean;
     hasFailed: boolean;
     isCurrent?: boolean;
+    startsExpanded?: boolean;
     onShowAll: () => void;
     onNotConnected: (hit: ChapterHit) => void;
     onFind: (hit: ChapterHit, opener: HTMLButtonElement) => void;
@@ -61,7 +65,7 @@
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const headingId = $props.id();
   const numbers = new Intl.NumberFormat(getLocale());
-  let isExpanded = $state(false);
+  let isExpanded = $state(untrack(() => startsExpanded));
   const shown = $derived(isExpanded ? hits : hits.slice(0, PREVIEW));
   const hasMore = $derived(
     hasFailed || (!isExpanded && (hits.length > PREVIEW || !isComplete)),

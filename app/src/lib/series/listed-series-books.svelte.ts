@@ -56,6 +56,8 @@ export function listedSeriesBooks(
   series: () => SeriesId | undefined,
   listing: () => SeriesBookListing,
   returnedTo?: KeptBooks,
+  /** Settles once the book just closed is saved, before which the list would be read as it was. */
+  saved?: Promise<void>,
 ): {
   readonly pages: SeriesBookPages | undefined;
   /** The order the books shown came in, which a newly chosen one replaces only along with them. */
@@ -84,6 +86,15 @@ export function listedSeriesBooks(
   );
   let startedFor: string | undefined;
 
+  async function loadOnceSaved(list: SeriesBookPages): Promise<void> {
+    if (saved !== undefined) {
+      await saved;
+    }
+    if (pages === list) {
+      await list.load();
+    }
+  }
+
   $effect(() => {
     const list = pages;
     const startingFor = key;
@@ -92,7 +103,7 @@ export function listedSeriesBooks(
       startedFor = startingFor;
       if (list !== undefined) {
         returning = undefined;
-        void (isReturn ? list.load() : list.start());
+        void (isReturn ? loadOnceSaved(list) : list.start());
       }
     });
   });

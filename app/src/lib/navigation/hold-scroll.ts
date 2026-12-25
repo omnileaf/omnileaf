@@ -246,6 +246,16 @@ function isClampedByRemovedContent(
   );
 }
 
+const SIZED_LIST = ".virtual-rows";
+
+/** A list measured inside a resize callback grows the screen without WebKit always telling its observers, so the sizes it is given are watched for themselves. */
+function changesContent({ type, target }: MutationRecord): boolean {
+  return (
+    type === "childList" ||
+    (target instanceof Element && target.matches(SIZED_LIST))
+  );
+}
+
 export function holdScrollPlace(
   screen: HTMLElement,
   place: ScrollPlace,
@@ -271,13 +281,17 @@ export function holdScrollPlace(
 
   const contentWatcher = new MutationObserver((changes) => {
     if (
-      isStillPlaced() ||
-      isClampedByRemovedContent(changes, screen, placedAt)
+      changes.some(changesContent) &&
+      (isStillPlaced() || isClampedByRemovedContent(changes, screen, placedAt))
     ) {
       reachPlace();
     }
   });
-  contentWatcher.observe(screen, { childList: true, subtree: true });
+  contentWatcher.observe(screen, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["style"],
+  });
   const stopWatching = on(screen, "scroll", () => {
     if (isClampedBelowPlace()) {
       return;

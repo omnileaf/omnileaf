@@ -3,9 +3,9 @@
   import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { goto } from "$app/navigation";
+  import { beforeNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { page } from "$app/state";
+  import { navigating, page } from "$app/state";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import {
     Breadcrumb,
@@ -18,7 +18,6 @@
     type AdultContent,
     type AdultTreatment,
     type ChapterHit,
-    type ChapterHitPage,
     commands,
     type FoundSeries,
     type LibrarySearch,
@@ -44,6 +43,10 @@
   import { LibrarySeriesCount } from "#lib/library/library-series-count.svelte.ts";
   import { durationMs } from "#lib/library/settle-row.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
+  import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
+  import { readingReportsFor } from "#lib/reader/reading-report.ts";
+  import type { ChapterCursor, KeptSearch } from "#lib/search/kept-search.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
   import {
     EXPANDED_QUERY,
@@ -143,6 +146,10 @@
   const screenshotMode = getScreenshotMode();
   const animations = getAnimationsSetting();
   const lookOf = $derived(screenshotMode.isOn ? standInLook : realLook);
+  const searchReturn = getReaderReturns().search;
+  const returnedTo = untrack(() =>
+    searchReturn.take(navigating.type, addressOf(page.url)),
+  )?.screen;
   const recent = new RecentSearches(browserPreferenceStore());
   const adultContent = new StoredChoice<AdultContent>(
     {
@@ -151,6 +158,7 @@
       fallback: { ...NEW_ADULT_CONTENT, treatment: "blur" },
     },
     choiceFailures(getNotices()),
+    returnedTo?.adultContent,
   );
   const adultTreatment = $derived<AdultTreatment>(
     adultContent.reading.kind === "read"
@@ -164,6 +172,7 @@
       fallback: defaultLibraryView(untrack(() => data.appInfo.platform)),
     },
     choiceFailures(getNotices()),
+    returnedTo?.view,
   );
   const BACK_ICON_SIZE = 22;
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
@@ -174,7 +183,9 @@
       (isWide.current || isNarrowPointer.current),
   );
 
-  const query = new SearchQuery(filterWords(), getLocale());
+  const query = new SearchQuery(filterWords(), getLocale(), returnedTo?.asked);
+  const returnedKey =
+    returnedTo === undefined ? undefined : JSON.stringify(query.search);
 
   let listedSearch = query.search;
   const results = new PagedList<FoundSeries, SeriesCursor>(async (after) => {
@@ -185,17 +196,17 @@
           data: { items: page.data.series, next: page.data.next },
         }
       : page;
-  });
+  }, returnedTo?.series);
   let listedChapterSearch = query.search;
   let latestChapterFirstPage = 0;
-  let chapterTotal = $state<{
-    readonly key: string;
-    readonly count: number | null;
-  }>();
-  const chapters = new PagedList<
-    ChapterHit,
-    NonNullable<ChapterHitPage["next"]>
-  >(async (after) => {
+  let chapterTotal = $state<
+    { readonly key: string; readonly count: number | null } | undefined
+  >(
+    returnedKey === undefined || returnedTo?.chapters === undefined
+      ? undefined
+      : { key: returnedKey, count: returnedTo.chapters.total },
+  );
+  const chapters = new PagedList<ChapterHit, ChapterCursor>(async (after) => {
     const key = chaptersAskedKey;
     const firstPage = after === null ? ++latestChapterFirstPage : null;
     const page = await commands.librarySearchChapters(
@@ -215,7 +226,7 @@
           data: { items: page.data.hits, next: page.data.next },
         }
       : page;
-  });
+  }, returnedTo?.chapters?.pages);
   const countFailures = new CountFailures((error) => {
     reportError(error);
   });
@@ -230,6 +241,7 @@
     (error) => {
       countFailures.hold(error, () => results.list.kind);
     },
+    returnedTo?.count,
   );
 
   const isLookingFor = $derived(hasSomethingToFind(query.search));
@@ -276,14 +288,19 @@
   });
   /** The search as typed with its edges trimmed, so a space after the words changes nothing. */
   const searchKey = $derived(JSON.stringify(query.search));
-  let answeredKey: string | undefined = $state();
+  let answeredKey: string | undefined = $state(returnedKey);
   let latestSeriesRead = 0;
   const isAnswered = $derived(answeredKey === searchKey);
   const shownSeries = $derived(
     isAnswered ? results.list : { kind: "loading" as const },
   );
-  let chaptersAnsweredKey: string | undefined = $state();
-  let chaptersAskedKey: string | undefined;
+  const returnedChaptersKey =
+    returnedTo?.chapters === undefined ? undefined : returnedKey;
+  let chaptersAnsweredKey: string | undefined = $state(returnedChaptersKey);
+  let chaptersAskedKey: string | undefined = returnedChaptersKey;
+  let expandedKey: string | undefined = $state(
+    returnedTo?.chapters?.isExpanded === true ? returnedKey : undefined,
+  );
   let latestChapterLook = 0;
   let chaptersKeptOnFailure = $state<{
     readonly key: string;
@@ -392,6 +409,7 @@
   let scrolledKey: string | undefined;
   let answerPane: HTMLDivElement | null | undefined = $state();
   let revealedPane: HTMLDivElement | undefined;
+  let isReturnToReveal = returnedTo !== undefined;
 
   function seriesFoundIn(part: SeriesPart | undefined): readonly FoundSeries[] {
     return part?.list.kind === "loaded" ? part.list.items : [];
@@ -438,7 +456,9 @@
       return;
     }
     revealedPane = pane;
-    if (!canMove || typeof pane.animate !== "function") {
+    const isReturn = isReturnToReveal;
+    isReturnToReveal = false;
+    if (isReturn || !canMove || typeof pane.animate !== "function") {
       return;
     }
     const style = getComputedStyle(pane);
@@ -529,7 +549,7 @@
       : m.search_found({ count: found.count });
   }
   const listId = $props.id();
-  let activeKey: string | undefined = $state();
+  let activeKey: string | undefined = $state(returnedTo?.activeKey);
   let drawnOptionId: string | undefined = $state();
   let revealResult: Reveal | undefined = $state();
   let searchInput = $state<HTMLInputElement | null>(null);
@@ -619,7 +639,7 @@
       await lookAgain(searchKey);
       return;
     }
-    await Promise.all([readSeries(), found.load()]);
+    await Promise.all([readSeries(), countSeries()]);
   }
 
   function returnFocusFromFolderSheet(event: Event): void {
@@ -750,8 +770,13 @@
     }
   }
 
+  /** The count of a search already answered stays until the new one is in. */
+  function countSeries(): Promise<void> {
+    return isAnswered ? found.refresh() : found.load();
+  }
+
   async function lookAgain(key: string): Promise<void> {
-    void found.load();
+    void countSeries();
     if (listsChapterTitles) {
       void readChapters(key);
     }
@@ -822,6 +847,7 @@
   });
 
   function showAllChapters(): void {
+    expandedKey = searchKey;
     if (chapters.list.kind === "loaded") {
       chaptersKeptOnFailure = { key: searchKey, hits: chapters.list.items };
       void chapters.loadAll();
@@ -853,19 +879,113 @@
     return true;
   }
 
+  let isReturnToStart = returnedTo !== undefined;
+
   /** Reads the whole address rather than its query, so arriving at the same one again still starts over. */
   function startOverOnArrival(): void {
     const arrival = page.url;
     untrack(() => {
+      if (isReturnToStart) {
+        isReturnToStart = false;
+        return;
+      }
       query.startOver(searchTextIn(arrival));
     });
   }
 
   $effect.pre(startOverOnArrival);
 
+  /** The book just closed may not be saved yet, and a search would find it as it was before. */
+  async function catchUp(key: string): Promise<void> {
+    await readingReportsFor(document).settled;
+    if (key !== searchKey) {
+      return;
+    }
+    void countSeries();
+    void readSeries();
+    if (
+      listsChapterTitles &&
+      (await readChapters(key)) &&
+      expandedKey === key
+    ) {
+      await chapters.loadAll();
+    }
+  }
+
+  beforeNavigate(({ from, to }) => {
+    const kept = asLeft();
+    if (
+      from !== null &&
+      to?.route.id === READER_ROUTE_ID &&
+      kept !== undefined
+    ) {
+      searchReturn.keep(addressOf(from.url), kept);
+    }
+  });
+
+  function addressOf({
+    pathname,
+    search,
+  }: Pick<URL, "pathname" | "search">): string {
+    return `${pathname}${search}`;
+  }
+
+  /** Nothing while a part of the answer is still on its way or failed, which is then searched for afresh. */
+  function asLeft(): KeptSearch | undefined {
+    const { count } = seriesPart;
+    const series =
+      isLookingFor && isAnswered && results.list.kind === "loaded"
+        ? results.pagesThroughShown(results.list.items.length)
+        : undefined;
+    const titles =
+      listsChapterTitles &&
+      chaptersAnsweredKey === searchKey &&
+      chapters.list.kind === "loaded"
+        ? chapters.pagesThroughShown(chapters.list.items.length)
+        : undefined;
+    if (
+      series === undefined ||
+      count === undefined ||
+      (listsChapterTitles && titles === undefined)
+    ) {
+      return undefined;
+    }
+    return {
+      asked: query.asked,
+      search: query.search,
+      series,
+      count,
+      chapters:
+        titles === undefined
+          ? undefined
+          : {
+              pages: titles,
+              total:
+                chapterTotal?.key === searchKey ? chapterTotal.count : null,
+              isExpanded: expandedKey === searchKey,
+            },
+      activeKey,
+      adultContent:
+        adultContent.reading.kind === "read"
+          ? adultContent.reading.value
+          : undefined,
+      view:
+        libraryView.reading.kind === "read"
+          ? libraryView.reading.value
+          : undefined,
+    };
+  }
+
+  let isReturnToRead = returnedTo !== undefined;
   $effect(() => {
     const key = searchKey;
     untrack(() => {
+      if (isReturnToRead) {
+        isReturnToRead = false;
+        void catchUp(key);
+        return;
+      }
+      expandedKey = undefined;
       chaptersKeptOnFailure = undefined;
       if (isLookingFor) {
         void lookAgain(key);
@@ -910,8 +1030,8 @@
   onMount(() =>
     listenForLibraryChanges(() => {
       if (isLookingFor) {
+        void countSeries();
         void readSeries();
-        void found.load();
         if (listsChapterTitles) {
           void readChapters(searchKey);
         }
@@ -954,6 +1074,7 @@
     {isComplete}
     {hasFailed}
     isCurrent={key === searchKey && chaptersAnsweredKey === searchKey}
+    startsExpanded={expandedKey === key}
     onShowAll={() => {
       showAllChapters();
     }}
@@ -1104,6 +1225,7 @@
       <div
         bind:this={answerPane}
         data-search-results-pane
+        data-place-rows
         aria-busy={isBusy || undefined}
         class={[
           "flex flex-col",

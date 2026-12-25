@@ -174,7 +174,7 @@
     type ReaderWayBack,
   } from "#lib/reader/reader-way-back.ts";
   import { readingLeft } from "#lib/reader/reading-left.ts";
-  import { getSeriesReturn } from "#lib/series/series-return.ts";
+  import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { getSkipUpNextSetting } from "#lib/up-next/skip-up-next.svelte.ts";
   import UpNext from "#lib/up-next/UpNext.svelte";
 
@@ -2443,11 +2443,11 @@
     return reported && manualWritesResolved && manualReadMarks.size === 0;
   }
 
-  const seriesReturn = getSeriesReturn();
+  const readerReturns = getReaderReturns();
 
   onNavigate(({ to, complete, shallow }) => {
     if (!shallow) {
-      seriesReturn.bookLeft(
+      readerReturns.bookLeft(
         book.id,
         readingLeft({
           openedAs: openingReading,
