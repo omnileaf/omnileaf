@@ -878,8 +878,8 @@ async fn writes_into_the_home_folder_s_backups_and_falls_back_inside_the_app_whe
     );
     assert_eq!(back, BackupRun::Written(BackupPlace::HomeBackups));
     assert_eq!(library.record().folder_problem, None);
-    assert_eq!(home.names().len(), 2);
-    assert_eq!(library.private_names().len(), 2);
+    assert_eq!(home.names().len(), 4);
+    assert!(library.private_names().is_empty());
 }
 
 #[tokio::test]
@@ -931,9 +931,199 @@ async fn an_unchanged_library_moves_back_to_the_home_folder_once_it_can_be_reach
 
     assert_eq!(inside, BackupRun::Written(BackupPlace::InsideApp));
     assert_eq!(unchanged_while_gone, BackupRun::Unchanged);
-    assert_eq!(returned, BackupRun::Written(BackupPlace::HomeBackups));
-    assert_eq!(library.record().folder_problem, None);
+    assert_eq!(returned, BackupRun::Unchanged);
+    let record = library.record();
+    assert_eq!(record.folder_problem, None);
+    assert_eq!(
+        record.last_success.map(|success| success.place),
+        Some(BackupPlace::HomeBackups)
+    );
     assert_eq!(home.names().len(), 1);
+    assert!(library.private_names().is_empty());
+}
+
+/// Whose home folder was gone for the runs of `days` days, and what each wrote inside the app.
+async fn kept_inside(library: &TestLibrary, from: i64, days: i64) -> Vec<String> {
+    let inside = backed_up_later(library, &NoHomeFolders, from, days).await;
+    assert_eq!(library.private_names(), inside);
+    inside
+}
+
+fn recorded_in(library: &TestLibrary, place: BackupPlace) -> Vec<(String, i64)> {
+    library
+        .record()
+        .written
+        .into_iter()
+        .filter(|kept| kept.place == place)
+        .map(|kept| (kept.file, kept.at_ms))
+        .collect()
+}
+
+#[tokio::test]
+async fn backups_kept_inside_the_app_move_to_the_home_folder_with_their_own_dates_once_it_is_back()
+{
+    let (library, scratch) = keeping_three("job-brought-home").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let first = backed_up_by_hand(&library, &home, 0..3);
+    let inside = kept_inside(&library, 3, 2).await;
+
+    let returned = run_at(&library, &home, FIRST_RUN_MS + 5 * DAY_MS);
+
+    assert_eq!(returned, BackupRun::Unchanged);
+    assert!(library.private_names().is_empty());
+    let kept = [&first[2..], &inside[..]].concat();
+    assert_eq!(home.names(), kept);
+    assert!(kept.iter().all(|name| reads_back(&home.folder.join(name))));
+    let dated: Vec<(String, i64)> = kept
+        .into_iter()
+        .zip((2..5).map(|day| FIRST_RUN_MS + day * DAY_MS))
+        .collect();
+    assert_eq!(recorded_in(&library, BackupPlace::HomeBackups), dated);
+    assert!(recorded_in(&library, BackupPlace::InsideApp).is_empty());
+    let recent = crate::recent(library.path(), &home, "Sample Phone");
+    assert_eq!(
+        recent.iter().map(|backup| backup.at_ms).collect::<Vec<_>>(),
+        dated
+            .iter()
+            .rev()
+            .map(|(_, at_ms)| *at_ms)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[tokio::test]
+async fn a_run_stopped_anywhere_while_moving_backups_home_loses_none_and_leaves_none_twice() {
+    let mut stopped = 0;
+    for step in 0.. {
+        let (library, scratch) = keeping_three("job-stopped-moving").await;
+        let path = scratch.path().join("Backups");
+        let folder = StoppableFolder::new(path.clone());
+        let inside = kept_inside(&library, 0, 3).await;
+
+        let ended = folder.run_stopped_at(&library, Some(step), FIRST_RUN_MS + 3 * DAY_MS);
+        let kept_somewhere: std::collections::BTreeSet<String> = library
+            .private_names()
+            .into_iter()
+            .chain(names_in(&path))
+            .filter(|name| crate::names::name_of_partial(name).is_none())
+            .collect();
+        folder.run_stopped_at(&library, None, FIRST_RUN_MS + 4 * DAY_MS);
+
+        assert!(
+            kept_somewhere.into_iter().eq(inside.clone()),
+            "stopped at {step}"
+        );
+        assert_eq!(names_in(&path), inside, "stopped at {step}");
+        assert!(library.private_names().is_empty(), "stopped at {step}");
+        let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+        assert!(
+            recorded.into_iter().map(|(name, _)| name).eq(inside),
+            "stopped at {step}"
+        );
+        assert!(library.record().unfinished.is_empty());
+        if ended.is_some() {
+            break;
+        }
+        stopped += 1;
+    }
+    assert!(stopped >= 7, "stopped at {stopped} steps of moving");
+}
+
+#[tokio::test]
+async fn a_run_stopped_before_or_after_deleting_what_it_moved_is_finished_by_the_next() {
+    for is_deleted in [false, true] {
+        let (library, scratch) = keeping_three("job-moved-twice").await;
+        let home = HomeBackups::in_scratch(&scratch);
+        let inside = kept_inside(&library, 0, 2).await;
+        let first = library.record().written.first().cloned().unwrap();
+        let bytes = fs::read(library.path().join(PRIVATE_FOLDER).join(&first.file)).unwrap();
+        run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+        let mut record = library.record();
+        record.written.insert(1, first.clone());
+        record.save(library.path()).unwrap();
+        if !is_deleted {
+            fs::write(library.path().join(PRIVATE_FOLDER).join(&first.file), bytes).unwrap();
+        }
+
+        run_at(&library, &home, FIRST_RUN_MS + 3 * DAY_MS);
+
+        assert_eq!(home.names(), inside, "deleted: {is_deleted}");
+        assert!(library.private_names().is_empty(), "deleted: {is_deleted}");
+        assert!(recorded_in(&library, BackupPlace::InsideApp).is_empty());
+        let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+        assert!(recorded.into_iter().map(|(name, _)| name).eq(inside));
+    }
+}
+
+#[tokio::test]
+async fn a_file_inside_the_app_that_is_not_the_backup_written_there_is_neither_moved_nor_deleted() {
+    let (library, scratch) = keeping_three("job-not-moved").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let inside = kept_inside(&library, 0, 2).await;
+    let changed = library.path().join(PRIVATE_FOLDER).join(&inside[0]);
+    fs::write(&changed, b"something else").unwrap();
+
+    run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(home.names(), inside[1..]);
+    assert_eq!(fs::read(&changed).unwrap(), b"something else");
+}
+
+#[tokio::test]
+async fn backups_stay_inside_the_app_while_the_home_folder_takes_no_files() {
+    let (library, scratch) = keeping_three("job-still-offline").await;
+    let folder = FlakyFolder {
+        inner: ProviderFolder(scratch.path().join("Backups")),
+        failing: Cell::new(true),
+    };
+    let inside = kept_inside(&library, 0, 2).await;
+
+    let offline = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * DAY_MS);
+    let still_inside = library.private_names();
+    folder.failing.set(false);
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 3 * DAY_MS);
+
+    assert_eq!(offline, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(still_inside[..2], inside);
+    assert_eq!(folder.names().unwrap().len(), 3);
+    assert!(library.private_names().is_empty());
+}
+
+/// A turn free when the run takes it, and wanted by a restore ever after.
+struct WantedAtOnce(Cell<bool>);
+
+impl SharedTurn for WantedAtOnce {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        self.0.replace(false).then_some(())
+    }
+
+    fn take(&self) {}
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+#[tokio::test]
+async fn moving_backups_home_waits_for_a_later_run_once_a_restore_waits() {
+    let (library, scratch) = keeping_three("job-restore-waits").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let inside = kept_inside(&library, 0, 2).await;
+
+    back_up_if_due(
+        library.path(),
+        &home,
+        &making_at(FIRST_RUN_MS + 2 * DAY_MS),
+        &Mutex::new(()),
+        &WantedAtOnce(Cell::new(true)),
+    );
+    let while_waiting = library.private_names();
+    run_at(&library, &home, FIRST_RUN_MS + 3 * DAY_MS);
+
+    assert_eq!(while_waiting, inside);
+    assert!(library.private_names().is_empty());
 }
 
 #[tokio::test]

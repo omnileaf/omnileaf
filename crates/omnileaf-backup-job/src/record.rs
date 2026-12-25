@@ -60,7 +60,8 @@ pub struct KeptBackup {
 
 /// What the file under a recorded backup's name turns out to be.
 pub(crate) enum Found {
-    AsWritten,
+    /// The very bytes the recorded backup was written with.
+    AsWritten(Vec<u8>),
     /// Another file's bytes, at most one more than the recorded backup has.
     Another(Vec<u8>),
     /// The folder could not read it now, so it may be either.
@@ -105,7 +106,7 @@ impl KeptBackup {
             return Found::Unidentified;
         };
         match folder.read(&self.file, size.saturating_add(1)) {
-            Ok(bytes) if digest_of(&bytes) == *digest => Found::AsWritten,
+            Ok(bytes) if digest_of(&bytes) == *digest => Found::AsWritten(bytes),
             Ok(bytes) => Found::Another(bytes),
             Err(error) => Found::Unreadable(error),
         }
@@ -195,6 +196,26 @@ impl BackupRecord {
             .filter(move |kept| kept.is_in(place, folder))
     }
 
+    /// Has the copy of `inside` made at home as `file` take its place, so it keeps its turn to be pruned, with the one inside after it until that is deleted.
+    pub(crate) fn brought_home(&mut self, inside: &KeptBackup, tree: Option<&str>, file: &str) {
+        let copied = self
+            .written
+            .iter()
+            .position(|kept| kept.is_in(BackupPlace::HomeBackups, tree) && kept.file == file)
+            .map(|at| self.written.remove(at));
+        let turn = self.written.iter().position(|kept| kept == inside);
+        if let (Some(copied), Some(turn)) = (copied, turn) {
+            self.written.insert(turn, copied);
+        }
+        if let Some(success) = &mut self.last_success
+            && success.place == inside.place
+            && success.file == inside.file
+        {
+            success.place = BackupPlace::HomeBackups;
+            file.clone_into(&mut success.file);
+        }
+    }
+
     /// Whether this install wrote `file` into the home folder at `tree`, one it named without hearing that it had included.
     pub(crate) fn wrote(&self, tree: &str, file: &str) -> bool {
         self.written_in(BackupPlace::HomeBackups, Some(tree))
@@ -244,6 +265,12 @@ impl BackupRecord {
         let folder = this_install(data_folder);
         std::fs::create_dir_all(&folder)?;
         saved_file::save(&folder.join(RECORD_FILE), self)
+    }
+
+    /// Saves the record with its folder's entry, so not even a power cut brings back one from before a file it lists was deleted elsewhere.
+    pub(crate) fn save_onto_disk(&self, data_folder: &Path) -> io::Result<()> {
+        self.save(data_folder)?;
+        saved_file::sync_folder(&this_install(data_folder))
     }
 }
 
