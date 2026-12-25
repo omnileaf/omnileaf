@@ -589,6 +589,7 @@
   --spacing-pane-gap: 1.5rem;
   --spacing-radio: 1rem;
   --spacing-veil-disc: 2.5rem;
+  --spacing-change-words: 1.25rem;
   --spacing-veil-mark: 1.25rem;
   --spacing-medium-bar-title: 4.5rem;
   --spacing-medium-bar-title-alone: 3rem;
@@ -2782,6 +2783,18 @@
     @variant expanded {
       --reader-thumb: var(--spacing-reader-thumb-touch);
     }
+  }
+}
+
+@utility change-line {
+  position: relative;
+  padding-inline-start: var(--spacing-change-words);
+
+  &::before {
+    position: absolute;
+    inset-inline-start: var(--spacing-xs);
+    color: var(--color-muted);
+    content: "•" / "";
   }
 }
 

@@ -296,6 +296,7 @@ export const TOKEN_THEME = {
     "book-row-wide",
     "button",
     "checkbox",
+    "change-words",
     "checkbox-row",
     "chip-remove",
     "chip-remove-wide",

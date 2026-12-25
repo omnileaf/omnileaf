@@ -2,6 +2,9 @@ import { designsOnAndroid } from "./android-design-screens.ts";
 import { boxOf, expect, test } from "./fixtures.ts";
 
 const ROWS_TO_LICENCE = 8;
+const DOT_INSET = 4;
+const WORDS_INSET = 20;
+const PAGE_EDGE = 16;
 
 test.describe("settings as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -41,6 +44,39 @@ test.describe("settings as designed", { tag: "@native" }, () => {
     test.describe(`what’s new in ${place}`, () => {
       test.use({
         backend: designsOnAndroid({ content: "designs-128-series", updates }),
+      });
+
+      test("sets the dots of the changes the way the designs do", async ({
+        page,
+      }) => {
+        await page.goto(where);
+        const change = page
+          .getByRole("listitem")
+          .filter({ hasText: "Back closes an open sheet on Android" })
+          .last();
+        await expect(change).toBeVisible();
+
+        const dot = await change.evaluate((item) => {
+          const before = getComputedStyle(item, "::before");
+          const own = getComputedStyle(item);
+          const words = document.createRange();
+          words.selectNodeContents(item);
+          return {
+            marker: own.listStyleType,
+            content: before.content.split(" / ")[0],
+            colour: before.color,
+            inset: Number.parseFloat(before.insetInlineStart),
+            start: item.getBoundingClientRect().left,
+            words: words.getBoundingClientRect().left,
+          };
+        });
+        expect(dot).toMatchObject({
+          marker: "none",
+          content: '"•"',
+          inset: DOT_INSET,
+          start: PAGE_EDGE,
+          words: PAGE_EDGE + WORDS_INSET,
+        });
       });
     });
   }

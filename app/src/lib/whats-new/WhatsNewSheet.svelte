@@ -14,6 +14,7 @@
   import { ANDROID_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
 
   import { firstChangeGroups } from "./change-groups.ts";
+  import { CHANGE_LINE, CHANGE_LIST } from "./change-list-look.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
@@ -83,11 +84,9 @@
     <div class={cn(ANDROID_FILTER_SHEET.body, PHONE_BODY)}>
       {#each groups as { kind, summaries } (kind)}
         <h3 class="{ANDROID_LIST_HEADING} px-lg">{HEADINGS[kind]()}</h3>
-        <ul
-          class="flex list-disc flex-col ps-2xl pe-lg pbe-sm marker:text-muted"
-        >
+        <ul class="{CHANGE_LIST} ps-2xl pe-lg android:max-medium:ps-lg">
           {#each summaries as summary, index (index)}
-            <li lang="en" dir="ltr" class="py-xs ps-xs text-body">
+            <li lang="en" dir="ltr" class={CHANGE_LINE}>
               {summary}
             </li>
           {/each}
