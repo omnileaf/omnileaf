@@ -128,5 +128,15 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
         missing: "folder",
       }),
     });
+
+    test("announces that the series is not connected", async ({ page }) => {
+      await openSeriesPage(page, MANGA);
+
+      await expect(
+        page.getByRole("status").filter({
+          has: page.getByRole("button", { name: "Find the folder" }),
+        }),
+      ).toBeVisible();
+    });
   });
 });
