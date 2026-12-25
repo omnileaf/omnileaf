@@ -39,7 +39,9 @@
       : "flex items-center gap-md py-setting-grid-pad text-start inline-full min-block-setting-grid-row";
   });
   const wordsType = $derived(
-    isInspector ? MAC_INSPECTOR_SMART.words : "flex flex-1 flex-col gap-2xs",
+    isInspector
+      ? MAC_INSPECTOR_SMART.words
+      : "flex flex-1 flex-col gap-2xs android:max-medium:gap-none",
   );
   const descriptionType = $derived(
     isInspector

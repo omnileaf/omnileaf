@@ -267,6 +267,25 @@ test.describe("the library as designed", { tag: "@native" }, () => {
       ).toHaveCSS("border-radius", WRAPPED_SEGMENT_CORNER);
     });
 
+    test("starts the line under a switch’s name right below it", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      await page.getByRole("button", { name: "View options" }).click();
+      const row = page.getByRole("switch", { name: "Category tabs" });
+      await expect(row).toBeVisible();
+
+      const gap = await row.evaluate((element) => {
+        const name = element.querySelector('[data-slot="item-title"]');
+        const line = element.querySelector('[data-slot="item-description"]');
+        return (
+          (line?.getBoundingClientRect().top ?? 0) -
+          (name?.getBoundingClientRect().bottom ?? 0)
+        );
+      });
+      expect(gap).toBeCloseTo(0, 1);
+    });
+
     test("blurs an 18+ cover evenly up to its edges", async ({ page }) => {
       await serveSampleArt(page);
       await page.goto("/settings/library/adult-content");
