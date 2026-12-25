@@ -53,6 +53,7 @@ const PANELS: PagePanels = {
 
 const WIDE = { width: 1800, height: 1200 };
 const PRESETS = "omnileaf.readingPresets";
+const NEAR_SHARE = 0.004;
 const PART_TURNED_MS = 60;
 const WIDE_PAGES = 4;
 
@@ -530,6 +531,51 @@ test.describe("a page reframed on an Android phone", { tag: "@native" }, () => {
     expectNear(await placeOf(firstPage(page)), tilted);
     await finishHeldMotions(page, PAGE_REFRAME);
     expectNear(await place(), slow);
+  });
+
+  test("holds the middle of a zoomed page that is resized just as it turns", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page, { held: true });
+    await openBook(page);
+    const surface = page.locator("[data-shown-page]");
+    const middle = async () => {
+      const [x = 0, y = 0, width = 1, height = 1] = await placeOf(
+        firstPage(page),
+      );
+      const view = await boxOf(surface);
+      return {
+        across: (view.x + view.width / 2 - x) / width,
+        down: (view.y + view.height / 2 - y) / height,
+      };
+    };
+    const view = await boxOf(surface);
+    await page.mouse.dblclick(
+      view.x + view.width * 0.5,
+      view.y + view.height * 0.6,
+    );
+    await expect(page.getByText(/^200%/u)).toBeVisible();
+    const sheet = await openSettings(page);
+    await rotateRow(sheet).click();
+    await expect.poll(() => playedMotions(page, PAGE_REFRAME)).toHaveLength(1);
+    await holdReframeAt(page, PART_TURNED_MS);
+    await surface.evaluate((element) => {
+      element.scrollBy({ left: 40, behavior: "instant" });
+    });
+    await framesPassed(page);
+    await finishHeldMotions(page, PAGE_REFRAME);
+    const turned = await middle();
+
+    await page.setViewportSize({ width: 390, height: 560 });
+    await expect
+      .poll(async () => (await boxOf(surface)).height)
+      .toBeLessThanOrEqual(560);
+    await framesPassed(page);
+    await finishHeldMotions(page, PAGE_REFRAME);
+    await settle(sheet);
+    const resized = await middle();
+    expect(Math.abs(resized.across - turned.across)).toBeLessThan(NEAR_SHARE);
+    expect(Math.abs(resized.down - turned.down)).toBeLessThan(NEAR_SHARE);
   });
 
   for (const [name, hold] of [
