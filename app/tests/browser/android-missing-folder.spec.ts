@@ -323,9 +323,7 @@ test.describe(
       await expect(
         page.getByRole("button", { name: /needs? attention/i }),
       ).toBeVisible();
-      const empty = await boxOf(page.getByText("Your library is empty"));
-      const shown = await boxOf(card);
-      expect(shown.y + shown.height).toBeLessThanOrEqual(empty.y);
+      await expect(page.getByText("Your library is empty")).toHaveCount(0);
 
       await card.getByRole("button", { name: "Show them anyway" }).click();
       expect(asked).toEqual([`show ${FOLDER_ID} true`]);
@@ -380,7 +378,8 @@ test.describe(
       connected = [];
       await changeTheLibrary(page, missing);
 
-      await expect(page.getByText("Your library is empty")).toBeVisible();
+      await expect(page.getByRole("list", { name: "Series" })).toHaveCount(0);
+      await expect(page.getByText("Your library is empty")).toHaveCount(0);
       await expect(find).toBeFocused();
     });
 

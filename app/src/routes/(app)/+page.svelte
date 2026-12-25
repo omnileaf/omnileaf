@@ -384,6 +384,8 @@
   let missingFolders = $state<readonly MissingFolder[]>(
     returnedTo?.missingFolders ?? [],
   );
+  let hasAskedForFolders = $state(returnedTo !== undefined);
+  let folderAsksOpen = $state(0);
   let stillFailing = $state<readonly string[]>([]);
   const cardedFolders = $derived(
     folderCardsPhone.isOn
@@ -547,12 +549,23 @@
   const hiddenReads = new NewestRead();
 
   async function loadMissingFolders(): Promise<void> {
+    folderAsksOpen += 1;
+    try {
+      await readMissingFolders();
+    } finally {
+      hasAskedForFolders = true;
+      folderAsksOpen -= 1;
+    }
+  }
+
+  async function readMissingFolders(): Promise<void> {
     const takesFolders = folderReads.begin();
     const takesHidden = hiddenReads.begin();
     const [missing, hidden] = await Promise.all([
       askMissingFolders(),
       commands.libraryHiddenSeriesCount(),
     ]);
+    const wasFolderAway = isFolderAway;
     if (takesFolders(missing) && missing.status === "ok") {
       const focusedId = focusedFolderNoticeId();
       if (
@@ -566,6 +579,14 @@
     }
     if (takesHidden(hidden) && hidden.status === "ok") {
       hiddenSeries = hidden.data ?? 0;
+    }
+    await listOnceNoneIsAway(wasFolderAway);
+  }
+
+  /** Reads the series of a folder that came back before anything calls the library empty. */
+  async function listOnceNoneIsAway(wasFolderAway: boolean): Promise<void> {
+    if (wasFolderAway && isEmpty && !isFolderAway) {
+      await library.load();
     }
   }
 
@@ -826,6 +847,17 @@
   }
 
   const isEmpty = $derived(emptyCause?.kind === "library");
+  const isFolderAway = $derived(
+    folderCardsPhone.isOn && (cardedFolders.length > 0 || hiddenSeries > 0),
+  );
+  let saysEmpty = $state(false);
+  $effect.pre(() => {
+    if (!isEmpty || isFolderAway) {
+      saysEmpty = false;
+    } else if (folderAsksOpen === 0 || !folderCardsPhone.isOn) {
+      saysEmpty = true;
+    }
+  });
   const libraryView = $derived(
     view.reading.kind === "read" ? view.reading.value : undefined,
   );
@@ -956,7 +988,8 @@
     library.list.kind !== "failed" && !isEmpty,
   );
   const showsItemCounts = $derived(
-    hasLibraryChrome &&
+    (hasLibraryChrome ||
+      (isEmpty && isFolderAway && cardedFolders.length === 0)) &&
       (loaded?.view ?? libraryView ?? defaultLibraryView(data.appInfo.platform))
         .showsItemCounts,
   );
@@ -1593,7 +1626,7 @@
   });
 
   function returnFocusFromNotice(): void {
-    if (isEmpty) {
+    if (saysEmpty) {
       emptyAddFolder?.focus();
     } else {
       focusPageHeading();
@@ -1603,7 +1636,10 @@
   let offeredEmptyAction: EmptyActionKind | undefined;
 
   function keepFocusOnPageOnceEmptyActionChanges(): void {
-    const offered = actionOffered(emptyCause, offeredEmptyAction);
+    const offered = actionOffered(
+      isEmpty && !saysEmpty ? undefined : emptyCause,
+      offeredEmptyAction,
+    );
     if (
       offeredEmptyAction !== undefined &&
       offered !== offeredEmptyAction &&
@@ -2032,7 +2068,19 @@
     {#if showsFolderCards}
       {@render folderCards()}
     {/if}
-    {#if isEmpty}
+    {#if isEmpty && !saysEmpty}
+      <FolderNotice
+        class="mbs-sm"
+        {adding}
+        usesStandIns={screenshotMode.isOn}
+        onDismissed={returnFocusFromNotice}
+      />
+      {#if !hasAskedForFolders}
+        <div class={COVERS_GAP}>
+          {@render loadingCovers()}
+        </div>
+      {/if}
+    {:else if isEmpty}
       <EmptyState
         icon={FolderOpen}
         title={m.library_empty()}
