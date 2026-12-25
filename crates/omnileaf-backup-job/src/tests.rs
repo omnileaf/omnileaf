@@ -499,6 +499,72 @@ async fn backs_up_only_when_due_and_changed() {
 }
 
 #[tokio::test]
+async fn tells_of_an_automatic_run_that_is_due_and_how_it_ended() {
+    use crate::AutomaticRun;
+
+    let library = TestLibrary::with_a_folder("job-telling").await;
+    let told_at = |now_ms: i64| {
+        let told = Mutex::new(Vec::new());
+        crate::back_up_if_due_telling(
+            library.path(),
+            &NoHomeFolders,
+            &making_at(now_ms),
+            (&Mutex::new(()), &FreeTurn),
+            |step| told.lock().unwrap().push(step),
+        );
+        told.into_inner().unwrap()
+    };
+
+    let due = told_at(FIRST_RUN_MS);
+    let too_soon = told_at(FIRST_RUN_MS + HOUR_MS);
+
+    assert_eq!(
+        due,
+        [
+            AutomaticRun::Began,
+            AutomaticRun::Ended(BackupRun::Written(BackupPlace::InsideApp)),
+        ]
+    );
+    assert!(too_soon.is_empty());
+}
+
+struct PanickingFolders;
+
+impl HomeFolders for PanickingFolders {
+    fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
+        panic!("the folder's provider panics")
+    }
+}
+
+#[tokio::test]
+async fn an_automatic_run_that_panics_is_told_as_ended() {
+    use crate::AutomaticRun;
+
+    let library = TestLibrary::with_a_folder("job-telling-panic").await;
+    library.home_on_android().await;
+    let told = Mutex::new(Vec::new());
+
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::back_up_if_due_telling(
+            library.path(),
+            &PanickingFolders,
+            &making_at(FIRST_RUN_MS),
+            (&Mutex::new(()), &FreeTurn),
+            |step| told.lock().unwrap().push(step),
+        )
+    }));
+
+    assert!(run.is_err());
+    assert_eq!(
+        told.into_inner().unwrap(),
+        [
+            AutomaticRun::Began,
+            AutomaticRun::Ended(BackupRun::Failed(FailureKind::Crashed)),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_run_android_makes_early_in_its_period_counts_as_due() {
     let library = TestLibrary::with_a_folder("job-early").await;
     library.choose(AutomaticBackups {
@@ -2766,6 +2832,68 @@ async fn a_copy_before_a_restore_that_failed_is_deleted_or_left_for_the_next_run
     assert!(!homes.names().contains(&left.file));
 }
 
+/// Leaves the record as a run stopped between giving a safety copy its name and recording it does.
+fn unrecord(library: &TestLibrary, copy: &crate::KeptBackup) -> crate::KeptBackup {
+    let begun = crate::KeptBackup {
+        file: format!("{}.partial", copy.file),
+        ..copy.clone()
+    };
+    let mut record = library.record();
+    record.before_restore.retain(|kept| kept != copy);
+    record.unfinished.push(begun.clone());
+    record.save(library.path()).unwrap();
+    begun
+}
+
+#[tokio::test]
+async fn a_safety_copy_named_but_never_recorded_is_deleted_with_the_restore_that_changed_nothing() {
+    let scratch = ScratchFolder::new("job-drop-unrecorded-home");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::with_a_folder("job-drop-unrecorded").await;
+    library.home_on_android().await;
+    let bytes = backup_of(&library).await;
+    let copied =
+        |minute: i64| keep_copy_at(&library, &homes, FIRST_RUN_MS + minute * 60_000, &bytes);
+    let named = copied(0).unwrap();
+    let still_partial = copied(1).unwrap();
+    let saved_over = copied(2).unwrap();
+    let entries = [&named, &still_partial, &saved_over].map(|copy| unrecord(&library, copy));
+    let path = |file: &str| homes.folder.join(file);
+    fs::rename(path(&still_partial.file), path(&entries[1].file)).unwrap();
+    fs::write(path(&saved_over.file), b"the person's own").unwrap();
+
+    for entry in &entries {
+        crate::drop_before_restore(library.path(), &homes, &Mutex::new(()), entry);
+    }
+
+    assert_eq!(homes.names(), std::slice::from_ref(&saved_over.file));
+    assert!(library.record().unfinished.is_empty());
+    now_at(&library, &homes, FIRST_RUN_MS + DAY_MS);
+    assert!(library.record().before_restore.is_empty());
+}
+
+#[tokio::test]
+async fn a_safety_copy_never_recorded_that_cannot_be_deleted_now_is_not_listed_later() {
+    let scratch = ScratchFolder::new("job-keep-unrecorded-home");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::with_a_folder("job-keep-unrecorded").await;
+    library.home_on_android().await;
+    let bytes = backup_of(&library).await;
+    let copy = keep_copy_at(&library, &homes, FIRST_RUN_MS, &bytes).unwrap();
+    let entry = unrecord(&library, &copy);
+
+    homes.reachable.set(false);
+    crate::drop_before_restore(library.path(), &homes, &Mutex::new(()), &entry);
+    homes.reachable.set(true);
+    library.link_folder("Another shelf").await;
+    now_at(&library, &homes, FIRST_RUN_MS + DAY_MS);
+
+    assert!(!homes.names().contains(&copy.file));
+    let record = library.record();
+    assert!(record.unfinished.is_empty());
+    assert!(record.before_restore.is_empty());
+}
+
 #[tokio::test]
 async fn recent_lists_this_device_s_backups_where_they_go_now_newest_first() {
     let scratch = ScratchFolder::new("job-recent-home");
@@ -2927,7 +3055,7 @@ async fn the_copy_kept_before_a_restore_undoes_it_from_recent_after_the_notice()
                 tells_counts: true,
             },
             |copy| {
-                fs::write(&staged, copy).unwrap();
+                fs::write(&staged, copy.bytes).unwrap();
                 let reply = crate::answer(
                     library.path(),
                     &NoHomeFolders,

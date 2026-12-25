@@ -2,20 +2,35 @@ import { CircleCheck } from "@lucide/svelte";
 
 import { assertNever } from "#lib/assert-never.ts";
 import type {
+  BackupWork,
+  BackupWorkOutcome,
   ChosenBackup,
   commands,
   FolderToLink,
+  HomeBackupChosen,
   RecentId,
   Refusal,
   RestoreOutcome,
   RestorePreview,
   SafetyCopyId,
+  UndoOutcome,
 } from "#lib/ipc/bindings.ts";
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
-import { refusalWords, undoLosesWords } from "./backup-words.ts";
+import { namedDay } from "./backup-dates.ts";
+import {
+  type EndedWork,
+  isFailure,
+  type PageBackupWork,
+  UNFOLLOWED_WORK,
+} from "./backup-work.svelte.ts";
+import {
+  refusalWords,
+  undoLosesWords,
+  unfinishedRestoreWords,
+} from "./backup-words.ts";
 
 export type RestoreCommands = Pick<
   typeof commands,
@@ -59,16 +74,44 @@ type PreviewStep = Extract<RestoreStep, { kind: "preview" }>;
 
 const IDLE: RestoreStep = { kind: "idle" };
 
+/** The backup that getting one ended with, or nothing when it broke. */
+function chosenBackup(outcome: BackupWorkOutcome): ChosenBackup | undefined {
+  switch (outcome.kind) {
+    case "chosen":
+      return outcome.chosen;
+    case "chosenAtHome":
+      return outcome.home.chosen;
+    default:
+      return undefined;
+  }
+}
+
+/** Whether the engine still holds a backup whose restore ended this way, refused before anything changed. */
+export function keepsBackup({ kind }: RestoreOutcome): boolean {
+  return kind === "bookOpen" || kind === "safetyCopyNotKept";
+}
+
+/** Says that an older backup was restored, since the newer ones at home could not be read. */
+export function restoredOlderNotice(day: string): Notice {
+  return failureNotice(m.backups_restored_older({ day: namedDay(day) }));
+}
+
 /** What a page changes about the flow, each left out as Settings has it. */
 export interface RestoreManner {
   /** Runs instead of choosing again when a failure's notice offers another try. */
   readonly retry?: (source: RestoreSource) => void;
+  /** Whether a failure offers another try at all, which nothing could show once its page is left. */
+  readonly offersRetry?: boolean;
   /** Tells why a file was refused in the page's own way, answering false to leave it to the usual words. */
   readonly tellRefusal?: (refusal: Refusal, source: RestoreSource) => boolean;
   /** Says that the library was restored in the page's own way, answering nothing to leave it to the usual words. */
   readonly restoredNotice?: () => Notice | undefined;
   /** Keeps a backup whose restore was refused for now previewed, so it can be restored again. */
   readonly keepsRefused?: boolean;
+  /** Notes what the newest backup at home was as it arrives for a page that did not ask for it itself. */
+  readonly arrivedFromHome?: (home: HomeBackupChosen) => void;
+  /** The app's backup work, whose results the page takes on while it is open. */
+  readonly works?: PageBackupWork;
 }
 
 /** Choosing a backup, its password, the one confirmation, the restore and its Undo. */
@@ -77,6 +120,7 @@ export class RestoreFlow {
   #active = true;
   #retry: Notice | undefined;
   #source: RestoreSource = { kind: "file" };
+  #leaveWork: (() => void) | undefined;
 
   constructor(
     private readonly restore: RestoreCommands,
@@ -90,6 +134,10 @@ export class RestoreFlow {
     private readonly offersUndo: () => boolean,
     private readonly manner: RestoreManner = {},
   ) {}
+
+  get #works(): PageBackupWork {
+    return this.manner.works ?? UNFOLLOWED_WORK;
+  }
 
   get isBusy(): boolean {
     return this.step.kind !== "idle";
@@ -113,6 +161,7 @@ export class RestoreFlow {
 
   dispose(): void {
     this.#active = false;
+    this.#leaveWork?.();
     this.withdrawRetry();
     const step = this.step;
     if (
@@ -132,32 +181,42 @@ export class RestoreFlow {
     this.withdrawRetry();
     this.#source = source;
     this.step = { kind: "choosing" };
-    const chosen = await this.#chooseFrom(source);
-    const wasLeft = chosen.status === "ok" && chosen.data.kind === "cancelled";
+    const attending = this.#works.attend("gettingFile");
+    this.#leaveWork = attending.leave;
+    const outcome = await attending.ending(
+      this.#chooseFrom(source),
+      (answer): BackupWorkOutcome =>
+        answer.status === "error"
+          ? { kind: "broke" }
+          : { kind: "chosen", chosen: answer.data },
+    );
+    const chosen = chosenBackup(outcome);
+    const claim = await attending.claim(isFailure(outcome));
+    const wasLeft = chosen?.kind === "cancelled";
     if (before.kind === "preview" && !(wasLeft && this.#isActive())) {
       void this.restore.discardChosenBackup(before.handle);
     }
+    if (claim === "elsewhere") {
+      this.step = IDLE;
+      return;
+    }
     if (!this.#isActive()) {
-      if (
-        chosen.status === "ok" &&
-        (chosen.data.kind === "preview" ||
-          chosen.data.kind === "needsPassword" ||
-          chosen.data.kind === "safetyCopy")
-      ) {
-        this.#letGo(chosen.data.handle);
+      if (chosen !== undefined && "handle" in chosen) {
+        this.#letGo(chosen.handle);
       }
       return;
     }
-    if (chosen.status === "error") {
-      this.step = IDLE;
-      this.#failed();
-      return;
-    }
-    if (chosen.data.kind === "cancelled") {
+    if (wasLeft) {
       this.step = before;
       return;
     }
-    this.#follow(chosen.data);
+    if (claim === "letGo") {
+      this.step = IDLE;
+      this.#warn(m.backups_choose_again());
+      return;
+    }
+    this.step = IDLE;
+    this.#arrived(outcome);
   }
 
   #chooseFrom(
@@ -178,8 +237,10 @@ export class RestoreFlow {
     }
   }
 
-  #follow(chosen: Exclude<ChosenBackup, { kind: "cancelled" }>): void {
+  #show(chosen: ChosenBackup): void {
     switch (chosen.kind) {
+      case "cancelled":
+        return;
       case "refused":
         this.step = IDLE;
         if (this.manner.tellRefusal?.(chosen.refusal, this.#source) !== true) {
@@ -206,6 +267,76 @@ export class RestoreFlow {
         return;
       default:
         assertNever(chosen);
+    }
+  }
+
+  /** Work of the flow's own kind begun before its page was opened, or a backup that arrived with no page to preview it. */
+  get toResume(): BackupWork | undefined {
+    return this.#isActive() && this.step.kind === "idle"
+      ? this.#works.unattended("gettingFile", "restoring", "undoing")
+      : undefined;
+  }
+
+  /** Goes on with work begun before the page was opened as if the page had begun it, once `getReady` has put the page where its end belongs. */
+  async resume(
+    work: BackupWork,
+    getReady: () => Promise<void> = () => Promise.resolve(),
+  ): Promise<void> {
+    const { kind } = work;
+    if (kind.kind === "gettingFile") {
+      this.#source = kind.source;
+      this.step = { kind: "choosing" };
+      const ended = await this.#follow(work, getReady);
+      this.step = IDLE;
+      if (ended === "letGo") {
+        this.#warn(m.backups_choose_again());
+      } else if (ended !== undefined) {
+        this.#arrived(ended.outcome);
+      }
+      return;
+    }
+    if (kind.kind !== "restoring" && kind.kind !== "undoing") {
+      return;
+    }
+    if (kind.kind === "restoring") {
+      this.#source = kind.source;
+    }
+    if (kind.previewed === null) {
+      return;
+    }
+    const step: PreviewStep = {
+      kind: "preview",
+      ...kind.previewed,
+      isSafetyCopy: kind.kind === "undoing",
+      isRestoring: true,
+    };
+    this.step = step;
+    const ended = await this.#follow(work, getReady);
+    if (ended === undefined || ended === "letGo") {
+      this.step = IDLE;
+    } else {
+      await this.#ended(step, ended.outcome);
+    }
+  }
+
+  async #follow(
+    work: BackupWork,
+    getReady: () => Promise<void>,
+  ): Promise<EndedWork | "letGo" | undefined> {
+    const following = this.#works.follow(work);
+    this.#leaveWork = following.leave;
+    await getReady();
+    return following.result();
+  }
+
+  #arrived(outcome: BackupWorkOutcome): void {
+    if (outcome.kind === "chosenAtHome") {
+      this.manner.arrivedFromHome?.(outcome.home);
+      this.#show(outcome.home.chosen);
+    } else if (outcome.kind === "chosen") {
+      this.#show(outcome.chosen);
+    } else {
+      this.#failed();
     }
   }
 
@@ -286,17 +417,46 @@ export class RestoreFlow {
     }
     this.withdrawRetry();
     this.step = { ...step, isRestoring: true };
-    const restored = await this.restore.restoreBackup(step.handle);
-    if (!this.#isActive()) {
+    const attending = this.#works.attend(
+      step.isSafetyCopy ? "undoing" : "restoring",
+    );
+    this.#leaveWork = attending.leave;
+    const outcome = await attending.ending(
+      this.restore.restoreBackup(step.handle),
+      (restored): BackupWorkOutcome =>
+        restored.status === "error"
+          ? { kind: "broke" }
+          : { kind: "restoreEnded", outcome: restored.data },
+    );
+    if ((await attending.claim(isFailure(outcome))) !== "elsewhere") {
+      await this.#ended(step, outcome);
+    } else {
+      this.step = IDLE;
+    }
+  }
+
+  async #ended(step: PreviewStep, outcome: BackupWorkOutcome): Promise<void> {
+    if (outcome.kind === "restoreEnded") {
+      await this.#finish(step, outcome.outcome);
+    } else {
       this.#letGo(step.handle);
-      return;
+      this.#stopped(outcome);
     }
-    if (restored.status === "error") {
-      this.#refusedForNow(step);
-      this.#failed();
-      return;
+  }
+
+  /** Claims nothing of a restore or an Undo that broke, since nothing tells whether it happened. */
+  #stopped(outcome: BackupWorkOutcome): void {
+    if (outcome.kind === "notFinished") {
+      this.tellNotFinished();
     }
-    await this.#finish(step, restored.data);
+  }
+
+  /** Says that a restore or an Undo stopped before its end and changed nothing. */
+  tellNotFinished(): void {
+    const title = unfinishedRestoreWords();
+    if (title !== undefined) {
+      this.notices().show({ tone: "plain", icon: CircleCheck, title });
+    }
   }
 
   /** The engine still holds a backup whose restore was refused before anything changed. */
@@ -309,18 +469,28 @@ export class RestoreFlow {
   }
 
   async #finish(preview: PreviewStep, outcome: RestoreOutcome): Promise<void> {
+    if (keepsBackup(outcome)) {
+      this.#refusedForNow(preview);
+    } else {
+      this.step = IDLE;
+    }
+    this.tellRestored(outcome);
+    if (this.#isActive()) {
+      if (outcome.kind === "restored") {
+        await this.onLibraryChanged(outcome.foldersToLink);
+      } else if (outcome.kind === "undone") {
+        await this.onLibraryChanged([]);
+      }
+    }
+  }
+
+  /** Says how a restore ended, with its Undo. */
+  tellRestored(outcome: RestoreOutcome): void {
     switch (outcome.kind) {
       case "undone":
-        this.step = IDLE;
-        this.notices().show({
-          tone: "plain",
-          icon: CircleCheck,
-          title: m.backups_restore_undone(),
-        });
-        await this.onLibraryChanged([]);
+        this.tellUndone("undone");
         return;
       case "restored": {
-        this.step = IDLE;
         const { safetyCopy, historyLeftOut } = outcome;
         const own = this.manner.restoredNotice?.();
         if (own !== undefined) {
@@ -340,25 +510,21 @@ export class RestoreFlow {
             undo: () => {
               void this.undo(safetyCopy);
             },
+            waitsWhileHidden: true,
           });
         }
-        await this.onLibraryChanged(outcome.foldersToLink);
         return;
       }
       case "bookOpen":
-        this.#refusedForNow(preview);
         this.#warn(m.backups_book_open());
         return;
       case "safetyCopyNotKept":
-        this.#refusedForNow(preview);
         this.#failed(m.backups_copy_not_kept());
         return;
       case "expired":
-        this.step = IDLE;
         this.#warn(m.backups_choose_again());
         return;
       case "failed":
-        this.step = IDLE;
         this.#failed();
         return;
       default:
@@ -367,8 +533,28 @@ export class RestoreFlow {
   }
 
   async undo(safetyCopy: SafetyCopyId): Promise<void> {
-    const undone = await this.restore.undoRestore(safetyCopy);
-    const answer = undone.status === "ok" ? undone.data : "failed";
+    const attending = this.#works.attend("undoing");
+    const outcome = await attending.ending(
+      this.restore.undoRestore(safetyCopy),
+      (undone): BackupWorkOutcome =>
+        undone.status === "error"
+          ? { kind: "broke" }
+          : { kind: "undoEnded", outcome: undone.data },
+    );
+    if ((await attending.claim(isFailure(outcome))) !== "elsewhere") {
+      if (outcome.kind === "undoEnded") {
+        this.tellUndone(outcome.outcome);
+      } else {
+        this.#stopped(outcome);
+      }
+    }
+    if (this.#isActive()) {
+      await this.onLibraryChanged();
+    }
+  }
+
+  /** Says how undoing a restore ended. */
+  tellUndone(answer: UndoOutcome): void {
     switch (answer) {
       case "undone":
         this.notices().show({
@@ -381,13 +567,10 @@ export class RestoreFlow {
         this.#warn(m.backups_book_open());
         break;
       case "failed":
-        this.notices().show(failureNotice(m.backups_undo_failed()));
+        this.#fail(failureNotice(m.backups_undo_failed()));
         break;
       default:
         assertNever(answer);
-    }
-    if (this.#isActive()) {
-      await this.onLibraryChanged();
     }
   }
 
@@ -396,12 +579,32 @@ export class RestoreFlow {
     void this.restore.discardChosenBackup(handle);
   }
 
+  /** Says why a file was refused, or that getting one failed. */
+  tellNotChosen(refusal: Refusal | undefined): void {
+    if (refusal === undefined) {
+      this.#failed();
+    } else {
+      this.#warn(refusalWords(refusal));
+    }
+  }
+
   #warn(title: string): void {
-    this.notices().show(failureNotice(title, MAY_LAPSE));
+    this.#fail(failureNotice(title, MAY_LAPSE));
+  }
+
+  #fail(failure: Notice): void {
+    this.notices().show(failure);
+    this.#works.toldFailure("restoring", () => {
+      this.notices().withdraw(failure);
+    });
   }
 
   #failed(title: string = m.backups_restore_failed()): void {
     const source = this.#source;
+    if (!this.#isActive() || this.manner.offersRetry === false) {
+      this.#fail(failureNotice(title));
+      return;
+    }
     this.#retry = {
       ...failureNotice(title),
       action: {
@@ -415,7 +618,7 @@ export class RestoreFlow {
         },
       },
     };
-    this.notices().show(this.#retry);
+    this.#fail(this.#retry);
   }
 
   /** Takes away the notice offering another try, once the person has left where it belongs. */

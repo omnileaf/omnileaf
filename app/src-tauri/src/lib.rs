@@ -228,7 +228,8 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         .plugin(open_with::plugin())
         .plugin(restored_route::plugin())
         .plugin(automatic_backups::plugin())
-        .manage(library_backup::chosen_backups());
+        .manage(library_backup::chosen_backups())
+        .manage(library_backup::transfers());
     if cfg!(feature = "update-check") {
         app.plugin(app_updates::plugin())
             .plugin(update_notices::plugin())
@@ -258,10 +259,19 @@ fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>
     let library = tauri::async_runtime::block_on(Library::open(folders.clone(), SystemClock))?;
     #[cfg(target_os = "android")]
     let library = tree_storage::read_trees(app, library, data_dir);
+    let works = library_backup::work::BackupWorks::default();
     app.manage(LibraryChangesForwarding::start(
         app.handle().clone(),
         &library,
+        &works,
     ));
+    #[cfg(target_os = "android")]
+    tauri::async_runtime::block_on(library_backup::settle_untold(
+        app.handle(),
+        &library,
+        &works,
+    ));
+    app.manage(works);
     app.manage(library);
     automatic_backups::opened(app.handle());
     #[cfg(target_os = "android")]

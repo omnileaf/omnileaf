@@ -14,6 +14,7 @@ use crate::LibraryError;
 pub use omnileaf_db::store::portable_backup::{
     BackupHeader, BackupMaking, BackupPassword, BackupSnapshot, ExportedBackup,
     FolderHint as BackupFolder, FolderKind as BackupFolderKind, HistoryLeftOut, RecordCounts,
+    RestoreId,
 };
 
 pub struct LibraryBackup(pub(crate) PortableBackup);
@@ -76,6 +77,14 @@ pub struct Restored<K> {
     pub history_left_out: Option<HistoryLeftOut>,
 }
 
+/// A backup of the library as it is, handed over to be kept before a restore replaces it.
+#[derive(Debug)]
+pub struct SafetyCopy {
+    pub bytes: Vec<u8>,
+    /// The oldest history the copy leaves out to stay within the format's limits.
+    pub history_left_out: Option<HistoryLeftOut>,
+}
+
 /// Why a restore that keeps a safety copy first changed nothing, giving back what it was handed so it can be tried again.
 #[derive(Debug)]
 pub enum RestoreRefused<K, E> {
@@ -121,6 +130,12 @@ impl LibraryBackup {
 
     pub fn parse(bytes: &[u8]) -> Result<Self, LibraryError> {
         Self::read(bytes)
+    }
+
+    /// Has the restore of this backup leave `id` in the library, in the same transaction as everything it replaces.
+    #[must_use]
+    pub fn marked_as(self, id: RestoreId) -> Self {
+        Self(self.0.marked_as(id))
     }
 
     /// Reads and checks a whole backup sealed with a password, or one without, which ignores the password.
@@ -377,7 +392,7 @@ mod tests {
                 LibraryBackup::parse(&earlier).unwrap(),
                 making,
                 Some(2),
-                |copy| async move { Ok::<_, ()>(copy) },
+                |copy| async move { Ok::<_, ()>(copy.bytes) },
             )
             .await
             .unwrap();

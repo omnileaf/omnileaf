@@ -11,6 +11,8 @@ use tokio::sync::{
     watch,
 };
 
+use crate::library_backup::work::{BackupWorkList, BackupWorks};
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Type, Event)]
 pub(crate) struct LibraryChanged;
 
@@ -24,6 +26,10 @@ pub(crate) struct FolderScanChanged(FolderScanState);
 #[derive(Clone, Debug, Serialize, Type, Event)]
 #[serde(transparent)]
 pub(crate) struct FolderScansReplaced(Vec<FolderScanState>);
+
+#[derive(Clone, Debug, Serialize, Type, Event)]
+#[serde(transparent)]
+pub(crate) struct BackupWorkChanged(BackupWorkList);
 
 #[derive(Debug, PartialEq, Eq)]
 enum ScansTold {
@@ -43,10 +49,11 @@ pub(crate) struct LibraryChangesForwarding {
     _scans: JoinHandle<()>,
     _scan_replacements: JoinHandle<()>,
     _count_visibility: JoinHandle<()>,
+    _backup_work: JoinHandle<()>,
 }
 
 impl LibraryChangesForwarding {
-    pub(crate) fn start(app: AppHandle, library: &Library) -> Self {
+    pub(crate) fn start(app: AppHandle, library: &Library, works: &BackupWorks) -> Self {
         let changes = library.changes();
         let saves = library.reading_saved();
         let scans = library.folder_scans().clone();
@@ -59,6 +66,10 @@ impl LibraryChangesForwarding {
             _scan_replacements: tauri::async_runtime::spawn(forward_scan_replacements(
                 app.clone(),
                 scans,
+            )),
+            _backup_work: tauri::async_runtime::spawn(forward_backup_work(
+                app.clone(),
+                works.subscribe(),
             )),
             _count_visibility: tauri::async_runtime::spawn(forward_count_visibility(
                 app, visibility, profiles,
@@ -123,6 +134,15 @@ async fn forward_saves(
         };
         if let Err(error) = emitted {
             tracing::warn!(%error, "tell the interface a page reading reached was saved");
+        }
+    }
+}
+
+async fn forward_backup_work(app: AppHandle, mut works: watch::Receiver<BackupWorkList>) {
+    while works.changed().await.is_ok() {
+        let list = works.borrow_and_update().clone();
+        if let Err(error) = BackupWorkChanged(list).emit(&app) {
+            tracing::warn!(%error, "tell the interface how the backup work is going");
         }
     }
 }

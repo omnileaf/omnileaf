@@ -45,6 +45,18 @@ export async function clickWhenShown(
   await (await session.waitFor(target)).click();
 }
 
+/** Scrolls a row to the middle of its page before it clicks it, since the least scroll that shows a row leaves it at the foot, where a notice lies. */
+export async function clickRowOfPage(
+  session: Session,
+  row: Locator,
+): Promise<void> {
+  await session.waitFor(row);
+  await session.run(
+    `document.evaluate(${JSON.stringify(row.value)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE).singleNodeValue?.scrollIntoView({ block: "center", behavior: "instant" });`,
+  );
+  await clickWhenShown(session, row);
+}
+
 export async function shownPage(
   session: Session,
   title: string,
@@ -60,7 +72,7 @@ export async function openSettingsPage(
   row: string,
 ): Promise<void> {
   await clickWhenShown(session, SETTINGS_LINK);
-  await clickWhenShown(session, settingsRow(row));
+  await clickRowOfPage(session, settingsRow(row));
   await shownPage(session, row);
 }
 

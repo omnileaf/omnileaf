@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 
 import { afterAll, expect, test } from "vitest";
 
@@ -52,6 +52,7 @@ import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 const TEST_TIMEOUT_MS = 180_000;
 const ADB_TIMEOUT_MS = 30_000;
 const ANSWER_TIMEOUT_MS = 60_000;
+const LIBRARY_HEADING = xpath("//h1[normalize-space()='Library']");
 const PASSWORD = "sample password";
 const FIRST_SHELF = "Backup shelf 01";
 const SECOND_SHELF = "Backup shelf 02";
@@ -60,7 +61,7 @@ const BACKUP_START = Buffer.from("OMNILEAF-BACKUP\u0000\u0002", "latin1");
 const SAVED_COPY =
   /^omnileaf-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
 const APP_FILES_WRITTEN =
-  "rm -f backups/omnileaf-* no_backup/automatic-backup-record.json restored-folders.json";
+  "rm -f backups/omnileaf-* no_backup/automatic-backup-record.json no_backup/restore-note.json restored-folders.json";
 
 const BACK_UP_NOW = xpath("//main//button[normalize-space()='Back up now']");
 const BACKED_UP = xpath("//*[normalize-space()='Backed up']");
@@ -683,6 +684,205 @@ describeOnEmulator("interrupted Android restore preview", (appSession) => {
   );
 });
 
+const RESTORED_NOTICE = "Library restored";
+const SHOWS_RESTORED = `return document.body.textContent.includes(${JSON.stringify(RESTORED_NOTICE)});`;
+const RESTORE_NOTE = "no_backup/restore-note.json";
+const BACKUP_RECORD = "no_backup/automatic-backup-record.json";
+/** Shell that reads the record's list of safety copies into `copies` without starting a process, so it keeps up with a restore. */
+const READ_COPIES = `read -r record < ${BACKUP_RECORD}; copies=\${record#*beforeRestore}; copies=\${copies%%]*}`;
+const WATCHING = "no_backup/watching";
+/** Far longer than a restore takes and shorter than adb waits, so a moment that was missed ends the watch. */
+const WATCH_ENDS_AFTER_S = 20;
+const COMMITTED = `[ -e ${RESTORE_NOTE} ] && [ restored-folders.json -nt ${RESTORE_NOTE} ]`;
+
+/** The files that tell how far a restore has come, in the order it writes them. */
+const STOPPED_ONCE = [
+  {
+    moment: "noted, with no safety copy yet",
+    reached: `[ -e ${RESTORE_NOTE} ]`,
+    copiesRecorded: 0,
+    isRestored: false,
+  },
+  {
+    moment: "its safety copy listed in Recent",
+    reached: `${READ_COPIES} && [ "$copies" != "$earlier" ]`,
+    copiesRecorded: 1,
+    isRestored: false,
+  },
+  {
+    moment: "committed, with nobody told yet",
+    reached: COMMITTED,
+    copiesRecorded: 1,
+    isRestored: true,
+  },
+] as const;
+
+async function asTheApp(command: string): Promise<string> {
+  return adbShell("run-as", ANDROID_TEST_APP_ID, "sh", "-c", `'${command}'`);
+}
+
+/** The restore went past the moment it was to be stopped at, which says nothing about the library. */
+class MomentMissedError extends Error {
+  constructor(moment: string, happened: string, cause?: unknown) {
+    super(`The moment was missed: "${moment}". ${happened}`, { cause });
+    this.name = "MomentMissedError";
+  }
+}
+
+/** Freezes the app the moment `reached` holds and only then stops it, since a restore takes less time than a stop does to arrive. */
+async function stopTheAppOnce(
+  { moment, reached }: { moment: string; reached: string },
+  beginRestore: () => Promise<unknown>,
+): Promise<void> {
+  const pid = await adbShell("pidof", ANDROID_TEST_APP_ID);
+  await asTheApp(`rm -f ${WATCHING}`);
+  const watched = asTheApp(
+    `${READ_COPIES}; earlier=$copies; : > ${WATCHING}; until ${reached}; do [ $SECONDS -lt ${String(WATCH_ENDS_AFTER_S)} ] || exit 0; done; kill -STOP ${pid}; echo stopped`,
+  );
+  let refusal: unknown;
+  const begun = pollUntil(
+    async () => ((await isOnPhone(WATCHING)) ? true : undefined),
+    ANSWER_TIMEOUT_MS,
+    "the shell that watches the restore",
+  ).then(() => {
+    beginRestore().catch((error: unknown) => {
+      refusal = error;
+    });
+  });
+  const [answer] = await Promise.all([watched, begun]);
+  await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+  await asTheApp(`rm -f ${WATCHING}`);
+  if (answer !== "stopped") {
+    throw new MomentMissedError(moment, "The watch ended first.", refusal);
+  }
+}
+
+const TRIES_AT_A_MOMENT = 5;
+
+/** Tries a moment again after a miss, once the app has told of the restore that went past it. */
+async function untilCaught(
+  session: Session,
+  round: () => Promise<void>,
+): Promise<void> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      await round();
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof MomentMissedError) ||
+        tries === TRIES_AT_A_MOMENT
+      ) {
+        throw error;
+      }
+      await reopenTestApp(session);
+      await restoreNoteToGo();
+      await openLibraryPage(session);
+    }
+  }
+}
+
+async function restoreNoteToGo(): Promise<void> {
+  await pollUntil(
+    async () => ((await isOnPhone(RESTORE_NOTE)) ? undefined : true),
+    ANSWER_TIMEOUT_MS,
+    "the note of the restore to go once it is told",
+  );
+}
+
+async function holdsForTheApp(condition: string): Promise<boolean> {
+  return (await asTheApp(`if ${condition}; then echo yes; fi`)) === "yes";
+}
+
+async function isOnPhone(file: string): Promise<boolean> {
+  return holdsForTheApp(`[ -e ${file} ]`);
+}
+
+async function safetyCopiesRecorded(): Promise<number> {
+  const record = JSON.parse(await asTheApp(`cat ${BACKUP_RECORD}`)) as {
+    beforeRestore: unknown[];
+  };
+  return record.beforeRestore.length;
+}
+
+describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
+  test(
+    "leaves the library whole, says it was restored only when it was, and keeps no copy that undoes nothing",
+    { timeout: STOPPED_ONCE.length * TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+          const session = appSession();
+          await addSampleLibraryFromFiles(session, sample);
+          await session.run(SHELF_A_SERIES(`Exported shelf ${folder.id}`));
+          const file = await exportedFile(session, folder);
+          const exported = await categories(session);
+          const safetyCopies = async (): Promise<RecentBackup[]> =>
+            (await call<RecentBackup[]>(session, "recent_backups")).filter(
+              ({ kind }) => kind === "beforeRestoring",
+            );
+          await call(session, "back_up_now");
+
+          const stopAt = async (
+            stop: (typeof STOPPED_ONCE)[number],
+          ): Promise<void> => {
+            const { moment, copiesRecorded, isRestored } = stop;
+            await session.run(SHELF_A_SERIES(`Shelf ${moment}`));
+            const before = await categories(session);
+            const copiesBefore = await safetyCopies();
+            const recordedBefore = await safetyCopiesRecorded();
+            const chosen = await chooseIn(session, folder, file);
+            if (chosen.kind !== "preview") {
+              throw new Error(`expected a preview, got ${chosen.kind}`);
+            }
+
+            await stopTheAppOnce(stop, () =>
+              session.run(started("restore_backup", { handle: chosen.handle })),
+            );
+            const recorded = (await safetyCopiesRecorded()) - recordedBefore;
+            const isCommitted = await holdsForTheApp(COMMITTED);
+            if (recorded !== copiesRecorded || isCommitted !== isRestored) {
+              throw new MomentMissedError(
+                moment,
+                `Safety copies recorded: ${String(recorded)}. Committed: ${String(isCommitted)}.`,
+              );
+            }
+            await reopenTestApp(session);
+
+            const after = await categories(session);
+            if (!isRestored && isDeepStrictEqual(after, exported)) {
+              throw new MomentMissedError(
+                moment,
+                "The library was restored before its folders were noted.",
+              );
+            }
+            expect(after, moment).toEqual(isRestored ? exported : before);
+            await session.waitFor(
+              isRestored
+                ? xpath(`//*[normalize-space()='${RESTORED_NOTICE}']`)
+                : LIBRARY_HEADING,
+              ANSWER_TIMEOUT_MS,
+            );
+            await restoreNoteToGo();
+            expect(await session.run(SHOWS_RESTORED), moment).toBe(isRestored);
+            const copies = await safetyCopies();
+            if (isRestored) {
+              expect(copies, moment).toHaveLength(copiesBefore.length + 1);
+            } else {
+              expect(copies, moment).toEqual(copiesBefore);
+            }
+            await openLibraryPage(session);
+          };
+
+          for (const stop of STOPPED_ONCE) {
+            await untilCaught(session, () => stopAt(stop));
+          }
+        });
+      });
+    },
+  );
+});
+
 describeOnEmulator("replaced Android safety copy", (appSession) => {
   test(
     "confirms the previewed safety copy after its external document is replaced",
@@ -801,7 +1001,7 @@ async function finishFromTheFoldersStep(
 ): Promise<void> {
   await session.waitFor(stepTitled("Already have comics or books?"));
   await session.waitFor(xpath(`//button[@aria-label="Link ${folder}"]`));
-  await clickWhenShown(session, buttonStarting("Skip"));
+  await clickWhenShown(session, buttonStarting("Skip, "));
   await clickWhenShown(session, buttonStarting("Open my library"));
   await openLibraryPage(session);
 }

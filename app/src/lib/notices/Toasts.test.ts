@@ -434,6 +434,37 @@ test("on Android lets a warning that may lapse go after the Undo time", async ()
     .toHaveAttribute("data-removed", "true");
 });
 
+test.each([true, false])(
+  "an Undo offer that waits while hidden (%s) keeps its whole time for when the page is seen",
+  async (waitsWhileHidden) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const notices = await renderToastsOn("android");
+    const title = "Library restored";
+    setPageHidden(true);
+    try {
+      notices.offerUndo({ title, undo: () => undefined, waitsWhileHidden });
+      await expect.element(toastSaying(title)).toBeInTheDocument();
+      vi.advanceTimersByTime(UNDO_WINDOW_MS);
+      await expect
+        .element(toastSaying(title))
+        .toHaveAttribute("data-removed", String(!waitsWhileHidden));
+    } finally {
+      setPageHidden(false);
+    }
+    if (!waitsWhileHidden) {
+      return;
+    }
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+    await expect
+      .element(toastSaying(title))
+      .toHaveAttribute("data-removed", "false");
+    vi.advanceTimersByTime(1);
+    await expect
+      .element(toastSaying(title))
+      .toHaveAttribute("data-removed", "true");
+  },
+);
+
 test("on Android keeps a warning that says a change didn't happen until it's dismissed", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const notices = await renderToastsOn("android");

@@ -49,6 +49,8 @@ class MainActivity : TauriActivity() {
                         webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
                         webView?.evaluateJavascript(REPORT_SCREENSHOTS_FORGOTTEN, null)
                         webView?.evaluateJavascript(PANEL_EXPORT_REVOKED, null)
+                    } else {
+                        webView?.evaluateJavascript(LOCK_COVER_LIFTED, null)
                     }
                 },
             )
@@ -153,6 +155,8 @@ class MainActivity : TauriActivity() {
 /** Chromium draws an open select's options in a window of its own, above anything drawn over the page. */
 private const val BLUR_FOCUSED_FIELD = "document.activeElement?.blur()"
 private const val REPORT_SCREENSHOTS_FORGOTTEN = "dispatchEvent(new Event('omnileaf-report-screenshots-forgotten'))"
+
+private const val LOCK_COVER_LIFTED = "dispatchEvent(new Event('omnileaf-lock-cover-lifted'))"
 
 private const val PANEL_EXPORT_REVOKED = "dispatchEvent(new Event('omnileaf-panel-export-revoked'))"
 

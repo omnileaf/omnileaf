@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll } from "vitest";
 
 import {
+  clickRowOfPage,
   FINISHED_SCAN_REPORT,
   mainNavigationLink,
   openLibraryPage,
@@ -186,8 +187,8 @@ export async function addSampleLibraryFromFiles(
 ): Promise<void> {
   await openLibraryPage(session);
   await (await session.waitFor(SETTINGS_LINK)).click();
-  await (await session.waitFor(LIBRARY_SETTINGS_LINK)).click();
-  await (await session.waitFor(ADD_FOLDER_BUTTON)).click();
+  await clickRowOfPage(session, LIBRARY_SETTINGS_LINK);
+  await clickRowOfPage(session, ADD_FOLDER_BUTTON);
   await pick(session, sample);
   await session.waitFor(FINISHED_SCAN_REPORT, SCAN_TIMEOUT_MS);
   await openLibraryPage(session);
