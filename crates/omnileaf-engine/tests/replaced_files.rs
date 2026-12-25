@@ -344,6 +344,27 @@ async fn invariant_a_shift_up_over_a_deleted_volume_gives_no_reading_away_after_
 }
 
 #[tokio::test]
+async fn invariant_a_new_book_put_at_two_paths_takes_nothing_after_a_rescan_cut_off_between_them() {
+    let last = ONE_MORE_THAN_A_BATCH;
+    let mut expected: Vec<_> = (1..last).map(|file| (file, u64::from(file))).collect();
+    expected.extend([(0, NEW), (last, NEW)]);
+    cut_off_and_rescanned(
+        "replaced-cut-two-paths",
+        last,
+        u64::from(last),
+        |shelf| {
+            for file in 1..last {
+                shelf.touch(&shelf.path(&volume(file)));
+            }
+            shelf.put(&shelf.path(&volume(0)), NEW);
+            shelf.put(&shelf.path(&volume(last)), NEW);
+        },
+        &expected,
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn invariant_a_page_turned_as_a_batch_is_recorded_stays_with_a_book_found_in_the_next_one() {
     let last = ONE_MORE_THAN_A_BATCH;
     let shelf = NumberedShelf::new("replaced-page-turned", last).await;
@@ -399,6 +420,36 @@ async fn hands_reading_over_at_each_replacement_of_a_file_whose_copy_was_once_se
             shelf.readings().get(&shelf.book(replacement)),
             Some(&Reading::of(shelf.book(1))),
             "replacement {replacement}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn hands_reading_over_to_a_new_book_arriving_at_another_path_too() {
+    let last = ONE_MORE_THAN_A_BATCH;
+    for (copy, replaced, fills_a_batch) in [
+        ("Sample Series 00/v01.cbz", last, true),
+        ("Sample Series 00/v01.cbz", 1, false),
+        (ELSEWHERE, 1, false),
+        (ELSEWHERE, 1, true),
+    ] {
+        let shelf = NumberedShelf::new("replaced-at-two-paths", last).await;
+        shelf.read(u64::from(replaced)).await;
+        if fills_a_batch {
+            for file in 1..=last {
+                shelf.touch(&shelf.path(&volume(file)));
+            }
+        }
+        shelf.put(&shelf.path(&volume(replaced)), NEW);
+        shelf.put(&shelf.path(copy), NEW);
+
+        shelf.rescan().await;
+
+        let old = shelf.book(u64::from(replaced));
+        assert_eq!(
+            shelf.readings(),
+            BTreeMap::from([(old, Reading::of(old)), (shelf.book(NEW), Reading::of(old))]),
+            "copied to {copy}, filling a batch: {fills_a_batch}"
         );
     }
 }

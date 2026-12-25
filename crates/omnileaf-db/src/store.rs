@@ -136,7 +136,7 @@ impl Store {
         async move { Ok(written.await?.0) }
     }
 
-    /// Records a batch, and hands what was read of a replaced book over to its new one when the catalog shows here that the old one was not moved and the new one was never held before.
+    /// Records a batch, and hands what was read of a replaced book over to its new one when the catalog shows here that the old one was not moved and the new one was never held before the rescan.
     pub async fn record_rescan_batch(
         &self,
         mut batch: RescanBatch,

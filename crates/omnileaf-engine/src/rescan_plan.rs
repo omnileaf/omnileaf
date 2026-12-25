@@ -71,6 +71,7 @@ pub(crate) struct Plan {
     pub(crate) unchanged: Vec<(PathBuf, BookId)>,
     held_back: VecDeque<ReadBook>,
     unread_files: UnreadFiles,
+    first_found_now: BTreeSet<BookId>,
 }
 
 pub(crate) struct ReadBook {
@@ -159,6 +160,23 @@ impl Plan {
 
     pub(crate) const fn unread_files(&self) -> &UnreadFiles {
         &self.unread_files
+    }
+
+    /// Remembers the books that this library had never held when this rescan first read them.
+    pub(crate) fn note_first_found(&mut self, books: BTreeSet<BookId>) {
+        self.first_found_now.extend(books);
+    }
+
+    /// Lists the files read as another book than the one each row names.
+    pub(crate) fn replaced_files(
+        &self,
+        read: &[ReadBook],
+        removed: &BTreeSet<BookId>,
+        identities: &BookIdentities,
+    ) -> Vec<ReplacedFile> {
+        read.iter()
+            .filter_map(|read| read.replacement(removed, identities, &self.first_found_now))
+            .collect()
     }
 
     /// Sets aside the new book of each file named until every file is read, since the book it replaces may still turn up at a path not read yet.
@@ -331,10 +349,7 @@ impl Plan {
             refiled: self.take_books_to_refile(),
             ..RescanBatch::default()
         };
-        recording.replaced = read
-            .iter()
-            .filter_map(|read| read.replacement(removed, &identities))
-            .collect();
+        recording.replaced = self.replaced_files(&read, removed, &identities);
         for ReadBook { book, known } in read {
             let book = match book {
                 Ok(book) => book,
@@ -493,11 +508,18 @@ impl Plan {
 }
 
 impl ReadBook {
-    /// The file with its new book, when it was read as another book than the one its row names.
-    pub(crate) fn replacement(
+    /// The book read, when the library does not list it at that place yet.
+    pub(crate) fn arrival(&self, identities: &BookIdentities) -> Option<BookId> {
+        let book = self.book.as_ref().ok()?;
+        let id = identities.of(&book.fingerprint, &book.file);
+        (self.known.book() != Some(id)).then_some(id)
+    }
+
+    fn replacement(
         &self,
         removed: &BTreeSet<BookId>,
         identities: &BookIdentities,
+        first_found_now: &BTreeSet<BookId>,
     ) -> Option<ReplacedFile> {
         let (Ok(book), Known::Changed(previous) | Known::DetailsUnread(previous)) =
             (&self.book, &self.known)
@@ -510,6 +532,7 @@ impl ReadBook {
             location: book.file.location.clone(),
             previous: previous.book,
             book: id,
+            is_first_found_now: first_found_now.contains(&id),
         })
     }
 }

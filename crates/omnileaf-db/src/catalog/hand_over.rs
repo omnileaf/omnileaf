@@ -8,8 +8,9 @@ use crate::{
     catalog::{RootId, native_path},
 };
 
+const EVER_HELD: &str = "SELECT EXISTS (SELECT 1 FROM book_ever_held WHERE book_id = ?1)";
 const WAITS_FOR_EVERY_FILE: &str = "SELECT
-    NOT EXISTS (SELECT 1 FROM book_ever_held WHERE book_id = ?1)
+    (?3 OR NOT EXISTS (SELECT 1 FROM book_ever_held WHERE book_id = ?1))
     AND (
         EXISTS (
             SELECT 1 FROM book_state WHERE book_id = ?2
@@ -20,7 +21,7 @@ const WAITS_FOR_EVERY_FILE: &str = "SELECT
 const SETTLED_FILE_OF_A_NEW_BOOK_S: &str = "SELECT file.size_bytes
     FROM book_file AS file JOIN book ON book.id = file.book_id
     WHERE file.root_id = ?1 AND file.location = ?2 AND file.book_id = ?3
-        AND NOT EXISTS (SELECT 1 FROM book_ever_held WHERE book_id = ?4)
+        AND (?5 OR NOT EXISTS (SELECT 1 FROM book_ever_held WHERE book_id = ?4))
         AND CASE WHEN book.pages_digest IS NULL
             THEN file.pages_unsettled = 0 AND file.pages_digest_rev IS NOT file.rev
             ELSE file.pages_digest IS book.pages_digest
@@ -34,6 +35,8 @@ pub struct ReplacedFile {
     pub location: PathBuf,
     pub previous: BookId,
     pub book: BookId,
+    /// Whether this rescan is the first to find the new book, which another file of it may have had recorded already.
+    pub is_first_found_now: bool,
 }
 
 /// The present sizes of the files a rescan found but could not read, any of which may be a book moved there.
@@ -58,6 +61,26 @@ impl UnreadFiles {
     }
 }
 
+/// Picks out the books this library has never held.
+///
+/// # Errors
+///
+/// Fails when the catalog cannot be read.
+#[tracing::instrument(skip_all, fields(books = books.len()))]
+pub fn books_never_held(
+    connection: &Connection,
+    books: &BTreeSet<BookId>,
+) -> Result<BTreeSet<BookId>, Error> {
+    let mut ever_held = connection.prepare_cached(EVER_HELD)?;
+    let mut never_held = BTreeSet::new();
+    for book in books {
+        if !ever_held.query_row([book.as_bytes()], |row| row.get(0))? {
+            never_held.insert(*book);
+        }
+    }
+    Ok(never_held)
+}
+
 /// Tells which new books must wait until every file is read, because the book each replaces was read and may still turn up.
 ///
 /// # Errors
@@ -71,16 +94,21 @@ pub fn replacements_to_hold_back(
     let mut waits = connection.prepare_cached(WAITS_FOR_EVERY_FILE)?;
     let mut held_back = BTreeSet::new();
     for file in replaced {
-        if waits.query_row((file.book.as_bytes(), file.previous.as_bytes()), |row| {
-            row.get(0)
-        })? {
+        if waits.query_row(
+            (
+                file.book.as_bytes(),
+                file.previous.as_bytes(),
+                file.is_first_found_now,
+            ),
+            |row| row.get(0),
+        )? {
             held_back.insert(file.location.clone());
         }
     }
     Ok(held_back)
 }
 
-/// Lists the replaced files that may hand reading over, as the catalog stands before their new books are recorded: the new book was never held, the row was settled as the book it names, and no unread file could be that book.
+/// Lists the replaced files that may hand reading over, as the catalog stands before their new books are recorded: the new book was never held before this rescan, the row was settled as the book it names, and no unread file could be that book.
 pub(crate) fn hand_overs_before_recording<'a>(
     connection: &Connection,
     replaced: &'a [ReplacedFile],
@@ -96,6 +124,7 @@ pub(crate) fn hand_overs_before_recording<'a>(
                     native_path::to_bytes(&file.location),
                     file.previous.as_bytes(),
                     file.book.as_bytes(),
+                    file.is_first_found_now,
                 ),
                 |row| row.get(0),
             )

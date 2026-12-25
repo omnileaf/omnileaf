@@ -9,11 +9,11 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, BookIdentities, FolderRenameProof, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, StoredFile, has_protected_named_series, prior_replacement_files,
-        protected_series, record_renamed_folder, record_verified_move_details,
-        record_verified_placements, remember_replacement_series, remove_book_files,
-        remove_books_without_files, replacement_folder_aliases, replacements_to_hold_back,
-        resolve_replacement_folders, root_files, root_was_replaced,
+        SeriesFolderScan, StoredFile, books_never_held, has_protected_named_series,
+        prior_replacement_files, protected_series, record_renamed_folder,
+        record_verified_move_details, record_verified_placements, remember_replacement_series,
+        remove_book_files, remove_books_without_files, replacement_folder_aliases,
+        replacements_to_hold_back, resolve_replacement_folders, root_files, root_was_replaced,
     },
     store::Store,
 };
@@ -328,6 +328,7 @@ async fn record_batches(
         .await?;
         scanned = scanned.saturating_add(saturating_u32(read.len()));
         plan.note_former_files_read(&read, &removed, &identities);
+        note_first_found(store, plan, &read, &identities).await?;
         let read = match &mut replacement {
             Some(replacement) => {
                 identified.keep(&identities);
@@ -375,6 +376,28 @@ async fn record_batches(
     Ok(removed.saturating_add(removed_since))
 }
 
+/// Remembers which books read here are new to the library, before the batch that records them.
+async fn note_first_found(
+    store: &Store,
+    plan: &mut Plan,
+    read: &[ReadBook],
+    identities: &BookIdentities,
+) -> Result<(), LibraryError> {
+    let arrived: BTreeSet<_> = read
+        .iter()
+        .filter_map(|read| read.arrival(identities))
+        .collect();
+    if arrived.is_empty() {
+        return Ok(());
+    }
+    let first_found = store
+        .database()
+        .read(move |connection| books_never_held(connection, &arrived))
+        .await?;
+    plan.note_first_found(first_found);
+    Ok(())
+}
+
 /// Sets aside each new book that may take over what was read of the one it replaces.
 async fn hold_back(
     store: &Store,
@@ -383,10 +406,7 @@ async fn hold_back(
     removed: &BTreeSet<BookId>,
     identities: &mut BookIdentities,
 ) -> Result<Vec<ReadBook>, LibraryError> {
-    let replaced: Vec<_> = read
-        .iter()
-        .filter_map(|read| read.replacement(removed, identities))
-        .collect();
+    let replaced = plan.replaced_files(&read, removed, identities);
     if replaced.is_empty() {
         return Ok(read);
     }
