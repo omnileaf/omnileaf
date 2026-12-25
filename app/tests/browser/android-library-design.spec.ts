@@ -157,6 +157,43 @@ test.describe("the library as designed", { tag: "@native" }, () => {
       );
     });
 
+    test("tints a pressed cover without tinting its count", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const tile = tiles(page).nth(3);
+      const count = tile.locator('[data-slot="badge"]').first();
+      const { x, y, height } = await boxOf(count);
+      const cover = await boxOf(tile.locator("a > div").first());
+      const coloursNow = async () => ({
+        count: pixelAt(
+          await screenshotPixels(page, { x, y, width: height, height }),
+          3 * SCREEN_SCALE,
+          Math.round((height / 2) * SCREEN_SCALE),
+        ),
+        cover: pixelAt(
+          await screenshotPixels(page, cover),
+          Math.round((cover.width / 2) * SCREEN_SCALE),
+          Math.round((cover.height / 2) * SCREEN_SCALE),
+        ),
+      });
+      const atRest = await coloursNow();
+
+      await page.mouse.move(
+        cover.x + cover.width / 2,
+        cover.y + cover.height / 2,
+      );
+      await page.mouse.down();
+      await expect(tile.locator("a[data-ripple]")).toHaveAttribute(
+        "data-ripple",
+        "held",
+      );
+
+      const pressed = await coloursNow();
+      expect(pressed.count).toEqual(atRest.count);
+      expect(pressed.cover).not.toEqual(atRest.cover);
+    });
+
     test("blurs an 18+ cover evenly up to its edges", async ({ page }) => {
       await serveSampleArt(page);
       await page.goto("/settings/library/adult-content");
