@@ -165,7 +165,7 @@ internal class BackupDocuments(
                 opened.fileDescriptor.sync()
                 val reading = FileInputStream(opened.fileDescriptor)
                 reading.channel.position(0)
-                if (reading.readBytes().contentEquals(bytes)) Put.Written(document) else Put.Failed
+                if (sameStreams(bytes.inputStream(), reading)) Put.Written(document) else Put.Failed
             } ?: Put.Failed
         } catch (_: UnsupportedOperationException) {
             Put.Refused

@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File, OpenOptions},
-    io::{self, Read, Seek, SeekFrom, Write},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::PathBuf,
 };
 
@@ -62,6 +62,25 @@ pub trait HomeFolders {
     fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_>;
 }
 
+/// How much of a backup is read back at once, so no second copy of it is held in memory.
+const COMPARED_AT_ONCE: usize = 64 * 1024;
+
+fn holds_exactly(written: impl Read, mut bytes: &[u8]) -> io::Result<bool> {
+    let mut written = BufReader::with_capacity(COMPARED_AT_ONCE, written);
+    loop {
+        let read = written.fill_buf()?;
+        if read.is_empty() {
+            return Ok(bytes.is_empty());
+        }
+        let Some(rest) = bytes.strip_prefix(read) else {
+            return Ok(false);
+        };
+        bytes = rest;
+        let compared = read.len();
+        written.consume(compared);
+    }
+}
+
 /// A folder on the device's own file system.
 pub struct PathFolder(pub PathBuf);
 
@@ -91,9 +110,7 @@ impl BackupFolder for PathFolder {
         file.write_all(bytes)?;
         file.sync_all()?;
         file.seek(SeekFrom::Start(0))?;
-        let mut read_back = Vec::with_capacity(bytes.len());
-        file.read_to_end(&mut read_back)?;
-        if read_back == bytes {
+        if holds_exactly(file, bytes)? {
             Ok(())
         } else {
             Err(io::Error::other(
@@ -119,5 +136,58 @@ impl BackupFolder for PathFolder {
 
     fn delete(&self, name: &str) -> io::Result<()> {
         fs::remove_file(self.0.join(name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Gives a file's bytes and notes the most it was asked for at once.
+    struct Counted<'a> {
+        bytes: &'a [u8],
+        most_asked_for: &'a mut usize,
+    }
+
+    impl Read for Counted<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            *self.most_asked_for = buffer.len().max(*self.most_asked_for);
+            self.bytes.read(buffer)
+        }
+    }
+
+    fn whole_backup() -> Vec<u8> {
+        (0..=u8::MAX).cycle().take(1024 * 1024 + 7).collect()
+    }
+
+    #[test]
+    fn reads_a_backup_back_a_little_at_a_time() {
+        let backup = whole_backup();
+        let mut most_asked_for = 0;
+
+        let is_whole = holds_exactly(
+            Counted {
+                bytes: &backup,
+                most_asked_for: &mut most_asked_for,
+            },
+            &backup,
+        );
+
+        assert!(is_whole.unwrap());
+        assert!(most_asked_for <= COMPARED_AT_ONCE, "{most_asked_for}");
+    }
+
+    #[test]
+    fn a_file_cut_padded_or_changed_is_not_the_backup_written() {
+        let backup = whole_backup();
+        let cut = &backup[..backup.len() - 1];
+        let mut padded = backup.clone();
+        padded.push(0);
+        let mut changed = backup.clone();
+        *changed.last_mut().unwrap() ^= 1;
+
+        for held in [cut, &padded, &changed, &[]] {
+            assert!(!holds_exactly(held, &backup).unwrap());
+        }
     }
 }

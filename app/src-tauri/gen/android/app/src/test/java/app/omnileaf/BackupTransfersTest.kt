@@ -18,6 +18,28 @@ class BackupTransfersTest {
     private val steps = TimedSteps()
 
     @Test
+    fun `a backup is read back a buffer at a time and matches only when it is whole`() {
+        val backup = ByteArray(DEFAULT_BUFFER_SIZE * 4 + 1) { it.toByte() }
+        var mostAskedFor = 0
+        val written =
+            object : ByteArrayInputStream(backup) {
+                override fun read(
+                    into: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int {
+                    mostAskedFor = maxOf(mostAskedFor, length)
+                    return super.read(into, offset, length)
+                }
+            }
+
+        assertEquals(true, sameStreams(backup.inputStream(), written))
+        assertEquals(DEFAULT_BUFFER_SIZE, mostAskedFor)
+        assertEquals(false, sameStreams(backup.inputStream(), backup.copyOf(backup.size - 1).inputStream()))
+        assertEquals(false, sameStreams(backup.inputStream(), backup.copyOf(backup.size + 1).inputStream()))
+    }
+
+    @Test
     fun `a copy into the cache in time is kept and one that finishes late is deleted`() {
         var discarded = 0
         assertEquals(
