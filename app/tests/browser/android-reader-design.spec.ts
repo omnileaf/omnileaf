@@ -205,6 +205,32 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
     });
   });
 
+  test.describe("a long strip opened the first time", () => {
+    test.use({
+      backend: designsOnAndroid({ content: "designs-strip" }),
+      hasSeenReaderGuide: false,
+    });
+
+    test("shows no page count behind its note and its guide", async ({
+      page,
+    }) => {
+      await continueReading(page, LONG_STRIP);
+      const count = page.locator("[data-reader-resting-count]");
+      const done = page.getByRole("button", { name: "Got it" });
+      await expect(page.getByText("Opened as a long strip")).toBeVisible();
+      await expect(count).toHaveCount(0);
+      await done.click();
+      await expect(
+        page.getByRole("heading", { name: "Tap to scroll" }),
+      ).toBeVisible();
+      await expect(count).toHaveCount(0);
+
+      await done.click();
+
+      await expect(count).toBeVisible();
+    });
+  });
+
   test.describe("a long strip", () => {
     test.use({ backend: designsOnAndroid({ content: "designs-strip" }) });
 

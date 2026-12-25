@@ -1182,8 +1182,11 @@
   const countLook = $derived(
     restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
   );
+  const isNoteOverCount = $derived(
+    countLook.hidesUnderNote && (isStripFoundDue || showsReaderGuide),
+  );
   const restingCount = $derived.by(() => {
-    if (showsGuidance) {
+    if (showsGuidance || isNoteOverCount) {
       return undefined;
     }
     switch (leaving) {

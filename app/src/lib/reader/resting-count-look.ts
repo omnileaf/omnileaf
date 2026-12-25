@@ -13,6 +13,7 @@ export interface RestingCountLook {
   readonly place: string;
   readonly pill: string;
   readonly wording: RestingCountWording;
+  readonly hidesUnderNote: boolean;
 }
 
 const TODAYS_PILL =
@@ -33,6 +34,7 @@ const TODAYS_LOOK: RestingCountLook = {
   place: "inset-be-reader-bar-bottom",
   pill: cn(TODAYS_PILL, "bg-reader-glass text-reader-muted"),
   wording: "position",
+  hidesUnderNote: false,
 };
 
 const FLOATING_LOOK: RestingCountLook = {
@@ -44,12 +46,14 @@ const ANDROID_PAGED_LOOK: RestingCountLook = {
   place: "inset-be-reader-count-bottom",
   pill: ANDROID_RAISED_PILL,
   wording: "position",
+  hidesUnderNote: false,
 };
 
 const ANDROID_STRIP_LOOK: RestingCountLook = {
   place: "inset-be-reader-strip-count-bottom",
   pill: cn(ANDROID_PILL, "bg-native-notice text-native-on-notice"),
   wording: "bookAndPage",
+  hidesUnderNote: true,
 };
 
 export function restingCountLook(
