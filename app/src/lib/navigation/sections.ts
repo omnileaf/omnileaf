@@ -61,7 +61,7 @@ export function isInAppShell(routeId: string): boolean {
   return routeId.split("/")[1] === APP_SHELL_GROUP;
 }
 
-const OUTSIDE_APP_SHELL: readonly string[] = ["first-launch", "read"];
+const OUTSIDE_APP_SHELL: readonly string[] = ["first-launch", "kit", "read"];
 
 /** SvelteKit matches an address to its route only in a later task, too late for a tap that has to move at once. */
 export function isInAppShellAt(pathname: string): boolean {
