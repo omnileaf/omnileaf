@@ -1710,11 +1710,11 @@ async fn a_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
 }
 
 #[tokio::test]
-async fn a_replaced_book_with_another_copy_survives_failed_rename_and_retry() {
-    retry_replacement_after_failed_rename("series-rename-replacement-with-copy", true).await;
+async fn a_replacement_takes_nothing_while_its_old_book_has_another_file_through_a_failed_rename() {
+    retry_replacement_after_failed_rename("series-rename-replacement-old-file", true).await;
 }
 
-async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
+async fn retry_replacement_after_failed_rename(name: &str, old_book_has_another_file: bool) {
     let mut shelf = Shelf::new(name, Kind::AndroidTree).await;
     let series = shelf.series_id(SERIES_01).await;
     let old = shelf.first_book(series).await;
@@ -1729,7 +1729,7 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
     assert!(matches!(saved, BookReading::Started { page: Some(_) }));
     let comics = shelf.comics();
     let replaced = comics.join(SERIES_01).join("v01.cbz");
-    if another_copy {
+    if old_book_has_another_file {
         fs::copy(&replaced, comics.join(SERIES_01).join("Extra.cbz")).unwrap();
         shelf.rescan(shelf.linked).await;
     }
@@ -1768,7 +1768,7 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
         .unwrap();
     assert_eq!(
         replacement.reading,
-        if another_copy {
+        if old_book_has_another_file {
             BookReading::NotStarted
         } else {
             saved
@@ -1779,7 +1779,7 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
             .iter()
             .find(|book| book.id == old)
             .map(|book| book.reading),
-        another_copy.then_some(saved),
+        old_book_has_another_file.then_some(saved),
     );
 }
 
