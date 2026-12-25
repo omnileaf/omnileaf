@@ -98,6 +98,7 @@ const FITTING_SCREENS = [
   "history with an entry's menu open",
   "series with a long title",
   "crash report prompt",
+  "a file Omnileaf can't open",
 ] as const;
 
 test.describe(
