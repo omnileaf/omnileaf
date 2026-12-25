@@ -9,6 +9,7 @@ mod apple;
 mod changelog;
 mod changes;
 mod check;
+mod coverage;
 mod dev;
 mod device_choice;
 mod devices;
@@ -132,6 +133,19 @@ impl Visual {
     }
 }
 
+#[derive(Args)]
+struct Coverage {
+    /// Each part's lcov file, as `cargo llvm-cov --lcov` writes it.
+    #[arg(required = true)]
+    parts: Vec<PathBuf>,
+    /// Leave out the files inside a folder of this name, at any depth; repeat it for more.
+    #[arg(long, value_name = "FOLDER")]
+    leave_out: Vec<String>,
+    /// Fail when less than this percentage of the lines ran.
+    #[arg(long, value_name = "PERCENT")]
+    fail_under_lines: Option<u64>,
+}
+
 #[derive(Subcommand)]
 enum Fragments {
     /// Check every fragment in `.changes`, every archive in `.changes/released` and that CHANGELOG.md holds each archive's section.
@@ -209,6 +223,8 @@ enum Command {
     },
     /// Regenerate the interface's TypeScript bindings from the app's commands.
     Bindings,
+    /// Add up the line coverage measured in parts and print it by file.
+    Coverage(Coverage),
     /// Run the app on the desktop and phones at once, sharing one dev server.
     #[command(after_help = DEV_EXAMPLES)]
     Dev {
@@ -333,6 +349,7 @@ fn main() -> anyhow::Result<()> {
             check::run_all(steps, &process)?;
         }
         Command::Bindings => regenerate_bindings()?,
+        Command::Coverage(request) => report_coverage(&request)?,
         Command::Dev {
             platforms,
             ios_device,
@@ -399,6 +416,25 @@ fn main() -> anyhow::Result<()> {
         Command::VisualImage => {
             print_lines(&visual::pinned_image(&workspace::root())?.step_outputs());
         }
+    }
+    Ok(())
+}
+
+fn report_coverage(request: &Coverage) -> anyhow::Result<()> {
+    let mut hits = coverage::LineHits::default();
+    for part in &request.parts {
+        let lcov = std::fs::read_to_string(part)
+            .with_context(|| format!("read the coverage in {}", part.display()))?;
+        hits.add_part(&lcov)
+            .with_context(|| format!("add up the coverage in {}", part.display()))?;
+    }
+    let root = workspace::root()
+        .canonicalize()
+        .context("find the checkout")?;
+    let hits = hits.within(&root).without_folders(&request.leave_out);
+    print_lines(&hits.report());
+    if let Some(floor) = request.fail_under_lines {
+        hits.total().hold_to_floor(floor)?;
     }
     Ok(())
 }
