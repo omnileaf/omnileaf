@@ -268,3 +268,17 @@ test("moves a screen no more once something else takes its scroll position", asy
 
   expect(screen.scrollTop).toBe(SCROLLED_ELSEWHERE_TO);
 });
+
+test("keeps the link where it was left as soon as a list above it is given another size", async () => {
+  const { screen, lower, upperGap } = screenShowingSeriesTwice();
+  upperGap.className = "virtual-rows";
+  screen.scrollTop = SHOWN_LOWER_LINK_AT;
+  const place = placeOf(screen, new URL(lower.href));
+  stops.push(holdScrollPlace(screen, place));
+  await framesDrawn();
+
+  upperGap.style.height = `${String(GAP_PX + LINK_HEIGHT_PX)}px`;
+  await Promise.resolve();
+
+  expect(linkTopWithin(screen, lower)).toBe(place.anchor?.offset);
+});
