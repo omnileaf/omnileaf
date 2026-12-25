@@ -76,6 +76,31 @@ pub(crate) enum CutOff {
     RefusedOver(BookId),
 }
 
+/// A book's row, with where each of its files is and whether that file gives it its name and series.
+struct ListedBook {
+    title: String,
+    series: i64,
+    files: BTreeMap<PathBuf, bool>,
+}
+
+/// Unix stores a path as its raw bytes.
+#[cfg(unix)]
+fn stored_path(bytes: Vec<u8>) -> PathBuf {
+    String::from_utf8(bytes).unwrap().into()
+}
+
+/// Windows stores a path as little-endian UTF-16 units.
+#[cfg(windows)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Unix takes the stored bytes over without copying, so both platforms share one signature"
+)]
+fn stored_path(bytes: Vec<u8>) -> PathBuf {
+    let (units, _) = bytes.as_chunks::<2>();
+    let units: Vec<u16> = units.iter().map(|unit| u16::from_le_bytes(*unit)).collect();
+    String::from_utf16(&units).unwrap().into()
+}
+
 pub(crate) struct LinkedFolder {
     pub(crate) path: PathBuf,
     pub(crate) id: FolderId,
@@ -405,6 +430,60 @@ impl NumberedShelf {
             (series.title, books)
         })
         .collect()
+    }
+
+    /// Has the database refuse to rename any book or move it to another series, until allowed again.
+    pub(crate) fn refuse_to_rename(&self) {
+        self.connection()
+            .execute_batch(
+                "CREATE TRIGGER unnamed BEFORE UPDATE OF title, series_local_id ON book
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+    }
+
+    pub(crate) fn allow_to_rename(&self) {
+        self.connection()
+            .execute_batch("DROP TRIGGER unnamed")
+            .unwrap();
+    }
+
+    /// The books listed under a name or in a series that none of their files gives them, with the files they have.
+    pub(crate) fn not_named_after_a_file(&self) -> Vec<(String, Vec<PathBuf>)> {
+        let connection = self.connection();
+        let mut books: BTreeMap<BookId, ListedBook> = BTreeMap::new();
+        let mut statement = connection
+            .prepare(
+                "SELECT book.id, book.title, book.series_local_id, file.location,
+                     folder.location, folder.series_local_id
+                 FROM book JOIN book_file AS file ON file.book_id = book.id
+                 LEFT JOIN series_folder AS folder ON folder.root_id = file.root_id",
+            )
+            .unwrap();
+        let mut rows = statement.query([]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            let id: [u8; 16] = row.get(0).unwrap();
+            let book = books
+                .entry(BookId::try_from(id.as_slice()).unwrap())
+                .or_insert_with(|| ListedBook {
+                    title: row.get(1).unwrap(),
+                    series: row.get(2).unwrap(),
+                    files: BTreeMap::new(),
+                });
+            let file = stored_path(row.get(3).unwrap());
+            let folder: Option<Vec<u8>> = row.get(4).unwrap();
+            let is_named_after = folder.is_some_and(|folder| {
+                file.starts_with(stored_path(folder))
+                    && row.get::<_, i64>(5).unwrap() == book.series
+                    && file.file_stem().unwrap() == book.title.as_str()
+            });
+            *book.files.entry(file).or_default() |= is_named_after;
+        }
+        books
+            .into_values()
+            .filter(|book| !book.files.values().any(|is_named_after| *is_named_after))
+            .map(|book| (book.title, book.files.into_keys().collect()))
+            .collect()
     }
 
     /// What was read of every book the library knows any reading of, whether or not a file still holds it.

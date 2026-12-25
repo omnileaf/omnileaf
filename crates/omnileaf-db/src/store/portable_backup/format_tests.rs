@@ -1595,3 +1595,125 @@ async fn a_restore_that_rolls_back_notes_no_commit() {
     assert!(restored.is_err());
     assert!(!committed.load(Ordering::SeqCst));
 }
+
+const FIRST_RESTORE: RestoreId = RestoreId::from_bytes([1; 16]);
+const SECOND_RESTORE: RestoreId = RestoreId::from_bytes([2; 16]);
+
+#[tokio::test]
+async fn a_marked_restore_leaves_its_id_in_the_library_until_the_next() {
+    let folder = ScratchLibrary::new("portable-v2-marked");
+    let store = store_on(&folder);
+    seed_catalogue(&store, 20).await.unwrap();
+    let backup = || PortableBackup::parse(&written(&invented_library(20), true)).unwrap();
+
+    let never = store.last_marked_restore().await.unwrap();
+    store
+        .restore_backup(backup().marked_as(FIRST_RESTORE))
+        .await
+        .unwrap();
+    let first = store.last_marked_restore().await.unwrap();
+    store
+        .restore_backup(backup().marked_as(SECOND_RESTORE))
+        .await
+        .unwrap();
+    let second = store.last_marked_restore().await.unwrap();
+
+    assert_eq!(never, None);
+    assert_eq!(first, Some(FIRST_RESTORE));
+    assert_eq!(second, Some(SECOND_RESTORE));
+}
+
+#[tokio::test]
+async fn a_restore_that_rolls_back_leaves_the_id_of_the_one_before() {
+    let folder = ScratchLibrary::new("portable-v2-marked-rollback");
+    let store = store_on(&folder);
+    seed_catalogue(&store, 20).await.unwrap();
+    let backup = || PortableBackup::parse(&written(&invented_library(20), true)).unwrap();
+    store
+        .restore_backup(backup().marked_as(FIRST_RESTORE))
+        .await
+        .unwrap();
+    Connection::open(&folder.config.path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_restore BEFORE INSERT ON hidden_file_type
+                BEGIN SELECT RAISE(ABORT, 'restore refused'); END",
+        )
+        .unwrap();
+    let before = every_table(&folder.config.path);
+
+    let refused = store
+        .restore_backup(backup().marked_as(SECOND_RESTORE))
+        .await;
+
+    assert!(refused.is_err());
+    assert_eq!(
+        store.last_marked_restore().await.unwrap(),
+        Some(FIRST_RESTORE)
+    );
+    assert_eq!(every_table(&folder.config.path), before);
+}
+
+#[tokio::test]
+async fn the_id_of_a_restore_is_in_no_backup_and_changes_no_digest() {
+    let marked = ScratchLibrary::new("portable-v2-marked-export");
+    let unmarked = ScratchLibrary::new("portable-v2-unmarked-export");
+    let (marked_store, unmarked_store) = (store_on(&marked), store_on(&unmarked));
+    let backup = || PortableBackup::parse(&written(&invented_library(20), true)).unwrap();
+    for store in [&marked_store, &unmarked_store] {
+        seed_catalogue(store, 20).await.unwrap();
+    }
+
+    marked_store
+        .restore_backup(backup().marked_as(FIRST_RESTORE))
+        .await
+        .unwrap();
+    unmarked_store.restore_backup(backup()).await.unwrap();
+
+    assert_eq!(
+        exported(&marked_store, true).await,
+        exported(&unmarked_store, true).await
+    );
+    let digest =
+        |folder: &ScratchLibrary| BackupSnapshot::read(&folder.config.path).unwrap().digest();
+    assert_eq!(digest(&marked), digest(&unmarked));
+}
+
+#[tokio::test]
+async fn rebuilding_what_the_library_shows_passes_over_the_id_of_a_restore() {
+    let mut changed_by_rebuilding = Vec::new();
+    for is_marked in [false, true] {
+        let folder = ScratchLibrary::new("portable-v2-marked-rebuild");
+        let store = store_on(&folder);
+        seed_catalogue(&store, 20).await.unwrap();
+        let backup = PortableBackup::parse(&written(&invented_library(20), true)).unwrap();
+        let backup = if is_marked {
+            backup.marked_as(FIRST_RESTORE)
+        } else {
+            backup
+        };
+        store.restore_backup(backup).await.unwrap();
+        let before = every_table(&folder.config.path);
+
+        store
+            .database()
+            .write(|transaction| projector::rebuild_replacing(transaction))
+            .await
+            .unwrap();
+
+        let after = every_table(&folder.config.path);
+        let changed: Vec<_> = before
+            .into_iter()
+            .zip(after)
+            .filter(|(before, after)| before != after)
+            .map(|((name, before), (_, after))| (name, before.len(), after.len()))
+            .collect();
+        assert_eq!(
+            store.last_marked_restore().await.unwrap(),
+            is_marked.then_some(FIRST_RESTORE)
+        );
+        changed_by_rebuilding.push(changed);
+    }
+
+    assert_eq!(changed_by_rebuilding[1], changed_by_rebuilding[0]);
+}

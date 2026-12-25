@@ -27,6 +27,10 @@ impl LocalReplica {
         Ok(local)
     }
 
+    pub(crate) const fn node(&self) -> NodeId {
+        self.node
+    }
+
     pub(crate) const fn profile(&self) -> ProfileId {
         self.profile
     }

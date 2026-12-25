@@ -68,6 +68,21 @@ impl<Opened, Sealed> Chosen<Opened, Sealed> {
         self.held = None;
     }
 
+    /// Lets go of the backup held for a page that is gone, unless `is_awaited` says it arrived with no page to preview it, which the next page then does.
+    pub(crate) fn forget_unless(&mut self, is_awaited: impl Fn(&str) -> bool) {
+        if !self
+            .held
+            .as_ref()
+            .is_some_and(|held| is_awaited(&held.handle))
+        {
+            self.held = None;
+        }
+    }
+
+    pub(crate) fn holds(&self, handle: &str) -> bool {
+        self.held.as_ref().is_some_and(|held| held.handle == handle)
+    }
+
     pub(crate) fn forget_stale(&mut self, now: Instant) {
         if self
             .held
@@ -127,6 +142,24 @@ mod tests {
         );
         chosen.hold("second".into(), Choice::Opened("backup"), now);
         assert!(chosen.take("second", now + KEPT_FOR).is_some());
+    }
+
+    #[test]
+    fn a_page_load_keeps_a_backup_no_page_previewed_for_as_long_as_one_is_kept() {
+        let now = Instant::now();
+        let mut chosen = Store::default();
+        chosen.hold("arrived".into(), Choice::Opened("backup"), now);
+
+        chosen.forget_unless(|handle| handle == "arrived");
+        let after_the_load = chosen.holds("arrived");
+        chosen.forget_stale(now + KEPT_FOR + Duration::from_secs(1));
+        let past_its_time = chosen.holds("arrived");
+        chosen.hold("previewed".into(), Choice::Opened("backup"), now);
+        chosen.forget_unless(|_| false);
+
+        assert!(after_the_load);
+        assert!(!past_its_time);
+        assert!(!chosen.holds("previewed"));
     }
 
     #[test]

@@ -8,6 +8,7 @@ type StepButtonNames = Pick<
   "first_launch_get_started" | "first_launch_continue"
 >;
 
+/** Leaves the pointer over nothing, since a button resting under it would open its tooltip on a slow run. */
 export async function goToStep(
   page: Page,
   step: number,
@@ -28,6 +29,7 @@ export async function goToStep(
       .click();
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   }
+  await page.mouse.move(0, 0);
 }
 
 type ReturningNames = Pick<

@@ -1,5 +1,9 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import {
+  type PageBackupWork,
+  UNFOLLOWED_WORK,
+} from "#lib/backups/backup-work.svelte.ts";
 import { BackupsPage } from "#lib/backups/backups-page.svelte.ts";
 import { commands, type MissingFolder } from "#lib/ipc/bindings.ts";
 import { leavingToShow } from "#lib/page/own-excursions.ts";
@@ -25,6 +29,7 @@ export async function fixProblem(
   finder: Pick<FolderFinder, "find">,
   notices: Pick<Notices, "show">,
   screenshotMode: Pick<ScreenshotMode, "isOn">,
+  works: PageBackupWork = UNFOLLOWED_WORK,
 ): Promise<void> {
   if (problem.kind === "lowSpace") {
     await goto(resolve("/(app)/settings/storage"));
@@ -33,12 +38,17 @@ export async function fixProblem(
   if (problem.kind === "backupsStopped") {
     await (problem.stopped.attention.kind === "folder"
       ? goto(resolve("/(app)/settings/library"))
-      : new BackupsPage(commands, () => ({
-          show: (notice) => {
-            notices.show(notice);
-          },
-          withdraw: () => undefined,
-        })).backUpNow());
+      : new BackupsPage(
+          commands,
+          () => ({
+            show: (notice) => {
+              notices.show(notice);
+            },
+            withdraw: () => undefined,
+          }),
+          undefined,
+          works,
+        ).backUpNow());
     return;
   }
   const fixed = await fixFolder(problem.missing, finder);

@@ -18,12 +18,12 @@ function dropped(folder: string, name: string): FolderScan {
   };
 }
 
-function linked(id: string): LibraryFolder {
+function linked(id: string, name: string): LibraryFolder {
   return {
     id: id as LibraryFolder["id"],
     kind: "linked",
-    name: "Shelf",
-    location: "/media/Shelf",
+    name,
+    location: `/media/${name}`,
     isAvailable: true,
   };
 }
@@ -95,11 +95,27 @@ test("forgets an offer for a folder the library no longer has, for the next star
   ]);
   const orders = new FolderOrderOffers(store);
 
-  await orders.forgetGone(() => Promise.resolve([linked("25")]));
+  await orders.forgetGone(() => Promise.resolve([linked("25", "Second")]));
 
   expect(namesOf(orders)).toEqual(["Second"]);
   expect(namesOf(new FolderOrderOffers(store))).toEqual(["Second"]);
 });
+
+test.each([
+  { ...linked("24", "Omnileaf"), kind: "home" } as const,
+  { ...linked("24", "First"), kind: "home" } as const,
+  linked("24", "Shelf"),
+])(
+  "forgets an offer another library made for a folder of the same number: $kind $name",
+  async (folder) => {
+    const orders = new FolderOrderOffers(storeHolding());
+    orders.offerDropped([dropped("24", "First")]);
+
+    await orders.forgetGone(() => Promise.resolve([folder]));
+
+    expect(namesOf(orders)).toEqual([]);
+  },
+);
 
 test("keeps its offers where the folders cannot be read", async () => {
   const orders = new FolderOrderOffers(storeHolding());

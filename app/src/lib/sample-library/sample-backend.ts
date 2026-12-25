@@ -32,6 +32,7 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
+import { FakeBackupWork } from "#lib/ipc/fake-backup-work.ts";
 import { FakeFolderScans } from "#lib/ipc/fake-folder-scans.ts";
 import { FROM_ITS_LISTS } from "#lib/ipc/section-reads.ts";
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
@@ -1535,6 +1536,9 @@ export function sampleBackend(
     coversBytes: SAMPLE_STORAGE.coversBytes,
   };
   let automaticBackups = DEFAULT_AUTOMATIC_BACKUPS;
+  const backupWork = new FakeBackupWork((list) => {
+    events.emit("backup-work-changed", list);
+  });
   const sampleBackups = sampleBackupCommands({
     state: scenario.backups,
     restore: scenario.restore,
@@ -2339,6 +2343,7 @@ export function sampleBackend(
       }
       return appLock;
     },
+    appLockCovering: () => false,
     turnAppLockOn: () => {
       appLock = { ...appLock, isOn: true };
       return "turnedOn";
@@ -2417,6 +2422,8 @@ export function sampleBackend(
       return sampleBackups.status(automaticBackups);
     },
     ...sampleBackups.commands,
+    ...backupWork.tracking(sampleBackups.commands),
+    ...backupWork.commands,
     checkStorage: () => {
       const freeBytes =
         SAMPLE_STORAGE.freeBytes[scenario.space] +
