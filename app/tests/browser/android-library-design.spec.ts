@@ -19,6 +19,7 @@ const SCREEN_SCALE = 3;
 const EVEN_WITHIN = 24;
 const WRAPPED_SEGMENT_CORNER = "24px";
 const CHECK_CENTRE_FROM_END = 44;
+const CHIP_REMOVE = 24;
 
 function tiles(page: Page): Locator {
   return page.getByRole("list", { name: "Series" }).getByRole("listitem");
@@ -367,6 +368,23 @@ test.describe("the library as designed", { tag: "@native" }, () => {
 
       await expect(mark).toHaveAttribute("stroke-width", "2");
       await expect(mark).toHaveCSS("stroke-linecap", "butt");
+    });
+
+    test("gives a tag every series has the tonal ink, and each tag a 24 px cross", async ({
+      page,
+    }) => {
+      const shared = page
+        .getByRole("dialog")
+        .getByRole("listitem")
+        .filter({ hasNotText: / of 3$/ })
+        .filter({ hasText: "Sea" })
+        .first();
+      const cross = shared.getByRole("button");
+
+      await expect(shared).toHaveCSS("color", "rgb(65, 87, 73)");
+      await expect(cross).toHaveCSS("color", "rgb(65, 87, 73)");
+      const { width, height } = await boxOf(cross);
+      expect([width, height]).toEqual([CHIP_REMOVE, CHIP_REMOVE]);
     });
   });
 

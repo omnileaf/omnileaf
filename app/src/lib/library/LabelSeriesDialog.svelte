@@ -450,7 +450,7 @@
                           ANDROID_FILTER_CHIP_LOOK.chip,
                           "flex items-center",
                           holding >= count &&
-                            "bg-native-accent-soft text-foreground inset-ring-0",
+                            "bg-native-accent-soft text-native-on-button-secondary inset-ring-0",
                         )
                       : [
                           "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
@@ -473,7 +473,12 @@
                     disabled={isSaving}
                     look="icon"
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
-                    class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
+                    class={[
+                      "shrink-0",
+                      android.isOn && view !== "wide"
+                        ? ANDROID_FILTER_CHIP_LOOK.remove
+                        : "block-chip-remove inline-chip-remove touch:touch-target-around",
+                    ]}
                     onclick={() => {
                       newTag = afterRemoval(newTag, tag);
                       draft.removeTag(tag);
