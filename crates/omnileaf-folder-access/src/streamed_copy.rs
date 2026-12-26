@@ -16,7 +16,10 @@ use rustix::{
     io::Errno,
 };
 
-/// How long another app may send nothing of a document before its copy is given up, the minute one step of a backup has.
+/// How long a provider may take to send the first byte, since a cloud app may hand its stream over at once and download the whole book before it writes to it.
+const FIRST_BYTE_LIMIT: Duration = Duration::from_mins(5);
+
+/// How long a provider that has begun to send may then send nothing before its copy is given up, the minute one step of a backup has.
 const SILENCE_LIMIT: Duration = Duration::from_mins(1);
 
 /// As much as a pipe holds, so a provider that is ahead is caught up with in one read.
@@ -29,12 +32,14 @@ static COPIES_MADE: AtomicU64 = AtomicU64::new(0);
 pub(crate) struct StreamedCopies {
     folder: PathBuf,
     limit: u64,
+    first_byte: Duration,
     silence: Duration,
 }
 
-/// A streamed document whose reads fail once its provider has sent nothing for as long as `silence`.
+/// A streamed document whose reads fail once its provider has sent nothing for as long as `patience`, which is `silence` after the first byte.
 struct Heard {
     document: File,
+    patience: Duration,
     silence: Duration,
 }
 
@@ -43,6 +48,7 @@ impl StreamedCopies {
         Self {
             folder,
             limit: Limits::default().max_total_bytes,
+            first_byte: FIRST_BYTE_LIMIT,
             silence: SILENCE_LIMIT,
         }
     }
@@ -59,6 +65,7 @@ impl StreamedCopies {
         let mut copy = self.unnamed_copy()?;
         let heard = Heard {
             document: streamed,
+            patience: self.first_byte,
             silence: self.silence,
         };
         let mut document =
@@ -98,7 +105,8 @@ impl StreamedCopies {
 
 impl Read for Heard {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        wait_to_hear(&self.document, self.silence)?;
+        wait_to_hear(&self.document, self.patience)?;
+        self.patience = self.silence;
         self.document.read(buffer)
     }
 }
@@ -152,6 +160,8 @@ mod tests {
     use super::*;
 
     const BOOK: &[u8] = b"book";
+    const MOMENT: Duration = Duration::from_millis(50);
+    const AGES: Duration = Duration::from_hours(1);
 
     fn streamed(bytes: &'static [u8]) -> File {
         let (reader, mut writer) = io::pipe().unwrap();
@@ -168,11 +178,39 @@ mod tests {
         (File::from(OwnedFd::from(reader)), writer)
     }
 
-    fn giving_up_after(silence: Duration, folder: &ScratchFolder) -> StreamedCopies {
+    /// A provider that sent all of a document and hung up before anyone read it.
+    fn sent(document: &[u8]) -> File {
+        stalled(document).0
+    }
+
+    fn waiting_for(first_byte: Duration, next: Duration, folder: &ScratchFolder) -> StreamedCopies {
         StreamedCopies {
-            silence,
+            first_byte,
+            silence: next,
             ..StreamedCopies::new(folder.path().to_path_buf())
         }
+    }
+
+    fn heard(document: File, first_byte: Duration, next: Duration) -> Heard {
+        Heard {
+            document,
+            patience: first_byte,
+            silence: next,
+        }
+    }
+
+    fn one_byte(document: &mut Heard) -> io::Result<u8> {
+        let mut byte = [0];
+        document.read_exact(&mut byte)?;
+        Ok(byte[0])
+    }
+
+    /// Sends the byte only after the reader had time to begin waiting for it.
+    fn send_late(mut provider: PipeWriter, byte: u8) {
+        thread::spawn(move || {
+            thread::sleep(MOMENT);
+            let _ = provider.write_all(&[byte]);
+        });
     }
 
     fn read_all(mut file: File) -> Vec<u8> {
@@ -221,7 +259,7 @@ mod tests {
     #[test]
     fn gives_up_on_a_document_its_provider_stopped_sending() {
         let folder = ScratchFolder::new("stalled-copies");
-        let copies = giving_up_after(Duration::from_millis(50), &folder);
+        let copies = waiting_for(AGES, MOMENT, &folder);
         let (document, mut provider) = stalled(b"bo");
 
         let given_up = copies.seekable(document);
@@ -235,32 +273,62 @@ mod tests {
     }
 
     #[test]
+    fn gives_up_on_a_document_its_provider_never_began_to_send() {
+        let folder = ScratchFolder::new("copies-never-begun");
+        let copies = waiting_for(MOMENT, AGES, &folder);
+        let (document, _provider) = stalled(b"");
+
+        let given_up = copies.seekable(document);
+
+        assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
     fn copies_a_document_that_comes_after_one_it_gave_up_on() {
         let folder = ScratchFolder::new("copies-after-a-stall");
-        let copies = giving_up_after(Duration::from_millis(500), &folder);
+        let copies = waiting_for(MOMENT, MOMENT, &folder);
         let (document, _provider) = stalled(b"bo");
         copies.seekable(document).unwrap_err();
 
-        let file = copies.seekable(streamed(BOOK)).unwrap();
+        let file = copies.seekable(sent(BOOK)).unwrap();
 
         assert_eq!(read_all(file), BOOK);
     }
 
     #[test]
+    fn waits_longer_for_the_first_byte_than_for_the_next() {
+        let (document, provider) = stalled(b"");
+        let mut document = heard(document, AGES, Duration::ZERO);
+        send_late(provider, 1);
+
+        assert_eq!(one_byte(&mut document).unwrap(), 1);
+    }
+
+    #[test]
+    fn waits_for_a_later_byte_as_long_as_the_silence_it_allows() {
+        let (document, provider) = stalled(&[1]);
+        let mut document = heard(document, Duration::ZERO, AGES);
+        one_byte(&mut document).unwrap();
+        send_late(provider, 2);
+
+        assert_eq!(one_byte(&mut document).unwrap(), 2);
+    }
+
+    #[test]
     fn waits_for_a_document_that_keeps_coming_longer_than_the_silence_it_allows() {
         let folder = ScratchFolder::new("slow-copies");
-        let copies = giving_up_after(Duration::from_secs(1), &folder);
-        let (document, mut provider) = stalled(b"");
+        let copies = waiting_for(AGES, Duration::from_secs(3), &folder);
+        let (document, mut provider) = stalled(&[0]);
         thread::spawn(move || {
-            for byte in 0..6 {
-                thread::sleep(Duration::from_millis(250));
+            for byte in 1..5 {
+                thread::sleep(Duration::from_millis(900));
                 provider.write_all(&[byte]).unwrap();
             }
         });
 
         let file = copies.seekable(document).unwrap();
 
-        assert_eq!(read_all(file), [0, 1, 2, 3, 4, 5]);
+        assert_eq!(read_all(file), [0, 1, 2, 3, 4]);
     }
 
     #[test]
