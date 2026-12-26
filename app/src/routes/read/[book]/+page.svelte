@@ -9,6 +9,7 @@
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import ReaderBackSwipe from "#lib/navigation/ReaderBackSwipe.svelte";
+  import { previewReaderBack } from "#lib/navigation/reader-back-preview.ts";
   import { SwipedScreen } from "#lib/navigation/swiped-screen.svelte.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
@@ -190,6 +191,12 @@
       return true;
     },
   });
+
+  const followAndroidBack = previewReaderBack(() => swiped.element);
+
+  $effect(() =>
+    data.appInfo.platform === "android" ? followAndroidBack() : undefined,
+  );
 
   function closeDamagedOpening(id: BookId, generation: number): void {
     void reports.send(() => closeOpening(id, generation));

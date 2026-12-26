@@ -11,9 +11,8 @@
     type OnNavigate,
     onNavigate,
   } from "$app/navigation";
-  import { navigating, page } from "$app/state";
+  import { page } from "$app/state";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
-  import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
   import type { SwipeEdge } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
@@ -28,7 +27,7 @@
 
   import AndroidBackLayers from "./AndroidBackLayers.svelte";
   import { depth } from "./android-back";
-  import { AndroidBackPreview } from "./android-back-preview.svelte";
+  import { getAndroidBackPreview } from "./android-back-preview.svelte";
   import { CoverFlight, type CoverMotion } from "./cover-flight";
   import { getBackGoesUp } from "./back-goes-up";
   import { wayBackFrom } from "./back-link";
@@ -51,7 +50,7 @@
   import { ScreenTransition } from "./screen-transition.svelte";
   import ScreenBehindSwipe from "./ScreenBehindSwipe.svelte";
   import { SwipedScreen } from "./swiped-screen.svelte";
-  import { entryBehind, waysBackFrom } from "./ways-back";
+  import { waysBackFrom } from "./ways-back";
 
   const SWITCH = '[role="switch"]';
   const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -68,16 +67,7 @@
     children: Snippet;
   } = $props();
 
-  const androidBack = new AndroidBackPreview({
-    isMotionReduced: () => reducedMotion.isReduced,
-    pageBehind: () => {
-      const shown = navigating.to?.url ?? page.url;
-      const behind = entryBehind(shown.pathname, backGoesUp.entries);
-      return behind === undefined ? undefined : previousScreens.of(behind);
-    },
-    isCurrent: (copy) => previousScreens.isCurrent(copy),
-  });
-
+  const androidBack = getAndroidBackPreview();
   const language = getLanguageSetting();
   const animations = getAnimationsSetting();
   const screenTransition = new ScreenTransition();
@@ -165,7 +155,13 @@
       );
     }
     if (isIos || isAndroid) {
-      previousScreens.keepAfterThisTask(page.url.pathname, main);
+      previousScreens.keepAfterThisTask(
+        page.url.pathname,
+        main,
+        isAndroid && !staysInShell(to)
+          ? (main.parentElement ?? undefined)
+          : undefined,
+      );
     }
   });
 
@@ -341,7 +337,7 @@
     placeScroll(navigation, landedOn, restored);
     shownDepth = depth.level;
     swiped.arrived();
-    androidBack.navigationArrived();
+    androidBack.navigationArrived(swiped.element);
     const fallback = fallbackTransition;
     fallbackTransition = undefined;
     if (

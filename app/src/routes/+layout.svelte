@@ -6,7 +6,7 @@
 
   import { afterNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { page } from "$app/state";
+  import { navigating, page } from "$app/state";
 
   import { LinkOpening } from "#lib/about/link-opening.svelte.ts";
   import { backupResultsTeller } from "#lib/backups/backup-results.ts";
@@ -19,6 +19,7 @@
     coloursSettingForDocument,
     setColoursSetting,
   } from "#lib/appearance/colours.svelte.ts";
+  import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
   import { systemBarsTheme, type Theme } from "#lib/appearance/theme.ts";
   import {
     setThemeSetting,
@@ -61,6 +62,10 @@
   import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
   import { followTouches } from "#lib/haptics/touch-response.ts";
   import { followHistoryForBack } from "#lib/navigation/android-back.ts";
+  import {
+    AndroidBackPreview,
+    setAndroidBackPreview,
+  } from "#lib/navigation/android-back-preview.svelte.ts";
   import {
     followHistoryEntries,
     setHistoryEntries,
@@ -118,6 +123,7 @@
     PreviousScreens,
     setPreviousScreens,
   } from "#lib/navigation/previous-screens.ts";
+  import { entryBehind } from "#lib/navigation/ways-back.ts";
   import {
     ScreenMemory,
     ScrollMemory,
@@ -312,7 +318,7 @@
     }
   });
   const libraryReturn = setLibraryReturn(new LibraryReturn(resolve("/(app)")));
-  setPreviousScreens(
+  const previousScreens = setPreviousScreens(
     new PreviousScreens(
       () => screenshotMode.isOn,
       (pathname) => libraryReturn.comesBackAsCopied(pathname),
@@ -323,6 +329,17 @@
   setOpenGroupsMemory(new ScreenMemory());
   const readerReturns = setReaderReturns(readerReturnsFor(document));
   const historyEntries = setHistoryEntries(followHistoryEntries());
+  setAndroidBackPreview(
+    new AndroidBackPreview({
+      isMotionReduced: () => reducedMotion.isReduced,
+      pageBehind: () => {
+        const shown = navigating.to?.url ?? page.url;
+        const behind = entryBehind(shown.pathname, historyEntries.paths);
+        return behind === undefined ? undefined : previousScreens.of(behind);
+      },
+      isCurrent: (copy) => previousScreens.isCurrent(copy),
+    }),
+  );
   onMount(() =>
     screenshotMode.onMaskChanged(() => {
       readerReturns.forgetLists();
