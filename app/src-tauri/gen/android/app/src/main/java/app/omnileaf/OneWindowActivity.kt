@@ -33,6 +33,10 @@ abstract class OneWindowActivity : TauriActivity() {
         PluginManager.activity = this
     }
 
+    /** Android 14 never lets go of a context that has asked for its [UI_MODE_SERVICE], and the web view asks the activity that shows it. */
+    override fun getSystemService(name: String): Any? =
+        if (name == UI_MODE_SERVICE) applicationContext.getSystemService(name) else super.getSystemService(name)
+
     /** Tao ends the process with its last window, running work and all, unless a closing activity says another takes its place. */
     override fun isChangingConfigurations(): Boolean =
         lifecycle.currentState == Lifecycle.State.DESTROYED || super.isChangingConfigurations()

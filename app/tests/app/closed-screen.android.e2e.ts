@@ -50,6 +50,11 @@ const TEST_TIMEOUT_MS = 5 * 60_000;
 const NO_SCREEN_MS = 2_000;
 const FOLLOW_TIMEOUT_MS = 10_000;
 const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
+const ROUNDS = 3;
+const HELD_SCREENS = /\bActivities:\s+(\d+)/u;
+/** Tauri's plugins keep the first screen, which they were made with, beside the one that shows. */
+const HELD_AFTER_ANY_ROUND = { screens: 2, pages: 2 };
+const HELD_PAGES = /\bWebViews:\s+(\d+)/u;
 const LIBRARY = "library.sqlite";
 const HIDDEN_LIBRARY = "hidden-library";
 const LIBRARY_PROBLEM = xpath(
@@ -139,6 +144,14 @@ async function showTheOnlyPage(session: Session): Promise<void> {
 
 function asTheApp(command: string): Promise<string> {
   return adbShell(`run-as ${ANDROID_TEST_APP_ID} sh -c '${command}'`);
+}
+
+/** Counts what the app still holds once it has tidied its memory, which this signal makes it do. */
+async function heldInMemory(): Promise<{ screens: number; pages: number }> {
+  await asTheApp(`kill -USR1 ${await processId()}`);
+  const memory = await adbShell("dumpsys", "meminfo", ANDROID_TEST_APP_ID);
+  const count = (kind: RegExp) => Number(kind.exec(memory)?.[1]);
+  return { screens: count(HELD_SCREENS), pages: count(HELD_PAGES) };
 }
 
 /** Puts a folder where the library's database belongs, so the app cannot open it until the database is put back. */
@@ -291,6 +304,21 @@ describeOnEmulator("a closed screen", (appSession) => {
         expect(await processId()).toBe(before);
         expect(await appSession().run(READ_FOLDERS)).toContain(sample.name);
       });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "lets go of each closed screen and its page",
+    async () => {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        await closeTheScreen(appSession());
+        await reopen(appSession());
+      }
+
+      await expect
+        .poll(heldInMemory, { timeout: FOLLOW_TIMEOUT_MS })
+        .toEqual(HELD_AFTER_ANY_ROUND);
     },
     TEST_TIMEOUT_MS,
   );
