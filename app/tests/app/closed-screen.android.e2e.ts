@@ -112,21 +112,6 @@ async function closeTheScreen(session: Session): Promise<void> {
   await waitForNoScreen();
 }
 
-/** Closes whatever dialog lies over the page first, as Back does. */
-async function backOutOfTheApp(session: Session): Promise<void> {
-  await pollUntil(
-    async () => {
-      if (!(await hasScreen())) {
-        return true;
-      }
-      await press(session, BACK_KEY);
-      return undefined;
-    },
-    CLOSE_TIMEOUT_MS,
-    "Back to close the app's screen",
-  );
-}
-
 async function reopen(session: Session): Promise<void> {
   await bringAppBack(session);
   await showTheOnlyPage(session);
@@ -356,7 +341,8 @@ describeOnEmulator("a closed screen", (appSession) => {
       await reopen(appSession());
       await appSession().waitFor(LIBRARY_PROBLEM);
       const before = await processId();
-      await backOutOfTheApp(appSession());
+      await press(appSession(), BACK_KEY);
+      await waitForNoScreen();
       await putTheLibraryBack();
 
       await reopen(appSession());
