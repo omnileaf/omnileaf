@@ -1094,6 +1094,13 @@
     }
   }
 
+  @keyframes lets-taps-past {
+    from,
+    to {
+      pointer-events: none;
+    }
+  }
+
   @keyframes pill-grow {
     from {
       scale: 0.5 1;
@@ -2104,6 +2111,30 @@
 
 @utility toast-list-width {
   --width: var(--container-toast);
+}
+
+@utility toast-lets-taps-past-while-sliding {
+  &[data-mounted="false"] {
+    pointer-events: none;
+  }
+
+  &[data-mounted="true"] {
+    animation: lets-taps-past var(--transition-duration-spatial);
+  }
+}
+
+@utility toast-list-clip-below {
+  --toast-room-below: var(--spacing-md);
+
+  :root[data-platform="android"] & {
+    @variant max-medium {
+      --toast-room-below: var(--spacing-lg);
+    }
+  }
+
+  &:not(:has([data-front="false"])) {
+    clip-path: inset(-100vh -100vw calc(-1 * var(--toast-room-below)));
+  }
 }
 
 @utility macos-books-table {
@@ -3188,6 +3219,7 @@
 
 :root[data-still~="sheets"] [data-sonner-toaster] [data-sonner-toast] {
   transition: none;
+  animation: none;
 }
 
 :root[data-platform="android"]

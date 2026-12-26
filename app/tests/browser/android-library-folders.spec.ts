@@ -261,7 +261,7 @@ test.describe(
       await expect(undo).toHaveCount(0);
     });
 
-    test("takes a tap on Undo from the first frame the notice slides in", async ({
+    test("takes a tap on Undo in every frame that shows it above the tabs", async ({
       page,
     }) => {
       await page.goto("/settings/library");
@@ -269,28 +269,39 @@ test.describe(
         .getByRole("region", { name: "Folders" })
         .getByRole("button", { name: "Remove Comics" });
       await expect(remove).toBeVisible();
+      const tabs = await boxOf(page.getByRole("navigation", { name: "Main" }));
 
-      const firstFrame = await remove.evaluate(async (button) => {
+      const frames = await remove.evaluate(async (button, tabsTop) => {
         (button as HTMLButtonElement).click();
-        await new Promise(requestAnimationFrame);
-        const undo = [...document.querySelectorAll("button")].find(
-          (each) => each.textContent.trim() === "Undo",
-        );
-        if (undo === undefined) {
-          return { isShown: false, isUnderTap: false };
+        const seen: { isAboveTabs: boolean; isUnderTap: boolean }[] = [];
+        let isRising = true;
+        while (isRising) {
+          await new Promise(requestAnimationFrame);
+          const undo = [...document.querySelectorAll("button")].find(
+            (each) => each.textContent.trim() === "Undo",
+          );
+          if (undo === undefined) {
+            return [];
+          }
+          const box = undo.getBoundingClientRect();
+          const middle = box.y + box.height / 2;
+          const hit = document.elementFromPoint(box.x + box.width / 2, middle);
+          seen.push({
+            isAboveTabs: middle < tabsTop,
+            isUnderTap: hit !== null && undo.contains(hit),
+          });
+          isRising =
+            undo
+              .closest("li")
+              ?.getAnimations()
+              .some(({ playState }) => playState === "running") === true;
         }
-        const box = undo.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-          box.x + box.width / 2,
-          box.y + box.height / 2,
-        );
-        return {
-          isShown: true,
-          isUnderTap: hit !== null && undo.contains(hit),
-        };
-      });
+        return seen;
+      }, tabs.y);
 
-      expect(firstFrame).toEqual({ isShown: true, isUnderTap: true });
+      const shown = frames.filter(({ isAboveTabs }) => isAboveTabs);
+      expect(shown).not.toEqual([]);
+      expect(shown.filter(({ isUnderTap }) => !isUnderTap)).toEqual([]);
     });
 
     test.describe("when count visibility changes", () => {
