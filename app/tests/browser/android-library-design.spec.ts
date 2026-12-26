@@ -21,6 +21,8 @@ const WRAPPED_SEGMENT_CORNER = "24px";
 const CHIP_TO_WORDS = 4;
 const CHECK_CENTRE_FROM_END = 44;
 const CHIP_REMOVE = 24;
+const THREE_LINE_ROW = 88;
+const ROW_ROOM = 12;
 
 function tiles(page: Page): Locator {
   return page.getByRole("list", { name: "Series" }).getByRole("listitem");
@@ -284,6 +286,29 @@ test.describe("the library as designed", { tag: "@native" }, () => {
         );
       });
       expect(gap).toBeCloseTo(0, 1);
+    });
+
+    test("starts a switch’s row of three lines 12 px down, with its switch", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      await page.getByRole("button", { name: "Sort and filter" }).click();
+      const row = page.getByRole("switch", { name: "Quick reads" });
+      await expect(row).toBeVisible();
+      await expect
+        .poll(() =>
+          row.evaluate((element) => {
+            const { top, height } = element.getBoundingClientRect();
+            return {
+              height,
+              parts: [
+                element.querySelector('[data-slot="item-title"]'),
+                element.lastElementChild,
+              ].map((part) => (part?.getBoundingClientRect().top ?? 0) - top),
+            };
+          }),
+        )
+        .toEqual({ height: THREE_LINE_ROW, parts: [ROW_ROOM, ROW_ROOM] });
     });
 
     test("blurs an 18+ cover evenly up to its edges", async ({ page }) => {
