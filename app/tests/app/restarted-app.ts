@@ -21,13 +21,16 @@ async function hasAppPage(session: Session): Promise<true | undefined> {
   return (await appPages(session)).length > 0 ? true : undefined;
 }
 
+/** Waits on the native screen, where the session can stay while the app has no page. */
+export async function waitForAnAppPage(session: Session): Promise<void> {
+  await pollUntil(
+    () => hasAppPage(session),
+    RESTART_TIMEOUT_MS,
+    "the restarted app's web view",
+  );
+}
+
 /** Going back to the web view from the native context makes the driver attach to the new process, since the old one's page is gone. */
 export async function followRestartedApp(session: Session): Promise<void> {
-  await session.inNativeContext(() =>
-    pollUntil(
-      () => hasAppPage(session),
-      RESTART_TIMEOUT_MS,
-      "the restarted app's web view",
-    ),
-  );
+  await session.inNativeContext(() => waitForAnAppPage(session));
 }

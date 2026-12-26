@@ -2,7 +2,14 @@
 mod android;
 #[cfg(unix)]
 mod descriptor;
+#[cfg(target_os = "android")]
+mod direct_calls;
 mod document_tree;
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android answers folder calls directly")
+)]
+mod folder_reply;
 mod grants;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod handed_document;

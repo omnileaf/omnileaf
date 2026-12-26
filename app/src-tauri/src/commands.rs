@@ -388,12 +388,15 @@ fn whats_new_notice(
 
 #[tauri::command]
 #[specta::specta]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Tauri hands command arguments over by value"
-)]
-fn library_problem(launch: State<'_, LibraryAtLaunch>) -> Option<LibraryProblem> {
-    launch.problem
+async fn library_problem(app: AppHandle) -> Option<LibraryProblem> {
+    let launch = app.state::<LibraryAtLaunch>();
+    let problem = launch
+        .problem_for_a_page(|| crate::open_again(app.clone()))
+        .await;
+    if problem.is_none() {
+        crate::open_missing_covers(app.clone()).await;
+    }
+    problem
 }
 
 #[tauri::command]
@@ -403,7 +406,7 @@ fn library_problem(launch: State<'_, LibraryAtLaunch>) -> Option<LibraryProblem>
     reason = "Tauri hands command arguments over by value"
 )]
 fn home_arrival(launch: State<'_, LibraryAtLaunch>) -> Option<HomeArrival> {
-    launch.home_arrival
+    launch.home_arrival()
 }
 
 #[derive(serde::Serialize, specta::Type)]

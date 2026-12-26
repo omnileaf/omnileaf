@@ -10,11 +10,13 @@ import app.tauri.plugin.Plugin
 
 @TauriPlugin
 class SystemClockPlugin(
-    private val activity: Activity,
+    activity: Activity,
 ) : Plugin(activity) {
+    private val context = activity.applicationContext
+
     @Command
     fun read(invoke: Invoke) {
-        val clock = HourClock.of(DateFormat.is24HourFormat(activity))
+        val clock = HourClock.of(DateFormat.is24HourFormat(context))
         invoke.resolve(JSObject().put("clock", clock.id))
     }
 }

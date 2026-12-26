@@ -4,8 +4,6 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.os.CancellationSignal
-import android.os.ParcelFileDescriptor
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.result.ActivityResult
@@ -23,32 +21,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 private const val FOLDER_PICKED = "folderPicked"
-
-/** A cloud provider may fetch a folder's listing over the network before it answers. */
-private val LISTING_BOUND = 15.seconds
-
-/** A provider answers for one document from what it holds, so a slow answer is given up on before it holds a book back. */
-private val DESCRIBING_BOUND = 1.seconds
-
-/** A cloud provider may download the whole document before it hands over a descriptor. */
-private val OPENING_BOUND = 30.seconds
-
-/**
- * A cloud provider may reach its server before it deletes a document, and a call still running when the bound elapses
- * can finish afterwards, because `deleteDocument` takes no cancellation signal.
- */
-private val DELETING_BOUND = 20.seconds
 
 @InvokeArg
 public class DocumentArgs {
     public lateinit var tree: String
     public var document: String? = null
-    public var place: Boolean = false
-    public var itself: Boolean = false
 }
 
 @InvokeArg
@@ -82,9 +61,13 @@ public class FolderAccessPlugin
     ) : Plugin(activity) {
         private val scope = CoroutineScope(SupervisorJob() + dispatcher)
         private val host = activity
-        private val grants = TreeGrants(activity.contentResolver)
-        private val trees = DocumentTrees(activity, grants)
+        private val grants = TreeGrants(activity.applicationContext.contentResolver)
+        private val trees = DocumentTrees(activity.applicationContext, grants)
         private val handedDocuments = HandedDocuments(activity)
+
+        init {
+            FolderCalls(trees, scope).serve()
+        }
 
         @Command
         public fun pickFolder(invoke: Invoke) {
@@ -116,58 +99,6 @@ public class FolderAccessPlugin
         }
 
         @Command
-        public fun listDocuments(invoke: Invoke) {
-            val args = invoke.parseArgs(DocumentArgs::class.java)
-            scope.answer(invoke) {
-                val folder = args.document
-                if (args.itself && folder != null) {
-                    return@answer scope.withinBound(DESCRIBING_BOUND) { signal ->
-                        trees.describeDocument(args.tree.toUri(), folder, signal)
-                    }
-                }
-                val names =
-                    if (args.place && folder != null) {
-                        scope
-                            .withinBound(LISTING_BOUND) { signal -> trees.place(args.tree.toUri(), folder, signal) }
-                            .optJSONArray("names")
-                    } else {
-                        null
-                    }
-                val listing =
-                    scope.withinBound(LISTING_BOUND) { signal -> trees.children(args.tree.toUri(), folder, signal) }
-                if (names != null) {
-                    listing.put("names", names)
-                }
-                listing
-            }
-        }
-
-        @Command
-        public fun openDocument(invoke: Invoke) {
-            val args = invoke.parseArgs(DocumentArgs::class.java)
-            val document = requireNotNull(args.document) { "open a document without naming it" }
-            scope.answer(invoke) {
-                val names =
-                    if (args.place) {
-                        scope
-                            .withinBound(LISTING_BOUND) { signal -> trees.place(args.tree.toUri(), document, signal) }
-                            .optJSONArray("names")
-                    } else {
-                        null
-                    }
-                val descriptor =
-                    scope.withinBound(OPENING_BOUND, discard = ParcelFileDescriptor::close) { signal ->
-                        trees.open(args.tree.toUri(), document, signal)
-                    }
-                val reply = handOver(descriptor)
-                if (names != null) {
-                    reply.put("names", names)
-                }
-                reply
-            }
-        }
-
-        @Command
         public fun openHandedDocument(invoke: Invoke) {
             val args = invoke.parseArgs(HandedArgs::class.java)
             scope.answer(invoke) {
@@ -176,16 +107,6 @@ public class FolderAccessPlugin
                         handedDocuments.open(args.uri.toUri(), signal)
                     }
                 handOver(handed.descriptor).put("name", handed.name)
-            }
-        }
-
-        @Command
-        public fun deleteDocument(invoke: Invoke) {
-            val args = invoke.parseArgs(DocumentArgs::class.java)
-            val document = requireNotNull(args.document) { "delete a document without naming it" }
-            scope.answer(invoke) {
-                scope.withinBound(DELETING_BOUND) { _ -> trees.delete(args.tree.toUri(), document) }
-                null
             }
         }
 
@@ -247,15 +168,6 @@ private fun CoroutineScope.answer(
     }
 }
 
-private suspend fun <T : Any> CoroutineScope.withinBound(
-    bound: Duration,
-    discard: (T) -> Unit = {},
-    run: suspend (CancellationSignal) -> T,
-): T {
-    val signal = CancellationSignal()
-    return ProviderCall(run = { run(signal) }, cancel = signal::cancel, discard = discard).within(bound, this)
-}
-
 private fun rejectPicker(
     invoke: Invoke,
     error: RuntimeException,
@@ -293,6 +205,3 @@ private fun folderViewIntent(
         .setDataAndType(DocumentsContract.buildDocumentUriUsingTree(tree, id), DocumentsContract.Document.MIME_TYPE_DIR)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
 }
-
-/** `detachFd` gives up the descriptor without closing it, so the Rust side that reads the reply owns it. */
-private fun handOver(descriptor: ParcelFileDescriptor): JSObject = JSObject().put("fd", descriptor.detachFd())

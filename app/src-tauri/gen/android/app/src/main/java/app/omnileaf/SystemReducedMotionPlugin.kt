@@ -37,6 +37,7 @@ class SystemReducedMotionPlugin(
     }
 
     override fun onDestroy(activity: AppCompatActivity) {
+        if (!activity.isLastShown()) return
         stopObserving()
         changes = null
     }

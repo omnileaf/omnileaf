@@ -11,7 +11,10 @@ use tokio::sync::{
     watch,
 };
 
-use crate::library_backup::work::{BackupWorkList, BackupWorks};
+use crate::{
+    library_backup::work::{BackupWorkList, BackupWorks},
+    page_events::PageEvents,
+};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Type, Event)]
 pub(crate) struct LibraryChanged;
@@ -70,27 +73,28 @@ impl LibraryChangesForwarding {
         let scans = library.folder_scans().clone();
         let visibility = library.subscribe();
         let profiles = library.subscribe_to_profile_changes();
+        let page = PageEvents::to(app);
         Self {
-            _changes: tauri::async_runtime::spawn(forward(app.clone(), changes)),
-            _saves: tauri::async_runtime::spawn(forward_saves(app.clone(), saves)),
-            _scans: tauri::async_runtime::spawn(forward_scans(app.clone(), scans.clone())),
+            _changes: tauri::async_runtime::spawn(forward(page.clone(), changes)),
+            _saves: tauri::async_runtime::spawn(forward_saves(page.clone(), saves)),
+            _scans: tauri::async_runtime::spawn(forward_scans(page.clone(), scans.clone())),
             _scan_replacements: tauri::async_runtime::spawn(forward_scan_replacements(
-                app.clone(),
+                page.clone(),
                 scans,
             )),
             _backup_work: tauri::async_runtime::spawn(forward_backup_work(
-                app.clone(),
+                page.clone(),
                 works.subscribe(),
             )),
             _count_visibility: tauri::async_runtime::spawn(forward_count_visibility(
-                app, visibility, profiles,
+                page, visibility, profiles,
             )),
         }
     }
 }
 
 async fn forward_count_visibility(
-    app: AppHandle,
+    page: PageEvents,
     mut updates: broadcast::Receiver<Changed>,
     mut profiles: watch::Receiver<()>,
 ) {
@@ -109,37 +113,41 @@ async fn forward_count_visibility(
             }
         };
         if should_refresh {
-            tell_folder_count_visibility(&app);
+            log_untold_visibility(page.tell(FolderCountVisibilityChanged).await);
         }
     }
 }
 
 pub(crate) fn tell_folder_count_visibility(app: &AppHandle) {
-    if let Err(error) = FolderCountVisibilityChanged.emit(app) {
+    log_untold_visibility(FolderCountVisibilityChanged.emit(app));
+}
+
+fn log_untold_visibility(told: tauri::Result<()>) {
+    if let Err(error) = told {
         tracing::warn!(%error, "tell the interface which folder books are visible");
     }
 }
 
-async fn forward(app: AppHandle, mut changes: LibraryChanges) {
+async fn forward(page: PageEvents, mut changes: LibraryChanges) {
     while changes.next().await.is_some() {
-        if let Err(error) = LibraryChanged.emit(&app) {
+        if let Err(error) = page.tell(LibraryChanged).await {
             tracing::warn!(%error, "tell the interface the library changed");
         }
     }
 }
 
 async fn forward_saves(
-    app: AppHandle,
+    page: PageEvents,
     mut saves: broadcast::Receiver<omnileaf_engine::ReadingSaved>,
 ) {
     loop {
         let emitted = match saves.recv().await {
             Ok(omnileaf_engine::ReadingSaved { book, series }) => {
-                ReadingSaved { book, series }.emit(&app)
+                page.tell(ReadingSaved { book, series }).await
             }
             Err(RecvError::Lagged(missed)) => {
                 tracing::debug!(missed, "fell behind the pages reading saved");
-                LibraryChanged.emit(&app)
+                page.tell(LibraryChanged).await
             }
             Err(RecvError::Closed) => return,
         };
@@ -149,21 +157,21 @@ async fn forward_saves(
     }
 }
 
-async fn forward_backup_work(app: AppHandle, mut works: watch::Receiver<BackupWorkList>) {
+async fn forward_backup_work(page: PageEvents, mut works: watch::Receiver<BackupWorkList>) {
     while works.changed().await.is_ok() {
         let list = works.borrow_and_update().clone();
-        if let Err(error) = BackupWorkChanged(list).emit(&app) {
+        if let Err(error) = page.tell(BackupWorkChanged(list)).await {
             tracing::warn!(%error, "tell the interface how the backup work is going");
         }
     }
 }
 
-async fn forward_scans(app: AppHandle, scans: FolderScans) {
+async fn forward_scans(page: PageEvents, scans: FolderScans) {
     let mut told = scans.subscribe();
     while let Some(next) = scans_told(told.recv().await, &scans) {
         let emitted = match next {
-            ScansTold::One(state) => FolderScanChanged(state).emit(&app),
-            ScansTold::All(states) => FolderScansReplaced(states).emit(&app),
+            ScansTold::One(state) => page.tell(FolderScanChanged(state)).await,
+            ScansTold::All(states) => page.tell(FolderScansReplaced(states)).await,
         };
         if let Err(error) = emitted {
             tracing::warn!(%error, "tell the interface how the folders' scans are going");
@@ -171,10 +179,10 @@ async fn forward_scans(app: AppHandle, scans: FolderScans) {
     }
 }
 
-async fn forward_scan_replacements(app: AppHandle, scans: FolderScans) {
+async fn forward_scan_replacements(page: PageEvents, scans: FolderScans) {
     let mut replaced = scans.subscribe_replaced();
     while let Some(states) = scans_replaced(&replaced.recv().await, &scans) {
-        if let Err(error) = FolderScansReplaced(states).emit(&app) {
+        if let Err(error) = page.tell(FolderScansReplaced(states)).await {
             tracing::warn!(%error, "tell the interface every folder scan again");
         }
     }

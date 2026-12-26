@@ -136,15 +136,20 @@ async function useListedFolder(
   await (await session.waitFor(ALLOW)).click();
 }
 
-/** Walks the Files picker from the shared Documents folder, since it reopens where it was last left. */
+/** Walks the Files picker from the shared Documents folder, since it reopens where it was last left, for a session already on the native screen. */
+export async function pickOnTheNativeScreen(
+  session: Session,
+  sample: FolderInFiles,
+): Promise<void> {
+  await openFolderInPicker(session, sample.parent);
+  await useListedFolder(session, sample.name);
+}
+
 export async function pickSampleLibrary(
   session: Session,
   sample: FolderInFiles,
 ): Promise<void> {
-  await session.inNativeContext(async () => {
-    await openFolderInPicker(session, sample.parent);
-    await useListedFolder(session, sample.name);
-  });
+  await session.inNativeContext(() => pickOnTheNativeScreen(session, sample));
 }
 
 /** Picks a folder from the list the Files picker opens on, which for a folder that went is the one that held it. */

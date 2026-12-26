@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use omnileaf_engine::{FolderWatchSwitch, Library, LibraryFolders};
-use tauri::{App, Manager, async_runtime::JoinHandle};
+use tauri::{AppHandle, Manager, async_runtime::JoinHandle};
 
 pub(crate) struct FolderWatching {
     switch: Arc<FolderWatchSwitch>,
@@ -9,8 +9,8 @@ pub(crate) struct FolderWatching {
 }
 
 impl FolderWatching {
-    pub(crate) fn start(app: &App, folders: LibraryFolders) -> Self {
-        let app = app.handle().clone();
+    pub(crate) fn start(app: &AppHandle, folders: LibraryFolders) -> Self {
+        let app = app.clone();
         let switch = Arc::new(FolderWatchSwitch::off());
         let watching = Arc::clone(&switch);
         Self {

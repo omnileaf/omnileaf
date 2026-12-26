@@ -40,6 +40,7 @@ mod main_window;
 mod omni_protocol;
 mod open_with;
 mod own_places;
+mod page_events;
 mod panel_export;
 mod power_mode;
 mod problem_reporting;
@@ -92,7 +93,7 @@ use omnileaf_engine::{
     Core, HomeArrival, Library, LibraryFolders, RecentLog, ResourceRouter, SystemClock,
     WindowBackdrop, describe_error,
 };
-use tauri::{App, Manager};
+use tauri::{AppHandle, Manager};
 use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{
@@ -148,25 +149,16 @@ pub fn run() {
         .setup(move |app| {
             commands.mount_events(app);
             panel_export::expire_previews(app.handle().clone());
-            let launch = match open_library(app, &config?) {
-                Ok(home_arrival) => LibraryAtLaunch {
-                    problem: None,
-                    home_arrival,
-                },
-                Err(error) => {
-                    tracing::error!(error = %describe_error(error.as_ref()), "open the library");
-                    LibraryAtLaunch {
-                        problem: Some(LibraryProblem::of(error.as_ref())),
-                        home_arrival: None,
-                    }
-                }
+            let launch = match open_or_say_why(app.handle(), &config?) {
+                Ok(home_arrival) => LibraryAtLaunch::opened(home_arrival),
+                Err(problem) => LibraryAtLaunch::failed(problem),
             };
+            app.manage(launch);
             let window_backdrop = main_window::open(app, window_backdrop)?;
             app.manage(core_of_this_build(window_backdrop));
             app.manage(whats_new::bundled_notes()?);
             crash_reporting::install(app.handle());
             report_relay::install(app.handle());
-            app.manage(launch);
             files_to_open::request(app.handle(), std::env::args().skip(1));
             Ok(())
         });
@@ -254,7 +246,51 @@ where
     tracing_subscriber::fmt::layer().with_filter(tracing_subscriber::filter::LevelFilter::INFO)
 }
 
-fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>, Box<dyn Error>> {
+fn open_or_say_why(
+    app: &AppHandle,
+    config: &RuntimeConfig,
+) -> Result<Option<HomeArrival>, LibraryProblem> {
+    open_library(app, config).map_err(|error| {
+        tracing::error!(error = %describe_error(error.as_ref()), "open the library");
+        LibraryProblem::of(error.as_ref())
+    })
+}
+
+/// Tries again what an earlier screen was told had failed, since Android keeps the app running once its screen closes.
+pub(crate) async fn open_again(app: AppHandle) -> Option<LibraryProblem> {
+    let opening = tauri::async_runtime::spawn_blocking(move || {
+        RuntimeConfig::from_environment()
+            .map_err(|error| LibraryProblem::of(&error))
+            .and_then(|config| open_or_say_why(&app, &config))
+    });
+    match opening.await {
+        Ok(opened) => opened.err(),
+        Err(error) => {
+            tracing::error!(error = %describe_error(&error), "open the library again");
+            Some(LibraryProblem::CouldNotOpen)
+        }
+    }
+}
+
+/// Gives a later screen its covers and pages when only they failed at launch.
+pub(crate) async fn open_missing_covers(app: AppHandle) {
+    if app.try_state::<ResourceRouter>().is_some() {
+        return;
+    }
+    let opening = tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(config) = RuntimeConfig::from_environment() {
+            open_covers_and_pages(&app, config.data_dir.as_deref());
+        }
+    });
+    if let Err(error) = opening.await {
+        tracing::error!(error = %describe_error(&error), "start the covers and pages again");
+    }
+}
+
+fn open_library(
+    app: &AppHandle,
+    config: &RuntimeConfig,
+) -> Result<Option<HomeArrival>, Box<dyn Error>> {
     let data_dir = config.data_dir.as_deref();
     let (folders, home_arrival) = library_folders(app, data_dir)?;
     app.manage(StoragePlaces::new(folders.database.clone()));
@@ -263,44 +299,33 @@ fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>
     let library = tree_storage::read_trees(app, library, data_dir);
     let works = library_backup::work::BackupWorks::default();
     app.manage(LibraryChangesForwarding::start(
-        app.handle().clone(),
+        app.clone(),
         &library,
         &works,
     ));
     #[cfg(target_os = "android")]
-    tauri::async_runtime::block_on(library_backup::settle_untold(
-        app.handle(),
-        &library,
-        &works,
-    ));
+    tauri::async_runtime::block_on(library_backup::settle_untold(app, &library, &works));
     app.manage(works);
     app.manage(library);
-    automatic_backups::opened(app.handle());
+    automatic_backups::opened(app);
     #[cfg(target_os = "android")]
     app.manage(android_folder_import::AndroidFolderImports::default());
     #[cfg(target_os = "android")]
-    android_folder_import::release_unused_at_launch(app.handle().clone());
-    app.manage(ScheduledRescans::start(app.handle().clone()));
+    android_folder_import::release_unused_at_launch(app.clone());
+    app.manage(ScheduledRescans::start(app.clone()));
     #[cfg(desktop)]
     app.manage(folder_watch::FolderWatching::start(app, folders));
     #[cfg(target_os = "ios")]
-    folder_access::reopen_picked_folders_in_background(app.handle().clone());
+    folder_access::reopen_picked_folders_in_background(app.clone());
     #[cfg(target_os = "macos")]
-    folder_share::remember_shares_in_background(app.handle().clone());
-    match open_resources(app, data_dir) {
-        Ok(covers) => {
-            app.manage(covers);
-        }
-        Err(error) => {
-            tracing::error!(error = %describe_error(error.as_ref()), "start the covers and pages, which won't show");
-        }
-    }
+    folder_share::remember_shares_in_background(app.clone());
+    open_covers_and_pages(app, data_dir);
     Ok(home_arrival)
 }
 
 #[cfg(desktop)]
 fn library_folders(
-    app: &App,
+    app: &AppHandle,
     data_dir: Option<&Path>,
 ) -> Result<(LibraryFolders, Option<HomeArrival>), Box<dyn Error>> {
     let setting = HomeFolderSetting::in_folder(data_folder(app, data_dir)?);
@@ -314,7 +339,7 @@ fn library_folders(
 /// On iOS the Files app shows the documents folder as On My iPhone › Omnileaf, so the database stays out of it.
 #[cfg(mobile)]
 fn library_folders(
-    app: &App,
+    app: &AppHandle,
     data_dir: Option<&Path>,
 ) -> tauri::Result<(LibraryFolders, Option<HomeArrival>)> {
     let database = data_folder(app, data_dir)?;
@@ -336,7 +361,21 @@ fn library_folders(
     ))
 }
 
-fn open_resources(app: &App, data_dir: Option<&Path>) -> Result<ResourceRouter, Box<dyn Error>> {
+fn open_covers_and_pages(app: &AppHandle, data_dir: Option<&Path>) {
+    match open_resources(app, data_dir) {
+        Ok(covers) => {
+            app.manage(covers);
+        }
+        Err(error) => {
+            tracing::error!(error = %describe_error(error.as_ref()), "start the covers and pages, which won't show");
+        }
+    }
+}
+
+fn open_resources(
+    app: &AppHandle,
+    data_dir: Option<&Path>,
+) -> Result<ResourceRouter, Box<dyn Error>> {
     Ok(ResourceRouter::open(&cache_folder(app, data_dir)?)?)
 }
 
