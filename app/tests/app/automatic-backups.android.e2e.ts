@@ -1,11 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { promisify } from "node:util";
-import { crc32, deflateSync } from "node:zlib";
 
-import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import type {
@@ -18,6 +13,7 @@ import type {
 import { chooseHome, openLibrarySettings } from "./android-home-fixture.ts";
 import { ANDROID_TEST_APP_ID, adbFile, adbShell } from "./android-settings.ts";
 import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
+import { folderScans, pushBooksToScan } from "./books-to-scan.ts";
 import {
   createDocumentsFixture,
   type DocumentsFixture,
@@ -36,10 +32,6 @@ const RUN_TIMEOUT_MS = 30_000;
 const SCAN_TIMEOUT_MS = 180_000;
 const SETTLE_MS = 3_000;
 const TEST_TIMEOUT_MS = 5 * 60_000;
-const SCANNED_SERIES = 30;
-const BOOKS_PER_SERIES = 10;
-const PAGE_SIDE = 64;
-const READ_SCANS = `return window.__TAURI_INTERNALS__.invoke("library_folder_scans").then((scans) => JSON.stringify(scans));`;
 const NOT_TRANSFERRED = "no_backup";
 const RECORD_FILE = "automatic-backup-record.json";
 const RECORD = `${NOT_TRANSFERRED}/${RECORD_FILE}`;
@@ -74,10 +66,6 @@ interface BackupRecord {
     readonly kind: FolderProblemKind;
     readonly sinceMs: number;
   } | null;
-}
-
-async function adb(...args: readonly string[]): Promise<void> {
-  await run("adb", args, { timeout: ADB_TIMEOUT_MS });
 }
 
 async function asTheApp(command: string): Promise<string> {
@@ -199,71 +187,6 @@ async function choose(
   await session.run(
     `return window.__TAURI_INTERNALS__.invoke("change_automatic_backups", { settings: ${JSON.stringify(settings)} }).then(() => true);`,
   );
-}
-
-function chunk(type: string, data: Uint8Array): Buffer {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length);
-  const named = Buffer.concat([Buffer.from(type, "ascii"), data]);
-  const check = Buffer.alloc(4);
-  check.writeUInt32BE(crc32(named));
-  return Buffer.concat([length, named, check]);
-}
-
-function grey(level: number): Buffer {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(PAGE_SIDE, 0);
-  header.writeUInt32BE(PAGE_SIDE, 4);
-  header.writeUInt8(8, 8);
-  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(PAGE_SIDE, level)]);
-  return Buffer.concat([
-    Buffer.from("89504e470d0a1a0a", "hex"),
-    chunk("IHDR", header),
-    chunk(
-      "IDAT",
-      deflateSync(Buffer.concat(Array.from({ length: PAGE_SIDE }, () => row))),
-    ),
-    chunk("IEND", new Uint8Array()),
-  ]);
-}
-
-function book(series: number, volume: number): Uint8Array {
-  return zipSync({
-    "ComicInfo.xml": strToU8(
-      `<?xml version="1.0"?><ComicInfo><Series>Scanned Series ${String(series)}</Series><Volume>${String(volume)}</Volume></ComicInfo>`,
-    ),
-    "001.png": grey((series * BOOKS_PER_SERIES + volume) % 256),
-  });
-}
-
-/** What the library's folder scans are doing, as the interface reads them. */
-async function scans(session: Session): Promise<string> {
-  return String(await session.run(READ_SCANS));
-}
-
-/** Pushes a folder of a few hundred small books, so a scan of it lasts while backups run beside it. */
-async function pushBooksToScan(fixture: DocumentsFixture): Promise<string> {
-  const name = "Books to scan";
-  const local = await mkdtemp(join(tmpdir(), "omnileaf-scan-"));
-  try {
-    for (let series = 1; series <= SCANNED_SERIES; series += 1) {
-      const folder = join(local, name, `Scanned Series ${String(series)}`);
-      await mkdir(folder, { recursive: true });
-      for (let volume = 1; volume <= BOOKS_PER_SERIES; volume += 1) {
-        await writeFile(
-          join(
-            folder,
-            `Scanned Series ${String(series)} v${String(volume)}.cbz`,
-          ),
-          book(series, volume),
-        );
-      }
-    }
-    await adb("push", join(local, name), fixture.path);
-  } finally {
-    await rm(local, { recursive: true, force: true });
-  }
-  return name;
 }
 
 describeOnEmulator("automatic backups", (appSession) => {
@@ -463,7 +386,7 @@ describeOnEmulator("automatic backups", (appSession) => {
       await pickSampleLibrary(appSession(), { name, parent: books.name });
       const scanning = await pollUntil(
         async () => {
-          const shown = await scans(appSession());
+          const shown = await folderScans(appSession());
           return shown.includes('"running"') ? shown : undefined;
         },
         SCAN_TIMEOUT_MS,
@@ -472,7 +395,7 @@ describeOnEmulator("automatic backups", (appSession) => {
       const recorded = await runTheJob();
       const scanned = await pollUntil(
         async () => {
-          const shown = await scans(appSession());
+          const shown = await folderScans(appSession());
           return shown.includes('"running"') ? undefined : shown;
         },
         SCAN_TIMEOUT_MS,
