@@ -3237,7 +3237,10 @@
           previous={named.previous}
           next={named.next}
           direction={reading.direction}
-          quickSettings={isStrip ? undefined : quickSettings}
+          quickSettings={isStrip ||
+          (isSettingsOpen && chrome.settingsReplaceQuickOnes)
+            ? undefined
+            : quickSettings}
           isBlank={blanksPages}
           showsPreviews={smartFeatures.showsPagePreviews}
           showsPageCount={look.showsPageCount}

@@ -47,6 +47,11 @@ export class ReaderChrome {
     return this.width !== "expanded" && !this.isCommandBar;
   }
 
+  /** Whether open settings stand beside the page in a window too short to repeat their choices in the bottom bar. */
+  get settingsReplaceQuickOnes(): boolean {
+    return this.isOnPhoneOnItsSide && !this.usesSettingsDrawer;
+  }
+
   get hasCompactCommandBar(): boolean {
     return this.isCommandBar && this.width === "compact";
   }
