@@ -845,6 +845,7 @@ test.describe(
             })
             .toBe("just above");
 
+          await settle(page.getByRole("main"));
           const docked = await boxOf(bar);
           expect(docked.y + docked.height).toBeCloseTo(
             viewportOf(page).height,

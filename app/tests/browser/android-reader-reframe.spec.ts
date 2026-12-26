@@ -55,6 +55,7 @@ const WIDE = { width: 1800, height: 1200 };
 const PRESETS = "omnileaf.readingPresets";
 const NEAR_SHARE = 0.004;
 const PART_TURNED_MS = 60;
+const PART_OPEN_MS = 90;
 const WIDE_PAGES = 4;
 
 let systemMotions: FakeChannel<boolean> | undefined;
@@ -206,6 +207,47 @@ function rotateRow(sheet: Locator): Locator {
   return sheet.getByRole("button", { name: "Rotate", exact: true });
 }
 
+/** Opens the settings and holds the sheet part way up, with the page part way to its place above it. */
+async function openSettingsPartWay(page: Page): Promise<Locator> {
+  await showControls(page);
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .evaluate(async (button: HTMLElement, at) => {
+      button.click();
+      let rising: Animation[] = [];
+      while (rising.length === 0) {
+        await new Promise(requestAnimationFrame);
+        rising =
+          document.querySelector('[role="dialog"]')?.getAnimations() ?? [];
+      }
+      for (const motion of rising) {
+        motion.pause();
+        motion.currentTime = at;
+      }
+    }, PART_OPEN_MS);
+  await framesPassed(page);
+  return page.getByRole("dialog", { name: "Reading settings" });
+}
+
+/** Which point of a page lies in the middle of the reading surface, as a share of the page each way. */
+async function pointInMiddle(page: Page, number: number): Promise<number[]> {
+  const [x = 0, y = 0, width = 1, height = 1] = await placeOf(
+    pageImage(page, number),
+  );
+  const view = await boxOf(page.locator("[data-shown-page]"));
+  return [
+    (view.x + view.width / 2 - x) / width,
+    (view.y + view.height / 2 - y) / height,
+  ];
+}
+
+function expectSamePoint(one: readonly number[], other: readonly number[]) {
+  expect(one).toHaveLength(other.length);
+  one.forEach((share, index) => {
+    expect(Math.abs(share - Number(other[index]))).toBeLessThan(NEAR_SHARE);
+  });
+}
+
 async function chooseFit(page: Page, sheet: Locator, fit: string) {
   await sheet.getByRole("combobox", { name: "Fit" }).click();
   await page.getByRole("option", { name: fit }).click();
@@ -244,6 +286,31 @@ async function placeOf(locator: Locator): Promise<number[]> {
   const { x, y, width, height } = await boxOf(locator);
   return [x, y, width, height];
 }
+
+interface GrownPage {
+  readonly from?: ReadingDirection;
+  readonly layout: "one" | "two";
+  readonly shown: number;
+  readonly opens: (page: Page) => Promise<Locator>;
+}
+
+const GROWN: readonly (readonly [string, GrownPage])[] = [
+  ["a page", { layout: "one", shown: 1, opens: openSettings }],
+  [
+    "a page read right to left",
+    {
+      from: "rightToLeft",
+      layout: "one",
+      shown: 1,
+      opens: openSettings,
+    },
+  ],
+  ["two pages side by side", { layout: "two", shown: 2, opens: openSettings }],
+  [
+    "a page under a sheet still on its way up",
+    { layout: "one", shown: 1, opens: openSettingsPartWay },
+  ],
+];
 
 test.describe("a page reframed on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -417,6 +484,98 @@ test.describe("a page reframed on an Android phone", { tag: "@native" }, () => {
     await finishHeldMotions(page, PAGE_REFRAME);
     expect(await placeOf(firstPage(page))).not.toEqual(drawn);
   });
+
+  for (const [name, { from, layout, shown, opens }] of GROWN) {
+    test(`grows ${name} past the screen without losing its place`, async ({
+      page,
+    }) => {
+      wideFrom = from;
+      await notePlayedMotions(page, { held: true });
+      await openBook(page, { fit: "width", layout });
+      if (shown > 1) {
+        await page.keyboard.press("ArrowRight");
+        await expect(pageImage(page, shown)).toBeVisible();
+      }
+      const sheet = await opens(page);
+      const image = pageImage(page, shown);
+      const drawn = await placeOf(image);
+      const point = await pointInMiddle(page, shown);
+
+      await chooseFit(page, sheet, "Original size");
+      await expect
+        .poll(() => playedMotions(page, PAGE_REFRAME))
+        .not.toEqual([]);
+      await framesPassed(page);
+
+      expectNear(await placeOf(image), drawn);
+      await finishHeldMotions(page, PAGE_REFRAME);
+      expect(await placeOf(image)).not.toEqual(drawn);
+      expectSamePoint(await pointInMiddle(page, shown), point);
+    });
+  }
+
+  test("goes on from where a page has got to when the fit changes again", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page, { held: true });
+    await openBook(page);
+    const sheet = await openSettings(page);
+    await chooseFit(page, sheet, "Height");
+    await expect.poll(() => playedMotions(page, PAGE_REFRAME)).toHaveLength(1);
+    await holdReframeAt(page, PART_TURNED_MS);
+    const midway = await placeOf(firstPage(page));
+
+    await chooseFit(page, sheet, "Original size");
+    await expect.poll(() => playedMotions(page, PAGE_REFRAME)).toHaveLength(2);
+    await framesPassed(page);
+
+    expectNear(await placeOf(firstPage(page)), midway);
+  });
+
+  test("grows a page at once under reduced motion without losing its place", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await notePlayedMotions(page);
+    await openBook(page, { fit: "width" });
+    const sheet = await openSettings(page);
+    const drawn = await placeOf(firstPage(page));
+    const point = await pointInMiddle(page, 1);
+
+    await chooseFit(page, sheet, "Original size");
+    await expect.poll(() => placeOf(firstPage(page))).not.toEqual(drawn);
+    await framesPassed(page);
+
+    expectSamePoint(await pointInMiddle(page, 1), point);
+    expect(await playedMotions(page, PAGE_REFRAME)).toEqual([]);
+  });
+
+  for (const layout of ["one", "two", "strip"] as const) {
+    test(`stays put when a choice is brought into view, read as ${layout}`, async ({
+      page,
+    }) => {
+      await openBook(page, layout === "strip" ? {} : { layout });
+      const sheet = await openSettings(page);
+      if (layout === "strip") {
+        await sheet.getByRole("combobox", { name: "Reading mode" }).click();
+        await page.getByRole("option", { name: "Long strip" }).click();
+        await expect(page.locator("[data-strip]")).toBeVisible();
+        await settle(sheet);
+      }
+      const drawn = await placeOf(firstPage(page));
+
+      await sheet.getByRole("combobox", { name: "Page filter" }).click();
+      await page
+        .getByRole("option")
+        .first()
+        .evaluate((option) => {
+          option.scrollIntoView({ block: "start", behavior: "instant" });
+        });
+      await framesPassed(page);
+
+      expectNear(await placeOf(firstPage(page)), drawn);
+    });
+  }
 
   for (const from of ["leftToRight", "rightToLeft"] as const) {
     test(`opens each wide page on the half read next, read ${from}`, async ({

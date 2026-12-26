@@ -1661,7 +1661,7 @@
         style:min-width="{spaceWidth}px"
         style:min-height="{spaceHeight}px"
         style:width={isBoxedAlone ? `${String(spaceWidth)}px` : "max-content"}
-        style:height={isBoxedAlone ? `${String(spaceHeight)}px` : undefined}
+        style:height={isBoxedAlone ? `${String(spaceHeight)}px` : "max-content"}
       >
         {#each cell.spread as index (index)}
           {@const angle = rotationFor(cell.spread)}
