@@ -2,14 +2,14 @@ use std::{path::Path, sync::Arc};
 
 use omnileaf_engine::{AndroidTree, Library, describe_error};
 use omnileaf_folder_access::{DocumentTree, FolderAccess};
-use tauri::{App, Manager, Wry};
+use tauri::{AppHandle, Manager, Wry};
 
 use crate::{document_handover::HandedDocumentCopies, own_places::cache_folder};
 
 const STREAMED_COPIES_FOLDER: &str = "streamed-documents";
 const HANDED_COPIES_FOLDER: &str = "handed-documents";
 
-pub(crate) fn read_trees(app: &App, library: Library, data_dir: Option<&Path>) -> Library {
+pub(crate) fn read_trees(app: &AppHandle, library: Library, data_dir: Option<&Path>) -> Library {
     let cache = match cache_folder(app, data_dir) {
         Ok(cache) => cache,
         Err(error) => {

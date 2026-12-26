@@ -50,6 +50,11 @@ const TEST_TIMEOUT_MS = 5 * 60_000;
 const NO_SCREEN_MS = 2_000;
 const FOLLOW_TIMEOUT_MS = 10_000;
 const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
+const LIBRARY = "library.sqlite";
+const HIDDEN_LIBRARY = "hidden-library";
+const LIBRARY_PROBLEM = xpath(
+  "//*[normalize-space()='Your library couldn’t be opened']",
+);
 const LIVE_SCREENS = new RegExp(`Hist .*${ANDROID_TEST_MAIN_COMPONENT}`, "gu");
 const SLOW_TRANSITIONS = "10";
 const ANIMATIONS_KEPT = "1";
@@ -100,6 +105,21 @@ async function closeTheScreen(session: Session): Promise<void> {
   await waitForNoScreen();
 }
 
+/** Closes whatever dialog lies over the page first, as Back does. */
+async function backOutOfTheApp(session: Session): Promise<void> {
+  await pollUntil(
+    async () => {
+      if (!(await hasScreen())) {
+        return true;
+      }
+      await press(session, BACK_KEY);
+      return undefined;
+    },
+    CLOSE_TIMEOUT_MS,
+    "Back to close the app's screen",
+  );
+}
+
 async function reopen(session: Session): Promise<void> {
   await bringAppBack(session);
   await showTheOnlyPage(session);
@@ -113,6 +133,24 @@ async function showTheOnlyPage(session: Session): Promise<void> {
   }
   await session.switchToWindow(page);
   await session.waitForAppPage(CLOSE_TIMEOUT_MS);
+}
+
+function asTheApp(command: string): Promise<string> {
+  return adbShell(`run-as ${ANDROID_TEST_APP_ID} sh -c '${command}'`);
+}
+
+/** Puts a folder where the library's database belongs, so the app cannot open it until the database is put back. */
+async function hideTheLibrary(): Promise<void> {
+  await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+  await asTheApp(
+    `mkdir ${HIDDEN_LIBRARY} && mv ${LIBRARY}* ${HIDDEN_LIBRARY}/ && mkdir ${LIBRARY}`,
+  );
+}
+
+async function putTheLibraryBack(): Promise<void> {
+  await asTheApp(
+    `if [ -d ${HIDDEN_LIBRARY} ]; then rmdir ${LIBRARY} && mv ${HIDDEN_LIBRARY}/* . && rmdir ${HIDDEN_LIBRARY}; fi`,
+  );
 }
 
 /** Opens the app while its last screen is still closing, which a slow phone takes long over, and waits for that one to go. */
@@ -271,6 +309,29 @@ describeOnEmulator("a closed screen", (appSession) => {
           timeout: FOLLOW_TIMEOUT_MS,
         })
         .toBe("removed");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "opens the library again after a launch that could not",
+    async () => {
+      await hideTheLibrary();
+      onTestFinished(async () => {
+        await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+        await putTheLibraryBack();
+        await reopen(appSession());
+      });
+      await reopen(appSession());
+      await appSession().waitFor(LIBRARY_PROBLEM);
+      const before = await processId();
+      await backOutOfTheApp(appSession());
+      await putTheLibraryBack();
+
+      await reopen(appSession());
+
+      await showSampleSeries(appSession());
+      expect(await processId()).toBe(before);
     },
     TEST_TIMEOUT_MS,
   );
