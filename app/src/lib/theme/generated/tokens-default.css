@@ -284,7 +284,6 @@
   --native-spacing-reader-quick-pill-block: 0px;
   --native-spacing-reader-guide-card-end: 0px;
   --native-color-reader-guide-menu-zone: transparent;
-  --native-color-back-preview-scrim: transparent;
   --native-shadow-bar-button-lift: var(--shadow-raised);
   --native-color-on-top-bar: var(--foreground);
   --native-color-top-bar-scrolled: var(--background);
@@ -467,6 +466,7 @@
   --native-spacing-search-field-gap: var(--spacing-sm);
   --native-shadow-notice-lift: var(--shadow-toast);
   --native-shadow-toolbar-lift: none;
+  --native-shadow-back-preview-lift: none;
   --native-spacing-notice-inline: var(--spacing-md);
   --native-spacing-notice-top: 0px;
   --native-color-info-bar: transparent;

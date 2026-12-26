@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
-import { BackSwipes, moved, SCREEN_CORNER_PX, started } from "./back-swipe.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import {
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
@@ -19,6 +19,7 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const LIBRARY = sampleSeries(6);
 const PREVIEW_PROGRESS = 0.6;
+const CORNER_PX = 45;
 const DETAILS = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
   people: { fromFile: [], edited: null },
@@ -76,7 +77,7 @@ async function expectPagePreviewed(page: Page): Promise<void> {
   await expect(main).not.toHaveCSS("transform", "none");
   await expect(main).toHaveCSS(
     "border-top-left-radius",
-    `${String(SCREEN_CORNER_PX)}px`,
+    `${String(CORNER_PX)}px`,
   );
 }
 

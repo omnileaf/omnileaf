@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { bar, scrollTopOf, startAutoScroll } from "./auto-scroll.ts";
-import { BackSwipes, moved, SCREEN_CORNER_PX, started } from "./back-swipe.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -25,12 +25,13 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { stopTheClock } from "./stopped-clock.ts";
 
 const HALFWAY = 0.5;
-const SMALLEST_SCALE = 0.9;
+const SMALLEST_SCALE = 0.85;
+const CORNER_PX = 45;
 const EDGE_MARGIN_PX = 8;
 const COMMIT_MS = 450;
 const BEFORE_THE_COMMIT_ENDS_MS = COMMIT_MS - 50;
 const PAST_THE_COMMIT_MS = 100;
-const SPRING_BACK_SETTLED_MS = 200;
+const SPRING_BACK_SETTLED_MS = 400;
 const AUTO_SCROLL_GOES_ON_MS = 4000;
 const SERIES_DOWN = 250;
 const SCROLL_SLACK_PX = 2;
@@ -41,7 +42,7 @@ const PHONE = { width: 412, height: 700 };
 const PHONE_SIDEWAYS = { width: 844, height: 390 };
 const LOOK_KEY = "omnileaf.readerSettings.all";
 const DIRECTION_KEY = `omnileaf.readingDirection.${SERIES_ID}`;
-const LIGHT_SCRIM = "rgba(0, 0, 0, 0.2)";
+const LIGHT_SCRIM = "rgba(0, 0, 0, 0.32)";
 const PAGES_GROUND = {
   black: "oklch(0 0 0)",
   white: "oklch(1 0 0)",
@@ -214,7 +215,7 @@ for (const { name, look, direction, strip } of LAYOUTS) {
     );
     await expect(readerScreen(page)).toHaveCSS(
       "border-top-left-radius",
-      `${String(SCREEN_CORNER_PX)}px`,
+      `${String(CORNER_PX)}px`,
     );
     await expect(behind(page).locator("h1").first()).toHaveText(SERIES_TITLE);
     await expect
@@ -323,10 +324,11 @@ test("shows the page a book was opened from behind the reader, whichever it is",
   await backSwipes.send(started({ edge: "right" }));
   await backSwipes.send(moved(1, { edge: "right" }));
 
-  await expect(readerScreen(page)).toHaveCSS(
-    "transform",
-    "matrix(0.9, 0, 0, 0.9, 0, 0)",
-  );
+  const { width } = viewportOf(page);
+  const shift = EDGE_MARGIN_PX - (width - width * SMALLEST_SCALE) / 2;
+  await expect
+    .poll(async () => (await placementOf(readerScreen(page))).x)
+    .toBeCloseTo(shift);
   await expect(behind(page).locator("h1").first()).toHaveText(title.trim());
 });
 

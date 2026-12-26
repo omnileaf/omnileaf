@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
-import { BackSwipes, moved, SCREEN_CORNER_PX, started } from "./back-swipe.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import { emitFakeEvent, type FakeChannel } from "./fake-backend.ts";
 import {
   answerOnceReleased,
@@ -13,15 +13,23 @@ import { sampleLibraryOn } from "./screens.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import {
+  boxOf,
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
   fakeAppInfo,
+  MEDIUM_MIN_WIDTH,
+  pixelAt,
+  screenshotPixels,
+  settle,
   test,
   viewportOf,
 } from "./fixtures.ts";
 
-const SMALLEST_SCALE = 0.9;
+const SMALLEST_SCALE = 0.85;
+const CORNER_PX = 45;
+const LIFT = "rgba(0, 0, 0, 0.15) 0px 4px 8px 3px";
+const A_THIRD = 1 / 3;
 const EDGE_MARGIN_PX = 8;
 const PRIVACY = "/settings/privacy";
 const PERMISSIONS = "/settings/privacy/permissions";
@@ -32,7 +40,7 @@ const COMMIT_PLAYED_MS = COMMIT_MS + PAST_THE_COMMIT_MS;
 const SETTINGS = "/settings";
 const SETTINGS_TITLE = "Settings";
 const PRIVACY_TITLE = "Privacy and security";
-const LIGHT_SCRIM = "rgba(0, 0, 0, 0.2)";
+const LIGHT_SCRIM = "rgba(0, 0, 0, 0.32)";
 const PRIVACY_ONLY_TEXT = "Crash reports";
 const PHONE = { width: 412, height: 700 };
 const VOLUMES_SERIES = `/series/${sampleSeriesId(21)}`;
@@ -45,7 +53,7 @@ const LIBRARY_DOWN = 900;
 const SCROLL_SLACK_PX = 2;
 const LONG_LIBRARY = sampleSeries(400);
 
-const SPRING_BACK_SETTLED_MS = 200;
+const SPRING_BACK_SETTLED_MS = 400;
 const PAUSED_AFTER_MS = 1000;
 const EDITED_TITLE = "Sample Series Renamed";
 const SERIES_DETAILS = {
@@ -143,14 +151,28 @@ interface Placement {
   readonly y: number;
 }
 
-async function placementOf(page: Page): Promise<Placement> {
-  return page.getByRole("main").evaluate((main) => {
-    const { a, e, f } = new DOMMatrixReadOnly(getComputedStyle(main).transform);
+async function placementOf(
+  page: Page,
+  screen: Locator = page.getByRole("main"),
+): Promise<Placement> {
+  return screen.evaluate((element) => {
+    const { a, e, f } = new DOMMatrixReadOnly(
+      getComputedStyle(element).transform,
+    );
     return { scale: a, x: e, y: f };
   });
 }
 
-test("shrinks a page swiped from the left to 90% and moves it to 8 px from the right edge, with the screen's corners", async ({
+async function colourAt(page: Page, x: number, y: number): Promise<number[]> {
+  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: 1 };
+  return pixelAt(await screenshotPixels(page, clip), 0, 0);
+}
+
+async function shadowOf(screen: Locator): Promise<string> {
+  return screen.evaluate((element) => getComputedStyle(element).boxShadow);
+}
+
+test("shrinks a page swiped from the left to 85% and moves it to 8 px from the right edge, lifted and with round corners", async ({
   page,
 }) => {
   await openPrivacyFromSettings(page);
@@ -164,20 +186,38 @@ test("shrinks a page swiped from the left to 90% and moves it to 8 px from the r
   expect((await placementOf(page)).scale).toBeCloseTo(SMALLEST_SCALE);
   await expect(page.getByRole("main")).toHaveCSS(
     "border-top-left-radius",
-    `${String(SCREEN_CORNER_PX)}px`,
+    `${String(CORNER_PX)}px`,
   );
+  expect(await shadowOf(page.getByRole("main"))).toContain(LIFT);
 });
 
-test("shrinks a page swiped from the right in the middle", async ({ page }) => {
+test("has shrunk most of the way, with its corners fully round, a third into the swipe", async ({
+  page,
+}) => {
   await openPrivacyFromSettings(page);
+  await backSwipes.send(started());
+
+  await backSwipes.send(moved(A_THIRD));
+
+  await expect(page.getByRole("main")).toHaveCSS(
+    "border-top-left-radius",
+    `${String(CORNER_PX)}px`,
+  );
+  expect((await placementOf(page)).scale).toBeCloseTo(0.885, 2);
+});
+
+test("moves a page swiped from the right toward the left edge", async ({
+  page,
+}) => {
+  await openPrivacyFromSettings(page);
+  const width = await widthOf(page);
   await backSwipes.send(started({ edge: "right" }));
 
   await backSwipes.send(moved(1, { edge: "right" }));
 
-  await expect(page.getByRole("main")).toHaveCSS(
-    "transform",
-    "matrix(0.9, 0, 0, 0.9, 0, 0)",
-  );
+  const shift = EDGE_MARGIN_PX - (width - width * SMALLEST_SCALE) / 2;
+  await expect.poll(async () => (await placementOf(page)).x).toBeCloseTo(shift);
+  expect((await placementOf(page)).scale).toBeCloseTo(SMALLEST_SCALE);
 });
 
 test("follows the finger down the screen", async ({ page }) => {
@@ -206,6 +246,24 @@ test("shows the page it goes back to behind the shrinking page, dimmed", async (
   );
 });
 
+test("keeps the page behind still and full size from the start of the swipe to the end", async ({
+  page,
+}) => {
+  await openPrivacyFromSettings(page);
+  await settle(page.getByRole("main"));
+  const place = await page.getByRole("main").boundingBox();
+  const copy = page.locator("[data-previous-screen] [data-screen-copy]");
+
+  await backSwipes.send(started());
+  await expect.poll(() => copy.boundingBox()).toEqual(place);
+  await backSwipes.send(moved(1));
+
+  await expect
+    .poll(async () => (await placementOf(page)).scale)
+    .toBeCloseTo(SMALLEST_SCALE);
+  expect(await copy.boundingBox()).toEqual(place);
+});
+
 test("springs the page back and takes the page behind away when the gesture is cancelled", async ({
   page,
 }) => {
@@ -228,13 +286,25 @@ test("lets the page leave and settles the page behind in its place once back goe
   await pauseTheClock(page);
   await backSwipes.send(started());
   await backSwipes.send(moved(1));
+  await expect
+    .poll(async () => (await placementOf(page)).scale)
+    .toBeCloseTo(SMALLEST_SCALE);
+  const leftByTheGesture = await placementOf(page);
 
   await page.goBack();
 
   await expectArrivedAt(page, SETTINGS, SETTINGS_TITLE);
+  await expect(page.getByRole("main")).toHaveCSS("transform", "none");
   await expect(page.locator("[data-leaving-screen] h1").first()).toHaveText(
     PRIVACY_TITLE,
   );
+  const leaving = page.locator("[data-leaving-screen] > div").last();
+  expect(await placementOf(page, leaving)).toEqual(leftByTheGesture);
+  await expect(leaving).toHaveCSS(
+    "border-top-left-radius",
+    `${String(CORNER_PX)}px`,
+  );
+  expect(await shadowOf(leaving)).toContain(LIFT);
   await page.clock.runFor(BEFORE_THE_COMMIT_ENDS_MS);
   await expect(page.locator("[data-leaving-screen]")).toBeAttached();
   await page.clock.runFor(PAST_THE_COMMIT_MS);
@@ -506,8 +576,12 @@ test.describe("going back to a list scrolled down", () => {
     await expect(page).toHaveURL(/\/creator\//);
   }
 
+  function headingShown(page: Page): Locator {
+    return page.getByRole("main").locator("h1").first();
+  }
+
   async function headingOf(page: Page): Promise<string> {
-    const heading = page.getByRole("main").locator("h1").first();
+    const heading = headingShown(page);
     await expect(heading).toBeVisible();
     return ((await heading.textContent()) ?? "").trim();
   }
@@ -593,10 +667,16 @@ test.describe("going back to a list scrolled down", () => {
   });
 
   for (const way of [
-    { path: "a series", open: openSeriesInView },
+    {
+      path: "a series",
+      open: openSeriesInView,
+      arrivesOn: (page: Page, opened: string) =>
+        page.getByRole("main").locator(`a[href="${opened}"]:focus`),
+    },
     {
       path: "a volume",
       open: (page: Page) => openInApp(page, VOLUME_PAGE),
+      arrivesOn: headingShown,
     },
     {
       path: "History and on to a series",
@@ -604,6 +684,7 @@ test.describe("going back to a list scrolled down", () => {
         await openInApp(page, "/history");
         await openInApp(page, VOLUMES_SERIES);
       },
+      arrivesOn: headingShown,
     },
     {
       path: "search results and on to a series",
@@ -611,8 +692,13 @@ test.describe("going back to a list scrolled down", () => {
         await openInApp(page, SEARCH);
         await openInApp(page, VOLUMES_SERIES);
       },
+      arrivesOn: headingShown,
     },
-    { path: "a series and on to a creator", open: openCreatorFromSeries },
+    {
+      path: "a series and on to a creator",
+      open: openCreatorFromSeries,
+      arrivesOn: headingShown,
+    },
   ]) {
     test(`shows the Library behind, where it was left, going back from ${way.path} opened from it`, async ({
       page,
@@ -624,6 +710,7 @@ test.describe("going back to a list scrolled down", () => {
       const shownLink = await linkDrawnInView(page);
       await way.open(page);
       await expect(page).not.toHaveURL(LIBRARY);
+      const opened = new URL(page.url()).pathname;
       await pauseTheClock(page);
       await backSwipes.send(started());
       await backSwipes.send(moved(0.6));
@@ -634,7 +721,9 @@ test.describe("going back to a list scrolled down", () => {
 
       await page.goBack();
 
-      await expectArrivedAt(page, LIBRARY, heading);
+      await expect(page).toHaveURL(LIBRARY);
+      await expect(headingShown(page)).toHaveText(heading);
+      await expect(way.arrivesOn(page, opened)).toBeFocused();
       await page.clock.runFor(COMMIT_PLAYED_MS);
       await expectNoPreviewLeft(page);
       await page.clock.resume();
@@ -647,6 +736,49 @@ test.describe("going back to a list scrolled down", () => {
         .toBeLessThanOrEqual(SCROLL_SLACK_PX);
     });
   }
+
+  test("dims the whole Library behind a series, its row of tabs too", async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto(LIBRARY);
+    const tabs = await boxOf(page.getByRole("tablist", { name: "Categories" }));
+    await openInApp(page, VOLUMES_SERIES);
+    await settle(page.getByRole("main"));
+    await backSwipes.send(started());
+
+    await backSwipes.send(moved(1));
+
+    await expect
+      .poll(async () => (await placementOf(page)).scale)
+      .toBeCloseTo(SMALLEST_SCALE);
+    const tabRow = await colourAt(page, 4, tabs.y + tabs.height / 2);
+    expect(tabRow).toEqual(await colourAt(page, 4, tabs.y / 2));
+  });
+
+  test("keeps the navigation bar above the shadow of a page that starts to shrink", async ({
+    page,
+  }) => {
+    await page.goto(LIBRARY);
+    await openInApp(page, VOLUMES_SERIES);
+    await settle(page.getByRole("main"));
+    const bar = await boxOf(page.locator("[data-app-navigation]"));
+    const besideThePage =
+      viewportOf(page).width < MEDIUM_MIN_WIDTH
+        ? { x: 4, y: bar.y + 3 }
+        : { x: bar.x + bar.width - 3, y: bar.y + bar.height / 2 };
+    const atRest = await colourAt(page, besideThePage.x, besideThePage.y);
+    await backSwipes.send(started());
+
+    await backSwipes.send(moved(0.02));
+
+    await expect
+      .poll(async () => (await placementOf(page)).scale)
+      .toBeLessThan(1);
+    expect(await colourAt(page, besideThePage.x, besideThePage.y)).toEqual(
+      atRest,
+    );
+  });
 
   test.describe("with a library long enough for a fast-scroll handle", () => {
     test.use({

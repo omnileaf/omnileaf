@@ -7,7 +7,6 @@ import { easedBackProgress } from "./back-progress";
 
 export {
   ANDROID_BACK_MOTION,
-  ANDROID_BACK_SPRING,
   ANDROID_BACK_TRANSITIONS,
 } from "./android-system-motion";
 
@@ -15,7 +14,6 @@ export interface BackGestureAt {
   readonly progress: number;
   readonly edge: SwipeEdge | null;
   readonly touchY: number;
-  readonly cornerPx: number;
 }
 
 interface PreviewScreen {
@@ -31,12 +29,16 @@ export interface PlacedScreen {
 
 export interface BackPreviewFrame {
   readonly closing: PlacedScreen;
-  readonly entering: PlacedScreen;
+  readonly cornerPx: number;
   readonly scrimOpacity: number;
 }
 
 const SCRIM_SHOWN = 1;
 const SCRIM_HIDDEN = 0;
+const SQUARE_CORNER_PX = 0;
+const ROUNDED_WHEN_EASED = easedBackProgress(
+  ANDROID_BACK_SHAPE.roundedAtProgress,
+);
 
 export const RESTING_SCREEN: PlacedScreen = { scale: 1, x: 0, y: 0 };
 
@@ -49,7 +51,7 @@ export function leavingTarget(
   width: number,
 ): PlacedScreen {
   const left = closing.x + (width - width * closing.scale) / 2;
-  return { scale: 1, x: left + ANDROID_BACK_SHAPE.enteringOffsetPx, y: 0 };
+  return { scale: 1, x: left + ANDROID_BACK_SHAPE.leavingOffsetPx, y: 0 };
 }
 
 /** Android reads at most half the screen's height of the finger's travel up or down (`CrossActivityBackAnimation.getYOffset`). */
@@ -59,15 +61,10 @@ function decelerate(ratio: number): number {
   return 1 - (1 - ratio) * (1 - ratio);
 }
 
-function sidewaysShift(
-  edge: SwipeEdge | null,
-  scale: number,
-  width: number,
-): number {
-  if (edge === "right") {
-    return 0;
-  }
-  return (width - width * scale) / 2 - ANDROID_BACK_SHAPE.edgeMarginPx;
+function sidewaysShift(edge: SwipeEdge | null, width: number): number {
+  const { smallestScale, edgeMarginPx } = ANDROID_BACK_SHAPE;
+  const furthest = (width - width * smallestScale) / 2 - edgeMarginPx;
+  return edge === "right" ? -furthest : furthest;
 }
 
 function verticalShift(
@@ -95,27 +92,25 @@ export function backPreviewFrame(
   if (isReducedMotion) {
     return {
       closing: RESTING_SCREEN,
-      entering: RESTING_SCREEN,
+      cornerPx: SQUARE_CORNER_PX,
       scrimOpacity: SCRIM_HIDDEN,
     };
   }
+  const { smallestScale, cornerPx } = ANDROID_BACK_SHAPE;
   const eased = easedBackProgress(now.progress);
-  const scale = 1 - (1 - ANDROID_BACK_SHAPE.smallestScale) * eased;
-  const sideways = sidewaysShift(
-    now.edge,
-    ANDROID_BACK_SHAPE.smallestScale,
-    screen.width,
-  );
-  const y = verticalShift(start, now, scale, screen.height);
+  const scale = 1 - (1 - smallestScale) * eased;
   return {
-    closing: { scale, x: sideways * eased, y },
-    entering: { scale, x: -ANDROID_BACK_SHAPE.enteringOffsetPx, y },
+    closing: {
+      scale,
+      x: sidewaysShift(now.edge, screen.width) * eased,
+      y: verticalShift(start, now, scale, screen.height),
+    },
+    cornerPx: cornerPx * Math.min(1, eased / ROUNDED_WHEN_EASED),
     scrimOpacity: SCRIM_SHOWN,
   };
 }
 
 const MIDDLE_OF_THE_SCREEN = 0.5;
-const SQUARE_CORNER_PX = 0;
 
 export type BackGestureStep =
   | { readonly kind: "started"; readonly at: BackGestureAt }
@@ -131,7 +126,6 @@ function positionOf(
     progress: swipe.progress ?? 0,
     edge: swipe.edge ?? null,
     touchY: swipe.touchY ?? MIDDLE_OF_THE_SCREEN,
-    cornerPx: swipe.corner ?? SQUARE_CORNER_PX,
   };
 }
 

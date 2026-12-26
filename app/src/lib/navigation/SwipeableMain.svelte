@@ -450,6 +450,7 @@
     "windows:desktop-shell:rounded-ss-windows-layer windows:desktop-shell:border-s windows:desktop-shell:border-bs windows:desktop-shell:border-windows-stroke windows:desktop-shell:bg-background",
     swiped.look,
     androidBack.mainTransform !== undefined && "bg-background",
+    androidBack.isLifted && "shadow-native-back-preview-lift",
   ]}
 >
   {#if isAndroid && !isFullScreen}

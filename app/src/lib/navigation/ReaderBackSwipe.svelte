@@ -48,6 +48,7 @@
     "fixed inset-none",
     swiped.look,
     androidBack.mainTransform !== undefined && "overflow-clip bg-background",
+    androidBack.isLifted && "shadow-native-back-preview-lift",
   ]}
   style:transform={androidBack.mainTransform ?? swiped.transform}
   style:border-radius={androidBack.mainTransform === undefined

@@ -13,9 +13,6 @@
   const frame = $derived(preview.frame);
   const isCancelling = $derived(preview.phase === "cancelling");
   const leavingCopy = $derived(preview.leavingCopy);
-  const enteringPlace = $derived(
-    (isCancelling ? preview.restingFrame : frame)?.entering,
-  );
   const appFrame = $derived(coversFrame ? preview.behind?.frame : undefined);
 
   function showNavigation(navigation: HTMLElement): Attachment<HTMLElement> {
@@ -28,14 +25,7 @@
 {#snippet entering(place: string)}
   <div
     data-screen-copy
-    class={["flex flex-col overflow-hidden bg-background", place]}
-    style:transform={enteringPlace === undefined
-      ? undefined
-      : placedTransform(enteringPlace)}
-    style:transition={isCancelling
-      ? ANDROID_BACK_TRANSITIONS.springBack
-      : undefined}
-    style:border-radius="{preview.cornerPx}px"
+    class={["isolate flex flex-col overflow-hidden bg-background", place]}
   >
     {#if preview.behind !== undefined}
       <div class="contents" {@attach showCopy(preview.behind)}></div>
@@ -65,7 +55,7 @@
       {@render entering("block-full inline-full")}
     {/if}
     <div
-      class="absolute inset-none bg-native-back-preview-scrim"
+      class="absolute inset-none bg-native-scrim"
       style:opacity={frame.scrimOpacity}
     ></div>
   </div>
@@ -80,17 +70,17 @@
     style={areaStyle(leaving.area)}
   >
     <div
-      class="absolute inset-none bg-native-back-preview-scrim"
+      class="absolute inset-none bg-native-scrim"
       style:opacity={leaving.isPlaying ? 0 : leaving.scrimOpacity}
       style:transition={ANDROID_BACK_TRANSITIONS.leavingScrim}
     ></div>
     <div
-      class="flex flex-col overflow-hidden bg-background block-full inline-full"
+      class="flex flex-col overflow-hidden bg-background shadow-native-back-preview-lift block-full inline-full"
       style:transform={placedTransform(
         leaving.isPlaying ? leaving.to : leaving.from,
       )}
       style:opacity={leaving.isPlaying ? 0 : 1}
-      style:border-radius="{preview.cornerPx}px"
+      style:border-radius="{leaving.cornerPx}px"
       style:transition={ANDROID_BACK_TRANSITIONS.leaving}
     >
       {#if leavingCopy !== undefined}

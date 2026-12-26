@@ -41,12 +41,14 @@
     current,
     attention,
     isCollapsed = false,
+    isAbovePage = false,
     onOpenTabTap,
     historyMoves = STILL_HISTORY,
   }: {
     current: Section;
     attention?: Snippet<[{ isFolded: boolean }]> | undefined;
     isCollapsed?: boolean;
+    isAbovePage?: boolean;
     onOpenTabTap?: ((event: MouseEvent) => void) | undefined;
     historyMoves?: HistoryMoves;
   } = $props();
@@ -210,6 +212,7 @@
     "shrink-0 border-bs border-border bg-bar ps-safe-start pbe-safe-bottom medium:flex medium:flex-col medium:border-e medium:border-bs-0 medium:pbs-safe-top medium:inline-rail expanded:inline-sidebar while-phone-picks:hidden",
     "desktop-shell:flex desktop-shell:flex-col desktop-shell:border-e desktop-shell:border-bs-0 desktop-shell:border-sidebar-edge desktop-shell:bg-shell-ground desktop-shell:pbs-safe-top desktop-shell:inline-sidebar-desktop windows:desktop-shell:border-e-0 sidebar-hidden:inline-sidebar-hidden",
     look.bar,
+    isAbovePage && "z-tab-bar",
   ]}
 >
   {#if platform === "windows"}

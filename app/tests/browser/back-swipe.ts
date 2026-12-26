@@ -2,7 +2,7 @@ import type { BackSwipe } from "../../src/lib/ipc/bindings.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import { expect } from "./fixtures.ts";
 
-export const SCREEN_CORNER_PX = 32;
+const SCREEN_CORNER_PX = 32;
 const HALFWAY = 0.5;
 
 type Started = Extract<BackSwipe, { kind: "started" }>;

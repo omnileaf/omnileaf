@@ -28,6 +28,7 @@
   } from "#lib/navigation/tap-open-tab.svelte.ts";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { getAndroidBackPreview } from "#lib/navigation/android-back-preview.svelte.ts";
   import AppNavigation from "#lib/navigation/AppNavigation.svelte";
   import { openTabTap } from "#lib/navigation/open-tab-tap.ts";
   import {
@@ -127,6 +128,7 @@
   const sidebar = setSidebarSetting(sidebarSettingForDocument());
   const tapOpenTab = setTapOpenTabSetting(tapOpenTabSettingForDocument());
   const animations = getAnimationsSetting();
+  const androidBack = getAndroidBackPreview();
 
   function tapOpenSection(event: MouseEvent): void {
     const main = document.querySelector("main");
@@ -342,6 +344,7 @@
           <AppNavigation
             current={sectionOf(page.url.pathname)}
             isCollapsed={isTabBarCollapsed}
+            isAbovePage={androidBack.isLifted}
             onOpenTabTap={phone === undefined ? undefined : tapOpenSection}
             historyMoves={backGoesUp}
             attention={isPointer(data.appInfo.platform) &&

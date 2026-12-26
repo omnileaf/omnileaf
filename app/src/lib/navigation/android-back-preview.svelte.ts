@@ -4,7 +4,6 @@ import { assertNever } from "#lib/assert-never.ts";
 
 import {
   ANDROID_BACK_MOTION,
-  ANDROID_BACK_SPRING,
   ANDROID_BACK_TRANSITIONS,
   type BackGestureAt,
   type BackGestureStep,
@@ -22,7 +21,7 @@ interface Commit {
   readonly copy: ScreenCopy;
   readonly from: PlacedScreen;
   readonly to: PlacedScreen;
-  readonly enteringFrom: PlacedScreen;
+  readonly cornerPx: number;
   readonly scrimOpacity: number;
   readonly isPlaying: boolean;
 }
@@ -125,15 +124,31 @@ export class AndroidBackPreview {
   }
 
   get cornerPx(): number {
-    return this.#look.isMotionReduced() ? 0 : (this.#now?.cornerPx ?? 0);
+    return this.#motion.kind === "following" ? (this.frame?.cornerPx ?? 0) : 0;
+  }
+
+  get isLifted(): boolean {
+    return (
+      this.mainTransform !== undefined &&
+      this.#hasMoved() &&
+      !this.#look.isMotionReduced()
+    );
   }
 
   get frame(): BackPreviewFrame | undefined {
-    return this.#frameAt(this.#now);
-  }
-
-  get restingFrame(): BackPreviewFrame | undefined {
-    return this.#frameAt(this.#start);
+    if (
+      this.#start === undefined ||
+      this.#now === undefined ||
+      this.#area === undefined
+    ) {
+      return undefined;
+    }
+    return backPreviewFrame(
+      this.#start,
+      this.#now,
+      { width: this.#area.width, height: this.#area.height },
+      this.#look.isMotionReduced(),
+    );
   }
 
   get mainTransform(): string | undefined {
@@ -146,9 +161,6 @@ export class AndroidBackPreview {
       case "cancelling":
         return placedTransform(RESTING_SCREEN);
       case "committing":
-        return placedTransform(
-          motion.commit.isPlaying ? RESTING_SCREEN : motion.commit.enteringFrom,
-        );
       case "resting":
         return undefined;
       default:
@@ -157,36 +169,9 @@ export class AndroidBackPreview {
   }
 
   get mainTransition(): string | undefined {
-    const motion = this.#motion;
-    switch (motion.kind) {
-      case "cancelling":
-        return ANDROID_BACK_TRANSITIONS.springBack;
-      case "committing":
-        return motion.commit.isPlaying
-          ? ANDROID_BACK_TRANSITIONS.entering
-          : undefined;
-      case "following":
-      case "resting":
-        return undefined;
-      default:
-        return assertNever(motion);
-    }
-  }
-
-  #frameAt(now: BackGestureAt | undefined): BackPreviewFrame | undefined {
-    if (
-      this.#start === undefined ||
-      now === undefined ||
-      this.#area === undefined
-    ) {
-      return undefined;
-    }
-    return backPreviewFrame(
-      this.#start,
-      now,
-      { width: this.#area.width, height: this.#area.height },
-      this.#look.isMotionReduced(),
-    );
+    return this.#motion.kind === "cancelling"
+      ? ANDROID_BACK_TRANSITIONS.springBack
+      : undefined;
   }
 
   follow(step: BackGestureStep, screen: HTMLElement): void {
@@ -272,7 +257,7 @@ export class AndroidBackPreview {
       return;
     }
     this.#area =
-      this.mainTransform === undefined
+      this.#motion.kind === "resting"
         ? screen.getBoundingClientRect()
         : laidOutArea(screen);
     this.#screen = screen;
@@ -306,7 +291,7 @@ export class AndroidBackPreview {
         to: this.#look.isMotionReduced()
           ? frame.closing
           : leavingTarget(frame.closing, this.#area.width),
-        enteringFrom: frame.entering,
+        cornerPx: frame.cornerPx,
         scrimOpacity: frame.scrimOpacity,
         isPlaying: false,
       },
@@ -330,7 +315,7 @@ export class AndroidBackPreview {
       return;
     }
     this.#motion = CANCELLING;
-    this.#settleAfter(ANDROID_BACK_SPRING.durationMs);
+    this.#settleAfter(ANDROID_BACK_MOTION.cancelMs);
   }
 
   #onNextFrame(run: () => void): void {

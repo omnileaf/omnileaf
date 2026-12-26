@@ -41,74 +41,83 @@ function sendSwipes(...swipes: BackSwipe[]): void {
 }
 
 const SCREEN = { width: 400, height: 800 };
+const PHONE_SCREEN = { width: 412, height: 892 };
 const FREE_BACK: BackTaker = { isTaking: () => false, follow: () => undefined };
-const START: BackGestureAt = {
-  progress: 0,
-  edge: "left",
-  touchY: 0.5,
-  cornerPx: 32,
-};
+const START: BackGestureAt = { progress: 0, edge: "left", touchY: 0.5 };
 
 function at(progress: number, change: Partial<BackGestureAt> = {}) {
   return { ...START, progress, ...change };
 }
 
-test("leaves the page where it is before the gesture moves, the page behind waiting 96 px to its left", () => {
+test("leaves the page where it is, with square corners, before the gesture moves", () => {
   expect(backPreviewFrame(START, START, SCREEN, false)).toEqual({
     closing: { scale: 1, x: 0, y: 0 },
-    entering: { scale: 1, x: -96, y: 0 },
+    cornerPx: 0,
     scrimOpacity: 1,
   });
 });
 
-test("shrinks a page swiped from the left edge to 90% and moves it to 8 px from the right edge", () => {
-  const frame = backPreviewFrame(START, at(1), SCREEN, false);
+test("stands a third of the way as the designs draw it, at 88.5%, 18 px toward the finger, with 45 px corners", () => {
+  const { closing, cornerPx } = backPreviewFrame(
+    START,
+    at(1 / 3),
+    PHONE_SCREEN,
+    false,
+  );
 
-  expect(frame.closing).toEqual({ scale: 0.9, x: 12, y: 0 });
-  expect(frame.entering).toEqual({ scale: 0.9, x: -96, y: 0 });
+  expect(closing.scale).toBeCloseTo(0.885, 2);
+  expect(Math.round(closing.x)).toBe(18);
+  expect(closing.y).toBe(0);
+  expect(cornerPx).toBe(45);
 });
 
-test("shrinks a page swiped from the right edge to 90% in the middle", () => {
-  const frame = backPreviewFrame(
+test("goes on shrinking to 85%, 8 px from the edge the finger moves toward", () => {
+  const { closing, cornerPx } = backPreviewFrame(START, at(1), SCREEN, false);
+
+  expect(closing).toEqual({ scale: 0.85, x: 22, y: 0 });
+  expect(cornerPx).toBe(45);
+});
+
+test("moves as far the other way when swiped from the right edge", () => {
+  const { closing } = backPreviewFrame(
     { ...START, edge: "right" },
     at(1, { edge: "right" }),
     SCREEN,
     false,
   );
 
-  expect(frame.closing).toEqual({ scale: 0.9, x: 0, y: 0 });
+  expect(closing).toEqual({ scale: 0.85, x: -22, y: 0 });
+});
+
+test("rounds its corners with the finger on the way to a third", () => {
+  const { cornerPx } = backPreviewFrame(START, at(0.1), SCREEN, false);
+
+  expect(cornerPx).toBeGreaterThan(0);
+  expect(cornerPx).toBeLessThan(45);
 });
 
 test("follows the finger down, slowing as it nears 8 px from the screen's edge", () => {
   const frame = backPreviewFrame(START, at(1, { touchY: 0.75 }), SCREEN, false);
 
-  expect(frame.closing.y).toBeCloseTo(24);
-  expect(frame.entering.y).toBeCloseTo(24);
+  expect(frame.closing.y).toBeCloseTo(39);
 });
 
 test("follows the finger up as far as down", () => {
   const frame = backPreviewFrame(START, at(1, { touchY: 0.25 }), SCREEN, false);
 
-  expect(frame.closing.y).toBeCloseTo(-24);
+  expect(frame.closing.y).toBeCloseTo(-39);
 });
 
 test("moves no further than 8 px from the screen's edge however far the finger goes", () => {
   const frame = backPreviewFrame(START, at(1, { touchY: 1 }), SCREEN, false);
 
-  expect(frame.closing.y).toBeCloseTo(32);
-});
-
-test("shrinks faster early in the gesture, as Android's back curve does", () => {
-  const { scale } = backPreviewFrame(START, at(0.5), SCREEN, false).closing;
-
-  expect(scale).toBeLessThan(0.95);
-  expect(scale).toBeGreaterThan(0.9);
+  expect(frame.closing.y).toBeCloseTo(52);
 });
 
 test("moves a page that leaves to the right of where it stood, at full size", () => {
-  const target = leavingTarget({ scale: 0.9, x: 12, y: 24 }, 400);
+  const target = leavingTarget({ scale: 0.85, x: 22, y: 24 }, 400);
 
-  expect(target).toEqual({ scale: 1, x: 128, y: 0 });
+  expect(target).toEqual({ scale: 1, x: 148, y: 0 });
 });
 
 test("keeps to the gesture's range however far the system reports it", () => {
@@ -120,11 +129,11 @@ test("keeps to the gesture's range however far the system reports it", () => {
   );
 });
 
-test("neither scales nor moves either page with reduced motion", () => {
+test("neither scales, moves nor rounds the page with reduced motion", () => {
   expect(backPreviewFrame(START, at(1, { touchY: 0.9 }), SCREEN, true)).toEqual(
     {
       closing: { scale: 1, x: 0, y: 0 },
-      entering: { scale: 1, x: 0, y: 0 },
+      cornerPx: 0,
       scrimOpacity: 0,
     },
   );
@@ -142,18 +151,18 @@ test("reports where a gesture starts and moves, and its end once it is cancelled
   expect(shown).toEqual([
     {
       kind: "started",
-      at: { progress: 0, edge: "right", touchY: 0.3, cornerPx: 32 },
+      at: { progress: 0, edge: "right", touchY: 0.3 },
     },
     {
       kind: "moved",
-      at: { progress: 0.4, edge: "right", touchY: 0.3, cornerPx: 32 },
+      at: { progress: 0.4, edge: "right", touchY: 0.3 },
     },
     { kind: "ended" },
   ]);
   stop();
 });
 
-test("takes a gesture that says nothing of its edge, finger or corner as one from the left, halfway down, on a square screen", () => {
+test("takes a gesture that says nothing of its edge or finger as one from the left, halfway down", () => {
   const { shown, stop } = previewOnce(true);
 
   sendSwipes({
@@ -167,7 +176,7 @@ test("takes a gesture that says nothing of its edge, finger or corner as one fro
   expect(shown).toEqual([
     {
       kind: "moved",
-      at: { progress: 0.4, edge: null, touchY: 0.5, cornerPx: 0 },
+      at: { progress: 0.4, edge: null, touchY: 0.5 },
     },
   ]);
   stop();
