@@ -2,6 +2,7 @@
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { TriangleAlert } from "@lucide/svelte";
   import { onMount, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
 
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -19,8 +20,10 @@
   import HomeStep from "#lib/first-launch/HomeStep.svelte";
   import { usesSetupPages } from "#lib/first-launch/setup-pages.ts";
   import LinkStep from "#lib/first-launch/LinkStep.svelte";
+  import { Presses } from "#lib/first-launch/presses.svelte.ts";
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
   import { Returning } from "#lib/first-launch/returning.svelte.ts";
+  import { StepBack } from "#lib/first-launch/step-back.ts";
   import { STEP_TOAST_ROOM } from "#lib/first-launch/StepFrame.svelte";
   import ReadyStep, {
     type FinishOutcome,
@@ -57,6 +60,7 @@
     followFolderScans,
   } from "#lib/library/folder-scans.ts";
   import { readMovedHome } from "#lib/library/read-moved-home.ts";
+  import { SkeletonDelay } from "#lib/library/skeleton-delay.svelte.ts";
   import { rescanFolderOnce } from "#lib/library/rescan-folder.ts";
   import { Rescans } from "#lib/library/rescans.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
@@ -72,6 +76,11 @@
   import { whatsNewSeenForApp } from "#lib/whats-new/whats-new-seen.ts";
   import { giveBackOverlayEntries } from "#lib/navigation/overlay-back.ts";
   import { navigateTo } from "#lib/navigation/navigate-to.ts";
+
+  interface HomeBackups {
+    readonly madeOn: string;
+    readonly location: string;
+  }
 
   let { data }: PageProps = $props();
 
@@ -196,12 +205,35 @@
       ? returning.homeBackupMadeOn
       : undefined,
   );
+  const homeBackups: HomeBackups | undefined = $derived(
+    homeBackupMadeOn !== undefined && homeLocation !== undefined
+      ? { madeOn: homeBackupMadeOn, location: homeLocation }
+      : undefined,
+  );
+  const isHomeAnswered = $derived(
+    !returning.isLooking &&
+      (homeBackupMadeOn === undefined || folders.list.kind !== "loading"),
+  );
+
+  const presses = new Presses();
+  const stepBack = new StepBack(() => {
+    window.history.back();
+  });
+  /** What the home folder step offers, which a late answer changes only while nothing is pressed there. */
+  let homeBackupsShown: HomeBackups | undefined = $state.raw();
+  /** The entry Continue was pressed on while it was still unknown whether the home folder holds backups. */
+  let continuingFrom: typeof page.state | undefined = $state.raw();
+  const continuingDelay = new SkeletonDelay();
+  /** A folder on a slow card or a cloud may take a minute to list, so Continue goes on without its answer after this long. */
+  const ANSWER_LIMIT_MS = 5000;
+  /** Continue is going on without the answer, so one that comes before the next step shows is too late. */
+  let goesOnUnanswered = false;
+  const isContinuingSlowly = $derived(
+    continuingFrom !== undefined && continuingDelay.isDue,
+  );
 
   const showsHomeBackups = $derived(
-    step === "home" &&
-      foundLibrary === null &&
-      homeBackupMadeOn !== undefined &&
-      homeLocation !== undefined,
+    step === "home" && foundLibrary === null && homeBackupsShown !== undefined,
   );
   const view = $derived(
     showsFolderGuide
@@ -218,6 +250,64 @@
   );
   let card: HTMLElement | undefined = $state();
   let shownView: typeof view | undefined;
+
+  onMount(() => presses.follow(window));
+
+  $effect(() => {
+    if (
+      step !== "home" ||
+      (!presses.isInProgress && continuingFrom === undefined)
+    ) {
+      homeBackupsShown = homeBackups;
+    }
+  });
+
+  $effect(() => {
+    if (continuingFrom === undefined) {
+      return undefined;
+    }
+    continuingDelay.isDue = false;
+    goesOnUnanswered = false;
+    const stopWaiting = continuingDelay.wait();
+    const limit = setTimeout(() => {
+      goesOnUnanswered = true;
+      void next();
+    }, ANSWER_LIMIT_MS);
+    return () => {
+      stopWaiting();
+      clearTimeout(limit);
+    };
+  });
+
+  $effect(() => {
+    if (continuingFrom === undefined) {
+      return;
+    }
+    if (page.state !== continuingFrom) {
+      continuingFrom = undefined;
+      return;
+    }
+    if (!isHomeAnswered || goesOnUnanswered) {
+      return;
+    }
+    if (homeBackups === undefined) {
+      continuingFrom = undefined;
+      untrack(() => {
+        void next();
+      });
+    } else if (!presses.isInProgress) {
+      continuingFrom = undefined;
+    }
+  });
+
+  let entryShown: typeof page.state | undefined;
+
+  $effect(() => {
+    if (page.state !== entryShown) {
+      entryShown = page.state;
+      stepBack.end();
+    }
+  });
 
   onMount(() => {
     if (resumingAt !== undefined) {
@@ -442,14 +532,46 @@
   }
 
   async function leaveChoices(): Promise<void> {
-    if (await keepAdultTreatment()) {
+    const entry = page.state;
+    if (
+      (await keepAdultTreatment()) &&
+      page.state === entry &&
+      !stepBack.isUnderway
+    ) {
       await next();
     }
   }
 
-  function back(): void {
-    window.history.back();
+  function continueFromHome(): void {
+    continuingFrom ??= page.state;
   }
+
+  function changeHome(): void {
+    if (continuingFrom === undefined) {
+      void homeChange.choose();
+    }
+  }
+
+  function back(): void {
+    continuingFrom = undefined;
+    stepBack.begin();
+  }
+
+  function refusePressOnStepLeft(event: MouseEvent): void {
+    if (!stepBack.takesPressBegunAt(presses.beganAt)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  const refusesPressesOnStepLeft: Attachment<HTMLElement> = (steps) => {
+    steps.addEventListener("click", refusePressOnStepLeft, { capture: true });
+    return () => {
+      steps.removeEventListener("click", refusePressOnStepLeft, {
+        capture: true,
+      });
+    };
+  };
 
   function backUnlessRestoring(): void {
     if (returning.restoringAt === undefined) {
@@ -504,6 +626,7 @@
 >
   <div
     bind:this={card}
+    {@attach refusesPressesOnStepLeft}
     class={[
       "flex flex-1 min-inline-none",
       !isSetupPage &&
@@ -567,10 +690,11 @@
             void homeChange.choose();
           }}
         />
-      {:else if showsHomeBackups && homeBackupMadeOn !== undefined && homeLocation !== undefined}
+      {:else if showsHomeBackups && homeBackupsShown !== undefined}
         <BackupsHereStep
-          location={homeLocation}
-          madeOn={homeBackupMadeOn}
+          location={homeBackupsShown.location}
+          madeOn={homeBackupsShown.madeOn}
+          {presses}
           isRestoring={returning.isRestoringNewest}
           isChanging={homeChange.isBusy ||
             rescans.isBusy ||
@@ -593,12 +717,11 @@
           scan={rescans.status}
           isChanging={homeChange.isBusy || rescans.isBusy}
           isReadingFile={returning.isReadingFile}
+          isContinuing={isContinuingSlowly}
           isCounted={!returning.isRestored}
           onBack={back}
-          onNext={next}
-          onChange={() => {
-            void homeChange.choose();
-          }}
+          onNext={continueFromHome}
+          onChange={changeHome}
         />
       {:else if step === "link"}
         <LinkStep

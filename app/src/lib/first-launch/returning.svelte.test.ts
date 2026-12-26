@@ -506,3 +506,13 @@ test("a restore the app told of itself takes the first launch on to its home fol
   expect(untold.returning.isRestored).toBe(false);
   expect(untold.steps).toEqual(["welcome"]);
 });
+
+test("stops looking in the home folder when the look itself breaks", async () => {
+  const { returning } = returningFrom("home", {
+    homeBackupMadeOn: () => Promise.reject(new Error("no bridge")),
+  });
+
+  await expect(returning.lookInHome()).rejects.toThrow("no bridge");
+
+  expect(returning.isLooking).toBe(false);
+});
