@@ -13,6 +13,10 @@ impl Size {
     pub(crate) fn is_empty(self) -> bool {
         self.width == 0 || self.height == 0
     }
+
+    pub(crate) fn covers(self, other: Self) -> bool {
+        self.width >= other.width && self.height >= other.height
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
