@@ -26,6 +26,7 @@
   import { onceScrollRests } from "./scroll-rest";
   import { scrollerOf } from "./scroller";
   import { lookInTheSharedFrame } from "./shared-frame";
+  import { type LaidOut, shiftForNewItems } from "./shift-for-new-items";
   import { medianOf, RowHeights, stackWindow } from "./stack-window";
 
   interface Listbox {
@@ -138,9 +139,12 @@
     readonly item: number;
   }
 
-  interface Shown {
+  interface DrawnRange {
     readonly start: number;
     readonly end: number;
+  }
+
+  interface Shown extends DrawnRange {
     readonly before: number;
     readonly size: number;
   }
@@ -156,10 +160,11 @@
   const remembered = new Map<string, RememberedRow>();
   let sizedFor: Sizing | undefined;
   let drawnAsMeasured: string | undefined;
-  let rowsMeasured: Shown | undefined;
+  let rowsMeasured: DrawnRange | undefined;
   let itemsMeasured: readonly Item[] | undefined;
   let isMeasuringDue = true;
   let lastShown: RowsShown | undefined;
+  let lastLaidOut: LaidOut<Item> | undefined;
   /** The rows the page itself has now, before any others chosen since are drawn. */
   let itemsOnPage: readonly Item[] | undefined;
   let stopWaitingForRest: (() => void) | undefined;
@@ -225,7 +230,7 @@
       size,
     };
   });
-  const drawn = $derived(
+  const drawn: DrawnRange = $derived(
     shown ?? { start: 0, end: Math.min(items.length, ITEMS_BEFORE_MEASURING) },
   );
   const firstDrawn = $derived(drawn.start);
@@ -405,8 +410,10 @@
   }
 
   function noteShown(): void {
-    if (heights !== undefined) {
-      lastShown = rowsShown({ heights, shift }, seen);
+    if (heights !== undefined && measure !== undefined) {
+      const { columns } = measure;
+      lastLaidOut = { heights, shift, items, columns };
+      lastShown = rowsShown(lastLaidOut, seen);
     }
   }
 
@@ -570,7 +577,7 @@
     if (reading.rowStride === undefined && (isAfresh || !measure)) {
       return false;
     }
-    rowsMeasured = { ...drawn, before: 0, size: 0 };
+    rowsMeasured = drawn;
     itemsMeasured = items;
     drawnAsMeasured = drawnAs;
     sizedFor = sizing;
@@ -813,28 +820,35 @@
     itemsOnPage = drawnItems;
   });
 
-  /** Another list has its own rows above the screen, which nothing here has made room for yet. */
-  function forgetShiftOf(shownItems: readonly Item[]): void {
-    const at = shift === 0 ? undefined : heldNow()?.item;
-    const before = at === undefined ? undefined : itemsShown[at];
-    const now = at === undefined ? undefined : shownItems[at];
-    if (
-      before !== undefined &&
-      (now === undefined || key(now) !== key(before))
-    ) {
-      shift = 0;
+  /** Keeps what is on the screen in place as the list becomes another, with other rows above it. */
+  function holdThroughNewItems(before: LaidOut<Item>): void {
+    if (frame === null || heights === undefined || measure === undefined) {
+      return;
+    }
+    const scale = measurableScaleOf(frame);
+    if (scale !== undefined) {
+      seeNow(frame, scale);
+    }
+    const held =
+      keeping !== undefined
+        ? undefined
+        : shiftForNewItems(before, seen, {
+            heights,
+            columns: measure.columns,
+            indexOf: (item) => indexByKey.get(key(item)),
+          });
+    shift = held ?? 0;
+    noteShown();
+    if (held === undefined) {
       lastShown = undefined;
     }
-    itemsShown = shownItems;
   }
-
-  let itemsShown = untrack(() => items);
 
   $effect.pre(() => {
     const shownItems = items;
     untrack(() => {
-      if (shownItems !== itemsShown) {
-        forgetShiftOf(shownItems);
+      if (lastLaidOut !== undefined && lastLaidOut.items !== shownItems) {
+        holdThroughNewItems(lastLaidOut);
       }
     });
   });
