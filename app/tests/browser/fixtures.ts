@@ -40,6 +40,7 @@ import {
 import { CROP_SUFFIXES } from "./reader-book.ts";
 import { folderScans, rescanning, tellScansTo } from "./fake-folder-scans.ts";
 import { foundByTitle } from "./found-series.ts";
+import { watchForAStuckPage } from "./stuck-page.ts";
 
 export { sidewaysOverflow } from "./sideways-overflow.ts";
 export {
@@ -1107,7 +1108,13 @@ export const test = base.extend<{
   backend: [DEFAULT_BACKEND, { option: true }],
   hasSeenReaderGuide: [true, { option: true }],
   platform: [undefined, { option: true }],
-  page: async ({ page, backend, hasSeenReaderGuide, platform }, use) => {
+  page: async (
+    { page, backend, hasSeenReaderGuide, platform, browserName },
+    use,
+    testInfo,
+  ) => {
+    const explainStuckPage =
+      browserName === "chromium" ? await watchForAStuckPage(page) : undefined;
     drawAfterEachResize(page);
     if (hasSeenReaderGuide) {
       await markReaderGuideSeen(page);
@@ -1122,6 +1129,12 @@ export const test = base.extend<{
       ),
     );
     await use(page);
+    if (testInfo.status !== testInfo.expectedStatus) {
+      const stuck = await explainStuckPage?.();
+      if (stuck !== undefined) {
+        throw new Error(stuck);
+      }
+    }
   },
 });
 
