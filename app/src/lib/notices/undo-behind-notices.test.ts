@@ -40,14 +40,18 @@ afterEach(() => {
 });
 
 async function settled(): Promise<void> {
-  for (let turn = 0; turn < 3; turn += 1) {
+  for (let turn = 0; turn < 6; turn += 1) {
     await Promise.resolve();
   }
 }
 
+/** Moves the clock an Undo's time at most in one go, so what a notice asks before it goes is answered on the way. */
 async function pass(ms: number): Promise<void> {
-  vi.advanceTimersByTime(ms);
   await settled();
+  for (let left = ms; left > 0; left -= UNDO_WINDOW_MS) {
+    vi.advanceTimersByTime(Math.min(left, UNDO_WINDOW_MS));
+    await settled();
+  }
 }
 
 const mounted: (() => void)[] = [];
@@ -94,18 +98,18 @@ class PageInTurns implements PageVisibility {
 
 function changesOnAndroid({
   rules = NEW_UNDO_RULES,
-  isScreenReaderOn = false,
+  isScreenReaderOn = () => false,
   page = new PageInTurns(),
 }: {
   rules?: UndoRules;
-  isScreenReaderOn?: boolean;
+  isScreenReaderOn?: () => boolean;
   page?: PageVisibility;
 } = {}) {
   const notices = new Notices(
     () => rules,
     "infoBars",
     true,
-    () => Promise.resolve(isScreenReaderOn),
+    () => Promise.resolve(isScreenReaderOn()),
     page,
   );
   const committed: string[] = [];
@@ -385,7 +389,7 @@ test.each(LASTING)(
   "keeps a lasting warning $which for a screen reader until it is closed, and the offer waiting behind it",
   async ({ notice }) => {
     const { notices, committed, change, onScreen } = changesOnAndroid({
-      isScreenReaderOn: true,
+      isScreenReaderOn: () => true,
     });
     notices.show(notice);
     await settled();
@@ -600,7 +604,7 @@ test("ends no failed undo's time unseen when it fails while the app is in the ba
   await pass(LONG_MS);
   const unseen = expired.mock.calls.length;
   page.hide(false);
-  await pass(UNDO_WINDOW_MS - 1);
+  await pass(UNDO_WINDOW_MS * 2 - 1);
 
   expect([unseen, expired.mock.calls.length]).toEqual([0, 0]);
   await pass(1);
@@ -841,4 +845,94 @@ test("lets a warning made while Screenshot mode is on make way and come back too
   await pass(UNDO_WINDOW_MS);
 
   expect([aside, saidOnScreen(notices)]).toEqual(["undo", UNLISTED.title]);
+});
+
+test.each(LASTING)(
+  "keeps a warning $which, read before the app went to the background, for an offer made there",
+  async ({ notice }) => {
+    const page = new PageInTurns();
+    const { notices, committed, change } = changesOnAndroid({ page });
+    notices.show(notice);
+    await pass(UNDO_WINDOW_MS);
+
+    page.hide(true);
+    change("tag");
+    await pass(LONG_MS);
+    page.hide(false);
+    const onReturn = saidOnScreen(notices);
+    await pass(UNDO_WINDOW_MS);
+
+    expect([onReturn, saidOnScreen(notices)]).toEqual([notice.title, "undo"]);
+    await pass(UNDO_WINDOW_MS - 1);
+    expect(committed).toEqual([]);
+  },
+);
+
+test.each(LASTING)(
+  "keeps a warning $which for a screen reader turned on only after it was shown",
+  async ({ notice }) => {
+    let isOn = false;
+    const { notices, committed, change } = changesOnAndroid({
+      isScreenReaderOn: () => isOn,
+    });
+    notices.show(notice);
+    await pass(UNDO_WINDOW_MS);
+    isOn = true;
+
+    change("tag");
+    await pass(LONG_MS);
+
+    expect([saidOnScreen(notices), committed]).toEqual([notice.title, []]);
+  },
+);
+
+test("gives a warning its whole time again after a finger rested on it, for an offer made only then", async () => {
+  const { notices, change } = changesOnAndroid();
+  notices.show(UNLISTED);
+  await pass(LONG_MS);
+  notices.hold();
+  notices.release();
+
+  change("tag");
+  await pass(UNDO_WINDOW_MS - 1);
+  const almostRead = saidOnScreen(notices);
+  await pass(1);
+
+  expect([almostRead, saidOnScreen(notices)]).toEqual([UNLISTED.title, "undo"]);
+});
+
+test("offers to try a failed undo again only once, though Screenshot mode came and went while it waited", async () => {
+  const { notices, change } = changesOnAndroid();
+  const expired = vi.fn();
+  change("tag");
+  notices.showUndoRetry(() => undefined, expired);
+
+  notices.clearForScreenshotMode();
+  notices.endScreenshotMode();
+  await pass(UNDO_WINDOW_MS);
+  const retrying = saidOnScreen(notices);
+  await pass(UNDO_WINDOW_MS);
+
+  expect([retrying, saidOnScreen(notices)]).toEqual([m.undo_failed(), ""]);
+  expect(expired).toHaveBeenCalledOnce();
+});
+
+test("lets a notice go before the warnings Screenshot mode kept back come in, in the order made", async () => {
+  const { notices } = changesOnAndroid();
+  const gone = Promise.withResolvers<undefined>();
+  notices.show(PLAIN);
+  notices.show(UNLISTED);
+  notices.show(LATER);
+  notices.clearForScreenshotMode();
+  notices.show(PLAIN);
+  notices.waitForExits(() => gone.promise.then(() => undefined));
+  notices.withdraw(PLAIN);
+
+  notices.endScreenshotMode();
+  const whileItGoes = notices.onScreen;
+  gone.resolve(undefined);
+  await settled();
+
+  expect(whileItGoes).toEqual([]);
+  expect(saidOnScreen(notices)).toBe(UNLISTED.title);
 });

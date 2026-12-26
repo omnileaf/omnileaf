@@ -183,7 +183,7 @@ test.describe(
       },
     });
 
-    test("takes the warning's place, which then comes back unspoken with its button still working", async ({
+    test("takes the warning's place, which then comes back with its button still working", async ({
       page,
       platform,
     }) => {
@@ -195,7 +195,6 @@ test.describe(
       await page.goto("/settings/library/tags");
       await page.getByRole("button", { name: "Delete Letters" }).click();
       await showing(page, "Letters").locator(undo).click();
-      await expect(warning).toHaveAttribute("aria-live", "assertive");
       await settle(warning);
       await stopTheClock(page, PAUSED_AHEAD_MS);
       await page.getByRole("button", { name: "Delete Harbour" }).click();
@@ -208,7 +207,7 @@ test.describe(
       await expect(snackbars(page)).toHaveCount(1);
       await page.clock.runFor(UNDO_WINDOW_MS);
 
-      await expect(warning).toHaveAttribute("aria-live", "off");
+      await expect(warning).toBeVisible();
       await expect(snackbars(page)).toHaveCount(1);
       await warning.locator(undo).click();
       await expect.poll(() => putBack).toEqual(["Letters"]);

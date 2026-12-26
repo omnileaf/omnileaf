@@ -56,6 +56,7 @@ export interface Notice {
   readonly mayLapse?: boolean;
   /** Whether Needs attention lists the same problem, so a warning kept until closed may go for good once read where an Undo offer waits behind it, rather than come back after the offer. */
   readonly isInNeedsAttention?: boolean;
+  /** Gives up a failed change, an undo or a bookmark, that the notice's button could try again until its time was over. */
   readonly undoRetryExpired?: () => void;
 }
 
@@ -97,7 +98,7 @@ const MS_PER_SECOND = 1000;
 
 interface Lapse {
   readonly windowMs: number;
-  /** Whether the notice stays once its time is up, until an Undo offer or a failed undo waits behind it. */
+  /** Whether the notice stays once its time is up, until an Undo offer or a failed change to try again waits behind it. */
   readonly staysUntilUndoWaits: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
   isTimeUp: boolean;
@@ -118,12 +119,19 @@ interface OfferedUndo {
   readonly batch: ToastBatch;
 }
 
+interface SteppedAside {
+  /** What the notice last showed under. */
+  readonly id: string;
+  readonly wasHeard: boolean;
+}
+
 interface PresentOptions {
-  /** Whether a screen reader read the same notice out before, so it comes in unspoken. */
+  /** Whether a screen reader read the same notice out before, so it comes in unspoken this time. */
   readonly wasHeard?: boolean;
 }
 
-function isUndoRetry(notice: Notice): boolean {
+/** Whether the notice offers to try a failed change again, an undo or a bookmark, until its time is over. */
+function isTimedRetry(notice: Notice): boolean {
   return notice.undoRetryExpired !== undefined;
 }
 
@@ -147,8 +155,8 @@ export class Notices {
   #leaving = 0;
   /** Offers made while a notice was on screen or leaving, or others already waited, each to show for its whole time. */
   readonly #undosWaiting: OfferedUndo[] = [];
-  /** Warnings said nowhere else that made way before anyone closed them, each with the id it last showed under, back at the head of those waiting. */
-  readonly #aside = new Map<Notice, string>();
+  /** Warnings said nowhere else that made way before anyone closed them, back at the head of those waiting. */
+  readonly #aside = new Map<Notice, SteppedAside>();
   /** Warnings said nowhere else that waited when Screenshot mode turned on, kept back while it is on as their words may name what it hides. */
   readonly #untilScreenshotModeEnds: Notice[] = [];
   readonly #afterClear = new Set<() => void>();
@@ -220,9 +228,9 @@ export class Notices {
     );
   }
 
-  /** A failed undo to try again counts as well, as the change it names is not final until its time was seen. */
+  /** A failed change to try again counts as well, as it is given up only once its time was seen. */
   get #isUndoWaiting(): boolean {
-    return this.#undosWaiting.length > 0 || this.#waiting.some(isUndoRetry);
+    return this.#undosWaiting.length > 0 || this.#waiting.some(isTimedRetry);
   }
 
   show(notice: Notice): void {
@@ -231,23 +239,24 @@ export class Notices {
       this.#letReadWarningsMakeWay();
       return;
     }
-    const isBack = this.#aside.delete(notice);
+    const aside = this.#aside.get(notice);
+    this.#aside.delete(notice);
     const shown = this.#present(
       NoticeToast,
       (toast) => ({ notice, toast }),
       notice.tone === "warning" ? "assertive" : "polite",
-      { wasHeard: isBack },
+      { wasHeard: aside?.wasHeard === true },
     );
     this.#noticesShown.set(notice, shown);
     if (this.#lapsesToFreeTheQueue(notice)) {
       this.#heldWhileHidden.add(shown.id);
       this.#setUndoWindow(shown);
-    } else if (isUndoRetry(notice)) {
+    } else if (isTimedRetry(notice)) {
       this.#setUndoWindow(shown);
     } else if (notice.tone === "plain") {
       shown.toast.lapse(NOTICE_WINDOW_MS);
     } else {
-      this.#makeWayOnceRead(shown, isBack);
+      this.#makeWayOnceRead(shown, aside !== undefined);
     }
   }
 
@@ -255,46 +264,59 @@ export class Notices {
     if (!this.#queuesOneAtATime) {
       return;
     }
-    const rules = this.#undoRules();
     this.#heldWhileHidden.add(shown.id);
     this.#lapse(shown.id, {
-      windowMs: rules.windowSeconds * MS_PER_SECOND,
+      windowMs: this.#undoRules().windowSeconds * MS_PER_SECOND,
       staysUntilUndoWaits: true,
       isTimeUp: wasRead,
     });
-    if (rules.waitsForScreenReader) {
-      void this.#keepWhileScreenReaderIsOn(shown.toast);
-    }
   }
 
   #letReadWarningsMakeWay(): void {
-    if (this.#isPaused || !this.#isUndoWaiting) {
-      return;
-    }
-    for (const [id, lapse] of [...this.#lapses]) {
-      if (lapse.isTimeUp) {
-        this.#makeWay(id);
+    for (const [id, lapse] of this.#lapses) {
+      if (this.#mayMakeWay(lapse)) {
+        void this.#makeWayUnlessReadOut(id, lapse);
       }
+    }
+  }
+
+  #mayMakeWay(lapse: Lapse): boolean {
+    return (
+      lapse.isTimeUp &&
+      this.#isUndoWaiting &&
+      !this.#isPaused &&
+      !this.#page.isHidden()
+    );
+  }
+
+  /** Asks for a screen reader only now, as the person may have turned one on since the warning came. */
+  async #makeWayUnlessReadOut(id: string, lapse: Lapse): Promise<void> {
+    const isReadOut = await this.#isScreenReaderOn();
+    if (
+      this.#lapses.get(id) === lapse &&
+      this.#mayMakeWay(lapse) &&
+      !(isReadOut && this.#undoRules().waitsForScreenReader)
+    ) {
+      this.#makeWay({ id, wasHeard: isReadOut });
     }
   }
 
   /** Takes a read warning off the screen for the undo waiting behind it, to come back after that unless Needs attention lists the same. */
-  #makeWay(id: string): void {
-    for (const [notice, shown] of this.#noticesShown) {
-      if (shown.id === id && this.#isSaidNowhereElse(notice)) {
-        this.#aside.set(notice, id);
+  #makeWay(aside: SteppedAside): void {
+    for (const [notice, { id }] of this.#noticesShown) {
+      if (id === aside.id && this.#isSaidNowhereElse(notice)) {
+        this.#aside.set(notice, aside);
         this.#waiting.unshift(notice);
       }
     }
-    this.#close(id);
+    this.#close(aside.id);
   }
 
   #isSaidNowhereElse(notice: Notice): boolean {
     return (
-      this.#queuesOneAtATime &&
       notice.tone === "warning" &&
       notice.isInNeedsAttention !== true &&
-      !isUndoRetry(notice) &&
+      !isTimedRetry(notice) &&
       !this.#lapsesToFreeTheQueue(notice)
     );
   }
@@ -305,7 +327,7 @@ export class Notices {
       this.#queuesOneAtATime &&
       notice.tone === "warning" &&
       notice.mayLapse === true &&
-      (notice.action === undefined || isUndoRetry(notice))
+      (notice.action === undefined || isTimedRetry(notice))
     );
   }
 
@@ -474,12 +496,12 @@ export class Notices {
       kept.add(this.#undoShown.id);
     }
     for (const [notice, shown] of this.#noticesShown) {
-      if (isUndoRetry(notice)) {
+      if (isTimedRetry(notice)) {
         kept.add(shown.id);
       }
     }
     const waiting = this.#waiting.splice(0);
-    this.#waiting.push(...waiting.filter(isUndoRetry));
+    this.#waiting.push(...waiting.filter(isTimedRetry));
     this.#untilScreenshotModeEnds.push(
       ...waiting.filter((notice) => this.#isSaidNowhereElse(notice)),
     );
@@ -651,8 +673,8 @@ export class Notices {
 
   /** Keeps a warning from coming back once a person closed it, which they may still do while it is on its way out. */
   #forgetAside(id: string): void {
-    for (const [notice, lastId] of this.#aside) {
-      if (lastId === id) {
+    for (const [notice, aside] of this.#aside) {
+      if (aside.id === id) {
         this.withdraw(notice);
       }
     }
@@ -687,7 +709,7 @@ export class Notices {
     void gone.then(letIn, letIn);
   }
 
-  /** Lets the next notice in, but no waiting Undo offer or failed undo while the page is hidden, where its time would run out unseen. */
+  /** Lets the next notice in, but no waiting Undo offer or failed change to try again while the page is hidden, where its time would run out unseen. */
   #letNextIn(): void {
     if (this.#shown.size > 0) {
       return;
@@ -700,7 +722,7 @@ export class Notices {
       this.#presentUndo(offered);
       return;
     }
-    const retryAt = this.#waiting.findIndex(isUndoRetry);
+    const retryAt = this.#waiting.findIndex(isTimedRetry);
     const [next] = this.#waiting.splice(Math.max(retryAt, 0), 1);
     if (next !== undefined) {
       this.show(next);
