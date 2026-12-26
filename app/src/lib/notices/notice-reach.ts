@@ -35,10 +35,27 @@ export function contentEnd(scroller: HTMLElement, end: Element): number {
   return lowest - area.top - scroller.clientTop + scroller.scrollTop;
 }
 
-/** The height of the control a sheet's list opens on, or none for a list of words alone; taller rows further down can be read and tapped a part at a time as they scroll by. */
-export function firstControlHeight(scroller: HTMLElement): number {
-  const heights = [...scroller.querySelectorAll(CONTROLS)].map(
-    (control) => control.getBoundingClientRect().height,
+/** The control a sheet's list opens on, or none for a list of words alone; taller rows further down can be read and tapped a part at a time as they scroll by. */
+function firstControl(scroller: HTMLElement): Element | undefined {
+  return [...scroller.querySelectorAll(CONTROLS)].find(
+    (control) => control.getBoundingClientRect().height > 1,
   );
-  return heights.find((height) => height > 1) ?? 0;
+}
+
+/** Whether the control a sheet's list opens on needs more than the top `clear` pixels: either it is taller than that, or the list opens with a part of it further down. */
+export function cutsFirstControl(
+  scroller: HTMLElement,
+  clear: number,
+): boolean {
+  const control = firstControl(scroller);
+  if (control === undefined) {
+    return false;
+  }
+  const { top, height } = control.getBoundingClientRect();
+  const start =
+    top -
+    scroller.getBoundingClientRect().top -
+    scroller.clientTop +
+    scroller.scrollTop;
+  return height > clear || (start < clear && start + height > clear);
 }

@@ -50,6 +50,7 @@ const SCREENS = [
 ] as const;
 const [SMALL_PHONE] = SCREENS;
 const NARROWEST = { width: 320, height: 640 };
+const TALLER_PHONE = { width: 360, height: 740 };
 const EVERY_SIZE = [
   ...SCREENS.map((screen) => ({ screen, scale: 1 })),
   { screen: NARROWEST, scale: LARGEST_TEXT_SCALE },
@@ -176,6 +177,51 @@ function coveredIn(overlay: Locator): Promise<string[]> {
           ];
     });
   });
+}
+
+/** Which points of a control something else lies over where it stands, nothing scrolled: its middle and the middle of each edge. */
+function coveredWhereItStands(control: Locator): Promise<string[]> {
+  return control.evaluate((element) => {
+    const EDGE_INSET_PX = 2;
+    const box = element.getBoundingClientRect();
+    const middle = {
+      x: box.left + box.width / 2,
+      y: box.top + box.height / 2,
+    };
+    return [
+      { name: "middle", ...middle },
+      { name: "top", ...middle, y: box.top + EDGE_INSET_PX },
+      { name: "bottom", ...middle, y: box.bottom - EDGE_INSET_PX },
+      { name: "left", ...middle, x: box.left + EDGE_INSET_PX },
+      { name: "right", ...middle, x: box.right - EDGE_INSET_PX },
+    ].flatMap(({ name, x, y }) => {
+      const found = document.elementFromPoint(x, y);
+      return found !== null && element.contains(found) ? [] : [name];
+    });
+  });
+}
+
+/** The app's own text size over the phone's, which the web view draws as a zoom of the type alone. */
+interface AndroidTextSize {
+  readonly app: "system" | "larger" | "largest";
+  readonly phone: number;
+}
+
+async function growTextLikeAndroid(
+  page: Page,
+  { app, phone }: AndroidTextSize,
+): Promise<void> {
+  await page.addInitScript(
+    ([size, css]) => {
+      localStorage.setItem("omnileaf.textSize", size);
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = css;
+        document.head.append(style);
+      });
+    },
+    [app, `html { text-size-adjust: ${String(phone)}%; }`] as const,
+  );
 }
 
 async function holdTheSheetAsItLeaves(sheet: Locator): Promise<void> {
@@ -632,6 +678,22 @@ async function keepNoticesUpLonger(page: Page): Promise<void> {
   }, NOTICE_SECONDS);
 }
 
+async function goToTheReader(page: Page): Promise<void> {
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: new RegExp(`${SERIES_TITLE} v01`) })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  ).toBeVisible();
+  if (
+    await page.getByRole("button", { name: "Show the controls" }).isVisible()
+  ) {
+    await page.keyboard.press("m");
+  }
+}
+
 async function goTo(
   page: Page,
   overlay: Overlay,
@@ -668,19 +730,7 @@ async function goTo(
   } else {
     storageAnswer.resolve(PLENTY);
   }
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: new RegExp(`${SERIES_TITLE} v01`) })
-    .first()
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Reading settings", exact: true }),
-  ).toBeVisible();
-  if (
-    await page.getByRole("button", { name: "Show the controls" }).isVisible()
-  ) {
-    await page.keyboard.press("m");
-  }
+  await goToTheReader(page);
   if (timing === "while it is open") {
     await page.getByRole("button", { name: "Bookmark this page" }).click();
   }
@@ -764,6 +814,69 @@ test.describe(
         });
       }
     }
+
+    for (const { screen, text } of [
+      { screen: NARROWEST, text: { app: "system", phone: 100 } },
+      { screen: NARROWEST, text: { app: "largest", phone: 130 } },
+      { screen: SMALL_PHONE, text: { app: "system", phone: 115 } },
+      { screen: SMALL_PHONE, text: { app: "larger", phone: 100 } },
+      { screen: TALLER_PHONE, text: { app: "system", phone: 150 } },
+      { screen: TALLER_PHONE, text: { app: "largest", phone: 115 } },
+    ] as const) {
+      const size = `${String(screen.width)}x${String(screen.height)}, the app's text ${text.app} and the phone's at ${String(text.phone)}%`;
+
+      for (const timing of TIMINGS) {
+        test(`leaves the field Reading settings opens on clear of a tall notice at ${size}, with a notice there ${timing}`, async ({
+          page,
+        }) => {
+          await page.setViewportSize(screen);
+          await growTextLikeAndroid(page, text);
+          await openUnderANotice(page, READING_SETTINGS_BY_SCRIPT, timing);
+          const preset = page.getByRole("combobox", {
+            name: "Preset",
+            exact: true,
+          });
+
+          await expect.poll(() => coveredWhereItStands(preset)).toEqual([]);
+
+          await page.keyboard.press("Escape");
+          await expect(READING_SETTINGS.shown(page)).toHaveCount(0);
+          await expect.poll(() => coveredIn(notice(page))).toEqual([]);
+        });
+      }
+    }
+
+    test("keeps an Undo that waits under a sheet, with its whole time once the sheet closes", async ({
+      page,
+    }) => {
+      await page.clock.install();
+      await page.setViewportSize(NARROWEST);
+      await growTextLikeAndroid(page, { app: "largest", phone: 200 });
+      storageAnswer.resolve(PLENTY);
+      await page.goto(SERIES_PAGE);
+      await page
+        .getByRole("button", { name: `Mark ${SERIES_TITLE} read`, exact: true })
+        .click();
+      await noticeAtRest(page);
+      await goToTheReader(page);
+      await READING_SETTINGS_BY_SCRIPT.open(page);
+      const sheet = READING_SETTINGS.shown(page);
+      await settle(sheet);
+      await expect.poll(() => coveredIn(sheet)).toEqual([]);
+      const undo = notice(page).getByRole("button", { name: "Undo" });
+
+      await page.clock.fastForward(2 * NOTICE_SECONDS * SECOND_MS);
+      await page.clock.runFor(SECOND_MS);
+      await expect(undo).toHaveCount(1);
+
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      await expect.poll(() => coveredIn(notice(page))).toEqual([]);
+      await page.clock.fastForward((NOTICE_SECONDS / 2) * SECOND_MS);
+      await expect(undo).toBeVisible();
+      await page.clock.fastForward(NOTICE_SECONDS * SECOND_MS);
+      await expect(notice(page)).toHaveCount(0);
+    });
 
     for (const { backend, prepare, overlays } of OTHER_OVERLAYS) {
       test.describe(overlays.map(({ name }) => name).join(", "), () => {
