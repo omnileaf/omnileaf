@@ -36,7 +36,9 @@
   const order = $derived(ORDER_LABELS[direction]());
 </script>
 
-<div class="ms-auto flex flex-1 items-center justify-end gap-sm">
+<div
+  class="ms-auto flex flex-1 items-center justify-end gap-sm max-medium:flex-wrap"
+>
   <BookSearchField {search} {onSearch} />
   <DropdownMenu>
     <DropdownMenuTrigger>
@@ -45,7 +47,7 @@
           {...props}
           look="outline"
           aria-label={m.series_sort({ order })}
-          class="flex shrink-0 items-center justify-center gap-sm rounded-shadcn-button border-transparent bg-transparent px-md text-small font-medium block-pointer-button hover:bg-hover"
+          class="flex shrink-0 items-center justify-center gap-sm rounded-shadcn-button border-transparent bg-transparent px-md text-small font-medium block-pointer-button hover:bg-hover max-medium:block-auto max-medium:max-inline-full max-medium:min-block-pointer-button"
         >
           <ArrowDownUp size={ICON_SIZE} aria-hidden="true" />
           <span class="grid">
