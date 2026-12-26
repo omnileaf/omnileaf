@@ -92,6 +92,7 @@ function walkOn(platform: Platform): void {
     test("offers Undo under a stand-in if the deletion finishes in Screenshot mode", async ({
       page,
     }) => {
+      await page.clock.install();
       await openTags(page);
       await page
         .getByRole("button", { name: `Delete ${SAMPLE_TAG}`, exact: true })
@@ -100,8 +101,12 @@ function walkOn(platform: Platform): void {
       expect(await reached.promise).toBe(SAMPLE_TAG);
 
       await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+      await expect(
+        page.getByText("Screenshot mode is on", { exact: true }),
+      ).toBeAttached();
       deleted.resolve([]);
       await settleOnceAnswered(page);
+      await page.clock.fastForward(NOTICE_WINDOW_MS);
 
       await expect(page.getByText(/^Tag \d+ deleted$/)).toBeVisible();
       await expect(
