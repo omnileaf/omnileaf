@@ -56,7 +56,7 @@
     "flex items-start gap-native-row-gap py-md ps-native-row-start pe-native-row-end min-block-native-row-two";
   /** Puts a permission's state under its words where large text leaves no room beside them. */
   const ANDROID_WORDS =
-    "flex grow flex-wrap items-start gap-x-native-row-gap self-stretch min-inline-none";
+    "flex grow flex-wrap gap-x-native-row-gap self-stretch min-inline-none";
   const ANDROID_PHONE_ROW =
     "flex items-center gap-native-row-gap py-native-row-block ps-native-row-start pe-native-row-end min-block-native-row-two";
   const ANDROID_LABEL = "font-regular tracking-native-row-title";
@@ -245,7 +245,11 @@
           </span>
         {/if}
         {#if android.isOn}
-          <span class={ANDROID_WORDS}>{@render wordsAndState(row)}</span>
+          <span
+            class={[ANDROID_WORDS, phone.isOn ? "items-center" : "items-start"]}
+          >
+            {@render wordsAndState(row)}
+          </span>
         {:else}
           {@render wordsAndState(row)}
         {/if}
