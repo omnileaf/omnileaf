@@ -194,7 +194,11 @@ export class Notices {
   }
 
   show(notice: Notice): void {
-    if (this.#queuesOneAtATime && (this.#shown.size > 0 || this.#leaving > 0)) {
+    const isAnotherAhead =
+      this.#shown.size > 0 ||
+      this.#leaving > 0 ||
+      this.#undosWaiting.length > 0;
+    if (this.#queuesOneAtATime && isAnotherAhead) {
       this.#waiting.push(notice);
       return;
     }

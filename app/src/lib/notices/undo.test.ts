@@ -560,6 +560,28 @@ test("keeps a plain notice behind the waiting offer while the app is in the back
   expect(notices.onScreen).toHaveLength(0);
 });
 
+test("queues a notice made in the background behind the offer already waiting", async () => {
+  const { notices, hidePage, letGo } = await twoOffersWhileOneLeaves();
+  await letGo();
+  const [second] = notices.onScreen;
+  hidePage(true);
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await letGo();
+
+  notices.show({ tone: "warning", icon: CircleCheck, title: "Not undone" });
+  expect(notices.onScreen).toHaveLength(0);
+
+  hidePage(false);
+  expect(notices.onScreen).toHaveLength(1);
+  const [third] = notices.onScreen;
+  expect(third).not.toBe(second);
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await letGo();
+  expect(notices.onScreen).toHaveLength(1);
+  expect(notices.onScreen[0]).not.toBe(third);
+  expect(notices.onScreen[0]?.politeness).toBe("assertive");
+});
+
 test("commits every waiting offer in turn once nothing tells when a notice has gone", async () => {
   const { committed, stopWaiting, letGo } = await twoOffersWhileOneLeaves();
   await letGo();
