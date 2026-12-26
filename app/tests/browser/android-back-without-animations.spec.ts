@@ -16,6 +16,7 @@ import { sampleLibraryOn } from "./screens.ts";
 const SERIES = `/series/${sampleSeriesId(21)}`;
 const SETTINGS = "/settings";
 const PRIVACY = "/settings/privacy";
+const ANIMATIONS = "/settings/advanced/animations";
 const LEAVING = "[data-leaving-screen]";
 
 const SWIPED_PAGES = [
@@ -105,6 +106,22 @@ for (const { name, from, path } of SWIPED_PAGES) {
     await expect(page.locator("[data-previous-screen]")).toHaveCount(0);
   });
 }
+
+test("takes the page away at once with Navigation turned off in the app", async ({
+  page,
+}) => {
+  await page.goto(SETTINGS);
+  await expect(page.getByRole("main")).toBeVisible();
+  await followInApp(page, ANIMATIONS);
+  const navigation = page.getByRole("switch", { name: "Navigation" });
+  await navigation.click();
+  await expect(navigation).not.toBeChecked();
+
+  await swipeBack(page, SETTINGS);
+
+  await expect(page.locator("html")).toHaveAttribute("data-leaving-fades", "");
+  await expect(page.locator(LEAVING)).toHaveCount(0);
+});
 
 test("still fades the page out over 90 ms with reduced motion alone", async ({
   page,
