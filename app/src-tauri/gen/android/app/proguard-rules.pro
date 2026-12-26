@@ -29,3 +29,5 @@
 -keepclasseswithmembernames,includedescriptorclasses class app.omnileaf.NativePanelPreviews {
     native <methods>;
 }
+# A scan's folder calls are handed over by their JNI name and answered by a method called by name.
+-keep class app.omnileaf.folderaccess.FolderCalls { *; }

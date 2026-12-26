@@ -9,6 +9,7 @@ use tauri::{
 use crate::{
     Document, DocumentId, DocumentUri, Documents, HandedDocument, PersistedGrant,
     descriptor::OpenedDocument,
+    direct_calls::ask,
     handed_messages::{HandedReply, HandedRequest},
     tree_messages::{
         DocumentRequest, GrantRequest, Grants, Listing, PickRequest, PickedTree, Standing,
@@ -123,25 +124,18 @@ impl<R: Runtime> FolderAccess<R> {
 
 impl<R: Runtime> Documents for FolderAccess<R> {
     fn children(&self, tree: &TreeUri, folder: Option<&DocumentId>) -> io::Result<Vec<Document>> {
-        let listing: Listing = self
-            .0
-            .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::children_of(tree, folder))
-            .map_err(io_error)?;
+        let listing: Listing = ask(LIST_DOCUMENTS, &DocumentRequest::children_of(tree, folder))?;
         Ok(listing.into_documents())
     }
 
     fn open(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<File> {
-        let opened: OpenedDocument = self
-            .0
-            .run_mobile_plugin(OPEN_DOCUMENT, DocumentRequest::document(tree, document))
-            .map_err(io_error)?;
+        let opened: OpenedDocument =
+            ask(OPEN_DOCUMENT, &DocumentRequest::document(tree, document))?;
         File::try_from(opened)
     }
 
     fn delete(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<()> {
-        self.0
-            .run_mobile_plugin(DELETE_DOCUMENT, DocumentRequest::document(tree, document))
-            .map_err(io_error)
+        ask(DELETE_DOCUMENT, &DocumentRequest::document(tree, document))
     }
 
     fn children_placed(
@@ -149,10 +143,7 @@ impl<R: Runtime> Documents for FolderAccess<R> {
         tree: &TreeUri,
         folder: &DocumentId,
     ) -> io::Result<(Vec<Document>, Option<Vec<String>>)> {
-        let listing: Listing = self
-            .0
-            .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::placed(tree, folder))
-            .map_err(io_error)?;
+        let listing: Listing = ask(LIST_DOCUMENTS, &DocumentRequest::placed(tree, folder))?;
         Ok(listing.into_placed())
     }
 
@@ -161,10 +152,7 @@ impl<R: Runtime> Documents for FolderAccess<R> {
         tree: &TreeUri,
         document: &DocumentId,
     ) -> io::Result<(File, Option<Vec<String>>)> {
-        let opened: OpenedDocument = self
-            .0
-            .run_mobile_plugin(OPEN_DOCUMENT, DocumentRequest::placed(tree, document))
-            .map_err(io_error)?;
+        let opened: OpenedDocument = ask(OPEN_DOCUMENT, &DocumentRequest::placed(tree, document))?;
         opened.into_placed()
     }
 }
