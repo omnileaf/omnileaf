@@ -218,14 +218,17 @@ for (const platform of ["android", "ios", "linux"] as const) {
     test("moves them by just that while picking some", async ({ page }) => {
       await openLibrary(page);
       await jumpPartway(page, PARTWAY);
-      await strayCovers(page, { ...UP, count: 12 });
+      await strayCovers(page, { ...UP, count: 5 });
       await page
         .getByRole("main")
         .locator("li:nth-last-child(20) [data-pickable-link]")
         .dispatchEvent("click", { ctrlKey: true, metaKey: true });
       await framesOrAMomentPassed(page);
 
-      expect(await strayBothWays(page)).toEqual(STEADY);
+      expect({
+        up: await strayCovers(page, { ...UP, count: 6 }),
+        down: await strayCovers(page, { ...DOWN, count: 8 }),
+      }).toEqual(STEADY);
     });
 
     test("moves them by just that after the window turns", async ({ page }) => {

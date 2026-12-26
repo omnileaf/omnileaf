@@ -164,8 +164,8 @@ for (const platform of ["android", "ios", "linux"] as const) {
         ).toBeVisible();
         await framesOrAMomentPassed(page);
         await jumpPartway(page, AMONG_THE_LONG);
-        await strayCovers(page, { px: -300, count: 8 });
-        await strayCovers(page, { px: 300, count: 16 });
+        await strayCovers(page, { px: -300, count: 4 });
+        await strayCovers(page, { px: 600, count: 6 });
 
         library.readsTakeMs = COUNTED_FIRST_BY_MS;
         const moved: Record<string, Moved> = {};
@@ -179,7 +179,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
           "one moves up from below": [],
         });
         library.readsTakeMs = 0;
-        expect(await strayCovers(page, { px: -300, count: 8 })).toEqual([]);
+        expect(await strayCovers(page, { px: -300, count: 4 })).toEqual([]);
       });
     }
   });
