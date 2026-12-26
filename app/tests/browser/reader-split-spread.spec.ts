@@ -78,10 +78,12 @@ async function beginSwipe(
   return { finish: () => page.mouse.up() };
 }
 
+/** Waits for the menu to take the focus, since a key pressed before that turns the page instead. */
 async function openSplitWithKeys(page: Page): Promise<void> {
   await page.getByRole("button", { name: READER_MORE }).press("Enter");
   const choice = page.getByRole("menuitem", { name: "Split spread" });
   await expect(choice).toBeVisible();
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
@@ -145,6 +147,22 @@ async function lockProgress(page: Page): Promise<void> {
   await expect(lock).toHaveCount(0);
 }
 
+/** Waits until the page is laid out for the room it has, since the room changes size a moment before the page when the controls come or go. */
+async function fitsItsRoom(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.locator("[data-shown-page]").evaluate((room) => {
+        const shown = room.querySelector('[data-turns="0"]');
+        return (
+          shown !== null &&
+          Number.parseFloat(getComputedStyle(shown).minHeight) ===
+            room.clientHeight
+        );
+      }),
+    )
+    .toBe(true);
+}
+
 async function expectZoomAt(
   page: Page,
   image: Locator,
@@ -154,6 +172,7 @@ async function expectZoomAt(
     clickDelay = 0,
   }: { visible?: Locator; clickDelay?: number } = {},
 ): Promise<void> {
+  await fitsItsRoom(page);
   const artwork = await boxOf(image);
   const frame = await boxOf(visible);
   const point = {
@@ -302,6 +321,7 @@ for (const reversed of [false, true]) {
       exact: true,
     });
     if (await hide.isVisible()) await page.keyboard.press("m");
+    await expect(reveal).toBeVisible();
 
     await expectZoomAt(page, first, 0.5);
     await expectHalf(2, !reversed);
