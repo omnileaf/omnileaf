@@ -1,5 +1,8 @@
 use super::*;
-use crate::{ChosenFolder, RecentKind, choose_folder, recent, this_install::this_install};
+use crate::{
+    ChosenFolder, RecentKind, choose_folder, chosen_folder::choose_folder_between_runs, recent,
+    this_install::this_install,
+};
 
 const CHOSEN_TREE: &str = "content://documents.test/tree/cloud%3ASaved";
 const OTHER_TREE: &str = "content://documents.test/tree/cloud%3AElsewhere";
@@ -77,12 +80,13 @@ fn choose(library: &TestLibrary, tree: &str) {
 }
 
 fn choose_at(library: &TestLibrary, tree: &str, location: &str) -> io::Result<()> {
-    choose_folder(
+    choose_folder_between_runs(
         library.path(),
         ChosenFolder {
             tree: tree.to_owned(),
             location: location.to_owned(),
         },
+        &Mutex::new(()),
         || panic!("no run is under way"),
     )
 }

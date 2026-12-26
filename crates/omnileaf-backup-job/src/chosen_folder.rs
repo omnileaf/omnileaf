@@ -1,7 +1,7 @@
 use std::{
     fs, io,
     path::Path,
-    sync::{PoisonError, TryLockError},
+    sync::{Mutex, PoisonError, TryLockError},
 };
 
 use serde::{Deserialize, Serialize};
@@ -169,12 +169,22 @@ pub fn choose_folder(
     picked: ChosenFolder,
     waits: impl FnOnce(),
 ) -> io::Result<()> {
-    let _folder_steps = match FOLDER_STEPS.try_lock() {
+    choose_folder_between_runs(data_folder, picked, &FOLDER_STEPS, waits)
+}
+
+/// Saves the choice while no run holds `folder_steps`, calling `waits` before waiting for one that does.
+pub(crate) fn choose_folder_between_runs(
+    data_folder: &Path,
+    picked: ChosenFolder,
+    folder_steps: &Mutex<()>,
+    waits: impl FnOnce(),
+) -> io::Result<()> {
+    let _folder_steps = match folder_steps.try_lock() {
         Ok(held) => held,
         Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
         Err(TryLockError::WouldBlock) => {
             waits();
-            FOLDER_STEPS.lock().unwrap_or_else(PoisonError::into_inner)
+            folder_steps.lock().unwrap_or_else(PoisonError::into_inner)
         }
     };
     let home = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
