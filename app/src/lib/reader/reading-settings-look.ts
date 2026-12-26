@@ -79,3 +79,23 @@ export function readingSettingsSheetLook(
   const phone = phoneOf(platform, width);
   return phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone];
 }
+
+export interface AutoScrollSpeedSheetLook extends ReadingSettingsSheetLook {
+  readonly end: string;
+}
+
+/** The speed sheet has no tabs, so on an Android phone its title follows the handle in the flow and its rows start closer to the title. */
+export function autoScrollSpeedSheetLook(
+  platform: Platform,
+  width: WidthClass,
+): AutoScrollSpeedSheetLook {
+  const look = readingSettingsSheetLook(platform, width);
+  return look.phone === "android"
+    ? {
+        ...look,
+        header: "flex items-center ps-lg pe-sm",
+        list: "pbs-speed-sheet-start",
+        end: "pbe-speed-sheet-end",
+      }
+    : { ...look, end: "pbe-sheet-bottom" };
+}

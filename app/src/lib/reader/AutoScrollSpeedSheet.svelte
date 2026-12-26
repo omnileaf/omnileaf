@@ -11,7 +11,7 @@
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import type { ReaderSettings } from "./reader-settings.svelte.ts";
   import { readingSettingsContentLook } from "./reading-settings-content-look.ts";
-  import { readingSettingsSheetLook } from "./reading-settings-look.ts";
+  import { autoScrollSpeedSheetLook } from "./reading-settings-look.ts";
 
   let {
     isOpen,
@@ -29,7 +29,7 @@
 
   const chrome = getReaderChrome();
   const sheet = $derived(
-    readingSettingsSheetLook(chrome.platform, chrome.width),
+    autoScrollSpeedSheetLook(chrome.platform, chrome.width),
   );
   const content = $derived(
     readingSettingsContentLook(chrome.platform, chrome.width),
@@ -67,8 +67,9 @@
     </div>
     <div
       class={[
-        "overflow-y-auto pbe-sheet-bottom",
+        "overflow-y-auto",
         sheet.list,
+        sheet.end,
         content.group,
         sheet.body,
       ]}
