@@ -1,3 +1,4 @@
+mod cut_page;
 mod decode;
 mod error;
 mod format;
