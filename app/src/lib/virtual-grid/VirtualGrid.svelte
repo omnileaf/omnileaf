@@ -81,12 +81,20 @@
   const NEAR_END_ROWS = 2;
   const UNKNOWN_SIZE = -1;
   const MOST_LOOKS_IN_A_FRAME = 4;
+  const SAME_SIZE_PX = 0.1;
 
   interface Measure {
     readonly columns: number;
     readonly rowStride: number;
     readonly headingStride: number;
     readonly droppedRowGap: number;
+    readonly unevenRows: UnevenRows;
+  }
+
+  /** How much more room the drawn rows of a grid take than as many even ones, known once its last row is drawn. */
+  interface UnevenRows {
+    readonly count: number;
+    readonly extra: number;
   }
 
   interface Sizing {
@@ -167,7 +175,10 @@
       start: rows.start,
       end: rows.end,
       before: rows.firstRow * measure.rowStride,
-      size: rows.rows * measure.rowStride - gapUnderLastRow,
+      size:
+        rows.rows * measure.rowStride +
+        measure.unevenRows.extra -
+        gapUnderLastRow,
     };
   });
   const drawn = $derived(
@@ -207,11 +218,34 @@
     return {
       ...rows,
       droppedRowGap: trailingGap === "dropped" ? rowGapOf(grid) : 0,
+      unevenRows: measuredUnevenRows(grid, rows, scale),
       headingStride:
         measuredHeadingStride(grid, scale) ??
         measure?.headingStride ??
         rows.rowStride,
     };
+  }
+
+  function measuredUnevenRows(
+    grid: HTMLUListElement,
+    { columns, rowStride }: Pick<Measure, "columns" | "rowStride">,
+    scale: number,
+  ): UnevenRows {
+    if (columns === 1) {
+      return { count, extra: 0 };
+    }
+    const drawnCount = grid.childElementCount;
+    const isLastRowDrawn =
+      drawn.end === count && drawnCount === drawn.end - drawn.start;
+    if (!isLastRowDrawn) {
+      return measure?.columns === columns && measure.unevenRows.count === count
+        ? measure.unevenRows
+        : { count, extra: 0 };
+    }
+    const evenSize = Math.ceil(drawnCount / columns) * rowStride;
+    const size =
+      laidOutSize(grid.getBoundingClientRect().height, scale) + rowGapOf(grid);
+    return { count, extra: size - evenSize };
   }
 
   function rowGapOf(grid: Element | null): number {
@@ -449,12 +483,20 @@
     return at.columns === 1 && rowSizes.size > 0;
   }
 
+  function isSameUnevenRows(one: UnevenRows, other: UnevenRows): boolean {
+    return (
+      Math.abs(one.extra - other.extra) < SAME_SIZE_PX &&
+      (one.extra === 0 || one.count === other.count)
+    );
+  }
+
   function isSameMeasure(one: Measure, other: Measure | undefined): boolean {
     return (
       other !== undefined &&
       one.columns === other.columns &&
       one.headingStride === other.headingStride &&
       one.droppedRowGap === other.droppedRowGap &&
+      isSameUnevenRows(one.unevenRows, other.unevenRows) &&
       (one.rowStride === other.rowStride || isPlacedByRowSizes(one))
     );
   }

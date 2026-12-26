@@ -189,6 +189,37 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
     });
   });
 
+  test.describe("a series with books that are not connected", () => {
+    test.use({
+      backend: designsOnAndroid({
+        content: "designs-split-series",
+        missing: "drive",
+        volume6: "present",
+      }),
+    });
+
+    test("leaves 24 px between the words of its last books and the next heading", async ({
+      page,
+    }) => {
+      await openSeriesPage(page, MANGA);
+      const lastWords = page
+        .getByRole("list", { name: "Volumes" })
+        .getByText("Not connected")
+        .last();
+      const heading = page.getByRole("heading", {
+        name: "Also in your library",
+      });
+      await heading.scrollIntoViewIfNeeded();
+
+      await expect
+        .poll(async () => {
+          const words = await boxOf(lastWords);
+          return (await boxOf(heading)).y - (words.y + words.height);
+        })
+        .toBeCloseTo(24, 0);
+    });
+  });
+
   test.describe("a series that is not connected", () => {
     test.use({
       backend: designsOnAndroid({
