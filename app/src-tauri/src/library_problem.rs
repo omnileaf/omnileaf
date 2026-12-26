@@ -43,6 +43,7 @@ impl Opening {
 /// What opening the library came to, at launch or on a later try, which only the first page is told without another try.
 pub(crate) struct LibraryAtLaunch {
     standing: Mutex<Standing>,
+    covers_opening: Mutex<()>,
 }
 
 struct Standing {
@@ -85,6 +86,20 @@ impl LibraryAtLaunch {
     pub(crate) async fn home_arrival(&self) -> Option<HomeArrival> {
         self.standing.lock().await.home_arrival
     }
+
+    /// Opens the covers for a page that finds them missing, one page at a time, so a second one finds what the first opened.
+    pub(crate) async fn open_missing_covers<Trying>(
+        &self,
+        are_open: impl Fn() -> bool + Send + Sync,
+        open: impl FnOnce() -> Trying + Send,
+    ) where
+        Trying: Future<Output = ()> + Send,
+    {
+        let _turn = self.covers_opening.lock().await;
+        if !are_open() {
+            open().await;
+        }
+    }
 }
 
 impl From<Opening> for LibraryAtLaunch {
@@ -97,13 +112,19 @@ impl From<Opening> for LibraryAtLaunch {
                 }),
                 home_arrival: opening.home_arrival,
             }),
+            covers_opening: Mutex::default(),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io;
+    use std::{
+        io,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
+
+    use tokio::task::yield_now;
 
     use super::*;
 
@@ -206,6 +227,26 @@ mod tests {
         launch.problem_for_a_page(|| async { OPENED }).await;
 
         assert_eq!(launch.home_arrival().await, Some(HomeArrival::Moved));
+    }
+
+    #[tokio::test]
+    async fn opens_missing_covers_once_for_two_pages_at_once() {
+        let launch = LibraryAtLaunch::from(OPENED);
+        let (begun, opened) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let load_a_page = || {
+            launch.open_missing_covers(
+                || opened.load(Ordering::SeqCst) > 0,
+                || async {
+                    begun.fetch_add(1, Ordering::SeqCst);
+                    yield_now().await;
+                    opened.fetch_add(1, Ordering::SeqCst);
+                },
+            )
+        };
+
+        tokio::join!(load_a_page(), load_a_page());
+
+        assert_eq!(begun.into_inner(), 1);
     }
 
     #[test]

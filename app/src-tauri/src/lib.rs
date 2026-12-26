@@ -278,17 +278,20 @@ pub(crate) async fn open_again(app: AppHandle) -> Opening {
 
 /// Gives a later screen its covers and pages when only they failed at launch.
 pub(crate) async fn open_missing_covers(app: AppHandle) {
-    if app.try_state::<ResourceRouter>().is_some() {
-        return;
-    }
-    let opening = tauri::async_runtime::spawn_blocking(move || {
-        if let Ok(config) = RuntimeConfig::from_environment() {
-            open_covers_and_pages(&app, config.data_dir.as_deref());
+    let opening = async || {
+        let covers_app = app.clone();
+        let opening = tauri::async_runtime::spawn_blocking(move || {
+            if let Ok(config) = RuntimeConfig::from_environment() {
+                open_covers_and_pages(&covers_app, config.data_dir.as_deref());
+            }
+        });
+        if let Err(error) = opening.await {
+            tracing::error!(error = %describe_error(&error), "start the covers and pages again");
         }
-    });
-    if let Err(error) = opening.await {
-        tracing::error!(error = %describe_error(&error), "start the covers and pages again");
-    }
+    };
+    app.state::<LibraryAtLaunch>()
+        .open_missing_covers(|| app.try_state::<ResourceRouter>().is_some(), opening)
+        .await;
 }
 
 fn open_library(
