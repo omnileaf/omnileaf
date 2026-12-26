@@ -25,11 +25,29 @@ declare global {
   }
 }
 
-/** Scrolls until the list draws `row`, from the top again after the end, as a busy browser may scroll past rows before it draws them. */
+/** Waits for the browser to draw the rows a list starts with, told by an observer that only a drawn frame reaches, as a cold browser can take seconds over the first one. */
+async function firstRowsDrawn(page: Page): Promise<void> {
+  await page
+    .getByRole("main")
+    .locator("li, tr")
+    .first()
+    .evaluate(
+      (row) =>
+        new Promise<void>((resolve) => {
+          new IntersectionObserver((_, observer) => {
+            observer.disconnect();
+            resolve();
+          }).observe(row);
+        }),
+    );
+}
+
+/** Scrolls until the list draws `row`, from the top again after the end, and tells the page of each scroll itself, as a busy browser can run a held clock's animation frames long before it reports the scroll. */
 export async function scrollUntilDrawn(
   page: Page,
   row: Locator,
 ): Promise<void> {
+  await firstRowsDrawn(page);
   await expect
     .poll(
       async () => {
@@ -38,6 +56,7 @@ export async function scrollUntilDrawn(
             const { scrollTop, clientHeight, scrollHeight } = scroller;
             const isAtEnd = scrollTop + clientHeight >= scrollHeight - 1;
             scroller.scrollTop = isAtEnd ? 0 : scrollTop + clientHeight / 2;
+            scroller.dispatchEvent(new Event("scroll"));
           });
           await framesPassed(page);
         }
@@ -48,7 +67,7 @@ export async function scrollUntilDrawn(
     .toBe(1);
 }
 
-/** Notes every frame drawn once the screen shown now has gone, by an observer told only of what was laid out, as WebKit runs animation frames it never draws. */
+/** Notes every frame drawn once the screen shown now has gone, by an observer told only of what was laid out, as a held clock runs animation frames the browser never draws. */
 export async function recordFrames(
   page: Page,
   { href }: Pick<OpenedRow, "href">,
