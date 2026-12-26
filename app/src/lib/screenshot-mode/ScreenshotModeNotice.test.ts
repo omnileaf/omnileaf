@@ -216,3 +216,18 @@ test("leaves an elapsed Undo offer settled if Screenshot mode turns on during it
   expect(document.body.textContent).not.toContain(PRIVATE_UNDO);
   expect(document.body.textContent).not.toContain(PRIVATE_UNDO_BODY);
 });
+
+test("android hides the words of an Undo offer that waited out Screenshot mode turning on, and still lets the person undo it", async () => {
+  const { notices, enableMode } = await pendingUndo("android");
+  const undo = vi.fn();
+  notices.offerUndo({ title: `${PRIVATE_UNDO} again`, undo });
+
+  enableMode();
+
+  const waited = page.getByText("Undo is available", { exact: true });
+  await expect.element(waited).toBeVisible();
+  expect(document.body.textContent).not.toContain(PRIVATE_UNDO);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  expect(undo).toHaveBeenCalledOnce();
+  await expect.element(page.getByText("Screenshot mode is on")).toBeVisible();
+});

@@ -1,3 +1,4 @@
+import { CircleCheck } from "@lucide/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -389,7 +390,14 @@ test("lets the offer lapse when no screen reader is on", async () => {
 /** Notices as an Android phone shows them, one at a time, each let in once `letGo` says the one before has gone. */
 function oneAtATime() {
   const leaving: (() => void)[] = [];
-  const notices = new Notices(undefined, "infoBars", true);
+  let isHidden = false;
+  const listeners: (() => void)[] = [];
+  const notices = new Notices(undefined, "infoBars", true, undefined, {
+    isHidden: () => isHidden,
+    onChange: (listener) => {
+      listeners.push(listener);
+    },
+  });
   const stopWaiting = notices.waitForExits(
     () =>
       new Promise((gone) => {
@@ -413,6 +421,12 @@ function oneAtATime() {
     committed,
     undone,
     offer,
+    hidePage: (hides: boolean) => {
+      isHidden = hides;
+      for (const listener of listeners) {
+        listener();
+      }
+    },
     letGo: async () => {
       leaving.shift()?.();
       await settled();
@@ -500,6 +514,72 @@ test("undoes nothing from the keyboard while the offers made since wait unseen, 
 
   expect(undone).toEqual([]);
   expect(committed).toEqual(["first", "second", "third"]);
+});
+
+test("lets no waiting offer in while the app is in the background, then shows it for its whole time", async () => {
+  const { notices, committed, hidePage, letGo } =
+    await twoOffersWhileOneLeaves();
+  await letGo();
+
+  hidePage(true);
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await letGo();
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 6);
+  await settled();
+  expect(notices.onScreen).toHaveLength(0);
+  expect(committed).toEqual(["first", "second"]);
+
+  hidePage(false);
+  expect(notices.onScreen).toHaveLength(1);
+  vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+  await settled();
+  expect(committed).toEqual(["first", "second"]);
+  vi.advanceTimersByTime(1);
+  await settled();
+  expect(committed).toEqual(["first", "second", "third"]);
+});
+
+test("waits for a notice still going when the app comes back before a waiting offer comes in", async () => {
+  const { notices, hidePage, letGo } = await twoOffersWhileOneLeaves();
+
+  hidePage(true);
+  hidePage(false);
+  expect(notices.onScreen).toHaveLength(0);
+  await letGo();
+
+  expect(notices.onScreen).toHaveLength(1);
+});
+
+test("keeps a plain notice behind the waiting offer while the app is in the background", async () => {
+  const { notices, hidePage, letGo } = await twoOffersWhileOneLeaves();
+  notices.show({ tone: "plain", icon: CircleCheck, title: "Ready" });
+
+  hidePage(true);
+  await letGo();
+
+  expect(notices.onScreen).toHaveLength(0);
+});
+
+test("queues a notice made in the background behind the offer already waiting", async () => {
+  const { notices, hidePage, letGo } = await twoOffersWhileOneLeaves();
+  await letGo();
+  const [second] = notices.onScreen;
+  hidePage(true);
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await letGo();
+
+  notices.show({ tone: "warning", icon: CircleCheck, title: "Not undone" });
+  expect(notices.onScreen).toHaveLength(0);
+
+  hidePage(false);
+  expect(notices.onScreen).toHaveLength(1);
+  const [third] = notices.onScreen;
+  expect(third).not.toBe(second);
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await letGo();
+  expect(notices.onScreen).toHaveLength(1);
+  expect(notices.onScreen[0]).not.toBe(third);
+  expect(notices.onScreen[0]?.politeness).toBe("assertive");
 });
 
 test("commits every waiting offer in turn once nothing tells when a notice has gone", async () => {

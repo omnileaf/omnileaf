@@ -107,6 +107,12 @@ interface ShownOffer extends Shown {
   readonly offer: UndoOffer;
 }
 
+interface OfferedUndo {
+  readonly offer: UndoOffer;
+  /** The notices it was offered among, as Screenshot mode hides the words of those made before it turned on. */
+  readonly batch: ToastBatch;
+}
+
 let toastsMade = 0;
 
 export class Notices {
@@ -126,7 +132,7 @@ export class Notices {
   #untilGone: (() => Promise<void> | undefined) | undefined;
   #leaving = 0;
   /** Offers made while a notice was leaving or others already waited, each to show for its whole time. */
-  readonly #undosWaiting: UndoOffer[] = [];
+  readonly #undosWaiting: OfferedUndo[] = [];
   readonly #afterClear = new Set<() => void>();
   #toastBatch = new ToastBatch();
   #undoShown: ShownOffer | undefined;
@@ -170,7 +176,7 @@ export class Notices {
 
   /** The newest offer still standing, shown or waiting. */
   get undoOffer(): UndoOffer | undefined {
-    return this.#undosWaiting.at(-1) ?? this.#undoShown?.offer;
+    return this.#undosWaiting.at(-1)?.offer ?? this.#undoShown?.offer;
   }
 
   get isUndoShown(): boolean {
@@ -188,7 +194,11 @@ export class Notices {
   }
 
   show(notice: Notice): void {
-    if (this.#queuesOneAtATime && (this.#shown.size > 0 || this.#leaving > 0)) {
+    const isAnotherAhead =
+      this.#shown.size > 0 ||
+      this.#leaving > 0 ||
+      this.#undosWaiting.length > 0;
+    if (this.#queuesOneAtATime && isAnotherAhead) {
       this.#waiting.push(notice);
       return;
     }
@@ -219,6 +229,9 @@ export class Notices {
   }
 
   #followPageVisibility(): void {
+    if (this.#leaving === 0) {
+      this.#letNextIn();
+    }
     for (const id of this.#heldWhileHidden) {
       const lapse = this.#lapses.get(id);
       if (lapse === undefined) {
@@ -276,25 +289,25 @@ export class Notices {
       offer.commit?.();
       return;
     }
+    const offered: OfferedUndo = { offer, batch: this.#toastBatch };
     const covered = this.#undosWaiting.findIndex(
-      (waiting) => waiting === offer.inPlaceOf,
+      (waiting) => waiting.offer === offer.inPlaceOf,
     );
     if (covered >= 0) {
-      this.#undosWaiting[covered] = offer;
+      this.#undosWaiting[covered] = offered;
       return;
     }
     if (this.#undosWaiting.length === 0) {
       this.#undoShown?.toast.dismiss();
     }
     if (this.#leaving > 0 || this.#undosWaiting.length > 0) {
-      this.#undosWaiting.push(offer);
+      this.#undosWaiting.push(offered);
       return;
     }
-    this.#presentUndo(offer);
+    this.#presentUndo(offered);
   }
 
-  #presentUndo(offer: UndoOffer): void {
-    const batch = this.#toastBatch;
+  #presentUndo({ offer, batch }: OfferedUndo): void {
     const shown = this.#present(
       UndoToast,
       (toast) => ({
@@ -541,11 +554,15 @@ export class Notices {
     void gone.then(letIn, letIn);
   }
 
+  /** Lets the next notice in, but no waiting Undo offer while the page is hidden, where its time would run out unseen. */
   #letNextIn(): void {
-    const offer =
+    if (this.#undosWaiting.length > 0 && this.#page.isHidden()) {
+      return;
+    }
+    const offered =
       this.#undoShown === undefined ? this.#undosWaiting.shift() : undefined;
-    if (offer !== undefined) {
-      this.#presentUndo(offer);
+    if (offered !== undefined) {
+      this.#presentUndo(offered);
     }
     if (this.#shown.size > 0) {
       return;

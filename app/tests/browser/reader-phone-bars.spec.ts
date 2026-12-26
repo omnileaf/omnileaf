@@ -65,6 +65,7 @@ const CONTROLS_HIDE_AFTER_MS = 3000;
 const FRAME_MS = 16;
 const CONTROLS_PAUSE_AHEAD_MS = 500;
 const SHEET_SLIDE_MS = 500;
+const TAP_BESIDE_MS = 20;
 const LONG_BOOK_TITLE =
   "Volume 3 · Letters from Across the Northern Sea, Written Every Winter by the Lighthouse Keeper";
 const STRIP_PAGE_SIZE = { width: 800, height: 2400 };
@@ -149,6 +150,13 @@ async function expectControlsHidden(page: Page): Promise<void> {
   for (const bar of await controlBars(page).all()) {
     await expect(bar).toHaveCSS("opacity", "0");
   }
+}
+
+/** Waits for a sheet to have begun to close, as one with the clock stopped can't slide away before its time is run. */
+async function expectClosing(sheet: Locator): Promise<void> {
+  await expect(
+    sheet.and(sheet.page().locator("[data-state=open]")),
+  ).toHaveCount(0);
 }
 
 async function openBookBeforeControlsHide(page: Page): Promise<void> {
@@ -1208,6 +1216,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     );
 
     await page.keyboard.press("Escape");
+    await expectClosing(sheet);
     await page.clock.runFor(SHEET_SLIDE_MS);
     await expect(sheet).toBeHidden();
     await expect(more).toBeFocused();
@@ -1230,16 +1239,22 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBookBeforeControlsHide(page);
-    await topBar(page).getByRole("button", { name: READER_MORE }).click();
+    const more = topBar(page).getByRole("button", { name: READER_MORE });
+    await more.click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await expect(sheet).toBeVisible();
+    await page.clock.runFor(SHEET_SLIDE_MS);
+    await expect(sheet.locator(":focus")).toBeAttached();
 
     await page.mouse.click(
       viewportOf(page).width / 2,
       (await boxOf(sheet)).y / 2,
     );
+    await page.clock.runFor(TAP_BESIDE_MS);
+    await expectClosing(sheet);
     await page.clock.runFor(SHEET_SLIDE_MS);
     await expect(sheet).toBeHidden();
+    await expect(more).toBeFocused();
     await page.clock.runFor(CONTROLS_HIDE_AFTER_MS + FRAME_MS);
 
     await expectControlsHidden(page);
