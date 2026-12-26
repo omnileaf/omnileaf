@@ -1,14 +1,20 @@
 import { getContext, setContext } from "svelte";
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-import type { LibraryFolder } from "#lib/ipc/bindings.ts";
+import type { FolderToLink, LibraryFolder } from "#lib/ipc/bindings.ts";
 
 import type { ScanId } from "./folder-scans.ts";
 import type { ReadFolders } from "./library-folders.svelte.ts";
 
 type FolderId = LibraryFolder["id"];
 
+/** Two folders a backup names alike are one hint asked for twice. */
+function hintOf({ name, place }: FolderToLink): string {
+  return JSON.stringify([place, name]);
+}
+
 export class FolderRemovals {
+  readonly #givenUp = new SvelteMap<string, number>();
   readonly #pending = new SvelteSet<FolderId>();
   readonly #pendingImports = new SvelteSet<ScanId>();
   readonly #removedImports = new SvelteSet<ScanId>();
@@ -48,8 +54,43 @@ export class FolderRemovals {
   }
 
   async removed(id: FolderId): Promise<void> {
-    await Promise.allSettled([...this.#rereads].map((reread) => reread()));
+    await this.#reread();
     this.end(id);
+  }
+
+  async #reread(): Promise<void> {
+    await Promise.allSettled([...this.#rereads].map((reread) => reread()));
+  }
+
+  beginGivingUp(folder: FolderToLink): void {
+    const hint = hintOf(folder);
+    this.#givenUp.set(hint, (this.#givenUp.get(hint) ?? 0) + 1);
+  }
+
+  endGivingUp(folder: FolderToLink): void {
+    const hint = hintOf(folder);
+    const left = (this.#givenUp.get(hint) ?? 0) - 1;
+    if (left > 0) {
+      this.#givenUp.set(hint, left);
+    } else {
+      this.#givenUp.delete(hint);
+    }
+  }
+
+  async gaveUp(folder: FolderToLink): Promise<void> {
+    await this.#reread();
+    this.endGivingUp(folder);
+  }
+
+  /** The folders to link without those just given up, each hiding only one of the folders named alike. */
+  notGivenUp(folders: readonly FolderToLink[]): readonly FolderToLink[] {
+    const hidden = new Map(this.#givenUp);
+    return folders.filter((folder) => {
+      const hint = hintOf(folder);
+      const left = hidden.get(hint) ?? 0;
+      hidden.set(hint, left - 1);
+      return left <= 0;
+    });
   }
 
   /** Re-reads a shown folder list once a removal lands and before the folder stops being hidden, so a list read while the removal waited never shows it again. */

@@ -15,8 +15,8 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
-    Library, PLAIN_PANEL_FILE_NAME, PagePanelCropError, PagePanelCropRequest, PagePath, PanelCrop,
-    PanelCropError, PanelCropSize, PanelRect, ResourceRouter, describe_error,
+    CropTurn, Library, PLAIN_PANEL_FILE_NAME, PagePanelCropError, PagePanelCropRequest, PagePath,
+    PanelCrop, PanelCropError, PanelCropSize, PanelRect, ResourceRouter, describe_error,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use serde::{Deserialize, Serialize};
@@ -52,6 +52,28 @@ pub(crate) struct PanelPreviewRequest {
     height: u32,
     page_width: u32,
     page_height: u32,
+    turn: PanelTurn,
+}
+
+/// How far clockwise the reader had turned the page when its crop was opened.
+#[derive(Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PanelTurn {
+    Upright,
+    Quarter,
+    Half,
+    ThreeQuarters,
+}
+
+impl From<PanelTurn> for CropTurn {
+    fn from(turn: PanelTurn) -> Self {
+        match turn {
+            PanelTurn::Upright => Self::Upright,
+            PanelTurn::Quarter => Self::Quarter,
+            PanelTurn::Half => Self::Half,
+            PanelTurn::ThreeQuarters => Self::ThreeQuarters,
+        }
+    }
 }
 
 impl From<PanelPreviewRequest> for PagePanelCropRequest {
@@ -70,6 +92,7 @@ impl From<PanelPreviewRequest> for PagePanelCropRequest {
                     width: request.page_width,
                     height: request.page_height,
                 },
+                turn: request.turn.into(),
             },
         }
     }

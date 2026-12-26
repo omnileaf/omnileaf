@@ -101,7 +101,7 @@ struct PageGeometry {
 }
 
 impl InkMap {
-    fn sample(pixels: &Grid<'_, [u8; 3]>) -> Self {
+    fn sample(pixels: &Grid<'_>) -> Self {
         let step = pixels
             .width
             .max(pixels.height)
@@ -119,7 +119,7 @@ impl InkMap {
         }
     }
 
-    fn panel_rows(&self, original: Size, decoded: &Grid<'_, [u8; 3]>) -> Option<PanelRows> {
+    fn panel_rows(&self, original: Size, decoded: &Grid<'_>) -> Option<PanelRows> {
         let page = PageGeometry {
             original,
             decoded_width: decoded.width,
@@ -211,7 +211,7 @@ impl InkMap {
     }
 }
 
-fn cell_has_ink(pixels: &Grid<'_, [u8; 3]>, step: usize, x: usize, y: usize) -> bool {
+fn cell_has_ink(pixels: &Grid<'_>, step: usize, x: usize, y: usize) -> bool {
     let left = x * step;
     let top = y * step;
     let right = (left + step).min(pixels.width) - 1;

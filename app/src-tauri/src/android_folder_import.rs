@@ -11,8 +11,9 @@ use crate::{
     home_folder::ChosenHome,
     ipc_error::IpcError,
 };
+use omnileaf_backup_job::FolderToLink;
 use omnileaf_engine::{Library, RootLocator, ScanId, TreeUri, describe_error};
-use omnileaf_folder_access::{FolderAccess, grants_to_release};
+use omnileaf_folder_access::{FolderAccess, LinkedBefore, grants_to_release};
 use tauri::{AppHandle, Manager, Wry, async_runtime};
 
 /// Long enough for anyone browsing the picker; after it, a picker whose answer was lost with a rebuilt activity no longer blocks the next pick.
@@ -75,7 +76,10 @@ pub(crate) fn tree_of_locator(locator: &RootLocator) -> Option<&TreeUri> {
     }
 }
 
-pub(crate) async fn add(app: &AppHandle) -> Result<Option<ScanId>, IpcError> {
+pub(crate) async fn add(
+    app: &AppHandle,
+    linked_before: Option<FolderToLink>,
+) -> Result<Option<ScanId>, IpcError> {
     let imports = app.state::<AndroidFolderImports>();
     let _picking = imports.pick().await?;
     let access = access(app);
@@ -83,7 +87,10 @@ pub(crate) async fn add(app: &AppHandle) -> Result<Option<ScanId>, IpcError> {
         app,
         move || {
             access
-                .pick_tree()
+                .pick_tree(linked_before.as_ref().map(|folder| LinkedBefore {
+                    name: &folder.name,
+                    place: &folder.place,
+                }))
                 .map_err(|error| IpcError::internal(&error))
         },
         |tree| Some(tree.uri()),

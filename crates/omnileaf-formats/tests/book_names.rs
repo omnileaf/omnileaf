@@ -5,7 +5,7 @@
 
 use omnileaf_formats::{
     Number, NumberRange, SeriesName, read_book_name, read_series_name, read_volume_folder_name,
-    repeats_file_name,
+    repeats_file_name, title_past_own_numbers,
 };
 use proptest::prelude::*;
 
@@ -726,4 +726,62 @@ proptest! {
 
         prop_assert_eq!(Some(order), value(&left).partial_cmp(&value(&right)));
     }
+}
+
+fn own(title: &str) -> &str {
+    title_past_own_numbers(title, single("3"), single("13"))
+}
+
+#[test]
+fn leaves_the_books_own_numbers_out_of_the_start_of_its_title() {
+    for title in [
+        "Chapter 13: The Second Letter",
+        "chapter 13 - The Second Letter",
+        "Ch. 13 \u{2013} The Second Letter",
+        "Ch.13. The Second Letter",
+        "c013 The Second Letter",
+        "Vol. 3 Chapter 13: The Second Letter",
+        "Volume 3, Chapter 13 \u{B7} The Second Letter",
+        "  The Second Letter ",
+    ] {
+        assert_eq!(own(title), "The Second Letter", "{title:?}");
+    }
+}
+
+#[test]
+fn leaves_nothing_of_a_title_that_only_gives_the_books_own_numbers() {
+    for title in ["Chapter 13", "Vol. 3 Ch. 13", "Chapter 13:", "Volume 3 - "] {
+        assert_eq!(own(title), "", "{title:?}");
+    }
+}
+
+#[test]
+fn keeps_what_a_title_says_beside_another_number_or_in_a_phrase() {
+    for title in [
+        "Chapter 12: The Second Letter",
+        "Volume 4: The Second Letter",
+        "Volumes 3-4",
+        "Chapter 13.5: The Second Letter",
+        "Chapter 13's end",
+        "Chapter 13/14",
+        "The Second Letter, Chapter 13",
+        "13: The Second Letter",
+        "Chapterhouse",
+        "",
+    ] {
+        assert_eq!(own(title), title, "{title:?}");
+    }
+}
+
+#[test]
+fn keeps_the_marks_a_title_after_its_number_begins_with() {
+    assert_eq!(own("Chapter 13: ...And Then"), "...And Then");
+    assert_eq!(own("Chapter 13... And Then"), "... And Then");
+}
+
+#[test]
+fn reads_past_no_number_of_a_book_without_numbers() {
+    let title = "Volume 3: The Second Letter";
+
+    assert_eq!(title_past_own_numbers(title, None, None), title);
 }

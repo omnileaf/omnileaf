@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { ChosenBackup } from "../../src/lib/ipc/bindings.ts";
+import type { ChosenBackup, FolderToLink } from "../../src/lib/ipc/bindings.ts";
 import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
 import {
   CommandFailure,
@@ -15,6 +15,7 @@ const SAMPLE_NOW = new Date("2026-12-20T16:45:00Z");
 const HOME_TITLE = "Where Omnileaf saves your data";
 const LINK_TITLE = "Already have comics or books?";
 const COUNTED_STEPS = "1 of 3";
+const NEWEST_FILE = "omnileaf-2026-10-12-0900.omnileaf-backup";
 const SAMPLE_PASSWORD = "sample password";
 
 function notice(page: Page, title: string): Locator {
@@ -86,6 +87,8 @@ async function restored(page: Page): Promise<void> {
 }
 
 const NONE_READABLE = "Couldn’t read the backups in this folder.";
+const DAMAGED = "This backup is damaged and can’t be read.";
+const READABLE_DAY = "2026-10-11";
 
 async function noneReadable(page: Page, words: string): Promise<void> {
   await page.goto("/first-launch");
@@ -633,8 +636,8 @@ test.describe(
     test.describe("with the newest left at home unreadable", () => {
       sampleWith({ home: "backups", restore: "slow" }, (backend) => ({
         ...backend,
-        chooseHomeBackup: async () => ({
-          ...(await backend.chooseHomeBackup()),
+        chooseHomeBackup: async (unreadable) => ({
+          ...(await backend.chooseHomeBackup(unreadable)),
           madeOn: "2026-10-11",
           skippedNewer: true,
         }),
@@ -692,6 +695,7 @@ test.describe(
       sampleWith({ home: "backups" }, (backend) => ({
         ...backend,
         chooseHomeBackup: () => ({
+          file: NEWEST_FILE,
           madeOn: "2026-10-12",
           skippedNewer: false,
           chosen: { kind: "refused", refusal: "damaged" },
@@ -874,10 +878,11 @@ test.describe(
             unreadableFolders: 0,
           },
         })),
-        chooseHomeBackup: async () =>
+        chooseHomeBackup: async (unreadable) =>
           home.moves > 0
-            ? backend.chooseHomeBackup()
+            ? backend.chooseHomeBackup(unreadable)
             : {
+                file: NEWEST_FILE,
                 madeOn: "2026-10-12",
                 skippedNewer: false,
                 chosen: { kind: "refused", refusal: "damaged" },
@@ -906,9 +911,9 @@ test.describe(
 
       sampleWith({ home: "backups" }, (backend) => ({
         ...backend,
-        chooseHomeBackup: async () => {
+        chooseHomeBackup: async (unreadable) => {
           await reading.held();
-          return backend.chooseHomeBackup();
+          return backend.chooseHomeBackup(unreadable);
         },
       }));
 
@@ -947,6 +952,98 @@ test.describe(
         await button(page, "Open").tap();
 
         await expect(heading(page, LINK_TITLE)).toBeFocused();
+      });
+    });
+
+    test.describe("with sealed copies at home damaged under their password", () => {
+      const home = { days: [] as string[] };
+
+      sampleWith({ home: "backups", restore: "password" }, (backend) => {
+        let opening = "";
+        return {
+          ...backend,
+          chooseHomeBackup: async (unreadable) => {
+            const day = home.days.find(
+              (left) => !unreadable.some((file) => file.includes(left)),
+            );
+            if (day === undefined) {
+              return {
+                file: null,
+                madeOn: null,
+                skippedNewer: false,
+                chosen: { kind: "refused", refusal: "unreadable" },
+              };
+            }
+            opening = day;
+            return {
+              ...(await backend.chooseHomeBackup([])),
+              file: `omnileaf-${day}-0900.omnileaf-backup`,
+              madeOn: day,
+              skippedNewer: unreadable.length > 0,
+            };
+          },
+          openSealedBackup: (handle, password) =>
+            password === SAMPLE_PASSWORD && opening !== READABLE_DAY
+              ? { kind: "refused", refusal: "damaged" }
+              : backend.openSealedBackup(handle, password),
+        };
+      });
+
+      async function givePassword(page: Page, password: string): Promise<void> {
+        const dialog = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+        await dialog.getByLabel("Password").fill(password);
+        await dialog.getByRole("button", { name: "Open", exact: true }).tap();
+      }
+
+      async function restoreNewest(page: Page): Promise<void> {
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+        await button(page, "Restore the newest").tap();
+      }
+
+      test("says so, asks for the next one's password and restores that one", async ({
+        page,
+      }) => {
+        home.days = ["2026-10-12", READABLE_DAY];
+        await restoreNewest(page);
+
+        await givePassword(page, "another password");
+        await expect(
+          page.getByText("That password doesn’t open this backup."),
+        ).toBeVisible();
+        await givePassword(page, SAMPLE_PASSWORD);
+
+        await expect(notice(page, DAMAGED)).toBeVisible();
+        const next = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+        await expect(next.getByLabel("Password")).toHaveValue("");
+        await givePassword(page, SAMPLE_PASSWORD);
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+        await expect(
+          notice(
+            page,
+            "Library restored from 11 October 2026. Newer backups couldn’t be read.",
+          ),
+        ).toBeVisible();
+        await expect(notice(page, DAMAGED)).toHaveCount(0);
+      });
+
+      test("offers a file once none is left, and says so once", async ({
+        page,
+      }) => {
+        home.days = ["2026-10-12"];
+        await restoreNewest(page);
+
+        await givePassword(page, SAMPLE_PASSWORD);
+
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+        await expect(notice(page, NONE_READABLE)).toBeVisible();
+        await expect(button(page, "Choose a file")).toBeVisible();
+        await expect(notice(page, DAMAGED)).toHaveCount(0);
+        await expect(button(page, "Restore the newest")).toHaveCount(0);
       });
     });
 
@@ -996,8 +1093,13 @@ test.describe(
     });
 
     test.describe("reopened after a restore", () => {
+      const pickedFrom: (FolderToLink | null)[] = [];
       sampleWith({ home: "backups" }, (backend) => ({
         ...backend,
+        addLibraryFolder: (_, linkedBefore) => {
+          pickedFrom.push(linkedBefore);
+          return null;
+        },
         foldersToLink: () => ({
           restored: true,
           folders: [{ name: "Comics", place: "Internal storage" }],
@@ -1019,6 +1121,24 @@ test.describe(
         await expect(button(page, "Open my library")).toBeVisible();
         await button(page, "Open my library").tap();
         await expect(page).toHaveURL("/");
+      });
+
+      test("opens the picker where a folder of the backup was", async ({
+        page,
+      }) => {
+        pickedFrom.length = 0;
+        await page.goto("/first-launch");
+        await button(page, "Continue").tap();
+
+        await page.getByRole("button", { name: "Link Comics" }).tap();
+        await page
+          .getByRole("alertdialog", { name: "Pick a folder" })
+          .getByRole("button", { name: "Continue" })
+          .tap();
+
+        await expect
+          .poll(() => pickedFrom)
+          .toEqual([{ name: "Comics", place: "Internal storage" }]);
       });
     });
 

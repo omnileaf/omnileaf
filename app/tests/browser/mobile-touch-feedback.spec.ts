@@ -5,7 +5,7 @@ import type { LibraryTag, TouchFeedback } from "../../src/lib/ipc/bindings.ts";
 import { holdOnABusyPage } from "./busy-hold.ts";
 import { refused } from "./failed-actions.ts";
 import { commandsAsked, type FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_TITLE,
@@ -397,6 +397,7 @@ test.describe("touch response to saving an edit", { tag: "@native" }, () => {
     await page.goto("/settings/library/tags");
     await page.getByRole("button", { name: "Rename Seinen" }).tap();
     const dialog = page.getByRole("dialog");
+    await settle(dialog);
     await dialog.getByRole("textbox").fill("Sample tag");
     isRefusing = true;
     await dialog.getByRole("button", { name: "Rename", exact: true }).tap();

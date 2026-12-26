@@ -1,4 +1,7 @@
-import { goto } from "$app/navigation";
+import { type BeforeNavigate, goto } from "$app/navigation";
+
+import { resolvedPathOf } from "./app-path";
+import type { LinkTap } from "./link-taps";
 
 export type NavigationTarget = Parameters<typeof goto>[0];
 export type NavigationOptions = NonNullable<Parameters<typeof goto>[1]>;
@@ -6,6 +9,7 @@ export type NavigationOptions = NonNullable<Parameters<typeof goto>[1]>;
 export interface StartedNavigation {
   readonly href: string;
   readonly activatedFrom?: HTMLElement;
+  readonly tap?: Event;
   readonly options: NavigationOptions | undefined;
   readonly isAcrossOverlays: boolean;
   readonly isMadeByApp: boolean;
@@ -19,7 +23,7 @@ function start(
   options: NavigationOptions | undefined,
   activation: Pick<
     StartedNavigation,
-    "isAcrossOverlays" | "isMadeByApp" | "isCarriedOn" | "activatedFrom"
+    "isAcrossOverlays" | "isMadeByApp" | "isCarriedOn" | "activatedFrom" | "tap"
   >,
 ): Promise<void> {
   const href = new URL(target, location.href).href;
@@ -73,6 +77,25 @@ export function navigateFrom(
   });
 }
 
+/** Moves as SvelteKit does for a tapped link: one to the page shown reads that page again and adds no entry. */
+export function navigateByTap(
+  { event, link, url }: LinkTap,
+  options?: NavigationOptions,
+): Promise<void> {
+  const again =
+    url.href === location.href ? { replace: true, refreshAll: true } : {};
+  return start(
+    resolvedPathOf(url),
+    { ...again, ...optionsOfLinkClick(event), ...options },
+    {
+      isAcrossOverlays: false,
+      isMadeByApp: false,
+      activatedFrom: link,
+      tap: event,
+    },
+  );
+}
+
 /** Goes on with a navigation held back while what lay over the page closed. */
 export function carryOnTo(
   target: NavigationTarget,
@@ -95,6 +118,15 @@ export function isMadeByApp(to: URL): boolean {
 
 export function navigationStartedTo(to: URL): StartedNavigation | undefined {
   return underway.get(to.href);
+}
+
+export function tapBehind(navigation: BeforeNavigate): Event | undefined {
+  if (navigation.type === "link") {
+    return navigation.event;
+  }
+  return navigation.to === null
+    ? undefined
+    : navigationStartedTo(navigation.to.url)?.tap;
 }
 
 function linkOption(link: Element, name: string): boolean | undefined {

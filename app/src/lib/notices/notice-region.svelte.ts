@@ -8,10 +8,23 @@ import type { Notices } from "./notices";
 
 const SWIPED = ["--swipe-amount-x", "--swipe-amount-y"] as const;
 
-interface Press {
-  readonly pointerId: number;
+interface Place {
   readonly x: number;
   readonly y: number;
+}
+
+interface Press extends Place {
+  readonly pointerId: number;
+}
+
+let mouseWasAt: Place | undefined;
+
+/** Browsers report a mouse at rest again once something slides in under it, and nobody pointed at that, so the first word of a mouse only tells where it is. */
+function hasMouseMoved({ clientX: x, clientY: y }: PointerEvent): boolean {
+  const hasMoved =
+    mouseWasAt !== undefined && (mouseWasAt.x !== x || mouseWasAt.y !== y);
+  mouseWasAt = { x, y };
+  return hasMoved;
 }
 
 function isFromKeyboard(target: EventTarget | null): boolean {
@@ -48,6 +61,10 @@ export class NoticeRegion {
   constructor(notices: Notices, holdsOnlyWhileTouched = () => false) {
     this.#notices = notices;
     this.#holdsOnlyWhileTouched = holdsOnlyWhileTouched;
+
+    $effect(() =>
+      on(window, "pointermove", this.#followMouse, { capture: true }),
+    );
 
     $effect(() => {
       if (notices.onScreen.length === 0) {
@@ -155,8 +172,10 @@ export class NoticeRegion {
     }
   };
 
-  notePointerEntering = (event: PointerEvent): void => {
-    this.#isPointerOver = event.pointerType === "mouse";
+  readonly #followMouse = (event: PointerEvent): void => {
+    if (event.pointerType === "mouse" && hasMouseMoved(event)) {
+      this.#isPointerOver = this.#isInside(event.target);
+    }
   };
 
   notePointerLeaving = (): void => {
@@ -170,7 +189,6 @@ export class NoticeRegion {
       on(element, "focusout", this.noteFocusLeaving),
       on(element, "click", this.returnFocusFromButton, { capture: true }),
       on(element, "pointerdown", this.noteTap),
-      on(element, "pointerenter", this.notePointerEntering),
       on(element, "pointerleave", this.notePointerLeaving),
     ];
     return () => {
@@ -181,7 +199,7 @@ export class NoticeRegion {
   };
 
   undoFromKeyboard = (): void => {
-    if (this.#notices.undoOffer === undefined) {
+    if (!this.#notices.isUndoShown) {
       return;
     }
     this.#returnFocus();

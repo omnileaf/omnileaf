@@ -16,7 +16,7 @@ export const ABOUT_LINES =
   "flex flex-col items-center gap-xs max-inline-full expanded:items-start expanded:gap-native-series-lines-gap android:max-medium:min-inline-none android:max-medium:flex-1 android:max-medium:items-start android:max-medium:pbs-xs";
 
 export const ABOUT_TITLE =
-  "line-clamp-3 text-native-series-title/native-series-title font-bold tracking-native-series-title text-balance expanded:text-pretty android:max-medium:mbe-xs android:max-medium:text-native-page-title/native-page-title android:max-medium:font-native-page-title android:max-medium:tracking-native-page-title";
+  "line-clamp-3 wrap-anywhere text-native-series-title/native-series-title font-bold tracking-native-series-title text-balance expanded:text-pretty android:max-medium:mbe-xs android:max-medium:text-native-page-title/native-page-title android:max-medium:font-native-page-title android:max-medium:tracking-native-page-title";
 
 export const NOT_CONNECTED_META =
   "android:max-medium:flex android:max-medium:flex-wrap android:max-medium:items-center android:max-medium:gap-x-xs";

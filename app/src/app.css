@@ -1098,6 +1098,13 @@
     }
   }
 
+  @keyframes lets-taps-past {
+    from,
+    to {
+      pointer-events: none;
+    }
+  }
+
   @keyframes pill-grow {
     from {
       scale: 0.5 1;
@@ -2116,6 +2123,30 @@
   --width: var(--container-toast);
 }
 
+@utility toast-lets-taps-past-while-sliding {
+  &[data-mounted="false"] {
+    pointer-events: none;
+  }
+
+  &[data-mounted="true"] {
+    animation: lets-taps-past var(--transition-duration-spatial);
+  }
+}
+
+@utility toast-list-clip-below {
+  --toast-room-below: var(--spacing-md);
+
+  :root[data-platform="android"] & {
+    @variant max-medium {
+      --toast-room-below: var(--spacing-lg);
+    }
+  }
+
+  &:not(:has([data-front="false"])) {
+    clip-path: inset(-100vh -100vw calc(-1 * var(--toast-room-below)));
+  }
+}
+
 @utility macos-books-table {
   --macos-row-stripe: color-mix(
     in srgb,
@@ -2716,7 +2747,7 @@
       var(--spacing-2xs) var(--spacing-2xs) var(--spacing-sm)
   );
 
-  &:where([dir="rtl"], [dir="rtl"] *) {
+  &:where([data-direction="rtl"] *) {
     clip-path: inset(
       0 0 0 calc(100% - var(--handle) + var(--spacing-sm)) round
         var(--spacing-2xs) var(--spacing-sm) var(--spacing-sm)
@@ -2744,7 +2775,7 @@
     );
   }
 
-  &:where([dir="rtl"], [dir="rtl"] *)::before {
+  &:where([data-direction="rtl"] *)::before {
     --dot-at: calc(var(--spacing-xs) + var(--spacing-2xs)) 50%;
     clip-path: inset(
       0 calc(var(--handle) + var(--spacing-sm)) 0 0 round var(--spacing-sm)
@@ -3220,6 +3251,7 @@
 
 :root[data-still~="sheets"] [data-sonner-toaster] [data-sonner-toast] {
   transition: none;
+  animation: none;
 }
 
 :root[data-platform="android"]
@@ -3311,6 +3343,11 @@
 
 :root[data-platform="android"][data-bold-text] body {
   font-weight: var(--font-weight-regular);
+}
+
+img[data-sideways] {
+  --turned-artwork-width: 100cqh;
+  --turned-artwork-height: 100cqw;
 }
 
 img[data-page-rotation] {

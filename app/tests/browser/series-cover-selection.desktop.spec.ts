@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { notices } from "./failed-actions.ts";
 import { accessibilityViolations, boxOf, expect, test } from "./fixtures.ts";
+import { followInApp } from "./follow-in-app.ts";
 import {
   chapters,
   SectionShelf,
@@ -90,6 +91,28 @@ test.describe("picking a series' covers", () => {
     ).toBeVisible();
     await expect(
       volumeCovers(page).getByRole("img", { name: GAP_NAME }),
+    ).toBeVisible();
+  });
+
+  test("opens Library from the sidebar at the first click while picking", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Library" }),
+    ).toBeVisible();
+    await followInApp(page, `/series/${SERIES_ID}`);
+    await ctrlClick(page, "Volume 1");
+    await expect(pickBox(page, "Volume 1")).toBeChecked();
+
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Library" })
+      .click();
+
+    await expect(page).toHaveURL("/");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Library" }),
     ).toBeVisible();
   });
 

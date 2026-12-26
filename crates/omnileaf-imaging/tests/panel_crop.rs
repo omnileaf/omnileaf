@@ -1,6 +1,9 @@
-use std::{error::Error, io::Cursor};
+use std::{error::Error, io::Cursor, iter};
 
-use omnileaf_imaging::{PanelCrop, PanelCropError, PanelRect, Size, crop_panel_png, page_size};
+use omnileaf_imaging::{
+    CropTurn, PanelCrop, PanelCropError, PanelRect, Size, crop_panel_png, page_size,
+};
+use proptest::prelude::*;
 
 type Made<T> = Result<T, Box<dyn Error>>;
 
@@ -26,8 +29,16 @@ fn crop_of(page_size: Size, [x, y, width, height]: [u32; 4]) -> PanelCrop {
             height,
         },
         page_size,
+        turn: CropTurn::Upright,
     }
 }
+
+const TURNS: [CropTurn; 4] = [
+    CropTurn::Upright,
+    CropTurn::Quarter,
+    CropTurn::Half,
+    CropTurn::ThreeQuarters,
+];
 
 /// Six pixels in two rows of three, each telling its place by its colour and its transparency.
 fn numbered_pixel(place: u8) -> [u8; 4] {
@@ -114,6 +125,130 @@ fn copies_the_chosen_pixels_exactly() {
 }
 
 #[test]
+fn turns_the_chosen_pixels_with_the_page() {
+    let page = numbered_png(|_| {}).unwrap();
+    let everything = crop_of(size(3, 2), [0, 0, 3, 2]);
+
+    for (turn, shown, places) in [
+        (CropTurn::Upright, size(3, 2), [1, 2, 3, 4, 5, 6]),
+        (CropTurn::Quarter, size(2, 3), [4, 1, 5, 2, 6, 3]),
+        (CropTurn::Half, size(3, 2), [6, 5, 4, 3, 2, 1]),
+        (CropTurn::ThreeQuarters, size(2, 3), [3, 6, 2, 5, 1, 4]),
+    ] {
+        let png = crop_panel_png(&page, PanelCrop { turn, ..everything }).unwrap();
+
+        let expected: Vec<_> = places.into_iter().flat_map(numbered_pixel).collect();
+        assert_eq!(decoded(&png).unwrap(), (shown, expected), "{turn:?}");
+    }
+}
+
+type Rows = Vec<Vec<[u8; 4]>>;
+
+/// A page whose every pixel tells its own column and row.
+fn placed_rows(page: Size) -> Made<Rows> {
+    let (width, height) = (u8::try_from(page.width)?, u8::try_from(page.height)?);
+    Ok((0..height)
+        .map(|y| (0..width).map(|x| [x, y, x ^ y, 200 + x]).collect())
+        .collect())
+}
+
+fn png_of(page: Size, rows: &Rows) -> Made<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, page.width, page.height);
+    encoder.set_color(png::ColorType::Rgba);
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(rows.concat().as_flattened())?;
+    writer.finish()?;
+    Ok(bytes)
+}
+
+fn rows_of(png: &[u8]) -> Made<Rows> {
+    let (shown, samples) = decoded(png)?;
+    let pixels = samples.as_chunks::<4>().0;
+    Ok(pixels
+        .chunks(usize::try_from(shown.width)?)
+        .map(<[_]>::to_vec)
+        .collect())
+}
+
+/// A picture turned clockwise reads each of its columns, from the bottom up, as a row.
+fn turned_clockwise(rows: &Rows, quarters: usize) -> Rows {
+    (0..quarters).fold(rows.clone(), |rows, _| {
+        let width = rows.first().map_or(0, Vec::len);
+        (0..width)
+            .map(|column| {
+                let from_below = rows.iter().rev();
+                from_below
+                    .filter_map(|row| row.get(column).copied())
+                    .collect()
+            })
+            .collect()
+    })
+}
+
+fn cut(rows: &Rows, [x, y, width, height]: [usize; 4]) -> Rows {
+    let chosen = rows.iter().skip(y).take(height);
+    chosen
+        .map(|row| row.iter().skip(x).take(width).copied().collect())
+        .collect()
+}
+
+/// Where an area of a page lies once the page has been turned clockwise.
+fn area_turned_clockwise(page: [usize; 2], area: [usize; 4], quarters: usize) -> [usize; 4] {
+    let turned = (0..quarters).fold(
+        (page, area),
+        |([page_width, page_height], [x, y, width, height]), _| {
+            (
+                [page_height, page_width],
+                [page_height - y - height, x, height, width],
+            )
+        },
+    );
+    turned.1
+}
+
+const LONGEST_EDGE: u32 = 24;
+
+/// A start and a length inside an edge, which often touch its ends or cover one pixel.
+fn part_of(edge: u32) -> impl Strategy<Value = (u32, u32)> {
+    (0..edge).prop_flat_map(move |start| {
+        let most = edge - start;
+        (
+            prop_oneof![Just(0), Just(start)],
+            prop_oneof![Just(1), Just(most), 1..=most],
+        )
+    })
+}
+
+fn page_and_area() -> impl Strategy<Value = (Size, [u32; 4])> {
+    (1..=LONGEST_EDGE, 1..=LONGEST_EDGE).prop_flat_map(|(width, height)| {
+        (Just(size(width, height)), part_of(width), part_of(height))
+            .prop_map(|(page, (x, width), (y, height))| (page, [x, y, width, height]))
+    })
+}
+
+proptest! {
+    #[test]
+    fn a_turned_crop_is_that_area_of_the_turned_page((page, area) in page_and_area()) {
+        let rows = placed_rows(page).unwrap();
+        let bytes = png_of(page, &rows).unwrap();
+        let upright = crop_of(page, area);
+        let [width, height] = [page.width, page.height].map(|edge| usize::try_from(edge).unwrap());
+        let area = area.map(|edge| usize::try_from(edge).unwrap());
+
+        for (quarters, turn) in TURNS.into_iter().enumerate() {
+            let cropped = rows_of(&crop_panel_png(&bytes, PanelCrop { turn, ..upright }).unwrap()).unwrap();
+
+            let shown = turned_clockwise(&rows, quarters);
+            let shown_area = area_turned_clockwise([width, height], area, quarters);
+            prop_assert_eq!(&cropped, &cut(&shown, shown_area));
+            let turned_back = turned_clockwise(&cropped, TURNS.len() - quarters);
+            prop_assert_eq!(turned_back, cut(&rows, area));
+        }
+    }
+}
+
+#[test]
 fn a_crop_carries_nothing_of_the_pages_metadata() {
     let page = size(16, 16);
     let grey = [127; 16 * 16 * 3];
@@ -140,36 +275,76 @@ fn a_crop_carries_nothing_of_the_pages_metadata() {
     }
 }
 
-/// A page of four flat quarters, which the eight EXIF orientations each show in another arrangement.
-#[test]
-fn crops_a_turned_jpeg_as_it_is_shown() {
-    const RED: [u8; 3] = [250, 0, 0];
-    const GREEN: [u8; 3] = [0, 250, 0];
-    const BLUE: [u8; 3] = [0, 0, 250];
-    const WHITE: [u8; 3] = [250, 250, 250];
-    let (width, height) = (32_u16, 16_u16);
-    let quarters = [[RED, GREEN], [BLUE, WHITE]];
-    let rgb: Vec<u8> = (0..usize::from(height))
-        .flat_map(|y| (0..usize::from(width)).map(move |x| quarters[y / 8][x / 16]))
+const RED: [u8; 3] = [250, 0, 0];
+const GREEN: [u8; 3] = [0, 250, 0];
+const BLUE: [u8; 3] = [0, 0, 250];
+const WHITE: [u8; 3] = [250, 250, 250];
+/// What each EXIF orientation shows at the upper left, upper right, lower left and lower right of the quartered page.
+const SHOWN_QUARTERS: [(u8, [[u8; 3]; 4]); 8] = [
+    (1, [RED, GREEN, BLUE, WHITE]),
+    (2, [GREEN, RED, WHITE, BLUE]),
+    (3, [WHITE, BLUE, GREEN, RED]),
+    (4, [BLUE, WHITE, RED, GREEN]),
+    (5, [RED, BLUE, GREEN, WHITE]),
+    (6, [BLUE, RED, WHITE, GREEN]),
+    (7, [WHITE, GREEN, BLUE, RED]),
+    (8, [GREEN, WHITE, RED, BLUE]),
+];
+
+/// A page of four flat quarters and its size as shown.
+fn quartered_jpeg(orientation: u8) -> Made<(Vec<u8>, Size)> {
+    let rgb: Vec<u8> = [[RED, GREEN], [BLUE, WHITE]]
+        .into_iter()
+        .flat_map(|halves| iter::repeat_n(halves.map(|colour| [colour; 16]), 8))
+        .flatten()
+        .flatten()
         .flatten()
         .collect();
+    let page = if orientation < 5 {
+        size(32, 16)
+    } else {
+        size(16, 32)
+    };
+    Ok((jpeg(&[orientation], (32, 16), &rgb)?, page))
+}
 
-    for (orientation, shown) in [
-        (1, [RED, GREEN, BLUE, WHITE]),
-        (2, [GREEN, RED, WHITE, BLUE]),
-        (3, [WHITE, BLUE, GREEN, RED]),
-        (4, [BLUE, WHITE, RED, GREEN]),
-        (5, [RED, BLUE, GREEN, WHITE]),
-        (6, [BLUE, RED, WHITE, GREEN]),
-        (7, [WHITE, GREEN, BLUE, RED]),
-        (8, [GREEN, WHITE, RED, BLUE]),
-    ] {
-        let page = if orientation < 5 {
-            size(32, 16)
-        } else {
-            size(16, 32)
-        };
-        let source = jpeg(&[orientation], (width, height), &rgb).unwrap();
+fn is_nearly(pixel: &[u8], wanted: [u8; 3]) -> bool {
+    pixel.iter().zip(wanted).all(|(a, b)| a.abs_diff(b) < 12)
+}
+
+#[test]
+fn turns_a_jpeg_on_from_how_its_file_turns_it() {
+    for (orientation, upright) in SHOWN_QUARTERS {
+        let (source, page) = quartered_jpeg(orientation).unwrap();
+        let everything = crop_of(page, [0, 0, page.width, page.height]);
+        let mut wanted = upright;
+
+        for turn in TURNS {
+            let png = crop_panel_png(&source, PanelCrop { turn, ..everything }).unwrap();
+
+            let (shown, samples) = decoded(&png).unwrap();
+            let pixels = samples.as_chunks::<3>().0;
+            let middles = [(1, 1), (3, 1), (1, 3), (3, 3)].map(|(across, down)| {
+                let (x, y) = (shown.width * across / 4, shown.height * down / 4);
+                pixels[usize::try_from(y * shown.width + x).unwrap()]
+            });
+            assert!(
+                middles
+                    .iter()
+                    .zip(wanted)
+                    .all(|(pixel, colour)| is_nearly(pixel, colour)),
+                "orientation {orientation} turned {turn:?} shows {middles:?}, not {wanted:?}"
+            );
+            let [upper_left, upper_right, lower_left, lower_right] = wanted;
+            wanted = [lower_left, upper_left, lower_right, upper_right];
+        }
+    }
+}
+
+#[test]
+fn crops_a_turned_jpeg_as_it_is_shown() {
+    for (orientation, shown) in SHOWN_QUARTERS {
+        let (source, page) = quartered_jpeg(orientation).unwrap();
         let (right, below) = (page.width / 2, page.height / 2);
 
         let corners = [(0, 0), (right, 0), (0, below), (right, below)].map(|(x, y)| {
@@ -185,7 +360,7 @@ fn crops_a_turned_jpeg_as_it_is_shown() {
                     .as_chunks::<3>()
                     .0
                     .iter()
-                    .all(|pixel| pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) < 12)),
+                    .all(|pixel| is_nearly(pixel, expected)),
                 "orientation {orientation} shows {expected:?}, not {:?}",
                 &samples[..3]
             );

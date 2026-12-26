@@ -26,7 +26,7 @@
     <h2 id={headingId} class={FLUSH_LIST_HEADING}>
       {HEADINGS[kind]({ version: notes.version })}
     </h2>
-    <ul class="{CHANGE_LIST} ps-lg android:max-medium:ps-none">
+    <ul dir="ltr" class="{CHANGE_LIST} ps-lg android:max-medium:ps-none">
       {#each summaries as summary, index (index)}
         <li lang="en" dir="ltr" class={CHANGE_LINE}>{summary}</li>
       {/each}

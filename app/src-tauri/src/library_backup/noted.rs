@@ -266,7 +266,7 @@ async fn save(data_folder: &Path, note: RestoreNote) {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, future::pending, path::Path};
+    use std::{fs, future::pending, path::Path, time::Duration};
 
     use omnileaf_backup_job::{
         BackupFolder, BackupRecord, HomeFolders, Making, PRIVATE_FOLDER, PathFolder,
@@ -278,6 +278,9 @@ mod tests {
 
     use super::*;
     use crate::library_backup::work::{BackupSource, BackupWorkKind, BackupWorks, Working};
+
+    /// Long enough for a busy machine to let every other test in the program have its turn at `NOTING` first.
+    const LONGEST_NOTING: Duration = Duration::from_secs(60);
 
     struct OwnFolder(PathFolder);
 
@@ -559,13 +562,18 @@ mod tests {
             let progress = working();
             let body = restore_panicking(&library, data.path(), &progress, killed);
 
-            let stopped = run(&library, data.path(), &progress, Box::pin(body)).await;
+            let stopped = tokio::time::timeout(LONGEST_NOTING, async {
+                let stopped = run(&library, data.path(), &progress, Box::pin(body)).await;
+                drop(NOTING.lock().await);
+                stopped
+            })
+            .await
+            .expect("the panic left the noting lock held");
 
             let Err(Some(Untold::RestoreFailed { unused_copies })) = stopped else {
                 panic!("{killed:?}: {stopped:?}");
             };
             assert_eq!(unused_copies, recorded_copies(data.path()));
-            assert!(NOTING.try_lock().is_ok());
         }
     }
 

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { FolderToLink } from "../../src/lib/ipc/bindings.ts";
 import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
 import { FakeFolderScans } from "../../src/lib/ipc/fake-folder-scans.ts";
 import { sampleBookId } from "../../src/lib/sample-library/sample-library.ts";
@@ -9,7 +10,7 @@ import {
   emitFakeEvent,
   type FakeBackend,
 } from "./fake-backend.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, settle, test } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import {
   SCREENSHOT_MODE_SHORTCUT,
@@ -155,6 +156,7 @@ test.describe(
         await backups(page);
         await page.getByRole("button", { name: "Save a copy…" }).tap();
         const sheet = page.getByRole("dialog", { name: "Save a copy" });
+        await settle(sheet);
 
         await sheet.getByLabel("Password (optional)").fill("harbour-gate");
         await sheet.getByLabel("Confirm password").fill("harbor-gate");
@@ -286,9 +288,125 @@ test.describe(
       });
     });
 
+    test.describe("folders put off after a restore", () => {
+      const pickedFrom: (FolderToLink | null)[] = [];
+      sampleWith({}, (backend) => ({
+        ...backend,
+        addLibraryFolder: (kept, linkedBefore) => {
+          pickedFrom.push(linkedBefore);
+          return backend.addLibraryFolder(kept, linkedBefore);
+        },
+      }));
+      test.beforeEach(() => {
+        pickedFrom.length = 0;
+      });
+
+      async function putOffLinking(page: Page): Promise<Locator> {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        await expect(
+          page.getByRole("button", { name: "Link Comics" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Not now" }).tap();
+        await page.goto("/settings/library");
+        const waiting = page.getByRole("list", { name: "From your backup" });
+        await expect(waiting.getByRole("listitem")).toHaveCount(2);
+        return waiting;
+      }
+
+      test("wait above Add a folder in Settings, Library, and drop off as each is linked", async ({
+        page,
+      }) => {
+        const waiting = await putOffLinking(page);
+        await expect(waiting).toContainText("was Internal storage › Comics");
+        await expect(waiting).toContainText("was SD card › Manga");
+        const last = await waiting.boundingBox();
+        const add = await page
+          .getByRole("button", { name: "Add a folder" })
+          .boundingBox();
+        expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(
+          add?.y ?? 0,
+        );
+        const [linked, unlinked] = await Promise.all(
+          ["Remove Sample Comics", "Remove Comics"].map((name) =>
+            page.getByRole("button", { name, exact: true }).boundingBox(),
+          ),
+        );
+        expect(unlinked?.x).toBe(linked?.x);
+
+        await waiting.getByRole("button", { name: "Link Comics" }).tap();
+        await expect(waiting.getByRole("listitem")).toHaveText([/^\s*Manga/u]);
+        await waiting.getByRole("button", { name: "Link Manga" }).tap();
+
+        await expect(waiting).toHaveCount(0);
+      });
+
+      test("open the picker where each was, from Backups and from Settings, Library, and a plain Add a folder nowhere", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        const manga = page.getByRole("button", { name: "Link Manga" });
+        await manga.tap();
+        await expect(manga).toHaveCount(0);
+        await page.getByRole("button", { name: "Not now" }).tap();
+        await page.goto("/settings/library");
+        const comics = page.getByRole("button", { name: "Link Comics" });
+        await comics.tap();
+        await expect(comics).toHaveCount(0);
+        await page.getByRole("button", { name: "Add a folder" }).tap();
+
+        await expect
+          .poll(() => pickedFrom)
+          .toEqual([
+            { name: "Manga", place: "SD card" },
+            { name: "Comics", place: "Internal storage" },
+            null,
+          ]);
+      });
+
+      test("are removed there for good unless Undo brings them back", async ({
+        page,
+      }) => {
+        const waiting = await putOffLinking(page);
+        const comics = waiting.getByRole("button", { name: "Link Comics" });
+
+        await waiting.getByRole("button", { name: "Remove Comics" }).tap();
+        await expect(comics).toHaveCount(0);
+        await notice(page, "Comics removed")
+          .getByRole("button", { name: "Undo" })
+          .tap();
+        await expect(comics).toBeVisible();
+        await waiting.getByRole("button", { name: "Remove Comics" }).tap();
+        await waiting.getByRole("button", { name: "Remove Manga" }).tap();
+        await expect(waiting).toHaveCount(0);
+        await notice(page, "Manga removed")
+          .getByRole("button", { name: "Dismiss" })
+          .tap();
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+
+        await page.reload();
+        await expect(
+          page.getByRole("button", { name: "Add a folder" }),
+        ).toBeVisible();
+        await expect(waiting).toHaveCount(0);
+      });
+    });
+
     test.describe("two folders with the same backup hint", () => {
       sampleWith({}, (backend) => ({
         ...backend,
+        addLibraryFolder: (kept) => backend.addLibraryFolder(kept, null),
         foldersToLink: async () => {
           const result = await backend.foldersToLink();
           return {
@@ -350,6 +468,7 @@ test.describe(
         const asked = page.getByRole("dialog", {
           name: "This backup has a password",
         });
+        await settle(asked);
 
         await asked.getByLabel("Password").fill("   ");
         await asked.getByRole("button", { name: "Open" }).tap();
@@ -545,33 +664,8 @@ test.describe(
     test.describe("slow answers", () => {
       sampleWith({
         backups: "recent",
-        backupnow: "slow",
         copy: "slow",
         restore: "slow",
-      });
-
-      test("show Backing up… on the button and leave the rest of the page usable", async ({
-        page,
-      }) => {
-        await backups(page);
-
-        await page.getByRole("button", { name: "Back up now" }).tap();
-
-        const busy = page.getByRole("button", { name: "Backing up…" });
-        await expect(busy).toBeVisible();
-        await expect(busy.locator("[role=status], svg").first()).toBeVisible();
-        await page.getByRole("button", { name: /^How often/ }).tap();
-        await expect(
-          page.getByRole("dialog", { name: "How often" }),
-        ).toBeVisible();
-        await page
-          .getByRole("dialog", { name: "How often" })
-          .getByRole("button", { name: "Cancel" })
-          .tap();
-        await expect(notice(page, "Backed up")).toBeVisible();
-        await expect(
-          page.getByRole("button", { name: "Back up now" }),
-        ).toBeVisible();
       });
 
       test("show Saving… while a copy is written, with Cancel held", async ({
@@ -621,6 +715,35 @@ test.describe(
           page.getByRole("heading", { level: 1, name: "Settings" }),
         ).toBeVisible();
       });
+
+      for (const presses of [2, 3]) {
+        test(`keep the dialog and its page through ${String(presses)} Backs pressed before the page handles the first, then one Back leaves`, async ({
+          page,
+        }) => {
+          await page.goto("/settings");
+          await page.getByRole("link", { name: /^Backups/ }).tap();
+          await page.getByRole("button", { name: "Restore…" }).tap();
+          const preview = page.getByRole("alertdialog");
+          await preview.getByRole("button", { name: "Restore" }).tap();
+          await expect(
+            preview.getByRole("button", { name: "Restoring…" }),
+          ).toBeVisible();
+
+          await page.evaluate((times) => {
+            for (let press = 0; press < times; press += 1) {
+              history.back();
+            }
+          }, presses);
+
+          await expect(notice(page, "Library restored")).toBeVisible();
+          await expect(preview).toBeHidden();
+          await expect(page).toHaveURL(/\/settings\/backups$/u);
+          await page.goBack();
+          await expect(
+            page.getByRole("heading", { level: 1, name: "Settings" }),
+          ).toBeVisible();
+        });
+      }
     });
 
     test.describe("left mid-way", () => {
@@ -629,6 +752,7 @@ test.describe(
       let work = new FakeBackupWork();
       let isCovered = false;
       let fails = false;
+      let isOvertaken = false;
       const held =
         <Args extends unknown[], Answer>(answer: (...asked: Args) => Answer) =>
         async (...asked: Args): Promise<Awaited<Answer>> => {
@@ -645,17 +769,23 @@ test.describe(
       sampleWith({ backups: "recent" }, (backend) => {
         const tracked = () =>
           work.tracking({
-            backUpNow: held(() =>
-              fails
+            backUpNow: held(() => {
+              if (isOvertaken) {
+                return { kind: "stopped" as const };
+              }
+              return fails
                 ? { kind: "failed" as const, failure: "crashed" as const }
-                : backend.backUpNow(),
-            ),
+                : backend.backUpNow();
+            }),
             saveBackupCopy: held(backend.saveBackupCopy),
             chooseBackup: backend.chooseBackup,
             chooseRecentBackup: backend.chooseRecentBackup,
             chooseHomeBackup: backend.chooseHomeBackup,
             openSealedBackup: backend.openSealedBackup,
-            restoreBackup: held(backend.restoreBackup),
+            restoreBackup: (handle) => {
+              isOvertaken = true;
+              return held(backend.restoreBackup)(handle);
+            },
             undoRestore: backend.undoRestore,
           });
         return {
@@ -675,6 +805,7 @@ test.describe(
         waiting.length = 0;
         isCovered = false;
         fails = false;
+        isOvertaken = false;
         shown.page = page;
         work = new FakeBackupWork(async (list) => {
           if (shown.page !== undefined) {
@@ -709,6 +840,92 @@ test.describe(
         ).toBeVisible();
       }
 
+      test("Automatic, How often and Keep change while a backup runs", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        const busy = page.getByRole("button", { name: "Backing up…" });
+        await expect(busy).toBeVisible();
+        await expect(busy.locator("[role=status], svg").first()).toBeVisible();
+        const automatic = page.getByRole("switch", {
+          name: "Automatic backups",
+        });
+        const often = page.getByRole("button", { name: /^How often/ });
+        const keep = page.getByRole("button", { name: /^Keep/ });
+
+        await automatic.tap();
+        await expect(automatic).not.toBeChecked();
+        await expect(often).toBeDisabled();
+        await automatic.tap();
+        await expect(automatic).toBeChecked();
+        await often.tap();
+        await page.getByRole("radio", { name: "Every week" }).tap();
+        await expect(often).toContainText("Every week");
+        await keep.tap();
+        await page.getByRole("radio", { name: "Last 3", exact: true }).tap();
+        await expect(keep).toContainText("Last 3");
+        await expect(busy).toBeVisible();
+
+        await finish();
+        await expect(notice(page, "Backed up")).toBeVisible();
+        await expect(page.locator("[data-backup-status]")).toContainText(
+          "Today, 16:02",
+        );
+        await expect(often).toContainText("Every week");
+        await expect(keep).toContainText("Last 3");
+      });
+
+      test("Restore… and Save a copy… open while a backup runs", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        const busy = page.getByRole("button", { name: "Backing up…" });
+        await expect(busy).toBeVisible();
+
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog", {
+          name: "Restore this backup?",
+        });
+        await preview.getByRole("button", { name: "Cancel" }).tap();
+        await expect(preview).toBeHidden();
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        await expect(
+          page.getByRole("dialog", { name: "Save a copy" }),
+        ).toBeVisible();
+
+        await finish();
+        await expect(notice(page, "Backed up")).toBeVisible();
+      });
+
+      test("a restore confirmed while a backup runs says the backup stopped, then that the library is restored", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog");
+        await preview.getByRole("button", { name: "Restore" }).tap();
+        await expect(
+          preview.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+        await expect.poll(() => waiting.length).toBe(2);
+
+        waiting.shift()?.();
+        await expect(notice(page, "Backup stopped")).toBeVisible();
+        await finish();
+
+        await expect(notice(page, "Library restored")).toBeVisible();
+        await expect(preview).toBeHidden();
+        await expect(
+          page.getByRole("button", { name: "Back up now" }),
+        ).toBeEnabled();
+      });
+
       test("a backup shows as running to someone who comes back, and says how it ended", async ({
         page,
       }) => {
@@ -723,9 +940,6 @@ test.describe(
         await expect(
           page.getByRole("button", { name: "Backing up…" }),
         ).toBeVisible();
-        await expect(
-          page.getByRole("switch", { name: "Automatic backups" }),
-        ).toBeDisabled();
 
         await finish();
         await expect(notice(page, "Backed up")).toHaveCount(1);
@@ -942,6 +1156,7 @@ test.describe(
         const asked = page.getByRole("dialog", {
           name: "This backup has a password",
         });
+        await settle(asked);
 
         await asked.getByLabel("Password").fill("harbour-gate");
         await asked.getByRole("button", { name: "Open" }).tap();

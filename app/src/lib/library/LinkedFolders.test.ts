@@ -6,8 +6,10 @@ import "../../app.css";
 
 import type { FolderScanState, LibraryFolder } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
+import Toasts from "#lib/notices/Toasts.svelte";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { clearToasts } from "../../../tests/components/clear-toasts";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import { FolderAdding } from "./folder-adding.svelte";
@@ -23,8 +25,9 @@ const COMICS: LibraryFolder = {
   isAvailable: true,
 };
 
-afterEach(() => {
+afterEach(async () => {
   delete document.documentElement.dataset.platform;
+  await clearToasts();
 });
 
 async function renderFirstLaunchList(
@@ -221,6 +224,67 @@ test("keeps the first launch's folder rule a border on an Android tablet", async
   const [first] = folders.getByRole("listitem").elements();
 
   expect(first && getComputedStyle(first).borderBottomWidth).toBe("1px");
+});
+
+test("puts a removed folder back from its own Undo while a newer change waits, and never removes it for good", async () => {
+  await page.viewport(390, 844);
+  document.documentElement.dataset.platform = "android";
+  followCorePlatform("android");
+  const removedForGood: string[] = [];
+  const undone: string[] = [];
+  const notices = new Notices(undefined, "toasts", true);
+  const folders = new LibraryFolders(
+    () =>
+      Promise.resolve({
+        status: "ok",
+        data: { folders: [COMICS, MANGA], next: null },
+      }),
+    (id) => {
+      removedForGood.push(id);
+      return Promise.resolve({ status: "ok", data: null });
+    },
+    () => Promise.resolve({ status: "ok", data: 0 }),
+  );
+  await folders.load();
+  await render(Toasts, { notices, platform: "android", theme: "light" });
+  const exit = Promise.withResolvers<undefined>();
+  notices.waitForExits(() => exit.promise);
+  const screen = await render(LinkedFolders, {
+    platform: "android",
+    folders,
+    adding: new FolderAdding(
+      () => Promise.resolve({ status: "ok", data: null }),
+      () => notices,
+    ),
+    notices,
+    usesStandIns: false,
+    addPlacement: "below-list",
+  });
+  const change = (title: string): void => {
+    notices.offerUndo({ title, undo: () => undone.push(title) });
+  };
+  change("Change 1");
+  await screen.getByRole("button", { name: "Remove Sample Comics" }).click();
+  change("Change 3");
+  exit.resolve(undefined);
+  const removal = page
+    .getByRole("listitem")
+    .filter({ hasText: "Sample Comics removed" });
+  await expect.element(removal).toBeVisible();
+
+  const undo = removal.getByRole("button", { name: "Undo" }).element();
+  if (!(undo instanceof HTMLElement)) {
+    throw new Error("the notice has no Undo button");
+  }
+  undo.click();
+
+  await expect
+    .element(screen.getByRole("button", { name: "Remove Sample Comics" }))
+    .toBeVisible();
+  expect({ removedForGood, undone }).toEqual({
+    removedForGood: [],
+    undone: [],
+  });
 });
 
 type ImportStep = Extract<

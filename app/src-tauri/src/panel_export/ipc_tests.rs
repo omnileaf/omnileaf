@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     future::{Ready, ready},
     path::{Path, PathBuf},
     sync::{
@@ -12,8 +13,9 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, DetailEdits, Library, LibraryListing, PLAIN_PANEL_FILE_NAME,
-    ReadingArrival, ResourceRouter, SeriesBookListing, SeriesId, SystemClock, UtcOffset,
+    AdultContent, AdultTreatment, CropTurn, DetailEdits, Library, LibraryListing,
+    PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, ReadingArrival, ResourceRouter, SeriesBookListing,
+    SeriesId, SystemClock, UtcOffset,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png};
@@ -25,7 +27,7 @@ use tauri::{
     webview::InvokeRequest,
 };
 
-use super::{PanelExportOutcome, PanelExports, desktop};
+use super::{PanelExportOutcome, PanelExports, PanelPreviewRequest, desktop};
 use crate::commands;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -194,7 +196,7 @@ async fn crop_in(
     let request = json!({
         "path": page.path, "generation": generation,
         "pageWidth": size.width, "pageHeight": size.height,
-        "x": 1, "y": 2, "width": 3, "height": 4,
+        "x": 1, "y": 2, "width": 3, "height": 4, "turn": "upright",
     });
     let close = json!({ "id": book.id, "generation": generation });
     Ok((request, close))
@@ -362,6 +364,19 @@ impl Reader {
         self.folder.write("library/Series/Volume 2.cbz", &volume);
         let scanned = tauri::async_runtime::block_on(self.library().rescan_folders()).unwrap();
         assert!(!scanned.is_empty());
+    }
+
+    /// The crop as the engine makes it for this turn, without the command in between.
+    fn crop_by_the_engine(&self, request: &Value, turn: CropTurn) -> Vec<u8> {
+        let mut source: PagePanelCropRequest =
+            serde_json::from_value::<PanelPreviewRequest>(request.clone())
+                .unwrap()
+                .into();
+        source.crop.turn = turn;
+        let router = self.app.state::<ResourceRouter>();
+        tauri::async_runtime::block_on(router.crop_panel(&self.library(), source))
+            .unwrap()
+            .unwrap()
     }
 
     fn share(&self, request: &Value) -> Value {
@@ -713,6 +728,102 @@ fn saves_exactly_the_previewed_bytes_once_and_leaves_the_book_as_it_was() {
         std::fs::read(reader.folder.path().join(BOOK_PAGE)).unwrap(),
         original
     );
+}
+
+const TURNS: [(&str, CropTurn); 4] = [
+    ("upright", CropTurn::Upright),
+    ("quarter", CropTurn::Quarter),
+    ("half", CropTurn::Half),
+    ("threeQuarters", CropTurn::ThreeQuarters),
+];
+
+#[test]
+fn saves_the_reviewed_bytes_of_a_turned_page_under_the_same_name() {
+    let reader = Reader::open("panel-turned-bytes");
+    let whole_page = |turn: &str| {
+        let mut request = reader.request.clone();
+        for (key, value) in [("x", 0), ("y", 0)] {
+            request[key] = json!(value);
+        }
+        request["width"] = request["pageWidth"].clone();
+        request["height"] = request["pageHeight"].clone();
+        request["turn"] = json!(turn);
+        request
+    };
+    let mut pictures = HashSet::new();
+
+    for (turn, core_turn) in TURNS {
+        let request = whole_page(turn);
+        let preview = reader.preview(&request);
+        let shown = STANDARD
+            .decode(preview["pngBase64"].as_str().unwrap())
+            .unwrap();
+        let target = reader.folder.path().join(format!("{turn}.png"));
+        reader.answer.blocking_send(target.clone()).unwrap();
+        let token = preview["token"].as_str().unwrap();
+
+        assert_eq!(reader.ask("save_panel_export", saving(token)), "saved");
+
+        let proposed = reader.asked.recv_timeout(WAIT).unwrap();
+        assert_eq!(proposed, "Series Volume p1.png");
+        assert_eq!(std::fs::read(&target).unwrap(), shown);
+        assert_eq!(shown, reader.crop_by_the_engine(&request, core_turn));
+        pictures.insert(shown);
+    }
+
+    assert_eq!(pictures.len(), TURNS.len());
+}
+
+#[test]
+fn refuses_a_crop_that_does_not_say_one_of_the_four_turns() {
+    let reader = Reader::open("panel-turn-refused");
+    let turns = [
+        json!("sideways"),
+        json!(90),
+        Value::Null,
+        json!("Quarter"),
+        json!(""),
+    ];
+    let requests = turns.map(|turn| {
+        let mut request = reader.request.clone();
+        request["turn"] = turn;
+        request
+    });
+    let mut unsaid = reader.request.clone();
+    unsaid.as_object_mut().unwrap().remove("turn");
+
+    for request in requests.iter().chain([&unsaid]) {
+        let refused = invoke(
+            &reader.window,
+            "preview_panel_export",
+            json!({ "request": request }),
+        );
+
+        let reason = refused.expect_err("a preview of a page turned no known way");
+        assert!(
+            reason.contains("invalid args `request`"),
+            "{request} was refused with {reason}"
+        );
+    }
+}
+
+#[test]
+fn a_crop_reviewed_at_one_angle_is_gone_once_another_angle_is_reviewed() {
+    let reader = Reader::open("panel-turned-between");
+    let mut turned = reader.request.clone();
+    turned["turn"] = json!("quarter");
+    let upright = reader.token();
+    let reviewed = reader.preview(&turned);
+    let shown = STANDARD
+        .decode(reviewed["pngBase64"].as_str().unwrap())
+        .unwrap();
+    let target = reader.folder.path().join("turned.png");
+
+    let stale = reader.ask("save_panel_export", saving(&upright));
+    let saved = reader.save_as(reviewed["token"].as_str().unwrap(), &target);
+
+    assert_eq!([stale, saved], ["expired", "saved"]);
+    assert_eq!(std::fs::read(&target).unwrap(), shown);
 }
 
 #[test]

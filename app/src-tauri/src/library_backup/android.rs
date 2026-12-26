@@ -22,7 +22,7 @@ use super::{
     ChosenBackup, CopyFailure, HomeBackupChosen, OpenedBackup, Refusal, RestoreOutcome,
     SafetyCopyId, SavedCopy, UndoOutcome,
     chosen::{Choice, Chosen, KEPT_FOR},
-    copy_failure, holds_nothing, kept_for_another_try, newest_that_opens,
+    copy_failure, holds_nothing, newest_that_opens, not_opened,
     noted::{self, Untold},
     pickers::Pickers,
     refusal_of,
@@ -414,13 +414,14 @@ async fn read_recent<R: Runtime>(
 pub(super) async fn choose_home_backup<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
+    unreadable: &[String],
 ) -> Result<HomeBackupChosen, IpcError> {
     let working = getting_file(
         app,
         BackupSource::Home { older_day: None },
         BackupStage::GettingFile,
     );
-    let chosen = read_newest_at_home(app, library, &working).await;
+    let chosen = read_newest_at_home(app, library, unreadable, &working).await;
     working.arrived(
         chosen,
         |home| BackupWorkOutcome::ChosenAtHome { home },
@@ -431,9 +432,11 @@ pub(super) async fn choose_home_backup<R: Runtime>(
 async fn read_newest_at_home<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
+    unreadable: &[String],
     progress: &Progress,
 ) -> Result<HomeBackupChosen, IpcError> {
-    newest_that_opens(left_in_home(app).await?, |left, older_day| async move {
+    let left = left_in_home(app).await?;
+    newest_that_opens(left, unreadable, |left, older_day| async move {
         let staged = stage(app)?;
         progress.reached(BackupStage::GettingFile);
         let copied = copy_from_home(app, (&left.tree, &left.file), &staged, progress).await?;
@@ -585,9 +588,7 @@ pub(super) async fn open_sealed<R: Runtime>(
         Ok(password) => password,
         Err(error) => {
             put_back(app, handle, Choice::Sealed(SealedFile { staged, source }));
-            return Ok(
-                kept_for_another_try(&LibraryError::from(error)).unwrap_or(OpenedBackup::Damaged)
-            );
+            return Ok(not_opened(&LibraryError::from(error)));
         }
     };
     let (read, staged) =
@@ -606,13 +607,13 @@ pub(super) async fn open_sealed<R: Runtime>(
             put_back(app, handle.clone(), Choice::Opened(arrived));
             Ok(OpenedBackup::Preview { handle, preview })
         }
-        Err(error) => Ok(match kept_for_another_try(&error) {
-            Some(outcome) => {
+        Err(error) => {
+            let ended = not_opened(&error);
+            if !matches!(ended, OpenedBackup::Refused { .. }) {
                 put_back(app, handle, Choice::Sealed(SealedFile { staged, source }));
-                outcome
             }
-            None => OpenedBackup::Damaged,
-        }),
+            Ok(ended)
+        }
     }
 }
 

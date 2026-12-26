@@ -722,6 +722,38 @@ test("brings every folder of a shared removal back with one Undo", async () => {
   expect(removed).toEqual([]);
 });
 
+test("shares one bar and one Undo between removals made while another notice is leaving an Android phone", async () => {
+  const library = [HOME, COMICS, MANGA];
+  serveFolders(library);
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { removeFolder, removed } = removingFrom(library);
+  const { folders, toasts, notices } = await renderSettings({
+    removeFolder,
+    platform: "android",
+  });
+  const leaving: (() => void)[] = [];
+  notices.waitForExits(
+    () =>
+      new Promise((gone) => {
+        leaving.push(gone);
+      }),
+  );
+  notices.offerUndo({ title: "An earlier change", undo: () => undefined });
+
+  await removeComicsThenManga(folders);
+  leaving.shift()?.();
+  const shared = toasts.getByRole("listitem").filter({ hasText: "2 removed" });
+  await shared.getByRole("button", { name: "Undo" }).click();
+  leaving.shift()?.();
+
+  await expect.element(folders.getByText("Sample Manga")).toBeVisible();
+  await expect.element(folders.getByText("Sample Comics")).toBeVisible();
+  await expect.element(shared).not.toBeInTheDocument();
+  expect(notices.undoOffer).toBeUndefined();
+  expect(removed).toEqual([]);
+});
+
 test("removes every folder of a shared removal for good once its Undo is gone", async () => {
   const library = [HOME, COMICS, MANGA];
   serveFolders(library);

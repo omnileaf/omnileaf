@@ -503,6 +503,7 @@ test("holds an InfoBar while the pointer is over it and lets it lapse once the p
   const notices = await renderOnWindows();
   notices.show(READY);
   await expect.element(infoBarSaying(READY.title)).toBeVisible();
+  await userEvent.hover(heading);
   await userEvent.hover(infoBarSaying(READY.title));
 
   vi.advanceTimersByTime(NOTICE_WINDOW_MS);

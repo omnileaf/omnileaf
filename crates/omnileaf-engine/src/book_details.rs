@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use omnileaf_db::catalog::{AgeRating, BookDetails, BookPerson, PersonRole, ReadingDirection};
+use omnileaf_db::{
+    catalog::{AgeRating, BookDetails, BookPerson, PersonRole, ReadingDirection},
+    limits::MAX_NAME_BYTES,
+};
 use omnileaf_formats::{self as formats, Book, ComicInfo};
 
 use crate::error_chain::describe_error;
@@ -34,7 +37,7 @@ fn details_of(info: ComicInfo) -> BookDetails {
     BookDetails {
         series: info.series,
         number: info.number,
-        title: info.title,
+        title: info.title.map(within_a_name),
         volume: info.volume,
         summary: info.summary,
         people,
@@ -48,6 +51,11 @@ fn details_of(info: ComicInfo) -> BookDetails {
         year: info.year,
         is_manga: info.is_manga,
     }
+}
+
+fn within_a_name(mut title: String) -> String {
+    title.truncate(title.floor_char_boundary(MAX_NAME_BYTES));
+    title
 }
 
 const fn stored_direction(direction: formats::ReadingDirection) -> ReadingDirection {

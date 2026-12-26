@@ -16,6 +16,7 @@ use crate::{
         partial_name,
     },
     record::{CrashNote, Found, digest_of},
+    travelled::adopt_travelled,
 };
 
 /// Who is asking and when, which the backup's header and name carry.
@@ -127,10 +128,30 @@ struct Target<'a> {
     files: Vec<ListedFile>,
 }
 
-impl Target<'_> {
+impl<'a> Target<'a> {
+    /// The app's own folder, while it can be listed.
+    fn inside(private: &'a PathFolder) -> Option<Self> {
+        private.files().ok().map(|files| Self {
+            place: BackupPlace::InsideApp,
+            tree: None,
+            folder: private,
+            files,
+        })
+    }
+
     fn lists(&self, name: &str) -> bool {
         self.files.iter().any(|file| file.name == name)
     }
+}
+
+/// A backup on its way into a folder, with what the record keeps of it.
+#[derive(Clone, Copy)]
+struct Outgoing<'a> {
+    bytes: &'a [u8],
+    name: &'a str,
+    at_ms: i64,
+    device: Option<&'a str>,
+    ledger: Ledger,
 }
 
 /// One run's state, saved to the record as each step changes it.
@@ -170,6 +191,7 @@ pub fn back_up_if_due(
         Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
         Err(TryLockError::WouldBlock) => return BackupRun::Busy,
     };
+    adopt_travelled(data_folder);
     let settings = AutomaticBackups::read(data_folder);
     if !settings.on {
         return BackupRun::Off;
@@ -251,9 +273,21 @@ fn back_up<T: SharedTurn>(
         .as_deref()
         .filter(|tree| !run.refused_by(tree))
         .map(|tree| homes.backups_in(tree));
-    let Some(target) = run.target(tree.as_deref(), home.as_deref(), &private) else {
+    let Some(mut target) = run.target(tree.as_deref(), home.as_deref(), &private) else {
         return run.fail(FailureKind::Unwritable);
     };
+    if ask == Ask::IfDue
+        && target.place == BackupPlace::HomeBackups
+        && run.bring_home(&mut target, &private).is_err()
+    {
+        if let Some(tree) = tree.as_deref() {
+            run.note_problem(FolderProblemKind::Unreachable, tree);
+        }
+        let Some(inside) = Target::inside(&private) else {
+            return run.fail(FailureKind::Unwritable);
+        };
+        target = inside;
+    }
     let digest = hex(&snapshot.digest());
     if ask == Ask::IfDue && run.still_holds(&target, &digest) {
         if overtaken() {
@@ -274,8 +308,13 @@ fn back_up<T: SharedTurn>(
         target,
         tree.as_deref(),
         &private,
-        &bytes,
-        (&name, Ledger::Automatic),
+        Outgoing {
+            bytes: &bytes,
+            name: &name,
+            at_ms: making.now_ms,
+            device: Some(&making.device),
+            ledger: Ledger::Automatic,
+        },
     );
     match written {
         Ok(_) if overtaken() => BackupRun::Overtaken,
@@ -317,8 +356,13 @@ pub fn keep_before_restore(
         target,
         tree.as_deref(),
         &private,
-        bytes,
-        (&name, Ledger::BeforeRestore),
+        Outgoing {
+            bytes,
+            name: &name,
+            at_ms: making.now_ms,
+            device: Some(&making.device),
+            ledger: Ledger::BeforeRestore,
+        },
     ) {
         Ok((file, written_to)) => {
             if run.record.save(data_folder).is_err() {
@@ -370,9 +414,9 @@ pub fn drop_before_restore(
 /// Whether nothing of `copy` is left to delete, once it is deleted where the file is still the one written.
 fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
     match copy.find_in(folder) {
-        Found::AsWritten => is_gone(folder.delete(&copy.file)),
+        Found::AsWritten(_) => is_deleted(folder, &copy.file),
         Found::Another(bytes) => !is_cut_backup(copy, &bytes),
-        Found::Unreadable(error) => is_missing(&error),
+        Found::Unreadable => is_absent(folder, &copy.file),
         Found::Unidentified => false,
     }
 }
@@ -438,12 +482,7 @@ impl Run<'_> {
             (None, _) => self.record.folder_problem = None,
             (Some(_), None) => {}
         }
-        private.files().ok().map(|files| Target {
-            place: BackupPlace::InsideApp,
-            tree: None,
-            folder: private,
-            files,
-        })
+        Target::inside(private)
     }
 
     fn skipped_or_failed(&mut self, error: &LibraryError) -> BackupRun {
@@ -469,7 +508,7 @@ impl Run<'_> {
                     kept.place == success.place
                         && kept.file == success.file
                         && kept.is_listed_in(&target.files)
-                        && matches!(kept.find_in(target.folder), Found::AsWritten)
+                        && matches!(kept.find_in(target.folder), Found::AsWritten(_))
                 })
         })
     }
@@ -542,35 +581,118 @@ impl Run<'_> {
         drop(self.record.save(self.data_folder));
     }
 
+    /// Copies the automatic backups kept inside the app into the home folder's Backups folder, the first written first, each deleted inside only once its copy is whole there and recorded, so a run stopped anywhere leaves one of the two; the rest wait for a later run once a restore waits or the folder takes no more; it fails only when the folder can no longer be listed.
+    fn bring_home(&mut self, target: &mut Target<'_>, private: &PathFolder) -> io::Result<()> {
+        let inside: Vec<KeptBackup> = self
+            .record
+            .written_in(BackupPlace::InsideApp, None)
+            .cloned()
+            .collect();
+        if inside.is_empty() {
+            return Ok(());
+        }
+        self.settle_unfinished(target);
+        target.files = target.folder.files()?;
+        for kept in inside {
+            if (self.is_waited_for)() {
+                return Ok(());
+            }
+            let bytes = match kept.find_in(private) {
+                Found::AsWritten(bytes) => bytes,
+                Found::Unreadable if is_absent(private, &kept.file) => {
+                    self.forget_inside(&kept);
+                    continue;
+                }
+                Found::Unreadable | Found::Another(_) | Found::Unidentified => continue,
+            };
+            let Some(file) = self
+                .copy_at_home(&kept, target)
+                .or_else(|| self.copy_home(&kept, &bytes, target))
+            else {
+                target.files = target.folder.files()?;
+                return Ok(());
+            };
+            self.record
+                .brought_home(&kept, target.tree.as_deref(), &file);
+            if self.record.save_onto_disk(self.data_folder).is_err() {
+                return Ok(());
+            }
+            if is_deleted(private, &kept.file) {
+                self.forget_inside(&kept);
+            }
+        }
+        let newest = self
+            .record
+            .written_in(target.place, target.tree.as_deref())
+            .last()
+            .map(|kept| kept.file.clone());
+        if let Some(newest) = newest {
+            self.prune(target, &newest);
+            self.keep();
+        }
+        Ok(())
+    }
+
+    fn forget_inside(&mut self, copy: &KeptBackup) {
+        self.record
+            .forget_written(BackupPlace::InsideApp, None, |kept| kept != copy);
+        self.keep();
+    }
+
+    /// The copy an earlier run made of `inside` before it was stopped, still whole where it was written.
+    fn copy_at_home(&self, inside: &KeptBackup, target: &Target<'_>) -> Option<String> {
+        self.record
+            .written_in(target.place, target.tree.as_deref())
+            .find(|copy| {
+                copy.digest == inside.digest
+                    && copy.is_listed_in(&target.files)
+                    && matches!(copy.find_in(target.folder), Found::AsWritten(_))
+            })
+            .map(|copy| copy.file.clone())
+    }
+
+    fn copy_home(
+        &mut self,
+        inside: &KeptBackup,
+        bytes: &[u8],
+        target: &mut Target<'_>,
+    ) -> Option<String> {
+        let outgoing = Outgoing {
+            bytes,
+            name: &inside.file,
+            at_ms: inside.at_ms,
+            device: inside.device.as_deref(),
+            ledger: Ledger::Automatic,
+        };
+        let file = self.write_into(target, outgoing).ok()?;
+        target.files.push(ListedFile {
+            name: file.clone(),
+            size: Some(bytes.len() as u64),
+            is_folder: false,
+        });
+        Some(file)
+    }
+
     /// Writes into `target`, and into the app's own folder instead when writing into the home folder's Backups folder fails, noting that folder's problem.
     fn write_with_fallback<'folder>(
         &mut self,
         target: Target<'folder>,
         tree: Option<&str>,
         private: &'folder PathFolder,
-        bytes: &[u8],
-        (name, ledger): (&str, Ledger),
+        outgoing: Outgoing<'_>,
     ) -> Result<(String, Target<'folder>), WriteFailure> {
-        match self.write_into(&target, bytes, name, ledger) {
+        match self.write_into(&target, outgoing) {
             Err(failure @ (WriteFailure::Refused(_) | WriteFailure::Failed(_)))
                 if target.place == BackupPlace::HomeBackups =>
             {
                 if let Some(tree) = tree {
                     self.note_problem(failure.problem(), tree);
                 }
-                match private.files() {
-                    Ok(files) => {
-                        let inside = Target {
-                            place: BackupPlace::InsideApp,
-                            tree: None,
-                            folder: private,
-                            files,
-                        };
-                        self.write_into(&inside, bytes, name, ledger)
-                            .map(|file| (file, inside))
-                    }
-                    Err(_) => Err(WriteFailure::Failed(FailureKind::Unwritable)),
-                }
+                let Some(inside) = Target::inside(private) else {
+                    return Err(WriteFailure::Failed(FailureKind::Unwritable));
+                };
+                self.write_into(&inside, outgoing)
+                    .map(|file| (file, inside))
             }
             written => written.map(|file| (file, target)),
         }
@@ -580,25 +702,24 @@ impl Run<'_> {
     fn write_into(
         &mut self,
         target: &Target<'_>,
-        bytes: &[u8],
-        name: &str,
-        ledger: Ledger,
+        outgoing: Outgoing<'_>,
     ) -> Result<String, WriteFailure> {
+        let Outgoing { bytes, ledger, .. } = outgoing;
         if ledger == Ledger::Automatic {
             self.settle_unfinished(target);
         }
         let taken: Vec<&str> = target.files.iter().map(|file| file.name.as_str()).collect();
-        let name = free_name(name, &taken);
+        let name = free_name(outgoing.name, &taken);
         let partial = partial_name(&name);
-        let (size, digest) = (bytes.len() as u64, digest_of(bytes));
         let unfinished = KeptBackup {
             place: target.place,
             folder: target.tree.clone(),
             file: partial.clone(),
-            at_ms: self.making.now_ms,
-            device: Some(self.making.device.clone()),
-            size: Some(size),
-            digest: Some(digest.clone()),
+            at_ms: outgoing.at_ms,
+            device: outgoing.device.map(str::to_owned),
+            size: Some(bytes.len() as u64),
+            digest: Some(digest_of(bytes)),
+            travelled: false,
         };
         self.record.unfinished.push(unfinished.clone());
         if let Err(error) = self.record.save(self.data_folder) {
@@ -616,13 +737,8 @@ impl Run<'_> {
         }
         if written.is_ok() {
             let kept = KeptBackup {
-                place: target.place,
-                folder: target.tree.clone(),
                 file: name.clone(),
-                at_ms: self.making.now_ms,
-                device: Some(self.making.device.clone()),
-                size: Some(size),
-                digest: Some(digest),
+                ..unfinished
             };
             match ledger {
                 Ledger::Automatic => self.record.written.push(kept),
@@ -690,14 +806,14 @@ impl Run<'_> {
                 return;
             }
             let is_forgotten = match oldest.find_in(target.folder) {
-                Found::AsWritten => {
+                Found::AsWritten(_) => {
                     if (self.is_waited_for)() {
                         return;
                     }
-                    is_gone(target.folder.delete(&oldest.file))
+                    is_deleted(target.folder, &oldest.file)
                 }
                 Found::Another(_) => true,
-                Found::Unreadable(_) | Found::Unidentified => false,
+                Found::Unreadable | Found::Unidentified => false,
             };
             if is_forgotten {
                 self.record
@@ -707,7 +823,7 @@ impl Run<'_> {
     }
 }
 
-/// Whether an unfinished file still needs a later run: one listed and still this app's is deleted here, unless a restore waits.
+/// Whether an unfinished file still needs a later run: one listed and still this app's is deleted here, unless a restore waits; one the folder says it did not delete waits even when it is gone, since a slow rename may just have named it.
 fn is_left_unfinished(
     kept: &KeptBackup,
     target: &Target<'_>,
@@ -720,12 +836,12 @@ fn is_left_unfinished(
         return true;
     }
     let is_ours = match kept.find_in(target.folder) {
-        Found::AsWritten => true,
+        Found::AsWritten(_) => true,
         Found::Another(bytes) => is_cut_backup(kept, &bytes),
-        Found::Unreadable(_) => return true,
+        Found::Unreadable => return true,
         Found::Unidentified => false,
     };
-    is_ours && (is_waited_for() || !is_gone(target.folder.delete(&kept.file)))
+    is_ours && (is_waited_for() || target.folder.delete(&kept.file).is_err())
 }
 
 /// What the name a partial file was to be given holds.
@@ -752,8 +868,8 @@ fn find_named(kept: &KeptBackup, target: &Target<'_>, is_waited_for: &dyn Fn() -
         return Named::Unknown;
     }
     match backup.find_in(target.folder) {
-        Found::AsWritten => Named::Whole(backup),
-        Found::Unreadable(_) => Named::Unknown,
+        Found::AsWritten(_) => Named::Whole(backup),
+        Found::Unreadable => Named::Unknown,
         Found::Another(_) | Found::Unidentified => Named::Nothing,
     }
 }
@@ -800,15 +916,15 @@ fn refusal(error: &io::Error) -> WriteFailure {
     })
 }
 
-fn is_gone(deleted: io::Result<()>) -> bool {
-    match deleted {
-        Ok(()) => true,
-        Err(error) => is_missing(&error),
-    }
+/// Deletes a file, or finds it gone already, which a documents provider tells only by no longer listing it.
+fn is_deleted(folder: &dyn BackupFolder, name: &str) -> bool {
+    folder.delete(name).is_ok() || is_absent(folder, name)
 }
 
-fn is_missing(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::NotFound
+fn is_absent(folder: &dyn BackupFolder, name: &str) -> bool {
+    folder
+        .names()
+        .is_ok_and(|names| names.iter().all(|listed| listed != name))
 }
 
 /// Whether `bytes` are what a stopped run leaves of `partial`: nothing, or a backup without a password cut short, which a whole or sealed one saved there since never is.

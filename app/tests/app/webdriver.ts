@@ -17,7 +17,7 @@ export const ELEMENT_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const SCRIPT_TIMEOUT_MS = 2_000;
 const SESSION_START_TIMEOUT_MS = 300_000;
-const POLL_INTERVAL_MS = 100;
+export const POLL_INTERVAL_MS = 100;
 const WHITESPACE_RUN = /\s+/g;
 const PAGE_TEXT_SHOWN = 200;
 const RELOADING_MARK = "data-e2e-reloading";
@@ -195,7 +195,7 @@ export async function untilScriptAnswers<T>(
   }
 }
 
-function delay(ms: number): Promise<void> {
+export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });

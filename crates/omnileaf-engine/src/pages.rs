@@ -1675,6 +1675,7 @@ mod tests {
                         height: 4,
                     },
                     page_size: page_size(&original).unwrap(),
+                    turn: omnileaf_imaging::CropTurn::Upright,
                 },
             };
             Self {

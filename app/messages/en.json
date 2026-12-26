@@ -3903,6 +3903,7 @@
   "backups_footer": "Holds your progress, bookmarks, history, categories, tags, series edits, Library settings and folder names. Not your books.",
   "backups_backed_up": "Backed up",
   "backups_backup_failed": "Couldn’t back up. Nothing was saved.",
+  "backups_backup_stopped": "Backup stopped",
   "backups_nothing_to_back_up": "Nothing to back up yet.",
   "backups_try_again": "Try again",
   "backups_copy_title": "Save a copy",

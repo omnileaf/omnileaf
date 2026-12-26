@@ -50,10 +50,11 @@ pub(crate) fn add_gathered_ids(connection: &Connection) -> rusqlite::Result<()> 
 }
 
 pub(crate) fn series_ids_in(gathered: &[u8]) -> rusqlite::Result<Vec<SeriesId>> {
-    gathered
-        .chunks(ID_BYTES)
-        .map(|id| SeriesId::try_from(id).map_err(|error| malformed_id(0, error)))
-        .collect()
+    let mut ids = Vec::with_capacity(gathered.len().div_ceil(ID_BYTES));
+    for id in gathered.chunks(ID_BYTES) {
+        ids.push(SeriesId::try_from(id).map_err(|error| malformed_id(0, error))?);
+    }
+    Ok(ids)
 }
 
 #[cfg(test)]

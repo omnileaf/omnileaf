@@ -101,7 +101,8 @@ internal fun sameBytes(
         false
     }
 
-private fun sameStreams(
+/** Compares a buffer at a time, so checking a backup never holds a second copy of it. */
+internal fun sameStreams(
     left: InputStream,
     right: InputStream,
 ): Boolean {

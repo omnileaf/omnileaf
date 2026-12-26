@@ -73,6 +73,8 @@ pub(crate) struct DocumentRequest<'a> {
     document: Option<&'a str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     place: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    itself: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -81,8 +83,18 @@ pub(crate) struct GrantRequest<'a> {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct PickRequest<'a> {
     near: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    linked_before: Option<LinkedBefore<'a>>,
+}
+
+/// A folder once linked, known only by its name and the place it was shown at.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct LinkedBefore<'a> {
+    pub name: &'a str,
+    pub place: &'a str,
 }
 
 impl<'de> Deserialize<'de> for PickedTree {
@@ -135,6 +147,16 @@ impl Listing {
         let names = self.names.clone();
         (self.into_documents(), names)
     }
+
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(dead_code, reason = "only Android describes a document alone")
+    )]
+    pub(crate) fn into_document(self) -> io::Result<Document> {
+        self.into_documents()
+            .pop()
+            .ok_or_else(|| io::ErrorKind::NotFound.into())
+    }
 }
 
 impl Grants {
@@ -164,6 +186,7 @@ impl<'a> DocumentRequest<'a> {
             tree: tree.as_str(),
             document: folder.map(DocumentId::as_str),
             place: false,
+            itself: false,
         }
     }
 
@@ -181,12 +204,31 @@ impl<'a> DocumentRequest<'a> {
             ..Self::document(tree, document)
         }
     }
+
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(dead_code, reason = "only Android describes a document alone")
+    )]
+    pub(crate) fn itself(tree: &'a TreeUri, document: &'a DocumentId) -> Self {
+        Self {
+            itself: true,
+            ..Self::document(tree, document)
+        }
+    }
 }
 
 impl<'a> PickRequest<'a> {
     pub(crate) fn near(lost: Option<&'a TreeUri>) -> Self {
         Self {
             near: lost.map(TreeUri::as_str),
+            linked_before: None,
+        }
+    }
+
+    pub(crate) const fn at_old_place(linked_before: Option<LinkedBefore<'a>>) -> Self {
+        Self {
+            near: None,
+            linked_before,
         }
     }
 }
@@ -255,6 +297,39 @@ mod tests {
             Some(vec!["Series".to_owned(), "Book".to_owned()])
         );
         assert_eq!(unplaced.into_placed().1, None);
+    }
+
+    #[test]
+    fn asks_for_a_document_itself_and_not_for_what_a_folder_holds() {
+        let (tree, book) = (comics_tree(), DocumentId::new("7".to_owned()));
+
+        let [itself, children] = [
+            DocumentRequest::itself(&tree, &book),
+            DocumentRequest::children_of(&tree, Some(&book)),
+        ]
+        .map(|request| serde_json::to_value(request).unwrap());
+
+        assert_eq!(
+            itself,
+            serde_json::json!({ "tree": COMICS_TREE, "document": "7", "itself": true })
+        );
+        assert_eq!(
+            children,
+            serde_json::json!({ "tree": COMICS_TREE, "document": "7" })
+        );
+    }
+
+    #[test]
+    fn reads_the_one_document_described_and_none_as_not_found() {
+        let [described, nothing] = [r#"{"id":"7","name":"Book"}"#, ""].map(|documents| {
+            let reply = format!(r#"{{"documents":[{documents}]}}"#);
+            serde_json::from_str::<Listing>(&reply)
+                .unwrap()
+                .into_document()
+        });
+
+        assert_eq!(described.unwrap().name, "Book");
+        assert_eq!(nothing.unwrap_err().kind(), io::ErrorKind::NotFound);
     }
 
     #[test]
@@ -480,6 +555,22 @@ mod tests {
         let request = serde_json::to_value(PickRequest::near(None)).unwrap();
 
         assert_eq!(request, serde_json::json!({ "near": null }));
+    }
+
+    #[test]
+    fn asks_the_picker_to_open_where_a_folder_was_by_its_name_and_place() {
+        let request = PickRequest::at_old_place(Some(LinkedBefore {
+            name: "Shelf",
+            place: "SD card › Books",
+        }));
+
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            serde_json::json!({
+                "near": null,
+                "linkedBefore": { "name": "Shelf", "place": "SD card › Books" },
+            })
+        );
     }
 
     #[test]

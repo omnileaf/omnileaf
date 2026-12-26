@@ -74,6 +74,7 @@
     <SectionCover
       book={tile.book}
       showsNew={isAndroidPhone && tile.book.isNew}
+      showsPages={isAndroidPhone && tile.book.section === "specials"}
       isJustRead={isAndroidPhone &&
         tile.book.id === justRead &&
         tile.book.reading.state === "read"}

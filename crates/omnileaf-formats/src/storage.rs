@@ -16,6 +16,10 @@ pub trait Storage: fmt::Debug + Send + Sync {
     fn file_version(&self, _path: &Path) -> io::Result<Option<FileVersion>> {
         Ok(None)
     }
+    /// What `details` would answer now, asked of `path` alone, or nothing when only listing a folder or opening a file could tell.
+    fn details_now(&self, _path: &Path) -> io::Result<Option<Details>> {
+        Ok(None)
+    }
     fn open(&self, file: &Path) -> io::Result<File>;
     fn remove(&self, _file: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
@@ -137,6 +141,10 @@ impl Storage for LocalStorage {
                 modified,
             }
         })
+    }
+
+    fn details_now(&self, path: &Path) -> io::Result<Option<Details>> {
+        self.details(path).map(Some)
     }
 
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {

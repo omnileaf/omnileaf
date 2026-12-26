@@ -141,8 +141,16 @@
     }
     const { to } = navigation;
     if (to !== null) {
+      const target = resolvedPathOf(to.url);
       const options = optionsToCarry(navigation, navigationStartedTo(to.url));
-      askToDiscard(() => navigateTo(resolvedPathOf(to.url), options));
+      const leave = backGoesUp.isMoving
+        ? () => backGoesUp.followLinkTo(target)
+        : () => navigateTo(target, options);
+      if (restoringEditor === undefined) {
+        askToDiscard(leave);
+      } else {
+        restoringEditor = { ...restoringEditor, leave };
+      }
     }
   });
 

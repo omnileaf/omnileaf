@@ -103,8 +103,8 @@ test.describe(
     test.use({
       backend: {
         ...sample.backend,
-        chooseHomeBackup: async () => ({
-          ...(await sample.backend.chooseHomeBackup()),
+        chooseHomeBackup: async (unreadable) => ({
+          ...(await sample.backend.chooseHomeBackup(unreadable)),
           madeOn: "2026-10-11",
           skippedNewer: true,
         }),

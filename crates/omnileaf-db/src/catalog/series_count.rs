@@ -18,6 +18,7 @@ macro_rules! series_with_books {
     };
 }
 
+#[cfg(test)]
 pub(crate) use series_with_books;
 
 const SERIES_WITH_BOOKS: &str = concat!("SELECT count(*)", series_with_books!());

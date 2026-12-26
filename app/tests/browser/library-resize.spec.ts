@@ -746,7 +746,7 @@ test(
       .dispatchEvent("click", { ctrlKey: true, metaKey: true });
     const picked = tile(page, DEEP).getByRole("checkbox");
     await expect(picked).toBeChecked();
-    await framesOrAMomentPassed(page);
+    await scrollToTop(page, DEEP);
     const painted = await recordPainted(page);
 
     await thereAndBack(page, isMobile);

@@ -768,6 +768,20 @@ function returningStep(
   };
 }
 
+async function restoreWithFoldersToLink(page: Page): Promise<void> {
+  await page.goto("/settings/backups");
+  await page.getByRole("button", { name: english.backups_restore }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: english.backups_restore_confirm })
+    .click();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: english.backups_restored })
+    .getByRole("button", { name: english.notice_dismiss })
+    .click();
+}
+
 export const SCREENS: readonly Screen[] = [
   sampleScreen("library", "/", [
     heading(english.library_title),
@@ -980,21 +994,28 @@ export const SCREENS: readonly Screen[] = [
     ...sampleScreen("backups after a restore", "/settings/backups", []),
     isAndroidPhoneOnly: true,
     backend: sampleLibraryAsking({ backups: "inside" }),
-    open: async (page) => {
-      await page.goto("/settings/backups");
-      await page.getByRole("button", { name: english.backups_restore }).click();
-      await page
-        .getByRole("alertdialog")
-        .getByRole("button", { name: english.backups_restore_confirm })
-        .click();
-      await page
-        .getByRole("listitem")
-        .filter({ hasText: english.backups_restored })
-        .getByRole("button", { name: english.notice_dismiss })
-        .click();
-    },
+    open: restoreWithFoldersToLink,
     shows: [
       (page) => page.getByRole("region", { name: english.backups_link_title }),
+    ],
+  },
+  {
+    ...sampleScreen(
+      "library settings with folders to link",
+      "/settings/library",
+      [],
+    ),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "inside" }),
+    open: async (page) => {
+      await restoreWithFoldersToLink(page);
+      await page.getByRole("button", { name: english.backups_not_now }).click();
+      await page.goto("/settings/library");
+    },
+    shows: [
+      heading(english.library_title),
+      (page) =>
+        page.getByRole("list", { name: english.first_launch_from_backup }),
     ],
   },
   {

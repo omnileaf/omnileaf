@@ -1,9 +1,9 @@
-use std::ops::Range;
+use std::{ops::Range, slice::ChunksExact};
 
 use crate::{
-    ImagingError, Size, Transcoded,
+    ImagingError, Transcoded,
+    cut_page::CutPage,
     decode::{Decoded, Source},
-    transcode::{Chroma, Layout, Pixels, encode_with_chroma},
 };
 
 pub(crate) const CELL_EDGE: usize = 4;
@@ -22,19 +22,31 @@ pub fn crop_white_borders(page: &[u8]) -> Result<Option<Transcoded>, ImagingErro
     let Some(page) = Grid::of(&decoded) else {
         return Ok(None);
     };
-    match kept_region(&page).and_then(|kept| page.cropped_to(&kept)) {
-        Some(cropped) => encode_with_chroma(&cropped, Chroma::HalvedEachWay).map(Some),
+    match kept_region(&page).and_then(|kept| page.cut_to(&kept)) {
+        Some(cut) => cut.encoded().map(Some),
         None => Ok(None),
     }
 }
 
-fn kept_region(page: &Grid<'_, Rgb>) -> Option<Region> {
+fn kept_region(page: &Grid<'_>) -> Option<Region> {
     let cells = page.cells(CELL_EDGE);
-    let cells = cells.grid();
-    let rows = kept_span(page.height, (cells.top_border(), cells.bottom_border()))?;
-    let columns = kept_span(page.width, (cells.left_border(), cells.right_border()))?;
+    let deepest = too_deep_to_crop(cells.height);
+    let rows = kept_span(
+        page.height,
+        (cells.top_border(deepest), cells.bottom_border(deepest)),
+    )?;
+    let deepest = too_deep_to_crop(cells.width);
+    let columns = kept_span(
+        page.width,
+        (cells.left_border(deepest), cells.right_border(deepest)),
+    )?;
     let is_whole = rows == (0..page.height) && columns == (0..page.width);
     (!is_whole).then_some(Region { rows, columns })
+}
+
+/// A border this many cells deep already takes more than a page may lose, so looking further in changes nothing.
+const fn too_deep_to_crop(cells: usize) -> usize {
+    cells / LEAST_KEPT_SHARE + 1
 }
 
 fn kept_span(length: usize, (start_cells, end_cells): (usize, usize)) -> Option<Range<usize>> {
@@ -133,10 +145,6 @@ impl Paper {
             .zip(colour)
             .all(|(paper, channel)| paper.abs_diff(channel) <= tolerance)
     }
-
-    fn covers(self, line: &[Cell]) -> bool {
-        line.iter().all(|cell| self.holds(*cell))
-    }
 }
 
 pub(crate) struct Region {
@@ -144,150 +152,123 @@ pub(crate) struct Region {
     pub(crate) columns: Range<usize>,
 }
 
-pub(crate) struct Grid<'items, T> {
-    items: &'items [T],
+pub(crate) struct Grid<'pixels> {
+    pixels: &'pixels [Rgb],
     pub(crate) width: usize,
     pub(crate) height: usize,
 }
 
-pub(crate) struct Cells {
-    items: Vec<Cell>,
-    width: usize,
+/// A page seen as square cells, each measured only when it is asked for, since a border is read off a page's edges.
+pub(crate) struct Cells<'page> {
+    page: &'page Grid<'page>,
+    edge: usize,
+    pub(crate) width: usize,
     height: usize,
 }
 
-impl Cells {
-    pub(crate) fn grid(&self) -> Grid<'_, Cell> {
-        Grid {
-            items: &self.items,
-            width: self.width,
-            height: self.height,
-        }
-    }
-}
-
-impl<'items, T: Copy> Grid<'items, T> {
-    fn rows(&self) -> impl DoubleEndedIterator<Item = &'items [T]> + Clone {
-        self.items.chunks_exact(self.width)
-    }
-
-    pub(crate) fn pixel(&self, x: usize, y: usize) -> Option<T> {
-        self.rows().nth(y)?.get(x).copied()
-    }
-
-    fn column(&self, at: usize) -> impl Iterator<Item = T> {
-        self.rows().filter_map(move |row| row.get(at).copied())
-    }
-}
-
-impl<'pixels> Grid<'pixels, Rgb> {
+impl<'pixels> Grid<'pixels> {
     pub(crate) fn of(decoded: &'pixels Decoded) -> Option<Self> {
         let width = usize::try_from(decoded.size.width).ok()?;
         let height = usize::try_from(decoded.size.height).ok()?;
-        let (items, _) = decoded.rgb.as_chunks::<3>();
-        (width > 0 && items.len() == width.checked_mul(height)?).then_some(Self {
-            items,
+        let (pixels, _) = decoded.rgb.as_chunks::<3>();
+        (width > 0 && pixels.len() == width.checked_mul(height)?).then_some(Self {
+            pixels,
             width,
             height,
         })
     }
 
-    pub(crate) fn cells(&self, edge: usize) -> Cells {
-        let width = self.width.div_ceil(edge);
-        let height = self.height.div_ceil(edge);
-        let mut sums: Vec<CellSum> = (0..width).map(|_| CellSum::EMPTY).collect();
-        let mut items = Vec::with_capacity(width * height);
-        for band in self.items.chunks(self.width * edge) {
-            sums.fill_with(|| CellSum::EMPTY);
-            for row in band.chunks_exact(self.width) {
-                for (sum, pixels) in sums.iter_mut().zip(row.chunks(edge)) {
-                    for pixel in pixels {
-                        sum.add(*pixel);
-                    }
-                }
-            }
-            items.extend(sums.iter().map(CellSum::cell));
-        }
+    fn rows(&self) -> ChunksExact<'pixels, Rgb> {
+        self.pixels.chunks_exact(self.width)
+    }
+
+    pub(crate) fn pixel(&self, x: usize, y: usize) -> Option<Rgb> {
+        self.rows().nth(y)?.get(x).copied()
+    }
+
+    pub(crate) const fn cells(&self, edge: usize) -> Cells<'_> {
         Cells {
-            items,
-            width,
-            height,
+            page: self,
+            edge,
+            width: self.width.div_ceil(edge),
+            height: self.height.div_ceil(edge),
         }
     }
 
-    pub(crate) fn cropped_to(&self, kept: &Region) -> Option<Pixels> {
-        let size = Size {
-            width: u32::try_from(kept.columns.len()).ok()?,
-            height: u32::try_from(kept.rows.len()).ok()?,
-        };
+    pub(crate) fn cut_to(&self, kept: &Region) -> Option<CutPage<'pixels>> {
         let rows = self
             .rows()
             .skip(kept.rows.start)
             .take(kept.rows.len())
             .map(|row| row.get(kept.columns.clone()))
             .collect::<Option<Vec<_>>>()?;
-        let is_grey = rows
-            .iter()
-            .copied()
-            .flatten()
-            .all(|[red, green, blue]| red == green && green == blue);
-        let (layout, samples) = if is_grey {
-            let levels = rows.iter().copied().flatten().map(|[level, ..]| *level);
-            (Layout::Grey, levels.collect())
-        } else {
-            let channels = rows.iter().flat_map(|row| row.as_flattened());
-            (Layout::Rgb, channels.copied().collect())
-        };
-        Some(Pixels {
-            size,
-            layout,
-            samples,
-        })
+        CutPage::of(rows)
     }
 }
 
-impl Grid<'_, Cell> {
-    fn top_border(&self) -> usize {
-        border_rows(self.rows())
+impl Cells<'_> {
+    fn cell(&self, column: usize, row: usize) -> Cell {
+        let start = column * self.edge;
+        let end = (start + self.edge).min(self.page.width);
+        let mut summed = CellSum::EMPTY;
+        for line in self.page.rows().skip(row * self.edge).take(self.edge) {
+            for pixel in line.get(start..end).unwrap_or_default() {
+                summed.add(*pixel);
+            }
+        }
+        summed.cell()
     }
 
-    fn bottom_border(&self) -> usize {
-        border_rows(self.rows().rev())
+    fn row(&self, row: usize) -> impl Iterator<Item = Cell> {
+        (0..self.width).map(move |column| self.cell(column, row))
     }
 
-    pub(crate) fn left_border(&self) -> usize {
-        let Some(paper) = Paper::of(self.column(0)) else {
+    fn column(&self, column: usize) -> impl Iterator<Item = Cell> {
+        (0..self.height).map(move |row| self.cell(column, row))
+    }
+
+    fn top_border(&self, deepest: usize) -> usize {
+        self.border_rows((0..self.height).take(deepest))
+    }
+
+    fn bottom_border(&self, deepest: usize) -> usize {
+        self.border_rows((0..self.height).rev().take(deepest))
+    }
+
+    fn border_rows(&self, rows: impl Iterator<Item = usize> + Clone) -> usize {
+        let Some(paper) = rows
+            .clone()
+            .next()
+            .and_then(|outermost| Paper::of(self.row(outermost)))
+        else {
             return 0;
         };
-        self.rows().fold(self.width, |border, row| {
-            row.iter()
+        rows.take_while(|row| self.row(*row).all(|cell| paper.holds(cell)))
+            .count()
+    }
+
+    pub(crate) fn left_border(&self, deepest: usize) -> usize {
+        self.border_columns(&(0..self.width).take(deepest))
+    }
+
+    pub(crate) fn right_border(&self, deepest: usize) -> usize {
+        self.border_columns(&(0..self.width).rev().take(deepest))
+    }
+
+    fn border_columns(&self, columns: &(impl ExactSizeIterator<Item = usize> + Clone)) -> usize {
+        let Some(paper) = columns
+            .clone()
+            .next()
+            .and_then(|outermost| Paper::of(self.column(outermost)))
+        else {
+            return 0;
+        };
+        (0..self.height).fold(columns.len(), |border, row| {
+            columns
+                .clone()
                 .take(border)
-                .position(|cell| !paper.holds(*cell))
+                .position(|column| !paper.holds(self.cell(column, row)))
                 .unwrap_or(border)
         })
     }
-
-    pub(crate) fn right_border(&self) -> usize {
-        let Some(paper) = Paper::of(self.column(self.width.saturating_sub(1))) else {
-            return 0;
-        };
-        self.rows().fold(self.width, |border, row| {
-            row.iter()
-                .rev()
-                .take(border)
-                .position(|cell| !paper.holds(*cell))
-                .unwrap_or(border)
-        })
-    }
-}
-
-fn border_rows<'cells>(rows: impl Iterator<Item = &'cells [Cell]> + Clone) -> usize {
-    let Some(paper) = rows
-        .clone()
-        .next()
-        .and_then(|row| Paper::of(row.iter().copied()))
-    else {
-        return 0;
-    };
-    rows.take_while(|row| paper.covers(row)).count()
 }

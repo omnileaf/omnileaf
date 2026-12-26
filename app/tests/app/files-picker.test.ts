@@ -107,7 +107,7 @@ function appWithPicker(app: App, clicks: string[]): Promise<URL> {
     } else if (route === "GET /session/app/appium/context") {
       reply(response, 200, "WEBVIEW_1");
     } else if (route === "POST /session/app/execute/sync") {
-      reply(response, 200, body.includes("timeOrigin") ? app.launchedAt : true);
+      reply(response, 200, body.includes("timeOrigin") ? app.launchedAt : "/");
     } else if (route === "POST /session/app/elements") {
       reply(
         response,

@@ -8,6 +8,7 @@ import {
   expect,
   framesPassed,
   test,
+  settle,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -689,6 +690,7 @@ test.describe("the long strip opened partway", () => {
         .or(page.getByRole("button", { name: "Jump to page" }));
       await jump.click();
       const dialog = page.getByRole("dialog", { name: "Jump to page" });
+      await settle(dialog);
       await dialog
         .getByRole("textbox", { name: "Page number" })
         .fill(String(target));

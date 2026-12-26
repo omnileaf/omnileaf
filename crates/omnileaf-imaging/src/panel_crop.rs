@@ -9,11 +9,21 @@ const MAX_CHANNELS: u64 = 4;
 const PNG_BUFFERS: u64 = 6;
 const PNG_FIXED_OVERHEAD: u64 = 1024 * 1024;
 
-/// An area in whole pixels of the page as it is shown at its own size, with the page's size to tell a changed page by.
+/// An area in whole pixels of the page as it is shown at its own size before the reader turns it, with the page's size to tell a changed page by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PanelCrop {
     pub rect: PanelRect,
     pub page_size: Size,
+    pub turn: CropTurn,
+}
+
+/// How far the reader has turned the page clockwise, which the crop taken from it is turned by too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CropTurn {
+    Upright,
+    Quarter,
+    Half,
+    ThreeQuarters,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -67,6 +77,17 @@ pub fn crop_panel_png(bytes: &[u8], crop: PanelCrop) -> Result<Vec<u8>, PanelCro
     Ok(encode_png(&cropped).map_err(ImagingError::EncodePng)?.bytes)
 }
 
+impl CropTurn {
+    const fn orientation(self) -> Orientation {
+        match self {
+            Self::Upright => Orientation::Upright,
+            Self::Quarter => Orientation::QuarterTurn,
+            Self::Half => Orientation::HalfTurn,
+            Self::ThreeQuarters => Orientation::ThreeQuarterTurn,
+        }
+    }
+}
+
 impl PanelCrop {
     fn output_size(self) -> Result<Size, PanelCropError> {
         let PanelRect {
@@ -89,21 +110,21 @@ impl PanelCrop {
 
     fn select(self, source: &Pixels, orientation: Orientation) -> Result<Pixels, PanelCropError> {
         let channels = source.layout.channels();
-        let size = Size {
-            width: self.rect.width,
-            height: self.rect.height,
-        };
-        let capacity = usize::try_from(size.pixels()).map_err(|_| PanelCropError::InvalidBounds)?;
-        let mut samples = Vec::with_capacity(capacity * channels);
         let PanelRect {
             x,
             y,
             width,
             height,
         } = self.rect;
-        for row in y..y + height {
-            for column in x..x + width {
-                let (sx, sy) = orientation.stored_pixel(source.size, (column, row));
+        let cut = Size { width, height };
+        let turn = self.turn.orientation();
+        let size = turn.shown_size(cut);
+        let capacity = usize::try_from(size.pixels()).map_err(|_| PanelCropError::InvalidBounds)?;
+        let mut samples = Vec::with_capacity(capacity * channels);
+        for row in 0..size.height {
+            for column in 0..size.width {
+                let (across, down) = turn.stored_pixel(cut, (column, row));
+                let (sx, sy) = orientation.stored_pixel(source.size, (x + across, y + down));
                 let index = u64::from(sy) * u64::from(source.size.width) + u64::from(sx);
                 let start =
                     usize::try_from(index).map_err(|_| PanelCropError::SourceMismatch)? * channels;

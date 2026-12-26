@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 
-import { isInAppShell, isSectionRoot, sectionOf } from "./sections";
+import { KIT_PAGE_SEGMENT } from "../../params";
+import {
+  isInAppShell,
+  isInAppShellAt,
+  isSectionRoot,
+  sectionOf,
+} from "./sections";
 
 test.each([
   ["/", "library"],
@@ -48,3 +54,15 @@ test.each(["/read/[book]", "/first-launch", "/"] as const)(
     expect(isInAppShell(routeId)).toBe(false);
   },
 );
+
+test("tells the pages inside the app's shell from their address as their routes do", () => {
+  const routes = Object.keys(import.meta.glob("/src/routes/**/+page.svelte"))
+    .map((file) => file.slice("/src/routes".length, -"/+page.svelte".length))
+    .map((route) => route.replace("[kit=kitPage]", KIT_PAGE_SEGMENT));
+
+  expect(routes.length).toBeGreaterThan(10);
+  for (const route of routes) {
+    const pathname = route.replace("/(app)", "") || "/";
+    expect(isInAppShellAt(pathname), route).toBe(isInAppShell(route));
+  }
+});

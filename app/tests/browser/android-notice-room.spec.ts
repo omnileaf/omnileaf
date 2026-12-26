@@ -82,6 +82,12 @@ test.use({
   },
 });
 
+const EVERY_SIZE = [
+  { screen: { width: 360, height: 640 }, scale: 1 },
+  { screen: COMMON, scale: 1 },
+  { screen: NARROW, scale: LARGEST_TEXT_SCALE },
+] as const;
+
 const DETAILS = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
   people: { fromFile: [], edited: null },
@@ -150,6 +156,15 @@ const FULL_LIBRARY = {
   categorySeriesCount: () => 1,
   libraryTags: () => TAGS.map((name) => ({ name, seriesCount: 1 })),
 } satisfies FakeBackend;
+function libraryOf(count: number): FakeBackend {
+  return {
+    ...DEFAULT_BACKEND,
+    checkStorage: () => storageAnswer,
+    librarySeries: () => ({ series: library.slice(0, count), next: null }),
+    librarySeriesCount: () => count,
+  };
+}
+
 const FOLDERS_AWAY = {
   ...FULL_LIBRARY,
   missingLibraryFolders: () =>
@@ -227,6 +242,13 @@ async function gapAtTheEnd(page: Page, card: Locator): Promise<number> {
   await scrollMain(page, PAST_THE_END);
   await framesPassed(page);
   return (await boxOf(card)).y - (await lastRowBottom(page));
+}
+
+function scrollRange(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const main = document.querySelector("main");
+    return main === null ? -1 : main.scrollHeight - main.clientHeight;
+  });
 }
 
 function watchScrolls(page: Page): Promise<void> {
@@ -312,7 +334,7 @@ async function open(
     scale = 1,
     language = "en",
   }: {
-    screen?: (typeof SCREENS)[number];
+    screen?: { readonly width: number; readonly height: number };
     scale?: number;
     language?: string;
   } = {},
@@ -450,6 +472,49 @@ test.describe(
         });
       }
     });
+
+    for (const { name, path, backend } of [
+      { name: "a Library of one row", path: "/", backend: libraryOf(2) },
+      { name: "an empty Library", path: "/", backend: libraryOf(0) },
+      { name: "an empty History", path: "/history", backend: libraryOf(0) },
+      { name: "Browse", path: "/browse", backend: libraryOf(0) },
+      {
+        name: "18+ content",
+        path: "/settings/library/adult-content",
+        backend: libraryOf(0),
+      },
+    ] as const) {
+      test.describe(`on ${name}`, () => {
+        test.use({ backend });
+
+        for (const { screen, scale } of EVERY_SIZE) {
+          test(`only scrolls further for a notice that covers some of the page at ${String(screen.width)}x${String(screen.height)}, text at ${String(scale * 100)}%`, async ({
+            page,
+          }) => {
+            const answer = Promise.withResolvers<StorageUse>();
+            storageAnswer = answer.promise;
+            await open(page, path, { screen, scale });
+            await settle(page.locator("body"));
+            const before = await scrollRange(page);
+            const contentEnd = await lastRowBottom(page);
+
+            answer.resolve(LOW);
+            const card = await noticeAtRest(page);
+            if (before === 0 && contentEnd <= (await boxOf(card)).y) {
+              expect(await scrollRange(page)).toBe(0);
+            } else {
+              await expect
+                .poll(() => gapAtTheEnd(page, card))
+                .toBeGreaterThanOrEqual(GAP - ROUNDING);
+            }
+
+            await card.getByRole("button", { name: "Dismiss" }).click();
+            await expect(card).toHaveCount(0);
+            await expect.poll(() => scrollRange(page)).toBe(before);
+          });
+        }
+      });
+    }
 
     test("scrolls the last row clear of the notice when it takes the focus", async ({
       page,
@@ -633,10 +698,7 @@ test.describe(
         show: async (page: Page) => {
           const answer = Promise.withResolvers<StorageUse>();
           storageAnswer = answer.promise;
-          await open(page, "/", {
-            screen: NARROW,
-            scale: LARGEST_TEXT_SCALE,
-          });
+          await open(page, "/", { screen: NARROW });
           await page
             .getByRole("button", { name: "Choose it again" })
             .first()
@@ -708,6 +770,33 @@ test.describe(
           .poll(() => steps.evaluate((element) => element.scrollTop))
           .toBeGreaterThan(0);
         await expect(sheet).toBeVisible();
+      });
+    });
+
+    test.describe("while picking in a Library of one row", () => {
+      test.use({ backend: libraryOf(2) });
+
+      test("keeps the page still under the notice, and the bar docked", async ({
+        page,
+      }) => {
+        const answer = Promise.withResolvers<StorageUse>();
+        storageAnswer = answer.promise;
+        await open(page, "/");
+        const covers = page
+          .getByRole("list", { name: "Series" })
+          .getByRole("listitem");
+        await selectByLongPress(page, covers.first());
+        const bar = page.getByRole("group", { name: "Selected series" });
+        await expect(bar).toBeVisible();
+        await settle(bar);
+        const before = await scrollRange(page);
+        const docked = await boxOf(bar);
+
+        answer.resolve(LOW);
+        await noticeAtRest(page);
+
+        expect(await scrollRange(page)).toBe(before);
+        expect(await boxOf(bar)).toEqual(docked);
       });
     });
 

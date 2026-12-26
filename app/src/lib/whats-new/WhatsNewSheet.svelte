@@ -84,7 +84,10 @@
     <div class={cn(ANDROID_FILTER_SHEET.body, PHONE_BODY)}>
       {#each groups as { kind, summaries } (kind)}
         <h3 class="{ANDROID_LIST_HEADING} px-lg">{HEADINGS[kind]()}</h3>
-        <ul class="{CHANGE_LIST} ps-2xl pe-lg android:max-medium:ps-lg">
+        <ul
+          dir="ltr"
+          class="{CHANGE_LIST} ps-2xl pe-lg android:max-medium:ps-lg"
+        >
           {#each summaries as summary, index (index)}
             <li lang="en" dir="ltr" class={CHANGE_LINE}>
               {summary}

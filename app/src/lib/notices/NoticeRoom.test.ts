@@ -171,16 +171,7 @@ for (const { how, queue, callOff } of [
       notices.clearForScreenshotMode();
     },
   },
-  {
-    how: "an offer already taken up",
-    queue: (notices: Notices) => {
-      notices.offerUndo(SAMPLE_OFFER);
-    },
-    callOff: (notices: Notices) => {
-      notices.undo();
-    },
-  },
-] as const) {
+]) {
   test(`gives the room up when the notice that was to follow is ${how}`, async () => {
     const notices = await renderWith();
     const exit = Promise.withResolvers<undefined>();
@@ -201,6 +192,27 @@ for (const { how, queue, callOff } of [
     exit.resolve(undefined);
   });
 }
+
+test("keeps the room for an offer that waits to follow, and gives it up once the offer is taken up", async () => {
+  const notices = await renderWith();
+  const exit = Promise.withResolvers<undefined>();
+  notices.waitForExits(() => exit.promise);
+  const first = failure("First sample failure");
+  notices.show(first);
+  const room = await restingRoomFor(first.title);
+  notices.withdraw(first);
+  notices.offerUndo(SAMPLE_OFFER);
+  await expect.poll(() => isGone(first.title)).toBe(true);
+  notices.undo();
+  expect(roomHeight()).toBe(room);
+  exit.resolve(undefined);
+  await restingRoomFor(SAMPLE_OFFER.title);
+
+  notices.undo();
+
+  await expect.poll(() => roomHeight()).toBe(0);
+  expect(notices.snackbarRoom.current).toBe(0);
+});
 
 for (const { what, raises } of [
   { what: "a bar", raises: makesToastRoom(SHEET_FOOT_TOAST_ROOM) },
@@ -295,4 +307,31 @@ test("keeps no room for a notice closed while the window was wide", async () => 
 
   expect(notices.snackbarRoom.current).toBe(0);
   expect(roomHeight()).toBe(0);
+});
+
+function scrollsBy(): number {
+  const scroller = elementMatching("[data-testid=scroller]");
+  return scroller.scrollHeight - scroller.clientHeight;
+}
+
+test("makes no room in a stretched page whose rows all end above the notice, and none is missed once a row reaches it", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = new Notices(undefined, "toasts", true);
+  const { rerender } = await render(NoticeRoomHarness, { notices, rows: 3 });
+  const title = "First sample failure";
+  notices.show(failure(title));
+  await expect.element(cardOf(title)).toBeVisible();
+  await expect.poll(() => isAtRest(title)).toBe(true);
+  expect(scrollsBy()).toBe(0);
+
+  await rerender({ rows: 8 });
+  await restingRoomFor(title);
+  scrollToTheEnd();
+  const last = page.getByRole("button", { name: "Sample row 8" }).element();
+  expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    noticeTop(title) - GAP,
+  );
+
+  await rerender({ rows: 3 });
+  await expect.poll(scrollsBy).toBe(0);
 });

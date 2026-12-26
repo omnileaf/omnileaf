@@ -135,6 +135,9 @@
   }
 
   let isSheetOpen = $state(false);
+  let actionsHeight = $state(0);
+  let actionsViewportHeight = $state(0);
+  const scrollsActions = $derived(actionsHeight > actionsViewportHeight);
   let isMenuOpen = $state(false);
   const showFile = $derived(showFileLabel(platform));
   const moreActions: readonly MoreAction[] = $derived([
@@ -362,61 +365,78 @@
       </div>
       <div
         {@attach marksActionRow}
-        {@attach sheet.isMenu && paneArrowKeys}
-        {@attach sheet.isMenu && rovingTabStop}
-        role={sheet.isMenu ? "menu" : undefined}
-        aria-labelledby={sheet.isMenu ? headingId : undefined}
-        class={sheet.list}
+        role="presentation"
+        class={[
+          "overflow-y-auto overscroll-contain min-block-none",
+          scrollsActions ? "touch-pan-y" : "touch-none",
+        ]}
+        bind:clientHeight={actionsViewportHeight}
+        onpointerdown={(event) => {
+          if (scrollsActions) {
+            event.stopPropagation();
+          }
+        }}
       >
-        {#each moreActions as action (action.icon)}
+        <div
+          {@attach sheet.isMenu && paneArrowKeys}
+          {@attach sheet.isMenu && rovingTabStop}
+          role={sheet.isMenu ? "menu" : undefined}
+          aria-labelledby={sheet.isMenu ? headingId : undefined}
+          class={sheet.list}
+          bind:clientHeight={actionsHeight}
+        >
+          {#each moreActions as action (action.icon)}
+            <Item
+              look={sheet.row}
+              role={itemRole}
+              class={[sheet.shape, sheet.focus]}
+            >
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  type="button"
+                  look="row"
+                  onclick={() => {
+                    closeSheet();
+                    action.act();
+                  }}
+                >
+                  <ReaderIcon
+                    name={action.icon}
+                    fallback={action.fallback}
+                    isKit={isOnPhone}
+                    size={READER_ICON_SIZE}
+                    kitSize={sheet.iconSize}
+                    class={sheet.icon}
+                  />
+                  <ItemTitle class={sheet.title}>{action.label}</ItemTitle>
+                </Button>
+              {/snippet}
+            </Item>
+          {/each}
+          <hr class={sheet.rule} />
           <Item
             look={sheet.row}
             role={itemRole}
             class={[sheet.shape, sheet.focus]}
           >
             {#snippet child({ props })}
-              <Button
-                {...props}
-                type="button"
-                look="row"
-                onclick={() => {
-                  closeSheet();
-                  action.act();
-                }}
-              >
+              <a {...props} href={resolve("/(app)")}>
                 <ReaderIcon
-                  name={action.icon}
-                  fallback={action.fallback}
+                  name="library"
+                  fallback={Library}
                   isKit={isOnPhone}
                   size={READER_ICON_SIZE}
                   kitSize={sheet.iconSize}
                   class={sheet.icon}
                 />
-                <ItemTitle class={sheet.title}>{action.label}</ItemTitle>
-              </Button>
+                <ItemTitle class={sheet.title}>
+                  {m.reader_back_label()}
+                </ItemTitle>
+              </a>
             {/snippet}
           </Item>
-        {/each}
-        <hr class={sheet.rule} />
-        <Item
-          look={sheet.row}
-          role={itemRole}
-          class={[sheet.shape, sheet.focus]}
-        >
-          {#snippet child({ props })}
-            <a {...props} href={resolve("/(app)")}>
-              <ReaderIcon
-                name="library"
-                fallback={Library}
-                isKit={isOnPhone}
-                size={READER_ICON_SIZE}
-                kitSize={sheet.iconSize}
-                class={sheet.icon}
-              />
-              <ItemTitle class={sheet.title}>{m.reader_back_label()}</ItemTitle>
-            </a>
-          {/snippet}
-        </Item>
+        </div>
       </div>
     </DrawerContent>
   </Dialog.Root>

@@ -169,6 +169,7 @@ test("dates the backup at home by the day in its name, whatever the time zone", 
   const screen = await render(BackupsHereStep, {
     location: "Internal storage › Documents › Omnileaf",
     madeOn: "2026-10-12",
+    presses: { beganAt: 0 },
     isRestoring: false,
     isChanging: false,
     onBack: () => undefined,

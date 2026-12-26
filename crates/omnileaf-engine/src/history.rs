@@ -77,10 +77,41 @@ pub enum HistoryOf {
     },
     /// The latest session of each book started and not finished, for the library's Continue reading row.
     Unfinished,
-    /// The latest session of each book read since History was cleared or the book removed from it, whose series or book title holds `matching` when it isn't empty.
+    /// The latest session of each book read since History was cleared or the book removed from it, whose series title, book title or name by number holds `matching` when it isn't empty.
     Books {
         matching: String,
+        /// Absent while the interface shows no book by its number.
+        #[serde(default)]
+        #[specta(optional)]
+        names: Option<NumberedNames>,
     },
+}
+
+/// How the interface names a book by its numbers, `{first}` and `{last}` standing for them.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NumberedNames {
+    pub volume: String,
+    pub volumes: String,
+    pub chapter: String,
+    pub chapters: String,
+    /// What the interface writes between a number's whole part and its fraction.
+    pub decimal_mark: String,
+    /// What the interface writes between a large number's groups of digits.
+    pub group_mark: String,
+}
+
+impl From<NumberedNames> for history::NumberedNames {
+    fn from(names: NumberedNames) -> Self {
+        Self {
+            volume: names.volume,
+            volumes: names.volumes,
+            chapter: names.chapter,
+            chapters: names.chapters,
+            decimal_mark: names.decimal_mark,
+            group_mark: names.group_mark,
+        }
+    }
 }
 
 impl From<HistoryOf> for history::HistoryOf {
@@ -90,7 +121,10 @@ impl From<HistoryOf> for history::HistoryOf {
             HistoryOf::Series { series } => Self::Series(series.0),
             HistoryOf::Book { book } => Self::Book(book.0),
             HistoryOf::Unfinished => Self::Unfinished,
-            HistoryOf::Books { matching } => Self::Books { matching },
+            HistoryOf::Books { matching, names } => Self::Books {
+                matching,
+                names: names.map(Into::into).unwrap_or_default(),
+            },
         }
     }
 }

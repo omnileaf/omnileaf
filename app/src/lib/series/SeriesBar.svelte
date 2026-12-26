@@ -138,9 +138,13 @@
     )}
   >
     {#if isNative}
-      <Icon name={backIcon(platform)} class="shrink-0" />
+      <Icon name={backIcon(platform)} class="shrink-0 rtl:-scale-x-100" />
     {:else}
-      <ChevronLeft size={BACK_ICON_SIZE} aria-hidden="true" class="shrink-0" />
+      <ChevronLeft
+        size={BACK_ICON_SIZE}
+        aria-hidden="true"
+        class="shrink-0 rtl:-scale-x-100"
+      />
       <span class="hidden text-body ios:inline">{m.series_back()}</span>
     {/if}
   </a>
