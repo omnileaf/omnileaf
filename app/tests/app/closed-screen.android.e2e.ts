@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { afterAll, expect, test } from "vitest";
+import { afterAll, expect, onTestFinished, test } from "vitest";
 
 import { withoutKeptActivities } from "./always-finish.ts";
 import { openLibrarySettings } from "./android-home-fixture.ts";
@@ -8,6 +8,7 @@ import {
   ANDROID_TEST_APP_ID,
   ANDROID_TEST_MAIN_COMPONENT,
   adbShell,
+  androidSetting,
 } from "./android-settings.ts";
 import { bringAppBack } from "./app-in-background.ts";
 import {
@@ -47,9 +48,18 @@ const CLOSE_TIMEOUT_MS = 30_000;
 const SCAN_TIMEOUT_MS = 180_000;
 const TEST_TIMEOUT_MS = 5 * 60_000;
 const NO_SCREEN_MS = 2_000;
+const FOLLOW_TIMEOUT_MS = 10_000;
 const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
-const LIVE_SCREEN = new RegExp(`Hist .*${ANDROID_TEST_MAIN_COMPONENT}`, "u");
+const LIVE_SCREENS = new RegExp(`Hist .*${ANDROID_TEST_MAIN_COMPONENT}`, "gu");
+const SLOW_TRANSITIONS = "10";
+const ANIMATIONS_KEPT = "1";
+const ANIMATIONS_REMOVED = "0";
+const SYSTEM_MOTION =
+  "return document.documentElement.dataset.systemMotion ?? null;";
 const READ_FOLDERS = `return window.__TAURI_INTERNALS__.invoke("library_folders", { after: null }).then(({ folders }) => folders.map(({ name }) => name));`;
+
+const transitionScale = androidSetting("global", "transition_animation_scale");
+const animatorScale = androidSetting("global", "animator_duration_scale");
 
 function processId(): Promise<string> {
   return adbShell(`pidof ${ANDROID_TEST_APP_ID} || true`);
@@ -65,23 +75,37 @@ async function goBackFromTheBook(session: Session): Promise<void> {
   await session.waitFor(LIBRARY_HEADING);
 }
 
-/** Leaves from the first page, where Back closes the app's only screen for good. */
-async function closeTheScreen(session: Session): Promise<void> {
-  await openLibraryPage(session);
-  await session.waitFor(LIBRARY_HEADING);
-  await press(session, BACK_KEY);
+async function screens(): Promise<number> {
+  const activities = await adbShell("dumpsys", "activity", "activities");
+  return activities.match(LIVE_SCREENS)?.length ?? 0;
+}
+
+async function hasScreen(): Promise<boolean> {
+  return (await screens()) > 0;
+}
+
+async function waitForNoScreen(): Promise<void> {
   await pollUntil(
-    async () =>
-      LIVE_SCREEN.test(await adbShell("dumpsys", "activity", "activities"))
-        ? undefined
-        : true,
+    async () => ((await hasScreen()) ? undefined : true),
     CLOSE_TIMEOUT_MS,
     "the app's screen to close",
   );
 }
 
+/** Leaves from the first page, where Back closes the app's only screen for good. */
+async function closeTheScreen(session: Session): Promise<void> {
+  await openLibraryPage(session);
+  await session.waitFor(LIBRARY_HEADING);
+  await press(session, BACK_KEY);
+  await waitForNoScreen();
+}
+
 async function reopen(session: Session): Promise<void> {
   await bringAppBack(session);
+  await showTheOnlyPage(session);
+}
+
+async function showTheOnlyPage(session: Session): Promise<void> {
   await followRestartedApp(session);
   const [page, ...others] = await session.windows();
   if (page === undefined || others.length > 0) {
@@ -89,6 +113,27 @@ async function reopen(session: Session): Promise<void> {
   }
   await session.switchToWindow(page);
   await session.waitForAppPage(CLOSE_TIMEOUT_MS);
+}
+
+/** Opens the app while its last screen is still closing, which a slow phone takes long over, and waits for that one to go. */
+async function reopenBeforeTheLastScreenGoes(session: Session): Promise<void> {
+  await openLibraryPage(session);
+  await session.waitFor(LIBRARY_HEADING);
+  const scaleBefore = await transitionScale.read();
+  await transitionScale.put(SLOW_TRANSITIONS);
+  try {
+    await adbShell(
+      `input keyevent ${String(BACK_KEY)}; am start -n ${ANDROID_TEST_MAIN_COMPONENT}`,
+    );
+    await pollUntil(
+      async () => ((await screens()) === 1 ? true : undefined),
+      CLOSE_TIMEOUT_MS,
+      "the last screen to go",
+    );
+    await showTheOnlyPage(session);
+  } finally {
+    await transitionScale.restore(scaleBefore);
+  }
 }
 
 async function finishedScan(session: Session): Promise<string> {
@@ -205,6 +250,27 @@ describeOnEmulator("a closed screen", (appSession) => {
         expect(await processId()).toBe(before);
         expect(await appSession().run(READ_FOLDERS)).toContain(sample.name);
       });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "follows the phone's settings when opened before the last screen has gone",
+    async () => {
+      const scaleBefore = await animatorScale.read();
+      onTestFinished(() => animatorScale.restore(scaleBefore));
+      await animatorScale.put(ANIMATIONS_KEPT);
+
+      await reopenBeforeTheLastScreenGoes(appSession());
+      const atOpening = await appSession().run(SYSTEM_MOTION);
+      await animatorScale.put(ANIMATIONS_REMOVED);
+
+      expect(atOpening).toBe("kept");
+      await expect
+        .poll(() => appSession().run(SYSTEM_MOTION), {
+          timeout: FOLLOW_TIMEOUT_MS,
+        })
+        .toBe("removed");
     },
     TEST_TIMEOUT_MS,
   );

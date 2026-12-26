@@ -1,10 +1,12 @@
 package app.omnileaf
 
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
+import app.tauri.plugin.PluginManager
 
 /** The name wry gives the extra an activity reads the id of its window from. */
 private const val WINDOW_ID_KEY = "__wryActivityId"
@@ -16,6 +18,9 @@ private fun Intent.showInTheSameWindow() {
     windowId?.let { putExtra(WINDOW_ID_KEY, it) }
 }
 
+/** Whether no newer screen has taken this one's place, whose page now follows what a plugin tells it. */
+internal fun Activity.isLastShown(): Boolean = PluginManager.activity === this
+
 /** Keeps the app's work going once Android closes its screen, and lets the next screen carry on with the same app. */
 abstract class OneWindowActivity : TauriActivity() {
     protected var webView: WebView? = null
@@ -25,6 +30,7 @@ abstract class OneWindowActivity : TauriActivity() {
         intent.showInTheSameWindow()
         super.onCreate(savedInstanceState)
         windowId = id
+        PluginManager.activity = this
     }
 
     /** Tao ends the process with its last window, running work and all, unless a closing activity says another takes its place. */
