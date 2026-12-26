@@ -6,7 +6,7 @@ use tauri::{
 
 use crate::window_backdrop;
 
-const MAIN_WINDOW: &str = "main";
+pub(crate) const MAIN_WINDOW: &str = "main";
 
 type MainWindowBuilder<'a> = WebviewWindowBuilder<'a, Wry, App>;
 

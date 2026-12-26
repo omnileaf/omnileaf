@@ -40,6 +40,7 @@ mod main_window;
 mod omni_protocol;
 mod open_with;
 mod own_places;
+mod page_events;
 mod panel_export;
 mod power_mode;
 mod problem_reporting;
