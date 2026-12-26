@@ -31,7 +31,6 @@
   import { AndroidBackPreview } from "./android-back-preview.svelte";
   import { CoverFlight, type CoverMotion } from "./cover-flight";
   import { getBackGoesUp } from "./back-goes-up";
-  import { previewBackGestures } from "./back-preview";
   import { wayBackFrom } from "./back-link";
   import { backSwipeEdge, directionOf } from "./back-swipe";
   import {
@@ -41,9 +40,8 @@
     placeOf,
     type ScrollPlace,
   } from "./hold-scroll";
-  import { isLeavingGuarded } from "./leave-guard";
   import { isMadeByApp } from "./navigate-to";
-  import { followOverlayBack, willOverlayTakeBack } from "./overlay-back";
+  import { followBackOutOfPage } from "./page-back-preview";
   import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import { getScrollMemory } from "./scroll-memory";
   import { isInAppShell, SECTION_ROUTE_IDS } from "./sections";
@@ -391,24 +389,15 @@
       coverFlight.forget();
     });
     const stopPreviewing = isAndroid
-      ? previewBackGestures(
-          (step) => {
-            if (swiped.element !== undefined) {
-              if (step.kind === "started") {
-                coverFlight.stop();
-                screenTransition.stop();
-              }
-              androidBack.follow(step, swiped.element);
+      ? followBackOutOfPage((step) => {
+          if (swiped.element !== undefined) {
+            if (step.kind === "started") {
+              coverFlight.stop();
+              screenTransition.stop();
             }
-          },
-          () =>
-            location.pathname === page.url.pathname &&
-            location.search === page.url.search,
-          {
-            isTaking: () => willOverlayTakeBack() || isLeavingGuarded(),
-            follow: followOverlayBack,
-          },
-        )
+            androidBack.follow(step, swiped.element);
+          }
+        })
       : undefined;
     const stopListening = listenForLibraryChanges(() => {
       coverFlight.forget();
