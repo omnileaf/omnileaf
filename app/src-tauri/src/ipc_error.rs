@@ -335,6 +335,7 @@ impl From<HomeFolderError> for IpcError {
             | HomeFolderError::LibraryThere { .. }
             | HomeFolderError::OverlapsHome { .. }
             | HomeFolderError::Unmoved { .. }
+            | HomeFolderError::DriveUnfit { .. }
             | HomeFolderError::Interrupted(_) => Self::internal(&error),
         }
     }
