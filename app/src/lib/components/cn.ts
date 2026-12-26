@@ -937,6 +937,8 @@ export const TOKEN_THEME = {
     "sm",
     "sort-direction",
     "sort-row",
+    "speed-sheet-end",
+    "speed-sheet-start",
     "step-actions",
     "step-badge",
     "step-badge-icon",
