@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { openFolderInPicker } from "./documents-picker.ts";
 import { ELEMENT_KEY, reply, serve } from "./fake-webdriver.ts";
@@ -6,28 +6,70 @@ import { Session } from "./webdriver.ts";
 
 const PICKER_TEST_TIMEOUT_MS = 15_000;
 const FOLDER = "Sample Folder";
+const SCREEN = { width: 320, height: 640 };
+const BAR_TOP = 544;
+const ROW_HEIGHT = 20;
+const SCROLL = 192;
 
-vi.mock("./android-settings.ts", () => ({
-  adbShell: () =>
-    Promise.reject(new Error("looked for a way round Documents by the roots")),
+const device = vi.hoisted(() => ({
+  shell: vi.fn<(...command: string[]) => Promise<string>>(),
 }));
 
-/** The folder picker open in Documents, whose crumbs are drawn again just as the first one found is asked whether it is shown. */
-function pickerRedrawingItsCrumbs(clicked: string[]): Promise<URL> {
+vi.mock("./android-settings.ts", () => ({ adbShell: device.shell }));
+
+interface PickerFixture {
+  /** Where the folder's row is before any scroll, below the screen's end when the driver can't see it yet. */
+  readonly rowTop: number;
+  /** The highest the list's end lets the row come. */
+  readonly restsAt?: number;
+  readonly hasBar?: boolean;
+}
+
+/** The folder picker open in Documents, whose crumbs are drawn again just as the first one found is asked whether it is shown, and whose list runs on under the bar at its end. */
+function pickerRedrawingItsCrumbs(
+  clicked: string[],
+  { rowTop, restsAt = -Infinity, hasBar = true }: PickerFixture,
+): Promise<URL> {
   let crumb = 0;
+  let top = rowTop;
+  device.shell.mockImplementation((...command) => {
+    switch (command.slice(0, 2).join(" ")) {
+      case "wm size":
+        return Promise.resolve(
+          `Physical size: ${String(SCREEN.width)}x${String(SCREEN.height)}`,
+        );
+      case "input swipe":
+        clicked.push("scroll");
+        top = Math.max(restsAt, top - SCROLL);
+        return Promise.resolve("");
+      default:
+        return Promise.reject(
+          new Error("looked for a way round Documents by the roots"),
+        );
+    }
+  });
+  const found = (id: string) => [{ [ELEMENT_KEY]: id }];
   return serve((route, response, body) => {
     if (route === "POST /session") {
       reply(response, 200, { sessionId: "app" });
     } else if (route.endsWith("/elements")) {
       if (body.includes("breadcrumb_text")) {
         crumb += 1;
-        reply(response, 200, [{ [ELEMENT_KEY]: `crumb-${String(crumb)}` }]);
+        reply(response, 200, found(`crumb-${String(crumb)}`));
+      } else if (body.includes("container_save")) {
+        reply(response, 200, hasBar ? found("bar") : []);
+      } else if (body.includes(FOLDER)) {
+        reply(response, 200, top < SCREEN.height ? found("folder") : []);
       } else {
-        const isListed = body.includes(FOLDER);
-        reply(response, 200, isListed ? [{ [ELEMENT_KEY]: "folder" }] : []);
+        reply(response, 200, body.includes("dir_list") ? found("list") : []);
       }
     } else if (route.endsWith("/element/crumb-1/displayed")) {
       reply(response, 404, { error: "stale element reference", message: "" });
+    } else if (route.endsWith("/element/bar/rect")) {
+      const height = SCREEN.height - BAR_TOP;
+      reply(response, 200, { x: 0, y: BAR_TOP, width: SCREEN.width, height });
+    } else if (route.endsWith("/element/folder/rect")) {
+      reply(response, 200, { x: 71, y: top, width: 73, height: ROW_HEIGHT });
     } else if (route.endsWith("/click")) {
       clicked.push(route.split("/").at(-2) ?? "");
       reply(response, 200, null);
@@ -37,18 +79,37 @@ function pickerRedrawingItsCrumbs(clicked: string[]): Promise<URL> {
   });
 }
 
-test(
-  "goes to Documents by its crumb though the crumbs are drawn again as it looks",
+beforeEach(() => {
+  device.shell.mockReset();
+});
+
+test.for<[string, PickerFixture, string[]]>([
+  ["in plain view", { rowTop: 208 }, ["folder"]],
+  ["behind the Save bar", { rowTop: BAR_TOP }, ["scroll", "folder"]],
+  ["just above the bar", { rowTop: BAR_TOP - ROW_HEIGHT }, ["folder"]],
+  ["below the screen", { rowTop: 700 }, ["scroll", "folder"]],
+  [
+    "resting behind the bar at the end of the list",
+    { rowTop: 600, restsAt: 560 },
+    ["scroll", "scroll", "folder"],
+  ],
+  [
+    "behind the navigation bar of a picker without a bar of its own",
+    { rowTop: 600, hasBar: false },
+    ["scroll", "folder"],
+  ],
+])(
+  "goes to Documents by its crumb though the crumbs are drawn again as it looks, then to a folder %s",
   { timeout: PICKER_TEST_TIMEOUT_MS },
-  async () => {
+  async ([, fixture, steps]) => {
     const clicked: string[] = [];
     const session = await Session.start(
-      await pickerRedrawingItsCrumbs(clicked),
+      await pickerRedrawingItsCrumbs(clicked, fixture),
       {},
     );
 
     await openFolderInPicker(session, FOLDER);
 
-    expect(clicked).toEqual(["crumb-2", "folder"]);
+    expect(clicked).toEqual(["crumb-2", ...steps]);
   },
 );

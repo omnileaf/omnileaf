@@ -14,7 +14,7 @@ import {
   createDocumentsFixture,
   type DocumentsFixture,
 } from "./documents-fixture.ts";
-import { listedInPicker, openFolderInPicker } from "./documents-picker.ts";
+import { openFolderInPicker, tapInPicker } from "./documents-picker.ts";
 import { createSampleLibrary, SAMPLE_LIBRARY } from "./sample-library.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
@@ -131,7 +131,7 @@ async function useListedFolder(
   name: string,
   timeoutMs?: number,
 ): Promise<void> {
-  await (await session.waitFor(listedInPicker(name), timeoutMs)).click();
+  await tapInPicker(session, name, timeoutMs);
   await (await session.waitFor(USE_THIS_FOLDER)).click();
   await (await session.waitFor(ALLOW)).click();
 }
@@ -171,8 +171,8 @@ export async function pickSampleLibraryOnSdCard(
       await session.waitFor(SHOW_ROOTS, PICKER_APPEARS_TIMEOUT_MS)
     ).click();
     await (await session.waitFor(SD_CARD_ROOT)).click();
-    await (await session.waitFor(listedInPicker("Documents"))).click();
-    await (await session.waitFor(listedInPicker(sample.parent))).click();
+    await tapInPicker(session, "Documents");
+    await tapInPicker(session, sample.parent);
     await useListedFolder(session, sample.name);
   });
 }
