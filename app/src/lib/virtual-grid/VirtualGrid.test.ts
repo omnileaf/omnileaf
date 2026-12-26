@@ -1302,3 +1302,393 @@ test("draws the rows scrolled to again after keeping one failed", async () => {
     .element(list.getByText("Sample 5001", { exact: true }))
     .toBeInTheDocument();
 });
+
+const COVER_COLUMNS = 4;
+const COVER_ROWS = 400;
+const ROWS_TALL_FROM = 10;
+const MIDDLE_ROW = 200;
+const REST_MS = 400;
+
+type RowHeight = (row: number) => number;
+
+/** One row in three has a title of two lines, and past the first few rows two in three do. */
+const titledHeight: RowHeight = (row) =>
+  row % MIXED_PATTERN === 2 || (row >= ROWS_TALL_FROM && row % 2 === 0)
+    ? TALL_ROW
+    : SHORT_ROW;
+
+function coverCell(
+  columns: number,
+  heightOf: RowHeight = titledHeight,
+): typeof cell {
+  return createRawSnippet((sample: () => Sample) => ({
+    render: () => {
+      const id = Number(sample().id);
+      return `<p data-sample="${String(id)}" style="block-size: calc(${String(heightOf(Math.floor(id / columns)))}px * var(--row-stretch, 1))">${sample().name}</p>`;
+    },
+  }));
+}
+
+interface Covers {
+  readonly columns?: number;
+  readonly rows?: number;
+  readonly heightOf?: RowHeight;
+  readonly baseElement?: HTMLElement;
+  readonly drawnAs?: string;
+}
+
+async function renderCovers({
+  columns = COVER_COLUMNS,
+  rows = COVER_ROWS,
+  heightOf = titledHeight,
+  ...props
+}: Covers = {}) {
+  let reveal: Reveal | undefined;
+  let kept: GridRows | undefined;
+  const { baseElement = document.body, ...rest } = props;
+  const screen = await render(
+    VirtualGrid<Sample>,
+    {
+      items: samples(rows * columns),
+      key: (sample: Sample) => sample.id,
+      label: LABEL,
+      isComplete: true,
+      cell: coverCell(columns, heightOf),
+      class: "gap-lg",
+      style: `grid-template-columns: repeat(${String(columns)}, minmax(0, 1fr))`,
+      onRevealReady: (ready: Reveal) => {
+        reveal = ready;
+      },
+      onRowsReady: (ready: GridRows) => {
+        kept = ready;
+      },
+      ...rest,
+    },
+    { baseElement },
+  );
+  const list = screen.getByRole("list", { name: LABEL });
+  await expect.element(list.getByRole("listitem").first()).toBeVisible();
+  await settled();
+  const shown = list.element();
+  const frame = shown.parentElement;
+  if (frame === null || reveal === undefined || kept === undefined) {
+    throw new Error("the grid was never laid out");
+  }
+  const gap = Number.parseFloat(getComputedStyle(shown).rowGap);
+  return { screen, list, frame, gap, reveal, rows: kept };
+}
+
+function topsOnScreen(list: Element): ReadonlyMap<string, number> {
+  return new Map(
+    [...list.children].flatMap((item) => {
+      const { top, bottom } = item.getBoundingClientRect();
+      return bottom > 0 && top < window.innerHeight
+        ? [[item.textContent, top] as const]
+        : [];
+    }),
+  );
+}
+
+function leftOver(
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, number>,
+  by: number,
+): readonly string[] {
+  return [...after].flatMap(([name, top]) => {
+    const was = before.get(name);
+    const moved = was === undefined ? undefined : was - top;
+    return moved === undefined || Math.abs(moved - by) < 1
+      ? []
+      : [`${name} moved ${String(moved)} px for a scroll of ${String(by)}`];
+  });
+}
+
+/** Scrolls a step a frame, and tells which rows on the screen moved by anything else than was scrolled. */
+async function scrollInSteps(
+  list: Element,
+  step: number,
+  steps: number,
+): Promise<readonly string[]> {
+  const wrong: string[] = [];
+  for (let taken = 0; taken < steps; taken += 1) {
+    const before = topsOnScreen(list);
+    const furthest = document.documentElement.scrollHeight - window.innerHeight;
+    const goal = Math.min(Math.max(window.scrollY + step, 0), furthest);
+    const by = goal - window.scrollY;
+    window.scrollTo(0, goal);
+    await nextFrame();
+    wrong.push(...leftOver(before, topsOnScreen(list), by));
+  }
+  return wrong;
+}
+
+function drawnRow(frame: Element, row: number, columns = COVER_COLUMNS) {
+  return frame.querySelector<HTMLElement>(
+    `[data-sample="${String(row * columns)}"]`,
+  );
+}
+
+async function jumpToRow(frame: HTMLElement, row: number): Promise<void> {
+  window.scrollTo(
+    0,
+    frame.getBoundingClientRect().top +
+      window.scrollY +
+      (frame.offsetHeight * row) / COVER_ROWS,
+  );
+  await settled();
+}
+
+async function untilRested(): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, REST_MS);
+  });
+  await settled();
+}
+
+test.each([
+  { columns: 1, step: 30 },
+  { columns: 1, step: 300 },
+  { columns: 4, step: 30 },
+  { columns: 4, step: 300 },
+])(
+  "moves $columns to a row by just what is scrolled, $step px a frame, through rows of different heights",
+  async ({ columns, step }) => {
+    const { list, frame } = await renderCovers({ columns });
+
+    const down = await scrollInSteps(list.element(), step, 40);
+    await jumpToRow(frame, MIDDLE_ROW);
+    const upFromMiddle = await scrollInSteps(list.element(), -step, 40);
+    const downAgain = await scrollInSteps(list.element(), step, 60);
+
+    expect({ down, upFromMiddle, downAgain }).toEqual({
+      down: [],
+      upFromMiddle: [],
+      downAgain: [],
+    });
+  },
+);
+
+test("never scrolls the page itself while there is room above for what the rows turn out to need", async () => {
+  const { list, frame } = await renderCovers();
+  await jumpToRow(frame, MIDDLE_ROW);
+  const from = window.scrollY;
+
+  await scrollInSteps(list.element(), -50, 60);
+  await untilRested();
+
+  expect(window.scrollY).toBe(from - 50 * 60);
+});
+
+test("keeps the same room for rows never drawn however many have been measured", async () => {
+  const { list, frame, gap } = await renderCovers();
+  const guessed = SHORT_ROW + gap;
+
+  await scrollInSteps(list.element(), 200, 60);
+
+  const measured = Math.floor(
+    Number(list.element().lastElementChild?.getAttribute("aria-posinset")) /
+      COVER_COLUMNS,
+  );
+  const known = Array.from(
+    { length: measured - 1 },
+    (_, row) => titledHeight(row) + gap,
+  ).reduce((all, one) => all + one, 0);
+  expect(measured).toBeGreaterThan(ROWS_TALL_FROM * 2);
+  expect(frame.offsetHeight).toBeCloseTo(
+    known + (COVER_ROWS - measured + 1) * guessed,
+    0,
+  );
+});
+
+const tallAboveMiddle: RowHeight = (row) =>
+  row >= ROWS_TALL_FROM && row < 60 ? TALL_ROW : SHORT_ROW;
+const shortAboveMiddle: RowHeight = (row) =>
+  row < ROWS_TALL_FROM || row >= 60 ? TALL_ROW : SHORT_ROW;
+
+test.each([
+  { rows: "taller", heightOf: tallAboveMiddle },
+  { rows: "shorter", heightOf: shortAboveMiddle },
+])(
+  "comes to the first row with no gap or cut above it, through rows $rows than expected",
+  async ({ heightOf }) => {
+    addSpace("before", 60);
+    const { list, frame } = await renderCovers({ heightOf });
+    await jumpToRow(frame, 60);
+
+    const wrong: string[] = [];
+    while (window.scrollY > 0 && wrong.length === 0) {
+      wrong.push(...(await scrollInSteps(list.element(), -40, 1)));
+    }
+    await settled();
+
+    expect(wrong).toEqual([]);
+    expect(drawnRow(frame, 0)?.getBoundingClientRect().top).toBe(
+      frame.getBoundingClientRect().top,
+    );
+  },
+);
+
+test("leaves no gap or cut at the first row after a jump to the top", async () => {
+  const { list, frame } = await renderCovers({ heightOf: tallAboveMiddle });
+  await jumpToRow(frame, 60);
+  await scrollInSteps(list.element(), -40, 40);
+
+  window.scrollTo(0, 0);
+  await settled();
+
+  expect(window.scrollY).toBe(0);
+  expect(drawnRow(frame, 0)?.getBoundingClientRect().top).toBe(
+    frame.getBoundingClientRect().top,
+  );
+});
+
+async function nearTopWithMoreToFit() {
+  const { list, frame } = await renderCovers({ heightOf: tallAboveMiddle });
+  await jumpToRow(frame, 60);
+  const itemsAbove = () =>
+    [...list.element().children].filter(
+      (item) => item.getBoundingClientRect().bottom <= 0,
+    ).length;
+  while (itemsAbove() >= 2 * COVER_COLUMNS) {
+    await scrollInSteps(list.element(), -10, 1);
+  }
+  return { list, frame };
+}
+
+test("waits for the finger to lift and the page to rest before it makes room at the top", async () => {
+  const { list } = await nearTopWithMoreToFit();
+  const scrolledTo = window.scrollY;
+  const shown = topsOnScreen(list.element());
+  const touched = list.getByRole("listitem").first().element();
+  const touch = (type: string) => {
+    touched.dispatchEvent(
+      new Event(type, { bubbles: true, cancelable: false }),
+    );
+  };
+
+  touch("touchstart");
+  await untilRested();
+  const whileHeld = window.scrollY;
+  touch("touchend");
+  await untilRested();
+
+  expect(whileHeld).toBe(scrolledTo);
+  expect(window.scrollY).toBeGreaterThan(scrolledTo);
+  expect(leftOver(shown, topsOnScreen(list.element()), 0)).toEqual([]);
+});
+
+test.each([5, 80, 300])(
+  "brings row %i into view when revealed after rows above turned out taller",
+  async (row) => {
+    const { list, frame, reveal } = await renderCovers();
+    await jumpToRow(frame, MIDDLE_ROW);
+    await scrollInSteps(list.element(), -50, 60);
+
+    const revealed = await reveal(row * COVER_COLUMNS);
+
+    const box = revealed?.getBoundingClientRect();
+    expect(revealed?.textContent).toBe(
+      `Sample ${String(row * COVER_COLUMNS + 1)}`,
+    );
+    expect(box?.top).toBeGreaterThanOrEqual(0);
+    expect(box?.bottom).toBeLessThanOrEqual(window.innerHeight);
+  },
+);
+
+test.each([5, 80, 300])(
+  "keeps row %i where it is asked to stand after rows above turned out taller",
+  async (row) => {
+    const { list, frame, rows } = await renderCovers();
+    await jumpToRow(frame, MIDDLE_ROW);
+    await scrollInSteps(list.element(), -50, 60);
+
+    await rows.keep({
+      key: String(row * COVER_COLUMNS),
+      topFor: () => KEPT_AT,
+    });
+
+    expect(drawnRow(frame, row)?.getBoundingClientRect().top).toBeCloseTo(
+      KEPT_AT,
+      0,
+    );
+    expect(await scrollInSteps(list.element(), -10, 20)).toEqual([]);
+  },
+);
+
+function stretchRows(by: number): void {
+  document.documentElement.style.setProperty("--row-stretch", String(by));
+  onTestFinished(() => {
+    document.documentElement.style.removeProperty("--row-stretch");
+  });
+}
+
+const evenHeight: RowHeight = () => SHORT_ROW;
+
+test.each([
+  { cause: "it is told they are drawn another way", drawnAs: "with counts" },
+  { cause: "a font arrives, which nothing tells it of", drawnAs: "titles" },
+])(
+  "forgets the heights of rows drawn earlier once $cause",
+  async ({ drawnAs }) => {
+    const { screen, list, frame, gap } = await renderCovers({
+      heightOf: evenHeight,
+      drawnAs: "titles",
+    });
+    await scrollInSteps(list.element(), 100, 40);
+    const shown = topsOnScreen(list.element());
+    const [[atTop, top] = ["", Number.NaN]] = [...shown];
+
+    stretchRows(1.5);
+    await screen.rerender({ drawnAs });
+    await untilRested();
+
+    expect(frame.offsetHeight).toBeCloseTo(
+      COVER_ROWS * (SHORT_ROW * 1.5 + gap),
+      0,
+    );
+    expect(topsOnScreen(list.element()).get(atTop)).toBeCloseTo(top, 0);
+  },
+);
+
+test("keeps the heights it knows when told of a change that leaves its rows as tall", async () => {
+  const { screen, list, frame } = await renderCovers();
+  await scrollInSteps(list.element(), 200, 40);
+  const room = frame.offsetHeight;
+  const scrolledTo = window.scrollY;
+
+  await screen.rerender({ drawnAs: "selecting" });
+  await untilRested();
+
+  expect(frame.offsetHeight).toBe(room);
+  expect(window.scrollY).toBe(scrolledTo);
+});
+
+test("measures none of its rows on a frame that draws no other ones", async () => {
+  const { list } = await renderCovers({ columns: 4 });
+  window.scrollTo(0, 500);
+  await untilRested();
+  const measuring = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  onTestFinished(() => {
+    measuring.mockRestore();
+  });
+
+  window.scrollBy(0, 1);
+  await nextFrame();
+  await nextFrame();
+
+  const rows = new Set<unknown>(list.element().children);
+  expect(measuring.mock.contexts.filter((one) => rows.has(one))).toEqual([]);
+});
+
+test.each([1, 4])(
+  "lays out none of its rows, %i to each, while they are far off the screen",
+  async (columns) => {
+    const { list } = await renderCovers({ columns, rows: 20 });
+    addSpace("after", 9000);
+    window.scrollTo(0, 6000);
+
+    await expect
+      .poll(() => list.element().childElementCount, { timeout: 2000 })
+      .toBe(0);
+  },
+);

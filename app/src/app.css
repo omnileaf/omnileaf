@@ -2594,6 +2594,10 @@
   box-sizing: border-box;
   block-size: var(--rows-size);
   padding-block-start: var(--rows-before);
+
+  > ul {
+    overflow-anchor: none;
+  }
 }
 
 @utility covers-gap-* {

@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 
-import { RowHeights, type RowLayout, stackWindow } from "./stack-window";
+import {
+  medianOf,
+  RowHeights,
+  type RowLayout,
+  stackWindow,
+} from "./stack-window";
 
 const ROW = 72;
 const HEADING = 44;
@@ -168,31 +173,94 @@ test("starts at the row the screen's top falls in among rows of different height
   expect(window.before).toBe(HEADING + 256);
 });
 
-test("estimates rows not yet drawn from the median measured row", () => {
+test("expects rows not yet drawn to be as tall as before, however others turn out", () => {
   const heights = new RowHeights(
     layoutOf(runsOf(5)),
     new Map([
       [1, 200],
       [2, 40],
-      [3, 60],
     ]),
   );
 
-  expect(heights.offsetOf(6) - heights.offsetOf(4)).toBe(2 * 60);
+  heights.measure(3, 60);
+
+  expect(heights.offsetOf(6) - heights.offsetOf(4)).toBe(2 * ROW);
+  expect(heights.offsetOf(4)).toBe(HEADING + 300);
 });
 
-test("estimates from the middle two rows when an even number are measured", () => {
-  const heights = new RowHeights(
-    layoutOf(runsOf(5)),
-    new Map([
-      [1, 60],
-      [2, 200],
-      [3, 10],
-      [4, 40],
-    ]),
+test("moves only the rows below one that is measured again", () => {
+  const heights = heightsOf(runsOf(7));
+  const before = Array.from({ length: 9 }, (_, row) => heights.offsetOf(row));
+
+  heights.measure(4, 100);
+  heights.measure(4, 90);
+
+  expect(before.map((offset, row) => heights.offsetOf(row) - offset)).toEqual([
+    0, 0, 0, 0, 0, 18, 18, 18, 18,
+  ]);
+  expect(heights.heightOf(4)).toBe(90);
+});
+
+test("tells which rows it has measured", () => {
+  const heights = heightsOf(runsOf(3));
+
+  heights.measure(2, ROW);
+
+  expect([1, 2].map((row) => heights.isMeasured(row))).toEqual([false, true]);
+});
+
+test("refuses to measure a row past the end of the list", () => {
+  const heights = heightsOf(runsOf(2));
+
+  expect(() => {
+    heights.measure(3, ROW);
+  }).toThrow(RangeError);
+});
+
+test.each([
+  { values: [200, 40, 60], median: 60 },
+  { values: [60, 200, 10, 40], median: 50 },
+  { values: [], median: undefined },
+])("finds the median of $values", ({ values, median }) => {
+  expect(medianOf(values)).toBe(median);
+});
+
+test("draws every row the shift above it moves", () => {
+  const heights = heightsOf(runsOf(12, 12));
+  const top = heights.offsetOf(14);
+
+  const window = stackWindow(heights, { top, bottom: top + ROW }, 1, -ROW);
+
+  expect([window.start, window.end]).toEqual([14, 17]);
+  expect(window.before).toBe(heights.offsetOf(14) - ROW);
+  expect(window.size).toBe(heights.offsetOf(26) - ROW);
+});
+
+test("leaves out rows a shift would put above the start of the list", () => {
+  const heights = heightsOf(runsOf(12));
+
+  const window = stackWindow(
+    heights,
+    { top: ROW, bottom: 2 * ROW },
+    3,
+    -(HEADING + ROW / 2),
   );
 
-  expect(heights.offsetOf(6) - heights.offsetOf(5)).toBe(50);
+  expect(window.start).toBe(2);
+  expect(window.before).toBe(ROW / 2);
+});
+
+test.each([
+  { where: "above", seen: { top: 900, bottom: 1200 }, start: 5 },
+  { where: "below", seen: { top: -900, bottom: -300 }, start: 0 },
+])("draws none of a list far $where the screen", ({ seen, start }) => {
+  const window = stackWindow(
+    heightsOf([false, false, false, false, false]),
+    seen,
+    2,
+  );
+
+  expect([window.start, window.end]).toEqual([start, start]);
 });
 
 test("estimates headings not yet drawn from the heading stride alone", () => {
@@ -205,7 +273,7 @@ test("estimates headings not yet drawn from the heading stride alone", () => {
   );
 
   expect(heights.offsetOf(3) - heights.offsetOf(2)).toBe(HEADING);
-  expect(heights.offsetOf(4) - heights.offsetOf(3)).toBe(90);
+  expect(heights.offsetOf(4) - heights.offsetOf(3)).toBe(ROW);
 });
 
 test("keeps the heights measured before the list grew by a page", () => {
@@ -221,7 +289,7 @@ test("keeps the heights measured before the list grew by a page", () => {
     [1, 2, 3, 4, 5].map(
       (index) => heights.offsetOf(index + 1) - heights.offsetOf(index),
     ),
-  ).toEqual([120, 40, 120, HEADING, 120]);
+  ).toEqual([120, 40, 120, HEADING, ROW]);
 });
 
 test("builds heights without measurements of rows outside the list", () => {
