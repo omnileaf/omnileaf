@@ -1,5 +1,6 @@
 use std::{
     collections::{HashMap, VecDeque},
+    io,
     ops::{Deref, DerefMut},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, Weak,
@@ -8,7 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use omnileaf_formats::{Book, Damage, FileVersion, FormatError, Limits, salvage_book_in};
+use omnileaf_formats::{
+    Book, Damage, Details, FileVersion, FormatError, Limits, salvage_book_and_details_in,
+};
 use omnileaf_imaging::BookSideBorders;
 use omnileaf_sync_proto::BookId;
 
@@ -45,6 +48,7 @@ struct OpenArchive {
     side_borders: Mutex<Option<BookSideBorders>>,
     size_scan: Option<SizeScanMode>,
     version: Option<FileVersion>,
+    details: Option<Details>,
     active: AtomicBool,
     displaced: AtomicBool,
     replacement: AtomicBool,
@@ -127,11 +131,13 @@ impl OpenBook {
         stored: &FileInStorage,
         verification: ContentVerification,
     ) -> Result<Self, FormatError> {
-        let book = match verification {
+        let (book, details) = match verification {
             ContentVerification::Catalog => {
-                salvage_book_in(&stored.storage, &stored.path, &Limits::default())?
+                let (book, details) =
+                    salvage_book_and_details_in(&stored.storage, &stored.path, &Limits::default())?;
+                (book, Some(details))
             }
-            ContentVerification::Fingerprint => stored.open(Some(file.book))?,
+            ContentVerification::Fingerprint => (stored.open(Some(file.book))?, None),
         };
         let folder_pages = matches!(book, Book::Folder(_)).then(Mutex::default);
         let version = match &book {
@@ -148,6 +154,7 @@ impl OpenBook {
                 book: Mutex::new(book),
                 side_borders: Mutex::default(),
                 version,
+                details,
                 active: AtomicBool::new(false),
                 displaced: AtomicBool::new(false),
                 replacement: AtomicBool::new(false),
@@ -202,6 +209,20 @@ impl OpenBook {
 
     pub(crate) fn version(&self) -> Option<&FileVersion> {
         self.archive.version.as_ref()
+    }
+
+    /// Whether the book is still as it was when it was opened, as far as the storage can tell without listing a folder.
+    fn is_unchanged_in(&self, stored: &FileInStorage) -> bool {
+        let FileInStorage { storage, path } = stored;
+        if let Some(known) = self.version() {
+            return storage
+                .file_version(path)
+                .is_ok_and(|current| current.as_ref() == Some(known));
+        }
+        match storage.details_now(path) {
+            Ok(now) => now.is_none() || now == self.archive.details,
+            Err(error) => error.kind() != io::ErrorKind::NotFound,
+        }
     }
 
     pub(crate) fn is_displaced(&self) -> bool {
@@ -443,17 +464,11 @@ impl OpenBooks {
     ) -> Result<OpenBook, FormatError> {
         let current = self.get(file).or_else(|| self.state().current_solid(file));
         if let Some(book) = current.filter(|book| {
-            book.archive.verification == ContentVerification::Catalog && book.is_from(stored)
+            book.archive.verification == ContentVerification::Catalog
+                && book.is_from(stored)
+                && book.is_unchanged_in(stored)
         }) {
-            let same = book.version().is_none_or(|known| {
-                stored
-                    .storage
-                    .file_version(&stored.path)
-                    .is_ok_and(|current| current.as_ref().is_some_and(|current| current == known))
-            });
-            if same {
-                return Ok(book);
-            }
+            return Ok(book);
         }
         OpenBook::open(file, stored)
     }

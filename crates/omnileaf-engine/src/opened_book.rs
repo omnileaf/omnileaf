@@ -131,7 +131,7 @@ pub enum ReadingDirection {
 pub struct SeriesNeighbour {
     pub id: BookId,
     pub title: String,
-    /// The title the book's own details give, absent when they give none or only repeat its file's name.
+    /// The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name.
     pub own_title: Option<String>,
     /// The book's own cover, absent while it has no file.
     pub cover: Option<CoverPath>,
@@ -195,7 +195,11 @@ impl From<catalog::SeriesNeighbour> for SeriesNeighbour {
         let (kind, numbers) = kind_and_numbers(neighbour.numbering);
         Self {
             id: BookId(neighbour.id),
-            own_title: own_title(neighbour.details_title, &neighbour.title),
+            own_title: own_title(
+                neighbour.details_title,
+                &neighbour.title,
+                neighbour.numbering,
+            ),
             title: neighbour.title,
             cover: neighbour.cover.map(CoverPath),
             reading: neighbour.reading.into(),

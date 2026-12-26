@@ -46,6 +46,15 @@ internal class DocumentTrees(
         }
     }
 
+    fun describeDocument(
+        tree: Uri,
+        document: String,
+        signal: CancellationSignal,
+    ): JSObject =
+        query(DocumentsContract.buildDocumentUriUsingTree(tree, document), LISTED_COLUMNS, signal).use { cursor ->
+            JSObject().put("documents", listedDocuments(cursor))
+        }
+
     fun open(
         tree: Uri,
         document: String,

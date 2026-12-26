@@ -10,6 +10,7 @@ mod title;
 
 use bare_number::{end_of_series_title, read_bare_number, read_bare_number_from};
 pub use language::LanguageTag;
+pub use markers::title_past_own_numbers;
 use markers::{Markers, read_only_volume_markers};
 pub use number::{Number, NumberRange};
 use tags::tags;

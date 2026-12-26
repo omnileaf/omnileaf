@@ -31,6 +31,9 @@ private const val FOLDER_PICKED = "folderPicked"
 /** A cloud provider may fetch a folder's listing over the network before it answers. */
 private val LISTING_BOUND = 15.seconds
 
+/** A provider answers for one document from what it holds, so a slow answer is given up on before it holds a book back. */
+private val DESCRIBING_BOUND = 1.seconds
+
 /** A cloud provider may download the whole document before it hands over a descriptor. */
 private val OPENING_BOUND = 30.seconds
 
@@ -45,6 +48,7 @@ public class DocumentArgs {
     public lateinit var tree: String
     public var document: String? = null
     public var place: Boolean = false
+    public var itself: Boolean = false
 }
 
 @InvokeArg
@@ -116,6 +120,11 @@ public class FolderAccessPlugin
             val args = invoke.parseArgs(DocumentArgs::class.java)
             scope.answer(invoke) {
                 val folder = args.document
+                if (args.itself && folder != null) {
+                    return@answer scope.withinBound(DESCRIBING_BOUND) { signal ->
+                        trees.describeDocument(args.tree.toUri(), folder, signal)
+                    }
+                }
                 val names =
                     if (args.place && folder != null) {
                         scope

@@ -20,14 +20,15 @@ use omnileaf_db::{
     Error,
     adult_content::AdultHiding,
     catalog::{
-        AgeRating, BookDetails, BookFile, BookReading, Cursor, NewRoot, NewSeries, Page,
-        PageRequest, PageSize, RootId, RootKind, RootLocator, ScannedBook, add_root,
-        record_scanned_books, remove_book_files, remove_books_without_files,
+        AgeRating, BookDetails, BookFile, BookNumber, BookReading, Cursor, NewRoot, NewSeries,
+        NumberRange, Numbering, Page, PageRequest, PageSize, RootId, RootKind, RootLocator,
+        ScannedBook, Sourced, ValueSource, add_root, record_scanned_books, remove_book_files,
+        remove_books_without_files,
     },
     history::{
-        BookSessions, HistoryEntry, HistoryOf, ReadingSince, ReadingSummary, book_reading_time,
-        book_sessions, clear_history, days_in_a_row, hide_book_from_history, history_page,
-        reading_since, reading_summary, reading_time_by_day, restore_book_to_history,
+        BookSessions, HistoryEntry, HistoryOf, NumberedNames, ReadingSince, ReadingSummary,
+        book_reading_time, book_sessions, clear_history, days_in_a_row, hide_book_from_history,
+        history_page, reading_since, reading_summary, reading_time_by_day, restore_book_to_history,
         restore_history, series_read,
     },
     store::{Continuity, SeriesEdits, SessionPlace, Store},
@@ -123,6 +124,16 @@ impl History {
     }
 
     async fn shelve_with(&self, series: &str, number: u32, details: BookDetails) {
+        self.shelve_numbered(series, number, details, None).await;
+    }
+
+    async fn shelve_numbered(
+        &self,
+        series: &str,
+        number: u32,
+        details: BookDetails,
+        numbering: Option<Numbering>,
+    ) {
         let scanned = ScannedBook {
             series: NewSeries::local(series, ADDED_AT_MS).unwrap(),
             named_series: None,
@@ -141,7 +152,7 @@ impl History {
                 size_bytes: 100,
                 modified_at_ms: ADDED_AT_MS,
             },
-            numbering: None,
+            numbering,
             name_language: None,
         };
         self.store
@@ -249,8 +260,13 @@ impl History {
     }
 
     async fn books_read(&self, matching: &str) -> Vec<BookId> {
+        self.books_named(matching, NumberedNames::default()).await
+    }
+
+    async fn books_named(&self, matching: &str, names: NumberedNames) -> Vec<BookId> {
         let of = HistoryOf::Books {
             matching: matching.to_owned(),
+            names,
         };
         self.page_of(of, 50, None)
             .await
@@ -1125,6 +1141,7 @@ async fn leaves_the_sessions_of_18_plus_series_out_of_every_list_while_hiding() 
         HistoryOf::Unfinished,
         HistoryOf::Books {
             matching: String::new(),
+            names: NumberedNames::default(),
         },
         HistoryOf::Series(SeriesId::local(RATED_SERIES).unwrap()),
         HistoryOf::Book(book(6)),
@@ -1319,4 +1336,103 @@ async fn pages_through_history_with_a_cursor_while_hiding_18_plus_series() {
     }
 
     assert_eq!(pages, [vec![book(4), book(3)], vec![book(2), book(1)]]);
+}
+
+fn numbered(first: u32, last: u32) -> Sourced<NumberRange> {
+    let range = NumberRange::new(
+        BookNumber::from_thousandths(first),
+        BookNumber::from_thousandths(last),
+    );
+    Sourced {
+        value: range.unwrap(),
+        source: ValueSource::FileName,
+    }
+}
+
+fn names(decimal_mark: &str, group_mark: &str) -> NumberedNames {
+    NumberedNames {
+        volume: "Volume {first}".to_owned(),
+        volumes: "Volumes {first}\u{2013}{last}".to_owned(),
+        chapter: "Chapter {first}".to_owned(),
+        chapters: "Chapters {first}\u{2013}{last}".to_owned(),
+        decimal_mark: decimal_mark.to_owned(),
+        group_mark: group_mark.to_owned(),
+    }
+}
+
+impl History {
+    async fn with_numbered_books(name: &str) -> Self {
+        let history = Self::open(name).await;
+        let chapter = |numbers| Numbering::Chapter {
+            number: Some(numbers),
+            volume: None,
+        };
+        let numberings = [
+            Numbering::Volume {
+                numbers: numbered(3_000, 3_000),
+            },
+            Numbering::Volume {
+                numbers: numbered(5_000, 7_000),
+            },
+            chapter(numbered(10_500, 10_500)),
+            chapter(numbered(1_200_000, 1_200_000)),
+            Numbering::Chapter {
+                number: None,
+                volume: None,
+            },
+            Numbering::Special {
+                number: Some(numbered(8_000, 8_000)),
+            },
+        ];
+        for (number, numbering) in (11..).zip(numberings) {
+            history
+                .shelve_numbered(
+                    SECOND_SERIES,
+                    number,
+                    BookDetails::default(),
+                    Some(numbering),
+                )
+                .await;
+            let at_ms = NOW_UNIX_MS - u64::from(number) * HOUR_MS;
+            history
+                .read(book(number), at_ms, at_ms + MINUTE_MS, 0)
+                .await;
+        }
+        history
+    }
+}
+
+#[tokio::test]
+async fn finds_a_book_by_the_name_its_numbers_give_it() {
+    let history = History::with_numbered_books("history-numbered-names").await;
+
+    for (typed, found) in [
+        ("volume 3", vec![book(11)]),
+        ("  Volumes  5\u{2013}7 ", vec![book(12)]),
+        ("chapter 10.5", vec![book(13)]),
+        ("chapter 1200", vec![book(14)]),
+        ("chapter 1,200", vec![book(14)]),
+        ("chapter", vec![book(13), book(14)]),
+        ("volume 8", vec![]),
+        ("v11", vec![book(11)]),
+    ] {
+        let read = history.books_named(typed, names(".", ",")).await;
+        assert_eq!(read, found, "{typed:?}");
+    }
+}
+
+#[tokio::test]
+async fn finds_a_numbered_book_as_the_readers_language_writes_its_number() {
+    let history = History::with_numbered_books("history-numbered-marks").await;
+
+    let read = history.books_named("chapter 10,5", names(",", ".")).await;
+
+    assert_eq!(read, [book(13)]);
+}
+
+#[tokio::test]
+async fn finds_no_book_by_its_number_while_books_go_by_their_titles_alone() {
+    let history = History::with_numbered_books("history-titles-alone").await;
+
+    assert_eq!(history.books_read("volume 3").await, []);
 }

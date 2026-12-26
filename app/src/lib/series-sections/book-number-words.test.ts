@@ -8,6 +8,7 @@ import {
   gapWords,
   missingVolumeCount,
   missingVolumeNumbers,
+  numberedNames,
   type NumberedBook,
   saysOnlyANumber,
   searchedBookNames,
@@ -210,4 +211,15 @@ test("finds a book by the words its list shows and by its file's name", () => {
     "Volume 3 · Low Tide",
     "Sample Series 04 v03",
   ]);
+});
+
+test("gives the names a book has by its numbers with a place for each number", () => {
+  expect(numberedNames()).toEqual({
+    volume: "Volume {first}",
+    volumes: "Volumes {first}–{last}",
+    chapter: "Chapter {first}",
+    chapters: "Chapters {first}–{last}",
+    decimalMark: ".",
+    groupMark: ",",
+  });
 });

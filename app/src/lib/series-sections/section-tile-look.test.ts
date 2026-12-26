@@ -580,7 +580,10 @@ test.each([1, 2])(
       width: PHONE_BOOKS_COLUMN,
     });
 
-    for (const name of ["Volume 1 New Read", "A winter special New Unread"]) {
+    for (const name of [
+      "Volume 1 New Read",
+      "A winter special New Unread · 190 pages",
+    ]) {
       const link = page.getByRole("link", { name, exact: true });
       await expect.element(link).toBeVisible();
       const badge = newBadgeIn(link.element());
@@ -619,6 +622,49 @@ test.each([1, 2])(
     }
   },
 );
+
+test("says how many pages a special has on an Android phone, read or not, and leaves volumes and a started special as they are", async () => {
+  await page.viewport(ANDROID_PHONE_WINDOW.width, ANDROID_PHONE_WINDOW.height);
+  followCorePlatform("android");
+  const special = (title: string, shape: Partial<SeriesBook>): SectionTile => ({
+    kind: "book",
+    book: {
+      ...volume(9, { state: "notStarted" }).book,
+      id: title as SeriesBook["id"],
+      title,
+      kind: "special",
+      section: "specials",
+      numbers: null,
+      ...shape,
+    },
+  });
+
+  await render(SectionCoversHarness, {
+    tiles: [
+      special("Winter", { reading: { state: "read" }, pageCount: 32 }),
+      special("Summer", { pageCount: 96 }),
+      special("Autumn", {
+        reading: { state: "started", page: 4 },
+        pageCount: 24,
+      }),
+      special("Spring", { pageCount: null }),
+      volume(2, { state: "read" }),
+    ],
+    width: PHONE_BOOKS_COLUMN,
+  });
+
+  for (const name of [
+    "Winter Read · 32 pages",
+    "Summer Unread · 96 pages",
+    "Autumn Page 4 of 24",
+    "Spring Unread",
+    "Volume 2 Read",
+  ]) {
+    await expect
+      .element(page.getByRole("link", { name, exact: true }))
+      .toBeVisible();
+  }
+});
 
 test("keeps New and Just read visible together on an Android phone cover", async () => {
   await page.viewport(ANDROID_PHONE_WINDOW.width, ANDROID_PHONE_WINDOW.height);

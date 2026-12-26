@@ -1,4 +1,5 @@
 use std::{
+    io,
     ops::ControlFlow,
     path::{Path, PathBuf},
     sync::Arc,
@@ -271,7 +272,26 @@ pub fn open_book_in(
     path: &Path,
     limits: &Limits,
 ) -> Result<Book, FormatError> {
-    RecognisedBook::in_storage(storage, path)?.open(limits)
+    recognised_again_once_replaced(move || {
+        RecognisedBook::in_storage(Arc::clone(&storage), path)?.open(limits)
+    })
+}
+
+/// A storage that answers from a kept listing learns that a file became a folder, or a folder a file, only once opening it fails.
+fn recognised_again_once_replaced<T>(
+    open: impl Fn() -> Result<T, FormatError>,
+) -> Result<T, FormatError> {
+    match open() {
+        Err(FormatError::Read { source, .. })
+            if matches!(
+                source.kind(),
+                io::ErrorKind::IsADirectory | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            open()
+        }
+        opened => opened,
+    }
 }
 
 pub fn salvage_book_in(
@@ -279,15 +299,29 @@ pub fn salvage_book_in(
     path: &Path,
     limits: &Limits,
 ) -> Result<Book, FormatError> {
-    match open_book_in(Arc::clone(storage), path, limits) {
-        Err(damaged @ FormatError::Corrupt { .. }) => {
-            let file = storage.open(path).map_err(read_failed(path))?;
-            SalvagedZipBook::salvaged_from(file, path, limits)?
-                .map(Book::Salvaged)
-                .ok_or(damaged)
-        }
-        opened => opened,
-    }
+    salvage_book_and_details_in(storage, path, limits).map(|(book, _)| book)
+}
+
+/// Also tells what the storage said of the book just before it was opened, so a later answer can show it has changed.
+pub fn salvage_book_and_details_in(
+    storage: &Arc<dyn Storage>,
+    path: &Path,
+    limits: &Limits,
+) -> Result<(Book, Details), FormatError> {
+    recognised_again_once_replaced(|| {
+        let recognised = RecognisedBook::in_storage(Arc::clone(storage), path)?;
+        let details = recognised.details();
+        let book = match recognised.open(limits) {
+            Err(damaged @ FormatError::Corrupt { .. }) => {
+                let file = storage.open(path).map_err(read_failed(path))?;
+                SalvagedZipBook::salvaged_from(file, path, limits)?
+                    .map(Book::Salvaged)
+                    .ok_or(damaged)
+            }
+            opened => opened,
+        }?;
+        Ok((book, details))
+    })
 }
 
 pub(crate) fn in_reading_order<T>(mut found: Vec<(Page, T)>) -> (Vec<Page>, Vec<T>) {

@@ -130,6 +130,14 @@ impl<R: Runtime> Documents for FolderAccess<R> {
         Ok(listing.into_documents())
     }
 
+    fn describe(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<Document> {
+        let listing: Listing = self
+            .0
+            .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::itself(tree, document))
+            .map_err(io_error)?;
+        listing.into_document()
+    }
+
     fn open(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<File> {
         let opened: OpenedDocument = self
             .0

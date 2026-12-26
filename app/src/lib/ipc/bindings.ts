@@ -937,8 +937,10 @@ export type HistoryMark = number;
 export type HistoryOf = { kind: "everything" } | { kind: "series"; series: string & { readonly __brand: "SeriesId" } } | { kind: "book"; book: string & { readonly __brand: "BookId" } } | 
 /**  The latest session of each book started and not finished, for the library's Continue reading row. */
 { kind: "unfinished" } | 
-/**  The latest session of each book read since History was cleared or the book removed from it, whose series or book title holds `matching` when it isn't empty. */
-{ kind: "books"; matching: string };
+/**  The latest session of each book read since History was cleared or the book removed from it, whose series title, book title or name by number holds `matching` when it isn't empty. */
+{ kind: "books"; matching: string; 
+/**  Absent while the interface shows no book by its number. */
+names?: NumberedNames | null };
 
 export type HistoryPage = {
 	entries: HistoryEntry[],
@@ -1220,6 +1222,18 @@ export type NumberRangeSummary = {
 export type NumberedName = {
 	name: string,
 	number: number,
+};
+
+/**  How the interface names a book by its numbers, `{first}` and `{last}` standing for them. */
+export type NumberedNames = {
+	volume: string,
+	volumes: string,
+	chapter: string,
+	chapters: string,
+	/**  What the interface writes between a number's whole part and its fraction. */
+	decimalMark: string,
+	/**  What the interface writes between a large number's groups of digits. */
+	groupMark: string,
 };
 
 export type OnCovers = {
@@ -1560,7 +1574,7 @@ export type SeriesBook = {
 	/**  Counting from 1 in the series' order, whichever of its books a list holds. */
 	position: number,
 	title: string,
-	/**  The title the book's own details give, absent when they give none or only repeat its file's name. */
+	/**  The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name. */
 	ownTitle: string | null,
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,
@@ -1654,7 +1668,7 @@ export type SeriesMatch = { field: "title" } | { field: "tag"; name: string } |
 export type SeriesNeighbour = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
-	/**  The title the book's own details give, absent when they give none or only repeat its file's name. */
+	/**  The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name. */
 	ownTitle: string | null,
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,
