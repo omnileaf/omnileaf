@@ -4,6 +4,7 @@
 
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { dockedBarRoom } from "#lib/notices/toast-room.ts";
+  import { followFingers, isTouched } from "#lib/virtual-grid/fingers.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
   const SCREENS_FOR_A_HANDLE = 8;
@@ -48,7 +49,6 @@
   let isScrolling = $state(false);
   let hasFadedAway = $state(true);
   let isPointerDown = false;
-  let isTouching = false;
   let isMovedByPerson = false;
   let resting: ReturnType<typeof setTimeout> | undefined;
   const isShown = $derived(isScrolling || grabbedAt !== undefined);
@@ -209,7 +209,7 @@
   }
 
   function wakeIfMovedByPerson(): void {
-    if (isPointerDown || isTouching || isMovedByPerson) {
+    if (isPointerDown || isTouched() || isMovedByPerson) {
       wake();
     }
   }
@@ -229,32 +229,6 @@
     }
   }
 
-  function endTouch(): void {
-    isTouching = false;
-  }
-
-  /** A touch's end goes to the node it started on, so it never reaches the window once the virtual grid has removed that node. */
-  function noteTouch(event: Event): void {
-    isTouching = true;
-    const touched = event.target;
-    if (touched === null) {
-      return;
-    }
-    const stopListening = (["touchend", "touchcancel"] as const).map((ending) =>
-      on(
-        touched,
-        ending,
-        () => {
-          endTouch();
-          for (const stop of stopListening) {
-            stop();
-          }
-        },
-        { passive: true },
-      ),
-    );
-  }
-
   function followPersonOn(target: EventTarget): () => void {
     const stops = [
       on(
@@ -265,7 +239,6 @@
         },
         { passive: true },
       ),
-      on(target, "touchstart", noteTouch, { passive: true }),
       on(target, "wheel", noteMovingInput, { passive: true }),
       on(target, "keydown", noteKey, { passive: true }),
       on(target, "scroll", wakeIfMovedByPerson, { passive: true }),
@@ -278,9 +251,6 @@
           },
           { passive: true },
         ),
-      ),
-      ...(["touchend", "touchcancel"] as const).map((ending) =>
-        on(window, ending, endTouch, { passive: true }),
       ),
     ];
     return () => {
@@ -328,6 +298,7 @@
     if (anchor === null) {
       return;
     }
+    followFingers();
     scroller = scrollerOf(anchor);
     follow();
     const target = scroller === document.scrollingElement ? document : scroller;

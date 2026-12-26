@@ -9,6 +9,7 @@
   } from "#lib/page/shown-scale.ts";
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
+  import { followFingers } from "./fingers";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
   import { areaOf, HeldFocus, type HeldRow, holdRow } from "./held-row";
   import { type DrawnRow, listReorder } from "./list-reorder";
@@ -22,7 +23,7 @@
   } from "./row-shift";
   import type { Seen } from "./row-window";
   import { scrollAlong } from "./scroll-along";
-  import { followFingers, onceScrollRests } from "./scroll-rest";
+  import { onceScrollRests } from "./scroll-rest";
   import { scrollerOf } from "./scroller";
   import { lookInTheSharedFrame } from "./shared-frame";
   import { medianOf, RowHeights, stackWindow } from "./stack-window";
