@@ -55,6 +55,29 @@ impl RestoredFolders {
         .save(data_folder)
     }
 
+    /// Stops asking for one folder the person gave up, leaving any other of the same name and place.
+    pub fn give_up(&mut self, folder: &FolderToLink) {
+        if let Some(at) = self.folders.iter().position(|named| named == folder) {
+            self.folders.remove(at);
+        }
+    }
+
+    /// Stops asking for the folders that are to link again only because the person just removed them from the library.
+    pub fn give_up_removed(
+        &mut self,
+        to_link_before: &[FolderToLink],
+        to_link_now: &[FolderToLink],
+    ) {
+        let mut before = to_link_before.to_vec();
+        for folder in to_link_now {
+            if let Some(at) = before.iter().position(|named| named == folder) {
+                before.remove(at);
+            } else {
+                self.give_up(folder);
+            }
+        }
+    }
+
     pub fn save(&self, data_folder: &Path) -> std::io::Result<()> {
         saved_file::save(&data_folder.join(RESTORED_FOLDERS_FILE), self)
     }

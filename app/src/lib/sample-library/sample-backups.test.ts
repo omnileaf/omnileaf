@@ -292,6 +292,9 @@ test("fails Back up now and Save a copy, or cancels the copy, when asked", async
     kind: "failed",
     failure: "unwritable",
   });
+  expect(await backendFor("backupnow=stopped").backUpNow()).toEqual({
+    kind: "stopped",
+  });
   expect(await backendFor("backupnow=full").backUpNow()).toEqual({
     kind: "failed",
     failure: "outOfSpace",
@@ -388,7 +391,7 @@ test("drops each folder a restore named once a folder is added, as linking it do
     await backend.restoreBackup(chosen.handle);
   }
 
-  await backend.addLibraryFolder("untilForgotten");
+  await backend.addLibraryFolder("untilForgotten", null);
 
   expect((await backend.foldersToLink()).folders).toEqual([
     { name: "Manga", place: "SD card" },

@@ -288,6 +288,7 @@ test("a restore that fails after its page was left says so with no try the reade
 test("Back up now that ends after its page was left is told once, and a failure can be tried again", async () => {
   for (const [backUpNow, title] of [
     ["written", "Backed up"],
+    ["stopped", "Backup stopped"],
     ["fails", "Couldn’t back up. Nothing was saved."],
   ] as const) {
     const at = app({ backUpNow });

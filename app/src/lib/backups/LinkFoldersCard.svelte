@@ -15,7 +15,7 @@
     folders: readonly FolderToLink[];
     usesStandIns: boolean;
     isLinking: boolean;
-    onLink: () => void;
+    onLink: (folder: FolderToLink) => void;
     onPutOff: () => void;
   } = $props();
 

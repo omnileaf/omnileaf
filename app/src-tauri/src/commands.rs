@@ -303,6 +303,7 @@ macro_rules! app_commands {
             crate::library_backup::recent_backups,
             crate::library_backup::folders_to_link,
             crate::library_backup::put_off_linking_folders,
+            crate::library_backup::give_up_linking_folder,
             clear_cached_pages,
             clear_covers,
             show_tray_menu,
@@ -426,15 +427,17 @@ async fn add_library_folder(
     window: Window,
     library: State<'_, Library>,
     kept: ResultKept,
+    linked_before: Option<omnileaf_backup_job::FolderToLink>,
 ) -> Result<Option<AddedFolder>, IpcError> {
     #[cfg(target_os = "android")]
     {
         let _ = (library, kept);
-        let picked = crate::android_folder_import::add(window.app_handle()).await?;
+        let picked = crate::android_folder_import::add(window.app_handle(), linked_before).await?;
         Ok(picked.map(|scan| AddedFolder::ImportStarted { scan }))
     }
     #[cfg(not(target_os = "android"))]
     {
+        drop(linked_before);
         let picked = off_the_runtime(move || pick_folder(&window)).await?;
         let Some(folder) = picked else {
             return Ok(None);
@@ -1896,11 +1899,13 @@ async fn remove_library_folder(
     )]
     app: AppHandle,
     library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
     id: FolderId,
 ) -> Result<(), IpcError> {
     #[cfg(target_os = "android")]
     let tree = library.folder_tree(id).await?;
-    library.remove_folder(id).await?;
+    crate::library_backup::removing_a_linked_folder(&library, &places, library.remove_folder(id))
+        .await?;
     #[cfg(target_os = "android")]
     if let Some(tree) = tree {
         crate::android_folder_import::release_if_unused(&app, tree);

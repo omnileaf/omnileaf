@@ -4,6 +4,7 @@ import type {
   BackupStatus,
   BackupSettingsChange,
   ChosenBackup,
+  FolderToLink,
   OpenedBackup,
   RecentBackup,
   RecentId,
@@ -46,6 +47,7 @@ export const RESTORE_OUTCOMES = [
 export const UNDO_OUTCOMES = ["succeeds", "fails", "bookopen"] as const;
 export const BACK_UP_NOW_OUTCOMES = [
   "written",
+  "stopped",
   "fails",
   "full",
   "slow",
@@ -225,6 +227,7 @@ type BackupCommands = Pick<
   | "recentBackups"
   | "foldersToLink"
   | "putOffLinkingFolders"
+  | "giveUpLinkingFolder"
 >;
 
 const SAVED: SavedCopy = {
@@ -241,11 +244,11 @@ function afterAWhile<Answer>(answer: Answer): Promise<Answer> {
   });
 }
 
-/** The sample's backup commands, and a way for adding a folder to link the next folder a restore named, as picking it would. */
+/** The sample's backup commands, and a way for adding a folder to link the folder asked for, or else the next one a restore named, as picking it would, telling whether one was linked. */
 export interface SampleBackups {
   readonly commands: BackupCommands;
   readonly status: (settings: AutomaticBackups) => BackupStatus;
-  readonly linkNextFolder: () => void;
+  readonly linkFolder: (asked: FolderToLink | null) => boolean;
 }
 
 /** The folders the sample's restored backup names. */
@@ -394,6 +397,16 @@ export function sampleBackupCommands(
     choice.restoreCommitted();
     return "undone";
   };
+  const dropFolderToLink = (dropped: FolderToLink | undefined): boolean => {
+    const at = foldersToLink.folders.findIndex(
+      ({ name, place }) => name === dropped?.name && place === dropped.place,
+    );
+    foldersToLink = {
+      ...foldersToLink,
+      folders: foldersToLink.folders.filter((_, index) => index !== at),
+    };
+    return at >= 0;
+  };
   const commands: BackupCommands = {
     backUpNow: () => {
       switch (choice.backUpNow) {
@@ -401,6 +414,8 @@ export function sampleBackupCommands(
           return { kind: "failed", failure: "unwritable" };
         case "full":
           return { kind: "failed", failure: "outOfSpace" };
+        case "stopped":
+          return { kind: "stopped" };
         case "written":
           return written();
         case "slow":
@@ -477,6 +492,10 @@ export function sampleBackupCommands(
       foldersToLink = { ...foldersToLink, putOff: true };
       return null;
     },
+    giveUpLinkingFolder: (folder) => {
+      dropFolderToLink(folder);
+      return null;
+    },
   };
   return {
     commands,
@@ -497,11 +516,6 @@ export function sampleBackupCommands(
             stoppedSinceMs: status.folderProblem?.sinceMs ?? null,
           };
     },
-    linkNextFolder: () => {
-      foldersToLink = {
-        ...foldersToLink,
-        folders: foldersToLink.folders.slice(1),
-      };
-    },
+    linkFolder: (asked) => dropFolderToLink(asked ?? foldersToLink.folders[0]),
   };
 }

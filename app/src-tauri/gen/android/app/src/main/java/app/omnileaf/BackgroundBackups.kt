@@ -13,6 +13,9 @@ private const val CRASHED_REPLY = "{\"kind\":\"crashed\"}"
 /** Runs every automatic backup the app asks for on one thread of its own, never the main thread. */
 private val BACKUP_RUNS: ExecutorService = Executors.newSingleThreadExecutor { run -> Thread(run, "automatic-backup") }
 
+/** Shared by every trigger in the process, the job and the page among them. */
+private val SYNC_AFTER_JOB = SyncAfterJob()
+
 /** The one path every trigger takes: the job, the app being opened and the app being put away. */
 internal class BackgroundBackups(
     context: Context,
@@ -55,7 +58,17 @@ internal class BackgroundBackups(
         BACKUP_RUNS.execute { backUpIfDue() }
     }
 
-    fun syncJob() {
+    /** Backs up as the job does, leaving the job's schedule alone until [jobEnded]. */
+    fun backUpInJob() {
+        SYNC_AFTER_JOB.jobBegan()
+        backUpIfDue()
+    }
+
+    fun jobEnded() = SYNC_AFTER_JOB.jobEnded(::syncNow)
+
+    fun syncJob() = SYNC_AFTER_JOB.sync(::syncNow)
+
+    private fun syncNow() {
         guarded(APP_LOG, { noteFailure(ZonedDateTime.now()) }) {
             BackupSchedule(SystemBackupJobs(context)).sync(NativeBackup.periodMs(dataFolder))
         }

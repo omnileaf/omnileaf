@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { ChosenBackup } from "../../src/lib/ipc/bindings.ts";
+import type { ChosenBackup, FolderToLink } from "../../src/lib/ipc/bindings.ts";
 import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
 import {
   CommandFailure,
@@ -996,8 +996,13 @@ test.describe(
     });
 
     test.describe("reopened after a restore", () => {
+      const pickedFrom: (FolderToLink | null)[] = [];
       sampleWith({ home: "backups" }, (backend) => ({
         ...backend,
+        addLibraryFolder: (_, linkedBefore) => {
+          pickedFrom.push(linkedBefore);
+          return null;
+        },
         foldersToLink: () => ({
           restored: true,
           folders: [{ name: "Comics", place: "Internal storage" }],
@@ -1019,6 +1024,24 @@ test.describe(
         await expect(button(page, "Open my library")).toBeVisible();
         await button(page, "Open my library").tap();
         await expect(page).toHaveURL("/");
+      });
+
+      test("opens the picker where a folder of the backup was", async ({
+        page,
+      }) => {
+        pickedFrom.length = 0;
+        await page.goto("/first-launch");
+        await button(page, "Continue").tap();
+
+        await page.getByRole("button", { name: "Link Comics" }).tap();
+        await page
+          .getByRole("alertdialog", { name: "Pick a folder" })
+          .getByRole("button", { name: "Continue" })
+          .tap();
+
+        await expect
+          .poll(() => pickedFrom)
+          .toEqual([{ name: "Comics", place: "Internal storage" }]);
       });
     });
 

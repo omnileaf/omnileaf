@@ -2307,8 +2307,8 @@ export function sampleBackend(
     whatsNewNotice: updates.whatsNewNotice,
     libraryProblem: () => null,
     homeArrival: () => null,
-    addLibraryFolder: (kept) => {
-      sampleBackups.linkNextFolder();
+    addLibraryFolder: (kept, linkedBefore) => {
+      const isFolderLinked = sampleBackups.linkFolder(linkedBefore);
       const restored = restoreRemovedBooks();
       const skipped =
         scenario.skipped === "types"
@@ -2322,12 +2322,14 @@ export function sampleBackend(
               skippedTypes: skippedTypes(),
             }
           : null;
+      if (isFolderLinked || restored.books > 0) {
+        events.emit("library-changed", null);
+      }
       if (restored.books === 0) {
         return skipped === null
           ? null
           : scans.add(kept, () => Promise.resolve(skipped));
       }
-      events.emit("library-changed", null);
       return scans.add(kept, () =>
         Promise.resolve({
           name: content.libraryFolder.name,

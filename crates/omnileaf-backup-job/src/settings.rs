@@ -37,6 +37,12 @@ impl BackupSettingsChange {
             keep: self.keep.unwrap_or(current.keep),
         }
     }
+
+    /// Changes the choices saved in `data_folder` without waiting for a run, which keeps the ones it began with to its end.
+    pub fn save(self, data_folder: &Path) -> std::io::Result<()> {
+        self.apply_to(AutomaticBackups::read(data_folder))
+            .save(data_folder)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

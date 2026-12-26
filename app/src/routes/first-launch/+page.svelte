@@ -391,8 +391,10 @@
     }
   }
 
-  async function addFolder(): ReturnType<typeof addFolderOnce> {
-    const added = await addFolderOnce();
+  async function addFolder(
+    ...linkedBefore: Parameters<typeof addFolderOnce>
+  ): ReturnType<typeof addFolderOnce> {
+    const added = await addFolderOnce(...linkedBefore);
     if (returning.isRestored) {
       void returning.readFolders();
     }

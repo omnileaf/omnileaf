@@ -476,7 +476,7 @@ test("names the file types a rescan skipped when asked to", async () => {
 test("adds a folder holding only files of types it skips when asked to", async () => {
   const { backend } = backendFor("skipped=types");
 
-  await backend.addLibraryFolder("untilForgotten");
+  await backend.addLibraryFolder("untilForgotten", null);
   const scan = finishedAddOf(await backend.libraryFolderScans());
 
   expect(scan).toMatchObject({ books: 0, unsupportedBooks: 4 });
@@ -3435,7 +3435,7 @@ test("previews a series again after its folder is added back", async () => {
   const { backend } = backendFor();
   const targets: RemovalTarget[] = [{ kind: "series", id: sampleSeriesId(8) }];
   await backend.removeFromLibrary(targets, false);
-  await backend.addLibraryFolder("never");
+  await backend.addLibraryFolder("never", null);
 
   const preview = await backend.previewRemoval(targets);
 
@@ -3588,7 +3588,7 @@ test("brings removed books back with their reading when the folder is added agai
     false,
   );
 
-  await backend.addLibraryFolder("untilForgotten");
+  await backend.addLibraryFolder("untilForgotten", null);
   const scan = finishedAddOf(await backend.libraryFolderScans());
 
   const eight = await backend.seriesBooks(
@@ -3743,7 +3743,7 @@ test("wakes library changes when a removal is undone by adding the folder", asyn
   );
   emitted.length = 0;
 
-  await backend.addLibraryFolder("never");
+  await backend.addLibraryFolder("never", null);
 
   expect(emitted.filter((event) => event === "library-changed")).toEqual([
     "library-changed",
@@ -4387,7 +4387,7 @@ test("tells a rescan and an add without counts while 18+ series are hidden", asy
     [{ kind: "series", id: sampleSeriesId(ADULT_SERIES) }],
     false,
   );
-  await backend.addLibraryFolder("untilForgotten");
+  await backend.addLibraryFolder("untilForgotten", null);
   const added = finishedAddOf(
     (await backend.libraryFolderScans()).filter(
       (state) => state.task.kind === "adding",

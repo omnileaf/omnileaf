@@ -152,6 +152,31 @@ test("shows the failure notice of an add it started that failed", async () => {
   );
 });
 
+test("picks from the place of the folder it links, again when a failed link is retried", async () => {
+  const notices = new Notices();
+  const shown = vi.spyOn(notices, "show");
+  const shelf = { name: "Shelf", place: "SD card" };
+  const pickedFrom: unknown[] = [];
+  const adding = new FolderAdding(
+    (linkedBefore) => {
+      pickedFrom.push(linkedBefore);
+      return Promise.resolve({
+        status: "ok",
+        data: { scan: scanId(1), failure: "folderUnreadable" },
+      });
+    },
+    () => notices,
+  );
+  adding.follow(stateOf(1, 1, ADDED));
+
+  await adding.add(shelf);
+  shown.mock.lastCall?.[0].action?.run();
+  await expect.poll(() => pickedFrom).toHaveLength(2);
+  await adding.add();
+
+  expect(pickedFrom).toEqual([shelf, shelf, undefined]);
+});
+
 test("takes no add the app started itself, such as a dropped folder", () => {
   const notices = new Notices();
   const adding = new FolderAdding(countingPicks().addFolder, () => notices);

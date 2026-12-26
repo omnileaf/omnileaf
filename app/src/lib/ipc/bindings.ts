@@ -11,7 +11,10 @@ export const commands = {
 	whatsNewNotice: (lastSeen: LastSeen) => __TAURI_INVOKE<WhatsNewNotice>("whats_new_notice", { lastSeen }),
 	libraryProblem: () => __TAURI_INVOKE<"writtenByANewerVersion" | "couldNotOpen" | null>("library_problem"),
 	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | null>("home_arrival"),
-	addLibraryFolder: (kept: ResultKept) => typedError<{ scan: number & { readonly __brand: "ScanId" } } | ScanEnded | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
+	addLibraryFolder: (kept: ResultKept, linkedBefore: {
+	name: string,
+	place: string,
+} | null) => typedError<{ scan: number & { readonly __brand: "ScanId" } } | ScanEnded | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept, linkedBefore })),
 	cancelLibraryFolderImport: (scan: number & { readonly __brand: "ScanId" }) => typedError<null, IpcError>(__TAURI_INVOKE("cancel_library_folder_import", { scan })),
 	linkLibraryFolder: (folder: string, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("link_library_folder", { folder, kept })),
 	addOpenedBookFolder: (book: string & { readonly __brand: "BookId" }) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("add_opened_book_folder", { book })),
@@ -322,6 +325,8 @@ export const commands = {
 	recentBackups: () => typedError<RecentBackup[], IpcError>(__TAURI_INVOKE("recent_backups")),
 	foldersToLink: () => typedError<FoldersToLink, IpcError>(__TAURI_INVOKE("folders_to_link")),
 	putOffLinkingFolders: () => typedError<null, IpcError>(__TAURI_INVOKE("put_off_linking_folders")),
+	/**  Stops asking for a folder a restored backup named. */
+	giveUpLinkingFolder: (folder: FolderToLink) => typedError<null, IpcError>(__TAURI_INVOKE("give_up_linking_folder", { folder })),
 	clearCachedPages: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_cached_pages")),
 	clearCovers: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_covers")),
 	showTrayMenu: (menu: TrayMenu) => typedError<null, IpcError>(__TAURI_INVOKE("show_tray_menu", { menu })),
@@ -424,7 +429,9 @@ export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeE
 /**  How "Back up now" ended. */
 export type BackUpNow = { kind: "written"; place: BackupPlace } | 
 /**  The library holds nothing a restore would bring back beyond its home folder's name and its preferences. */
-{ kind: "nothingToBackUp" } | { kind: "failed"; failure: FailureKind };
+{ kind: "nothingToBackUp" } | 
+/**  A restore replaced the library while the backup of it was being written. */
+{ kind: "stopped" } | { kind: "failed"; failure: FailureKind };
 
 export type BackupHolds = {
 	books: number,

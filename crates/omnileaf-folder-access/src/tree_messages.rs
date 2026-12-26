@@ -83,8 +83,18 @@ pub(crate) struct GrantRequest<'a> {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct PickRequest<'a> {
     near: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    linked_before: Option<LinkedBefore<'a>>,
+}
+
+/// A folder once linked, known only by its name and the place it was shown at.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct LinkedBefore<'a> {
+    pub name: &'a str,
+    pub place: &'a str,
 }
 
 impl<'de> Deserialize<'de> for PickedTree {
@@ -211,6 +221,14 @@ impl<'a> PickRequest<'a> {
     pub(crate) fn near(lost: Option<&'a TreeUri>) -> Self {
         Self {
             near: lost.map(TreeUri::as_str),
+            linked_before: None,
+        }
+    }
+
+    pub(crate) const fn at_old_place(linked_before: Option<LinkedBefore<'a>>) -> Self {
+        Self {
+            near: None,
+            linked_before,
         }
     }
 }
@@ -537,6 +555,22 @@ mod tests {
         let request = serde_json::to_value(PickRequest::near(None)).unwrap();
 
         assert_eq!(request, serde_json::json!({ "near": null }));
+    }
+
+    #[test]
+    fn asks_the_picker_to_open_where_a_folder_was_by_its_name_and_place() {
+        let request = PickRequest::at_old_place(Some(LinkedBefore {
+            name: "Shelf",
+            place: "SD card › Books",
+        }));
+
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            serde_json::json!({
+                "near": null,
+                "linkedBefore": { "name": "Shelf", "place": "SD card › Books" },
+            })
+        );
     }
 
     #[test]

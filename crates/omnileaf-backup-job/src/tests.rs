@@ -14,9 +14,9 @@ use omnileaf_engine::{FolderKind, Library, LibraryBackup, SystemClock};
 use omnileaf_testkit::{ScratchFolder, write_sample_library};
 
 use crate::{
-    AutomaticBackups, BackupFolder, BackupPlace, BackupRecord, BackupRun, BackupStatus, Every,
-    FailureKind, FolderProblemKind, HomeFolders, Keep, ListedFile, Making, PRIVATE_FOLDER,
-    PathFolder, SharedTurn, back_up_if_due,
+    AutomaticBackups, BackupFolder, BackupPlace, BackupRecord, BackupRun, BackupSettingsChange,
+    BackupStatus, Every, FailureKind, FolderProblemKind, HomeFolders, Keep, ListedFile, Making,
+    PRIVATE_FOLDER, PathFolder, SharedTurn, back_up_if_due,
 };
 
 const HOUR_MS: i64 = 3_600_000;
@@ -957,6 +957,76 @@ async fn prunes_only_backups_this_device_wrote_and_keeps_the_number_chosen() {
     expected.sort_unstable();
     assert_eq!(home.names(), expected);
     assert_eq!(library.record().written.len(), 3);
+}
+
+/// Changes the settings as a backup is being written, as someone on the page may.
+struct ChangingFolder<'a> {
+    inner: PathFolder,
+    data: &'a Path,
+    change: Cell<BackupSettingsChange>,
+}
+
+impl BackupFolder for ChangingFolder<'_> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.change.take().save(self.data)?;
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_change_made_during_a_run_counts_from_the_next_one() {
+    let library = TestLibrary::with_a_folder("job-changed-midway").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-changed-midway-home");
+    let folder = ChangingFolder {
+        inner: PathFolder(scratch.path().join("Backups")),
+        data: library.path(),
+        change: Cell::default(),
+    };
+    let kept = || names_in(&scratch.path().join("Backups")).len();
+    backed_up_by_hand(&library, &Fixed(&folder), 0..4);
+
+    folder.change.set(BackupSettingsChange {
+        on: Some(false),
+        every: Some(Every::Week),
+        keep: Some(Keep::Three),
+    });
+    library.link_folder("Fifth shelf").await;
+    let during = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 4 * DAY_MS);
+    let kept_during = kept();
+    library.link_folder("Sixth shelf").await;
+    let once_off = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 20 * DAY_MS);
+    let by_hand = now_at(&library, &Fixed(&folder), FIRST_RUN_MS + 21 * DAY_MS);
+
+    assert_eq!(during, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(kept_during, 5);
+    assert_eq!(
+        AutomaticBackups::read(library.path()),
+        AutomaticBackups {
+            on: false,
+            every: Every::Week,
+            keep: Keep::Three,
+        }
+    );
+    assert_eq!(once_off, BackupRun::Off);
+    assert_eq!(by_hand, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(kept(), 3);
 }
 
 /// A home folder on Android whose Backups folder keeps three automatic backups.
@@ -2762,6 +2832,23 @@ async fn backing_up_now_an_empty_library_writes_nothing() {
 }
 
 #[tokio::test]
+async fn backing_up_now_while_a_restore_begins_says_the_backup_stopped() {
+    let library = TestLibrary::with_a_folder("job-now-overtaken").await;
+
+    let run = crate::back_up_now(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &RestoredDuringTheRun(Cell::new(0)),
+    );
+
+    assert_eq!(run, BackupRun::Overtaken);
+    assert_eq!(crate::BackUpNow::from(run), crate::BackUpNow::Stopped);
+    assert_eq!(library.record().last_success, None);
+}
+
+#[tokio::test]
 async fn a_copy_before_restoring_goes_where_backups_go_and_is_never_pruned() {
     let scratch = ScratchFolder::new("job-before-restore-home");
     let homes = HomeBackups::in_scratch(&scratch);
@@ -3135,6 +3222,40 @@ fn the_folders_a_restore_named_are_asked_for_until_put_off_and_again_after_the_n
         (again.folders, again.put_off),
         (vec![folder("Manga")], false)
     );
+}
+
+#[test]
+fn a_folder_given_up_is_asked_for_no_more_and_one_like_it_still_is() {
+    let folder = |name: &str| crate::FolderToLink {
+        name: name.to_owned(),
+        place: "Internal storage".to_owned(),
+    };
+    let mut asked =
+        crate::RestoredFolders::named(vec![folder("Shelf"), folder("Attic"), folder("Shelf")]);
+    asked.put_off = true;
+
+    asked.give_up(&folder("Shelf"));
+    asked.give_up(&folder("Never named"));
+
+    assert_eq!(asked.folders, [folder("Attic"), folder("Shelf")]);
+    assert!(asked.restored && asked.put_off);
+}
+
+#[test]
+fn a_linked_folder_removed_from_the_library_is_not_asked_for_again() {
+    let folder = |name: &str| crate::FolderToLink {
+        name: name.to_owned(),
+        place: "Internal storage".to_owned(),
+    };
+    let mut asked =
+        crate::RestoredFolders::named(vec![folder("Shelf"), folder("Shelf"), folder("Attic")]);
+
+    asked.give_up_removed(
+        &[folder("Shelf"), folder("Attic")],
+        &[folder("Shelf"), folder("Shelf"), folder("Attic")],
+    );
+
+    assert_eq!(asked.folders, [folder("Shelf"), folder("Attic")]);
 }
 
 #[test]
