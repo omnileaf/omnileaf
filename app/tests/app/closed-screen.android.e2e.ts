@@ -69,6 +69,9 @@ const SYSTEM_MOTION =
 /** Asks from the first page, so nothing but Back stands between the scan's start and the screen closing. */
 const ASK_FOR_A_FOLDER = `void window.__TAURI_INTERNALS__.invoke("add_library_folder", { kept: "never" }); return true;`;
 const READ_FOLDERS = `return window.__TAURI_INTERNALS__.invoke("library_folders", { after: null }).then(({ folders }) => folders.map(({ name }) => name));`;
+/** A folder still linked once its files are gone puts a notice above the covers a moment after they show, where a tap meant for one then lands. */
+const removeFolder = (name: string): string =>
+  `const { invoke } = window.__TAURI_INTERNALS__; return invoke("library_folders", { after: null }).then(({ folders }) => Promise.all(folders.filter((folder) => folder.name === ${JSON.stringify(name)}).map(({ id }) => invoke("remove_library_folder", { id }))));`;
 
 const transitionScale = androidSetting("global", "transition_animation_scale");
 const animatorScale = androidSetting("global", "animator_duration_scale");
@@ -288,6 +291,8 @@ describeOnEmulator("a closed screen", (appSession) => {
 
         expect(await processId()).toBe(before);
         expect(await appSession().run(READ_FOLDERS)).toContain(sample.name);
+        await appSession().run(removeFolder(sample.name));
+        expect(await appSession().run(READ_FOLDERS)).not.toContain(sample.name);
       });
     },
     TEST_TIMEOUT_MS,
