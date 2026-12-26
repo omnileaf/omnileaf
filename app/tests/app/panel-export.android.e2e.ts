@@ -22,6 +22,7 @@ import {
 } from "./documents-picker.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { pushNoisyPage } from "./noisy-page.ts";
+import { isPageCovered, waitForAppFocus } from "./recents.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
 import { pollUntil, xpath } from "./webdriver.ts";
 
@@ -659,6 +660,24 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
         await unlockTheApp(appSession());
         expect(await shares()).not.toContain(share);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "covers the page behind the share sheet while app lock is on, until the sheet closes",
+    () =>
+      whileLockedAtOnce(async () => {
+        await openReview();
+        await openShareSheet();
+        expect(await isPageCovered()).toBe(true);
+
+        await pressKey(BACK_KEY);
+        await shareSheetCloses();
+        await waitForAppFocus(true);
+
+        expect(await isPageCovered()).toBe(false);
+        await appSession().waitFor(CROPPING);
       }),
     TEST_TIMEOUT_MS,
   );
