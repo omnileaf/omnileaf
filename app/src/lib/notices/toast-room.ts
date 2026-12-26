@@ -7,6 +7,8 @@ import { EXPANDED_QUERY, MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 import { safeAreaInsets } from "#lib/page/safe-area.ts";
 
+import { contentEnd } from "./notice-reach";
+
 export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
 export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
 export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
@@ -315,9 +317,37 @@ function roomAboveWhole(modal: HTMLElement): number | undefined {
     : undefined;
 }
 
+function scrollsWithin(row: HTMLElement, modal: HTMLElement): boolean {
+  for (
+    let up = row.parentElement;
+    up !== null && modal.contains(up);
+    up = up.parentElement
+  ) {
+    if (
+      up.scrollHeight > up.clientHeight + 1 &&
+      /auto|scroll/u.test(getComputedStyle(up).overflowY)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** How much of a sheet right above its action row holds no words or controls, all of it where the row scrolls along with them. */
+function clearAbove(row: HTMLElement, modal: HTMLElement): number {
+  const start =
+    row.getBoundingClientRect().top -
+    modal.getBoundingClientRect().top -
+    modal.clientTop +
+    modal.scrollTop;
+  return scrollsWithin(row, modal)
+    ? start
+    : start - Math.max(0, contentEnd(modal, row));
+}
+
 type Place = "own row" | "under" | { readonly room: number };
 
-/** An Android phone's notice goes above a whole sheet or dialog in which nothing scrolls clear of it. Without the space for that it stays above the action row of a sheet tall enough to keep its heading clear, and waits under any other. */
+/** An Android phone's notice goes above a whole sheet or dialog in which nothing scrolls clear of it. Without the space for that it stays above the action row of a sheet that keeps its words and controls clear of it there, and waits under any other. */
 function placeAround(row: HTMLElement): Place {
   const modal = row.closest<HTMLElement>("[role=dialog], [role=alertdialog]");
   if (
@@ -331,10 +361,8 @@ function placeAround(row: HTMLElement): Place {
   if (room !== undefined) {
     return { room };
   }
-  const { top } = restingBoxOf(modal);
   const isSheet = modal.querySelector("[data-sheet-handle]") !== null;
-  const aboveRow = restingBoxOf(row).top - top;
-  return isSheet && aboveRow >= noticeBlock() + 2 * NOTICE_GAP_PX
+  return isSheet && clearAbove(row, modal) >= noticeBlock() + 2 * NOTICE_GAP_PX
     ? "own row"
     : "under";
 }

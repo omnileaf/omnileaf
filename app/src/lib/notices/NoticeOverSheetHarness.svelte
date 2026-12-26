@@ -16,17 +16,21 @@
 
   const MENU_ITEMS = ["Newest first", "Oldest first", "Title"];
 
+  const FULL_PX = 600;
+
   let {
     notices,
     platform,
     isMenuOpen = false,
     isOpen = true,
+    isFull = false,
     onDismiss,
   }: {
     notices: Notices;
     platform: Platform;
     isMenuOpen?: boolean;
     isOpen?: boolean;
+    isFull?: boolean;
     onDismiss: () => void;
   } = $props();
 </script>
@@ -57,9 +61,18 @@
       />
       {@render menu()}
     {/if}
-    <p class="flex-1 text-title">Sample content under the notice</p>
+    <div class="flex-1">
+      <p class="text-title">Sample content above the notice</p>
+      {#if isFull}
+        <button type="button" class="block" style:block-size="{FULL_PX}px">
+          Sample row
+        </button>
+      {/if}
+    </div>
     {#if platform === "android"}
-      {@render menu()}
+      {#if isMenuOpen}
+        {@render menu()}
+      {/if}
       <div {@attach marksActionRow}>
         <button type="button">Done</button>
       </div>

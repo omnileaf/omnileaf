@@ -700,6 +700,7 @@ test.describe("bookmark recovery across book changes", () => {
 
     const remaining = tryPage(page, 3);
     await expect(remaining).toBeVisible();
+    await toast(page, "Page 2 bookmarked").hover();
     await remaining.click();
 
     await expect

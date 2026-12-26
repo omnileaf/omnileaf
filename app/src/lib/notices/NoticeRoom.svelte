@@ -5,7 +5,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
-  import { contentEnd, firstControlHeight } from "./notice-reach";
+  import { contentEnd, leavesTooLittle } from "./notice-reach";
   import {
     DOCKED_BAR_TOAST_ROOM,
     getSnackbarRoom,
@@ -115,7 +115,7 @@
       isMovingNotices =
         isInModal &&
         reach > clearUnmoved &&
-        firstControlHeight(area) > clearUnmoved;
+        leavesTooLittle(area, clearUnmoved);
       isCrowded = isMovingNotices;
     };
     measure();

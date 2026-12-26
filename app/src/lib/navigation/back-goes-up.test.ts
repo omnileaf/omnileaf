@@ -2,6 +2,7 @@ import type { AfterNavigate, BeforeNavigate } from "$app/navigation";
 import { expect, test } from "vitest";
 
 import type { LinkTap } from "./link-taps";
+import { addPage } from "./up-history";
 import {
   type BackGuardEnvironment,
   followHistoryEntries,
@@ -321,9 +322,12 @@ async function ticks(count = 40): Promise<void> {
   }
 }
 
-function guarded(firstPath = "/") {
+function guarded(
+  firstPath = "/",
+  planMove?: Parameters<typeof makeBackGoUp>[2],
+) {
   const browser = new FakeBrowser();
-  const guard = makeBackGoUp(browser.environment);
+  const guard = makeBackGoUp(browser.environment, undefined, planMove);
   browser.enter(firstPath);
   return { browser, guard };
 }
@@ -798,4 +802,29 @@ test("goes to the page of a waiting tap once, though the step before it had to r
   await ticks();
 
   expect(browser.gone.slice(gone)).toEqual(["replace /browse"]);
+});
+
+test("adds each tapped page after the one shown where every page is kept behind it", async () => {
+  const { browser } = guarded("/", addPage);
+  browser.open("/read/book");
+
+  browser.click("/");
+  await ticks();
+
+  expect(browser.history).toEqual(["/", "/read/book", "/"]);
+});
+
+test("drops a page tapped just before the person's Back where every page is kept behind it", async () => {
+  const { browser } = guarded("/", addPage);
+  browser.open("/read/book");
+  browser.holdsGotos = true;
+
+  browser.click("/settings");
+  await ticks();
+  browser.personGoesBack();
+  await ticks();
+  browser.loads();
+  await ticks();
+
+  expect(browser.history).toEqual(["/"]);
 });

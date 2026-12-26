@@ -8,9 +8,14 @@
   import { commands } from "#lib/ipc/bindings.ts";
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
+  import {
+    getHistoryEntries,
+    makeBackGoUp,
+  } from "#lib/navigation/back-goes-up.ts";
   import ReaderBackSwipe from "#lib/navigation/ReaderBackSwipe.svelte";
   import { previewReaderBack } from "#lib/navigation/reader-back-preview.ts";
   import { SwipedScreen } from "#lib/navigation/swiped-screen.svelte.ts";
+  import { addPage } from "#lib/navigation/up-history.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
@@ -159,6 +164,7 @@
     ),
   );
   const leaveReader = readerLeaving(() => wayBack);
+  makeBackGoUp(undefined, getHistoryEntries(), addPage);
 
   function leaveOpening(): void {
     void leaveReader();
