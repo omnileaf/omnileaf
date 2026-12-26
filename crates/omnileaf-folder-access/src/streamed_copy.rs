@@ -161,6 +161,7 @@ mod tests {
 
     const BOOK: &[u8] = b"book";
     const MOMENT: Duration = Duration::from_millis(50);
+    const A_WHILE: Duration = Duration::from_secs(5);
     const AGES: Duration = Duration::from_hours(1);
 
     fn streamed(bytes: &'static [u8]) -> File {
@@ -259,11 +260,13 @@ mod tests {
     #[test]
     fn gives_up_on_a_document_its_provider_stopped_sending() {
         let folder = ScratchFolder::new("stalled-copies");
-        let copies = waiting_for(AGES, MOMENT, &folder);
+        let copies = waiting_for(A_WHILE, MOMENT, &folder);
         let (document, mut provider) = stalled(b"bo");
+        let started = Instant::now();
 
         let given_up = copies.seekable(document);
 
+        assert!(started.elapsed() < A_WHILE);
         assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
         assert_eq!(
             provider.write_all(b"ok").unwrap_err().kind(),
@@ -275,11 +278,13 @@ mod tests {
     #[test]
     fn gives_up_on_a_document_its_provider_never_began_to_send() {
         let folder = ScratchFolder::new("copies-never-begun");
-        let copies = waiting_for(MOMENT, AGES, &folder);
+        let copies = waiting_for(MOMENT, A_WHILE, &folder);
         let (document, _provider) = stalled(b"");
+        let started = Instant::now();
 
         let given_up = copies.seekable(document);
 
+        assert!(started.elapsed() < A_WHILE);
         assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
     }
 
