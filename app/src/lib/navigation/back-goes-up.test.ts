@@ -622,6 +622,27 @@ test("goes back to a page still loading when its link is tapped again just after
   expect(browser.history).toEqual(["/", "/settings", "/settings/about"]);
 });
 
+test("does not go again to a section whose move was held back, though a step long before it had to recover", async () => {
+  const { browser, guard } = guarded();
+  browser.open("/history");
+  browser.open("/series/1");
+  browser.losesStepsBack = true;
+  void guard.followLinkTo("/history");
+  browser.click("/read/1");
+  browser.pass(STEP_SILENCE_MS);
+  await ticks();
+  browser.losesStepsBack = false;
+  browser.pass(0);
+  await ticks();
+  const gone = browser.gone.length;
+  browser.cancelsNextGoto = true;
+
+  browser.click("/browse");
+  await ticks();
+
+  expect(browser.gone.slice(gone)).toEqual([]);
+});
+
 test("leaves a page alone that the app itself is opening after an earlier tap", async () => {
   const { browser, guard } = guarded();
   browser.open("/settings");
