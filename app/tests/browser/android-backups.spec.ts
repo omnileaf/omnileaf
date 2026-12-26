@@ -22,6 +22,7 @@ import {
   turnOnScreenshotMode,
 } from "./screenshot-mode-names.ts";
 
+const NOTICE_WINDOW_MS = 5_000;
 const SAMPLE_NOW = new Date("2026-12-20T16:45:00Z");
 const THREE_DAYS_LATER = new Date("2026-12-22T16:45:00Z");
 
@@ -995,6 +996,7 @@ test.describe(
         waiting.shift()?.();
         await expect(notice(page, "Backup stopped")).toBeVisible();
         await finish();
+        await page.clock.fastForward(NOTICE_WINDOW_MS);
 
         await expect(notice(page, "Library restored")).toBeVisible();
         await expect(preview).toBeHidden();

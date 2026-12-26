@@ -13,6 +13,7 @@ import {
 } from "./screenshot-mode-names.ts";
 import { serveSampleArt, settleOnceAnswered } from "./screens.ts";
 
+const NOTICE_WINDOW_MS = 5_000;
 const RENAME = /^Rename/;
 const SAMPLE_TAG = "Letters";
 const SAMPLE_CATEGORY = "Sample Category reading";
@@ -139,6 +140,7 @@ function walkOn(platform: Platform): void {
       test(`offers Undo with stand-ins when a ${kind} rename finishes in Screenshot mode`, async ({
         page,
       }) => {
+        await page.clock.install();
         if (kind === "category") {
           await openTabs(page);
           await categoryMenu(page, SAMPLE_CATEGORY).click();
@@ -165,6 +167,7 @@ function walkOn(platform: Platform): void {
           page.getByText("Screenshot mode is on", { exact: true }),
         ).toBeAttached();
         delivered.resolve(undefined);
+        await page.clock.fastForward(NOTICE_WINDOW_MS);
 
         const offer = notices(page).filter({
           has: page.getByRole("button", { name: "Undo" }),

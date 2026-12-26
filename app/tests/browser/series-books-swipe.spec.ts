@@ -16,6 +16,7 @@ import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 import { POINTER_TOUCH } from "./touch-finger.ts";
 
+const NOTICE_WINDOW_MS = 5_000;
 const NOT_STARTED = { state: "notStarted" } as const;
 const PLAIN_BOOK = 0;
 const BOOKMARKED_BOOK = 1;
@@ -844,6 +845,7 @@ test.describe(
     }) => {
       const delivery = Promise.withResolvers<undefined>();
       markDelivered = delivery.promise;
+      await page.clock.install();
       await openSeries(page);
       await lift(await drag(page, PLAIN_BOOK, SHORT_SWIPE));
       await expect
@@ -864,6 +866,7 @@ test.describe(
       ).toBeAttached();
 
       delivery.resolve(undefined);
+      await page.clock.fastForward(NOTICE_WINDOW_MS);
 
       await expect(notice(page, "Marked Book 1 read")).toBeVisible();
       await expect(
