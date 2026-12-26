@@ -1,13 +1,21 @@
+import type { Page } from "@playwright/test";
+
 import english from "../../messages/en.json" with { type: "json" };
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
+import { commandsAsked, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
+  DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
   FAKE_APP_VERSION,
+  fakeAppInfo,
+  framesPassed,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  openFakeApp,
   LARGEST_TEXT_SCALE,
   setTextScale,
   sidewaysOverflow,
@@ -15,6 +23,7 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
+import { sampleSeries } from "./series-catalog.ts";
 
 const COLOR_SCHEMES = ["light", "dark"] as const;
 const SIDEBAR_WIDTHS = [840, 1024, 1200, 1280, 1440];
@@ -46,6 +55,49 @@ const SECTIONS = [
     opensFirstSectionOnDesktop: true,
   },
 ] as const;
+
+const SERIES = sampleSeries(6);
+
+/** Holds back what every page load asks for, so a test can act while one is under way. */
+class HeldLoads {
+  readonly #platform: Platform;
+  #asked = Promise.withResolvers<undefined>();
+  #answer: PromiseWithResolvers<undefined> | undefined;
+
+  constructor(platform: Platform) {
+    this.#platform = platform;
+  }
+
+  get backend(): FakeBackend {
+    return {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: SERIES, next: null }),
+      librarySeriesCount: () => SERIES.length,
+      appInfo: async () => {
+        this.#asked.resolve(undefined);
+        await this.#answer?.promise;
+        return fakeAppInfo(this.#platform);
+      },
+    };
+  }
+
+  get asked(): Promise<undefined> {
+    return this.#asked.promise;
+  }
+
+  hold(): void {
+    this.#asked = Promise.withResolvers<undefined>();
+    this.#answer = Promise.withResolvers<undefined>();
+  }
+
+  async answer(page: Page): Promise<void> {
+    this.#answer?.resolve(undefined);
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+    await framesPassed(page);
+  }
+}
 
 const OPENS_FIRST_SECTION =
   "settings opens its first section in a desktop window from 840px";
@@ -116,6 +168,86 @@ for (const { label, path, startFrom, opensFirstSectionOnDesktop } of SECTIONS) {
       expect(violations).toEqual([]);
     });
   }
+}
+
+for (const platform of ["linux", "ios"] as const) {
+  test.describe(`choosing the open section again on ${platform}`, () => {
+    test.skip(
+      ({ viewport, browserName }) =>
+        platform === "ios" &&
+        ((viewport?.width ?? 0) < MEDIUM_MIN_WIDTH || browserName !== "webkit"),
+      "an iPhone's open tab only scrolls to the top",
+    );
+
+    test("leaves the focus on the cover it was moved to meanwhile", async ({
+      context,
+    }) => {
+      const loads = new HeldLoads(platform);
+      const page = await openFakeApp(context, loads.backend);
+      await page.goto("/");
+      const cover = page
+        .getByRole("list", { name: "Series" })
+        .getByRole("link")
+        .first();
+      await expect(cover).toBeVisible();
+
+      loads.hold();
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" })
+        .click();
+      await loads.asked;
+      await cover.focus();
+      await loads.answer(page);
+
+      await expect(cover).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(
+        new RegExp(`/series/${SERIES[0]?.id ?? ""}$`),
+      );
+    });
+
+    test("focuses the page's heading though a cover had the focus before", async ({
+      context,
+    }) => {
+      const loads = new HeldLoads(platform);
+      const page = await openFakeApp(context, loads.backend);
+      await page.goto("/");
+      const cover = page
+        .getByRole("list", { name: "Series" })
+        .getByRole("link")
+        .first();
+      await expect(cover).toBeVisible();
+      await cover.focus();
+
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" })
+        .dispatchEvent("click");
+
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Library" }),
+      ).toBeFocused();
+    });
+
+    test("focuses the page's heading when the focus stayed put", async ({
+      context,
+    }) => {
+      const loads = new HeldLoads(platform);
+      const page = await openFakeApp(context, loads.backend);
+      await page.goto("/");
+      await expect(page.getByRole("list", { name: "Series" })).toBeVisible();
+
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" })
+        .press("Enter");
+
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Library" }),
+      ).toBeFocused();
+    });
+  });
 }
 
 test("puts the navigation at the bottom on phones and at the side from 600px", async ({
