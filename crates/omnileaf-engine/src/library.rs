@@ -2618,7 +2618,7 @@ impl Library {
             }
             let book = copy.id;
             if let Some(file) = self.book_file(&copy)
-                && spawn_blocking(move || file.holds(book)).await?
+                && spawn_blocking(move || file.may_hold(book)).await?
             {
                 return Ok(Some(copy));
             }

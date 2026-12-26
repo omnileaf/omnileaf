@@ -4,20 +4,23 @@ use omnileaf_db::{
     catalog::{AgeRating, BookDetails, BookPerson, PersonRole, ReadingDirection},
     limits::MAX_NAME_BYTES,
 };
-use omnileaf_formats::{self as formats, Book, ComicInfo};
+use omnileaf_formats::{self as formats, Book, ComicInfo, FormatError};
 
 use crate::error_chain::describe_error;
 
-pub(crate) fn read_details(book: &mut Book, file: &Path) -> BookDetails {
-    let comic_info = book.comic_info().unwrap_or_else(|error| {
+pub(crate) fn read_details(book: &mut Book, file: &Path) -> Result<BookDetails, FormatError> {
+    let comic_info = book.comic_info().or_else(|error| {
+        if error.has_timed_out() {
+            return Err(error);
+        }
         tracing::warn!(
             file = %file.display(),
             error = %describe_error(&error),
             "keep no details for a book whose ComicInfo can't be read"
         );
-        None
-    });
-    comic_info.map(details_of).unwrap_or_default()
+        Ok(None)
+    })?;
+    Ok(comic_info.map(details_of).unwrap_or_default())
 }
 
 fn details_of(info: ComicInfo) -> BookDetails {

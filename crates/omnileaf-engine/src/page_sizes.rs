@@ -49,7 +49,11 @@ impl SizeWindow {
     }
 }
 
-pub(crate) fn probe_window(book: &mut Book, window: Range<usize>) -> (PageSizes, SizeWindow) {
+/// Fails only when the pages didn't come, since the sizes of the pages that did would be kept as all there is to learn.
+pub(crate) fn probe_window(
+    book: &mut Book,
+    window: Range<usize>,
+) -> Result<(PageSizes, SizeWindow), FormatError> {
     measure_window(book, window, &|| false)
 }
 
@@ -57,7 +61,7 @@ fn measure_window(
     book: &mut Book,
     range: Range<usize>,
     cancelled: &dyn Fn() -> bool,
-) -> (PageSizes, SizeWindow) {
+) -> Result<(PageSizes, SizeWindow), FormatError> {
     let retry_failed_reads = book.is_solid_seven_zip();
     let mut sizes = vec![None; book.pages().len()];
     let mut failures = Vec::new();
@@ -72,6 +76,7 @@ fn measure_window(
         }
         match read_size(book, index) {
             Ok(dimensions) => *size = Some(dimensions),
+            Err(ProbeError::Archive(error)) if error.has_timed_out() => return Err(error),
             Err(error) => {
                 tracing::debug!(index, error = %describe_error(&error), "read the size of a page");
                 if retry_failed_reads && matches!(error, ProbeError::Archive(_)) {
@@ -80,7 +85,7 @@ fn measure_window(
             }
         }
     }
-    (sizes, SizeWindow { range, failures })
+    Ok((sizes, SizeWindow { range, failures }))
 }
 
 pub(crate) fn probe_window_unless_cancelled(
@@ -89,7 +94,7 @@ pub(crate) fn probe_window_unless_cancelled(
     cancelled: &dyn Fn() -> bool,
 ) -> Option<(PageSizes, SizeWindow)> {
     if book.is_solid_seven_zip() {
-        let probes = measure_window(book, range, cancelled);
+        let probes = measure_window(book, range, cancelled).ok()?;
         return (!cancelled()).then_some(probes);
     }
     let mut sizes = vec![None; book.pages().len()];
@@ -135,6 +140,11 @@ impl SizesBeingRead {
         }
     }
 
+    /// Leaves the sizes to be read the next time the book opens.
+    fn give_up(&mut self) {
+        self.done = None;
+    }
+
     fn hand_over(&mut self) {
         if let Some(done) = self.done.take()
             && done.send(std::mem::take(&mut self.sizes)).is_err()
@@ -169,11 +179,12 @@ pub(crate) fn one_size_read_per_page(
             let opened = opened.clone();
             let reading = Arc::clone(&reading);
             Box::new(move || {
-                let size = probe_size(&mut opened.lock(), index);
-                reading
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .read(index, size);
+                let size = read_size(&mut opened.lock(), index);
+                let mut reading = reading.lock().unwrap_or_else(PoisonError::into_inner);
+                match size {
+                    Err(ProbeError::Archive(error)) if error.has_timed_out() => reading.give_up(),
+                    size => reading.read(index, known_size(index, size)),
+                }
             })
         })
         .collect()
@@ -364,12 +375,11 @@ fn probe_stream(contents: &mut dyn Read) -> Result<PageDimensions, ProbeError> {
     })
 }
 
-fn probe_size(book: &mut Book, index: usize) -> Option<PageDimensions> {
-    read_size(book, index)
-        .inspect_err(|error| {
-            tracing::debug!(index, error = %describe_error(error), "read the size of a page");
-        })
-        .ok()
+fn known_size(index: usize, size: Result<PageDimensions, ProbeError>) -> Option<PageDimensions> {
+    size.inspect_err(|error| {
+        tracing::debug!(index, error = %describe_error(error), "read the size of a page");
+    })
+    .ok()
 }
 
 fn read_size(book: &mut Book, index: usize) -> Result<PageDimensions, ProbeError> {

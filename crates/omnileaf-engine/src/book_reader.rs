@@ -236,7 +236,7 @@ impl ParsedBook {
             fingerprint: book.fingerprint()?,
             page_count: saturating_u32(book.pages().len()),
             page_bytes: page_bytes(book),
-            details: read_details(book, path),
+            details: read_details(book, path)?,
         })
     }
 }
