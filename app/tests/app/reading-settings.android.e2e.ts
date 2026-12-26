@@ -39,6 +39,7 @@ const WEB_VIEW = xpath("//android.webkit.WebView");
 
 const SHEET = "[role=dialog][data-dialog-content]";
 const HANDLE = `${SHEET} [data-sheet-handle]`;
+const HEADER = `${SHEET} [data-sheet-drag]`;
 const REVEAL_CONTROLS =
   "[data-tap-zones] button[aria-label='Show the controls']";
 const CONTROLS_SHOWN = `return document.querySelector("[data-tap-zones] button[aria-label='Hide the controls']") !== null && getComputedStyle(document.querySelector('main > header')).opacity === "1";`;
@@ -73,6 +74,7 @@ interface PagePoint {
 
 interface PageLayout {
   readonly sheetTop: number;
+  readonly lowest: number;
   readonly pageTop: number;
   readonly viewportHeight: number;
   readonly handle: PagePoint;
@@ -88,10 +90,14 @@ function isPoint(value: unknown): value is PagePoint {
   );
 }
 
+/** What the sheet keeps below its header at its lowest: the list's start and one control. */
+const LEAST_LIST_CSS_PX = 16 + 48;
+
 function isLayout(value: unknown): value is PageLayout {
   return (
     isRecord(value) &&
     typeof value.sheetTop === "number" &&
+    typeof value.lowest === "number" &&
     typeof value.pageTop === "number" &&
     typeof value.viewportHeight === "number" &&
     typeof value.scale === "number" &&
@@ -108,13 +114,16 @@ const READ_LAYOUT = `const centre = (selector) => {
 };
 const sheet = centre("${SHEET}");
 const handle = centre("${HANDLE}");
+const header = document.querySelector("${HEADER}")?.getBoundingClientRect();
+const navigationBar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--system-inset-bottom")) || 0;
 const zone = centre("${NEXT_PAGE}");
 const page = document.querySelector("main img");
 const preview = document.querySelector("[data-reader-preview]")?.getBoundingClientRect();
-if (!sheet || !handle || !zone || !page || !preview) { return null; }
+if (!sheet || !header || !handle || !zone || !page || !preview) { return null; }
 if (Math.abs(preview.bottom - sheet.top) > 2 || preview.height <= 0) { return null; }
 return {
   sheetTop: sheet.top,
+  lowest: header.bottom - sheet.top + ${String(LEAST_LIST_CSS_PX)} + navigationBar,
   pageTop: page.getBoundingClientRect().top,
   viewportHeight: innerHeight,
   handle,
@@ -132,7 +141,8 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
         if (!isLayout(found)) {
           return undefined;
         }
-        const expected = found.viewportHeight * (1 - share);
+        const height = Math.max(found.lowest, found.viewportHeight * share);
+        const expected = found.viewportHeight - height;
         return Math.abs(found.sheetTop - expected) <= 2 ? found : undefined;
       },
       SHEET_TIMEOUT_MS,

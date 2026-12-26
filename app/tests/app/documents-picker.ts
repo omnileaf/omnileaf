@@ -1,10 +1,17 @@
 import { adbShell } from "./android-settings.ts";
+import { scrollToAndTap, topOfTheNavigationBar } from "./scroll-to-row.ts";
 import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const PICKER_TIMEOUT_MS = 30_000;
 const PICKER_SETTLES_MS = 5_000;
 const PICKER = "com.android.documentsui";
 const BACK_KEY = 4;
+
+const LIST = xpath("//*[@resource-id='com.android.documentsui:id/dir_list']");
+/** Holds Save or Use this folder over the end of the list, in every picker but the Open one. */
+const ANSWER_BAR = xpath(
+  "//*[@resource-id='com.android.documentsui:id/container_save']",
+);
 
 const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
 const DOCUMENTS_CRUMB =
@@ -30,6 +37,19 @@ const DOCUMENTS = xpath(
   `${DOCUMENTS_CRUMB} | ${listedInPicker("Documents").value}`,
 );
 
+/** Opens a folder or picks a file from the list the picker shows. */
+export async function tapInPicker(
+  session: Session,
+  name: string,
+  listTimeoutMs?: number,
+): Promise<void> {
+  await session.waitFor(LIST, listTimeoutMs);
+  await scrollToAndTap(session, listedInPicker(name), async () => {
+    const bar = await session.findWithin(ANSWER_BAR, 0);
+    return bar === undefined ? topOfTheNavigationBar() : (await bar.rect()).y;
+  });
+}
+
 /** The system picker opens at the storage root, at the folder it was told to start in or wherever it was last left, lists media roots beside the storage root, which it names after the device's model, and shows no roots at all when it has only one to choose folders from. */
 async function openSharedDocuments(session: Session): Promise<void> {
   const documents = await session.findWithin(DOCUMENTS, PICKER_SETTLES_MS);
@@ -40,7 +60,7 @@ async function openSharedDocuments(session: Session): Promise<void> {
   const storage = await adbShell("getprop", "ro.product.model");
   await (await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS)).click();
   await (await session.waitFor(pickerRoot(storage))).click();
-  await (await session.waitFor(listedInPicker("Documents"))).click();
+  await tapInPicker(session, "Documents");
 }
 
 export async function openFolderInPicker(
@@ -48,7 +68,7 @@ export async function openFolderInPicker(
   folder: string,
 ): Promise<void> {
   await openSharedDocuments(session);
-  await (await session.waitFor(listedInPicker(folder))).click();
+  await tapInPicker(session, folder);
 }
 
 /** Saves the document the Save picker names into a folder of the shared Documents folder. */
@@ -71,7 +91,7 @@ export async function saveOverInPicker(
 ): Promise<void> {
   await session.inNativeContext(async () => {
     await openFolderInPicker(session, folder);
-    await (await session.waitFor(listedInPicker(file))).click();
+    await tapInPicker(session, file);
     await (await session.waitFor(SAVE)).click();
     const overwrite = await session.waitFor(OVERWRITE);
     await beforeOverwriting();
@@ -87,7 +107,7 @@ export async function openInPicker(
 ): Promise<void> {
   await session.inNativeContext(async () => {
     await openFolderInPicker(session, folder);
-    await (await session.waitFor(listedInPicker(file))).click();
+    await tapInPicker(session, file);
   });
 }
 
