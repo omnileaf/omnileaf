@@ -500,9 +500,13 @@
           onclick={stopSearching}
         >
           {#if platform === "android"}
-            <Icon name="arrow-left" />
+            <Icon name="arrow-left" class="rtl:-scale-x-100" />
           {:else}
-            <ArrowLeft size={ICON_SIZE} aria-hidden="true" />
+            <ArrowLeft
+              size={ICON_SIZE}
+              aria-hidden="true"
+              class="rtl:-scale-x-100"
+            />
           {/if}
         </Button>
       {/snippet}

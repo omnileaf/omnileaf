@@ -25,7 +25,10 @@
     <h2 id={headingId} class={FLUSH_LIST_HEADING}>
       {HEADINGS[kind]({ version: notes.version })}
     </h2>
-    <ul class="flex list-disc flex-col ps-lg pbe-sm marker:text-muted">
+    <ul
+      dir="ltr"
+      class="flex list-disc flex-col ps-lg pbe-sm marker:text-muted"
+    >
       {#each summaries as summary, index (index)}
         <li lang="en" dir="ltr" class="py-xs ps-xs text-body">{summary}</li>
       {/each}

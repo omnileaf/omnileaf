@@ -2706,7 +2706,7 @@
       var(--spacing-2xs) var(--spacing-2xs) var(--spacing-sm)
   );
 
-  &:where([dir="rtl"], [dir="rtl"] *) {
+  &:where([data-direction="rtl"] *) {
     clip-path: inset(
       0 0 0 calc(100% - var(--handle) + var(--spacing-sm)) round
         var(--spacing-2xs) var(--spacing-sm) var(--spacing-sm)
@@ -2734,7 +2734,7 @@
     );
   }
 
-  &:where([dir="rtl"], [dir="rtl"] *)::before {
+  &:where([data-direction="rtl"] *)::before {
     --dot-at: calc(var(--spacing-xs) + var(--spacing-2xs)) 50%;
     clip-path: inset(
       0 calc(var(--handle) + var(--spacing-sm)) 0 0 round var(--spacing-sm)
