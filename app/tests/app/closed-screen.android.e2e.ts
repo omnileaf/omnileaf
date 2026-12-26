@@ -61,6 +61,8 @@ const ANIMATIONS_KEPT = "1";
 const ANIMATIONS_REMOVED = "0";
 const SYSTEM_MOTION =
   "return document.documentElement.dataset.systemMotion ?? null;";
+/** Asks from the first page, so nothing but Back stands between the scan's start and the screen closing. */
+const ASK_FOR_A_FOLDER = `void window.__TAURI_INTERNALS__.invoke("add_library_folder", { kept: "never" }); return true;`;
 const READ_FOLDERS = `return window.__TAURI_INTERNALS__.invoke("library_folders", { after: null }).then(({ folders }) => folders.map(({ name }) => name));`;
 
 const transitionScale = androidSetting("global", "transition_animation_scale");
@@ -220,10 +222,12 @@ describeOnEmulator("a closed screen", (appSession) => {
     async () => {
       books = await createDocumentsFixture("Omnileaf E2E");
       const name = await pushBooksToScan(books);
-      await openLibrarySettings(appSession());
-      await clickRowOfPage(appSession(), ADD_FOLDER_BUTTON);
+      await openLibraryPage(appSession());
+      await appSession().waitFor(LIBRARY_HEADING);
+      await appSession().run(ASK_FOR_A_FOLDER);
       await pickSampleLibrary(appSession(), { name, parent: books.name });
-      const scanning = await pollUntil(
+
+      const atClosing = await pollUntil(
         async () => {
           const scans = await folderScans(appSession());
           return scans.includes('"running"') ? scans : undefined;
@@ -231,14 +235,13 @@ describeOnEmulator("a closed screen", (appSession) => {
         SCAN_TIMEOUT_MS,
         "the scan to start",
       );
-
-      await closeTheScreen(appSession());
-      await delay(NO_SCREEN_MS);
+      await press(appSession(), BACK_KEY);
+      await waitForNoScreen();
       await reopen(appSession());
       const reopened = await folderScans(appSession());
       const scanned = await finishedScan(appSession());
 
-      expect(scanning).toContain('"running"');
+      expect(atClosing).toContain('"running"');
       expect(reopened).not.toBe("[]");
       expect(scanned).toContain(`"books":${String(BOOKS_TO_SCAN)}`);
       expect(scanned).toContain('"unreadableBooks":0');
