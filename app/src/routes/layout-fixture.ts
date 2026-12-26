@@ -18,10 +18,13 @@ const ANDROID_APP: AppInfo = {
 };
 
 type LibraryProblem = Awaited<ReturnType<typeof commands.libraryProblem>>;
+type HomeArrival = Awaited<ReturnType<typeof commands.homeArrival>>;
 
 interface RebuiltApp {
   readonly libraryProblem: LibraryProblem;
   readonly isFirstLaunchFinished: boolean;
+  /** What a try to open the library, which the problem is asked with, does to the home folder. */
+  readonly arrivalOnceOpened?: HomeArrival;
 }
 
 export const OPENABLE_LIBRARY: RebuiltApp = {
@@ -42,15 +45,18 @@ export function serveAndroidRebuiltOn(
   app: RebuiltApp,
 ): readonly string[] {
   const asked: string[] = [];
-  mockIPC((command) => {
+  let arrival: HomeArrival = null;
+  mockIPC(async (command) => {
     asked.push(command);
     switch (command) {
       case "app_info":
         return ANDROID_APP;
       case "library_problem":
+        await Promise.resolve();
+        arrival = app.arrivalOnceOpened ?? null;
         return app.libraryProblem;
       case "home_arrival":
-        return null;
+        return arrival;
       case "first_launch_finished":
         return app.isFirstLaunchFinished;
       case ASK_FOR_THE_SAVED_PAGE:
