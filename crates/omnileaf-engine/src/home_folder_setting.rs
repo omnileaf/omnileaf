@@ -4,13 +4,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use omnileaf_db::storage_sync::StorageSync;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::task::spawn_blocking;
 
 use crate::{
     FoundLibrary, LibraryError, describe_error, found_library_in,
-    home_move::{finish_move, prepare_move, set_aside_library_in, sync_folder},
+    home_move::{finish_move, prepare_move, set_aside_library_in},
     library::DATABASE_FILE,
 };
 
@@ -216,7 +217,10 @@ impl HomeFolderSetting {
 
     fn leave_behind(&self, old_home: &Path, home: PathBuf) -> Result<PathBuf, HomeFolderError> {
         let home = home_with_library(home)?;
-        match sync_folder(&self.data_folder).and_then(|()| set_aside_library_in(old_home)) {
+        match StorageSync::THIS_DEVICE
+            .folder(&self.data_folder)
+            .and_then(|()| set_aside_library_in(old_home))
+        {
             Ok(()) => self.store(&StoredHome::At { home: home.clone() })?,
             Err(error) => {
                 tracing::warn!(old_home = %old_home.display(), error = %describe_error(&error), "set aside the library left in the old home folder, so it's tried again on the next launch");
