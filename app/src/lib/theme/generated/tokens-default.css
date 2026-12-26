@@ -296,6 +296,7 @@
   --native-color-on-bar-badge: var(--color-on-danger);
   --native-color-tab-bar: var(--bar);
   --native-color-tab-pill: var(--glass-pill);
+  --native-color-slider-rest: var(--native-color-tab-pill);
   --native-color-accent-soft: var(--chip);
   --native-color-jump-current: transparent;
   --native-color-on-jump-current: var(--color-accent);

@@ -9,11 +9,13 @@
 
   let {
     source,
+    owner,
     isBlurred,
     artwork,
     travelCover,
   }: {
     source: string;
+    owner: string | undefined;
     isBlurred: boolean;
     artwork: CoverStackArtwork | undefined;
     travelCover: "tile" | "heading" | undefined;
@@ -49,7 +51,7 @@
     if (!android.isOn || !shownCovers.isHeld(source)) {
       return undefined;
     }
-    shownCovers.note(source);
+    shownCovers.note(source, owner);
     return source;
   }
 
@@ -94,7 +96,7 @@
       }
     }
     failedSource = undefined;
-    shownCovers.note(src);
+    shownCovers.note(src, owner);
     if (displayedSource === undefined) {
       displayedSource = src;
     } else {

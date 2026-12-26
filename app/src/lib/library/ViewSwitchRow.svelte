@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { cn } from "#lib/components/cn.ts";
   import { ITEM_LOOKS, ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { watchLineCount } from "#lib/settings/line-count.ts";
+  import { androidRowHeight } from "#lib/settings/setting-row-look.ts";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
   import { MAC_INSPECTOR_SMART } from "./filter-sheet-look";
 
   let {
@@ -23,6 +27,8 @@
   } = $props();
 
   const id = $props.id();
+  const phone = new AndroidPhone();
+  let lineCount = $state(0);
   const isMac = currentPlatform() === "macos";
   const isCheckbox = $derived(isMac && !isInspector);
   const titleType = $derived(
@@ -34,18 +40,30 @@
     if (isInspector) {
       return MAC_INSPECTOR_SMART.row;
     }
-    return usesItemRow
-      ? ITEM_LOOKS["row-static"]
-      : "flex items-center gap-md py-setting-grid-pad text-start inline-full min-block-setting-grid-row";
+    if (usesItemRow) {
+      return cn(
+        ITEM_LOOKS["row-static"],
+        phone.isOn && androidRowHeight({ description, lineCount }, phone),
+      );
+    }
+    return "flex items-center gap-md py-setting-grid-pad text-start inline-full min-block-setting-grid-row";
   });
   const wordsType = $derived(
-    isInspector ? MAC_INSPECTOR_SMART.words : "flex flex-1 flex-col gap-2xs",
+    isInspector
+      ? MAC_INSPECTOR_SMART.words
+      : "flex flex-1 flex-col gap-2xs android:max-medium:gap-none",
   );
   const descriptionType = $derived(
     isInspector
       ? MAC_INSPECTOR_SMART.description
       : "text-small text-muted large:text-caption",
   );
+
+  function countLines(words: HTMLElement): () => void {
+    return watchLineCount(words, (lines) => {
+      lineCount = lines;
+    });
+  }
 </script>
 
 {#if isCheckbox}
@@ -92,7 +110,7 @@
       : `${id}-description`}
     class={[rowType, ROW_FOCUS_RING]}
   >
-    <span class={wordsType}>
+    <span {@attach phone.isOn ? countLines : undefined} class={wordsType}>
       <span
         data-slot={usesItemRow ? "item-title" : undefined}
         class={usesItemRow ? undefined : titleType}

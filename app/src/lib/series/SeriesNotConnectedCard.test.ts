@@ -18,6 +18,7 @@ async function cardHearing(heard: string[]) {
   return render(SeriesNotConnectedCard, {
     title: "Sample Series 04 isn’t connected",
     body: "Its folder or drive may be disconnected. You can still change its reading state and tags. Your reading progress is safe.",
+    isFinal: true,
     onFind: () => heard.push("find"),
     onCheckAgain: () => heard.push("check again"),
   });
@@ -48,6 +49,36 @@ test("is announced on an Android phone", async () => {
     .toBeVisible();
 });
 
+test("stays quiet while its words can still change", async () => {
+  await page.viewport(400, 800);
+  followCorePlatform("android");
+  const card = {
+    title: "2 of 8 books aren’t connected",
+    isFinal: false,
+    onFind: () => undefined,
+  };
+  const screen = await render(SeriesNotConnectedCard, {
+    ...card,
+    body: "They’re on a drive that isn’t connected.",
+  });
+  await expect
+    .element(screen.getByText("They’re on a drive that isn’t connected."))
+    .toBeVisible();
+  expect(screen.getByRole("status").elements()).toEqual([]);
+
+  await screen.rerender({
+    ...card,
+    body: "Volumes 7 and 8 are on a drive that isn’t connected.",
+  });
+
+  await expect
+    .element(
+      screen.getByText("Volumes 7 and 8 are on a drive that isn’t connected."),
+    )
+    .toBeVisible();
+  expect(screen.getByRole("status").elements()).toEqual([]);
+});
+
 test("finds the folder and checks again from its two actions", async () => {
   const heard: string[] = [];
   const screen = await cardHearing(heard);
@@ -64,6 +95,7 @@ test("offers only Find the folder without a way to check again", async () => {
   const screen = await render(SeriesNotConnectedCard, {
     title: "2 of 8 books aren’t connected",
     body: "Volumes 7 and 8 are on a drive that isn’t connected.",
+    isFinal: false,
     onFind: () => undefined,
   });
 

@@ -679,7 +679,7 @@
             aria-hidden={tileName !== undefined || undefined}
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
-              VEIL_HOST,
+              veiled && VEIL_HOST,
               tile.cover,
               pickedRing(one),
             ]}
@@ -818,7 +818,7 @@
         aria-hidden={tileName !== undefined || undefined}
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
-          VEIL_HOST,
+          veiled && VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}
@@ -927,7 +927,7 @@
         title={shown.title}
         class={[
           "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
-          VEIL_HOST,
+          veiled && VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}

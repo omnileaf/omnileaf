@@ -98,6 +98,8 @@
   const actionOrder = alertLook(platform).actionOrder;
   const ANDROID_ROW =
     "flex min-block-native-row flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
+  const ANDROID_CHECK_ROOM =
+    "m-[calc((var(--spacing-native-button)-var(--spacing-checkbox))/2)]";
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
@@ -113,6 +115,10 @@
     return android.isOn && !isWide
       ? ANDROID_ROW
       : "flex items-center gap-md py-sm";
+  }
+
+  function checkClass(isWide: boolean): string {
+    return android.isOn && !isWide ? ANDROID_CHECK_ROOM : "";
   }
 
   function titleClass(isWide: boolean): string {
@@ -320,6 +326,7 @@
               {@const choice = draft.choiceOf(held)}
               <label class={rowClass(view === "wide")}>
                 <Checkbox
+                  class={checkClass(view === "wide")}
                   disabled={isSaving}
                   bind:checked={
                     () => choice === "all",
@@ -357,6 +364,7 @@
                 {@attach confirmLabel("category", name)}
               >
                 <Checkbox
+                  class={checkClass(view === "wide")}
                   disabled={isSaving}
                   bind:checked={
                     () => true,
@@ -442,7 +450,7 @@
                           ANDROID_FILTER_CHIP_LOOK.chip,
                           "flex items-center",
                           holding >= count &&
-                            "bg-native-accent-soft text-foreground inset-ring-0",
+                            "bg-native-accent-soft text-native-on-button-secondary inset-ring-0",
                         )
                       : [
                           "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
@@ -465,7 +473,12 @@
                     disabled={isSaving}
                     look="icon"
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
-                    class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
+                    class={[
+                      "shrink-0",
+                      android.isOn && view !== "wide"
+                        ? ANDROID_FILTER_CHIP_LOOK.remove
+                        : "block-chip-remove inline-chip-remove touch:touch-target-around",
+                    ]}
                     onclick={() => {
                       newTag = afterRemoval(newTag, tag);
                       draft.removeTag(tag);

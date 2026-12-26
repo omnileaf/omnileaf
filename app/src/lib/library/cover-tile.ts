@@ -106,7 +106,7 @@ const ANDROID_COVER_LANGUAGE_TAG = `${ANDROID_LANGUAGE_TAG} max-medium:bg-backgr
 
 const NATIVE_COUNT_BADGE = `${BADGE_GEOMETRY} max-medium:rounded-full max-medium:min-block-native-cover-badge max-medium:min-inline-native-cover-badge`;
 
-const ANDROID_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:block-native-cover-badge max-medium:inset-s-xs max-medium:inset-bs-xs max-medium:px-xs max-medium:text-native-cover-count/native-count-badge max-medium:tracking-native-cover-count`;
+const ANDROID_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:z-over-ripple max-medium:block-native-cover-badge max-medium:inset-s-xs max-medium:inset-bs-xs max-medium:px-xs max-medium:text-native-cover-count/native-count-badge max-medium:tracking-native-cover-count`;
 
 const LINUX_BADGE = `${COUNT_BADGE_ON_COVER} border border-transparent px-sm py-2xs`;
 
@@ -208,7 +208,7 @@ const NATIVE_TILE = {
   notConnected: undefined,
 };
 
-const ANDROID_COVER = `${NATIVE_TILE.cover} max-medium:border-0`;
+const ANDROID_COVER = `${NATIVE_TILE.cover} max-medium:border-0 max-medium:has-[>[data-slot=cover-dim]>img:not([data-failed])]:bg-background`;
 
 export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:bg-chip/76 max-medium:has-[>img:not([data-failed])]:bg-transparent max-medium:[&>img]:bg-chip max-medium:[&>img[data-failed]]:invisible max-medium:*:not-data-[slot=badge]:opacity-76 max-medium:mx-2xs max-medium:mbs-2xs`;
 
@@ -331,7 +331,7 @@ const COVER_TILE_LOOKS = {
     cell: "max-medium:flex max-medium:flex-col max-medium:block-full",
     link: `max-medium:flex max-medium:flex-col ${ANDROID_PICKED_TILE} ${ANDROID_PRESS_LAYER}`,
     captionedLink: "max-medium:gap-sm",
-    tags: "max-medium:inset-e-xs max-medium:inset-bs-xs",
+    tags: "max-medium:z-over-ripple max-medium:inset-e-xs max-medium:inset-bs-xs",
     progressRoom: "max-medium:block",
     coverOnlyLink: ANDROID_FRAME_ON_COVER,
     compactProgressRow: "max-medium:block",

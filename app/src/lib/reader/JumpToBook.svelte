@@ -59,10 +59,15 @@
   );
 
   const subtitle = $derived(
-    books === undefined
-      ? seriesTitle
-      : m.reader_jump_subtitle({ series: seriesTitle, count: books.length }),
+    books === undefined ? seriesTitle : countedSubtitle(books),
   );
+
+  function countedSubtitle(rows: readonly SeriesBook[]): string {
+    const counted = { series: seriesTitle, count: rows.length };
+    return rows.length > 0 && rows.every(({ kind }) => kind === "chapter")
+      ? m.reader_jump_subtitle_chapters(counted)
+      : m.reader_jump_subtitle(counted);
+  }
 
   $effect(() => {
     if (!isOpen) {

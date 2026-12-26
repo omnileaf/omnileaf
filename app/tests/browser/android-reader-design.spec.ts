@@ -1,3 +1,4 @@
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { boxOf, expect, test } from "./fixtures.ts";
 import {
   continueReading,
@@ -8,8 +9,12 @@ import {
 
 const LIST_BELOW_TOOLS = 8;
 const LIST_ABOVE_SHEET_END = 24;
+const ROOM_ABOVE_WORDS = 12;
 const TITLE_REACH = 194;
 const PRESSED_STRENGTH = "0.12";
+const CHAPTERS = sampleSeriesId(11);
+const MUTED = "rgb(164, 174, 165)";
+const REST_IN_MEDIUM_CONTRAST = "rgb(100, 122, 107)";
 const ZONE_LINE = "2px 0px 0px 0px inset";
 
 test.describe("the reader as designed", { tag: "@native" }, () => {
@@ -98,6 +103,114 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
     });
   });
 
+  test.describe("the jump list", () => {
+    test.describe("of chapters", () => {
+      test.use({
+        backend: designsOnAndroid({ content: "designs-200-chapters" }),
+      });
+
+      test("counts chapters", async ({ page }) => {
+        await continueReading(page, CHAPTERS);
+        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+
+        await expect(
+          page.getByRole("dialog").getByText(/ · 200 chapters$/),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("of volumes", () => {
+      test.use({
+        backend: designsOnAndroid({ content: "designs-volume-5-started" }),
+      });
+
+      test("counts books and centres the words of a row without a progress bar", async ({
+        page,
+      }) => {
+        await continueReading(page, MANGA);
+        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+        const sheet = page.getByRole("dialog");
+        await expect(sheet.getByText(/ · 8 books$/)).toBeVisible();
+
+        const row = sheet
+          .getByRole("link")
+          .filter({ hasNot: page.locator("[role=progressbar]") })
+          .filter({ hasText: /^Volume 1\b/ });
+        await expect
+          .poll(() =>
+            row.evaluate((link) => {
+              const whole = link.getBoundingClientRect();
+              const first = link.firstElementChild?.getBoundingClientRect();
+              const last = link.children[1]?.getBoundingClientRect();
+              return Math.round(
+                (first?.top ?? 0) -
+                  whole.top -
+                  (whole.bottom - (last?.bottom ?? 0)),
+              );
+            }),
+          )
+          .toBe(0);
+      });
+
+      test("starts the words of a row with a progress bar 12 px down", async ({
+        page,
+      }) => {
+        await continueReading(page, MANGA);
+        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+
+        const row = page
+          .getByRole("dialog")
+          .getByRole("link")
+          .filter({ has: page.locator("[role=progressbar]") })
+          .filter({ hasText: /^Volume 5\b/ });
+        await expect
+          .poll(() =>
+            row.evaluate((link) => {
+              const first = link.firstElementChild?.getBoundingClientRect();
+              return Math.round(
+                (first?.top ?? 0) - link.getBoundingClientRect().top,
+              );
+            }),
+          )
+          .toBe(ROOM_ABOVE_WORDS);
+      });
+    });
+  });
+
+  test.describe("the quick settings", () => {
+    test.use({ backend: designsOnAndroid() });
+
+    test("mutes the icons of the directions not chosen", async ({ page }) => {
+      await continueReading(page, MANGA);
+      await page.getByRole("button", { name: /^Left to right/ }).click();
+      const choices = page.getByRole("menu").getByRole("menuitemradio");
+      await expect(choices).toHaveCount(3);
+
+      for (const choice of await choices.all()) {
+        const isChosen = (await choice.getAttribute("aria-checked")) === "true";
+        const icon = choice.locator("svg, [data-icon]").first();
+        const words = await choice.evaluate(
+          (item) => getComputedStyle(item).color,
+        );
+        await expect(icon).toHaveCSS("color", isChosen ? words : MUTED);
+      }
+    });
+
+    test("fills the sun while the light is on", async ({ page }) => {
+      await continueReading(page, MANGA);
+      const light = page.getByRole("button", { name: "Light", exact: true });
+      const sun = light.locator('[data-icon="sun"]');
+      const drawn = () =>
+        sun.evaluate((icon) => getComputedStyle(icon).maskImage);
+      const outline = await drawn();
+
+      await light.click();
+
+      await expect(light).toHaveAttribute("aria-pressed", "true");
+      expect(await drawn()).not.toBe(outline);
+    });
+  });
+
   test.describe("the guide", () => {
     test.use({ backend: designsOnAndroid(), hasSeenReaderGuide: false });
 
@@ -125,6 +238,51 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
         ["0px", "0px", "0px", "0px", ZONE_LINE],
         ["0px", "0px", "0px", "0px", ZONE_LINE],
       ]);
+    });
+  });
+
+  test.describe("a long strip opened the first time", () => {
+    test.use({
+      backend: designsOnAndroid({ content: "designs-strip" }),
+      hasSeenReaderGuide: false,
+    });
+
+    test("shows no page count behind its note and its guide", async ({
+      page,
+    }) => {
+      await continueReading(page, LONG_STRIP);
+      const count = page.locator("[data-reader-resting-count]");
+      const done = page.getByRole("button", { name: "Got it" });
+      await expect(page.getByText("Opened as a long strip")).toBeVisible();
+      await expect(count).toHaveCount(0);
+      await done.click();
+      await expect(
+        page.getByRole("heading", { name: "Tap to scroll" }),
+      ).toBeVisible();
+      await expect(count).toHaveCount(0);
+
+      await done.click();
+
+      await expect(count).toBeVisible();
+    });
+  });
+
+  test.describe("a long strip with more contrast", () => {
+    test.use({
+      backend: designsOnAndroid({
+        content: "designs-strip",
+        systemcontrast: "medium",
+      }),
+    });
+
+    test("draws the unread part of its slider stronger", async ({ page }) => {
+      await continueReading(page, LONG_STRIP);
+      await page.getByRole("button", { name: "Show the controls" }).click();
+
+      await expect(page.locator("[data-scrubber-rest]")).toHaveCSS(
+        "background-color",
+        REST_IN_MEDIUM_CONTRAST,
+      );
     });
   });
 

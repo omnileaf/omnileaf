@@ -6,10 +6,13 @@
 
   import { cn } from "#lib/components/cn.ts";
   import { DashMark } from "#lib/icons/control-marks.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
 
   import CheckMark from "./check-mark.svelte";
   import { CHECKBOX_GLYPH } from "./checkbox-glyph.ts";
+  import MaterialMark from "./material-mark.svelte";
 
+  const isMaterial = currentPlatform() === "android";
   const DASH_SIZE = 14;
   const DASH_STROKE = 3;
   const MACOS_CHECKBOX =
@@ -38,7 +41,9 @@
   {...restProps}
 >
   {#snippet children({ checked: isChecked, indeterminate: isSome })}
-    {#if isSome}
+    {#if isSome && isMaterial}
+      <MaterialMark shape="dash" />
+    {:else if isSome}
       <DashMark
         size={DASH_SIZE}
         strokeWidth={DASH_STROKE}

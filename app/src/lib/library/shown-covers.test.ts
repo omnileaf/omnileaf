@@ -51,3 +51,19 @@ test("forgets the cover drawn longest ago past its limit", async () => {
 
   expect(covers.isHeld(PICTURE)).toBe(false);
 });
+
+test("knows the cover last drawn for an owner until it is forgotten", () => {
+  const covers = new ShownCovers();
+  covers.note("/covers/old", "series:one");
+  covers.note("/covers/new", "series:one");
+  covers.note("/covers/other", "series:two");
+
+  expect(covers.latestOf("series:one")).toBe("/covers/new");
+  expect(covers.latestOf("series:three")).toBeUndefined();
+
+  for (let cover = 0; cover < REMEMBERED_COVERS_LIMIT; cover += 1) {
+    covers.note(`/covers/${String(cover)}`);
+  }
+
+  expect(covers.latestOf("series:one")).toBeUndefined();
+});

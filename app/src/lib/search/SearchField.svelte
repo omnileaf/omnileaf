@@ -218,7 +218,7 @@
       {input}
       look={android.isOn ? "material" : "field"}
       class={android.isOn
-        ? "max-inline-2/3 min-inline-none"
+        ? "-me-sm max-inline-2/3 min-inline-none"
         : isMac
           ? "scrollbar-none flex-nowrap overflow-x-auto max-inline-1/2 min-inline-none"
           : "shrink-0 flex-nowrap"}

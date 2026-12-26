@@ -35,9 +35,11 @@
   } from "#lib/library/library-changes.ts";
   import {
     realLook,
+    seriesCoverOwner,
     type ShownCover,
     standInLook,
   } from "#lib/library/series-look.ts";
+  import { shownCovers } from "#lib/library/shown-covers.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
@@ -251,6 +253,18 @@
       ? undefined
       : (screenshotMode.isOn ? standInLook : realLook)(found.overview).cover,
   );
+  const awaitedBand = $derived(
+    isAndroidPhone && shown === undefined && !screenshotMode.isOn
+      ? shownCovers.latestOf(seriesCoverOwner(data.id))
+      : undefined,
+  );
+
+  function pictureOf(shownCover: ShownCover): string | undefined {
+    return shownCover.kind === "picture"
+      ? coverUrl(shownCover.path)
+      : undefined;
+  }
+
   const listedBooks = listedSeriesBooks(
     () => foundId,
     () => listed,
@@ -654,6 +668,7 @@
     <SeriesNotConnectedCard
       title={m.series_not_connected_title({ title: overview.title })}
       body={m.series_not_connected_body()}
+      isFinal
       onFind={findFolder}
       onCheckAgain={() => {
         void checkAgain();
@@ -663,6 +678,7 @@
     <SeriesNotConnectedCard
       title={partlyAway.title}
       body={partlyAway.body}
+      isFinal={false}
       onFind={findFolder}
     />
   {/if}
@@ -728,8 +744,8 @@
     hasToolbar ? "pbs-xl" : "-mbs-page-top",
   ]}
 >
-  {#if cover !== undefined}
-    <SeriesBand {cover} />
+  {#if cover !== undefined || awaitedBand !== undefined}
+    <SeriesBand source={cover === undefined ? awaitedBand : pictureOf(cover)} />
   {/if}
   {#if !hasToolbar}
     <SeriesBar

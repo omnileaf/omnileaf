@@ -655,6 +655,7 @@
   --native-color-on-bar-badge: #fff7f6;
   --native-color-tab-bar: #e9f0e8;
   --native-color-tab-pill: #d0e8d7;
+  --native-color-slider-rest: #d0e8d7;
   --native-color-accent-soft: #d0e8d7;
   --native-color-jump-current: #d0e8d7;
   --native-color-on-jump-current: #415749;
@@ -758,6 +759,7 @@
   --native-color-on-bar-badge: #490006;
   --native-color-tab-bar: #141b17;
   --native-color-tab-pill: #2b4033;
+  --native-color-slider-rest: #2b4033;
   --native-color-accent-soft: #2b4033;
   --native-color-jump-current: #2b4033;
   --native-color-on-jump-current: #adc5b4;
@@ -835,6 +837,7 @@
   --native-color-on-bar-button: #3c453e;
   --native-color-bar-badge: #811b1d;
   --native-color-on-bar-badge: #ffceca;
+  --native-color-slider-rest: #647a6b;
   --native-color-on-tab: #3c453e;
   --native-color-on-tab-current: #114c32;
   --native-color-on-tab-bar-current: #33473b;
@@ -895,6 +898,7 @@
   --native-color-on-bar-button: #b1bbb3;
   --native-color-bar-badge: #ff9f99;
   --native-color-on-bar-badge: #60000a;
+  --native-color-slider-rest: #647a6b;
   --native-color-on-tab: #b1bbb3;
   --native-color-on-tab-current: #a4d1b4;
   --native-color-on-tab-bar-current: #b4ccbb;
@@ -955,6 +959,7 @@
   --native-color-on-bar-button: #1d2620;
   --native-color-bar-badge: #510007;
   --native-color-on-bar-badge: #ffcfcb;
+  --native-color-slider-rest: #42574a;
   --native-color-on-tab: #1d2620;
   --native-color-on-tab-current: #002a18;
   --native-color-on-tab-bar-current: #14281d;
@@ -1015,6 +1020,7 @@
   --native-color-on-bar-button: #dee8df;
   --native-color-bar-badge: #ffdedb;
   --native-color-on-bar-badge: #60000a;
+  --native-color-slider-rest: #92a999;
   --native-color-on-tab: #dee8df;
   --native-color-on-tab-current: #c2f0d2;
   --native-color-on-tab-bar-current: #d3ebda;
@@ -1085,6 +1091,7 @@
   --native-color-on-bar-button: var(--android-wallpaper-light-on-surface-variant);
   --native-color-tab-bar: var(--android-wallpaper-light-surface-container);
   --native-color-tab-pill: var(--android-wallpaper-light-secondary-container);
+  --native-color-slider-rest: var(--android-wallpaper-light-secondary-container);
   --native-color-accent-soft: var(--android-wallpaper-light-secondary-container);
   --native-color-jump-current: var(--android-wallpaper-light-secondary-container);
   --native-color-on-jump-current: var(--android-wallpaper-light-on-secondary-container);
@@ -1166,6 +1173,7 @@
   --native-color-on-bar-button: var(--android-wallpaper-dark-on-surface-variant);
   --native-color-tab-bar: var(--android-wallpaper-dark-surface-container);
   --native-color-tab-pill: var(--android-wallpaper-dark-secondary-container);
+  --native-color-slider-rest: var(--android-wallpaper-dark-secondary-container);
   --native-color-accent-soft: var(--android-wallpaper-dark-secondary-container);
   --native-color-jump-current: var(--android-wallpaper-dark-secondary-container);
   --native-color-on-jump-current: var(--android-wallpaper-dark-on-secondary-container);

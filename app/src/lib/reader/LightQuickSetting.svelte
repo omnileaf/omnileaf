@@ -66,7 +66,12 @@
     open(isOn);
   }}
 >
-  <QuickSettingIcon name="sun" fallback={Sun} {look} />
+  <QuickSettingIcon
+    name="sun"
+    fallback={Sun}
+    {look}
+    isFilled={look.fillsWhenOn && light.isOn}
+  />
   <span class={look.toggleLabel}>{m.reader_light()}</span>
 </button>
 {#if opensSheet}

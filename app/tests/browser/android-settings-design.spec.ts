@@ -5,6 +5,7 @@ const ROWS_TO_LICENCE = 8;
 const DOT_INSET = 4;
 const WORDS_INSET = 20;
 const PAGE_EDGE = 16;
+const PERMISSION_ROW = 72;
 
 test.describe("settings as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -120,6 +121,41 @@ test.describe("settings as designed", { tag: "@native" }, () => {
         ).toBeVisible();
       });
     }
+
+    test("centres the icon and the words of a permission in its row", async ({
+      page,
+    }) => {
+      await page.goto("/settings/privacy/permissions");
+      const row = page
+        .getByRole("list", { name: "Permissions" })
+        .getByRole("listitem")
+        .filter({ hasText: "Notifications" });
+
+      const whole = await boxOf(row);
+      expect(whole.height).toBe(PERMISSION_ROW);
+      for (const part of [
+        row.locator('[data-icon="bell"]'),
+        row.locator("> span:not([data-icon])").first(),
+      ]) {
+        const { y, height } = await boxOf(part);
+        expect(y + height / 2).toBeCloseTo(whole.y + whole.height / 2, 0);
+      }
+    });
+
+    test("rings the free space’s swatch in the outline’s colour", async ({
+      page,
+    }) => {
+      await page.goto("/settings/storage");
+      const swatch = page
+        .getByRole("listitem")
+        .filter({ hasText: / free$/ })
+        .locator('[aria-hidden="true"]');
+
+      await expect(swatch).toHaveCSS(
+        "border-block-start-color",
+        "rgb(115, 125, 117)",
+      );
+    });
 
     test("lists what can be cleared from storage", async ({ page }) => {
       await page.goto("/settings/storage");
