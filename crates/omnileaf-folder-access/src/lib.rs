@@ -44,3 +44,4 @@ pub use handed_document::{DocumentUri, HandedDocument};
 #[cfg(target_os = "ios")]
 pub use ios::{FolderAccess, init};
 pub use reply::{PickedFolder, ReopenedFolder};
+pub use tree_messages::LinkedBefore;

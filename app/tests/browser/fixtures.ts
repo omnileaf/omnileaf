@@ -426,6 +426,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   undoRestore: () => "failed",
   homeBackupMadeOn: () => null,
   chooseHomeBackup: () => ({
+    file: null,
     madeOn: null,
     skippedNewer: false,
     chosen: { kind: "refused", refusal: "unreadable" },
@@ -433,6 +434,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   recentBackups: () => [],
   foldersToLink: () => ({ restored: false, folders: [], putOff: false }),
   putOffLinkingFolders: () => null,
+  giveUpLinkingFolder: () => null,
   clearCachedPages: () => null,
   clearCovers: () => null,
   showTrayMenu: () => null,
@@ -518,7 +520,7 @@ export async function zoomTextLikeAndroid(
 
 type BrowserName = PlaywrightWorkerOptions["browserName"];
 
-type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
+export type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
 
 export async function tokenColour(
   page: Page,

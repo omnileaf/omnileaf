@@ -3,6 +3,7 @@
   import Spinner from "#lib/components/ui/spinner/spinner.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
   import type { CountingLook } from "./counting-look";
   import type { FolderOutcome } from "./followed-add.svelte";
   import type { RescanStatus } from "./rescans.svelte";
@@ -15,16 +16,19 @@
 
   let {
     outcome,
+    folder,
     look = "words",
     inList = false,
     place,
   }: {
     outcome: FolderOutcome | RescanStatus | { readonly kind: "queued" };
+    folder: string;
     look?: CountingLook;
     inList?: boolean;
     place?: string | undefined;
   } = $props();
 
+  const android = new AndroidPhone();
   const step = $derived(
     outcome.kind === "finding" || outcome.kind === "reading"
       ? outcome
@@ -46,13 +50,21 @@
 </script>
 
 {#snippet spinner()}
-  <Spinner
-    size={inList ? LIST_SPINNER_SIZE : SMALL_SPINNER_SIZE}
+  <span
+    role={android.isOn ? "progressbar" : undefined}
+    aria-label={android.isOn
+      ? m.library_folder_counting_name({ name: folder })
+      : undefined}
     class={[
-      "shrink-0",
+      android.isOn ? "flex shrink-0" : "contents",
       look === "words-and-bar" && "android:max-medium:hidden",
     ]}
-  />
+  >
+    <Spinner
+      size={inList ? LIST_SPINNER_SIZE : SMALL_SPINNER_SIZE}
+      class="shrink-0"
+    />
+  </span>
 {/snippet}
 
 <span

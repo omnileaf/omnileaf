@@ -10,7 +10,11 @@
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { bookAcknowledgement } from "#lib/series/book-acknowledgement.svelte.ts";
-  import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
+  import {
+    bookSummary,
+    justReadWords,
+    progressWords,
+  } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
   import NewBookBadge from "#lib/series/NewBookBadge.svelte";
@@ -28,6 +32,7 @@
     selection,
     marksPicks,
     showsNew,
+    showsPages = false,
     isJustRead = false,
     isStandIn = false,
     onNotConnected,
@@ -39,6 +44,7 @@
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
     showsNew: boolean;
+    showsPages?: boolean;
     isJustRead?: boolean;
     isStandIn?: boolean;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
@@ -49,7 +55,10 @@
 
   const acknowledgement = bookAcknowledgement();
   const meta = $derived(
-    [isStandIn ? undefined : volumeWords(book), progressWords(book)]
+    [
+      isStandIn ? undefined : volumeWords(book),
+      showsPages ? bookSummary(book) : progressWords(book),
+    ]
       .filter((words) => words !== undefined)
       .join(" · "),
   );
@@ -74,7 +83,8 @@
     onActivate={isAway ? sayWhyAway : undefined}
     class={[
       look.link,
-      showsFinish && "bg-native-row-current text-native-on-row-current",
+      showsFinish &&
+        "-m-xs bg-native-row-current p-xs text-native-on-row-current",
     ]}
   >
     <span
@@ -106,7 +116,7 @@
     >
       <BookProgress {book} class="inline-full" />
     </span>
-    <span class={[look.caption, showsFinish && "items-start p-xs"]}>
+    <span class={[look.caption, showsFinish && "items-start"]}>
       <span
         class={[
           look.title,
@@ -118,6 +128,13 @@
       </span>
       {#if showsNew}
         <span class="sr-only">{m.series_book_new()}</span>
+      {/if}
+      {#if book.isBookmarked}
+        <span
+          class="hidden android:max-medium:sr-only android:max-medium:block"
+        >
+          {m.series_book_bookmarked()}
+        </span>
       {/if}
       {#if showsFinish}
         <JustReadBadge />

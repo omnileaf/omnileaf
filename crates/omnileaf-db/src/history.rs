@@ -15,7 +15,7 @@ use crate::{
 };
 
 macro_rules! sessions_newest_first {
-    ($from:literal, $condition:literal) => {
+    ($from:literal, $condition:expr) => {
         concat!(
             "SELECT reading_session.id AS session_id, reading_session.book_id,
                 reading_session.started_at_ms, reading_session.ended_at_ms,
@@ -46,7 +46,7 @@ macro_rules! sessions_newest_first {
 }
 
 macro_rules! from_sessions {
-    ($condition:literal) => {
+    ($condition:expr) => {
         sessions_newest_first!(
             "FROM reading_session
             CROSS JOIN book ON book.id = reading_session.book_id
@@ -94,8 +94,41 @@ const UNFINISHED_BEFORE: &str = from_sessions!(
                 AND later.started_at_ms > reading_session.started_at_ms)
         AND (reading_session.started_at_ms, reading_session.id) < (:after_started_at_ms, :after_id)"
 );
-const FIRST_BOOKS: &str = from_sessions!(
-    "AND NOT EXISTS (SELECT 1 FROM reading_session AS later
+/// Writes a number of thousandths without trailing zeros, as the interface does.
+macro_rules! shown_number {
+    ($thousandths:literal) => {
+        concat!(
+            "replace(rtrim(rtrim(printf('%d.%03d', ",
+            $thousandths,
+            " / 1000, ",
+            $thousandths,
+            " % 1000), '0'), '.'), '.', :decimal_mark)"
+        )
+    };
+}
+
+macro_rules! name_by_number {
+    () => {
+        concat!(
+            "replace(replace(CASE
+                WHEN book.first_number IS NULL THEN NULL
+                WHEN book.kind = 'volume'
+                    THEN iif(book.first_number = book.last_number, :volume, :volumes)
+                WHEN book.kind = 'chapter'
+                    THEN iif(book.first_number = book.last_number, :chapter, :chapters)
+            END, '{first}', ",
+            shown_number!("book.first_number"),
+            "), '{last}', ",
+            shown_number!("book.last_number"),
+            ")"
+        )
+    };
+}
+
+macro_rules! of_books_matching {
+    () => {
+        concat!(
+            "AND NOT EXISTS (SELECT 1 FROM reading_session AS later
             WHERE later.book_id = reading_session.book_id AND later.profile = reading_session.profile
                 AND later.started_at_ms > reading_session.started_at_ms)
         AND reading_session.started_at_ms
@@ -104,21 +137,19 @@ const FIRST_BOOKS: &str = from_sessions!(
             WHERE history_hidden.book_id = reading_session.book_id), -1)
         AND (:matching = ''
             OR instr(fold_case(series.title), :matching) > 0
-            OR instr(fold_case(book.title), :matching) > 0)"
-);
-const BOOKS_BEFORE: &str = from_sessions!(
-    "AND NOT EXISTS (SELECT 1 FROM reading_session AS later
-            WHERE later.book_id = reading_session.book_id AND later.profile = reading_session.profile
-                AND later.started_at_ms > reading_session.started_at_ms)
-        AND reading_session.started_at_ms
-            > coalesce((SELECT cleared_at_ms FROM history_cleared WHERE id = 1), -1)
-        AND reading_session.started_at_ms > coalesce((SELECT hidden_at_ms FROM history_hidden
-            WHERE history_hidden.book_id = reading_session.book_id), -1)
-        AND (:matching = ''
-            OR instr(fold_case(series.title), :matching) > 0
-            OR instr(fold_case(book.title), :matching) > 0)
-        AND (reading_session.started_at_ms, reading_session.id) < (:after_started_at_ms, :after_id)"
-);
+            OR instr(fold_case(book.title), :matching) > 0
+            OR instr(",
+            name_by_number!(),
+            ", :matching_name) > 0)"
+        )
+    };
+}
+
+const FIRST_BOOKS: &str = from_sessions!(of_books_matching!());
+const BOOKS_BEFORE: &str = from_sessions!(concat!(
+    of_books_matching!(),
+    " AND (reading_session.started_at_ms, reading_session.id) < (:after_started_at_ms, :after_id)"
+));
 const HIDDEN_AT: &str = "SELECT hidden_at_ms FROM history_hidden WHERE book_id = ?1";
 const HIDE: &str = "INSERT INTO history_hidden (book_id, hidden_at_ms) VALUES (?1, ?2)
     ON CONFLICT (book_id) DO UPDATE SET hidden_at_ms = excluded.hidden_at_ms";
@@ -231,10 +262,76 @@ pub enum HistoryOf {
     Book(BookId),
     /// The latest session of each book started and not marked read.
     Unfinished,
-    /// The latest session of each book read since History was cleared or the book removed from it, whose series or book title holds `matching` when it isn't empty.
+    /// The latest session of each book read since History was cleared or the book removed from it, whose series title, book title or name by number holds `matching` when it isn't empty.
     Books {
         matching: String,
+        names: NumberedNames,
     },
+}
+
+/// How a book is named by its numbers in the reader's language, `{first}` and `{last}` standing for them, with every name empty while books go by their titles alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NumberedNames {
+    pub volume: String,
+    pub volumes: String,
+    pub chapter: String,
+    pub chapters: String,
+    pub decimal_mark: String,
+    pub group_mark: String,
+}
+
+/// What a search of History looks for, folded as the titles and names it looks in are.
+struct BooksMatching<'a> {
+    in_title: String,
+    in_name: String,
+    names: [String; 4],
+    decimal_mark: &'a str,
+}
+
+impl<'a> BooksMatching<'a> {
+    fn of(matching: &str, names: &'a NumberedNames) -> Self {
+        Self {
+            in_title: fold_case(matching),
+            in_name: fold_case(&without_group_marks(matching, &names.group_mark)),
+            names: [
+                &names.volume,
+                &names.volumes,
+                &names.chapter,
+                &names.chapters,
+            ]
+            .map(|name| fold_case(name)),
+            decimal_mark: &names.decimal_mark,
+        }
+    }
+
+    fn params(&self) -> [(&'static str, &dyn ToSql); 7] {
+        let [volume, volumes, chapter, chapters] = &self.names;
+        [
+            (":matching", &self.in_title),
+            (":matching_name", &self.in_name),
+            (":volume", volume),
+            (":volumes", volumes),
+            (":chapter", chapter),
+            (":chapters", chapters),
+            (":decimal_mark", &self.decimal_mark),
+        ]
+    }
+}
+
+fn without_group_marks(text: &str, mark: &str) -> String {
+    let mut parts = text.split(mark).peekable();
+    let mut joined = String::with_capacity(text.len());
+    while let Some(part) = parts.next() {
+        joined.push_str(part);
+        let is_in_a_number = part.ends_with(|last: char| last.is_ascii_digit())
+            && parts
+                .peek()
+                .is_some_and(|next| next.starts_with(|first: char| first.is_ascii_digit()));
+        if parts.peek().is_some() && !is_in_a_number {
+            joined.push_str(mark);
+        }
+    }
+    joined
 }
 
 /// Lists the sessions of books still in the library, the latest started first.
@@ -263,27 +360,23 @@ pub fn history_page(
             | Position::Chapter { .. },
         ) => return Err(Error::CursorForAnotherList),
     };
-    let matching;
+    let books;
     let (first, before, filter) = match of {
-        HistoryOf::Everything => (FIRST_SESSIONS, SESSIONS_BEFORE, None),
-        HistoryOf::Books { matching: text } => {
-            matching = fold_case(text);
-            (
-                FIRST_BOOKS,
-                BOOKS_BEFORE,
-                Some((":matching", &matching as &dyn ToSql)),
-            )
+        HistoryOf::Everything => (FIRST_SESSIONS, SESSIONS_BEFORE, Vec::new()),
+        HistoryOf::Books { matching, names } => {
+            books = BooksMatching::of(matching, names);
+            (FIRST_BOOKS, BOOKS_BEFORE, books.params().to_vec())
         }
-        HistoryOf::Unfinished => (FIRST_UNFINISHED, UNFINISHED_BEFORE, None),
+        HistoryOf::Unfinished => (FIRST_UNFINISHED, UNFINISHED_BEFORE, Vec::new()),
         HistoryOf::Series(series) => (
             FIRST_SESSIONS_OF_SERIES,
             SESSIONS_OF_SERIES_BEFORE,
-            Some((":series", series.as_bytes() as &dyn ToSql)),
+            vec![(":series", series.as_bytes() as &dyn ToSql)],
         ),
         HistoryOf::Book(book) => (
             FIRST_SESSIONS_OF_BOOK,
             SESSIONS_OF_BOOK_BEFORE,
-            Some((":book", book.as_bytes() as &dyn ToSql)),
+            vec![(":book", book.as_bytes() as &dyn ToSql)],
         ),
     };
     let (profile, hiding_params) = profile_and_hiding(connection, &hiding)?;
@@ -292,9 +385,7 @@ pub fn history_page(
         (":profile", profile.as_bytes() as &dyn ToSql),
     ];
     params.extend(hiding_params);
-    if let Some((name, value)) = filter {
-        params.push((name, value));
-    }
+    params.extend(filter);
     let sql = match &after {
         None => first,
         Some((started_at_ms, id)) => {

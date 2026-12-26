@@ -74,6 +74,7 @@
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
+  import { numberedNames } from "#lib/series-sections/book-number-words.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
   import type { PageProps } from "./$types";
@@ -150,7 +151,11 @@
     weekStart: weekStartOf(today, firstDayOfWeek(deviceLocale())),
   });
   const history = historyList(
-    () => ({ kind: "books", matching }),
+    () => ({
+      kind: "books",
+      matching,
+      ...(screenshotMode.isOn ? {} : { names: numberedNames() }),
+    }),
     returned === undefined
       ? undefined
       : {
@@ -495,9 +500,13 @@
           onclick={stopSearching}
         >
           {#if platform === "android"}
-            <Icon name="arrow-left" />
+            <Icon name="arrow-left" class="rtl:-scale-x-100" />
           {:else}
-            <ArrowLeft size={ICON_SIZE} aria-hidden="true" />
+            <ArrowLeft
+              size={ICON_SIZE}
+              aria-hidden="true"
+              class="rtl:-scale-x-100"
+            />
           {/if}
         </Button>
       {/snippet}

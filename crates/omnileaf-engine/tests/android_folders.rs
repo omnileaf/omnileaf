@@ -17,7 +17,7 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, BooksRemoval, FileChanges, FolderId, FolderKind, FolderProblem,
+    AndroidTree, BookId, BooksRemoval, CropTurn, FileChanges, FolderId, FolderKind, FolderProblem,
     FolderShown, LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanges, LibraryError,
     LibraryFolder, LibraryListing, OpenBookError, PagePanelCropRequest, PagePanelsRequest,
     PanelCrop, PanelCropSize, PanelRect, PowerMode, RESCAN_EVERY, ReadingDirection,
@@ -201,6 +201,7 @@ async fn a_rescan_leaves_the_open_page_of_an_android_folder_ready_for_panels_and
                 width: size.width,
                 height: size.height,
             },
+            turn: CropTurn::Upright,
         },
     };
     let panels = PagePanelsRequest {

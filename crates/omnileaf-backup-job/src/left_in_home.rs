@@ -14,10 +14,7 @@ pub struct LeftInHome {
     pub made_on: String,
 }
 
-/// How many of the newest are worth opening when the ones before are refused, since each is copied whole first.
-const MOST_TRIED: usize = 3;
-
-/// The newest backups in the home folder's Backups folder that this install did not write, the newest first, told by names alone so no file is read.
+/// The backups in the home folder's Backups folder that this install did not write, the newest first, told by names alone so no file is read.
 #[must_use]
 pub fn left_in_home(data_folder: &Path, homes: &dyn HomeFolders) -> Vec<LeftInHome> {
     let Some(tree) = omnileaf_engine::read_home_tree(data_folder).ok().flatten() else {
@@ -31,7 +28,6 @@ pub fn left_in_home(data_folder: &Path, homes: &dyn HomeFolders) -> Vec<LeftInHo
         .filter_map(|file| Some((named_minute(&file.name)?, file.name)))
         .collect();
     left.sort_unstable_by(|earlier, later| later.cmp(earlier));
-    left.truncate(MOST_TRIED);
     left.into_iter()
         .map(|(minute, file)| LeftInHome {
             tree: tree.clone(),

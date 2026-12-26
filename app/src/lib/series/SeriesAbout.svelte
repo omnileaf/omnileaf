@@ -69,6 +69,7 @@
     ABOUT_HEAD_AND_CONTINUE,
     ABOUT_LINES,
     ABOUT_META,
+    NOT_CONNECTED_META,
     ABOUT_SUMMARY_AND_DETAILS,
     ABOUT_TAG,
     ABOUT_TAG_LINK,
@@ -209,7 +210,7 @@
           void showAllCreators();
         }}
       />
-      <p class={ABOUT_META}>
+      <p class={[ABOUT_META, isNotConnected && NOT_CONNECTED_META]}>
         {#if overview.bookCount === 0}
           {m.series_no_books_count()}
         {:else if overview.format === null}
@@ -218,7 +219,9 @@
           {m.series_format_books({ format: overview.format, books })}
         {/if}
         {#if isNotConnected}
-          <NotConnectedTag class="ms-xs align-middle" />
+          <NotConnectedTag
+            class="ms-xs align-middle android:max-medium:ms-none android:max-medium:mbe-2xs"
+          />
         {/if}
       </p>
       {#if folderLine !== undefined}

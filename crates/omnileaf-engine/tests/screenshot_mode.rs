@@ -375,6 +375,7 @@ impl Scanned {
             books_read: self
                 .history_titles(HistoryOf::Books {
                     matching: String::new(),
+                    names: None,
                 })
                 .await,
             series_read: library

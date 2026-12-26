@@ -4,6 +4,7 @@ import type {
   BackupStatus,
   BackupSettingsChange,
   ChosenBackup,
+  FolderToLink,
   OpenedBackup,
   RecentBackup,
   RecentId,
@@ -46,6 +47,7 @@ export const RESTORE_OUTCOMES = [
 export const UNDO_OUTCOMES = ["succeeds", "fails", "bookopen"] as const;
 export const BACK_UP_NOW_OUTCOMES = [
   "written",
+  "stopped",
   "fails",
   "full",
   "slow",
@@ -69,6 +71,7 @@ const DAY_MS = 24 * HOUR_MS;
 const LAST_BACKUP_MS = Date.UTC(2026, 11, 20, 14, 2);
 /** The day an earlier install made the backup it left in the sample's home folder. */
 export const LEFT_IN_HOME_ON = "2026-10-12";
+const LEFT_IN_HOME_FILE = `omnileaf-${LEFT_IN_HOME_ON}-0900.omnileaf-backup`;
 const SAMPLE_DEVICE = "Pixel 9 Pro";
 const LEFT_OUT_SESSIONS = 1_240;
 const LATE_DAYS = 4;
@@ -225,6 +228,7 @@ type BackupCommands = Pick<
   | "recentBackups"
   | "foldersToLink"
   | "putOffLinkingFolders"
+  | "giveUpLinkingFolder"
 >;
 
 const SAVED: SavedCopy = {
@@ -241,11 +245,11 @@ function afterAWhile<Answer>(answer: Answer): Promise<Answer> {
   });
 }
 
-/** The sample's backup commands, and a way for adding a folder to link the next folder a restore named, as picking it would. */
+/** The sample's backup commands, and a way for adding a folder to link the folder asked for, or else the next one a restore named, as picking it would, telling whether one was linked. */
 export interface SampleBackups {
   readonly commands: BackupCommands;
   readonly status: (settings: AutomaticBackups) => BackupStatus;
-  readonly linkNextFolder: () => void;
+  readonly linkFolder: (asked: FolderToLink | null) => boolean;
 }
 
 /** The folders the sample's restored backup names. */
@@ -394,6 +398,16 @@ export function sampleBackupCommands(
     choice.restoreCommitted();
     return "undone";
   };
+  const dropFolderToLink = (dropped: FolderToLink | undefined): boolean => {
+    const at = foldersToLink.folders.findIndex(
+      ({ name, place }) => name === dropped?.name && place === dropped.place,
+    );
+    foldersToLink = {
+      ...foldersToLink,
+      folders: foldersToLink.folders.filter((_, index) => index !== at),
+    };
+    return at >= 0;
+  };
   const commands: BackupCommands = {
     backUpNow: () => {
       switch (choice.backUpNow) {
@@ -401,6 +415,8 @@ export function sampleBackupCommands(
           return { kind: "failed", failure: "unwritable" };
         case "full":
           return { kind: "failed", failure: "outOfSpace" };
+        case "stopped":
+          return { kind: "stopped" };
         case "written":
           return written();
         case "slow":
@@ -460,10 +476,16 @@ export function sampleBackupCommands(
         : "failed",
     homeBackupMadeOn: () =>
       choice.leftInHome === true ? LEFT_IN_HOME_ON : null,
-    chooseHomeBackup: () =>
-      choice.leftInHome === true
-        ? { madeOn: LEFT_IN_HOME_ON, skippedNewer: false, chosen: choose() }
+    chooseHomeBackup: (unreadable) =>
+      choice.leftInHome === true && !unreadable.includes(LEFT_IN_HOME_FILE)
+        ? {
+            file: LEFT_IN_HOME_FILE,
+            madeOn: LEFT_IN_HOME_ON,
+            skippedNewer: false,
+            chosen: choose(),
+          }
         : {
+            file: null,
             madeOn: null,
             skippedNewer: false,
             chosen: { kind: "refused", refusal: "unreadable" },
@@ -475,6 +497,10 @@ export function sampleBackupCommands(
     foldersToLink: () => foldersToLink,
     putOffLinkingFolders: () => {
       foldersToLink = { ...foldersToLink, putOff: true };
+      return null;
+    },
+    giveUpLinkingFolder: (folder) => {
+      dropFolderToLink(folder);
       return null;
     },
   };
@@ -497,11 +523,6 @@ export function sampleBackupCommands(
             stoppedSinceMs: status.folderProblem?.sinceMs ?? null,
           };
     },
-    linkNextFolder: () => {
-      foldersToLink = {
-        ...foldersToLink,
-        folders: foldersToLink.folders.slice(1),
-      };
-    },
+    linkFolder: (asked) => dropFolderToLink(asked ?? foldersToLink.folders[0]),
   };
 }

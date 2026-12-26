@@ -12,8 +12,8 @@ use crate::{
     direct_calls::ask,
     handed_messages::{HandedReply, HandedRequest},
     tree_messages::{
-        DocumentRequest, GrantRequest, Grants, Listing, PickRequest, PickedTree, Standing,
-        refusal_kind,
+        DocumentRequest, GrantRequest, Grants, LinkedBefore, Listing, PickRequest, PickedTree,
+        Standing, refusal_kind,
     },
 };
 
@@ -75,10 +75,14 @@ impl<R: Runtime> FolderAccess<R> {
         Ok(picked.map(RootLocator::from))
     }
 
-    pub fn pick_tree(&self) -> Result<Option<AndroidTree>, PluginInvokeError> {
+    /// Opens the picker where a folder linked before was, as far as this phone still has that place, and otherwise waits as `pick_folder` does.
+    pub fn pick_tree(
+        &self,
+        linked_before: Option<LinkedBefore<'_>>,
+    ) -> Result<Option<AndroidTree>, PluginInvokeError> {
         let picked: Option<PickedTree> = self
             .0
-            .run_mobile_plugin(PICK_FOLDER, PickRequest::near(None))?;
+            .run_mobile_plugin(PICK_FOLDER, PickRequest::at_old_place(linked_before))?;
         Ok(picked.map(|PickedTree(tree)| tree))
     }
 
@@ -126,6 +130,11 @@ impl<R: Runtime> Documents for FolderAccess<R> {
     fn children(&self, tree: &TreeUri, folder: Option<&DocumentId>) -> io::Result<Vec<Document>> {
         let listing: Listing = ask(LIST_DOCUMENTS, &DocumentRequest::children_of(tree, folder))?;
         Ok(listing.into_documents())
+    }
+
+    fn describe(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<Document> {
+        let listing: Listing = ask(LIST_DOCUMENTS, &DocumentRequest::itself(tree, document))?;
+        listing.into_document()
     }
 
     fn open(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<File> {

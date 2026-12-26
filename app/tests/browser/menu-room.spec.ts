@@ -64,6 +64,9 @@ async function pressAndHearTheRestingMouse(
 async function expectKeysToWinOverARestingMouse(menu: Locator): Promise<void> {
   const page = menu.page();
   const items = menu.locator("[role=menuitem]:not([data-disabled])");
+  await page.keyboard.press("Home");
+  await expect(items.first()).toBeFocused();
+  await expectInside(items.first(), menu);
   const resting = await boxOf(items.nth(1));
   await page.mouse.move(resting.x + 20, resting.y + resting.height / 2);
   await expect(items.nth(1)).toBeFocused();
@@ -155,7 +158,6 @@ test.describe("a menu longer than its window", () => {
 
         const menu = await openMenu(page);
         await expectToScrollInsideItself(menu);
-        await page.keyboard.press("Home");
         await expectKeysToWinOverARestingMouse(menu);
       },
       { viewport: SHORTEST_WINDOW },
@@ -178,7 +180,6 @@ test.describe("a menu longer than its window", () => {
 
         const menu = await openMenu(page);
         await expectToScrollInsideItself(menu);
-        await page.keyboard.press("Home");
         await expectKeysToWinOverARestingMouse(menu);
       },
       { viewport: SHORT_WINDOW },

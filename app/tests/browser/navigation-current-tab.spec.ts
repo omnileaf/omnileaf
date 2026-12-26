@@ -172,9 +172,9 @@ for (const look of LOOKS) {
 
       await tabOf(page, "Library").click();
 
-      await expect
-        .poll(async () => (await historyPlaceOf(page)).state)
-        .not.toBe(before.state);
+      const heading = page.getByRole("heading", { level: 1, name: "Library" });
+      await expect(heading).toBeFocused();
+      await expect(heading).toBeInViewport();
       const after = await historyPlaceOf(page);
       expect(pathOf(page)).toBe("/");
       expect([after.length, after.index]).toEqual([

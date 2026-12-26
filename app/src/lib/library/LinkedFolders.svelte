@@ -198,6 +198,10 @@
     }
   });
 
+  export function focusHeading(): void {
+    foldersHeading?.focus();
+  }
+
   export function focusRow(folder: LibraryFolder): void {
     rows[folder.id]?.focus();
   }
@@ -257,6 +261,7 @@
       isTakenOver: false,
       offer: {
         ...offerFor(removed),
+        ...(earlier === undefined ? {} : { inPlaceOf: earlier.offer }),
         undo: () => {
           for (const each of removed) {
             endRemoval(each);
@@ -321,7 +326,12 @@
   pending?: PendingImport,
 )}
   {#snippet countingDetail()}
-    <FolderCounting {outcome} look={countingLook} inList={isCountedFirst} />
+    <FolderCounting
+      {outcome}
+      folder={folder.name}
+      look={countingLook}
+      inList={isCountedFirst}
+    />
   {/snippet}
   {#snippet removePending()}
     {#if pending !== undefined}
@@ -345,6 +355,7 @@
         {#if isCountedBesidePath}
           <FolderCounting
             {outcome}
+            folder={folder.name}
             inList
             place={folderLocation(folder, platform)}
           />
@@ -511,6 +522,7 @@
       </p>
     {/if}
     {#if isInCard}
+      {@render aboveAdd?.()}
       {#if isNative || android.isOn}
         <div
           class={[

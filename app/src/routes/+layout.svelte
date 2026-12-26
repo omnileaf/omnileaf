@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ownExcursions, rescanLeftUnread } from "#lib/page/own-excursions.ts";
   import ReportCaptureLayer from "#lib/problem-report/ReportCaptureLayer.svelte";
+  import { BitsConfig } from "bits-ui";
   import { onMount, untrack } from "svelte";
 
   import { afterNavigate } from "$app/navigation";
@@ -64,6 +65,7 @@
     followHistoryEntries,
     setHistoryEntries,
   } from "#lib/navigation/back-goes-up.ts";
+  import { hearLinkTaps, setLinkTaps } from "#lib/navigation/link-taps.ts";
   import { setOpenGroupsMemory } from "#lib/history/open-groups.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
@@ -89,6 +91,7 @@
     languageSettingForDocument,
     setLanguageSetting,
   } from "#lib/language/language.svelte.ts";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { followSystemAppLanguage } from "#lib/language/system-app-language.ts";
   import {
     ReaderBookmarks,
@@ -334,6 +337,7 @@
       });
     }
   });
+  setLinkTaps(hearLinkTaps());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
@@ -632,15 +636,17 @@
   {/key}
 </svelte:head>
 
-{#if data.libraryProblem !== null}
-  <LibraryProblemScreen problem={data.libraryProblem} {opening} />
-{:else if startsInScreenshotMode}
-  {#await engineReadyAtStart then}
+<BitsConfig dir={getTextDirection(language.resolved)}>
+  {#if data.libraryProblem !== null}
+    <LibraryProblemScreen problem={data.libraryProblem} {opening} />
+  {:else if startsInScreenshotMode}
+    {#await engineReadyAtStart then}
+      {@render children()}
+    {/await}
+  {:else}
     {@render children()}
-  {/await}
-{:else}
-  {@render children()}
-{/if}
+  {/if}
+</BitsConfig>
 {#if isAndroidStatusBarSettling}
   <div
     aria-hidden="true"

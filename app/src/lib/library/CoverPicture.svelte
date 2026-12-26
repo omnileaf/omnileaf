@@ -4,6 +4,7 @@
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
   import type { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
+  import EvenBlurEdges from "./EvenBlurEdges.svelte";
   import { shownCovers } from "./shown-covers.ts";
 
   let {
@@ -18,6 +19,8 @@
     travelCover: "tile" | "heading" | undefined;
   } = $props();
 
+  const android = new AndroidPhone();
+  const edgesId = $props.id();
   const heldSource = untrack(drawnAtOnce);
   let failedSource = $state<string>();
   let displayedSource = $state(heldSource);
@@ -30,6 +33,7 @@
     ),
   );
   const current = $derived(displayedSource ?? source);
+  const blursEvenly = $derived(isBlurred && android.isOn);
 
   $effect.pre(() => {
     if (isBlurred) {
@@ -42,7 +46,7 @@
 
   /** Only an Android phone hides a cover while it loads, so only there is one the browser still holds drawn without waiting. */
   function drawnAtOnce(): string | undefined {
-    if (!new AndroidPhone().isOn || !shownCovers.isHeld(source)) {
+    if (!android.isOn || !shownCovers.isHeld(source)) {
       return undefined;
     }
     shownCovers.note(source);
@@ -118,8 +122,12 @@
   }
 </script>
 
+{#if blursEvenly}
+  <EvenBlurEdges id={edgesId} />
+{/if}
 {#each layers as src (src)}
   {@const isShown = src === displayedSource || src === fadingFrom}
+  {@const hasEvenEdges = blursEvenly && failedSource !== src}
   <img
     loading={src === heldSource ? "eager" : "lazy"}
     decoding={src === heldSource ? "sync" : "async"}
@@ -132,13 +140,16 @@
     onerror={() => {
       failedSource = src;
     }}
+    style:filter={hasEvenEdges
+      ? `blur(var(--blur-series-band)) url(#${edgesId})`
+      : undefined}
     class={[
       "absolute inset-none object-cover block-full inline-full",
       src === displayedSource &&
         (fadingFrom === undefined
           ? "android:max-medium:motion-loading:transition-opacity android:max-medium:motion-loading:duration-fast-effects android:max-medium:motion-loading:ease-effects"
           : "motion-loading:transition-opacity motion-loading:duration-fast-effects motion-loading:ease-effects"),
-      isBlurred && "scale-110 blur-glass",
+      isBlurred && !hasEvenEdges && "scale-110 blur-glass",
       !isShown &&
         (src === current ? "android:max-medium:opacity-0" : "opacity-0!"),
     ]}

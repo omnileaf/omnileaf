@@ -434,7 +434,7 @@ describeOnEmulator("automatic backups", (appSession) => {
   );
 
   test(
-    "backs up inside the app while the home folder is moved away, and into it again once it is back",
+    "backs up inside the app while the home folder is moved away, and moves that backup into it once it is back",
     async () => {
       const path = home?.path ?? "";
       await forgetBackups(home);
@@ -450,13 +450,16 @@ describeOnEmulator("automatic backups", (appSession) => {
       await makeDue();
 
       const back = await runTheJob();
+      const leftInside = await asTheApp(`ls ${PRIVATE_BACKUPS}`);
 
       expect(away.lastSuccess?.place).toBe("insideApp");
       expect(away.folderProblem?.kind).toBe("unreachable");
       expect(inside.split(/\r?\n/u)).toEqual([away.lastSuccess?.file]);
       expect(back.lastSuccess?.place).toBe("homeBackups");
+      expect(back.lastSuccess?.file).toBe(away.lastSuccess?.file);
       expect(back.folderProblem).toBeNull();
       expect(await listed(`${path}/Backups`)).toEqual([back.lastSuccess?.file]);
+      expect(leftInside).toBe("");
     },
     TEST_TIMEOUT_MS,
   );

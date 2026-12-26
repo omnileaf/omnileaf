@@ -179,11 +179,15 @@ async function showControls(page: Page): Promise<void> {
   }
 }
 
+/** Focus keeps the controls up however long the browser takes to draw them, so they are still there to be pressed. */
 async function openSettings(page: Page): Promise<void> {
   await showControls(page);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  const settings = page.getByRole("button", {
+    name: "Reading settings",
+    exact: true,
+  });
+  await settings.focus();
+  await settings.click();
   await expect(rotateRow(page)).toBeVisible();
 }
 
@@ -504,15 +508,23 @@ test.describe("with page turns that slide", () => {
   });
 });
 
-test("leaves the tap zones, a page filter, cropping and the timer as they were", async ({
+test("leaves a page filter as it was", async ({ page }) => {
+  await openBook(page, { pageFilter: "greyscale" });
+
+  await rotate(page, 1);
+
+  await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
+  await expect(artwork(page, 1)).toHaveCSS(
+    "filter",
+    "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+  );
+});
+
+test("leaves the tap zones, cropping and the timer as they were", async ({
   page,
 }) => {
   direction = "rightToLeft";
-  await openBook(page, {
-    tapZones: "lShape",
-    pageFilter: "greyscale",
-    cropsBorders: true,
-  });
+  await openBook(page, { tapZones: "lShape", cropsBorders: true });
   const zones = page.locator("[data-tap-zones] button");
   const boxes = () =>
     zones.evaluateAll((buttons) =>
@@ -541,10 +553,6 @@ test("leaves the tap zones, a page filter, cropping and the timer as they were",
   await rotate(page, 1);
 
   await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
-  await expect(artwork(page, 1)).toHaveCSS(
-    "filter",
-    "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
-  );
   await expect.poll(boxes).toEqual(before);
   await openSettings(page);
   await expect(
@@ -930,7 +938,7 @@ test.describe("while a preset is tried", () => {
       page,
       {},
       {
-        "Evening scans": { ...STRIP, layout: "two", pageFilter: "sepia" },
+        "Evening scans": { ...STRIP, layout: "two", background: "white" },
         "Single pages": { mode: "leftToRight" },
       },
     );

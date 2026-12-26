@@ -59,6 +59,17 @@ pub(crate) fn is_before_restore_name(name: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(BEFORE_RESTORE))
 }
 
+/// Whether the app gives a whole backup this name, an automatic one or a copy made before a restore.
+pub(crate) fn is_named_by_the_app(name: &str) -> bool {
+    let after_prefix = name
+        .strip_prefix(PREFIX)
+        .and_then(|rest| rest.strip_prefix(BEFORE_RESTORE));
+    after_prefix.map_or_else(
+        || named_minute(name).is_some(),
+        |rest| named_minute(&format!("{PREFIX}{rest}")).is_some(),
+    )
+}
+
 /// The last year an app-named backup and an ISO date both write in four digits.
 const LAST_YEAR: u32 = 9999;
 
@@ -158,6 +169,23 @@ mod tests {
             before_restore_name(DECEMBER_20_2026_1402_UTC_MS, 0),
             "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
         );
+    }
+
+    #[test]
+    fn knows_the_names_it_gives_whole_backups() {
+        let made = DECEMBER_20_2026_1402_UTC_MS;
+        let named = [backup_name(made, 0), before_restore_name(made, 0)];
+        for name in &named {
+            assert!(is_named_by_the_app(name), "{name}");
+            assert!(is_named_by_the_app(&free_name(name, &[name])), "{name}");
+            assert!(!is_named_by_the_app(&partial_name(name)), "{name}");
+        }
+        for name in [
+            "copy.omnileaf-backup",
+            "omnileaf-before-restore-.omnileaf-backup",
+        ] {
+            assert!(!is_named_by_the_app(name), "{name}");
+        }
     }
 
     #[test]

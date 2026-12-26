@@ -165,6 +165,7 @@
       use: libraryReturn.forgettingOnFoundLibraryUse(commands.useFoundLibrary),
       move: libraryReturn.forgettingOnHomeFolderMove(commands.moveHomeFolder),
     }}
+    putOffCommands={data.appInfo.platform === "android" ? commands : undefined}
     {notices}
     usesStandIns={screenshotMode.isOn}
     platform={data.appInfo.platform}

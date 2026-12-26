@@ -1,14 +1,17 @@
-import { commands } from "#lib/ipc/bindings.ts";
+import { commands, type FolderToLink } from "#lib/ipc/bindings.ts";
 import { leavingTheApp } from "#lib/page/own-excursions.ts";
 
-export type AddFolder = () => ReturnType<typeof commands.addLibraryFolder>;
+/** Adds a folder, picked from where a folder linked before was when there is one. */
+export type AddFolder = (
+  linkedBefore?: FolderToLink,
+) => ReturnType<typeof commands.addLibraryFolder>;
 
-export const addFolderKeepingResult: AddFolder = leavingTheApp(() =>
-  commands.addLibraryFolder("untilForgotten"),
+export const addFolderKeepingResult: AddFolder = leavingTheApp((linkedBefore) =>
+  commands.addLibraryFolder("untilForgotten", linkedBefore ?? null),
 );
 
-export const addFolderOnce: AddFolder = leavingTheApp(() =>
-  commands.addLibraryFolder("never"),
+export const addFolderOnce: AddFolder = leavingTheApp((linkedBefore) =>
+  commands.addLibraryFolder("never", linkedBefore ?? null),
 );
 
 export function linkFolder(folder: string): AddFolder {

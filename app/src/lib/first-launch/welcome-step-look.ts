@@ -7,6 +7,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 export interface WelcomeStepLook {
   readonly badge: string;
   readonly appIcon: string;
+  readonly isAppIconRound: boolean;
   readonly promises: string;
   readonly promise: string;
   readonly marker: string;
@@ -18,6 +19,7 @@ export interface WelcomeStepLook {
 const WINDOWS_LOOK: WelcomeStepLook = {
   badge: "",
   appIcon: "block-setup-app-icon inline-setup-app-icon",
+  isAppIconRound: false,
   promises: "gap-lg pbs-md",
   promise: "items-start gap-promise-gap",
   marker: "text-windows-accent",
@@ -29,7 +31,8 @@ const WINDOWS_LOOK: WelcomeStepLook = {
 const ANDROID_LOOK: WelcomeStepLook = {
   badge: "pbs-xl android:max-medium:pbs-none",
   appIcon:
-    "block-app-icon inline-app-icon rounded-full android:max-medium:block-first-launch-app-icon android:max-medium:inline-first-launch-app-icon",
+    "block-app-icon inline-app-icon android:max-medium:block-first-launch-app-icon android:max-medium:inline-first-launch-app-icon",
+  isAppIconRound: true,
   promises:
     "gap-promise-gap android:max-medium:-mx-lg android:max-medium:mbs-none android:max-medium:gap-none",
   promise:
@@ -44,6 +47,7 @@ const ANDROID_LOOK: WelcomeStepLook = {
 const TILE_LOOK: WelcomeStepLook = {
   badge: "pbs-xl",
   appIcon: "block-app-icon inline-app-icon",
+  isAppIconRound: false,
   promises: "gap-promise-gap",
   promise: "items-center gap-promise-gap",
   marker:

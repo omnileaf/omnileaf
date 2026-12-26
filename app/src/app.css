@@ -390,6 +390,7 @@
   --spacing-android-dialog-limit: calc(100% - 2 * var(--spacing-xl));
   --spacing-report-screenshot-check: 25.6875rem;
   --spacing-android-field: min(15rem, 100%);
+  --spacing-android-field-lines: calc(var(--spacing-lg) - 1px);
   --spacing-android-field-trail: 3.25rem;
   --spacing-android-full-screen-bar: 3.5rem;
   --spacing-android-summary-field: calc(4lh + 2 * var(--spacing-lg) - 2px);
@@ -589,6 +590,7 @@
   --spacing-pane-gap: 1.5rem;
   --spacing-radio: 1rem;
   --spacing-veil-disc: 2.5rem;
+  --spacing-change-words: 1.25rem;
   --spacing-veil-mark: 1.25rem;
   --spacing-medium-bar-title: 4.5rem;
   --spacing-medium-bar-title-alone: 3rem;
@@ -1085,12 +1087,21 @@
     var(--transition-duration-fast-spatial) var(--ease-fast-spatial) backwards;
   --animate-ready-draw: ready-draw var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-check) backwards;
+  --animate-ready-reveal: ready-reveal var(--transition-duration-move)
+    var(--ease-emphasized) var(--delay-ready-check) backwards;
   --animate-ready-leaf: ready-leaf var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-leaf) backwards;
 
   @keyframes library-selection-reveal {
     from {
       opacity: 0.65;
+    }
+  }
+
+  @keyframes lets-taps-past {
+    from,
+    to {
+      pointer-events: none;
     }
   }
 
@@ -1251,6 +1262,12 @@
   @keyframes ready-draw {
     from {
       stroke-dashoffset: 1;
+    }
+  }
+
+  @keyframes ready-reveal {
+    from {
+      clip-path: inset(0 100% 0 0);
     }
   }
 
@@ -2106,6 +2123,30 @@
   --width: var(--container-toast);
 }
 
+@utility toast-lets-taps-past-while-sliding {
+  &[data-mounted="false"] {
+    pointer-events: none;
+  }
+
+  &[data-mounted="true"] {
+    animation: lets-taps-past var(--transition-duration-spatial);
+  }
+}
+
+@utility toast-list-clip-below {
+  --toast-room-below: var(--spacing-md);
+
+  :root[data-platform="android"] & {
+    @variant max-medium {
+      --toast-room-below: var(--spacing-lg);
+    }
+  }
+
+  &:not(:has([data-front="false"])) {
+    clip-path: inset(-100vh -100vw calc(-1 * var(--toast-room-below)));
+  }
+}
+
 @utility macos-books-table {
   --macos-row-stripe: color-mix(
     in srgb,
@@ -2706,7 +2747,7 @@
       var(--spacing-2xs) var(--spacing-2xs) var(--spacing-sm)
   );
 
-  &:where([dir="rtl"], [dir="rtl"] *) {
+  &:where([data-direction="rtl"] *) {
     clip-path: inset(
       0 0 0 calc(100% - var(--handle) + var(--spacing-sm)) round
         var(--spacing-2xs) var(--spacing-sm) var(--spacing-sm)
@@ -2734,7 +2775,7 @@
     );
   }
 
-  &:where([dir="rtl"], [dir="rtl"] *)::before {
+  &:where([data-direction="rtl"] *)::before {
     --dot-at: calc(var(--spacing-xs) + var(--spacing-2xs)) 50%;
     clip-path: inset(
       0 calc(var(--handle) + var(--spacing-sm)) 0 0 round var(--spacing-sm)
@@ -2774,6 +2815,28 @@
     @variant expanded {
       --reader-thumb: var(--spacing-reader-thumb-touch);
     }
+  }
+}
+
+@utility change-line {
+  position: relative;
+  padding-inline-start: var(--spacing-change-words);
+
+  &::before {
+    position: absolute;
+    inset-inline-start: var(--spacing-xs);
+    color: var(--color-muted);
+    content: "•" / "";
+  }
+}
+
+@utility shelf-line {
+  box-shadow: inset 0 -2px 0 var(--color-border);
+}
+
+@utility reader-zone-divider {
+  &:not(:first-child) {
+    box-shadow: inset 2px 0 0 var(--native-color-button-outline-edge);
   }
 }
 
@@ -3188,6 +3251,7 @@
 
 :root[data-still~="sheets"] [data-sonner-toaster] [data-sonner-toast] {
   transition: none;
+  animation: none;
 }
 
 :root[data-platform="android"]
@@ -3279,6 +3343,11 @@
 
 :root[data-platform="android"][data-bold-text] body {
   font-weight: var(--font-weight-regular);
+}
+
+img[data-sideways] {
+  --turned-artwork-width: 100cqh;
+  --turned-artwork-height: 100cqw;
 }
 
 img[data-page-rotation] {

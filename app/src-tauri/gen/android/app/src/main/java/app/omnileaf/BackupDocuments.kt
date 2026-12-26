@@ -1,15 +1,19 @@
 package app.omnileaf
 
 import android.content.ContentResolver
+import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.time.Duration
 
 private const val BACKUPS_FOLDER = "Backups"
 private const val SIZE_COLUMN = 3
+private const val LOADING_SECONDS = 20L
+private val LOADING_LIMIT: Duration = Duration.ofSeconds(LOADING_SECONDS)
 private const val HOLDS_BACKUPS = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME
 
 internal sealed interface Put {
@@ -63,6 +67,19 @@ internal data class Child(
     val isFolder: Boolean,
     val size: Long?,
 )
+
+private fun childrenIn(
+    folder: Uri,
+    cursor: Cursor,
+): Map<String, Child> =
+    buildMap {
+        while (cursor.moveToNext()) {
+            val name: String = cursor.getString(1) ?: continue
+            val document = DocumentsContract.buildDocumentUriUsingTree(folder, cursor.getString(0))
+            val size = if (cursor.isNull(SIZE_COLUMN)) null else cursor.getLong(SIZE_COLUMN)
+            put(name, Child(document, cursor.getString(2) == Document.MIME_TYPE_DIR, size))
+        }
+    }
 
 /** The documents a backup run reads and writes in a home folder's Backups folder. */
 internal class BackupDocuments(
@@ -131,16 +148,9 @@ internal class BackupDocuments(
     fun children(folder: Uri): Map<String, Child> {
         val listing = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder))
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
-        val cursor = requireNotNull(resolver.query(listing, columns, null, null, null)) { "list a folder of the home folder" }
-        return cursor.use {
-            buildMap {
-                while (it.moveToNext()) {
-                    val name: String = it.getString(1) ?: continue
-                    val document = DocumentsContract.buildDocumentUriUsingTree(folder, it.getString(0))
-                    val size = if (it.isNull(SIZE_COLUMN)) null else it.getLong(SIZE_COLUMN)
-                    put(name, Child(document, it.getString(2) == Document.MIME_TYPE_DIR, size))
-                }
-            }
+        return wholeListing(LOADING_LIMIT) {
+            val cursor = requireNotNull(resolver.query(listing, columns, null, null, null)) { "list a folder of the home folder" }
+            CursorListing(resolver, cursor) { childrenIn(folder, it) }
         }
     }
 
@@ -165,7 +175,7 @@ internal class BackupDocuments(
                 opened.fileDescriptor.sync()
                 val reading = FileInputStream(opened.fileDescriptor)
                 reading.channel.position(0)
-                if (reading.readBytes().contentEquals(bytes)) Put.Written(document) else Put.Failed
+                if (sameStreams(bytes.inputStream(), reading)) Put.Written(document) else Put.Failed
             } ?: Put.Failed
         } catch (_: UnsupportedOperationException) {
             Put.Refused

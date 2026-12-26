@@ -78,7 +78,7 @@
         onClose();
       }}
       aria-label={title}
-      class="-mx-xl flex flex-col overflow-y-auto"
+      class="-mx-xl flex flex-col overflow-y-auto *:shrink-0"
     >
       {#each choices as choice (choice.value)}
         {@const isChosen = chosen === choice.value}

@@ -1,0 +1,158 @@
+import { boxOf, expect, test } from "./fixtures.ts";
+import {
+  continueReading,
+  designsOnAndroid,
+  LONG_STRIP,
+  MANGA,
+} from "./android-design-screens.ts";
+
+const LIST_BELOW_TOOLS = 8;
+const LIST_ABOVE_SHEET_END = 24;
+const TITLE_REACH = 194;
+const PRESSED_STRENGTH = "0.12";
+const ZONE_LINE = "2px 0px 0px 0px inset";
+
+test.describe("the reader as designed", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "the Android phone’s designs");
+  });
+
+  test.describe("a paged book", () => {
+    test.use({
+      backend: designsOnAndroid({ content: "designs-volume-5-started" }),
+    });
+
+    test("names the bar below the page Reader controls", async ({ page }) => {
+      await continueReading(page, MANGA);
+
+      const bar = page.getByRole("group", { name: "Reader controls" });
+      await expect(bar.getByRole("slider")).toBeVisible();
+      await expect(
+        bar.getByRole("link", { name: /^Next chapter/ }),
+      ).toBeVisible();
+    });
+
+    test("reaches 4 px past the title when it is pressed, tinting the words too", async ({
+      page,
+    }) => {
+      await continueReading(page, MANGA);
+      const trigger = page.getByRole("button", { name: /Jump to a book$/ });
+      await expect(trigger).toBeVisible();
+
+      expect((await boxOf(trigger)).width).toBeCloseTo(TITLE_REACH, 0);
+      await trigger.hover();
+      await page.mouse.down();
+      await expect
+        .poll(() =>
+          trigger.evaluate((button) => {
+            const layer = getComputedStyle(button, "::after");
+            return {
+              isTheInk:
+                layer.backgroundColor === getComputedStyle(button).color,
+              strength: layer.opacity,
+              isOverTheWords: layer.position === "absolute",
+            };
+          }),
+        )
+        .toEqual({
+          isTheInk: true,
+          strength: PRESSED_STRENGTH,
+          isOverTheWords: true,
+        });
+    });
+
+    test("starts the jump list right under its tools and ends it above the sheet’s end", async ({
+      page,
+    }) => {
+      await continueReading(page, MANGA);
+      await page.evaluate((inset) => {
+        document.documentElement.style.setProperty(
+          "--system-inset-bottom",
+          `${String(inset)}px`,
+        );
+      }, LIST_ABOVE_SHEET_END);
+      await page.getByRole("button", { name: /Jump to a book$/ }).click();
+      const sheet = page.getByRole("dialog");
+      const list = sheet.getByRole("list");
+      const tools = sheet.getByRole("button", { name: /^Sort/ });
+      await expect(list.getByRole("listitem").first()).toBeVisible();
+
+      const roomAround = async () =>
+        list.evaluate(
+          (shown, [above, whole]) => {
+            const { top, bottom } = shown.getBoundingClientRect();
+            return {
+              below: Math.round(
+                top - (above?.getBoundingClientRect().bottom ?? 0),
+              ),
+              above: Math.round(
+                (whole?.getBoundingClientRect().bottom ?? 0) - bottom,
+              ),
+            };
+          },
+          [await tools.elementHandle(), await sheet.elementHandle()],
+        );
+      await expect
+        .poll(roomAround)
+        .toEqual({ below: LIST_BELOW_TOOLS, above: LIST_ABOVE_SHEET_END });
+    });
+  });
+
+  test.describe("the guide", () => {
+    test.use({ backend: designsOnAndroid(), hasSeenReaderGuide: false });
+
+    test("draws one 2 px line between two tap zones", async ({ page }) => {
+      await continueReading(page, MANGA);
+      await expect(page.getByRole("note")).toBeVisible();
+
+      const zones = page.locator('main [aria-hidden="true"]', {
+        has: page.locator("> div", { hasText: "Show the controls" }),
+      });
+      const lines = await zones.locator("> div").evaluateAll((each) =>
+        each.map((zone) => {
+          const style = getComputedStyle(zone);
+          return [
+            style.borderTopWidth,
+            style.borderRightWidth,
+            style.borderBottomWidth,
+            style.borderLeftWidth,
+            style.boxShadow.replace(/^rgb\([^)]*\) /u, ""),
+          ];
+        }),
+      );
+      expect(lines).toEqual([
+        ["0px", "0px", "0px", "0px", "none"],
+        ["0px", "0px", "0px", "0px", ZONE_LINE],
+        ["0px", "0px", "0px", "0px", ZONE_LINE],
+      ]);
+    });
+  });
+
+  test.describe("a long strip", () => {
+    test.use({ backend: designsOnAndroid({ content: "designs-strip" }) });
+
+    test("calls the bars toolbars for chapters and for auto scroll", async ({
+      page,
+    }) => {
+      await continueReading(page, LONG_STRIP);
+      await page.getByRole("button", { name: "Show the controls" }).click();
+
+      const done = page.getByRole("button", { name: "Got it" });
+      await done.click();
+      await expect(
+        page.getByRole("heading", { name: "Tap to scroll" }),
+      ).toBeVisible();
+      await done.click();
+      const chapters = page.getByRole("toolbar", { name: "Chapters" });
+      const start = chapters.getByRole("button", { name: "Start auto scroll" });
+      await expect(start).toBeVisible();
+      await start.click();
+
+      await expect(
+        page
+          .getByRole("toolbar", { name: "Auto scroll" })
+          .getByRole("button", { name: "Stop auto scroll" }),
+      ).toBeVisible();
+    });
+  });
+});

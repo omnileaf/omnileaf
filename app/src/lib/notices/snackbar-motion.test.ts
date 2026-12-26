@@ -449,7 +449,7 @@ test("lets a newer Undo offer in on an Android phone once the older one has gone
     .toHaveAttribute("data-removed", "true");
 });
 
-test("undoes the newer change when Undo is asked for while its offer waits for the older one to go", async () => {
+test("undoes nothing when Undo is asked for while the newer offer waits unseen for the older one to go, then shows it", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const notices = await renderOn("android");
   const undone: string[] = [];
@@ -469,11 +469,9 @@ test("undoes the newer change when Undo is asked for while its offer waits for t
   expect(notices.undoOffer?.title).toBe("Removed Sample Series 08");
   notices.undo();
   finish(held);
-  await tick();
-  await tick();
 
-  expect(undone).toEqual(["Removed Sample Series 08"]);
-  expect(toastSaying("Series 08").elements()).toHaveLength(0);
+  await expect.element(toastSaying("Series 08")).toBeInTheDocument();
+  expect(undone).toEqual([]);
 });
 
 test("lets a swiped snackbar follow the finger on an Android phone, and settle back on fast spatial when let go short", async () => {

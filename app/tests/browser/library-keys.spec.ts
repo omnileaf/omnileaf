@@ -1,18 +1,30 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test, tokenColour } from "./fixtures.ts";
-import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import {
+  pagedSeries,
+  sampleSeries,
+  type WireSeries,
+} from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(40);
+const FOUND_BY_A_SCAN = sampleSeries(160);
+const FOCUSED = 122;
 const SEARCH_FIELD = "Search your library";
+
+let listed: readonly WireSeries[] = LIBRARY;
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    librarySeries: pagedSeries(() => LIBRARY),
-    librarySeriesCount: () => LIBRARY.length,
+    librarySeries: pagedSeries(() => listed),
+    librarySeriesCount: () => listed.length,
   } satisfies FakeBackend,
+});
+
+test.beforeEach(() => {
+  listed = LIBRARY;
 });
 
 function seriesList(page: Page): Locator {
@@ -90,6 +102,61 @@ test("opens the series in focus with Enter", async ({ page }) => {
 
   await expect(page).toHaveURL(new RegExp(`/series/${LIBRARY[0]?.id ?? ""}$`));
 });
+
+function linkOf(page: Page, series: number): Locator {
+  const id = FOUND_BY_A_SCAN[series]?.id ?? "";
+  return page.locator(`main [data-series-id="${id}"] [data-pickable-link]`);
+}
+
+/** Focuses a cover near the start of the list, then has a scan change the list. */
+async function changeAroundFocused(
+  page: Page,
+  changed: readonly WireSeries[],
+): Promise<void> {
+  listed = FOUND_BY_A_SCAN.slice(FOCUSED - 2);
+  await page.goto("/");
+  await expect(linkOf(page, FOCUSED)).toBeVisible();
+  await linkOf(page, FOCUSED).focus();
+  listed = changed;
+  await emitFakeEvent(page, "library-changed");
+}
+
+test(
+  "keeps the focus on a cover as a scan lists many series before it",
+  { tag: "@native" },
+  async ({ page }) => {
+    await changeAroundFocused(page, FOUND_BY_A_SCAN.slice(FOCUSED - 40));
+
+    await expect
+      .poll(() =>
+        page
+          .locator("main li[aria-posinset]")
+          .last()
+          .getAttribute("aria-setsize"),
+      )
+      .toBe(String(FOUND_BY_A_SCAN.length - FOCUSED + 40));
+    await expect(linkOf(page, FOCUSED)).toBeFocused();
+    await expect(linkOf(page, FOCUSED)).toBeInViewport();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(
+      new RegExp(`/series/${FOUND_BY_A_SCAN[FOCUSED]?.id ?? ""}$`),
+    );
+  },
+);
+
+test(
+  "moves the focus to the next cover as a scan takes the focused one away",
+  { tag: "@native" },
+  async ({ page }) => {
+    await changeAroundFocused(
+      page,
+      FOUND_BY_A_SCAN.slice(FOCUSED - 2).filter((_, at) => at !== 2),
+    );
+
+    await expect(linkOf(page, FOCUSED)).toHaveCount(0);
+    await expect(linkOf(page, FOCUSED + 1)).toBeFocused();
+  },
+);
 
 test("starts selecting with the cover in focus on Space", async ({ page }) => {
   await focusFirst(page);

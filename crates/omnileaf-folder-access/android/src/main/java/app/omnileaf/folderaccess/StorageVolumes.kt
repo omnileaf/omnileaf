@@ -1,12 +1,14 @@
 package app.omnileaf.folderaccess
 
+import android.content.Context
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
+import java.io.File
 
 internal const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
 internal const val VOLUME_SEPARATOR = ':'
-private const val PRIMARY_VOLUME = "primary"
+internal const val PRIMARY_VOLUME = "primary"
 
 /** Android's external storage provider keeps this root for the Documents folder of the primary volume. */
 private const val HOME_ROOT = "home"
@@ -20,8 +22,17 @@ internal data class Volume(
     constructor(volume: StorageVolume) : this(volume.uuid, volume.isPrimary, volume.state)
 
     /** Android's external storage provider names the primary volume `primary` and every other after its UUID. */
+    val id: String? get() = if (isPrimary) PRIMARY_VOLUME else uuid
+
     fun isNamed(volumeId: String): Boolean = if (volumeId == PRIMARY_VOLUME) isPrimary else uuid.equals(volumeId, ignoreCase = true)
 }
+
+/** A mounted volume, by its id in the external storage provider and as Android describes it. */
+internal class KnownVolume(
+    val id: String,
+    val name: String?,
+    val hasFolder: (path: String) -> Boolean,
+)
 
 /** Android's downloads and media providers keep their documents on the primary volume and name no volume. */
 internal fun volumeIdOf(tree: DocumentAddress): String {
@@ -34,3 +45,11 @@ internal fun volumeIdOf(tree: DocumentAddress): String {
 internal fun List<Volume>.isMounted(volumeId: String): Boolean = any { it.isNamed(volumeId) && it.state in READABLE_STATES }
 
 internal fun StorageManager.volumes(): List<Volume> = storageVolumes.map(::Volume)
+
+/** Each mounted volume, whose folders an app may see are there without a grant to read them. */
+internal fun StorageManager.knownVolumes(context: Context): List<KnownVolume> =
+    storageVolumes.mapNotNull { volume ->
+        val id = Volume(volume).id
+        val top = volume.directory
+        if (id == null || top == null) null else KnownVolume(id, volume.getDescription(context)) { File(top, it).isDirectory }
+    }

@@ -99,6 +99,7 @@
   let isScrolled = $state(false);
   let stopHoldingScroll: (() => void) | undefined;
   let hasArrivedInShell = false;
+  let focusedAtLink: Element | null = null;
   const scrollMemory = getScrollMemory();
   const screenShown = $derived(
     `${page.url.pathname} ${language.resolved} ${width.current}`,
@@ -275,6 +276,27 @@
     return from?.url.pathname !== to?.url.pathname;
   }
 
+  function noteFocusAtLink({ target }: MouseEvent): void {
+    if (
+      target instanceof Element &&
+      target.closest("a") !== null &&
+      swiped.element?.contains(target) !== true
+    ) {
+      focusedAtLink = document.activeElement;
+    }
+  }
+
+  /** Whether the focus went to something on the page since the link to that same page was followed. */
+  function hasFocusMovedOnPage(navigation: AfterNavigate): boolean {
+    const focused = document.activeElement;
+    return (
+      page.error === null &&
+      !isNewScreen(navigation) &&
+      focused !== focusedAtLink &&
+      swiped.element?.contains(focused) === true
+    );
+  }
+
   function placeScroll(
     navigation: AfterNavigate,
     landedOn: number | undefined,
@@ -313,7 +335,7 @@
         : coverFlight.returnsToOrigin(navigation)
           ? scrollMemory.take(to.url)
           : scrollMemory.placeToRestore(type, depth.level, to.url);
-    if (isArrival(type)) {
+    if (isArrival(type) && !hasFocusMovedOnPage(navigation)) {
       focusArrival({
         preventScroll: landedOn !== undefined || restored !== undefined,
       });
@@ -402,6 +424,8 @@
     };
   });
 </script>
+
+<svelte:window onclickcapture={noteFocusAtLink} />
 
 {#if swiped.behind !== undefined}
   <ScreenBehindSwipe {...swiped.behind} />

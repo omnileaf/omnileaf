@@ -83,6 +83,7 @@ pub(crate) async fn walk(
     walk_until(storage, folder, || false, on_progress).await
 }
 
+/// Tells the last count even when the walk ends between two looks at it.
 pub(crate) async fn walk_until(
     storage: Arc<dyn Storage>,
     folder: PathBuf,
@@ -109,7 +110,16 @@ pub(crate) async fn walk_until(
             Ok(()) = found_so_far.changed() => on_progress(ScanProgress::Finding {
                 found: saturating_u32(*found_so_far.borrow_and_update()),
             }),
-            walked = &mut walking => return Ok(walked?),
+            walked = &mut walking => {
+                let walked = walked?;
+                let last = found_so_far.borrow_and_update();
+                if last.has_changed() {
+                    on_progress(ScanProgress::Finding {
+                        found: saturating_u32(*last),
+                    });
+                }
+                return Ok(walked);
+            }
         }
     }
 }

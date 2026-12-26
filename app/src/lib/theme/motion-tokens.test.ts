@@ -348,6 +348,7 @@ const TOKENED_ANIMATIONS: Readonly<Record<string, readonly string[]>> = {
   "animate-indicator-turn": ["5s", "linear", "0s"],
   "animate-ready-draw": ["0.3s", "cubic-bezier(0.2, 0, 0, 1)", "0.3s"],
   "animate-ready-leaf": ["0.3s", "cubic-bezier(0.2, 0, 0, 1)", "0.6s"],
+  "animate-ready-reveal": ["0.3s", "cubic-bezier(0.2, 0, 0, 1)", "0.3s"],
   "animate-ready-settle": ["0.3s", "cubic-bezier(0.2, 0, 0, 1)", "0.3s"],
 };
 

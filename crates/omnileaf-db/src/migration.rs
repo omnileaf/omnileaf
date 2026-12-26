@@ -121,6 +121,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0085_keep_local_bookmark_notes"),
     migration!("0086_remember_every_book_ever_held"),
     migration!("0087_find_series_by_the_titles_of_their_chapters"),
+    migration!("0088_mark_the_series_shown_while_missing"),
 ];
 
 pub(crate) fn pending(
@@ -1461,6 +1462,77 @@ mod tests {
             .query_row("SELECT reading_stage FROM series", [], |row| row.get(0))
             .unwrap();
         assert_eq!(stage, None);
+    }
+
+    #[test]
+    fn marks_the_series_shown_while_missing_before_they_were_marked() {
+        let scratch = ScratchLibrary::new("shown-while-missing-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..87]).unwrap());
+        let connection = connection::open_writer(&scratch.config).unwrap();
+        for (folder, missing_since_ms, is_shown) in
+            [(1, None, false), (2, Some(1), true), (3, Some(1), false)]
+        {
+            connection
+                .execute(
+                    "INSERT INTO library_root
+                        (id, kind, locator_kind, location, added_at_ms, unavailable_since_ms,
+                        shows_while_missing)
+                     VALUES (?1, 'linked', 'path', ?2, 0, ?3, ?4)",
+                    (folder, [folder], missing_since_ms, is_shown),
+                )
+                .unwrap();
+        }
+        for (series, folders) in [
+            (1, vec![1]),
+            (2, vec![2]),
+            (3, vec![3]),
+            (4, vec![1, 2]),
+            (5, vec![2, 3]),
+            (6, vec![]),
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                     VALUES (?1, ?2, ?3, ?1, 'Sample Series', x'', 0)",
+                    (series, [series; 16], SourceId::local().as_bytes()),
+                )
+                .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                     VALUES (?1, ?2, 'Volume 01', x'', 0)",
+                    (book(series.into()).as_bytes(), series),
+                )
+                .unwrap();
+            for folder in folders {
+                connection
+                    .execute(
+                        "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                         VALUES (?1, ?2, ?3, 1, 0)",
+                        (book(series.into()).as_bytes(), folder, [series]),
+                    )
+                    .unwrap();
+            }
+        }
+
+        connection
+            .execute(
+                "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (7, ?1, ?2, 7, 'Sample Series', x'', 0)",
+                ([7_u8; 16], SourceId::local().as_bytes()),
+            )
+            .unwrap();
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let marked: Vec<u8> = connection
+            .prepare("SELECT local_id FROM series WHERE is_shown_while_missing ORDER BY local_id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(marked, [2, 5]);
     }
 
     #[test]

@@ -153,6 +153,10 @@ impl Storage for ReadersStorage {
         LocalStorage.details(path)
     }
 
+    fn details_now(&self, path: &Path) -> io::Result<Option<Details>> {
+        LocalStorage.details_now(path)
+    }
+
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
         LocalStorage.file_version(path)
     }

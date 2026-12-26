@@ -3730,6 +3730,7 @@ dependencies = [
  "omnileaf-testkit",
  "png",
  "proptest",
+ "rayon",
  "thiserror 2.0.21",
 ]
 

@@ -2293,6 +2293,36 @@ async fn legacy_unverified_file_must_match_before_reading_or_disposing() {
     assert_ne!(shelf.series_id(SERIES_02).await, old_series);
 }
 
+const HIDE_THE_SERIES_OF_MISSING_FOLDERS: &str =
+    include_str!("../../omnileaf-db/migrations/0029_hide_the_series_of_missing_folders.sql");
+
+/// Puts back the triggers from before a series was marked as shown while missing.
+fn leave_series_unmarked_while_missing(connection: &rusqlite::Connection) {
+    connection
+        .execute_batch(
+            "DROP TRIGGER library_root_reach_while_missing;
+         DROP TRIGGER library_root_reach_after_return;
+         DROP TRIGGER book_file_reach_after_insert;
+         DROP TRIGGER book_file_reach_after_delete;
+         DROP TRIGGER book_file_reach_after_move;
+         DROP TRIGGER book_reach_after_move;
+         DROP TRIGGER book_reach_before_delete;
+         DROP TRIGGER library_root_reach_before_delete;
+         DROP VIEW series_file_reach;
+         DROP VIEW library_root_reach;
+         DROP INDEX series_shown_while_missing;
+         ALTER TABLE series DROP COLUMN is_shown_while_missing;",
+        )
+        .unwrap();
+    let (_, reach) = HIDE_THE_SERIES_OF_MISSING_FOLDERS
+        .split_once("CREATE VIEW series_file_reach")
+        .unwrap();
+    let (reach, _) = reach.split_once("CREATE INDEX").unwrap();
+    connection
+        .execute_batch(&format!("CREATE VIEW series_file_reach{reach}"))
+        .unwrap();
+}
+
 fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) {
     let connection = rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE)).unwrap();
     let root: i64 = shelf.linked.to_string().parse().unwrap();
@@ -2386,6 +2416,7 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
          PRAGMA user_version = 79;",
         )
         .unwrap();
+    leave_series_unmarked_while_missing(&connection);
 }
 
 #[tokio::test]

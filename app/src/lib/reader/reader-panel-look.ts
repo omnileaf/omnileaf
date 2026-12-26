@@ -8,6 +8,7 @@ export interface ReaderPanelLook {
   readonly timeInk: string;
   readonly timeIconSize: number;
   readonly keepsTimeLeftOverPreviews: boolean;
+  readonly isNamed: boolean;
 }
 
 const TODAYS_LOOK: ReaderPanelLook = {
@@ -16,6 +17,7 @@ const TODAYS_LOOK: ReaderPanelLook = {
   timeInk: "text-reader-muted",
   timeIconSize: 14,
   keepsTimeLeftOverPreviews: true,
+  isNamed: false,
 };
 
 const ANDROID_PHONE_LOOK: ReaderPanelLook = {
@@ -25,6 +27,7 @@ const ANDROID_PHONE_LOOK: ReaderPanelLook = {
   timeInk: "text-muted",
   timeIconSize: 16,
   keepsTimeLeftOverPreviews: false,
+  isNamed: true,
 };
 
 export function readerPanelLook(

@@ -119,8 +119,8 @@
       folders={stillToLink}
       usesStandIns={screenshotMode.isOn}
       isLinking={adding.isPickDisabled}
-      onLink={() => {
-        void adding.add();
+      onLink={(folder: FolderToLink) => {
+        void adding.add(folder);
       }}
       class="overflow-hidden rounded-card inset-ring inset-ring-border"
       rowClass="not-first:rule-above"

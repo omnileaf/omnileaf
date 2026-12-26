@@ -1,9 +1,9 @@
 <script lang="ts">
-  import appIcon from "#branding/icon.svg";
   import { CurrentAboutLook } from "#lib/about/about-look.svelte.ts";
   import AboutFailures from "#lib/about/AboutFailures.svelte";
   import CopyVersionButton from "#lib/about/CopyVersionButton.svelte";
   import AboutPageRow from "#lib/about/AboutPageRow.svelte";
+  import AppIcon from "#lib/first-launch/AppIcon.svelte";
   import { LinkOpening } from "#lib/about/link-opening.svelte.ts";
   import ProjectLinkRows from "#lib/about/ProjectLinkRows.svelte";
   import RowText from "#lib/about/RowText.svelte";
@@ -87,15 +87,11 @@
       look === "android" ? "gap-sm py-xl" : "gap-xs",
     ]}
   >
-    <img
-      src={appIcon}
-      alt=""
+    <AppIcon
+      isRound={look === "android"}
       class={look === "pane"
         ? "block-pane-app-icon inline-pane-app-icon"
-        : [
-            "block-app-icon inline-app-icon",
-            look === "android" && "mbe-sm rounded-full",
-          ]}
+        : ["block-app-icon inline-app-icon", look === "android" && "mbe-sm"]}
     />
     <h2
       class={[
@@ -192,7 +188,7 @@
     class={[
       "text-center text-muted",
       look === "android"
-        ? "pbs-xl text-native-row-subtitle"
+        ? "pbs-xl text-native-row-subtitle android:max-medium:pbs-sm"
         : "px-md text-footnote",
     ]}
   >

@@ -4,6 +4,7 @@ import type {
   BackupSettingsChange,
   BackupStatus,
   ChosenBackup,
+  OpenedBackup,
 } from "#lib/ipc/bindings.ts";
 import type { Notice, UndoOffer } from "#lib/notices/notices.ts";
 import {
@@ -71,7 +72,7 @@ function sample(change: Partial<Choice> = {}) {
     chooseBackup: answered(commands.chooseBackup),
     chooseRecentBackup: answered(commands.chooseRecentBackup),
     chooseAtHome: answered(
-      async () => (await commands.chooseHomeBackup()).chosen,
+      async () => (await commands.chooseHomeBackup([])).chosen,
     ),
     openSealedBackup: answered(commands.openSealedBackup),
     discardChosenBackup: async (handle: string) => {
@@ -244,6 +245,35 @@ test("refuses a file that isn't a backup, a damaged one and one from a newer app
   }
 });
 
+test("says why a file with a password was refused once it was opened, and lets go of it", async () => {
+  for (const [refusal, title] of [
+    ["damaged", "This backup is damaged and can’t be read."],
+    [
+      "fromNewerApp",
+      "This backup is from a newer Omnileaf. Update the app, then try again.",
+    ],
+    ["unreadable", "Couldn’t read that backup."],
+  ] as const) {
+    const said = heard();
+    const flow = new RestoreFlow(
+      {
+        ...sample({ restore: "password" }),
+        openSealedBackup: answered((): OpenedBackup => ({
+          kind: "refused",
+          refusal,
+        })),
+      },
+      () => said.notices,
+      () => Promise.resolve(),
+      () => true,
+    );
+    await flow.choose({ kind: "file" });
+    await flow.open("sample password");
+    expect(flow.step.kind).toBe("idle");
+    expect(said.shown.map((notice) => notice.title)).toEqual([title]);
+  }
+});
+
 test("tells a restore that failed or found a book open, and offers to try again after a failure", async () => {
   const failed = restoreFlow({ restore: "fails" });
   await failed.flow.choose({ kind: "file" });
@@ -318,10 +348,21 @@ test("lets go of the chosen backup on Cancel", async () => {
   expect(discard).toHaveBeenCalledOnce();
 });
 
-test("says Backed up, and a full phone without Try again, after Back up now", async () => {
+test("says Backed up, a backup a restore stopped, and a full phone without Try again, after Back up now", async () => {
   const written = heard();
   await new BackupsPage(sample(), () => written.notices).backUpNow();
   expect(written.shown.map(({ title }) => title)).toEqual(["Backed up"]);
+
+  const stopped = heard();
+  await new BackupsPage(
+    sample({ backUpNow: "stopped" }),
+    () => stopped.notices,
+  ).backUpNow();
+  expect(stopped.shown[0]).toMatchObject({
+    tone: "plain",
+    title: "Backup stopped",
+  });
+  expect(stopped.shown[0]?.action).toBeUndefined();
 
   const full = heard();
   await new BackupsPage(
@@ -508,6 +549,40 @@ test("serializes changes and backup, leaving older status reads behind", async (
   expect(change).toHaveBeenCalledOnce();
   expect(backUp).not.toHaveBeenCalled();
   expect(page.status?.settings.keep).toBe("thirty");
+});
+
+test("lets the settings change while a backup runs, then shows the backup that ended during the change", async () => {
+  const base = sample();
+  const backedUp =
+    Promise.withResolvers<Awaited<ReturnType<typeof base.backUpNow>>>();
+  const changed = Promise.withResolvers<ReturnType<typeof ok<BackupStatus>>>();
+  const settings = { on: true, every: "week", keep: "seven" } as const;
+  const lastBackup = { atMs: 2, place: "homeBackups" } as const;
+  const read = vi
+    .fn(base.automaticBackups)
+    .mockResolvedValueOnce(ok(NEVER_BACKED_UP))
+    .mockResolvedValue(ok({ ...NEVER_BACKED_UP, settings, lastBackup }));
+  const page = new BackupsPage(
+    {
+      ...base,
+      automaticBackups: read,
+      changeAutomaticBackups: () => changed.promise,
+      backUpNow: () => backedUp.promise,
+    },
+    () => heard().notices,
+  );
+  await page.load();
+
+  const backingUp = page.backUpNow();
+  const changing = page.change({ every: "week" });
+  const during = page.status;
+  backedUp.resolve(ok({ kind: "written", place: "homeBackups" }));
+  await Promise.resolve();
+  changed.resolve(ok({ ...NEVER_BACKED_UP, settings }));
+  await Promise.all([backingUp, changing]);
+
+  expect(during?.settings.every).toBe("week");
+  expect(page.status).toEqual({ ...NEVER_BACKED_UP, settings, lastBackup });
 });
 
 test("discards a picker result that comes back after leaving Backups", async () => {

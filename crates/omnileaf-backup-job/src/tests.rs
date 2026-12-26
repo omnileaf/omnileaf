@@ -14,9 +14,9 @@ use omnileaf_engine::{FolderKind, Library, LibraryBackup, SystemClock};
 use omnileaf_testkit::{ScratchFolder, write_sample_library};
 
 use crate::{
-    AutomaticBackups, BackupFolder, BackupPlace, BackupRecord, BackupRun, BackupStatus, Every,
-    FailureKind, FolderProblemKind, HomeFolders, Keep, ListedFile, Making, PRIVATE_FOLDER,
-    PathFolder, SharedTurn, back_up_if_due,
+    AutomaticBackups, BackupFolder, BackupPlace, BackupRecord, BackupRun, BackupSettingsChange,
+    BackupStatus, Every, FailureKind, FolderProblemKind, HomeFolders, Keep, ListedFile, Making,
+    PRIVATE_FOLDER, PathFolder, SharedTurn, back_up_if_due,
 };
 
 const HOUR_MS: i64 = 3_600_000;
@@ -47,6 +47,49 @@ impl BackupFolder for GoneFolder {
 
     fn delete(&self, _name: &str) -> io::Result<()> {
         Err(io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+/// A folder on disk that answers as one reached through Android does: a file that is missing is only one that was not read, renamed or deleted, and listing makes no folder.
+struct ProviderFolder(PathBuf);
+
+impl ProviderFolder {
+    fn unanswered(error: &io::Error) -> io::Error {
+        io::Error::other(format!("the documents provider did not do it: {error}"))
+    }
+}
+
+impl BackupFolder for ProviderFolder {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        if self.0.exists() {
+            PathFolder(self.0.clone()).files()
+        } else {
+            Ok(Vec::new())
+        }
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        PathFolder(self.0.clone())
+            .put(name, bytes)
+            .map_err(|error| Self::unanswered(&error))
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        PathFolder(self.0.clone())
+            .read(name, limit)
+            .map_err(|error| Self::unanswered(&error))
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        PathFolder(self.0.clone())
+            .rename(from, to)
+            .map_err(|error| Self::unanswered(&error))
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        PathFolder(self.0.clone())
+            .delete(name)
+            .map_err(|error| Self::unanswered(&error))
     }
 }
 
@@ -83,7 +126,7 @@ impl HomeFolders for HomeBackups {
     fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
         self.asked_for.set(Some(tree.to_owned()));
         if self.reachable.get() {
-            Box::new(PathFolder(self.folder.clone()))
+            Box::new(ProviderFolder(self.folder.clone()))
         } else {
             Box::new(GoneFolder)
         }
@@ -91,7 +134,7 @@ impl HomeFolders for HomeBackups {
 }
 
 /// Keeps only half of each file, so reading a backup back fails as it does on a provider that cuts files.
-struct UnreadableFolder(PathFolder);
+struct UnreadableFolder(ProviderFolder);
 
 impl BackupFolder for UnreadableFolder {
     fn files(&self) -> io::Result<Vec<ListedFile>> {
@@ -127,7 +170,7 @@ enum RefusedStep {
 
 /// A documents provider that lists and deletes but refuses one step for good, as the Kotlin side reports such a provider.
 struct RefusingFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     refuses: RefusedStep,
 }
 
@@ -835,8 +878,8 @@ async fn writes_into_the_home_folder_s_backups_and_falls_back_inside_the_app_whe
     );
     assert_eq!(back, BackupRun::Written(BackupPlace::HomeBackups));
     assert_eq!(library.record().folder_problem, None);
-    assert_eq!(home.names().len(), 2);
-    assert_eq!(library.private_names().len(), 2);
+    assert_eq!(home.names().len(), 4);
+    assert!(library.private_names().is_empty());
 }
 
 #[tokio::test]
@@ -845,7 +888,7 @@ async fn a_home_backups_folder_that_cannot_be_made_sends_the_backup_inside_the_a
     library.home_on_android().await;
     let not_a_folder = ScratchFolder::new("job-in-the-way-home");
     let file_in_the_way = not_a_folder.write("Backups", b"not a folder");
-    let blocked = PathFolder(file_in_the_way);
+    let blocked = ProviderFolder(file_in_the_way);
 
     let run = run_at(&library, &Fixed(&blocked), FIRST_RUN_MS);
 
@@ -888,9 +931,446 @@ async fn an_unchanged_library_moves_back_to_the_home_folder_once_it_can_be_reach
 
     assert_eq!(inside, BackupRun::Written(BackupPlace::InsideApp));
     assert_eq!(unchanged_while_gone, BackupRun::Unchanged);
-    assert_eq!(returned, BackupRun::Written(BackupPlace::HomeBackups));
-    assert_eq!(library.record().folder_problem, None);
+    assert_eq!(returned, BackupRun::Unchanged);
+    let record = library.record();
+    assert_eq!(record.folder_problem, None);
+    assert_eq!(
+        record.last_success.map(|success| success.place),
+        Some(BackupPlace::HomeBackups)
+    );
     assert_eq!(home.names().len(), 1);
+    assert!(library.private_names().is_empty());
+}
+
+/// Whose home folder was gone for the runs of `days` days, and what each wrote inside the app.
+async fn kept_inside(library: &TestLibrary, from: i64, days: i64) -> Vec<String> {
+    let inside = backed_up_later(library, &NoHomeFolders, from, days).await;
+    assert_eq!(library.private_names(), inside);
+    inside
+}
+
+fn recorded_in(library: &TestLibrary, place: BackupPlace) -> Vec<(String, i64)> {
+    library
+        .record()
+        .written
+        .into_iter()
+        .filter(|kept| kept.place == place)
+        .map(|kept| (kept.file, kept.at_ms))
+        .collect()
+}
+
+#[tokio::test]
+async fn backups_kept_inside_the_app_move_to_the_home_folder_with_their_own_dates_once_it_is_back()
+{
+    let (library, scratch) = keeping_three("job-brought-home").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let first = backed_up_by_hand(&library, &home, 0..3);
+    let inside = kept_inside(&library, 3, 2).await;
+
+    let returned = run_at(&library, &home, FIRST_RUN_MS + 5 * DAY_MS);
+
+    assert_eq!(returned, BackupRun::Unchanged);
+    assert!(library.private_names().is_empty());
+    let kept = [&first[2..], &inside[..]].concat();
+    assert_eq!(home.names(), kept);
+    assert!(kept.iter().all(|name| reads_back(&home.folder.join(name))));
+    let dated: Vec<(String, i64)> = kept
+        .into_iter()
+        .zip((2..5).map(|day| FIRST_RUN_MS + day * DAY_MS))
+        .collect();
+    assert_eq!(recorded_in(&library, BackupPlace::HomeBackups), dated);
+    assert!(recorded_in(&library, BackupPlace::InsideApp).is_empty());
+    let recent = crate::recent(library.path(), &home, "Sample Phone");
+    assert_eq!(
+        recent.iter().map(|backup| backup.at_ms).collect::<Vec<_>>(),
+        dated
+            .iter()
+            .rev()
+            .map(|(_, at_ms)| *at_ms)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[tokio::test]
+async fn a_run_stopped_anywhere_while_moving_backups_home_loses_none_and_leaves_none_twice() {
+    let mut stopped = 0;
+    for step in 0.. {
+        let (library, scratch) = keeping_three("job-stopped-moving").await;
+        let path = scratch.path().join("Backups");
+        let folder = StoppableFolder::new(path.clone());
+        let inside = kept_inside(&library, 0, 3).await;
+
+        let ended = folder.run_stopped_at(&library, Some(step), FIRST_RUN_MS + 3 * DAY_MS);
+        let kept_somewhere: std::collections::BTreeSet<String> = library
+            .private_names()
+            .into_iter()
+            .chain(names_in(&path))
+            .filter(|name| crate::names::name_of_partial(name).is_none())
+            .collect();
+        folder.run_stopped_at(&library, None, FIRST_RUN_MS + 4 * DAY_MS);
+
+        assert!(
+            kept_somewhere.into_iter().eq(inside.clone()),
+            "stopped at {step}"
+        );
+        assert_eq!(names_in(&path), inside, "stopped at {step}");
+        assert!(library.private_names().is_empty(), "stopped at {step}");
+        let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+        assert!(
+            recorded.into_iter().map(|(name, _)| name).eq(inside),
+            "stopped at {step}"
+        );
+        assert!(library.record().unfinished.is_empty());
+        if ended.is_some() {
+            break;
+        }
+        stopped += 1;
+    }
+    assert!(stopped >= 7, "stopped at {stopped} steps of moving");
+}
+
+#[tokio::test]
+async fn a_run_stopped_before_or_after_deleting_what_it_moved_is_finished_by_the_next() {
+    for is_deleted in [false, true] {
+        let (library, scratch) = keeping_three("job-moved-twice").await;
+        let home = HomeBackups::in_scratch(&scratch);
+        let inside = kept_inside(&library, 0, 2).await;
+        let first = library.record().written.first().cloned().unwrap();
+        let bytes = fs::read(library.path().join(PRIVATE_FOLDER).join(&first.file)).unwrap();
+        run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+        let mut record = library.record();
+        record.written.insert(1, first.clone());
+        record.save(library.path()).unwrap();
+        if !is_deleted {
+            fs::write(library.path().join(PRIVATE_FOLDER).join(&first.file), bytes).unwrap();
+        }
+
+        run_at(&library, &home, FIRST_RUN_MS + 3 * DAY_MS);
+
+        assert_eq!(home.names(), inside, "deleted: {is_deleted}");
+        assert!(library.private_names().is_empty(), "deleted: {is_deleted}");
+        assert!(recorded_in(&library, BackupPlace::InsideApp).is_empty());
+        let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+        assert!(recorded.into_iter().map(|(name, _)| name).eq(inside));
+    }
+}
+
+#[tokio::test]
+async fn a_file_inside_the_app_that_is_not_the_backup_written_there_is_neither_moved_nor_deleted() {
+    let (library, scratch) = keeping_three("job-not-moved").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let inside = kept_inside(&library, 0, 2).await;
+    let changed = library.path().join(PRIVATE_FOLDER).join(&inside[0]);
+    fs::write(&changed, b"something else").unwrap();
+
+    run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(home.names(), inside[1..]);
+    assert_eq!(fs::read(&changed).unwrap(), b"something else");
+}
+
+#[tokio::test]
+async fn backups_stay_inside_the_app_while_the_home_folder_takes_no_files() {
+    let (library, scratch) = keeping_three("job-still-offline").await;
+    let folder = FlakyFolder {
+        inner: ProviderFolder(scratch.path().join("Backups")),
+        failing: Cell::new(true),
+    };
+    let inside = kept_inside(&library, 0, 2).await;
+
+    let offline = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * DAY_MS);
+    let still_inside = library.private_names();
+    folder.failing.set(false);
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 3 * DAY_MS);
+
+    assert_eq!(offline, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(still_inside[..2], inside);
+    assert_eq!(folder.names().unwrap().len(), 3);
+    assert!(library.private_names().is_empty());
+}
+
+#[tokio::test]
+async fn slow_renames_while_moving_backups_home_leave_no_backup_twice_and_none_untracked() {
+    let (library, scratch) = keeping_three("job-slow-moving").await;
+    let path = scratch.path().join("Backups");
+    let folder = UnheardRename {
+        inner: ProviderFolder(path.clone()),
+        ends: Cell::new(RenameEnds::TimedOut),
+    };
+    let inside = kept_inside(&library, 0, 1).await;
+
+    for day in 1..4 {
+        run_at(&library, &Fixed(&folder), FIRST_RUN_MS + day * DAY_MS);
+    }
+    folder.ends.set(RenameEnds::Heard);
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 4 * DAY_MS);
+
+    let kept = names_in(&path);
+    assert!(kept.contains(&inside[0]), "{kept:?}");
+    assert!(kept.len() <= 3, "{kept:?}");
+    assert!(!kept.iter().any(|name| name.contains("-2.")), "{kept:?}");
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.into_iter().map(|(name, _)| name).eq(kept));
+    assert!(library.record().unfinished.is_empty());
+}
+
+/// Gives up on naming a file, and names it only once the file is to be deleted for the second time, as a provider slow with both.
+struct RenamedAtTheLast {
+    inner: ProviderFolder,
+    pending: Cell<Option<(String, String)>>,
+    deletes: Cell<usize>,
+}
+
+impl BackupFolder for RenamedAtTheLast {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        if self.deletes.get() > 0 {
+            return self.inner.rename(from, to);
+        }
+        self.pending.set(Some((from.to_owned(), to.to_owned())));
+        Err(io::Error::other("the provider took too long"))
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.deletes.set(self.deletes.get() + 1);
+        if self.deletes.get() == 1 {
+            return Err(io::Error::other("the provider took too long"));
+        }
+        if let Some((from, to)) = self.pending.take() {
+            self.inner.rename(&from, &to)?;
+        }
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_named_just_as_its_partial_is_deleted_is_still_found_by_the_next_run() {
+    let (library, scratch) = keeping_three("job-late-moving").await;
+    let path = scratch.path().join("Backups");
+    let folder = RenamedAtTheLast {
+        inner: ProviderFolder(path.clone()),
+        pending: Cell::new(None),
+        deletes: Cell::new(0),
+    };
+    kept_inside(&library, 0, 1).await;
+
+    for day in 1..3 {
+        run_at(&library, &Fixed(&folder), FIRST_RUN_MS + day * DAY_MS);
+    }
+
+    let kept = names_in(&path);
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.into_iter().map(|(name, _)| name).eq(kept));
+    assert!(library.private_names().is_empty());
+}
+
+/// Names a file late, answering that it did not, and lists nothing from then on while `offline`.
+struct GoneAfterRename {
+    inner: UnheardRename,
+    offline: Cell<bool>,
+    renames: Cell<usize>,
+}
+
+impl BackupFolder for GoneAfterRename {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        if self.offline.get() && self.renames.get() > 0 {
+            return Err(io::Error::other("the provider is offline"));
+        }
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.renames.set(self.renames.get() + 1);
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_home_folder_that_can_no_longer_be_listed_after_a_slow_rename_gets_no_more_that_run() {
+    let (library, scratch) = keeping_three("job-gone-moving").await;
+    let path = scratch.path().join("Backups");
+    let folder = GoneAfterRename {
+        inner: UnheardRename {
+            inner: ProviderFolder(path.clone()),
+            ends: Cell::new(RenameEnds::TimedOut),
+        },
+        offline: Cell::new(true),
+        renames: Cell::new(0),
+    };
+    let inside = kept_inside(&library, 0, 1).await;
+    library.link_folder("Another shelf").await;
+
+    let ended = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+    let renames = folder.renames.get();
+    let problem = library.record().folder_problem.map(|problem| problem.kind);
+    folder.offline.set(false);
+    folder.inner.ends.set(RenameEnds::Heard);
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(ended, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(renames, 1);
+    assert_eq!(problem, Some(FolderProblemKind::Unreachable));
+    let kept = names_in(&path);
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    assert_eq!(kept[0], inside[0]);
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.into_iter().map(|(name, _)| name).eq(kept));
+    assert!(library.private_names().is_empty());
+}
+
+/// Why the record of a backup brought home does not reach the disk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unrecorded {
+    NotSaved,
+    #[cfg(unix)]
+    FolderNotSynced,
+}
+
+impl Unrecorded {
+    const EACH: &[Self] = &[
+        Self::NotSaved,
+        #[cfg(unix)]
+        Self::FolderNotSynced,
+    ];
+
+    fn set(self, data_folder: &Path, is_failing: bool) {
+        match self {
+            Self::NotSaved => {
+                let in_the_way = data_folder.join("automatic-backup-record.json.partial");
+                if is_failing {
+                    fs::create_dir(in_the_way).unwrap();
+                } else {
+                    fs::remove_dir(in_the_way).unwrap();
+                }
+            }
+            #[cfg(unix)]
+            Self::FolderNotSynced => {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = if is_failing { 0o300 } else { 0o700 };
+                fs::set_permissions(data_folder, fs::Permissions::from_mode(mode)).unwrap();
+            }
+        }
+    }
+}
+
+/// Names a file and then stops the record in `data_folder` from reaching the disk, once.
+struct UnrecordedAfterRename<'a> {
+    inner: ProviderFolder,
+    data_folder: &'a Path,
+    why: Cell<Option<Unrecorded>>,
+}
+
+impl BackupFolder for UnrecordedAfterRename<'_> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)?;
+        if let Some(why) = self.why.take() {
+            why.set(self.data_folder, true);
+        }
+        Ok(())
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_moved_home_stays_inside_until_the_record_of_its_copy_is_on_the_disk() {
+    for &why in Unrecorded::EACH {
+        let (library, scratch) = keeping_three("job-unrecorded-moving").await;
+        let path = scratch.path().join("Backups");
+        let folder = UnrecordedAfterRename {
+            inner: ProviderFolder(path.clone()),
+            data_folder: library.path(),
+            why: Cell::new(Some(why)),
+        };
+        let inside = kept_inside(&library, 0, 2).await;
+
+        run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * DAY_MS);
+        why.set(library.path(), false);
+        let still_inside = library.private_names();
+        run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 3 * DAY_MS);
+
+        assert_eq!(still_inside, inside, "{why:?}");
+        let home = names_in(&path);
+        assert!(home.starts_with(&inside), "{why:?}: {home:?}");
+        assert!(library.private_names().is_empty(), "{why:?}");
+        let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+        assert!(recorded.into_iter().map(|(name, _)| name).eq(home));
+    }
+}
+
+/// A turn free when the run takes it, and wanted by a restore ever after.
+struct WantedAtOnce(Cell<bool>);
+
+impl SharedTurn for WantedAtOnce {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        self.0.replace(false).then_some(())
+    }
+
+    fn take(&self) {}
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+#[tokio::test]
+async fn moving_backups_home_waits_for_a_later_run_once_a_restore_waits() {
+    let (library, scratch) = keeping_three("job-restore-waits").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let inside = kept_inside(&library, 0, 2).await;
+
+    back_up_if_due(
+        library.path(),
+        &home,
+        &making_at(FIRST_RUN_MS + 2 * DAY_MS),
+        &Mutex::new(()),
+        &WantedAtOnce(Cell::new(true)),
+    );
+    let while_waiting = library.private_names();
+    run_at(&library, &home, FIRST_RUN_MS + 3 * DAY_MS);
+
+    assert_eq!(while_waiting, inside);
+    assert!(library.private_names().is_empty());
 }
 
 #[tokio::test]
@@ -957,6 +1437,76 @@ async fn prunes_only_backups_this_device_wrote_and_keeps_the_number_chosen() {
     expected.sort_unstable();
     assert_eq!(home.names(), expected);
     assert_eq!(library.record().written.len(), 3);
+}
+
+/// Changes the settings as a backup is being written, as someone on the page may.
+struct ChangingFolder<'a> {
+    inner: PathFolder,
+    data: &'a Path,
+    change: Cell<BackupSettingsChange>,
+}
+
+impl BackupFolder for ChangingFolder<'_> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.change.take().save(self.data)?;
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_change_made_during_a_run_counts_from_the_next_one() {
+    let library = TestLibrary::with_a_folder("job-changed-midway").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-changed-midway-home");
+    let folder = ChangingFolder {
+        inner: PathFolder(scratch.path().join("Backups")),
+        data: library.path(),
+        change: Cell::default(),
+    };
+    let kept = || names_in(&scratch.path().join("Backups")).len();
+    backed_up_by_hand(&library, &Fixed(&folder), 0..4);
+
+    folder.change.set(BackupSettingsChange {
+        on: Some(false),
+        every: Some(Every::Week),
+        keep: Some(Keep::Three),
+    });
+    library.link_folder("Fifth shelf").await;
+    let during = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 4 * DAY_MS);
+    let kept_during = kept();
+    library.link_folder("Sixth shelf").await;
+    let once_off = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 20 * DAY_MS);
+    let by_hand = now_at(&library, &Fixed(&folder), FIRST_RUN_MS + 21 * DAY_MS);
+
+    assert_eq!(during, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(kept_during, 5);
+    assert_eq!(
+        AutomaticBackups::read(library.path()),
+        AutomaticBackups {
+            on: false,
+            every: Every::Week,
+            keep: Keep::Three,
+        }
+    );
+    assert_eq!(once_off, BackupRun::Off);
+    assert_eq!(by_hand, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(kept(), 3);
 }
 
 /// A home folder on Android whose Backups folder keeps three automatic backups.
@@ -1108,7 +1658,7 @@ async fn a_copy_saved_over_a_safety_copy_outlives_the_restore_it_was_made_for() 
 
 /// Counts the steps taken in a folder and stops the process, as Android may, at the one chosen; a panic stands in for the stop, since nothing after it runs.
 struct StoppableFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     steps: Cell<usize>,
     full_reads: Cell<usize>,
     stops_at: Cell<Option<usize>>,
@@ -1117,7 +1667,7 @@ struct StoppableFolder {
 impl StoppableFolder {
     fn new(folder: PathBuf) -> Self {
         Self {
-            inner: PathFolder(folder),
+            inner: ProviderFolder(folder),
             steps: Cell::new(0),
             full_reads: Cell::new(0),
             stops_at: Cell::new(None),
@@ -1306,7 +1856,7 @@ async fn a_backup_that_could_not_be_recorded_is_never_written() {
 }
 
 /// Lists every file as holding nothing, as a provider that tells no size may.
-struct UnsizedFolder(PathFolder);
+struct UnsizedFolder(ProviderFolder);
 
 impl BackupFolder for UnsizedFolder {
     fn files(&self) -> io::Result<Vec<ListedFile>> {
@@ -1337,7 +1887,7 @@ impl BackupFolder for UnsizedFolder {
 #[tokio::test]
 async fn a_folder_that_lists_every_size_as_nothing_is_still_pruned() {
     let (library, scratch) = keeping_three("job-unsized").await;
-    let folder = UnsizedFolder(PathFolder(scratch.path().join("Backups")));
+    let folder = UnsizedFolder(ProviderFolder(scratch.path().join("Backups")));
 
     let written = backed_up_by_hand(&library, &Fixed(&folder), 0..5);
 
@@ -1346,7 +1896,7 @@ async fn a_folder_that_lists_every_size_as_nothing_is_still_pruned() {
 
 /// A provider that stalls on every read, or on every delete, until told to go on, and says when each begins.
 struct StallingFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     begun: std::sync::mpsc::Sender<()>,
     go_on: std::sync::mpsc::Receiver<()>,
     stalls_on: StalledStep,
@@ -1408,7 +1958,7 @@ async fn waits_for_one_step(step: StalledStep, unfinished_files: usize, left: us
         keep: Keep::Seven,
         ..AutomaticBackups::default()
     });
-    backed_up_by_hand(&library, &Fixed(&PathFolder(path.clone())), 0..7);
+    backed_up_by_hand(&library, &Fixed(&ProviderFolder(path.clone())), 0..7);
     library.choose(AutomaticBackups {
         keep: Keep::Three,
         ..AutomaticBackups::default()
@@ -1447,7 +1997,7 @@ async fn waits_for_one_step(step: StalledStep, unfinished_files: usize, left: us
             )
         });
         let folder = StallingFolder {
-            inner: PathFolder(path.clone()),
+            inner: ProviderFolder(path.clone()),
             begun,
             go_on: told,
             stalls_on: step,
@@ -1470,7 +2020,7 @@ async fn waits_for_one_step(step: StalledStep, unfinished_files: usize, left: us
     library.link_folder("After the restore").await;
     run_at(
         &library,
-        &Fixed(&PathFolder(path.clone())),
+        &Fixed(&ProviderFolder(path.clone())),
         FIRST_RUN_MS + 9 * DAY_MS,
     );
     assert_eq!(names_in(&path).len(), 3);
@@ -1489,7 +2039,7 @@ fn reads_a_listed_file_s_size_and_name() {
 
 /// Renames a file but answers that it did not, or stops the process, as a rename that outlasts its time limit or a run stopped just after it does.
 struct UnheardRename {
-    inner: PathFolder,
+    inner: ProviderFolder,
     ends: Cell<RenameEnds>,
 }
 
@@ -1533,7 +2083,7 @@ async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_
         let (library, scratch) = keeping_three("job-unheard").await;
         let path = scratch.path().join("Backups");
         let folder = UnheardRename {
-            inner: PathFolder(path.clone()),
+            inner: ProviderFolder(path.clone()),
             ends: Cell::new(ends),
         };
         for day in 0..5 {
@@ -1563,7 +2113,7 @@ async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_
 
 /// Refuses to delete one file while `refusing`, as a provider busy with it.
 struct UndeletableFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     name: String,
     refusing: Cell<bool>,
 }
@@ -1611,7 +2161,7 @@ async fn a_backup_copied_to_its_name_before_its_partial_went_is_recorded_once_an
     });
     record.save(library.path()).unwrap();
     let folder = UndeletableFolder {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         name: partial.clone(),
         refusing: Cell::new(true),
     };
@@ -1641,7 +2191,7 @@ async fn a_safety_copy_named_but_not_recorded_is_listed_and_never_pruned() {
     let (library, scratch) = keeping_three("job-unheard-safety").await;
     let path = scratch.path().join("Backups");
     let folder = UnheardRename {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         ends: Cell::new(RenameEnds::TimedOut),
     };
     let bytes = backup_of(&library).await;
@@ -1668,7 +2218,7 @@ async fn a_file_saved_under_the_name_an_unrecorded_backup_was_given_is_not_taken
     let (library, scratch) = keeping_three("job-unheard-saved-over").await;
     let path = scratch.path().join("Backups");
     let folder = UnheardRename {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         ends: Cell::new(RenameEnds::TimedOut),
     };
     now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
@@ -1688,7 +2238,7 @@ async fn a_file_saved_under_the_name_an_unrecorded_backup_was_given_is_not_taken
 
 /// Reads nothing while `failing`, as a provider gone offline since it listed the folder, or not the one file `only` names.
 struct UnreadFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     only: Option<String>,
     failing: Cell<bool>,
 }
@@ -1723,7 +2273,7 @@ async fn backups_that_cannot_be_read_now_are_kept_until_a_run_can_tell_whose_the
     let (library, scratch) = keeping_three("job-unread").await;
     let folder = scratch.path().join("Backups");
     let unread = UnreadFolder {
-        inner: PathFolder(folder.clone()),
+        inner: ProviderFolder(folder.clone()),
         only: None,
         failing: Cell::new(false),
     };
@@ -1747,7 +2297,7 @@ async fn backups_that_cannot_be_read_now_are_kept_until_a_run_can_tell_whose_the
 #[tokio::test]
 async fn a_backup_that_can_never_be_read_costs_no_newer_backup() {
     let (library, scratch) = keeping_three("job-never-read").await;
-    let folder = PathFolder(scratch.path().join("Backups"));
+    let folder = ProviderFolder(scratch.path().join("Backups"));
     let [unread] = backed_up_by_hand(&library, &Fixed(&folder), 0..1)
         .try_into()
         .unwrap();
@@ -1771,7 +2321,7 @@ async fn an_unfinished_file_that_cannot_be_read_now_is_left_for_a_run_that_can()
     let scratch = ScratchFolder::new("job-unfinished-unread-home");
     let path = scratch.path().join("Backups");
     let folder = UnreadFolder {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         only: None,
         failing: Cell::new(true),
     };
@@ -1925,6 +2475,7 @@ fn sample_record() -> BackupRecord {
         device: Some("Sample Phone".to_owned()),
         size: Some(size),
         digest: Some(digest.to_owned()),
+        travelled: false,
     };
     let failed_at_ms = FIRST_RUN_MS - DAY_MS;
     BackupRecord {
@@ -2018,22 +2569,264 @@ fn a_record_from_before_contents_were_kept_reads_with_its_backups_unidentified()
 }
 
 #[tokio::test]
-async fn a_lost_record_prunes_nothing_older() {
-    let library = TestLibrary::with_a_folder("job-lost").await;
+async fn a_lost_record_prunes_nothing_older_in_the_home_folder() {
+    let (library, scratch) = keeping_three("job-lost").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let mut written = backed_up_daily(&library, &home, 3).await;
+    fs::remove_file(library.path().join("automatic-backup-record.json")).unwrap();
+    library.link_folder("After the record was lost").await;
+
+    let after = run_at(&library, &home, FIRST_RUN_MS + 10 * DAY_MS);
+
+    assert_eq!(after, BackupRun::Written(BackupPlace::HomeBackups));
+    written.push(library.record().last_success.unwrap().file);
+    written.sort_unstable();
+    assert_eq!(home.names(), written);
+}
+
+/// Three automatic backups and a copy made before a restore on an earlier phone, brought to a new one inside the app without their record.
+async fn on_a_new_phone(name: &str) -> (TestLibrary, Vec<String>) {
+    let new = TestLibrary::with_a_folder(name).await;
+    new.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let names = brought_to(&new, name).await;
+    assert_eq!(new.private_names(), names);
+    (new, names)
+}
+
+/// Brings `new` what an earlier phone kept inside the app, without its record, and answers the names.
+async fn brought_to(new: &TestLibrary, name: &str) -> Vec<String> {
+    let earlier = TestLibrary::with_a_folder(&format!("{name}-earlier")).await;
+    backed_up_daily(&earlier, &NoHomeFolders, 3).await;
+    let bytes = backup_of(&earlier).await;
+    keep_copy_at(&earlier, &NoHomeFolders, FIRST_RUN_MS + 3 * DAY_MS, &bytes).unwrap();
+    let brought = new.path().join(PRIVATE_FOLDER);
+    fs::create_dir_all(&brought).unwrap();
+    for file in earlier.private_names() {
+        fs::copy(
+            earlier.path().join(PRIVATE_FOLDER).join(&file),
+            brought.join(&file),
+        )
+        .unwrap();
+    }
+    let names = earlier.private_names();
+    assert_eq!(names.len(), 4);
+    names
+}
+
+fn asked_for_recent(
+    library: &TestLibrary,
+    homes: &dyn HomeFolders,
+    folder_steps: &Mutex<()>,
+) -> Vec<(crate::RecentKind, String, i64, String)> {
+    let making = Making {
+        device: "New Phone".to_owned(),
+        ..making_at(FIRST_RUN_MS + 20 * DAY_MS)
+    };
+    let reply = crate::answer(
+        library.path(),
+        homes,
+        &making,
+        (folder_steps, &FreeTurn),
+        crate::FolderRequest::Recent,
+    );
+    let crate::FolderReply::Recent { backups } = reply else {
+        panic!("{reply:?}");
+    };
+    backups
+        .into_iter()
+        .map(|backup| (backup.kind, backup.id.file, backup.at_ms, backup.device))
+        .collect()
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_are_recent_ones_there_by_their_own_dates() {
+    let (library, brought) = on_a_new_phone("job-brought").await;
+
+    let recent = asked_for_recent(&library, &NoHomeFolders, &Mutex::new(()));
+
+    let phone = || "Sample Phone".to_owned();
+    let day = |day| FIRST_RUN_MS + day * DAY_MS;
+    assert_eq!(
+        recent,
+        [
+            (
+                crate::RecentKind::Automatic,
+                brought[2].clone(),
+                day(2),
+                phone()
+            ),
+            (
+                crate::RecentKind::Automatic,
+                brought[1].clone(),
+                day(1),
+                phone()
+            ),
+            (
+                crate::RecentKind::Automatic,
+                brought[0].clone(),
+                day(0),
+                phone()
+            ),
+            (
+                crate::RecentKind::BeforeRestoring,
+                brought[3].clone(),
+                1,
+                phone()
+            ),
+        ]
+    );
+    assert_eq!(library.private_names(), brought);
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_are_pruned_before_any_it_makes_and_safety_copies_never() {
+    let (library, brought) = on_a_new_phone("job-brought-pruned").await;
+
+    let own = backed_up_later(&library, &NoHomeFolders, 10, 2).await;
+
+    let mut kept = vec![brought[2].clone(), brought[3].clone()];
+    kept.extend(own);
+    kept.sort_unstable();
+    assert_eq!(library.private_names(), kept);
+    assert_eq!(library.record().before_restore.len(), 1);
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_phone_that_has_its_own_go_before_any_of_those() {
+    let library = TestLibrary::with_a_folder("job-brought-after-own").await;
     library.choose(AutomaticBackups {
         keep: Keep::Three,
         ..AutomaticBackups::default()
     });
-    let mut written = backed_up_daily(&library, &NoHomeFolders, 3).await;
-    fs::remove_file(library.path().join("automatic-backup-record.json")).unwrap();
-    library.link_folder("After the record was lost").await;
+    let mut own = backed_up_later(&library, &NoHomeFolders, 10, 2).await;
+    let brought = brought_to(&library, "job-brought-after-own").await;
 
-    let after = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 10 * DAY_MS);
+    own.extend(backed_up_later(&library, &NoHomeFolders, 12, 1).await);
 
-    assert_eq!(after, BackupRun::Written(BackupPlace::InsideApp));
-    written.push(library.record().last_success.unwrap().file);
-    written.sort_unstable();
-    assert_eq!(library.private_names(), written);
+    let kept = [&own[..], &brought[3..]].concat();
+    assert_eq!(library.private_names(), kept);
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_are_known_there_with_automatic_backups_off() {
+    let (library, brought) = on_a_new_phone("job-brought-off").await;
+    library.choose(AutomaticBackups {
+        on: false,
+        ..AutomaticBackups::default()
+    });
+
+    let run = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 10 * DAY_MS);
+
+    assert_eq!(run, BackupRun::Off);
+    let recorded: Vec<String> = recorded_in(&library, BackupPlace::InsideApp)
+        .into_iter()
+        .map(|(file, _)| file)
+        .collect();
+    assert_eq!(recorded, brought[..3]);
+    assert_eq!(library.private_names(), brought);
+}
+
+#[tokio::test]
+async fn a_file_brought_to_a_new_phone_that_is_no_whole_backup_of_the_app_s_is_left_and_not_listed()
+{
+    let (library, brought) = on_a_new_phone("job-brought-other").await;
+    let folder = library.path().join(PRIVATE_FOLDER);
+    let whole = fs::read(folder.join(&brought[0])).unwrap();
+    for name in &brought {
+        fs::remove_file(folder.join(name)).unwrap();
+    }
+    fs::create_dir(folder.join("omnileaf-2026-10-01-0900.omnileaf-backup")).unwrap();
+    let files: [(&str, &[u8]); 6] = [
+        ("omnileaf-2026-10-02-0900.omnileaf-backup", &whole[..0]),
+        (
+            "omnileaf-2026-10-03-0900.omnileaf-backup",
+            &whole[..whole.len() / 2],
+        ),
+        (
+            "omnileaf-2026-10-04-0900.omnileaf-backup",
+            &whole[..whole.len() - 1],
+        ),
+        (
+            "omnileaf-2026-10-05-0900.omnileaf-backup",
+            b"something else",
+        ),
+        (
+            "omnileaf-2026-10-06-0900.omnileaf-backup.partial",
+            &whole[..],
+        ),
+        ("saved by hand.omnileaf-backup", &whole[..]),
+    ];
+    for (name, bytes) in files {
+        fs::write(folder.join(name), bytes).unwrap();
+    }
+    let others = library.private_names();
+
+    let recent = asked_for_recent(&library, &NoHomeFolders, &Mutex::new(()));
+    let own = backed_up_later(&library, &NoHomeFolders, 10, 4).await;
+
+    assert!(recent.is_empty(), "{recent:?}");
+    let left: Vec<String> = library
+        .private_names()
+        .into_iter()
+        .filter(|name| !own.contains(name))
+        .collect();
+    assert_eq!(left, others);
+}
+
+#[tokio::test]
+async fn a_backup_begun_and_never_recorded_is_not_taken_for_one_a_transfer_brought() {
+    let library = TestLibrary::with_a_folder("job-begun-here").await;
+    let bytes = backup_of(&library).await;
+    let folder = library.path().join(PRIVATE_FOLDER);
+    fs::create_dir_all(&folder).unwrap();
+    let name = "omnileaf-2026-10-02-0900.omnileaf-backup";
+    fs::write(folder.join(name), &bytes).unwrap();
+    let mut record = library.record();
+    record
+        .unfinished
+        .push(unfinished(format!("{name}.partial"), &bytes));
+    record.save(library.path()).unwrap();
+
+    let recent = asked_for_recent(&library, &NoHomeFolders, &Mutex::new(()));
+
+    assert!(recent.is_empty(), "{recent:?}");
+    assert!(library.record().written.is_empty());
+}
+
+#[tokio::test]
+async fn recent_backups_are_told_while_a_run_writes_and_those_brought_later() {
+    let (library, _) = on_a_new_phone("job-brought-busy").await;
+    let folder_steps = Mutex::new(());
+    let writing = folder_steps.lock().unwrap();
+
+    let while_writing = asked_for_recent(&library, &NoHomeFolders, &folder_steps);
+    drop(writing);
+    let after = asked_for_recent(&library, &NoHomeFolders, &folder_steps);
+
+    assert!(while_writing.is_empty());
+    assert_eq!(after.len(), 4);
+}
+
+#[tokio::test]
+async fn backups_brought_to_a_new_phone_show_until_a_run_moves_them_to_its_home_folder() {
+    let (library, brought) = on_a_new_phone("job-brought-home").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-brought-home-folder");
+    let home = HomeBackups::in_scratch(&scratch);
+    fs::create_dir_all(&home.folder).unwrap();
+
+    let before = asked_for_recent(&library, &home, &Mutex::new(()));
+    run_at(&library, &home, FIRST_RUN_MS + 10 * DAY_MS);
+    let after = asked_for_recent(&library, &home, &Mutex::new(()));
+
+    assert_eq!(before.len(), 4);
+    assert_eq!(library.private_names(), brought[3..]);
+    assert_eq!(home.names().len(), 3);
+    assert_eq!(home.names()[..2], brought[1..3]);
+    assert_eq!(after.len(), 4);
 }
 
 #[tokio::test]
@@ -2069,7 +2862,7 @@ async fn a_backup_that_does_not_read_back_is_never_named_prunes_nothing_and_goes
     let scratch = ScratchFolder::new("job-unreadable-home");
     let home = HomeBackups::in_scratch(&scratch);
     let older = backed_up_daily(&library, &home, 3).await;
-    let unreadable = UnreadableFolder(PathFolder(home.folder.clone()));
+    let unreadable = UnreadableFolder(ProviderFolder(home.folder.clone()));
     library.link_folder("Unreadable").await;
 
     let run = run_at(&library, &Fixed(&unreadable), FIRST_RUN_MS + 3 * DAY_MS);
@@ -2095,7 +2888,7 @@ async fn a_folder_that_refuses_writing_or_renaming_sends_backups_inside_the_app_
         library.home_on_android().await;
         let scratch = ScratchFolder::new("job-refusing-home");
         let refusing = RefusingFolder {
-            inner: PathFolder(scratch.path().join("Backups")),
+            inner: ProviderFolder(scratch.path().join("Backups")),
             refuses,
         };
 
@@ -2154,12 +2947,13 @@ fn unfinished(file: String, bytes: &[u8]) -> crate::KeptBackup {
         device: None,
         size: Some(bytes.len() as u64),
         digest: Some(blake3::hash(bytes).to_hex().to_string()),
+        travelled: false,
     }
 }
 
 /// Notes whether the shared turn was free each time the run listed the folder.
 struct TurnWatchingFolder<'a> {
-    inner: PathFolder,
+    inner: ProviderFolder,
     turn: &'a Mutex<()>,
     turn_was_free: Cell<bool>,
 }
@@ -2195,7 +2989,7 @@ async fn the_shared_turn_is_free_before_any_folder_step_so_a_slow_folder_never_h
     let scratch = ScratchFolder::new("job-turn-free-home");
     let turn = Mutex::new(());
     let watching = TurnWatchingFolder {
-        inner: PathFolder(scratch.path().join("Backups")),
+        inner: ProviderFolder(scratch.path().join("Backups")),
         turn: &turn,
         turn_was_free: Cell::new(false),
     };
@@ -2247,7 +3041,7 @@ impl HomeFolders for HomesByTree {
         } else {
             &self.first
         };
-        Box::new(PathFolder(folder.clone()))
+        Box::new(ProviderFolder(folder.clone()))
     }
 }
 
@@ -2288,7 +3082,7 @@ async fn a_new_home_folder_prunes_only_what_was_written_there() {
 
 /// A folder whose writes fail for a while, as an offline cloud provider's do, and work again afterwards.
 struct FlakyFolder {
-    inner: PathFolder,
+    inner: ProviderFolder,
     failing: Cell<bool>,
 }
 
@@ -2323,7 +3117,7 @@ async fn recent_lists_private_fallback_and_readable_home_safety_copies() {
     library.home_on_android().await;
     let home = ScratchFolder::new("recent-private-fallback-home");
     let provider = FlakyFolder {
-        inner: PathFolder(home.path().join("Backups")),
+        inner: ProviderFolder(home.path().join("Backups")),
         failing: Cell::new(true),
     };
     let homes = Fixed(&provider);
@@ -2371,7 +3165,7 @@ async fn a_transient_failure_is_tried_again_on_the_next_run_and_keeps_its_first_
     library.home_on_android().await;
     let scratch = ScratchFolder::new("job-flaky-home");
     let flaky = FlakyFolder {
-        inner: PathFolder(scratch.path().join("Backups")),
+        inner: ProviderFolder(scratch.path().join("Backups")),
         failing: Cell::new(true),
     };
 
@@ -2399,10 +3193,10 @@ async fn a_folder_that_cannot_hold_backups_is_tried_again_once_a_home_folder_is_
     library.home_on_android().await;
     let scratch = ScratchFolder::new("job-chosen-again-home");
     let refusing = RefusingFolder {
-        inner: PathFolder(scratch.path().join("Backups")),
+        inner: ProviderFolder(scratch.path().join("Backups")),
         refuses: RefusedStep::OpeningForWriting,
     };
-    let working = PathFolder(scratch.path().join("Backups"));
+    let working = ProviderFolder(scratch.path().join("Backups"));
 
     let refused = run_at(&library, &Fixed(&refusing), FIRST_RUN_MS);
     library.link_folder("Another shelf").await;
@@ -2759,6 +3553,23 @@ async fn backing_up_now_an_empty_library_writes_nothing() {
         crate::BackUpNow::NothingToBackUp
     );
     assert!(library.private_names().is_empty());
+}
+
+#[tokio::test]
+async fn backing_up_now_while_a_restore_begins_says_the_backup_stopped() {
+    let library = TestLibrary::with_a_folder("job-now-overtaken").await;
+
+    let run = crate::back_up_now(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &RestoredDuringTheRun(Cell::new(0)),
+    );
+
+    assert_eq!(run, BackupRun::Overtaken);
+    assert_eq!(crate::BackUpNow::from(run), crate::BackUpNow::Stopped);
+    assert_eq!(library.record().last_success, None);
 }
 
 #[tokio::test]
@@ -3138,6 +3949,40 @@ fn the_folders_a_restore_named_are_asked_for_until_put_off_and_again_after_the_n
 }
 
 #[test]
+fn a_folder_given_up_is_asked_for_no_more_and_one_like_it_still_is() {
+    let folder = |name: &str| crate::FolderToLink {
+        name: name.to_owned(),
+        place: "Internal storage".to_owned(),
+    };
+    let mut asked =
+        crate::RestoredFolders::named(vec![folder("Shelf"), folder("Attic"), folder("Shelf")]);
+    asked.put_off = true;
+
+    asked.give_up(&folder("Shelf"));
+    asked.give_up(&folder("Never named"));
+
+    assert_eq!(asked.folders, [folder("Attic"), folder("Shelf")]);
+    assert!(asked.restored && asked.put_off);
+}
+
+#[test]
+fn a_linked_folder_removed_from_the_library_is_not_asked_for_again() {
+    let folder = |name: &str| crate::FolderToLink {
+        name: name.to_owned(),
+        place: "Internal storage".to_owned(),
+    };
+    let mut asked =
+        crate::RestoredFolders::named(vec![folder("Shelf"), folder("Shelf"), folder("Attic")]);
+
+    asked.give_up_removed(
+        &[folder("Shelf"), folder("Attic")],
+        &[folder("Shelf"), folder("Shelf"), folder("Attic")],
+    );
+
+    assert_eq!(asked.folders, [folder("Shelf"), folder("Attic")]);
+}
+
+#[test]
 fn a_folder_request_and_its_reply_cross_as_tagged_json() {
     let request = serde_json::to_value(crate::FolderRequest::KeepBeforeRestore {
         staged: PathBuf::from("/cache/staged"),
@@ -3319,7 +4164,7 @@ async fn a_folder_named_like_a_backup_is_not_one_left_in_the_home_folder() {
 }
 
 #[tokio::test]
-async fn the_newest_backups_left_in_the_home_folder_come_first_and_no_more_than_are_tried() {
+async fn the_backups_left_in_the_home_folder_come_the_newest_first() {
     let scratch = ScratchFolder::new("job-left-order");
     let homes = HomeBackups::in_scratch(&scratch);
     let library = TestLibrary::empty("job-left-order").await;
@@ -3339,7 +4184,10 @@ async fn the_newest_backups_left_in_the_home_folder_come_first_and_no_more_than_
         .map(|left| left.made_on)
         .collect();
 
-    assert_eq!(days, ["2026-10-12", "2026-10-11", "2026-10-10"]);
+    assert_eq!(
+        days,
+        ["2026-10-12", "2026-10-11", "2026-10-10", "2026-10-09"]
+    );
 }
 
 #[tokio::test]
@@ -3349,7 +4197,7 @@ async fn a_backup_this_install_named_but_never_recorded_is_not_one_an_earlier_in
     let library = TestLibrary::with_a_folder("job-left-unheard").await;
     library.home_on_android().await;
     let folder = UnheardRename {
-        inner: PathFolder(path.clone()),
+        inner: ProviderFolder(path.clone()),
         ends: Cell::new(RenameEnds::TimedOut),
     };
     now_at(&library, &Fixed(&folder), FIRST_RUN_MS);

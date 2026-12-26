@@ -1,4 +1,4 @@
-import { CircleCheck } from "@lucide/svelte";
+import { CircleAlert, CircleCheck } from "@lucide/svelte";
 
 import type {
   AutomaticBackups,
@@ -50,6 +50,7 @@ export class BackupsPage {
   #foldersRead = 0;
   #active = true;
   #leaveWork: (() => void) | undefined;
+  #changing: Promise<unknown> | undefined;
 
   constructor(
     private readonly backups: BackupsCommands,
@@ -70,7 +71,9 @@ export class BackupsPage {
     ]);
   }
 
+  /** Reads the status once no change to the settings is under way, whose own answer may be older than a backup that just ended. */
   async #readStatus(): Promise<void> {
+    await this.#changing;
     const read = ++this.#statusRead;
     const status = await this.backups.automaticBackups();
     if (
@@ -117,15 +120,19 @@ export class BackupsPage {
 
   async change(settings: Partial<AutomaticBackups>): Promise<void> {
     const before = this.status;
-    if (
-      !this.#isActive() ||
-      before === undefined ||
-      this.isChanging ||
-      this.isBackingUp
-    ) {
+    if (!this.#isActive() || before === undefined || this.isChanging) {
       return;
     }
     this.isChanging = true;
+    const saving = this.#save(before, settings);
+    this.#changing = Promise.allSettled([saving]);
+    await saving;
+  }
+
+  async #save(
+    before: BackupStatus,
+    settings: Partial<AutomaticBackups>,
+  ): Promise<void> {
     ++this.#statusRead;
     const next = { ...before.settings, ...settings };
     const reloadsRecent = next.keep !== before.settings.keep;
@@ -134,10 +141,10 @@ export class BackupsPage {
     }
     this.status = { ...before, settings: next };
     try {
-      const changed = await this.backups.changeAutomaticBackups(settings);
+      const answer = await this.backups.changeAutomaticBackups(settings);
       ++this.#statusRead;
-      this.status = changed.status === "ok" ? changed.data : before;
-      if (this.#isActive() && changed.status === "ok") {
+      this.status = answer.status === "ok" ? answer.data : before;
+      if (this.#isActive() && answer.status === "ok") {
         this.onRead();
       }
       if (reloadsRecent && this.#isActive()) {
@@ -225,6 +232,13 @@ export class BackupsPage {
           tone: "plain",
           icon: CircleCheck,
           title: m.backups_nothing_to_back_up(),
+        });
+        return;
+      case "stopped":
+        this.notices().show({
+          tone: "plain",
+          icon: CircleAlert,
+          title: m.backups_backup_stopped(),
         });
         return;
       case "failed":

@@ -11,11 +11,13 @@ import {
   framesPassed,
   isUncovered,
   LARGEST_TEXT_SCALE,
+  screenSizeOf,
   setTextScale,
   test,
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { followInApp } from "./follow-in-app.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import {
   devToolsFinger,
@@ -1699,3 +1701,23 @@ test.describe(
     });
   },
 );
+
+test("opens Library from the sidebar at the first click while books are being picked", async ({
+  page,
+}) => {
+  test.skip(screenSizeOf(page) !== "desktop", "a sidebar beside the picking");
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeVisible();
+  await followInApp(page, `/series/${SERIES_ID}`);
+  await bookCheckbox(page, 1).click();
+  await expect(bookCheckbox(page, 1)).toBeChecked();
+
+  await navigation(page).getByRole("link", { name: "Library" }).click();
+
+  await expect(page).toHaveURL("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeVisible();
+});

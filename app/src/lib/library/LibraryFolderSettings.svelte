@@ -5,10 +5,17 @@
 
   import { assertNever } from "#lib/assert-never.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import FoldersToLinkRows from "#lib/backups/FoldersToLinkRows.svelte";
+  import {
+    type PutOffCommands,
+    PutOffFolders,
+  } from "#lib/backups/put-off-folders.svelte.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
   import ChangeHomeRow from "#lib/first-launch/ChangeHomeRow.svelte";
   import type {
     FolderScanState,
+    FolderToLink,
     LibraryFolder,
     Platform,
   } from "#lib/ipc/bindings.ts";
@@ -31,6 +38,7 @@
   import { folderLocation } from "./folder-location";
   import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "./folder-adding.svelte";
+  import { folderRemovals } from "./folder-removals.ts";
   import { type FolderScanSource, followFolderScans } from "./folder-scans";
   import { folderTitle } from "./folder-title";
   import HomeFolder from "./HomeFolder.svelte";
@@ -46,6 +54,7 @@
   } from "./library-folders.svelte";
   import { ACTION_ICON_SIZE } from "./icon-size";
   import RowActionButton from "./RowActionButton.svelte";
+  import { listenForLibraryChanges } from "./library-changes.ts";
   import LinkedFolders from "./LinkedFolders.svelte";
   import NativeEmptiedFolderCard from "./NativeEmptiedFolderCard.svelte";
   import RemoveBooksDialog from "./RemoveBooksDialog.svelte";
@@ -74,6 +83,7 @@
     removeFolderBooks,
     folderScans,
     homeCommands,
+    putOffCommands,
     notices,
     usesStandIns,
     platform,
@@ -87,6 +97,7 @@
     removeFolderBooks: RemoveFolderBooks;
     folderScans: FolderScanSource;
     homeCommands: HomeCommands;
+    putOffCommands?: PutOffCommands | undefined;
     notices: Notices;
     usesStandIns: boolean;
     platform: Platform;
@@ -119,10 +130,45 @@
   });
 
   const adding = new FolderAdding(
-    () => addFolder(),
+    async (linkedBefore) => {
+      const result = await addFolder(linkedBefore);
+      void putOffFolders?.load();
+      return result;
+    },
     () => notices,
     { orders: folderOrderOffers() },
   );
+  const removals = folderRemovals();
+  const putOff = untrack(() => putOffCommands);
+  const putOffFolders =
+    putOff === undefined
+      ? undefined
+      : new PutOffFolders(putOff, () => notices, removals);
+  const toLink = $derived.by(() => {
+    const beingLinked = new Set(
+      adding.pendingImports.map(({ beingAdded }) => beingAdded.location),
+    );
+    return (putOffFolders?.shown ?? []).filter(
+      ({ name, place }) => !beingLinked.has(`${place} › ${name}`),
+    );
+  });
+
+  onMount(() => {
+    if (putOffFolders === undefined) {
+      return;
+    }
+    const load = (): Promise<void> => putOffFolders.load();
+    void load();
+    const stopRereading = removals.rereadWhenRemoved(load);
+    const stopListening = listenForLibraryChanges(() => {
+      void load();
+    }, reportFailure);
+    return () => {
+      stopRereading();
+      stopListening();
+    };
+  });
+
   const rescans = new Rescans(
     (id) => rescanFolder(id),
     (id) => removeFolderBooks(id),
@@ -223,8 +269,12 @@
     changeHomeButton?.focus();
   }
 
-  let linkedFolders: { focusRow: (folder: LibraryFolder) => void } | undefined =
-    $state();
+  let linkedFolders:
+    | {
+        focusRow: (folder: LibraryFolder) => void;
+        focusHeading: () => void;
+      }
+    | undefined = $state();
   let editingReadingOrder: LibraryFolder | undefined = $state();
   let readingOrderAsker: HTMLButtonElement | undefined;
 
@@ -395,6 +445,22 @@
   <RescanButton {folder} {rescans} {usesStandIns} />
 {/snippet}
 
+{#snippet foldersFromBackup()}
+  <FoldersToLinkRows
+    folders={toLink}
+    {usesStandIns}
+    isLinking={adding.isPickDisabled}
+    label={m.first_launch_from_backup()}
+    onLink={(folder: FolderToLink) => {
+      void adding.add(folder);
+    }}
+    onGiveUp={(folder: FolderToLink) => {
+      putOffFolders?.giveUp(folder, usesStandIns);
+      linkedFolders?.focusHeading();
+    }}
+  />
+{/snippet}
+
 {#snippet linkedActions(folder: LibraryFolder)}
   {@const shown = libraryFolderShown(folder, usesStandIns)}
   <RowActionButton
@@ -466,6 +532,7 @@
     listNotice={warnsAboveFolders ? emptiedNotices : undefined}
     isFoundEmpty={(folder: LibraryFolder) =>
       rescans.emptied(folder) !== undefined}
+    aboveAdd={toLink.length > 0 ? foldersFromBackup : undefined}
   >
     {#snippet status()}
       <RescanStatus status={rescans.status} {usesStandIns} kind="linked" />

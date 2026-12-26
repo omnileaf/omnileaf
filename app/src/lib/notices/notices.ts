@@ -79,6 +79,8 @@ export interface UndoOffer {
   readonly waitsWhileHidden?: boolean;
   /** Makes the change for good once it can no longer be undone. */
   readonly commit?: () => void;
+  /** An earlier offer this one covers whole, whose place it takes while that one still waits to show. */
+  readonly inPlaceOf?: UndoOffer;
 }
 
 export interface ToastHandle {
@@ -101,6 +103,10 @@ interface Shown {
   readonly toast: ToastHandle;
 }
 
+interface ShownOffer extends Shown {
+  readonly offer: UndoOffer;
+}
+
 let toastsMade = 0;
 
 export class Notices {
@@ -119,11 +125,13 @@ export class Notices {
   readonly #waiting: Notice[] = [];
   #untilGone: (() => Promise<void> | undefined) | undefined;
   #leaving = 0;
-  #undoWaiting: UndoOffer | undefined;
+  /** Offers made while a notice was leaving or others already waited, each to show for its whole time. */
+  readonly #undosWaiting: UndoOffer[] = [];
   readonly #afterClear = new Set<() => void>();
   #toastBatch = new ToastBatch();
-  #undoShown: (Shown & { readonly offer: UndoOffer }) | undefined;
-  #undoSettling: (Shown & { readonly offer: UndoOffer }) | undefined;
+  #undoShown: ShownOffer | undefined;
+  /** The offer whose notice was just dismissed, which its Undo button does before it undoes, so the change is made for good only once that button had its say. */
+  #undoSettling: ShownOffer | undefined;
 
   constructor(
     undoRules: () => UndoRules = () => NEW_UNDO_RULES,
@@ -150,7 +158,7 @@ export class Notices {
     return (
       this.#shown.size > 0 ||
       this.#waiting.length > 0 ||
-      this.#undoWaiting !== undefined
+      this.#undosWaiting.length > 0
     );
   }
 
@@ -160,8 +168,13 @@ export class Notices {
     }
   }
 
+  /** The newest offer still standing, shown or waiting. */
   get undoOffer(): UndoOffer | undefined {
-    return this.#undoShown?.offer ?? this.#undoWaiting;
+    return this.#undosWaiting.at(-1) ?? this.#undoShown?.offer;
+  }
+
+  get isUndoShown(): boolean {
+    return this.#undoShown !== undefined;
   }
 
   /** Where notices show one at a time, the next comes in only once the one going has gone; `untilGone` answers undefined where nothing needs waiting for. */
@@ -263,10 +276,18 @@ export class Notices {
       offer.commit?.();
       return;
     }
-    this.#undoShown?.toast.dismiss();
-    if (this.#leaving > 0) {
-      this.#undoWaiting?.commit?.();
-      this.#undoWaiting = offer;
+    const covered = this.#undosWaiting.findIndex(
+      (waiting) => waiting === offer.inPlaceOf,
+    );
+    if (covered >= 0) {
+      this.#undosWaiting[covered] = offer;
+      return;
+    }
+    if (this.#undosWaiting.length === 0) {
+      this.#undoShown?.toast.dismiss();
+    }
+    if (this.#leaving > 0 || this.#undosWaiting.length > 0) {
+      this.#undosWaiting.push(offer);
       return;
     }
     this.#presentUndo(offer);
@@ -281,7 +302,7 @@ export class Notices {
         offer: {
           ...offer,
           undo: () => {
-            this.undo();
+            this.#undoFrom(toast);
           },
         },
         toast,
@@ -309,23 +330,27 @@ export class Notices {
     }
   }
 
+  /** Undoes the change named by the notice on screen, and nothing while the newest change still waits to be named there. */
   undo(): void {
-    const waiting =
-      this.#undoShown === undefined ? this.#undoWaiting : undefined;
-    if (waiting !== undefined) {
-      this.#undoWaiting = undefined;
-      this.#releaseRoomUnlessNextIsComing();
-      waiting.undo();
+    if (this.#undoShown !== undefined) {
+      this.#undoFrom(this.#undoShown.toast);
+    }
+  }
+
+  #undoFrom(toast: ToastHandle): void {
+    const undone = [this.#undoShown, this.#undoSettling].find(
+      (offered) => offered?.toast === toast,
+    );
+    if (undone === undefined) {
       return;
     }
-    const shown = this.#undoShown ?? this.#undoSettling;
-    if (shown === undefined) {
-      return;
+    if (undone === this.#undoShown) {
+      this.#undoShown = undefined;
+    } else {
+      this.#undoSettling = undefined;
     }
-    this.#undoShown = undefined;
-    this.#undoSettling = undefined;
-    shown.toast.dismiss();
-    shown.offer.undo();
+    toast.dismiss();
+    undone.offer.undo();
   }
 
   withdraw(notice: Notice): void {
@@ -381,6 +406,9 @@ export class Notices {
   }
 
   release(): void {
+    if (!this.#isHeld) {
+      return;
+    }
     this.#isHeld = false;
     this.#startLapsesUnlessPaused();
   }
@@ -514,9 +542,9 @@ export class Notices {
   }
 
   #letNextIn(): void {
-    const offer = this.#undoWaiting;
+    const offer =
+      this.#undoShown === undefined ? this.#undosWaiting.shift() : undefined;
     if (offer !== undefined) {
-      this.#undoWaiting = undefined;
       this.#presentUndo(offer);
     }
     if (this.#shown.size > 0) {
@@ -532,8 +560,6 @@ export class Notices {
     if (!this.#shown.delete(id)) {
       return;
     }
-    this.#releaseRoomUnlessNextIsComing();
-    this.#letNextInOnceGone();
     clearTimeout(this.#lapses.get(id)?.timer);
     this.#lapses.delete(id);
     this.#heldWhileHidden.delete(id);
@@ -548,6 +574,7 @@ export class Notices {
     const undoShown = this.#undoShown;
     if (undoShown?.id === id) {
       this.#undoShown = undefined;
+      this.#undoSettling?.offer.commit?.();
       this.#undoSettling = undoShown;
       queueMicrotask(() => {
         if (this.#undoSettling === undoShown) {
@@ -556,6 +583,8 @@ export class Notices {
         }
       });
     }
+    this.#releaseRoomUnlessNextIsComing();
+    this.#letNextInOnceGone();
   }
 }
 

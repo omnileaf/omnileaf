@@ -164,8 +164,9 @@ function seriesOf({ order, index }: KeptPlace): SeriesId | undefined {
   return order[index]?.id;
 }
 
-function nearestTo(
-  { order, index }: KeptPlace,
+/** The series itself while it is still listed, and otherwise the closest one that is. */
+export function nearestTo(
+  { order, index }: Pick<KeptPlace, "order" | "index">,
   isListed: (id: SeriesId) => boolean,
 ): SeriesId | undefined {
   for (let away = 0; away < order.length; away += 1) {

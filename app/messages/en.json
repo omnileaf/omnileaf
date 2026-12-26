@@ -725,6 +725,7 @@
   "library_import_removed_files_stay": "The files stay where they are.",
   "library_folder_waiting_to_count": "Waiting to count",
   "library_folder_counting": "Counting…",
+  "library_folder_counting_name": "Counting {name}",
   "library_folder_counting_so_far": [
     {
       "declarations": ["input found", "local formattedFound = found: number"],
@@ -3307,6 +3308,7 @@
   "reader_background_grey": "Grey",
   "reader_background_white": "White",
   "reader_rotate_page": "Rotate",
+  "reader_bars": "Reader controls",
   "reader_controls": "Controls",
   "reader_controls_dark": "Dark",
   "reader_controls_match": "Match the app",
@@ -3901,6 +3903,7 @@
   "backups_footer": "Holds your progress, bookmarks, history, categories, tags, series edits, Library settings and folder names. Not your books.",
   "backups_backed_up": "Backed up",
   "backups_backup_failed": "Couldn’t back up. Nothing was saved.",
+  "backups_backup_stopped": "Backup stopped",
   "backups_nothing_to_back_up": "Nothing to back up yet.",
   "backups_try_again": "Try again",
   "backups_copy_title": "Save a copy",

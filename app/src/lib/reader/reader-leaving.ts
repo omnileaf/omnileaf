@@ -1,4 +1,5 @@
 import { afterNavigate, beforeNavigate, onNavigate } from "$app/navigation";
+import { navigating } from "$app/state";
 import type { ResolvedPathname } from "$app/types";
 import { reportFailure } from "#lib/errors/report-failure.ts";
 
@@ -14,14 +15,25 @@ interface Watch {
   readonly ended: (outcome: Outcome) => void;
 }
 
+/** SvelteKit asks nobody before a move that begins while another is under way, so a step back can be on its way without a word. */
+function isNavigating(): boolean {
+  return navigating.to !== null;
+}
+
 export function readerLeaving(
   wayBack: () => ReaderWayBack,
 ): () => Promise<void> {
   let leaving: Promise<void> | undefined;
   let watch: Watch | undefined;
 
-  beforeNavigate(() => {
-    watch?.started();
+  beforeNavigate(({ complete }) => {
+    const current = watch;
+    current?.started();
+    void complete.catch(() => {
+      if (watch === current && !isNavigating()) {
+        current?.ended("failed");
+      }
+    });
   });
 
   onNavigate((navigation) => {
@@ -62,7 +74,7 @@ export function readerLeaving(
       function popped(): void {
         clearTimeout(noNavigation);
         setTimeout(() => {
-          if (!hasStarted) {
+          if (!hasStarted && !isNavigating()) {
             finish("failed");
           }
         }, 0);

@@ -110,7 +110,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
   android: {
     ...PHONE_LOOK,
     root: "flex flex-1 flex-col gap-sm min-block-none",
-    list: "row-rules flex flex-1 flex-col overflow-y-auto mbs-xs pbe-sheet-bottom min-block-none",
+    list: "row-rules flex flex-1 flex-col overflow-y-auto min-block-none",
     progressRow:
       "data-progress:py-md data-progress:min-block-list-row-progress",
     titleLine: "flex flex-wrap items-center gap-x-sm gap-y-xs min-inline-none",
@@ -131,7 +131,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     progress: "mbs-icon-gap inline-reader-jump-progress",
     sort: "plain",
     sortTone: "text-muted",
-    sheetList: "flex flex-1 flex-col pbs-sm min-block-none",
+    sheetList: "flex flex-1 flex-col pbs-sm pbe-safe-bottom min-block-none",
     crowdedShow: "own-row",
     crowdedButton: "outline",
     crowdedTools: "grid grid-cols-2",

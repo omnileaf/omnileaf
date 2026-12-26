@@ -384,6 +384,23 @@ mod tests {
         );
     }
 
+    #[test]
+    fn leaves_a_library_it_cannot_copy_at_the_schema_it_had() {
+        let scratch = ScratchLibrary::new("no-copy");
+        drop(Database::open_with(&scratch.config, &[NOTES]).unwrap());
+        std::fs::remove_dir_all(&scratch.config.backup_dir).ok();
+        std::fs::write(&scratch.config.backup_dir, "in the way").unwrap();
+
+        let refused = Database::open_with(&scratch.config, &[NOTES, PINNED]);
+
+        assert!(matches!(refused, Err(Error::BackupFile { .. })));
+        let version: u32 = Connection::open(&scratch.config.path)
+            .unwrap()
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 1);
+    }
+
     fn book_ids(scratch: &ScratchLibrary) -> Vec<i64> {
         let connection = Connection::open(&scratch.config.path).unwrap();
         let mut statement = connection

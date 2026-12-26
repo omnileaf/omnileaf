@@ -14,6 +14,9 @@ import kotlin.time.Duration.Companion.seconds
 /** A cloud provider may fetch a folder's listing over the network before it answers. */
 internal val LISTING_BOUND = 15.seconds
 
+/** A provider answers for one document from what it holds, so a slow answer is given up on before it holds a book back. */
+private val DESCRIBING_BOUND = 1.seconds
+
 /** A cloud provider may download the whole document before it hands over a descriptor. */
 internal val OPENING_BOUND = 30.seconds
 
@@ -60,6 +63,9 @@ internal class FolderCalls(
         val isPlaced = request.optBoolean("place")
         return when (command) {
             "listDocuments" -> {
+                if (document != null && request.optBoolean("itself")) {
+                    return scope.withinBound(DESCRIBING_BOUND) { signal -> trees.describeDocument(tree, document, signal) }
+                }
                 val names = if (isPlaced && document != null) placeOf(tree, document) else null
                 scope.withinBound(LISTING_BOUND) { signal -> trees.children(tree, document, signal) }.put("names", names)
             }

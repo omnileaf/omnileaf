@@ -2,7 +2,12 @@ import { expect, test } from "vitest";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
 
-import { BackDepth, entryStateOf, followHistoryForBack } from "./android-back";
+import {
+  BackDepth,
+  entryStateOf,
+  followHistoryForBack,
+  onHistoryStep,
+} from "./android-back";
 
 const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
 
@@ -160,4 +165,22 @@ test.each(ELSEWHERE)("leaves the back gesture alone on %s", (platform) => {
   navigate();
 
   expect(told).toBe(0);
+});
+
+test("tells of a history step before a router that listened first hears it, until it stops", () => {
+  const heard: string[] = [];
+  const router = (): void => {
+    heard.push("router");
+  };
+  addEventListener("popstate", router);
+  const stop = onHistoryStep(() => {
+    heard.push("app");
+  });
+
+  dispatchEvent(new PopStateEvent("popstate"));
+  stop();
+  dispatchEvent(new PopStateEvent("popstate"));
+  removeEventListener("popstate", router);
+
+  expect(heard).toEqual(["app", "router", "router"]);
 });

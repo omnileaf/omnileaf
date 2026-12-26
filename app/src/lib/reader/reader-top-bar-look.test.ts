@@ -133,14 +133,14 @@ test("leads Android's top bar with a 40px back face inside a 48px target, follow
   );
 });
 
-test("runs Android's title up to the actions, which sit 8 apart and 4 from the end", async () => {
+test("runs Android's title to 4 from the actions, which sit 8 apart and 4 from the end", async () => {
   await openBar("android");
   const bookmark = boxNamed("button", "Bookmark this page");
   const settings = boxNamed("button", "Reading settings");
   const more = boxNamed("button", "More for Volume 2");
 
   expect(bookmark.left - jumpTrigger().getBoundingClientRect().right).toBe(
-    ACTION_GAP,
+    BAR_EDGE,
   );
   expect(settings.left - bookmark.right).toBe(ACTION_GAP);
   expect(more.left - settings.right).toBe(ACTION_GAP);
