@@ -207,9 +207,24 @@ async function openTheKeyboard(
   await page.setViewportSize(left);
 }
 
+/** Waits until every bar has slid into the room left for it, since the bars move aside for a panel or a camera after it has taken its place; it asks the animations themselves, as a page whose clock is held has no frames to settle by. */
+async function barsInPlace(page: Page): Promise<void> {
+  await page.getByRole("main").evaluate(async (screen) => {
+    await Promise.allSettled(
+      screen
+        .getAnimations({ subtree: true })
+        .filter(
+          ({ effect }) => effect?.getComputedTiming().iterations !== Infinity,
+        )
+        .map(({ finished }) => finished),
+    );
+  });
+}
+
 async function expectClearOfTheCamera(page: Page, sides: Sides): Promise<void> {
   const { width } = viewportOf(page);
   await expect.poll(() => sidesKept(page)).toEqual(sides);
+  await barsInPlace(page);
   await expect(async () => {
     const controls = await controlsShown(page);
     expect(controls).not.toEqual([]);
