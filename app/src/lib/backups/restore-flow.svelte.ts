@@ -104,6 +104,11 @@ export interface RestoreManner {
   readonly offersRetry?: boolean;
   /** Tells why a file was refused in the page's own way, answering false to leave it to the usual words. */
   readonly tellRefusal?: (refusal: Refusal, source: RestoreSource) => boolean;
+  /** Tells why a file was refused once its password was given, as `tellRefusal` does before. */
+  readonly tellRefusalOnceOpened?: (
+    refusal: Refusal,
+    source: RestoreSource,
+  ) => boolean;
   /** Says that the library was restored in the page's own way, answering nothing to leave it to the usual words. */
   readonly restoredNotice?: () => Notice | undefined;
   /** Keeps a backup whose restore was refused for now previewed, so it can be restored again. */
@@ -382,9 +387,14 @@ export class RestoreFlow {
         this.#letGo(step.handle);
         this.#warn(refusalWords("needsMoreMemory"));
         return;
-      case "damaged":
+      case "refused":
         this.step = IDLE;
-        this.#warn(refusalWords("damaged"));
+        if (
+          this.manner.tellRefusalOnceOpened?.(answer.refusal, this.#source) !==
+          true
+        ) {
+          this.#warn(refusalWords(answer.refusal));
+        }
         return;
       case "expired":
         this.step = IDLE;

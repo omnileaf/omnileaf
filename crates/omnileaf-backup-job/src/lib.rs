@@ -15,6 +15,7 @@ mod saved_file;
 mod settings;
 mod status;
 mod this_install;
+mod travelled;
 
 pub use automatic_runs::{AutomaticRun, back_up_if_due_telling, follow_automatic_runs};
 pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder};

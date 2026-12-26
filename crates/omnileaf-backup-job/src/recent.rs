@@ -35,7 +35,7 @@ pub enum RecentKind {
     BeforeRestoring,
 }
 
-/// This device's automatic backups in the folder backups go to now, at most the number kept, and every copy written before a restore there or inside the app, each still listed in its folder; a file this device did not record writing is never listed.
+/// This device's automatic backups in the folder backups go to now, at most the number kept, and every copy written before a restore there or inside the app, each still listed in its folder, with those a transfer brought inside the app until a run moves them; a file this device has no record of is never listed.
 #[must_use]
 pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<RecentBackup> {
     let record = BackupRecord::read(data_folder);
@@ -73,6 +73,12 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
         .written_in(current.0, current.1)
         .filter(|kept| current.2.contains(&kept.file))
         .collect();
+    if current.0 == BackupPlace::HomeBackups {
+        let travelled = record
+            .written_in(BackupPlace::InsideApp, None)
+            .filter(|kept| kept.travelled && is_listed(kept));
+        automatic.extend(travelled);
+    }
     automatic.sort_unstable_by(|left, right| newest_first(left, right));
     automatic.truncate(settings.keep.count());
     let before_restore = record.before_restore.iter().filter(|kept| is_listed(kept));

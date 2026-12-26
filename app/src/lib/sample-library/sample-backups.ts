@@ -71,6 +71,7 @@ const DAY_MS = 24 * HOUR_MS;
 const LAST_BACKUP_MS = Date.UTC(2026, 11, 20, 14, 2);
 /** The day an earlier install made the backup it left in the sample's home folder. */
 export const LEFT_IN_HOME_ON = "2026-10-12";
+const LEFT_IN_HOME_FILE = `omnileaf-${LEFT_IN_HOME_ON}-0900.omnileaf-backup`;
 const SAMPLE_DEVICE = "Pixel 9 Pro";
 const LEFT_OUT_SESSIONS = 1_240;
 const LATE_DAYS = 4;
@@ -475,10 +476,16 @@ export function sampleBackupCommands(
         : "failed",
     homeBackupMadeOn: () =>
       choice.leftInHome === true ? LEFT_IN_HOME_ON : null,
-    chooseHomeBackup: () =>
-      choice.leftInHome === true
-        ? { madeOn: LEFT_IN_HOME_ON, skippedNewer: false, chosen: choose() }
+    chooseHomeBackup: (unreadable) =>
+      choice.leftInHome === true && !unreadable.includes(LEFT_IN_HOME_FILE)
+        ? {
+            file: LEFT_IN_HOME_FILE,
+            madeOn: LEFT_IN_HOME_ON,
+            skippedNewer: false,
+            chosen: choose(),
+          }
         : {
+            file: null,
             madeOn: null,
             skippedNewer: false,
             chosen: { kind: "refused", refusal: "unreadable" },

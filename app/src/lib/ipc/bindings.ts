@@ -320,8 +320,8 @@ export const commands = {
 	undoRestore: (safetyCopy: SafetyCopyId) => typedError<UndoOutcome, IpcError>(__TAURI_INVOKE("undo_restore", { safetyCopy })),
 	/**  The day, as `2026-12-20`, of the newest backup an earlier install left in the home folder, when there is one. */
 	homeBackupMadeOn: () => typedError<string | null, IpcError>(__TAURI_INVOKE("home_backup_made_on")),
-	/**  Chooses the newest backup an earlier install left in the home folder that reads as one, as picking its file would, or answers why the newest was refused when none of those tried does. */
-	chooseHomeBackup: () => typedError<HomeBackupChosen, IpcError>(__TAURI_INVOKE("choose_home_backup")),
+	/**  Chooses the newest backup an earlier install left in the home folder that reads as one, as picking its file would, or answers why the newest was refused when none of those tried does; `unreadable` names the files the page found damaged with their password, which are left out. */
+	chooseHomeBackup: (unreadable: string[]) => typedError<HomeBackupChosen, IpcError>(__TAURI_INVOKE("choose_home_backup", { unreadable })),
 	recentBackups: () => typedError<RecentBackup[], IpcError>(__TAURI_INVOKE("recent_backups")),
 	foldersToLink: () => typedError<FoldersToLink, IpcError>(__TAURI_INVOKE("folders_to_link")),
 	putOffLinkingFolders: () => typedError<null, IpcError>(__TAURI_INVOKE("put_off_linking_folders")),
@@ -963,6 +963,8 @@ export type HomeArrival = "moved" | "moveFailed";
 
 /**  The backup taken from the ones an earlier install left in the home folder, with the day in its name. */
 export type HomeBackupChosen = {
+	/**  The file it was read from, by which the page has it left out once its password shows it damaged. */
+	file: string | null,
 	madeOn: string | null,
 	/**  A newer one there could not be read, so this is not the newest. */
 	skippedNewer: boolean,
@@ -1252,8 +1254,10 @@ export type OnCovers = {
 	showsContinueButton: boolean,
 };
 
-/**  How opening a backup sealed with a password ended; every outcome but a preview, damage and an expired handle keeps the backup for another try. */
-export type OpenedBackup = { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "wrongPassword" } | { kind: "passwordEmpty" } | { kind: "passwordTooLong" } | { kind: "needsMoreMemory" } | { kind: "damaged" } | { kind: "expired" };
+/**  How opening a backup sealed with a password ended; every outcome but a preview, a refusal and an expired handle keeps the backup for another try. */
+export type OpenedBackup = { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "wrongPassword" } | { kind: "passwordEmpty" } | { kind: "passwordTooLong" } | { kind: "needsMoreMemory" } | 
+/**  The backup itself failed once its password was right, and is let go of. */
+{ kind: "refused"; refusal: Refusal } | { kind: "expired" };
 
 export type OpenedBook = {
 	id: string & { readonly __brand: "BookId" },

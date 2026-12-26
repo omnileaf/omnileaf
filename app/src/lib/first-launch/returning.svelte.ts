@@ -18,7 +18,7 @@ import type {
   Refusal,
   RestorePreview,
 } from "#lib/ipc/bindings.ts";
-import { failureNotice } from "#lib/notices/notice-failure.ts";
+import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
@@ -58,6 +58,12 @@ export class Returning {
   #isFileOffered = false;
   /** The day of the backup at home being restored when newer ones there could not be read. */
   #olderDay: string | undefined;
+  /** The backup at home chosen last. */
+  #homeFile: string | undefined;
+  /** The backups in this home folder whose password showed them damaged, which are not offered again. */
+  #damagedAtHome: readonly string[] = [];
+  /** Says that the backup at home just opened is damaged, until what comes of the ones left says so too. */
+  #damagedNotice: Notice | undefined;
   #homeRead = 0;
   #foldersRead = 0;
 
@@ -90,6 +96,8 @@ export class Returning {
         },
         tellRefusal: (refusal, { kind }) =>
           kind === "home" && this.#offerFile(refusal),
+        tellRefusalOnceOpened: (refusal, { kind }) =>
+          kind === "home" && this.#refusedOnceOpened(refusal),
         restoredNotice: () =>
           this.#source === "home" && this.#olderDay !== undefined
             ? restoredOlderNotice(this.#olderDay)
@@ -122,6 +130,7 @@ export class Returning {
   async lookInHome(): Promise<void> {
     const read = ++this.#homeRead;
     this.#letGoOfEarlierTry();
+    this.#damagedAtHome = [];
     this.isLooking = true;
     try {
       const found = await this.restoring.homeBackupMadeOn();
@@ -243,8 +252,18 @@ export class Returning {
     return this.isRestored;
   }
 
+  /** Opens the backup with its password, and asks for the next one at home when that shows it damaged. */
   async open(password: string): Promise<void> {
+    const at = this.history.step();
+    const damagedBefore = this.#damagedAtHome.length;
     await this.#settleAfter(this.flow.open(password));
+    if (
+      this.#damagedAtHome.length > damagedBefore &&
+      this.history.step() === at &&
+      this.flow.canChoose
+    ) {
+      await this.#readNewest(at, () => this.flow.choose({ kind: "home" }));
+    }
   }
 
   async cancelPassword(): Promise<void> {
@@ -309,7 +328,9 @@ export class Returning {
   }
 
   async #chooseAtHome(): ReturnType<(typeof commands)["chooseBackup"]> {
-    const answer = await this.restoring.chooseHomeBackup();
+    const answer = await this.restoring.chooseHomeBackup([
+      ...this.#damagedAtHome,
+    ]);
     if (answer.status === "error") {
       return answer;
     }
@@ -317,7 +338,8 @@ export class Returning {
     return { status: "ok", data: answer.data.chosen };
   }
 
-  #noteHome({ chosen, madeOn, skippedNewer }: HomeBackupChosen): void {
+  #noteHome({ file, chosen, madeOn, skippedNewer }: HomeBackupChosen): void {
+    this.#homeFile = file ?? undefined;
     this.#olderDay = skippedNewer ? (madeOn ?? undefined) : undefined;
     if (chosen.kind !== "refused" && madeOn !== null) {
       this.homeBackupMadeOn = madeOn;
@@ -332,9 +354,34 @@ export class Returning {
     return kind === "home" ? this.restoreNewest() : this.chooseFile();
   }
 
+  /** Passes over a backup at home its password shows damaged, stops offering any for one from a newer app as before a password, and leaves any other failure to the usual words. */
+  #refusedOnceOpened(refusal: Refusal): boolean {
+    if (refusal === "fromNewerApp") {
+      return this.#offerFile(refusal);
+    }
+    if (refusal !== "damaged" || this.#homeFile === undefined) {
+      return false;
+    }
+    this.#damagedAtHome = [...this.#damagedAtHome, this.#homeFile];
+    this.#withdrawDamaged();
+    this.#damagedNotice = failureNotice(refusalWords(refusal), MAY_LAPSE);
+    this.notices().show(this.#damagedNotice);
+    return true;
+  }
+
+  #withdrawDamaged(): void {
+    if (this.#damagedNotice !== undefined) {
+      this.notices().withdraw(this.#damagedNotice);
+      this.#damagedNotice = undefined;
+    }
+  }
+
   /** None of the newest backups at home opened, so the step stops offering them and a file can be chosen instead. */
   #offerFile(refusal: Refusal): boolean {
     this.homeBackupMadeOn = undefined;
+    if (refusal !== "fromNewerApp") {
+      this.#withdrawDamaged();
+    }
     this.#fileOffer = {
       ...failureNotice(
         refusal === "fromNewerApp"
@@ -380,6 +427,7 @@ export class Returning {
       this.flow.cancel();
     }
     this.flow.withdrawRetry();
+    this.#withdrawDamaged();
     this.#dropFileOffer();
   }
 

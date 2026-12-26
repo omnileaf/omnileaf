@@ -426,6 +426,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   undoRestore: () => "failed",
   homeBackupMadeOn: () => null,
   chooseHomeBackup: () => ({
+    file: null,
     madeOn: null,
     skippedNewer: false,
     chosen: { kind: "refused", refusal: "unreadable" },

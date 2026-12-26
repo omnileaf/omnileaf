@@ -107,6 +107,8 @@ pub(crate) enum ChosenBackup {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HomeBackupChosen {
+    /// The file it was read from, by which the page has it left out once its password shows it damaged.
+    file: Option<String>,
     made_on: Option<String>,
     /// A newer one there could not be read, so this is not the newest.
     skipped_newer: bool,
@@ -140,7 +142,7 @@ impl ChosenBackup {
     }
 }
 
-/// How opening a backup sealed with a password ended; every outcome but a preview, damage and an expired handle keeps the backup for another try.
+/// How opening a backup sealed with a password ended; every outcome but a preview, a refusal and an expired handle keeps the backup for another try.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(
     tag = "kind",
@@ -160,7 +162,10 @@ pub(crate) enum OpenedBackup {
     PasswordEmpty,
     PasswordTooLong,
     NeedsMoreMemory,
-    Damaged,
+    /// The backup itself failed once its password was right, and is let go of.
+    Refused {
+        refusal: Refusal,
+    },
     Expired,
 }
 
@@ -360,18 +365,19 @@ pub(crate) async fn home_backup_made_on(app: AppHandle) -> Result<Option<String>
     }
 }
 
-/// Chooses the newest backup an earlier install left in the home folder that reads as one, as picking its file would, or answers why the newest was refused when none of those tried does.
+/// Chooses the newest backup an earlier install left in the home folder that reads as one, as picking its file would, or answers why the newest was refused when none of those tried does; `unreadable` names the files the page found damaged with their password, which are left out.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn choose_home_backup(
     app: AppHandle,
     library: State<'_, Library>,
+    unreadable: Vec<String>,
 ) -> Result<HomeBackupChosen, IpcError> {
     #[cfg(target_os = "android")]
-    return android::choose_home_backup(&app, &library).await;
+    return android::choose_home_backup(&app, &library, &unreadable).await;
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app, library);
+        let _ = (app, library, unreadable);
         Err(IpcError::backups_unavailable())
     }
 }
@@ -602,38 +608,54 @@ where
     }
 }
 
-/// Opens the backups left in the home folder, the newest first, passing over those that are damaged or cannot be read; a password asked for is an answer, and so is a backup from a newer app, since updating brings back more than an older backup would.
+/// Opens the backups left in the home folder but for the files named in `unreadable`, the newest first and three at most since each is copied whole, passing over those that are damaged or cannot be read; a password asked for is an answer, and so is a backup from a newer app, since updating brings back more than an older backup would.
 #[cfg_attr(
     not(any(target_os = "android", test)),
     expect(dead_code, reason = "only Android restores a backup so far")
 )]
 async fn newest_that_opens<Opening>(
     left: Vec<LeftInHome>,
+    unreadable: &[String],
     open: impl Fn(LeftInHome, Option<String>) -> Opening,
 ) -> Result<HomeBackupChosen, IpcError>
 where
     Opening: Future<Output = Result<ChosenBackup, IpcError>>,
 {
+    const MOST_TRIED: usize = 3;
     let mut newest_refused = None;
+    let mut skipped_newer = false;
+    let mut tried = 0;
     for backup in left {
+        if unreadable.contains(&backup.file) {
+            skipped_newer = true;
+            continue;
+        }
+        if tried == MOST_TRIED {
+            break;
+        }
+        tried += 1;
+        let file = Some(backup.file.clone());
         let made_on = Some(backup.made_on.clone());
-        let older_day = newest_refused.as_ref().and(made_on.clone());
+        let older_day = made_on.clone().filter(|_| skipped_newer);
         let chosen = open(backup, older_day).await?;
         let is_passed_over = matches!(
             chosen,
             ChosenBackup::Refused { refusal } if refusal != Refusal::FromNewerApp
         );
         let answer = HomeBackupChosen {
+            file,
             made_on,
-            skipped_newer: newest_refused.is_some(),
+            skipped_newer,
             chosen,
         };
         if !is_passed_over {
             return Ok(answer);
         }
+        skipped_newer = true;
         newest_refused.get_or_insert(answer);
     }
     Ok(newest_refused.unwrap_or(HomeBackupChosen {
+        file: None,
         made_on: None,
         skipped_newer: false,
         chosen: ChosenBackup::Refused {
@@ -680,24 +702,26 @@ fn refusal_of(error: &LibraryError) -> Refusal {
     }
 }
 
-/// What a password that did not open a sealed backup says, or `None` when the file itself failed and is let go of.
+/// Why a password did not open a sealed backup: the password itself, a passing want of memory, or a refusal of the file, which is then let go of.
 #[cfg_attr(
     not(any(target_os = "android", test)),
     expect(dead_code, reason = "only Android restores a backup so far")
 )]
-fn kept_for_another_try(error: &LibraryError) -> Option<OpenedBackup> {
+fn not_opened(error: &LibraryError) -> OpenedBackup {
     match error.backup_refusal() {
-        Some(BackupRefusal::WrongPassword) => Some(OpenedBackup::WrongPassword),
-        Some(BackupRefusal::PasswordEmpty) => Some(OpenedBackup::PasswordEmpty),
-        Some(BackupRefusal::PasswordTooLong) => Some(OpenedBackup::PasswordTooLong),
-        Some(BackupRefusal::NeedsMoreMemory) => Some(OpenedBackup::NeedsMoreMemory),
+        Some(BackupRefusal::WrongPassword) => OpenedBackup::WrongPassword,
+        Some(BackupRefusal::PasswordEmpty) => OpenedBackup::PasswordEmpty,
+        Some(BackupRefusal::PasswordTooLong) => OpenedBackup::PasswordTooLong,
+        Some(BackupRefusal::NeedsMoreMemory) => OpenedBackup::NeedsMoreMemory,
         Some(
             BackupRefusal::NotABackup
             | BackupRefusal::Damaged
             | BackupRefusal::FromNewerApp
             | BackupRefusal::NeedsPassword,
         )
-        | None => None,
+        | None => OpenedBackup::Refused {
+            refusal: refusal_of(error),
+        },
     }
 }
 
@@ -819,26 +843,34 @@ mod tests {
     }
 
     #[test]
-    fn keeps_a_sealed_backup_for_another_password_but_not_once_it_is_damaged() {
+    fn keeps_a_sealed_backup_for_another_password_and_tells_why_the_file_itself_failed() {
+        let kept = [
+            omnileaf_db::Error::BackupWrongPassword,
+            omnileaf_db::Error::BackupPasswordEmpty,
+            omnileaf_db::Error::BackupPasswordTooLong,
+            omnileaf_db::Error::BackupNeedsMoreMemory,
+        ]
+        .map(|error| not_opened(&of(error)));
+        let refused = [
+            omnileaf_db::Error::BackupDamaged,
+            omnileaf_db::Error::BackupFromNewerApp { format: 9 },
+            omnileaf_db::Error::BackupRead(std::io::Error::other("the copy is gone")),
+        ]
+        .map(|error| not_opened(&of(error)));
+
         assert_eq!(
-            kept_for_another_try(&of(omnileaf_db::Error::BackupWrongPassword)),
-            Some(OpenedBackup::WrongPassword)
+            kept,
+            [
+                OpenedBackup::WrongPassword,
+                OpenedBackup::PasswordEmpty,
+                OpenedBackup::PasswordTooLong,
+                OpenedBackup::NeedsMoreMemory,
+            ]
         );
         assert_eq!(
-            kept_for_another_try(&of(omnileaf_db::Error::BackupPasswordEmpty)),
-            Some(OpenedBackup::PasswordEmpty)
-        );
-        assert_eq!(
-            kept_for_another_try(&of(omnileaf_db::Error::BackupPasswordTooLong)),
-            Some(OpenedBackup::PasswordTooLong)
-        );
-        assert_eq!(
-            kept_for_another_try(&of(omnileaf_db::Error::BackupNeedsMoreMemory)),
-            Some(OpenedBackup::NeedsMoreMemory)
-        );
-        assert_eq!(
-            kept_for_another_try(&of(omnileaf_db::Error::BackupDamaged)),
-            None
+            refused,
+            [Refusal::Damaged, Refusal::FromNewerApp, Refusal::Unreadable]
+                .map(|refusal| OpenedBackup::Refused { refusal })
         );
     }
 
@@ -904,6 +936,7 @@ mod tests {
                 device: None,
                 size: None,
                 digest: Some("test safety copy digest".to_owned()),
+                travelled: false,
             }),
             folders: vec![
                 folder(BackupFolderKind::Home, "Omnileaf"),
@@ -1069,15 +1102,28 @@ mod tests {
         days.iter()
             .map(|day| LeftInHome {
                 tree: "content://documents.test/tree/home".into(),
-                file: format!("omnileaf-{day}-0900.omnileaf-backup"),
+                file: file_of(day),
                 made_on: (*day).to_owned(),
             })
             .collect()
     }
 
+    fn file_of(day: &str) -> String {
+        format!("omnileaf-{day}-0900.omnileaf-backup")
+    }
+
     async fn opened(days: &[&str], answers: &[(&str, ChosenBackup)]) -> (HomeBackupChosen, usize) {
+        opened_but_for(&[], days, answers).await
+    }
+
+    async fn opened_but_for(
+        unreadable: &[&str],
+        days: &[&str],
+        answers: &[(&str, ChosenBackup)],
+    ) -> (HomeBackupChosen, usize) {
         let tried = std::cell::Cell::new(0);
-        let chosen = newest_that_opens(left(days), async |backup: LeftInHome, _| {
+        let unreadable: Vec<_> = unreadable.iter().map(|day| file_of(day)).collect();
+        let chosen = newest_that_opens(left(days), &unreadable, async |backup: LeftInHome, _| {
             tried.set(tried.get() + 1);
             Ok(answers
                 .iter()
@@ -1113,6 +1159,7 @@ mod tests {
             (chosen, tried),
             (
                 HomeBackupChosen {
+                    file: Some(file_of("2026-10-11")),
                     made_on: Some("2026-10-11".into()),
                     skipped_newer: true,
                     chosen: sealed,
@@ -1128,6 +1175,7 @@ mod tests {
 
         newest_that_opens(
             left(&["2026-10-12", "2026-10-11"]),
+            &[],
             async |_, older_day: Option<String>| {
                 days.borrow_mut().push(older_day);
                 Ok(refused(Refusal::Damaged))
@@ -1183,6 +1231,77 @@ mod tests {
         assert_eq!(chosen.made_on.as_deref(), Some("2026-10-12"));
         assert_eq!(tried, 2);
         assert_eq!(none_left.chosen, refused(Refusal::Unreadable));
+    }
+
+    #[tokio::test]
+    async fn a_backup_at_home_found_damaged_by_its_password_is_left_out_unopened() {
+        let sealed = ChosenBackup::NeedsPassword {
+            handle: "sealed".into(),
+        };
+        let days = ["2026-10-12", "2026-10-11"];
+        let answers = [("2026-10-11", sealed.clone())];
+
+        let (chosen, tried) = opened_but_for(&["2026-10-12"], &days, &answers).await;
+
+        assert_eq!(
+            (chosen, tried),
+            (
+                HomeBackupChosen {
+                    file: Some(file_of("2026-10-11")),
+                    made_on: Some("2026-10-11".into()),
+                    skipped_newer: true,
+                    chosen: sealed,
+                },
+                1
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn a_backup_at_home_after_one_left_out_is_opened_with_its_day() {
+        let days = std::cell::RefCell::new(Vec::new());
+
+        newest_that_opens(
+            left(&["2026-10-12", "2026-10-11"]),
+            &[file_of("2026-10-12")],
+            async |_, older_day: Option<String>| {
+                days.borrow_mut().push(older_day);
+                Ok(refused(Refusal::Damaged))
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(days.into_inner(), [Some("2026-10-11".to_owned())]);
+    }
+
+    #[tokio::test]
+    async fn backups_at_home_all_left_out_answer_as_an_empty_folder_does() {
+        let days = ["2026-10-12", "2026-10-11"];
+
+        let all_left_out = opened_but_for(&days, &days, &[]).await;
+
+        assert_eq!(all_left_out, opened(&[], &[]).await);
+        assert_eq!(all_left_out.0.chosen, refused(Refusal::Unreadable));
+    }
+
+    #[tokio::test]
+    async fn at_most_three_backups_at_home_are_opened_besides_the_ones_left_out() {
+        let days = [
+            "2026-10-14",
+            "2026-10-13",
+            "2026-10-12",
+            "2026-10-11",
+            "2026-10-10",
+        ];
+        let answers = days.map(|day| (day, refused(Refusal::Damaged)));
+
+        let (_, tried) = opened(&days, &answers).await;
+        let (_, tried_besides) = opened_but_for(&["2026-10-14"], &days, &answers).await;
+        let (last, _) = opened_but_for(&days[..4], &days, &answers).await;
+
+        assert_eq!((tried, tried_besides), (3, 3));
+        assert_eq!(last.file, Some(file_of("2026-10-10")));
     }
 
     #[test]

@@ -171,16 +171,7 @@ for (const { how, queue, callOff } of [
       notices.clearForScreenshotMode();
     },
   },
-  {
-    how: "an offer already taken up",
-    queue: (notices: Notices) => {
-      notices.offerUndo(SAMPLE_OFFER);
-    },
-    callOff: (notices: Notices) => {
-      notices.undo();
-    },
-  },
-] as const) {
+]) {
   test(`gives the room up when the notice that was to follow is ${how}`, async () => {
     const notices = await renderWith();
     const exit = Promise.withResolvers<undefined>();
@@ -201,6 +192,27 @@ for (const { how, queue, callOff } of [
     exit.resolve(undefined);
   });
 }
+
+test("keeps the room for an offer that waits to follow, and gives it up once the offer is taken up", async () => {
+  const notices = await renderWith();
+  const exit = Promise.withResolvers<undefined>();
+  notices.waitForExits(() => exit.promise);
+  const first = failure("First sample failure");
+  notices.show(first);
+  const room = await restingRoomFor(first.title);
+  notices.withdraw(first);
+  notices.offerUndo(SAMPLE_OFFER);
+  await expect.poll(() => isGone(first.title)).toBe(true);
+  notices.undo();
+  expect(roomHeight()).toBe(room);
+  exit.resolve(undefined);
+  await restingRoomFor(SAMPLE_OFFER.title);
+
+  notices.undo();
+
+  await expect.poll(() => roomHeight()).toBe(0);
+  expect(notices.snackbarRoom.current).toBe(0);
+});
 
 for (const { what, raises } of [
   { what: "a bar", raises: makesToastRoom(SHEET_FOOT_TOAST_ROOM) },
