@@ -62,6 +62,9 @@ const TITLED_SCREENS = [
   "backups settings",
   "history",
 ] as const;
+/** Sets a computer without Android's font in DejaVu Sans, drawn at about Roboto's width. */
+const ANDROID_FONT_STAND_IN =
+  '@font-face { font-family: Roboto; src: local("DejaVu Sans"); size-adjust: 95%; }';
 const HELD_CONTROLS = [
   { role: "link", name: /^Back to / },
   { role: "link", name: /^Next chapter/ },
@@ -516,6 +519,8 @@ for (const { size, percent, inApp } of LARGE_TEXTS) {
           page,
         }) => {
           await visit(page, screen, "android");
+          await page.addStyleTag({ content: ANDROID_FONT_STAND_IN });
+          await page.evaluate(() => document.fonts.ready);
           const title = page.getByRole("heading", { level: 1 });
           const labels = page
             .getByRole("navigation", { name: "Main" })
