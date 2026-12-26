@@ -326,7 +326,12 @@
   pending?: PendingImport,
 )}
   {#snippet countingDetail()}
-    <FolderCounting {outcome} look={countingLook} inList={isCountedFirst} />
+    <FolderCounting
+      {outcome}
+      folder={folder.name}
+      look={countingLook}
+      inList={isCountedFirst}
+    />
   {/snippet}
   {#snippet removePending()}
     {#if pending !== undefined}
@@ -350,6 +355,7 @@
         {#if isCountedBesidePath}
           <FolderCounting
             {outcome}
+            folder={folder.name}
             inList
             place={folderLocation(folder, platform)}
           />

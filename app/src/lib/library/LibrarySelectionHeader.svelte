@@ -142,7 +142,7 @@
         ANDROID_BAR_TITLE_INSET,
         NATIVE_TOP_BAR.barTitle,
       ]}
-      aria-live="polite"
+      role="status"
     >
       {m.library_selected_series({ count })}
     </p>

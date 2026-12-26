@@ -196,7 +196,7 @@ test.describe(
       page,
     }) => {
       await openFirstLaunch(page);
-      const icon = page.getByRole("main").locator("img").first();
+      const icon = page.locator("[data-slot=app-mark]");
       const lede = ledeOf(page);
 
       expect(await boxOf(icon)).toMatchObject({

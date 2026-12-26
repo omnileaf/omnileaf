@@ -64,7 +64,7 @@ const ZONE_LABEL_TYPE = `${EDGELESS_ZONE_LABEL_TYPE} reader-zone-edge`;
 const ZONE_LABEL = `${ZONE_LABEL_TYPE} items-center`;
 
 const EDGE_LABEL =
-  "flex items-start justify-center px-lg pbs-reader-guide-edge-labels text-center text-body font-medium reader-zone-edge";
+  "flex items-start justify-center px-lg pbs-reader-guide-edge-labels text-center text-body font-medium reader-zone-divider";
 
 const EDGE_TINT = "bg-native-tab-pill/90 text-native-on-tab-pill";
 const CONTROLS_TINT = "bg-native-reader-guide-menu-zone text-foreground";

@@ -4,6 +4,7 @@
   import { FLUSH_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
 
   import { changeGroups } from "./change-groups.ts";
+  import { CHANGE_LINE, CHANGE_LIST } from "./change-list-look.ts";
 
   let { notes }: { notes: VersionNotes } = $props();
 
@@ -25,12 +26,9 @@
     <h2 id={headingId} class={FLUSH_LIST_HEADING}>
       {HEADINGS[kind]({ version: notes.version })}
     </h2>
-    <ul
-      dir="ltr"
-      class="flex list-disc flex-col ps-lg pbe-sm marker:text-muted"
-    >
+    <ul dir="ltr" class="{CHANGE_LIST} ps-lg android:max-medium:ps-none">
       {#each summaries as summary, index (index)}
-        <li lang="en" dir="ltr" class="py-xs ps-xs text-body">{summary}</li>
+        <li lang="en" dir="ltr" class={CHANGE_LINE}>{summary}</li>
       {/each}
     </ul>
   </section>

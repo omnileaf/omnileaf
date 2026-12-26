@@ -112,7 +112,7 @@ const ANDROID_PHONE_FIND = `${ANDROID_PHONE_FIND_BUTTON} -me-lg`;
 const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   ...ANDROID_NOT_CONNECTED_RESULT,
   opens:
-    "flex flex-1 items-center gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none",
+    "flex flex-1 items-start gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none",
   mark: "text-foreground",
   findButton: `self-start -mbs-md before:inset-bs-none ${ANDROID_PHONE_FIND} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
   chapterItem: "gap-lg",
@@ -126,12 +126,12 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
     "line-clamp-2 text-native-row-title/native-row-title font-native-row-title tracking-native-row-title",
   mark: ANDROID_MARK,
   isListbox: false,
-  opens: `flex flex-1 items-center gap-lg self-stretch -mx-lg -my-md px-lg py-md text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`,
+  opens: `flex flex-1 items-start gap-lg self-stretch -mx-lg -my-md px-lg py-md text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`,
   heading: `pbs-lg pbe-sm ${ANDROID_SUBHEADING}`,
   section: "flex flex-col pbe-md",
   grid: "-ms-page-start -me-page-end grid-cols-1",
   cover: ANDROID_LIST_COVER,
-  result: "flex cursor-default items-center gap-lg px-lg py-md min-inline-none",
+  result: "flex cursor-default items-start gap-lg px-lg py-md min-inline-none",
   words: "gap-none",
   notConnected: ANDROID_PHONE_NOT_CONNECTED_RESULT,
 };

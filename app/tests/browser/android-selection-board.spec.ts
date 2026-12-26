@@ -311,10 +311,8 @@ test.describe(
   },
 );
 
-const FRAME_BESIDE_TILE = 2;
-const FRAME_BELOW_TILE = 4;
-const COVER_IN_FRAME = 4;
-const FRAMES_ACROSS = 4;
+const COVER_IN_FRAME = 2;
+const FRAMES_ACROSS = 8;
 const FRAME_CORNER = "8px";
 const COVERS_UNDER_BAR = 8;
 
@@ -355,7 +353,7 @@ test.describe(
       test.skip(platform !== "android", "Android's Material selection");
     });
 
-    test("frames a chosen tile 2px past it at the sides and 4px below with an 8px corner, its cover 4px inside the frame", async ({
+    test("frames a chosen tile on its own edges with an 8px corner, its cover 2px inside the frame", async ({
       page,
     }) => {
       await startSelecting(page);
@@ -364,16 +362,16 @@ test.describe(
         seriesList(page).getByRole("checkbox", { checked: true }),
       );
 
-      expect(tile.left - frame.left).toBeCloseTo(FRAME_BESIDE_TILE, 0);
-      expect(frame.right - tile.right).toBeCloseTo(FRAME_BESIDE_TILE, 0);
-      expect(frame.bottom - tile.bottom).toBeCloseTo(FRAME_BELOW_TILE, 0);
+      expect(tile.left - frame.left).toBeCloseTo(0, 0);
+      expect(frame.right - tile.right).toBeCloseTo(0, 0);
+      expect(frame.bottom - tile.bottom).toBeCloseTo(0, 0);
       expect(cover.left - frame.left).toBeCloseTo(COVER_IN_FRAME, 0);
       expect(frame.right - cover.right).toBeCloseTo(COVER_IN_FRAME, 0);
       expect(cover.top - frame.top).toBeCloseTo(COVER_IN_FRAME, 0);
       expect(corner).toBe(FRAME_CORNER);
     });
 
-    test("leaves 4px between two chosen covers' frames side by side", async ({
+    test("leaves 8px between two chosen covers' frames side by side", async ({
       page,
     }) => {
       await startSelecting(page);
@@ -406,7 +404,7 @@ test.describe(
       ]);
 
       expect(chosen.cover.width).toBeCloseTo(
-        beside.cover.width - 2 * (COVER_IN_FRAME - FRAME_BESIDE_TILE),
+        beside.cover.width - 2 * COVER_IN_FRAME,
         0,
       );
       expect(chosen.cover.height / chosen.cover.width).toBeCloseTo(

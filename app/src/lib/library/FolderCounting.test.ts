@@ -8,7 +8,11 @@ import FolderCounting from "./FolderCounting.svelte";
 import type { ScanStep } from "./scan-step";
 
 async function counting(step: ScanStep) {
-  await render(FolderCounting, { outcome: step, look: "words-and-bar" });
+  await render(FolderCounting, {
+    outcome: step,
+    folder: "Manga",
+    look: "words-and-bar",
+  });
   return page.getByRole("progressbar", { includeHidden: true });
 }
 

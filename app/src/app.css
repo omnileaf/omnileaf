@@ -390,6 +390,7 @@
   --spacing-android-dialog-limit: calc(100% - 2 * var(--spacing-xl));
   --spacing-report-screenshot-check: 25.6875rem;
   --spacing-android-field: min(15rem, 100%);
+  --spacing-android-field-lines: calc(var(--spacing-lg) - 1px);
   --spacing-android-field-trail: 3.25rem;
   --spacing-android-full-screen-bar: 3.5rem;
   --spacing-android-summary-field: calc(4lh + 2 * var(--spacing-lg) - 2px);
@@ -589,6 +590,7 @@
   --spacing-pane-gap: 1.5rem;
   --spacing-radio: 1rem;
   --spacing-veil-disc: 2.5rem;
+  --spacing-change-words: 1.25rem;
   --spacing-veil-mark: 1.25rem;
   --spacing-medium-bar-title: 4.5rem;
   --spacing-medium-bar-title-alone: 3rem;
@@ -1085,6 +1087,8 @@
     var(--transition-duration-fast-spatial) var(--ease-fast-spatial) backwards;
   --animate-ready-draw: ready-draw var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-check) backwards;
+  --animate-ready-reveal: ready-reveal var(--transition-duration-move)
+    var(--ease-emphasized) var(--delay-ready-check) backwards;
   --animate-ready-leaf: ready-leaf var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-leaf) backwards;
 
@@ -1258,6 +1262,12 @@
   @keyframes ready-draw {
     from {
       stroke-dashoffset: 1;
+    }
+  }
+
+  @keyframes ready-reveal {
+    from {
+      clip-path: inset(0 100% 0 0);
     }
   }
 
@@ -2805,6 +2815,28 @@
     @variant expanded {
       --reader-thumb: var(--spacing-reader-thumb-touch);
     }
+  }
+}
+
+@utility change-line {
+  position: relative;
+  padding-inline-start: var(--spacing-change-words);
+
+  &::before {
+    position: absolute;
+    inset-inline-start: var(--spacing-xs);
+    color: var(--color-muted);
+    content: "•" / "";
+  }
+}
+
+@utility shelf-line {
+  box-shadow: inset 0 -2px 0 var(--color-border);
+}
+
+@utility reader-zone-divider {
+  &:not(:first-child) {
+    box-shadow: inset 2px 0 0 var(--native-color-button-outline-edge);
   }
 }
 

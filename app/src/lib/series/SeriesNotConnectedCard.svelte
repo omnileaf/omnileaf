@@ -8,6 +8,7 @@
     AlertDescription,
     AlertTitle,
   } from "#lib/components/ui/alert/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { ALERT_TEXT_BUTTON } from "#lib/library/missing-folder-card.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -23,11 +24,13 @@
     onCheckAgain?: (() => void) | undefined;
   } = $props();
 
+  const android = new AndroidPhone();
   const ANDROID_PHONE_CARD =
     "android:max-medium:mx-lg android:max-medium:mbe-sm";
 </script>
 
 <Alert
+  role={android.isOn ? "status" : undefined}
   tone="warning"
   icon={TriangleAlert}
   iconName="triangle-alert"

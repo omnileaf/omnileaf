@@ -132,7 +132,7 @@ function accentProperties(accent: AccentColours): ColourProperties {
 
 export type WallpaperSwatch = Record<
   Theme,
-  Record<"primary" | "secondaryContainer" | "surfaceContainerLow", string>
+  Record<"primary" | "surfaceContainerLow" | "surface", string>
 >;
 
 /** The Android command times out after two seconds, with extra time here for its reply to reach the WebView. */
@@ -167,8 +167,8 @@ export async function readWallpaperSwatch(
   const { light, dark } = wallpaper;
   const swatchOf = (roles: ColourRoles): WallpaperSwatch[Theme] => ({
     primary: hexOf(roles.primary),
-    secondaryContainer: hexOf(roles.secondaryContainer),
     surfaceContainerLow: hexOf(roles.surfaceContainerLow),
+    surface: hexOf(roles.surface),
   });
   return { light: swatchOf(light), dark: swatchOf(dark) };
 }

@@ -36,12 +36,16 @@ test("says what isn't connected and why", async () => {
   );
 });
 
-test("stays out of a live region, so a body that changes as books load is not read out", async () => {
+test("is announced on an Android phone", async () => {
   const screen = await cardHearing([]);
 
-  expect(
-    screen.container.querySelectorAll('[role="status"], [aria-live]'),
-  ).toHaveLength(0);
+  await expect
+    .element(
+      screen
+        .getByRole("status")
+        .getByText("Sample Series 04 isn’t connected", { exact: true }),
+    )
+    .toBeVisible();
 });
 
 test("finds the folder and checks again from its two actions", async () => {

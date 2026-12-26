@@ -12,6 +12,8 @@
   const TRACK = FULL_TURN - ARC - 2 * TRACK_GAP;
   const THINNEST_RING = 2;
   const RING_SHARE = 12;
+  /** The designs fade a ring in from its inner edge, which leaves it this much thinner. */
+  const FADED_EDGE = 0.4;
   const TRACK_OPACITY = 0.24;
 
   let {
@@ -30,7 +32,9 @@
   const isMaterial = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
   );
-  const ring = $derived(Math.max(THINNEST_RING, size / RING_SHARE));
+  const ring = $derived(
+    Math.max(THINNEST_RING, size / RING_SHARE) - FADED_EDGE,
+  );
   const centre = $derived(size / 2);
   const radius = $derived((size - ring) / 2);
 </script>

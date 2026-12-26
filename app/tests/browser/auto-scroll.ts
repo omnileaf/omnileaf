@@ -5,7 +5,9 @@ import { stopTheClock } from "./stopped-clock.ts";
 export const TOOLBAR_TUCKS_MS = 3500;
 
 export function bar(page: Page): Locator {
-  return page.getByRole("region", { name: "Auto scroll" });
+  return page
+    .getByRole("region", { name: "Auto scroll" })
+    .or(page.getByRole("toolbar", { name: "Auto scroll" }));
 }
 
 /** Holds the clock from before it starts, so its toolbar's time and its scrolling count from the start. */

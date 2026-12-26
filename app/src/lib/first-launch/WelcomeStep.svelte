@@ -95,7 +95,7 @@
   <StepHeader scale="welcome">
     {#snippet badge()}
       <div class={["flex pbe-sm", look.badge]}>
-        <AppIcon class={look.appIcon} />
+        <AppIcon isRound={look.isAppIconRound} class={look.appIcon} />
       </div>
     {/snippet}
     {m.first_launch_welcome_title()}

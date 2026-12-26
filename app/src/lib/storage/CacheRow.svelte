@@ -21,6 +21,7 @@
 </script>
 
 <div
+  role={android.isOn ? "listitem" : undefined}
   class={[
     "flex items-center",
     phone.isOn

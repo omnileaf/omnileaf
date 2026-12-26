@@ -71,7 +71,10 @@
       data-settings-group
       class={["flex flex-col overflow-hidden", card, bleed]}
     >
-      <div class={["flex flex-col", !android.isOn && "divide-y divide-border"]}>
+      <div
+        role={android.isOn ? "list" : undefined}
+        class={["flex flex-col", !android.isOn && "divide-y divide-border"]}
+      >
         <CacheRow
           title={m.storage_cached_pages()}
           detail={m.storage_cached_pages_size({

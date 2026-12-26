@@ -73,7 +73,7 @@ test.describe("About on an Android phone", { tag: "@native" }, () => {
   }) => {
     await page.goto("/settings/about");
     const name = page.getByRole("heading", { name: "Omnileaf", level: 2 });
-    const icon = page.getByRole("main").locator("img").first();
+    const icon = page.locator("[data-slot=app-mark]");
 
     await expect(name).toHaveCSS("font-weight", "400");
     await expect(name).toHaveCSS("font-size", "24px");
@@ -112,7 +112,7 @@ test.describe("About on an Android phone", { tag: "@native" }, () => {
   }) => {
     await page.goto("/settings/about");
     const title = await boxOf(page.getByRole("heading", { level: 1 }));
-    const icon = await boxOf(page.getByRole("main").locator("img").first());
+    const icon = await boxOf(page.locator("[data-slot=app-mark]"));
     const name = await boxOf(
       page.getByRole("heading", { name: "Omnileaf", level: 2 }),
     );
