@@ -68,6 +68,9 @@ class FakeBrowser {
   slowNavigations = false;
   losesStepsBack = false;
   holdsGotos = false;
+  /** SvelteKit names where a move is headed a moment after it was asked for, and the move before it until then. */
+  tellsOfMovesLate = false;
+  #told: URL | undefined;
   isSteppingBack = false;
   readonly overlays: Overlays = {
     holds: false,
@@ -90,7 +93,7 @@ class FakeBrowser {
       this.#takesTap = run;
     },
     gotoByTap: ({ url }, options) => this.#goto(url.pathname, options, false),
-    headedTo: () => this.#loading?.target ?? this.#stepping,
+    headedTo: () => this.#told ?? this.#stepping,
     depth: () => this.#entries[this.#at]?.depth ?? 0,
     noteSteppingBack: (isSteppingBack) => {
       this.isSteppingBack = isSteppingBack;
@@ -152,6 +155,7 @@ class FakeBrowser {
   loads(): void {
     const loading = this.#loading;
     this.#loading = undefined;
+    this.#told = undefined;
     loading?.arrive();
   }
 
@@ -230,6 +234,9 @@ class FakeBrowser {
             settled();
           },
         };
+        if (!this.tellsOfMovesLate) {
+          this.#told = this.#loading.target;
+        }
       });
     }
     this.#arrive(target, how);
@@ -255,6 +262,7 @@ class FakeBrowser {
       return;
     }
     this.#loading = undefined;
+    this.#told = undefined;
     const savedState = this.#entries[this.#at]?.state;
     this.#at -= steps;
     const landed = this.#entries[this.#at];
@@ -597,6 +605,38 @@ test("goes to a page already on its way only once, however often its link is tap
 
   expect(browser.gone).toEqual(["/settings"]);
   expect(browser.history).toEqual(["/", "/settings"]);
+});
+
+test("goes back to a page still loading when its link is tapped again just after another", async () => {
+  const { browser } = guarded();
+  browser.open("/settings");
+  browser.holdsGotos = true;
+  browser.click("/settings/about");
+  browser.tellsOfMovesLate = true;
+
+  browser.click("/settings/general");
+  browser.click("/settings/about");
+  browser.loads();
+  await ticks();
+
+  expect(browser.history).toEqual(["/", "/settings", "/settings/about"]);
+});
+
+test("leaves a page alone that the app itself is opening after an earlier tap", async () => {
+  const { browser, guard } = guarded();
+  browser.open("/settings");
+  browser.holdsGotos = true;
+  browser.click("/settings/about");
+  browser.loads();
+  await ticks();
+  const gone = browser.gone.length;
+
+  void guard.replaceWith("/settings/general");
+  browser.click("/settings/general");
+  browser.loads();
+  await ticks();
+
+  expect(browser.gone.slice(gone)).toEqual(["replace /settings/general"]);
 });
 
 test("waits for its own step back, though the move before it arrives first", async () => {

@@ -157,6 +157,26 @@ export function makeBackGoUp(
   let settle: (() => void) | undefined;
   let waiting: Followed | undefined;
   let didRecover = false;
+  let underWay: Followed | undefined;
+
+  async function move(link: Followed, options?: MoveOptions): Promise<void> {
+    underWay = link;
+    try {
+      await link.go(options);
+    } finally {
+      if (underWay === link) {
+        underWay = undefined;
+      }
+    }
+  }
+
+  /** SvelteKit names the page of a move only a moment after it was asked for, and until then that of the move before. */
+  function isHeadedTo({ url }: Followed): boolean {
+    return (
+      env.headedTo()?.href === url.href &&
+      (underWay === undefined || underWay.url.href === url.href)
+    );
+  }
 
   async function recoverFromStep(expected: string | undefined): Promise<void> {
     const here = env.browserAt();
@@ -252,7 +272,7 @@ export function makeBackGoUp(
   async function replaceBy(link: Followed): Promise<void> {
     isReplacing = true;
     try {
-      await link.go({ replace: true });
+      await move(link, { replace: true });
     } finally {
       isReplacing = false;
     }
@@ -314,7 +334,7 @@ export function makeBackGoUp(
       ? moveTo(entries.paths, link.url.pathname)
       : { kind: "push" };
     if (planned.kind === "push") {
-      await link.go();
+      await move(link);
       return;
     }
     const pages = pagesBehind(planned);
@@ -361,7 +381,7 @@ export function makeBackGoUp(
   async function take(link: Followed): Promise<void> {
     if (mustWait()) {
       await followOnceStepsArrive(link);
-    } else if (env.headedTo()?.href === link.url.href) {
+    } else if (isHeadedTo(link)) {
       return;
     } else if (mustLeaveOverlaysFor(link.url)) {
       await followOnceOverlaysAreLeft(link);
