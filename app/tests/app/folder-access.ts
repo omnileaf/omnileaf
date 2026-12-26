@@ -26,9 +26,12 @@ async function screenSize(): Promise<ElementSize> {
   return { width: Number(size?.[1]), height: Number(size?.[2]) };
 }
 
-async function isTappedAboveTheBar(row: WebElement): Promise<boolean> {
+async function whereTapped(
+  row: WebElement,
+): Promise<{ readonly at: number; readonly isAboveTheBar: boolean }> {
   const [{ y, height }, screen] = await Promise.all([row.rect(), screenSize()]);
-  return y + height / 2 < screen.height * (1 - NAVIGATION_BAR);
+  const at = y + height / 2;
+  return { at, isAboveTheBar: at < screen.height * (1 - NAVIGATION_BAR) };
 }
 
 async function scrollDownALittle(): Promise<void> {
@@ -46,11 +49,17 @@ async function scrollDownALittle(): Promise<void> {
 
 /** Settings keeps a row below the fold out of what a driver sees, and the driver's own scroll takes the page folding its title for the end of the list. */
 async function scrollToAndTap(session: Session, row: Locator): Promise<void> {
+  /** Where the row was last, since the list's last row stops moving under a bar whose height differs between devices and is then tapped where it is. */
+  let lastAt: number | undefined;
   const shown = await pollUntil(
     async () => {
       const found = await session.findWithin(row, ROW_SETTLES_MS);
-      if (found !== undefined && (await isTappedAboveTheBar(found))) {
-        return found;
+      if (found !== undefined) {
+        const { at, isAboveTheBar } = await whereTapped(found);
+        if (isAboveTheBar || at === lastAt) {
+          return found;
+        }
+        lastAt = at;
       }
       await scrollDownALittle();
       return undefined;
