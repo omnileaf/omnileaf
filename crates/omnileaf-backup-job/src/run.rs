@@ -804,7 +804,7 @@ impl Run<'_> {
         }
     }
 
-    /// Settles what earlier runs left unfinished in every folder but `target`, such as one backups went to before, so nothing waits there for a run that never comes again; the folder this run found a problem in is left for a later one.
+    /// Settles what earlier runs left unfinished in every folder but `target`, such as one backups went to before, so nothing waits there for a run that never comes again; what was begun in a folder deleted since is gone with it and forgotten, while a folder that only fails to answer, and the one this run found a problem in, are left for a later one.
     fn settle_elsewhere(
         &mut self,
         target: &Target<'_>,
@@ -840,6 +840,10 @@ impl Run<'_> {
                     folder,
                     files,
                 });
+                self.keep();
+            } else if folder.no_longer_exists() {
+                self.record
+                    .forget_unfinished(place, tree.as_deref(), |_| false);
                 self.keep();
             }
         }

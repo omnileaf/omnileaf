@@ -41,6 +41,11 @@ pub trait BackupFolder {
     /// The files in the folder, failing when the folder can't be reached.
     fn files(&self) -> io::Result<Vec<ListedFile>>;
 
+    /// Whether the folder says for certain that it was deleted, rather than failing to answer as one on a card taken out or behind a provider that is offline does.
+    fn no_longer_exists(&self) -> bool {
+        false
+    }
+
     fn names(&self) -> io::Result<Vec<String>> {
         Ok(self.files()?.into_iter().map(|file| file.name).collect())
     }
