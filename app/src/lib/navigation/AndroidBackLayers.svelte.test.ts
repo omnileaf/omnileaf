@@ -7,6 +7,7 @@ import "../../app.css";
 import AndroidBackLayers from "./AndroidBackLayers.svelte";
 import { AndroidBackPreview } from "./android-back-preview.svelte";
 import { ANDROID_BACK_MOTION, type BackGestureAt } from "./back-preview";
+import type { ScreenCopy } from "./previous-screens";
 
 const SCRIM_SHOWN = "1";
 const GONE = "opacity: 0;";
@@ -176,4 +177,33 @@ test("shows each leave at its start before it plays", async () => {
 
   expect(shownStyles().filter((style) => style.includes(GONE))).toEqual([]);
   page.remove();
+});
+
+function framedCopy(): ScreenCopy {
+  const navigation = document.createElement("nav");
+  navigation.textContent = "Tabs";
+  return {
+    content: document.createElement("div"),
+    scrollTop: 0,
+    frame: { className: "flex flex-col-reverse", navigation },
+  };
+}
+
+test.each([
+  { name: "a page without the app's frame", coversFrame: true, tabs: 1 },
+  { name: "a page inside the app's frame", coversFrame: false, tabs: 0 },
+])("draws the frame's navigation $tabs times behind $name", async (look) => {
+  const copy = framedCopy();
+  const preview = new AndroidBackPreview({ ...LOOK, pageBehind: () => copy });
+  const { container } = await render(AndroidBackLayers, {
+    preview,
+    coversFrame: look.coversFrame,
+  });
+
+  preview.follow({ kind: "started", at: at(0) }, pageOnScreen());
+  preview.follow({ kind: "moved", at: at(0.5) }, pageOnScreen());
+  flushSync();
+
+  expect(container.querySelectorAll("nav")).toHaveLength(look.tabs);
+  expect(container.querySelector("[data-screen-copy]")).not.toBeNull();
 });

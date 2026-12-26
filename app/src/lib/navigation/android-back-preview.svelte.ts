@@ -1,3 +1,5 @@
+import { createContext } from "svelte";
+
 import { assertNever } from "#lib/assert-never.ts";
 
 import {
@@ -16,6 +18,7 @@ import {
 import type { ScreenArea, ScreenCopy } from "./previous-screens";
 
 interface Commit {
+  readonly area: ScreenArea;
   readonly copy: ScreenCopy;
   readonly from: PlacedScreen;
   readonly to: PlacedScreen;
@@ -56,13 +59,25 @@ export const BROWSER_SCHEDULER: PreviewScheduler = {
   },
 };
 
+/** Where a screen is laid out, which a move it is still drawn in leaves out. */
+function laidOutArea(screen: HTMLElement): ScreenArea {
+  return {
+    left: screen.offsetLeft,
+    top: screen.offsetTop,
+    width: screen.offsetWidth,
+    height: screen.offsetHeight,
+  };
+}
+
 const RESTING: Motion = { kind: "resting" };
 const FOLLOWING: Motion = { kind: "following" };
 const CANCELLING: Motion = { kind: "cancelling" };
 
+/** Outlives the screens it moves, as a swipe out of the reader ends on a screen of the app's own. */
 export class AndroidBackPreview {
   #motion: Motion = $state.raw(RESTING);
   #area: ScreenArea | undefined = $state();
+  #screen: HTMLElement | undefined;
   #behind: ScreenCopy | undefined = $state.raw();
   #start: BackGestureAt | undefined = $state();
   #now: BackGestureAt | undefined = $state();
@@ -83,6 +98,10 @@ export class AndroidBackPreview {
 
   get phase(): Motion["kind"] {
     return this.#motion.kind;
+  }
+
+  get isDragging(): boolean {
+    return this.#motion.kind === "following" && this.#hasMoved();
   }
 
   get area(): ScreenArea | undefined {
@@ -224,10 +243,13 @@ export class AndroidBackPreview {
     this.#cancel();
   }
 
-  navigationArrived(): void {
+  navigationArrived(screen?: HTMLElement): void {
     const isOwnGesture = this.#isGestureFromBeforeNavigating();
     this.#gesturesBeforeNavigating = undefined;
     if (!isOwnGesture) {
+      if (this.#motion.kind !== "resting" && screen !== undefined) {
+        this.#measure(screen);
+      }
       return;
     }
     if (this.#motion.kind === "following") {
@@ -245,10 +267,21 @@ export class AndroidBackPreview {
     return this.#gesturesBeforeNavigating === this.#gesturesStarted;
   }
 
+  #measure(screen: HTMLElement): void {
+    if (this.#area !== undefined && this.#screen === screen) {
+      return;
+    }
+    this.#area =
+      this.mainTransform === undefined
+        ? screen.getBoundingClientRect()
+        : laidOutArea(screen);
+    this.#screen = screen;
+  }
+
   #begin(at: BackGestureAt, screen: HTMLElement): void {
     this.#gesturesStarted += 1;
     this.#stopTimers();
-    this.#area ??= screen.getBoundingClientRect();
+    this.#measure(screen);
     this.#behind = this.#look.pageBehind();
     this.#start = at;
     this.#now = at;
@@ -267,6 +300,7 @@ export class AndroidBackPreview {
     this.#motion = {
       kind: "committing",
       commit: {
+        area: this.#area,
         copy,
         from: frame.closing,
         to: this.#look.isMotionReduced()
@@ -331,6 +365,10 @@ export class AndroidBackPreview {
     this.#start = undefined;
     this.#now = undefined;
     this.#area = undefined;
+    this.#screen = undefined;
     this.#behind = undefined;
   }
 }
+
+export const [getAndroidBackPreview, setAndroidBackPreview] =
+  createContext<AndroidBackPreview>();

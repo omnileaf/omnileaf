@@ -358,3 +358,57 @@ test("shows the leaving page itself, as it was copied", () => {
   expect(copy).toBeDefined();
   expect(preview.leavingCopy).toBe(copy);
 });
+
+const SHORTER_AREA = { left: 0, top: 0, width: 400, height: 700 };
+
+function screenLaidOutIn(area: typeof AREA): HTMLElement {
+  return {
+    getBoundingClientRect: () => ({ ...area, width: area.width / 2 }),
+    offsetLeft: area.left,
+    offsetTop: area.top,
+    offsetWidth: area.width,
+    offsetHeight: area.height,
+  } as unknown as HTMLElement;
+}
+
+test("measures the screen arrived at for a gesture that starts as the last one leaves", () => {
+  const preview = new AndroidBackPreview(LOOK);
+  swipedTo(preview, 1);
+  preview.navigationGoesAhead(COPY);
+
+  preview.follow({ kind: "started", at: at(0) }, screenLaidOutIn(SHORTER_AREA));
+
+  expect(preview.area).toEqual(SHORTER_AREA);
+});
+
+test("measures the screen arrived at for a gesture that started before it came", () => {
+  const preview = new AndroidBackPreview(LOOK);
+  swipedTo(preview, 1);
+  preview.navigationStarted();
+  preview.follow({ kind: "started", at: at(0) }, screen());
+  preview.navigationGoesAhead(undefined);
+
+  preview.navigationArrived(screenLaidOutIn(SHORTER_AREA));
+
+  expect(preview.phase).toBe("following");
+  expect(preview.area).toEqual(SHORTER_AREA);
+});
+
+test("lets the page leave over the area it covered itself", () => {
+  const preview = new AndroidBackPreview(LOOK);
+  swipedTo(preview, 1);
+
+  preview.navigationGoesAhead(COPY);
+
+  expect(preview.commit?.area).toEqual(AREA);
+});
+
+test("is dragging only once a gesture has moved, which Android's Back key never does", () => {
+  const preview = new AndroidBackPreview(LOOK);
+  preview.follow({ kind: "started", at: at(0) }, screen());
+  const onceStarted = preview.isDragging;
+
+  preview.follow({ kind: "moved", at: at(0.2) }, screen());
+
+  expect([onceStarted, preview.isDragging]).toEqual([false, true]);
+});
