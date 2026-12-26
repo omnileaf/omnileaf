@@ -2142,9 +2142,7 @@
     }
   }
 
-  &:not(:has([data-front="false"])) {
-    clip-path: inset(-100vh -100vw calc(-1 * var(--toast-room-below)));
-  }
+  clip-path: inset(-100vh -100vw calc(-1 * var(--toast-room-below)));
 }
 
 @utility macos-books-table {

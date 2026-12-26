@@ -1,7 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { StorageUse } from "../../src/lib/ipc/bindings.ts";
 import { notices, refused } from "./failed-actions.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -9,17 +10,43 @@ import {
   LARGEST_TEXT_SCALE,
   screenSizeOf,
   setTextScale,
+  settle,
   test,
 } from "./fixtures.ts";
 import { goToStep } from "./first-launch-steps.ts";
+import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const SMALLEST_PHONE = { width: 320, height: 640 };
 const LINK_STEP = 2;
 const NOTICE = "Couldn’t add the folder";
+const OLDER_NOTICE = "Couldn’t read that folder";
 
 const FAILS_TO_ADD: FakeBackend = {
   ...DEFAULT_BACKEND,
   addLibraryFolder: refused,
+};
+
+const GIGABYTE = 1_000_000_000;
+const ALMOST_FULL: StorageUse = {
+  omnileafBytes: 1.44 * GIGABYTE,
+  cachedPagesBytes: 1.2 * GIGABYTE,
+  coversBytes: 0.21 * GIGABYTE,
+  freeBytes: 1.1 * GIGABYTE,
+  totalBytes: 128 * GIGABYTE,
+  isLow: true,
+};
+
+/** Fails a second time in other words, so that both notices stay on screen. */
+let failuresToAdd = 0;
+const FAILS_TO_ADD_TWICE: FakeBackend = {
+  ...DEFAULT_BACKEND,
+  addLibraryFolder: () => {
+    failuresToAdd += 1;
+    throw new CommandFailure({
+      code: failuresToAdd === 1 ? "folderUnreadable" : "internal",
+      message: "the folder could not be added",
+    });
+  },
 };
 
 test.use({ backend: FAILS_TO_ADD });
@@ -109,6 +136,96 @@ for (const { at, viewport, scale } of SIZES) {
     },
   );
 }
+
+test.describe("over an older notice", () => {
+  test.use({ backend: FAILS_TO_ADD_TWICE });
+
+  test.beforeEach(() => {
+    failuresToAdd = 0;
+  });
+
+  for (const { at, viewport, scale } of SIZES) {
+    test(
+      `opens the tab tapped while a second notice is only starting to rise at ${at}`,
+      { tag: "@native" },
+      async ({ page, platform }) => {
+        test.skip(screenSizeOf(page) !== "phone", "tabs along the bottom edge");
+        test.skip(platform === "android", "Android shows these one at a time");
+        if (viewport !== undefined) {
+          await page.setViewportSize(viewport);
+        }
+        await setTextScale(page, scale);
+        await page.goto("/settings/library");
+        const add = page.getByRole("button", { name: "Add a folder" });
+        await add.click();
+        const older = notices(page).filter({ hasText: OLDER_NOTICE });
+        await expect(older).toBeVisible();
+        await settle(older);
+        await holdNoticesWhereTheyStart(page);
+        await add.dispatchEvent("click");
+        await expect(notices(page).filter({ hasText: NOTICE })).toHaveAttribute(
+          "data-mounted",
+          "true",
+        );
+        await expect(older).toHaveAttribute("data-front", "false");
+
+        await tapWhereItIs(
+          page
+            .getByRole("navigation", { name: "Main" })
+            .getByRole("link", { name: "Library" }),
+        );
+
+        await expect(page).toHaveURL("/");
+      },
+    );
+  }
+});
+
+test.describe("on an Android phone, where an Undo joins the notice on screen", () => {
+  const shelf = new FakeShelf([{ state: "notStarted" }]);
+
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      ...shelf.backend(),
+      checkStorage: () => ALMOST_FULL,
+    },
+  });
+
+  for (const { at, viewport, scale } of SIZES) {
+    test(
+      `opens the tab tapped while the Undo is only starting to rise at ${at}`,
+      { tag: "@native" },
+      async ({ page, platform }) => {
+        test.skip(platform !== "android", "Android's Undo beside a notice");
+        if (viewport !== undefined) {
+          await page.setViewportSize(viewport);
+        }
+        await setTextScale(page, scale);
+        await page.goto(`/series/${SERIES_ID}`);
+        const older = notices(page).filter({ hasText: "Almost out of space" });
+        await expect(older).toBeVisible();
+        await settle(older);
+        await holdNoticesWhereTheyStart(page);
+        await page
+          .getByRole("button", { name: `Mark ${SERIES_TITLE} read` })
+          .dispatchEvent("click");
+        await expect(notices(page).filter({ hasText: "Undo" })).toHaveAttribute(
+          "data-mounted",
+          "true",
+        );
+
+        await tapWhereItIs(
+          page
+            .getByRole("navigation", { name: "Main" })
+            .getByRole("link", { name: "History" }),
+        );
+
+        await expect(page).toHaveURL("/history");
+      },
+    );
+  }
+});
 
 test.describe("on the first launch", () => {
   test.use({ backend: { ...FAILS_TO_ADD, firstLaunchFinished: () => false } });
