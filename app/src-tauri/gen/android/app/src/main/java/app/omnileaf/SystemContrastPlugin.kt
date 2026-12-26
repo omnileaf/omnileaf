@@ -13,8 +13,12 @@ import app.tauri.plugin.Plugin
 
 @TauriPlugin
 class SystemContrastPlugin(
-    private val activity: Activity,
+    activity: Activity,
 ) : Plugin(activity) {
+    private val context = activity.applicationContext
+
+    /** The system holds on to each one made on Android 14 and later, and through it to the screen it was made for. */
+    private val uiModes: UiModeManager by lazy { context.getSystemService(UiModeManager::class.java) }
     private var listener: UiModeManager.ContrastChangeListener? = null
 
     @Command
@@ -30,26 +34,25 @@ class SystemContrastPlugin(
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun follow(channel: Channel) {
-        val uiModes = activity.getSystemService(UiModeManager::class.java)
-        stopFollowing(uiModes)
+        stopFollowing()
         val following =
             UiModeManager.ContrastChangeListener { level ->
                 channel.sendObject(SystemContrast.of(level).id)
             }
-        uiModes.addContrastChangeListener(activity.mainExecutor, following)
+        uiModes.addContrastChangeListener(context.mainExecutor, following)
         listener = following
         channel.sendObject(SystemContrast.of(uiModes.contrast).id)
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun stopFollowing(uiModes: UiModeManager) {
+    private fun stopFollowing() {
         listener?.let(uiModes::removeContrastChangeListener)
         listener = null
     }
 
     override fun onDestroy(activity: AppCompatActivity) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            stopFollowing(activity.getSystemService(UiModeManager::class.java))
+            stopFollowing()
         }
     }
 }

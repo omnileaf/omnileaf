@@ -9,12 +9,14 @@ import app.tauri.plugin.Plugin
 
 @TauriPlugin
 class WallpaperColoursPlugin(
-    private val activity: Activity,
+    activity: Activity,
 ) : Plugin(activity) {
+    private val context = activity.applicationContext
+
     @Command
     fun read(invoke: Invoke) {
         val scheme =
-            activity.readWallpaperScheme()
+            context.readWallpaperScheme()
                 ?: return invoke.reject("Android's wallpaper colours are unavailable")
         invoke.resolve(JSObject().put("colours", scheme.toJson()))
     }
