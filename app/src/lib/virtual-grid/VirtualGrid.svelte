@@ -159,6 +159,8 @@
   let itemsMeasured: readonly Item[] | undefined;
   let isMeasuringDue = true;
   let lastShown: RowsShown | undefined;
+  /** The rows the page itself has now, before any others chosen since are drawn. */
+  let itemsOnPage: readonly Item[] | undefined;
   let stopWaitingForRest: (() => void) | undefined;
   let keeping: { readonly row: HeldRow; readonly scale: number } | undefined =
     $state.raw();
@@ -226,7 +228,9 @@
   const drawn = $derived(
     shown ?? { start: 0, end: Math.min(items.length, ITEMS_BEFORE_MEASURING) },
   );
-  const drawnItems = $derived(items.slice(drawn.start, drawn.end));
+  const firstDrawn = $derived(drawn.start);
+  const endDrawn = $derived(drawn.end);
+  const drawnItems = $derived(items.slice(firstDrawn, endDrawn));
 
   const positions = $derived(listedPositions(items));
   const setSize = $derived(
@@ -369,6 +373,7 @@
       if (keeping !== undefined || !(await lookOnce(scale, isAtRest))) {
         return;
       }
+      await tick();
     }
   }
 
@@ -383,7 +388,9 @@
     }
     const shownFrame = frame;
     seeNow(shownFrame, scale);
-    await tick();
+    if (drawnItems !== itemsOnPage) {
+      await tick();
+    }
     if (!shownFrame.isConnected || keeping !== undefined) {
       return false;
     }
@@ -796,6 +803,10 @@
         moveIntoNewOrder();
       }
     });
+  });
+
+  $effect(() => {
+    itemsOnPage = drawnItems;
   });
 
   /** Another list has its own rows above the screen, which nothing here has made room for yet. */
