@@ -11,7 +11,7 @@ use omnileaf_db::{
 };
 
 use crate::{
-    HomeFolderError, LibraryError,
+    HomeFolderError, LibraryError, describe_error,
     found_library::is_finished_backup,
     library::{BACKUP_FOLDER, DATABASE_FILE},
 };
@@ -71,29 +71,43 @@ pub(crate) fn finish_move(drive: Drive, from: &Path, to: &Path) -> Result<(), Ho
 fn place_copy(drive: Drive, from: &Path, to: &Path) -> Result<(), HomeFolderError> {
     let original = from.join(DATABASE_FILE);
     let placed = to.join(DATABASE_FILE);
-    let unfinished = to.join(UNFINISHED_COPY);
+    drive.try_in(to)?;
     if placed.try_exists().map_err(unmoved(to))? {
-        let is_this_library = is_copy_of(&placed, &original).map_err(LibraryError::from)?;
-        remove_unfinished_copy(to)?;
-        return if is_this_library {
+        return if is_copy_of(&placed, &original).map_err(LibraryError::from)? {
             Ok(())
         } else {
             Err(library_there(to))
         };
     }
-    remove_unfinished_copy(to)?;
-    copy_backups(drive.storage, from, to).map_err(unmoved(to))?;
-    let copied = copy_library(&original, &unfinished)
-        .map_err(|error| LibraryError::from(error).into())
-        .and_then(|()| drive.try_unfinished_copy(to));
+    let mut backups = BackupCopies::into_home(to).map_err(unmoved(to))?;
+    let copied = backups
+        .copy_from(drive.storage, from)
+        .map_err(unmoved(to))
+        .and_then(|()| copy_into_place(drive, &original, to));
     if copied.is_err() {
-        return copied.and(remove_unfinished_copy(to));
+        take_back(&backups, to);
     }
+    copied
+}
+
+fn copy_into_place(drive: Drive, original: &Path, to: &Path) -> Result<(), HomeFolderError> {
+    let placed = to.join(DATABASE_FILE);
+    let unfinished = to.join(UNFINISHED_COPY);
+    copy_library(original, &unfinished).map_err(LibraryError::from)?;
+    drive.try_unfinished_copy(to)?;
     if placed.try_exists().map_err(unmoved(to))? {
-        remove_unfinished_copy(to)?;
         return Err(library_there(to));
     }
     fs::rename(&unfinished, &placed).map_err(unmoved(to))
+}
+
+fn take_back(backups: &BackupCopies, to: &Path) {
+    if let Err(error) = backups.remove() {
+        tracing::warn!(error = %describe_error(&error), "remove the backups copied for a move that stopped");
+    }
+    if let Err(error) = remove_unfinished_copy(to) {
+        tracing::warn!(error = %describe_error(&error), "remove the library copied for a move that stopped");
+    }
 }
 
 /// Takes the files SQLite kept beside a copy cut short with it, since it would read them into the next one.
@@ -106,24 +120,58 @@ fn remove_unfinished_copy(folder: &Path) -> Result<(), HomeFolderError> {
         .map_err(unmoved(folder))
 }
 
-fn copy_backups(storage: StorageSync, from: &Path, to: &Path) -> io::Result<()> {
-    let entries = match fs::read_dir(from.join(BACKUP_FOLDER)) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        entries => entries?,
-    };
-    let copies = to.join(BACKUP_FOLDER);
-    for entry in entries {
-        let entry = entry?;
-        let backup = entry.path();
-        let copy = copies.join(entry.file_name());
-        if is_finished_backup(&backup) && !is_already_copied(&backup, &copy)? {
-            fs::create_dir_all(&copies)?;
-            copy_backup(storage, &backup, &copy)?;
+/// The backups one run of a move wrote into the new home, apart from any that lay there before.
+struct BackupCopies {
+    folder: PathBuf,
+    is_folder_new: bool,
+    written: Vec<PathBuf>,
+}
+
+impl BackupCopies {
+    fn into_home(home: &Path) -> io::Result<Self> {
+        let folder = home.join(BACKUP_FOLDER);
+        Ok(Self {
+            is_folder_new: !folder.try_exists()?,
+            folder,
+            written: Vec::new(),
+        })
+    }
+
+    fn copy_from(&mut self, storage: StorageSync, home: &Path) -> io::Result<()> {
+        let entries = match fs::read_dir(home.join(BACKUP_FOLDER)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            entries => entries?,
+        };
+        for entry in entries {
+            let entry = entry?;
+            let backup = entry.path();
+            let copy = self.folder.join(entry.file_name());
+            if is_finished_backup(&backup) && !is_already_copied(&backup, &copy)? {
+                fs::create_dir_all(&self.folder)?;
+                let unfinished = copy.with_extension(UNFINISHED_BACKUP_EXTENSION);
+                self.written.push(unfinished.clone());
+                copy_backup(storage, &backup, &unfinished)?;
+                fs::rename(&unfinished, &copy)?;
+                self.written.push(copy);
+            }
+        }
+        match storage.folder(&self.folder) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            outcome => outcome,
         }
     }
-    match storage.folder(&copies) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        outcome => outcome,
+
+    fn remove(&self) -> io::Result<()> {
+        self.written
+            .iter()
+            .try_for_each(|copy| remove_if_present(copy))?;
+        if !self.is_folder_new {
+            return Ok(());
+        }
+        match fs::remove_dir(&self.folder) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            outcome => outcome,
+        }
     }
 }
 
@@ -160,13 +208,11 @@ fn holds_the_same_bytes(original: &Path, copy: &Path) -> io::Result<bool> {
 }
 
 fn copy_backup(storage: StorageSync, backup: &Path, copy: &Path) -> io::Result<()> {
-    let unfinished = copy.with_extension(UNFINISHED_BACKUP_EXTENSION);
     let mut original = fs::File::open(backup)?;
-    let mut written = fs::File::create(&unfinished)?;
+    let mut written = fs::File::create(copy)?;
     io::copy(&mut original, &mut written)?;
     written.set_modified(original.metadata()?.modified()?)?;
-    storage.file(&written)?;
-    fs::rename(&unfinished, copy)
+    storage.file(&written)
 }
 
 #[tracing::instrument(skip_all, fields(folder = %folder.display()))]
@@ -251,6 +297,22 @@ mod tests {
                 ..Self::AS_IT_IS
             }
         }
+
+        /// Opens a new library, as the check before the copy does, and none that was copied there.
+        #[cfg(unix)]
+        fn unfit_for_a_copy() -> Self {
+            Self {
+                try_library: |file| {
+                    let drive = if file.exists() {
+                        Self::without_shared_memory()
+                    } else {
+                        Self::AS_IT_IS
+                    };
+                    (drive.try_library)(file)
+                },
+                ..Self::AS_IT_IS
+            }
+        }
     }
 
     const BACKUP: &str = "schema-v1.sqlite";
@@ -266,6 +328,15 @@ mod tests {
             storage: StorageSync::through(sync_all, sync_plainly, is_apple),
             ..Drive::AS_IT_IS
         }
+    }
+
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
     }
 
     struct Homes {
@@ -306,12 +377,7 @@ mod tests {
         }
 
         fn names_in_the_new_one(&self) -> Vec<String> {
-            let mut names: Vec<_> = fs::read_dir(self.new_one())
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                .collect();
-            names.sort();
-            names
+            names_in(&self.new_one())
         }
 
         fn hold_the_library_in(&self, home: &Path) -> bool {
@@ -363,11 +429,59 @@ mod tests {
     fn a_copy_that_would_not_open_is_never_put_in_place() {
         let homes = Homes::new("move-unfit");
 
+        let moved = homes.move_onto(Drive::unfit_for_a_copy());
+
+        assert!(matches!(moved, Err(HomeFolderError::DriveUnfit { .. })));
+        assert!(homes.names_in_the_new_one().is_empty());
+        assert!(homes.hold_the_library_in(&homes.old()));
+        assert_eq!(Homes::backup_in(&homes.old()).as_deref(), Some(BACKED_UP));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_in_place_that_would_not_open_stops_the_move_too() {
+        let homes = Homes::new("move-unfit-placed");
+        homes.move_onto(Drive::AS_IT_IS).unwrap();
+
         let moved = homes.move_onto(Drive::without_shared_memory());
 
         assert!(matches!(moved, Err(HomeFolderError::DriveUnfit { .. })));
+        assert_eq!(homes.names_in_the_new_one(), [BACKUP_FOLDER, DATABASE_FILE]);
+        assert_eq!(
+            Homes::backup_in(&homes.new_one()).as_deref(),
+            Some(BACKED_UP)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_move_takes_away_only_the_backups_it_wrote() {
+        let homes = Homes::new("move-unfit-backups");
+        let copies = homes.new_one().join(BACKUP_FOLDER);
+        fs::create_dir_all(&copies).unwrap();
+        fs::write(copies.join(BACKUP), BACKED_UP).unwrap();
+        fs::write(copies.join("kept.txt"), b"a note").unwrap();
+        fs::write(
+            homes.old().join(BACKUP_FOLDER).join("schema-v2.sqlite"),
+            b"a later library",
+        )
+        .unwrap();
+
+        let moved = homes.move_onto(Drive::unfit_for_a_copy());
+
+        assert!(matches!(moved, Err(HomeFolderError::DriveUnfit { .. })));
+        assert_eq!(names_in(&copies), ["kept.txt", BACKUP]);
         assert_eq!(homes.names_in_the_new_one(), [BACKUP_FOLDER]);
-        assert!(homes.hold_the_library_in(&homes.old()));
+    }
+
+    #[test]
+    fn a_backup_cut_short_is_not_left_in_the_new_home() {
+        let homes = Homes::new("move-cut-short");
+
+        let moved = homes.move_through(|_| Err(io::ErrorKind::StorageFull.into()), false);
+
+        assert!(matches!(moved, Err(HomeFolderError::Unmoved { .. })));
+        assert!(homes.names_in_the_new_one().is_empty());
     }
 
     #[test]
