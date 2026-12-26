@@ -25,7 +25,10 @@
     type PageRotation,
     turnedPageSize,
   } from "#lib/reader/page-rotation.ts";
-  import { PAGE_FILTER_MOTION } from "#lib/reader/page-filter.ts";
+  import {
+    PAGE_FILTER_LAYER,
+    PAGE_FILTER_MOTION,
+  } from "#lib/reader/page-filter.ts";
   import {
     onPinchedViewChange,
     PinchedMiddle,
@@ -121,6 +124,13 @@
   let heading: Heading = $state("forward");
   let lastScrollTop = 0;
   const wanted = $derived(pagesWanted());
+  const layered = $derived(
+    artworkFilter === undefined
+      ? []
+      : pagesAroundScreen(onScreen, pages.length, keptAround(heading)).flatMap(
+          ({ spread }) => spread,
+        ),
+  );
   const pinched = new PinchedMiddle({
     pageUnder,
     placeOf: placeOnScreen,
@@ -716,6 +726,7 @@
             class={[
               "block select-none block-full inline-full",
               PAGE_FILTER_MOTION,
+              layered.includes(index) && PAGE_FILTER_LAYER,
             ]}
             onload={(event) => {
               if (event.currentTarget instanceof HTMLImageElement) {
