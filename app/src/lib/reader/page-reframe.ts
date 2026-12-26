@@ -1,4 +1,9 @@
-import { type MotionTiming } from "#lib/page/android-motion.svelte.ts";
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { durationMs } from "#lib/library/settle-row.ts";
+import {
+  type MotionTiming,
+  rearrangeTiming,
+} from "#lib/page/android-motion.svelte.ts";
 import { measurableScaleOf } from "#lib/page/shown-scale.ts";
 
 import { isSideways, type PageRotation } from "./page-rotation.ts";
@@ -7,6 +12,7 @@ export const PAGE_REFRAME = "reader-page-reframe";
 
 const FULL_TURN = 360;
 const HALF_TURN = 180;
+const SAME_SCALE = 0.001;
 const FRAMED_IMAGE = "img[data-guided-panel]";
 const ARTWORK = "img[data-page-artwork]";
 
@@ -43,6 +49,21 @@ export interface Hold {
 }
 
 export type PageViews = ReadonlyMap<HTMLImageElement, PageView>;
+
+/** How a page moves to a new size or place: Material's fast spatial spring on Android, and Apple's own curve on iOS. */
+export function reframeTiming(
+  element: Element,
+  platform: Platform,
+): MotionTiming {
+  if (platform !== "ios") {
+    return rearrangeTiming(element);
+  }
+  const style = getComputedStyle(element);
+  return {
+    duration: durationMs(style.getPropertyValue("--transition-duration-move")),
+    easing: style.getPropertyValue("--ease-glass").trim(),
+  };
+}
 
 function centreOf(box: DOMRect): Point {
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -103,6 +124,23 @@ function px(...lengths: readonly number[]): string {
   return lengths.map((length) => `${String(length)}px`).join(" ");
 }
 
+/** Moves a page that does not turn with nothing but its place and its scale about its own middle, which Chromium plays without the page's own thread. */
+function resizedFrames(
+  from: Extract<PageView, { kind: "whole" }>,
+  to: Extract<PageView, { kind: "whole" }>,
+  shownScale: number,
+): Keyframe[] | undefined {
+  const scale = from.width / to.width;
+  const across = (from.centre.x - to.centre.x) / shownScale;
+  const down = (from.centre.y - to.centre.y) / shownScale;
+  return !Number.isFinite(scale) || Math.abs(scale - 1) < SAME_SCALE
+    ? undefined
+    : [
+        { translate: px(across, down), scale: String(scale) },
+        { translate: "0px 0px", scale: "1" },
+      ];
+}
+
 function wholeFrames(
   box: HTMLElement,
   from: Extract<PageView, { kind: "whole" }>,
@@ -112,6 +150,9 @@ function wholeFrames(
 ): Keyframe[] | undefined {
   const scale = from.width / to.width;
   const turn = turnBetween(from.angle, to.angle, way);
+  if (turn === 0) {
+    return resizedFrames(from, to, shownScale);
+  }
   const radians = (turn * Math.PI) / HALF_TURN;
   const away = { x: to.centre.x - held.x, y: to.centre.y - held.y };
   const moved = {
@@ -130,7 +171,7 @@ function wholeFrames(
     rotate: `${String(turn)}deg`,
     scale: String(scale),
   };
-  if (!Number.isFinite(scale) || (turn === 0 && Math.abs(scale - 1) < 0.001)) {
+  if (!Number.isFinite(scale)) {
     return undefined;
   }
   const { left, top } = box.getBoundingClientRect();
@@ -194,6 +235,13 @@ export class PageReframe {
     return this.#playing.some(
       ({ playState }) => playState === "running" || playState === "paused",
     );
+  }
+
+  /** Resolves once the pages rest, however often a move was taken up again on the way. */
+  async rested(): Promise<void> {
+    while (this.isPlaying) {
+      await Promise.allSettled(this.#playing.map(({ finished }) => finished));
+    }
   }
 
   views(cell: Element, angle: PageRotation): PageViews {

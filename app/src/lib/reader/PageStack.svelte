@@ -8,11 +8,16 @@
   import { isSameValue } from "#lib/library/same-value.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import {
-    AndroidMotion,
-    rearrangeTiming,
-  } from "#lib/page/android-motion.svelte.ts";
+    getAnimationsSetting,
+    hasAnimationsSetting,
+  } from "#lib/appearance/animations.svelte.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import {
+    currentPlatform,
+    hasNativeLook,
+    phoneOf,
+  } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
 
@@ -63,6 +68,7 @@
   import {
     PageReframe,
     type PageViews,
+    reframeTiming,
     type TurnWay,
   } from "#lib/reader/page-reframe.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
@@ -248,10 +254,15 @@
     | undefined;
   let heldMiddle: HeldMiddle | undefined;
   const motion = new AndroidMotion("reader");
+  const animations = hasAnimationsSetting()
+    ? getAnimationsSetting()
+    : undefined;
   const reframe = new PageReframe();
   let framed = untrack(framedNow);
   let viewsBefore: PageViews | undefined;
   let viewsCaught: PageViews | undefined;
+  let viewsZoomed: PageViews | undefined;
+  let lastZoom = untrack(() => zoom);
   let way: TurnWay = "shorter";
   let isRedrawn = false;
   let heading: Heading = $state("forward");
@@ -351,6 +362,15 @@
   });
 
   $effect.pre(() => {
+    if (zoom !== lastZoom) {
+      lastZoom = zoom;
+      if (viewsZoomed === undefined) {
+        reframe.stop();
+      }
+    }
+  });
+
+  $effect.pre(() => {
     const at = position;
     const across = slide;
     const settles = isSettling;
@@ -389,11 +409,15 @@
     const width = spaceWidth;
     const height = spaceHeight;
     const page = shown;
-    if (untrack(() => heldPoint) === undefined) return;
+    if (untrack(() => heldPoint ?? viewsZoomed) === undefined) return;
     const frame = requestAnimationFrame(() => {
+      const caught = catchReframe();
+      const before = viewsZoomed ?? caught;
+      viewsZoomed = undefined;
       if (scroller?.clientWidth === width && scroller.clientHeight === height) {
         keepHeldPoint(scale, page);
       }
+      reframeFrom(before);
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -875,7 +899,7 @@
         before,
         rotation,
         { held: viewportCentre(scroller), way },
-        rearrangeTiming(scroller),
+        reframeTiming(scroller, currentPlatform()),
       );
     }
   }
@@ -897,6 +921,35 @@
     const result = run();
     reframeFrom(caught);
     return result;
+  }
+
+  /** Has the page move to the zoom a double tap is about to give it, from how it is drawn now. */
+  export function readyToZoom(): void {
+    const cell = shownCell();
+    viewsZoomed =
+      hasNativeLook(currentPlatform()) &&
+      animations?.moves("reader") === true &&
+      !isBlank &&
+      cell !== undefined
+        ? reframe.views(cell, rotation)
+        : undefined;
+  }
+
+  /** Hands a page still on its way to its zoom to the finger that lands on it, the point drawn under the finger staying there as the page comes to rest. */
+  export function catchZoom(at: { x: number; y: number }): void {
+    if (!reframe.isPlaying || zoom <= RESTING_ZOOM) {
+      return;
+    }
+    const held = pointInArtwork(at, false);
+    onSettledLayout(() => {
+      heldPoint = held;
+      keepHeldPoint(zoom, shown);
+    });
+  }
+
+  /** Resolves once a zoom has carried the page to its place. */
+  export function zoomRested(): Promise<void> {
+    return reframe.rested();
   }
 
   /** Gets the page ready for a quarter turn on from the Rotate row, however many come before one is drawn. */
