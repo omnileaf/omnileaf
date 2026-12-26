@@ -7,7 +7,9 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesPassed,
+  LARGEST_TEXT_SCALE,
   onPlatform,
+  setTextScale,
   settle,
   targetOf,
   test,
@@ -42,7 +44,16 @@ const SHORT_LANDSCAPE = { width: 780, height: 360 };
 const SPLIT_SCREEN = { width: 470, height: 426 };
 const IPHONE_LANDSCAPE = { width: 844, height: 390 };
 const SMALL_IPHONE_LANDSCAPE = { width: 812, height: 375 };
+const SMALL_LANDSCAPE = { width: 844, height: 390 };
 const NARROW_LANDSCAPE = { width: 568, height: 320 };
+const TABLET_LANDSCAPE = { width: 1024, height: 768 };
+const TEXT_SCALES = [1, 1.5, LARGEST_TEXT_SCALE] as const;
+const ANDROID_TEXT_SIZES: readonly AndroidTextSize[] = [
+  { app: "system", phone: 100 },
+  { app: "system", phone: 150 },
+  { app: "system", phone: 200 },
+  { app: "largest", phone: 200 },
+];
 const PORTRAIT = { width: 412, height: 892 };
 const SMALL_PORTRAIT = { width: 360, height: 640 };
 const KEYBOARD = 280;
@@ -61,6 +72,11 @@ const MIDDLE_PAGES = {
   reading: { state: "started", page: 14 },
   startPage: 13,
 } as const;
+
+interface AndroidTextSize {
+  readonly app: "system" | "largest";
+  readonly phone: number;
+}
 
 interface Sides {
   readonly left: number;
@@ -240,6 +256,55 @@ async function expectClearOnBothSides(page: Page): Promise<void> {
   }
 }
 
+function quickSettings(page: Page): Locator {
+  return page.getByRole("group", { name: "Quick settings" });
+}
+
+/** The largest text on Android is the app's own largest over the phone's largest. */
+async function growTextLikeAndroid(
+  page: Page,
+  { app, phone }: AndroidTextSize,
+): Promise<void> {
+  await page.addInitScript((size) => {
+    localStorage.setItem("omnileaf.textSize", size);
+  }, app);
+  await openReader(page);
+  await page.addStyleTag({
+    content: `html { text-size-adjust: ${String(phone)}%; }`,
+  });
+}
+
+/** Reading settings holds each choice of the bottom bar, so the bar gives its short room to the page. */
+async function expectOnlyThePageRowBesideSettings(page: Page): Promise<void> {
+  await expect(quickSettings(page)).toBeVisible();
+  await openSettings(page);
+  await expect(quickSettings(page)).toHaveCount(0);
+  await expect(page.getByRole("slider", { name: "Page" })).toBeVisible();
+  await expectClearOnBothSides(page);
+
+  const settings = page.getByRole("complementary", {
+    name: "Reading settings",
+  });
+  for (const choice of [
+    settings.getByRole("combobox", { name: "Reading mode" }),
+    settings.getByRole("group", { name: "Page layout" }),
+    settings.getByRole("combobox", { name: "Fit" }),
+    settings.getByRole("slider", { name: "Brightness" }),
+    settings.getByRole("slider", { name: "Warmth" }),
+  ]) {
+    await expect(choice).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: "Close reading settings" }).click();
+  await expect(quickSettings(page)).toBeVisible();
+}
+
+async function expectQuickSettingsBesideSettings(page: Page): Promise<void> {
+  await openSettings(page);
+  await expect(quickSettings(page)).toBeVisible();
+  await expectClearOnBothSides(page);
+}
+
 async function openSettingsSheet(page: Page): Promise<Locator> {
   await showBars(page);
   await page
@@ -375,6 +440,32 @@ test.describe("a reader turned on its side on Android", () => {
       await expectClearOnBothSides(page);
     },
   );
+
+  for (const size of ANDROID_TEXT_SIZES) {
+    const text = `the app's ${size.app} text on a phone at ${String(size.phone)}%`;
+
+    for (const window of [LANDSCAPE, SMALL_LANDSCAPE]) {
+      test(
+        `keeps only the page's row beside Reading settings ${String(window.width)} px wide with ${text}`,
+        { tag: "@native" },
+        async ({ page }) => {
+          await page.setViewportSize(window);
+          await growTextLikeAndroid(page, size);
+          await expectOnlyThePageRowBesideSettings(page);
+        },
+      );
+    }
+
+    test(
+      `keeps the quick settings beside Reading settings on a tablet with ${text}`,
+      { tag: "@native" },
+      async ({ page }) => {
+        await page.setViewportSize(TABLET_LANDSCAPE);
+        await growTextLikeAndroid(page, size);
+        await expectQuickSettingsBesideSettings(page);
+      },
+    );
+  }
 
   test(
     "opens the list of books clear of the top bar and the camera",
@@ -611,6 +702,36 @@ test.describe("a reader turned on its side on an iPhone", () => {
     await openSettings(page);
     await expectClearOnBothSides(page);
   });
+
+  for (const scale of TEXT_SCALES) {
+    test(`keeps only the page's row beside Reading settings with text at ${String(scale * 100)}%`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(
+        browserName !== "chromium",
+        "only Chromium can emulate safe areas",
+      );
+      await page.setViewportSize(IPHONE_LANDSCAPE);
+      await setTextScale(page, scale);
+      await openReader(page);
+      await expectOnlyThePageRowBesideSettings(page);
+    });
+
+    test(`keeps the quick settings beside Reading settings on an iPad with text at ${String(scale * 100)}%`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(
+        browserName !== "chromium",
+        "only Chromium can emulate safe areas",
+      );
+      await page.setViewportSize(TABLET_LANDSCAPE);
+      await setTextScale(page, scale);
+      await openReader(page);
+      await expectQuickSettingsBesideSettings(page);
+    });
+  }
 
   test.describe("with the settings sheet's tabs", () => {
     test.use({ backend: withBookmarks(onPlatform("ios").backend) });
