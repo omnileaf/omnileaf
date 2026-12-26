@@ -11,9 +11,8 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 
-class MainActivity : TauriActivity() {
+class MainActivity : OneWindowActivity() {
     private var pageBackground: Int? = null
-    private var webView: WebView? = null
     internal val reportWebView: WebView?
         get() =
             webView?.takeIf { view ->
@@ -110,9 +109,9 @@ class MainActivity : TauriActivity() {
         (!appLock.isCovering && volumeKeys.handle(event.toKeyPress())) || super.dispatchKeyEvent(event)
 
     override fun onWebViewCreate(webView: WebView) {
+        super.onWebViewCreate(webView)
         SystemInsets(webView).attach()
         webView.followFontScale(resources.configuration)
-        this.webView = webView
         touchFeedback = TouchFeedback(webView) { hasWindowFocus() && !appLock.isCovering }
         backNavigation =
             BackNavigation(
