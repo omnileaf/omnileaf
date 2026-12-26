@@ -1,9 +1,23 @@
 import { createContext } from "svelte";
 import type { Attachment } from "svelte/attachments";
 
+/** The app's frame around a copied screen, for showing it where no frame is left on the page. */
+export interface FrameCopy {
+  readonly className: string;
+  readonly navigation: HTMLElement | undefined;
+}
+
+interface ScrolledPart {
+  readonly element: Element;
+  readonly left: number;
+  readonly top: number;
+}
+
 export interface ScreenCopy {
   readonly content: HTMLElement;
   readonly scrollTop: number;
+  readonly scrolledParts?: readonly ScrolledPart[];
+  readonly frame?: FrameCopy | undefined;
 }
 
 export interface ScreenArea {
@@ -21,6 +35,9 @@ export function showCopy(shown: ScreenCopy): Attachment<HTMLElement> {
   return (holder) => {
     holder.append(shown.content);
     shown.content.scrollTop = shown.scrollTop;
+    for (const { element, left, top } of shown.scrolledParts ?? []) {
+      element.scrollTo({ left, top, behavior: "instant" });
+    }
     return () => {
       if (shown.content.parentElement === holder) {
         shown.content.remove();
@@ -43,18 +60,40 @@ export class PreviousScreens {
       false,
   ) {}
 
-  keep(pathname: string, screen: HTMLElement): void {
+  keep(pathname: string, screen: HTMLElement, frame?: HTMLElement): void {
     this.takeWaiting();
     const copy = copyOf(screen);
-    this.#madeWithStandIns.set(copy, this.usesStandIns());
-    this.#copies.set(pathname, copy);
+    this.#copies.set(
+      pathname,
+      this.#noted(
+        frame === undefined ? copy : { ...copy, frame: copyOfFrame(frame) },
+      ),
+    );
   }
 
-  keepAfterThisTask(pathname: string, screen: HTMLElement): void {
+  /** Copies a screen for its own leave, with every part of it scrolled as it is now. */
+  asItStands(screen: HTMLElement): ScreenCopy {
+    const copy = copyOf(screen);
+    return this.#noted({
+      ...copy,
+      scrolledParts: scrolledPartsOf(screen, copy.content),
+    });
+  }
+
+  #noted(copy: ScreenCopy): ScreenCopy {
+    this.#madeWithStandIns.set(copy, this.usesStandIns());
+    return copy;
+  }
+
+  keepAfterThisTask(
+    pathname: string,
+    screen: HTMLElement,
+    frame?: HTMLElement,
+  ): void {
     this.takeWaiting();
     const take = () => {
       this.#waiting = undefined;
-      this.keep(pathname, screen);
+      this.keep(pathname, screen, frame);
     };
     this.#waiting = { take, timer: window.setTimeout(take) };
   }
@@ -128,14 +167,51 @@ export class PreviousScreens {
   }
 }
 
+function forgetIds(copied: Element): void {
+  copied.removeAttribute("id");
+  for (const identified of copied.querySelectorAll("[id]")) {
+    identified.removeAttribute("id");
+  }
+}
+
 function copyOf(screen: HTMLElement): ScreenCopy {
   const content = document.createElement("div");
   content.className = screen.className;
-  content.append(...[...screen.childNodes].map((node) => node.cloneNode(true)));
-  for (const identified of content.querySelectorAll("[id]")) {
-    identified.removeAttribute("id");
+  const { theme } = screen.dataset;
+  if (theme !== undefined) {
+    content.dataset.theme = theme;
   }
+  content.append(...[...screen.childNodes].map((node) => node.cloneNode(true)));
+  forgetIds(content);
   return { content, scrollTop: screen.scrollTop };
+}
+
+function scrolledPartsOf(
+  screen: HTMLElement,
+  content: HTMLElement,
+): readonly ScrolledPart[] {
+  const copied = content.querySelectorAll("*");
+  return [...screen.querySelectorAll("*")].flatMap(
+    ({ scrollLeft: left, scrollTop: top }, index) => {
+      const element = copied[index];
+      return element === undefined || (left === 0 && top === 0)
+        ? []
+        : [{ element, left, top }];
+    },
+  );
+}
+
+const APP_NAVIGATION = "[data-app-navigation]";
+
+function copyOfFrame(frame: HTMLElement): FrameCopy {
+  const navigation = frame
+    .querySelector<HTMLElement>(`:scope > ${APP_NAVIGATION}`)
+    ?.cloneNode(true);
+  if (!(navigation instanceof HTMLElement)) {
+    return { className: frame.className, navigation: undefined };
+  }
+  forgetIds(navigation);
+  return { className: frame.className, navigation };
 }
 
 export const [getPreviousScreens, setPreviousScreens] =

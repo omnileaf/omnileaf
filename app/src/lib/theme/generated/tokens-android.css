@@ -373,6 +373,7 @@
   --native-spacing-search-field-gap: 12px;
   --native-shadow-notice-lift: 0px 1px 3px 0px rgba(0, 0, 0, 0.3), 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
   --native-shadow-toolbar-lift: 0px 1px 3px 0px rgba(0, 0, 0, 0.3), 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
+  --native-shadow-back-preview-lift: 0px 1px 3px 0px rgba(0, 0, 0, 0.3), 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
   --native-spacing-notice-inline: 16px;
   --native-spacing-notice-top: 0px;
   --native-color-info-bar: transparent;
@@ -645,7 +646,6 @@
   --native-color-button-destructive-hover: #a8383614;
   --native-color-button-destructive-pressed: #a838361a;
   --native-color-reader-guide-menu-zone: #e2eae2e6;
-  --native-color-back-preview-scrim: rgba(0, 0, 0, 0.2);
   --native-color-on-top-bar: #2c352e;
   --native-color-top-bar-scrolled: #e9f0e8;
   --native-color-top-bar-scrolled-edge: transparent;
@@ -749,7 +749,6 @@
   --native-color-button-destructive-hover: #fa746f14;
   --native-color-button-destructive-pressed: #fa746f1a;
   --native-color-reader-guide-menu-zone: #1a211ce6;
-  --native-color-back-preview-scrim: rgba(0, 0, 0, 0.8);
   --native-color-on-top-bar: #dee8df;
   --native-color-top-bar-scrolled: #141b17;
   --native-color-top-bar-scrolled-edge: transparent;

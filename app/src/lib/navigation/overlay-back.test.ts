@@ -334,7 +334,7 @@ test("never will take back when the page does not follow history for back", () =
 
 const STARTED: BackGestureStep = {
   kind: "started",
-  at: { progress: 0, edge: "left", touchY: 0.5, cornerPx: 32 },
+  at: { progress: 0, edge: "left", touchY: 0.5 },
 };
 const MOVED: BackGestureStep = { ...STARTED, kind: "moved" };
 const ENDED: BackGestureStep = { kind: "ended" };

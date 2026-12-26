@@ -108,6 +108,7 @@ export const TOKEN_THEME = {
     "floating",
     "ios-segment",
     "menu",
+    "native-back-preview-lift",
     "native-bar-button-lift",
     "native-dialog-lift",
     "native-dragged-row-lift",

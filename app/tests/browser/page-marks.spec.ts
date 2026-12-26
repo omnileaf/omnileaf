@@ -12,7 +12,6 @@ const VOLUME_PAGE = `${SERIES}/volume/2`;
 const CHAPTER_SEVEN = "Chapter 7";
 const HISTORY = "/history";
 const LIBRARY = "/";
-const SCREEN_CORNER_PX = 32;
 const HALFWAY = 0.5;
 const PAUSED_AFTER_MS = 1000;
 
@@ -125,7 +124,6 @@ function started(): BackSwipe {
     progress: 0,
     edge: "left",
     touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
   };
 }
 
@@ -135,7 +133,6 @@ function moved(progress: number): BackSwipe {
     progress,
     edge: "left",
     touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
   };
 }
 

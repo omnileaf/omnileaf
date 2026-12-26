@@ -1,8 +1,9 @@
+import { createContext } from "svelte";
+
 import { assertNever } from "#lib/assert-never.ts";
 
 import {
   ANDROID_BACK_MOTION,
-  ANDROID_BACK_SPRING,
   ANDROID_BACK_TRANSITIONS,
   type BackGestureAt,
   type BackGestureStep,
@@ -16,10 +17,11 @@ import {
 import type { ScreenArea, ScreenCopy } from "./previous-screens";
 
 interface Commit {
+  readonly area: ScreenArea;
   readonly copy: ScreenCopy;
   readonly from: PlacedScreen;
   readonly to: PlacedScreen;
-  readonly enteringFrom: PlacedScreen;
+  readonly cornerPx: number;
   readonly scrimOpacity: number;
   readonly isPlaying: boolean;
 }
@@ -56,13 +58,25 @@ export const BROWSER_SCHEDULER: PreviewScheduler = {
   },
 };
 
+/** Where a screen is laid out, which a move it is still drawn in leaves out. */
+function laidOutArea(screen: HTMLElement): ScreenArea {
+  return {
+    left: screen.offsetLeft,
+    top: screen.offsetTop,
+    width: screen.offsetWidth,
+    height: screen.offsetHeight,
+  };
+}
+
 const RESTING: Motion = { kind: "resting" };
 const FOLLOWING: Motion = { kind: "following" };
 const CANCELLING: Motion = { kind: "cancelling" };
 
+/** Outlives the screens it moves, as a swipe out of the reader ends on a screen of the app's own. */
 export class AndroidBackPreview {
-  #motion: Motion = $state(RESTING);
+  #motion: Motion = $state.raw(RESTING);
   #area: ScreenArea | undefined = $state();
+  #screen: HTMLElement | undefined;
   #behind: ScreenCopy | undefined = $state.raw();
   #start: BackGestureAt | undefined = $state();
   #now: BackGestureAt | undefined = $state();
@@ -83,6 +97,10 @@ export class AndroidBackPreview {
 
   get phase(): Motion["kind"] {
     return this.#motion.kind;
+  }
+
+  get isDragging(): boolean {
+    return this.#motion.kind === "following" && this.#hasMoved();
   }
 
   get area(): ScreenArea | undefined {
@@ -106,15 +124,31 @@ export class AndroidBackPreview {
   }
 
   get cornerPx(): number {
-    return this.#look.isMotionReduced() ? 0 : (this.#now?.cornerPx ?? 0);
+    return this.#motion.kind === "following" ? (this.frame?.cornerPx ?? 0) : 0;
+  }
+
+  get isLifted(): boolean {
+    return (
+      this.mainTransform !== undefined &&
+      this.#hasMoved() &&
+      !this.#look.isMotionReduced()
+    );
   }
 
   get frame(): BackPreviewFrame | undefined {
-    return this.#frameAt(this.#now);
-  }
-
-  get restingFrame(): BackPreviewFrame | undefined {
-    return this.#frameAt(this.#start);
+    if (
+      this.#start === undefined ||
+      this.#now === undefined ||
+      this.#area === undefined
+    ) {
+      return undefined;
+    }
+    return backPreviewFrame(
+      this.#start,
+      this.#now,
+      { width: this.#area.width, height: this.#area.height },
+      this.#look.isMotionReduced(),
+    );
   }
 
   get mainTransform(): string | undefined {
@@ -127,9 +161,6 @@ export class AndroidBackPreview {
       case "cancelling":
         return placedTransform(RESTING_SCREEN);
       case "committing":
-        return placedTransform(
-          motion.commit.isPlaying ? RESTING_SCREEN : motion.commit.enteringFrom,
-        );
       case "resting":
         return undefined;
       default:
@@ -138,36 +169,9 @@ export class AndroidBackPreview {
   }
 
   get mainTransition(): string | undefined {
-    const motion = this.#motion;
-    switch (motion.kind) {
-      case "cancelling":
-        return ANDROID_BACK_TRANSITIONS.springBack;
-      case "committing":
-        return motion.commit.isPlaying
-          ? ANDROID_BACK_TRANSITIONS.entering
-          : undefined;
-      case "following":
-      case "resting":
-        return undefined;
-      default:
-        return assertNever(motion);
-    }
-  }
-
-  #frameAt(now: BackGestureAt | undefined): BackPreviewFrame | undefined {
-    if (
-      this.#start === undefined ||
-      now === undefined ||
-      this.#area === undefined
-    ) {
-      return undefined;
-    }
-    return backPreviewFrame(
-      this.#start,
-      now,
-      { width: this.#area.width, height: this.#area.height },
-      this.#look.isMotionReduced(),
-    );
+    return this.#motion.kind === "cancelling"
+      ? ANDROID_BACK_TRANSITIONS.springBack
+      : undefined;
   }
 
   follow(step: BackGestureStep, screen: HTMLElement): void {
@@ -224,10 +228,13 @@ export class AndroidBackPreview {
     this.#cancel();
   }
 
-  navigationArrived(): void {
+  navigationArrived(screen?: HTMLElement): void {
     const isOwnGesture = this.#isGestureFromBeforeNavigating();
     this.#gesturesBeforeNavigating = undefined;
     if (!isOwnGesture) {
+      if (this.#motion.kind !== "resting" && screen !== undefined) {
+        this.#measure(screen);
+      }
       return;
     }
     if (this.#motion.kind === "following") {
@@ -245,10 +252,21 @@ export class AndroidBackPreview {
     return this.#gesturesBeforeNavigating === this.#gesturesStarted;
   }
 
+  #measure(screen: HTMLElement): void {
+    if (this.#area !== undefined && this.#screen === screen) {
+      return;
+    }
+    this.#area =
+      this.#motion.kind === "resting"
+        ? screen.getBoundingClientRect()
+        : laidOutArea(screen);
+    this.#screen = screen;
+  }
+
   #begin(at: BackGestureAt, screen: HTMLElement): void {
     this.#gesturesStarted += 1;
     this.#stopTimers();
-    this.#area ??= screen.getBoundingClientRect();
+    this.#measure(screen);
     this.#behind = this.#look.pageBehind();
     this.#start = at;
     this.#now = at;
@@ -267,12 +285,13 @@ export class AndroidBackPreview {
     this.#motion = {
       kind: "committing",
       commit: {
+        area: this.#area,
         copy,
         from: frame.closing,
         to: this.#look.isMotionReduced()
           ? frame.closing
           : leavingTarget(frame.closing, this.#area.width),
-        enteringFrom: frame.entering,
+        cornerPx: frame.cornerPx,
         scrimOpacity: frame.scrimOpacity,
         isPlaying: false,
       },
@@ -296,7 +315,7 @@ export class AndroidBackPreview {
       return;
     }
     this.#motion = CANCELLING;
-    this.#settleAfter(ANDROID_BACK_SPRING.durationMs);
+    this.#settleAfter(ANDROID_BACK_MOTION.cancelMs);
   }
 
   #onNextFrame(run: () => void): void {
@@ -331,6 +350,10 @@ export class AndroidBackPreview {
     this.#start = undefined;
     this.#now = undefined;
     this.#area = undefined;
+    this.#screen = undefined;
     this.#behind = undefined;
   }
 }
+
+export const [getAndroidBackPreview, setAndroidBackPreview] =
+  createContext<AndroidBackPreview>();

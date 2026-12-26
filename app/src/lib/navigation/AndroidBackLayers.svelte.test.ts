@@ -7,10 +7,10 @@ import "../../app.css";
 import AndroidBackLayers from "./AndroidBackLayers.svelte";
 import { AndroidBackPreview } from "./android-back-preview.svelte";
 import { ANDROID_BACK_MOTION, type BackGestureAt } from "./back-preview";
+import type { ScreenCopy } from "./previous-screens";
 
 const SCRIM_SHOWN = "1";
 const GONE = "opacity: 0;";
-const EMPHASIZED_JOINT = { x: 0.166666, y: 0.4 };
 const COPY = { content: document.createElement("div"), scrollTop: 0 };
 const LOOK = {
   isMotionReduced: () => false,
@@ -19,7 +19,7 @@ const LOOK = {
 };
 
 function at(progress: number): BackGestureAt {
-  return { progress, edge: "left", touchY: 0.5, cornerPx: 0 };
+  return { progress, edge: "left", touchY: 0.5 };
 }
 
 function pageOnScreen(): HTMLElement {
@@ -33,16 +33,6 @@ function pageOnScreen(): HTMLElement {
 async function shownWith(preview: AndroidBackPreview): Promise<Element> {
   const screen = await render(AndroidBackLayers, { preview });
   return screen.container;
-}
-
-function easedAt(transition: string, x: number): number {
-  const stops = (/linear\(([^)]*)\)/.exec(transition)?.[1] ?? "")
-    .split(",")
-    .map((stop) => Number(stop.trim().split(" ")[0]));
-  const position = x * (stops.length - 1);
-  const below = stops[Math.floor(position)] ?? Number.NaN;
-  const above = stops[Math.ceil(position)] ?? Number.NaN;
-  return below + (above - below) * (position - Math.floor(position));
 }
 
 function stylesShownIn(layers: Element): () => string[] {
@@ -78,10 +68,10 @@ afterEach(() => {
 });
 
 test.each([
-  ["light", "rgba(0, 0, 0, 0.2)"],
-  ["dark", "rgba(0, 0, 0, 0.8)"],
+  ["light", "rgba(0, 0, 0, 0.32)"],
+  ["dark", "rgba(0, 0, 0, 0.32)"],
 ] as const)(
-  "dims the page behind with Android's black scrim in the %s theme",
+  "dims the page behind with the designs' scrim in the %s theme",
   async (theme, scrim) => {
     document.documentElement.dataset.platform = "android";
     document.documentElement.dataset.theme = theme;
@@ -102,7 +92,7 @@ test.each([
   },
 );
 
-test("holds the scrim at Android's alpha however far the gesture moves", async () => {
+test("holds the scrim however far the gesture moves", async () => {
   const preview = new AndroidBackPreview(LOOK);
   const page = pageOnScreen();
   const layers = await shownWith(preview);
@@ -136,22 +126,57 @@ test("holds the scrim while the page springs back after a cancelled gesture", as
   page.remove();
 });
 
-test("plays the page's leave on Android's emphasized curve", async () => {
+test("shows the page behind still and at full size however far the gesture moves", async () => {
   const preview = new AndroidBackPreview(LOOK);
   const page = pageOnScreen();
   const layers = await shownWith(preview);
   preview.follow({ kind: "started", at: at(0) }, page);
-  preview.follow({ kind: "moved", at: at(0.6) }, page);
+  preview.follow({ kind: "moved", at: at(1) }, page);
+  flushSync();
+
+  const shown = layers.querySelector<HTMLElement>("[data-screen-copy]");
+  expect(shown).not.toBeNull();
+  if (shown !== null) {
+    const { transform, borderTopLeftRadius } = getComputedStyle(shown);
+    const { left, top, width, height } = shown.getBoundingClientRect();
+    expect([transform, borderTopLeftRadius]).toEqual(["none", "0px"]);
+    expect({ left, top, width, height }).toEqual({
+      left: preview.area?.left,
+      top: preview.area?.top,
+      width: preview.area?.width,
+      height: preview.area?.height,
+    });
+  }
+  page.remove();
+});
+
+test("lets the page leave from what was on the glass, its corners and its shadow with it", async () => {
+  document.documentElement.dataset.platform = "android";
+  const preview = new AndroidBackPreview(LOOK);
+  const page = pageOnScreen();
+  const layers = await shownWith(preview);
+  preview.follow({ kind: "started", at: at(0) }, page);
+  preview.follow({ kind: "moved", at: at(0.1) }, page);
+  const onTheGlass = document.createElement("div");
+  onTheGlass.style.transform = preview.mainTransform ?? "";
+  onTheGlass.style.borderRadius = `${String(preview.cornerPx)}px`;
 
   preview.navigationGoesAhead(COPY);
   flushSync();
 
-  const leavingPage = layers.querySelector<HTMLElement>(
+  const leaving = layers.querySelector<HTMLElement>(
     "[data-leaving-screen] > div:last-child",
   );
+  expect({
+    transform: leaving?.style.transform,
+    corner: leaving?.style.borderRadius,
+  }).toEqual({
+    transform: onTheGlass.style.transform,
+    corner: onTheGlass.style.borderRadius,
+  });
   expect(
-    easedAt(leavingPage?.style.transition ?? "", EMPHASIZED_JOINT.x),
-  ).toBeCloseTo(EMPHASIZED_JOINT.y, 1);
+    leaving === null ? "none" : getComputedStyle(leaving).boxShadow,
+  ).toContain("rgba(0, 0, 0, 0.15) 0px 4px 8px 3px");
   page.remove();
 });
 
@@ -176,4 +201,33 @@ test("shows each leave at its start before it plays", async () => {
 
   expect(shownStyles().filter((style) => style.includes(GONE))).toEqual([]);
   page.remove();
+});
+
+function framedCopy(): ScreenCopy {
+  const navigation = document.createElement("nav");
+  navigation.textContent = "Tabs";
+  return {
+    content: document.createElement("div"),
+    scrollTop: 0,
+    frame: { className: "flex flex-col-reverse", navigation },
+  };
+}
+
+test.each([
+  { name: "a page without the app's frame", coversFrame: true, tabs: 1 },
+  { name: "a page inside the app's frame", coversFrame: false, tabs: 0 },
+])("draws the frame's navigation $tabs times behind $name", async (look) => {
+  const copy = framedCopy();
+  const preview = new AndroidBackPreview({ ...LOOK, pageBehind: () => copy });
+  const { container } = await render(AndroidBackLayers, {
+    preview,
+    coversFrame: look.coversFrame,
+  });
+
+  preview.follow({ kind: "started", at: at(0) }, pageOnScreen());
+  preview.follow({ kind: "moved", at: at(0.5) }, pageOnScreen());
+  flushSync();
+
+  expect(container.querySelectorAll("nav")).toHaveLength(look.tabs);
+  expect(container.querySelector("[data-screen-copy]")).not.toBeNull();
 });

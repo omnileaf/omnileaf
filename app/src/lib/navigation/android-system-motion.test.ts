@@ -1,4 +1,9 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
+
+import "../../app.css";
+
+import { durationMs } from "#lib/library/settle-row.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 
 import {
   ANDROID_BACK_MOTION,
@@ -8,29 +13,61 @@ import {
   ANDROID_SHEET_BACK,
 } from "./android-system-motion";
 
-test("keeps Android's own back swipe shape and times", () => {
+afterEach(() => {
+  delete document.documentElement.dataset.platform;
+});
+
+function drawnMs(duration: string): number {
+  followCorePlatform("android");
+  return durationMs(
+    getComputedStyle(document.documentElement).getPropertyValue(duration),
+  );
+}
+
+test("keeps the designs' back swipe shape and times", () => {
   expect({
     shape: ANDROID_BACK_SHAPE,
-    commitMs: ANDROID_BACK_MOTION.commitMs,
-    leavingFadeMs: ANDROID_BACK_MOTION.leavingFadeMs,
-    leavingFadeEasing: ANDROID_BACK_MOTION.leavingFadeEasing,
+    motion: ANDROID_BACK_MOTION,
     sheet: ANDROID_SHEET_BACK,
   }).toEqual({
-    shape: { smallestScale: 0.9, edgeMarginPx: 8, enteringOffsetPx: 96 },
-    commitMs: 450,
-    leavingFadeMs: 90,
-    leavingFadeEasing: "linear",
+    shape: {
+      smallestScale: 0.85,
+      edgeMarginPx: 8,
+      cornerPx: 45,
+      roundedAtProgress: 1 / 3,
+      leavingOffsetPx: 96,
+    },
+    motion: {
+      commitMs: 450,
+      cancelMs: 383,
+      leavingFadeMs: 90,
+      leavingFadeEasing: "linear",
+    },
     sheet: { maxShrinkWidthPx: 48, maxShrinkHeightPx: 24 },
   });
 });
 
-test("writes the back swipe's transitions from Android's own numbers", () => {
-  const commit = `transform 450ms ${ANDROID_BACK_MOTION.commitEasing}`;
+test("waits as long as the springs it draws with", () => {
+  expect(drawnMs("--native-duration-spatial")).toBe(
+    ANDROID_BACK_MOTION.commitMs,
+  );
+  expect(drawnMs("--native-duration-fast-spatial")).toBe(
+    ANDROID_BACK_MOTION.cancelMs,
+  );
+});
+
+test("releases a page on the spatial spring and puts one back on the fast one, corners and all", () => {
+  const fast =
+    "var(--native-duration-fast-spatial) var(--native-ease-fast-spatial)";
 
   expect(ANDROID_BACK_TRANSITIONS).toEqual({
-    springBack: `transform ${String(ANDROID_BACK_SPRING.durationMs)}ms ${ANDROID_BACK_SPRING.easing}`,
-    entering: commit,
-    leaving: `${commit}, opacity 90ms linear`,
+    springBack: `transform ${fast}, border-radius ${fast}`,
+    leaving:
+      "transform var(--native-duration-spatial) var(--native-ease-spatial), opacity 90ms linear",
     leavingScrim: "opacity 450ms linear",
   });
+});
+
+test("keeps Android's own spring for a sheet's cancelled back", () => {
+  expect(ANDROID_BACK_SPRING.durationMs).toBe(180);
 });

@@ -22,8 +22,6 @@
     type SwipeEdge,
   } from "#lib/ipc/bindings.ts";
   import { folderReadingOrder } from "#lib/library/folder-reading-order.ts";
-  import { watchBackGestureSteps } from "#lib/navigation/back-preview.ts";
-  import { followOverlayBack } from "#lib/navigation/overlay-back.ts";
   import {
     isBackTakenByScreen,
     takeBackWithinScreen,
@@ -1287,21 +1285,6 @@
     isJumpOpen = isOpen;
     holdControls(isOpen);
   }
-
-  function canPreviewSettingsBack(): boolean {
-    return isSettingsOpen && phoneOf(platform, chrome.width) === "android";
-  }
-
-  let stopWatchingSettingsBack: (() => void) | undefined;
-  $effect(() => {
-    if (canPreviewSettingsBack()) {
-      stopWatchingSettingsBack ??= watchBackGestureSteps((step) => {
-        if (step.kind !== "started" || canPreviewSettingsBack()) {
-          followOverlayBack(step);
-        }
-      });
-    }
-  });
 
   function openSettings(isOpen: boolean): void {
     if (isOpen) {
@@ -2579,7 +2562,6 @@
         bookPresence.androidStatusBarTheme = null;
       }
       dropWaitingTap();
-      stopWatchingSettingsBack?.();
     };
   });
 

@@ -427,7 +427,7 @@ export type AutomaticBackups = {
 	keep: Keep,
 };
 
-export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeEdge; touchY: number | null; corner: number | null } | { kind: "moved"; progress: number | null; edge?: SwipeEdge | null; touchY?: number | null; corner?: number | null } | { kind: "released"; progress: number | null; velocity: number | null } | { kind: "cancelled" };
+export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeEdge; touchY: number | null } | { kind: "moved"; progress: number | null; edge?: SwipeEdge | null; touchY?: number | null } | { kind: "released"; progress: number | null; velocity: number | null } | { kind: "cancelled" };
 
 /**  How "Back up now" ended. */
 export type BackUpNow = { kind: "written"; place: BackupPlace } | 

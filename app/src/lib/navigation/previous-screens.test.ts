@@ -261,3 +261,54 @@ test("says which screen a back swipe is landing on until it has landed", () => {
 
   expect(screens.isLandingOn("/")).toBe(false);
 });
+
+function appFrameAround(screen: HTMLElement): HTMLElement {
+  const frame = document.createElement("div");
+  frame.className = "app-frame";
+  const navigation = document.createElement("nav");
+  navigation.dataset.appNavigation = "";
+  navigation.id = "tabs";
+  navigation.textContent = "Library";
+  frame.append(screen, navigation);
+  return frame;
+}
+
+test("keeps the app's frame with a screen left for a page that has none", () => {
+  const screens = new PreviousScreens(() => false);
+  const screen = screenSaying("Series");
+
+  screens.keep("/series/1", screen, appFrameAround(screen));
+
+  const frame = screens.of("/series/1")?.frame;
+  expect(frame?.className).toBe("app-frame");
+  expect(frame?.navigation?.textContent).toBe("Library");
+  expect(frame?.navigation?.id).toBe("");
+});
+
+test("keeps no frame with a screen left for another inside it", () => {
+  const screens = new PreviousScreens(() => false);
+
+  screens.keep("/series/1", screenSaying("Series"));
+
+  expect(screens.of("/series/1")?.frame).toBeUndefined();
+});
+
+test("shows a screen copied as it stands with each of its parts scrolled as it was", () => {
+  const screens = new PreviousScreens(() => false);
+  const screen = document.createElement("main");
+  screen.dataset.theme = "dark";
+  screen.innerHTML =
+    '<p>Bar</p><div style="height: 100px; overflow: auto"><div style="height: 900px"></div></div>';
+  const holder = document.createElement("div");
+  document.body.append(screen, holder);
+  screen.children[1]?.scrollTo({ top: 300 });
+
+  const detach = showCopy(screens.asItStands(screen))(holder);
+
+  const shown = holder.firstElementChild;
+  expect(shown?.getAttribute("data-theme")).toBe("dark");
+  expect(shown?.children[1]?.scrollTop).toBe(300);
+  detach?.();
+  screen.remove();
+  holder.remove();
+});
