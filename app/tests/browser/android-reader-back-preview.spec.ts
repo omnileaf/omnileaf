@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { bar, scrollTopOf, startAutoScroll } from "./auto-scroll.ts";
 import { BackSwipes, moved, started } from "./back-swipe.ts";
+import type { FakeChannel } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -53,6 +54,7 @@ const shelf = new FakeShelf(Array.from({ length: 24 }, () => UNREAD));
 const backSwipes = new BackSwipes();
 const written: string[] = [];
 let isStrip = false;
+let systemReducedMotions: FakeChannel<boolean> | undefined;
 
 function writes(name: string): () => null {
   return () => {
@@ -81,11 +83,16 @@ test.use({
     closeBook: writes("closeBook"),
     markBooksUndoable: writes("markBooksUndoable"),
     watchBackSwipes: backSwipes.watch,
+    watchSystemReducedMotion: (channel) => {
+      systemReducedMotions = channel;
+      return null;
+    },
   },
 });
 
 test.beforeEach(() => {
   backSwipes.forget();
+  systemReducedMotions = undefined;
   written.length = 0;
   isStrip = false;
 });
@@ -364,6 +371,28 @@ test("neither shrinks nor moves the reader when reduced motion is on", async ({
     "matrix(1, 0, 0, 1, 0, 0)",
   );
   await expect(readerScreen(page)).toHaveCSS("border-top-left-radius", "0px");
+});
+
+test("takes the reader away at once after a back swipe when the phone removes animations", async ({
+  page,
+}) => {
+  await keepSettings(page, {});
+  await openSeriesScrolledDown(page);
+  await openBookFrom(page);
+  await expect.poll(() => systemReducedMotions).toBeDefined();
+  await systemReducedMotions?.send(true);
+  await stopTheClock(page);
+  await backSwipes.send(started());
+  await backSwipes.send(moved(1));
+
+  await page.goBack();
+
+  await expect(page).toHaveURL(SERIES_PATH);
+  await expect(
+    page.getByRole("main").getByRole("heading", { level: 1 }),
+  ).toHaveText(SERIES_TITLE);
+  await expect(leaving(page)).toHaveCount(0);
+  await expect(behind(page)).toHaveCount(0);
 });
 
 test("goes on scrolling by itself, with its bar still up, after a cancelled swipe", async ({

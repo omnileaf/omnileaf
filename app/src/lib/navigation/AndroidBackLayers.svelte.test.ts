@@ -14,6 +14,7 @@ const GONE = "opacity: 0;";
 const COPY = { content: document.createElement("div"), scrollTop: 0 };
 const LOOK = {
   isMotionReduced: () => false,
+  areAnimationsRemoved: () => false,
   pageBehind: () => undefined,
   isCurrent: () => true,
 };

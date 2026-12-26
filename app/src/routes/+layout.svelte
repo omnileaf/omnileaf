@@ -333,6 +333,7 @@
   setAndroidBackPreview(
     new AndroidBackPreview({
       isMotionReduced: () => reducedMotion.isReduced,
+      areAnimationsRemoved: () => reducedMotion.isRemoved,
       pageBehind: () => {
         const shown = navigating.to?.url ?? page.url;
         const behind = entryBehind(shown.pathname, historyEntries.paths);
