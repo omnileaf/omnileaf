@@ -10,7 +10,7 @@ import {
 } from "../../src/lib/library/library-tab.svelte.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import { notices } from "./failed-actions.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(12);
@@ -442,6 +442,7 @@ test("brings a deleted category's name back as a new shown tab the library does 
 
   await page.getByRole("button", { name: "New category" }).click();
   const naming = page.getByRole("dialog", { name: "New category" });
+  await settle(naming);
   await naming.getByRole("textbox", { name: "Name" }).fill("Manga");
   await naming.getByRole("button", { name: "Add" }).click();
 
