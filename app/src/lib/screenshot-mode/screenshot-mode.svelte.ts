@@ -54,11 +54,14 @@ export class ScreenshotMode {
       readPreference(store, PREFERENCE_KEY),
     );
     this.#apply(settle(stored, clock.now()));
-    if (readPreference(store, REPORT_HOLD_KEY) === HELD) {
+    const wasHeldForReport = readPreference(store, REPORT_HOLD_KEY) === HELD;
+    if (wasHeldForReport) {
       rememberPreference(store, REPORT_HOLD_KEY, ENDED);
-      if (!this.isOn) {
-        this.#engineReady = this.#tellEngine(false);
-      }
+    }
+    const mayHaveLeftEngineOn =
+      wasHeldForReport || stored.activity.kind !== "off";
+    if (mayHaveLeftEngineOn && !this.isOn) {
+      this.#engineReady = this.#tellEngine(false);
     }
   }
 
