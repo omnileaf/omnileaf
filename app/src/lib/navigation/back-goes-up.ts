@@ -149,6 +149,7 @@ function isOlderThan(link: Followed, back: ArrivedBack): boolean {
 export function makeBackGoUp(
   env: BackGuardEnvironment = BROWSER,
   entries: HistoryEntries = followHistoryEntries(env),
+  planMove: typeof moveTo = moveTo,
 ): BackGoesUp {
   let isSteppingBack = false;
   let isReplacing = false;
@@ -311,7 +312,7 @@ export function makeBackGoUp(
     }
     didRecover = false;
     const planned: HistoryMove = isInAppShellAt(link.url.pathname)
-      ? moveTo(entries.paths, link.url.pathname)
+      ? planMove(entries.paths, link.url.pathname)
       : { kind: "push" };
     if (planned.kind === "push") {
       await link.go();

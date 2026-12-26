@@ -6,7 +6,9 @@ import {
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
 import {
+  appPageShown,
   expect,
+  framesPassed,
   selectByLongPress,
   test,
   testOnlyInItsWebview,
@@ -19,6 +21,7 @@ import {
 } from "./history-backs.ts";
 import {
   pressMouseBack,
+  READER_MORE,
   waitForTheBook,
   waitForTheOpeningScreen,
 } from "./reader-book.ts";
@@ -174,6 +177,35 @@ async function expectBackAndGestureAgree(
   await waitForTheBook(page);
   await page.goBack();
   await expect(page).toHaveURL(origin);
+}
+
+/** A narrow window's sheet lists it as a link and every other menu as one of its items. */
+function libraryInTheBooksMenu(page: Page): Locator {
+  const name = "Back to the library";
+  return page
+    .getByRole("menuitem", { name })
+    .or(page.getByRole("link", { name }));
+}
+
+async function openTheBooksMenu(page: Page): Promise<void> {
+  await page.getByRole("button", { name: READER_MORE }).click();
+  await expect(libraryInTheBooksMenu(page)).toBeVisible();
+}
+
+/** Makes both in one task, so the tap's own move has yet to arrive when Back is made. */
+async function tapLibraryThenBack(page: Page): Promise<void> {
+  await libraryInTheBooksMenu(page).evaluate((link: HTMLElement) => {
+    link.click();
+    history.back();
+  });
+}
+
+/** Outlives the frame a link's own move could still be waiting for. */
+async function expectToStayOn(page: Page, url: string): Promise<void> {
+  await expect(page).toHaveURL(url);
+  await appPageShown(page);
+  await framesPassed(page);
+  await expect(page).toHaveURL(url);
 }
 
 async function tapPageBack(page: Page): Promise<void> {
@@ -516,6 +548,34 @@ test.describe(
 
       await expect(page).toHaveURL(HISTORY);
       expect(await backs.evaluate(({ count }) => count)).toBe(1);
+    });
+
+    test("goes back to History when Back follows a tap on Back to the library at once", async ({
+      page,
+      platform,
+    }) => {
+      await openFromHistory(page, platform);
+      await openTheBooksMenu(page);
+
+      await tapLibraryThenBack(page);
+
+      await expectToStayOn(page, HISTORY);
+    });
+
+    test("returns to the book from the library opened in it", async ({
+      page,
+      platform,
+    }) => {
+      await openFromHistory(page, platform);
+      await openTheBooksMenu(page);
+      await libraryInTheBooksMenu(page).click();
+      await expect(page).toHaveURL(LIBRARY);
+      await appPageShown(page);
+
+      await page.goBack();
+
+      await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
     });
 
     test("goes back one page when Escape is pressed twice in a row", async ({
