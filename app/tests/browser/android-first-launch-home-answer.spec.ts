@@ -35,9 +35,9 @@ const BACKEND: FakeBackend = {
     await answerOnceReleased(looks);
     return home.holdsBackups ? sample.backend.homeBackupMadeOn() : null;
   },
-  chooseHomeBackup: () => {
+  chooseHomeBackup: (unreadable) => {
     home.restores += 1;
-    return sample.backend.chooseHomeBackup();
+    return sample.backend.chooseHomeBackup(unreadable);
   },
 };
 
