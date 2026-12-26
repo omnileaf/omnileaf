@@ -3,6 +3,11 @@ import type { Locator, Page } from "@playwright/test";
 import type { FolderToLink } from "../../src/lib/ipc/bindings.ts";
 import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
 import { FakeFolderScans } from "../../src/lib/ipc/fake-folder-scans.ts";
+import {
+  type BackupState,
+  DEFAULT_AUTOMATIC_BACKUPS,
+  sampleBackupCommands,
+} from "../../src/lib/sample-library/sample-backups.ts";
 import { sampleBookId } from "../../src/lib/sample-library/sample-library.ts";
 import {
   CommandFailure,
@@ -28,6 +33,16 @@ function backups(page: Page): Promise<void> {
   });
 }
 
+const CHOSEN_FOLDER = "Internal storage › Documents › Backups";
+
+function statusBlock(page: Page): Locator {
+  return page.getByRole("region", { name: "Last backup" });
+}
+
+function folderRow(page: Page, folder: string): Locator {
+  return page.getByRole("button", { name: `Folder ${folder}`, exact: true });
+}
+
 function notice(page: Page, title: string): Locator {
   return page.getByRole("listitem").filter({ hasText: title });
 }
@@ -49,6 +64,67 @@ function sampleWith(
     await page.clock.setFixedTime(SAMPLE_NOW);
   });
   return sample;
+}
+
+/** The sample with its backup work told to the page as the core tells it, each backup held until it is let through. */
+function sampleHoldingBackups(state: BackupState) {
+  const held: (() => void)[] = [];
+  const shown: { page?: Page } = {};
+  const fresh = () =>
+    sampleBackupCommands({
+      state,
+      restore: "succeeds",
+      undo: "succeeds",
+      backUpNow: "written",
+      copy: "saved",
+      hidesAdult: () => false,
+      restoreCommitted: () => undefined,
+    });
+  let kept = fresh();
+  let work = new FakeBackupWork();
+  const tracked = () =>
+    work.tracking({
+      ...kept.commands,
+      backUpNow: async () => {
+        await new Promise<void>((letThrough) => {
+          held.push(letThrough);
+        });
+        return kept.commands.backUpNow();
+      },
+    });
+  sampleWith({}, (backend) => ({
+    ...backend,
+    automaticBackups: () => kept.status(DEFAULT_AUTOMATIC_BACKUPS),
+    recentBackups: () => kept.commands.recentBackups(),
+    backUpNow: () => tracked().backUpNow(),
+    chooseBackupsFolder: () => tracked().chooseBackupsFolder(),
+    backupWork: () => work.commands.backupWork(),
+    takeBackupResult: (id) => work.commands.takeBackupResult(id),
+  }));
+  test.beforeEach(({ page }) => {
+    held.length = 0;
+    shown.page = page;
+    kept = fresh();
+    work = new FakeBackupWork(async (list) => {
+      if (shown.page !== undefined) {
+        await emitFakeEvent(shown.page, "backup-work-changed", list).catch(
+          () => undefined,
+        );
+      }
+    });
+  });
+  test.afterEach(() => {
+    delete shown.page;
+    for (const letThrough of held.splice(0)) {
+      letThrough();
+    }
+  });
+  return {
+    finishBackup: async (): Promise<void> => {
+      await expect.poll(() => held.length).toBe(1);
+      held.shift()?.();
+    },
+  };
 }
 
 test.describe(
@@ -787,6 +863,7 @@ test.describe(
               return held(backend.restoreBackup)(handle);
             },
             undoRestore: backend.undoRestore,
+            chooseBackupsFolder: backend.chooseBackupsFolder,
           });
         return {
           ...backend,
@@ -1302,18 +1379,37 @@ test.describe(
     });
 
     test.describe("backups only inside the app", () => {
-      sampleWith({ backups: "inside" });
+      const { finishBackup } = sampleHoldingBackups("inside");
 
-      test("warn they are erased with the app", async ({ page }) => {
+      test("warn they are erased with the app until one has reached the folder chosen", async ({
+        page,
+      }) => {
         await backups(page);
 
         await expect(
           page.getByRole("button", { name: "Folder Inside the app" }),
         ).toBeVisible();
         await expect(page.getByText("Erased with the app.")).toBeVisible();
+
+        await page.getByRole("button", { name: "Choose a folder" }).tap();
+
+        await expect(folderRow(page, CHOSEN_FOLDER)).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+        await expect(statusBlock(page)).toContainText("Inside the app");
+        await expect(
+          page.getByText("The last backup is erased with the app."),
+        ).toBeVisible();
         await expect(
           page.getByRole("button", { name: "Choose a folder" }),
-        ).toBeVisible();
+        ).toHaveCount(0);
+
+        await finishBackup();
+
+        await expect(notice(page, "Backed up")).toBeVisible();
+        await expect(statusBlock(page)).toContainText(CHOSEN_FOLDER);
+        await expect(page.getByText(/erased with the app/iu)).toHaveCount(0);
       });
     });
 
@@ -1345,6 +1441,249 @@ test.describe(
         await expect(
           sheet.getByRole("button", { name: "Choose the folder again" }),
         ).toBeVisible();
+      });
+    });
+
+    test.describe("a folder chosen for backups alone", () => {
+      sampleWith({ backups: "chosen" });
+
+      test("is named by the status and the Folder row, and a backup goes there", async ({
+        page,
+      }) => {
+        await backups(page);
+
+        await expect(statusBlock(page)).toContainText(CHOSEN_FOLDER);
+        await expect(folderRow(page, CHOSEN_FOLDER)).toBeVisible();
+        await expect(page.getByText("Erased with the app.")).toHaveCount(0);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        await expect(notice(page, "Backed up")).toBeVisible();
+        await expect(statusBlock(page)).toContainText("Today, 16:02");
+        await expect(statusBlock(page)).toContainText(CHOSEN_FOLDER);
+      });
+
+      test("goes by a stand-in under Screenshot mode", async ({ page }) => {
+        await turnOnScreenshotMode(page);
+        await backups(page);
+
+        await expect(statusBlock(page)).toContainText("›");
+        await expect(page.getByRole("main")).not.toContainText("Documents");
+        await expect(page.getByRole("main")).not.toContainText(
+          "Internal storage",
+        );
+      });
+    });
+
+    test.describe("choosing a folder for backups", () => {
+      const { finishBackup } = sampleHoldingBackups("recent");
+
+      test("during a backup waits for it, and says so", async ({ page }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+
+        await folderRow(page, "Omnileaf › Backups").tap();
+        await expect(
+          folderRow(page, "Waiting for the backup to finish"),
+        ).toBeVisible();
+        await finishBackup();
+
+        await expect(folderRow(page, CHOSEN_FOLDER)).toBeVisible();
+        await finishBackup();
+        await expect(notice(page, "Backed up")).toHaveCount(1);
+        await expect(statusBlock(page)).toContainText(CHOSEN_FOLDER);
+        await expect(
+          page.getByRole("button", { name: "Back up now" }),
+        ).toBeEnabled();
+      });
+
+      test("from the Folder row sends them there and leaves the older ones out of Recent", async ({
+        page,
+      }) => {
+        await backups(page);
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Recent" }),
+        ).toBeVisible();
+
+        await folderRow(page, "Omnileaf › Backups").tap();
+
+        await expect(folderRow(page, CHOSEN_FOLDER)).toBeVisible();
+        await expect(statusBlock(page)).toContainText("Omnileaf › Backups");
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Recent" }),
+        ).toHaveCount(0);
+        await expect(page).toHaveURL(/\/settings\/backups$/u);
+
+        await finishBackup();
+
+        await expect(statusBlock(page)).toContainText(CHOSEN_FOLDER);
+        await expect(
+          page.getByRole("region", { name: "Recent" }).getByRole("button"),
+        ).toHaveCount(1);
+      });
+    });
+
+    test.describe("a picker for the Backups folder left with Back", () => {
+      let asked = 0;
+      sampleWith({ backups: "recent" }, (backend) => ({
+        ...backend,
+        chooseBackupsFolder: () => {
+          asked += 1;
+          return "cancelled" as const;
+        },
+      }));
+      test.beforeEach(() => {
+        asked = 0;
+      });
+
+      test("changes and says nothing", async ({ page }) => {
+        await backups(page);
+
+        await folderRow(page, "Omnileaf › Backups").tap();
+        await expect.poll(() => asked).toBe(1);
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+
+        await expect(folderRow(page, "Omnileaf › Backups")).toBeVisible();
+        await expect(notice(page, "Couldn’t")).toHaveCount(0);
+      });
+    });
+
+    test.describe("a folder the app can only read", () => {
+      sampleWith({ backups: "recent", backupsfolder: "readonly" });
+
+      test("is refused with the reason", async ({ page }) => {
+        await backups(page);
+
+        await folderRow(page, "Omnileaf › Backups").tap();
+
+        await expect(
+          notice(
+            page,
+            "Omnileaf can only read that folder. Choose another one.",
+          ),
+        ).toBeVisible();
+        await expect(folderRow(page, "Omnileaf › Backups")).toBeVisible();
+      });
+    });
+
+    test.describe("a choice of folder the app can no longer read", () => {
+      sampleWith({ backups: "choicelost" });
+
+      test("is told on the page and after three days in Needs attention, until a folder is chosen", async ({
+        page,
+      }) => {
+        await backups(page);
+        await expect(statusBlock(page)).toContainText(
+          "Omnileaf lost track of the backups folder.",
+        );
+        await expect(folderRow(page, "Inside the app")).toBeVisible();
+
+        await page.clock.setFixedTime(THREE_DAYS_LATER);
+        await page.goto("/settings");
+        await page.getByRole("button", { name: /^Needs attention/ }).tap();
+        const sheet = page.getByRole("dialog", { name: "Needs attention" });
+        await expect(sheet).toContainText(
+          "Omnileaf lost track of the backups folder.",
+        );
+        await sheet
+          .getByRole("button", { name: "Choose the folder again" })
+          .tap();
+
+        await expect(
+          page.getByRole("button", { name: /^Needs attention/ }),
+        ).toHaveCount(0);
+      });
+    });
+
+    test.describe("a folder picked after the app stopped waiting", () => {
+      sampleWith({ backups: "recent" });
+
+      test("is said to have come too late, on whichever page is open", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Library" }),
+        ).toBeVisible();
+
+        await emitFakeEvent(page, "folder-picked-too-late");
+
+        await expect(
+          notice(
+            page,
+            "The picker was open too long. Choose the folder again.",
+          ),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("a folder that cannot take backups", () => {
+      sampleWith({ backups: "recent" }, (backend) => ({
+        ...backend,
+        chooseBackupsFolder: () => {
+          throw new CommandFailure({
+            code: "internal",
+            message: "test folder refusal",
+          });
+        },
+      }));
+
+      test("says so and keeps the folder there was", async ({ page }) => {
+        await backups(page);
+
+        await folderRow(page, "Omnileaf › Backups").tap();
+
+        await expect(
+          notice(page, "Couldn’t use that folder. Try again."),
+        ).toBeVisible();
+        await expect(folderRow(page, "Omnileaf › Backups")).toBeVisible();
+      });
+    });
+
+    test.describe("a folder chosen for backups that went", () => {
+      sampleWith({ backups: "chosenlost" });
+
+      test("is named by the page, which takes another once it is chosen", async ({
+        page,
+      }) => {
+        await backups(page);
+        await expect(
+          page.getByText(`Couldn’t save to ${CHOSEN_FOLDER}`),
+        ).toBeVisible();
+        await expect(folderRow(page, "Inside the app")).toBeVisible();
+        await expect(page.getByText("Erased with the app.")).toBeVisible();
+
+        await page
+          .getByRole("button", { name: "Choose the folder again" })
+          .tap();
+
+        await expect(folderRow(page, CHOSEN_FOLDER)).toBeVisible();
+        await expect(page.getByText(/^Couldn’t save to/u)).toHaveCount(0);
+        await expect(page.getByText("Erased with the app.")).toHaveCount(0);
+      });
+
+      test("asks for attention after three days, until another is chosen from there", async ({
+        page,
+      }) => {
+        await page.clock.setFixedTime(THREE_DAYS_LATER);
+        await page.goto("/settings");
+        await page.getByRole("button", { name: /^Needs attention/ }).tap();
+        const sheet = page.getByRole("dialog", { name: "Needs attention" });
+        await expect(sheet).toContainText(
+          `Omnileaf can’t save to ${CHOSEN_FOLDER}.`,
+        );
+
+        await sheet
+          .getByRole("button", { name: "Choose the folder again" })
+          .tap();
+
+        await expect(
+          page.getByRole("button", { name: /^Needs attention/ }),
+        ).toHaveCount(0);
+        await expect(page).toHaveURL(/\/settings$/u);
       });
     });
 

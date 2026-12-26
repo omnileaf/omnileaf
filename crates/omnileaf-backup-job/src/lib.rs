@@ -2,6 +2,7 @@
 #[cfg(target_os = "android")]
 pub mod android;
 mod automatic_runs;
+mod chosen_folder;
 mod folder;
 mod left_in_home;
 mod names;
@@ -16,8 +17,10 @@ mod settings;
 mod status;
 mod this_install;
 mod travelled;
+mod trees_in_use;
 
 pub use automatic_runs::{AutomaticRun, back_up_if_due_telling, follow_automatic_runs};
+pub use chosen_folder::{ChosenFolder, choose_folder};
 pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder};
 pub use left_in_home::{LeftInHome, left_in_home};
 pub use names::backup_name;
@@ -37,6 +40,7 @@ pub use run::{
 };
 pub use settings::{AutomaticBackups, BackupSettingsChange, Every, Keep};
 pub use status::{BackupStatus, HistoryLeftOutShown, HomeFolderProblem, LastBackup};
+pub use trees_in_use::{forget_begun_out_of_reach, trees_in_use, trees_in_use_at_launch};
 
 #[cfg(test)]
 mod tests;

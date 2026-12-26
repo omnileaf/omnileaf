@@ -130,6 +130,7 @@
   import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import { standInSource } from "#lib/screenshot-mode/stand-in-source.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
+  import { tellFoldersPickedTooLate } from "#lib/library/folder-picked-too-late.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     scheduledRescansSettingForDocument,
@@ -571,6 +572,12 @@
     listenForLibraryChanges(() => {
       readerReturns.forgetIfChanged(commands).catch(reportFailure);
     }, reportFailure),
+  );
+
+  onMount(() =>
+    data.appInfo.platform === "android"
+      ? tellFoldersPickedTooLate(notices, reportFailure)
+      : undefined,
   );
 
   onMount(() => {

@@ -84,6 +84,7 @@ function app(scenario: Scenario = {}) {
     openSealedBackup: gated(commands.openSealedBackup),
     restoreBackup: gated(commands.restoreBackup),
     undoRestore: gated(commands.undoRestore),
+    chooseBackupsFolder: commands.chooseBackupsFolder,
   });
   const answered =
     <Args extends unknown[], Data>(command: (...args: Args) => Data) =>
@@ -102,6 +103,7 @@ function app(scenario: Scenario = {}) {
       discarded.push(handle);
       return Promise.resolve();
     },
+    chooseBackupsFolder: answered(tracked.chooseBackupsFolder),
     recentBackups: answered(commands.recentBackups),
     foldersToLink: answered(commands.foldersToLink),
     putOffLinkingFolders: answered(commands.putOffLinkingFolders),
@@ -768,6 +770,27 @@ test("a page waits for the restore it began while an earlier one's end is listed
   expect(at.isListed().works).toEqual([]);
 });
 
+test("a restore settled at launch just before the page's own is listed is not taken for its end", async () => {
+  const at = app();
+  const attending = at.works.attend("restoring");
+  let hasEnded = false;
+  void attending
+    .ending(new Promise<never>(() => undefined), () => RESTORED)
+    .then(() => {
+      hasEnded = true;
+    });
+
+  at.work.leave(
+    { kind: "restoring", source: { kind: "file" }, previewed: null },
+    { kind: "restoreEnded", outcome: { kind: "failed" } },
+  );
+  await settled();
+
+  expect(hasEnded).toBe(false);
+  expect(titles(at.shown)).toEqual(["Couldn’t restore. Nothing changed."]);
+  expect(at.isListed().works).toEqual([]);
+});
+
 test("an Undo from the app's notice waits for its own end while an earlier one's is listed", async () => {
   const at = app();
   const undo = at.restoreFlow(at.works.unheld);
@@ -916,4 +939,48 @@ test("an older backup restored with no page to tell it still says which day it i
   expect(at.shown[0]).toMatchObject({ tone: "warning" });
   expect(at.shown[0]?.mayLapse).toBeUndefined();
   expect(at.offers).toEqual([]);
+});
+
+test("a folder chosen for backups is backed up into at once, told once and by whoever is there", async () => {
+  const at = app();
+  const page = at.backupsPage();
+  at.hold();
+
+  await page.chooseFolder();
+  const running = at.works.unattended("backingUp");
+  const resuming = page.resume();
+
+  expect(running?.stage).toBe("saving");
+  expect(page.isBackingUp).toBe(true);
+  expect(titles(at.shown)).toEqual([]);
+  const readsBefore = at.statusReads();
+  at.letThrough();
+  await resuming;
+  expect(titles(at.shown)).toEqual(["Backed up"]);
+  expect(at.statusReads()).toBe(readsBefore + 1);
+  await settled();
+  expect(at.shown).toHaveLength(1);
+});
+
+test("a folder chosen during a backup waits for it, and says so until then", async () => {
+  const at = app();
+  const page = at.backupsPage();
+  at.hold();
+  const backingUp = page.backUpNow();
+  await settled();
+  const waitingBefore = at.works.isChoiceWaiting;
+
+  const choosing = page.chooseFolder();
+  await settled();
+  const waiting = at.works.isChoiceWaiting;
+  at.letThrough();
+  await Promise.all([backingUp, choosing]);
+  await settled();
+
+  expect([waitingBefore, waiting, at.works.isChoiceWaiting]).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  expect(titles(at.shown)).toEqual(["Backed up", "Backed up"]);
 });

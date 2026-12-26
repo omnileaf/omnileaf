@@ -400,3 +400,54 @@ test("drops each folder a restore named once a folder is added, as linking it do
     { name: "Manga", place: "SD card" },
   ]);
 });
+
+test("backs up at once into the folder chosen for backups, listing only what it holds", async () => {
+  const backend = backendFor("backups=unreachable");
+
+  const picked = await backend.chooseBackupsFolder();
+  const chosen = await backend.automaticBackups();
+  const first = await backend.recentBackups();
+  const written = await backend.backUpNow();
+  const after = await backend.recentBackups();
+
+  expect(picked).toBe("chosen");
+  expect(chosen).toMatchObject({
+    destination: "chosenFolder",
+    chosenFolder: "Internal storage › Documents › Backups",
+    folderProblem: null,
+    stoppedSinceMs: null,
+  });
+  expect(chosen.lastBackup).toMatchObject({
+    place: "chosenFolder",
+    location: chosen.chosenFolder,
+  });
+  expect(first.map(({ id }) => id.place)).toEqual(["chosenFolder"]);
+  expect(written).toEqual({ kind: "written", place: "chosenFolder" });
+  expect(after.map(({ id }) => id.place)).toEqual([
+    "chosenFolder",
+    "chosenFolder",
+  ]);
+});
+
+test("leaves backups where they go when no folder is chosen or it can only be read", async () => {
+  const left = backendFor("backups=recent&backupsfolder=cancelled");
+  const readOnly = backendFor("backups=recent&backupsfolder=readonly");
+
+  expect(await left.chooseBackupsFolder()).toBe("cancelled");
+  expect(await readOnly.chooseBackupsFolder()).toBe("readOnly");
+  for (const backend of [left, readOnly]) {
+    expect((await backend.automaticBackups()).chosenFolder).toBeNull();
+    expect((await backend.backupWork()).works).toEqual([]);
+  }
+});
+
+test("names the folder chosen for backups while it takes them and once it cannot be reached", async () => {
+  const taken = await backendFor("backups=chosen").automaticBackups();
+  const lost = await backendFor("backups=chosenlost").automaticBackups();
+
+  expect(taken.lastBackup?.place).toBe("chosenFolder");
+  expect(taken.folderProblem).toBeNull();
+  expect(lost.lastBackup?.place).toBe("insideApp");
+  expect(lost.folderProblem?.kind).toBe("unreachable");
+  expect(lost.chosenFolder).toBe(taken.chosenFolder);
+});

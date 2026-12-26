@@ -22,6 +22,7 @@ type Tracked = Pick<
   | "openSealedBackup"
   | "restoreBackup"
   | "undoRestore"
+  | "chooseBackupsFolder"
 >;
 
 interface Held {
@@ -43,6 +44,7 @@ function tellsNothing(outcome: Outcome): boolean {
 export class FakeBackupWork {
   #list: FakeBackupWorkList = { revision: 0, works: [] };
   #lastId = 0;
+  #backingUp: Promise<unknown> | undefined;
   readonly #held = new Map<string, Held>();
 
   constructor(
@@ -69,7 +71,7 @@ export class FakeBackupWork {
 
   /** Lists a result no command of this page's asked for, as one from before the app was closed. */
   leave(kind: Kind, outcome: Outcome): void {
-    this.#end(this.#begin(kind, "restoring"), outcome);
+    this.#add(kind, "restoring", outcome);
   }
 
   /** Lists the running work of a kind as ended while its command still has not answered, as the core does when the command stops on an error of the app's own. */
@@ -83,13 +85,11 @@ export class FakeBackupWork {
 
   /** Moves the running work of a kind on to another stage. */
   reach(kind: Kind["kind"], stage: Work["stage"]): void {
-    this.#change(
-      this.#list.works.map((work) =>
-        work.kind.kind === kind && work.outcome === null
-          ? { ...work, stage }
-          : work,
-      ),
-    );
+    for (const work of this.#list.works) {
+      if (work.kind.kind === kind && work.outcome === null) {
+        this.#reach(work.id, stage);
+      }
+    }
   }
 
   /** Takes off every result of a kind untold, as the core does once the backup it names was let go. */
@@ -103,14 +103,21 @@ export class FakeBackupWork {
 
   tracking(answers: Tracked): Tracked {
     return {
-      backUpNow: () =>
-        this.#run(
-          { kind: "backingUp" },
-          "saving",
-          answers.backUpNow,
-          [],
-          (outcome) => ({ kind: "backedUp", outcome }),
-        ),
+      backUpNow: () => this.#backUp(answers.backUpNow),
+      chooseBackupsFolder: async () => {
+        const picked = await answers.chooseBackupsFolder();
+        if (picked === "chosen") {
+          const earlier = this.#backingUp;
+          const id = this.#begin(
+            { kind: "backingUp" },
+            earlier === undefined ? "saving" : "waiting",
+          );
+          await earlier;
+          this.#reach(id, "saving");
+          void this.#backUp(answers.backUpNow, id);
+        }
+        return picked;
+      },
       saveBackupCopy: (...asked) =>
         this.#run(
           { kind: "savingCopy" },
@@ -175,6 +182,27 @@ export class FakeBackupWork {
     };
   }
 
+  #backUp(
+    backUpNow: Tracked["backUpNow"],
+    id = this.#begin({ kind: "backingUp" }, "saving"),
+  ): Promise<Answered<"backUpNow">> {
+    const backingUp = this.#follow(id, backUpNow, [], (outcome) => ({
+      kind: "backedUp",
+      outcome,
+    }));
+    const ended = backingUp.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#backingUp = ended;
+    void ended.then(() => {
+      if (this.#backingUp === ended) {
+        this.#backingUp = undefined;
+      }
+    });
+    return backingUp;
+  }
+
   #fetch<Args extends unknown[]>(
     source: Source,
     command: (...asked: Args) => Chosen | Promise<Chosen>,
@@ -206,14 +234,22 @@ export class FakeBackupWork {
     });
   }
 
-  async #run<Args extends unknown[], Answer>(
+  #run<Args extends unknown[], Answer>(
     kind: Kind,
     stage: Work["stage"],
     command: (...asked: Args) => Answer | Promise<Answer>,
     asked: Args,
     outcomeOf: (answer: Answer) => Outcome,
   ): Promise<Answer> {
-    const id = this.#begin(kind, stage);
+    return this.#follow(this.#begin(kind, stage), command, asked, outcomeOf);
+  }
+
+  async #follow<Args extends unknown[], Answer>(
+    id: number,
+    command: (...asked: Args) => Answer | Promise<Answer>,
+    asked: Args,
+    outcomeOf: (answer: Answer) => Outcome,
+  ): Promise<Answer> {
     let outcome: Outcome = { kind: "broke" };
     try {
       const answer = await command(...asked);
@@ -225,13 +261,33 @@ export class FakeBackupWork {
   }
 
   #begin(kind: Kind, stage: Work["stage"]): number {
+    return this.#add(kind, stage, null);
+  }
+
+  #add(kind: Kind, stage: Work["stage"], outcome: Outcome | null): number {
     this.#lastId += 1;
     const id = this.#lastId;
     this.#change([
       ...this.#list.works,
-      { id, kind, stage, beganAtMs: 0, fetched: null, outcome: null },
+      {
+        id,
+        kind,
+        stage,
+        beganAtMs: 0,
+        fetched: null,
+        outcome,
+        settledAtLaunch: outcome !== null,
+      },
     ]);
     return id;
+  }
+
+  #reach(id: number, stage: Work["stage"]): void {
+    this.#change(
+      this.#list.works.map((work) =>
+        work.id === id ? { ...work, stage } : work,
+      ),
+    );
   }
 
   #end(id: number, outcome: Outcome): void {

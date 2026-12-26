@@ -7,9 +7,9 @@ use std::{
 };
 
 use omnileaf_backup_job::{
-    BackUpNow, FailureKind, FolderReply, FolderRequest, KeptBackup, LeftInHome, PRIVATE_FOLDER,
-    RecentBackup, RecentId, RecentKind, RestoredFolders, backup_name, recorded_safety_copy,
-    recorded_with_kind,
+    BackUpNow, BackupPlace, ChosenFolder, FailureKind, FolderReply, FolderRequest, KeptBackup,
+    LeftInHome, PRIVATE_FOLDER, RecentBackup, RecentId, RecentKind, RestoredFolders, backup_name,
+    recorded_safety_copy, recorded_with_kind,
 };
 use omnileaf_engine::{
     BackupMaking, BackupPassword, BackupRefusal, Library, LibraryBackup, LibraryError,
@@ -24,7 +24,6 @@ use super::{
     chosen::{Choice, Chosen, KEPT_FOR},
     copy_failure, holds_nothing, newest_that_opens, not_opened,
     noted::{self, Untold},
-    pickers::Pickers,
     refusal_of,
     transfers::{Staged, Transfers},
     work::{
@@ -32,10 +31,11 @@ use super::{
         Previewed, Progress, Working, lists_automatic_runs,
     },
 };
-use crate::{automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder};
+use crate::{
+    automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder, system_pickers::PICKERS,
+};
 
 const TRANSFERS: &str = "backup-transfers";
-static PICKERS: Pickers = Pickers::new();
 /// Larger than the largest file a backup's format allows, a sealed one with every chunk it may hold, so a reader refuses any file past it unread.
 const LARGEST_BACKUP_BYTES: u64 = 300 * 1024 * 1024;
 
@@ -168,7 +168,9 @@ enum SaveReply {
 struct ChooseRequest<'a> {
     path: &'a Path,
     limit: u64,
+    /// Where the picker starts: the folder chosen for backups, or the Backups folder of the home folder.
     start_tree: Option<String>,
+    starts_in_chosen: bool,
     progress: Channel<Fetched>,
 }
 
@@ -176,6 +178,7 @@ struct ChooseRequest<'a> {
 #[serde(rename_all = "camelCase")]
 struct ReadRequest<'a> {
     tree: &'a str,
+    is_chosen: bool,
     file: &'a str,
     path: &'a Path,
     limit: u64,
@@ -223,9 +226,28 @@ pub(super) async fn back_up_now<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
 ) -> Result<BackUpNow, IpcError> {
-    let working = works(app).begin(BackupWorkKind::BackingUp, BackupStage::Saving);
+    let working = begin_backup(app, BackupStage::Saving);
     let backed_up = write_backup(app, library).await;
     working.answered(backed_up, |outcome| BackupWorkOutcome::BackedUp { outcome })
+}
+
+/// Lists a backup as under way, for one that first waits or that no page asked for.
+pub(crate) fn begin_backup<R: Runtime>(app: &AppHandle<R>, stage: BackupStage) -> Working {
+    works(app).begin(BackupWorkKind::BackingUp, stage)
+}
+
+/// Backs up into a folder just chosen, with nobody waiting for its answer, since whichever page is open follows it as `working`.
+pub(crate) fn back_up_after_choice<R: Runtime>(app: &AppHandle<R>, working: Working) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        working.reached(BackupStage::Saving);
+        let backed_up = write_backup(&app, &app.state::<Library>()).await;
+        if let Err(error) =
+            working.answered(backed_up, |outcome| BackupWorkOutcome::BackedUp { outcome })
+        {
+            tracing::warn!(?error, "back up into the folder just chosen");
+        }
+    });
 }
 
 async fn write_backup<R: Runtime>(
@@ -358,7 +380,9 @@ async fn pick<R: Runtime>(
     progress: &Progress,
 ) -> Result<ChosenBackup, IpcError> {
     let staged = stage(app)?;
-    let start_tree = read_home_tree(database_folder).ok().flatten();
+    let chosen = ChosenFolder::read(database_folder).map(|chosen| chosen.tree);
+    let starts_in_chosen = chosen.is_some();
+    let start_tree = chosen.or_else(|| read_home_tree(database_folder).ok().flatten());
     let asking = ask(
         app,
         "chooseBackup",
@@ -366,6 +390,7 @@ async fn pick<R: Runtime>(
             path: staged.path(),
             limit: LARGEST_BACKUP_BYTES,
             start_tree,
+            starts_in_chosen,
             progress: fetching(progress),
         },
     );
@@ -439,16 +464,22 @@ async fn read_newest_at_home<R: Runtime>(
     newest_that_opens(left, unreadable, |left, older_day| async move {
         let staged = stage(app)?;
         progress.reached(BackupStage::GettingFile);
-        let copied = copy_from_home(app, (&left.tree, &left.file), &staged, progress).await?;
+        let copied = copy_from_folder(
+            app,
+            (BackupPlace::HomeBackups, &left.tree, &left.file),
+            &staged,
+            progress,
+        )
+        .await?;
         let source = BackupSource::Home { older_day };
         chosen_from(app, library, (copied, staged), (source, None), progress).await
     })
     .await
 }
 
-async fn copy_from_home<R: Runtime>(
+async fn copy_from_folder<R: Runtime>(
     app: &AppHandle<R>,
-    (tree, file): (&str, &str),
+    (place, tree, file): (BackupPlace, &str, &str),
     staged: &Staged,
     progress: &Progress,
 ) -> Result<CopyReply, IpcError> {
@@ -457,6 +488,7 @@ async fn copy_from_home<R: Runtime>(
         "readBackup",
         ReadRequest {
             tree,
+            is_chosen: place == BackupPlace::ChosenFolder,
             file,
             path: staged.path(),
             limit: LARGEST_BACKUP_BYTES,
@@ -474,7 +506,7 @@ async fn copy_recorded<R: Runtime>(
 ) -> Result<(CopyReply, Staged), IpcError> {
     let staged = stage(app)?;
     let copied = if let Some(tree) = kept.folder.as_deref() {
-        copy_from_home(app, (tree, &kept.file), &staged, progress).await?
+        copy_from_folder(app, (kept.place, tree, &kept.file), &staged, progress).await?
     } else {
         let file = database_folder.join(PRIVATE_FOLDER).join(&kept.file);
         if fs::copy(file, staged.path()).is_ok() {
@@ -803,11 +835,7 @@ pub(crate) async fn settle_untold(app: &AppHandle, library: &Library, works: &Ba
         }
     };
     let works = works.clone();
-    let list = move |outcome| {
-        let working = works.begin(kind, BackupStage::Restoring);
-        working.marked(mark);
-        working.ended(outcome);
-    };
+    let list = move |outcome| works.settled_at_launch(kind, mark, outcome);
     let (unused_copies, outcome) = match untold {
         Untold::RestoreNotFinished { unused_copies } => {
             (unused_copies, BackupWorkOutcome::NotFinished)
@@ -821,7 +849,8 @@ pub(crate) async fn settle_untold(app: &AppHandle, library: &Library, works: &Ba
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _noting = noting;
-        list(once_dropped(&app, unused_copies, outcome).await);
+        let are_dropped = drop_unused(&app, unused_copies).await;
+        list(outcome.once_dropped(are_dropped, false));
     });
 }
 
@@ -864,28 +893,15 @@ async fn settled<R: Runtime>(
             }
         }
         Untold::RestoreNotFinished { unused_copies } => {
-            once_dropped(app, unused_copies, BackupWorkOutcome::NotFinished).await
+            BackupWorkOutcome::NotFinished.once_dropped(drop_unused(app, unused_copies).await, true)
         }
         Untold::RestoreFailed { unused_copies } => {
-            once_dropped(app, unused_copies, RESTORE_FAILED).await
+            RESTORE_FAILED.once_dropped(drop_unused(app, unused_copies).await, true)
         }
         Untold::UndoNotFinished => BackupWorkOutcome::NotFinished,
         Untold::UndoFailed => BackupWorkOutcome::UndoEnded {
             outcome: UndoOutcome::Failed,
         },
-    }
-}
-
-/// Ends a restore that changed nothing with `outcome` once its copies are let go of, or as broken until they are, so its note stays and the next launch tries again.
-async fn once_dropped<R: Runtime>(
-    app: &AppHandle<R>,
-    unused_copies: Vec<KeptBackup>,
-    outcome: BackupWorkOutcome,
-) -> BackupWorkOutcome {
-    if drop_unused(app, unused_copies).await {
-        outcome
-    } else {
-        BackupWorkOutcome::Broke
     }
 }
 

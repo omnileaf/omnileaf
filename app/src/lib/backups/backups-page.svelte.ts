@@ -10,8 +10,10 @@ import type {
   FolderToLink,
   RecentBackup,
 } from "#lib/ipc/bindings.ts";
+import { noticeFolderFindFailure } from "#lib/library/folder-find-failure.ts";
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
+import { leavingTheApp } from "#lib/page/own-excursions.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import {
@@ -25,6 +27,7 @@ export type BackupsCommands = Pick<
   | "automaticBackups"
   | "changeAutomaticBackups"
   | "backUpNow"
+  | "chooseBackupsFolder"
   | "recentBackups"
   | "foldersToLink"
   | "putOffLinkingFolders"
@@ -44,6 +47,7 @@ export class BackupsPage {
   foldersToLink: AskedFolders = $state.raw(NO_FOLDERS);
   isBackingUp = $state(false);
   isChanging = $state(false);
+  #isChoosingFolder = false;
   #shownFailure: Notice | undefined;
   #statusRead = 0;
   #recentRead = 0;
@@ -185,6 +189,28 @@ export class BackupsPage {
       }
     } finally {
       this.isBackingUp = false;
+    }
+  }
+
+  /** Asks for a folder for backups alone, then shows where they go and what is there; the core backs up into it at once, as work this page takes on like any other. */
+  async chooseFolder(): Promise<void> {
+    if (!this.#isActive() || this.#isChoosingFolder) {
+      return;
+    }
+    this.#isChoosingFolder = true;
+    try {
+      const picked = await leavingTheApp(this.backups.chooseBackupsFolder)();
+      if (picked.status === "error") {
+        noticeFolderFindFailure(this.notices(), picked.error);
+      } else if (picked.data === "readOnly") {
+        this.notices().show(
+          failureNotice(m.backups_folder_read_only(), MAY_LAPSE),
+        );
+      } else if (picked.data === "chosen" && this.#isActive()) {
+        await Promise.all([this.#readStatus(), this.#readRecent()]);
+      }
+    } finally {
+      this.#isChoosingFolder = false;
     }
   }
 

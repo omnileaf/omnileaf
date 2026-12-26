@@ -7,7 +7,7 @@ use tauri::{
 };
 
 use crate::{
-    Document, DocumentId, DocumentUri, Documents, HandedDocument, PersistedGrant,
+    Document, DocumentId, DocumentUri, Documents, FolderToWrite, HandedDocument, PersistedGrant,
     descriptor::OpenedDocument,
     handed_messages::{HandedReply, HandedRequest},
     tree_messages::{
@@ -72,6 +72,15 @@ impl<R: Runtime> FolderAccess<R> {
             .0
             .run_mobile_plugin(PICK_FOLDER, PickRequest::near(lost))?;
         Ok(picked.map(RootLocator::from))
+    }
+
+    /// Asks for a folder the app is to write into, as `pick_folder_near` does, and tells whether Android lets it.
+    pub fn pick_folder_to_write(
+        &self,
+        near: Option<&TreeUri>,
+    ) -> Result<Option<FolderToWrite>, PluginInvokeError> {
+        self.0
+            .run_mobile_plugin(PICK_FOLDER, PickRequest::near(near))
     }
 
     /// Opens the picker where a folder linked before was, as far as this phone still has that place, and otherwise waits as `pick_folder` does.

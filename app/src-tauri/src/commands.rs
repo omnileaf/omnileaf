@@ -36,6 +36,7 @@ use crate::{
     android_setting,
     app_lock::{self, AppLock, AppLockTurning, LockAfter, LockWords},
     app_updates::{self, CheckedForUpdates, UpdateStatus},
+    automatic_backups::BackupsFolderPick,
     back_navigation, back_swipe,
     crash_reporting::{CrashReportOffer, CrashReporting},
     default_viewer::{self, DefaultViewer},
@@ -49,8 +50,8 @@ use crate::{
     icon_actions::{self, IconActionsMenu},
     ipc_error::IpcError,
     library_events::{
-        BackupWorkChanged, FolderCountVisibilityChanged, FolderScanChanged, FolderScansReplaced,
-        LibraryChanged, ReadingSaved, tell_folder_count_visibility,
+        BackupWorkChanged, FolderCountVisibilityChanged, FolderPickedTooLate, FolderScanChanged,
+        FolderScansReplaced, LibraryChanged, ReadingSaved, tell_folder_count_visibility,
     },
     library_problem::{LibraryAtLaunch, LibraryProblem},
     open_with,
@@ -288,6 +289,7 @@ macro_rules! app_commands {
             check_storage,
             automatic_backups,
             change_automatic_backups,
+            choose_backups_folder,
             crate::library_backup::backup_work,
             crate::library_backup::take_backup_result,
             crate::library_backup::back_up_now,
@@ -327,6 +329,7 @@ pub(crate) fn builder() -> Builder<Wry> {
             BackupWorkChanged,
             FileOpenRequested,
             FolderCountVisibilityChanged,
+            FolderPickedTooLate,
             FolderScanChanged,
             FolderScansReplaced,
             LibraryChanged,
@@ -2661,6 +2664,24 @@ async fn change_automatic_backups(
     settings: omnileaf_backup_job::BackupSettingsChange,
 ) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
     crate::automatic_backups::change(&app, &library, places.database_folder.clone(), settings).await
+}
+
+/// Asks for a folder for backups alone, keeps it and backs up into it at once.
+#[tauri::command]
+#[specta::specta]
+async fn choose_backups_folder(
+    app: AppHandle,
+    places: State<'_, StoragePlaces>,
+) -> Result<BackupsFolderPick, IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        crate::android_folder_import::choose_backups_folder(&app, &places.database_folder).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, places);
+        Err(IpcError::backups_unavailable())
+    }
 }
 
 #[tauri::command]

@@ -6,15 +6,19 @@ import { pollUntil } from "./webdriver.ts";
 const APP_WEBVIEW = `WEBVIEW_${ANDROID_TEST_APP_ID}`;
 const RESTART_TIMEOUT_MS = 60_000;
 
-async function hasAppPage(session: Session): Promise<true | undefined> {
+/** Which pages the app has, by the ids the browser gives them, asked of the native screen so that no driver attaches to a page about to go. */
+export async function appPages(session: Session): Promise<readonly unknown[]> {
   const webviews = listOf(await session.runMobileCommand("getContexts", {}));
-  const shown = webviews.some(
-    (webview) =>
-      isRecord(webview) &&
-      webview.webviewName === APP_WEBVIEW &&
-      listOf(webview.pages).length > 0,
-  );
-  return shown ? true : undefined;
+  return webviews
+    .filter(isRecord)
+    .filter((webview) => webview.webviewName === APP_WEBVIEW)
+    .flatMap((webview) => listOf(webview.pages))
+    .filter(isRecord)
+    .map((page) => page.id);
+}
+
+async function hasAppPage(session: Session): Promise<true | undefined> {
+  return (await appPages(session)).length > 0 ? true : undefined;
 }
 
 /** Going back to the web view from the native context makes the driver attach to the new process, since the old one's page is gone. */

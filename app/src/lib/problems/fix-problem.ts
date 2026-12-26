@@ -36,19 +36,20 @@ export async function fixProblem(
     return;
   }
   if (problem.kind === "backupsStopped") {
+    const backups = new BackupsPage(
+      commands,
+      () => ({
+        show: (notice) => {
+          notices.show(notice);
+        },
+        withdraw: () => undefined,
+      }),
+      undefined,
+      works,
+    );
     await (problem.stopped.attention.kind === "folder"
-      ? goto(resolve("/(app)/settings/library"))
-      : new BackupsPage(
-          commands,
-          () => ({
-            show: (notice) => {
-              notices.show(notice);
-            },
-            withdraw: () => undefined,
-          }),
-          undefined,
-          works,
-        ).backUpNow());
+      ? backups.chooseFolder()
+      : backups.backUpNow());
     return;
   }
   const fixed = await fixFolder(problem.missing, finder);

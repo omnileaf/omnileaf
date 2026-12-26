@@ -54,12 +54,25 @@ pub trait BackupFolder {
     fn rename(&self, from: &str, to: &str) -> io::Result<()>;
 
     fn delete(&self, name: &str) -> io::Result<()>;
+
+    /// Deletes a file only while it holds exactly `bytes`, so another saved over it since it was read stays.
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let holds = self.read(name, (bytes.len() as u64).saturating_add(1))?;
+        if holds == bytes {
+            self.delete(name)
+        } else {
+            Err(io::Error::other("the file holds something else by now"))
+        }
+    }
 }
 
-/// Reaches the Backups folder inside a home folder picked on Android.
+/// Reaches the folders picked on Android that backups go to.
 pub trait HomeFolders {
     /// The Backups folder of the home folder at `tree`, made when missing; its listing fails when Android no longer lets the app reach it.
     fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_>;
+
+    /// The folder at `tree` itself, chosen for backups alone; its listing fails when Android no longer lets the app reach it.
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_>;
 }
 
 /// How much of a backup is read back at once, so no second copy of it is held in memory.

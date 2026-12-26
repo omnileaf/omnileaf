@@ -109,21 +109,34 @@ export async function closeThePickerIfOpen(session: Session): Promise<void> {
   );
 }
 
+async function pickerOpened(session: Session): Promise<void> {
+  await pollUntil(
+    async () =>
+      (await session.runMobileCommand("getCurrentPackage", {})) === PICKER
+        ? true
+        : undefined,
+    PICKER_TIMEOUT_MS,
+    "the picker to open",
+  );
+}
+
+export async function waitForThePicker(session: Session): Promise<void> {
+  await session.inNativeContext(() => pickerOpened(session));
+}
+
 /** Leaves the picker with Back, pressed until it has gone, since the Save picker's first Back only hides the keyboard on its file name. */
 export async function backOutOfThePicker(session: Session): Promise<void> {
   await session.inNativeContext(async () => {
-    await pollUntil(
-      async () =>
-        (await session.runMobileCommand("getCurrentPackage", {})) === PICKER
-          ? true
-          : undefined,
-      PICKER_TIMEOUT_MS,
-      "the picker to open",
-    );
+    await pickerOpened(session);
     await pollUntil(
       () => pickerClosed(session),
       PICKER_TIMEOUT_MS,
       "the picker to close",
     );
   });
+}
+
+/** Presses Back once if a picker is open now. */
+export async function pressBackInAnOpenPicker(session: Session): Promise<void> {
+  await session.inNativeContext(() => pickerClosed(session));
 }

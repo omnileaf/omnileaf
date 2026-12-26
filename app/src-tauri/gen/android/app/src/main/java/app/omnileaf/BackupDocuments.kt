@@ -81,20 +81,29 @@ private fun childrenIn(
         }
     }
 
-/** The documents a backup run reads and writes in a home folder's Backups folder. */
+/** A picked folder backups go to: a home folder, in its Backups folder, or one [isChosen] for backups alone. */
+internal data class BackupTree(
+    val tree: Uri,
+    val isChosen: Boolean,
+) {
+    val top: Uri
+        get() = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+}
+
+/** The documents a backup run reads and writes in the folder backups go to. */
 internal class BackupDocuments(
     private val resolver: ContentResolver,
 ) {
     /** Writes the bytes as a new document and reads them back; a document that fails any step is deleted. */
     fun put(
-        tree: Uri,
+        tree: BackupTree,
         name: String,
         bytes: ByteArray,
     ): Put {
         var refused = false
         val created =
             try {
-                DocumentsContract.createDocument(resolver, backups(tree), BACKUP_TYPE, name)
+                DocumentsContract.createDocument(resolver, made(tree), BACKUP_TYPE, name)
             } catch (_: UnsupportedOperationException) {
                 refused = true
                 null
@@ -111,17 +120,17 @@ internal class BackupDocuments(
     }
 
     fun file(
-        tree: Uri,
+        tree: BackupTree,
         name: String,
-    ): Uri? = existingBackups(tree)?.let { children(it)[name] }?.takeUnless { it.isFolder }?.document
+    ): Uri? = existing(tree)?.let { children(it)[name] }?.takeUnless { it.isFolder }?.document
 
     fun read(
         document: Uri,
         limit: Long,
     ): ByteArray? = resolver.openInputStream(document)?.use { startOf(it, limit, resolver.listedSize(document)) }
 
-    fun existingBackups(tree: Uri): Uri? =
-        existingBackupsIn(DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
+    /** The folder that holds the backups, or null when a home folder has no Backups folder yet. */
+    fun existing(folder: BackupTree): Uri? = if (folder.isChosen) folder.top else existingBackupsIn(folder.top)
 
     private fun existingBackupsIn(top: Uri): Uri? {
         val existing = children(top)[BACKUPS_FOLDER] ?: return null
@@ -129,20 +138,20 @@ internal class BackupDocuments(
         return existing.document
     }
 
-    /** A file named Backups in the way counts as a folder the app can't reach, rather than making a second folder beside it. */
-    fun backups(tree: Uri): Uri {
-        val top = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        existingBackupsIn(top)?.let { return it }
-        return requireNotNull(DocumentsContract.createDocument(resolver, top, Document.MIME_TYPE_DIR, BACKUPS_FOLDER)) {
-            "make the $BACKUPS_FOLDER folder"
-        }
-    }
+    /** Makes a home folder's Backups folder when it has none, but never a second beside a file of that name. */
+    private fun made(folder: BackupTree): Uri =
+        existing(folder)
+            ?: requireNotNull(DocumentsContract.createDocument(resolver, folder.top, Document.MIME_TYPE_DIR, BACKUPS_FOLDER)) {
+                "make the $BACKUPS_FOLDER folder"
+            }
 
-    /** The Backups folder when the home folder holds one, else the home folder itself, for a picker to start in without making anything. */
-    fun backupsOrHome(tree: Uri): Uri {
-        val top = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        return children(top)[BACKUPS_FOLDER]?.takeIf { it.isFolder }?.document ?: top
-    }
+    /** Where a picker starts: with the backups, or in a home folder that has no Backups folder yet. */
+    fun start(folder: BackupTree): Uri =
+        if (folder.isChosen) {
+            folder.top
+        } else {
+            children(folder.top)[BACKUPS_FOLDER]?.takeIf { it.isFolder }?.document ?: folder.top
+        }
 
     /** A documents provider answers a listing of a folder it can't reach with no cursor at all. */
     fun children(folder: Uri): Map<String, Child> {

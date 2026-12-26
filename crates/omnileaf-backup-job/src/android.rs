@@ -21,15 +21,16 @@ use crate::{
     record_crash,
 };
 
-const FILES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
-const PUT: &str = "(Ljava/lang/String;Ljava/lang/String;[B)I";
-const READ: &str = "(Ljava/lang/String;Ljava/lang/String;J)[B";
-const RENAME: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I";
+const FILES: &str = "(Ljava/lang/String;Z)[Ljava/lang/String;";
+const PUT: &str = "(Ljava/lang/String;ZLjava/lang/String;[B)I";
+const READ: &str = "(Ljava/lang/String;ZLjava/lang/String;J)[B";
+const RENAME: &str = "(Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)I";
 const PUT_DONE: jint = 0;
 const CANNOT_HOLD_BACKUPS: jint = -2;
 const RENAMED: jint = 0;
 const RENAME_REFUSED: jint = 2;
-const DELETE: &str = "(Ljava/lang/String;Ljava/lang/String;)Z";
+const DELETE: &str = "(Ljava/lang/String;ZLjava/lang/String;)Z";
+const DELETE_IF_HOLDS: &str = "(Ljava/lang/String;ZLjava/lang/String;[B)Z";
 
 #[expect(
     unsafe_code,
@@ -162,7 +163,7 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_periodMs<'local>(
     .unwrap_or(0)
 }
 
-/// The Backups folders Kotlin reaches through Android's documents providers, by the home folder's tree address.
+/// The folders of backups Kotlin reaches through Android's documents providers, by the tree address Android gave for the folder picked.
 struct JniHomes<'env, 'local> {
     env: &'env RefCell<JNIEnv<'local>>,
     homes: &'env JObject<'local>,
@@ -171,6 +172,8 @@ struct JniHomes<'env, 'local> {
 struct JniFolder<'homes, 'env, 'local> {
     homes: &'homes JniHomes<'env, 'local>,
     tree: String,
+    /// Whether backups lie in the tree itself, chosen for them, rather than in its Backups folder.
+    is_chosen: bool,
 }
 
 impl HomeFolders for JniHomes<'_, '_> {
@@ -178,6 +181,15 @@ impl HomeFolders for JniHomes<'_, '_> {
         Box::new(JniFolder {
             homes: self,
             tree: tree.to_owned(),
+            is_chosen: false,
+        })
+    }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        Box::new(JniFolder {
+            homes: self,
+            tree: tree.to_owned(),
+            is_chosen: true,
         })
     }
 }
@@ -188,7 +200,12 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
         let tree = env.new_string(&self.tree);
         let tree = freed_after_use(&mut env, tree)?;
         let listed = env
-            .call_method(self.homes.homes, "files", FILES, &[JValue::Object(&tree)])
+            .call_method(
+                self.homes.homes,
+                "files",
+                FILES,
+                &[JValue::Object(&tree), JValue::from(self.is_chosen)],
+            )
             .and_then(JValueGen::l)
             .map(JObjectArray::from);
         let listed = freed_after_use(&mut env, listed)?;
@@ -210,26 +227,7 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        let mut env = self.homes.env.borrow_mut();
-        let tree = env.new_string(&self.tree);
-        let tree = freed_after_use(&mut env, tree)?;
-        let name = env.new_string(name);
-        let name = freed_after_use(&mut env, name)?;
-        let bytes = env.byte_array_from_slice(bytes);
-        let bytes = freed_after_use(&mut env, bytes)?;
-        let put = env
-            .call_method(
-                self.homes.homes,
-                "put",
-                PUT,
-                &[
-                    JValue::Object(&tree),
-                    JValue::Object(&name),
-                    JValue::Object(&bytes),
-                ],
-            )
-            .and_then(number);
-        match cleared(&mut env, put)? {
+        match self.call_with_bytes("put", PUT, (name, bytes), number)? {
             PUT_DONE => Ok(()),
             CANNOT_HOLD_BACKUPS => Err(io::ErrorKind::Unsupported.into()),
             _ => Err(io::Error::other(
@@ -252,6 +250,7 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
                 READ,
                 &[
                     JValue::Object(&tree),
+                    JValue::from(self.is_chosen),
                     JValue::Object(&name),
                     JValue::Long(limit),
                 ],
@@ -287,10 +286,20 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
             ))
         }
     }
+
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        if self.call_with_bytes("deleteIfHolds", DELETE_IF_HOLDS, (name, bytes), flag)? {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                "the documents provider did not delete the backup, or it holds something else by now",
+            ))
+        }
+    }
 }
 
 impl JniFolder<'_, '_, '_> {
-    /// Calls a Kotlin method taking the tree and `names`, clearing any exception left pending so later calls still work.
+    /// Calls a Kotlin method taking the tree, whether it was chosen for backups, and `names`, clearing any exception left pending so later calls still work.
     fn call<T>(
         &self,
         method: &str,
@@ -304,10 +313,42 @@ impl JniFolder<'_, '_, '_> {
             let made = env.new_string(text);
             texts.push(freed_after_use(&mut env, made)?);
         }
-        let arguments: Vec<JValue<'_, '_>> =
+        let mut arguments: Vec<JValue<'_, '_>> =
             texts.iter().map(|text| JValue::Object(text)).collect();
+        arguments.insert(1, JValue::from(self.is_chosen));
         let called = env
             .call_method(self.homes.homes, method, signature, &arguments)
+            .and_then(answer);
+        cleared(&mut env, called)
+    }
+
+    /// Calls a Kotlin method taking the tree, whether it was chosen for backups, a file's name and its bytes.
+    fn call_with_bytes<T>(
+        &self,
+        method: &str,
+        signature: &str,
+        (name, bytes): (&str, &[u8]),
+        answer: impl FnOnce(JValueOwned<'_>) -> jni::errors::Result<T>,
+    ) -> io::Result<T> {
+        let mut env = self.homes.env.borrow_mut();
+        let tree = env.new_string(&self.tree);
+        let tree = freed_after_use(&mut env, tree)?;
+        let name = env.new_string(name);
+        let name = freed_after_use(&mut env, name)?;
+        let bytes = env.byte_array_from_slice(bytes);
+        let bytes = freed_after_use(&mut env, bytes)?;
+        let called = env
+            .call_method(
+                self.homes.homes,
+                method,
+                signature,
+                &[
+                    JValue::Object(&tree),
+                    JValue::from(self.is_chosen),
+                    JValue::Object(&name),
+                    JValue::Object(&bytes),
+                ],
+            )
             .and_then(answer);
         cleared(&mut env, called)
     }

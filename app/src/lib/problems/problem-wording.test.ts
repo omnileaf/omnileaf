@@ -167,7 +167,7 @@ test("says backups stopped because of the folder, with its fix, and with stand-i
     kind: "backupsStopped",
     stopped: {
       attention: { kind: "folder", problem: "unreachable" },
-      home: "Home",
+      place: "Home › Backups",
     },
   };
 
@@ -183,12 +183,31 @@ test("says how long ago the last backup ran when backups were missed", () => {
   expect(
     wordsOf({
       kind: "backupsStopped",
-      stopped: { attention: { kind: "missed", days: 4 }, home: "Home" },
+      stopped: {
+        attention: { kind: "missed", days: 4 },
+        place: "Home › Backups",
+      },
     }),
   ).toEqual({
     title: "Backups stopped",
     detail: "The last backup was 4 days ago.",
     fix: "Back up now",
+  });
+});
+
+test("asks for the folder again when the app lost track of which one was chosen", () => {
+  expect(
+    wordsOf({
+      kind: "backupsStopped",
+      stopped: {
+        attention: { kind: "folder", problem: "choiceLost" },
+        place: "Home › Backups",
+      },
+    }),
+  ).toEqual({
+    title: "Backups stopped",
+    detail: "Omnileaf lost track of the backups folder.",
+    fix: "Choose the folder again",
   });
 });
 
@@ -198,7 +217,7 @@ test("offers another folder when the folder can't hold backups", () => {
       kind: "backupsStopped",
       stopped: {
         attention: { kind: "folder", problem: "cannotHoldBackups" },
-        home: "Home",
+        place: "Home › Backups",
       },
     }).fix,
   ).toBe("Choose a folder");

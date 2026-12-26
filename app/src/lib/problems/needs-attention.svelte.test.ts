@@ -177,7 +177,7 @@ test("shows an older answer that comes after a newer read failed", async () => {
 
 const STOPPED = {
   attention: { kind: "folder", problem: "unreachable" },
-  home: "Omnileaf",
+  place: "Omnileaf › Backups",
 } as const;
 
 test("keeps the newest word on backups when only an older read tells of the folders", async () => {

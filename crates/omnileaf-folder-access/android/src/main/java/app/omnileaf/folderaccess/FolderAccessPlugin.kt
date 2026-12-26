@@ -85,22 +85,16 @@ public class FolderAccessPlugin
         private val grants = TreeGrants(activity.contentResolver)
         private val trees = DocumentTrees(activity, grants)
         private val handedDocuments = HandedDocuments(activity)
-        private var isPicking = false
 
         @Command
         public fun pickFolder(invoke: Invoke) {
-            if (isPicking) {
-                return invoke.reject("The folder picker is already open.")
-            }
             val asked = invoke.parseArgs(PickArgs::class.java)
-            isPicking = true
             try {
                 startActivityForResult(invoke, folderPickerIntent(host.startOf(asked)), FOLDER_PICKED)
+                SystemPickers.opened(invoke) { invoke.resolve() }
             } catch (error: ActivityNotFoundException) {
-                isPicking = false
                 rejectPicker(invoke, error)
             } catch (error: IllegalStateException) {
-                isPicking = false
                 rejectPicker(invoke, error)
             }
         }
@@ -110,15 +104,14 @@ public class FolderAccessPlugin
             invoke: Invoke,
             result: ActivityResult,
         ) {
-            isPicking = false
+            if (!SystemPickers.answered(invoke)) return
             val tree = result.data?.data
             if (result.resultCode != Activity.RESULT_OK || tree == null) {
                 return invoke.resolve()
             }
             scope.answer(invoke) {
                 val described = scope.withinBound(LISTING_BOUND) { signal -> trees.describe(tree, signal) }
-                grants.keep(tree)
-                described
+                described.put("isWritable", grants.keep(tree))
             }
         }
 

@@ -1,9 +1,9 @@
 package app.omnileaf
 
 import android.content.ContentResolver
-import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import java.io.InputStream
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -20,14 +20,18 @@ private val STEP_LIMIT: Duration = Duration.ofMinutes(1)
 /** A provider slower than this still gets the whole backup written before its write counts as failed. */
 private const val SLOWEST_WRITE_BYTES_PER_SECOND = 256L * 1024
 
-/** The Backups folder inside a home folder picked on Android, which the backup engine calls by these names through JNI. */
+/** Reaches each [BackupTree] for the backup engine, which calls these by name through JNI. */
 internal interface BackupHomes {
-    /** Each file in the Backups folder as [listed], none when it is missing, or null when the app can no longer reach the home folder. */
-    fun files(tree: String): Array<String>?
+    /** Each backup file as [listed], none without a Backups folder, or null when the tree can no longer be reached. */
+    fun files(
+        tree: String,
+        isChosen: Boolean,
+    ): Array<String>?
 
     /** 0 once [bytes] are written, flushed and read back unchanged, -2 when the provider can't hold backups, else -1. */
     fun put(
         tree: String,
+        isChosen: Boolean,
         name: String,
         bytes: ByteArray,
     ): Int
@@ -35,6 +39,7 @@ internal interface BackupHomes {
     /** The first [limit] bytes of a file, or all of them when it holds fewer, and null when they can't be read whole. */
     fun read(
         tree: String,
+        isChosen: Boolean,
         name: String,
         limit: Long,
     ): ByteArray?
@@ -42,13 +47,23 @@ internal interface BackupHomes {
     /** 0 once renamed, 2 when the folder's provider refuses renaming, or 1 when the rename failed otherwise. */
     fun rename(
         tree: String,
+        isChosen: Boolean,
         from: String,
         to: String,
     ): Int
 
     fun delete(
         tree: String,
+        isChosen: Boolean,
         name: String,
+    ): Boolean
+
+    /** True once the file holding exactly [bytes] is deleted; another saved over it since it was read stays. */
+    fun deleteIfHolds(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        bytes: ByteArray,
     ): Boolean
 }
 
@@ -59,12 +74,20 @@ internal class TreeBackupHomes(
 ) : BackupHomes {
     private val documents = BackupDocuments(resolver)
 
-    override fun files(tree: String): Array<String>? =
+    private fun folder(
+        tree: String,
+        isChosen: Boolean,
+    ) = BackupTree(tree.toUri(), isChosen)
+
+    override fun files(
+        tree: String,
+        isChosen: Boolean,
+    ): Array<String>? =
         steps.run(
             STEP_LIMIT,
             {
                 reached {
-                    val folder = documents.existingBackups(tree.toUri())
+                    val folder = documents.existing(folder(tree, isChosen))
                     if (folder ==
                         null
                     ) {
@@ -78,10 +101,15 @@ internal class TreeBackupHomes(
 
     override fun put(
         tree: String,
+        isChosen: Boolean,
         name: String,
         bytes: ByteArray,
     ): Int =
-        when (steps.run(transferLimit(bytes.size.toLong()), { reached { documents.put(tree.toUri(), name, bytes) } }, ::undo)) {
+        when (
+            steps.run(transferLimit(bytes.size.toLong()), {
+                reached { documents.put(folder(tree, isChosen), name, bytes) }
+            }, ::undo)
+        ) {
             is Put.Written -> PUT
             Put.Refused -> CANNOT_HOLD_BACKUPS
             Put.Failed, null -> NOT_PUT
@@ -89,24 +117,42 @@ internal class TreeBackupHomes(
 
     override fun read(
         tree: String,
+        isChosen: Boolean,
         name: String,
         limit: Long,
-    ): ByteArray? = steps.run(transferLimit(limit), { reached { documents.file(tree.toUri(), name)?.let { documents.read(it, limit) } } })
+    ): ByteArray? =
+        steps.run(transferLimit(limit), {
+            reached { documents.file(folder(tree, isChosen), name)?.let { documents.read(it, limit) } }
+        })
 
     override fun rename(
         tree: String,
+        isChosen: Boolean,
         from: String,
         to: String,
-    ): Int = steps.run(STEP_LIMIT, { reached { renamed(tree.toUri(), from, to) } }) ?: NOT_RENAMED
+    ): Int = steps.run(STEP_LIMIT, { reached { renamed(folder(tree, isChosen), from, to) } }) ?: NOT_RENAMED
 
     override fun delete(
         tree: String,
+        isChosen: Boolean,
         name: String,
     ): Boolean =
-        steps.deleteWhileAwaited(STEP_LIMIT, { documents.file(tree.toUri(), name) }) { DocumentsContract.deleteDocument(resolver, it) }
+        steps.deleteWhileAwaited(STEP_LIMIT, {
+            documents.file(folder(tree, isChosen), name)
+        }) { DocumentsContract.deleteDocument(resolver, it) }
+
+    override fun deleteIfHolds(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        bytes: ByteArray,
+    ): Boolean =
+        steps.deleteWhileAwaited(transferLimit(bytes.size.toLong()), {
+            findHolding(bytes, { documents.file(folder(tree, isChosen), name) }, resolver::openInputStream)
+        }) { DocumentsContract.deleteDocument(resolver, it) }
 
     private fun renamed(
-        tree: Uri,
+        tree: BackupTree,
         from: String,
         to: String,
     ): Int {
@@ -124,6 +170,13 @@ internal class TreeBackupHomes(
         if (put is Put.Written) reached { DocumentsContract.deleteDocument(resolver, put.document) }
     }
 }
+
+/** The document [find] answers, only while it holds exactly [bytes], so what is then deleted is the very document compared. */
+internal fun <T : Any> findHolding(
+    bytes: ByteArray,
+    find: () -> T?,
+    open: (T) -> InputStream?,
+): T? = find()?.takeIf { found -> open(found)?.use { sameStreams(bytes.inputStream(), it) } == true }
 
 /** A name looked up too late may by then be another file's, so what [find] answers is deleted only while the run still waits. */
 internal fun <T : Any> TimedSteps.deleteWhileAwaited(

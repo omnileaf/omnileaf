@@ -306,6 +306,8 @@ export const commands = {
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
 	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
 	changeAutomaticBackups: (settings: BackupSettingsChange_Deserialize) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
+	/**  Asks for a folder for backups alone, keeps it and backs up into it at once. */
+	chooseBackupsFolder: () => typedError<BackupsFolderPick, IpcError>(__TAURI_INVOKE("choose_backups_folder")),
 	/**  Every piece of backup work under way, with the results nobody was told of yet. */
 	backupWork: () => __TAURI_INVOKE<BackupWorkList>("backup_work"),
 	/**  Takes the result of a piece of work that ended, answering whether it was still there to take, so only one page ever tells it. */
@@ -347,6 +349,7 @@ export const events = {
 	backupWorkChanged: makeEvent<BackupWorkChanged>("backup-work-changed"),
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
 	folderCountVisibilityChanged: makeEvent<FolderCountVisibilityChanged>("folder-count-visibility-changed"),
+	folderPickedTooLate: makeEvent<FolderPickedTooLate>("folder-picked-too-late"),
 	folderScanChanged: makeEvent<FolderScanChanged>("folder-scan-changed"),
 	folderScansReplaced: makeEvent<FolderScansReplaced>("folder-scans-replaced"),
 	libraryChanged: makeEvent<LibraryChanged>("library-changed"),
@@ -443,6 +446,8 @@ export type BackupHolds = {
 export type BackupPlace = 
 /**  The Backups folder inside the person's home folder. */
 "homeBackups" | 
+/**  The folder the person chose for backups alone, which holds them directly. */
+"chosenFolder" | 
 /**  The app's own `backups` folder, erased with the app. */
 "insideApp";
 
@@ -466,6 +471,8 @@ export type BackupSource = { kind: "file" } | { kind: "recent"; id: RecentId } |
 olderDay: string | null };
 
 export type BackupStage = 
+/**  A backup already under way is let finish first, before a folder chosen meanwhile takes effect. */
+"waiting" | 
 /**  A system picker is open, so the work waits for the person. */
 "picking" | "gettingFile" | "checking" | "keepingCopy" | "restoring" | "saving";
 
@@ -474,11 +481,13 @@ export type BackupStatus = {
 	settings: AutomaticBackups,
 	lastBackup: LastBackup | null,
 	destination: BackupPlace,
+	/**  Where the folder chosen for backups alone is, while there is one, as "Internal storage › Documents › Backups". */
+	chosenFolder: string | null,
 	/**  The last failure, only when no backup succeeded after it. */
 	failure: LastFailure | null,
 	/**  Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs. */
 	late: boolean,
-	/**  Why backups go inside the app instead of the home folder's Backups folder, and since when. */
+	/**  Why backups go inside the app instead of the folder they are meant for, and since when. */
 	folderProblem: HomeFolderProblem | null,
 	historyLeftOut: HistoryLeftOutShown | null,
 	/**  When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number. */
@@ -494,6 +503,8 @@ export type BackupWork = {
 	beganAtMs: number,
 	fetched: Fetched | null,
 	outcome: BackupWorkOutcome | null,
+	/**  Begun before the app was closed and settled at this launch, so no page of this run began it. */
+	settledAtLaunch: boolean,
 };
 
 export type BackupWorkChanged = BackupWorkList;
@@ -518,6 +529,13 @@ export type BackupWorkOutcome = { kind: "chosen"; chosen: ChosenBackup } | { kin
 { kind: "automaticRunEnded" } | 
 /**  The work stopped on an error of the app's own; of a restore or its Undo, nothing tells whether it happened. */
 { kind: "broke" };
+
+/**  How asking for a folder for backups alone ended. */
+export type BackupsFolderPick = "cancelled" | 
+/**  Backups go there from now on, and one is already on its way. */
+"chosen" | 
+/**  Android lets the app only read the folder, so backups go where they went. */
+"readOnly";
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */
 export type BookDamage = {
@@ -826,13 +844,18 @@ export type FolderPage = {
 	next: string & { readonly __brand: "FolderCursor" } | null,
 };
 
+/**  A folder was picked after the app had stopped waiting for one, so nothing came of it. */
+export type FolderPickedTooLate = null;
+
 export type FolderProblem = { kind: "missing" } | { kind: "driveDisconnected" } | { kind: "lostAccess" } | { kind: "looksEmpty" } | { kind: "needsSignIn"; share: NetworkShare } | { kind: "needsMounting"; share: NetworkShare } | { kind: "shareUnreachable"; share: NetworkShare };
 
 export type FolderProblemKind = 
 /**  The folder was moved, deleted or its grant revoked, so choosing it again fixes it. */
 "unreachable" | 
 /**  The folder's documents provider refuses to open a file for writing or to rename one, so only another folder fixes it. */
-"cannotHoldBackups";
+"cannotHoldBackups" | 
+/**  The app can no longer read which folder was chosen, so only choosing one again fixes it. */
+"choiceLost";
 
 export type FolderRescan = {
 	id: string & { readonly __brand: "FolderId" },
@@ -1035,6 +1058,8 @@ export type LastBackup = {
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	atMs: number,
 	place: BackupPlace,
+	/**  Where the folder chosen for backups alone was when it was written there, which may not be the one chosen now. */
+	location: string | null,
 };
 
 export type LastFailure = {

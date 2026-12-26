@@ -80,6 +80,8 @@ export interface PageBackupWork {
 export interface SharedBackupWork extends PageBackupWork {
   /** For work begun away from any page of its own, as from a notice: no page holds it, so an open page can take it on and the app tells it otherwise. */
   readonly unheld: PageBackupWork;
+  /** Whether a folder chosen for backups takes effect only once the backup under way has finished. */
+  readonly isChoiceWaiting: boolean;
 }
 
 /** The work of a page whose results nothing else follows, so each is its own to tell. */
@@ -228,6 +230,12 @@ export class BackupWorks implements SharedBackupWork {
     );
   }
 
+  get isChoiceWaiting(): boolean {
+    return this.#list.works.some(
+      (work) => work.stage === "waiting" && !hasEnded(work),
+    );
+  }
+
   toldFailure(kind: BackupWorkKind, withdraw: () => void): void {
     this.#failures = [
       ...this.#failures,
@@ -322,13 +330,15 @@ export class BackupWorks implements SharedBackupWork {
     };
   }
 
-  /** Matches the first work of a kind seen running from now on, or any new one while none was, since one from before the app was closed is listed late and only as ended. */
+  /** Matches the first work of a kind begun from now on, never one from before the app was closed, which may be listed only now. */
   #begunFromNow(kind: BackupWorkKind): (work: BackupWork) => boolean {
     const earlier = this.#newestId;
     const isNew = (work: Pick<BackupWork, "id" | "kind">): boolean =>
       work.kind.kind === kind && work.id > earlier;
     return (work) =>
-      isNew(work) && (this.#ran.find(isNew) ?? work).id === work.id;
+      isNew(work) &&
+      !work.settledAtLaunch &&
+      (this.#ran.find(isNew) ?? work).id === work.id;
   }
 
   #ended(matches: (work: BackupWork) => boolean): EndedWork | undefined {

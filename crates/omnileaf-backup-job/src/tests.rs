@@ -19,6 +19,8 @@ use crate::{
     PRIVATE_FOLDER, PathFolder, SharedTurn, back_up_if_due,
 };
 
+mod chosen_folder;
+
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
 const FIRST_RUN_MS: i64 = 1_797_775_320_000;
@@ -99,6 +101,10 @@ impl HomeFolders for NoHomeFolders {
     fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
         Box::new(GoneFolder)
     }
+
+    fn chosen(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
+        Box::new(GoneFolder)
+    }
 }
 
 /// The home folder's Backups folder as a folder on disk, gone while `reachable` is off.
@@ -130,6 +136,10 @@ impl HomeFolders for HomeBackups {
         } else {
             Box::new(GoneFolder)
         }
+    }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.backups_in(tree)
     }
 }
 
@@ -208,6 +218,10 @@ impl HomeFolders for Fixed<'_> {
     fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
         Box::new(Borrowed(self.0))
     }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.backups_in(tree)
+    }
 }
 
 struct Borrowed<'a>(&'a dyn BackupFolder);
@@ -231,6 +245,10 @@ impl BackupFolder for Borrowed<'_> {
 
     fn delete(&self, name: &str) -> io::Result<()> {
         self.0.delete(name)
+    }
+
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.0.delete_if_holds(name, bytes)
     }
 }
 
@@ -577,6 +595,10 @@ impl HomeFolders for PanickingFolders {
     fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
         panic!("the folder's provider panics")
     }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.backups_in(tree)
+    }
 }
 
 #[tokio::test]
@@ -726,6 +748,8 @@ fn the_status_tells_when_backups_began_to_fail_find_no_folder_or_run_late() {
         last_success: Some(crate::record::LastSuccess {
             at_ms: FIRST_RUN_MS,
             place: BackupPlace::InsideApp,
+            folder: None,
+            location: None,
             file: "omnileaf-backup".to_owned(),
             digest: String::new(),
         }),
@@ -1727,6 +1751,11 @@ impl BackupFolder for StoppableFolder {
         self.step();
         self.inner.delete(name)
     }
+
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.step();
+        self.inner.delete_if_holds(name, bytes)
+    }
 }
 
 #[tokio::test]
@@ -1941,6 +1970,11 @@ impl BackupFolder for StallingFolder {
         self.reach(StalledStep::Deleting);
         self.inner.delete(name)
     }
+
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.reach(StalledStep::Deleting);
+        self.inner.delete_if_holds(name, bytes)
+    }
 }
 
 #[tokio::test]
@@ -2081,6 +2115,7 @@ impl BackupFolder for UnheardRename {
 async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_in_its_turn() {
     for ends in [RenameEnds::TimedOut, RenameEnds::Stopped] {
         let (library, scratch) = keeping_three("job-unheard").await;
+        library.choose(AutomaticBackups::default());
         let path = scratch.path().join("Backups");
         let folder = UnheardRename {
             inner: ProviderFolder(path.clone()),
@@ -2093,6 +2128,10 @@ async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_
         }
         assert_eq!(names_in(&path).len(), 5, "{ends:?}");
         folder.ends.set(RenameEnds::Heard);
+        library.choose(AutomaticBackups {
+            keep: Keep::Three,
+            ..AutomaticBackups::default()
+        });
 
         let last = backed_up_by_hand(&library, &Fixed(&folder), 5..6);
 
@@ -2482,6 +2521,8 @@ fn sample_record() -> BackupRecord {
         last_success: Some(crate::LastSuccess {
             at_ms: FIRST_RUN_MS,
             place: BackupPlace::HomeBackups,
+            folder: Some(tree.clone()),
+            location: None,
             file: "omnileaf-2026-12-20-1402.omnileaf-backup".to_owned(),
             digest: "a1b2".to_owned(),
         }),
@@ -2558,6 +2599,9 @@ fn a_record_from_before_contents_were_kept_reads_with_its_backups_unidentified()
     expected.folder_problem = None;
     expected.history_left_out = None;
     expected.unfinished = Vec::new();
+    if let Some(success) = &mut expected.last_success {
+        success.folder = None;
+    }
     for kept in &mut expected.written {
         kept.size = None;
         kept.digest = None;
@@ -3042,6 +3086,10 @@ impl HomeFolders for HomesByTree {
             &self.first
         };
         Box::new(ProviderFolder(folder.clone()))
+    }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.backups_in(tree)
     }
 }
 

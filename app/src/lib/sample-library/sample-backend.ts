@@ -91,6 +91,8 @@ import {
   COPY_OUTCOMES,
   type CopyScenario,
   DEFAULT_AUTOMATIC_BACKUPS,
+  FOLDER_PICKS,
+  type FolderPick,
   RESTORE_OUTCOMES,
   type RestoreScenario,
   applyBackupSettings,
@@ -176,6 +178,7 @@ export interface SampleScenario {
   readonly restore: RestoreScenario;
   readonly undo: UndoScenario;
   readonly backUpNow: BackUpNowScenario;
+  readonly backupsFolder: FolderPick;
   readonly copy: CopyScenario;
 }
 
@@ -466,6 +469,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     restore: oneOf(RESTORE_OUTCOMES, search.get("restore"), "succeeds"),
     undo: oneOf(UNDO_OUTCOMES, search.get("undo"), "succeeds"),
     backUpNow: oneOf(BACK_UP_NOW_OUTCOMES, search.get("backupnow"), "written"),
+    backupsFolder: oneOf(FOLDER_PICKS, search.get("backupsfolder"), "chosen"),
     copy: oneOf(COPY_OUTCOMES, search.get("copy"), "saved"),
   };
 }
@@ -1558,6 +1562,7 @@ export function sampleBackend(
     restore: scenario.restore,
     undo: scenario.undo,
     backUpNow: scenario.backUpNow,
+    folder: scenario.backupsFolder,
     copy: scenario.copy,
     hidesAdult,
     leftInHome: scenario.home === "backups",

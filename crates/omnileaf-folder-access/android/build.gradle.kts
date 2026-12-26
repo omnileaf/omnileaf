@@ -30,6 +30,7 @@ kotlin {
 
 dependencies {
     implementation(libs.androidx.activity)
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(project(":tauri-android"))

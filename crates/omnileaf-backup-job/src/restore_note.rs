@@ -7,7 +7,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BackupPlace, BackupRecord, FolderToLink, HistoryLeftOut, KeptBackup,
+    BackupRecord, FolderToLink, HistoryLeftOut, KeptBackup,
     names::{is_before_restore_name, name_of_partial},
     saved_file,
     this_install::{file_of_this_install, this_install},
@@ -195,16 +195,9 @@ impl RestoreNote {
     }
 }
 
-/// The files recorded now that are not among the `earlier` ones, by where they lie and their names.
+/// The files recorded now that are not among the `earlier` ones, by where they lie, whichever address of that folder each has, and their names.
 fn added_since(earlier: &[KeptBackup], mut now: Vec<KeptBackup>) -> Vec<KeptBackup> {
-    fn lies_at(copy: &KeptBackup) -> (BackupPlace, Option<&str>, &str) {
-        (copy.place, copy.folder.as_deref(), &copy.file)
-    }
-    now.retain(|copy| {
-        !earlier
-            .iter()
-            .any(|before| lies_at(before) == lies_at(copy))
-    });
+    now.retain(|copy| !earlier.iter().any(|before| before.lies_with(copy)));
     now
 }
 
@@ -213,6 +206,7 @@ mod tests {
     use omnileaf_testkit::ScratchFolder;
 
     use super::*;
+    use crate::BackupPlace;
 
     const BEFORE: RestoreMark = [1; 16];
     const NOTED: RestoreMark = [2; 16];

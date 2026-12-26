@@ -60,9 +60,15 @@ export function keepName(keep: Keep): string {
   return m.backups_keep_last({ count: KEPT_COUNTS[keep] });
 }
 
-/** The home folder's Backups folder as the page names it, each part a stand-in under Screenshot mode. */
-export function homeBackupsPlace(home: string, usesStandIns: boolean): string {
-  const place = m.backups_home_place({ home });
+/** The folder backups are meant for, by name: the one chosen for them alone, or else the home folder's Backups folder. */
+export function backupsPlace(
+  { chosenFolder }: Pick<BackupStatus, "chosenFolder">,
+  home: string,
+): string {
+  return chosenFolder ?? m.backups_home_place({ home });
+}
+
+export function shownPlace(place: string, usesStandIns: boolean): string {
   return usesStandIns ? placeStandIn(place) : place;
 }
 
@@ -149,9 +155,48 @@ export function goesInsideApp(status: BackupStatus): boolean {
   return status.destination === "insideApp";
 }
 
+/** Whether the last backup is still erased with the app, although the next one goes to a folder. */
+export function leavesLastInsideApp(status: BackupStatus): boolean {
+  return !goesInsideApp(status) && status.lastBackup?.place === "insideApp";
+}
+
+/** Where the last backup is, or where the first one goes, which a folder chosen since says nothing of. */
+export function lastBackupPlace(status: BackupStatus, home: string): string {
+  switch (status.lastBackup?.place ?? status.destination) {
+    case "insideApp":
+      return m.backups_inside_app();
+    case "homeBackups":
+      return m.backups_home_place({ home });
+    case "chosenFolder":
+      return status.lastBackup?.location ?? backupsPlace(status, home);
+  }
+}
+
+/** The folder backups are meant for and where the last one is, as the page shows them. */
+export interface BackupPlaces {
+  readonly folder: string;
+  readonly lastBackup: string;
+}
+
+export function shownPlaces(
+  status: BackupStatus,
+  home: string,
+  usesStandIns: boolean,
+): BackupPlaces {
+  const isLastInside =
+    (status.lastBackup?.place ?? status.destination) === "insideApp";
+  return {
+    folder: shownPlace(backupsPlace(status, home), usesStandIns),
+    lastBackup: shownPlace(
+      lastBackupPlace(status, home),
+      usesStandIns && !isLastInside,
+    ),
+  };
+}
+
 export function statusWords(
   status: BackupStatus,
-  homePlace: string,
+  places: BackupPlaces,
   clock: Clock,
 ): StatusWords {
   const { lastBackup, failure, folderProblem, late } = status;
@@ -180,12 +225,15 @@ export function statusWords(
   if (folderProblem !== null) {
     return {
       ...words,
-      line: m.backups_couldnt_save_to({ place: homePlace }),
+      line:
+        folderProblem.kind === "choiceLost"
+          ? m.backups_choice_lost()
+          : m.backups_couldnt_save_to({ place: places.folder }),
       lineTone: "danger",
       lineAction:
-        folderProblem.kind === "unreachable"
-          ? "chooseFolderAgain"
-          : "chooseFolder",
+        folderProblem.kind === "cannotHoldBackups"
+          ? "chooseFolder"
+          : "chooseFolderAgain",
     };
   }
   if (failure !== null) {
@@ -201,7 +249,7 @@ export function statusWords(
   }
   return {
     ...words,
-    line: goesInsideApp(status) ? m.backups_inside_app() : homePlace,
+    line: places.lastBackup,
     lineTone: "plain",
     lineAction: undefined,
   };
@@ -283,8 +331,7 @@ export function savedPlace(
   if (parts.length === 0) {
     return undefined;
   }
-  const place = parts.join(" › ");
-  return usesStandIns ? placeStandIn(place) : place;
+  return shownPlace(parts.join(" › "), usesStandIns);
 }
 
 export function savedWords(place: string | undefined): string {

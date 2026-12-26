@@ -28,6 +28,15 @@ struct Picked {
     document_id: String,
     name: String,
     storage_name: Option<String>,
+    #[serde(default)]
+    is_writable: bool,
+}
+
+/// A folder picked to write into, which some pickers let the app only read.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FolderToWrite {
+    pub tree: AndroidTree,
+    pub is_writable: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -99,15 +108,24 @@ pub struct LinkedBefore<'a> {
 
 impl<'de> Deserialize<'de> for PickedTree {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        FolderToWrite::deserialize(deserializer).map(|picked| Self(picked.tree))
+    }
+}
+
+impl<'de> Deserialize<'de> for FolderToWrite {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let picked = Picked::deserialize(deserializer)?;
         let place = place_of(
             &picked.uri,
             &picked.document_id,
             picked.storage_name.as_deref(),
         );
-        AndroidTree::new(picked.uri, one_name(&picked.name), place)
-            .map(Self)
-            .map_err(D::Error::custom)
+        let tree = AndroidTree::new(picked.uri, one_name(&picked.name), place)
+            .map_err(D::Error::custom)?;
+        Ok(Self {
+            tree,
+            is_writable: picked.is_writable,
+        })
     }
 }
 
@@ -330,6 +348,22 @@ mod tests {
 
         assert_eq!(described.unwrap().name, "Book");
         assert_eq!(nothing.unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn a_folder_picked_to_write_into_tells_whether_android_lets_the_app() {
+        let picked = |writable: &str| {
+            let reply = format!(
+                r#"{{"uri":"{COMICS_TREE}","documentId":"primary:Comics","name":"Comics"{writable}}}"#
+            );
+            let folder: Option<FolderToWrite> = serde_json::from_str(&reply).unwrap();
+            folder.unwrap()
+        };
+
+        assert!(picked(r#","isWritable":true"#).is_writable);
+        assert!(!picked(r#","isWritable":false"#).is_writable);
+        assert!(!picked("").is_writable);
+        assert_eq!(picked("").tree.uri(), &comics_tree());
     }
 
     #[test]

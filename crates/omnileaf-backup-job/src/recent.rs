@@ -5,6 +5,7 @@ use specta::Type;
 
 use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, KeptBackup,
+    chosen_folder::Meant,
     folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder},
 };
 
@@ -42,29 +43,29 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
     let settings = AutomaticBackups::read(data_folder);
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
     let private_names = private.names().unwrap_or_default();
-    let home_tree = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
-    let home_names = home_tree
-        .as_deref()
-        .and_then(|tree| homes.backups_in(tree).names().ok());
+    let meant = Meant::read(data_folder);
+    let destination = meant.folder();
+    let outside_names = destination.and_then(|destination| destination.reach(homes)?.names().ok());
     let fell_back = record
         .folder_problem
         .as_ref()
-        .is_some_and(|problem| home_tree.as_deref() == Some(problem.tree.as_str()))
+        .zip(destination)
+        .is_some_and(|(problem, destination)| destination.tree == problem.tree)
         || record
             .last_success
             .as_ref()
             .is_some_and(|backup| backup.place == BackupPlace::InsideApp);
-    let current = match (&home_tree, &home_names) {
-        (Some(tree), Some(names)) if !fell_back => {
-            (BackupPlace::HomeBackups, Some(tree.as_str()), names)
+    let current = match (destination, &outside_names) {
+        (Some(destination), Some(names)) if !fell_back => {
+            (destination.place, Some(destination.tree.as_str()), names)
         }
         _ => (BackupPlace::InsideApp, None, &private_names),
     };
     let is_listed = |kept: &KeptBackup| match kept.place {
         BackupPlace::InsideApp => private_names.contains(&kept.file),
-        BackupPlace::HomeBackups => {
-            kept.folder == home_tree
-                && home_names
+        BackupPlace::HomeBackups | BackupPlace::ChosenFolder => {
+            destination.is_some_and(|destination| destination.holds(kept))
+                && outside_names
                     .as_ref()
                     .is_some_and(|names| names.contains(&kept.file))
         }
@@ -73,7 +74,7 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
         .written_in(current.0, current.1)
         .filter(|kept| current.2.contains(&kept.file))
         .collect();
-    if current.0 == BackupPlace::HomeBackups {
+    if current.0 != BackupPlace::InsideApp {
         let travelled = record
             .written_in(BackupPlace::InsideApp, None)
             .filter(|kept| kept.travelled && is_listed(kept));
@@ -100,7 +101,7 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
     listed
 }
 
-/// The recorded backup `id` names, preferring one in the home folder backups go to now, so a restore from Recent reads only a file this device wrote.
+/// The recorded backup `id` names, preferring one in the folder backups go to now, so a restore from Recent reads only a file this device wrote.
 #[must_use]
 pub fn recorded(data_folder: &Path, id: &RecentId) -> Option<KeptBackup> {
     recorded_with_kind(data_folder, id).map(|(kept, _)| kept)
@@ -109,7 +110,10 @@ pub fn recorded(data_folder: &Path, id: &RecentId) -> Option<KeptBackup> {
 #[must_use]
 pub fn recorded_with_kind(data_folder: &Path, id: &RecentId) -> Option<(KeptBackup, RecentKind)> {
     let record = BackupRecord::read(data_folder);
-    let home_tree = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
+    let meant = Meant::read(data_folder);
+    let destination = meant.folder();
+    let is_current =
+        |kept: &KeptBackup| destination.is_some_and(|destination| destination.holds(kept));
     let mut named = record
         .written
         .into_iter()
@@ -122,25 +126,24 @@ pub fn recorded_with_kind(data_folder: &Path, id: &RecentId) -> Option<(KeptBack
         )
         .filter(|(kept, _)| kept.place == id.place && kept.file == id.file);
     let first = named.next()?;
-    if first.0.folder.is_some() && first.0.folder == home_tree {
+    if is_current(&first.0) {
         return Some(first);
     }
-    Some(
-        named
-            .find(|(kept, _)| kept.folder.is_some() && kept.folder == home_tree)
-            .unwrap_or(first),
-    )
+    Some(named.find(|(kept, _)| is_current(kept)).unwrap_or(first))
 }
 
-/// Finds the same safety copy the successful restore named, even if another home now has the same filename.
+/// Finds the same safety copy the successful restore named, even if another folder has the same filename by now or its own folder has been picked by another address.
 #[must_use]
 pub fn recorded_safety_copy(data_folder: &Path, id: &RecentId, digest: &str) -> Option<KeptBackup> {
-    BackupRecord::read(data_folder)
-        .before_restore
-        .into_iter()
-        .find(|kept| {
-            kept.place == id.place && kept.file == id.file && kept.digest.as_deref() == Some(digest)
-        })
+    let copies = BackupRecord::read(data_folder).before_restore;
+    let is_named =
+        |kept: &&KeptBackup| kept.file == id.file && kept.digest.as_deref() == Some(digest);
+    copies
+        .iter()
+        .filter(is_named)
+        .find(|kept| kept.place == id.place)
+        .or_else(|| copies.iter().find(is_named))
+        .cloned()
 }
 
 fn newest_first(left: &KeptBackup, right: &KeptBackup) -> std::cmp::Ordering {

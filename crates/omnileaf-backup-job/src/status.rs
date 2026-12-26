@@ -4,7 +4,9 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::{
-    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblemKind, LastFailure,
+    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
+    LastFailure,
+    chosen_folder::{ChosenFolder, Meant},
     record::CrashNote,
 };
 
@@ -17,11 +19,13 @@ pub struct BackupStatus {
     pub settings: AutomaticBackups,
     pub last_backup: Option<LastBackup>,
     pub destination: BackupPlace,
+    /// Where the folder chosen for backups alone is, while there is one, as "Internal storage › Documents › Backups".
+    pub chosen_folder: Option<String>,
     /// The last failure, only when no backup succeeded after it.
     pub failure: Option<LastFailure>,
     /// Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs.
     pub late: bool,
-    /// Why backups go inside the app instead of the home folder's Backups folder, and since when.
+    /// Why backups go inside the app instead of the folder they are meant for, and since when.
     pub folder_problem: Option<HomeFolderProblem>,
     pub history_left_out: Option<HistoryLeftOutShown>,
     /// When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number.
@@ -50,13 +54,15 @@ pub struct HomeFolderProblem {
     pub since_ms: i64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LastBackup {
     /// Crosses as a plain number, which holds every such date exactly.
     #[specta(type = i32)]
     pub at_ms: i64,
     pub place: BackupPlace,
+    /// Where the folder chosen for backups alone was when it was written there, which may not be the one chosen now.
+    pub location: Option<String>,
 }
 
 impl BackupStatus {
@@ -87,15 +93,32 @@ impl BackupStatus {
                 );
             }
         }
+        let meant = Meant::read(data_folder);
+        match &meant {
+            Meant::Folder(destination) => {
+                record
+                    .folder_problem
+                    .take_if(|problem| problem.tree != destination.tree);
+            }
+            Meant::InsideApp => record.folder_problem = None,
+            Meant::ChoiceLost => {
+                record
+                    .folder_problem
+                    .take_if(|problem| problem.kind != FolderProblemKind::ChoiceLost);
+                record.folder_problem.get_or_insert(FolderProblem {
+                    kind: FolderProblemKind::ChoiceLost,
+                    since_ms: now_ms,
+                    tree: String::new(),
+                });
+            }
+        }
         let mut status = Self::of(AutomaticBackups::read(data_folder), &record, now_ms);
         if status.folder_problem.is_none()
-            && omnileaf_engine::read_home_tree(data_folder)
-                .ok()
-                .flatten()
-                .is_some()
+            && let Some(destination) = meant.folder()
         {
-            status.destination = BackupPlace::HomeBackups;
+            status.destination = destination.place;
         }
+        status.chosen_folder = ChosenFolder::read(data_folder).map(|chosen| chosen.location);
         status
     }
 
@@ -104,9 +127,12 @@ impl BackupStatus {
         let last_backup = record.last_success.as_ref().map(|success| LastBackup {
             at_ms: success.at_ms,
             place: success.place,
+            location: success.location.clone(),
         });
         let failure = record.last_failure.filter(|failure| {
-            last_backup.is_none_or(|backup| failure.at_ms > backup.at_ms)
+            last_backup
+                .as_ref()
+                .is_none_or(|backup| failure.at_ms > backup.at_ms)
                 && record
                     .checked_at_ms
                     .is_none_or(|checked| failure.at_ms > checked)
@@ -138,6 +164,7 @@ impl BackupStatus {
             settings,
             last_backup,
             destination: BackupPlace::InsideApp,
+            chosen_folder: None,
             failure,
             late,
             folder_problem: record
