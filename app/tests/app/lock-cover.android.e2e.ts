@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, onTestFinished, test } from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 
 import {
   ANDROID_TEST_APP_ID,
@@ -10,10 +10,12 @@ import {
   clickWhenShown,
   expectStillOn,
   mainNavigationLink,
+  openLibraryPage,
   settingsRow,
   shownPage,
   describeOnEmulator,
 } from "./app-session.ts";
+import { followRestartedApp } from "./restarted-app.ts";
 import { segmentedOption } from "./segmented-control.ts";
 import { type Locator, pollUntil, xpath } from "./webdriver.ts";
 
@@ -27,6 +29,8 @@ const REDRAW_TIMEOUT_MS = 15_000;
 const TEST_TIMEOUT_MS = 180_000;
 const LOCK_SCREEN_OFF = "true";
 const STOPPED_APP = /mResumed=false mStopped=true/;
+const APP_SCREEN = new RegExp(`Hist .*${ANDROID_TEST_MAIN_COMPONENT}.*`, "gu");
+const IS_LOCKED = `return window.__TAURI_INTERNALS__.invoke("app_lock_covering");`;
 const FOCUSED_WINDOW = /mCurrentFocus=Window\{[^}]*\}/;
 const HOME_COMPONENT = /^\s*([\w.]+)\/[\w.$]+\s*$/;
 const RESOLVER_PACKAGE = "android";
@@ -260,6 +264,43 @@ describeOnEmulator("lock cover", (appSession) => {
       );
       await unlockIfCovered();
       await expectStillOn(appSession(), windowsBefore, "App lock");
+    },
+  );
+
+  /** Presses Back and opens the app in one command, so its next screen shows before Android has stopped the closed one. */
+  async function closeAndOpenAtOnce(): Promise<void> {
+    await openLibraryPage(appSession());
+    await adbShell(
+      `input keyevent ${String(BACK_KEY)}; am start -n ${ANDROID_TEST_MAIN_COMPONENT}`,
+    );
+    await pollUntil(
+      async () => {
+        const activities = await adbShell("dumpsys", "activity", "activities");
+        return activities.match(APP_SCREEN)?.length === 1 ? true : undefined;
+      },
+      PROMPT_TIMEOUT_MS,
+      "the closed screen to go",
+    );
+    await followRestartedApp(appSession());
+  }
+
+  test(
+    "covers the app opened again at once after Back closed it",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await openAppLockSettings();
+      await lockImmediately();
+      onTestFinished(async () => {
+        await unlockIfCovered();
+        await openAppLockSettings();
+        await turnLockOff();
+      });
+
+      await closeAndOpenAtOnce();
+
+      await answerScreenLock();
+      await openLibraryPage(appSession());
+      expect(await appSession().run(IS_LOCKED)).toBe(false);
     },
   );
 });

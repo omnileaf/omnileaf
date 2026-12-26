@@ -139,17 +139,18 @@ class PanelSharesTest {
     @Test
     fun aShareIsReadWhileTheChosenAppIsUsedAndEndsOnceTheAppLocks() {
         val lock = LockState { now }
+        val screen = LockedScreen()
         val lockNow = LockAfter.IMMEDIATELY
-        lock.returned(isOn = false, lockNow)
+        lock.returned(screen, isOn = false, lockNow)
         val file = staged("crop")
 
         lock.openedOwnScreen()
-        lock.left(isStillInTheApp = false, isScreenOn = true)
+        lock.left(screen, isStillInTheApp = false, isScreenOn = true)
         now += 1.minutes.inWholeMilliseconds
         assertEquals("crop", read(file, lock.isLocked(isOn = true, lockNow)))
 
-        lock.returned(isOn = true, lockNow)
-        lock.left(isStillInTheApp = false, isScreenOn = true)
+        lock.returned(screen, isOn = true, lockNow)
+        lock.left(screen, isStillInTheApp = false, isScreenOn = true)
         assertEquals("crop", read(file, lock.isLocked(isOn = true, LockAfter.ONE_MINUTE)))
         assertThrows(FileNotFoundException::class.java) { read(file, lock.isLocked(isOn = true, lockNow)) }
     }

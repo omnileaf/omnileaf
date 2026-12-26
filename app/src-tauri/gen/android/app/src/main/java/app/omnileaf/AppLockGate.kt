@@ -1,5 +1,6 @@
 package app.omnileaf
 
+import android.app.Activity
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.PowerManager
@@ -15,11 +16,26 @@ internal class AppLockCoverCallbacks(
     val onCovered: (Boolean) -> Unit,
 )
 
+/** A screen closed with Back stops only after the next one shows, so it says so as it pauses, and one taken out of Recents as it goes. */
+private class ScreenClosing(
+    private val activity: Activity,
+    private val onClosing: () -> Unit,
+) : DefaultLifecycleObserver {
+    override fun onPause(owner: LifecycleOwner) = sayWhenClosing()
+
+    override fun onDestroy(owner: LifecycleOwner) = sayWhenClosing()
+
+    private fun sayWhenClosing() {
+        if (activity.isFinishing) onClosing()
+    }
+}
+
 internal class AppLockGate(
     private val activity: FragmentActivity,
     private val coverCallbacks: AppLockCoverCallbacks,
     private val state: LockState = AppLocks.state,
 ) : DefaultLifecycleObserver {
+    private val screen = LockedScreen()
     private val choices = AppLockChoices(activity.applicationContext)
     private val cover = LockCover(activity, onUnlock = ::ask, onStatusBarChanged = coverCallbacks.onStatusBarChanged)
     private val prompt = LockPrompt()
@@ -42,6 +58,7 @@ internal class AppLockGate(
         activity.window.decorView.viewTreeObserver
             .addOnWindowFocusChangeListener(asksOnceFocused)
         activity.lifecycle.addObserver(this)
+        activity.lifecycle.addObserver(ScreenClosing(activity) { state.closed(screen) })
     }
 
     fun followConfiguration(configuration: Configuration) {
@@ -55,7 +72,7 @@ internal class AppLockGate(
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        if (state.returned(choices.isOn, choices.lockAfter)) {
+        if (state.returned(screen, choices.isOn, choices.lockAfter)) {
             showCover()
             prompt.waitForFocus()
         } else {
@@ -69,6 +86,7 @@ internal class AppLockGate(
 
     override fun onStop(owner: LifecycleOwner) {
         state.left(
+            screen,
             isStillInTheApp = prompt.isStillInTheApp(activity.isChangingConfigurations),
             isScreenOn = activity.getSystemService(PowerManager::class.java)?.isInteractive != false,
         )
@@ -104,7 +122,7 @@ internal class AppLockGate(
         val words = choices.wordsToShow()
         activity.askForScreenLock(words.prompt) { answer ->
             prompt.close()
-            when (state.answered(answer)) {
+            when (state.answered(screen, answer)) {
                 LockOutcome.STAY_COVERED -> {
                     Unit
                 }
