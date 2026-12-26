@@ -1144,7 +1144,7 @@
     heldPoint = undefined;
     if (
       held === undefined ||
-      scale <= RESTING_ZOOM ||
+      !canScroll ||
       held.page !== page ||
       (held.appliedZoom !== undefined && held.appliedZoom !== scale)
     ) {

@@ -2209,17 +2209,17 @@
     if (tappedWith !== "mouse") {
       paged?.readyToZoom();
     }
-    if (zoom > 1) {
-      endZoomLanding();
-      zoomTo(1);
-      return;
-    }
     if (tappedWith === "mouse" && applyMouseZoomPoint !== undefined) {
       applyMouseZoomPoint();
     } else {
       paged?.holdPoint({ x: event.clientX, y: event.clientY }, showsGuidance);
     }
     applyMouseZoomPoint = undefined;
+    if (zoom > 1) {
+      endZoomLanding();
+      zoomTo(1);
+      return;
+    }
     zoomTo(ZOOM_DOUBLE);
     if (tappedWith !== "mouse") {
       landZoom();
