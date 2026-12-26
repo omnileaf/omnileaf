@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { GIVE_BACK_SETTLES_MS } from "#lib/navigation/overlay-back.ts";
 
-import { eventClockNow } from "./presses.svelte.ts";
+import { eventClockNow } from "#lib/page/presses.svelte.ts";
 import { StepBack } from "./step-back.ts";
 
 beforeEach(() => {

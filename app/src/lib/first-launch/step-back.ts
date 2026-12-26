@@ -1,6 +1,6 @@
 import { GIVE_BACK_SETTLES_MS } from "#lib/navigation/overlay-back.ts";
 
-import { eventClockNow } from "./presses.svelte.ts";
+import { eventClockNow } from "#lib/page/presses.svelte.ts";
 
 /** A step back over history, which the browser makes a moment after it is asked while the step being left is still drawn. */
 export class StepBack {

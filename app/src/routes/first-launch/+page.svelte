@@ -20,7 +20,7 @@
   import HomeStep from "#lib/first-launch/HomeStep.svelte";
   import { usesSetupPages } from "#lib/first-launch/setup-pages.ts";
   import LinkStep from "#lib/first-launch/LinkStep.svelte";
-  import { Presses } from "#lib/first-launch/presses.svelte.ts";
+  import { Presses } from "#lib/page/presses.svelte.ts";
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
   import { Returning } from "#lib/first-launch/returning.svelte.ts";
   import { StepBack } from "#lib/first-launch/step-back.ts";
