@@ -594,10 +594,8 @@
       isMounted = false;
     };
   });
-  /** A crop is taken from the page as stored, so a rotated page offers none. */
   const canExportPanel = $derived.by(
     () =>
-      rotation === 0 &&
       (panelCapabilities.save || panelCapabilities.share) &&
       !screenshotMode.isOn &&
       !reportCapture.isActive &&
@@ -617,7 +615,7 @@
       const page = book.pages[index];
       return page === undefined
         ? []
-        : [{ index, path: page.path, shown: splitPanel?.rect }];
+        : [{ index, path: page.path, rotation, shown: splitPanel?.rect }];
     });
     if (pages.length === 0) {
       return;

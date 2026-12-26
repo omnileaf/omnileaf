@@ -774,11 +774,6 @@
 </div>
 
 <style>
-  img[data-sideways] {
-    --turned-artwork-width: 100cqh;
-    --turned-artwork-height: 100cqw;
-  }
-
   img {
     filter: var(--strip-artwork-filter, none);
   }

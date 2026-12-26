@@ -1,13 +1,6 @@
 import { createHash } from "node:crypto";
 
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  expect,
-  onTestFinished,
-  test,
-} from "vitest";
+import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
 
 import {
   ANDROID_TEST_APP_ID,
@@ -62,6 +55,10 @@ const SHOW_CONTROLS = xpath("//button[@aria-label='Show the controls']");
 const SAVE_A_PANEL = xpath(
   "//*[normalize-space()='Save a panel'][self::button or @role='menuitem']",
 );
+const READING_SETTINGS = xpath(
+  "//button[@aria-label='Reading settings'][not(@disabled)]",
+);
+const ROTATE = xpath("//button[normalize-space()='Rotate']");
 const REVIEW_CROP = xpath("//button[normalize-space()='Review crop']");
 const SAVE = xpath("//*[@role='dialog']//button[normalize-space()='Save']");
 const SHARE = xpath("//*[@role='dialog']//button[normalize-space()='Share']");
@@ -92,6 +89,31 @@ const NO_DIALOG = "return document.querySelector('[role=dialog]') === null;";
 const PREVIEWED_BYTES = `const image = document.querySelector("[role=dialog] img[alt='Selected panel']");
 if (image === null || !image.complete || image.naturalWidth === 0) { throw new Error("the preview is not drawn"); }
 return image.src.replace("data:image/png;base64,", "");`;
+/** Keeps the previewed picture to hold the next one against. */
+const KEEP_PREVIEW = `window.keptPreview = document.querySelector("[role=dialog] img[alt='Selected panel']").src;
+return true;`;
+const PAGE_TURNED = `return getComputedStyle(document.querySelector("[data-reader-preview] img[alt='Page 1']")).rotate === "90deg";`;
+/** Draws the kept picture turned clockwise and counts the pixels of the previewed one that differ from it. */
+const PIXELS_UNLIKE_KEPT_TURNED = `const shown = document.querySelector("[role=dialog] img[alt='Selected panel']");
+const kept = new Image();
+kept.src = window.keptPreview;
+return kept.decode().then(() => {
+  if (shown.naturalWidth !== kept.naturalHeight || shown.naturalHeight !== kept.naturalWidth) {
+    return "a picture of another shape";
+  }
+  const pixels = (draw) => {
+    const canvas = new OffscreenCanvas(shown.naturalWidth, shown.naturalHeight);
+    const context = canvas.getContext("2d");
+    draw(context);
+    return new Uint32Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+  };
+  const wanted = pixels((context) => {
+    context.setTransform(0, 1, -1, 0, kept.naturalHeight, 0);
+    context.drawImage(kept, 0, 0);
+  });
+  const drawn = pixels((context) => context.drawImage(shown, 0, 0));
+  return drawn.filter((pixel, index) => pixel !== wanted[index]).length;
+});`;
 
 const SAVED_NOTICE = `[...document.querySelectorAll("[data-sonner-toast]")].some((notice) => notice.textContent.includes("Image saved."))`;
 const IS_SAVED = `return document.querySelector("[role=dialog]") === null && ${SAVED_NOTICE};`;
@@ -162,11 +184,14 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     );
   }
 
-  afterEach(leaveTheReader);
-
-  afterAll(async () => {
-    for (const folder of folders) {
-      await folder.remove();
+  afterEach(async () => {
+    try {
+      for (const folder of [...folders]) {
+        await folder.remove();
+        folders.splice(folders.indexOf(folder), 1);
+      }
+    } finally {
+      await leaveTheReader();
     }
   });
 
@@ -286,6 +311,37 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(shown);
       expect(newIn(await shares(), sharedBefore)).toEqual([]);
       expect(await appSession().run(IN_THE_READER)).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "saves exactly the previewed bytes of a page the reader has turned",
+    async () => {
+      const folder = await newFolder();
+      await openReview();
+      const upright = await previewed();
+      await appSession().run(KEEP_PREVIEW);
+      await pressKey(BACK_KEY);
+      await appSession().waitFor(CROPPING);
+      await pressKey(BACK_KEY);
+      await appSession().waitUntil(NO_DIALOG, "the crop closed");
+      await press(READING_SETTINGS);
+      await press(ROTATE);
+      await appSession().waitUntil(PAGE_TURNED, "the page turned");
+      await pressKey(BACK_KEY);
+      await appSession().waitUntil(NO_DIALOG, "Reading settings closed");
+      await reviewAPanel();
+      const shown = await previewed();
+
+      expect(await appSession().run(PIXELS_UNLIKE_KEPT_TURNED)).toBe(0);
+      expect(shown).not.toEqual(upright);
+      await press(SAVE);
+      await saveInPicker(appSession(), folder.name);
+      await appSession().waitUntil(IS_SAVED, "the crop saved");
+
+      expect(await filesIn(folder)).toEqual([PANEL]);
+      expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(shown);
     },
     TEST_TIMEOUT_MS,
   );

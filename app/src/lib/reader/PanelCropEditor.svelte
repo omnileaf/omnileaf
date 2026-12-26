@@ -4,6 +4,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { Size } from "./page-fit.ts";
+  import { isSideways, turnedPageSize } from "./page-rotation.ts";
   import {
     type Corner,
     CORNERS,
@@ -68,7 +69,7 @@
       onUnavailable();
       return;
     }
-    size = { width, height };
+    size = turnedPageSize({ width, height }, page.rotation);
     selection ??= firstSelection(size, page.shown);
   }
 
@@ -204,13 +205,21 @@
   onpointercancel={abandon}
   onlostpointercapture={abandon}
 >
-  <div class="absolute inset-none overflow-hidden">
+  <div
+    class="absolute inset-none overflow-hidden"
+    style:container-type={page.rotation === 0 ? undefined : "size"}
+  >
     <img
       bind:this={artwork}
       src={omniUrl(page.path)}
       alt={m.reader_page({ page: page.index + 1 })}
       class="pointer-events-none block-full inline-full"
       draggable="false"
+      data-page-rotation={page.rotation === 0 ? undefined : ""}
+      data-sideways={isSideways(page.rotation) ? "" : undefined}
+      style:rotate={page.rotation === 0
+        ? undefined
+        : `${String(page.rotation)}deg`}
       onload={loaded}
       onerror={onUnavailable}
     />

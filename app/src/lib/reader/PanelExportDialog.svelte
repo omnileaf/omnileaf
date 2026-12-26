@@ -15,13 +15,17 @@
     type PanelExportOutcome,
     type PanelPreview,
   } from "#lib/ipc/bindings.ts";
-  import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { Size } from "./page-fit.ts";
   import PanelCropEditor from "./PanelCropEditor.svelte";
-  import type { CropPage, Selection } from "./panel-selection.ts";
+  import {
+    cropArea,
+    type CropPage,
+    type Selection,
+  } from "./panel-selection.ts";
 
   type Delivery = "save" | "share";
 
@@ -177,6 +181,9 @@
   }
 
   function choose(index: number): void {
+    if (index === page?.index) {
+      return;
+    }
     chosen = index;
     size = undefined;
     selection = undefined;
@@ -212,12 +219,7 @@
       .previewPanelExport({
         path: page.path,
         generation,
-        x: selection.left,
-        y: selection.top,
-        width: selection.right - selection.left,
-        height: selection.bottom - selection.top,
-        pageWidth: size.width,
-        pageHeight: size.height,
+        ...cropArea(selection, size, page.rotation),
       })
       .catch(() => undefined);
     const preview = answer?.status === "ok" ? answer.data : undefined;
@@ -432,7 +434,7 @@
       <p role="status">{message}</p>
     </div>
     <div
-      {@attach marksAndroidPhoneActionRow}
+      {@attach marksActionRow}
       class="flex flex-none flex-wrap justify-end gap-sm"
     >
       {#if stage.kind === "editing"}

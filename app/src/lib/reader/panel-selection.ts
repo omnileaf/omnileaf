@@ -1,7 +1,13 @@
-import type { PagePanelRect, PanelPreviewRequest } from "#lib/ipc/bindings.ts";
+import { assertNever } from "#lib/assert-never.ts";
+import type {
+  PagePanelRect,
+  PanelPreviewRequest,
+  PanelTurn,
+} from "#lib/ipc/bindings.ts";
 import type { Size } from "./page-fit.ts";
+import { type PageRotation, turnedPageSize } from "./page-rotation.ts";
 
-/** Whole pixels of the page at its own size, with the right and bottom edges left out. */
+/** Whole pixels of the page at its own size and as the reader has turned it, with the right and bottom edges left out. */
 export interface Selection {
   readonly left: number;
   readonly top: number;
@@ -17,6 +23,8 @@ export interface Point {
 export interface CropPage {
   readonly path: PanelPreviewRequest["path"];
   readonly index: number;
+  /** How the page was turned when its crop was opened, which the crop keeps however it is turned later. */
+  readonly rotation: PageRotation;
   /** The part of the page the reader is showing, which the selection starts from. */
   readonly shown?: PagePanelRect | undefined;
 }
@@ -55,6 +63,68 @@ export function firstSelection(size: Size, shown?: PagePanelRect): Selection {
     top: Math.floor(size.height * FIRST_MARGIN),
     right: Math.ceil(size.width * (1 - FIRST_MARGIN)),
     bottom: Math.ceil(size.height * (1 - FIRST_MARGIN)),
+  };
+}
+
+const TURNS: Readonly<Record<PageRotation, PanelTurn>> = {
+  0: "upright",
+  90: "quarter",
+  180: "half",
+  270: "threeQuarters",
+};
+
+type CropArea = Omit<PanelPreviewRequest, "path" | "generation">;
+
+function unturned(
+  { left, top, right, bottom }: Selection,
+  { width, height }: Size,
+  rotation: PageRotation,
+): Selection {
+  switch (rotation) {
+    case 0:
+      return { left, top, right, bottom };
+    case 90:
+      return {
+        left: top,
+        top: width - right,
+        right: bottom,
+        bottom: width - left,
+      };
+    case 180:
+      return {
+        left: width - right,
+        top: height - bottom,
+        right: width - left,
+        bottom: height - top,
+      };
+    case 270:
+      return {
+        left: height - bottom,
+        top: left,
+        right: height - top,
+        bottom: right,
+      };
+    default:
+      return assertNever(rotation);
+  }
+}
+
+/** Finds a selection on the page as it is before the reader turns it, for the app's core to cut out and turn the same way. */
+export function cropArea(
+  selection: Selection,
+  shownSize: Size,
+  rotation: PageRotation,
+): CropArea {
+  const { left, top, right, bottom } = unturned(selection, shownSize, rotation);
+  const page = turnedPageSize(shownSize, rotation);
+  return {
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+    pageWidth: page.width,
+    pageHeight: page.height,
+    turn: TURNS[rotation],
   };
 }
 

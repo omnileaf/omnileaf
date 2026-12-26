@@ -16,7 +16,7 @@ pub use error::ImagingError;
 pub use format::{ImageFormat, is_whole_jpeg};
 pub use page_format::PageFormat;
 pub use page_size::page_size;
-pub use panel_crop::{PanelCrop, PanelCropError, crop_panel_png};
+pub use panel_crop::{CropTurn, PanelCrop, PanelCropError, crop_panel_png};
 pub use panels::{PanelDirection, PanelLayout, PanelRect, PanelRows, detect_panels};
 pub use shrink::shrink_page;
 pub use side_borders::{BookSideBorders, PageSideBorders, crop_side_borders, measure_side_borders};
