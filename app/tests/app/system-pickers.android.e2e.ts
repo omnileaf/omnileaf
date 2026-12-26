@@ -6,6 +6,7 @@ import {
   ANDROID_TEST_MAIN_COMPONENT,
   adbShell,
 } from "./android-settings.ts";
+import { bringAppBack } from "./app-in-background.ts";
 import { describeOnEmulator } from "./app-session.ts";
 import {
   backOutOfThePicker,
@@ -14,21 +15,22 @@ import {
 } from "./documents-picker.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { followRecreatedScreen } from "./recreated-screen.ts";
-import { followRestartedApp } from "./restarted-app.ts";
+import { appPages } from "./restarted-app.ts";
 import { pollUntil, type Session } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
 const ANSWERS_TIMEOUT_MS = 60_000;
-const APP_ENDS_TIMEOUT_MS = 30_000;
+const NEW_SCREEN_TIMEOUT_MS = 60_000;
 const RIGHT_TO_LEFT_LANGUAGE = "ar";
 const NEW_TASK_IN_PLACE_OF_THE_OLD = "0x10008000";
 
 const FOLDER_PICKER = {
   command: "add_library_folder",
   args: { kept: "never", linkedBefore: null },
-};
-const OPEN_PICKER = { command: "choose_backup", args: {} };
+} as const;
+const OPEN_PICKER = { command: "choose_backup", args: {} } as const;
 const CANCELLED: ChosenBackup = { kind: "cancelled" };
+const LEFT = { add_library_folder: null, choose_backup: CANCELLED };
 
 type Asked = typeof FOLDER_PICKER | typeof OPEN_PICKER;
 
@@ -87,34 +89,48 @@ async function setAppLanguages(languages: string): Promise<void> {
   );
 }
 
-/** Android closes the app's screen for good, picker and all, and the app's process ends with it. */
-async function closeTheScreenForGood(): Promise<void> {
-  await adbShell(
-    "am",
-    "start",
-    "-W",
-    "-f",
-    NEW_TASK_IN_PLACE_OF_THE_OLD,
-    "-n",
-    ANDROID_TEST_MAIN_COMPONENT,
-  );
-  await pollUntil(
-    async () =>
-      (await adbShell(`pidof ${ANDROID_TEST_APP_ID} || true`)) === ""
-        ? true
-        : undefined,
-    APP_ENDS_TIMEOUT_MS,
-    "the app's process to end with its screen",
-  );
+/** Android closes the app's screen for good, picker and all, and shows a new one, in the same process or, when the app ends with its screen, once opened again. */
+async function openAnewInPlaceOfTheClosedScreen(
+  session: Session,
+): Promise<void> {
+  await session.inNativeContext(async () => {
+    const closing = await appPages(session);
+    await adbShell(
+      "am",
+      "start",
+      "-W",
+      "-f",
+      NEW_TASK_IN_PLACE_OF_THE_OLD,
+      "-n",
+      ANDROID_TEST_MAIN_COMPONENT,
+    );
+    await pollUntil(
+      async () => {
+        await bringAppBack(session);
+        const pages = await appPages(session);
+        const isNew =
+          pages.length === 1 && pages.every((page) => !closing.includes(page));
+        return isNew ? true : undefined;
+      },
+      NEW_SCREEN_TIMEOUT_MS,
+      "a new screen in place of the closed one",
+    );
+  });
+  const [page] = await session.windows();
+  if (page === undefined) {
+    throw new Error("the new screen has no page");
+  }
+  await session.switchToWindow(page);
+  await finishFirstLaunchIfShown(session);
 }
 
 describeOnEmulator("the system's pickers", (appSession) => {
-  async function expectTheNextPickerToAnswer(): Promise<void> {
-    await appSession().run(askedAtOnce(OPEN_PICKER));
+  async function expectTheNextPickerToAnswer(next: Asked): Promise<void> {
+    await appSession().run(askedAtOnce(next));
     await backOutOfThePicker(appSession());
 
     expect(await backOutOfEveryPicker(appSession(), 1)).toEqual({
-      choose_backup: { answer: CANCELLED },
+      [next.command]: { answer: LEFT[next.command] },
     });
   }
 
@@ -128,8 +144,8 @@ describeOnEmulator("the system's pickers", (appSession) => {
       await appSession().run(askedAtOnce(...asked));
 
       expect(await backOutOfEveryPicker(appSession(), asked.length)).toEqual({
-        add_library_folder: { answer: null },
-        choose_backup: { answer: CANCELLED },
+        add_library_folder: { answer: LEFT.add_library_folder },
+        choose_backup: { answer: LEFT.choose_backup },
       });
     },
   );
@@ -147,7 +163,7 @@ describeOnEmulator("the system's pickers", (appSession) => {
           await backOutOfThePicker(appSession());
         });
 
-        await expectTheNextPickerToAnswer();
+        await expectTheNextPickerToAnswer(OPEN_PICKER);
       } finally {
         await followRecreatedScreen(appSession(), () =>
           setAppLanguages(languages),
@@ -156,21 +172,19 @@ describeOnEmulator("the system's pickers", (appSession) => {
     },
   );
 
-  test(
-    "a picker closed together with its screen lets the next one open",
+  test.each([
+    { kind: "backup", picker: OPEN_PICKER },
+    { kind: "folder", picker: FOLDER_PICKER },
+  ])(
+    "a $kind picker closed together with its screen lets the next one open",
     { timeout: TEST_TIMEOUT_MS },
-    async () => {
-      await appSession().run(askedAtOnce(OPEN_PICKER));
+    async ({ picker }) => {
+      await appSession().run(askedAtOnce(picker));
 
       await waitForThePicker(appSession());
-      await closeTheScreenForGood();
-      await appSession().runMobileCommand("activateApp", {
-        appId: ANDROID_TEST_APP_ID,
-      });
-      await followRestartedApp(appSession());
-      await finishFirstLaunchIfShown(appSession());
+      await openAnewInPlaceOfTheClosedScreen(appSession());
 
-      await expectTheNextPickerToAnswer();
+      await expectTheNextPickerToAnswer(picker);
     },
   );
 });

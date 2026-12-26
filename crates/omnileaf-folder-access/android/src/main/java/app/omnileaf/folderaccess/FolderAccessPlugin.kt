@@ -91,6 +91,7 @@ public class FolderAccessPlugin
             val asked = invoke.parseArgs(PickArgs::class.java)
             try {
                 startActivityForResult(invoke, folderPickerIntent(host.startOf(asked)), FOLDER_PICKED)
+                SystemPickers.opened(invoke) { invoke.resolve() }
             } catch (error: ActivityNotFoundException) {
                 rejectPicker(invoke, error)
             } catch (error: IllegalStateException) {
@@ -103,6 +104,7 @@ public class FolderAccessPlugin
             invoke: Invoke,
             result: ActivityResult,
         ) {
+            if (!SystemPickers.answered(invoke)) return
             val tree = result.data?.data
             if (result.resultCode != Activity.RESULT_OK || tree == null) {
                 return invoke.resolve()

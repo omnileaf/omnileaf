@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import androidx.activity.result.ActivityResult
 import androidx.core.net.toUri
+import app.omnileaf.folderaccess.SystemPickers
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -24,6 +25,7 @@ import java.util.concurrent.Executors
 
 private const val SECONDS_PER_MINUTE = 60
 private const val STATUS = "status"
+private const val CANCELLED = "cancelled"
 
 /** Finding where the Open picker starts is a single listing, so a few seconds bound a slow provider before the picker opens anyway. */
 private const val START_LOOKUP_SECONDS = 5L
@@ -120,11 +122,12 @@ class BackupsPlugin(
         invoke: Invoke,
         result: ActivityResult,
     ) {
+        if (!SystemPickers.answered(invoke)) return
         val args = invoke.parseArgs(SaveCopyArgs::class.java)
         val document = result.data?.data
         when (picked(result, document)) {
             PickedBackup.Cancelled -> {
-                resolve(invoke, "cancelled")
+                resolve(invoke, CANCELLED)
             }
 
             PickedBackup.Failed -> {
@@ -176,11 +179,12 @@ class BackupsPlugin(
         invoke: Invoke,
         result: ActivityResult,
     ) {
+        if (!SystemPickers.answered(invoke)) return
         val args = invoke.parseArgs(ChooseBackupArgs::class.java)
         val document = result.data?.data
         when (picked(result, document)) {
             PickedBackup.Cancelled -> {
-                resolve(invoke, "cancelled")
+                resolve(invoke, CANCELLED)
             }
 
             PickedBackup.Failed -> {
@@ -215,6 +219,7 @@ class BackupsPlugin(
     ) {
         try {
             startActivityForResult(invoke, picker, callback)
+            SystemPickers.opened(invoke) { resolve(invoke, CANCELLED) }
         } catch (_: ActivityNotFoundException) {
             invoke.reject("No document picker is available.")
         } catch (_: IllegalStateException) {

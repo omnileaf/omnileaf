@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
+import app.omnileaf.folderaccess.SystemPickers
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -69,6 +70,7 @@ class PanelExportPlugin(
                 .putExtra(Intent.EXTRA_TITLE, name)
         try {
             startActivityForResult(invoke, picker, "panelDocumentPicked")
+            SystemPickers.opened(invoke) { answer(invoke, PanelEnding.Cancelled) }
         } catch (_: ActivityNotFoundException) {
             answer(invoke, PanelEnding.Failed)
         } catch (_: IllegalStateException) {
@@ -81,6 +83,7 @@ class PanelExportPlugin(
         invoke: Invoke,
         result: ActivityResult,
     ) {
+        if (!SystemPickers.answered(invoke)) return
         val uri = result.data?.data
         val isAccepted = result.resultCode == Activity.RESULT_OK
         val isCancelled = result.resultCode == Activity.RESULT_CANCELED
