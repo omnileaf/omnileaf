@@ -828,6 +828,7 @@
   "home_choice_newer_body": "Update Omnileaf to use it, or choose another folder. Your library hasn’t changed.",
   "home_change_failed_title": "Couldn’t use that folder",
   "home_change_failed_body": "Something went wrong inside Omnileaf. Your library hasn’t changed.",
+  "home_drive_unfit_body": "Omnileaf can’t open a library on that drive. Choose a folder on this computer.",
   "home_change_try_again": "Try again",
   "home_moved_title": "Your library moved",
   "home_moved_body": "It’s in {location} now.",
