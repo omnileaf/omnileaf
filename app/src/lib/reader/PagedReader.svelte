@@ -2917,7 +2917,7 @@
     bind:clientHeight={readerHeight}
     data-theme={look.controls === "dark" ? "dark" : undefined}
     class={[
-      "fixed inset-none overflow-hidden text-on-reader",
+      "fixed inset-none overflow-clip text-on-reader",
       READER_GROUNDS[look.background],
     ]}
     onpointermove={(event) => {

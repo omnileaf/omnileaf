@@ -550,6 +550,33 @@ test.describe("a page reframed on an Android phone", { tag: "@native" }, () => {
     expect(await playedMotions(page, PAGE_REFRAME)).toEqual([]);
   });
 
+  for (const layout of ["one", "two", "strip"] as const) {
+    test(`stays put when a choice is brought into view, read as ${layout}`, async ({
+      page,
+    }) => {
+      await openBook(page, layout === "strip" ? {} : { layout });
+      const sheet = await openSettings(page);
+      if (layout === "strip") {
+        await sheet.getByRole("combobox", { name: "Reading mode" }).click();
+        await page.getByRole("option", { name: "Long strip" }).click();
+        await expect(page.locator("[data-strip]")).toBeVisible();
+        await settle(sheet);
+      }
+      const drawn = await placeOf(firstPage(page));
+
+      await sheet.getByRole("combobox", { name: "Page filter" }).click();
+      await page
+        .getByRole("option")
+        .first()
+        .evaluate((option) => {
+          option.scrollIntoView({ block: "start", behavior: "instant" });
+        });
+      await framesPassed(page);
+
+      expectNear(await placeOf(firstPage(page)), drawn);
+    });
+  }
+
   for (const from of ["leftToRight", "rightToLeft"] as const) {
     test(`opens each wide page on the half read next, read ${from}`, async ({
       page,
