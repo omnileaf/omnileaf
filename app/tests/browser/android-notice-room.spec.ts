@@ -38,6 +38,8 @@ const ROUNDING = 0.5;
 const GIGABYTE = 1_000_000_000;
 const NOTICE_WAIT_MS = 15_000;
 const PAST_THE_END = 1_000_000;
+/** Long enough for a room under the bar to close, which takes 300 ms. */
+const PICKING_FRAMES = 60;
 const PSEUDO = "en-XA";
 const SCREENS = [
   { width: 320, height: 640 },
@@ -267,6 +269,40 @@ function scrollsSeen(page: Page): Promise<number[]> {
       .split(" ")
       .filter((place) => place !== "")
       .map(Number),
+  );
+}
+
+/** Follows the bar docked while picking from the frame it appears in, on the browser's own frames since a long press holds the page's clock. */
+function liftsOfThePickingBar(
+  page: Page,
+  { scrollsToTheEnd }: { readonly scrollsToTheEnd: boolean },
+): Promise<number[]> {
+  return page.evaluate(
+    ({ frames, scrollsTo }) => {
+      const nextFrame = window.requestAnimationFrame.bind(window);
+      return new Promise<number[]>((resolve) => {
+        const lifts: number[] = [];
+        const follow = (): void => {
+          const bar = document.querySelector("main [data-picking-bar]");
+          if (bar !== null) {
+            if (scrollsTo !== undefined) {
+              document.querySelector("main")?.scrollTo({ top: scrollsTo });
+            }
+            lifts.push(window.innerHeight - bar.getBoundingClientRect().bottom);
+          }
+          if (lifts.length < frames) {
+            nextFrame(follow);
+          } else {
+            resolve(lifts);
+          }
+        };
+        nextFrame(follow);
+      });
+    },
+    {
+      frames: PICKING_FRAMES,
+      scrollsTo: scrollsToTheEnd ? PAST_THE_END : undefined,
+    },
   );
 }
 
@@ -852,6 +888,34 @@ test.describe(
             0,
           );
         });
+      }
+
+      for (const screen of SCREENS) {
+        for (const startsAtTheEnd of [false, true]) {
+          test(`keeps the bar at the bottom in every frame on a page ${startsAtTheEnd ? "already at its end" : "scrolled to its end as picking starts"}, at ${String(screen.width)}x${String(screen.height)}`, async ({
+            page,
+          }) => {
+            await open(page, "/", { screen });
+            await noticeAtRest(page);
+            await scrollMain(page, startsAtTheEnd ? PAST_THE_END : 0);
+            await framesPassed(page);
+            const covers = page
+              .getByRole("list", { name: "Series" })
+              .getByRole("listitem");
+
+            const lifts = liftsOfThePickingBar(page, {
+              scrollsToTheEnd: !startsAtTheEnd,
+            });
+            await selectByLongPress(
+              page,
+              startsAtTheEnd ? covers.last() : covers.first(),
+            );
+
+            expect(
+              Math.max(...(await lifts).map(Math.abs)),
+            ).toBeLessThanOrEqual(ROUNDING);
+          });
+        }
       }
     });
   },

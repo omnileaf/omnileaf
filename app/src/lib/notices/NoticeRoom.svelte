@@ -38,6 +38,7 @@
   const covered = $derived(
     android.isOn ? Math.max(0, (room?.current ?? 0) - belowScroller) : 0,
   );
+  /** A bar docked at the page's end can't come lower than the room under it, so that room goes at once rather than settling. */
   const isHeldByBar = $derived(
     !isAboveDockedBar &&
       scroller !== undefined &&
@@ -58,8 +59,9 @@
 
   $effect.pre(() => {
     const next = needed;
+    const isHandedOver = isHeldByBar;
     untrack(() => {
-      isSettling = next < shown;
+      isSettling = next < shown && !isHandedOver;
       shown = next;
     });
   });
