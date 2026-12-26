@@ -67,6 +67,8 @@ export function countOf(
 export interface TabReads {
   readonly listedBy: () => LibraryListing;
   readonly onFailure: (error: IpcError) => void;
+  /** Waits until the covers shown may move. */
+  readonly untilMovable?: (() => Promise<void>) | undefined;
 }
 
 export interface KeptTabPage {
@@ -83,7 +85,7 @@ export class TabPage {
 
   constructor(
     tab: LibraryTabId,
-    { listedBy, onFailure }: TabReads,
+    { listedBy, onFailure, untilMovable }: TabReads,
     kept?: KeptTabPage,
   ) {
     this.#tab = tab;
@@ -97,6 +99,7 @@ export class TabPage {
           ? Promise.resolve(seriesPage(NOTHING_NEW))
           : seriesThrough(section, rows, listedBy());
       },
+      untilMovable,
     );
     this.count = new LibrarySeriesCount(
       () => countOf(this.#tab, listedBy())(),

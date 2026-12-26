@@ -31,6 +31,8 @@ export interface HowReadAgain<Item, Cursor> {
   /** Tells items apart, so each page shows as it arrives over the rest of the old ones. */
   readonly keyOf?: ((item: Item) => unknown) | undefined;
   readonly longRead?: LongRead<Item, Cursor> | undefined;
+  /** Waits until the items shown may move, before those read again take their place. */
+  readonly untilMovable?: (() => Promise<void>) | undefined;
 }
 
 export interface KeptPages<Item, Cursor> {
@@ -229,6 +231,9 @@ export class PagedList<Item, Cursor> {
         after === null && this.#readFirst !== undefined
           ? await this.#readFirst(isOvertaken)
           : await this.#readRows(after);
+      if (this.list.kind === "loaded" && !this.#isStarting) {
+        await this.howReadAgain.untilMovable?.();
+      }
       if (page === undefined || isOvertaken()) {
         return { kind: "superseded" };
       }

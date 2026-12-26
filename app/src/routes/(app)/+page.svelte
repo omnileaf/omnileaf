@@ -28,6 +28,7 @@
     type MissingFolder,
     type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
+  import { Presses } from "#lib/page/presses.svelte.ts";
   import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
@@ -360,12 +361,15 @@
   onDestroy(() => {
     countFailures.stop();
   });
+  const presses = new Presses();
+  const untilCoversMayMove = (): Promise<void> => presses.over();
   const pages = new TabPages(
     listedBy,
     (error, listShown) => {
       countFailures.hold(error, listShown);
     },
     returnedTo?.pages,
+    untilCoversMayMove,
   );
   const chosenPage = $derived(pages.of(chosenTab ?? ALL_TAB));
   const pagerSlots = $derived.by(() => {
@@ -561,26 +565,36 @@
   async function readMissingFolders(): Promise<void> {
     const takesFolders = folderReads.begin();
     const takesHidden = hiddenReads.begin();
-    const [missing, hidden] = await Promise.all([
-      askMissingFolders(),
-      commands.libraryHiddenSeriesCount(),
+    const wasFolderAway = await Promise.all([
+      askMissingFolders().then(async (missing) => {
+        await untilCoversMayMove();
+        const wasAway = isFolderAway;
+        if (takesFolders(missing) && missing.status === "ok") {
+          showMissing(missing.data);
+        }
+        return wasAway;
+      }),
+      commands.libraryHiddenSeriesCount().then((hidden) => {
+        const wasAway = isFolderAway;
+        if (takesHidden(hidden) && hidden.status === "ok") {
+          hiddenSeries = hidden.data ?? 0;
+        }
+        return wasAway;
+      }),
     ]);
-    const wasFolderAway = isFolderAway;
-    if (takesFolders(missing) && missing.status === "ok") {
-      const focusedId = focusedFolderNoticeId();
-      if (
-        focusedId !== undefined &&
-        !missing.data.some(({ folder }) => folder.id === focusedId)
-      ) {
-        focusPageHeading({ preventScroll: true });
-      }
-      missingFolders = missing.data;
-      folderNotices.show(missing.data);
+    await listOnceNoneIsAway(wasFolderAway.includes(true));
+  }
+
+  function showMissing(missing: readonly MissingFolder[]): void {
+    const focusedId = focusedFolderNoticeId();
+    if (
+      focusedId !== undefined &&
+      !missing.some(({ folder }) => folder.id === focusedId)
+    ) {
+      focusPageHeading({ preventScroll: true });
     }
-    if (takesHidden(hidden) && hidden.status === "ok") {
-      hiddenSeries = hidden.data ?? 0;
-    }
-    await listOnceNoneIsAway(wasFolderAway);
+    missingFolders = missing;
+    folderNotices.show(missing);
   }
 
   /** Reads the series of a folder that came back before anything calls the library empty. */
@@ -1584,6 +1598,8 @@
 
   $effect(() => skeleton.wait());
 
+  $effect(() => presses.follow(window));
+
   onMount(() => {
     if (returnedTo !== undefined) {
       pages.readHeldAgain(readFirstOfTab());
@@ -2250,6 +2266,7 @@
                     countSeries={group.countSeries}
                     {listed}
                     {libraryChanges}
+                    untilMovable={untilCoversMayMove}
                     {covers}
                     kept={keptSections.takeGroup(group.key)}
                     keeps={(keep: KeepGroup) =>

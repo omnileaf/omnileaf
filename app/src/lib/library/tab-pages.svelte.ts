@@ -62,6 +62,7 @@ export class TabPages {
       listShown: () => ListOutcome,
     ) => void,
     kept?: KeptTabPages,
+    private readonly untilMovable?: () => Promise<void>,
   ) {
     this.#idle = this.#open({ kind: "all" });
     this.scroll = new TabScroll(kept?.scroll);
@@ -157,6 +158,7 @@ export class TabPages {
       tab,
       {
         listedBy: this.listedBy,
+        untilMovable: this.untilMovable,
         onFailure: (error) => {
           if (this.#heldFor(this.#chosen) === page) {
             this.onFailure(error, () => page.series.list.kind);

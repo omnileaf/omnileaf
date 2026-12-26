@@ -59,12 +59,17 @@ export function librarySeriesList(
   listSeries: ListSeries,
   kept?: KeptSeries,
   readThrough?: ReadSeriesThrough,
+  untilMovable?: () => Promise<void>,
 ): PagedList<LibrarySeries, SeriesCursor> {
   return new PagedList(
     async (after) => seriesPage(await listSeries(after)),
     kept,
-    readThrough === undefined
-      ? {}
-      : { longRead: { beyondRows: SERIES_ON_A_PAGE, readThrough } },
+    {
+      untilMovable,
+      longRead:
+        readThrough === undefined
+          ? undefined
+          : { beyondRows: SERIES_ON_A_PAGE, readThrough },
+    },
   );
 }

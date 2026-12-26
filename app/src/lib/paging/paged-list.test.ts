@@ -556,3 +556,33 @@ test("stops reading again at the rows shown though the last of them has gone", a
   expect(asked).toEqual([null, 2]);
   expect(list.list).toMatchObject({ items: [0, 1, 2, 3] });
 });
+
+test("keeps the items shown until they may move, then shows all read again and read on to meanwhile", async () => {
+  const movable = Promise.withResolvers<undefined>();
+  const untilMovable = vi.fn(() => movable.promise);
+  let first = 0;
+  const list = new PagedList<number, number>(
+    (after) => {
+      const start = after ?? first;
+      return Promise.resolve({
+        status: "ok",
+        data: { items: [start, start + 1], next: start + PAGE_SIZE },
+      });
+    },
+    undefined,
+    { untilMovable },
+  );
+  await list.load();
+  const waitedAtFirst = untilMovable.mock.calls.length;
+  first = 1;
+
+  const again = list.load();
+  await list.loadMore();
+  const held = list.list;
+  movable.resolve(undefined);
+  await again;
+
+  expect(waitedAtFirst).toBe(0);
+  expect(held).toMatchObject({ items: [0, 1, 2, 3] });
+  expect(list.list).toMatchObject({ items: [1, 2, 3, 4] });
+});
