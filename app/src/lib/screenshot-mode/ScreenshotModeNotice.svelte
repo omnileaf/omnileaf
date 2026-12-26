@@ -32,6 +32,9 @@
     }
     wasOn = isOn;
     untrack(() => {
+      if (!isOn) {
+        notices.endScreenshotMode();
+      }
       if (shown !== undefined) {
         notices.withdraw(shown);
         shown = undefined;

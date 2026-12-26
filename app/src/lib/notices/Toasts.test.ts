@@ -1,7 +1,7 @@
 import { BookOpen, CircleCheck, TriangleAlert } from "@lucide/svelte";
 import { flushSync } from "svelte";
 import { toast } from "svelte-sonner";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { type Locator, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -1455,4 +1455,31 @@ test("drops a waiting notice that is withdrawn before its turn", async () => {
   notices.withdraw(first);
 
   await expect.poll(() => page.getByRole("listitem").elements().length).toBe(0);
+});
+
+test("comes back unspoken after an offer closed on an Android phone, as a screen reader heard the warning before", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  const committed = vi.fn();
+  const warning = toastSaying(UNAVAILABLE.title);
+  const offer = toastSaying("Letters deleted");
+  notices.show(UNAVAILABLE);
+  await expect.element(warning).toHaveAttribute("aria-live", "assertive");
+  notices.offerUndo({
+    title: "Letters deleted",
+    undo: () => undefined,
+    commit: committed,
+  });
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await expect.element(offer).toBeVisible();
+  expect(committed).not.toHaveBeenCalled();
+  await offer.getByRole("button", { name: "Dismiss" }).click();
+
+  await expect.element(warning).toHaveAttribute("aria-live", "off");
+  expect(committed).toHaveBeenCalledOnce();
 });

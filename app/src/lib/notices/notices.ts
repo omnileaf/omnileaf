@@ -54,7 +54,7 @@ export interface Notice {
   readonly action?: NoticeAction;
   /** Whether a warning may go away by itself where notices wait one at a time, as it only answers a tap the person can repeat; a warning stays until closed otherwise. */
   readonly mayLapse?: boolean;
-  /** Whether Needs attention lists the same problem, so a warning kept until closed may go once read where an Undo offer waits behind it. */
+  /** Whether Needs attention lists the same problem, so a warning kept until closed may go for good once read where an Undo offer waits behind it, rather than come back after the offer. */
   readonly isInNeedsAttention?: boolean;
   readonly undoRetryExpired?: () => void;
 }
@@ -97,7 +97,7 @@ const MS_PER_SECOND = 1000;
 
 interface Lapse {
   readonly windowMs: number;
-  /** Whether the notice stays once its time is up, until an Undo offer waits behind it. */
+  /** Whether the notice stays once its time is up, until an Undo offer or a failed undo waits behind it. */
   readonly staysUntilUndoWaits: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
   isTimeUp: boolean;
@@ -116,6 +116,15 @@ interface OfferedUndo {
   readonly offer: UndoOffer;
   /** The notices it was offered among, as Screenshot mode hides the words of those made before it turned on. */
   readonly batch: ToastBatch;
+}
+
+interface PresentOptions {
+  /** Whether a screen reader read the same notice out before, so it comes in unspoken. */
+  readonly wasHeard?: boolean;
+}
+
+function isUndoRetry(notice: Notice): boolean {
+  return notice.undoRetryExpired !== undefined;
 }
 
 let toastsMade = 0;
@@ -138,6 +147,10 @@ export class Notices {
   #leaving = 0;
   /** Offers made while a notice was on screen or leaving, or others already waited, each to show for its whole time. */
   readonly #undosWaiting: OfferedUndo[] = [];
+  /** Warnings said nowhere else that made way before anyone closed them, each with the id it last showed under, back at the head of those waiting. */
+  readonly #aside = new Map<Notice, string>();
+  /** Warnings said nowhere else that waited when Screenshot mode turned on, kept back while it is on as their words may name what it hides. */
+  readonly #untilScreenshotModeEnds: Notice[] = [];
   readonly #afterClear = new Set<() => void>();
   #toastBatch = new ToastBatch();
   #undoShown: ShownOffer | undefined;
@@ -207,47 +220,83 @@ export class Notices {
     );
   }
 
+  /** A failed undo to try again counts as well, as the change it names is not final until its time was seen. */
+  get #isUndoWaiting(): boolean {
+    return this.#undosWaiting.length > 0 || this.#waiting.some(isUndoRetry);
+  }
+
   show(notice: Notice): void {
     if (this.#isAnotherAhead) {
       this.#waiting.push(notice);
+      this.#letReadWarningsMakeWay();
       return;
     }
+    const isBack = this.#aside.delete(notice);
     const shown = this.#present(
       NoticeToast,
       (toast) => ({ notice, toast }),
       notice.tone === "warning" ? "assertive" : "polite",
+      { wasHeard: isBack },
     );
     this.#noticesShown.set(notice, shown);
     if (this.#lapsesToFreeTheQueue(notice)) {
       this.#heldWhileHidden.add(shown.id);
       this.#setUndoWindow(shown);
-    } else if (notice.undoRetryExpired !== undefined) {
+    } else if (isUndoRetry(notice)) {
       this.#setUndoWindow(shown);
     } else if (notice.tone === "plain") {
       shown.toast.lapse(NOTICE_WINDOW_MS);
-    } else if (notice.isInNeedsAttention === true) {
-      this.#makeWayOnceRead(shown);
+    } else {
+      this.#makeWayOnceRead(shown, isBack);
     }
   }
 
-  #makeWayOnceRead(shown: Shown): void {
+  #makeWayOnceRead(shown: Shown, wasRead = false): void {
     if (!this.#queuesOneAtATime) {
       return;
     }
     const rules = this.#undoRules();
     this.#heldWhileHidden.add(shown.id);
-    this.#lapse(shown.id, rules.windowSeconds * MS_PER_SECOND, true);
+    this.#lapse(shown.id, {
+      windowMs: rules.windowSeconds * MS_PER_SECOND,
+      staysUntilUndoWaits: true,
+      isTimeUp: wasRead,
+    });
     if (rules.waitsForScreenReader) {
       void this.#keepWhileScreenReaderIsOn(shown.toast);
     }
   }
 
   #letReadWarningsMakeWay(): void {
+    if (this.#isPaused || !this.#isUndoWaiting) {
+      return;
+    }
     for (const [id, lapse] of [...this.#lapses]) {
-      if (lapse.isTimeUp && !this.#isPaused) {
-        this.#close(id);
+      if (lapse.isTimeUp) {
+        this.#makeWay(id);
       }
     }
+  }
+
+  /** Takes a read warning off the screen for the undo waiting behind it, to come back after that unless Needs attention lists the same. */
+  #makeWay(id: string): void {
+    for (const [notice, shown] of this.#noticesShown) {
+      if (shown.id === id && this.#isSaidNowhereElse(notice)) {
+        this.#aside.set(notice, id);
+        this.#waiting.unshift(notice);
+      }
+    }
+    this.#close(id);
+  }
+
+  #isSaidNowhereElse(notice: Notice): boolean {
+    return (
+      this.#queuesOneAtATime &&
+      notice.tone === "warning" &&
+      notice.isInNeedsAttention !== true &&
+      !isUndoRetry(notice) &&
+      !this.#lapsesToFreeTheQueue(notice)
+    );
   }
 
   /** A warning left on screen keeps every later notice waiting where they show one at a time, Undo offers included. */
@@ -256,7 +305,7 @@ export class Notices {
       this.#queuesOneAtATime &&
       notice.tone === "warning" &&
       notice.mayLapse === true &&
-      (notice.action === undefined || notice.undoRetryExpired !== undefined)
+      (notice.action === undefined || isUndoRetry(notice))
     );
   }
 
@@ -401,10 +450,13 @@ export class Notices {
   }
 
   withdraw(notice: Notice): void {
-    const waitingAt = this.#waiting.indexOf(notice);
-    if (waitingAt >= 0) {
-      this.#waiting.splice(waitingAt, 1);
-      this.#releaseRoomUnlessNextIsComing();
+    this.#aside.delete(notice);
+    for (const queue of [this.#waiting, this.#untilScreenshotModeEnds]) {
+      const waitingAt = queue.indexOf(notice);
+      if (waitingAt >= 0) {
+        queue.splice(waitingAt, 1);
+        this.#releaseRoomUnlessNextIsComing();
+      }
     }
     this.#noticesShown.get(notice)?.toast.dismiss();
   }
@@ -422,14 +474,15 @@ export class Notices {
       kept.add(this.#undoShown.id);
     }
     for (const [notice, shown] of this.#noticesShown) {
-      if (notice.undoRetryExpired !== undefined) {
+      if (isUndoRetry(notice)) {
         kept.add(shown.id);
       }
     }
-    const waiting = this.#waiting.filter(
-      (notice) => notice.undoRetryExpired !== undefined,
+    const waiting = this.#waiting.splice(0);
+    this.#waiting.push(...waiting.filter(isUndoRetry));
+    this.#untilScreenshotModeEnds.push(
+      ...waiting.filter((notice) => this.#isSaidNowhereElse(notice)),
     );
-    this.#waiting.splice(0, this.#waiting.length, ...waiting);
     this.#releaseRoomUnlessNextIsComing();
     this.#toastBatch.clear(kept);
     this.#toastBatch = new ToastBatch();
@@ -440,6 +493,14 @@ export class Notices {
     }
     for (const listener of this.#afterClear) {
       listener();
+    }
+  }
+
+  /** Lets the warnings kept back by `clearForScreenshotMode` take their turn again. */
+  endScreenshotMode(): void {
+    this.#waiting.unshift(...this.#untilScreenshotModeEnds.splice(0));
+    if (this.#leaving === 0) {
+      this.#letNextIn();
     }
   }
 
@@ -506,6 +567,7 @@ export class Notices {
     content: Component<Props>,
     propsFor: (toast: ToastHandle) => Props,
     politeness: Politeness,
+    { wasHeard = false }: PresentOptions = {},
   ): Shown {
     toastsMade += 1;
     const id = `notice-${String(toastsMade)}`;
@@ -516,6 +578,7 @@ export class Notices {
           return;
         }
         isDismissed = true;
+        this.#forgetAside(id);
         this.#close(id);
       },
       keep: () => {
@@ -523,7 +586,11 @@ export class Notices {
         this.#lapses.delete(id);
       },
       lapse: (windowMs) => {
-        this.#lapse(id, windowMs);
+        this.#lapse(id, {
+          windowMs,
+          staysUntilUndoWaits: false,
+          isTimeUp: false,
+        });
       },
     };
     const props = propsFor(handle);
@@ -541,7 +608,13 @@ export class Notices {
       toast.custom(ToastContents<Props>, {
         id,
         duration: Number.POSITIVE_INFINITY,
-        componentProps: { id, content, props, batch: this.#toastBatch },
+        componentProps: {
+          id,
+          content,
+          props,
+          batch: this.#toastBatch,
+          wasHeard,
+        },
         important: politeness === "assertive",
         onDismiss: () => {
           this.#forget(id);
@@ -551,15 +624,10 @@ export class Notices {
     return { id, toast: handle };
   }
 
-  #lapse(id: string, windowMs: number, staysUntilUndoWaits = false): void {
-    const lapse: Lapse = {
-      windowMs,
-      staysUntilUndoWaits,
-      timer: undefined,
-      isTimeUp: false,
-    };
+  #lapse(id: string, rules: Omit<Lapse, "timer">): void {
+    const lapse: Lapse = { ...rules, timer: undefined };
     this.#lapses.set(id, lapse);
-    if (!this.#isPaused) {
+    if (!lapse.isTimeUp && !this.#isPaused) {
       this.#startLapse(id, lapse);
     }
   }
@@ -572,12 +640,22 @@ export class Notices {
       return;
     }
     lapse.timer = setTimeout(() => {
-      if (lapse.staysUntilUndoWaits && this.#undosWaiting.length === 0) {
-        lapse.isTimeUp = true;
+      if (!lapse.staysUntilUndoWaits) {
+        this.#close(id);
         return;
       }
-      this.#close(id);
+      lapse.isTimeUp = true;
+      this.#letReadWarningsMakeWay();
     }, lapse.windowMs);
+  }
+
+  /** Keeps a warning from coming back once a person closed it, which they may still do while it is on its way out. */
+  #forgetAside(id: string): void {
+    for (const [notice, lastId] of this.#aside) {
+      if (lastId === id) {
+        this.withdraw(notice);
+      }
+    }
   }
 
   #close(id: string): void {
@@ -609,12 +687,12 @@ export class Notices {
     void gone.then(letIn, letIn);
   }
 
-  /** Lets the next notice in, but no waiting Undo offer while the page is hidden, where its time would run out unseen. */
+  /** Lets the next notice in, but no waiting Undo offer or failed undo while the page is hidden, where its time would run out unseen. */
   #letNextIn(): void {
     if (this.#shown.size > 0) {
       return;
     }
-    if (this.#undosWaiting.length > 0 && this.#page.isHidden()) {
+    if (this.#isUndoWaiting && this.#page.isHidden()) {
       return;
     }
     const offered = this.#undosWaiting.shift();
@@ -622,7 +700,8 @@ export class Notices {
       this.#presentUndo(offered);
       return;
     }
-    const next = this.#waiting.shift();
+    const retryAt = this.#waiting.findIndex(isUndoRetry);
+    const [next] = this.#waiting.splice(Math.max(retryAt, 0), 1);
     if (next !== undefined) {
       this.show(next);
     }

@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { LibraryTag, StorageUse } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import { stopTheClock } from "./stopped-clock.ts";
 
@@ -22,6 +22,7 @@ const LOW: StorageUse = {
   isLow: true,
 };
 const LOW_SPACE = "Almost out of space";
+const UNDO_FAILED = "Couldn’t undo. Try again.";
 
 let putBack: string[] = [];
 
@@ -155,6 +156,62 @@ test.describe(
       await expect(
         page.getByRole("dialog", { name: "Needs attention" }),
       ).toContainText(LOW_SPACE);
+    });
+  },
+);
+
+test.describe(
+  "an Undo offer made while an Android phone shows a warning said nowhere else",
+  { tag: "@native" },
+  () => {
+    let failsToPutBack = true;
+
+    test.use({
+      backend: {
+        ...BACKEND,
+        labelSeries: (_series, changes) => {
+          if (failsToPutBack) {
+            failsToPutBack = false;
+            throw new CommandFailure({
+              code: "internal",
+              message: "the tags are locked",
+            });
+          }
+          putBack = [...putBack, ...changes.tagsAdded];
+          return null;
+        },
+      },
+    });
+
+    test("takes the warning's place, which then comes back unspoken with its button still working", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's snackbar");
+      failsToPutBack = true;
+      const warning = snackbars(page).filter({ hasText: UNDO_FAILED });
+      const undo = page.getByRole("button", { name: "Undo" });
+      await page.clock.install();
+      await page.goto("/settings/library/tags");
+      await page.getByRole("button", { name: "Delete Letters" }).click();
+      await showing(page, "Letters").locator(undo).click();
+      await expect(warning).toHaveAttribute("aria-live", "assertive");
+      await settle(warning);
+      await stopTheClock(page, PAUSED_AHEAD_MS);
+      await page.getByRole("button", { name: "Delete Harbour" }).click();
+      await expect(
+        page.getByRole("button", { name: "Delete Harbour" }),
+      ).toHaveCount(0);
+
+      await page.clock.runFor(UNDO_WINDOW_MS);
+      await expect(showing(page, "Harbour")).toBeVisible();
+      await expect(snackbars(page)).toHaveCount(1);
+      await page.clock.runFor(UNDO_WINDOW_MS);
+
+      await expect(warning).toHaveAttribute("aria-live", "off");
+      await expect(snackbars(page)).toHaveCount(1);
+      await warning.locator(undo).click();
+      await expect.poll(() => putBack).toEqual(["Letters"]);
     });
   },
 );
