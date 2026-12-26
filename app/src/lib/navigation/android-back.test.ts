@@ -7,6 +7,7 @@ import {
   entryStateOf,
   followHistoryForBack,
   onHistoryStep,
+  stepBack,
 } from "./android-back";
 
 const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
@@ -165,6 +166,28 @@ test.each(ELSEWHERE)("leaves the back gesture alone on %s", (platform) => {
   navigate();
 
   expect(told).toBe(0);
+});
+
+test("answers Android's Back at once with whether a page lies beneath, before the browser takes the step", async () => {
+  const arrived = new Promise((resolve) => {
+    addEventListener("popstate", resolve, { once: true });
+  });
+  const atTheFirst = stepBack();
+  history.pushState(null, "");
+
+  const fromThePushed = stepBack();
+  const pressedAgain = stepBack();
+
+  expect([atTheFirst, fromThePushed, pressedAgain]).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  await arrived;
+});
+
+test("gives Android's shell its step back by the name it calls", () => {
+  expect(window.__omnileafStepBack).toBe(stepBack);
 });
 
 test("tells of a history step before a router that listened first hears it, until it stops", () => {

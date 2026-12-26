@@ -43,6 +43,23 @@ test("has a step under way from when it is asked for until it arrives", () => {
   expect(steps.isUnderWay).toBe(false);
 });
 
+test.each([
+  [0, false],
+  [1, true],
+])("tells from level %i whether a step back lands on a page", (level, can) => {
+  expect(stepsFrom(level).steps.canStepBack).toBe(can);
+});
+
+test("counts the steps still under way before it takes another back", () => {
+  const { steps } = stepsFrom(2);
+
+  steps.ask(-1, PERSONS);
+  const afterOne = steps.canStepBack;
+  steps.ask(-1, PERSONS);
+
+  expect([afterOne, steps.canStepBack]).toEqual([true, false]);
+});
+
 test("takes the steps a browser made into one for arrived together", () => {
   const { steps, landAt } = stepsFrom(3);
   steps.ask(-1, APPS);
