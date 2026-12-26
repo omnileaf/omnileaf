@@ -456,7 +456,7 @@ test.describe(
       await expectTheDraftWhole(page, undefined);
     });
 
-    test("keeps the draft when the report lands between the tap that leaves it and its move", async ({
+    test("moves and keeps the draft when the report is answered before the frame after the tap that leaves it", async ({
       page,
     }) => {
       const answerTheReport = await cancelTowardsAHeldReport(page);
@@ -464,8 +464,12 @@ test.describe(
 
       await tab(page, "Library").click();
       answerTheReport();
-      await expectTheDraftWhole(page, undefined);
+      await expect(page).toHaveURL(/\/$/u);
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Library" }),
+      ).toBeVisible();
       await letTheTapThrough();
+      await page.waitForTimeout(AFTER_THE_MOVE_MS);
       await expect(page).toHaveURL(/\/$/u);
 
       await openTheReportFromSettings(page);

@@ -262,6 +262,7 @@ test(
   "crossfades a cover that changes with the filter once, its row held still or moving",
   { tag: "@native" },
   async ({ page }) => {
+    await holdScriptedAnimations(page);
     await openLibrary(page);
     await openSortAndFilter(page);
     const { number: held } = await readDeep(page);
@@ -280,11 +281,13 @@ test(
 
     await pickReadState(page, "Unread");
     await expectListed(page, LIBRARY.length - 1);
+    await expect.poll(() => movingSeries(page)).toContain(moved);
     for (const number of [held, moved]) {
       const pictures = tile(page, number).locator("img");
       await expect(pictures.last()).toHaveAttribute("src", /2$/u);
       await expect(pictures).toHaveCount(1);
     }
+    await finishMoves(page);
     await expect.poll(() => movingSeries(page)).toEqual([]);
 
     const still = await heldRecord();

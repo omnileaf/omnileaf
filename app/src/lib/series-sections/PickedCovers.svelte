@@ -17,6 +17,7 @@
   import { marksPicking } from "#lib/page/page-marks.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
+  import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -205,11 +206,7 @@
   );
 
   beforeNavigate((navigation) => {
-    if (
-      navigation.type === "popstate" &&
-      navigation.delta < 0 &&
-      selection.isSelecting
-    ) {
+    if (isPersonsBack(navigation) && selection.isSelecting) {
       navigation.cancel();
       void end();
     }

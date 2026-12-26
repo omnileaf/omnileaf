@@ -21,6 +21,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { clickLinkTo, followInApp } from "./follow-in-app.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 type WireEdits = Parameters<FakeBackend["editSeriesDetails"]>[1];
@@ -852,6 +853,30 @@ test("Discard leaves without saving", async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`, "u"));
   }
   expect(sent).toEqual([]);
+});
+
+test("goes on to the page tapped once the changes are discarded", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeVisible();
+  await followInApp(page, `/series/${SERIES_ID}`);
+  await followInApp(page, `/series/${SERIES_ID}/edit`);
+  await page
+    .getByRole("textbox", { name: "Title", exact: true })
+    .fill(TYPED_TITLE);
+
+  await clickLinkTo(page, "/history");
+  await discardConfirm(page).getByRole("button", { name: "Discard" }).click();
+
+  await expect(page).toHaveURL("/history");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "History" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
 });
 
 test("dismisses the discard prompt with a second Back on narrow Linux", async ({

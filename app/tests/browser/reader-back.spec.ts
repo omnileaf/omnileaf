@@ -12,6 +12,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { clickLinkTo, followInApp } from "./follow-in-app.ts";
 import {
   countHistoryBacks,
   countPressesLeftToTheWebview,
@@ -39,6 +40,7 @@ const VOLUME_SERIES_PAGE = `/series/${sampleSeriesId(21)}`;
 const VOLUME_PAGE = `${VOLUME_SERIES_PAGE}/volume/2`;
 const SETTINGS = "/settings";
 const APPEARANCE = "/settings/appearance";
+const ABOUT = "/settings/about";
 
 const BOOK_THAT_CANNOT_BE_READ = sampleBookId(4, 3);
 const SEARCH_WITH_QUERY = "/search?q=Sample";
@@ -96,21 +98,6 @@ async function startedTimersEnd(page: Page): Promise<void> {
         setTimeout(resolve, 0);
       }),
   );
-}
-
-async function clickLinkTo(page: Page, path: string): Promise<void> {
-  await page.evaluate((href) => {
-    const link = document.createElement("a");
-    link.href = href;
-    document.body.append(link);
-    link.click();
-    link.remove();
-  }, path);
-}
-
-async function followInApp(page: Page, path: string): Promise<void> {
-  await clickLinkTo(page, path);
-  await expect(page).toHaveURL(path);
 }
 
 async function followToBook(page: Page, path: string): Promise<void> {
@@ -659,6 +646,78 @@ test.describe(
     });
   },
 );
+
+test.describe("going back from a book while another page is on its way", () => {
+  let overview: Promise<void> | undefined;
+  let whatsNew: Promise<void> | undefined;
+  let isAboutAsked = false;
+  test.use({
+    backend: {
+      ...onLinux.backend,
+      seriesOverview: async (id) => {
+        await overview;
+        return onLinux.backend.seriesOverview(id);
+      },
+      whatsNew: async () => {
+        isAboutAsked = whatsNew !== undefined;
+        await whatsNew;
+        return onLinux.backend.whatsNew();
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    overview = undefined;
+    whatsNew = undefined;
+    isAboutAsked = false;
+  });
+
+  test("goes back one page when Back is activated twice", async ({ page }) => {
+    await serveSampleArt(page);
+    await openLibrary(page);
+    await followInApp(page, SERIES_PAGE);
+    await page
+      .locator(`a[href="${READER}"]`)
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(page).toHaveURL(READER);
+    await waitForTheBook(page);
+    const backs = await countHistoryBacks(page);
+    const seriesAnswers = Promise.withResolvers<undefined>();
+    overview = seriesAnswers.promise;
+    whatsNew = new Promise(() => undefined);
+    await clickLinkTo(page, ABOUT);
+    await expect.poll(() => isAboutAsked).toBe(true);
+
+    await page.evaluate(async (title) => {
+      const taskEnds = (): Promise<void> =>
+        new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      const pressBack = (): void => {
+        [...document.querySelectorAll<HTMLElement>("main a[href]")]
+          .find((link) => link.ariaLabel?.startsWith(`Back to ${title}`))
+          ?.click();
+      };
+      const arrived = new Promise((resolve) => {
+        addEventListener("popstate", resolve, { once: true });
+      });
+      pressBack();
+      await arrived;
+      await taskEnds();
+      await taskEnds();
+      pressBack();
+    }, SERIES_TITLE);
+    seriesAnswers.resolve(undefined);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(SERIES_PAGE);
+    expect(await backs.evaluate(({ count }) => count)).toBe(1);
+  });
+});
 
 test.describe(
   "going back from the reader on an iPad",
