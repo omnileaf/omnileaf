@@ -9,12 +9,14 @@ use std::{
     time::Duration,
 };
 
-use omnileaf_formats::Limits;
+use omnileaf_formats::{FileVersion, Limits, StoredFile};
 #[cfg(unix)]
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
 };
+
+use crate::helper_reads::ProviderFiles;
 
 /// How long a provider may take to send the first byte, since a cloud app may hand its stream over at once and download the whole book before it writes to it.
 const FIRST_BYTE_LIMIT: Duration = Duration::from_mins(5);
@@ -27,9 +29,10 @@ const COPIED_AT_ONCE: usize = 64 * 1024;
 
 static COPIES_MADE: AtomicU64 = AtomicU64::new(0);
 
-/// Holds the copies of streamed documents a reader can seek in, each unlinked as soon as it is made.
+/// Makes documents fit to seek in, each copy of a streamed one unlinked as soon as it is made.
 #[derive(Debug)]
 pub(crate) struct StreamedCopies {
+    provider: ProviderFiles,
     folder: PathBuf,
     limit: u64,
     first_byte: Duration,
@@ -44,8 +47,9 @@ struct Heard {
 }
 
 impl StreamedCopies {
-    pub(crate) fn new(folder: PathBuf) -> Self {
+    pub(crate) fn new(provider: ProviderFiles, folder: PathBuf) -> Self {
         Self {
+            provider,
             folder,
             limit: Limits::default().max_total_bytes,
             first_byte: FIRST_BYTE_LIMIT,
@@ -53,23 +57,45 @@ impl StreamedCopies {
         }
     }
 
-    pub(crate) fn seekable(&self, document: File) -> io::Result<File> {
-        if document.metadata().is_ok_and(|metadata| metadata.is_file()) {
-            Ok(document)
+    pub(crate) fn seekable(&self, document: File) -> io::Result<StoredFile> {
+        if self.provider.must_read(&document)? {
+            self.provider.open(&document)
+        } else if document.metadata().is_ok_and(|metadata| metadata.is_file()) {
+            Ok(document.into())
         } else {
-            self.copy(document)
+            self.copy_heard(document).map(StoredFile::from)
         }
     }
 
-    pub(crate) fn copy(&self, streamed: File) -> io::Result<File> {
-        let mut copy = self.unnamed_copy()?;
-        let heard = Heard {
-            document: streamed,
+    /// Returns no version for a document the provider answers the reads of, which may not even be asked its size here.
+    pub(crate) fn version(&self, document: &File) -> io::Result<Option<FileVersion>> {
+        if self.provider.must_read(document)? {
+            Ok(None)
+        } else {
+            FileVersion::from_open_file(document)
+        }
+    }
+
+    pub(crate) fn copy(&self, document: File) -> io::Result<File> {
+        if self.provider.must_read(&document)? {
+            self.copy_of(self.provider.open(&document)?)
+        } else {
+            self.copy_heard(document)
+        }
+    }
+
+    fn copy_heard(&self, document: File) -> io::Result<File> {
+        self.copy_of(Heard {
+            document,
             patience: self.first_byte,
             silence: self.silence,
-        };
+        })
+    }
+
+    fn copy_of(&self, document: impl Read) -> io::Result<File> {
+        let mut copy = self.unnamed_copy()?;
         let mut document =
-            BufReader::with_capacity(COPIED_AT_ONCE, heard.take(self.limit.saturating_add(1)));
+            BufReader::with_capacity(COPIED_AT_ONCE, document.take(self.limit.saturating_add(1)));
         let copied = io::copy(&mut document, &mut copy)?;
         if copied > self.limit {
             return Err(io::Error::new(
@@ -152,6 +178,7 @@ mod tests {
     use std::{
         io::{PipeWriter, Write},
         os::fd::OwnedFd,
+        path::Path,
         thread,
     };
 
@@ -159,6 +186,7 @@ mod tests {
 
     use super::*;
 
+    const PROVIDER: &str = "content://documents.test/tree/shelf";
     const BOOK: &[u8] = b"book";
     const MOMENT: Duration = Duration::from_millis(50);
     const A_WHILE: Duration = Duration::from_secs(5);
@@ -184,11 +212,15 @@ mod tests {
         stalled(document).0
     }
 
+    fn copies_in(folder: &Path) -> StreamedCopies {
+        StreamedCopies::new(ProviderFiles::of(PROVIDER), folder.to_path_buf())
+    }
+
     fn waiting_for(first_byte: Duration, next: Duration, folder: &ScratchFolder) -> StreamedCopies {
         StreamedCopies {
             first_byte,
             silence: next,
-            ..StreamedCopies::new(folder.path().to_path_buf())
+            ..copies_in(folder.path())
         }
     }
 
@@ -214,7 +246,7 @@ mod tests {
         });
     }
 
-    fn read_all(mut file: File) -> Vec<u8> {
+    fn read_all(mut file: impl Read) -> Vec<u8> {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).unwrap();
         bytes
@@ -223,7 +255,7 @@ mod tests {
     #[test]
     fn copies_a_streamed_document_into_a_file_it_can_seek() {
         let folder = ScratchFolder::new("streamed-copies");
-        let copies = StreamedCopies::new(folder.path().to_path_buf());
+        let copies = copies_in(folder.path());
 
         let mut file = copies.seekable(streamed(BOOK)).unwrap();
         file.seek(SeekFrom::Start(1)).unwrap();
@@ -235,7 +267,7 @@ mod tests {
     #[test]
     fn copies_a_streamed_document_past_a_copy_left_behind() {
         let folder = ScratchFolder::new("left-behind-copies");
-        let copies = StreamedCopies::new(folder.path().to_path_buf());
+        let copies = copies_in(folder.path());
         let left_behind = format!("{}-{}", process::id(), COPIES_MADE.load(Ordering::SeqCst));
         folder.write(&left_behind, b"");
 
@@ -249,7 +281,7 @@ mod tests {
         let folder = ScratchFolder::new("limited-copies");
         let copies = StreamedCopies {
             limit: 3,
-            ..StreamedCopies::new(folder.path().to_path_buf())
+            ..copies_in(folder.path())
         };
 
         let refused = copies.seekable(streamed(BOOK));
@@ -340,7 +372,7 @@ mod tests {
     fn leaves_a_document_that_is_already_a_file_alone() {
         let folder = ScratchFolder::new("seekable-copies");
         let book = File::open(folder.write("a.cbz", BOOK)).unwrap();
-        let copies = StreamedCopies::new(folder.path().join("copies"));
+        let copies = copies_in(&folder.path().join("copies"));
 
         let file = copies.seekable(book).unwrap();
 

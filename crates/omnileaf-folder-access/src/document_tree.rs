@@ -13,7 +13,7 @@ use std::{
 use omnileaf_engine::{AndroidTree, TreeUri};
 use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, Storage, StoredFile};
 
-use crate::{listings::Listings, streamed_copy::StreamedCopies};
+use crate::{helper_reads::ProviderFiles, listings::Listings, streamed_copy::StreamedCopies};
 
 const LISTED_DOCUMENTS_KEPT: usize = 20_000;
 
@@ -133,7 +133,7 @@ impl<D: Documents> DocumentTree<D> {
             documents,
             tree: tree.uri().clone(),
             root: PathBuf::from(tree.name()),
-            copies: StreamedCopies::new(copies),
+            copies: StreamedCopies::new(ProviderFiles::of(tree.uri().as_str()), copies),
             listings: Mutex::new(Listings::with_room(LISTED_DOCUMENTS_KEPT)),
             checks_places: false,
         }
@@ -254,7 +254,7 @@ impl<D: Documents> DocumentTree<D> {
     fn size_of(&self, document: &Document) -> io::Result<u64> {
         match document.size {
             Some(size) => Ok(size),
-            None => Ok(self.open_document(document)?.metadata()?.len()),
+            None => Ok(self.open_document(document)?.size()?),
         }
     }
 
@@ -343,11 +343,7 @@ impl<D: Documents> DocumentTree<D> {
         if let Some(details) = document.details() {
             return Ok(details);
         }
-        let metadata = self.open_document(&document)?.metadata()?;
-        Ok(Details::File {
-            size: metadata.len(),
-            modified: metadata.modified().ok(),
-        })
+        self.open_document(&document)?.details()
     }
 
     fn described_details(&self, path: &Path) -> io::Result<Option<Details>> {
@@ -370,7 +366,7 @@ impl<D: Documents> DocumentTree<D> {
         Ok(details)
     }
 
-    fn open_document(&self, document: &Document) -> io::Result<File> {
+    fn open_document(&self, document: &Document) -> io::Result<StoredFile> {
         self.seekable(self.open_listed(document)?)
     }
 
@@ -380,7 +376,7 @@ impl<D: Documents> DocumentTree<D> {
             .map_err(SlowToOpen::marking)
     }
 
-    fn seekable(&self, file: File) -> io::Result<File> {
+    fn seekable(&self, file: File) -> io::Result<StoredFile> {
         self.copies.seekable(file).map_err(SlowToOpen::marking)
     }
 }
@@ -415,14 +411,12 @@ impl<D: Documents> Storage for DocumentTree<D> {
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
         self.through_listings(path, || {
             let file = self.open_placed(path)?;
-            FileVersion::from_open_file(&file)
+            self.copies.version(&file)
         })
     }
 
     fn open(&self, file: &Path) -> io::Result<StoredFile> {
-        self.through_listings(file, || {
-            self.seekable(self.open_placed(file)?).map(StoredFile::from)
-        })
+        self.through_listings(file, || self.seekable(self.open_placed(file)?))
     }
 
     fn remove(&self, file: &Path) -> io::Result<()> {
@@ -489,10 +483,15 @@ mod tests {
     use omnileaf_testkit::{
         ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png, write_sample_library,
     };
+    #[cfg(target_os = "linux")]
+    use {omnileaf_testkit::GENEROUS_WAIT, std::time::Duration};
 
     use super::*;
+    #[cfg(target_os = "linux")]
+    use crate::helper_reads::tests::ThreadHelper;
 
     const TREE_NAME: &str = "Comics";
+    const PROVIDER: &str = "content://documents.test/tree/primary%3AComics";
     const BOOK: &[u8] = b"book";
 
     struct FakeDocuments {
@@ -786,7 +785,7 @@ mod tests {
         ) -> Self {
             let documents = FakeDocuments::new();
             let copies = ScratchFolder::new("copies");
-            let uri = TreeUri::parse("content://documents.test/tree/primary%3AComics".to_owned());
+            let uri = TreeUri::parse(PROVIDER.to_owned());
             let tree = AndroidTree::new(uri.unwrap(), TREE_NAME.to_owned(), String::new());
             let tree = make(
                 Arc::clone(&documents),
@@ -1183,7 +1182,7 @@ mod tests {
                     kept_copies.clone(),
                 ))
             }));
-        let uri = TreeUri::parse("content://documents.test/tree/primary%3AComics".to_owned());
+        let uri = TreeUri::parse(PROVIDER.to_owned());
         let tree = AndroidTree::new(uri.unwrap(), TREE_NAME.to_owned(), String::new()).unwrap();
         library
             .add_folder(RootLocator::AndroidTree(tree))
@@ -1686,6 +1685,50 @@ mod tests {
         fixture.write("a.cbz", BOOK);
         fixture.tree.entries(&in_tree("")).unwrap();
         fixture.documents.refuse_opens_with(io::ErrorKind::TimedOut);
+
+        let given_up = fixture.tree.open(&in_tree("a.cbz"));
+
+        assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert_eq!(fixture.documents.opens.load(Ordering::SeqCst), 1);
+    }
+
+    /// Has a helper read every document, as it does those Android mounts for a provider that answers their reads.
+    #[cfg(target_os = "linux")]
+    fn read_by_a_helper(fixture: &mut Fixture, limit: Duration) -> ThreadHelper {
+        let helper = ThreadHelper::default();
+        let served_under = fixture.documents.folder.path();
+        let files = ProviderFiles::read_by(&helper, served_under, PROVIDER, limit);
+        fixture.tree.copies = StreamedCopies::new(files, fixture.copies.path().to_path_buf());
+        helper
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn has_a_helper_read_a_document_whose_provider_answers_its_reads() {
+        let mut fixture = Fixture::new();
+        fixture.write("a.cbz", BOOK);
+        fixture.documents.hides_stamps.store(true, Ordering::SeqCst);
+        read_by_a_helper(&mut fixture, GENEROUS_WAIT);
+        let book = in_tree("a.cbz");
+
+        let file = fixture.tree.open(&book).unwrap();
+
+        assert!(file.is_served());
+        assert_eq!(read_all(file), BOOK);
+        assert_eq!(fixture.tree.file_version(&book).unwrap(), None);
+        assert!(matches!(
+            fixture.tree.details(&book).unwrap(),
+            Details::File { size, .. } if size == BOOK.len() as u64
+        ));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn asks_once_for_a_document_whose_provider_falls_silent() {
+        let mut fixture = Fixture::new();
+        fixture.write("a.cbz", BOOK);
+        fixture.tree.entries(&in_tree("")).unwrap();
+        read_by_a_helper(&mut fixture, Duration::from_millis(50)).stall(PROVIDER);
 
         let given_up = fixture.tree.open(&in_tree("a.cbz"));
 

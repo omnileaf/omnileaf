@@ -3030,6 +3030,7 @@
               settle={isAndroidPhone ? "spring" : "curve"}
               pageTurn={look.pageTurn}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
+              cameTooLate={commands.pageCameTooLate}
               onNextPage={() => {
                 act("next");
               }}

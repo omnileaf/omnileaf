@@ -359,6 +359,7 @@ async fn serves_a_page_that_did_not_come_when_asked_again() {
     let unanswered = shelf.request(path).await;
 
     assert_eq!(unanswered, Resource::Failed);
+    assert!(shelf.router.page_came_too_late(path));
     shelf.provider.answers_again();
     assert_eq!(
         shelf.request(path).await,
@@ -367,4 +368,5 @@ async fn serves_a_page_that_did_not_come_when_asked_again() {
             body: page(past),
         }
     );
+    assert!(!shelf.router.page_came_too_late(path));
 }

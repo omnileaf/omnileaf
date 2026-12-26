@@ -105,7 +105,7 @@ impl<R: Runtime> FolderAccess<R> {
             .0
             .run_mobile_plugin(OPEN_HANDED_DOCUMENT, HandedRequest::of(uri))
             .map_err(io_error)?;
-        reply.into_document(copies)
+        reply.into_document(uri, copies)
     }
 
     pub fn show_folder(

@@ -152,6 +152,11 @@ impl ResourceRouter {
         thumbnail_resource(self.thumbnails.thumbnail(library, cover.0).await)
     }
 
+    /// Whether the page was last left unserved because its file didn't come, so asking again later may work.
+    pub fn page_came_too_late(&self, page: PagePath) -> bool {
+        self.pages.came_too_late(page)
+    }
+
     async fn page(&self, library: &Library, page: PagePath) -> Resource {
         match self.pages.page(library, page).await {
             Ok(Some(served)) if served.mutable => Resource::Volatile {

@@ -23,8 +23,13 @@ impl<'a> HandedRequest<'a> {
 }
 
 impl HandedReply {
-    pub(crate) fn into_document(self, copies: PathBuf) -> io::Result<HandedDocument> {
-        HandedDocument::copied(self.name.as_deref(), File::try_from(self.opened)?, copies)
+    pub(crate) fn into_document(
+        self,
+        uri: &DocumentUri,
+        copies: PathBuf,
+    ) -> io::Result<HandedDocument> {
+        let document = File::try_from(self.opened)?;
+        HandedDocument::copied(uri, self.name.as_deref(), document, copies)
     }
 }
 
@@ -56,7 +61,11 @@ mod tests {
         let reply: HandedReply =
             serde_json::from_str(&format!(r#"{{"fd":{fd},"name":"Odd Tale.cbz"}}"#)).unwrap();
 
-        let document = reply.into_document(folder.path().join("copies")).unwrap();
+        let uri = DocumentUri::parse("content://documents.test/document/42".to_owned()).unwrap();
+
+        let document = reply
+            .into_document(&uri, folder.path().join("copies"))
+            .unwrap();
 
         let (storage, path) = document.into_storage();
         let mut bytes = Vec::new();

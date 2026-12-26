@@ -243,6 +243,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   readyBook: () => null,
   listBookFolder: () => null,
   pagePanels: () => null,
+  pageCameTooLate: () => false,
   panelExportCapabilities: () => ({ save: true, share: false }),
   previewPanelExport: () => ({ kind: "expired" }),
   discardPanelExport: () => undefined,

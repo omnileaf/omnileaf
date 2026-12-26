@@ -22,6 +22,7 @@ use crate::{
     decode_permits::DecodePermits,
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
+    error_chain::has_timed_out,
     file_in_storage::FileInStorage,
     file_type::FileType,
     lane::{Job, Lane, LaneStopped},
@@ -84,6 +85,7 @@ struct Shared {
     transcode_folder: PathBuf,
     transcodes: OnceLock<Option<DiskCache>>,
     decodes: Arc<DecodePermits>,
+    late: Mutex<HashSet<PagePath>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -215,6 +217,7 @@ impl Pages {
                 transcode_folder,
                 transcodes: OnceLock::new(),
                 decodes,
+                late: Mutex::default(),
             }),
         })
     }
@@ -257,6 +260,7 @@ impl Pages {
             .undecodable
             .write()
             .unwrap_or_else(PoisonError::into_inner) = undecodable.into_iter().collect();
+        self.shared.late().clear();
         let to_open = connected_book_to_open(library, id).await?;
         let (to_open, opening, is_filled) = self.open_available_copy(library, to_open).await?;
         let found = &to_open.found;
@@ -598,8 +602,30 @@ impl Pages {
         }
     }
 
-    /// The page, or nothing for a page of a revision the library no longer holds or past the end of its book.
+    /// Whether the page was last left unserved because its file didn't come rather than for what the file holds.
+    pub(crate) fn came_too_late(&self, path: PagePath) -> bool {
+        self.shared.late().contains(&path)
+    }
+
     pub(crate) async fn page(
+        &self,
+        library: &Library,
+        path: PagePath,
+    ) -> Result<Option<Arc<ServedPage>>, PageError> {
+        let served = self.served_page(library, path).await;
+        let is_late = served.as_ref().is_err_and(|error| has_timed_out(error));
+        let mut late = self.shared.late();
+        if is_late {
+            late.insert(path);
+        } else {
+            late.remove(&path);
+        }
+        drop(late);
+        served
+    }
+
+    /// The page, or nothing for a page of a revision the library no longer holds or past the end of its book.
+    async fn served_page(
         &self,
         library: &Library,
         path: PagePath,
@@ -850,6 +876,10 @@ impl Pages {
 }
 
 impl Shared {
+    fn late(&self) -> MutexGuard<'_, HashSet<PagePath>> {
+        self.late.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn memory(&self) -> MutexGuard<'_, PageMemory> {
         self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
