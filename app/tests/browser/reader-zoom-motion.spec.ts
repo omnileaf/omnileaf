@@ -34,6 +34,7 @@ import { fingerOn, type Point, twoFingersOn } from "./touch-finger.ts";
 const PAGE_REFRAME = "reader-page-reframe";
 const IOS_MOVE_MS = 300;
 const PART_WAY_MS = 40;
+const BEFORE_THE_START_MS = -1;
 const NEAR_PX = 2;
 const SAME_PLACE_PX = 0.6;
 const NEAR_SHARE = 0.005;
@@ -44,6 +45,8 @@ const TAPPING_FINGERS = [11, 12];
 const SWIPE_PX = -160;
 const PAST_DOUBLE_TAP_MS = 400;
 const SIDEWAYS = { width: 844, height: 390 };
+const ZOOMS_WATCHED = 10;
+const BOUNCE_SHARE = 0.12;
 
 type Place = readonly [
   left: number,
@@ -296,6 +299,56 @@ async function finish(page: Page): Promise<void> {
   expect(await motionsLeft(page)).toBe(0);
 }
 
+declare global {
+  interface Window {
+    widthsDrawn?: number[];
+  }
+}
+
+/** Notes how wide the page is in every frame drawn since the last tap, read once the frame's own work is done, as a frame's start still shows what the tap laid out. */
+async function noteWidthsDrawn(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    let taps = 0;
+    const drawn = new MessageChannel();
+    addEventListener("click", () => {
+      taps += 1;
+      window.widthsDrawn = [];
+    });
+    drawn.port1.onmessage = ({ data }) => {
+      const box = document.querySelector(
+        '[data-shown-page] img[alt="Page 1"]',
+      )?.parentElement;
+      if (data === taps && box !== null && box !== undefined) {
+        window.widthsDrawn?.push(box.getBoundingClientRect().width);
+      }
+    };
+    const eachFrame = () => {
+      drawn.port2.postMessage(taps);
+      requestAnimationFrame(eachFrame);
+    };
+    requestAnimationFrame(eachFrame);
+  });
+}
+
+async function widthsDrawnAfter(
+  page: Page,
+  tapTwice: () => Promise<void>,
+): Promise<number[]> {
+  await waitPastDoubleTap(page);
+  await tapTwice();
+  await waitPastDoubleTap(page);
+  await expect.poll(() => motionsLeft(page)).toBe(0);
+  await framesPassed(page);
+  return page.evaluate(() => window.widthsDrawn ?? []);
+}
+
+/** The most a page meant to grow is ever narrower than in the frame before, as a share of that frame. */
+function largestStepBack(widths: readonly number[]): number {
+  return Math.max(
+    ...widths.map((width, frame) => 1 - (widths[frame + 1] ?? width) / width),
+  );
+}
+
 function movedProperties({ from, to }: PlayedMotion): string[] {
   return [...new Set([...Object.keys(from), ...Object.keys(to)])].filter(
     (name) => from[name] !== to[name],
@@ -350,6 +403,41 @@ test.describe("a double tap on a phone", { tag: "@native" }, () => {
       [await placeOf(page)],
       [[2 * left - at.x, 2 * top - at.y, 2 * width, 2 * height]],
     );
+  });
+
+  test("draws the page where it stood in a frame before its move begins", async ({
+    page,
+  }) => {
+    await openReader(page);
+    const fitted = await placeOf(page);
+
+    await zoomIn(page, await pointAt(page, 0.4, 0.45));
+    await holdMotionAt(page, BEFORE_THE_START_MS);
+
+    expectPlaces([await placeOf(page)], [fitted]);
+  });
+
+  test("never draws the page at the wrong size on the way in or out, and leaves no motion on it at rest", async ({
+    page,
+  }) => {
+    await openReader(page, { held: false });
+    await noteWidthsDrawn(page);
+    const at = await pointAt(page, 0.4, 0.45);
+    const [, , fitted] = await placeOf(page);
+
+    for (let zoom = 1; zoom <= ZOOMS_WATCHED; zoom += 1) {
+      const growing = await widthsDrawnAfter(page, () => doubleTap(page, at));
+      expect(growing[0]).toBeLessThan(1.5 * fitted);
+      expect(largestStepBack(growing)).toBeLessThan(BOUNCE_SHARE);
+      expect(growing.at(-1)).toBeCloseTo(2 * fitted, 0);
+
+      const shrinking = await widthsDrawnAfter(page, () => doubleTap(page, at));
+      expect(shrinking[0]).toBeGreaterThan(1.5 * fitted);
+      expect(largestStepBack(shrinking.toReversed())).toBeLessThan(
+        BOUNCE_SHARE,
+      );
+      expect(shrinking.at(-1)).toBeCloseTo(fitted, 0);
+    }
   });
 
   test("brings the page back to fit from where it was panned to", async ({

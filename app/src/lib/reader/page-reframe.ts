@@ -309,11 +309,25 @@ export class PageReframe {
             ? partFrames(box, from, to, shownScale)
             : undefined;
       if (frames !== undefined) {
-        this.#playing.push(
-          box.animate(frames, { id: PAGE_REFRAME, duration, easing }),
+        this.#start(
+          box.animate(frames, {
+            id: PAGE_REFRAME,
+            duration,
+            easing,
+            fill: "both",
+          }),
         );
       }
     }
+  }
+
+  /** Plays a move that holds its first and last frame until the moment it ends, as WebKit otherwise draws the page at the wrong size for a frame after a move's time is set and for another as it ends. */
+  #start(motion: Animation): void {
+    this.#playing.push(motion);
+    motion.addEventListener("finish", () => {
+      motion.cancel();
+      this.#playing = this.#playing.filter((playing) => playing !== motion);
+    });
   }
 
   stop(): void {
