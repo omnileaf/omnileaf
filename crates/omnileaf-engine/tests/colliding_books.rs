@@ -8,8 +8,7 @@ mod support;
 mod tree_of_folder;
 
 use std::{
-    fs::{self, File},
-    io,
+    fs, io,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -22,7 +21,7 @@ use omnileaf_engine::{
     RemovalTarget, Resource, ResourceRouter, RootLocator, SeriesBookListing, SmartFilter,
     UtcOffset,
 };
-use omnileaf_formats::{Details, Entry, LocalStorage, Storage};
+use omnileaf_formats::{Details, Entry, LocalStorage, Storage, StoredFile};
 use omnileaf_testkit::{Compression, GENERATED_LIBRARY_NAME, colliding_books, colliding_covers};
 use support::{FixedClock, ScratchFolder};
 use tree_of_folder::{Opening, TreeOfFolder};
@@ -63,7 +62,7 @@ impl Storage for CountedOpens {
         LocalStorage.details(path)
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.0.fetch_add(1, Ordering::SeqCst);
         LocalStorage.open(file)
     }

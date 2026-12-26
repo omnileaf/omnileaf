@@ -1,8 +1,7 @@
 use std::{
     collections::BTreeSet,
     ffi::{OsStr, OsString},
-    fs::{self, File},
-    io,
+    fs, io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -12,7 +11,7 @@ use omnileaf_db::{
     catalog::{RootKind, every_root, forget_own_files, remove_root},
     rusqlite::Transaction,
 };
-use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage};
+use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage, StoredFile};
 
 use crate::home_folder_setting::canonical;
 
@@ -161,7 +160,7 @@ impl Storage for ReadersStorage {
         LocalStorage.file_version(path)
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         LocalStorage.open(file)
     }
 

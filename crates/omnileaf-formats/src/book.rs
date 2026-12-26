@@ -2,7 +2,7 @@ use std::{
     io,
     ops::ControlFlow,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use omnileaf_sync_proto::{ContentDigest, Fingerprint};
@@ -10,12 +10,15 @@ use omnileaf_sync_proto::{ContentDigest, Fingerprint};
 #[cfg(feature = "rar")]
 use crate::rar_book::RarBook;
 use crate::{
-    ComicInfo, Details, FormatError, Limits, LocalStorage, PageKind, Storage, container::Container,
-    error::read_failed, folder::FolderBook, natural_cmp, parse_comic_info,
+    ComicInfo, Details, FormatError, Limits, LocalStorage, PageKind, Storage, StoredFile,
+    container::Container, error::read_failed, folder::FolderBook, natural_cmp, parse_comic_info,
     salvaged_zip_book::SalvagedZipBook, sevenz_book::SevenZipBook, zip_book::ZipBook,
 };
 
 const FIRST_PAGE: usize = 0;
+
+/// Held while a solid archive of a served file is unpacked, since such files are read beside the others and each unpacking may hold a whole dictionary.
+static SERVED_UNPACKING: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
@@ -69,6 +72,60 @@ impl Book {
         }
     }
 
+    fn path(&self) -> &Path {
+        match self {
+            Self::Archive(book) => book.path(),
+            Self::SevenZip(book) => book.path(),
+            Self::Folder(book) => book.path(),
+            Self::Salvaged(book) => book.path(),
+            #[cfg(feature = "rar")]
+            Self::Rar(book) => book.path(),
+        }
+    }
+
+    /// The one file the book is read from, none for a folder, whose files are opened one by one.
+    #[must_use]
+    pub fn file(&self) -> Option<&StoredFile> {
+        match self {
+            Self::Archive(book) => Some(book.file()),
+            Self::SevenZip(book) => Some(book.file()),
+            Self::Folder(_) => None,
+            Self::Salvaged(book) => Some(book.file()),
+            #[cfg(feature = "rar")]
+            Self::Rar(book) => Some(book.file()),
+        }
+    }
+
+    fn is_solid(&self) -> bool {
+        match self {
+            Self::SevenZip(book) => book.is_solid(),
+            Self::Archive(_) | Self::Folder(_) | Self::Salvaged(_) => false,
+            #[cfg(feature = "rar")]
+            Self::Rar(book) => book.is_solid(),
+        }
+    }
+
+    fn reads_every_page_at_once(&self) -> bool {
+        match self {
+            Self::SevenZip(_) => true,
+            Self::Archive(_) | Self::Folder(_) | Self::Salvaged(_) => false,
+            #[cfg(feature = "rar")]
+            Self::Rar(_) => true,
+        }
+    }
+
+    fn through<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<T, FormatError>,
+    ) -> Result<T, FormatError> {
+        let Some(served) = self.file().filter(|file| file.is_served()).cloned() else {
+            return read(self);
+        };
+        let _turn = self.is_solid().then(unpacking_turn);
+        let outcome = read(self);
+        served.unless_lost(self.path(), outcome)
+    }
+
     #[must_use]
     pub fn cover_page(&self, comic_info: Option<&ComicInfo>) -> usize {
         comic_info
@@ -83,14 +140,14 @@ impl Book {
     }
 
     pub fn read_page(&mut self, index: usize) -> Result<Vec<u8>, FormatError> {
-        match self {
+        self.through(|book| match book {
             Self::Archive(book) => book.read_page(index),
             Self::SevenZip(book) => book.read_page(index),
             Self::Folder(book) => book.read_page(index),
             Self::Salvaged(book) => book.read_page(index),
             #[cfg(feature = "rar")]
             Self::Rar(book) => book.read_page(index),
-        }
+        })
     }
 
     /// Returns a complete validated page only for formats supporting a bounded whole-entry read.
@@ -99,12 +156,12 @@ impl Book {
         index: usize,
         limit: u64,
     ) -> Result<Option<Vec<u8>>, FormatError> {
-        match self {
+        self.through(|book| match book {
             Self::Archive(book) => book.read_page_for_cache(index, limit),
             Self::SevenZip(_) | Self::Folder(_) | Self::Salvaged(_) => Ok(None),
             #[cfg(feature = "rar")]
             Self::Rar(_) => Ok(None),
-        }
+        })
     }
 
     /// Releases the decoder dictionary before a speculatively opened archive is kept idle.
@@ -137,12 +194,13 @@ impl Book {
         &mut self,
         mut read: impl FnMut(usize, Vec<u8>) -> ControlFlow<()>,
     ) -> Result<(), FormatError> {
-        if let Self::SevenZip(book) = self {
-            return book.read_every_page(read);
-        }
-        #[cfg(feature = "rar")]
-        if let Self::Rar(book) = self {
-            return book.read_every_page(read);
+        if self.reads_every_page_at_once() {
+            return self.through(|book| match book {
+                Self::SevenZip(book) => book.read_every_page(read),
+                #[cfg(feature = "rar")]
+                Self::Rar(book) => book.read_every_page(read),
+                Self::Archive(_) | Self::Folder(_) | Self::Salvaged(_) => Ok(()),
+            });
         }
         for index in 0..self.pages().len() {
             if read(index, self.read_page(index)?).is_break() {
@@ -153,52 +211,62 @@ impl Book {
     }
 
     pub fn read_page_start(&mut self, index: usize, length: u64) -> Result<Vec<u8>, FormatError> {
-        match self {
+        self.through(|book| match book {
             Self::Archive(book) => book.read_page_start(index, length),
             Self::SevenZip(book) => book.read_page_start(index, length),
             Self::Folder(book) => book.read_page_start(index, length),
             Self::Salvaged(book) => book.read_page_start(index, length),
             #[cfg(feature = "rar")]
             Self::Rar(book) => book.read_page_start(index, length),
-        }
+        })
     }
 
     pub fn comic_info(&mut self) -> Result<Option<ComicInfo>, FormatError> {
-        let (path, xml) = match self {
-            Self::Archive(book) => (book.path().to_owned(), book.read_comic_info()?),
-            Self::SevenZip(book) => (book.path().to_owned(), book.read_comic_info()?),
-            Self::Folder(book) => (book.path().to_owned(), book.read_comic_info()?),
-            Self::Salvaged(book) => (book.path().to_owned(), book.read_comic_info()?),
+        let xml = self.through(|book| match book {
+            Self::Archive(book) => book.read_comic_info(),
+            Self::SevenZip(book) => book.read_comic_info(),
+            Self::Folder(book) => book.read_comic_info(),
+            Self::Salvaged(book) => book.read_comic_info(),
             #[cfg(feature = "rar")]
-            Self::Rar(book) => (book.path().to_owned(), book.read_comic_info()?),
-        };
+            Self::Rar(book) => book.read_comic_info(),
+        })?;
         xml.map(|xml| {
-            parse_comic_info(&xml).map_err(|source| FormatError::BadComicInfo { path, source })
+            parse_comic_info(&xml).map_err(|source| FormatError::BadComicInfo {
+                path: self.path().to_owned(),
+                source,
+            })
         })
         .transpose()
     }
 
     pub fn fingerprint(&mut self) -> Result<Fingerprint, FormatError> {
-        match self {
+        self.through(|book| match book {
             Self::Archive(book) => book.fingerprint(),
             Self::SevenZip(book) => book.fingerprint(),
             Self::Folder(book) => book.fingerprint(),
             Self::Salvaged(book) => book.fingerprint(),
             #[cfg(feature = "rar")]
             Self::Rar(book) => book.fingerprint(),
-        }
+        })
     }
 
     pub fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
-        match self {
+        self.through(|book| match book {
             Self::Archive(book) => book.pages_digest(),
             Self::SevenZip(book) => book.pages_digest(),
             Self::Folder(book) => book.pages_digest(),
             Self::Salvaged(book) => book.pages_digest(),
             #[cfg(feature = "rar")]
             Self::Rar(book) => book.pages_digest(),
-        }
+        })
     }
+}
+
+/// Waits until no other solid archive of a served file is being unpacked.
+pub(crate) fn unpacking_turn() -> MutexGuard<'static, ()> {
+    SERVED_UNPACKING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn open_book(path: &Path) -> Result<Book, FormatError> {
@@ -255,15 +323,25 @@ impl RecognisedBook {
             container,
             ..
         } = self;
-        match container {
-            Container::Folder => FolderBook::open(storage, &path, limits).map(Book::Folder),
-            Container::Zip(file) => ZipBook::from_file(file, &path, limits).map(Book::Archive),
-            Container::SevenZip(file) => {
-                SevenZipBook::from_file(file, &path, limits).map(Book::SevenZip)
+        let (file, opened) = match container {
+            Container::Folder => {
+                return FolderBook::open(storage, &path, limits).map(Book::Folder);
             }
+            Container::Zip(file) => (
+                file.clone(),
+                ZipBook::from_file(file, &path, limits).map(Book::Archive),
+            ),
+            Container::SevenZip(file) => (
+                file.clone(),
+                SevenZipBook::from_file(file, &path, limits).map(Book::SevenZip),
+            ),
             #[cfg(feature = "rar")]
-            Container::Rar(file) => RarBook::from_file(file, &path, limits).map(Book::Rar),
-        }
+            Container::Rar(file) => (
+                file.clone(),
+                RarBook::from_file(file, &path, limits).map(Book::Rar),
+            ),
+        };
+        file.unless_lost(&path, opened)
     }
 }
 
@@ -314,9 +392,12 @@ pub fn salvage_book_and_details_in(
         let book = match recognised.open(limits) {
             Err(damaged @ FormatError::Corrupt { .. }) => {
                 let file = storage.open(path).map_err(read_failed(path))?;
-                SalvagedZipBook::salvaged_from(file, path, limits)?
-                    .map(Book::Salvaged)
-                    .ok_or(damaged)
+                file.unless_lost(
+                    path,
+                    SalvagedZipBook::salvaged_from(file.clone(), path, limits),
+                )?
+                .map(Book::Salvaged)
+                .ok_or(damaged)
             }
             opened => opened,
         }?;

@@ -7,6 +7,8 @@ use std::{
     time::SystemTime,
 };
 
+use crate::StoredFile;
+
 pub trait Storage: fmt::Debug + Send + Sync {
     /// What is directly inside `folder`, without following links.
     fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>>;
@@ -20,7 +22,7 @@ pub trait Storage: fmt::Debug + Send + Sync {
     fn details_now(&self, _path: &Path) -> io::Result<Option<Details>> {
         Ok(None)
     }
-    fn open(&self, file: &Path) -> io::Result<File>;
+    fn open(&self, file: &Path) -> io::Result<StoredFile>;
     fn remove(&self, _file: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -151,8 +153,8 @@ impl Storage for LocalStorage {
         Ok(FileVersion::of(&fs::metadata(path)?))
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
-        File::open(file)
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
+        File::open(file).map(StoredFile::from)
     }
 }
 

@@ -1492,13 +1492,12 @@ fn written_direction(book: &mut Book) -> Option<ReadingDirection> {
 mod tests {
     use std::{
         ffi::OsStr,
-        fs::File,
         sync::{Barrier, mpsc},
         thread,
         time::Duration,
     };
 
-    use omnileaf_formats::{Entry, LocalStorage};
+    use omnileaf_formats::{Entry, LocalStorage, StoredFile};
     use omnileaf_sync_proto::{Fingerprint, ImageEntry};
     use omnileaf_testkit::{
         ArchiveEntry, Compression, Packing, PageShape, ScratchFolder, cb7, cbz, page_png, page_webp,
@@ -1534,7 +1533,7 @@ mod tests {
             LocalStorage.file_version(path)
         }
 
-        fn open(&self, file: &Path) -> io::Result<File> {
+        fn open(&self, file: &Path) -> io::Result<StoredFile> {
             let name = file
                 .file_name()
                 .map(OsStr::to_string_lossy)

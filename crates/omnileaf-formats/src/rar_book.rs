@@ -1,7 +1,6 @@
 use std::{
     collections::HashMap,
     fmt,
-    fs::File,
     io::{self, Read},
     ops::ControlFlow,
     path::{Path, PathBuf},
@@ -13,7 +12,7 @@ use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::{
-    FormatError, Limits, Page, RarEntry, RarListing,
+    FormatError, Limits, Page, RarEntry, RarListing, StoredFile,
     block_reader::BlockReader,
     entries::is_fingerprinted_image,
     error::read_failed,
@@ -27,12 +26,12 @@ const MIB: u64 = 1024 * 1024;
 /// A solid RAR decodes every entry it skips, so this bounds the work one read of a page may cost.
 const MAX_SOLID_SKIP_BYTES: u64 = 1024 * MIB;
 
-type Source = BlockReader<File>;
+type Source = BlockReader<StoredFile>;
 
 #[derive(Debug)]
 pub struct RarBook {
     path: PathBuf,
-    file: File,
+    file: StoredFile,
     source: Source,
     listing: RarListing,
     limits: Limits,
@@ -58,7 +57,11 @@ impl fmt::Debug for Cursor {
 }
 
 impl RarBook {
-    pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
+    pub(crate) fn from_file(
+        file: StoredFile,
+        path: &Path,
+        limits: &Limits,
+    ) -> Result<Self, FormatError> {
         let book = Self::with_any_pages(file, path, limits)?;
         if book.listing.pages.is_empty() {
             return Err(FormatError::NoPages {
@@ -68,9 +71,8 @@ impl RarBook {
         Ok(book)
     }
 
-    fn with_any_pages(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
-        let cloned = file.try_clone().map_err(read_failed(path))?;
-        let (source, listing) = read_listing(cloned, path, limits)?;
+    fn with_any_pages(file: StoredFile, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
+        let (source, listing) = read_listing(file.clone(), path, limits)?;
         Ok(Self {
             path: path.to_owned(),
             file,
@@ -85,8 +87,16 @@ impl RarBook {
         })
     }
 
+    pub(crate) fn is_solid(&self) -> bool {
+        self.listing.entries.iter().any(|entry| entry.is_solid)
+    }
+
     pub(crate) fn pages(&self) -> &[Page] {
         &self.listing.pages
+    }
+
+    pub(crate) fn file(&self) -> &StoredFile {
+        &self.file
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -115,7 +125,7 @@ impl RarBook {
             wanted.insert(entry.index, crc32);
         }
         let last = wanted.keys().max().copied().unwrap_or_default();
-        let is_solid = self.listing.entries.iter().any(|entry| entry.is_solid);
+        let is_solid = self.is_solid();
         let skipped_before_last = self
             .listing
             .entries
@@ -277,7 +287,7 @@ impl RarBook {
             Some(cursor) if cursor.next_ordinal <= from => cursor,
             _ => self.open_cursor()?,
         };
-        let is_solid = self.listing.entries.iter().any(|entry| entry.is_solid);
+        let is_solid = self.is_solid();
         let cursor = self.cursor.insert(cursor);
         Ok(Walk {
             cursor,
@@ -293,8 +303,7 @@ impl RarBook {
     }
 
     fn open_cursor(&mut self) -> Result<Cursor, FormatError> {
-        let file = self.file.try_clone().map_err(read_failed(&self.path))?;
-        let source = BlockReader::new(file).map_err(read_failed(&self.path))?;
+        let source = BlockReader::new(self.file.clone()).map_err(read_failed(&self.path))?;
         let archive =
             Reader::open(source, self.budget_bytes).map_err(|error| failed(&self.path, error))?;
         #[cfg(test)]
@@ -435,7 +444,7 @@ fn check_entry<'a>(
 }
 
 pub(crate) fn fingerprint(
-    file: File,
+    file: StoredFile,
     path: &Path,
     limits: &Limits,
 ) -> Result<Fingerprint, FormatError> {
@@ -444,7 +453,7 @@ pub(crate) fn fingerprint(
 }
 
 fn read_listing(
-    file: File,
+    file: StoredFile,
     path: &Path,
     limits: &Limits,
 ) -> Result<(Source, RarListing), FormatError> {
@@ -482,7 +491,7 @@ fn counted_images(listing: &RarListing) -> Option<Vec<(&RarEntry, u32)>> {
 }
 
 pub(crate) fn pages_digest(
-    file: File,
+    file: StoredFile,
     path: &Path,
     limits: &Limits,
 ) -> Result<ContentDigest, FormatError> {
@@ -547,6 +556,8 @@ fn corrupt(path: &Path, message: String) -> FormatError {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
+
     use omnileaf_testkit::{
         ArchiveEntry, Packing, RarFormat as Format, RarOptions, ScratchFolder, cbr,
     };
@@ -659,7 +670,7 @@ mod tests {
             .collect();
         let archive = cbr(&entries, options).unwrap_or_default();
         let path = scratch.write("book.cbr", &archive);
-        let file = File::open(&path).unwrap_or_else(|error| panic!("{error}"));
+        let file = StoredFile::from(File::open(&path).unwrap_or_else(|error| panic!("{error}")));
         RarBook::from_file(file, &path, &Limits::default())
             .unwrap_or_else(|error| panic!("{error}"))
     }
@@ -757,7 +768,7 @@ mod tests {
 
     fn solid_fixture(skip_limit_bytes: u64) -> RarBook {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/rar_fixtures/rar5-solid.cbr");
-        let file = File::open(&path).unwrap_or_else(|error| panic!("{error}"));
+        let file = StoredFile::from(File::open(&path).unwrap_or_else(|error| panic!("{error}")));
         let mut book = RarBook::from_file(file, &path, &Limits::default())
             .unwrap_or_else(|error| panic!("{error}"));
         book.skip_limit_bytes = skip_limit_bytes;

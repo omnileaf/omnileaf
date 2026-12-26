@@ -11,7 +11,7 @@ use std::{
 };
 
 use omnileaf_engine::{AndroidTree, TreeUri};
-use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, Storage};
+use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, Storage, StoredFile};
 
 use crate::{listings::Listings, streamed_copy::StreamedCopies};
 
@@ -419,8 +419,10 @@ impl<D: Documents> Storage for DocumentTree<D> {
         })
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
-        self.through_listings(file, || self.seekable(self.open_placed(file)?))
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
+        self.through_listings(file, || {
+            self.seekable(self.open_placed(file)?).map(StoredFile::from)
+        })
     }
 
     fn remove(&self, file: &Path) -> io::Result<()> {
@@ -838,7 +840,7 @@ mod tests {
         }
     }
 
-    fn read_all(mut file: File) -> Vec<u8> {
+    fn read_all(mut file: impl Read) -> Vec<u8> {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).unwrap();
         bytes

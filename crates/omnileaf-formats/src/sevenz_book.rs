@@ -1,6 +1,5 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    fs::File,
     io::{self, Read, Seek, SeekFrom},
     ops::{ControlFlow, Range},
     path::Path,
@@ -12,9 +11,9 @@ use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry};
 use sevenz_rust2::{Archive, ArchiveEntry, BlockDecoder, Coder, EncoderMethod, Password};
 
 use crate::{
-    FileVersion, FormatError, Limits, Page,
+    FileVersion, FormatError, Limits, Page, StoredFile,
     block_reader::BlockReader,
-    book::in_reading_order,
+    book::{in_reading_order, unpacking_turn},
     entries::{is_contained_page, is_fingerprinted_image},
     error::read_failed,
     fingerprint::{fingerprint_failed, raw_fingerprint},
@@ -48,11 +47,12 @@ const DECODABLE_METHODS: [&[u8]; 13] = [
 /// The decoder allocates the whole dictionary an archive declares before reading a byte, so a tiny hostile archive could otherwise claim gigabytes.
 pub(crate) const MAX_DICTIONARY_BYTES: u64 = 256 * MIB;
 
-type Source = BlockReader<File>;
+type Source = BlockReader<StoredFile>;
 
 #[derive(Debug)]
 pub struct SevenZipBook {
     path: Arc<Path>,
+    file: StoredFile,
     source: Source,
     archive: Arc<Archive>,
     pages: Arc<[Page]>,
@@ -63,9 +63,13 @@ pub struct SevenZipBook {
 }
 
 impl SevenZipBook {
-    pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
-        let version = FileVersion::from_open_file(&file).map_err(read_failed(path))?;
-        let (source, archive) = read_archive(file, path, limits)?;
+    pub(crate) fn from_file(
+        file: StoredFile,
+        path: &Path,
+        limits: &Limits,
+    ) -> Result<Self, FormatError> {
+        let version = file.version().map_err(read_failed(path))?;
+        let (source, archive) = read_archive(file.clone(), path, limits)?;
         let mut largest_dictionary = 0;
         for block in 0..archive.blocks.len() {
             largest_dictionary =
@@ -105,6 +109,7 @@ impl SevenZipBook {
         let (pages, entries) = in_reading_order(found);
         Ok(Self {
             path: path.into(),
+            file,
             source,
             archive: Arc::new(archive),
             pages: pages.into(),
@@ -117,6 +122,10 @@ impl SevenZipBook {
 
     pub(crate) fn pages(&self) -> &[Page] {
         &self.pages
+    }
+
+    pub(crate) fn file(&self) -> &StoredFile {
+        &self.file
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -172,12 +181,15 @@ impl SevenZipBook {
     }
 
     fn fits_concurrent_scan(&self, dictionary_budget: u64) -> bool {
-        self.archive.is_solid && self.largest_dictionary <= dictionary_budget / 2
+        self.archive.is_solid
+            && !self.file.is_served()
+            && self.largest_dictionary <= dictionary_budget / 2
     }
 
     pub(crate) fn fork(&self) -> Self {
         Self {
             path: Arc::clone(&self.path),
+            file: self.file.clone(),
             source: self.source.fork(),
             archive: Arc::clone(&self.archive),
             pages: Arc::clone(&self.pages),
@@ -195,7 +207,7 @@ impl SevenZipBook {
         let limit = self.limits.max_page_bytes;
         let path = Arc::clone(&self.path);
         let names = Arc::clone(&self.pages);
-        match self.read_page_streams(
+        match self.page_streams(
             || false,
             |entry| {
                 let (page, contents) = match entry {
@@ -222,6 +234,15 @@ impl SevenZipBook {
 
     /// Within a solid block, page streams arrive in stored order and carry their reading-order indices.
     pub fn read_page_streams<B>(
+        &mut self,
+        cancelled: impl Fn() -> bool,
+        read: impl FnMut(Result<(usize, &mut dyn Read), FormatError>) -> ControlFlow<B>,
+    ) -> ControlFlow<B> {
+        let _turn = (self.file.is_served() && self.is_solid()).then(unpacking_turn);
+        self.page_streams(cancelled, read)
+    }
+
+    fn page_streams<B>(
         &mut self,
         cancelled: impl Fn() -> bool,
         mut read: impl FnMut(Result<(usize, &mut dyn Read), FormatError>) -> ControlFlow<B>,
@@ -384,7 +405,7 @@ impl<R: Seek> Seek for CancellableReader<'_, R> {
 }
 
 pub(crate) fn fingerprint(
-    file: File,
+    file: StoredFile,
     path: &Path,
     limits: &Limits,
 ) -> Result<Fingerprint, FormatError> {
@@ -393,7 +414,7 @@ pub(crate) fn fingerprint(
 }
 
 fn read_archive(
-    file: File,
+    file: StoredFile,
     path: &Path,
     limits: &Limits,
 ) -> Result<(Source, Archive), FormatError> {
@@ -437,7 +458,7 @@ fn counted_images(archive: &Archive) -> Option<Vec<(usize, ImageEntry)>> {
 }
 
 pub(crate) fn pages_digest(
-    file: File,
+    file: StoredFile,
     path: &Path,
     limits: &Limits,
 ) -> Result<ContentDigest, FormatError> {
@@ -652,6 +673,8 @@ fn needs_a_password(error: &sevenz_rust2::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
+
     use super::*;
     use omnileaf_testkit::{ArchiveEntry as FixtureEntry, DrawnScan, Packing, ScratchFolder, cb7};
 
@@ -663,6 +686,11 @@ mod tests {
         seed: 0,
         grain: 160,
     };
+
+    fn opened(path: &Path) -> SevenZipBook {
+        let file = StoredFile::from(File::open(path).unwrap());
+        SevenZipBook::from_file(file, path, &Limits::default()).unwrap()
+    }
 
     fn packed_bytes_for_headers(count: u64) -> u64 {
         let folder = ScratchFolder::new("solid-header-work");
@@ -682,8 +710,7 @@ mod tests {
             })
             .collect();
         let path = folder.write("book.cb7", &cb7(&entries, Packing::Solid).unwrap());
-        let mut book =
-            SevenZipBook::from_file(File::open(&path).unwrap(), &path, &Limits::default()).unwrap();
+        let mut book = opened(&path);
         assert_eq!(book.archive.blocks.len(), 1);
         let before = book.source.bytes_read();
         let mut seen = Vec::new();
@@ -756,8 +783,7 @@ mod tests {
             },
         ];
         let path = folder.write("book.cb7", &cb7(&entries, Packing::Solid).unwrap());
-        let mut book =
-            SevenZipBook::from_file(File::open(&path).unwrap(), &path, &Limits::default()).unwrap();
+        let mut book = opened(&path);
         assert!(book.archive.pack_sizes().iter().sum::<u64>() < CANCEL_CHECK_BYTES);
         let visited = RefCell::new(Vec::new());
         let checks = Cell::new(0);
@@ -796,8 +822,7 @@ mod tests {
             },
         ];
         let path = folder.write("book.cb7", &cb7(&entries, Packing::Solid).unwrap());
-        let book =
-            SevenZipBook::from_file(File::open(&path).unwrap(), &path, &Limits::default()).unwrap();
+        let book = opened(&path);
         let dictionary: u64 = book.archive.blocks[0]
             .coders
             .iter()

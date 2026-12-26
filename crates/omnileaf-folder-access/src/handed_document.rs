@@ -8,7 +8,7 @@ use std::{
 };
 
 use crate::{streamed_copy::StreamedCopies, tree_messages::one_name};
-use omnileaf_formats::{Details, Entry, Storage};
+use omnileaf_formats::{Details, Entry, Storage, StoredFile};
 
 const CONTENT_SCHEME: &str = "content://";
 const UNNAMED_DOCUMENT: &str = "Comic";
@@ -99,9 +99,9 @@ impl Storage for HandedDocumentStorage {
     }
 
     /// An unlinked file reopens through `/proc/self/fd` on Linux and Android with a position of its own, where `try_clone` would share one.
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.is_the_document(file)?;
-        File::open(format!("/proc/self/fd/{}", self.copy.as_raw_fd()))
+        File::open(format!("/proc/self/fd/{}", self.copy.as_raw_fd())).map(StoredFile::from)
     }
 }
 
@@ -135,7 +135,7 @@ mod tests {
         }
     }
 
-    fn read_all(mut file: File) -> Vec<u8> {
+    fn read_all(mut file: StoredFile) -> Vec<u8> {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).unwrap();
         bytes
