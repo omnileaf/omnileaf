@@ -10,6 +10,7 @@
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
   import { followFingers } from "./fingers";
+  import { beforeGliding, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
   import { areaOf, HeldFocus, type HeldRow, holdRow } from "./held-row";
   import { type DrawnRow, listReorder } from "./list-reorder";
@@ -427,6 +428,10 @@
     if (heights === undefined || keeping !== undefined) {
       return false;
     }
+    if (shift !== 0 && isGoingToTop(shownFrame)) {
+      shift = 0;
+      return true;
+    }
     const placed = { heights, shift };
     const due = shiftDue(placed, seen, EXTRA_ROWS);
     if (due === "none") {
@@ -444,6 +449,16 @@
     }
     await dropShift(shownFrame, isSeenToMove);
     return true;
+  }
+
+  function isGoingToTop(shownFrame: HTMLDivElement): boolean {
+    return isHeadedForTheTop(scrollerOf(shownFrame));
+  }
+
+  async function layOutPlainly(scroller: Element): Promise<void> {
+    if (frame !== null && scrollerOf(frame) === scroller) {
+      await dropShift(frame, seen.bottom > 0);
+    }
   }
 
   async function dropShift(
@@ -663,7 +678,12 @@
     held: Held | undefined,
     isAfresh: boolean,
   ): Promise<void> {
-    if (held === undefined || heights === undefined || measure === undefined) {
+    if (
+      held === undefined ||
+      heights === undefined ||
+      measure === undefined ||
+      isGoingToTop(shownFrame)
+    ) {
       shift = 0;
       return;
     }
@@ -825,19 +845,16 @@
     if (frame === null || heights === undefined || measure === undefined) {
       return;
     }
-    const scale = measurableScaleOf(frame);
-    if (scale !== undefined) {
-      seeNow(frame, scale);
-    }
     const held =
-      keeping !== undefined
-        ? undefined
-        : shiftForNewItems(before, seen, {
+      keeping === undefined
+        ? shiftForNewItems(before, seen, {
             heights,
             columns: measure.columns,
             indexOf: (item) => indexByKey.get(key(item)),
-          });
-    shift = held ?? 0;
+          })
+        : undefined;
+    const isLeftAlone = held === undefined || held === 0;
+    shift = isLeftAlone || isGoingToTop(frame) ? 0 : held;
     noteShown();
     if (held === undefined) {
       lastShown = undefined;
@@ -908,6 +925,7 @@
 
   onMount(() => {
     followFingers();
+    const stopLayingOutPlainly = beforeGliding(layOutPlainly);
     const notifyActiveOption = onActiveOptionChange;
     onRevealReady?.(revealItem);
     onRowsReady?.({ has: (one) => indexByKey.has(one), keep: keepRow });
@@ -931,6 +949,7 @@
     });
     window.addEventListener("resize", lookAtSizes, { passive: true });
     return () => {
+      stopLayingOutPlainly();
       stopWaitingToLook?.();
       stopWaitingForRest?.();
       reorder.stop();

@@ -5,6 +5,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { dockedBarRoom } from "#lib/notices/toast-room.ts";
   import { followFingers, isTouched } from "#lib/virtual-grid/fingers.ts";
+  import { jumpToTop } from "#lib/virtual-grid/go-to-top.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
   const SCREENS_FOR_A_HANDLE = 8;
@@ -285,7 +286,12 @@
       Math.max(0, (event.clientY - grabbedAt - frame.top) / travel),
     );
     fraction = next;
-    scroller.scrollTop = next * (scroller.scrollHeight - scroller.clientHeight);
+    if (next === 0) {
+      jumpToTop(scroller);
+    } else {
+      scroller.scrollTop =
+        next * (scroller.scrollHeight - scroller.clientHeight);
+    }
   }
 
   function drop(): void {

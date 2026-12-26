@@ -103,6 +103,7 @@
     noticeWords,
     startUpdateNotices,
   } from "#lib/updates/update-notices.svelte.ts";
+  import { glideToTop, jumpToTop } from "#lib/virtual-grid/go-to-top.ts";
 
   import type { LayoutProps } from "./$types";
 
@@ -141,11 +142,12 @@
       return;
     }
     event.preventDefault();
-    if (tap === "scrollToTop") {
-      main?.scrollTo({
-        top: 0,
-        behavior: animations.moves("navigation") ? "smooth" : "auto",
-      });
+    if (tap === "scrollToTop" && main !== null) {
+      if (animations.moves("navigation")) {
+        void glideToTop(main);
+      } else {
+        jumpToTop(main);
+      }
     }
   }
   const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
