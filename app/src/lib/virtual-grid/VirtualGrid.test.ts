@@ -1335,6 +1335,7 @@ interface Covers {
   readonly heightOf?: RowHeight;
   readonly baseElement?: HTMLElement;
   readonly drawnAs?: string;
+  readonly trailingGap?: "kept" | "dropped";
 }
 
 async function renderCovers({
@@ -1528,6 +1529,36 @@ test.each([
   },
 );
 
+test.each([
+  { columns: 1, trailingGap: "kept" },
+  { columns: 4, trailingGap: "kept" },
+  { columns: 4, trailingGap: "dropped" },
+] as const)(
+  "leaves what follows in place as its last rows, $columns to each, come into view, the gap under them $trailingGap",
+  async ({ columns, trailingGap }) => {
+    const after = addSpace("after", 4000);
+    const { frame } = await renderCovers({
+      columns,
+      trailingGap,
+      heightOf: (row) => (row > 100 ? TALL_ROW : SHORT_ROW),
+    });
+    document.body.append(after);
+    window.scrollTo(0, frame.offsetTop + frame.offsetHeight + 600);
+    await settled();
+    const tops = [after.getBoundingClientRect().top];
+
+    for (let step = 0; step < FRAMES_SCROLLED * 2; step += 1) {
+      window.scrollBy(0, -SCROLL_STEP);
+      await nextFrame();
+      tops.push(after.getBoundingClientRect().top);
+    }
+
+    expect(tops.slice(1).map((top, index) => top - (tops[index] ?? 0))).toEqual(
+      Array.from({ length: FRAMES_SCROLLED * 2 }, () => SCROLL_STEP),
+    );
+  },
+);
+
 test("leaves no gap or cut at the first row after a jump to the top", async () => {
   const { list, frame } = await renderCovers({ heightOf: tallAboveMiddle });
   await jumpToRow(frame, 60);
@@ -1680,15 +1711,32 @@ test("measures none of its rows on a frame that draws no other ones", async () =
   expect(measuring.mock.contexts.filter((one) => rows.has(one))).toEqual([]);
 });
 
-test.each([1, 4])(
-  "lays out none of its rows, %i to each, while they are far off the screen",
-  async (columns) => {
-    const { list } = await renderCovers({ columns, rows: 20 });
-    addSpace("after", 9000);
-    window.scrollTo(0, 6000);
+test("lays out none of its rows, several items to each, while they are far off the screen", async () => {
+  const { list } = await renderCovers({ rows: 20 });
+  addSpace("after", 9000);
+  window.scrollTo(0, 6000);
 
-    await expect
-      .poll(() => list.element().childElementCount, { timeout: 2000 })
-      .toBe(0);
-  },
-);
+  await expect
+    .poll(() => list.element().childElementCount, { timeout: 2000 })
+    .toBe(0);
+});
+
+test("keeps the last rows of a list of single rows laid out while it is far above the screen", async () => {
+  const { list } = await renderCovers({ columns: 1, rows: 20 });
+  addSpace("after", 9000);
+  window.scrollTo(0, 6000);
+
+  await expect
+    .element(list.getByText("Sample 20", { exact: true }))
+    .toBeInTheDocument();
+});
+
+test("lays out the first rows of a list of single rows while it is far below the screen", async () => {
+  addSpace("before", 6000);
+
+  const { list } = await renderCovers({ columns: 1, rows: 20 });
+
+  await expect
+    .element(list.getByText("Sample 1", { exact: true }))
+    .toBeInTheDocument();
+});

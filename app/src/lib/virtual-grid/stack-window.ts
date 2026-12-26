@@ -9,6 +9,8 @@ export interface RowLayout {
   readonly count: number;
   readonly isHeading: readonly boolean[];
   readonly strides: Strides;
+  /** The gap that a row's stride takes in and the last row has none of. */
+  readonly gapLeftOut?: number;
 }
 
 export interface StackWindow {
@@ -51,10 +53,11 @@ export class RowHeights {
   }
 
   heightOf(row: number): number {
-    const { isHeading, strides } = this.#layout;
+    const { count, isHeading, strides, gapLeftOut = 0 } = this.#layout;
     return (
       this.#measured.get(row) ??
-      (isHeading[row] === true ? strides.heading : strides.row)
+      (isHeading[row] === true ? strides.heading : strides.row) -
+        (row === count - 1 ? gapLeftOut : 0)
     );
   }
 
@@ -157,18 +160,27 @@ function rowsAround(heights: RowHeights, { top, bottom }: Seen): Seen {
   };
 }
 
+interface Placement {
+  readonly shift?: number;
+  /** Whether a list far off the screen still draws the rows nearest to it. */
+  readonly keepsNearest?: boolean;
+}
+
 /** The rows to draw, each `shift` px below where the heights alone put it. Rows that would start above the list itself wait until the shift is gone. */
 export function stackWindow(
   heights: RowHeights,
   seen: Seen,
   extraRows: number,
-  shift = 0,
+  { shift = 0, keepsNearest = false }: Placement = {},
 ): StackWindow {
   const { count } = heights;
-  const around = rowsAround(heights, {
+  const reached = rowsAround(heights, {
     top: seen.top - shift,
     bottom: seen.bottom - shift,
   });
+  const around = keepsNearest
+    ? { top: Math.min(reached.top, count), bottom: Math.max(reached.bottom, 0) }
+    : reached;
   const lowest = shift < 0 ? firstRowInside(heights, shift) : 0;
   const start = Math.min(Math.max(around.top - extraRows, lowest), count);
   const end = Math.min(Math.max(around.bottom + extraRows, start), count);

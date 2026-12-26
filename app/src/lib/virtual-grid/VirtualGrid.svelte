@@ -101,7 +101,7 @@
     readonly columns: number;
     readonly rowStride: number;
     readonly headingStride: number | undefined;
-    readonly droppedRowGap: number;
+    readonly gapLeftOut: number;
   }
 
   interface MeasuredRow {
@@ -120,7 +120,7 @@
     readonly columns: number;
     readonly rowStride: number | undefined;
     readonly headingStride: number | undefined;
-    readonly droppedRowGap: number;
+    readonly gapLeftOut: number;
     readonly rows: readonly MeasuredRow[];
   }
 
@@ -181,12 +181,13 @@
     if (measure === undefined) {
       return undefined;
     }
-    const { columns, rowStride, headingStride } = measure;
+    const { columns, rowStride, headingStride, gapLeftOut } = measure;
     return new RowHeights(
       {
         count: Math.ceil(count / columns),
         isHeading: columns === 1 ? headings : [],
         strides: { row: rowStride, heading: headingStride ?? rowStride },
+        gapLeftOut,
       },
       heightsRemembered(columns),
     );
@@ -209,20 +210,18 @@
     if (measure === undefined || rows === undefined) {
       return undefined;
     }
-    const { columns, droppedRowGap } = measure;
+    const { columns } = measure;
     const { start, end, before, size } = stackWindow(
       rows,
       drawnAround,
       EXTRA_ROWS,
-      shift,
+      { shift, keepsNearest: columns === 1 },
     );
-    const hasGapToDrop =
-      columns > 1 && rows.count > 0 && !rows.isMeasured(rows.count - 1);
     return {
       start: Math.min(start * columns, count),
       end: Math.min(end * columns, count),
       before,
-      size: Math.max(0, size - (hasGapToDrop ? droppedRowGap : 0)),
+      size,
     };
   });
   const drawn = $derived(
@@ -311,11 +310,15 @@
       columns,
       rowStride: strideOf(false) ?? loneRowStride(grid, scale),
       headingStride: strideOf(true),
-      droppedRowGap: trailingGap === "dropped" ? rowGapOf(grid) : 0,
+      gapLeftOut: leavesOutLastGap(columns) ? rowGapOf(grid) : 0,
       rows: Number.isInteger(firstRow)
         ? measuredRows.map(({ row, height }) => ({ row, height }))
         : [],
     };
+  }
+
+  function leavesOutLastGap(columns: number): boolean {
+    return columns === 1 || trailingGap === "dropped";
   }
 
   function loneRowStride(
@@ -336,7 +339,7 @@
     if (columns === 1) {
       return laidOutSize(box.height, scale);
     }
-    const gap = trailingGap === "dropped" ? 0 : rowGapOf(grid);
+    const gap = leavesOutLastGap(columns) ? 0 : rowGapOf(grid);
     return (
       laidOutSize(grid.getBoundingClientRect().bottom - box.top, scale) + gap
     );
@@ -600,7 +603,7 @@
     columns,
     rowStride = 0,
     headingStride,
-    droppedRowGap,
+    gapLeftOut,
     rows,
   }: Reading): boolean {
     const isInOtherColumns = measure?.columns !== columns;
@@ -608,7 +611,7 @@
     for (const row of rows) {
       rememberRow(columns, row);
     }
-    measure = { columns, rowStride, headingStride, droppedRowGap };
+    measure = { columns, rowStride, headingStride, gapLeftOut };
     if (isInOtherColumns) {
       onColumns?.(columns);
     }
@@ -620,7 +623,7 @@
       return false;
     }
     const known = heights;
-    const { columns, droppedRowGap } = measure;
+    const { columns, gapLeftOut } = measure;
     const headingStride = measure.headingStride ?? reading.headingStride;
     const changes = reading.rows.filter(
       ({ row, height }) =>
@@ -635,12 +638,12 @@
     }
     const isLaidOutOtherwise =
       headingStride !== measure.headingStride ||
-      droppedRowGap !== reading.droppedRowGap;
+      gapLeftOut !== reading.gapLeftOut;
     if (isLaidOutOtherwise) {
       measure = {
         ...measure,
         headingStride,
-        droppedRowGap: reading.droppedRowGap,
+        gapLeftOut: reading.gapLeftOut,
       };
     }
     return isLaidOutOtherwise || changes.length > 0;

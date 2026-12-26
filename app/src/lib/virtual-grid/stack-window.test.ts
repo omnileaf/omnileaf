@@ -201,6 +201,19 @@ test("moves only the rows below one that is measured again", () => {
   expect(heights.heightOf(4)).toBe(90);
 });
 
+test("expects the last row to have no gap under it where that is left out", () => {
+  const heights = new RowHeights({
+    ...layoutOf(runsOf(3)),
+    gapLeftOut: 12,
+  });
+  const whole = heights.offsetOf(4);
+
+  heights.measure(3, ROW - 12);
+
+  expect(whole).toBe(HEADING + 3 * ROW - 12);
+  expect(heights.offsetOf(4)).toBe(whole);
+});
+
 test("tells which rows it has measured", () => {
   const heights = heightsOf(runsOf(3));
 
@@ -229,7 +242,9 @@ test("draws every row the shift above it moves", () => {
   const heights = heightsOf(runsOf(12, 12));
   const top = heights.offsetOf(14);
 
-  const window = stackWindow(heights, { top, bottom: top + ROW }, 1, -ROW);
+  const window = stackWindow(heights, { top, bottom: top + ROW }, 1, {
+    shift: -ROW,
+  });
 
   expect([window.start, window.end]).toEqual([14, 17]);
   expect(window.before).toBe(heights.offsetOf(14) - ROW);
@@ -239,12 +254,9 @@ test("draws every row the shift above it moves", () => {
 test("leaves out rows a shift would put above the start of the list", () => {
   const heights = heightsOf(runsOf(12));
 
-  const window = stackWindow(
-    heights,
-    { top: ROW, bottom: 2 * ROW },
-    3,
-    -(HEADING + ROW / 2),
-  );
+  const window = stackWindow(heights, { top: ROW, bottom: 2 * ROW }, 3, {
+    shift: -(HEADING + ROW / 2),
+  });
 
   expect(window.start).toBe(2);
   expect(window.before).toBe(ROW / 2);
@@ -262,6 +274,23 @@ test.each([
 
   expect([window.start, window.end]).toEqual([start, start]);
 });
+
+test.each([
+  { where: "above", seen: { top: 900, bottom: 1200 }, start: 3, end: 5 },
+  { where: "below", seen: { top: -900, bottom: -300 }, start: 0, end: 2 },
+])(
+  "draws the nearest rows of a list far $where the screen that always shows some",
+  ({ seen, start, end }) => {
+    const window = stackWindow(
+      heightsOf([false, false, false, false, false]),
+      seen,
+      2,
+      { keepsNearest: true },
+    );
+
+    expect([window.start, window.end]).toEqual([start, end]);
+  },
+);
 
 test("estimates headings not yet drawn from the heading stride alone", () => {
   const heights = new RowHeights(
