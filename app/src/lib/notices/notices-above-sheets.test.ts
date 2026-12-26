@@ -13,7 +13,7 @@ import NoticeOverConfirmHarness from "./NoticeOverConfirmHarness.svelte";
 import NoticeOverSheetHarness from "./NoticeOverSheetHarness.svelte";
 import { Notices } from "./notices";
 import RestingRowHarness from "./RestingRowHarness.svelte";
-import { restingBoxOf } from "./toast-room";
+import { isModalOverNotices, restingBoxOf } from "./toast-room";
 
 const PHONE = { width: 390, height: 844 };
 const PHONES = ["android", "ios"] as const satisfies readonly Platform[];
@@ -201,6 +201,29 @@ function noticesColumn(): Element {
   }
   return toaster;
 }
+
+test.each([
+  { isFull: true, place: "has a notice wait under a sheet" },
+  { isFull: false, place: "sets a notice over the empty part of a sheet" },
+])("$place with no room above it on android", async ({ isFull }) => {
+  followCorePlatform("android");
+  const notices = new Notices(undefined, "toasts", false);
+  const screen = await render(NoticeOverSheetHarness, {
+    notices,
+    platform: "android",
+    isFull,
+    onDismiss: vi.fn(),
+  });
+  notices.show({ tone: "plain", icon: CircleCheck, title: "Details saved" });
+  await expect
+    .element(page.getByRole("listitem").filter({ hasText: "Details saved" }))
+    .toBeVisible();
+
+  await expect.poll(isModalOverNotices).toBe(isFull);
+
+  await screen.rerender({ isOpen: false });
+  await expect.poll(isModalOverNotices).toBe(false);
+});
 
 test("keeps the notices above where the sheet's Done comes to rest while the sheet is still sliding in on android", async () => {
   followCorePlatform("android");

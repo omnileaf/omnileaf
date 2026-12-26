@@ -42,11 +42,27 @@ function firstControl(scroller: HTMLElement): Element | undefined {
   );
 }
 
-/** Whether the control a sheet's list opens on needs more than the top `clear` pixels: either it is taller than that, or the list opens with a part of it further down. */
-export function cutsFirstControl(
-  scroller: HTMLElement,
-  clear: number,
-): boolean {
+/** The tallest single line of words in a scroller, as drawn. */
+function tallestLine(scroller: HTMLElement): number {
+  const range = document.createRange();
+  let tallest = 0;
+  for (const part of scroller.querySelectorAll("*")) {
+    if (!saysWords(part) || part.closest("[aria-hidden=true]") !== null) {
+      continue;
+    }
+    for (const node of part.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        range.selectNodeContents(node);
+        for (const { width, height } of range.getClientRects()) {
+          tallest = width > 1 ? Math.max(tallest, height) : tallest;
+        }
+      }
+    }
+  }
+  return tallest;
+}
+
+function cutsFirstControl(scroller: HTMLElement, clear: number): boolean {
   const control = firstControl(scroller);
   if (control === undefined) {
     return false;
@@ -58,4 +74,13 @@ export function cutsFirstControl(
     scroller.clientTop +
     scroller.scrollTop;
   return height > clear || (start < clear && start + height > clear);
+}
+
+/** Whether the top `clear` pixels of a sheet's list are too few to use it by: none at all, less than a whole line of its words, or a part of the control it opens on. */
+export function leavesTooLittle(scroller: HTMLElement, clear: number): boolean {
+  return (
+    clear <= 0 ||
+    cutsFirstControl(scroller, clear) ||
+    tallestLine(scroller) > clear
+  );
 }
