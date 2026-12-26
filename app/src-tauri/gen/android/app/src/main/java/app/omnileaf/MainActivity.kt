@@ -55,6 +55,9 @@ class MainActivity : OneWindowActivity() {
             )
         AppLockGate(this, coverCallbacks)
     }
+    internal val recentsGuard by lazy {
+        RecentsGuard(this) { pageBackground ?: getColor(R.color.page_background_light) }
+    }
 
     internal var backNavigation: BackNavigation? = null
         private set
@@ -74,6 +77,7 @@ class MainActivity : OneWindowActivity() {
         showPageBackground(startingBackground)
         super.onCreate(savedInstanceState)
         appLock.watch()
+        recentsGuard.watch()
         lifecycle.addObserver(reportScreenshots)
     }
 
