@@ -10,7 +10,7 @@ export const commands = {
 	whatsNew: () => __TAURI_INVOKE<WhatsNew>("whats_new"),
 	whatsNewNotice: (lastSeen: LastSeen) => __TAURI_INVOKE<WhatsNewNotice>("whats_new_notice", { lastSeen }),
 	libraryProblem: () => __TAURI_INVOKE<"writtenByANewerVersion" | "couldNotOpen" | null>("library_problem"),
-	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | null>("home_arrival"),
+	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | "driveUnfit" | null>("home_arrival"),
 	addLibraryFolder: (kept: ResultKept, linkedBefore: {
 	name: string,
 	place: string,
@@ -982,7 +982,7 @@ export type HistorySeries = {
 	title: string,
 };
 
-export type HomeArrival = "moved" | "moveFailed";
+export type HomeArrival = "moved" | "moveFailed" | "driveUnfit";
 
 /**  The backup taken from the ones an earlier install left in the home folder, with the day in its name. */
 export type HomeBackupChosen = {

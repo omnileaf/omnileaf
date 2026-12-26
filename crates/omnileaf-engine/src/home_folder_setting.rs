@@ -39,6 +39,7 @@ pub enum HomeChoice {
 pub enum HomeArrival {
     Moved,
     MoveFailed,
+    DriveUnfit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -219,7 +220,11 @@ impl HomeFolderSetting {
             tracing::error!(error = %describe_error(&error), "move the library into the new home folder, so it stays where it was");
             let home = home_with_library(from)?;
             self.store(&StoredHome::At { home: home.clone() })?;
-            return Ok(HomeAtLaunch::arrived(home, HomeArrival::MoveFailed));
+            let arrival = match error {
+                HomeFolderError::DriveUnfit { .. } => HomeArrival::DriveUnfit,
+                _ => HomeArrival::MoveFailed,
+            };
+            return Ok(HomeAtLaunch::arrived(home, arrival));
         }
         self.store(&StoredHome::Moved {
             from: from.clone(),
@@ -424,7 +429,7 @@ mod tests {
 
         assert_eq!(
             launch,
-            HomeAtLaunch::arrived(data.path().to_path_buf(), HomeArrival::MoveFailed)
+            HomeAtLaunch::arrived(data.path().to_path_buf(), HomeArrival::DriveUnfit)
         );
         assert!(names_in(other.path()).is_empty());
         assert!(
@@ -434,6 +439,28 @@ mod tests {
             )
             .unwrap()
         );
+        library_in(&setting.home().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn keeps_the_old_home_when_a_copy_already_in_place_would_not_open() {
+        let data = ScratchFolder::new("unfit-placed-data");
+        let other = ScratchFolder::new("unfit-placed-other");
+        library_in(data.path());
+        setting_on(&data, Drive::AS_IT_IS)
+            .move_to(other.path())
+            .await
+            .unwrap();
+        finish_move(Drive::AS_IT_IS, data.path(), other.path()).unwrap();
+        let setting = setting_on(&data, Drive::without_shared_memory());
+
+        let launch = setting.home_at_launch().await.unwrap();
+
+        assert_eq!(
+            launch,
+            HomeAtLaunch::arrived(data.path().to_path_buf(), HomeArrival::DriveUnfit)
+        );
+        assert_eq!(names_in(other.path()), [DATABASE_FILE]);
         library_in(&setting.home().await.unwrap());
     }
 
