@@ -50,22 +50,9 @@ const IS_NOT_CONNECTED: &str = concat!(
     " WHERE series.id = ?1"
 );
 
-/// Starts from the missing folders shown anyway, since every listing already leaves out a series only hidden folders hold, and stops at the first file still there.
-const NOT_CONNECTED_THOUGH_SHOWN: &str = "SELECT gathered_ids(series.id) FROM series
-    WHERE series.local_id IN (
-        SELECT book.series_local_id FROM library_root
-        CROSS JOIN book_file ON book_file.root_id = library_root.id
-        CROSS JOIN book ON book.id = book_file.book_id
-        WHERE library_root.unavailable_since_ms IS NOT NULL
-            AND library_root.shows_while_missing
-    )
-    AND NOT EXISTS (
-        SELECT 1 FROM book
-        JOIN book_file ON book_file.book_id = book.id
-        JOIN library_root ON library_root.id = book_file.root_id
-        WHERE book.series_local_id = series.local_id
-            AND library_root.unavailable_since_ms IS NULL
-    )";
+/// Leaves the series only hidden folders hold unread, since every listing already leaves them out.
+const NOT_CONNECTED_THOUGH_SHOWN: &str = "SELECT gathered_ids(id)
+    FROM series INDEXED BY series_shown_while_missing WHERE is_shown_while_missing";
 
 const IS_BOOK_NOT_CONNECTED: &str = is_book_not_connected!("?1");
 
@@ -194,8 +181,24 @@ pub fn missing_root_of_book(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
+    use omnileaf_sync_proto::SourceId;
+    use proptest::{collection::vec, prelude::*, test_runner::TestRunner};
+    use rusqlite::Transaction;
+
     use super::*;
-    use crate::scratch::ScratchLibrary;
+    use crate::{
+        Database,
+        catalog::{
+            root::{RootId, remove_root},
+            section_series_ids::section_series_ids,
+            series_listing::SeriesFilter,
+            series_place::SeriesSection,
+        },
+        scratch::ScratchLibrary,
+        sql_functions::add_sql_functions,
+    };
 
     #[test]
     fn looks_for_a_missing_folder_in_the_few_folders_there_are() {
@@ -231,24 +234,14 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_series_shown_while_not_connected_from_the_files_of_the_missing_folders() {
+    fn reads_the_series_shown_while_not_connected_from_an_index_of_nothing_else() {
         let scratch = ScratchLibrary::new("connection-shown-plan");
 
         let plan = scratch.query_plan(NOT_CONNECTED_THOUGH_SHOWN);
 
         assert_eq!(
             plan,
-            [
-                "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
-                "LIST SUBQUERY 1",
-                "SCAN library_root",
-                "SEARCH book_file USING INDEX sqlite_autoindex_book_file_1 (root_id=?)",
-                "SEARCH book USING PRIMARY KEY (id=?)",
-                "CORRELATED SCALAR SUBQUERY 2",
-                "SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
-                "SEARCH book_file USING INDEX book_file_by_book (book_id=?)",
-                "SEARCH library_root USING INTEGER PRIMARY KEY (rowid=?)",
-            ]
+            ["SCAN series USING COVERING INDEX series_shown_while_missing"]
         );
     }
 
@@ -325,5 +318,254 @@ mod tests {
                 "SEARCH library_root USING INTEGER PRIMARY KEY (rowid=?)",
             ]
         );
+    }
+
+    const SERIES: u8 = 3;
+    const BOOKS: u8 = 6;
+    const FOLDERS: u8 = 3;
+
+    #[derive(Clone, Debug, PartialEq)]
+    enum Change {
+        AddBook {
+            book: u8,
+            series: u8,
+        },
+        MoveBook {
+            book: u8,
+            series: u8,
+        },
+        RemoveBook(u8),
+        AddFile {
+            book: u8,
+            folder: u8,
+        },
+        MoveFileToFolder {
+            file: u8,
+            folder: u8,
+        },
+        MoveFileToBook {
+            file: u8,
+            book: u8,
+        },
+        RemoveFile(u8),
+        SetFolder {
+            folder: u8,
+            missing: bool,
+            shown: bool,
+        },
+        RemoveFolder(u8),
+        RemoveFolderAndItsBooks(u8),
+        JoinSeries {
+            from: u8,
+            to: u8,
+        },
+        RemoveSeries(u8),
+    }
+
+    fn any_change() -> impl Strategy<Value = Change> {
+        let (series, book, folder) = (1..=SERIES, 1..=BOOKS, 1..=FOLDERS);
+        prop_oneof![
+            4 => (book.clone(), series.clone())
+                .prop_map(|(book, series)| Change::AddBook { book, series }),
+            3 => (book.clone(), series.clone())
+                .prop_map(|(book, series)| Change::MoveBook { book, series }),
+            1 => book.clone().prop_map(Change::RemoveBook),
+            8 => (book.clone(), folder.clone())
+                .prop_map(|(book, folder)| Change::AddFile { book, folder }),
+            3 => (any::<u8>(), folder.clone())
+                .prop_map(|(file, folder)| Change::MoveFileToFolder { file, folder }),
+            5 => (any::<u8>(), book).prop_map(|(file, book)| Change::MoveFileToBook { file, book }),
+            4 => any::<u8>().prop_map(Change::RemoveFile),
+            8 => (folder.clone(), any::<bool>(), any::<bool>())
+                .prop_map(|(folder, missing, shown)| Change::SetFolder { folder, missing, shown }),
+            2 => folder.clone().prop_map(Change::RemoveFolder),
+            1 => folder.prop_map(Change::RemoveFolderAndItsBooks),
+            3 => (series.clone(), series.clone())
+                .prop_map(|(from, to)| Change::JoinSeries { from, to }),
+            1 => series.prop_map(Change::RemoveSeries),
+        ]
+    }
+
+    fn add_series_and_folders(connection: &Connection) {
+        for series in 1..=SERIES {
+            connection
+                .execute(
+                    "INSERT OR IGNORE INTO series
+                        (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                    VALUES (?1, ?2, ?3, ?1, 'Sample', x'', 0)",
+                    (series, id_numbered(series), SourceId::local().as_bytes()),
+                )
+                .unwrap();
+        }
+        for folder in 1..=FOLDERS {
+            connection
+                .execute(
+                    "INSERT OR IGNORE INTO library_root
+                        (id, kind, locator_kind, location, added_at_ms)
+                    VALUES (?1, 'linked', 'path', ?2, 0)",
+                    (folder, [folder]),
+                )
+                .unwrap();
+        }
+    }
+
+    fn id_numbered(number: u8) -> [u8; 16] {
+        (0x8000_8000_0000_0000_0000_u128 | u128::from(number)).to_be_bytes()
+    }
+
+    fn file_picked(connection: &Connection, pick: u8) -> Option<i64> {
+        connection
+            .prepare_cached(
+                "SELECT id FROM book_file ORDER BY id
+                LIMIT 1 OFFSET ?1 % max(1, (SELECT count(*) FROM book_file))",
+            )
+            .unwrap()
+            .query_row([pick], |row| row.get(0))
+            .optional()
+            .unwrap()
+    }
+
+    fn apply(connection: &Transaction<'_>, change: &Change) {
+        add_series_and_folders(connection);
+        match *change {
+            Change::AddBook { book, series } => connection.execute(
+                "INSERT OR IGNORE INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                VALUES (?1, ?2, 'Volume 01', x'', ?3)",
+                (id_numbered(book), series, book % 3),
+            ),
+            Change::MoveBook { book, series } => connection.execute(
+                "UPDATE book SET series_local_id = ?2 WHERE id = ?1",
+                (id_numbered(book), series),
+            ),
+            Change::RemoveBook(book) => {
+                connection.execute("DELETE FROM book WHERE id = ?1", [id_numbered(book)])
+            }
+            Change::AddFile { book, folder } => connection.execute(
+                "INSERT OR IGNORE INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                SELECT id, ?2, id, 1, 0 FROM book WHERE id = ?1",
+                (id_numbered(book), folder),
+            ),
+            Change::MoveFileToFolder { file, folder } => connection.execute(
+                "UPDATE OR IGNORE book_file SET root_id = ?2 WHERE id = ?1",
+                (file_picked(connection, file), folder),
+            ),
+            Change::MoveFileToBook { file, book } => connection.execute(
+                "UPDATE book_file SET book_id = ?2
+                WHERE id = ?1 AND EXISTS (SELECT 1 FROM book WHERE id = ?2)",
+                (file_picked(connection, file), id_numbered(book)),
+            ),
+            Change::RemoveFile(file) => connection.execute(
+                "DELETE FROM book_file WHERE id = ?1",
+                [file_picked(connection, file)],
+            ),
+            Change::SetFolder { folder, missing, shown } => connection.execute(
+                "UPDATE library_root SET unavailable_since_ms = ?2, shows_while_missing = ?3
+                WHERE id = ?1",
+                (folder, missing.then_some(1), shown),
+            ),
+            Change::RemoveFolder(folder) => {
+                connection.execute("DELETE FROM library_root WHERE id = ?1", [folder])
+            }
+            Change::RemoveFolderAndItsBooks(folder) => {
+                remove_root(connection, RootId(folder.into())).unwrap();
+                return;
+            }
+            Change::JoinSeries { from, to } => connection.execute(
+                "UPDATE book SET series_local_id = ?2 WHERE series_local_id = ?1",
+                (from, to),
+            ),
+            Change::RemoveSeries(series) => {
+                connection.execute("DELETE FROM series WHERE local_id = ?1", [series])
+            }
+        }
+        .unwrap();
+    }
+
+    /// Each series with whether it is out of reach and whether it is shown while missing.
+    type Marks = Vec<(u8, bool, bool)>;
+
+    fn marks(connection: &Connection, sql: &str) -> Marks {
+        connection
+            .prepare_cached(sql)
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    const READ_FROM_EVERY_FILE: &str = "SELECT series.local_id,
+            count(book_file.id) > 0 AND count(unavailable_since_ms) = count(book_file.id)
+                AND NOT max(shows_while_missing),
+            count(book_file.id) > 0 AND count(unavailable_since_ms) = count(book_file.id)
+                AND max(shows_while_missing)
+        FROM series
+        LEFT JOIN book ON book.series_local_id = series.local_id
+        LEFT JOIN book_file ON book_file.book_id = book.id
+        LEFT JOIN library_root ON library_root.id = book_file.root_id
+        GROUP BY series.local_id";
+
+    const CONNECTED_FROM_EVERY_FILE: &str = "SELECT series.id FROM series
+        JOIN book ON book.series_local_id = series.local_id
+        LEFT JOIN book_file ON book_file.book_id = book.id
+        LEFT JOIN library_root ON library_root.id = book_file.root_id
+        GROUP BY series.local_id
+        HAVING count(book_file.id) = 0 OR count(unavailable_since_ms) < count(book_file.id)
+        ORDER BY series.id";
+
+    fn connected_series(connection: &Connection) -> Vec<[u8; 16]> {
+        connection
+            .prepare_cached(CONNECTED_FROM_EVERY_FILE)
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn marks_the_series_shown_while_missing_as_reading_every_file_does_after_any_changes() {
+        let scratch = ScratchLibrary::new("connection-marks");
+        drop(Database::open(&scratch.config).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
+        let connection = RefCell::new(connection);
+
+        let outcome = TestRunner::new(ProptestConfig::with_cases(256)).run(
+            &vec(any_change(), 1..40),
+            |changes| {
+                let mut connection = connection.borrow_mut();
+                let undone = connection.transaction().unwrap();
+                for book in 1..=BOOKS {
+                    let (series, folder) = (book % SERIES + 1, book % FOLDERS + 1);
+                    apply(&undone, &Change::AddBook { book, series });
+                    apply(&undone, &Change::AddFile { book, folder });
+                }
+                for change in &changes {
+                    apply(&undone, change);
+                    prop_assert_eq!(
+                        marks(
+                            &undone,
+                            "SELECT local_id, is_out_of_reach, is_shown_while_missing
+                            FROM series ORDER BY local_id"
+                        ),
+                        marks(&undone, READ_FROM_EVERY_FILE),
+                        "after {:?}",
+                        change
+                    );
+                    let mut listed: Vec<[u8; 16]> =
+                        section_series_ids(&undone, &SeriesSection::All, &SeriesFilter::NONE)
+                            .unwrap()
+                            .iter()
+                            .map(|id| *id.as_bytes())
+                            .collect();
+                    listed.sort_unstable();
+                    prop_assert_eq!(listed, connected_series(&undone), "after {:?}", change);
+                }
+                Ok(())
+            },
+        );
+
+        assert_eq!(outcome, Ok(()));
     }
 }
