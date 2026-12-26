@@ -7,6 +7,7 @@ import {
   MEDIUM_MIN_WIDTH,
   test,
   viewportOf,
+  settle,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -204,6 +205,7 @@ test(
       .or(page.getByRole("button", { name: "Jump to page" }))
       .click();
     const jump = page.getByRole("dialog", { name: "Jump to page" });
+    await settle(jump);
     await jump
       .getByRole("textbox", { name: "Page number" })
       .fill(String(LAST_PAGE));

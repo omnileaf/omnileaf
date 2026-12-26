@@ -19,9 +19,10 @@ import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { followSimulatorWindow } from "./simulator-window.ts";
 import {
   type Capabilities,
+  delay,
   ELEMENT_TIMEOUT_MS,
   type Locator,
-  pollUntil,
+  POLL_INTERVAL_MS,
   Session,
   xpath,
 } from "./webdriver.ts";
@@ -95,30 +96,38 @@ export const ADD_FOLDER_BUTTON = xpath(
 export const FINISHED_SCAN_REPORT = xpath(
   "//*[@data-sonner-toast or @data-info-bar]//p[starts-with(normalize-space(), 'Added ')]",
 );
-const ON_LIBRARY_PAGE = "return location.pathname === '/';";
+const LIBRARY_PATH = "/";
 export const SHOWN_PATH = "return location.pathname;";
 
-async function stepTowardsTheLibrary(
-  session: Session,
-): Promise<true | undefined> {
-  if ((await session.run(ON_LIBRARY_PAGE)) === true) {
-    return true;
-  }
+async function stepTowardsTheLibrary(session: Session): Promise<void> {
   const back = await session.findWithin(BACK_LINK, 0);
   if (back === undefined) {
     await (await session.waitFor(LIBRARY_LINK)).click();
   } else {
     await back.clickUnlessStale();
   }
-  return undefined;
 }
 
+/** Counts its limit from the last page not shown before on the way, so a slow device has time for every step while a stuck page, or two that lead to each other, still runs out. */
 export async function openLibraryPage(session: Session): Promise<void> {
-  await pollUntil(
-    () => stepTowardsTheLibrary(session),
-    ELEMENT_TIMEOUT_MS,
-    "the library page",
-  );
+  const passed = new Set<unknown>();
+  let cameNearerAt = performance.now();
+  for (;;) {
+    const path = await session.run(SHOWN_PATH);
+    if (path === LIBRARY_PATH) {
+      return;
+    }
+    if (!passed.has(path)) {
+      passed.add(path);
+      cameNearerAt = performance.now();
+    } else if (performance.now() - cameNearerAt > ELEMENT_TIMEOUT_MS) {
+      throw new Error(
+        `the library page was not ready within ${String(ELEMENT_TIMEOUT_MS)} ms of reaching ${String(path)}`,
+      );
+    }
+    await stepTowardsTheLibrary(session);
+    await delay(POLL_INTERVAL_MS);
+  }
 }
 
 async function sessionCapabilities(app: AppUnderTest): Promise<Capabilities> {

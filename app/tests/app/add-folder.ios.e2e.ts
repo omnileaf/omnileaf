@@ -24,6 +24,7 @@ import {
   warmUpFilesPicker,
 } from "./files-picker.ts";
 import { relaunchOnSimulator } from "./ios-app-data.ts";
+import { noteWhenShown } from "./passing-notice.ts";
 import { SAMPLE_LIBRARY, writeSampleLibrary } from "./sample-library.ts";
 import { xpath } from "./webdriver.ts";
 
@@ -72,11 +73,10 @@ async function onMyDeviceFolder(): Promise<string> {
 
 async function addSampleLibrary(): Promise<string> {
   await openLibrarySettings(appSession());
+  const scanReport = await noteWhenShown(appSession(), FINISHED_SCAN_REPORT);
   await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
   await pickFolderInOnMyDevice(appSession(), SAMPLE_LIBRARY.name);
-  return (
-    await appSession().waitFor(FINISHED_SCAN_REPORT, SCAN_TIMEOUT_MS)
-  ).text();
+  return scanReport(SCAN_TIMEOUT_MS);
 }
 
 beforeAll(async () => {

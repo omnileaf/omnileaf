@@ -16,6 +16,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   test,
+  settle,
 } from "./fixtures.ts";
 
 const CATEGORIES = [
@@ -638,6 +639,7 @@ test.describe("in a library that keeps labels", () => {
 
     await page.getByRole("button", { name: "New category" }).click();
     const dialog = page.getByRole("dialog", { name: "New category" });
+    await settle(dialog);
     await dialog.getByRole("textbox", { name: "Name" }).fill("Seinen");
     await dialog.getByRole("button", { name: "Add" }).click();
 

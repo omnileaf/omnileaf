@@ -77,10 +77,32 @@ async function expectKeysToWinOverARestingMouse(menu: Locator): Promise<void> {
   await expect(items.last()).not.toBeFocused();
 }
 
+function widthLeftFor(item: Locator): Promise<number> {
+  return item.evaluate((element) => {
+    const menu = element.closest("[role=menu]");
+    if (menu === null) {
+      throw new Error("the item is outside a menu");
+    }
+    const room = getComputedStyle(menu);
+    const own = getComputedStyle(element);
+    return [
+      room.borderLeftWidth,
+      room.paddingLeft,
+      own.marginLeft,
+      own.marginRight,
+      room.paddingRight,
+      room.borderRightWidth,
+    ].reduce(
+      (left, edge) => left - Number.parseFloat(edge),
+      menu.getBoundingClientRect().width,
+    );
+  });
+}
+
 /** Checks a menu longer than its window: it stays in the window, its items keep its whole width, and the arrow keys bring each one into it. */
 async function expectToScrollInsideItself(menu: Locator): Promise<void> {
   const page = menu.page();
-  const { y, height, width } = await boxOf(menu);
+  const { y, height } = await boxOf(menu);
   expect(y).toBeGreaterThanOrEqual(SCREEN_EDGE_GAP - PART_PIXEL);
   expect(y + height).toBeLessThanOrEqual(
     viewportOf(page).height - SCREEN_EDGE_GAP + PART_PIXEL,
@@ -107,7 +129,10 @@ async function expectToScrollInsideItself(menu: Locator): Promise<void> {
   for (const item of [items.first(), items.last()]) {
     await item.scrollIntoViewIfNeeded();
     await item.click({ trial: true });
-    expect(Math.round((await boxOf(item)).width)).toBeGreaterThan(width - 16);
+    const { width } = await boxOf(item);
+    expect(Math.abs(width - (await widthLeftFor(item)))).toBeLessThan(
+      PART_PIXEL,
+    );
   }
 }
 
