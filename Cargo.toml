@@ -140,6 +140,7 @@ lto = false
 [profile.dev.package]
 argon2.opt-level = 3
 blake2.opt-level = 3
+blake3.opt-level = 3
 crc32fast.opt-level = 3
 fast_image_resize.opt-level = 3
 fdeflate.opt-level = 3
