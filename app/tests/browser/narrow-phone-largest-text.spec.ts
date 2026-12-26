@@ -62,7 +62,7 @@ const TITLED_SCREENS = [
   "backups settings",
   "history",
 ] as const;
-/** Sets a computer without Android's font in DejaVu Sans, drawn at about Roboto's width. */
+/** Narrows DejaVu Sans, which a computer without Android's font falls back to, to a little over Roboto's width. */
 const ANDROID_FONT_STAND_IN =
   '@font-face { font-family: Roboto; src: local("DejaVu Sans"); size-adjust: 95%; }';
 const HELD_CONTROLS = [
