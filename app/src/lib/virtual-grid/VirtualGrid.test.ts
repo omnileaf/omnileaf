@@ -1075,10 +1075,13 @@ test("lays out its rows once drawn at a size again after being drawn at none", a
 
 async function spaceUnderLastRow(
   trailingGap: "kept" | "dropped" | undefined,
+  options: { readonly count?: number; readonly cell?: typeof cell } = {},
 ): Promise<{ readonly under: number; readonly gap: number }> {
-  const { list } = await renderGrid(8, {
+  const { list } = await renderGrid(options.count ?? 8, {
     ...(trailingGap === undefined ? {} : { trailingGap }),
+    ...(options.cell === undefined ? {} : { cell: options.cell }),
   });
+  await scrollToEnd();
   await settled();
   const shown = list.element();
   const frame = shown.parentElement;
@@ -1103,6 +1106,40 @@ test("ends at the last row when asked to drop the gap under it", async () => {
   const { under } = await spaceUnderLastRow("dropped");
 
   expect(under).toBe(0);
+});
+
+function cellTallAt(tall: number): typeof cell {
+  return createRawSnippet((sample: () => Sample) => ({
+    render: () =>
+      `<p style="block-size: ${String(Number(sample().id) === tall ? TALL_ROW : SHORT_ROW)}px">${sample().name}</p>`,
+  }));
+}
+
+test.each([
+  ["last row", 8, 7],
+  ["last row of ten thousand items", TEN_THOUSAND, TEN_THOUSAND - 1],
+  ["row above the last", 8, 0],
+] as const)(
+  "ends a grid at its last row when its %s is taller than the others",
+  async (_, count, tall) => {
+    const { under } = await spaceUnderLastRow("dropped", {
+      count,
+      cell: cellTallAt(tall),
+    });
+
+    expect(under).toBeCloseTo(0, 1);
+  },
+);
+
+test("keeps the room of a taller last row once scrolled back to the top", async () => {
+  await renderGrid(TEN_THOUSAND, { cell: cellTallAt(TEN_THOUSAND - 1) });
+  await scrollToEnd();
+  const heightAtEnd = document.documentElement.scrollHeight;
+
+  window.scrollTo(0, 0);
+  await settled();
+
+  expect(document.documentElement.scrollHeight).toBe(heightAtEnd);
 });
 
 function rowsSizeWhenFirstDrawn(frame: HTMLElement): Promise<string> {
