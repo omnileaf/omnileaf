@@ -78,10 +78,12 @@ async function beginSwipe(
   return { finish: () => page.mouse.up() };
 }
 
+/** Waits for the menu to take the focus, since a key pressed before that turns the page instead. */
 async function openSplitWithKeys(page: Page): Promise<void> {
   await page.getByRole("button", { name: READER_MORE }).press("Enter");
   const choice = page.getByRole("menuitem", { name: "Split spread" });
   await expect(choice).toBeVisible();
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
