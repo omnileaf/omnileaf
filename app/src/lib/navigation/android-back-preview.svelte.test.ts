@@ -7,7 +7,7 @@ import {
   type PreviewScheduler,
 } from "./android-back-preview.svelte";
 import { ANDROID_BACK_MOTION, type BackGestureAt } from "./back-preview";
-import type { ScreenCopy } from "./previous-screens";
+import { PreviousScreens, type ScreenCopy } from "./previous-screens";
 
 const ANDROID_SPRING_SETTLES_MS = 180;
 const DRAWING_THE_PAGE_BEHIND_MS = 300;
@@ -341,4 +341,20 @@ test("stops showing the leaving page once it is not current", () => {
   isCurrent = false;
 
   expect([whileCurrent, preview.leavingCopy]).toEqual([COPY, undefined]);
+});
+
+test("shows the leaving page itself, as it was copied", () => {
+  const screens = new PreviousScreens(() => false);
+  const preview = new AndroidBackPreview({
+    ...LOOK,
+    isCurrent: (copy) => screens.isCurrent(copy),
+  });
+  screens.keep("/series/1", document.createElement("main"));
+  const copy = screens.of("/series/1");
+  swipedTo(preview, 0.6);
+
+  preview.navigationGoesAhead(copy);
+
+  expect(copy).toBeDefined();
+  expect(preview.leavingCopy).toBe(copy);
 });

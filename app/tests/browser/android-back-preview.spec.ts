@@ -232,7 +232,9 @@ test("lets the page leave and settles the page behind in its place once back goe
   await page.goBack();
 
   await expectArrivedAt(page, SETTINGS, SETTINGS_TITLE);
-  await expect(page.locator("[data-leaving-screen]")).toBeAttached();
+  await expect(page.locator("[data-leaving-screen] h1").first()).toHaveText(
+    PRIVACY_TITLE,
+  );
   await page.clock.runFor(BEFORE_THE_COMMIT_ENDS_MS);
   await expect(page.locator("[data-leaving-screen]")).toBeAttached();
   await page.clock.runFor(PAST_THE_COMMIT_MS);

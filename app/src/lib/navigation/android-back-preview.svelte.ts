@@ -61,7 +61,7 @@ const FOLLOWING: Motion = { kind: "following" };
 const CANCELLING: Motion = { kind: "cancelling" };
 
 export class AndroidBackPreview {
-  #motion: Motion = $state(RESTING);
+  #motion: Motion = $state.raw(RESTING);
   #area: ScreenArea | undefined = $state();
   #behind: ScreenCopy | undefined = $state.raw();
   #start: BackGestureAt | undefined = $state();
