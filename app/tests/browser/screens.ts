@@ -1041,6 +1041,7 @@ export const SCREENS: readonly Screen[] = [
       const asked = page.getByRole("dialog", {
         name: english.backups_password_title,
       });
+      await settle(asked);
       await asked.getByLabel(english.backups_password).fill("harbour-gate");
       await asked.getByRole("button", { name: english.backups_open }).click();
     },
