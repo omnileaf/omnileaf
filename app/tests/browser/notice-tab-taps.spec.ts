@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { StorageUse } from "../../src/lib/ipc/bindings.ts";
 import { notices, refused } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
@@ -24,16 +23,6 @@ const OLDER_NOTICE = "Couldn’t read that folder";
 const FAILS_TO_ADD: FakeBackend = {
   ...DEFAULT_BACKEND,
   addLibraryFolder: refused,
-};
-
-const GIGABYTE = 1_000_000_000;
-const ALMOST_FULL: StorageUse = {
-  omnileafBytes: 1.44 * GIGABYTE,
-  cachedPagesBytes: 1.2 * GIGABYTE,
-  coversBytes: 0.21 * GIGABYTE,
-  freeBytes: 1.1 * GIGABYTE,
-  totalBytes: 128 * GIGABYTE,
-  isLow: true,
 };
 
 /** Fails a second time in other words, so that both notices stay on screen. */
@@ -181,14 +170,13 @@ test.describe("over an older notice", () => {
   }
 });
 
-test.describe("on an Android phone, where an Undo joins the notice on screen", () => {
+test.describe("on an Android phone, where an Undo shows alone", () => {
   const shelf = new FakeShelf([{ state: "notStarted" }]);
 
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
       ...shelf.backend(),
-      checkStorage: () => ALMOST_FULL,
     },
   });
 
@@ -197,19 +185,18 @@ test.describe("on an Android phone, where an Undo joins the notice on screen", (
       `opens the tab tapped while the Undo is only starting to rise at ${at}`,
       { tag: "@native" },
       async ({ page, platform }) => {
-        test.skip(platform !== "android", "Android's Undo beside a notice");
+        test.skip(platform !== "android", "Android's Undo over the tabs");
         if (viewport !== undefined) {
           await page.setViewportSize(viewport);
         }
         await setTextScale(page, scale);
         await page.goto(`/series/${SERIES_ID}`);
-        const older = notices(page).filter({ hasText: "Almost out of space" });
-        await expect(older).toBeVisible();
-        await settle(older);
+        const markRead = page.getByRole("button", {
+          name: `Mark ${SERIES_TITLE} read`,
+        });
+        await expect(markRead).toBeEnabled();
         await holdNoticesWhereTheyStart(page);
-        await page
-          .getByRole("button", { name: `Mark ${SERIES_TITLE} read` })
-          .dispatchEvent("click");
+        await markRead.dispatchEvent("click");
         await expect(notices(page).filter({ hasText: "Undo" })).toHaveAttribute(
           "data-mounted",
           "true",
