@@ -307,6 +307,33 @@ test("warns and keeps the found library when using it fails", async () => {
   ]);
 });
 
+test.each([
+  { found: false, choice: { kind: "empty" } },
+  { found: true, choice: { kind: "found", library: FOUND } },
+] as const)(
+  "says a drive can't hold the library, found there: $found",
+  async ({ choice }) => {
+    const home = new FakeHome([chose(choice)], failed("homeFolderDriveUnfit"));
+
+    await home.change.choose();
+    await home.change.use();
+
+    expect(
+      home.notices.shown.map((notice) => [
+        notice.title,
+        notice.body,
+        notice.action?.label,
+      ]),
+    ).toEqual([
+      [
+        m.home_change_failed_title(),
+        m.home_drive_unfit_body(),
+        m.library_choose_another_folder(),
+      ],
+    ]);
+  },
+);
+
 test("keeps the found library while using it", async () => {
   const home = new FakeHome([chose({ kind: "found", library: FOUND })]);
   await home.change.choose();

@@ -41,6 +41,19 @@ test("warns that the library couldn't move and stays where it was", () => {
   ]);
 });
 
+test("says why the library couldn't move to a drive none opens on", () => {
+  const notice = arrivalNotice("driveUnfit", LOCATION);
+
+  expect([notice?.tone, notice?.title, notice?.body, notice?.mayLapse]).toEqual(
+    [
+      "warning",
+      "Couldn’t move your library",
+      "Omnileaf can’t open a library on that drive. Choose a folder on this computer. Your library hasn’t changed.",
+      undefined,
+    ],
+  );
+});
+
 test("says nothing when the home folder didn't move", () => {
   const notice = arrivalNotice(null, LOCATION);
 

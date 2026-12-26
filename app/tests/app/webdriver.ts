@@ -221,6 +221,33 @@ export async function pollUntil<T>(
   }
 }
 
+/** Waits for work whose length depends on the machine: no longer than `standstillMs` without `progress` changing, however long the whole takes. */
+export async function pollWhileMoving<T>(
+  attempt: () => Promise<T | undefined>,
+  progress: () => Promise<number>,
+  standstillMs: number,
+  what: string,
+): Promise<T> {
+  let reached = await progress();
+  let deadline = performance.now() + standstillMs;
+  for (;;) {
+    const result = await attempt();
+    if (result !== undefined) {
+      return result;
+    }
+    const now = await progress();
+    if (now !== reached) {
+      reached = now;
+      deadline = performance.now() + standstillMs;
+    } else if (performance.now() > deadline) {
+      throw new NotReadyError(
+        `${what} stood still at ${String(reached)} for ${String(standstillMs)} ms`,
+      );
+    }
+    await delay(POLL_INTERVAL_MS);
+  }
+}
+
 async function readiness(server: URL): Promise<true | undefined> {
   try {
     const status = await send(new URL("status", server), "GET");
@@ -387,6 +414,11 @@ export class Session {
       "the page of the relaunched app",
     );
     await this.switchToContext(webview);
+  }
+
+  /** Appium ends a session that gets no command for a minute and stops the app with it, whatever the app is still doing; this one reaches only Appium. */
+  async stayOpen(): Promise<void> {
+    await this.currentContext();
   }
 
   private async currentContext(): Promise<string> {

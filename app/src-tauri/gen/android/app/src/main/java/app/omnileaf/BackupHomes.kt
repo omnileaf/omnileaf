@@ -1,8 +1,9 @@
 package app.omnileaf
 
-import android.content.ContentResolver
+import android.content.Context
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import app.omnileaf.folderaccess.isTreeDeleted
 import java.io.InputStream
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
@@ -27,6 +28,12 @@ internal interface BackupHomes {
         tree: String,
         isChosen: Boolean,
     ): Array<String>?
+
+    /** True only once the tree is known to be deleted, never while it merely fails to answer. */
+    fun noLongerExists(
+        tree: String,
+        isChosen: Boolean,
+    ): Boolean
 
     /** 0 once [bytes] are written, flushed and read back unchanged, -2 when the provider can't hold backups, else -1. */
     fun put(
@@ -69,9 +76,10 @@ internal interface BackupHomes {
 
 /** Each step has its own time limit, the write's sized for the backup, so a hung provider costs one step, never a later run. */
 internal class TreeBackupHomes(
-    private val resolver: ContentResolver,
+    private val context: Context,
     private val steps: TimedSteps = TimedSteps(),
 ) : BackupHomes {
+    private val resolver = context.contentResolver
     private val documents = BackupDocuments(resolver)
 
     private fun folder(
@@ -98,6 +106,11 @@ internal class TreeBackupHomes(
                 }
             },
         )
+
+    override fun noLongerExists(
+        tree: String,
+        isChosen: Boolean,
+    ): Boolean = steps.run(STEP_LIMIT, { reached { isTreeDeleted(context, tree.toUri()) } }) == true
 
     override fun put(
         tree: String,

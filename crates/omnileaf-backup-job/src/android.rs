@@ -29,6 +29,7 @@ const PUT_DONE: jint = 0;
 const CANNOT_HOLD_BACKUPS: jint = -2;
 const RENAMED: jint = 0;
 const RENAME_REFUSED: jint = 2;
+const NO_LONGER_EXISTS: &str = "(Ljava/lang/String;Z)Z";
 const DELETE: &str = "(Ljava/lang/String;ZLjava/lang/String;)Z";
 const DELETE_IF_HOLDS: &str = "(Ljava/lang/String;ZLjava/lang/String;[B)Z";
 
@@ -224,6 +225,11 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
                 ListedFile::parse(&cleared(&mut env, text)?)
             })
             .collect()
+    }
+
+    fn no_longer_exists(&self) -> bool {
+        self.call("noLongerExists", NO_LONGER_EXISTS, &[], flag)
+            .unwrap_or(false)
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {

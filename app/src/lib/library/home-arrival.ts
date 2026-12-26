@@ -42,6 +42,13 @@ export function arrivalNotice(
         title: m.home_move_failed_title(),
         body: m.home_move_failed_body({ location }),
       };
+    case "driveUnfit":
+      return {
+        tone: "warning",
+        icon: TriangleAlert,
+        title: m.home_move_failed_title(),
+        body: m.home_drive_unfit_body(),
+      };
     default:
       return assertNever(arrival);
   }

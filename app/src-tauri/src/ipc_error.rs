@@ -26,6 +26,7 @@ pub(crate) enum IpcErrorCode {
     FolderNotFound,
     FolderAlreadyInLibrary,
     HomeFolderKept,
+    HomeFolderDriveUnfit,
     ClipboardUnavailable,
     BrowserUnavailable,
     FileManagerUnavailable,
@@ -326,6 +327,13 @@ impl From<HomeFolderError> for IpcError {
     fn from(error: HomeFolderError) -> Self {
         match error {
             HomeFolderError::Library(error) => error.into(),
+            HomeFolderError::DriveUnfit { .. } => {
+                tracing::warn!(error = %describe_error(&error), "refuse a home folder");
+                Self {
+                    code: IpcErrorCode::HomeFolderDriveUnfit,
+                    message: "no library opens on that folder's drive",
+                }
+            }
             HomeFolderError::Unreadable { .. }
             | HomeFolderError::Malformed { .. }
             | HomeFolderError::Unsaved { .. }
@@ -550,6 +558,23 @@ mod tests {
         assert_eq!(
             codes,
             [IpcErrorCode::FolderUnreadable, IpcErrorCode::Internal]
+        );
+    }
+
+    #[test]
+    fn tells_the_interface_a_drive_cannot_hold_the_home_folder() {
+        let chosen = PathBuf::from("/Volumes/Sample Share");
+        let unfit = HomeFolderError::DriveUnfit {
+            path: chosen.clone(),
+            source: Box::new(omnileaf_db::Error::NoWriteAheadLog {
+                path: chosen,
+                mode: "delete".to_owned(),
+            }),
+        };
+
+        assert_eq!(
+            IpcError::from(unfit).code,
+            IpcErrorCode::HomeFolderDriveUnfit
         );
     }
 

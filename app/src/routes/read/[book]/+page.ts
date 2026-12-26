@@ -28,6 +28,7 @@ const SHOWN_ON_FAILURE = {
   folderNotFound: FAILED,
   folderAlreadyInLibrary: FAILED,
   homeFolderKept: FAILED,
+  homeFolderDriveUnfit: FAILED,
   clipboardUnavailable: FAILED,
   browserUnavailable: FAILED,
   fileManagerUnavailable: FAILED,
