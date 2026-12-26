@@ -54,6 +54,8 @@ export interface Notice {
   readonly action?: NoticeAction;
   /** Whether a warning may go away by itself where notices wait one at a time, as it only answers a tap the person can repeat; a warning stays until closed otherwise. */
   readonly mayLapse?: boolean;
+  /** Whether Needs attention lists the same problem, so a warning kept until closed may go once read where an Undo offer waits behind it. */
+  readonly isInNeedsAttention?: boolean;
   readonly undoRetryExpired?: () => void;
 }
 
@@ -95,7 +97,10 @@ const MS_PER_SECOND = 1000;
 
 interface Lapse {
   readonly windowMs: number;
+  /** Whether the notice stays once its time is up, until an Undo offer waits behind it. */
+  readonly staysUntilUndoWaits: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
+  isTimeUp: boolean;
 }
 
 interface Shown {
@@ -131,7 +136,7 @@ export class Notices {
   readonly #waiting: Notice[] = [];
   #untilGone: (() => Promise<void> | undefined) | undefined;
   #leaving = 0;
-  /** Offers made while a notice was leaving or others already waited, each to show for its whole time. */
+  /** Offers made while a notice was on screen or leaving, or others already waited, each to show for its whole time. */
   readonly #undosWaiting: OfferedUndo[] = [];
   readonly #afterClear = new Set<() => void>();
   #toastBatch = new ToastBatch();
@@ -193,12 +198,17 @@ export class Notices {
     };
   }
 
+  get #isAnotherAhead(): boolean {
+    return (
+      this.#queuesOneAtATime &&
+      (this.#shown.size > 0 ||
+        this.#leaving > 0 ||
+        this.#undosWaiting.length > 0)
+    );
+  }
+
   show(notice: Notice): void {
-    const isAnotherAhead =
-      this.#shown.size > 0 ||
-      this.#leaving > 0 ||
-      this.#undosWaiting.length > 0;
-    if (this.#queuesOneAtATime && isAnotherAhead) {
+    if (this.#isAnotherAhead) {
       this.#waiting.push(notice);
       return;
     }
@@ -215,6 +225,28 @@ export class Notices {
       this.#setUndoWindow(shown);
     } else if (notice.tone === "plain") {
       shown.toast.lapse(NOTICE_WINDOW_MS);
+    } else if (notice.isInNeedsAttention === true) {
+      this.#makeWayOnceRead(shown);
+    }
+  }
+
+  #makeWayOnceRead(shown: Shown): void {
+    if (!this.#queuesOneAtATime) {
+      return;
+    }
+    const rules = this.#undoRules();
+    this.#heldWhileHidden.add(shown.id);
+    this.#lapse(shown.id, rules.windowSeconds * MS_PER_SECOND, true);
+    if (rules.waitsForScreenReader) {
+      void this.#keepWhileScreenReaderIsOn(shown.toast);
+    }
+  }
+
+  #letReadWarningsMakeWay(): void {
+    for (const [id, lapse] of [...this.#lapses]) {
+      if (lapse.isTimeUp && !this.#isPaused) {
+        this.#close(id);
+      }
     }
   }
 
@@ -297,14 +329,16 @@ export class Notices {
       this.#undosWaiting[covered] = offered;
       return;
     }
-    if (this.#undosWaiting.length === 0) {
-      this.#undoShown?.toast.dismiss();
-    }
-    if (this.#leaving > 0 || this.#undosWaiting.length > 0) {
-      this.#undosWaiting.push(offered);
+    const replaced =
+      this.#undosWaiting.length === 0 ? this.#undoShown : undefined;
+    if (!this.#isAnotherAhead) {
+      replaced?.toast.dismiss();
+      this.#presentUndo(offered);
       return;
     }
-    this.#presentUndo(offered);
+    this.#undosWaiting.push(offered);
+    replaced?.toast.dismiss();
+    this.#letReadWarningsMakeWay();
   }
 
   #presentUndo({ offer, batch }: OfferedUndo): void {
@@ -401,8 +435,7 @@ export class Notices {
     this.#toastBatch = new ToastBatch();
     for (const id of [...this.#shown.keys()]) {
       if (!kept.has(id)) {
-        this.#forget(id);
-        this.#takeAway(id);
+        this.#close(id);
       }
     }
     for (const listener of this.#afterClear) {
@@ -460,8 +493,13 @@ export class Notices {
     content: Component<Props>,
     propsFor: (toast: ToastHandle) => Props,
     politeness: Politeness,
+    { isInNeedsAttention = false }: Pick<Notice, "isInNeedsAttention"> = {},
   ): ToastHandle {
-    return this.#present(content, propsFor, politeness).toast;
+    const shown = this.#present(content, propsFor, politeness);
+    if (isInNeedsAttention) {
+      this.#makeWayOnceRead(shown);
+    }
+    return shown.toast;
   }
 
   #present<Props extends Record<string, unknown>>(
@@ -478,19 +516,14 @@ export class Notices {
           return;
         }
         isDismissed = true;
-        this.#forget(id);
-        this.#takeAway(id);
+        this.#close(id);
       },
       keep: () => {
         clearTimeout(this.#lapses.get(id)?.timer);
         this.#lapses.delete(id);
       },
       lapse: (windowMs) => {
-        const lapse: Lapse = { windowMs, timer: undefined };
-        this.#lapses.set(id, lapse);
-        if (!this.#isPaused) {
-          this.#startLapse(id, lapse);
-        }
+        this.#lapse(id, windowMs);
       },
     };
     const props = propsFor(handle);
@@ -518,16 +551,38 @@ export class Notices {
     return { id, toast: handle };
   }
 
+  #lapse(id: string, windowMs: number, staysUntilUndoWaits = false): void {
+    const lapse: Lapse = {
+      windowMs,
+      staysUntilUndoWaits,
+      timer: undefined,
+      isTimeUp: false,
+    };
+    this.#lapses.set(id, lapse);
+    if (!this.#isPaused) {
+      this.#startLapse(id, lapse);
+    }
+  }
+
   #startLapse(id: string, lapse: Lapse): void {
     clearTimeout(lapse.timer);
+    lapse.isTimeUp = false;
     if (this.#heldWhileHidden.has(id) && this.#page.isHidden()) {
       lapse.timer = undefined;
       return;
     }
     lapse.timer = setTimeout(() => {
-      this.#forget(id);
-      this.#takeAway(id);
+      if (lapse.staysUntilUndoWaits && this.#undosWaiting.length === 0) {
+        lapse.isTimeUp = true;
+        return;
+      }
+      this.#close(id);
     }, lapse.windowMs);
+  }
+
+  #close(id: string): void {
+    this.#forget(id);
+    this.#takeAway(id);
   }
 
   #takeAway(id: string): void {
@@ -556,15 +611,15 @@ export class Notices {
 
   /** Lets the next notice in, but no waiting Undo offer while the page is hidden, where its time would run out unseen. */
   #letNextIn(): void {
+    if (this.#shown.size > 0) {
+      return;
+    }
     if (this.#undosWaiting.length > 0 && this.#page.isHidden()) {
       return;
     }
-    const offered =
-      this.#undoShown === undefined ? this.#undosWaiting.shift() : undefined;
+    const offered = this.#undosWaiting.shift();
     if (offered !== undefined) {
       this.#presentUndo(offered);
-    }
-    if (this.#shown.size > 0) {
       return;
     }
     const next = this.#waiting.shift();
