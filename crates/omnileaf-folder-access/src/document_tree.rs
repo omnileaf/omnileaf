@@ -229,11 +229,11 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
-    /// Answers from the folders listed before and lists them again once when that answer fails, since the provider's folders may have changed since.
+    /// Answers from the folders listed before and lists them again once when that answer fails, since the provider's folders may have changed since, but not when the provider took too long, which a second try would only double.
     fn through_listings<T>(&self, path: &Path, reach: impl Fn() -> io::Result<T>) -> io::Result<T> {
         let listed = self.listed_folders_on(path);
         match reach() {
-            Err(_) if !listed.is_empty() => {
+            Err(error) if error.kind() != io::ErrorKind::TimedOut && !listed.is_empty() => {
                 self.forget(&listed);
                 reach()
             }
@@ -466,6 +466,7 @@ mod tests {
         descriptions: AtomicUsize,
         is_streaming: AtomicBool,
         hides_stamps: AtomicBool,
+        open_failure: Mutex<Option<io::ErrorKind>>,
         delete_failure: Mutex<Option<io::ErrorKind>>,
         deletes: AtomicUsize,
         places: AtomicUsize,
@@ -486,12 +487,17 @@ mod tests {
                 descriptions: AtomicUsize::new(0),
                 is_streaming: AtomicBool::new(false),
                 hides_stamps: AtomicBool::new(false),
+                open_failure: Mutex::default(),
                 delete_failure: Mutex::default(),
                 deletes: AtomicUsize::new(0),
                 places: AtomicUsize::new(0),
                 cannot_place: AtomicBool::new(false),
                 opened: Mutex::default(),
             })
+        }
+
+        fn refuse_opens_with(&self, kind: io::ErrorKind) {
+            *self.open_failure.lock().unwrap() = Some(kind);
         }
 
         fn refuse_deletes_with(&self, kind: io::ErrorKind) {
@@ -634,6 +640,9 @@ mod tests {
         fn open(&self, _tree: &TreeUri, document: &DocumentId) -> io::Result<File> {
             self.failed()?;
             self.opens.fetch_add(1, Ordering::SeqCst);
+            if let Some(kind) = *self.open_failure.lock().unwrap() {
+                return Err(kind.into());
+            }
             let path = self.path_of(document)?;
             let file = File::open(&path)?;
             self.opened.lock().unwrap().push(path);
@@ -1620,6 +1629,19 @@ mod tests {
 
         assert_eq!(read_all(file), b"ook");
         assert_eq!(fs::read_dir(fixture.copies.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn asks_once_for_a_document_whose_provider_took_too_long() {
+        let fixture = Fixture::new();
+        fixture.write("a.cbz", BOOK);
+        fixture.tree.entries(&in_tree("")).unwrap();
+        fixture.documents.refuse_opens_with(io::ErrorKind::TimedOut);
+
+        let given_up = fixture.tree.open(&in_tree("a.cbz"));
+
+        assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert_eq!(fixture.documents.opens.load(Ordering::SeqCst), 1);
     }
 
     #[test]
