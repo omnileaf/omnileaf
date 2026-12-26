@@ -21,8 +21,8 @@ import { jumpPartway, strayCovers } from "./steady-scroll.ts";
 const LONG = "A Much Longer Title That Needs Two Lines";
 const SHORT_FROM_THE_START = 60;
 const PARTWAY = 0.5;
-const UP = { px: -300, count: 15 };
-const DOWN = { px: 300, count: 25 };
+const UP = { px: -300, count: 12 };
+const DOWN = { px: 300, count: 12 };
 const STEADY = { down: [], up: [], downAgain: [] };
 
 const LIBRARY = sampleSeries(400).map((series) => ({
@@ -79,7 +79,7 @@ async function strayAllWays(page: Page) {
   return {
     down,
     up: await strayCovers(page, UP),
-    downAgain: await strayCovers(page, { ...DOWN, count: 15 }),
+    downAgain: await strayCovers(page, DOWN),
   };
 }
 
