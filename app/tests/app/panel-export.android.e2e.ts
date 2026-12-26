@@ -8,6 +8,7 @@ import {
   adbFile,
   adbShell,
 } from "./android-settings.ts";
+import { answerThePin, unlockTheApp, withAppLock } from "./app-lock.ts";
 import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
 import {
   createDocumentsFixture,
@@ -27,10 +28,8 @@ import { pollUntil, xpath } from "./webdriver.ts";
 const TEST_TIMEOUT_MS = 180_000;
 const SHARE_LIFETIME_S = 300;
 const SYSTEM_TIMEOUT_MS = 30_000;
-const PROMPT_OPENS_MS = 5_000;
 const BACK_KEY = 4;
 const HOME_KEY = 3;
-const PIN = "1234";
 const PLAIN_PANEL = "Omnileaf panel.png";
 const PANEL = "Sample Series 01 Volume 1 p1.png";
 const SHARES = "cache/panel-share";
@@ -65,14 +64,10 @@ const SHARE = xpath("//*[@role='dialog']//button[normalize-space()='Share']");
 const CROPPING = xpath(
   "//*[@role='dialog']//h2[normalize-space()='Save a panel']",
 );
-const PIN_ENTRY = xpath(
-  "//*[@resource-id='com.android.systemui:id/lockPassword' or @resource-id='com.android.systemui:id/key_enter']",
-);
 const RECEIVING_PACKAGE = "com.android.messaging";
 const RECEIVING_APP = xpath("//*[@text='Messaging']");
 const RECEIVING_APP_FOCUSED =
   /mFocusedApp=ActivityRecord\{[^}]*com\.android\.messaging/u;
-const UNLOCK = xpath("//android.widget.Button[@text='Unlock']");
 const APP_STOPPED = /mResumed=false mStopped=true/u;
 const SAVE_BUTTON = xpath(
   "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
@@ -594,51 +589,11 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     await pressKey(HOME_KEY);
     await appStops();
     await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
-    await unlockTheApp();
+    await unlockTheApp(appSession());
   }
 
-  async function unlockTheApp(): Promise<void> {
-    await appSession().inNativeContext(async () => {
-      const unlock = await appSession().findWithin(UNLOCK, PROMPT_OPENS_MS);
-      await unlock?.click();
-    });
-    await answerThePin();
-  }
-
-  async function answerThePin(): Promise<void> {
-    await appSession().inNativeContext(() =>
-      appSession().waitFor(PIN_ENTRY, SYSTEM_TIMEOUT_MS),
-    );
-    await adbShell("input", "text", PIN);
-    await adbShell("input", "keyevent", "ENTER");
-  }
-
-  async function withAppLock(use: () => Promise<void>): Promise<void> {
-    const hadNoLockScreen =
-      (await adbShell("locksettings", "get-disabled")) === "true";
-    await adbShell("locksettings", "set-pin", PIN);
-    try {
-      await appSession().run(
-        `void window.__TAURI_INTERNALS__.invoke("turn_app_lock_on", { promptTitle: "Lock" }); return true;`,
-      );
-      await answerThePin();
-      await pollUntil(
-        async () =>
-          ((await call("app_lock", {})) as { isOn: boolean }).isOn
-            ? true
-            : undefined,
-        SYSTEM_TIMEOUT_MS,
-        "app lock on",
-      );
-      await call("choose_lock_after", { lockAfter: "immediately" });
-      await use();
-    } finally {
-      await call("turn_app_lock_off", {});
-      await adbShell("locksettings", "clear", "--old", PIN);
-      if (hadNoLockScreen) {
-        await adbShell("locksettings", "set-disabled", "true");
-      }
-    }
+  function whileLockedAtOnce(use: () => Promise<void>): Promise<void> {
+    return withAppLock(appSession(), "immediately", use);
   }
 
   /** Unlike Home and Recents, this leaves a share sheet open when it sits in the app's own task. */
@@ -647,7 +602,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     await appStops();
     await adbShell("input", "keyevent", "WAKEUP");
     await adbShell("wm", "dismiss-keyguard");
-    await answerThePin();
+    await answerThePin(appSession());
   }
 
   async function receivingAppOpens(): Promise<void> {
@@ -666,7 +621,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   test(
     "leaves no share sheet open and no share to read once the app locks",
     () =>
-      withAppLock(async () => {
+      whileLockedAtOnce(async () => {
         await openReview();
         const shown = digest(await previewed());
         const share = await openShareSheet();
@@ -675,7 +630,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         await turnTheScreenOffAndOn();
 
         await shareSheetCloses();
-        await unlockTheApp();
+        await unlockTheApp(appSession());
         expect(await readLink(share)).not.toBe(shown);
         expect(await shares()).not.toContain(share);
       }),
@@ -685,7 +640,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   test(
     "lets the chosen app read a share for as long as the app is not locked",
     () =>
-      withAppLock(async () => {
+      whileLockedAtOnce(async () => {
         await openReview();
         const shown = digest(await previewed());
         const share = await openShareSheet();
@@ -702,7 +657,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
 
         expect(await readLink(share)).not.toBe(shown);
         await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
-        await unlockTheApp();
+        await unlockTheApp(appSession());
         expect(await shares()).not.toContain(share);
       }),
     TEST_TIMEOUT_MS,
@@ -809,7 +764,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   test(
     "clears the preview from the page when the lock covers the app",
     () =>
-      withAppLock(async () => {
+      whileLockedAtOnce(async () => {
         await openReview();
 
         await lockAndUnlock();
@@ -823,7 +778,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   test(
     "takes the preview back in the core when the lock covers the app, whatever the page does",
     () =>
-      withAppLock(async () => {
+      whileLockedAtOnce(async () => {
         await openReview();
         await appSession().run(DEAF_TO_THE_LOCK);
         const sharedBefore = new Set(await shares());
