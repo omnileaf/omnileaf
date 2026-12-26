@@ -971,6 +971,7 @@ export const TOKEN_THEME = {
     "toolbar-rule",
     "tooltip-block",
     "tooltip-inline",
+    "tooltip-limit",
     "touch-button",
     "touch-target",
     "two-lines",
