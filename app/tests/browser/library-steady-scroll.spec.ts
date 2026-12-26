@@ -1,20 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import {
-  DEFAULT_LIBRARY_VIEW,
-  type LibraryFilter,
-  type LibraryListing,
-  type LibraryView,
-} from "../../src/lib/ipc/bindings.ts";
-import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
+import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
 import {
   closeFilterPanel,
   filterPanel,
   pickReadState,
 } from "./deep-library.ts";
-import type { FakeBackend } from "./fake-backend.ts";
 import {
-  DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
   framesOrAMomentPassed,
@@ -23,12 +15,12 @@ import {
 } from "./fixtures.ts";
 import { openSortAndFilter } from "./library-controls.ts";
 import { slowTheCpu } from "./library-frames.ts";
-import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { sampleSeries } from "./series-catalog.ts";
 import { jumpPartway, strayCovers } from "./steady-scroll.ts";
 import { devToolsFinger } from "./touch-finger.ts";
+import { TWO_LINES, UnevenLibrary } from "./uneven-library.ts";
 import { choose, openViewOptions } from "./view-options.ts";
 
-const LONG = "A Much Longer Title That Needs Two Lines";
 const TITLES_COME_EVERY = 40;
 const LONG_ONES_IN_A_ROW = 12;
 const SHORT_FROM_THE_START = 60;
@@ -39,7 +31,7 @@ const LIBRARY = sampleSeries(600).map((series) => ({
   title:
     series.localNumber > SHORT_FROM_THE_START &&
     series.localNumber % TITLES_COME_EVERY < LONG_ONES_IN_A_ROW
-      ? `${LONG} ${String(series.localNumber)}`
+      ? `${TWO_LINES} ${String(series.localNumber)}`
       : `Tale ${String(series.localNumber)}`,
 }));
 const WRITTEN: Partial<Record<string, typeof LIBRARY>> = {
@@ -52,60 +44,10 @@ const UP = { px: -300, count: 40 };
 const PARTWAY = 0.5;
 const WITHIN_REACH_OF_THE_START = 0.25;
 
-let storedView: LibraryView = DEFAULT_LIBRARY_VIEW;
-let storedListing: LibraryListing = NEW_LIBRARY_LISTING;
-
-function listed(filter: LibraryFilter, among = LIBRARY) {
-  return filter.started === "hide"
-    ? among.filter(({ localNumber }) => localNumber % 3 !== 0)
-    : among;
-}
-
-const BACKEND = {
-  ...DEFAULT_BACKEND,
-  librarySeries: (after, listing) =>
-    pagedSeries(() => listed(listing.filter))(after, listing),
-  librarySeriesPlace: (_section, series, listing) =>
-    listed(listing.filter).filter(({ id }) => id < series).length,
-  librarySeriesThrough: (_section, rows, listing) => {
-    const all = listed(listing.filter);
-    return {
-      series: all.slice(0, rows),
-      next: rows < all.length ? String(rows) : null,
-    };
-  },
-  librarySeriesCount: (filter) => listed(filter).length,
-  libraryWriters: () => ({
-    writers: Object.entries(WRITTEN).map(([name, series]) => ({
-      name,
-      seriesCount: series?.length ?? 0,
-    })),
-    next: null,
-  }),
-  writerSeries: (name, after, listing) =>
-    pagedSeries(() => listed(listing.filter, WRITTEN[name] ?? []))(
-      after,
-      listing,
-    ),
-  writerSeriesCount: (name, filter) =>
-    listed(filter, WRITTEN[name] ?? []).length,
-  writerlessSeries: () => ({ series: [], next: null }),
-  writerlessSeriesCount: () => 0,
-  libraryListing: () => storedListing,
-  setLibraryListing: (listing) => {
-    storedListing = listing;
-    return null;
-  },
-  libraryView: () => storedView,
-  setLibraryView: (view) => {
-    storedView = view;
-    return null;
-  },
-} satisfies FakeBackend;
+const library = new UnevenLibrary({ series: LIBRARY, written: WRITTEN });
 
 test.beforeEach(() => {
-  storedView = DEFAULT_LIBRARY_VIEW;
-  storedListing = NEW_LIBRARY_LISTING;
+  library.reset({ series: LIBRARY, written: WRITTEN });
 });
 
 async function openLibrary(page: Page): Promise<void> {
@@ -172,7 +114,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
   test.describe(`on ${platform}`, () => {
     test.use({
       platform,
-      backend: { ...BACKEND, appInfo: () => fakeAppInfo(platform) },
+      backend: { ...library.backend(), appInfo: () => fakeAppInfo(platform) },
     });
 
     test("moves the covers by just what is scrolled down", async ({ page }) => {
@@ -273,6 +215,19 @@ for (const platform of ["android", "ios", "linux"] as const) {
       expect(await strayBothWays(page)).toEqual(STEADY);
     });
 
+    test("moves them by just that while picking some", async ({ page }) => {
+      await openLibrary(page);
+      await jumpPartway(page, PARTWAY);
+      await strayCovers(page, { ...UP, count: 12 });
+      await page
+        .getByRole("main")
+        .locator("li:nth-last-child(20) [data-pickable-link]")
+        .dispatchEvent("click", { ctrlKey: true, metaKey: true });
+      await framesOrAMomentPassed(page);
+
+      expect(await strayBothWays(page)).toEqual(STEADY);
+    });
+
     test("moves them by just that after the window turns", async ({ page }) => {
       await openLibrary(page);
       await jumpPartway(page, PARTWAY);
@@ -286,7 +241,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
     });
 
     test("moves them by just that through creators", async ({ page }) => {
-      storedView = { ...DEFAULT_LIBRARY_VIEW, groupBy: "creator" };
+      library.view = { ...DEFAULT_LIBRARY_VIEW, groupBy: "creator" };
       await openLibrary(page);
       await jumpPartway(page, PARTWAY);
 
@@ -296,7 +251,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
     test("moves them by just that once they are grouped another way", async ({
       page,
     }) => {
-      storedView = { ...DEFAULT_LIBRARY_VIEW, groupBy: "creator" };
+      library.view = { ...DEFAULT_LIBRARY_VIEW, groupBy: "creator" };
       await openLibrary(page);
       await jumpPartway(page, PARTWAY);
       const options = await openViewOptions(page);
@@ -314,7 +269,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
     test("leaves the next creator where it is as more of one's series come", async ({
       page,
     }) => {
-      storedView = { ...DEFAULT_LIBRARY_VIEW, groupBy: "creator" };
+      library.view = { ...DEFAULT_LIBRARY_VIEW, groupBy: "creator" };
       await openLibrary(page);
       const second = page.locator(
         '[data-library-cover-group="writer:Author B"]',
@@ -401,12 +356,12 @@ test.describe("under a finger, on a busy phone", () => {
   test.use({
     platform: "android",
     hasTouch: true,
-    backend: { ...BACKEND, appInfo: () => fakeAppInfo("android") },
+    backend: { ...library.backend(), appInfo: () => fakeAppInfo("android") },
   });
 
   for (const { way, share, by } of [
-    { way: "down", share: 0, by: -FLING_PX },
-    { way: "up from partway down", share: PARTWAY, by: FLING_PX },
+    { way: "down from partway", share: 0.3, by: -FLING_PX },
+    { way: "up from partway", share: PARTWAY, by: FLING_PX },
   ]) {
     test(`moves the covers by just what is flung, ${way}`, async ({ page }) => {
       await openLibrary(page);
