@@ -134,29 +134,41 @@ async function doubleTap(page: Page, { x, y }: Point): Promise<void> {
     await page.touchscreen.tap(x, y);
     return;
   }
+  await dispatchTaps(page, { x, y });
+}
+
+/** Taps twice with a finger's events in one task, and has another finger land right after when told where, before any frame is drawn. */
+async function dispatchTaps(
+  page: Page,
+  at: Point,
+  { landing }: { readonly landing?: Point } = {},
+): Promise<void> {
   await page.evaluate(
-    ({ x, y, ids }) => {
-      const finger = {
-        bubbles: true,
-        cancelable: true,
-        clientX: x,
-        clientY: y,
-        pointerType: "touch",
-        isPrimary: true,
+    ({ at, landing, ids }) => {
+      const send = (type: string, { x, y }: Point, pointerId: number): void => {
+        document.elementFromPoint(x, y)?.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+            pointerType: "touch",
+            isPrimary: true,
+            pointerId,
+            detail: type === "click" ? 1 : 0,
+          }),
+        );
       };
       for (const pointerId of ids) {
         for (const type of ["pointerdown", "pointerup", "click"]) {
-          document.elementFromPoint(x, y)?.dispatchEvent(
-            new PointerEvent(type, {
-              ...finger,
-              pointerId,
-              detail: type === "click" ? 1 : 0,
-            }),
-          );
+          send(type, at, pointerId);
         }
       }
+      if (landing !== undefined) {
+        send("pointerdown", landing, Math.max(...ids) + 1);
+      }
     },
-    { x, y, ids: TAPPING_FINGERS },
+    { at, landing, ids: TAPPING_FINGERS },
   );
 }
 
@@ -740,6 +752,27 @@ test.describe("a double tap on a phone", { tag: "@native" }, () => {
     await zoomIn(page, at);
 
     expectPlaces([await placeOf(page)], [drawn]);
+    await finish(page);
+    expectSameShare(shareUnder(await placeOf(page), at), under);
+  });
+
+  test("keeps the point tapped twice when another finger lands before the zoom is drawn", async ({
+    page,
+  }) => {
+    await openReader(page);
+    await zoomIn(page, await pointAt(page, 0.4, 0.45));
+    await finish(page);
+    await waitPastDoubleTap(page);
+    await zoomOut(page, await pointAt(page, 0.4, 0.45));
+    await holdMotionAt(page, PART_WAY_MS);
+    await waitPastDoubleTap(page);
+    const at = await pointAt(page, 0.55, 0.55);
+    const under = shareUnder(await placeOf(page), at);
+
+    await dispatchTaps(page, at, { landing: await pointAt(page, 0.2, 0.3) });
+    await expect(zoomed(page)).toBeVisible();
+    await framesPassed(page);
+
     await finish(page);
     expectSameShare(shareUnder(await placeOf(page), at), under);
   });

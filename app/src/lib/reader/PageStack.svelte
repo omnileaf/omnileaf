@@ -947,7 +947,7 @@
 
   /** Hands a page still on its way to its zoom to the finger that lands on it, the point drawn under the finger staying there as the page comes to rest. */
   export function catchZoom(at: { x: number; y: number }): void {
-    if (!reframe.isPlaying || zoom <= RESTING_ZOOM) {
+    if (!reframe.isPlaying || zoom <= RESTING_ZOOM || isHoldPending()) {
       return;
     }
     const held = pointInArtwork(at, false);
