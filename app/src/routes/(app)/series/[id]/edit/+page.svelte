@@ -279,7 +279,9 @@
       <div
         class={[
           "flex flex-1 items-center gap-xs",
-          isAndroidPhone ? "ps-sm pe-md" : "p-sm min-block-row",
+          isAndroidPhone
+            ? "flex-wrap justify-end ps-sm pe-md"
+            : "p-sm min-block-row",
           isIosPhone && "gap-sm px-lg py-md",
         ]}
       >
