@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    error::Error,
     ffi::OsStr,
     fmt,
     fs::File,
@@ -50,6 +51,10 @@ pub struct Document {
     pub modified_ms: Option<i64>,
 }
 
+/// Tells a document that took too long to open or to arrive from a folder that took too long to list.
+#[derive(Debug)]
+struct SlowToOpen(io::Error);
+
 #[derive(Debug)]
 pub struct DocumentTree<D> {
     documents: D,
@@ -59,6 +64,30 @@ pub struct DocumentTree<D> {
     listings: Mutex<Listings>,
     checks_places: bool,
 }
+
+impl SlowToOpen {
+    fn marking(error: io::Error) -> io::Error {
+        if error.kind() == io::ErrorKind::TimedOut {
+            io::Error::new(io::ErrorKind::TimedOut, Self(error))
+        } else {
+            error
+        }
+    }
+
+    fn caused(error: &io::Error) -> bool {
+        error
+            .get_ref()
+            .is_some_and(<dyn Error + Send + Sync>::is::<Self>)
+    }
+}
+
+impl fmt::Display for SlowToOpen {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl Error for SlowToOpen {}
 
 impl DocumentId {
     #[must_use]
@@ -229,11 +258,11 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
-    /// Answers from the folders listed before and lists them again once when that answer fails, since the provider's folders may have changed since, but not when the provider took too long, which a second try would only double.
+    /// Answers from the folders listed before and lists them again once when that answer fails, since the provider's folders may have changed since, but not when opening the document took too long, which a second try would only double.
     fn through_listings<T>(&self, path: &Path, reach: impl Fn() -> io::Result<T>) -> io::Result<T> {
         let listed = self.listed_folders_on(path);
         match reach() {
-            Err(error) if error.kind() != io::ErrorKind::TimedOut && !listed.is_empty() => {
+            Err(error) if !SlowToOpen::caused(&error) && !listed.is_empty() => {
                 self.forget(&listed);
                 reach()
             }
@@ -283,14 +312,14 @@ impl<D: Documents> DocumentTree<D> {
         let was_listed = !self.listed_folders_on(path).is_empty();
         let document = self.file(path)?;
         if !self.checks_places || !was_listed {
-            return self.documents.open(&self.tree, &document.id);
+            return self.open_listed(&document);
         }
         let names = names_of(self.inside(path)?);
         match self.documents.open_placed(&self.tree, &document.id) {
             Ok((file, Some(place))) if place == names => Ok(file),
             _ => {
                 self.forget(&self.listed_folders_on(path));
-                self.documents.open(&self.tree, &self.file(path)?.id)
+                self.open_listed(&self.file(path)?)
             }
         }
     }
@@ -342,8 +371,17 @@ impl<D: Documents> DocumentTree<D> {
     }
 
     fn open_document(&self, document: &Document) -> io::Result<File> {
-        let file = self.documents.open(&self.tree, &document.id)?;
-        self.copies.seekable(file)
+        self.seekable(self.open_listed(document)?)
+    }
+
+    fn open_listed(&self, document: &Document) -> io::Result<File> {
+        self.documents
+            .open(&self.tree, &document.id)
+            .map_err(SlowToOpen::marking)
+    }
+
+    fn seekable(&self, file: File) -> io::Result<File> {
+        self.copies.seekable(file).map_err(SlowToOpen::marking)
     }
 }
 
@@ -382,7 +420,7 @@ impl<D: Documents> Storage for DocumentTree<D> {
     }
 
     fn open(&self, file: &Path) -> io::Result<File> {
-        self.through_listings(file, || self.copies.seekable(self.open_placed(file)?))
+        self.through_listings(file, || self.seekable(self.open_placed(file)?))
     }
 
     fn remove(&self, file: &Path) -> io::Result<()> {
@@ -466,6 +504,7 @@ mod tests {
         descriptions: AtomicUsize,
         is_streaming: AtomicBool,
         hides_stamps: AtomicBool,
+        slow_listings: AtomicUsize,
         open_failure: Mutex<Option<io::ErrorKind>>,
         delete_failure: Mutex<Option<io::ErrorKind>>,
         deletes: AtomicUsize,
@@ -487,6 +526,7 @@ mod tests {
                 descriptions: AtomicUsize::new(0),
                 is_streaming: AtomicBool::new(false),
                 hides_stamps: AtomicBool::new(false),
+                slow_listings: AtomicUsize::new(0),
                 open_failure: Mutex::default(),
                 delete_failure: Mutex::default(),
                 deletes: AtomicUsize::new(0),
@@ -494,6 +534,10 @@ mod tests {
                 cannot_place: AtomicBool::new(false),
                 opened: Mutex::default(),
             })
+        }
+
+        fn time_out_on_the_next_listing(&self) {
+            self.slow_listings.store(1, Ordering::SeqCst);
         }
 
         fn refuse_opens_with(&self, kind: io::ErrorKind) {
@@ -617,6 +661,9 @@ mod tests {
         ) -> io::Result<Vec<Document>> {
             self.failed()?;
             self.listings.fetch_add(1, Ordering::SeqCst);
+            if self.slow_listings.swap(0, Ordering::SeqCst) > 0 {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
             let path = match folder {
                 Some(id) => self.path_of(id)?,
                 None => self.folder.path().to_path_buf(),
@@ -1642,6 +1689,30 @@ mod tests {
 
         assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
         assert_eq!(fixture.documents.opens.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn lists_a_folder_again_that_took_too_long_once() {
+        let fixture = Fixture::new();
+        fixture.write("Series/a.cbz", BOOK);
+        fixture.tree.entries(&in_tree("")).unwrap();
+        fixture.documents.time_out_on_the_next_listing();
+
+        let entries = fixture.tree.entries(&in_tree("Series")).unwrap();
+
+        assert_eq!(names_in(&entries), ["a.cbz"]);
+    }
+
+    #[test]
+    fn opens_a_document_whose_folder_took_too_long_to_list_once() {
+        let fixture = Fixture::new();
+        fixture.write("Series/a.cbz", BOOK);
+        fixture.tree.entries(&in_tree("")).unwrap();
+        fixture.documents.time_out_on_the_next_listing();
+
+        let file = fixture.tree.open(&in_tree("Series/a.cbz")).unwrap();
+
+        assert_eq!(read_all(file), BOOK);
     }
 
     #[test]
