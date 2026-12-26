@@ -60,7 +60,7 @@
   );
   const rowLook = $derived([
     "flex flex-1 items-center rounded-control min-inline-none hover:bg-hover focus-visible:focus-ring",
-    android.isOn ? "gap-lg px-lg py-sm" : "px-sm py-xs",
+    android.isOn ? "gap-lg ps-lg pe-xl py-sm" : "px-sm py-xs",
   ]);
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const headingId = $props.id();
@@ -148,7 +148,7 @@
         {:else}
           <button
             type="button"
-            class={[rowLook, "text-start", away.chapterOpens]}
+            class={[rowLook, "text-start"]}
             onclick={() => {
               onNotConnected(hit);
             }}
