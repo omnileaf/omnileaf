@@ -48,18 +48,20 @@ Every platform value lives in `app/src/lib/theme/tokens.json`:
 
 Each token becomes a variable named `--native-<kind>-<name>` and a Tailwind utility under its kind:
 
-| Kind | Utility example |
-|---|---|
-| `color` | `bg-native-button-primary`, `text-native-on-button-primary` |
-| `radius` | `rounded-native-button` |
-| `spacing` | `min-block-native-button`, `px-native-button-inline` |
-| `text` | `text-native-button` |
-| `leading` | `leading-native-button` |
-| `weight` | `font-native-button` |
-| `tracking` | `tracking-native-button` |
-| `duration` | `duration-move` |
-| `ease` | `ease-glass` |
-| `delay` | `var(--delay-ready-check)` inside an `--animate-*` value |
+| Kind       | Utility example                                             |
+| ---------- | ----------------------------------------------------------- |
+| `color`    | `bg-native-button-primary`, `text-native-on-button-primary` |
+| `radius`   | `rounded-native-button`                                     |
+| `spacing`  | `min-block-native-button`, `px-native-button-inline`        |
+| `text`     | `text-native-button`                                        |
+| `leading`  | `leading-native-button`                                     |
+| `weight`   | `font-native-button`                                        |
+| `tracking` | `tracking-native-button`                                    |
+| `duration` | `duration-move`                                             |
+| `ease`     | `ease-glass`                                                |
+| `delay`    | `var(--delay-ready-check)` inside an `--animate-*` value    |
+
+A page or series title multiplies its size by `--title-scale` and adds `--title-growth`: `calc(1.5rem * var(--title-scale) + var(--title-growth))`. With large text on an Android phone, titles then grow less than other text. Everywhere else they follow `--text-scale`.
 
 Durations and eases keep the app's existing motion names, so every `duration-*` and `ease-*` class already in use follows the platform. Under reduced motion, `move` and `slide` drop to no movement at all, wherever they are used.
 

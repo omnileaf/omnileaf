@@ -289,7 +289,7 @@
   --text-dialog-title--line-height: 1.3;
   --text-sheet-title: calc(1.25rem * var(--text-scale));
   --text-sheet-title--line-height: 1.3;
-  --text-headline: calc(1.5rem * var(--text-scale));
+  --text-headline: calc(1.5rem * var(--title-scale) + var(--title-growth));
   --text-headline--line-height: 1.25;
   --text-display: calc(1.75rem * var(--text-scale));
   --text-display--line-height: 1.2;
@@ -322,13 +322,13 @@
 
   --text-search-wide: calc(1.0625rem * var(--text-scale));
   --text-search-wide--line-height: calc(1.5 / 1.0625);
-  --text-heading: calc(1.375rem * var(--text-scale));
+  --text-heading: calc(1.375rem * var(--title-scale) + var(--title-growth));
   --text-heading--line-height: calc(1.75 / 1.375);
   --text-quick-open: calc(1.125rem * var(--text-scale));
   --text-quick-open--line-height: calc(1.5 / 1.125);
   --text-overline: calc(0.6875rem * var(--text-scale));
   --text-overline--line-height: calc(1 / 0.6875);
-  --text-series-title: calc(1.5rem * var(--text-scale));
+  --text-series-title: calc(1.5rem * var(--title-scale) + var(--title-growth));
   --text-series-title--line-height: 1.15;
   --text-series-title-tablet: calc(1.75rem * var(--text-scale));
   --text-series-title-tablet--line-height: 1.15;
@@ -343,7 +343,7 @@
   --leading-setup-body: 1.25rem;
   --text-app-name: calc(1.5rem * var(--text-scale));
   --text-app-name--line-height: calc(2 / 1.5);
-  --text-page-title: calc(1.875rem * var(--text-scale));
+  --text-page-title: calc(1.875rem * var(--title-scale) + var(--title-growth));
   --text-page-title--line-height: 1.1;
   --text-crash-screen-title: calc(1.5rem * var(--text-scale));
   --text-crash-screen-title--line-height: 1.25;
@@ -2736,8 +2736,8 @@
 @utility mbs-medium-title-slack {
   margin-block-start: max(
     0px,
-    var(--spacing-xs) - var(--text-native-large-title) *
-      var(--leading-native-large-title) * (1 - 1 / var(--text-scale))
+    var(--spacing-xs) - var(--leading-native-large-title) *
+      var(--title-growth) * var(--system-font-scale, 1)
   );
 }
 
@@ -3121,6 +3121,25 @@
   }
 }
 
+/* Android's web view zooms every size by the phone's font size, so a title's own growth is divided by it. */
+:root {
+  @variant android {
+    @variant max-medium {
+      --title-scale: calc(
+        min(var(--shown-text-scale), 1) / var(--system-font-scale, 1)
+      );
+      --title-growth: calc(
+        var(--title-growth-step) * max(var(--shown-text-scale) - 1, 0) /
+          var(--system-font-scale, 1)
+      );
+      --tab-bar-label-growth: min(
+        var(--shown-text-scale),
+        var(--tab-bar-label-growth-limit)
+      );
+    }
+  }
+}
+
 :root,
 [data-theme] {
   @variant android {
@@ -3157,6 +3176,11 @@
   :root {
     --text-scale: 1;
     --shown-text-scale: calc(var(--text-scale) * var(--system-font-scale, 1));
+    --title-scale: var(--text-scale);
+    --title-growth: 0px;
+    --title-growth-step: 0.75rem;
+    --tab-bar-label-growth: var(--shown-text-scale);
+    --tab-bar-label-growth-limit: 1.5;
     color-scheme: light;
     touch-action: pan-x pan-y;
     -webkit-user-select: none;
