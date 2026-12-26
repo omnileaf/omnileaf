@@ -694,6 +694,7 @@
   --spacing-key: 1.25rem;
   --spacing-tooltip-block: 0.375rem;
   --spacing-tooltip-inline: 0.75rem;
+  --spacing-tooltip-limit: calc(100vw - 2 * var(--spacing-sm));
   --spacing-series-back: 2.75rem;
   --spacing-series-crumb: 2.125rem;
   --spacing-series-band: 15rem;

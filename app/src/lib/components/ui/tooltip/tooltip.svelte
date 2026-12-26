@@ -153,9 +153,9 @@
           {align}
           {alignOffset}
           collisionPadding={screenEdgeGap}
-          class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
+          class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip max-inline-tooltip-limit android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
         >
-          <span>{label}</span>
+          <span class="wrap-anywhere">{label}</span>
           {#each keys ?? [] as key (key)}
             <Kbd class={TOOLTIP_KEY}>{key}</Kbd>
           {/each}
