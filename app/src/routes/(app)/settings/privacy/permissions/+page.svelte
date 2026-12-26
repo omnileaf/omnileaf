@@ -54,6 +54,9 @@
     "flex flex-wrap items-center gap-md py-sm ps-lg pe-md min-block-phone-row touch:medium:ps-list-row desktop:ps-list-row desktop:min-block-settings-row";
   const ANDROID_ROW =
     "flex items-start gap-native-row-gap py-md ps-native-row-start pe-native-row-end min-block-native-row-two";
+  /** Puts a permission's state under its words where large text leaves no room beside them. */
+  const ANDROID_WORDS =
+    "flex grow flex-wrap items-start gap-x-native-row-gap self-stretch min-inline-none";
   const ANDROID_PHONE_ROW =
     "flex items-center gap-native-row-gap py-native-row-block ps-native-row-start pe-native-row-end min-block-native-row-two";
   const ANDROID_LABEL = "font-regular tracking-native-row-title";
@@ -125,6 +128,47 @@
     );
   }
 </script>
+
+{#snippet wordsAndState(row: (typeof rows)[number])}
+  <span
+    class={[
+      "flex grow basis-permission-reason flex-col",
+      android.isOn ? "min-inline-none" : "gap-2xs",
+    ]}
+  >
+    <span
+      class={[
+        "desktop:text-callout",
+        android.isOn ? ANDROID_LABEL : "font-semibold",
+      ]}
+    >
+      {row.label}
+    </span>
+    {#if row.description !== undefined}
+      <span class={["text-muted", android.isOn ? ANDROID_LINE : "text-detail"]}>
+        {row.description}
+      </span>
+    {/if}
+  </span>
+  {#if row.state !== undefined}
+    {#if android.isOn}
+      <span
+        data-slot="state"
+        class={[
+          "shrink-0 font-medium tracking-native-row-title",
+          phone.isOn ? "self-center text-overline" : "text-caption",
+          row.state === "allowed" ? "text-accent" : "text-muted",
+        ]}
+      >
+        {STATE_LABELS[row.state]()}
+      </span>
+    {:else}
+      <Badge look="outline" class="shrink-0 bg-card">
+        {STATE_LABELS[row.state]()}
+      </Badge>
+    {/if}
+  {/if}
+{/snippet}
 
 {#snippet systemSettingsRow(label: string)}
   <li>
@@ -200,50 +244,10 @@
             <row.icon size={ICON_SIZE} />
           </span>
         {/if}
-        <span
-          class={[
-            "flex grow flex-col",
-            android.isOn
-              ? "min-inline-none"
-              : "basis-permission-reason gap-2xs",
-          ]}
-        >
-          <span
-            class={[
-              "desktop:text-callout",
-              android.isOn ? ANDROID_LABEL : "font-semibold",
-            ]}
-          >
-            {row.label}
-          </span>
-          {#if row.description !== undefined}
-            <span
-              class={[
-                "text-muted",
-                android.isOn ? ANDROID_LINE : "text-detail",
-              ]}
-            >
-              {row.description}
-            </span>
-          {/if}
-        </span>
-        {#if row.state !== undefined}
-          {#if android.isOn}
-            <span
-              data-slot="state"
-              class={[
-                "shrink-0 font-medium tracking-native-row-title",
-                phone.isOn ? "self-center text-overline" : "text-caption",
-                row.state === "allowed" ? "text-accent" : "text-muted",
-              ]}
-            >
-              {STATE_LABELS[row.state]()}
-            </span>
-          {:else}
-            <Badge look="outline" class="shrink-0 bg-card">
-              {STATE_LABELS[row.state]()}
-            </Badge>
-          {/if}
+        {#if android.isOn}
+          <span class={ANDROID_WORDS}>{@render wordsAndState(row)}</span>
+        {:else}
+          {@render wordsAndState(row)}
         {/if}
       </li>
     {/each}

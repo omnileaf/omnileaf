@@ -18,6 +18,7 @@
   import type { HistoryGroupName } from "./history-groups.ts";
   import {
     historyLine,
+    JOINED_TITLE_END,
     leftOffWords,
     TITLE_END,
     type WhenFormats,
@@ -91,7 +92,7 @@
             isTextEnlarged ? "line-clamp-2" : "line-clamp-1",
           ]}
         >
-          {entry.bookTitle}{TITLE_END}
+          {entry.bookTitle}{isTextEnlarged ? JOINED_TITLE_END : TITLE_END}
         </span>
         <span>{leftOffWords(entry, group, formats)}</span>
       </span>
