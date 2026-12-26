@@ -360,6 +360,19 @@ test.describe(
               );
             }
           });
+
+          test("gives each of those buttons a row of its own", async ({
+            page,
+          }) => {
+            await visit(page, screen, "android");
+            const [backUp, restore] = await Promise.all(
+              ["Back up now", "Restore…"].map((name) =>
+                edgesOf(page.getByRole("button", { name, exact: true })),
+              ),
+            );
+
+            expect(restore?.top).toBeGreaterThanOrEqual(backUp?.bottom ?? 0);
+          });
         });
 
         test.describe("on the Permissions page", () => {

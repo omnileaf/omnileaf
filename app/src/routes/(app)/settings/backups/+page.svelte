@@ -301,7 +301,7 @@
         variant="primary"
         disabled={status === undefined || page.isChanging}
         isBusy={page.isBackingUp}
-        class="flex-1 wrap-break-word whitespace-normal max-inline-full"
+        class="flex-1 wrap-break-word whitespace-normal max-inline-full min-inline-fit"
         onclick={() => {
           void page.backUpNow();
         }}
@@ -313,7 +313,7 @@
         variant="outline"
         aria-haspopup="dialog"
         isBusy={restore.step.kind === "choosing"}
-        class="flex-1 wrap-break-word whitespace-normal max-inline-full"
+        class="flex-1 wrap-break-word whitespace-normal max-inline-full min-inline-fit"
         onclick={() => {
           void restore.choose({ kind: "file" });
         }}
