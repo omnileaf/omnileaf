@@ -435,7 +435,7 @@
     asked.askFor(wanted);
   });
 
-  /** A page drawn off screen joins two frames after it comes next to the shown one, since Chromium may hold a turn's frame until a page newly shown off screen is drawn. */
+  /** A page drawn off screen joins two frames after it comes next to the shown one, since Chromium may hold a turn's frame until a page newly shown off screen is drawn, and not before a page still moving to its size rests, as drawing it would slow the move. */
   $effect(() => {
     const near = drawsAheadWithinThreeCells
       ? cells.flatMap((cell) =>
@@ -455,14 +455,24 @@
     if (entering.length === 0) {
       return;
     }
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
+    let isNear = true;
+    async function revealAtRest(): Promise<void> {
+      if (reframe.isPlaying) {
+        await reframe.rested();
+      }
+      if (isNear) {
         for (const key of entering) {
           revealedAhead.add(key);
         }
+      }
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        void revealAtRest();
       });
     });
     return () => {
+      isNear = false;
       cancelAnimationFrame(frame);
     };
   });

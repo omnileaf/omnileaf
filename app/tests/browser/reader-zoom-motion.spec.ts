@@ -379,6 +379,27 @@ test.describe("a double tap on a phone", { tag: "@native" }, () => {
     await expectAtFit(page, fitted);
   });
 
+  test("draws the next page ahead only once the page rests at its fit", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android phones draw pages ahead");
+    await openReader(page);
+    const next = page.locator('img[alt="Page 2"]');
+    await expect(next).toHaveCSS("visibility", "visible");
+    const at = await pointAt(page, 0.5, 0.5);
+    await zoomIn(page, at);
+    await finish(page);
+    await waitPastDoubleTap(page);
+
+    await zoomOut(page, at);
+    await waitPastDoubleTap(page);
+
+    await expect(next).toHaveCSS("visibility", "hidden");
+    await finish(page);
+    await expect(next).toHaveCSS("visibility", "visible");
+  });
+
   test("starts to grow the page in the frame that answers the second tap", async ({
     page,
   }) => {
