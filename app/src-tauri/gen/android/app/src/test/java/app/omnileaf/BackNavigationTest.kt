@@ -30,13 +30,11 @@ private fun swipedTo(
     edge: Int = BackEventCompat.EDGE_LEFT,
 ) = BackEventCompat(0f, touchYPx, progress, edge)
 
-private const val SCREEN_CORNER_DP = 32f
-
 private fun positionAt(
     progress: Float,
     touchY: Float = 0.25f,
     edge: SwipeSide = SwipeSide.LEFT,
-) = BackPosition(progress, edge, touchY, SCREEN_CORNER_DP)
+) = BackPosition(progress, edge, touchY)
 
 private fun startedAt(
     progress: Float,
@@ -53,7 +51,7 @@ class BackNavigationTest {
     private var leftTheApp = 0
 
     private val back =
-        BackNavigation(history, ScreenShape(heightPx = { SCREEN_HEIGHT_PX }, cornerDp = { SCREEN_CORNER_DP })) {
+        BackNavigation(history, screenHeightPx = { SCREEN_HEIGHT_PX }) {
             leftTheApp += 1
         }
 
@@ -166,20 +164,6 @@ class BackNavigationTest {
         back.handleOnBackPressed()
 
         assertEquals(0, leftTheApp)
-    }
-
-    @Test
-    fun `takes the largest of the screen's corners, as Material's full-screen back does`() {
-        val cornerDp = largestCornerDp(listOf(60, 90, 120, 90), density = 2f)
-
-        assertEquals(60f, cornerDp)
-    }
-
-    @Test
-    fun `takes a screen without rounded corners as square`() {
-        val cornerDp = largestCornerDp(emptyList(), density = 2f)
-
-        assertEquals(0f, cornerDp)
     }
 
     @Test

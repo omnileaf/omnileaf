@@ -2,7 +2,6 @@ import type { BackSwipe } from "../../src/lib/ipc/bindings.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import { expect } from "./fixtures.ts";
 
-const SCREEN_CORNER_PX = 32;
 const HALFWAY = 0.5;
 
 type Started = Extract<BackSwipe, { kind: "started" }>;
@@ -14,7 +13,6 @@ export function started(change: Partial<Started> = {}): BackSwipe {
     progress: 0,
     edge: "left",
     touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
     ...change,
   };
 }
@@ -28,7 +26,6 @@ export function moved(
     progress,
     edge: "left",
     touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
     ...change,
   };
 }

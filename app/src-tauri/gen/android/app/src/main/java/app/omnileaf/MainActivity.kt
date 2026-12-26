@@ -117,7 +117,7 @@ class MainActivity : TauriActivity() {
         backNavigation =
             BackNavigation(
                 WebViewHistory(webView),
-                ScreenShape(heightPx = { webView.rootView.height.toFloat() }, cornerDp = { webView.screenCornerDp() }),
+                screenHeightPx = { webView.rootView.height.toFloat() },
                 leaveTheApp = { finishAffinity() },
             ).also {
                 it.followCover(appLock.isCovering)

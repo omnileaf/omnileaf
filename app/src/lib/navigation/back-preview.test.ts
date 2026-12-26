@@ -143,8 +143,8 @@ test("reports where a gesture starts and moves, and its end once it is cancelled
   const { shown, stop } = previewOnce(true);
 
   sendSwipes(
-    { kind: "started", progress: 0, edge: "right", touchY: 0.3, corner: 32 },
-    { kind: "moved", progress: 0.4, edge: "right", touchY: 0.3, corner: 32 },
+    { kind: "started", progress: 0, edge: "right", touchY: 0.3 },
+    { kind: "moved", progress: 0.4, edge: "right", touchY: 0.3 },
     { kind: "cancelled" },
   );
 
@@ -170,7 +170,6 @@ test("takes a gesture that says nothing of its edge or finger as one from the le
     progress: 0.4,
     edge: null,
     touchY: null,
-    corner: null,
   });
 
   expect(shown).toEqual([
@@ -235,7 +234,6 @@ const START_SWIPE: BackSwipe = {
   progress: 0,
   edge: "left",
   touchY: 0.5,
-  corner: 32,
 };
 const MOVE_SWIPE: BackSwipe = { kind: "moved", progress: 0.4 };
 const RELEASE_SWIPE: BackSwipe = {
