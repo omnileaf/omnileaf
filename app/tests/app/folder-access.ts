@@ -3,6 +3,8 @@ import { scrollToAndTap } from "./scroll-to-row.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
 const APP_DETAILS = "android.settings.APPLICATION_DETAILS_SETTINGS";
+/** Opens Settings anew, which would otherwise come back on the page it was left on. */
+const CLOSED_FIRST = "-S";
 const STORAGE_AND_CACHE = xpath("//*[starts-with(@text, 'Storage')]");
 const CLEAR_ACCESS = xpath(
   "//*[@resource-id='com.android.settings:id/button'][@text='CLEAR ACCESS' or @text='Clear access']",
@@ -13,6 +15,7 @@ export async function clearFolderAccess(session: Session): Promise<void> {
   await adbShell(
     "am",
     "start",
+    CLOSED_FIRST,
     "-W",
     "-a",
     APP_DETAILS,
