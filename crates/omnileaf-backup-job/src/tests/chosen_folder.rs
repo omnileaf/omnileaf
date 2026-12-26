@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    ChosenFolder, RecentKind, choose_folder, chosen_folder::choose_folder_between_runs, recent,
-    this_install::this_install,
+    ChosenFolder, FolderProblem, RecentKind, choose_folder,
+    chosen_folder::choose_folder_between_runs, recent, this_install::this_install,
 };
 
 const CHOSEN_TREE: &str = "content://documents.test/tree/cloud%3ASaved";
@@ -179,6 +179,35 @@ async fn backups_go_inside_the_app_while_the_chosen_folder_is_gone_and_return_wi
     assert_eq!(folders.names(CHOSEN_TREE).len(), 3);
     assert!(library.private_names().is_empty());
     assert!(!folders.home().exists());
+}
+
+#[tokio::test]
+async fn recent_lists_the_chosen_folder_whatever_problem_another_folder_had() {
+    let (library, folders) = library_at_home("job-chosen-other-problem").await;
+    choose(&library, OTHER_TREE);
+    run_at(&library, &folders, FIRST_RUN_MS);
+    let listed_after_a_problem_in = |tree: &str| {
+        let mut record = library.record();
+        record.folder_problem = Some(FolderProblem {
+            kind: FolderProblemKind::Unreachable,
+            since_ms: FIRST_RUN_MS,
+            tree: tree.to_owned(),
+        });
+        record.save(library.path()).unwrap();
+        listed(&library, &folders)
+    };
+
+    let after_another_s = listed_after_a_problem_in(CHOSEN_TREE);
+    let after_its_own = listed_after_a_problem_in(OTHER_TREE);
+
+    assert_eq!(
+        after_another_s,
+        [(
+            BackupPlace::ChosenFolder,
+            "omnileaf-2026-12-20-1402.omnileaf-backup".to_owned()
+        )]
+    );
+    assert!(after_its_own.is_empty());
 }
 
 #[tokio::test]
