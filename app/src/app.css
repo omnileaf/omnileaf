@@ -3256,6 +3256,10 @@
   [data-sonner-toaster][data-y-position]
   [data-sonner-toast][data-y-position] {
   @variant max-medium {
+    &::after {
+      pointer-events: none;
+    }
+
     &[data-mounted="false"],
     &[data-removed="true"][data-front="true"] {
       --y: translateY(0);

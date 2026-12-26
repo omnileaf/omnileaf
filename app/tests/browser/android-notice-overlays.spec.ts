@@ -818,8 +818,10 @@ test.describe(
     for (const { screen, text } of [
       { screen: NARROWEST, text: { app: "system", phone: 100 } },
       { screen: NARROWEST, text: { app: "largest", phone: 130 } },
+      { screen: SMALL_PHONE, text: { app: "system", phone: 100 } },
       { screen: SMALL_PHONE, text: { app: "system", phone: 115 } },
       { screen: SMALL_PHONE, text: { app: "larger", phone: 100 } },
+      { screen: TALLER_PHONE, text: { app: "system", phone: 130 } },
       { screen: TALLER_PHONE, text: { app: "system", phone: 150 } },
       { screen: TALLER_PHONE, text: { app: "largest", phone: 115 } },
     ] as const) {
