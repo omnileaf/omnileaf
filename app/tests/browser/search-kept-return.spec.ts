@@ -138,9 +138,10 @@ function listsChapters(platform: Platform | undefined): boolean {
 function seriesAt(index: number): {
   readonly id: string;
   readonly href: string;
+  readonly title: string;
 } {
-  const id = FOUND[index]?.id ?? "";
-  return { id, href: `/series/${id}` };
+  const { id = "", title = "" } = FOUND[index] ?? {};
+  return { id, href: `/series/${id}`, title };
 }
 
 function rowAt(page: Page, index: number): Locator {
@@ -178,6 +179,16 @@ async function scrollTo(page: Page, index: number): Promise<void> {
   await framesPassed(page);
 }
 
+/** The address names the series while the screen before it is still drawn, so only its own heading tells that it is there. */
+async function untilSeriesDrawn(page: Page, index: number): Promise<void> {
+  const { href, title } = seriesAt(index);
+  await expect(page).toHaveURL(href);
+  await expect(
+    main(page).getByRole("heading", { level: 1, name: title, exact: true }),
+  ).toBeVisible();
+  await untilAnswered(page);
+}
+
 /** A press only selects a series on a Mac, where a double press opens it. */
 async function openSeriesAt(page: Page, index: number): Promise<OpenedRow> {
   await scrollTo(page, index);
@@ -188,9 +199,7 @@ async function openSeriesAt(page: Page, index: number): Promise<OpenedRow> {
     row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     return shownAt;
   });
-  await expect(page).toHaveURL(href);
-  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
-  await untilAnswered(page);
+  await untilSeriesDrawn(page, index);
   return { href, top };
 }
 
@@ -269,8 +278,7 @@ test.describe(
       await expect(page).toHaveURL(`/read/${shelf.idOf(0)}`);
       await waitForTheBook(page);
       await page.goBack();
-      await expect(page).toHaveURL(opened.href);
-      await untilAnswered(page);
+      await untilSeriesDrawn(page, OPENED);
 
       await goBackWithReadsHeld(page, opened);
       await expect(field(page)).toHaveValue(WORD);
