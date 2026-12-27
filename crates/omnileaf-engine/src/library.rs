@@ -100,7 +100,7 @@ use crate::{
     macos_share::share_address_in_mount_table,
     missing_folder::{MissingRoot, Places},
     moved_home::{move_home, settle_home},
-    network_share::unreachable_share_of,
+    network_share::{CloudApp, unreachable_share_of},
     open_books::BookFileAt,
     opened_file::OpenedFiles,
     own_places::{OwnPlaces, PrivatePlaces, ReadersStorage},
@@ -3823,6 +3823,7 @@ impl Library {
         Some(FileInStorage {
             storage,
             path: root_folder(locator).join(location),
+            app: CloudApp::behind(locator),
         })
     }
 

@@ -19,6 +19,7 @@ use omnileaf_sync_proto::BookId;
 use crate::{
     PageCrop, PagePath,
     file_in_storage::{FileInStorage, FileSource},
+    network_share::CloudApp,
     pages::ServedPage,
 };
 
@@ -45,6 +46,7 @@ type FolderPages = Mutex<HashMap<usize, Option<Weak<ServedPage>>>>;
 
 struct OpenArchive {
     source: FileSource,
+    app: Option<CloudApp>,
     file: Option<StoredFile>,
     book: Mutex<Book>,
     side_borders: Mutex<Option<BookSideBorders>>,
@@ -166,6 +168,7 @@ impl OpenBook {
             damage: book.damage(),
             archive: Arc::new(OpenArchive {
                 source: stored.source(),
+                app: stored.app.clone(),
                 file: book.file().cloned(),
                 size_scan: SizeScanMode::for_book(&book),
                 book: Mutex::new(book),
@@ -196,6 +199,10 @@ impl OpenBook {
     /// Whether the open copy still lies where `source` finds it, however often its folder's storage was opened again since.
     pub(crate) fn is_at(&self, source: &FileInStorage) -> bool {
         self.archive.source.is_at(source)
+    }
+
+    pub(crate) fn app(&self) -> Option<&CloudApp> {
+        self.archive.app.as_ref()
     }
 
     pub(crate) fn is_folder(&self) -> bool {
@@ -238,7 +245,7 @@ impl OpenBook {
 
     /// Whether the book is still as it was when it was opened, as far as the storage can tell without listing a folder.
     fn is_unchanged_in(&self, stored: &FileInStorage) -> bool {
-        let FileInStorage { storage, path } = stored;
+        let FileInStorage { storage, path, .. } = stored;
         if let Some(known) = self.version() {
             return storage
                 .file_version(path)
@@ -698,6 +705,7 @@ mod tests {
             let stored = FileInStorage {
                 storage: Arc::new(card.clone()),
                 path,
+                app: None,
             };
             let fingerprint = stored.open(None).unwrap().fingerprint().unwrap();
             let file = BookFileAt {

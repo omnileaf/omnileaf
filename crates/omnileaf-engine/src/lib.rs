@@ -73,6 +73,7 @@ mod page_sizes;
 mod page_thumbnail_path;
 mod pages;
 mod panel_file_name;
+mod per_app;
 mod placement;
 mod problem_report;
 mod project_link;

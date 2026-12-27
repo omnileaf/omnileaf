@@ -240,6 +240,7 @@ impl Library {
         Some(FileInStorage {
             storage: opened.storage,
             path,
+            app: None,
         })
     }
 

@@ -7,9 +7,13 @@ use std::{
 use omnileaf_formats::{Book, FormatError, Limits, Storage, open_book_in};
 use omnileaf_sync_proto::{BookId, Fingerprint};
 
+use crate::network_share::CloudApp;
+
 pub(crate) struct FileInStorage {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) path: PathBuf,
+    /// The app whose reads the file waits for, none for one the device holds.
+    pub(crate) app: Option<CloudApp>,
 }
 
 pub(crate) enum CoverAccess {
@@ -119,6 +123,7 @@ mod tests {
         let file = FileInStorage {
             storage: Arc::new(LocalStorage),
             path: paths[1].clone(),
+            app: None,
         };
 
         let held = [
@@ -199,6 +204,7 @@ mod tests {
                 answered,
             })),
             path: path.clone(),
+            app: None,
         };
 
         let every_read = (0..BOOK_READS_AT_MOST)
