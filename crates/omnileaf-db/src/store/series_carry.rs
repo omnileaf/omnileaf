@@ -1,0 +1,162 @@
+use std::collections::BTreeMap;
+
+use omnileaf_sync_proto::{Hlc, ProfileId, SeriesId, Stamp};
+use rusqlite::Connection;
+
+use crate::{
+    Error,
+    catalog::SeriesMoves,
+    store::{
+        key::{Key, SeriesEditKey},
+        register::{self, StoredRegister},
+    },
+};
+
+/// What was set on one series, to be written on another its books are filed in.
+pub(crate) struct SeriesCopy {
+    pub(crate) profile: ProfileId,
+    pub(crate) key: Key,
+    pub(crate) value: Vec<u8>,
+    pub(crate) time: CopyTime,
+}
+
+/// When a copy counts as written, the latest deciding between two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum CopyTime {
+    /// The time of the edit copied, so that a later edit of either series still wins on every device.
+    OfTheEdit(Hlc),
+    /// Now, for books that bring their 18+ mark into a series the mark was taken off.
+    Now,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Taken {
+    Everything,
+    OnlyTheMark,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OwnMark {
+    /// Kept as the person left it, as nothing is moving in.
+    Kept,
+    /// Given way to a later mark that comes with the books.
+    MayBeOlder,
+    /// Marked again, since the books that move in were hidden until now.
+    MarkedAgain,
+}
+
+struct Gathered<'c> {
+    connection: &'c Connection,
+    profiles: Vec<ProfileId>,
+    copies: BTreeMap<(ProfileId, Key), (Stamp, SeriesCopy)>,
+}
+
+/// What the books filed just now take along: everything once all of them went to one series, otherwise the 18+ mark alone.
+#[tracing::instrument(skip_all)]
+pub(crate) fn copies_with_books(
+    connection: &Connection,
+    moved_now: &SeriesMoves,
+    whole_rescan: &SeriesMoves,
+) -> Result<Vec<SeriesCopy>, Error> {
+    let mut gathered = Gathered::new(connection)?;
+    for (from, to) in moved_now.pairs() {
+        let taken = if whole_rescan.is_whole(connection, from, to)? {
+            Taken::Everything
+        } else {
+            Taken::OnlyTheMark
+        };
+        let own_mark = if moved_now.has_books_from_before(from, to) {
+            OwnMark::MarkedAgain
+        } else {
+            OwnMark::MayBeOlder
+        };
+        gathered.add((from, to), taken, own_mark)?;
+    }
+    Ok(gathered.finish())
+}
+
+impl<'c> Gathered<'c> {
+    fn new(connection: &'c Connection) -> Result<Self, Error> {
+        Ok(Self {
+            connection,
+            profiles: register::profiles(connection)?,
+            copies: BTreeMap::new(),
+        })
+    }
+
+    fn add(
+        &mut self,
+        (from, to): (SeriesId, SeriesId),
+        taken: Taken,
+        own_mark: OwnMark,
+    ) -> Result<(), Error> {
+        for &profile in &self.profiles {
+            for (key, set) in settings_of(self.connection, profile, from)? {
+                let is_mark = matches!(key, Key::SeriesEdit(SeriesEditKey::Adult(_)));
+                let Some(key) = key.of_series(to) else {
+                    continue;
+                };
+                if taken == Taken::OnlyTheMark && !is_mark {
+                    continue;
+                }
+                let own_mark = if is_mark { own_mark } else { OwnMark::Kept };
+                let own = register::read(self.connection, &key.address(profile))?;
+                let Some(time) = time_of_copy(&set, own.as_ref(), own_mark) else {
+                    continue;
+                };
+                let copy = SeriesCopy {
+                    profile,
+                    key,
+                    value: set.value,
+                    time,
+                };
+                match self.copies.entry((profile, key)) {
+                    std::collections::btree_map::Entry::Vacant(first) => {
+                        first.insert((set.stamp, copy));
+                    }
+                    std::collections::btree_map::Entry::Occupied(mut other) => {
+                        let (stamp, latest) = other.get();
+                        if (copy.time, set.stamp, &copy.value)
+                            > (latest.time, *stamp, &latest.value)
+                        {
+                            other.insert((set.stamp, copy));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Vec<SeriesCopy> {
+        self.copies.into_values().map(|(_, copy)| copy).collect()
+    }
+}
+
+fn time_of_copy(
+    set: &StoredRegister,
+    own: Option<&StoredRegister>,
+    own_mark: OwnMark,
+) -> Option<CopyTime> {
+    let of_the_edit = CopyTime::OfTheEdit(set.stamp.hlc);
+    let Some(own) = own else {
+        return Some(of_the_edit);
+    };
+    if own_mark == OwnMark::Kept || own.sets_something() {
+        return None;
+    }
+    if set.stamp.hlc > own.stamp.hlc {
+        return Some(of_the_edit);
+    }
+    (own_mark == OwnMark::MarkedAgain).then_some(CopyTime::Now)
+}
+
+fn settings_of(
+    connection: &Connection,
+    profile: ProfileId,
+    series: SeriesId,
+) -> Result<Vec<(Key, StoredRegister)>, Error> {
+    let mut settings = register::of_series(connection, profile, series)?;
+    settings.retain(|(key, set)| set.sets_something() && key.address(profile).profile == profile);
+    Ok(settings)
+}

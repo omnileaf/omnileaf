@@ -7,7 +7,7 @@ use crate::{
     Error,
     catalog::{
         BookDetails, BookIdentities, NamedSeries, NewBook, NewSeries, Numbering, ReplacedFile,
-        RootId, UnreadFiles,
+        RootId, SeriesMoves, UnreadFiles,
         book::{BookFiler, Filing},
         book_details::DetailsRecorder,
         book_identity::record_learned_digests,
@@ -69,6 +69,15 @@ pub struct RescanBatch {
     pub scope_named_joins: bool,
     pub verifying_folders: BTreeSet<PathBuf>,
     pub identities: BookIdentities,
+    /// Where the books of each series went earlier in the same rescan.
+    pub moves: SeriesMoves,
+}
+
+/// The series each book was filed in, in the order given, with which series books left for another.
+#[derive(Debug)]
+pub struct FiledBooks {
+    pub series: Vec<SeriesId>,
+    pub moves: SeriesMoves,
 }
 
 /// A book found at another place than before, which takes its name and series from there once only files that no longer hold it are left elsewhere.
@@ -241,13 +250,14 @@ pub fn record_verified_placements(
     moved: &[ScannedPlacement],
     observed: &BTreeSet<PathBuf>,
     identities: &BookIdentities,
-) -> Result<(), Error> {
+) -> Result<SeriesMoves, Error> {
     let mut recorder = Recorder::new(transaction, Filing::WhereFoundNow, Some(observed))?;
     moved.iter().try_for_each(|book| {
         let id = identities.of(&book.fingerprint, &book.file);
         recorder.record(book.placement(id), None).map(|_| ())
     })?;
-    record_learned_digests(transaction, identities)
+    record_learned_digests(transaction, identities)?;
+    Ok(recorder.folders.moves)
 }
 
 #[tracing::instrument(skip_all, fields(books = scanned.len()))]
@@ -255,7 +265,7 @@ pub fn record_scanned_books(
     transaction: &Transaction<'_>,
     scanned: &[ScannedBook],
 ) -> Result<Vec<SeriesId>, Error> {
-    record_identified_books(transaction, scanned, &BookIdentities::default())
+    Ok(record_identified_books(transaction, scanned, &BookIdentities::default())?.series)
 }
 
 #[tracing::instrument(skip_all, fields(books = scanned.len()))]
@@ -263,11 +273,14 @@ pub fn record_identified_books(
     transaction: &Transaction<'_>,
     scanned: &[ScannedBook],
     identities: &BookIdentities,
-) -> Result<Vec<SeriesId>, Error> {
-    let filed_in = Recorder::new(transaction, Filing::FollowingItsOnlyFile, None)?
-        .record_books(scanned, identities)?;
+) -> Result<FiledBooks, Error> {
+    let mut recorder = Recorder::new(transaction, Filing::FollowingItsOnlyFile, None)?;
+    let series = recorder.record_books(scanned, identities)?;
     record_learned_digests(transaction, identities)?;
-    Ok(filed_in)
+    Ok(FiledBooks {
+        series,
+        moves: recorder.folders.moves,
+    })
 }
 
 #[tracing::instrument(skip_all, fields(books = moved.len()))]
@@ -283,7 +296,7 @@ pub(crate) fn record_rescanned_books(
     transaction: &Transaction<'_>,
     batch: &RescanBatch,
     observed: &BTreeSet<PathBuf>,
-) -> Result<(), Error> {
+) -> Result<SeriesMoves, Error> {
     let filing = if batch.replacing_root {
         Filing::IgnoringUnverifiedFilesInRoot
     } else {
@@ -316,7 +329,10 @@ pub(crate) fn record_rescanned_books(
         };
         recorder.record(book.placement(id), Some(&book.details))?;
     }
-    record_learned_digests(transaction, &batch.identities)
+    record_learned_digests(transaction, &batch.identities)?;
+    let mut left_series = scanned.folders.moves;
+    left_series.extend(moved.folders.moves);
+    Ok(left_series)
 }
 
 /// Whether another file of any linked folder still holds the book, passing over those in the file's own folder that left it.
@@ -433,7 +449,11 @@ impl<'t> Recorder<'t> {
             None
         };
         if restored_owner.is_none_or(|owner| owner == series) {
+            let left = self.folders.left_with_its_folder(&found_in, id, series)?;
             self.books.file(id, &book, scanned.file)?;
+            if let Some(left) = left {
+                self.folders.note_left(&left, id, series)?;
+            }
             self.books.record_page_count(id, scanned.page_count)?;
             if let Some(details) = details {
                 self.details.record(id, details, &self.collation)?;

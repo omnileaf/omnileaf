@@ -7,6 +7,7 @@ pub(crate) mod projector;
 mod read_inheritance;
 mod reading_state;
 mod register;
+mod series_carry;
 mod series_edit;
 mod session;
 mod tag_versions;
@@ -18,9 +19,10 @@ pub use bookmark_notes::{BookmarkNote, bookmark_note, bookmark_notes};
 pub(crate) use erased_reading::erase_reading;
 pub use key::{BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey};
 pub(crate) use local::current_profile;
-use omnileaf_sync_proto::ProfileId;
+use omnileaf_sync_proto::{BookId, ProfileId};
 pub use reading_state::{ReadingState, reading_state};
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction};
+use series_carry::copies_with_books;
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
 pub(crate) use tag_versions::{metadata_tag_version, personal_tag_version};
@@ -34,7 +36,7 @@ pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Resul
 use crate::{
     Database, Error, Language,
     catalog::{
-        RescanBatch, hand_overs_before_recording, has_a_file, record_rescanned_books,
+        RescanBatch, SeriesMoves, hand_overs_before_recording, has_a_file, record_rescanned_books,
         remove_books_without_files,
     },
     title_key::{Resorted, sort_titles_for},
@@ -136,58 +138,75 @@ impl Store {
         async move { Ok(written.await?.0) }
     }
 
-    /// Records a batch, and hands what was read of a replaced book over to its new one when the catalog shows here that the old one was not moved and the new one was never held before the rescan.
+    /// Runs a job that files books in series, and has them take along what was set on the series they leave, before anyone can see them without it.
+    pub fn file_books<T, F>(
+        &self,
+        earlier: SeriesMoves,
+        job: F,
+    ) -> impl Future<Output = Result<(T, SeriesMoves), Error>> + use<T, F>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> Result<(T, SeriesMoves), Error> + Send + 'static,
+    {
+        let clock = Arc::clone(&self.clock);
+        let subscribers = self.subscribers.clone();
+        let filed = self.database.write_deferring_volume_counts_then(
+            move |transaction| {
+                let (value, moved) = job(transaction)?;
+                let filed = follow_books(transaction, clock.as_ref(), (earlier, &moved), &[])?;
+                Ok((value, filed))
+            },
+            move |(_, filed)| filed.announce(&subscribers),
+        );
+        async move {
+            let (value, filed) = filed.await?;
+            Ok((value, filed.moves))
+        }
+    }
+
+    /// Records a batch, and hands what was read of a replaced book over to its new one when the catalog shows here that the old one was not moved and the new one was never held before the rescan, telling where the books of each series went in this rescan so far.
     pub async fn record_rescan_batch(
         &self,
         mut batch: RescanBatch,
         observed: Arc<BTreeSet<PathBuf>>,
-    ) -> Result<(), Error> {
+    ) -> Result<SeriesMoves, Error> {
+        let earlier = std::mem::take(&mut batch.moves);
         if batch.replaced.is_empty() && batch.displaced.is_empty() {
-            return self
-                .database
-                .write_deferring_volume_counts(move |transaction| {
-                    record_rescanned_books(transaction, &batch, &observed)
+            let ((), moves) = self
+                .file_books(earlier, move |transaction| {
+                    Ok(((), record_rescanned_books(transaction, &batch, &observed)?))
                 })
-                .await;
+                .await?;
+            return Ok(moves);
         }
 
         let clock = Arc::clone(&self.clock);
         let subscribers = self.subscribers.clone();
-        self.database
+        let filed = self
+            .database
             .write_deferring_volume_counts_then(
                 move |transaction| {
                     batch.leave_out_books_read_since(transaction)?;
                     let hand_overs =
                         hand_overs_before_recording(transaction, &batch.replaced, &batch.unread)?;
-                    record_rescanned_books(transaction, &batch, &observed)?;
+                    let moved = record_rescanned_books(transaction, &batch, &observed)?;
                     let mut left = Vec::new();
                     for file in hand_overs {
                         if !has_a_file(transaction, file.previous)? {
                             left.push((file.previous, file.book));
                         }
                     }
-                    let changed = if left.is_empty() {
-                        None
-                    } else {
-                        let ((), changed) = with_writer(transaction, clock.as_ref(), |writer| {
-                            left.iter()
-                                .try_for_each(|&(old, new)| writer.carry_reading_state(old, new))
-                        })?;
-                        Some(changed)
-                    };
+                    let filed =
+                        follow_books(transaction, clock.as_ref(), (earlier, &moved), &left)?;
                     let mut previous = std::mem::take(&mut batch.displaced);
                     previous.extend(batch.replaced.iter().map(|file| file.previous));
                     remove_books_without_files(transaction, &previous)?;
-                    Ok(changed)
+                    Ok(filed)
                 },
-                move |changed| {
-                    if let Some(changed) = changed {
-                        announce(&subscribers, changed);
-                    }
-                },
+                move |filed| filed.announce(&subscribers),
             )
-            .await
-            .map(drop)
+            .await?;
+        Ok(filed.moves)
     }
 
     pub fn rebuild_projections(&self) -> impl Future<Output = Result<(), Error>> + use<> {
@@ -240,6 +259,51 @@ impl Store {
         );
         async move { sorted.await.map(drop) }
     }
+}
+
+/// Where the books of each series went in the rescan so far, with what going along with them changed.
+struct Followed {
+    moves: SeriesMoves,
+    changed: Option<Changed>,
+}
+
+impl Followed {
+    fn announce(&self, subscribers: &broadcast::Sender<Changed>) {
+        if let Some(changed) = &self.changed {
+            announce(subscribers, changed);
+        }
+    }
+}
+
+/// Has what was set on the series books just left, and what was read of the books just replaced, go along with them.
+fn follow_books(
+    transaction: &Transaction<'_>,
+    clock: &dyn Clock,
+    (mut moves, moved_now): (SeriesMoves, &SeriesMoves),
+    replaced: &[(BookId, BookId)],
+) -> Result<Followed, Error> {
+    let copies = if moved_now.is_empty() {
+        Vec::new()
+    } else {
+        moves.extend(moved_now.clone());
+        copies_with_books(transaction, moved_now, &moves)?
+    };
+    if copies.is_empty() && replaced.is_empty() {
+        return Ok(Followed {
+            moves,
+            changed: None,
+        });
+    }
+    let ((), changed) = with_writer(transaction, clock, |writer| {
+        replaced
+            .iter()
+            .try_for_each(|&(old, new)| writer.carry_reading_state(old, new))?;
+        writer.carry_series_settings(&copies)
+    })?;
+    Ok(Followed {
+        moves,
+        changed: Some(changed),
+    })
 }
 
 fn with_writer<T>(

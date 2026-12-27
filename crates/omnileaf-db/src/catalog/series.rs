@@ -174,6 +174,10 @@ impl NewSeries {
         self.id
     }
 
+    pub(crate) const fn added_at_ms(&self) -> i64 {
+        self.added_at_ms
+    }
+
     const fn title_source(&self) -> Option<ValueSource> {
         match self.key {
             SeriesKey::Local => None,
@@ -388,6 +392,11 @@ impl<'t> SeriesAdder<'t> {
             })
             .optional()?)
     }
+}
+
+/// Whether the key is that of a series kept through a rename of its folder, which leaves its id behind for the folder's old name.
+pub(crate) fn is_key_of_a_moved_folder(key: &str) -> bool {
+    key.contains(RESERVED_FOLDER_SUFFIX)
 }
 
 fn reserved_folder_key(key: &str, id: SeriesId) -> String {

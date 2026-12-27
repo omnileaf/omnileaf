@@ -43,6 +43,15 @@ impl LocalReplica {
         })
     }
 
+    /// A stamp of this device at the time of an edit it copies, which this device's clock is never behind afterwards.
+    pub(crate) fn stamp_at(&mut self, edited_at: Hlc) -> Stamp {
+        self.hlc = self.hlc.observe(edited_at);
+        Stamp {
+            hlc: edited_at,
+            node: self.node,
+        }
+    }
+
     pub(crate) const fn next_seq(&self) -> u64 {
         self.next_seq
     }

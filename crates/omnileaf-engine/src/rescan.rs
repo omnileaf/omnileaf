@@ -9,11 +9,12 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, BookIdentities, FolderRenameProof, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, StoredFile, UnreadFile, books_never_held, has_protected_named_series,
-        prior_replacement_files, protected_series, record_renamed_folder,
-        record_verified_move_details, record_verified_placements, remember_replacement_series,
-        remove_book_files, remove_books_without_files, replacement_folder_aliases,
-        replacements_to_hold_back, resolve_replacement_folders, root_files, root_was_replaced,
+        SeriesFolderScan, SeriesMoves, StoredFile, UnreadFile, books_never_held,
+        has_protected_named_series, prior_replacement_files, protected_series,
+        record_renamed_folder, record_verified_move_details, record_verified_placements,
+        remember_replacement_series, remove_book_files, remove_books_without_files,
+        replacement_folder_aliases, replacements_to_hold_back, resolve_replacement_folders,
+        root_files, root_was_replaced,
     },
     store::Store,
 };
@@ -167,7 +168,7 @@ pub(crate) async fn rescan(
         Ok::<_, omnileaf_db::Error>((plan, to_read, evidence))
     })
     .await??;
-    let removed = record_changed(
+    let removed = Box::pin(record_changed(
         store,
         &target,
         &mut plan,
@@ -175,7 +176,7 @@ pub(crate) async fn rescan(
         evidence,
         removed_books,
         on_progress,
-    )
+    ))
     .await?;
     settle_unsettled(store, &target, plan.unread_files()).await?;
     let has_named_books = name_books_after_their_files(store).await?;
@@ -348,7 +349,7 @@ async fn record_batches(
         if let Some(rename) = &mut rename {
             rename.capture(&mut recording);
         }
-        store
+        plan.moves = store
             .record_rescan_batch(recording, Arc::clone(&observed))
             .await?;
         on_progress(ScanProgress::Reading { scanned, total });
@@ -369,9 +370,10 @@ async fn record_batches(
         && !rename.deferred.is_empty()
     {
         Box::pin(record_possible_rename(
-            store.database(),
+            store,
             (&reader, &target.folder),
             rename,
+            &mut plan.moves,
         ))
         .await?;
         on_progress(ScanProgress::Reading { scanned, total });
@@ -447,7 +449,7 @@ async fn record_held_back(
         ))
         .await?;
         let recording = plan.sort(read, &removed, identities);
-        store
+        plan.moves = store
             .record_rescan_batch(recording, Arc::clone(observed))
             .await?;
     }
@@ -575,7 +577,7 @@ async fn record_replacement_folders(
         if let Some(rename) = &mut rename {
             rename.capture(&mut recording);
         }
-        store
+        plan.moves = store
             .record_rescan_batch(recording, Arc::clone(observed))
             .await?;
     }
@@ -644,9 +646,10 @@ fn replacement_error(folder: &Path, source: io::Error) -> LibraryError {
 }
 
 async fn record_possible_rename(
-    database: &Database,
+    store: &Store,
     reading: (&BookReader, &Path),
     pending: PendingRenames,
+    series_moves: &mut SeriesMoves,
 ) -> Result<(), LibraryError> {
     let (reader, root_folder) = reading;
     let PendingRenames {
@@ -681,7 +684,8 @@ async fn record_possible_rename(
             verified.push(scanned);
         }
         let known = Arc::clone(&identities);
-        let placed = database
+        let placed = store
+            .database()
             .write_deferring_volume_counts(move |transaction| {
                 record_verified_move_details(transaction, verified, &known)
             })
@@ -693,9 +697,11 @@ async fn record_possible_rename(
     for moved in moves {
         let observed = Arc::clone(&observed);
         let known = Arc::clone(&identities);
-        database
-            .write_deferring_volume_counts(move |transaction| {
-                record_renamed_folder(transaction, &moved, &observed, &known)
+        let earlier = std::mem::take(series_moves);
+        ((), *series_moves) = store
+            .file_books(earlier, move |transaction| {
+                let filed = record_renamed_folder(transaction, &moved, &observed, &known)?;
+                Ok(((), filed))
             })
             .await?;
     }
@@ -707,9 +713,11 @@ async fn record_possible_rename(
         }
         let observed = Arc::clone(&observed);
         let known = Arc::clone(&identities);
-        database
-            .write_deferring_volume_counts(move |transaction| {
-                record_verified_placements(transaction, &batch, &observed, &known)
+        let earlier = std::mem::take(series_moves);
+        ((), *series_moves) = store
+            .file_books(earlier, move |transaction| {
+                let filed = record_verified_placements(transaction, &batch, &observed, &known)?;
+                Ok(((), filed))
             })
             .await?;
     }
