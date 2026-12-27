@@ -174,8 +174,9 @@ export const readerBackend = (
   openBook: () => readerBook(opening),
 });
 
-/** Waits for the book itself, as the "Opening this book" screen already has the reader's address and a heading, and takes no reading keys. */
+/** Waits for the reader with the book in it, as the "Opening this book" screen already has the reader's address, and the page being left has More buttons too. */
 export async function waitForTheBook(page: Page): Promise<void> {
+  await expect(page.locator("[data-reader-preview]")).toBeAttached();
   await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
 }
 

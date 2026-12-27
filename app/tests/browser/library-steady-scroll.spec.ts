@@ -10,6 +10,7 @@ import {
   expect,
   fakeAppInfo,
   framesOrAMomentPassed,
+  framesPassed,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -55,7 +56,7 @@ async function openLibrary(page: Page): Promise<void> {
   await expect(
     page.getByRole("main").locator("li [data-series-id]").first(),
   ).toBeVisible();
-  await framesOrAMomentPassed(page);
+  await framesPassed(page);
 }
 
 async function strayBothWays(page: Page) {
@@ -280,7 +281,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
       await second.evaluate((group) => {
         group.scrollIntoView();
       });
-      await framesOrAMomentPassed(page);
+      await framesPassed(page);
       const before = await second.evaluate(
         (group) => group.getBoundingClientRect().top,
       );
