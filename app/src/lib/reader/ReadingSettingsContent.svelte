@@ -174,6 +174,7 @@
     <SaveReadingPreset
       {presets}
       target={presetTarget}
+      {control}
       onClose={closeSavingPreset}
     />
   </div>
