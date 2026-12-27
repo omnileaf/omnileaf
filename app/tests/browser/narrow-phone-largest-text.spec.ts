@@ -50,6 +50,11 @@ const FITTING_SCREENS = {
     "library that couldn't be opened",
     "series details",
     "series details adding a person",
+    "backups with a backup and a fetch",
+    "backups fetching from Recent",
+    "backups during an undo",
+    "backups saving a copy",
+    "welcome back fetching a backup",
   ],
   ios: [
     "series",
@@ -73,6 +78,34 @@ const TITLED_SCREENS = [
 /** Narrows DejaVu Sans, which a computer without Android's font falls back to, to a little over Roboto's width. */
 const ANDROID_FONT_STAND_IN =
   '@font-face { font-family: Roboto; src: local("DejaVu Sans"); size-adjust: 95%; }';
+/** What each screen of long backup work must still say in full. */
+const LONG_BACKUP_WORK = [
+  {
+    name: "backups with a backup and a fetch",
+    words: ["Backing up…", "Getting the backup…"],
+    buttons: ["Cancel"],
+  },
+  {
+    name: "backups fetching from Recent",
+    words: ["Getting the backup…"],
+    buttons: ["Cancel"],
+  },
+  {
+    name: "backups keeping a copy first",
+    words: ["Keeping a copy first…"],
+    buttons: ["Cancel"],
+  },
+  {
+    name: "backups saving a copy",
+    words: [],
+    buttons: ["Cancel", "Saving…"],
+  },
+  {
+    name: "welcome back fetching a backup",
+    words: ["Getting the backup…"],
+    buttons: ["Cancel"],
+  },
+] as const;
 const HELD_CONTROLS = [
   { role: "link", name: /^Back to / },
   { role: "link", name: /^Next chapter/ },
@@ -335,6 +368,32 @@ test.describe(
     for (const width of WIDTHS) {
       test.describe(`${String(width)} wide`, () => {
         test.use({ viewport: { width, height: HEIGHT } });
+
+        for (const { name, words, buttons } of LONG_BACKUP_WORK) {
+          test.describe(name, () => {
+            const screen = screenNamed(name);
+            test.use({
+              backend: atTheLargestSystemText(screen.backend("android")),
+            });
+
+            test("says what runs and its buttons in full", async ({ page }) => {
+              await visit(page, screen, "android");
+
+              for (const said of [
+                ...words.map((line) =>
+                  page
+                    .getByText(line, { exact: true })
+                    .and(page.locator(":not(.sr-only)")),
+                ),
+                ...buttons.map((button) =>
+                  page.getByRole("button", { name: button, exact: true }),
+                ),
+              ]) {
+                await expectSaidInFull(said.first());
+              }
+            });
+          });
+        }
 
         test.describe("saving a copy of the backup", () => {
           const screen = screenNamed("backups save a copy");
