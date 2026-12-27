@@ -21,6 +21,7 @@ use crate::{
     device_class::{IS_MOBILE, MEBIBYTE},
     file_in_storage::{CoverAccess, FileInStorage},
     lane::LaneStopped,
+    per_app::PerApp,
 };
 
 const CACHE_BUDGET_BYTES: u64 = (if IS_MOBILE { 300 } else { 1024 }) * MEBIBYTE as u64;
@@ -37,7 +38,7 @@ const PAGE_THUMBNAIL_WIDTH: u32 = 160;
 pub(crate) struct CoverThumbnails {
     folder: PathBuf,
     cache: OnceCell<Option<Arc<DiskCache>>>,
-    lane: BackgroundLane,
+    lanes: PerApp<BackgroundLane>,
     decodes: Arc<DecodePermits>,
     failed_covers: Mutex<HashSet<CacheKey>>,
 }
@@ -91,7 +92,9 @@ impl CoverThumbnails {
         Ok(Self {
             folder,
             cache: OnceCell::new(),
-            lane: BackgroundLane::start(WORKER_NAME, WORKERS)?,
+            lanes: PerApp::new(BackgroundLane::start(WORKER_NAME, WORKERS)?, || {
+                BackgroundLane::start(WORKER_NAME, NonZeroUsize::MIN)
+            }),
             decodes,
             failed_covers: Mutex::default(),
         })
@@ -172,7 +175,8 @@ impl CoverThumbnails {
         let made_key = key.clone();
         let decodes = Arc::clone(&self.decodes);
         let made = self
-            .lane
+            .lanes
+            .of(file.app.as_ref())
             .run(move || make_thumbnail(cache.as_deref(), &made_key, (&file, pictured), &decodes))
             .await?;
         if let Err(ThumbnailError::Imaging(_)) = made {

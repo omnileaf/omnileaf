@@ -17,6 +17,9 @@ const WAIT: Duration = Duration::from_secs(10);
 /// Far longer than a small book takes to open, and far shorter than a read held for good.
 const SOON: Duration = Duration::from_secs(2);
 
+/// Enough for a second reader, where there is one, to take up what it is given.
+const MOMENT: Duration = Duration::from_millis(200);
+
 struct FixedClock;
 
 impl crate::Clock for FixedClock {
@@ -189,6 +192,10 @@ impl Shelf {
         self.listed(title).await.id
     }
 
+    async fn cover(&self, title: &str) -> String {
+        format!("/{}", self.listed(title).await.cover.unwrap())
+    }
+
     async fn listed(&self, title: &str) -> crate::SeriesBook {
         let listed = self
             .library
@@ -342,4 +349,28 @@ async fn a_next_book_an_app_never_sends_leaves_the_device_to_make_its_own_ready(
     );
     drop(hold);
     readying.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn covers_an_app_never_sends_hold_up_no_cover_on_the_device() {
+    let shelf = Shelf::new("silent-app-covers").await;
+    let router = Arc::new(crate::ResourceRouter::open(&shelf.folder.path().join("cache")).unwrap());
+    let holds =
+        ["Stuck", "Next"].map(|title| (title, shelf.silent.hold(&format!("{title}-0.png"))));
+    for (title, hold) in &holds {
+        let cover = shelf.cover(title).await;
+        let (router, library) = (Arc::clone(&router), Arc::clone(&shelf.library));
+        tokio::spawn(async move {
+            router.respond(&library, &cover).await;
+        });
+        let _ = hold.has_reached.recv_timeout(MOMENT);
+    }
+
+    let local = shelf.cover(ON_DEVICE).await;
+    let shown = timeout(SOON, router.respond(&shelf.library, &local)).await;
+
+    assert!(matches!(
+        shown,
+        Ok(crate::Resource::Immutable { .. } | crate::Resource::Volatile { .. })
+    ));
 }
