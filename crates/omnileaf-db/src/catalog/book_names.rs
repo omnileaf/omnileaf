@@ -212,7 +212,7 @@ pub fn name_books_after_files(
             if let Some((local_id, former)) = former {
                 remember_emptied_by_a_move(transaction, local_id)?;
                 if let Some((_, filed_in)) = series_of(name.book)? {
-                    moves.note_held_books(former, true);
+                    moves.note_with_books(former);
                     moves.note(former, filed_in);
                 }
             }

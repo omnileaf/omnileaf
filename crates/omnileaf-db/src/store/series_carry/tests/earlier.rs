@@ -32,7 +32,7 @@ fn remembers_a_join_at_the_end_of_a_rescan_that_removed_the_last_book_left_behin
     device.rescan(&[ANOTHER_FOLDER], Naming::Plain);
     let (left, joined) = (folder_series(FOLDER), folder_series(ANOTHER_FOLDER));
     let mut moves = SeriesMoves::default();
-    moves.note_held_books(left, true);
+    moves.note_with_books(left);
     moves.note(left, joined);
 
     device.fill_in(&moves);
@@ -65,6 +65,33 @@ fn remembers_nothing_for_a_folder_first_seen_with_its_series_named() {
     let [device] = Device::all(&connections);
 
     device.rescan(&[ANOTHER_FOLDER], Naming::Named);
+
+    assert_eq!(earlier(&device, named_series()), []);
+}
+
+#[test]
+fn remembers_a_join_through_a_scan_that_files_an_untagged_book_first() {
+    let base = Base::unedited("earlier-first-plain", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.delete_folder(FOLDER);
+
+    device.rescan(&[FOLDER], Naming::FirstPlain);
+
+    assert_eq!(earlier(&device, named_series()), [folder_series(FOLDER)]);
+}
+
+#[test]
+fn remembers_no_join_once_the_folder_holds_books_of_its_own_again() {
+    let base = Base::unedited("earlier-own-books", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.delete_folder(FOLDER);
+    assert_eq!(earlier(&device, named_series()), [folder_series(FOLDER)]);
+
+    device.rescan(&[FOLDER], Naming::Plain);
 
     assert_eq!(earlier(&device, named_series()), []);
 }

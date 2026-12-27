@@ -440,3 +440,19 @@ fn asks_nothing_more_of_folders_whose_files_name_no_series() {
     assert!(!run.is_empty());
     assert!(!run.iter().any(|statement| statement == HAS_BOOKS));
 }
+
+#[test]
+fn asks_an_ordinary_scan_nothing_of_how_series_joined() {
+    let base = Base::unedited("carry-ordinary-scan-joins", 1);
+    let mut connections = base.open("one");
+    let statements = statements_of(&mut connections[0]);
+    let [device] = Device::all(&connections);
+
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Plain);
+
+    let run: Vec<_> = statements.try_iter().collect();
+    assert!(!run.is_empty());
+    assert!(!run.iter().any(|statement| {
+        statement.contains("series_earlier") || statement.contains("FROM series_emptied_place")
+    }));
+}

@@ -10,6 +10,7 @@ use crate::{
     Error,
     catalog::{
         NamedSeries, NewSeries, RootId,
+        earlier_series::{LeftBehind, left_behind},
         folder_groups::group_key,
         native_path,
         series::{SeriesAdder, SeriesKey},
@@ -117,7 +118,7 @@ impl<'t> FolderJoins<'t> {
         let (filed_in, can_join, is_new) = if let Some((id, holds_books)) =
             self.series_at_during_replacement(found.root, location, found.restoring)?
         {
-            self.moves.note_held_books(id, holds_books);
+            self.note_found(id, holds_books)?;
             if id == own {
                 series.add_or_rename(found.series, collation)?;
             }
@@ -145,7 +146,7 @@ impl<'t> FolderJoins<'t> {
             }
             let (id, is_new) = series.add_folder(found, collation)?;
             if is_new {
-                self.moves.note_held_books(id, false);
+                self.moves.note_empty(id, LeftBehind::default());
             } else {
                 self.come_to(id)?;
             }
@@ -181,8 +182,17 @@ impl<'t> FolderJoins<'t> {
     /// Notes whether a series holds a book, which an ordinary scan learns from statements it runs anyway.
     fn come_to(&mut self, series: SeriesId) -> Result<(), Error> {
         if !self.moves.has_come_to(series) {
+            self.note_found(series, has_books(self.transaction, series)?)?;
+        }
+        Ok(())
+    }
+
+    fn note_found(&mut self, series: SeriesId, holds_books: bool) -> Result<(), Error> {
+        if holds_books {
+            self.moves.note_with_books(series);
+        } else if !self.moves.has_come_to(series) {
             self.moves
-                .note_held_books(series, has_books(self.transaction, series)?);
+                .note_empty(series, left_behind(self.transaction, series)?);
         }
         Ok(())
     }
@@ -269,7 +279,7 @@ impl<'t> FolderJoins<'t> {
         filed_in: SeriesId,
     ) -> Result<(), Error> {
         if series_of_book(self.transaction, book)? == Some(filed_in) {
-            self.moves.note_held_books(left, true);
+            self.moves.note_with_books(left);
             self.moves.note(left, filed_in);
         }
         Ok(())

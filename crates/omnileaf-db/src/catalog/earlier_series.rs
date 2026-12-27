@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension};
 
@@ -25,6 +27,8 @@ const REMEMBER_REFUSED: &str = "INSERT INTO series_earlier (series_id, earlier_i
     ON CONFLICT DO NOTHING";
 const REMEMBERED: &str =
     "SELECT took_over FROM series_earlier WHERE series_id = ?1 AND earlier_id = ?2";
+const JOINS_OF_EARLIER: &str =
+    "SELECT series_id, took_over FROM series_earlier WHERE earlier_id = ?1";
 
 /// What a scan decided about a series whose books it filed in another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +37,36 @@ pub(crate) enum Joined {
     TookOver,
     /// It was empty and the other had books of its own, so the two have nothing to do with each other.
     Refused,
+}
+
+/// What the library knew of a series that held no book when a scan first came to it, before the scan filed any there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LeftBehind {
+    pub(crate) joined: BTreeMap<SeriesId, Joined>,
+}
+
+impl Joined {
+    const fn stored(took_over: bool) -> Self {
+        if took_over {
+            Self::TookOver
+        } else {
+            Self::Refused
+        }
+    }
+}
+
+pub(crate) fn left_behind(connection: &Connection, series: SeriesId) -> Result<LeftBehind, Error> {
+    Ok(LeftBehind {
+        joined: connection
+            .prepare_cached(JOINS_OF_EARLIER)?
+            .query_map([series.as_bytes()], |row| {
+                Ok((
+                    stored_id(row, "series_id")?,
+                    Joined::stored(row.get("took_over")?),
+                ))
+            })?
+            .collect::<rusqlite::Result<_>>()?,
+    })
 }
 
 /// The series whose books this one took over, nearest first, each followed by those it had taken over from by then.
@@ -98,24 +132,7 @@ pub(crate) fn remembered_join(
         .prepare_cached(REMEMBERED)?
         .query_row((to.as_bytes(), from.as_bytes()), |row| row.get(0))
         .optional()?;
-    Ok(took_over.map(|took_over| {
-        if took_over {
-            Joined::TookOver
-        } else {
-            Joined::Refused
-        }
-    }))
-}
-
-/// Whether what was set on a series goes along to another, which once refused it only does with books of its own.
-pub(crate) fn takes_along(
-    connection: &Connection,
-    moves: &SeriesMoves,
-    (from, to): (SeriesId, SeriesId),
-) -> Result<bool, Error> {
-    Ok(moves.held_books(from)
-        || (moves.takes_along(from, to)
-            && remembered_join(connection, (from, to))? != Some(Joined::Refused)))
+    Ok(took_over.map(Joined::stored))
 }
 
 fn decided(
@@ -126,12 +143,10 @@ fn decided(
     if moves.is_first_seen(from) {
         return Ok(None);
     }
-    if !takes_along(connection, moves, (from, to))? {
-        return Ok(Some(Joined::Refused));
-    }
-    Ok(moves
-        .is_whole(connection, from, to)?
-        .then_some(Joined::TookOver))
+    Ok(match moves.joined(from, to) {
+        Joined::TookOver if !moves.is_whole(connection, from, to)? => None,
+        joined => Some(joined),
+    })
 }
 
 #[cfg(test)]
@@ -168,7 +183,7 @@ mod tests {
 
     fn join(connection: &Connection, from: u8, to: u8) {
         let mut moves = SeriesMoves::default();
-        moves.note_held_books(series(from), true);
+        moves.note_with_books(series(from));
         moves.note(series(from), series(to));
         remember_earlier_series(connection, &moves, &moves).unwrap();
         assert!(has_all_remembered(connection, &moves).unwrap());
@@ -176,7 +191,9 @@ mod tests {
 
     fn refuse(connection: &Connection, from: u8, to: u8) {
         let mut moves = SeriesMoves::default();
-        moves.note_held_books(series(to), true);
+        let left = left_behind(connection, series(from)).unwrap();
+        moves.note_empty(series(from), left);
+        moves.note_with_books(series(to));
         moves.note(series(from), series(to));
         remember_earlier_series(connection, &moves, &moves).unwrap();
         assert!(has_all_remembered(connection, &moves).unwrap());
@@ -273,6 +290,66 @@ mod tests {
         assert_eq!(earlier(&connection, 2), [series(1)]);
     }
 
+    /// Has a series hold a book, which none of these libraries has, by the count its books keep.
+    fn refill(connection: &Connection, number: u8) {
+        for books in 1..=2 {
+            connection
+                .execute(
+                    "UPDATE series SET book_count = ?2 WHERE id = ?1",
+                    (series(number).as_bytes(), books),
+                )
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn names_a_series_no_longer_once_it_holds_books_again() {
+        let (_scratch, connection) = library("earlier-refilled", &[1, 2, 3, 4]);
+        join(&connection, 1, 2);
+        join(&connection, 2, 3);
+        join(&connection, 4, 3);
+
+        refill(&connection, 1);
+
+        assert_eq!(earlier(&connection, 2), []);
+        assert_eq!(earlier(&connection, 3), [series(2), series(4)]);
+    }
+
+    #[test]
+    fn names_nothing_that_came_through_a_series_that_holds_books_again() {
+        let (_scratch, connection) = library("earlier-refilled-between", &[1, 2, 3, 4]);
+        join(&connection, 1, 2);
+        join(&connection, 2, 3);
+        join(&connection, 4, 3);
+
+        refill(&connection, 2);
+
+        assert_eq!(earlier(&connection, 3), [series(4)]);
+        assert_eq!(earlier(&connection, 2), [series(1)]);
+    }
+
+    #[test]
+    fn names_a_chain_nearest_first_once_a_series_in_it_joined_again() {
+        let (_scratch, connection) = library("earlier-joined-again", &[1, 2, 3]);
+        join(&connection, 1, 2);
+        join(&connection, 2, 3);
+        refill(&connection, 2);
+
+        join(&connection, 2, 3);
+
+        assert_eq!(earlier(&connection, 3), [series(2), series(1)]);
+    }
+
+    #[test]
+    fn forgets_that_a_series_was_refused_once_it_holds_books_again() {
+        let (_scratch, connection) = library("earlier-refused-refilled", &[1, 2]);
+        refuse(&connection, 1, 2);
+
+        refill(&connection, 1);
+
+        assert_eq!(remembered(&connection), 0);
+    }
+
     #[test]
     fn forgets_a_join_once_neither_series_exists() {
         let (_scratch, connection) = library("earlier-forgotten", &[1, 2, 3]);
@@ -286,6 +363,16 @@ mod tests {
 
         forget(&connection, 3);
         assert_eq!(remembered(&connection), 0);
+    }
+
+    #[test]
+    fn finds_what_a_series_joined_by_its_id() {
+        let scratch = ScratchLibrary::new("earlier-joins-plan");
+
+        assert_eq!(
+            scratch.query_plan(JOINS_OF_EARLIER),
+            ["SEARCH series_earlier USING INDEX series_earlier_by_earlier (earlier_id=?)"]
+        );
     }
 
     #[test]

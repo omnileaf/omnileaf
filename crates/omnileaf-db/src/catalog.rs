@@ -111,7 +111,7 @@ pub use cover::{BookFileId, Cover, CoverLocation, book_file_root, cover_file, co
 pub use cursor::Cursor;
 pub use earlier_series::earlier_series;
 pub(crate) use earlier_series::{
-    Joined, has_all_remembered, remember_earlier_series, remembered_join, takes_along,
+    Joined, has_all_remembered, remember_earlier_series, remembered_join,
 };
 pub use emptied_series_place::{EmptiedPlace, emptied_series_place};
 pub use filter_choices::{FilterChoices, filter_choices};

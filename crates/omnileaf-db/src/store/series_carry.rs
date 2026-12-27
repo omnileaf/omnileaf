@@ -10,7 +10,7 @@ use crate::{
     Error,
     catalog::{
         Joined, RootId, SeriesMoves, has_books, has_books_outside, remembered_join,
-        series_joined_instead_of, takes_along,
+        series_joined_instead_of,
     },
     store::{
         key::{Key, SeriesEditKey},
@@ -69,7 +69,7 @@ pub(crate) fn copies_with_books(
     }
     let mut gathered = Gathered::new(connection)?;
     for (from, to) in moved_now.pairs() {
-        if !takes_along(connection, whole_rescan, (from, to))? {
+        if !whole_rescan.takes_along(from, to) {
             continue;
         }
         let taken = if whole_rescan.is_whole(connection, from, to)? {
@@ -105,7 +105,7 @@ pub(crate) fn series_still_lacking(
     let mut went_along = BTreeSet::new();
     for (from, to) in rescanned.pairs() {
         if left.contains(&from)
-            && takes_along(connection, rescanned, (from, to))?
+            && rescanned.takes_along(from, to)
             && rescanned.is_whole(connection, from, to)?
         {
             went_along.insert((from, to));

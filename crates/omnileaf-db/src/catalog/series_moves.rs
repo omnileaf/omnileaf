@@ -10,8 +10,8 @@ use rusqlite::{Connection, OptionalExtension};
 use crate::{
     Error,
     catalog::{
-        RootId, every_root, native_path, series::is_key_of_a_moved_folder, shown_root_name,
-        stored_id::stored_id,
+        Joined, RootId, earlier_series::LeftBehind, every_root, native_path,
+        series::is_key_of_a_moved_folder, shown_root_name, stored_id::stored_id,
     },
 };
 
@@ -34,8 +34,15 @@ const LOCATION_COLUMN: usize = 1;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SeriesMoves {
     destinations: BTreeMap<SeriesId, BTreeSet<SeriesId>>,
-    held_books: BTreeMap<SeriesId, bool>,
+    found: BTreeMap<SeriesId, Found>,
     first_seen: BTreeSet<SeriesId>,
+}
+
+/// How a scan found a series when it first came to it, which nothing the scan files later changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Found {
+    WithBooks,
+    Empty(LeftBehind),
 }
 
 /// The folders whose files name another series than the folder does, by the series each would have by its own name and the one its books are filed in.
@@ -49,9 +56,14 @@ impl SeriesMoves {
         }
     }
 
-    /// Notes whether a series held a book when the scan first came to it, which nothing the scan files later changes.
-    pub(crate) fn note_held_books(&mut self, series: SeriesId, held_books: bool) {
-        self.held_books.entry(series).or_insert(held_books);
+    /// Notes that a series held a book when the scan came to it, unless the scan had come to it before.
+    pub(crate) fn note_with_books(&mut self, series: SeriesId) {
+        self.found.entry(series).or_insert(Found::WithBooks);
+    }
+
+    /// Notes that a series held no book when the scan came to it, unless the scan had come to it before.
+    pub(crate) fn note_empty(&mut self, series: SeriesId, left: LeftBehind) {
+        self.found.entry(series).or_insert(Found::Empty(left));
     }
 
     /// Notes that the library had no series by this id before the scan that moved its books on, so that nobody can have set anything on it.
@@ -69,24 +81,44 @@ impl SeriesMoves {
     }
 
     pub(crate) fn has_come_to(&self, series: SeriesId) -> bool {
-        self.held_books.contains_key(&series)
+        self.found.contains_key(&series)
     }
 
     pub(crate) fn held_books(&self, series: SeriesId) -> bool {
-        self.held_books.get(&series) == Some(&true)
+        self.found.get(&series) == Some(&Found::WithBooks)
     }
 
-    /// Whether what was set on a series goes along to another, which it does not from a series that was empty into one with books of its own.
+    /// Whether what was set on a series goes along to another, which it does not from a series that was empty into one with books of its own or one that refused it.
     pub(crate) fn takes_along(&self, from: SeriesId, to: SeriesId) -> bool {
-        self.held_books(from) || !self.held_books(to)
+        self.held_books(from)
+            || (!self.held_books(to) && self.joined_before(from, to) != Some(Joined::Refused))
+    }
+
+    /// What a series whose books are filed in another now is to that one, which stays what it was when the scan began where nothing goes along.
+    pub(crate) fn joined(&self, from: SeriesId, to: SeriesId) -> Joined {
+        if self.takes_along(from, to) {
+            return Joined::TookOver;
+        }
+        self.joined_before(from, to).unwrap_or(Joined::Refused)
+    }
+
+    fn joined_before(&self, from: SeriesId, to: SeriesId) -> Option<Joined> {
+        self.left_behind(from)?.joined.get(&to).copied()
+    }
+
+    fn left_behind(&self, series: SeriesId) -> Option<&LeftBehind> {
+        match self.found.get(&series)? {
+            Found::Empty(left) => Some(left),
+            Found::WithBooks => None,
+        }
     }
 
     pub fn extend(&mut self, later: Self) {
         for (from, to) in later.destinations {
             self.destinations.entry(from).or_default().extend(to);
         }
-        for (series, held_books) in later.held_books {
-            self.note_held_books(series, held_books);
+        for (series, found) in later.found {
+            self.found.entry(series).or_insert(found);
         }
         self.first_seen.extend(later.first_seen);
     }
@@ -214,12 +246,12 @@ mod tests {
     #[test]
     fn takes_nothing_along_from_a_series_that_was_empty_into_one_that_was_not() {
         let mut moves = SeriesMoves::default();
-        moves.note_held_books(series(1), false);
-        moves.note_held_books(series(2), true);
-        moves.note_held_books(series(3), false);
+        moves.note_empty(series(1), LeftBehind::default());
+        moves.note_with_books(series(2));
+        moves.note_empty(series(3), LeftBehind::default());
         let mut later = SeriesMoves::default();
-        later.note_held_books(series(1), true);
-        later.note_held_books(series(3), true);
+        later.note_with_books(series(1));
+        later.note_with_books(series(3));
 
         moves.extend(later);
 
