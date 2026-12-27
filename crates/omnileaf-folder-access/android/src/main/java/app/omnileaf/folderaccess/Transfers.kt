@@ -25,26 +25,38 @@ internal interface Exchange : Closeable {
 
 /** Hands documents to a process that can stay stuck in one without holding up the app. */
 internal interface TransferHelper<in D> {
-    fun serve(document: D): Exchange
+    fun serve(
+        document: D,
+        work: HelperWork,
+    ): Exchange
 
     /** Called whenever no document handed over is in use any more. */
     fun rest()
 }
 
 /** Moves documents through a helper, one step at a time each, and asks nothing new of it while a provider leaves it stuck. */
-internal class Transfers<in D>(
+internal class Transfers<in D : Closeable>(
     private val helper: TransferHelper<D>,
 ) {
     private val waits = mutableSetOf<CountDownLatch>()
     private val stuck = mutableListOf<Exchange>()
     private var open = 0
 
-    fun read(document: D): ServedInput {
-        val transfer = begin { helper.serve(document) }
-        return ServedInput(transfer, transfer.answered { it.opening() })
-    }
+    fun read(document: D): ServedInput = ServedInput(begin(document, HelperWork.READ))
 
-    /** Waits for the answers others wait for first, since one of them may turn out never to come. */
+    fun write(document: D): ServedOutput = ServedOutput(begin(document, HelperWork.WRITE))
+
+    fun writeToReadBack(document: D): ServedOutput = ServedOutput(begin(document, HelperWork.WRITE_AND_READ_BACK))
+
+    /**
+     * Closes the app's own copy before the helper is asked for anything, since closing a document waits for any write of
+     * it that is stuck. It first waits for the answers others wait for, as one of them may turn out never to come.
+     */
+    private fun begin(
+        document: D,
+        work: HelperWork,
+    ): Transfer = document.use { begin { helper.serve(it, work) } }
+
     private fun begin(serve: () -> Exchange): Transfer {
         synchronized(this) { waits.toList() }.forEach(CountDownLatch::await)
         synchronized(this) {
@@ -122,8 +134,8 @@ private fun Exchange.opening(): Long {
 /** Reads a document through a helper as much at a time as it answers at once. */
 public class ServedInput internal constructor(
     private val transfer: Transfers<*>.Transfer,
-    public val size: Long,
 ) : InputStream() {
+    public val size: Long = transfer.answered { it.opening() }
     private val block = ByteArray(READ_AT_ONCE)
     private var held = 0
     private var taken = 0
@@ -178,4 +190,66 @@ private fun Exchange.piece(
     if (count > into.size) throw IOException("more bytes came than were asked for")
     if (count > 0) answers.readFully(into, 0, count)
     return count
+}
+
+/** Writes a document through a helper, and closes without failing only once the helper answered that all of it was written. */
+public class ServedOutput internal constructor(
+    private val transfer: Transfers<*>.Transfer,
+) : OutputStream() {
+    private val piece = ByteArray(READ_AT_ONCE)
+    private var held = 0
+    private var isClosed = false
+
+    override fun write(value: Int): Unit = write(byteArrayOf(value.toByte()), 0, 1)
+
+    override fun write(
+        buffer: ByteArray,
+        offset: Int,
+        length: Int,
+    ) {
+        var taken = 0
+        while (taken < length) {
+            if (held == piece.size) flush()
+            val count = minOf(length - taken, piece.size - held)
+            buffer.copyInto(piece, held, offset + taken, offset + taken + count)
+            held += count
+            taken += count
+        }
+    }
+
+    override fun flush() {
+        if (held == 0) return
+        transfer.answered { it.send(piece, held) }
+        held = 0
+    }
+
+    override fun close() {
+        if (isClosed) return
+        isClosed = true
+        transfer.use { finish() }
+    }
+
+    /** Takes the document over once it is written, to be read through the opening it was written through. */
+    public fun readBack(): ServedInput {
+        isClosed = true
+        finish()
+        return ServedInput(transfer)
+    }
+
+    private fun finish() {
+        flush()
+        transfer.answered {
+            it.send(piece, 0)
+            if (DataInputStream(it.answers).readInt() != 0) throw IOException("the document could not be written")
+        }
+    }
+}
+
+private fun Exchange.send(
+    piece: ByteArray,
+    count: Int,
+) = DataOutputStream(questions).run {
+    writeInt(count)
+    write(piece, 0, count)
+    flush()
 }

@@ -33,8 +33,13 @@ public class ServedDocuments private constructor(
     /** Tells from the descriptor's link alone, since asking the file itself anything would already wait for its provider. */
     public fun isServed(document: ParcelFileDescriptor): Boolean = Os.readlink("/proc/self/fd/${document.fd}").startsWith(SERVED_UNDER)
 
-    /** Takes the document over, and closes it here before the helper is asked for anything. */
+    /** Takes the document over, as each of these does. */
     public fun read(document: ParcelFileDescriptor): ServedInput = transfers.read(document)
+
+    public fun write(document: ParcelFileDescriptor): ServedOutput = transfers.write(document)
+
+    /** Writes a document opened for reading too, which can then be read back. */
+    public fun writeToReadBack(document: ParcelFileDescriptor): ServedOutput = transfers.writeToReadBack(document)
 
     public companion object {
         @Volatile private var shared: ServedDocuments? = null
@@ -50,10 +55,13 @@ private class IsolatedTransfers(
 ) : TransferHelper<ParcelFileDescriptor> {
     private val helpers = DocumentHelpers(CoroutineScope(SupervisorJob() + Dispatchers.IO)) { IsolatedHelper(context).start() }
 
-    override fun serve(document: ParcelFileDescriptor): Exchange {
+    override fun serve(
+        document: ParcelFileDescriptor,
+        work: HelperWork,
+    ): Exchange {
         val (ours, theirs) = ParcelFileDescriptor.createSocketPair()
         try {
-            document.use { theirs.use { runBlocking { helpers.serve(ONLY_HELPER, document.fd, theirs.fd) } } }
+            theirs.use { runBlocking { helpers.serve(ONLY_HELPER, document.fd, theirs.fd, work) } }
             return SocketExchange(ours)
         } catch (error: HelperEnded) {
             ours.close()

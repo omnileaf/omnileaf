@@ -23,6 +23,7 @@ class DocumentHelpersTest {
         override suspend fun serve(
             document: Int,
             answers: Int,
+            work: HelperWork,
         ) {
             if (dies) {
                 hasEnded = true

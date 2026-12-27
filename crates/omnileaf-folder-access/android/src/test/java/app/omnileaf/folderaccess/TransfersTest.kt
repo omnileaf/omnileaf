@@ -6,8 +6,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.EOFException
 import java.io.IOException
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -15,12 +18,48 @@ import java.util.concurrent.TimeUnit
 
 private const val MODIFIED_SECONDS = 1_700_000_000L
 private const val WAIT_SECONDS = 10L
+private const val LARGE_MEGABYTES = 200
 
 /** A document whose provider answers nothing for as long as it is told to be silent. */
 private class ServedBytes(
-    private val bytes: ByteArray,
+    private val bytes: ByteArray = ByteArray(0),
     private val listedSize: Int = bytes.size,
-) : ReadableDocument {
+) : ReadableDocument,
+    Closeable {
+    val writing = Writing()
+
+    /** What the app's own copy of the document and the helper do with it, in turn. */
+    val steps: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    override fun close() {
+        steps += "closed here"
+    }
+
+    inner class Writing : WritableDocument {
+        val taken = ByteArrayOutputStream()
+        var count = 0L
+        var isKept = true
+
+        @Volatile var syncFails = false
+
+        override fun write(
+            from: ByteArray,
+            count: Int,
+        ) {
+            asked.countDown()
+            silence?.await()
+            steps += "write"
+            this.count += count
+            if (isKept) taken.write(from, 0, count)
+        }
+
+        override fun sync() {
+            if (syncFails) throw IOException("the provider cannot sync")
+        }
+
+        override fun close() = Unit
+    }
+
     @Volatile var silence: CountDownLatch? = null
     val asked = CountDownLatch(1)
 
@@ -46,13 +85,24 @@ private class ServedBytes(
 /** Answers on threads of its own, as the helper process does. */
 private class ThreadHelper : TransferHelper<ServedBytes> {
     var rests = 0
+    var refusal: Exception? = null
 
-    override fun serve(document: ServedBytes): Exchange {
+    /** Ends as soon as it has the document, as a killed process does. */
+    var isGone = false
+
+    override fun serve(
+        document: ServedBytes,
+        work: HelperWork,
+    ): Exchange {
+        refusal?.let { throw it }
         val (ours, theirs) = exchangePair()
         Thread {
             theirs.use {
+                if (isGone) return@Thread
                 try {
-                    answerReads(document, it.answers, it.questions)
+                    if (work != HelperWork.READ) takeWrites(document.writing, it.answers, it.questions)
+                    val held = if (work == HelperWork.READ) document else ServedBytes(document.writing.taken.toByteArray())
+                    if (work != HelperWork.WRITE) answerReads(held, it.answers, it.questions)
                 } catch (_: IOException) {
                     Unit
                 }
@@ -154,6 +204,109 @@ class TransfersTest {
         failsSoon { transfers.read(ServedBytes(bytes)) }
 
         reading.soon()
+    }
+
+    @Test
+    fun `writes a whole document piece by piece`() {
+        val document = ServedBytes()
+
+        transfers.write(document).use { output -> bytes.inputStream().copyTo(output) }
+
+        assertArrayEquals(bytes, document.writing.taken.toByteArray())
+    }
+
+    @Test
+    fun `closes the app's own copy before anything is written`() {
+        val document = ServedBytes()
+
+        transfers.write(document).use { it.write(bytes) }
+
+        assertEquals(listOf("closed here", "write"), document.steps.distinct())
+    }
+
+    @Test
+    fun `closes the app's own copy when it cannot be handed over`() {
+        for (refusal in listOf(IOException("no helper started"), IllegalStateException("the hand-over was refused"))) {
+            helper.refusal = refusal
+            val documents = List(3) { ServedBytes() }
+
+            val failures =
+                listOf<(ServedBytes) -> Closeable>(transfers::read, transfers::write, transfers::writeToReadBack)
+                    .zip(documents)
+                    .map { (begin, document) -> runCatching { begin(document) }.exceptionOrNull() }
+
+            assertEquals(List(3) { refusal }, failures)
+            assertEquals(List(3) { listOf("closed here") }, documents.map { it.steps })
+        }
+        assertEquals(6, helper.rests)
+    }
+
+    @Test
+    fun `closes the app's own copy when the helper is gone or stuck`() {
+        helper.isGone = true
+        val gone = ServedBytes()
+        assertThrows(IOException::class.java) { transfers.write(gone).use { it.write(bytes) } }
+        helper.isGone = false
+        val silence = givenUp()
+        val refused = ServedBytes()
+
+        failsSoon { transfers.write(refused) }
+
+        assertEquals(listOf("closed here"), gone.steps)
+        assertEquals(listOf("closed here"), refused.steps)
+        silence.countDown()
+    }
+
+    @Test
+    fun `a document that could not be synced fails as it is closed`() {
+        val document = ServedBytes().also { it.writing.syncFails = true }
+        val output = transfers.write(document)
+        output.write(bytes)
+
+        assertThrows(IOException::class.java) { output.close() }
+    }
+
+    @Test
+    fun `reads a document back once it is written`() {
+        val read =
+            transfers
+                .writeToReadBack(ServedBytes())
+                .also { it.write(bytes) }
+                .readBack()
+                .use { it.readBytes() }
+
+        assertArrayEquals(bytes, read)
+    }
+
+    @Test
+    fun `has nothing to read back of a document that could not be synced`() {
+        val document = ServedBytes().also { it.writing.syncFails = true }
+        val output = transfers.writeToReadBack(document)
+        output.write(bytes)
+
+        assertThrows(IOException::class.java) { output.readBack() }
+    }
+
+    @Test
+    fun `nothing else is asked for until a write given up on is answered`() {
+        val silence = CountDownLatch(1)
+        val document = ServedBytes().also { it.silence = silence }
+        failsSoon { transfers.write(document).use { it.write(bytes) } }
+
+        failsSoon { transfers.read(ServedBytes(bytes)) }
+        silence.countDown()
+
+        assertArrayEquals(bytes, beside.submit<ByteArray> { readOnceAnswered() }.soon())
+    }
+
+    @Test
+    fun `moves far more than it ever holds`() {
+        val document = ServedBytes().also { it.writing.isKept = false }
+        val piece = ByteArray(1024 * 1024)
+
+        transfers.write(document).use { output -> repeat(LARGE_MEGABYTES) { output.write(piece) } }
+
+        assertEquals(LARGE_MEGABYTES * piece.size.toLong(), document.writing.count)
     }
 
     @Test
