@@ -430,7 +430,7 @@ async fn pick<R: Runtime>(
             .await
     };
     let copy = copied(app, staged, progress, copying).await?;
-    chosen_from(app, library, copy, (BackupSource::File, None), progress).await
+    chosen_from(app, library, copy, (BackupSource::File, None)).await
 }
 
 /// Reads a backup Recent lists, which this device recorded writing, the way a chosen file is read.
@@ -464,7 +464,7 @@ async fn read_recent<R: Runtime>(
     let copy = copy_recorded(app, database_folder, &kept, progress).await?;
     let trusted = (kind == RecentKind::BeforeRestoring && kept.digest.is_some()).then_some(kept);
     let source = BackupSource::Recent { id: id.clone() };
-    chosen_from(app, library, copy, (source, trusted), progress).await
+    chosen_from(app, library, copy, (source, trusted)).await
 }
 
 /// Reads the newest backup an earlier install left in the home folder that opens, the way a chosen file is read.
@@ -499,7 +499,7 @@ async fn read_newest_at_home<R: Runtime>(
         let place = (BackupPlace::HomeBackups, left.tree, left.file);
         let copy = copy_from_folder(app, place, staged, progress).await?;
         let source = BackupSource::Home { older_day };
-        chosen_from(app, library, copy, (source, None), progress).await
+        chosen_from(app, library, copy, (source, None)).await
     })
     .await
 }
@@ -535,12 +535,15 @@ async fn copy_recorded<R: Runtime>(
         return copy_from_folder(app, place, staged, progress).await;
     }
     let file = database_folder.join(PRIVATE_FOLDER).join(&kept.file);
-    let copied = if fs::copy(file, staged.path()).is_ok() {
-        CopyReply::Copied
-    } else {
-        CopyReply::Failed
+    let path = staged.path().to_owned();
+    let copying = async move {
+        if fs::copy(file, path).is_ok() {
+            CopyReply::Copied
+        } else {
+            CopyReply::Failed
+        }
     };
-    Ok(Some((copied, staged)))
+    Ok(unless_cancelled(staged, progress, copying, || async {}).await)
 }
 
 enum CopiedBackup {
@@ -556,7 +559,6 @@ async fn chosen_from<R: Runtime>(
     library: &Library,
     copy: CopiedFile,
     (source, trusted): (BackupSource, Option<KeptBackup>),
-    progress: &Progress,
 ) -> Result<ChosenBackup, IpcError> {
     let refused = |refusal| Ok(ChosenBackup::Refused { refusal });
     let Some((copied, staged)) = copy else {
@@ -567,9 +569,6 @@ async fn chosen_from<R: Runtime>(
         CopyReply::Cancelled => return Ok(ChosenBackup::Cancelled),
         CopyReply::TooLarge => return refused(Refusal::NotABackup),
         CopyReply::Failed => return refused(Refusal::Unreadable),
-    }
-    if !progress.reached(BackupStage::Checking) {
-        return Ok(ChosenBackup::Cancelled);
     }
     with_chosen(app, Chosen::forget_all);
     forget_let_go(app);
@@ -1010,7 +1009,6 @@ async fn read_and_undo<R: Runtime>(
     else {
         return UndoOutcome::Failed;
     };
-    progress.reached(BackupStage::Checking);
     let read = tauri::async_runtime::spawn_blocking(move || staged.read_safety(&kept)).await;
     let Ok(Ok(backup)) = read else {
         return UndoOutcome::Failed;

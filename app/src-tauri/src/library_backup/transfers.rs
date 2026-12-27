@@ -9,7 +9,7 @@ use std::{
     task::Poll,
 };
 
-use super::work::Progress;
+use super::work::{BackupStage, Progress};
 
 /// The files copied into the app's cache for one step of backup work each, and which of them are still in use.
 #[derive(Clone, Default)]
@@ -59,7 +59,7 @@ impl Staged {
     }
 }
 
-/// Waits for the copy into `staged` unless its work is cancelled first; `stop` is then asked to end the copy, and until the copy answers the file stays in use, so nothing it still writes outlasts it.
+/// Waits for the copy into `staged` and moves its work on to being checked, whatever the copy answered, unless the work was cancelled first; `stop` is then asked to end the copy, and until the copy answers the file stays in use, so nothing it still writes outlasts it.
 pub(crate) async fn unless_cancelled<Reply, Stopping>(
     staged: Staged,
     progress: &Progress,
@@ -72,27 +72,23 @@ where
 {
     let mut copying = Box::pin(copying);
     let mut ended = pin!(progress.ended());
-    let reply = poll_fn(|context| {
-        let reply = copying.as_mut().poll(context);
-        match ended.as_mut().poll(context) {
-            Poll::Ready(()) => Poll::Ready((reply, true)),
-            Poll::Pending => reply.map(|reply| (Poll::Ready(reply), false)),
-        }
+    let answered = poll_fn(|context| match copying.as_mut().poll(context) {
+        Poll::Ready(reply) => Poll::Ready(Some(reply)),
+        Poll::Pending => ended.as_mut().poll(context).map(|()| None),
     })
     .await;
-    match reply {
-        (Poll::Ready(reply), false) => Some((reply, staged)),
-        (Poll::Ready(_), true) => None,
-        (Poll::Pending, _) => {
-            let stopping = stop();
-            tokio::spawn(async move {
-                stopping.await;
-                copying.await;
-                drop(staged);
-            });
-            None
-        }
+    if let Some(reply) = answered {
+        return progress
+            .reached(BackupStage::Checking)
+            .then_some((reply, staged));
     }
+    let stopping = stop();
+    tokio::spawn(async move {
+        stopping.await;
+        copying.await;
+        drop(staged);
+    });
+    None
 }
 
 impl Drop for Staged {
@@ -113,7 +109,7 @@ mod tests {
     use tokio::sync::{mpsc, oneshot};
 
     use super::{
-        super::work::{BackupSource, BackupStage, BackupWorkKind, BackupWorks, Working},
+        super::work::{BackupSource, BackupWorkKind, BackupWorks, Working},
         *,
     };
 
@@ -199,6 +195,48 @@ mod tests {
 
         assert!(crossed.is_none());
         until(|| !path.exists()).await;
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_comes_after_an_accepted_cancel_is_heard_by_nobody_whatever_it_is() {
+        for answer in [Ok("copied"), Ok("too large"), Ok("failed"), Err("broke")] {
+            let folder = ScratchFolder::new("backup-transfers-last-byte");
+            let works = BackupWorks::default();
+            let (fetching, id) = fetch(&works);
+            let staged = Transfers::default()
+                .stage(folder.path(), "fetched")
+                .unwrap();
+            fs::write(staged.path(), "whole").unwrap();
+            let path = staged.path().to_owned();
+            let cancelling = works.clone();
+            let copying = async move {
+                assert!(cancelling.cancel(id));
+                answer
+            };
+
+            let arrived = unless_cancelled(staged, &fetching, copying, || async {}).await;
+
+            assert!(arrived.is_none(), "{answer:?} was handed over");
+            assert!(!path.exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn once_the_copy_answered_a_cancel_is_refused_whatever_it_answered() {
+        for answer in ["copied", "too large", "failed"] {
+            let folder = ScratchFolder::new("backup-transfers-answered");
+            let works = BackupWorks::default();
+            let (fetching, id) = fetch(&works);
+            let staged = Transfers::default()
+                .stage(folder.path(), "fetched")
+                .unwrap();
+
+            let arrived = unless_cancelled(staged, &fetching, ready(answer), || async {}).await;
+            let is_cancelled = works.cancel(id);
+
+            assert_eq!(arrived.map(|(reply, _)| reply), Some(answer));
+            assert!(!is_cancelled, "{answer} was still cancelled");
+        }
     }
 
     #[tokio::test]
