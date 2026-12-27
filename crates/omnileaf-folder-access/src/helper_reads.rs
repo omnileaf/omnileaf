@@ -5,8 +5,8 @@ use std::{
     io::{self, Read, Write},
     os::{fd::AsRawFd, unix::net::UnixStream},
     path::PathBuf,
-    sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
-    time::{Duration, SystemTime},
+    sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant, SystemTime},
 };
 
 #[cfg(target_os = "android")]
@@ -26,6 +26,9 @@ const STUCK_HELPERS_AT_MOST: usize = 2;
 /// Shared by every folder, since stuck helpers are counted for the whole app.
 static READS: LazyLock<Arc<HelperReads>> =
     LazyLock::new(|| Arc::new(HelperReads::with(PlatformHelper)));
+
+/// A socket takes no limit of nothing at all.
+const SHORTEST_WAIT: Duration = Duration::from_millis(1);
 
 /// As much as the kernel asks a provider for at once.
 const READ_AT_ONCE: usize = 128 * 1024;
@@ -59,6 +62,7 @@ struct HelperReads {
     served_under: PathBuf,
     limit: Duration,
     apps: Mutex<BTreeMap<String, AppReads>>,
+    answered: Condvar,
 }
 
 /// The files one provider opened, told by its address which app answers their reads.
@@ -68,10 +72,11 @@ pub(crate) struct ProviderFiles {
     reads: Arc<HelperReads>,
 }
 
-/// How many files of an app are open, and the sockets of the reads given up on, each of which speaks up or closes once its read ends.
+/// How many files of an app are open, how many reads of them wait for an answer, and the sockets of the reads given up on, each of which speaks up or closes once its read ends.
 #[derive(Debug, Default)]
 struct AppReads {
     open: usize,
+    waiting: usize,
     stuck: Vec<UnixStream>,
 }
 
@@ -80,6 +85,13 @@ struct AppReads {
 struct OpenFile {
     reads: Arc<HelperReads>,
     app: String,
+}
+
+/// Counts as one read of an app that waits for its answer for as long as it lives.
+#[derive(Debug)]
+struct WaitingRead<'file> {
+    file: &'file OpenFile,
+    given_up_at: Instant,
 }
 
 #[derive(Debug)]
@@ -116,6 +128,10 @@ fn app_at(address: &str) -> &str {
 }
 
 impl AppReads {
+    fn may_be_stuck(&self) -> bool {
+        self.waiting > 0 || !self.stuck.is_empty()
+    }
+
     fn is_stuck(&mut self) -> bool {
         self.stuck.retain(is_silent);
         !self.stuck.is_empty()
@@ -129,18 +145,13 @@ impl HelperReads {
             served_under: PathBuf::from(SERVED_UNDER),
             limit: READ_LIMIT,
             apps: Mutex::default(),
+            answered: Condvar::new(),
         }
     }
 
     fn open(self: &Arc<Self>, app: &str, document: &File) -> io::Result<StoredFile> {
         let open = self.admit(app)?;
         let (answers, theirs) = UnixStream::pair()?;
-        answers.set_read_timeout(Some(self.limit))?;
-        answers.set_write_timeout(Some(self.limit))?;
-        self.helper
-            .serve(app, document, &theirs)
-            .map_err(|error| unread(&error))?;
-        drop(theirs);
         let mut file = HelperFile {
             open,
             answers: Some(answers),
@@ -148,6 +159,8 @@ impl HelperReads {
             modified: None,
         };
         let [size, modified] = file.answered(|answers| {
+            self.helper.serve(app, document, &theirs)?;
+            drop(theirs);
             count_answered(answers)?;
             Ok([number(answers)?, number(answers)?])
         })?;
@@ -172,8 +185,34 @@ impl HelperReads {
 }
 
 impl OpenFile {
-    fn refuse_while_stuck(&self) -> io::Result<()> {
-        refuse_while_stuck(&mut self.reads.apps(), &self.app)
+    /// Waits while two other apps have reads to answer, since both may be stuck and no third may be, for no longer than an answer itself may take.
+    fn wait_to_read(&self) -> io::Result<WaitingRead<'_>> {
+        let given_up_at = Instant::now() + self.reads.limit;
+        let mut apps = self.reads.apps();
+        loop {
+            refuse_while_stuck(&mut apps, &self.app)?;
+            let others = apps
+                .iter()
+                .filter(|(app, reads)| **app != self.app && reads.may_be_stuck())
+                .count();
+            if others < STUCK_HELPERS_AT_MOST {
+                break;
+            }
+            let left = given_up_at.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(unread(&"other apps still have reads to answer"));
+            }
+            (apps, _) = self
+                .reads
+                .answered
+                .wait_timeout(apps, left)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        apps.entry(self.app.clone()).or_default().waiting += 1;
+        Ok(WaitingRead {
+            file: self,
+            given_up_at,
+        })
     }
 
     fn note_stuck(&self, answers: UnixStream) {
@@ -200,15 +239,34 @@ impl Drop for OpenFile {
     }
 }
 
+impl WaitingRead<'_> {
+    fn limit(&self, answers: &UnixStream) -> io::Result<()> {
+        let left = self.given_up_at.saturating_duration_since(Instant::now());
+        let left = Some(left.max(SHORTEST_WAIT));
+        answers.set_read_timeout(left)?;
+        answers.set_write_timeout(left)
+    }
+}
+
+impl Drop for WaitingRead<'_> {
+    fn drop(&mut self) {
+        let reads = &self.file.reads;
+        if let Some(app) = reads.apps().get_mut(&self.file.app) {
+            app.waiting -= 1;
+        }
+        reads.answered.notify_all();
+    }
+}
+
 impl HelperFile {
     /// Gives the file up after an answer that failed or never came, since one that comes late would be taken for the next.
     fn answered<T>(&mut self, ask: impl FnOnce(&mut UnixStream) -> io::Result<T>) -> io::Result<T> {
-        self.open.refuse_while_stuck()?;
+        let waiting = self.open.wait_to_read()?;
         let mut answers = self
             .answers
             .take()
             .ok_or_else(|| unread(&"a read before this one failed"))?;
-        match ask(&mut answers) {
+        match waiting.limit(&answers).and_then(|()| ask(&mut answers)) {
             Ok(answer) => {
                 self.answers = Some(answers);
                 Ok(answer)
@@ -555,6 +613,43 @@ pub(crate) mod tests {
         assert!(wait_until(GENEROUS_WAIT, || shelf
             .open_from(CELLAR)
             .is_ok()));
+    }
+
+    #[test]
+    fn leaves_two_helpers_stuck_when_three_apps_fall_silent_at_once() {
+        let shelf = Shelf::giving_up_after(MOMENT);
+        for app in [SHELF, ATTIC, CELLAR] {
+            shelf.helper.stall(app);
+        }
+
+        let given_up = thread::scope(|scope| {
+            [SHELF, ATTIC, CELLAR]
+                .map(|app| scope.spawn(|| is_given_up(shelf.open_from(app))))
+                .map(|opening| opening.join().unwrap())
+        });
+
+        assert_eq!(given_up, [true; 3]);
+        assert_eq!(shelf.helper.served(), STUCK_HELPERS_AT_MOST);
+    }
+
+    #[test]
+    fn reads_from_a_third_app_once_one_of_two_waited_for_answers() {
+        let shelf = Shelf::giving_up_after(GENEROUS_WAIT);
+        shelf.helper.stall(SHELF);
+        shelf.helper.stall(ATTIC);
+
+        thread::scope(|scope| {
+            for app in [SHELF, ATTIC] {
+                scope.spawn(|| shelf.open_from(app));
+            }
+            assert!(wait_until(GENEROUS_WAIT, || shelf.helper.served() == 2));
+            let third = scope.spawn(|| shelf.open_from(CELLAR).is_ok());
+
+            shelf.helper.free(ATTIC);
+
+            assert!(third.join().unwrap());
+            shelf.helper.free(SHELF);
+        });
     }
 
     #[test]
