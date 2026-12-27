@@ -29,8 +29,17 @@ pub struct StoredFile(Source);
 
 #[derive(Clone, Debug)]
 enum Source {
-    Local(Arc<File>),
+    Local(Arc<Local>),
     Served(Arc<Served>),
+}
+
+/// A file whose last failed read is noted, since a decoder may pass it off as damage.
+#[derive(Debug)]
+struct Local {
+    file: File,
+    failed: Mutex<Option<Lost>>,
+    #[cfg(test)]
+    unreadable: std::ops::Range<u64>,
 }
 
 #[derive(Debug)]
@@ -46,7 +55,7 @@ struct Reading {
     position: u64,
 }
 
-/// The first failed read of a served file, which every later read repeats, since a decoder may pass a failed read off as damage.
+/// A failed read, which every later read of a served file repeats, since a decoder may pass it off as damage.
 #[derive(Debug)]
 struct Lost {
     kind: io::ErrorKind,
@@ -55,7 +64,12 @@ struct Lost {
 
 impl From<File> for StoredFile {
     fn from(file: File) -> Self {
-        Self(Source::Local(Arc::new(file)))
+        Self(Source::Local(Arc::new(Local {
+            file,
+            failed: Mutex::default(),
+            #[cfg(test)]
+            unreadable: 0..0,
+        })))
     }
 }
 
@@ -74,23 +88,26 @@ impl StoredFile {
         matches!(self.0, Source::Served(_))
     }
 
-    /// Whether a read of it failed, after which every read does until the file is opened again.
+    /// Whether the last use of it met a failed read, after which reads may go on failing until the file is opened again.
     #[must_use]
     pub fn is_lost(&self) -> bool {
-        matches!(&self.0, Source::Served(served) if served.lost.get().is_some())
+        match &self.0 {
+            Source::Local(local) => local.failed().is_some(),
+            Source::Served(served) => served.lost.get().is_some(),
+        }
     }
 
     pub fn size(&self) -> io::Result<u64> {
         match &self.0 {
-            Source::Local(file) => Ok(file.metadata()?.len()),
+            Source::Local(local) => Ok(local.file.metadata()?.len()),
             Source::Served(served) => Ok(served.reading().file.size()),
         }
     }
 
     pub fn details(&self) -> io::Result<Details> {
         Ok(match &self.0 {
-            Source::Local(file) => {
-                let metadata = file.metadata()?;
+            Source::Local(local) => {
+                let metadata = local.file.metadata()?;
                 Details::File {
                     size: metadata.len(),
                     modified: metadata.modified().ok(),
@@ -109,7 +126,7 @@ impl StoredFile {
     /// Returns no version for a served file, which its provider numbers afresh each time it opens it.
     pub(crate) fn version(&self) -> io::Result<Option<FileVersion>> {
         match &self.0 {
-            Source::Local(file) => FileVersion::from_open_file(file),
+            Source::Local(local) => FileVersion::from_open_file(&local.file),
             Source::Served(_) => Ok(None),
         }
     }
@@ -136,6 +153,60 @@ impl StoredFile {
             None => outcome,
         }
     }
+
+    /// Reads the file and tells a failed read apart from the damage a decoder may have taken it for.
+    pub(crate) fn telling_failed_reads<T>(
+        &self,
+        path: &Path,
+        read: impl FnOnce() -> Result<T, FormatError>,
+    ) -> Result<T, FormatError> {
+        let Source::Local(local) = &self.0 else {
+            return self.unless_lost(path, read());
+        };
+        *local.failed() = None;
+        read().map_err(|error| match &*local.failed() {
+            Some(failed) => read_failed(path)(failed.error()),
+            None => error,
+        })
+    }
+}
+
+impl From<&io::Error> for Lost {
+    fn from(error: &io::Error) -> Self {
+        Self {
+            kind: error.kind(),
+            message: error.to_string(),
+        }
+    }
+}
+
+impl Local {
+    fn failed(&self) -> MutexGuard<'_, Option<Lost>> {
+        self.failed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn read(&self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.read_from_disk(buffer).inspect_err(|error| {
+            if error.kind() != io::ErrorKind::Interrupted {
+                *self.failed() = Some(error.into());
+            }
+        })
+    }
+
+    #[cfg(not(test))]
+    fn read_from_disk(&self, buffer: &mut [u8]) -> io::Result<usize> {
+        (&self.file).read(buffer)
+    }
+
+    #[cfg(test)]
+    fn read_from_disk(&self, buffer: &mut [u8]) -> io::Result<usize> {
+        let start = (&self.file).stream_position()?;
+        let count = (&self.file).read(buffer)?;
+        if start < self.unreadable.end && start + count as u64 > self.unreadable.start {
+            return Err(io::Error::from_raw_os_error(tests::INPUT_OUTPUT_ERROR));
+        }
+        Ok(count)
+    }
 }
 
 impl Lost {
@@ -159,10 +230,7 @@ impl Served {
             .file
             .read_at(position, buffer)
             .inspect_err(|error| {
-                self.lost.get_or_init(|| Lost {
-                    kind: error.kind(),
-                    message: error.to_string(),
-                });
+                self.lost.get_or_init(|| error.into());
             })?;
         reading.position = position.saturating_add(count as u64);
         Ok(count)
@@ -183,7 +251,7 @@ impl Served {
 impl Read for StoredFile {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         match &self.0 {
-            Source::Local(file) => (&mut &**file).read(buffer),
+            Source::Local(local) => local.read(buffer),
             Source::Served(served) => served.read(buffer),
         }
     }
@@ -192,8 +260,180 @@ impl Read for StoredFile {
 impl Seek for StoredFile {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         match &self.0 {
-            Source::Local(file) => (&mut &**file).seek(to),
+            Source::Local(local) => (&local.file).seek(to),
             Source::Served(served) => served.seek(to),
         }
+    }
+}
+
+#[cfg(test)]
+impl StoredFile {
+    /// A file whose bytes in `unreadable` no read gets, as on a worn-out card.
+    fn worn_out(file: File, unreadable: std::ops::Range<u64>) -> Self {
+        Self(Source::Local(Arc::new(Local {
+            file,
+            failed: Mutex::default(),
+            unreadable,
+        })))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{ops::Range, path::PathBuf, sync::Arc};
+
+    use omnileaf_testkit::{
+        ArchiveEntry, Compression, Packing, ScratchFolder, cb7, cbz, incompressible_bytes,
+    };
+
+    use super::*;
+    use crate::{Book, Entry, Limits, LocalStorage, Storage, open_book_in, salvage_book_in};
+
+    pub(super) const INPUT_OUTPUT_ERROR: i32 = 5;
+    /// More than a reader takes in at once, so that some reads miss the bytes no read gets.
+    const PAGE_BYTES: usize = 70_000;
+    const PAGES: u64 = 3;
+    const PLACES_TRIED: usize = 40;
+
+    /// Opens books from a card worn out at `unreadable`.
+    #[derive(Debug)]
+    struct WornOutCard {
+        unreadable: Range<u64>,
+    }
+
+    impl Storage for WornOutCard {
+        fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+            LocalStorage.entries(folder)
+        }
+
+        fn details(&self, path: &Path) -> io::Result<Details> {
+            LocalStorage.details(path)
+        }
+
+        fn open(&self, file: &Path) -> io::Result<StoredFile> {
+            Ok(StoredFile::worn_out(
+                File::open(file)?,
+                self.unreadable.clone(),
+            ))
+        }
+    }
+
+    fn books() -> Vec<(&'static str, Vec<u8>)> {
+        let mut entries: Vec<ArchiveEntry> = (0..PAGES)
+            .map(|page| ArchiveEntry {
+                name: format!("{page}.png"),
+                bytes: incompressible_bytes(page, PAGE_BYTES),
+            })
+            .collect();
+        entries.push(ArchiveEntry {
+            name: "ComicInfo.xml".to_owned(),
+            bytes: b"<ComicInfo><Series>Sample Series 01</Series></ComicInfo>".to_vec(),
+        });
+        vec![
+            ("stored", cbz(&entries, Compression::Stored).unwrap()),
+            ("deflated", cbz(&entries, Compression::Deflated).unwrap()),
+            ("solid 7z", cb7(&entries, Packing::Solid).unwrap()),
+            ("7z", cb7(&entries, Packing::PerEntry).unwrap()),
+        ]
+    }
+
+    fn open(path: &Path, unreadable: Range<u64>) -> Result<Book, FormatError> {
+        open_book_in(
+            Arc::new(WornOutCard { unreadable }),
+            path,
+            &Limits::default(),
+        )
+    }
+
+    /// Every failure met while reading all of the book.
+    fn failures(book: &mut Book) -> Vec<FormatError> {
+        let details = book.comic_info().err();
+        let pages = (0..book.pages().len()).filter_map(|page| book.read_page(page).err());
+        details
+            .into_iter()
+            .chain(pages.collect::<Vec<_>>())
+            .collect()
+    }
+
+    fn written(folder: &ScratchFolder, name: &str, book: &[u8]) -> PathBuf {
+        folder.write(name, book)
+    }
+
+    #[test]
+    fn never_takes_bytes_no_read_gets_for_damage() {
+        let folder = ScratchFolder::new("worn-out-card");
+        for (name, book) in books() {
+            let path = written(&folder, name, &book);
+            let mut failed = 0;
+            for place in (0..book.len()).step_by(book.len() / PLACES_TRIED) {
+                let place = place as u64;
+
+                let failures = match open(&path, place..place + 1) {
+                    Ok(mut opened) => failures(&mut opened),
+                    Err(failure) => vec![failure],
+                };
+
+                failed += failures.len();
+                assert!(
+                    failures.iter().all(FormatError::is_failed_read),
+                    "{name} unreadable at {place}: {failures:?}"
+                );
+            }
+            assert!(failed > 0, "no read of {name} failed");
+        }
+    }
+
+    #[test]
+    fn opens_with_the_pages_it_gets_when_no_read_gets_its_index() {
+        let folder = ScratchFolder::new("unread-index");
+        let (name, book) = books().swap_remove(0);
+        let path = written(&folder, name, &book);
+        let end = book.len() as u64;
+        let storage: Arc<dyn Storage> = Arc::new(WornOutCard {
+            unreadable: end - 1..end,
+        });
+
+        let opened = salvage_book_in(&storage, &path, &Limits::default()).unwrap();
+
+        assert_eq!(opened.pages().len() as u64, PAGES);
+    }
+
+    #[test]
+    fn never_takes_damage_for_a_failed_read() {
+        let folder = ScratchFolder::new("damaged-books");
+        for (name, mut book) in books() {
+            let middle = book.len() / 2;
+            book[middle] ^= 0xff;
+            let path = written(&folder, name, &book);
+
+            let failures = failures(&mut open(&path, 0..0).unwrap());
+
+            assert!(!failures.is_empty(), "{name} read whole");
+            assert!(
+                !failures.iter().any(FormatError::is_failed_read),
+                "{name}: {failures:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn is_lost_from_a_failed_read_until_the_next_use_that_works() {
+        let folder = ScratchFolder::new("lost-local-file");
+        let (name, book) = books().swap_remove(0);
+        let path = written(&folder, name, &book);
+        let past_all_that_opening_reads = 2 * PAGE_BYTES as u64 - 2_000;
+        let unreadable = past_all_that_opening_reads..past_all_that_opening_reads + 1;
+        let mut opened = open(&path, unreadable).unwrap();
+        let is_lost = |book: &Book| book.file().unwrap().is_lost();
+        let before = is_lost(&opened);
+
+        opened.read_page(1).unwrap_err();
+        let after_a_failure = is_lost(&opened);
+        opened.read_page(2).unwrap();
+
+        assert_eq!(
+            [before, after_a_failure, is_lost(&opened)],
+            [false, true, false]
+        );
     }
 }

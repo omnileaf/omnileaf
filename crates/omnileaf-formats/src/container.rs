@@ -20,6 +20,16 @@ pub(crate) enum Container {
 }
 
 impl Container {
+    /// The one file it is, none for a folder.
+    pub(crate) fn file(&self) -> Option<&StoredFile> {
+        match self {
+            Self::Folder => None,
+            Self::Zip(file) | Self::SevenZip(file) => Some(file),
+            #[cfg(feature = "rar")]
+            Self::Rar(file) => Some(file),
+        }
+    }
+
     pub(crate) fn of(storage: &dyn Storage, path: &Path) -> Result<Self, FormatError> {
         let details = storage.details(path).map_err(read_failed(path))?;
         Self::by_magic_bytes(storage, path, details)
