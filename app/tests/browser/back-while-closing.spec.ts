@@ -91,13 +91,13 @@ interface Backs {
   readonly thenTap?: Locator;
 }
 
-/** Presses Back from inside the page, as Android's shell does, since a call from the test would come too late, and lets every step land. */
+/** Presses Back from inside the page by the name Android's shell calls, since a call from the test would come too late, and lets every step land. Answers whether each Back stayed in the app, as the shell closes the app for one that did not. */
 async function clickThenBack(
   button: Locator,
   { after, times = 1, thenTap }: Backs,
-): Promise<void> {
+): Promise<boolean[]> {
   const next = await thenTap?.elementHandle();
-  await button.evaluate(
+  return button.evaluate(
     async (element, { tapped, wait, presses, quiet, ticks }) => {
       const pass = (time: number): Promise<void> =>
         new Promise((resolve) => {
@@ -117,10 +117,12 @@ async function clickThenBack(
       if (typeof wait === "number") {
         await pass(wait);
       }
+      const stayed: boolean[] = [];
       for (let press = 0; press < presses; press += 1) {
-        history.back();
+        stayed.push(window.__omnileafStepBack?.() ?? false);
       }
       await pass(quiet);
+      return stayed;
     },
     {
       tapped: next,
@@ -231,5 +233,48 @@ test.describe("Back while a menu is closing", { tag: "@native" }, () => {
     );
 
     await expectTheLibrary(page);
+  });
+
+  for (const { backs, stayed } of [
+    { backs: 1, stayed: [true] },
+    { backs: 2, stayed: [true, false] },
+  ]) {
+    test(`closes a sheet opened again on the Library while it was closing, and leaves the app only for a second Back (${String(backs)} pressed)`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const opener = page.getByRole("button", { name: /^Sort and filter/ });
+      await opener.click();
+      const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+      await expect(sheet).toBeVisible();
+      await framesPassed(page);
+
+      const answers = await clickThenBack(
+        sheet.getByRole("button", { name: /^Show \d+ series$/ }),
+        { after: BEFORE_THE_STEP_LANDS, times: backs, thenTap: opener },
+      );
+
+      expect(answers).toEqual(stayed);
+      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(LIBRARY_URL);
+    });
+  }
+
+  test("leaves the app for Back on the Library while a sheet closes with nothing after it, as it does once it has closed", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /^Sort and filter/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+    await expect(sheet).toBeVisible();
+    await framesPassed(page);
+
+    const answers = await clickThenBack(
+      sheet.getByRole("button", { name: /^Show \d+ series$/ }),
+      { after: BEFORE_THE_STEP_LANDS },
+    );
+
+    expect(answers).toEqual([false]);
+    await expect(page).toHaveURL(LIBRARY_URL);
   });
 });
