@@ -4,6 +4,7 @@ import { withoutKeptActivities } from "./always-finish.ts";
 import { ANDROID_TEST_MAIN_COMPONENT, adbShell } from "./android-settings.ts";
 import {
   answerThePin,
+  answerThePinOnTheNativeScreen,
   chooseLockAfter,
   isAppLocked,
   setScreenLock,
@@ -28,7 +29,11 @@ import {
   waitForAppFocus,
   waitForLauncherFocus,
 } from "./recents.ts";
-import { followRestartedApp } from "./restarted-app.ts";
+import {
+  followRestartedApp,
+  showTheOnlyPage,
+  waitForAnAppPage,
+} from "./restarted-app.ts";
 import { pollUntil } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
@@ -65,13 +70,15 @@ describeOnEmulator("app lock and the folder picker", (appSession) => {
     await turnAppLockOff(appSession()).finally(removeScreenLock);
   }, TEST_TIMEOUT_MS);
 
-  async function openThePicker(appBehind = STOPPED_APP): Promise<void> {
+  async function askForAFolder(): Promise<void> {
     await openLibraryPage(appSession());
     await appSession().run(ASK_FOR_A_FOLDER);
-    await waitForThePicker(appSession());
+  }
+
+  async function waitForTheApp(toBe: RegExp): Promise<void> {
     await pollUntil(
       async () =>
-        appBehind.test(
+        toBe.test(
           await adbShell("dumpsys", "activity", ANDROID_TEST_MAIN_COMPONENT),
         )
           ? true
@@ -81,10 +88,20 @@ describeOnEmulator("app lock and the folder picker", (appSession) => {
     );
   }
 
-  async function leaveThePickerForHome(appBehind?: RegExp): Promise<void> {
-    await openThePicker(appBehind);
+  async function openThePicker(): Promise<void> {
+    await askForAFolder();
+    await waitForThePicker(appSession());
+    await waitForTheApp(STOPPED_APP);
+  }
+
+  async function goHome(): Promise<void> {
     await adbShell("input", "keyevent", "HOME");
     await waitForLauncherFocus();
+  }
+
+  async function leaveThePickerForHome(): Promise<void> {
+    await openThePicker();
+    await goHome();
   }
 
   async function expectThePinAskedFor(): Promise<void> {
@@ -124,12 +141,21 @@ describeOnEmulator("app lock and the folder picker", (appSession) => {
     { timeout: TEST_TIMEOUT_MS },
     async () => {
       await withoutKeptActivities(async () => {
-        await leaveThePickerForHome(CLOSED_APP);
+        await askForAFolder();
+        await appSession().inNativeContext(async () => {
+          await waitForTheApp(CLOSED_APP);
+          await goHome();
 
-        await openFromTheLauncher();
+          await openFromTheLauncher();
 
-        await expectThePinAskedFor();
+          await answerThePinOnTheNativeScreen(appSession());
+          await waitForAppFocus(true);
+          await waitForAnAppPage(appSession());
+        });
+        await showTheOnlyPage(appSession());
       });
+
+      expect(await isAppLocked(appSession())).toBe(false);
     },
   );
 

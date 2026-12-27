@@ -18,12 +18,23 @@ const IS_ON = `return window.__TAURI_INTERNALS__.invoke("app_lock").then((lock) 
 const chooses = (lockAfter: LockAfter): string =>
   `return window.__TAURI_INTERNALS__.invoke("choose_lock_after", { lockAfter: "${lockAfter}" }).then(() => true);`;
 
+async function typeThePin(): Promise<void> {
+  await adbShell("input", "text", PIN);
+  await adbShell("input", "keyevent", "ENTER");
+}
+
+export async function answerThePinOnTheNativeScreen(
+  session: Session,
+): Promise<void> {
+  await session.waitFor(PIN_ENTRY, SYSTEM_TIMEOUT_MS);
+  await typeThePin();
+}
+
 export async function answerThePin(session: Session): Promise<void> {
   await session.inNativeContext(() =>
     session.waitFor(PIN_ENTRY, SYSTEM_TIMEOUT_MS),
   );
-  await adbShell("input", "text", PIN);
-  await adbShell("input", "keyevent", "ENTER");
+  await typeThePin();
 }
 
 export async function unlockTheApp(session: Session): Promise<void> {
