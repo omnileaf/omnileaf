@@ -36,6 +36,8 @@ const LATER: Duration = Duration::from_hours(500_000);
 /// More than any reader takes in at once, so nothing read beside the details reaches their middle.
 const PADDING: usize = 64 * 1024;
 
+/// The record every zip ends with, which tells where its index is.
+const END_OF_AN_ARCHIVE: &[u8] = b"PK\x05\x06";
 /// What Linux answers a read of a card that was pulled out.
 const CARD_PULLED_OUT: i32 = 5;
 
@@ -469,4 +471,22 @@ async fn finds_panels_again_once_a_page_that_did_not_come_is_served() {
     ];
 
     assert!(panels.iter().all(Option::is_some), "{panels:?}");
+}
+
+#[tokio::test]
+async fn asks_to_try_again_when_the_file_of_a_book_to_verify_does_not_come() {
+    let shelf = Shelf::with_an_archive("served-unverified").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let book = shelf.book().await;
+    omnileaf_db::rusqlite::Connection::open(shelf.home.path().join("library.sqlite"))
+        .unwrap()
+        .execute("UPDATE book_file SET rename_eligible = 0", [])
+        .unwrap();
+    shelf.provider.falls_silent_at(END_OF_AN_ARCHIVE);
+
+    let unanswered = shelf.open(book).await.map(|opened| opened.id);
+
+    assert_eq!(unanswered, Err(Some(io::ErrorKind::TimedOut)));
+    shelf.provider.answers_again();
+    assert_eq!(shelf.open(book).await.unwrap().id, book);
 }
