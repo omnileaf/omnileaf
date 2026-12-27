@@ -419,6 +419,13 @@ impl<D: Documents> Storage for DocumentTree<D> {
         self.through_listings(file, || self.seekable(self.open_placed(file)?))
     }
 
+    /// Asks the provider itself, whatever it listed before, and opens none of the documents it leaves without a size.
+    fn still_answers(&self, folder: &Path) -> bool {
+        self.inside(folder)
+            .and_then(|inside| self.list(inside))
+            .is_ok()
+    }
+
     fn remove(&self, file: &Path) -> io::Result<()> {
         if self.checks_places {
             self.forget(&self.listed_folders_on(file));
@@ -1690,6 +1697,22 @@ mod tests {
 
         assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
         assert_eq!(fixture.documents.opens.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn asks_the_provider_itself_whether_a_folder_listed_before_still_answers() {
+        let fixture = Fixture::new();
+        fixture.write("a.cbz", BOOK);
+        fixture.documents.hides_stamps.store(true, Ordering::SeqCst);
+        fixture.tree.details(&in_tree("")).unwrap();
+        let opens = fixture.documents.opens.load(Ordering::SeqCst);
+
+        let answers = fixture.tree.still_answers(&in_tree(""));
+        fixture.documents.fail_with(io::ErrorKind::TimedOut);
+        let still_answers = fixture.tree.still_answers(&in_tree(""));
+
+        assert_eq!((answers, still_answers), (true, false));
+        assert_eq!(fixture.documents.opens.load(Ordering::SeqCst), opens);
     }
 
     /// Has a helper read every document, as it does those Android mounts for a provider that answers their reads.

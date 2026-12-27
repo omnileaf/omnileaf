@@ -23,6 +23,10 @@ pub trait Storage: fmt::Debug + Send + Sync {
         Ok(None)
     }
     fn open(&self, file: &Path) -> io::Result<StoredFile>;
+    /// Whether what holds `folder` still answers something small asked of it now, which tells one file that never comes from a storage that has fallen silent.
+    fn still_answers(&self, folder: &Path) -> bool {
+        self.details(folder).is_ok()
+    }
     fn remove(&self, _file: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
