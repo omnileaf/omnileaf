@@ -735,7 +735,7 @@
           {presses}
           isRestoring={returning.isRestoringNewest}
           job={returning.isRestoringNewest ? returningJob : undefined}
-          isGettingFile={returning.isChoosing}
+          isGettingFile={returningWork?.kind.kind === "gettingFile"}
           isChanging={homeChange.isBusy ||
             rescans.isBusy ||
             returning.isLooking ||
