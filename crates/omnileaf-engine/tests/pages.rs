@@ -492,6 +492,7 @@ async fn names_a_books_place_for_the_way_back_without_opening_it() {
             kind: opened.kind,
             numbers: opened.numbers,
             series: opened.series,
+            earlier_series: Vec::new(),
             series_number: opened.series_number,
             series_title: opened.series_title,
             is_in_library: true,

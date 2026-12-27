@@ -25,7 +25,7 @@ use omnileaf_db::{
 };
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CreditRole, DetailEdits, FolderId, LabelChanges, Library,
-    LibraryListing, LibrarySeries, SeriesPerson,
+    LibraryListing, LibrarySeries, ResourceRouter, SeriesId, SeriesPerson,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -56,6 +56,14 @@ struct Kept {
     is_marked_adult: bool,
     categories: Vec<String>,
     personal_tags: Vec<String>,
+}
+
+/// The earlier series named by each answer the page keeps a series' settings by.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct NamedEverywhere {
+    overview: Vec<SeriesId>,
+    opened: Vec<SeriesId>,
+    place: Vec<SeriesId>,
 }
 
 impl Shelf {
@@ -99,6 +107,19 @@ impl Shelf {
         change(&path);
     }
 
+    /// Takes the first folder out of the library, writes other details into its one book, and links it again.
+    async fn link_again(&mut self, comic_info: &str) {
+        let (id, folder) = self.folders.first().unwrap();
+        self.library.remove_folder(*id).await.unwrap();
+        self.tag("Sample Series 01/v01.cbz", 1, comic_info);
+        let scan = self
+            .library
+            .add_folder(folder.path().to_path_buf())
+            .await
+            .unwrap();
+        self.folders.first_mut().unwrap().0 = scan.folder.unwrap();
+    }
+
     async fn rescan(&self) {
         let (first, _) = self.folders.first().unwrap();
         self.library.rescan_folder(*first).await.unwrap();
@@ -123,6 +144,24 @@ impl Shelf {
             .into_iter()
             .find(|series| series.title == title)
             .unwrap()
+    }
+
+    async fn earlier_series(&self, title: &str) -> NamedEverywhere {
+        let series = self.series(title).await.id;
+        let overview = self.library.series_overview(series).await.unwrap();
+        let book = overview.up_next.unwrap().id;
+        let cache = ScratchFolder::new(&format!("{}-cache", self.name));
+        let opened = ResourceRouter::open(cache.path())
+            .unwrap()
+            .open_book(&self.library, book, Vec::new())
+            .await
+            .unwrap();
+        let place = self.library.book_place(book).await.unwrap().unwrap();
+        NamedEverywhere {
+            overview: overview.earlier_series,
+            opened: opened.earlier_series,
+            place: place.earlier_series,
+        }
     }
 
     async fn is_marked(&self, title: &str) -> bool {
@@ -412,6 +451,10 @@ async fn takes_the_mark_along_for_a_book_filed_with_its_copy() {
     assert_eq!(shelf.titles().await, [OTHER_FOLDER, GIVEN]);
     let copied = shelf.kept(OTHER_FOLDER).await;
     assert_eq!((copied.is_marked_adult, copied.tags), (true, None));
+    assert_eq!(
+        shelf.earlier_series(OTHER_FOLDER).await,
+        NamedEverywhere::default()
+    );
     assert!(shelf.is_marked(GIVEN).await);
 }
 
@@ -540,6 +583,10 @@ async fn leaves_what_an_emptied_folder_had_behind_when_a_book_of_another_series_
 
     assert_eq!(shelf.titles().await, [NAMED]);
     assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+    assert_eq!(
+        shelf.earlier_series(NAMED).await,
+        NamedEverywhere::default()
+    );
 }
 
 #[tokio::test]
@@ -654,5 +701,99 @@ async fn takes_only_the_mark_along_when_a_renamed_folder_is_split_over_two_serie
             ..Kept::default()
         };
         assert_eq!(shelf.kept(title).await, only_marked);
+    }
+}
+
+#[tokio::test]
+async fn names_the_earlier_series_wherever_a_series_or_a_book_of_it_is_shown() {
+    let shelf = Shelf::new(
+        "follow-names-earlier",
+        &[("Sample Series 01/v01.cbz", 1, PLAIN)],
+    )
+    .await;
+    let earlier = shelf.series(FOLDER).await.id;
+    assert_eq!(
+        shelf.earlier_series(FOLDER).await,
+        NamedEverywhere::default()
+    );
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+
+    shelf.rescan().await;
+
+    assert_eq!(
+        shelf.earlier_series(NAMED).await,
+        NamedEverywhere {
+            overview: vec![earlier],
+            opened: vec![earlier],
+            place: vec![earlier],
+        }
+    );
+}
+
+#[tokio::test]
+async fn names_the_earlier_series_of_a_folder_linked_again_once_its_files_name_a_series() {
+    let shelf = Shelf::new(
+        "follow-names-linked-again",
+        &[("Sample Series 01/v01.cbz", 1, PLAIN)],
+    )
+    .await;
+    let earlier = shelf.series(FOLDER).await.id;
+    let (id, folder) = shelf.folders.first().unwrap();
+    shelf.library.remove_folder(*id).await.unwrap();
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+
+    shelf
+        .library
+        .add_folder(folder.path().to_path_buf())
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.earlier_series(NAMED).await.opened, [earlier]);
+}
+
+#[tokio::test]
+async fn names_the_earlier_series_once_its_last_other_book_is_gone() {
+    let shelf = Shelf::new(
+        "follow-names-last-gone",
+        &[
+            ("Sample Series 01/v01.cbz", 1, PLAIN),
+            ("Sample Series 01/v02.cbz", 2, PLAIN),
+        ],
+    )
+    .await;
+    let earlier = shelf.series(FOLDER).await.id;
+    shelf.edit(FOLDER, everything_edited()).await;
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    fs::remove_file(shelf.path(0, "Sample Series 01/v02.cbz")).unwrap();
+
+    shelf.rescan().await;
+
+    let title = shelf.titles().await.remove(0);
+    assert_eq!(
+        (title.as_str(), shelf.earlier_series(&title).await.overview),
+        (GIVEN, vec![earlier])
+    );
+}
+
+#[tokio::test]
+async fn names_no_earlier_series_for_one_that_gets_its_books_back() {
+    let mut shelf = Shelf::new(
+        "follow-names-undone",
+        &[("Sample Series 01/v01.cbz", 1, PLAIN)],
+    )
+    .await;
+    let own = shelf.series(FOLDER).await.id;
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    shelf.rescan().await;
+
+    for _ in 0..2 {
+        shelf.link_again(PLAIN).await;
+        assert_eq!(shelf.series(FOLDER).await.id, own);
+        assert_eq!(
+            shelf.earlier_series(FOLDER).await,
+            NamedEverywhere::default()
+        );
+        shelf.link_again(NAMING).await;
+        assert_eq!(shelf.earlier_series(NAMED).await.overview, [own]);
     }
 }

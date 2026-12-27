@@ -1429,7 +1429,11 @@ async fn store_sizes(library: &Library, file: BookFileId, rev: u32, sizes: PageS
 }
 
 fn opened_book(
-    BookToOpen { found, place }: BookToOpen,
+    BookToOpen {
+        found,
+        place,
+        earlier_series,
+    }: BookToOpen,
     sizes: &[Option<omnileaf_db::catalog::PageDimensions>],
     start_page: u32,
     reading_direction: Option<ReadingDirection>,
@@ -1457,6 +1461,7 @@ fn opened_book(
         generation: None,
         title: found.title,
         series: SeriesId(found.series),
+        earlier_series: earlier_series.into_iter().map(SeriesId).collect(),
         new_series_folder: found.new_series_folder.map(crate::FolderId),
         series_number: found.series_number,
         series_title: found.series_title,

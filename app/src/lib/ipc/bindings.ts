@@ -134,6 +134,8 @@ export const commands = {
 	kind: BookKind | null,
 	numbers: NumberRange | null,
 	series: string & { readonly __brand: "SeriesId" },
+	/**  The series whose books this one took over, nearest first. */
+	earlierSeries?: (string & { readonly __brand: "SeriesId" })[],
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
 	seriesTitle: string,
@@ -567,6 +569,8 @@ export type BookPlace = {
 	kind: BookKind | null,
 	numbers: NumberRange | null,
 	series: string & { readonly __brand: "SeriesId" },
+	/**  The series whose books this one took over, nearest first. */
+	earlierSeries?: (string & { readonly __brand: "SeriesId" })[],
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
 	seriesTitle: string,
@@ -1289,6 +1293,8 @@ export type OpenedBook = {
 	generation?: number | null,
 	title: string,
 	series: string & { readonly __brand: "SeriesId" },
+	/**  The series whose books this one took over, nearest first, whose settings kept outside the library it goes on with. */
+	earlierSeries?: (string & { readonly __brand: "SeriesId" })[],
 	newSeriesFolder?: string & { readonly __brand: "FolderId" } | null,
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
@@ -1728,6 +1734,8 @@ export type SeriesNumbering = {
 export type SeriesOverview = {
 	id: string & { readonly __brand: "SeriesId" },
 	localNumber: number,
+	/**  The series whose books this one took over, nearest first. */
+	earlierSeries?: (string & { readonly __brand: "SeriesId" })[],
 	title: string,
 	year: number | null,
 	detailSources?: SeriesDetailSources,
