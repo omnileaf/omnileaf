@@ -7,6 +7,7 @@ import {
   framesPassed,
   test,
 } from "./fixtures.ts";
+import { finishHeldMotions } from "./played-motion.ts";
 import {
   BOOK_ID,
   PAGE_COUNT,
@@ -19,6 +20,7 @@ const OPENING = {
   reading: { state: "started", page: 14 },
   startPage: 13,
 } as const;
+const PAGE_REFRAME = "reader-page-reframe";
 const HOLD_AHEAD_MS = 500;
 const WAIT_PAST_DOUBLE_TAP_MS = 600;
 const TAPS_APART_MS = 150;
@@ -270,6 +272,7 @@ for (const { way, across } of [
       await hand.click(B);
       await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
       await expect(zoomed(page)).toBeVisible();
+      await finishHeldMotions(page, PAGE_REFRAME);
       const before = await boxOf(artwork(page));
 
       for (let step = 1; step <= SLOW_MOVES; step += 1) {
@@ -298,6 +301,7 @@ for (const end of ["lift", "cancel"] as const) {
       await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
       await expect(zoomed(page)).toBeVisible();
       await hand[end]({ id: C });
+      await finishHeldMotions(page, PAGE_REFRAME);
       const before = await boxOf(artwork(page));
 
       await hand.move({ id: C, across: FLICK_PX });

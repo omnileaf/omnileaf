@@ -524,6 +524,9 @@
           staysThroughResize: boolean,
         ) => void;
         panBy: (by: { x: number; y: number }) => { x: number; y: number };
+        readyToZoom: () => void;
+        catchZoom: (at: { x: number; y: number }) => void;
+        zoomRested: () => Promise<void>;
         imageState: (
           path: PagePanelsRequest["path"],
         ) => Size | "failed" | undefined;
@@ -2006,7 +2009,8 @@
   let applyMouseZoomPoint: (() => void) | undefined;
   /** Presses whose click is still due, newest first, since a busy page can get many presses before the first one's click. */
   let presses: readonly ReaderPress[] = [];
-  let isZoomLanding = $state(false);
+  let zoomLanding: "expected" | "moving" | undefined = $state();
+  let zoomsLanded = 0;
   let zoomExpectation: ReturnType<typeof setTimeout> | undefined;
   let fingerPan: FingerPan | undefined;
   let isUntouchedSincePagedInto = untrack(() => isPagedInto);
@@ -2069,7 +2073,9 @@
     }
     const second = presses.findLast((due) => due.isInWindow);
     if (second === undefined) {
-      endZoomLanding();
+      if (zoomLanding === "expected") {
+        endZoomLanding();
+      }
     } else if (isNamed && press !== undefined) {
       presses = presses.map((due) =>
         due === second ? { ...due, isSecondTap: true } : due,
@@ -2142,7 +2148,7 @@
 
   /** Has the page follow a finger itself until the zoomed page is drawn, since the browser holds a touch to the ways the page could move when it landed. */
   function expectZoom(): void {
-    isZoomLanding = true;
+    zoomLanding = "expected";
     clearTimeout(zoomExpectation);
     waitForTouch(WAITING_TOUCH_MS, endZoomLanding, (timer) => {
       zoomExpectation = timer;
@@ -2151,21 +2157,33 @@
 
   function endZoomLanding(): void {
     clearTimeout(zoomExpectation);
-    isZoomLanding = false;
+    zoomLanding = undefined;
+    zoomsLanded += 1;
   }
 
   function landZoom(): void {
     clearTimeout(zoomExpectation);
-    isZoomLanding = true;
+    zoomLanding = "moving";
     slide = 0;
+    const landing = zoomsLanded;
     requestAnimationFrame(() => {
-      requestAnimationFrame(endZoomLanding);
+      requestAnimationFrame(() => {
+        void endLandingAtRest(landing);
+      });
     });
+  }
+
+  async function endLandingAtRest(landing: number): Promise<void> {
+    await paged?.zoomRested();
+    if (landing === zoomsLanded) {
+      endZoomLanding();
+    }
   }
 
   function isPannedHere(event: PointerEvent): boolean {
     return (
-      fingerPan?.pointerId === event.pointerId && (isZoomLanding || zoom > 1)
+      fingerPan?.pointerId === event.pointerId &&
+      (zoomLanding !== undefined || zoom > 1)
     );
   }
 
@@ -2188,7 +2206,11 @@
       fitPinch();
       return;
     }
+    if (tappedWith !== "mouse") {
+      paged?.readyToZoom();
+    }
     if (zoom > 1) {
+      endZoomLanding();
       zoomTo(1);
       return;
     }
@@ -2282,7 +2304,10 @@
     const isSecondTap = isInWindow && waitingTap !== undefined;
     const { pointerId, clientX: x, clientY: y } = event;
     presses = [{ pointerId, isInWindow, isSecondTap }, ...presses];
-    fingerPan = isZoomLanding ? { pointerId, x, y } : undefined;
+    fingerPan = zoomLanding === undefined ? undefined : { pointerId, x, y };
+    if (zoomLanding === "moving") {
+      paged?.catchZoom({ x, y });
+    }
     if (isSecondTap) {
       dropWaitingTap();
     }
@@ -2757,8 +2782,10 @@
     class={[
       "absolute inset-none",
       look.tapZones === "lShape" ? L_SHAPE_GRIDS[lShapeBottom] : "flex",
-      isZoomLanding
-        ? "touch-none"
+      zoomLanding !== undefined
+        ? zoomLanding === "expected"
+          ? "touch-none"
+          : "touch-pinch-zoom"
         : isPagePanning || pansOriginalAcross
           ? "touch-manipulation"
           : "touch-pan-y touch-pinch-zoom",

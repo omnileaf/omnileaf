@@ -1,6 +1,12 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, test, viewportOf } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  settle,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
 import { fakeProtocolRoute } from "./fake-backend.ts";
 import {
   BOOK_ID,
@@ -241,6 +247,10 @@ function shownPage(page: Page, number: number): Locator {
   return page
     .getByRole("main")
     .getByRole("img", { name: `Page ${String(number)}`, exact: true });
+}
+
+function shownCell(page: Page): Locator {
+  return page.locator('[data-turns="0"]');
 }
 
 async function expectOnPage(page: Page, number: number): Promise<void> {
@@ -662,6 +672,7 @@ async function doubleTapToZoom(page: Page, session: CDPSession): Promise<void> {
   );
   await doubleTap(session, middle);
   await expect(page.getByText("200%", { exact: false })).toBeVisible();
+  await settle(shownCell(page));
   await waitFrames(page, FRAMES_TO_SETTLE);
 }
 
@@ -1623,6 +1634,7 @@ test.describe(
           gesture: (at) => [fingerDown(session, at)],
         });
         await expect(page.getByText("200%", { exact: false })).toBeVisible();
+        await settle(shownCell(page));
         await waitFrames(page, FRAMES_TO_SETTLE);
         const zoomed = await pageOffset(page, 14);
         await panFinger(page, session, { from, to: movedBy(from, halfway) });
@@ -1731,6 +1743,7 @@ test.describe(
       await fingerDown(session, middle);
       await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
       await page.clock.resume();
+      await settle(shownCell(page));
       const zoomed = await pageOffset(page, 14);
       await liftFinger(session);
 
