@@ -66,6 +66,11 @@ const ANIMATIONS_KEPT = "1";
 const ANIMATIONS_REMOVED = "0";
 const SYSTEM_MOTION =
   "return document.documentElement.dataset.systemMotion ?? null;";
+/** Shorter than adb itself waits, so a start that is never accepted says so. */
+const START_ACCEPTED_WITHIN_S = 20;
+const NOT_ACCEPTED = "Android kept handing the start to the last screen";
+/** Asks again while Android hands the start to the last screen, which it does until the app has heard Back and closes it. */
+const START_A_NEW_SCREEN = `ends=$((SECONDS + ${String(START_ACCEPTED_WITHIN_S)})); while am start -n ${ANDROID_TEST_MAIN_COMPONENT} 2>&1 | grep -q "Activity not started"; do [ $SECONDS -lt $ends ] || { echo "${NOT_ACCEPTED}"; break; }; done`;
 /** Asks from the first page, so nothing but Back stands between the scan's start and the screen closing. */
 const ASK_FOR_A_FOLDER = `void window.__TAURI_INTERNALS__.invoke("add_library_folder", { kept: "never" }); return true;`;
 const READ_FOLDERS = `return window.__TAURI_INTERNALS__.invoke("library_folders", { after: null }).then(({ folders }) => folders.map(({ name }) => name));`;
@@ -163,9 +168,14 @@ async function reopenBeforeTheLastScreenGoes(session: Session): Promise<void> {
   const scaleBefore = await transitionScale.read();
   await transitionScale.put(SLOW_TRANSITIONS);
   try {
-    await adbShell(
-      `input keyevent ${String(BACK_KEY)}; am start -n ${ANDROID_TEST_MAIN_COMPONENT}`,
+    const started = await adbShell(
+      `input keyevent ${String(BACK_KEY)}; ${START_A_NEW_SCREEN}`,
     );
+    if (started.includes(NOT_ACCEPTED)) {
+      throw new Error(
+        `${NOT_ACCEPTED} for ${String(START_ACCEPTED_WITHIN_S)} seconds`,
+      );
+    }
     await pollUntil(
       async () => ((await screens()) === 1 ? true : undefined),
       CLOSE_TIMEOUT_MS,
