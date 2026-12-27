@@ -20,10 +20,17 @@ pub(crate) struct Overlapped<R> {
     pub(crate) in_company: usize,
 }
 
+/// Whether other books were read beside one, which a storage that answers one at a time may have kept waiting for them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Company {
+    Others,
+    None,
+}
+
 pub(crate) fn read_at_most<T: Sync, R: Send>(
     books: &[T],
     overlap: &Overlap<'_, R>,
-    read: impl Fn(&T) -> R + Sync,
+    read: impl Fn(&T, Company) -> R + Sync,
 ) -> Overlapped<R> {
     let queue = &Queue::of(books, overlap.should_stop);
     let read = &read;
@@ -33,13 +40,20 @@ pub(crate) fn read_at_most<T: Sync, R: Send>(
             .map_while(|_| {
                 thread::Builder::new()
                     .name(READER_NAME.to_owned())
-                    .spawn_scoped(scope, move || queue.read_overlapped(read, is_slow))
+                    .spawn_scoped(scope, move || {
+                        queue.read_overlapped(|book| read(book, Company::Others), is_slow)
+                    })
                     .inspect_err(warn_reader_not_started)
                     .ok()
             })
             .collect();
         let started_readers = readers.len();
-        let mut read_books = queue.read_overlapped(read, is_slow);
+        let company = if started_readers > 0 {
+            Company::Others
+        } else {
+            Company::None
+        };
+        let mut read_books = queue.read_overlapped(|book| read(book, company), is_slow);
         for reader in readers {
             read_books.extend(
                 reader
@@ -54,7 +68,7 @@ pub(crate) fn read_at_most<T: Sync, R: Send>(
     } else {
         0
     };
-    read_books.extend(queue.read_alone(read));
+    read_books.extend(queue.read_alone(|book| read(book, Company::None)));
     read_books.sort_unstable_by_key(|(index, _)| *index);
     Overlapped {
         read: read_books.into_iter().map(|(_, book)| book).collect(),
@@ -196,7 +210,7 @@ mod tests {
             should_stop: &|| false,
             is_slow: |_| false,
         };
-        read_at_most(books, &overlap, read).read
+        read_at_most(books, &overlap, |book, _| read(book)).read
     }
 
     #[test]
@@ -266,7 +280,7 @@ mod tests {
             is_slow: |seen: &Seen| seen.is_slow,
         };
 
-        read_at_most(books, &overlap, |&book| {
+        read_at_most(books, &overlap, |&book, _| {
             let entered_after_slow = slow_reader_has_ended.load(Ordering::SeqCst);
             let entered = reading.enter();
             let is_slow = is_an_extra_reader() && is_first_to_claim(&slow_reader_is_claimed);
@@ -339,7 +353,7 @@ mod tests {
             is_slow: |_: &usize| false,
         };
 
-        let overlapped = read_at_most(&books, &overlap, |&book| book);
+        let overlapped = read_at_most(&books, &overlap, |&book, _| book);
 
         assert_eq!(overlapped.in_company, BOOKS);
     }
@@ -353,7 +367,7 @@ mod tests {
             is_slow: |_: &usize| false,
         };
 
-        let overlapped = read_at_most(&books, &overlap, |&book| book);
+        let overlapped = read_at_most(&books, &overlap, |&book, _| book);
 
         assert_eq!(overlapped.in_company, 0);
     }

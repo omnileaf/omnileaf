@@ -18,6 +18,7 @@ use tokio::{sync::watch, task::spawn_blocking};
 use crate::{
     LibraryError,
     book_reader::{BOOKS_PER_BATCH, BookReader},
+    describe_error,
     library_layout::{Layout, find_books, folder_name},
     library_removal::bring_back_marked,
     saturating_u32::saturating_u32,
@@ -207,11 +208,23 @@ async fn record_batches(
             scanned: tally.scanned,
             total,
         });
+        if let Err(silent) = reader.check_silence(total.saturating_sub(tally.scanned)) {
+            tally.leave_the_rest(total);
+            tracing::warn!(error = %describe_error(&silent), "add only the books read so far");
+            break;
+        }
     }
     Ok(())
 }
 
 impl Tally {
+    /// Counts every book not yet read as one that couldn't be, which a later scan reads.
+    fn leave_the_rest(&mut self, total: u32) {
+        let left = total.saturating_sub(self.scanned);
+        self.unread.unreadable = self.unread.unreadable.saturating_add(left);
+        self.scanned = total;
+    }
+
     fn count(&mut self, read: Vec<Result<ScannedBook, UnreadableBook>>) -> Vec<ScannedBook> {
         let mut found = Vec::with_capacity(read.len());
         for book in read {

@@ -32,6 +32,8 @@ pub(crate) enum UnreadableBook {
     SeriesName(#[from] KeyError),
     #[error("place the book inside the folder scanned")]
     OutsideFolder(#[from] StripPrefixError),
+    #[error("reach the book before its folder fell silent")]
+    NotReached,
 }
 
 impl UnreadableBook {

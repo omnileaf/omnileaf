@@ -386,7 +386,8 @@ fn failure_reading(error: &UnreadableBook) -> DisposalFailure {
         | UnreadableBook::HiddenType(_)
         | UnreadableBook::UnsupportedType { .. }
         | UnreadableBook::SeriesName(_)
-        | UnreadableBook::OutsideFolder(_) => DisposalFailure::Other,
+        | UnreadableBook::OutsideFolder(_)
+        | UnreadableBook::NotReached => DisposalFailure::Other,
     }
 }
 

@@ -89,6 +89,8 @@ pub(crate) struct Rescan {
     pub(crate) skipped_types: Vec<SkippedType>,
     /// Whether a book took its name and series from another of its files than before.
     pub(crate) has_named_books: bool,
+    /// How many books were left unread because the folder fell silent midway, which says nothing of whether it can be reached.
+    pub(crate) cut_short: Option<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -108,6 +110,7 @@ impl From<RescanOutcome> for Rescan {
             outcome,
             skipped_types: Vec::new(),
             has_named_books: false,
+            cut_short: None,
         }
     }
 }
@@ -177,7 +180,15 @@ pub(crate) async fn rescan(
         removed_books,
         on_progress,
     ))
-    .await?;
+    .await;
+    if let Err(LibraryError::FolderFellSilent { unread, .. }) = &removed {
+        let read_wrong = plan.finish().changes.unreadable_books.unwrap_or_default();
+        return Ok(Rescan {
+            cut_short: Some(read_wrong.saturating_add(*unread)),
+            ..RescanOutcome::Unreachable.into()
+        });
+    }
+    let removed = removed?;
     settle_unsettled(store, &target, plan.unread_files()).await?;
     let has_named_books = name_books_after_their_files(store).await?;
     store
@@ -191,6 +202,7 @@ pub(crate) async fn rescan(
             ..finished.changes
         }),
         skipped_types: finished.skipped_types,
+        cut_short: None,
     })
 }
 
@@ -356,6 +368,7 @@ async fn record_batches(
             .record_rescan_batch(recording, Arc::clone(&observed))
             .await?;
         on_progress(ScanProgress::Reading { scanned, total });
+        reader.check_silence(total.saturating_sub(scanned))?;
     }
     if let Some(replacement) = replacement {
         Box::pin(record_replacement_folders(
@@ -619,6 +632,7 @@ async fn stage_replacement(
             .map(|book| found_again(&book.file, book.fingerprint, folder))
             .collect();
         let read = reader.read(found).await?;
+        reader.check_silence(0)?;
         let mut checked = Vec::with_capacity(read.len());
         for (expected, returned) in batch.into_iter().zip(read) {
             let mut book =
@@ -670,6 +684,7 @@ async fn record_possible_rename(
             .map(|expected| found_again(&expected.file, expected.fingerprint, root_folder))
             .collect();
         let read = reader.read(found).await?;
+        reader.check_silence(0)?;
         let mut verified = Vec::with_capacity(read.len());
         for (expected, returned) in batch.iter().zip(read) {
             let scanned = returned.map_err(|error| LibraryError::FolderUnreadable {

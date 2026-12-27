@@ -286,6 +286,8 @@ pub enum LibraryError {
         #[source]
         source: io::Error,
     },
+    #[error("read on in folder {}, which answers nothing any more, with {unread} books left", path.display())]
+    FolderFellSilent { path: PathBuf, unread: u32 },
     #[error("library folder {id} isn't in the library")]
     FolderNotFound { id: FolderId },
     #[error("series {id} isn't in the library")]
@@ -849,11 +851,22 @@ impl Library {
                 self.noting_writes(on_progress),
             )
             .await?;
-            self.note_availability(root, &locator, None, standing_before, &result.outcome)
-                .await?;
+            let changes = match (result.cut_short, result.outcome) {
+                (Some(unread), _) => Some(crate::FileChanges {
+                    unreadable_books: Some(unread),
+                    ..crate::FileChanges::default()
+                }),
+                (None, outcome) => {
+                    self.note_availability(root, &locator, None, standing_before, &outcome)
+                        .await?;
+                    match outcome {
+                        RescanOutcome::Rescanned(changes) => Some(changes),
+                        RescanOutcome::Unreachable | RescanOutcome::FoundEmpty => None,
+                    }
+                }
+            };
             self.note_catalog_written();
-            let (changes, series, books) = if let RescanOutcome::Rescanned(changes) = result.outcome
-            {
+            let (changes, series, books) = if let Some(changes) = changes {
                 let (series, books) = self
                     .store
                     .database()
@@ -3362,15 +3375,18 @@ impl Library {
             RescanOutcome::Unreachable.into()
         };
         self.let_reading_tree_go(&root.locator);
-        let is_told = self
-            .note_availability(
+        let is_told = if rescan.cut_short.is_some() {
+            false
+        } else {
+            self.note_availability(
                 root.id,
                 &root.locator,
                 root.unavailable_since_ms,
                 standing_before,
                 &rescan.outcome,
             )
-            .await?;
+            .await?
+        };
         drop(turn);
         if is_told {
             self.note_catalog_written();
