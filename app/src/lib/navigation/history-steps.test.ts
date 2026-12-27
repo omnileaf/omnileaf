@@ -110,13 +110,66 @@ test("counts the entries to come, less the Backs that wait for them", () => {
 
 test("knows a Back asked for later by when it was pressed", () => {
   const { steps, landAt } = stepsFrom(2);
-  const waited = steps.countBack();
+  const waited = steps.countWaitingBack();
   const backsBeforeTheTap = steps.backs;
 
-  steps.ask(-1, { ...PERSONS, counted: waited });
+  steps.ask(-1, { ...PERSONS, waited });
 
-  expect(landAt(1)).toBe(waited);
+  expect(landAt(1)).toBe(1);
   expect([backsBeforeTheTap, steps.backs]).toEqual([1, 1]);
+});
+
+test("awaits a Back that waits to be asked for, though no step is under way for it", () => {
+  const { steps } = stepsFrom(2);
+
+  steps.countWaitingBack();
+
+  expect([steps.isAwaited, steps.isUnderWay]).toEqual([true, false]);
+});
+
+test("tells of the last arrival only once a Back that waited for it has arrived too", () => {
+  const { steps, landAt } = stepsFrom(3);
+  const run = vi.fn();
+  steps.ask(-1, APPS);
+  const waited = steps.countWaitingBack();
+  steps.onceArrived(run);
+
+  landAt(2);
+  vi.advanceTimersByTime(NEXT_TASK_MS);
+  const beforeItWasAsked = run.mock.calls.length;
+  steps.ask(-1, { ...PERSONS, waited });
+  landAt(1);
+  vi.advanceTimersByTime(NEXT_TASK_MS);
+
+  expect(beforeItWasAsked).toBe(0);
+  expect(run).toHaveBeenCalledOnce();
+  expect(steps.isAwaited).toBe(false);
+});
+
+test("gives a Back that waits its full time from when the last step before it ended", () => {
+  const { steps, landAt } = stepsFrom(3);
+  steps.countWaitingBack();
+  steps.ask(-1, APPS);
+  vi.advanceTimersByTime(STEP_SILENCE_MS - NEXT_TASK_MS);
+  landAt(2);
+
+  vi.advanceTimersByTime(STEP_SILENCE_MS - NEXT_TASK_MS);
+  const justBefore = steps.isAwaited;
+  vi.advanceTimersByTime(NEXT_TASK_MS);
+
+  expect([justBefore, steps.isAwaited]).toEqual([true, false]);
+});
+
+test("gives up one Back that waits only once, however often it is asked for", () => {
+  const { steps, landAt } = stepsFrom(3);
+  const first = steps.countWaitingBack();
+  steps.countWaitingBack();
+
+  steps.ask(-1, { ...PERSONS, waited: first });
+  steps.ask(-1, { ...PERSONS, waited: first });
+  landAt(1);
+
+  expect([steps.isUnderWay, steps.isAwaited]).toEqual([false, true]);
 });
 
 test.each([

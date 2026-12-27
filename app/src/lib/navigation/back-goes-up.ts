@@ -55,7 +55,7 @@ export interface BackGuardEnvironment {
   readonly stepBackBy: (steps: number) => void;
   readonly noteSteppingBack: (isSteppingBack: boolean) => void;
   readonly onHistoryStep: (run: (back: ArrivedBack) => void) => () => void;
-  readonly steps: Pick<HistorySteps, "backs" | "isUnderWay" | "onceArrived">;
+  readonly steps: Pick<HistorySteps, "backs" | "isAwaited" | "onceArrived">;
   readonly historyState: () => string;
   readonly browserAt: () => URL;
   readonly pageAt: () => URL;
@@ -322,7 +322,7 @@ export function makeBackGoUp(
   }
 
   function mustWait(): boolean {
-    return isSteppingBack || isAwaitingSteps || env.steps.isUnderWay;
+    return isSteppingBack || isAwaitingSteps || env.steps.isAwaited;
   }
 
   /** A Back asked for before a tap would arrive after the move the tap makes at once, and undo it. */

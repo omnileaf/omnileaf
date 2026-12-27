@@ -1,7 +1,11 @@
 import { afterNavigate } from "$app/navigation";
 import { commands, type Platform } from "#lib/ipc/bindings.ts";
 
-import { type ArrivedBack, HistorySteps } from "./history-steps";
+import {
+  type ArrivedBack,
+  HistorySteps,
+  type WaitingBack,
+} from "./history-steps";
 import { isLeavingGuarded } from "./leave-guard";
 import { pageOpening } from "./page-opening";
 
@@ -144,13 +148,13 @@ function countStepsAsked(): void {
   const forward = history.forward.bind(history);
   const go = history.go.bind(history);
   history.back = () => {
-    let counted: number | undefined;
+    let waited: WaitingBack | undefined;
     const stepBack = (): void => {
-      historySteps.ask(-1, { isPersonsBack: true, counted });
+      historySteps.ask(-1, { isPersonsBack: true, waited });
       back();
     };
     if (openOverPage.makesBackWait(stepBack)) {
-      counted = historySteps.countBack();
+      waited = historySteps.countWaitingBack();
     } else {
       stepBack();
     }
