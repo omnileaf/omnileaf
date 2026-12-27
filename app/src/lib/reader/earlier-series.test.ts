@@ -254,7 +254,7 @@ test("makes a copy cut off after any write whole the next time", () => {
   const wanted = everythingShown(whole, OLD);
   const settings = new Map(whole.values);
   takeOverSettings(whole, JOINED, [OLD]);
-  const writes = 11;
+  const writes = 12;
 
   const shown = Array.from({ length: writes }, (_, writesLeft) => {
     const store = memoryStore();
@@ -263,21 +263,68 @@ test("makes a copy cut off after any write whole the next time", () => {
     }
     store.writesLeft = writesLeft;
     takeOverSettings(store, JOINED, [OLD]);
-    const isMarkedDone = [...store.values.keys()].some((key) =>
-      key.startsWith("omnileaf.seriesTakenOver."),
-    );
+    const isMarkedDone =
+      store
+        .getItem(`omnileaf.seriesTakenOver.${JOINED}`)
+        ?.split(" ")
+        .includes(OLD) ?? false;
     store.writesLeft = Number.POSITIVE_INFINITY;
     takeOverSettings(store, JOINED, [OLD]);
     return { isMarkedDone, everything: everythingShown(store, JOINED) };
   });
 
-  expect(whole.values.size).toBe(settings.size + writes - 1);
+  expect(whole.values.size).toBe(settings.size + writes - 2);
   expect(shown).toEqual(
     Array.from({ length: writes }, () => ({
       isMarkedDone: false,
       everything: wanted,
     })),
   );
+});
+
+test("leaves a series that was read page by page as it was when a mode was only found for the one that joins", () => {
+  const store = memoryStore();
+  new SeriesReadingDirection(store, OLD, "rightToLeft", false, "longStrip");
+  new SeenOnce(store, stripFoundKey(OLD)).see();
+  new SeriesReadingDirection(store, JOINED, null, false);
+
+  takeOverSettings(store, JOINED, [OLD]);
+
+  expect(everythingShown(store, JOINED)).toMatchObject({
+    automaticMode: "paged",
+    automaticDirection: "leftToRight",
+    isStripFoundSeen: false,
+  });
+});
+
+test("keeps the mode chosen for a series free of what was found for the one that joins", () => {
+  const store = memoryStore();
+  new SeriesReadingDirection(store, OLD, "rightToLeft", true);
+  choose(store, JOINED, "automatic");
+
+  takeOverSettings(store, JOINED, [OLD]);
+
+  expect(direction(store, JOINED).automaticMode).toBe("paged");
+});
+
+test("takes a mode chosen for the one that joins along into a series that was read", () => {
+  const store = memoryStore();
+  choose(store, OLD, "longStrip");
+  new SeriesReadingDirection(store, JOINED, "rightToLeft", false);
+
+  takeOverSettings(store, JOINED, [OLD]);
+
+  expect(direction(store, JOINED).mode).toBe("longStrip");
+});
+
+test("goes by what was found for the first of two joined series alone", () => {
+  const store = memoryStore();
+  new SeriesReadingDirection(store, OLD, null, false);
+  new SeriesReadingDirection(store, OTHER_OLD, null, false, "longStrip");
+
+  takeOverSettings(store, JOINED, [OLD, OTHER_OLD]);
+
+  expect(direction(store, JOINED).automaticMode).toBe("paged");
 });
 
 test("touches nothing for a series that took no books over", () => {

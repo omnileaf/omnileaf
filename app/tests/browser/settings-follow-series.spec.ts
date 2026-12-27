@@ -133,6 +133,32 @@ test.describe(
       expect(await layouts()).toEqual(["ltr"]);
     });
 
+    test("goes on page by page where the series was read before one joined whose folder is read as a strip", async ({
+      page,
+    }) => {
+      const layouts = await start(page, {
+        [`omnileaf.readingMode.fromFolder.${EARLIER}`]: "longStrip",
+        [`omnileaf.detectedStrip.${BOOK_SERIES_ID}`]: "paged",
+      });
+
+      await openBook(page);
+
+      expect(await layouts()).toEqual(["ltr"]);
+    });
+
+    test("opens as a strip in a series never read when one joins whose folder is read as one", async ({
+      page,
+    }) => {
+      const layouts = await start(page, {
+        [`omnileaf.readingMode.fromFolder.${EARLIER}`]: "longStrip",
+      });
+
+      await openBook(page);
+
+      await expect(page.locator("[data-strip]")).toBeVisible();
+      expect(await layouts()).toEqual(["strip"]);
+    });
+
     test("stays as the series was set since when the app starts again", async ({
       page,
     }) => {

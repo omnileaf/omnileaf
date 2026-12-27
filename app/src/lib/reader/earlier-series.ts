@@ -9,7 +9,10 @@ import { ListingChoices } from "#lib/series-sections/listing-choices.ts";
 
 import { OUTSIDE_LIBRARY_KEY } from "./opened-book.ts";
 import { readerSettingsLacking } from "./reader-settings.svelte.ts";
-import { SERIES_READING_MODE_KEYS } from "./reading-direction.svelte.ts";
+import {
+  CHOSEN_MODE_KEY_PREFIX,
+  FOUND_MODE_KEY_PREFIXES,
+} from "./reading-direction.svelte.ts";
 import { directionFoundKey, stripFoundKey } from "./seen-once.ts";
 
 interface SeriesOfBook extends Pick<OpenedBook | BookPlace, "isInLibrary"> {
@@ -17,22 +20,74 @@ interface SeriesOfBook extends Pick<OpenedBook | BookPlace, "isInLibrary"> {
   readonly earlierSeries?: readonly string[];
 }
 
+type KeyOf = (series: string) => string;
+
 const TAKEN_OVER_KEY_PREFIX = "omnileaf.seriesTakenOver.";
-const KEYS_KEPT_AS_THEY_ARE: readonly ((series: string) => string)[] = [
-  ...SERIES_READING_MODE_KEYS.map(
-    (prefix) => (series: string) => `${prefix}${series}`,
-  ),
-  stripFoundKey,
-  directionFoundKey,
-];
+/** What stands before a series in the note while the reading mode found for it is being copied. */
+const MODE_GOING_OVER = "+";
+const CHOSEN_MODE_KEY: KeyOf = (series) => `${CHOSEN_MODE_KEY_PREFIX}${series}`;
+const FOUND_MODE_KEYS: readonly KeyOf[] = FOUND_MODE_KEY_PREFIXES.map(
+  (prefix) => (series) => `${prefix}${series}`,
+);
+
+function read(store: PreferenceStore, key: string): string | null {
+  return new StoredPreference(store, key).read();
+}
+
+function noted(store: PreferenceStore, series: string): string[] {
+  const stored = read(store, `${TAKEN_OVER_KEY_PREFIX}${series}`);
+  return stored === null ? [] : stored.split(" ");
+}
 
 /** The series whose settings `series` already took over. */
 function takenOverBy(store: PreferenceStore, series: string): string[] {
-  const stored = new StoredPreference(
+  return noted(store, series).filter(
+    (note) => !note.startsWith(MODE_GOING_OVER),
+  );
+}
+
+function noteOf(series: string, notes: Iterable<string>): StoredEntry {
+  return [`${TAKEN_OVER_KEY_PREFIX}${series}`, [...notes].join(" ")];
+}
+
+function lackingUnder(
+  store: PreferenceStore,
+  keys: readonly KeyOf[],
+  series: string,
+  earlier: string,
+): StoredEntry[] {
+  return keys.flatMap((key): StoredEntry[] => {
+    const value = read(store, key(earlier));
+    return value === null || read(store, key(series)) !== null
+      ? []
+      : [[key(series), value]];
+  });
+}
+
+/** The reading mode the app found for `earlier`, only where `series` has none and was never read, after a note that has a copy cut off half way go on. */
+function foundModeLacking(
+  store: PreferenceStore,
+  series: string,
+  earlier: string,
+): StoredEntry[] {
+  const goingOver = `${MODE_GOING_OVER}${earlier}`;
+  const notes = noted(store, series);
+  const isGoingOver = notes.includes(goingOver);
+  const hasItsOwn = [CHOSEN_MODE_KEY, ...FOUND_MODE_KEYS].some(
+    (key) => read(store, key(series)) !== null,
+  );
+  if (hasItsOwn && !isGoingOver) {
+    return [];
+  }
+  const found = lackingUnder(
     store,
-    `${TAKEN_OVER_KEY_PREFIX}${series}`,
-  ).read();
-  return stored === null ? [] : stored.split(" ");
+    [...FOUND_MODE_KEYS, stripFoundKey, directionFoundKey],
+    series,
+    earlier,
+  );
+  return found.length === 0 || isGoingOver
+    ? found
+    : [noteOf(series, [...notes, goingOver]), ...found];
 }
 
 function lacking(
@@ -40,13 +95,9 @@ function lacking(
   series: string,
   earlier: string,
 ): StoredEntry[] {
-  const keptAsTheyAre = KEYS_KEPT_AS_THEY_ARE.flatMap((key): StoredEntry[] => {
-    const value = new StoredPreference(store, key(earlier)).read();
-    const isSet = new StoredPreference(store, key(series)).read() !== null;
-    return value === null || isSet ? [] : [[key(series), value]];
-  });
   return [
-    ...keptAsTheyAre,
+    ...foundModeLacking(store, series, earlier),
+    ...lackingUnder(store, [CHOSEN_MODE_KEY], series, earlier),
     ...readerSettingsLacking(store, series, earlier),
     ...new ListingChoices(store).lacking(series, earlier),
   ];
@@ -86,7 +137,7 @@ export function takeOverSettings(
     }
     const isWhole = isStored(store, [
       ...lacking(store, series, earlier),
-      [`${TAKEN_OVER_KEY_PREFIX}${series}`, [...takenOver].join(" ")],
+      noteOf(series, takenOver),
     ]);
     if (!isWhole) {
       return;

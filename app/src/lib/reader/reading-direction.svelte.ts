@@ -20,12 +20,13 @@ const KEY_PREFIX = "omnileaf.readingDirection.";
 const DETECTED_KEY_PREFIX = "omnileaf.detectedReadingDirection.";
 const STRIP_KEY_PREFIX = "omnileaf.detectedStrip.";
 const SERIES_FOLDER_MODE_KEY_PREFIX = "omnileaf.readingMode.fromFolder.";
-/** What the keys start with that a series' reading mode is kept under, each ending in the series. */
-export const SERIES_READING_MODE_KEYS: readonly string[] = [
-  KEY_PREFIX,
+/** What the key starts with that the reading mode chosen for a series is kept under, ending in the series. */
+export const CHOSEN_MODE_KEY_PREFIX = KEY_PREFIX;
+/** What the keys start with that a series' reading mode is kept under as its folder or its books gave it, the last from the first book opened on. */
+export const FOUND_MODE_KEY_PREFIXES: readonly string[] = [
+  SERIES_FOLDER_MODE_KEY_PREFIX,
   DETECTED_KEY_PREFIX,
   STRIP_KEY_PREFIX,
-  SERIES_FOLDER_MODE_KEY_PREFIX,
 ];
 const NEW_SERIES_KEY = "omnileaf.readingMode.newSeries";
 const STORED_STRIP = "strip";
