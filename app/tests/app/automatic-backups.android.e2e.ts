@@ -23,7 +23,12 @@ import {
   useSampleLibraryFromFiles,
 } from "./files-sample-library.ts";
 import { followRestartedApp } from "./restarted-app.ts";
-import { type Session, pollUntil, xpath } from "./webdriver.ts";
+import {
+  pollUntil,
+  pollWhileMoving,
+  type Session,
+  xpath,
+} from "./webdriver.ts";
 
 const JOB_ID = "7002";
 const HOME_KEY = 3;
@@ -119,8 +124,18 @@ function jobState(): Promise<string> {
   );
 }
 
-/** Runs the job as Android would, then waits for the run to record what it did and for the job to end, since it prunes after that. */
-async function runTheJob(): Promise<BackupRecord> {
+interface Clearing {
+  readonly folder: string;
+  readonly session: Session;
+}
+
+async function leftToClear({ folder, session }: Clearing): Promise<number> {
+  await session.stayOpen();
+  return (await listed(folder)).length;
+}
+
+/** Runs the job as Android would, then waits for the run to record what it did and for the job to end, since it prunes after that; a run with files to clear up first may take as long as their number goes down. */
+async function runTheJob(clearing?: Clearing): Promise<BackupRecord> {
   await adbShell(
     "cmd",
     "jobscheduler",
@@ -129,7 +144,7 @@ async function runTheJob(): Promise<BackupRecord> {
     ANDROID_TEST_APP_ID,
     JOB_ID,
   );
-  await pollUntil(
+  await pollWhileMoving(
     async () => {
       const recorded = await record();
       const checked = recorded?.checkedAtMs ?? null;
@@ -138,6 +153,7 @@ async function runTheJob(): Promise<BackupRecord> {
         (recorded?.lastFailure ?? null) !== null;
       return ran ? true : undefined;
     },
+    async () => (clearing === undefined ? 0 : leftToClear(clearing)),
     RUN_TIMEOUT_MS,
     "the backup job's record",
   );
@@ -364,7 +380,7 @@ describeOnEmulator("automatic backups", (appSession) => {
         })),
       });
 
-      const recorded = await runTheJob();
+      const recorded = await runTheJob({ folder, session: appSession() });
 
       expect(recorded.unfinished).toEqual([]);
       expect(await listed(folder)).toEqual(

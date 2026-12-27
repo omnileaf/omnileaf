@@ -882,6 +882,120 @@ async fn a_run_with_nothing_new_to_keep_still_deletes_a_copy_left_in_the_folder_
     assert_eq!(folders.names(OTHER_TREE), written);
 }
 
+/// The folder backups went to before cannot be listed, being deleted or only out of reach, while every other answers.
+struct FolderBefore<'a> {
+    folders: &'a Folders,
+    tree: &'a str,
+    is_deleted: bool,
+}
+
+struct Unlisted {
+    is_deleted: bool,
+}
+
+impl BackupFolder for Unlisted {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        GoneFolder.files()
+    }
+
+    fn no_longer_exists(&self) -> bool {
+        self.is_deleted
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        GoneFolder.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        GoneFolder.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        GoneFolder.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        GoneFolder.delete(name)
+    }
+}
+
+impl HomeFolders for FolderBefore<'_> {
+    fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        if tree == self.tree {
+            Box::new(Unlisted {
+                is_deleted: self.is_deleted,
+            })
+        } else {
+            self.folders.backups_in(tree)
+        }
+    }
+
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        if tree == self.tree {
+            self.backups_in(tree)
+        } else {
+            self.folders.chosen(tree)
+        }
+    }
+}
+
+/// A library whose folder before, at `tree`, still holds an unfinished file as backups go to another.
+async fn left_unfinished_at(name: &str, tree: &str) -> (TestLibrary, Folders, crate::KeptBackup) {
+    let (library, folders) = library_at_home(name).await;
+    let bytes = backup_of(&library).await;
+    choose(&library, tree);
+    let begun = keep_copy_at(&library, &folders, FIRST_RUN_MS, &bytes).unwrap();
+    choose(&library, OTHER_TREE);
+    let mut record = library.record();
+    record.before_restore.clear();
+    record.unfinished.push(begun.clone());
+    record.save(library.path()).unwrap();
+    (library, folders, begun)
+}
+
+#[tokio::test]
+async fn what_was_begun_in_a_folder_deleted_since_is_forgotten_with_the_app_s_access() {
+    for tree in [CHOSEN_TREE, HOME_TREE] {
+        let (library, folders, _) = left_unfinished_at("job-chosen-deleted", tree).await;
+        let homes = FolderBefore {
+            folders: &folders,
+            tree,
+            is_deleted: true,
+        };
+
+        let ended = run_at(&library, &homes, FIRST_RUN_MS + DAY_MS);
+
+        assert_eq!(ended, BackupRun::Written(BackupPlace::ChosenFolder));
+        assert!(library.record().unfinished.is_empty());
+        assert_eq!(
+            crate::trees_in_use_at_launch(library.path()),
+            Some(in_use(&[OTHER_TREE]))
+        );
+    }
+}
+
+#[tokio::test]
+async fn what_was_begun_in_a_folder_that_only_fails_to_answer_waits_until_it_does() {
+    for tree in [CHOSEN_TREE, HOME_TREE] {
+        let (library, folders, begun) = left_unfinished_at("job-chosen-unanswering", tree).await;
+        let homes = FolderBefore {
+            folders: &folders,
+            tree,
+            is_deleted: false,
+        };
+
+        run_at(&library, &homes, FIRST_RUN_MS + DAY_MS);
+        run_at(&library, &homes, FIRST_RUN_MS + 2 * DAY_MS);
+        let waiting = library.record().unfinished;
+        let kept_for_it = crate::trees_in_use_at_launch(library.path());
+        run_at(&library, &folders, FIRST_RUN_MS + 3 * DAY_MS);
+
+        assert_eq!(waiting, [begun]);
+        assert_eq!(kept_for_it, Some(in_use(&[tree, OTHER_TREE])));
+        assert!(library.record().unfinished.is_empty());
+    }
+}
+
 #[tokio::test]
 async fn what_was_begun_in_a_folder_the_app_lost_is_forgotten_at_launch() {
     let (library, folders) = library_at_home("job-chosen-lost-unfinished").await;

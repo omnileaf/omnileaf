@@ -47,6 +47,7 @@ const SEND_OUTCOMES = {
   folderNotFound: "notSent",
   folderAlreadyInLibrary: "notSent",
   homeFolderKept: "notSent",
+  homeFolderDriveUnfit: "notSent",
   clipboardUnavailable: "notSent",
   crashReportUnavailable: "notSent",
   developmentBuildOnly: "notSent",

@@ -51,6 +51,7 @@ const FAILURES = {
   folderNotFound: ADDING_FAILED,
   folderAlreadyInLibrary: ADDING_FAILED,
   homeFolderKept: ADDING_FAILED,
+  homeFolderDriveUnfit: ADDING_FAILED,
   clipboardUnavailable: ADDING_FAILED,
   browserUnavailable: ADDING_FAILED,
   fileManagerUnavailable: ADDING_FAILED,

@@ -136,7 +136,7 @@ impl<'bytes> Source<'bytes> {
         })
     }
 
-    /// A JPEG decodes at the smallest of its built-in DCT scales still `at_least` as large in one direction, while other formats decode in full.
+    /// A JPEG decodes at the smallest of its built-in DCT scales still `at_least` as large in one direction, or in full when asked for all of it, since one a pixel wide is that wide at every scale; other formats always decode in full.
     pub(crate) fn decode(&self, at_least: Size) -> Result<Decoded, ImagingError> {
         let Self {
             bytes,
@@ -202,12 +202,17 @@ fn decode_jpeg(bytes: &[u8], source: Size, at_least: Size) -> Result<Decoded, Im
         format: ImageFormat::Jpeg,
     };
     let mut decoder = jpeg_decoder::Decoder::new(bytes);
-    let (width, height) = decoder
-        .scale(clamped(at_least.width), clamped(at_least.height))
-        .map_err(failed)?;
-    let scaled = Size {
-        width: u32::from(width),
-        height: u32::from(height),
+    let scaled = if at_least.covers(source) {
+        decoder.read_info().map_err(failed)?;
+        source
+    } else {
+        let (width, height) = decoder
+            .scale(clamped(at_least.width), clamped(at_least.height))
+            .map_err(failed)?;
+        Size {
+            width: u32::from(width),
+            height: u32::from(height),
+        }
     };
     let info = decoder.info().ok_or_else(damaged)?;
     let needed = jpeg_decode_bytes(source, scaled, info);

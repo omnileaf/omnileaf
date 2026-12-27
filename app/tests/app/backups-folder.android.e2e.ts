@@ -51,6 +51,8 @@ const AUTOMATIC_BACKUP =
   /^omnileaf-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
 const SAFETY_COPY =
   /^omnileaf-before-restore-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
+const RECORD = "no_backup/automatic-backup-record.json";
+const CHOSEN = "no_backup/backups-folder.json";
 const DAILY: AutomaticBackups = { on: true, every: "day", keep: "seven" };
 /** An older file of each kind a folder may already hold: a copy saved by hand or by another device, a copy made before a restore, and another app's. */
 const NOT_THIS_APPS = [
@@ -134,6 +136,31 @@ async function waitUntilGivenBack(folder: DocumentsFixture): Promise<void> {
     ANSWER_TIMEOUT_MS,
     "the access to the folder before to be given back",
   );
+}
+
+interface Unfinished {
+  readonly unfinished: readonly object[];
+}
+
+async function inTheApp(command: string): Promise<string> {
+  return adbShell("run-as", ANDROID_TEST_APP_ID, "sh", "-c", `'${command}'`);
+}
+
+async function record(): Promise<Unfinished> {
+  return JSON.parse(await inTheApp(`cat ${RECORD}`)) as Unfinished;
+}
+
+/** Records a file as begun in a folder, as a run Android stopped while it was writing there leaves it. */
+async function leaveUnfinishedIn(tree: string): Promise<void> {
+  const begun = {
+    place: "chosenFolder",
+    folder: tree,
+    file: "omnileaf-2026-01-01-0900.omnileaf-backup.partial",
+    atMs: 1_767_225_600_000,
+  };
+  const left = JSON.stringify({ ...(await record()), unfinished: [begun] });
+  const encoded = Buffer.from(left).toString("base64");
+  await inTheApp(`echo ${encoded} | base64 -d > ${RECORD}`);
 }
 
 /** Restores the newest backup in the list of the page, and waits for the notice that offers its Undo. */
@@ -229,6 +256,38 @@ describeOnEmulator("a folder chosen for backups alone", (appSession) => {
       expect(grantedMeanwhile).toBe(true);
       expect(await isGranted(folder)).toBe(true);
       expect(await listed(folder.path)).toEqual([...earlier, next].sort());
+    },
+  );
+
+  test(
+    "gives back the access to a folder deleted with a file still unfinished in it",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const session = appSession();
+      const before = await newFolder();
+      const folder = await newFolder();
+      await chooseOnThePage(session, before);
+      const { tree } = JSON.parse(await inTheApp(`cat ${CHOSEN}`)) as {
+        readonly tree: string;
+      };
+      await chooseOnThePage(session, folder);
+      await session.waitFor(BACKED_UP, ANSWER_TIMEOUT_MS);
+      await before.remove();
+      await leaveUnfinishedIn(tree);
+      const left = (await record()).unfinished;
+      const grantedMeanwhile = await isGranted(before);
+
+      await changeTheLibrary(session);
+      await backUp(session);
+      const leftAfterwards = (await record()).unfinished;
+      await restartAppAsAndroidWould(session);
+      await openLibraryPage(session);
+      await waitUntilGivenBack(before);
+
+      expect(left).toHaveLength(1);
+      expect(grantedMeanwhile).toBe(true);
+      expect(leftAfterwards).toEqual([]);
+      expect(await isGranted(folder)).toBe(true);
     },
   );
 

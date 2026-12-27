@@ -507,6 +507,23 @@ for (const [platform, change] of [
       ).toBeVisible();
     });
 
+    test("says why the library couldn't move to a drive none opens on", async ({
+      page,
+    }) => {
+      homeChanges.arrival = "driveUnfit";
+
+      await page.goto("/");
+
+      await expect(
+        page.getByText("Couldn’t move your library", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "Omnileaf can’t open a library on that drive. Choose a folder on this computer. Your library hasn’t changed.",
+        ),
+      ).toBeVisible();
+    });
+
     for (const colorScheme of ["light", "dark"] as const) {
       test(`has no accessibility violations with the found library shown, in the ${colorScheme} theme`, async ({
         page,

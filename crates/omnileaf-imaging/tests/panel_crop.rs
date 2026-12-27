@@ -186,6 +186,11 @@ fn turned_clockwise(rows: &Rows, quarters: usize) -> Rows {
     })
 }
 
+fn size_of(rows: &Rows) -> Made<Size> {
+    let width = rows.first().map_or(0, Vec::len);
+    Ok(size(u32::try_from(width)?, u32::try_from(rows.len())?))
+}
+
 fn cut(rows: &Rows, [x, y, width, height]: [usize; 4]) -> Rows {
     let chosen = rows.iter().skip(y).take(height);
     chosen
@@ -337,6 +342,37 @@ fn turns_a_jpeg_on_from_how_its_file_turns_it() {
             );
             let [upper_left, upper_right, lower_left, lower_right] = wanted;
             wanted = [lower_left, upper_left, lower_right, upper_right];
+        }
+    }
+}
+
+#[test]
+fn crops_a_jpeg_a_single_pixel_wide_or_high() {
+    let shades: Vec<[u8; 4]> = (0..10).map(|place| [place * 24; 4]).collect();
+    let column: Rows = shades.iter().map(|shade| vec![*shade]).collect();
+    let row: Rows = vec![shades.clone()];
+    let rgb: Vec<u8> = shades.iter().flat_map(|[level, ..]| [*level; 3]).collect();
+
+    for (stored, rows) in [((1, 10), column), ((10, 1), row)] {
+        for (orientation, quarters_to_show) in [(1, 0), (6, 1), (3, 2), (8, 3)] {
+            let source = jpeg(&[orientation], stored, &rgb).unwrap();
+            let page = size_of(&turned_clockwise(&rows, quarters_to_show)).unwrap();
+            let everything = crop_of(page, [0, 0, page.width, page.height]);
+
+            for (quarters, turn) in TURNS.into_iter().enumerate() {
+                let cropped = crop_panel_png(&source, PanelCrop { turn, ..everything }).unwrap();
+
+                let (shown, samples) = decoded(&cropped).unwrap();
+                let wanted = turned_clockwise(&rows, quarters_to_show + quarters);
+                let pixels = samples.as_chunks::<3>().0.iter();
+                assert_eq!(shown, size_of(&wanted).unwrap());
+                assert!(
+                    pixels
+                        .zip(wanted.iter().flatten())
+                        .all(|(pixel, [level, ..])| is_nearly(pixel, [*level; 3])),
+                    "{stored:?} in orientation {orientation} turned {turn:?} shows {samples:?}"
+                );
+            }
         }
     }
 }

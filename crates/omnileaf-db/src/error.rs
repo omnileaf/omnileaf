@@ -170,3 +170,40 @@ pub enum Error {
     #[error("the database closed before the job ran")]
     Closed,
 }
+
+impl Error {
+    /// Whether the drive the library lies on is why it won't open, since write-ahead logging needs memory shared through a file, which a Mac's network drives don't offer.
+    #[must_use]
+    pub fn is_drive_unfit_for_a_library(&self) -> bool {
+        match self {
+            Self::NoWriteAheadLog { .. } => true,
+            Self::Open {
+                source: rusqlite::Error::SqliteFailure(failure, _),
+                ..
+            } => failure.extended_code.get() == rusqlite::ffi::SQLITE_IOERR_SHMMAP,
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::ffi;
+
+    use super::*;
+
+    fn open_failed_with(code: i32) -> Error {
+        Error::Open {
+            path: PathBuf::from("library.sqlite"),
+            source: rusqlite::Error::SqliteFailure(ffi::Error::new(code), None),
+        }
+    }
+
+    #[test]
+    fn only_memory_that_cannot_be_shared_speaks_against_the_drive() {
+        assert!(open_failed_with(ffi::SQLITE_IOERR_SHMMAP).is_drive_unfit_for_a_library());
+        for passing in [ffi::SQLITE_FULL, ffi::SQLITE_BUSY, ffi::SQLITE_IOERR_WRITE] {
+            assert!(!open_failed_with(passing).is_drive_unfit_for_a_library());
+        }
+    }
+}

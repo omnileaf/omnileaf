@@ -4,13 +4,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use omnileaf_db::storage_sync::StorageSync;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::task::spawn_blocking;
 
 use crate::{
     FoundLibrary, LibraryError, describe_error, found_library_in,
-    home_move::{finish_move, prepare_move, set_aside_library_in, sync_folder},
+    home_move::{Drive, finish_move, prepare_move, set_aside_library_in},
     library::DATABASE_FILE,
 };
 
@@ -20,6 +21,7 @@ const UNSAVED_SETTING_FILE: &str = "home-folder.json.partial";
 #[derive(Clone, Debug)]
 pub struct HomeFolderSetting {
     data_folder: PathBuf,
+    drive: Drive,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -37,6 +39,7 @@ pub enum HomeChoice {
 pub enum HomeArrival {
     Moved,
     MoveFailed,
+    DriveUnfit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,6 +103,12 @@ pub enum HomeFolderError {
         #[source]
         source: io::Error,
     },
+    #[error("keep a library in {}, on a drive where none opens", path.display())]
+    DriveUnfit {
+        path: PathBuf,
+        #[source]
+        source: Box<omnileaf_db::Error>,
+    },
     #[error("read the folder chosen as the home folder")]
     Library(#[from] LibraryError),
     #[error("run blocking home folder work")]
@@ -109,7 +118,10 @@ pub enum HomeFolderError {
 impl HomeFolderSetting {
     #[must_use]
     pub fn in_folder(data_folder: PathBuf) -> Self {
-        Self { data_folder }
+        Self {
+            data_folder,
+            drive: Drive::AS_IT_IS,
+        }
     }
 
     pub async fn home(&self) -> Result<PathBuf, HomeFolderError> {
@@ -147,10 +159,14 @@ impl HomeFolderSetting {
             });
         }
         let setting = self.clone();
-        let stored = StoredHome::At {
-            home: chosen.to_path_buf(),
-        };
-        spawn_blocking(move || setting.store(&stored)).await?
+        let home = chosen.to_path_buf();
+        spawn_blocking(move || {
+            if let Err(unfit @ HomeFolderError::DriveUnfit { .. }) = setting.drive.try_in(&home) {
+                return Err(unfit);
+            }
+            setting.store(&StoredHome::At { home })
+        })
+        .await?
     }
 
     #[tracing::instrument(skip_all, fields(chosen = %chosen.display()))]
@@ -165,7 +181,7 @@ impl HomeFolderSetting {
         let setting = self.clone();
         spawn_blocking(move || {
             let from = setting.current_home()?;
-            prepare_move(&to)?;
+            prepare_move(setting.drive, &to)?;
             setting.store(&StoredHome::Moving { from, to })
         })
         .await?
@@ -200,11 +216,15 @@ impl HomeFolderSetting {
     }
 
     fn settle_move(&self, from: PathBuf, to: PathBuf) -> Result<HomeAtLaunch, HomeFolderError> {
-        if let Err(error) = finish_move(&from, &to) {
+        if let Err(error) = finish_move(self.drive, &from, &to) {
             tracing::error!(error = %describe_error(&error), "move the library into the new home folder, so it stays where it was");
             let home = home_with_library(from)?;
             self.store(&StoredHome::At { home: home.clone() })?;
-            return Ok(HomeAtLaunch::arrived(home, HomeArrival::MoveFailed));
+            let arrival = match error {
+                HomeFolderError::DriveUnfit { .. } => HomeArrival::DriveUnfit,
+                _ => HomeArrival::MoveFailed,
+            };
+            return Ok(HomeAtLaunch::arrived(home, arrival));
         }
         self.store(&StoredHome::Moved {
             from: from.clone(),
@@ -216,7 +236,10 @@ impl HomeFolderSetting {
 
     fn leave_behind(&self, old_home: &Path, home: PathBuf) -> Result<PathBuf, HomeFolderError> {
         let home = home_with_library(home)?;
-        match sync_folder(&self.data_folder).and_then(|()| set_aside_library_in(old_home)) {
+        match StorageSync::THIS_DEVICE
+            .folder(&self.data_folder)
+            .and_then(|()| set_aside_library_in(old_home))
+        {
             Ok(()) => self.store(&StoredHome::At { home: home.clone() })?,
             Err(error) => {
                 tracing::warn!(old_home = %old_home.display(), error = %describe_error(&error), "set aside the library left in the old home folder, so it's tried again on the next launch");
@@ -332,5 +355,131 @@ pub(crate) fn canonical(folder: &Path) -> PathBuf {
         };
         not_made_yet.push(name);
         existing = parent;
+    }
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests {
+    use omnileaf_db::{Config, Database, library_copy::is_copy_of};
+    use omnileaf_testkit::ScratchFolder;
+
+    use super::*;
+
+    fn library_in(home: &Path) {
+        drop(
+            Database::open(&Config {
+                path: home.join(DATABASE_FILE),
+                backup_dir: home.join("backups"),
+                mmap_size_bytes: 0,
+            })
+            .unwrap(),
+        );
+    }
+
+    fn setting_on(data: &ScratchFolder, drive: Drive) -> HomeFolderSetting {
+        HomeFolderSetting {
+            data_folder: data.path().to_path_buf(),
+            drive,
+        }
+    }
+
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[tokio::test]
+    async fn moves_nothing_towards_a_drive_a_library_cannot_open_on() {
+        let data = ScratchFolder::new("unfit-data");
+        let other = ScratchFolder::new("unfit-other");
+        library_in(data.path());
+        let setting = setting_on(&data, Drive::without_shared_memory());
+        let before = names_in(data.path());
+
+        let moved = setting.move_to(other.path()).await;
+
+        assert!(matches!(moved, Err(HomeFolderError::DriveUnfit { .. })));
+        assert_eq!(names_in(data.path()), before);
+        assert!(names_in(other.path()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn keeps_the_old_home_when_the_drive_turns_out_unfit_at_launch() {
+        let data = ScratchFolder::new("unfit-launch-data");
+        let other = ScratchFolder::new("unfit-launch-other");
+        let kept = ScratchFolder::new("unfit-launch-kept");
+        library_in(data.path());
+        fs::copy(
+            data.path().join(DATABASE_FILE),
+            kept.path().join(DATABASE_FILE),
+        )
+        .unwrap();
+        setting_on(&data, Drive::AS_IT_IS)
+            .move_to(other.path())
+            .await
+            .unwrap();
+        let setting = setting_on(&data, Drive::without_shared_memory());
+
+        let launch = setting.home_at_launch().await.unwrap();
+
+        assert_eq!(
+            launch,
+            HomeAtLaunch::arrived(data.path().to_path_buf(), HomeArrival::DriveUnfit)
+        );
+        assert!(names_in(other.path()).is_empty());
+        assert!(
+            is_copy_of(
+                &data.path().join(DATABASE_FILE),
+                &kept.path().join(DATABASE_FILE)
+            )
+            .unwrap()
+        );
+        library_in(&setting.home().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn keeps_the_old_home_when_a_copy_already_in_place_would_not_open() {
+        let data = ScratchFolder::new("unfit-placed-data");
+        let other = ScratchFolder::new("unfit-placed-other");
+        library_in(data.path());
+        setting_on(&data, Drive::AS_IT_IS)
+            .move_to(other.path())
+            .await
+            .unwrap();
+        finish_move(Drive::AS_IT_IS, data.path(), other.path()).unwrap();
+        let setting = setting_on(&data, Drive::without_shared_memory());
+
+        let launch = setting.home_at_launch().await.unwrap();
+
+        assert_eq!(
+            launch,
+            HomeAtLaunch::arrived(data.path().to_path_buf(), HomeArrival::DriveUnfit)
+        );
+        assert_eq!(names_in(other.path()), [DATABASE_FILE]);
+        library_in(&setting.home().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn refuses_to_use_a_library_on_a_drive_it_cannot_open_on() {
+        let data = ScratchFolder::new("unfit-use-data");
+        let other = ScratchFolder::new("unfit-use-other");
+        library_in(data.path());
+        library_in(other.path());
+        let setting = setting_on(&data, Drive::without_shared_memory());
+
+        let used = setting.use_library_in(other.path()).await;
+
+        assert!(matches!(used, Err(HomeFolderError::DriveUnfit { .. })));
+        assert!(
+            !names_in(other.path())
+                .iter()
+                .any(|name| name.contains("partial"))
+        );
+        assert_eq!(setting.home().await.unwrap(), data.path());
     }
 }

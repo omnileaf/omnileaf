@@ -2,7 +2,7 @@ use std::{fs, io, path::Path};
 
 use rusqlite::Connection;
 
-use crate::Error;
+use crate::{Error, storage_sync::StorageSync};
 
 pub(crate) fn back_up(
     connection: &Connection,
@@ -24,35 +24,12 @@ struct Storage;
 impl Synced for Storage {
     /// Windows flushes only a file opened for writing.
     fn sync_file(&self, file: &Path) -> io::Result<()> {
-        unless_never_offered(fs::OpenOptions::new().write(true).open(file)?.sync_all())
+        StorageSync::THIS_DEVICE.file(&fs::OpenOptions::new().write(true).open(file)?)
     }
 
-    /// Only a Unix folder can be opened for it.
     fn sync_folder(&self, folder: &Path) -> io::Result<()> {
-        if cfg!(unix) {
-            unless_never_offered(fs::File::open(folder)?.sync_all())
-        } else {
-            Ok(())
-        }
+        StorageSync::THIS_DEVICE.folder(folder)
     }
-}
-
-fn unless_never_offered(synced: io::Result<()>) -> io::Result<()> {
-    match synced {
-        Err(error) if is_never_offered(&error, cfg!(target_vendor = "apple")) => Ok(()),
-        synced => synced,
-    }
-}
-
-/// Apple's `ENOTSUP`, which a network drive answers a full sync with and which `io::ErrorKind` has no name for.
-const APPLE_ENOTSUP: i32 = 45;
-
-/// Whether the file system has no such step rather than having failed it, since a library on one must still open.
-fn is_never_offered(error: &io::Error, is_apple: bool) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported
-    ) || (is_apple && error.raw_os_error() == Some(APPLE_ENOTSUP))
 }
 
 /// Replaces the last copy only once the new one is on storage, and answers only once the new one's name is too.
@@ -197,24 +174,6 @@ mod tests {
                 (Sync::Folder, Some("newer".to_owned())),
             ]
         );
-    }
-
-    #[test]
-    fn a_file_system_that_never_syncs_still_lets_a_copy_be_made() {
-        for offers_none in [io::ErrorKind::InvalidInput, io::ErrorKind::Unsupported] {
-            assert!(unless_never_offered(Err(offers_none.into())).is_ok());
-        }
-        for failed in [io::ErrorKind::StorageFull, io::ErrorKind::Other] {
-            assert!(unless_never_offered(Err(failed.into())).is_err());
-        }
-    }
-
-    #[test]
-    fn a_mac_s_network_drive_that_never_syncs_in_full_still_lets_a_copy_be_made() {
-        let on_a_network_drive = || io::Error::from_raw_os_error(APPLE_ENOTSUP);
-
-        assert!(is_never_offered(&on_a_network_drive(), true));
-        assert!(!is_never_offered(&on_a_network_drive(), false));
     }
 
     #[test]

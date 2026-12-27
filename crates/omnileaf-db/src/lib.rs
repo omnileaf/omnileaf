@@ -27,6 +27,7 @@ pub mod reading_speed;
 #[cfg(test)]
 mod scratch;
 mod sql_functions;
+pub mod storage_sync;
 pub mod store;
 mod title_key;
 mod workers;

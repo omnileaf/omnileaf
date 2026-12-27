@@ -28,7 +28,7 @@ internal class BackgroundBackups(
         guarded(APP_LOG, { noteFailure(now) }) {
             NativeBackup.backUpIfDue(
                 dataFolder,
-                TreeBackupHomes(context.contentResolver),
+                TreeBackupHomes(context),
                 now.toInstant().toEpochMilli(),
                 now.offset.totalSeconds / SECONDS_PER_MINUTE,
                 Build.MODEL,
@@ -51,7 +51,7 @@ internal class BackgroundBackups(
                     .put("utcOffsetMinutes", now.offset.totalSeconds / SECONDS_PER_MINUTE)
                     .put("device", Build.MODEL)
                     .put("request", JSONObject(request))
-            NativeBackup.answer(dataFolder, TreeBackupHomes(context.contentResolver), asked.toString())
+            NativeBackup.answer(dataFolder, TreeBackupHomes(context), asked.toString())
         } ?: CRASHED_REPLY
 
     fun backUpSoon() {

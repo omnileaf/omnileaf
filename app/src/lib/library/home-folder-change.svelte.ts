@@ -62,10 +62,19 @@ const FROM_A_NEWER_VERSION: Warning = {
   retry: m.library_choose_another_folder,
 };
 
+const DRIVE_UNFIT: Warning = {
+  icon: FolderX,
+  title: m.home_change_failed_title,
+  body: m.home_drive_unfit_body,
+  retry: m.library_choose_another_folder,
+};
+
 function failureWarning(code: IpcErrorCode): Warning {
   switch (code) {
     case "folderUnreadable":
       return { ...FOLDER_UNREADABLE, retry: m.library_choose_another_folder };
+    case "homeFolderDriveUnfit":
+      return DRIVE_UNFIT;
     case "folderChooserMissing":
       return { ...FOLDER_CHOOSER_MISSING, retry: m.home_change_try_again };
     default:
@@ -127,7 +136,7 @@ export class HomeFolderChange {
     const result = await this.homeCommands.use();
     if (result.status === "error") {
       this.change = before;
-      this.#warn(CHANGE_FAILED);
+      this.#warn(failureWarning(result.error.code));
     }
   }
 
