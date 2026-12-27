@@ -94,12 +94,16 @@ impl SeriesMoves {
             || (!self.held_books(to) && self.joined_before(from, to) != Some(Joined::Refused))
     }
 
-    /// What a series whose books are filed in another now is to that one, which stays what it was when the scan began where nothing goes along.
-    pub(crate) fn joined(&self, from: SeriesId, to: SeriesId) -> Joined {
+    /// What a series whose books are filed in another now is to that one, none for an empty series kept apart only for now, whose own books may be back with its folder.
+    pub(crate) fn joined(&self, from: SeriesId, to: SeriesId) -> Option<Joined> {
         if self.takes_along(from, to) {
-            return Joined::TookOver;
+            return Some(Joined::TookOver);
         }
-        self.joined_before(from, to).unwrap_or(Joined::Refused)
+        self.joined_before(from, to).or_else(|| {
+            self.left_behind(from)
+                .is_some_and(|left| left.was_emptied_while_linked)
+                .then_some(Joined::Refused)
+        })
     }
 
     fn joined_before(&self, from: SeriesId, to: SeriesId) -> Option<Joined> {

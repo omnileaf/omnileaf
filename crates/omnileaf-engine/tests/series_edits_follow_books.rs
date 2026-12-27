@@ -1025,3 +1025,86 @@ async fn leaves_what_a_refused_series_had_behind_when_an_untagged_book_is_linked
     assert_eq!(shelf.titles().await, [NAMED]);
     assert_eq!(shelf.kept(NAMED).await, nothing_kept());
 }
+
+/// Two linked folders of one series, a title given to the one and a mark to the other, that were taken out of the library and tagged.
+async fn two_folders_tagged_while_unlinked(name: &str) -> Shelf {
+    let mut shelf = Shelf::new(name, &[("Sample Series 01/v01.cbz", 1, PLAIN)]).await;
+    shelf.link(&[("Sample Series 02/v02.cbz", 2, PLAIN)]).await;
+    shelf.edit(FOLDER, titled(GIVEN)).await;
+    shelf.edit(OTHER_FOLDER, marked()).await;
+    shelf.unlink(0).await;
+    shelf.unlink(1).await;
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    let second = shelf.path(1, "Sample Series 02/v02.cbz");
+    write_book_with(&second, 2, Some(NAMING));
+    change(&second);
+    shelf
+}
+
+#[tokio::test]
+async fn takes_the_rest_along_once_folders_linked_one_after_the_other_are_linked_the_other_way() {
+    let mut shelf = two_folders_tagged_while_unlinked("follow-two-roots").await;
+    shelf.relink(0).await;
+    shelf.relink(1).await;
+    assert_eq!(shelf.titles().await, [GIVEN]);
+    assert!(!shelf.is_marked(GIVEN).await);
+    shelf.unlink(0).await;
+    shelf.unlink(1).await;
+
+    shelf.relink(1).await;
+    shelf.relink(0).await;
+
+    assert_eq!(shelf.titles().await, [GIVEN]);
+    assert!(shelf.is_marked(GIVEN).await);
+}
+
+#[tokio::test]
+async fn gives_a_folder_linked_again_beside_others_its_own_back_once_the_others_are_gone() {
+    let mut shelf = Shelf::new(
+        "follow-beside-others",
+        &[("Sample Series 01/v01.cbz", 1, PLAIN)],
+    )
+    .await;
+    shelf.link(&[("Sample Series 07/v02.cbz", 2, NAMING)]).await;
+    shelf.edit(FOLDER, everything_edited()).await;
+    shelf.label(GIVEN, "Sample Shelf", "my tag").await;
+    shelf.link_again(NAMING).await;
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+    shelf.unlink(1).await;
+
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [GIVEN]);
+    assert_eq!(shelf.kept(GIVEN).await, everything_kept(GIVEN));
+}
+
+#[tokio::test]
+async fn takes_the_rest_along_once_a_folder_whose_scan_was_cut_is_linked_again_whole() {
+    let mut shelf = Shelf::new(
+        "follow-cut-scan",
+        &[
+            ("Sample Series 01/v01.cbz", 1, PLAIN),
+            ("Sample Series 02/v02.cbz", 2, PLAIN),
+        ],
+    )
+    .await;
+    shelf.edit(FOLDER, titled(GIVEN)).await;
+    shelf.edit(OTHER_FOLDER, marked()).await;
+    shelf.unlink(0).await;
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    shelf.tag("Sample Series 02/v02.cbz", 2, NAMING);
+    let aside = ScratchFolder::new("follow-cut-scan-aside");
+    fs::create_dir_all(aside.path()).unwrap();
+    let not_yet_scanned = aside.path().join(OTHER_FOLDER);
+    fs::rename(shelf.path(0, OTHER_FOLDER), &not_yet_scanned).unwrap();
+    shelf.relink(0).await;
+    fs::rename(&not_yet_scanned, shelf.path(0, OTHER_FOLDER)).unwrap();
+    shelf.rescan().await;
+    assert!(!shelf.is_marked(GIVEN).await);
+    shelf.unlink(0).await;
+
+    shelf.relink(0).await;
+
+    assert_eq!(shelf.titles().await, [GIVEN]);
+    assert!(shelf.is_marked(GIVEN).await);
+}

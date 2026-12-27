@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     Error,
-    catalog::{SeriesMoves, stored_id::stored_id},
+    catalog::{SeriesMoves, emptied_series_place, stored_id::stored_id},
 };
 
 const EARLIER_SERIES: &str =
@@ -35,13 +35,15 @@ const JOINS_OF_EARLIER: &str =
 pub(crate) enum Joined {
     /// The other took over from it, so what was set on it belongs to both.
     TookOver,
-    /// It was empty and the other had books of its own, so the two have nothing to do with each other.
+    /// It was emptied in a linked folder and the other had books of its own, so the two have nothing to do with each other.
     Refused,
 }
 
 /// What the library knew of a series that held no book when a scan first came to it, before the scan filed any there.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct LeftBehind {
+    /// Whether its last book went while its folder was linked, and not with the folder.
+    pub(crate) was_emptied_while_linked: bool,
     pub(crate) joined: BTreeMap<SeriesId, Joined>,
 }
 
@@ -57,6 +59,7 @@ impl Joined {
 
 pub(crate) fn left_behind(connection: &Connection, series: SeriesId) -> Result<LeftBehind, Error> {
     Ok(LeftBehind {
+        was_emptied_while_linked: emptied_series_place(connection, series)?.is_some(),
         joined: connection
             .prepare_cached(JOINS_OF_EARLIER)?
             .query_map([series.as_bytes()], |row| {
@@ -144,8 +147,8 @@ fn decided(
         return Ok(None);
     }
     Ok(match moves.joined(from, to) {
-        Joined::TookOver if !moves.is_whole(connection, from, to)? => None,
-        joined => Some(joined),
+        Some(Joined::TookOver) if !moves.is_whole(connection, from, to)? => None,
+        joined => joined,
     })
 }
 
@@ -192,7 +195,13 @@ mod tests {
     fn refuse(connection: &Connection, from: u8, to: u8) {
         let mut moves = SeriesMoves::default();
         let left = left_behind(connection, series(from)).unwrap();
-        moves.note_empty(series(from), left);
+        moves.note_empty(
+            series(from),
+            LeftBehind {
+                was_emptied_while_linked: true,
+                ..left
+            },
+        );
         moves.note_with_books(series(to));
         moves.note(series(from), series(to));
         remember_earlier_series(connection, &moves, &moves).unwrap();
@@ -347,6 +356,20 @@ mod tests {
 
         refill(&connection, 1);
 
+        assert_eq!(remembered(&connection), 0);
+    }
+
+    #[test]
+    fn remembers_no_refusal_of_a_series_that_was_not_emptied_in_a_linked_folder() {
+        let (_scratch, connection) = library("earlier-unlinked", &[1, 2]);
+        let mut moves = SeriesMoves::default();
+        moves.note_empty(series(1), LeftBehind::default());
+        moves.note_with_books(series(2));
+        moves.note(series(1), series(2));
+
+        remember_earlier_series(&connection, &moves, &moves).unwrap();
+
+        assert!(has_all_remembered(&connection, &moves).unwrap());
         assert_eq!(remembered(&connection), 0);
     }
 

@@ -191,7 +191,7 @@ pub fn emptied_series_place(
     series: SeriesId,
 ) -> Result<Option<EmptiedPlace>, Error> {
     Ok(connection
-        .prepare(PLACE_OF_SERIES)?
+        .prepare_cached(PLACE_OF_SERIES)?
         .query_row([series.as_bytes()], stored_place)
         .optional()?)
 }
