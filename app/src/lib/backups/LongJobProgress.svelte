@@ -7,7 +7,8 @@
   import { Progress } from "#lib/components/ui/progress/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import type { LongJob } from "./long-job.ts";
+  import { hasActions, type LongJob } from "./long-job.ts";
+  import NotifyWhenDone from "./NotifyWhenDone.svelte";
 
   let {
     job,
@@ -18,18 +19,21 @@
     job: LongJob | undefined;
     /** Whether the work's words show over the bar, only their space does, or neither, when something beside the bar says them. */
     line?: "words" | "space" | "none";
-    /** The control that began the work, which takes the focus Cancel held when it goes away, or while it is off what is nearest to it. */
+    /** The control that began the work, which takes the focus a button of the work held when it goes away, or while it is off what is nearest to it. */
     startedFrom?: HTMLElement | null | undefined;
     class?: ClassValue | undefined;
   } = $props();
 
+  let actions = $state<HTMLElement | null>(null);
   let cancelButton = $state<HTMLElement | null>(null);
+  let notifyButton = $state<HTMLElement | null>(null);
   const isCancellable = $derived(job?.cancel !== undefined);
+  const offersNotice = $derived(job?.notify?.isShown === true);
 
   /** The control itself, or while it is off the next one on its page that can take the focus, or else the last one before it. */
   function takingFocusNear(control: HTMLElement): HTMLElement | undefined {
     const page = control.closest("main") ?? document.body;
-    const inReach = tabbable(page).filter((other) => other !== cancelButton);
+    const inReach = tabbable(page).filter((other) => !actions?.contains(other));
     const isBefore = (other: Node): boolean =>
       (control.compareDocumentPosition(other) &
         Node.DOCUMENT_POSITION_PRECEDING) !==
@@ -38,15 +42,24 @@
       HTMLElement | undefined;
   }
 
-  function passFocusOn(): void {
-    if (startedFrom && cancelButton?.contains(document.activeElement)) {
+  function passFocusOn(button: HTMLElement | null): void {
+    if (startedFrom && button?.contains(document.activeElement)) {
       takingFocusNear(startedFrom)?.focus({ preventScroll: true });
     }
   }
 
   $effect.pre(() => {
     if (!isCancellable) {
-      untrack(passFocusOn);
+      untrack(() => {
+        passFocusOn(cancelButton);
+      });
+    }
+  });
+  $effect.pre(() => {
+    if (!offersNotice) {
+      untrack(() => {
+        passFocusOn(notifyButton);
+      });
     }
   });
 </script>
@@ -69,17 +82,26 @@
   </p>
   {#if job !== undefined}
     <Progress aria-label={job.name} value={job.percent ?? null} track="split" />
-    {#if job.cancel !== undefined}
-      <div class="-ms-md flex flex-wrap gap-x-sm">
-        <Button
-          bind:ref={cancelButton}
-          type="button"
-          variant="plain"
-          class="px-md"
-          onclick={job.cancel}
-        >
-          {m.library_cancel()}
-        </Button>
+    {#if hasActions(job)}
+      <div bind:this={actions} class="-ms-md flex flex-wrap gap-x-sm">
+        {#if job.cancel !== undefined}
+          <Button
+            bind:ref={cancelButton}
+            type="button"
+            variant="plain"
+            class="px-md"
+            onclick={job.cancel}
+          >
+            {m.library_cancel()}
+          </Button>
+        {/if}
+        {#if job.notify !== undefined}
+          <NotifyWhenDone
+            bind:ref={notifyButton}
+            offer={job.notify}
+            class="px-md"
+          />
+        {/if}
       </div>
     {/if}
   {/if}

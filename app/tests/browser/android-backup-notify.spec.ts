@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { NotificationAccess } from "../../src/lib/ipc/bindings.ts";
 import {
+  boxOf,
   expect,
   LARGEST_TEXT_SCALE,
   setTextScale,
@@ -19,6 +20,16 @@ const LONG_MS = 2_000;
 const WORTH_OFFERING_MS = 5_000;
 const MINUTE_MS = 60_000;
 const NOTIFY = "Notify me when it’s done";
+
+function bottomOf({
+  y,
+  height,
+}: {
+  readonly y: number;
+  readonly height: number;
+}): number {
+  return y + height;
+}
 
 /** Android's answers, before it is asked and once it is. */
 const android: {
@@ -63,6 +74,9 @@ test.describe("while a backup is brought back", { tag: "@native" }, () => {
   const block = (page: Page): Locator =>
     page.getByRole("region", { name: "Last backup" });
 
+  const firstRecent = (page: Page): Locator =>
+    page.getByRole("region", { name: "Recent" }).getByRole("listitem").first();
+
   const notify = (within: Page | Locator): Locator =>
     within.getByRole("button", { name: NOTIFY });
 
@@ -77,6 +91,10 @@ test.describe("while a backup is brought back", { tag: "@native" }, () => {
   async function restoring(page: Page): Promise<Locator> {
     await chooseAFile(page);
     await held.finish("chooseBackup");
+    return confirmRestore(page);
+  }
+
+  async function confirmRestore(page: Page): Promise<Locator> {
     const dialog = page.getByRole("alertdialog");
     await dialog.getByRole("button", { name: "Restore", exact: true }).tap();
     await held.asked("restoreBackup");
@@ -129,6 +147,42 @@ test.describe("while a backup is brought back", { tag: "@native" }, () => {
     await expect(dialog.getByRole("progressbar")).toBeVisible();
     await expect(notify(page)).toHaveCount(0);
     expect(android.timesAsked).toBe(1);
+  });
+
+  test("offers it once, beside the Cancel of a backup fetched from Recent", async ({
+    page,
+  }) => {
+    const row = firstRecent(page);
+    await row.getByRole("button").first().tap();
+    await held.asked("chooseRecentBackup");
+
+    await page.clock.fastForward(WORTH_OFFERING_MS);
+
+    await expect(notify(row)).toBeVisible();
+    await expect(notify(page)).toHaveCount(1);
+    await expect(row.getByRole("button", { name: "Cancel" })).toBeVisible();
+  });
+
+  test("stands eight pixels from what follows it, in the page and in the dialog", async ({
+    page,
+  }) => {
+    await chooseAFile(page);
+    held.work.reach("gettingFile", "gettingFile");
+    await page.clock.fastForward(WORTH_OFFERING_MS);
+    await expect(notify(block(page))).toBeVisible();
+    const inPage =
+      bottomOf(await boxOf(block(page))) -
+      bottomOf(await boxOf(notify(block(page))));
+    await held.finish("chooseBackup");
+    const dialog = await confirmRestore(page);
+    await page.clock.fastForward(WORTH_OFFERING_MS);
+    await expect(notify(dialog)).toBeVisible();
+    await settle(dialog);
+    const body = dialog.getByText(/^This replaces your progress/u);
+    const inDialog =
+      (await boxOf(body)).y - bottomOf(await boxOf(notify(dialog)));
+
+    expect({ inPage, inDialog }).toEqual({ inPage: 8, inDialog: 8 });
   });
 
   for (const access of ["allowed", "notAllowed"] as const) {

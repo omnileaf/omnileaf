@@ -253,9 +253,13 @@
   function shownJob(work: BackupWork | undefined): LongJob | undefined {
     return (
       work &&
-      longJob(work, (id) => {
-        works.cancel(id);
-      })
+      longJob(
+        work,
+        (id) => {
+          works.cancel(id);
+        },
+        work.id === broughtBack?.id ? notifyOffer : undefined,
+      )
     );
   }
 
@@ -371,7 +375,6 @@
         {words}
         jobs={statusJobs}
         fetchedFrom={restoreButton}
-        notifyOffer={restore.step.kind === "choosing" ? notifyOffer : undefined}
         onLineAction={chooseFolder}
         onBatterySettings={() => {
           void openSettingsOrWarn(
@@ -576,7 +579,6 @@
     usesSafetyCopy={restore.usesSafetyCopy}
     job={isInDialog ? shownJob(restoring) : undefined}
     isKeepingCopy={restoring?.stage === "keepingCopy"}
-    {notifyOffer}
     onRestore={() => {
       void restore.confirm();
     }}

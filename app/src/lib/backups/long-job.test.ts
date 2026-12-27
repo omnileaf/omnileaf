@@ -4,11 +4,12 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
-import type { BackupWork } from "#lib/ipc/bindings.ts";
+import type { BackupWork, NotificationAccess } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { percentFetched } from "./long-job.ts";
 import LongJobHarness from "./LongJobHarness.svelte";
+import { NotifyOffer } from "./notify-offer.svelte.ts";
 
 const NOW = new Date("2026-12-20T16:45:00Z");
 const PHONE = { width: 390, height: 844 };
@@ -247,6 +248,80 @@ test("Cancel gives up a file being fetched and nothing else", async () => {
 
   expect(onCancel).toHaveBeenCalledExactlyOnceWith(1);
   expect(offered).toEqual(others.map(() => 0));
+});
+
+describe("the offer of a notification", () => {
+  const NOTIFY = "Notify me when it’s done";
+
+  /** An offer for work that began long ago, which Android then answers as said. */
+  async function offered(
+    answer: NotificationAccess = "allowed",
+  ): Promise<NotifyOffer> {
+    const answering = (data: NotificationAccess) => () =>
+      Promise.resolve({ status: "ok" as const, data });
+    const notify = new NotifyOffer({
+      notificationAccess: answering("notAsked"),
+      askForNotifications: answering(answer),
+    });
+    notify.follow(0);
+    await pass(0);
+    return notify;
+  }
+
+  test("shares the row of Cancel, after it, and stays once Cancel is gone", async () => {
+    const notify = await offered();
+    const screen = await render(LongJobHarness, {
+      underWay: [fetching({ beganAtMs: 0 })],
+      notify,
+    });
+    const offer = screen.getByRole("button", { name: NOTIFY });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const [first, second] = [cancel, offer].map((button) =>
+      button.element().getBoundingClientRect(),
+    );
+    await screen.rerender({
+      underWay: [fetching({ beganAtMs: 0, stage: "checking" })],
+    });
+
+    expect(second?.top).toBe(first?.top);
+    expect(second?.left).toBeGreaterThanOrEqual(first?.right ?? Infinity);
+    await expect.element(cancel).not.toBeInTheDocument();
+    await expect.element(offer).toBeVisible();
+  });
+
+  test("hands the focus to what started the fetch once Android has answered", async () => {
+    const screen = await render(LongJobHarness, {
+      underWay: [fetching({ beganAtMs: 0 })],
+      notify: await offered(),
+    });
+    const offer = screen.getByRole("button", { name: NOTIFY });
+
+    await offer.click();
+
+    await expect.element(offer).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Start" }))
+      .toHaveFocus();
+  });
+
+  test("keeps the focus it holds when Cancel goes", async () => {
+    const notify = await offered();
+    const screen = await render(LongJobHarness, {
+      underWay: [fetching({ beganAtMs: 0 })],
+      notify,
+    });
+    const offer = screen.getByRole("button", { name: NOTIFY });
+    offer.element().focus();
+
+    await screen.rerender({
+      underWay: [fetching({ beganAtMs: 0, stage: "checking" })],
+    });
+
+    await expect
+      .element(screen.getByRole("button", { name: "Cancel" }))
+      .not.toBeInTheDocument();
+    await expect.element(offer).toHaveFocus();
+  });
 });
 
 test("the words' space stays when only the words go", async () => {

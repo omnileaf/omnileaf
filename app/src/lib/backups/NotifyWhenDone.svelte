@@ -5,12 +5,20 @@
 
   import type { NotifyOffer } from "./notify-offer.svelte.ts";
 
-  let { offer, class: className }: { offer: NotifyOffer; class?: string } =
-    $props();
+  let {
+    offer,
+    ref = $bindable(null),
+    class: className,
+  }: {
+    offer: NotifyOffer;
+    ref?: HTMLElement | null;
+    class?: string;
+  } = $props();
 </script>
 
 {#if offer.isShown}
   <Button
+    bind:ref
     type="button"
     variant="plain"
     class={cn("text-start", className)}

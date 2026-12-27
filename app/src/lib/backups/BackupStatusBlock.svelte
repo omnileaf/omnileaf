@@ -3,16 +3,13 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { StatusWords, Tone } from "./backup-words.ts";
-  import type { ShownJobs } from "./long-job.ts";
+  import { hasActions, type ShownJobs } from "./long-job.ts";
   import LongJobProgress from "./LongJobProgress.svelte";
-  import type { NotifyOffer } from "./notify-offer.svelte.ts";
-  import NotifyWhenDone from "./NotifyWhenDone.svelte";
 
   let {
     words,
     jobs = [undefined, undefined, undefined],
     fetchedFrom,
-    notifyOffer,
     onLineAction,
     onBatterySettings,
   }: {
@@ -21,7 +18,6 @@
     jobs?: ShownJobs;
     /** The control that began a fetch shown here. */
     fetchedFrom?: HTMLElement | null | undefined;
-    notifyOffer?: NotifyOffer | undefined;
     onLineAction: () => void;
     onBatterySettings: () => void;
   } = $props();
@@ -37,7 +33,6 @@
 
   const headingId = $props.id();
   const firstPlace = $derived(jobs.findIndex((job) => job !== undefined));
-  const isCancellable = $derived(jobs.some((job) => job?.cancel !== undefined));
 </script>
 
 <section
@@ -45,7 +40,7 @@
   aria-labelledby={headingId}
   class={[
     "relative flex flex-col gap-2xs px-lg pbs-sm",
-    isCancellable ? "pbe-sm" : "pbe-lg",
+    jobs.some(hasActions) ? "pbe-sm" : "pbe-lg",
   ]}
 >
   <h2
@@ -72,9 +67,6 @@
       class={place > firstPlace ? "mbs-sm" : undefined}
     />
   {/each}
-  {#if notifyOffer !== undefined}
-    <NotifyWhenDone offer={notifyOffer} class={ACTION} />
-  {/if}
   {#if words.lineAction !== undefined}
     {const action = $derived(words.lineAction)}
     <Button type="button" variant="plain" class={ACTION} onclick={onLineAction}>

@@ -1,6 +1,8 @@
 import type { BackupWork, Fetched } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 
+import type { NotifyOffer } from "./notify-offer.svelte.ts";
+
 /** Backup work as a page shows it while it runs long. */
 export interface LongJob {
   /** What the work is doing, as the bar is named. */
@@ -10,6 +12,8 @@ export interface LongJob {
   /** How much of a file has arrived in percent, or nothing while no end is known. */
   readonly percent: number | undefined;
   readonly cancel: (() => void) | undefined;
+  /** Where the work offers a notification for its end. */
+  readonly notify?: NotifyOffer | undefined;
 }
 
 /** What runs long in the status block, each kind of work in a place it keeps: a backup, a restore or Undo, then a fetch with its Cancel last. */
@@ -74,9 +78,15 @@ function canCancel({ kind, stage }: BackupWork): boolean {
   );
 }
 
+/** Whether a row of buttons stands under the work's bar. */
+export function hasActions(job: LongJob | undefined): boolean {
+  return job?.cancel !== undefined || job?.notify?.isShown === true;
+}
+
 export function longJob(
   work: BackupWork,
   cancel: (id: number) => void,
+  notify?: NotifyOffer,
 ): LongJob {
   return {
     ...stageOf(work),
@@ -89,6 +99,7 @@ export function longJob(
           cancel(work.id);
         }
       : undefined,
+    notify,
   };
 }
 
