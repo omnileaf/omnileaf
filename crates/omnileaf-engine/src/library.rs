@@ -19,7 +19,7 @@ use omnileaf_db::{
     adult_content::{book_rating, set_adult_content},
     catalog::{
         AndroidTree, AppleBookmark, BookCopyCursor, BookFileId, BookFileToRemove, BookListing,
-        BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
+        BookToRead, Cover, LibraryRoot, MovesSoFar, NewRoot, PageDimensions, PageRequest, PageSize,
         PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
         SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, StandInKind as StoredKind,
         TreeUri, add_root, book_bookmarks, book_copy_after, book_file_root, book_to_read,
@@ -108,7 +108,7 @@ use crate::{
     page_panels::PanelSessions,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
-    rescan::{CutShort, Refusal, Rescan, SeriesRenames, rescan},
+    rescan::{CutShort, Refusal, Rescan, RescanWork, SeriesRenames, rescan},
     rescan_conditions::{RescanConditions, Storage},
     rescan_schedule::{Check, RescanSchedule},
     saturating_u32::saturating_u32,
@@ -119,6 +119,7 @@ use crate::{
     series_overview::SeriesDetailSources,
     stand_ins::found,
     tree_standing::{BeingRead, TreeStandings},
+    unfinished_moves::UnfinishedMoves,
     unfinished_scans::{UnfinishedScan, UnfinishedScans},
 };
 
@@ -186,6 +187,7 @@ pub struct Library {
     pub(crate) recent_undo: crate::library_undo::RecentUndo,
     catalog_turns: CatalogTurns,
     unfinished_scans: UnfinishedScans,
+    unfinished_moves: UnfinishedMoves,
     bookmark_change_lock: Arc<Mutex<()>>,
     schedule: sync::Mutex<RescanSchedule>,
     schedule_gate: watch::Sender<ScheduleGate>,
@@ -746,6 +748,7 @@ impl Library {
             store,
             catalog_turns: CatalogTurns::default(),
             unfinished_scans: UnfinishedScans::default(),
+            unfinished_moves: UnfinishedMoves::default(),
             bookmark_change_lock: Arc::new(Mutex::new(())),
             schedule: sync::Mutex::default(),
             schedule_gate: watch::Sender::new(ScheduleGate::default()),
@@ -3232,6 +3235,7 @@ impl Library {
             .await?;
         self.let_reading_tree_go(&root.locator);
         self.unfinished_scans.forget(id);
+        self.unfinished_moves.forget(id);
         self.android_imports.forget_link(id);
         self.note_catalog_written();
         Ok(())
@@ -3596,15 +3600,25 @@ impl Library {
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderScan, LibraryError> {
         let (id, storage) = (FolderId(target.root), Arc::clone(&target.storage));
-        let FirstScan { found, unfinished } = Box::pin(scan_until(
+        let moves = self.unfinished_moves.take(id);
+        let FirstScan {
+            found,
+            unfinished,
+            has_read_all,
+        } = Box::pin(scan_until(
             &self.store,
             target,
             layout,
+            &moves,
             should_stop,
             self.catalog_turns.wanted_from_silent(&*storage),
             self.noting_writes(on_progress),
         ))
         .await?;
+        self.unfinished_moves.leave_to(&moves.noted());
+        if !has_read_all {
+            self.unfinished_moves.keep(id, moves);
+        }
         let how = RescanRequest {
             kept,
             ..RescanRequest::bringing_all_back()
@@ -3621,8 +3635,29 @@ impl Library {
         Ok(found)
     }
 
+    /// Reads a folder again, going on from where the books of each series went in a scan of it that stopped before its end.
     async fn rescan_unless_wanted(
         &self,
+        target: Target,
+        layout: Layout,
+        how: &RescanRequest,
+        on_progress: impl FnMut(ScanProgress) + Send,
+    ) -> Result<Rescan, LibraryError> {
+        let id = FolderId(target.root);
+        let moves = self.unfinished_moves.take(id);
+        let rescanned = self
+            .rescan_going_on_from(&moves, target, layout, how, on_progress)
+            .await?;
+        self.unfinished_moves.leave_to(&moves.noted());
+        if !matches!(rescanned.outcome, RescanOutcome::Rescanned(_)) {
+            self.unfinished_moves.keep(id, moves);
+        }
+        Ok(rescanned)
+    }
+
+    async fn rescan_going_on_from(
+        &self,
+        moves: &MovesSoFar,
         target: Target,
         layout: Layout,
         how: &RescanRequest,
@@ -3635,9 +3670,12 @@ impl Library {
             &self.store,
             target,
             layout,
-            &how.removed_books,
-            how.series_renames,
-            &how.read_last,
+            RescanWork {
+                removed_books: &how.removed_books,
+                series_renames: how.series_renames,
+                read_last: &how.read_last,
+                moves: moves.clone(),
+            },
             |progress| {
                 if let ScanProgress::Reading { scanned, total } = progress {
                     unread = total.saturating_sub(scanned);

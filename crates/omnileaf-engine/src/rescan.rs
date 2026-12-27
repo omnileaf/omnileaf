@@ -125,6 +125,15 @@ pub(crate) enum SeriesRenames {
     Skip,
 }
 
+/// What a rescan does beside reading the books that changed.
+pub(crate) struct RescanWork<'a> {
+    pub(crate) removed_books: &'a RemovedBooks,
+    pub(crate) series_renames: SeriesRenames,
+    pub(crate) read_last: &'a BTreeSet<PathBuf>,
+    /// Where the books of each series went in the scans this one finishes, to which it adds.
+    pub(crate) moves: MovesSoFar,
+}
+
 struct MoveRead {
     file: BookFile,
     fingerprint: Fingerprint,
@@ -145,9 +154,7 @@ pub(crate) async fn rescan(
     store: &Store,
     target: Target,
     mut layout: Layout,
-    removed_books: &RemovedBooks,
-    series_renames: SeriesRenames,
-    read_last: &BTreeSet<PathBuf>,
+    work: RescanWork<'_>,
     on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<Rescan, LibraryError> {
     let database = store.database();
@@ -178,7 +185,7 @@ pub(crate) async fn rescan(
         let mut replacement = replacement_state
             .map(|state| ReplacementScan::new(state, &layout, &planning.folder))
             .transpose()?;
-        let possible_rename = match series_renames {
+        let possible_rename = match work.series_renames {
             SeriesRenames::Detect if !has_old_files => {
                 rename_evidence(&planning, &layout, &stored)?
             }
@@ -198,14 +205,15 @@ pub(crate) async fn rescan(
         Ok::<_, omnileaf_db::Error>((plan, to_read, evidence))
     })
     .await??;
-    to_read.sort_by_key(|book| read_last.contains(&book.found.path));
+    plan.moves = work.moves;
+    to_read.sort_by_key(|book| work.read_last.contains(&book.found.path));
     let removed = Box::pin(record_changed(
         store,
         &target,
         &mut plan,
         to_read,
         evidence,
-        removed_books,
+        work.removed_books,
         on_progress,
     ))
     .await;

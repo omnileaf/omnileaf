@@ -20,10 +20,10 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, FileChanges, FileFate, FolderId, FolderRescan, FolderScan, FolderScanState,
-    ImportStep, Library, LibraryError, LibraryListing, PowerMode, RemovalTarget, RescanConditions,
-    RescanOutcome, ResultKept, RootLocator, ScanId, ScanStep, ScanTask, SeriesBookListing,
-    Storage as StorageKind, TreeUri,
+    AndroidTree, DetailEdits, FileChanges, FileFate, FolderId, FolderRescan, FolderScan,
+    FolderScanState, ImportStep, Library, LibraryError, LibraryListing, PowerMode, RemovalTarget,
+    RescanConditions, RescanOutcome, ResultKept, RootLocator, ScanId, ScanStep, ScanTask,
+    SeriesBookListing, Storage as StorageKind, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, LocalStorage, RefusedRead, Storage, StoredFile};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_png};
@@ -39,7 +39,13 @@ const CLOUD: &str = "Sample Cloud Library";
 const DEVICE: &str = "Sample Device Library";
 const CLOUD_SERIES: &str = "Sample Series 01";
 const DEVICE_SERIES: &str = "Sample Series 02";
+const RENAMED_FOLDER: &str = "Sample Series 03";
+const LAST_FOLDER: &str = "Sample Series 04";
+const NAMED: &str = "Sample Series 07";
+const OTHER_NAMED: &str = "Sample Series 08";
+const GIVEN: &str = "Sample Series Renamed";
 const BOOKS: usize = 40;
+const RECORDED_TOGETHER: usize = 32;
 const LATE_BOOK: usize = 12;
 const READ_AT_ONCE: usize = 8;
 /// Past the books a scan reads and records together, so some are recorded before it.
@@ -156,6 +162,13 @@ impl Storage for ShelfStorage {
     }
 }
 
+/// Whether others make a scan give way midway, which is then finished by another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    InOneGo,
+    FinishedLater,
+}
+
 struct Conditions;
 
 impl RescanConditions for Conditions {
@@ -194,6 +207,18 @@ fn archive(seed: usize) -> Vec<u8> {
         bytes: page_png(seed as u64, 0, PageShape::Portrait).unwrap(),
     };
     cbz(&[page], Compression::Stored).unwrap()
+}
+
+fn archive_naming(seed: usize, series: &str) -> Vec<u8> {
+    let page = ArchiveEntry {
+        name: "001.png".to_owned(),
+        bytes: page_png(seed as u64, 0, PageShape::Portrait).unwrap(),
+    };
+    let details = ArchiveEntry {
+        name: "ComicInfo.xml".to_owned(),
+        bytes: format!("<ComicInfo><Series>{series}</Series></ComicInfo>").into_bytes(),
+    };
+    cbz(&[page, details], Compression::Stored).unwrap()
 }
 
 fn cloud_tree() -> AndroidTree {
@@ -266,6 +291,80 @@ impl Scanned {
         for book in books {
             fs::write(self.shelf.device.join(book_file(book)), archive(book)).unwrap();
         }
+    }
+
+    /// Writes books whose own details name a series into a folder of the cloud.
+    fn write_naming(&self, folder: &str, books: impl IntoIterator<Item = usize>, series: &str) {
+        let folder = self.shelf.device.join(CLOUD).join(folder);
+        fs::create_dir_all(&folder).unwrap();
+        for book in books {
+            let file = folder.join(format!("v{book:02}.cbz"));
+            fs::write(file, archive_naming(book, series)).unwrap();
+        }
+    }
+
+    /// Reads the cloud folder, whose last book is the one a scan gives way at.
+    async fn reads(&self, reading: Reading, last: &Path) {
+        if reading == Reading::FinishedLater {
+            self.gives_way_at(last).await;
+        }
+        let rescan = self.rescans().await.await.unwrap();
+        assert!(matches!(rescan.outcome, RescanOutcome::Rescanned(_)));
+    }
+
+    async fn gives_way_at(&self, book: &Path) {
+        let held = self.shelf.leave_unanswered(Path::new(CLOUD).join(book));
+        let rescan = self.rescans().await;
+        is_asked_for(&held);
+        let removed = timeout(SOON, self.removes(DEVICE).await).await;
+        removed.unwrap().unwrap();
+        let rescan = timeout(SOON, rescan).await.unwrap().unwrap();
+        assert_eq!(rescan.outcome, RescanOutcome::Unreachable);
+        self.shelf.answers_again();
+    }
+
+    /// Gives a series another title and the 18+ mark.
+    async fn edits(&self, series: &str) {
+        let edits = DetailEdits {
+            title: Some(GIVEN.to_owned()),
+            people: None,
+            tags: Some(vec!["storms".to_owned()]),
+            summary: None,
+            is_marked_adult: true,
+        };
+        let listed = self.library.series(LibraryListing::default(), None);
+        let listed = listed.await.unwrap().series;
+        let edited = listed.into_iter().find(|listed| listed.title == series);
+        let edited = edited.unwrap().id;
+        self.library
+            .edit_series_details(edited, edits)
+            .await
+            .unwrap();
+    }
+
+    /// The series listed, with the tags set on each and whether it is marked 18+.
+    async fn titles(&self) -> Vec<(String, Option<Vec<String>>, bool)> {
+        let listed = self.library.series(LibraryListing::default(), None);
+        let mut titles = Vec::new();
+        for series in listed.await.unwrap().series {
+            let details = self.library.series_details(series.id).await.unwrap();
+            titles.push((series.title, details.tags.edited, details.is_marked_adult));
+        }
+        titles
+    }
+
+    /// A library whose cloud folder once held a series with edits, which was deleted since.
+    async fn with_edits_left_behind(name: &str) -> Self {
+        let scanned = Self::new(name).await;
+        let folder = scanned.shelf.device.join(CLOUD).join(LAST_FOLDER);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("v90.cbz"), archive(90)).unwrap();
+        scanned.write(0..1);
+        scanned.library.add_folder(cloud()).await.unwrap();
+        scanned.edits(LAST_FOLDER).await;
+        fs::remove_dir_all(folder).unwrap();
+        scanned.rescans().await.await.unwrap();
+        scanned
     }
 
     /// A library whose cloud folder holds its first book, with the others written since.
@@ -1011,4 +1110,135 @@ async fn a_scan_that_gave_way_begins_no_other_book_once_its_app_answers() {
 
     sleep(MOMENT).await;
     assert_eq!(scanned.shelf.opened.lock().unwrap().len(), READ_AT_ONCE);
+}
+
+fn edited(title: &str) -> (String, Option<Vec<String>>, bool) {
+    (title.to_owned(), Some(vec!["storms".to_owned()]), true)
+}
+
+fn unedited(title: &str) -> (String, Option<Vec<String>>, bool) {
+    (title.to_owned(), None, false)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_finished_later_takes_along_what_was_set_on_a_series_whose_books_left_it_before() {
+    for reading in [Reading::InOneGo, Reading::FinishedLater] {
+        let scanned = Scanned::new(&format!("edits-go-along-{reading:?}")).await;
+        scanned.write(0..=RECORDED_TOGETHER);
+        scanned.library.add_folder(cloud()).await.unwrap();
+        scanned.edits(CLOUD_SERIES).await;
+        fs::remove_dir_all(scanned.shelf.device.join(CLOUD).join(CLOUD_SERIES)).unwrap();
+        scanned.write_naming(RENAMED_FOLDER, 0..RECORDED_TOGETHER, NAMED);
+        scanned.write_naming(LAST_FOLDER, [90], OTHER_NAMED);
+
+        scanned
+            .reads(reading, &Path::new(LAST_FOLDER).join("v90.cbz"))
+            .await;
+
+        let titles = scanned.titles().await;
+        assert!(titles.contains(&edited(GIVEN)), "{reading:?}: {titles:?}");
+        assert!(
+            titles.contains(&unedited(OTHER_NAMED)),
+            "{reading:?}: {titles:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_finished_later_joins_a_series_that_held_no_book_when_it_began() {
+    for reading in [Reading::InOneGo, Reading::FinishedLater] {
+        let name = format!("joins-as-in-one-go-{reading:?}");
+        let scanned = Scanned::with_edits_left_behind(&name).await;
+        scanned.write_naming(RENAMED_FOLDER, 10..10 + RECORDED_TOGETHER, NAMED);
+        scanned.write_naming(LAST_FOLDER, [91], NAMED);
+
+        scanned
+            .reads(reading, &Path::new(LAST_FOLDER).join("v91.cbz"))
+            .await;
+
+        let titles = scanned.titles().await;
+        assert!(titles.contains(&edited(GIVEN)), "{reading:?}: {titles:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_finished_later_splits_a_series_as_one_go_does() {
+    for reading in [Reading::InOneGo, Reading::FinishedLater] {
+        let scanned = Scanned::new(&format!("splits-as-in-one-go-{reading:?}")).await;
+        scanned.write(0..=RECORDED_TOGETHER);
+        scanned.library.add_folder(cloud()).await.unwrap();
+        scanned.edits(CLOUD_SERIES).await;
+        fs::remove_dir_all(scanned.shelf.device.join(CLOUD).join(CLOUD_SERIES)).unwrap();
+        scanned.write_naming(RENAMED_FOLDER, 0..RECORDED_TOGETHER, NAMED);
+        scanned.write_naming(LAST_FOLDER, [RECORDED_TOGETHER], OTHER_NAMED);
+
+        scanned
+            .reads(reading, &Path::new(LAST_FOLDER).join("v32.cbz"))
+            .await;
+
+        let titles = scanned.titles().await;
+        for named in [NAMED, OTHER_NAMED] {
+            let marked = (named.to_owned(), None, true);
+            assert!(titles.contains(&marked), "{reading:?}: {titles:?}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_whose_adding_is_finished_later_joins_a_series_that_held_no_book_when_it_began() {
+    for reading in [Reading::InOneGo, Reading::FinishedLater] {
+        let name = format!("added-as-in-one-go-{reading:?}");
+        let scanned = Scanned::with_edits_left_behind(&name).await;
+        scanned.removes(CLOUD).await.await.unwrap();
+        scanned.write_naming(RENAMED_FOLDER, 10..10 + RECORDED_TOGETHER, NAMED);
+        scanned.write_naming(LAST_FOLDER, [91], NAMED);
+        let last = Path::new(CLOUD).join(LAST_FOLDER).join("v91.cbz");
+
+        if reading == Reading::InOneGo {
+            scanned.adds_the_cloud_folder().await.unwrap();
+        } else {
+            let held = scanned.shelf.leave_unanswered(last);
+            let adding = scanned.adds_the_cloud_folder();
+            is_asked_for(&held);
+            scanned.gives_way_to_a_removal(adding).await;
+            scanned.shelf.answers_again();
+            scanned.rescans().await.await.unwrap();
+        }
+
+        let titles = scanned.titles().await;
+        assert!(titles.contains(&edited(GIVEN)), "{reading:?}: {titles:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_finished_later_joins_no_series_that_got_other_books_meanwhile() {
+    for came_with_its_folder in [true, false] {
+        let name = format!("joined-by-others-meanwhile-{came_with_its_folder}");
+        let scanned = Scanned::with_edits_left_behind(&name).await;
+        scanned.write_naming(RENAMED_FOLDER, 10..10 + RECORDED_TOGETHER, NAMED);
+        scanned.write_naming(LAST_FOLDER, [91], NAMED);
+        scanned
+            .gives_way_at(&Path::new(LAST_FOLDER).join("v91.cbz"))
+            .await;
+        let device = scanned.scratch.path().join(DEVICE);
+        let copy = device.join(DEVICE_SERIES).join("Local v02.cbz");
+        if came_with_its_folder {
+            fs::write(copy, archive_naming(95, NAMED)).unwrap();
+            scanned.library.add_folder(device).await.unwrap();
+        } else {
+            scanned.library.add_folder(device).await.unwrap();
+            fs::write(copy, archive_naming(95, NAMED)).unwrap();
+            let id = scanned.id(DEVICE).await;
+            scanned.library.rescan_folder(id).await.unwrap();
+        }
+
+        scanned.rescans().await.await.unwrap();
+
+        let titles = scanned.titles().await;
+        let named = unedited(NAMED);
+        assert!(
+            titles.contains(&named),
+            "{came_with_its_folder}: {titles:?}"
+        );
+    }
 }

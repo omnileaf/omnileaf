@@ -62,8 +62,8 @@ struct Tally {
     books: HashSet<BookId>,
     unread: UnreadBooks,
     series: BTreeSet<SeriesId>,
-    moves: MovesSoFar,
     refused: Option<Refusal>,
+    has_stopped: bool,
 }
 
 pub(crate) async fn find_books_in(
@@ -132,6 +132,7 @@ pub(crate) async fn walk_until(
 pub(crate) struct FirstScan {
     pub(crate) found: FolderScan,
     pub(crate) unfinished: Option<Unfinished>,
+    pub(crate) has_read_all: bool,
 }
 
 /// What a scan left to the one that finishes it.
@@ -145,6 +146,7 @@ pub(crate) async fn scan_until(
     store: &Store,
     target: Target,
     layout: Layout,
+    moves: &MovesSoFar,
     should_stop: impl Fn() -> bool + Clone + Sync + Send + 'static,
     wanted: impl Future<Output = ()> + Send,
     on_progress: impl FnMut(ScanProgress) + Send,
@@ -156,7 +158,7 @@ pub(crate) async fn scan_until(
             store,
             &target,
             &layout,
-            &mut tally,
+            (&mut tally, moves),
             should_stop.clone(),
             on_progress,
         ) => Some(recorded),
@@ -177,6 +179,7 @@ pub(crate) async fn scan_until(
     } else {
         tally.refused.take().map(Unfinished::Refused)
     };
+    let has_read_all = !gave_way && !tally.has_stopped;
     let found = FolderScan {
         folder: None,
         name: folder_name(&target.folder),
@@ -187,14 +190,18 @@ pub(crate) async fn scan_until(
         unreadable_folders: Some(saturating_u32(layout.unreadable_folders.len())),
         skipped_types: tally.unread.skipped.into(),
     };
-    Ok(FirstScan { found, unfinished })
+    Ok(FirstScan {
+        found,
+        unfinished,
+        has_read_all,
+    })
 }
 
 async fn record_batches(
     store: &Store,
     target: &Target,
     layout: &Layout,
-    tally: &mut Tally,
+    (tally, moves): (&mut Tally, &MovesSoFar),
     should_stop: impl Fn() -> bool + Clone + Sync + Send + 'static,
     mut on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<(), LibraryError> {
@@ -220,7 +227,7 @@ async fn record_batches(
                 .map(|book| identities.of(&book.fingerprint, &book.file)),
         );
         let filed_in = store
-            .file_books(&tally.moves, move |transaction| {
+            .file_books(moves, move |transaction| {
                 let filed = record_identified_books(transaction, &found, &identities)?;
                 Ok((filed.series, filed.moves))
             })
@@ -232,6 +239,7 @@ async fn record_batches(
         });
         if let Err(silent) = reader.check_silence(total.saturating_sub(tally.scanned)) {
             tally.leave_the_rest(total);
+            tally.has_stopped = true;
             tracing::warn!(error = %describe_error(&silent), "add only the books read so far");
             if let LibraryError::FolderReadsRefused { left, late, .. } = silent {
                 tally.refused = Some(Refusal { left, late });

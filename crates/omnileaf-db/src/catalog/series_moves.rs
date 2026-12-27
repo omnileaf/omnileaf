@@ -85,6 +85,13 @@ impl SeriesMoves {
         }
     }
 
+    fn forget_series_of(&mut self, other: &Self) {
+        for series in other.held_books.keys() {
+            self.held_books.remove(series);
+            self.destinations.remove(series);
+        }
+    }
+
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (SeriesId, SeriesId)> + '_ {
         self.destinations
             .iter()
@@ -114,6 +121,11 @@ impl MovesSoFar {
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, SeriesMoves> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Forgets every series another scan came to since, which may hold other books now.
+    pub fn leave_to(&self, other: &SeriesMoves) {
+        self.lock().forget_series_of(other);
     }
 }
 

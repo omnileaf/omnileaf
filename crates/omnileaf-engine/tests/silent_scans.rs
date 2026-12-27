@@ -16,8 +16,8 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, FolderId, FolderRescan, Library, LibraryListing, RescanOutcome, RootLocator,
-    SeriesBookListing, TreeUri,
+    AndroidTree, DetailEdits, FolderId, FolderRescan, Library, LibraryListing, RescanOutcome,
+    RootLocator, SeriesBookListing, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, LocalStorage, Storage, StoredFile};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_png};
@@ -26,6 +26,10 @@ use support::{FixedClock, ScratchFolder};
 const TREE: &str = "content://documents.test/tree/shelf";
 const FOLDER: &str = "Sample Library";
 const SERIES: &str = "Sample Series 01";
+const RENAMED_FOLDER: &str = "Sample Series 03";
+const LAST_FOLDER: &str = "Sample Series 04";
+const NAMED: &str = "Sample Series 07";
+const GIVEN: &str = "Sample Series Renamed";
 const BOOKS: usize = 24;
 const FIRST_LATE: usize = 10;
 /// Enough that two in a row are read alone, however many were read beside others.
@@ -132,6 +136,39 @@ impl Scanned {
             let archive = cbz(&[page], Compression::Stored).unwrap();
             fs::write(self.shelf.on_device(&book_file(book)), archive).unwrap();
         }
+    }
+
+    /// Writes a book into a folder of the cloud, with the series its own details name.
+    fn write_in(&self, folder: &str, book: usize, series: &str) {
+        let page = ArchiveEntry {
+            name: "001.png".to_owned(),
+            bytes: page_png(book as u64, 0, PageShape::Portrait).unwrap(),
+        };
+        let details = ArchiveEntry {
+            name: "ComicInfo.xml".to_owned(),
+            bytes: format!("<ComicInfo><Series>{series}</Series></ComicInfo>").into_bytes(),
+        };
+        let folder = self.shelf.on_device(&Path::new(FOLDER).join(folder));
+        fs::create_dir_all(&folder).unwrap();
+        let archive = cbz(&[page, details], Compression::Stored).unwrap();
+        fs::write(folder.join(format!("v{book:02}.cbz")), archive).unwrap();
+    }
+
+    /// Gives the only series another title and the 18+ mark.
+    async fn edit(&self) {
+        let edits = DetailEdits {
+            title: Some(GIVEN.to_owned()),
+            people: None,
+            tags: Some(vec!["storms".to_owned()]),
+            summary: None,
+            is_marked_adult: true,
+        };
+        let listed = self.library.series(LibraryListing::default(), None);
+        let series = listed.await.unwrap().series.pop().unwrap();
+        self.library
+            .edit_series_details(series.id, edits)
+            .await
+            .unwrap();
     }
 
     async fn add(&self) -> omnileaf_engine::FolderScan {
@@ -255,4 +292,32 @@ async fn a_folder_that_is_back_can_be_read_though_its_app_fell_silent_midway() {
 
     assert_eq!(rescan.outcome, RescanOutcome::Unreachable);
     assert!(scanned.folder().await.1);
+}
+
+#[tokio::test]
+async fn the_rescan_after_a_silent_one_takes_along_what_was_set_on_a_series_whose_books_left_it() {
+    let scanned = Scanned::new("silent-after-books-left").await;
+    scanned.write(0..=FIRST_LATE);
+    scanned.add().await;
+    scanned.edit().await;
+    fs::remove_dir_all(scanned.shelf.on_device(&Path::new(FOLDER).join(SERIES))).unwrap();
+    for book in 0..FIRST_LATE {
+        scanned.write_in(RENAMED_FOLDER, book, NAMED);
+    }
+    for book in FIRST_LATE + 1..BOOKS {
+        scanned.write_in(LAST_FOLDER, book, LAST_FOLDER);
+    }
+    scanned.shelf.falls_silent_after(FIRST_LATE);
+    let cut_short = scanned.rescan().await;
+    assert_eq!(cut_short.outcome, RescanOutcome::Unreachable);
+    scanned.shelf.falls_silent_after(NEVER);
+
+    scanned.rescan().await;
+
+    let listed = scanned.library.series(LibraryListing::default(), None);
+    let listed = listed.await.unwrap().series;
+    let given = listed.iter().find(|series| series.title == GIVEN).unwrap();
+    let details = scanned.library.series_details(given.id).await.unwrap();
+    assert_eq!(details.tags.edited, Some(vec!["storms".to_owned()]));
+    assert!(details.is_marked_adult);
 }
