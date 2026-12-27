@@ -128,9 +128,11 @@ async function openSettings(page: Page): Promise<void> {
 
 async function chooseFit(page: Page, choice: "Home" | "End"): Promise<void> {
   await openSettings(page);
-  const fit = page.getByRole("combobox", { name: "Fit", exact: true });
+  const fit = page.getByRole("combobox", { name: "Fit page to", exact: true });
   await fit.press("Enter");
-  await expect(page.getByRole("listbox", { name: "Fit" })).toBeVisible();
+  await expect(
+    page.getByRole("listbox", { name: "Fit page to" }),
+  ).toBeVisible();
   await page.keyboard.press(choice);
   await page.keyboard.press("Enter");
   await expect(fit).toHaveText(choice === "End" ? "Original size" : "Screen");

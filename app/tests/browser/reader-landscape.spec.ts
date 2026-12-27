@@ -288,7 +288,7 @@ async function expectOnlyThePageRowBesideSettings(page: Page): Promise<void> {
   for (const choice of [
     settings.getByRole("combobox", { name: "Reading mode" }),
     settings.getByRole("group", { name: "Page layout" }),
-    settings.getByRole("combobox", { name: "Fit" }),
+    settings.getByRole("combobox", { name: "Fit page to" }),
     settings.getByRole("slider", { name: "Brightness" }),
     settings.getByRole("slider", { name: "Warmth" }),
   ]) {

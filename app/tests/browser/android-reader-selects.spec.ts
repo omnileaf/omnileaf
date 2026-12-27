@@ -19,7 +19,7 @@ import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 const TOUCH_TARGET = 48;
 const SAVED_PRESET = "Evening scans";
 const PAGED_FIELDS = {
-  Page: ["Preset", "Reading mode", "Fit", "Page filter"],
+  Page: ["Preset", "Reading mode", "Fit page to", "Page filter"],
   Controls: ["Tap zones", "Left", "Middle", "Right", "Page turn"],
   Session: ["Duration"],
 } as const;

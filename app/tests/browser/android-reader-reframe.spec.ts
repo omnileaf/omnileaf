@@ -249,7 +249,7 @@ function expectSamePoint(one: readonly number[], other: readonly number[]) {
 }
 
 async function chooseFit(page: Page, sheet: Locator, fit: string) {
-  await sheet.getByRole("combobox", { name: "Fit" }).click();
+  await sheet.getByRole("combobox", { name: "Fit page to" }).click();
   await page.getByRole("option", { name: fit }).click();
 }
 

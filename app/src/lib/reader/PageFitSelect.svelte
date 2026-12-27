@@ -40,10 +40,14 @@
     : "flex flex-col gap-sm py-setting-grid-pad expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md expanded:min-block-setting-grid-row"}
 >
   {#if isOutlined}
-    <OutlinedSelect {...SHEET_SELECT} {...select} label={m.reader_fit()} />
+    <OutlinedSelect
+      {...SHEET_SELECT}
+      {...select}
+      label={m.reader_fit_page_to()}
+    />
   {:else}
     <label id="{id}-label" for={id} class="text-small font-medium">
-      {m.reader_fit()}
+      {m.reader_fit_page_to()}
     </label>
     <NativeSelect
       {...select}

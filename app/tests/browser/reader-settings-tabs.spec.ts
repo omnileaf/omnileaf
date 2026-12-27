@@ -84,7 +84,7 @@ const PAGED_ROWS: Readonly<
     { role: "radiogroup", name: "Apply to" },
     { role: "combobox", name: "Reading mode" },
     { role: "radiogroup", name: "Page layout" },
-    { role: "combobox", name: "Fit" },
+    { role: "combobox", name: "Fit page to" },
     { role: "combobox", name: "Page filter" },
     { role: "button", name: "Rotate" },
     { role: "radiogroup", name: "Background" },

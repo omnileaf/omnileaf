@@ -902,7 +902,7 @@ test.describe("a double tap on a phone", { tag: "@native" }, () => {
     await holdMotionAt(page, PART_WAY_MS);
     const sheet = await openSettings(page);
 
-    const fit = sheet.getByRole("combobox", { name: "Fit" });
+    const fit = sheet.getByRole("combobox", { name: "Fit page to" });
     await fit.click();
     await page.getByRole("option", { name: "Width" }).click();
     await expect(fit).toHaveText(/Width/u);
