@@ -22,10 +22,10 @@ use omnileaf_db::{
         BookToRead, Cover, LibraryRoot, MovesSoFar, NewRoot, PageDimensions, PageRequest, PageSize,
         PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
         SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, StandInKind as StoredKind,
-        TreeUri, add_root, book_bookmarks, book_copy_after, book_file_root, book_to_read,
-        bookmarked_roots, category_series_count, category_series_page, categoryless_series_count,
-        categoryless_series_page, choose_root_again, cover_location, emptied_series_place,
-        filter_choices as stored_filter_choices, folder_group_series_count,
+        TreeUri, UnfinishedMoves, add_root, book_bookmarks, book_copy_after, book_file_root,
+        book_to_read, bookmarked_roots, category_series_count, category_series_page,
+        categoryless_series_count, categoryless_series_page, choose_root_again, cover_location,
+        emptied_series_place, filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, in_one_read, library_root, library_roots,
         mark_root_available, mark_root_unavailable, missing_root_of_book, missing_root_of_series,
@@ -119,7 +119,6 @@ use crate::{
     series_overview::SeriesDetailSources,
     stand_ins::found,
     tree_standing::{BeingRead, TreeStandings},
-    unfinished_moves::UnfinishedMoves,
     unfinished_scans::{UnfinishedScan, UnfinishedScans},
 };
 
@@ -3235,7 +3234,7 @@ impl Library {
             .await?;
         self.let_reading_tree_go(&root.locator);
         self.unfinished_scans.forget(id);
-        self.unfinished_moves.forget(id);
+        self.unfinished_moves.forget(id.0);
         self.android_imports.forget_link(id);
         self.note_catalog_written();
         Ok(())
@@ -3600,7 +3599,6 @@ impl Library {
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderScan, LibraryError> {
         let (id, storage) = (FolderId(target.root), Arc::clone(&target.storage));
-        let moves = self.unfinished_moves.take(id);
         let FirstScan {
             found,
             unfinished,
@@ -3609,15 +3607,14 @@ impl Library {
             &self.store,
             target,
             layout,
-            &moves,
+            &self.unfinished_moves.of(id.0),
             should_stop,
             self.catalog_turns.wanted_from_silent(&*storage),
             self.noting_writes(on_progress),
         ))
         .await?;
-        self.unfinished_moves.leave_to(&moves.noted());
-        if !has_read_all {
-            self.unfinished_moves.keep(id, moves);
+        if has_read_all {
+            self.unfinished_moves.forget(id.0);
         }
         let how = RescanRequest {
             kept,
@@ -3643,21 +3640,20 @@ impl Library {
         how: &RescanRequest,
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<Rescan, LibraryError> {
-        let id = FolderId(target.root);
-        let moves = self.unfinished_moves.take(id);
+        let root = target.root;
+        let moves = self.unfinished_moves.of(root);
         let rescanned = self
-            .rescan_going_on_from(&moves, target, layout, how, on_progress)
+            .rescan_going_on_from(moves, target, layout, how, on_progress)
             .await?;
-        self.unfinished_moves.leave_to(&moves.noted());
-        if !matches!(rescanned.outcome, RescanOutcome::Rescanned(_)) {
-            self.unfinished_moves.keep(id, moves);
+        if matches!(rescanned.outcome, RescanOutcome::Rescanned(_)) {
+            self.unfinished_moves.forget(root);
         }
         Ok(rescanned)
     }
 
     async fn rescan_going_on_from(
         &self,
-        moves: &MovesSoFar,
+        moves: MovesSoFar,
         target: Target,
         layout: Layout,
         how: &RescanRequest,
@@ -3674,7 +3670,7 @@ impl Library {
                 removed_books: &how.removed_books,
                 series_renames: how.series_renames,
                 read_last: &how.read_last,
-                moves: moves.clone(),
+                moves,
             },
             |progress| {
                 if let ScanProgress::Reading { scanned, total } = progress {

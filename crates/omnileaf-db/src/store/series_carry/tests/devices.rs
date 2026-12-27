@@ -315,6 +315,7 @@ impl<'c> Device<'c> {
                     record_identified_books(&self.transaction, batch, &BookIdentities::default())
                         .unwrap();
                 follow_books(&self.transaction, &clock, (&moves, &filed.moves), &[]).unwrap();
+                moves.add(&filed.moves);
             }
         }
         self.write(|writer| writer.fill_in_joined_series(&moves.noted()).unwrap());

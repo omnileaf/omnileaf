@@ -19,6 +19,7 @@ use std::{
     time::Duration,
 };
 
+use omnileaf_db::rusqlite::Connection;
 use omnileaf_engine::{
     AndroidTree, DetailEdits, FileChanges, FileFate, FolderId, FolderRescan, FolderScan,
     FolderScanState, ImportStep, Library, LibraryError, LibraryListing, PowerMode, RemovalTarget,
@@ -26,7 +27,7 @@ use omnileaf_engine::{
     SeriesBookListing, Storage as StorageKind, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, LocalStorage, RefusedRead, Storage, StoredFile};
-use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_png};
+use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, colliding_books, page_png};
 use support::{FixedClock, ScratchFolder};
 use tokio::{
     sync::broadcast::Receiver,
@@ -34,6 +35,7 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+const DATABASE_FILE: &str = "library.sqlite";
 const TREE: &str = "content://documents.test/tree/shelf";
 const CLOUD: &str = "Sample Cloud Library";
 const DEVICE: &str = "Sample Device Library";
@@ -44,6 +46,7 @@ const LAST_FOLDER: &str = "Sample Series 04";
 const NAMED: &str = "Sample Series 07";
 const OTHER_NAMED: &str = "Sample Series 08";
 const GIVEN: &str = "Sample Series Renamed";
+const SETTLING: &str = "Sample Series 05/v01.cbz";
 const BOOKS: usize = 40;
 const RECORDED_TOGETHER: usize = 32;
 const LATE_BOOK: usize = 12;
@@ -162,11 +165,22 @@ impl Storage for ShelfStorage {
     }
 }
 
-/// Whether others make a scan give way midway, which is then finished by another.
+/// Whether a scan stops midway, since others make it give way, the catalog fails or nobody waits for it any more, and is then finished by another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reading {
     InOneGo,
     FinishedLater,
+    FinishedAfterAnError,
+    FinishedAfterBeingDropped,
+}
+
+impl Reading {
+    const EVERY: [Self; 4] = [
+        Self::InOneGo,
+        Self::FinishedLater,
+        Self::FinishedAfterAnError,
+        Self::FinishedAfterBeingDropped,
+    ];
 }
 
 struct Conditions;
@@ -185,7 +199,7 @@ struct Scanned {
     shelf: Arc<Shelf>,
     library: Arc<Library>,
     scratch: ScratchFolder,
-    _home: ScratchFolder,
+    home: ScratchFolder,
 }
 
 /// Lets a held opening go even when a test fails, since the library waits for it to end.
@@ -278,7 +292,7 @@ impl Scanned {
             shelf,
             library: Arc::new(library),
             scratch,
-            _home: home,
+            home,
         };
         let local = Path::new(DEVICE).join(DEVICE_SERIES).join("Local v01.cbz");
         fs::write(scanned.scratch.path().join(local), archive(1_000)).unwrap();
@@ -305,11 +319,48 @@ impl Scanned {
 
     /// Reads the cloud folder, whose last book is the one a scan gives way at.
     async fn reads(&self, reading: Reading, last: &Path) {
-        if reading == Reading::FinishedLater {
-            self.gives_way_at(last).await;
+        match reading {
+            Reading::InOneGo => {}
+            Reading::FinishedLater => self.gives_way_at(last).await,
+            Reading::FinishedAfterAnError => self.fails_over(&file_beside(last)).await,
+            Reading::FinishedAfterBeingDropped => self.is_dropped_at(last).await,
         }
         let rescan = self.rescans().await.await.unwrap();
         assert!(matches!(rescan.outcome, RescanOutcome::Rescanned(_)));
+    }
+
+    /// Reads the cloud folder while the catalog does not take in the row.
+    async fn fails_over(&self, row: &str) {
+        let catalog = self.does_not_take_in(row);
+        let id = self.id(CLOUD).await;
+
+        let rescan = self.library.rescan_folder(id).await;
+
+        assert!(
+            matches!(rescan, Err(LibraryError::Database(_))),
+            "{rescan:?}"
+        );
+        takes_in_everything_again(&catalog);
+    }
+
+    fn does_not_take_in(&self, row: &str) -> Connection {
+        let catalog = Connection::open(self.home.path().join(DATABASE_FILE)).unwrap();
+        catalog
+            .execute_batch(&format!(
+                "CREATE TRIGGER has_no_room BEFORE INSERT ON {row}
+                 BEGIN SELECT RAISE(ABORT, 'no room is left'); END"
+            ))
+            .unwrap();
+        catalog
+    }
+
+    async fn is_dropped_at(&self, book: &Path) {
+        let held = self.shelf.leave_unanswered(Path::new(CLOUD).join(book));
+        let rescan = self.rescans().await;
+        is_asked_for(&held);
+        rescan.abort();
+        assert!(rescan.await.unwrap_err().is_cancelled());
+        self.shelf.answers_again();
     }
 
     async fn gives_way_at(&self, book: &Path) {
@@ -364,6 +415,25 @@ impl Scanned {
         scanned.edits(LAST_FOLDER).await;
         fs::remove_dir_all(folder).unwrap();
         scanned.rescans().await.await.unwrap();
+        scanned
+    }
+
+    /// A library whose cloud folder holds a file listed as a book of the device's folder, which could not be read to tell them apart.
+    async fn with_a_file_waiting_to_settle(name: &str) -> Self {
+        let scanned = Self::new(name).await;
+        let twins = colliding_books(Compression::Stored).unwrap();
+        let device = scanned.scratch.path().join(DEVICE);
+        fs::write(device.join(DEVICE_SERIES).join("Local v02.cbz"), &twins[0]).unwrap();
+        let id = scanned.id(DEVICE).await;
+        scanned.library.rescan_folder(id).await.unwrap();
+        let unplugged = device.with_extension("unplugged");
+        fs::rename(&device, &unplugged).unwrap();
+        scanned.write(0..=RECORDED_TOGETHER);
+        let settling = scanned.shelf.device.join(CLOUD).join(SETTLING);
+        fs::create_dir_all(settling.parent().unwrap()).unwrap();
+        fs::write(settling, &twins[1]).unwrap();
+        scanned.library.add_folder(cloud()).await.unwrap();
+        fs::rename(&unplugged, &device).unwrap();
         scanned
     }
 
@@ -545,6 +615,24 @@ impl Scanned {
     fn listings(&self) -> usize {
         self.shelf.listings.load(Ordering::SeqCst)
     }
+}
+
+fn takes_in_everything_again(catalog: &Connection) {
+    catalog.execute_batch("DROP TRIGGER has_no_room").unwrap();
+}
+
+/// A file in the folder of the book.
+fn file_beside(book: &Path) -> String {
+    let folder = book.parent().unwrap().to_str().unwrap();
+    format!("book_file WHEN instr(new.location, '{folder}') > 0")
+}
+
+/// What is set on a series once the book is filed, which comes last in the write that files it.
+fn setting_after(book: &Path) -> String {
+    let book = book.to_str().unwrap();
+    format!(
+        "sync_register WHEN EXISTS (SELECT 1 FROM book_file WHERE instr(location, '{book}') > 0)"
+    )
 }
 
 fn is_asked_for(book: &mpsc::Receiver<()>) {
@@ -1122,7 +1210,7 @@ fn unedited(title: &str) -> (String, Option<Vec<String>>, bool) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_scan_finished_later_takes_along_what_was_set_on_a_series_whose_books_left_it_before() {
-    for reading in [Reading::InOneGo, Reading::FinishedLater] {
+    for reading in Reading::EVERY {
         let scanned = Scanned::new(&format!("edits-go-along-{reading:?}")).await;
         scanned.write(0..=RECORDED_TOGETHER);
         scanned.library.add_folder(cloud()).await.unwrap();
@@ -1146,7 +1234,7 @@ async fn a_scan_finished_later_takes_along_what_was_set_on_a_series_whose_books_
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_scan_finished_later_joins_a_series_that_held_no_book_when_it_began() {
-    for reading in [Reading::InOneGo, Reading::FinishedLater] {
+    for reading in Reading::EVERY {
         let name = format!("joins-as-in-one-go-{reading:?}");
         let scanned = Scanned::with_edits_left_behind(&name).await;
         scanned.write_naming(RENAMED_FOLDER, 10..10 + RECORDED_TOGETHER, NAMED);
@@ -1163,7 +1251,7 @@ async fn a_scan_finished_later_joins_a_series_that_held_no_book_when_it_began() 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_scan_finished_later_splits_a_series_as_one_go_does() {
-    for reading in [Reading::InOneGo, Reading::FinishedLater] {
+    for reading in Reading::EVERY {
         let scanned = Scanned::new(&format!("splits-as-in-one-go-{reading:?}")).await;
         scanned.write(0..=RECORDED_TOGETHER);
         scanned.library.add_folder(cloud()).await.unwrap();
@@ -1186,23 +1274,36 @@ async fn a_scan_finished_later_splits_a_series_as_one_go_does() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_folder_whose_adding_is_finished_later_joins_a_series_that_held_no_book_when_it_began() {
-    for reading in [Reading::InOneGo, Reading::FinishedLater] {
+    for reading in [
+        Reading::InOneGo,
+        Reading::FinishedLater,
+        Reading::FinishedAfterAnError,
+    ] {
         let name = format!("added-as-in-one-go-{reading:?}");
         let scanned = Scanned::with_edits_left_behind(&name).await;
         scanned.removes(CLOUD).await.await.unwrap();
         scanned.write_naming(RENAMED_FOLDER, 10..10 + RECORDED_TOGETHER, NAMED);
         scanned.write_naming(LAST_FOLDER, [91], NAMED);
-        let last = Path::new(CLOUD).join(LAST_FOLDER).join("v91.cbz");
+        let last = Path::new(LAST_FOLDER).join("v91.cbz");
 
-        if reading == Reading::InOneGo {
-            scanned.adds_the_cloud_folder().await.unwrap();
-        } else {
-            let held = scanned.shelf.leave_unanswered(last);
-            let adding = scanned.adds_the_cloud_folder();
-            is_asked_for(&held);
-            scanned.gives_way_to_a_removal(adding).await;
-            scanned.shelf.answers_again();
-            scanned.rescans().await.await.unwrap();
+        match reading {
+            Reading::InOneGo => scanned.adds_the_cloud_folder().await.unwrap(),
+            Reading::FinishedAfterAnError => {
+                let catalog = scanned.does_not_take_in(&file_beside(&last));
+                let added = scanned.library.add_folder(cloud()).await;
+                assert!(matches!(added, Err(LibraryError::Database(_))), "{added:?}");
+                takes_in_everything_again(&catalog);
+                scanned.rescans().await.await.unwrap();
+            }
+            Reading::FinishedLater | Reading::FinishedAfterBeingDropped => {
+                let last = Path::new(CLOUD).join(last);
+                let held = scanned.shelf.leave_unanswered(last);
+                let adding = scanned.adds_the_cloud_folder();
+                is_asked_for(&held);
+                scanned.gives_way_to_a_removal(adding).await;
+                scanned.shelf.answers_again();
+                scanned.rescans().await.await.unwrap();
+            }
         }
 
         let titles = scanned.titles().await;
@@ -1240,5 +1341,59 @@ async fn a_scan_finished_later_joins_no_series_that_got_other_books_meanwhile() 
             titles.contains(&named),
             "{came_with_its_folder}: {titles:?}"
         );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_finished_after_an_error_takes_no_account_of_what_the_catalog_did_not_take_in() {
+    let scanned = Scanned::new("error-leaves-nothing").await;
+    scanned.write(0..=RECORDED_TOGETHER);
+    scanned.library.add_folder(cloud()).await.unwrap();
+    scanned.edits(CLOUD_SERIES).await;
+    fs::remove_dir_all(scanned.shelf.device.join(CLOUD).join(CLOUD_SERIES)).unwrap();
+    scanned.write_naming(RENAMED_FOLDER, 0..RECORDED_TOGETHER, NAMED);
+    scanned.write_naming(LAST_FOLDER, [RECORDED_TOGETHER], OTHER_NAMED);
+    let last = Path::new(LAST_FOLDER).join("v32.cbz");
+    scanned.fails_over(&setting_after(&last)).await;
+    scanned.write_naming(LAST_FOLDER, [RECORDED_TOGETHER], NAMED);
+
+    scanned.reads(Reading::InOneGo, &last).await;
+
+    let titles = scanned.titles().await;
+    assert!(titles.contains(&edited(GIVEN)), "{titles:?}");
+}
+
+/// How the app behaves over a file that waits to settle, once every other book has been read.
+#[derive(Clone, Copy, Debug)]
+enum WhileSettling {
+    GivesWay,
+    StaysSilent,
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_whose_app_falls_silent_over_a_file_waiting_to_settle_keeps_the_edits() {
+    for while_settling in [WhileSettling::GivesWay, WhileSettling::StaysSilent] {
+        let name = format!("silent-while-settling-{while_settling:?}");
+        let scanned = Scanned::with_a_file_waiting_to_settle(&name).await;
+        scanned.edits(CLOUD_SERIES).await;
+        fs::remove_dir_all(scanned.shelf.device.join(CLOUD).join(CLOUD_SERIES)).unwrap();
+        scanned.write_naming(RENAMED_FOLDER, 0..=RECORDED_TOGETHER, NAMED);
+
+        match while_settling {
+            WhileSettling::GivesWay => scanned.gives_way_at(Path::new(SETTLING)).await,
+            WhileSettling::StaysSilent => {
+                let settling = Path::new(CLOUD).join(SETTLING);
+                scanned.shelf.late.lock().unwrap().insert(settling);
+                scanned.rescans().await.await.unwrap();
+                assert!(scanned.shelf.is_refusing());
+                scanned.shelf.late.lock().unwrap().clear();
+                scanned.shelf.answers_late();
+            }
+        }
+        scanned.reads(Reading::InOneGo, Path::new(SETTLING)).await;
+
+        let titles = scanned.titles().await;
+        let given = titles.iter().filter(|series| **series == edited(GIVEN));
+        assert_eq!(given.count(), 1, "{while_settling:?}: {titles:?}");
     }
 }

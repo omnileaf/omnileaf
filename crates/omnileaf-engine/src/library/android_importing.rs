@@ -300,7 +300,7 @@ impl Library {
             })
             .await?;
         self.unfinished_scans.forget(folder);
-        self.unfinished_moves.forget(folder);
+        self.unfinished_moves.forget(folder.0);
         self.note_catalog_written();
         Ok(())
     }

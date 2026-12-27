@@ -151,14 +151,17 @@ impl Store {
     {
         let clock = Arc::clone(&self.clock);
         let subscribers = self.subscribers.clone();
-        let so_far = so_far.clone();
+        let (so_far, noting) = (so_far.clone(), so_far.clone());
         let filed = self.database.write_deferring_volume_counts_then(
             move |transaction| {
                 let (value, moved) = job(transaction)?;
                 let changed = follow_books(transaction, clock.as_ref(), (&so_far, &moved), &[])?;
-                Ok((value, changed))
+                Ok((value, changed, moved))
             },
-            move |(_, changed)| announce_any(&subscribers, changed.as_ref()),
+            move |(_, changed, moved)| {
+                noting.add(moved);
+                announce_any(&subscribers, changed.as_ref());
+            },
         );
         async move { Ok(filed.await?.0) }
     }
@@ -180,6 +183,7 @@ impl Store {
 
         let clock = Arc::clone(&self.clock);
         let subscribers = self.subscribers.clone();
+        let noting = so_far.clone();
         self.database
             .write_deferring_volume_counts_then(
                 move |transaction| {
@@ -198,9 +202,12 @@ impl Store {
                     let mut previous = std::mem::take(&mut batch.displaced);
                     previous.extend(batch.replaced.iter().map(|file| file.previous));
                     remove_books_without_files(transaction, &previous)?;
-                    Ok(changed)
+                    Ok((changed, moved))
                 },
-                move |changed| announce_any(&subscribers, changed.as_ref()),
+                move |(changed, moved)| {
+                    noting.add(moved);
+                    announce_any(&subscribers, changed.as_ref());
+                },
             )
             .await
             .map(drop)
@@ -292,8 +299,10 @@ fn follow_books(
     (so_far, moved_now): (&MovesSoFar, &SeriesMoves),
     replaced: &[(BookId, BookId)],
 ) -> Result<Option<Changed>, Error> {
-    let copies = {
-        let mut moves = so_far.lock();
+    let copies = if moved_now.is_empty() {
+        Vec::new()
+    } else {
+        let mut moves = so_far.noted();
         moves.extend(moved_now.clone());
         copies_with_books(transaction, moved_now, &moves)?
     };

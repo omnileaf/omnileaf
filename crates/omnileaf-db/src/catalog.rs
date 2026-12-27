@@ -193,7 +193,7 @@ pub use series_listing::{
 };
 #[cfg(test)]
 pub(crate) use series_moves::HAS_BOOKS;
-pub use series_moves::{MovesSoFar, SeriesMoves};
+pub use series_moves::{MovesSoFar, SeriesMoves, UnfinishedMoves};
 pub(crate) use series_moves::{has_books, has_books_outside, series_joined_instead_of};
 pub use series_overview::{
     SeriesOverview, series_numberings, series_overview, series_volumes_read,

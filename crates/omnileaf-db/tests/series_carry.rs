@@ -253,6 +253,28 @@ async fn notes_where_books_went_though_nobody_waits_for_the_write_any_more() {
 }
 
 #[tokio::test]
+async fn notes_nothing_of_a_write_the_catalog_did_not_take_in() {
+    let shelf = Shelf::edited("carry-not-taken-in", 1).await;
+    let moves = MovesSoFar::default();
+    shelf
+        .store
+        .database()
+        .write(|transaction| {
+            Ok(transaction.execute_batch(
+                "CREATE TRIGGER takes_in_no_edit BEFORE INSERT ON sync_register
+                 BEGIN SELECT RAISE(ABORT, 'no room is left'); END",
+            )?)
+        })
+        .await
+        .unwrap();
+
+    let filed = shelf.filing(&moves, true).await;
+
+    assert!(filed.is_err());
+    assert_eq!(moves.noted(), SeriesMoves::default());
+}
+
+#[tokio::test]
 async fn fills_in_many_series_some_at_a_time() {
     let shelf = Shelf::lacking_everything("carry-in-batches", 201).await;
     let commits = Arc::new(AtomicUsize::new(0));
