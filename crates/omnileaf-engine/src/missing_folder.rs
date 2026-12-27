@@ -403,6 +403,7 @@ mod tests {
     const HELD: TreeStanding = TreeStanding {
         is_volume_mounted: true,
         is_granted: true,
+        is_there: true,
     };
 
     #[derive(Clone, Copy)]
@@ -438,6 +439,7 @@ mod tests {
     async fn says_at_once_android_took_away_a_folder_whose_grant_is_gone_from_a_mounted_volume() {
         let refused = Some(TreeStanding {
             is_granted: false,
+            is_there: false,
             ..HELD
         });
         for scan in [Scan::NotYet, Scan::Failed] {
@@ -463,6 +465,7 @@ mod tests {
             let out = Some(TreeStanding {
                 is_volume_mounted: false,
                 is_granted,
+                is_there: false,
             });
             for scan in [Scan::NotYet, Scan::Failed] {
                 let problems = problems_on_the_device(out, scan).await;

@@ -921,6 +921,11 @@ async fn reports_an_android_folder_that_looks_empty_as_looking_empty_not_as_lost
 const HELD: TreeStanding = TreeStanding {
     is_volume_mounted: true,
     is_granted: true,
+    is_there: true,
+};
+const DELETED: TreeStanding = TreeStanding {
+    is_there: false,
+    ..HELD
 };
 const GRANT_GONE: TreeStanding = TreeStanding {
     is_granted: false,
@@ -1023,6 +1028,33 @@ async fn waits_for_a_scan_of_this_run_before_calling_a_folder_missing() {
 
     assert_eq!(at_launch, []);
     assert_eq!(problems_of(&reopened).await, [FolderProblem::Missing]);
+}
+
+#[tokio::test]
+async fn tells_of_a_deleted_folder_before_any_scan_of_this_run() {
+    let (home, tree, _now, library) = unreachable_phone_tree("tree-deleted", DELETED).await;
+    drop(library);
+    let (now, reopened) = StandingNow::answering(open_reading(home.path(), &tree).await, DELETED);
+
+    let at_launch = problems_of(&reopened).await;
+    let waiting_at_launch = waiting(&reopened).await;
+    now.becomes(HELD);
+
+    assert_eq!(at_launch, [FolderProblem::Missing]);
+    assert_eq!(waiting_at_launch, []);
+    assert_eq!(problems_of(&reopened).await, []);
+}
+
+#[tokio::test]
+async fn names_a_deleted_folder_as_waiting_once_it_is_put_back() {
+    let (_home, _tree, now, library) = unreachable_phone_tree("tree-put-back", DELETED).await;
+    let linked = linked_folder(&library).await.id;
+    let while_gone = waiting(&library).await;
+
+    now.becomes(HELD);
+
+    assert_eq!(while_gone, []);
+    assert_eq!(waiting(&library).await, [linked]);
 }
 
 #[tokio::test]
