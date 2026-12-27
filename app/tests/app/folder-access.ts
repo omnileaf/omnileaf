@@ -1,4 +1,8 @@
-import { ANDROID_TEST_APP_ID, adbShell } from "./android-settings.ts";
+import {
+  ANDROID_TEST_APP_ID,
+  ANDROID_TEST_MAIN_COMPONENT,
+  adbShell,
+} from "./android-settings.ts";
 import { scrollToAndTap } from "./scroll-to-row.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
@@ -10,7 +14,7 @@ const CLEAR_ACCESS = xpath(
   "//*[@resource-id='com.android.settings:id/button'][@text='CLEAR ACCESS' or @text='Clear access']",
 );
 
-/** Taps Clear access on the app's own storage page in Android's Settings, which takes back every folder a person granted it. */
+/** Taps Clear access on the app's own storage page in Android's Settings, which takes back every folder a person granted it. The app comes back before its page is asked for, since Android freezes an app it has covered for a few seconds. */
 export async function clearFolderAccess(session: Session): Promise<void> {
   await adbShell(
     "am",
@@ -25,5 +29,6 @@ export async function clearFolderAccess(session: Session): Promise<void> {
   await session.inNativeContext(async () => {
     await scrollToAndTap(session, STORAGE_AND_CACHE);
     await scrollToAndTap(session, CLEAR_ACCESS);
+    await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
   });
 }
