@@ -83,6 +83,14 @@ internal class DocumentHelpers(
         }
     }
 
+    fun end(app: String) {
+        synchronized(kept) {
+            val ended = kept.remove(app) ?: return
+            ended.ending?.cancel()
+            ended.helper.end()
+        }
+    }
+
     private fun helperOf(app: String): DocumentHelper =
         synchronized(kept) {
             val current = kept[app]

@@ -3,6 +3,7 @@ package app.omnileaf.folderaccess
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,10 +17,13 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 private const val MODIFIED_SECONDS = 1_700_000_000L
 private const val WAIT_SECONDS = 10L
 private const val LARGE_MEGABYTES = 200
+private const val ENDINGS = 200
+private const val LONGER_THAN_ANY_WAIT_MS = 60_000
 
 /** A document whose provider answers nothing for as long as it is told to be silent. */
 private class ServedBytes(
@@ -66,7 +70,15 @@ private class ServedBytes(
 
     @Volatile var readsFail = false
 
-    override fun stat() = DocumentStat(listedSize.toLong(), MODIFIED_SECONDS)
+    @Volatile var isSizeSilent = false
+
+    override fun stat(): DocumentStat {
+        if (isSizeSilent) {
+            asked.countDown()
+            silence?.await()
+        }
+        return DocumentStat(listedSize.toLong(), MODIFIED_SECONDS)
+    }
 
     override fun read(
         into: ByteArray,
@@ -88,6 +100,13 @@ private class Full(
     private val exchange: Exchange,
     private var room: Int,
 ) : Exchange by exchange {
+    @Volatile var isClosed = false
+
+    override fun close() {
+        isClosed = true
+        exchange.close()
+    }
+
     override val questions =
         object : FilterOutputStream(exchange.questions) {
             override fun write(
@@ -105,6 +124,14 @@ private class Full(
 /** Answers on threads of its own, as the helper process does. */
 private class ThreadHelper : TransferHelper<ServedBytes> {
     var rests = 0
+    var patienceMs = GIVEN_UP_AFTER_MS
+    val served: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+    val ended: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+    val exchanges: MutableList<Full> = Collections.synchronizedList(mutableListOf())
+
+    /** What a document waits for before a process has it. */
+    @Volatile var starting: CountDownLatch? = null
+    val isStarting = CountDownLatch(1)
     var refusal: Exception? = null
 
     /** How many bytes it takes before it is full. */
@@ -114,11 +141,15 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
     var isGone = false
 
     override fun serve(
+        process: Int,
         document: ServedBytes,
         work: HelperWork,
     ): Exchange {
         refusal?.let { throw it }
-        val (ours, theirs) = exchangePair()
+        served += process
+        isStarting.countDown()
+        starting?.await()
+        val (ours, theirs) = exchangePair(patienceMs)
         Thread {
             theirs.use {
                 if (isGone) return@Thread
@@ -131,11 +162,15 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
                 }
             }
         }.apply { isDaemon = true }.start()
-        return Full(ours, room)
+        return Full(ours, room).also(exchanges::add)
     }
 
-    override fun rest() {
+    override fun rest(process: Int) {
         rests += 1
+    }
+
+    override fun end(process: Int) {
+        ended += process
     }
 }
 
@@ -254,7 +289,7 @@ class TransfersTest {
             val documents = List(3) { ServedBytes() }
 
             val failures =
-                listOf<(ServedBytes) -> Closeable>(transfers::read, transfers::write, transfers::writeToReadBack)
+                listOf<(ServedBytes) -> Closeable>({ transfers.read(it) }, transfers::write, transfers::writeToReadBack)
                     .zip(documents)
                     .map { (begin, document) -> runCatching { begin(document) }.exceptionOrNull() }
 
@@ -357,5 +392,198 @@ class TransfersTest {
         second.close()
 
         assertEquals(1, helper.rests)
+    }
+
+    private fun silent(isSizeSilent: Boolean = false) =
+        ServedBytes(bytes).also {
+            it.silence = CountDownLatch(1)
+            it.isSizeSilent = isSizeSilent
+        }
+
+    private fun reading(
+        document: ServedBytes,
+        ending: TransferEnding = TransferEnding(),
+    ): Future<Result<ByteArray>> =
+        beside.submit<Result<ByteArray>> { runCatching { transfers.read(document, ending).use { it.readBytes() } } }
+
+    /** A read that has come as far as waiting for the answer of another. */
+    private fun waitingBehindAnother(ending: TransferEnding = TransferEnding()): Future<Result<ByteArray>> {
+        val runner = AtomicReference<Thread>()
+        val read =
+            beside.submit<Result<ByteArray>> {
+                runner.set(Thread.currentThread())
+                runCatching { transfers.read(ServedBytes(bytes), ending).use { it.readBytes() } }
+            }
+        while (runner.get()?.state != Thread.State.WAITING) assertFalse(read.isDone)
+        return read
+    }
+
+    private fun assertEnded(reading: Future<Result<ByteArray>>) {
+        val failure = reading.soon().exceptionOrNull()
+        assertTrue("$failure", failure is IOException)
+    }
+
+    private fun assertReads() = assertArrayEquals(bytes, reading(ServedBytes(bytes)).soon().getOrThrow())
+
+    @Test
+    fun `a read that waits is ended at once and the next one starts in a process of its own`() {
+        helper.patienceMs = LONGER_THAN_ANY_WAIT_MS
+        for (isSizeSilent in listOf(true, false)) {
+            val document = silent(isSizeSilent)
+            val ending = TransferEnding()
+            val read = reading(document, ending)
+            document.asked.await()
+
+            ending.endNow()
+
+            assertEnded(read)
+            assertTrue(helper.exchanges.last().isClosed)
+            assertEquals(helper.served.last(), helper.ended.last())
+            assertReads()
+        }
+        assertEquals(listOf(0, 1, 1, 2), helper.served)
+        assertEquals(listOf(0, 1), helper.ended)
+    }
+
+    @Test
+    fun `a read already given up on is ended too`() {
+        val document = silent()
+        val ending = TransferEnding()
+        assertEnded(reading(document, ending))
+        assertEquals(false, helper.exchanges.single().isClosed)
+
+        ending.endNow()
+
+        assertTrue(helper.exchanges.single().isClosed)
+        assertEquals(listOf(0), helper.ended)
+        assertReads()
+    }
+
+    @Test
+    fun `a read ended before it began never asks a helper`() {
+        val document = ServedBytes(bytes)
+        val ending = TransferEnding().apply { endNow() }
+
+        assertEnded(reading(document, ending))
+
+        assertEquals(listOf("closed here"), document.steps)
+        assertEquals(emptyList<Int>(), helper.served)
+        assertReads()
+    }
+
+    @Test
+    fun `a read ended as its helper starts holds up no other`() {
+        val starting = CountDownLatch(1)
+        helper.starting = starting
+        val ending = TransferEnding()
+        val read = reading(ServedBytes(bytes), ending)
+        helper.isStarting.await()
+
+        ending.endNow()
+
+        helper.starting = null
+        assertReads()
+        assertEquals(emptyList<Int>(), helper.ended)
+        starting.countDown()
+        assertEnded(read)
+        assertEquals(listOf(0), helper.ended)
+        assertTrue(helper.exchanges.all { it.isClosed })
+    }
+
+    @Test
+    fun `a read that waits for another's answer is ended without the other`() {
+        helper.patienceMs = LONGER_THAN_ANY_WAIT_MS
+        val document = silent()
+        val other = reading(document)
+        document.asked.await()
+        val ending = TransferEnding()
+        val waiting = waitingBehindAnother(ending)
+
+        ending.endNow()
+
+        assertEnded(waiting)
+        document.silence?.countDown()
+        assertArrayEquals(bytes, other.soon().getOrThrow())
+        assertEquals(emptyList<Int>(), helper.ended)
+    }
+
+    @Test
+    fun `ending a read frees those that wait behind it, whoever else is unanswered`() {
+        helper.patienceMs = LONGER_THAN_ANY_WAIT_MS
+        val (document, silentToo) = List(2) { silent() }
+        val ending = TransferEnding()
+        val opened = listOf(transfers.read(document, ending), transfers.read(silentToo))
+        val (read, other) = opened.map { beside.submit<Result<ByteArray>> { runCatching { it.use { it.readBytes() } } } }
+        listOf(document, silentToo).forEach { it.asked.await() }
+        val waiting = waitingBehindAnother()
+
+        ending.endNow()
+
+        assertArrayEquals(bytes, waiting.soon().getOrThrow())
+        assertEnded(read)
+        silentToo.silence?.countDown()
+        assertArrayEquals(bytes, other.soon().getOrThrow())
+        assertEquals(listOf(0), helper.ended)
+    }
+
+    @Test
+    fun `ending a read leaves a write in the same process to finish`() {
+        helper.patienceMs = LONGER_THAN_ANY_WAIT_MS
+        val written = ServedBytes()
+        val output = transfers.write(written)
+        val document = silent()
+        val ending = TransferEnding()
+        val read = reading(document, ending)
+        document.asked.await()
+
+        ending.endNow()
+
+        assertEnded(read)
+        assertReads()
+        assertEquals(emptyList<Int>(), helper.ended)
+        output.use { it.write(bytes) }
+        assertArrayEquals(bytes, written.writing.taken.toByteArray())
+        assertEquals(listOf(0), helper.ended)
+    }
+
+    @Test
+    fun `ending a read nobody waits in keeps its helper`() {
+        val ending = TransferEnding()
+        val opened = transfers.read(ServedBytes(bytes), ending)
+
+        ending.endNow()
+
+        assertThrows(IOException::class.java) { opened.read() }
+        assertTrue(helper.exchanges.single().isClosed)
+        assertReads()
+        assertEquals(listOf(0, 0) to emptyList<Int>(), helper.served to helper.ended)
+    }
+
+    @Test
+    fun `ending a read that is over changes nothing`() {
+        val ending = TransferEnding()
+        transfers.read(ServedBytes(bytes), ending).use { it.readBytes() }
+
+        repeat(2) { ending.endNow() }
+
+        assertReads()
+        assertEquals(listOf(0, 0) to emptyList<Int>(), helper.served to helper.ended)
+    }
+
+    @Test
+    fun `a read ended at any moment leaves the next one free`() {
+        helper.patienceMs = LONGER_THAN_ANY_WAIT_MS
+        repeat(ENDINGS) { turn ->
+            val ending = TransferEnding()
+            val read = reading(ServedBytes(bytes), ending)
+            repeat(turn * turn) { Thread.onSpinWait() }
+
+            ending.endNow()
+
+            assertReads()
+            read.soon().onSuccess { assertArrayEquals(bytes, it) }.onFailure { assertTrue("$it", it is IOException) }
+        }
+        assertTrue(helper.exchanges.all { it.isClosed })
+        assertEquals(helper.served.last(), helper.ended.size)
     }
 }

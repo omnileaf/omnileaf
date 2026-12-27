@@ -6,11 +6,15 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 
-private const val GIVEN_UP_AFTER_MS = 300
+internal const val GIVEN_UP_AFTER_MS = 300
 
 private class SocketExchange(
     private val socket: Socket,
 ) : Exchange {
+    init {
+        socket.tcpNoDelay = true
+    }
+
     override val questions = socket.getOutputStream()
     override val answers = PushbackInputStream(socket.getInputStream())
 
@@ -29,12 +33,17 @@ private class SocketExchange(
 
     override fun stopAsking() = socket.shutdownOutput()
 
+    override fun hangUp() {
+        socket.shutdownInput()
+        socket.shutdownOutput()
+    }
+
     override fun close() = socket.close()
 }
 
 /** The app's end, which gives up on a silent helper after a while, and the helper's, which waits for as long as it takes. */
-internal fun exchangePair(): Pair<Exchange, Exchange> =
+internal fun exchangePair(givenUpAfterMs: Int = GIVEN_UP_AFTER_MS): Pair<Exchange, Exchange> =
     ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
-        val ours = Socket(server.inetAddress, server.localPort).apply { soTimeout = GIVEN_UP_AFTER_MS }
+        val ours = Socket(server.inetAddress, server.localPort).apply { soTimeout = givenUpAfterMs }
         SocketExchange(ours) to SocketExchange(server.accept())
     }

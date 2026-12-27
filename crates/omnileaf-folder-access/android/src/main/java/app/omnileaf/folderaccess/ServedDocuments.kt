@@ -17,7 +17,7 @@ import java.io.OutputStream
 
 /** Where Android mounts the files whose reads and writes the app that opened them answers one by one. */
 private const val SERVED_UNDER = "/mnt/appfuse/"
-private const val ONLY_HELPER = "backups"
+private const val HELPERS = "backups"
 private const val ANSWER_LIMIT_MS = 60_000L
 
 /**
@@ -32,8 +32,11 @@ public class ServedDocuments private constructor(
     /** Tells from the descriptor's link alone, since asking the file itself anything would already wait for its provider. */
     public fun isServed(document: ParcelFileDescriptor): Boolean = Os.readlink("/proc/self/fd/${document.fd}").startsWith(SERVED_UNDER)
 
-    /** Takes the document over, as each of these does. */
-    public fun read(document: ParcelFileDescriptor): ServedInput = transfers.read(document)
+    /** Takes the document over, as each of these does; [ending] can end this read alone, even while it is being opened. */
+    public fun read(
+        document: ParcelFileDescriptor,
+        ending: TransferEnding = TransferEnding(),
+    ): ServedInput = transfers.read(document, ending)
 
     public fun write(document: ParcelFileDescriptor): ServedOutput = transfers.write(document)
 
@@ -55,14 +58,19 @@ private class IsolatedTransfers(
     private val helpers = DocumentHelpers(CoroutineScope(SupervisorJob() + Dispatchers.IO)) { IsolatedHelper(context).start() }
 
     override fun serve(
+        process: Int,
         document: ParcelFileDescriptor,
         work: HelperWork,
     ): Exchange {
         val (ours, theirs) = ParcelFileDescriptor.createSocketPair()
-        return handOver(ours, theirs, { helpers.serve(ONLY_HELPER, document.fd, it.fd, work) }, ::SocketExchange)
+        return handOver(ours, theirs, { helpers.serve(name(process), document.fd, it.fd, work) }, ::SocketExchange)
     }
 
-    override fun rest() = helpers.dismiss(ONLY_HELPER)
+    override fun rest(process: Int) = helpers.dismiss(name(process))
+
+    override fun end(process: Int) = helpers.end(name(process))
+
+    private fun name(process: Int) = "$HELPERS$process"
 }
 
 private class SocketExchange(
@@ -89,6 +97,8 @@ private class SocketExchange(
     }
 
     override fun stopAsking() = Os.shutdown(end, OsConstants.SHUT_WR)
+
+    override fun hangUp() = Os.shutdown(end, OsConstants.SHUT_RDWR)
 
     override fun close() = socket.close()
 }

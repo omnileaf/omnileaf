@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import app.omnileaf.folderaccess.ServedDocuments
+import app.omnileaf.folderaccess.TransferEnding
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -18,9 +19,13 @@ internal class DocumentFiles(
     private val resolver = context.contentResolver
     private val served = ServedDocuments.of(context)
 
-    fun read(document: Uri): InputStream? {
+    /** [ending] reaches only a document its provider answers for piece by piece. */
+    fun read(
+        document: Uri,
+        ending: TransferEnding = TransferEnding(),
+    ): InputStream? {
         val opened = resolver.openAssetFileDescriptor(document, "r") ?: return null
-        return if (isServed(opened)) served.read(opened.parcelFileDescriptor) else opened.createInputStream()
+        return if (isServed(opened)) served.read(opened.parcelFileDescriptor, ending) else opened.createInputStream()
     }
 
     /** The size of the regular file behind the document, or null for a pipe, which has none. */

@@ -7,7 +7,8 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 private const val BYTE = 0xff
 
@@ -21,106 +22,213 @@ internal interface Exchange : Closeable {
 
     /** Has the helper let go of the document once it can, while its end can still be heard. */
     fun stopAsking()
+
+    /** Ends whatever either end waits for, from any thread, without closing this one. */
+    fun hangUp()
 }
 
-/** Hands documents to a process that can stay stuck in one without holding up the app. */
+/** Hands documents to numbered processes that can stay stuck in one without holding up the app. */
 internal interface TransferHelper<in D> {
     fun serve(
+        process: Int,
         document: D,
         work: HelperWork,
     ): Exchange
 
-    /** Called whenever no document handed over is in use any more. */
-    fun rest()
+    /** Called whenever no document handed to the process is in use any more. */
+    fun rest(process: Int)
+
+    /** Ends a process that no document will be handed to again. */
+    fun end(process: Int)
 }
 
-/** Moves documents through a helper, one step at a time each, and asks nothing new of it while a provider leaves it stuck. */
+/** Ends the one transfer it is given to, whether that has begun or not. */
+public class TransferEnding {
+    private var isAskedFor = false
+    private var end: () -> Unit = {}
+
+    /** Can be called from any thread, and keeps no later transfer waiting for this one's provider. */
+    public fun endNow() {
+        synchronized(this) {
+            isAskedFor = true
+            end
+        }()
+    }
+
+    internal fun onceAskedFor(end: () -> Unit) {
+        val isLate =
+            synchronized(this) {
+                this.end = end
+                isAskedFor
+            }
+        if (isLate) end()
+    }
+}
+
+/** Moves documents through a helper process, one step at a time each, and asks nothing new of one a provider leaves stuck. */
 internal class Transfers<in D : Closeable>(
     private val helper: TransferHelper<D>,
 ) {
-    private val waits = mutableSetOf<CountDownLatch>()
-    private val stuck = mutableListOf<Exchange>()
-    private var open = 0
+    private class Process(
+        val number: Int,
+    ) {
+        val waits = mutableSetOf<Any>()
+        val stuck = mutableListOf<Exchange>()
+        var open = 0
+    }
 
-    fun read(document: D): ServedInput = ServedInput(begin(document, HelperWork.READ))
+    private val lock = ReentrantLock()
+    private val changed = lock.newCondition()
+    private var current = Process(0)
+
+    fun read(
+        document: D,
+        ending: TransferEnding = TransferEnding(),
+    ): ServedInput = ServedInput(begin(document, HelperWork.READ, ending))
 
     fun write(document: D): ServedOutput = ServedOutput(begin(document, HelperWork.WRITE))
 
     fun writeToReadBack(document: D): ServedOutput = ServedOutput(begin(document, HelperWork.WRITE_AND_READ_BACK))
 
-    /**
-     * Closes the app's own copy before the helper is asked for anything, since closing a document waits for any write of
-     * it that is stuck. It first waits for the answers others wait for, as one of them may turn out never to come.
-     */
+    /** Closes the app's own copy before the helper is asked for anything, since closing waits for any stuck write of the document. */
     private fun begin(
         document: D,
         work: HelperWork,
-    ): Transfer = document.use { begin { helper.serve(it, work) } }
+        ending: TransferEnding = TransferEnding(),
+    ): Transfer =
+        document.use {
+            Transfer().also { transfer ->
+                ending.onceAskedFor(transfer::endNow)
+                transfer.begin { process -> helper.serve(process, it, work) }
+            }
+        }
 
-    private fun begin(serve: () -> Exchange): Transfer {
-        synchronized(this) { waits.toList() }.forEach(CountDownLatch::await)
-        synchronized(this) {
-            stuck.filter(Exchange::hasSpoken).forEach {
-                stuck -= it
+    /** Has every later transfer go to a new process, and ends this one once no other transfer uses it. */
+    private fun retire(process: Process) {
+        if (process !== current) return
+        current = Process(process.number + 1)
+        process.waits.clear()
+        changed.signalAll()
+        if (process.open == 0) end(process)
+    }
+
+    private fun leave(process: Process) {
+        process.open -= 1
+        if (process.open > 0) return
+        if (process === current) helper.rest(process.number) else end(process)
+    }
+
+    private fun end(process: Process) {
+        process.stuck.forEach(Exchange::close)
+        process.stuck.clear()
+        helper.end(process.number)
+    }
+
+    private fun overAlready(): Nothing = throw IOException("this transfer has ended")
+
+    inner class Transfer : Closeable {
+        private var process: Process? = null
+        private var exchange: Exchange? = null
+        private var isAsking = false
+        private var isOver = false
+
+        fun begin(serve: (process: Int) -> Exchange) {
+            val process = lock.withLock { joined() }
+            var served: Exchange? = null
+            try {
+                served = serve(process.number)
+            } finally {
+                lock.withLock {
+                    exchange = served
+                    if (served == null || isOver) letGo()
+                }
+            }
+            lock.withLock { if (isOver) overAlready() }
+        }
+
+        /** Waits first for the answers others wait for, as one of them may turn out never to come. */
+        private fun joined(): Process {
+            val (before, waits) = current.let { it to it.waits.toList() }
+            while (!isOver && waits.any(before.waits::contains)) changed.await()
+            if (isOver) overAlready()
+            val process = current
+            process.stuck.filter(Exchange::hasSpoken).forEach {
+                process.stuck -= it
                 it.close()
             }
-            if (stuck.isNotEmpty()) throw IOException("an earlier transfer is still unanswered")
-            open += 1
+            if (process.stuck.isNotEmpty()) throw IOException("an earlier transfer is still unanswered")
+            process.open += 1
+            this.process = process
+            return process
         }
-        var transfer: Transfer? = null
-        try {
-            return Transfer(serve()).also { transfer = it }
-        } finally {
-            if (transfer == null) ended()
-        }
-    }
-
-    private fun ended() {
-        val isLast =
-            synchronized(this) {
-                open -= 1
-                open == 0
-            }
-        if (isLast) helper.rest()
-    }
-
-    inner class Transfer(
-        private val exchange: Exchange,
-    ) : Closeable {
-        private var isOver = false
 
         /** Ends the transfer when the answer fails, since one that came late would be taken for the next. */
         fun <T> answered(ask: (Exchange) -> T): T {
-            if (isOver) throw IOException("this transfer has ended")
-            val wait = CountDownLatch(1)
-            synchronized(this@Transfers) { waits += wait }
+            val wait = Any()
+            val (process, exchange) =
+                lock.withLock {
+                    if (isOver) overAlready()
+                    isAsking = true
+                    checkNotNull(process).let {
+                        it.waits += wait
+                        it to checkNotNull(exchange)
+                    }
+                }
+            var isAnswered = false
             try {
-                return ask(exchange)
-            } catch (error: IOException) {
-                giveUp()
-                throw error
+                return ask(exchange).also { isAnswered = true }
             } finally {
-                synchronized(this@Transfers) { waits -= wait }
-                wait.countDown()
+                lock.withLock {
+                    isAsking = false
+                    if (isOver) {
+                        letGo()
+                    } else if (!isAnswered) {
+                        giveUp(process, exchange)
+                    }
+                    process.waits -= wait
+                    changed.signalAll()
+                }
             }
         }
 
-        private fun giveUp() {
-            val isStuck = !exchange.hasSpoken()
-            if (isStuck) {
-                exchange.stopAsking()
-                synchronized(this@Transfers) { stuck += exchange }
-            }
-            end(isStuck)
-        }
-
-        override fun close() = end(isStuck = false)
-
-        private fun end(isStuck: Boolean) {
-            if (isOver) return
+        private fun giveUp(
+            process: Process,
+            exchange: Exchange,
+        ) {
             isOver = true
-            if (!isStuck) exchange.close()
-            ended()
+            if (exchange.hasSpoken()) return letGo()
+            exchange.stopAsking()
+            process.stuck += exchange
+            leave(process)
+        }
+
+        /** Ends the process too unless it only waits to be asked, since nothing else frees it from a silent provider. */
+        fun endNow() =
+            lock.withLock {
+                val isIdle = !isOver && !isAsking && exchange != null
+                val isLeftStuck = exchange in process?.stuck.orEmpty()
+                if (!isIdle && (!isOver || isLeftStuck)) process?.let(::retire)
+                close()
+                changed.signalAll()
+            }
+
+        /** Leaves the closing to whoever waits for an answer, who would otherwise read from a socket that is no longer this one. */
+        override fun close() {
+            lock.withLock {
+                if (isOver) return
+                isOver = true
+                if (isAsking) {
+                    exchange?.hangUp()
+                } else if (exchange != null) {
+                    letGo()
+                }
+            }
+        }
+
+        private fun letGo() {
+            isOver = true
+            exchange?.close()
+            process?.let(::leave)
         }
     }
 }

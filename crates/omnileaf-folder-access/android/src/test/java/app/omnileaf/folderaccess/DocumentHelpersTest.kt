@@ -109,4 +109,20 @@ class DocumentHelpersTest {
 
             assertEquals(false, started.single().hasEnded)
         }
+
+    @Test
+    fun `ends a helper at once and starts another for the next document`() =
+        runTest {
+            val helpers = DocumentHelpers(backgroundScope) { start() }
+            helpers.serve(SHELF, 1, 2)
+            helpers.dismiss(SHELF)
+
+            helpers.end(SHELF)
+            assertEquals(true, started.single().hasEnded)
+            helpers.serve(SHELF, 1, 2)
+            advanceTimeBy(HELPER_REST * 2)
+            helpers.serve(SHELF, 1, 2)
+
+            assertEquals(listOf(true, false), started.map { it.hasEnded })
+        }
 }
