@@ -40,6 +40,7 @@ import {
 import { CROP_SUFFIXES } from "./reader-book.ts";
 import { folderScans, rescanning, tellScansTo } from "./fake-folder-scans.ts";
 import { foundByTitle } from "./found-series.ts";
+import { watchForAStuckPage } from "./stuck-page.ts";
 
 export { sidewaysOverflow } from "./sideways-overflow.ts";
 export {
@@ -1099,6 +1100,9 @@ export async function openFakeApp(
   return page;
 }
 
+/** Its pages are timed, so nothing may be attached to them. */
+const SPEED_PROJECT = "speed";
+
 export const test = base.extend<{
   backend: FakeBackend;
   hasSeenReaderGuide: boolean;
@@ -1107,7 +1111,16 @@ export const test = base.extend<{
   backend: [DEFAULT_BACKEND, { option: true }],
   hasSeenReaderGuide: [true, { option: true }],
   platform: [undefined, { option: true }],
-  page: async ({ page, backend, hasSeenReaderGuide, platform }, use) => {
+  page: async (
+    { page, backend, hasSeenReaderGuide, platform, browserName },
+    use,
+    testInfo,
+  ) => {
+    const canWatch =
+      browserName === "chromium" && testInfo.project.name !== SPEED_PROJECT;
+    const explainStuckPage = canWatch
+      ? await watchForAStuckPage(page)
+      : undefined;
     drawAfterEachResize(page);
     if (hasSeenReaderGuide) {
       await markReaderGuideSeen(page);
@@ -1122,6 +1135,12 @@ export const test = base.extend<{
       ),
     );
     await use(page);
+    if (testInfo.status !== testInfo.expectedStatus) {
+      const stuck = await explainStuckPage?.();
+      if (stuck !== undefined) {
+        throw new Error(stuck);
+      }
+    }
   },
 });
 
