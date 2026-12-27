@@ -16,7 +16,7 @@ use rustix::{
     io::Errno,
 };
 
-use crate::helper_reads::ProviderFiles;
+use crate::{helper_reads::ProviderFiles, questions::Questions};
 
 /// How long a provider may take to send the first byte, since a cloud app may hand its stream over at once and download the whole book before it writes to it.
 const FIRST_BYTE_LIMIT: Duration = Duration::from_mins(5);
@@ -33,6 +33,7 @@ static COPIES_MADE: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug)]
 pub(crate) struct StreamedCopies {
     provider: ProviderFiles,
+    questions: Questions,
     folder: PathBuf,
     limit: u64,
     first_byte: Duration,
@@ -42,6 +43,7 @@ pub(crate) struct StreamedCopies {
 /// A streamed document whose reads fail once its provider has sent nothing for as long as `patience`, which is `silence` after the first byte.
 struct Heard {
     document: File,
+    questions: Questions,
     patience: Duration,
     silence: Duration,
 }
@@ -50,6 +52,7 @@ impl StreamedCopies {
     pub(crate) fn new(provider: ProviderFiles, folder: PathBuf) -> Self {
         Self {
             provider,
+            questions: Questions::default(),
             folder,
             limit: Limits::default().max_total_bytes,
             first_byte: FIRST_BYTE_LIMIT,
@@ -57,9 +60,14 @@ impl StreamedCopies {
         }
     }
 
+    /// Everything asked of the provider, which its other calls are to be asked through too.
+    pub(crate) fn questions(&self) -> &Questions {
+        &self.questions
+    }
+
     pub(crate) fn seekable(&self, document: File) -> io::Result<StoredFile> {
         if self.provider.must_read(&document)? {
-            self.provider.open(&document)
+            self.provider.open(&document, &self.questions)
         } else if document.metadata().is_ok_and(|metadata| metadata.is_file()) {
             Ok(document.into())
         } else {
@@ -79,7 +87,7 @@ impl StreamedCopies {
     #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn copy(&self, document: File) -> io::Result<File> {
         if self.provider.must_read(&document)? {
-            self.copy_of(self.provider.open(&document)?)
+            self.copy_of(self.provider.open(&document, &self.questions)?)
         } else {
             self.copy_heard(document)
         }
@@ -88,6 +96,7 @@ impl StreamedCopies {
     fn copy_heard(&self, document: File) -> io::Result<File> {
         self.copy_of(Heard {
             document,
+            questions: self.questions.clone(),
             patience: self.first_byte,
             silence: self.silence,
         })
@@ -132,9 +141,11 @@ impl StreamedCopies {
 
 impl Read for Heard {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        wait_to_hear(&self.document, self.patience)?;
-        self.patience = self.silence;
-        self.document.read(buffer)
+        self.questions.ask(|| {
+            wait_to_hear(&self.document, self.patience)?;
+            self.patience = self.silence;
+            self.document.read(buffer)
+        })
     }
 }
 
@@ -183,7 +194,7 @@ mod tests {
         thread,
     };
 
-    use omnileaf_testkit::ScratchFolder;
+    use omnileaf_testkit::{GENEROUS_WAIT, ScratchFolder, wait_until};
 
     use super::*;
 
@@ -228,6 +239,7 @@ mod tests {
     fn heard(document: File, first_byte: Duration, next: Duration) -> Heard {
         Heard {
             document,
+            questions: Questions::default(),
             patience: first_byte,
             silence: next,
         }
@@ -319,6 +331,24 @@ mod tests {
 
         assert!(started.elapsed() < A_WHILE);
         assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn is_silent_while_a_document_it_copies_stops_coming() {
+        let folder = ScratchFolder::new("silent-copies");
+        let copies = waiting_for(AGES, AGES, &folder);
+        let (document, provider) = stalled(b"bo");
+
+        thread::scope(|scope| {
+            let copying = scope.spawn(|| copies.seekable(document));
+            assert!(wait_until(GENEROUS_WAIT, || {
+                copies.questions().silent_for() > Some(MOMENT)
+            }));
+            drop(provider);
+            copying.join().unwrap().unwrap();
+        });
+
+        assert_eq!(copies.questions().silent_for(), None);
     }
 
     #[test]

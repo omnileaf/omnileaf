@@ -167,6 +167,10 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
+    fn ask<T>(&self, question: impl FnOnce(&D) -> T) -> T {
+        self.copies.questions().ask(|| question(&self.documents))
+    }
+
     fn inside<'a>(&self, path: &'a Path) -> io::Result<&'a Path> {
         path.strip_prefix(&self.root)
             .ok()
@@ -207,7 +211,7 @@ impl<D: Documents> DocumentTree<D> {
                 Some(document.id)
             }
         };
-        let documents = self.documents.children(&self.tree, id.as_ref())?;
+        let documents = self.ask(|asked| asked.children(&self.tree, id.as_ref()))?;
         self.remember(folder, documents.clone());
         Ok(documents)
     }
@@ -295,7 +299,7 @@ impl<D: Documents> DocumentTree<D> {
         if !document.is_folder {
             return Err(io::ErrorKind::NotADirectory.into());
         }
-        match self.documents.children_placed(&self.tree, &document.id) {
+        match self.ask(|asked| asked.children_placed(&self.tree, &document.id)) {
             Ok((documents, Some(place))) if place == names_of(inside) && !documents.is_empty() => {
                 self.remember(inside, documents.clone());
                 Ok(documents)
@@ -315,7 +319,7 @@ impl<D: Documents> DocumentTree<D> {
             return self.open_listed(&document);
         }
         let names = names_of(self.inside(path)?);
-        match self.documents.open_placed(&self.tree, &document.id) {
+        match self.ask(|asked| asked.open_placed(&self.tree, &document.id)) {
             Ok((file, Some(place))) if place == names => Ok(file),
             _ => {
                 self.forget(&self.listed_folders_on(path));
@@ -357,7 +361,7 @@ impl<D: Documents> DocumentTree<D> {
         let Some(Ok(kept)) = kept else {
             return Ok(None);
         };
-        let now = self.documents.describe(&self.tree, &kept.id)?;
+        let now = self.ask(|asked| asked.describe(&self.tree, &kept.id))?;
         if now.name != kept.name {
             return Err(io::ErrorKind::NotFound.into());
         }
@@ -371,8 +375,7 @@ impl<D: Documents> DocumentTree<D> {
     }
 
     fn open_listed(&self, document: &Document) -> io::Result<File> {
-        self.documents
-            .open(&self.tree, &document.id)
+        self.ask(|asked| asked.open(&self.tree, &document.id))
             .map_err(SlowToOpen::marking)
     }
 
@@ -408,6 +411,10 @@ impl<D: Documents> Storage for DocumentTree<D> {
         self.described_details(path)
     }
 
+    fn silent_for(&self) -> Option<Duration> {
+        self.copies.questions().silent_for()
+    }
+
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
         self.through_listings(path, || {
             let file = self.open_placed(path)?;
@@ -431,7 +438,7 @@ impl<D: Documents> Storage for DocumentTree<D> {
             self.forget(&self.listed_folders_on(file));
         }
         let document = self.file(file)?;
-        let deleted = self.documents.delete(&self.tree, &document.id);
+        let deleted = self.ask(|asked| asked.delete(&self.tree, &document.id));
         self.listings().clear();
         deleted
     }
@@ -488,10 +495,9 @@ mod tests {
     };
     use omnileaf_formats::{Limits, open_book_in};
     use omnileaf_testkit::{
-        ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png, write_sample_library,
+        ArchiveEntry, Compression, GENEROUS_WAIT, PageShape, ScratchFolder, cbz, page_png,
+        wait_until, write_sample_library,
     };
-    #[cfg(target_os = "linux")]
-    use {omnileaf_testkit::GENEROUS_WAIT, std::time::Duration};
 
     use super::*;
     #[cfg(target_os = "linux")]
@@ -1715,6 +1721,24 @@ mod tests {
         assert_eq!(fixture.documents.opens.load(Ordering::SeqCst), opens);
     }
 
+    #[test]
+    fn is_silent_while_its_provider_leaves_a_question_unanswered() {
+        let fixture = Fixture::new();
+        fixture.write("a.cbz", BOOK);
+        let held = fixture.documents.failure.lock().unwrap();
+
+        thread::scope(|scope| {
+            let listing = scope.spawn(|| fixture.tree.entries(&in_tree("")));
+            assert!(wait_until(GENEROUS_WAIT, || {
+                fixture.tree.silent_for().is_some()
+            }));
+            drop(held);
+            listing.join().unwrap().unwrap();
+        });
+
+        assert_eq!(fixture.tree.silent_for(), None);
+    }
+
     /// Has a helper read every document, as it does those Android mounts for a provider that answers their reads.
     #[cfg(target_os = "linux")]
     fn read_by_a_helper(fixture: &mut Fixture, limit: Duration) -> ThreadHelper {
@@ -1757,6 +1781,27 @@ mod tests {
 
         assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::TimedOut);
         assert_eq!(fixture.documents.opens.load(Ordering::SeqCst), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn is_silent_while_its_provider_leaves_a_read_of_a_helper_unanswered() {
+        let mut fixture = Fixture::new();
+        fixture.write("a.cbz", BOOK);
+        fixture.tree.entries(&in_tree("")).unwrap();
+        let helper = read_by_a_helper(&mut fixture, GENEROUS_WAIT);
+        helper.stall(PROVIDER);
+
+        thread::scope(|scope| {
+            let opening = scope.spawn(|| fixture.tree.open(&in_tree("a.cbz")));
+            assert!(wait_until(GENEROUS_WAIT, || {
+                fixture.tree.silent_for() > Some(Duration::from_millis(50))
+            }));
+            helper.free(PROVIDER);
+            opening.join().unwrap().unwrap();
+        });
+
+        assert_eq!(fixture.tree.silent_for(), None);
     }
 
     #[test]

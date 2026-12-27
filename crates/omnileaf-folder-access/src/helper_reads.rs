@@ -14,6 +14,8 @@ use crate::direct_calls::HelperProcesses as PlatformHelper;
 use omnileaf_formats::{SERVED_READ_LIMIT, ServedFile, StoredFile};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
+use crate::questions::Questions;
+
 /// Where Android mounts the files whose reads the app that opened them answers one by one.
 const SERVED_UNDER: &str = "/mnt/appfuse/";
 
@@ -94,6 +96,7 @@ struct WaitingRead<'file> {
 #[derive(Debug)]
 struct HelperFile {
     open: OpenFile,
+    questions: Questions,
     answers: Option<UnixStream>,
     size: u64,
     modified: Option<SystemTime>,
@@ -113,8 +116,8 @@ impl ProviderFiles {
         Ok(link.starts_with(&self.reads.served_under))
     }
 
-    pub(crate) fn open(&self, document: &File) -> io::Result<StoredFile> {
-        self.reads.open(&self.app, document)
+    pub(crate) fn open(&self, document: &File, questions: &Questions) -> io::Result<StoredFile> {
+        self.reads.open(&self.app, document, questions)
     }
 }
 
@@ -146,11 +149,17 @@ impl HelperReads {
         }
     }
 
-    fn open(self: &Arc<Self>, app: &str, document: &File) -> io::Result<StoredFile> {
+    fn open(
+        self: &Arc<Self>,
+        app: &str,
+        document: &File,
+        questions: &Questions,
+    ) -> io::Result<StoredFile> {
         let open = self.admit(app)?;
         let (answers, theirs) = UnixStream::pair()?;
         let mut file = HelperFile {
             open,
+            questions: questions.clone(),
             answers: Some(answers),
             size: 0,
             modified: None,
@@ -256,8 +265,16 @@ impl Drop for WaitingRead<'_> {
 }
 
 impl HelperFile {
-    /// Gives the file up after an answer that failed or never came, since one that comes late would be taken for the next.
     fn answered<T>(&mut self, ask: impl FnOnce(&mut UnixStream) -> io::Result<T>) -> io::Result<T> {
+        let questions = self.questions.clone();
+        questions.ask(|| self.answered_in_time(ask))
+    }
+
+    /// Gives the file up after an answer that failed or never came, since one that comes late would be taken for the next.
+    fn answered_in_time<T>(
+        &mut self,
+        ask: impl FnOnce(&mut UnixStream) -> io::Result<T>,
+    ) -> io::Result<T> {
         let waiting = self.open.wait_to_read()?;
         let mut answers = self
             .answers
@@ -411,7 +428,7 @@ pub(crate) mod tests {
             });
         }
 
-        fn free(&self, address: &str) {
+        pub(crate) fn free(&self, address: &str) {
             self.order(|orders| {
                 orders.stalled.remove(app_at(address));
             });
@@ -534,11 +551,12 @@ pub(crate) mod tests {
         }
 
         fn open(&self) -> io::Result<StoredFile> {
-            self.files.open(&self.document())
+            self.files.open(&self.document(), &Questions::default())
         }
 
         fn open_from(&self, address: &str) -> io::Result<StoredFile> {
-            self.files.of_app(address).open(&self.document())
+            let files = self.files.of_app(address);
+            files.open(&self.document(), &Questions::default())
         }
     }
 

@@ -2,6 +2,8 @@ use std::{fs::File, io};
 
 use omnileaf_formats::StoredFile;
 
+use crate::questions::Questions;
+
 /// Stands in where no provider answers the reads of a file itself, as only Android's do.
 #[derive(Debug)]
 pub(crate) struct ProviderFiles;
@@ -24,7 +26,7 @@ impl ProviderFiles {
         clippy::unused_self,
         reason = "the Android function it stands in for asks a helper"
     )]
-    pub(crate) fn open(&self, _document: &File) -> io::Result<StoredFile> {
+    pub(crate) fn open(&self, _document: &File, _questions: &Questions) -> io::Result<StoredFile> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }
