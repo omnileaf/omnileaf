@@ -12,37 +12,38 @@ private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 internal class RecentsCover(
     private val activity: Activity,
 ) {
-    private var shown: Shown? = null
+    private var shown: View? = null
 
     fun show(
         @ColorInt colour: Int,
     ) {
-        if (shown != null) return
-        val plain =
-            View(activity).apply {
-                id = R.id.recents_cover
-                setBackgroundColor(colour)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-        val page: View = activity.findViewById(android.R.id.content)
-        shown = Shown(plain, page, page.importantForAccessibility)
-        page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        decor.addView(plain, FrameLayout.LayoutParams(MATCH, MATCH))
+        val cover = shown ?: plainView().also(::addToWindow)
+        cover.setBackgroundColor(colour)
     }
 
     fun hide() {
-        val cover = shown ?: return
-        decor.removeView(cover.plain)
-        cover.page.importantForAccessibility = cover.pageAccessibility
+        shown?.let(decor::removeView)
         shown = null
+    }
+
+    private fun plainView(): View =
+        View(activity).apply {
+            id = R.id.recents_cover
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            keepTouches()
+        }
+
+    private fun addToWindow(cover: View) {
+        decor.addView(cover, FrameLayout.LayoutParams(MATCH, MATCH))
+        shown = cover
     }
 
     private val decor: ViewGroup
         get() = activity.window.decorView as ViewGroup
+}
 
-    private class Shown(
-        val plain: View,
-        val page: View,
-        val pageAccessibility: Int,
-    )
+/** Android also makes a view that can be clicked one that can take the focus, which has to stay with the page. */
+private fun View.keepTouches() {
+    isClickable = true
+    isFocusable = false
 }
