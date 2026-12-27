@@ -122,24 +122,43 @@ test.describe("settings as designed", { tag: "@native" }, () => {
       });
     }
 
-    test("centres the icon and the words of a permission in its row", async ({
+    for (const { name, icon } of [
+      { name: "Folders", icon: "folder" },
+      { name: "Notifications", icon: "bell" },
+    ]) {
+      test(`centres the icon and the words of ${name} in its row`, async ({
+        page,
+      }) => {
+        await page.goto("/settings/privacy/permissions");
+        const row = page
+          .getByRole("list", { name: "Permissions" })
+          .getByRole("listitem")
+          .filter({ hasText: name });
+
+        const whole = await boxOf(row);
+        for (const part of [
+          row.locator(`[data-icon="${icon}"]`),
+          row.locator("> span:not([data-icon])").first(),
+        ]) {
+          const { y, height } = await boxOf(part);
+          expect(y + height / 2).toBeCloseTo(whole.y + whole.height / 2, 0);
+        }
+      });
+    }
+
+    test("gives a permission with one line of help the two-line row", async ({
       page,
     }) => {
       await page.goto("/settings/privacy/permissions");
-      const row = page
-        .getByRole("list", { name: "Permissions" })
-        .getByRole("listitem")
-        .filter({ hasText: "Notifications" });
 
-      const whole = await boxOf(row);
-      expect(whole.height).toBe(PERMISSION_ROW);
-      for (const part of [
-        row.locator('[data-icon="bell"]'),
-        row.locator("> span:not([data-icon])").first(),
-      ]) {
-        const { y, height } = await boxOf(part);
-        expect(y + height / 2).toBeCloseTo(whole.y + whole.height / 2, 0);
-      }
+      const { height } = await boxOf(
+        page
+          .getByRole("list", { name: "Permissions" })
+          .getByRole("listitem")
+          .filter({ hasText: "Folders" }),
+      );
+
+      expect(height).toBe(PERMISSION_ROW);
     });
 
     test("rings the free space’s swatch in the outline’s colour", async ({

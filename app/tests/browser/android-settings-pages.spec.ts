@@ -10,6 +10,7 @@ const BAR_BACK_START = 8;
 const BAR_TITLE_START = 52;
 const GAP_AND_LINE_ABOVE_GROUP = 9;
 const PERMISSION_ROW_INSET = 14;
+const WRAPPED_PERMISSION_ROW_INSET = 8;
 
 interface PageStart {
   readonly route: string;
@@ -167,26 +168,39 @@ test.describe(
       await expect(intro).toHaveCSS("letter-spacing", "0.25px");
     });
 
-    test("tops each permission row 14px in, its icon halfway down the row", async ({
-      page,
-    }) => {
-      await page.goto("/settings/privacy/permissions");
-      const row = page
-        .getByRole("list", { name: "Permissions" })
-        .getByRole("listitem")
-        .filter({ hasText: "Notifications" });
-      const rowBox = await boxOf(row);
-      const nameBox = await boxOf(
-        row.getByText("Notifications", { exact: true }),
-      );
-      const iconBox = await boxOf(row.locator("[data-icon=bell]"));
+    for (const { name, icon, inset, what } of [
+      {
+        name: "Folders",
+        icon: "folder",
+        inset: PERMISSION_ROW_INSET,
+        what: "one line of help",
+      },
+      {
+        name: "Notifications",
+        icon: "bell",
+        inset: WRAPPED_PERMISSION_ROW_INSET,
+        what: "help that wraps",
+      },
+    ]) {
+      test(`tops a permission with ${what} ${String(inset)}px in, its icon halfway down the row`, async ({
+        page,
+      }) => {
+        await page.goto("/settings/privacy/permissions");
+        const row = page
+          .getByRole("list", { name: "Permissions" })
+          .getByRole("listitem")
+          .filter({ hasText: name });
+        const rowBox = await boxOf(row);
+        const nameBox = await boxOf(row.getByText(name, { exact: true }));
+        const iconBox = await boxOf(row.locator(`[data-icon=${icon}]`));
 
-      expect(nameBox.y - rowBox.y).toBeCloseTo(PERMISSION_ROW_INSET, 0);
-      expect(iconBox.y + iconBox.height / 2).toBeCloseTo(
-        rowBox.y + rowBox.height / 2,
-        0,
-      );
-    });
+        expect(nameBox.y - rowBox.y).toBeCloseTo(inset, 0);
+        expect(iconBox.y + iconBox.height / 2).toBeCloseTo(
+          rowBox.y + rowBox.height / 2,
+          0,
+        );
+      });
+    }
 
     test("runs the permissions straight on from their intro", async ({
       page,
