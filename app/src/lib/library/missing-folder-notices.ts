@@ -102,6 +102,7 @@ export async function noticeFolderStillMissing(
     tone: "warning",
     icon: TriangleAlert,
     ...words,
+    isInNeedsAttention: true,
   });
 }
 
@@ -197,6 +198,7 @@ export class MissingFolderNotices {
         handlers: this.handlers,
       }),
       "assertive",
+      { isInNeedsAttention: true },
     );
     this.#shown.set(id, { missing, toast });
   }

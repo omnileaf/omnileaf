@@ -157,3 +157,15 @@ test("tells the folder's present problem in the notice already shown", () => {
   expect(shownProblem(props)).toBe("missing");
   expect(present).toHaveBeenCalledTimes(1);
 });
+
+test("lets a missing folder's warnings make way for an Undo offer, as Needs attention lists the folder", async () => {
+  const notices = new Notices();
+  const present = vi.spyOn(notices, "present");
+  const show = vi.spyOn(notices, "show");
+
+  new MissingFolderNotices(notices, UNUSED_HANDLERS).show([MISSING_SHARE]);
+  await noticeFolderStillMissing(notices, MISSING_SHARE, false);
+
+  expect(present.mock.calls[0]?.[3]).toEqual({ isInNeedsAttention: true });
+  expect(show.mock.calls[0]?.[0].isInNeedsAttention).toBe(true);
+});

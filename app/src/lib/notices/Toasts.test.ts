@@ -1,7 +1,7 @@
 import { BookOpen, CircleCheck, TriangleAlert } from "@lucide/svelte";
 import { flushSync } from "svelte";
 import { toast } from "svelte-sonner";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { type Locator, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -1456,3 +1456,76 @@ test("drops a waiting notice that is withdrawn before its turn", async () => {
 
   await expect.poll(() => page.getByRole("listitem").elements().length).toBe(0);
 });
+
+for (const { how, isScreenReaderOn, politeness } of [
+  {
+    how: "unspoken to a screen reader that heard it before",
+    isScreenReaderOn: true,
+    politeness: "off",
+  },
+  {
+    how: "to be read out where no screen reader was on to hear it",
+    isScreenReaderOn: false,
+    politeness: "assertive",
+  },
+]) {
+  test(`brings a warning back after an offer closed on an Android phone, ${how}`, async () => {
+    const notices = await madeWayOnAndroid(isScreenReaderOn);
+    const committed = vi.fn();
+    const offer = toastSaying("Letters deleted");
+    notices.offerUndo({
+      title: "Letters deleted",
+      undo: () => undefined,
+      commit: committed,
+    });
+    vi.advanceTimersByTime(UNDO_WINDOW_MS);
+    await expect.element(offer).toBeVisible();
+    expect(committed).not.toHaveBeenCalled();
+
+    await offer.getByRole("button", { name: "Dismiss" }).click();
+
+    await expect.poll(() => politenessOf(UNAVAILABLE)).toBe(politeness);
+    expect(committed).toHaveBeenCalledOnce();
+  });
+}
+
+test("reads a warning out again that its owner took away while it was aside and shows anew", async () => {
+  const notices = await madeWayOnAndroid(true);
+  notices.offerUndo({ title: "Letters deleted", undo: () => undefined });
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await expect.element(toastSaying("Letters deleted")).toBeVisible();
+  notices.withdraw(UNAVAILABLE);
+  notices.undo();
+
+  notices.show(UNAVAILABLE);
+
+  await expect.poll(() => politenessOf(UNAVAILABLE)).toBe("assertive");
+});
+
+function politenessOf(notice: Notice): string | null | undefined {
+  return [
+    ...document.querySelectorAll("[data-sonner-toast][data-removed='false']"),
+  ]
+    .find(({ textContent }) => textContent.includes(notice.title))
+    ?.getAttribute("aria-live");
+}
+
+/** Shows a warning that makes way for the next offer though a screen reader may be on, as the reader asked for. */
+async function madeWayOnAndroid(isScreenReaderOn: boolean) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.platform = "android";
+  const notices = new Notices(
+    () => ({ ...NEW_UNDO_RULES, waitsForScreenReader: false }),
+    undefined,
+    undefined,
+    () => Promise.resolve(isScreenReaderOn),
+  );
+  await render(Toasts, { notices, platform: "android", theme: "light" });
+  notices.show(UNAVAILABLE);
+  await expect.poll(() => politenessOf(UNAVAILABLE)).toBe("assertive");
+  return notices;
+}

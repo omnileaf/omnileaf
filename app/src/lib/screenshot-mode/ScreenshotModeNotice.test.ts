@@ -66,6 +66,24 @@ test.each(["linux", "windows", "android"] as const)(
   },
 );
 
+test("brings a warning that waited on Android back once Screenshot mode turns off", async () => {
+  const screenshotMode = screenshotModeTurned("off");
+  const notices = new Notices(undefined, noticeSurfaceOn("android"), true);
+  await render(ScreenshotModeNoticeHarness, {
+    notices,
+    platform: "android",
+    screenshotMode,
+  });
+  notices.show(CATEGORY_WARNING);
+  notices.show(BOOK_WARNING);
+  screenshotMode.toggle();
+  await expect.element(page.getByText("Screenshot mode is on")).toBeVisible();
+
+  screenshotMode.toggle();
+
+  await expect.element(page.getByText(BOOK_WARNING.title)).toBeVisible();
+});
+
 test("keeps new notices when another Screenshot mode option changes", async () => {
   const screenshotMode = screenshotModeTurned("off");
   const notices = new Notices();

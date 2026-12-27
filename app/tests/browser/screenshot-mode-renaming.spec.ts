@@ -13,6 +13,7 @@ import {
 } from "./screenshot-mode-names.ts";
 import { serveSampleArt, settleOnceAnswered } from "./screens.ts";
 
+const NOTICE_WINDOW_MS = 5_000;
 const RENAME = /^Rename/;
 const SAMPLE_TAG = "Letters";
 const SAMPLE_CATEGORY = "Sample Category reading";
@@ -91,6 +92,7 @@ function walkOn(platform: Platform): void {
     test("offers Undo under a stand-in if the deletion finishes in Screenshot mode", async ({
       page,
     }) => {
+      await page.clock.install();
       await openTags(page);
       await page
         .getByRole("button", { name: `Delete ${SAMPLE_TAG}`, exact: true })
@@ -99,8 +101,12 @@ function walkOn(platform: Platform): void {
       expect(await reached.promise).toBe(SAMPLE_TAG);
 
       await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+      await expect(
+        page.getByText("Screenshot mode is on", { exact: true }),
+      ).toBeAttached();
       deleted.resolve([]);
       await settleOnceAnswered(page);
+      await page.clock.fastForward(NOTICE_WINDOW_MS);
 
       await expect(page.getByText(/^Tag \d+ deleted$/)).toBeVisible();
       await expect(
@@ -139,6 +145,7 @@ function walkOn(platform: Platform): void {
       test(`offers Undo with stand-ins when a ${kind} rename finishes in Screenshot mode`, async ({
         page,
       }) => {
+        await page.clock.install();
         if (kind === "category") {
           await openTabs(page);
           await categoryMenu(page, SAMPLE_CATEGORY).click();
@@ -165,6 +172,7 @@ function walkOn(platform: Platform): void {
           page.getByText("Screenshot mode is on", { exact: true }),
         ).toBeAttached();
         delivered.resolve(undefined);
+        await page.clock.fastForward(NOTICE_WINDOW_MS);
 
         const offer = notices(page).filter({
           has: page.getByRole("button", { name: "Undo" }),

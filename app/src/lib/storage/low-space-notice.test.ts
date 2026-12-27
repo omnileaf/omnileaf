@@ -42,3 +42,9 @@ test("frees up space from its button", () => {
 
   expect(asked).toBe(1);
 });
+
+test("may make way for an Undo offer, as Needs attention lists it", () => {
+  expect(
+    lowSpaceNotice(FREE, "phone", () => undefined).isInNeedsAttention,
+  ).toBe(true);
+});
