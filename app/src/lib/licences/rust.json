@@ -1991,7 +1991,7 @@
     },
     {
       "name": "lzma-rust2",
-      "version": "0.26.0",
+      "version": "0.27.0",
       "licence": "Apache-2.0",
       "texts": [
         11
@@ -2947,7 +2947,7 @@
     },
     {
       "name": "sevenz-rust2",
-      "version": "0.28.0",
+      "version": "0.30.0",
       "licence": "Apache-2.0",
       "texts": [
         11
