@@ -130,7 +130,7 @@ pub(crate) struct Previewed {
     rename_all_fields = "camelCase"
 )]
 #[cfg_attr(
-    not(target_os = "android"),
+    not(any(target_os = "android", test)),
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 pub(crate) enum BackupSource {
