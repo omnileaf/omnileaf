@@ -6,6 +6,8 @@ import {
   BackDepth,
   entryStateOf,
   followHistoryForBack,
+  historySteps,
+  letBacksWait,
   onHistoryStep,
   stepBack,
 } from "./android-back";
@@ -206,4 +208,32 @@ test("tells of a history step before a router that listened first hears it, unti
   removeEventListener("popstate", router);
 
   expect(heard).toEqual(["app", "router", "router"]);
+});
+
+test("counts a Back that has to wait at once, and steps back only when it is let go", async () => {
+  history.pushState(null, "");
+  const backsBefore = historySteps.backs;
+  let letGo: (() => void) | undefined;
+  letBacksWait((back) => {
+    letGo = back;
+    return true;
+  });
+
+  history.back();
+  letBacksWait(() => false);
+  const whileWaiting = {
+    backs: historySteps.backs - backsBefore,
+    isUnderWay: historySteps.isUnderWay,
+  };
+  const arrived = new Promise<number | undefined>((resolve) => {
+    const stop = onHistoryStep((back) => {
+      stop();
+      resolve(back);
+    });
+  });
+  letGo?.();
+
+  expect(whileWaiting).toEqual({ backs: 1, isUnderWay: false });
+  expect(await arrived).toBe(backsBefore + 1);
+  expect(historySteps.backs).toBe(backsBefore + 1);
 });

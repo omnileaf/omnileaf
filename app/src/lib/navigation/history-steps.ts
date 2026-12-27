@@ -43,21 +43,30 @@ export class HistorySteps {
     return this.#asked.length > 0;
   }
 
+  /** Counts a Back as it is pressed, for one that is asked for only later, so a tap made in between is known to be newer. */
+  countBack(): number {
+    this.#backs += 1;
+    return this.#backs;
+  }
+
   /** A step past the first entry leaves the app or does nothing, so none of its kind ever arrives. */
   ask(
     delta: number,
-    { isPersonsBack }: { readonly isPersonsBack: boolean },
+    {
+      isPersonsBack,
+      counted,
+    }: {
+      readonly isPersonsBack: boolean;
+      readonly counted?: number | undefined;
+    },
   ): void {
     const landsAt = this.#landing + delta;
     if (delta === 0 || landsAt < 0) {
       return;
     }
-    if (isPersonsBack) {
-      this.#backs += 1;
-    }
     const step: AskedStep = {
       landsAt,
-      back: isPersonsBack ? this.#backs : undefined,
+      back: isPersonsBack ? (counted ?? this.countBack()) : undefined,
       forget: this.#after(STEP_SILENCE_MS, () => {
         this.#asked = this.#asked.filter((asked) => asked !== step);
         this.#tellOnceArrived();

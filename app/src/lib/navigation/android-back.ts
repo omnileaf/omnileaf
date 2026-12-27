@@ -107,14 +107,32 @@ export function onHistoryStep(run: (back: ArrivedBack) => void): () => void {
   };
 }
 
+/** Takes a Back to make later and answers true, or answers false for one to make at once. */
+type BackWait = (back: () => void) => boolean;
+
+let makesBackWait: BackWait = () => false;
+
+/** Lets what is open over the page make a Back wait until history stands where it can take it. */
+export function letBacksWait(wait: BackWait): void {
+  makesBackWait = wait;
+}
+
 /** Android's system Back is a `history.back()` in the page, while the app's own steps are each a `history.go()`. */
 function countStepsAsked(): void {
   const back = history.back.bind(history);
   const forward = history.forward.bind(history);
   const go = history.go.bind(history);
   history.back = () => {
-    historySteps.ask(-1, { isPersonsBack: true });
-    back();
+    let counted: number | undefined;
+    const stepBack = (): void => {
+      historySteps.ask(-1, { isPersonsBack: true, counted });
+      back();
+    };
+    if (makesBackWait(stepBack)) {
+      counted = historySteps.countBack();
+    } else {
+      stepBack();
+    }
   };
   history.forward = () => {
     historySteps.ask(1, { isPersonsBack: false });

@@ -97,6 +97,17 @@ test("counts only the person's own Backs", () => {
   expect(steps.backs).toBe(1);
 });
 
+test("knows a Back asked for later by when it was pressed", () => {
+  const { steps, landAt } = stepsFrom(2);
+  const waited = steps.countBack();
+  const backsBeforeTheTap = steps.backs;
+
+  steps.ask(-1, { ...PERSONS, counted: waited });
+
+  expect(landAt(1)).toBe(waited);
+  expect([backsBeforeTheTap, steps.backs]).toEqual([1, 1]);
+});
+
 test.each([
   { step: "a reload", delta: 0 },
   { step: "a step out of the app", delta: -2 },
