@@ -502,7 +502,7 @@ export type BackupWork = {
 	id: number,
 	kind: BackupWorkKind,
 	stage: BackupStage,
-	/**  Crosses as a plain number, which holds every such date exactly. */
+	/**  When the work began or, if later, its system picker closed, crossing as a plain number, which holds every such date exactly. */
 	beganAtMs: number,
 	fetched: Fetched | null,
 	outcome: BackupWorkOutcome | null,

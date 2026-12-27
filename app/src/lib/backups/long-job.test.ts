@@ -72,7 +72,7 @@ test("counts from the end of the picking, however long a picker was open", async
     underWay: [fetching({ stage: "picking" })],
   });
   await pass(60_000);
-  await screen.rerender({ underWay: [fetching()] });
+  await screen.rerender({ underWay: [fetching({ beganAtMs: Date.now() })] });
   await pass(1_999);
   const early = screen.getByRole("progressbar").elements().length;
   await pass(1);
@@ -80,6 +80,29 @@ test("counts from the end of the picking, however long a picker was open", async
   expect(early).toBe(0);
   await expect.element(screen.getByRole("progressbar")).toBeVisible();
 });
+
+test.each([300, 1_999, 5_000])(
+  "a copy written %i ms, a picker left open a minute, then a quick write shows no bar",
+  async (prepared) => {
+    const saving = (stage: BackupWork["stage"], beganAtMs = Date.now()) =>
+      fetching({ kind: { kind: "savingCopy" }, stage, beganAtMs });
+    const screen = await render(LongJobHarness, {
+      underWay: [saving("saving")],
+    });
+    const bar = screen.getByRole("progressbar");
+    await pass(prepared);
+    await screen.rerender({ underWay: [saving("picking", NOW.getTime())] });
+    await pass(60_000);
+    const whilePicking = bar.elements().length;
+    await screen.rerender({ underWay: [saving("saving")] });
+    await pass(1);
+
+    expect({ whilePicking, afterwards: bar.elements().length }).toEqual({
+      whilePicking: 0,
+      afterwards: 0,
+    });
+  },
+);
 
 test("bytes that arrive do not start the two seconds again", async () => {
   const screen = await render(LongJobHarness, { underWay: [fetching()] });
@@ -90,6 +113,21 @@ test("bytes that arrive do not start the two seconds again", async () => {
   await pass(500);
 
   await expect.element(screen.getByRole("progressbar")).toBeVisible();
+});
+
+test("a page opened during a fetch counts from when the list says its picker closed", async () => {
+  const closedAtMs = NOW.getTime() - 500;
+  const screen = await render(LongJobHarness, {
+    underWay: [fetching({ beganAtMs: closedAtMs })],
+  });
+  const bar = screen.getByRole("progressbar");
+
+  await pass(1_499);
+  const early = bar.elements().length;
+  await pass(1);
+
+  expect(early).toBe(0);
+  await expect.element(bar).toBeVisible();
 });
 
 test("shows work at once that ran long before its page was opened", async () => {

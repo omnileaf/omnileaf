@@ -29,7 +29,7 @@ pub(crate) struct BackupWork {
     pub(crate) id: u32,
     pub(crate) kind: BackupWorkKind,
     pub(crate) stage: BackupStage,
-    /// Crosses as a plain number, which holds every such date exactly.
+    /// When the work began or, if later, its system picker closed, crossing as a plain number, which holds every such date exactly.
     #[specta(type = i32)]
     began_at_ms: i64,
     pub(crate) fetched: Option<Fetched>,
@@ -511,6 +511,9 @@ impl Progress {
             }
             log_stage(work, *began);
             *began = Instant::now();
+            if work.stage == BackupStage::Picking {
+                work.began_at_ms = now_ms();
+            }
             work.stage = stage;
             true
         })
@@ -896,6 +899,23 @@ mod tests {
 
         assert!(!is_cancelled);
         assert_eq!(told(&works), [(BackupStage::GettingFile, Some(refused()))]);
+    }
+
+    #[test]
+    fn work_begins_again_when_its_picker_closes() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::Picking);
+        let set_start = |ms| works.kept().list.works[0].began_at_ms = ms;
+        let start = || works.current().works[0].began_at_ms;
+
+        set_start(1);
+        fetch.reached(BackupStage::GettingFile);
+        let once_picked = start();
+        set_start(2);
+        fetch.reached(BackupStage::Checking);
+
+        assert!(once_picked > 1);
+        assert_eq!(start(), 2);
     }
 
     #[test]
