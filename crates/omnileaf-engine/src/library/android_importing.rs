@@ -12,7 +12,7 @@ use crate::{
     android_imports::{AndroidImports, Import, ImportStatus},
     folder_scans::{FolderBeingAdded, ScanHandle},
     library_folder::root_folder,
-    scan::{scan_until, walk_until},
+    scan::walk_until,
 };
 
 pub struct AndroidImport {
@@ -137,7 +137,7 @@ impl Library {
         let scanning = tokio::select! {
             biased;
             _ = changed.changed() => return None,
-            scanning = self.catalog_change_lock.lock() => scanning,
+            scanning = self.catalog_turns.take() => scanning,
         };
         if !import.change(ImportStatus::Queued, ImportStatus::Active) {
             return None;
@@ -162,17 +162,20 @@ impl Library {
                 source: io::ErrorKind::Unsupported.into(),
             })?;
         let reading = Arc::clone(import);
-        let layout = walk_until(
-            Arc::clone(&files.storage),
+        let storage = Arc::clone(&files.storage);
+        let walking = walk_until(
+            Arc::clone(&storage),
             files.folder.clone(),
             move || reading.is_stopping(),
             |progress| scan.step(&progress),
-        )
-        .await?
-        .map_err(|source| LibraryError::FolderUnreadable { path, source })?;
+        );
+        let walked = self.unless_wanted_from_silent(&storage, walking).await;
         if import.is_stopping() {
             return Err(LibraryError::AndroidImportCancelled);
         }
+        let layout = walked
+            .unwrap_or_else(|| Ok(Err(io::ErrorKind::TimedOut.into())))?
+            .map_err(|source| LibraryError::FolderUnreadable { path, source })?;
 
         let LinkedRoot { id: root, kind, .. } = self.link(locator).await?;
         let folder = FolderId(root);
@@ -181,16 +184,18 @@ impl Library {
         scan.linked(folder);
         let target = self.target(root, RootKind::Linked, files).await?;
         let reading = Arc::clone(import);
-        let mut result = scan_until(
-            &self.store,
-            target,
-            layout,
-            move || reading.is_stopping(),
-            self.noting_writes(|progress| scan.step(&progress)),
-        )
-        .await?;
-        result.folder = (kind == RootKind::Linked).then_some(folder);
-        Ok(result)
+        let found = self
+            .scan_unless_wanted(
+                target,
+                layout,
+                move || reading.is_stopping(),
+                |progress| scan.step(&progress),
+            )
+            .await?;
+        Ok(FolderScan {
+            folder: (kind == RootKind::Linked).then_some(folder),
+            ..found
+        })
     }
 
     async fn discard_android_import(
@@ -225,6 +230,7 @@ impl Library {
         let Some(import) = import else {
             return Ok(());
         };
+        let _waiting = self.catalog_turns.waiting();
         let mut changed = import.status.subscribe();
         loop {
             let status = *changed.borrow_and_update();
@@ -260,7 +266,7 @@ impl Library {
         folder: FolderId,
         import: &Import,
     ) -> Result<(), LibraryError> {
-        let _scanning = self.catalog_change_lock.lock().await;
+        let _scanning = self.catalog_turns.take().await;
         if let Err(error) = self.unlink_import_folder(folder, import).await {
             import.status.send_replace(ImportStatus::Linked(folder));
             return Err(error);
@@ -288,6 +294,7 @@ impl Library {
                 Ok(())
             })
             .await?;
+        self.unfinished_scans.forget(folder);
         self.note_catalog_written();
         Ok(())
     }

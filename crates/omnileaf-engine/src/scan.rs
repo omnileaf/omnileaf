@@ -85,7 +85,7 @@ pub(crate) async fn walk(
     walk_until(storage, folder, || false, on_progress).await
 }
 
-/// Tells the last count even when the walk ends between two looks at it.
+/// Tells the last count even when the walk ends between two looks at it, and ends the walk once nobody waits for it.
 pub(crate) async fn walk_until(
     storage: Arc<dyn Storage>,
     folder: PathBuf,
@@ -95,7 +95,7 @@ pub(crate) async fn walk_until(
     let (found, mut found_so_far) = watch::channel(0);
     let mut walking = spawn_blocking(move || {
         find_books(&*storage, &folder, |count| {
-            if should_stop() {
+            if should_stop() || found.is_closed() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             found.send_if_modified(|old| {
@@ -126,36 +126,45 @@ pub(crate) async fn walk_until(
     }
 }
 
-pub(crate) async fn scan(
-    store: &Store,
-    target: Target,
-    layout: Layout,
-    on_progress: impl FnMut(ScanProgress) + Send,
-) -> Result<FolderScan, LibraryError> {
-    scan_until(store, target, layout, || false, on_progress).await
+/// A folder read for the first time, up to where the scan gave way to others when it did.
+pub(crate) struct FirstScan {
+    pub(crate) found: FolderScan,
+    pub(crate) gave_way: bool,
 }
 
+/// Leaves the books not yet read once the library is `wanted`.
 pub(crate) async fn scan_until(
     store: &Store,
     target: Target,
     layout: Layout,
     should_stop: impl Fn() -> bool + Clone + Sync + Send + 'static,
+    wanted: impl Future<Output = ()> + Send,
     on_progress: impl FnMut(ScanProgress) + Send,
-) -> Result<FolderScan, LibraryError> {
+) -> Result<FirstScan, LibraryError> {
     let mut tally = Tally::default();
-    let recorded = record_batches(
-        store,
-        &target,
-        &layout,
-        &mut tally,
-        should_stop,
-        on_progress,
-    )
-    .await;
+    let recorded = tokio::select! {
+        biased;
+        recorded = record_batches(
+            store,
+            &target,
+            &layout,
+            &mut tally,
+            should_stop.clone(),
+            on_progress,
+        ) => Some(recorded),
+        () = wanted => None,
+    };
     let settled = store.database().settle_volume_counts().await;
-    recorded?;
+    let gave_way = recorded.is_none();
+    if gave_way && should_stop() {
+        return Err(LibraryError::AndroidImportCancelled);
+    }
+    recorded.transpose()?;
     settled?;
-    Ok(FolderScan {
+    if gave_way {
+        tally.leave_the_rest(saturating_u32(layout.books.len()));
+    }
+    let found = FolderScan {
         folder: None,
         name: folder_name(&target.folder),
         series: Some(saturating_u32(tally.series.len())),
@@ -164,7 +173,8 @@ pub(crate) async fn scan_until(
         unsupported_books: Some(tally.unread.unsupported),
         unreadable_folders: Some(saturating_u32(layout.unreadable_folders.len())),
         skipped_types: tally.unread.skipped.into(),
-    })
+    };
+    Ok(FirstScan { found, gave_way })
 }
 
 async fn record_batches(
