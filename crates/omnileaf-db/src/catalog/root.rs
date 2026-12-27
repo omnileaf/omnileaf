@@ -11,6 +11,25 @@ use rusqlite::{
 
 use crate::{Error, catalog::native_path};
 
+macro_rules! delete_found_only_in_root {
+    ($table:literal, $book:literal) => {
+        concat!(
+            "DELETE FROM ",
+            $table,
+            " WHERE ",
+            $book,
+            " IN (SELECT book_id FROM book_file WHERE root_id = ?1)
+                AND NOT EXISTS (
+                    SELECT 1 FROM book_file WHERE book_id = ",
+            $table,
+            ".",
+            $book,
+            " AND root_id != ?1
+                )"
+        )
+    };
+}
+
 const HOME_KIND: &str = "home";
 const LINKED_KIND: &str = "linked";
 const PATH_LOCATOR: &str = "path";
@@ -25,12 +44,8 @@ const LOCATOR_KIND_COLUMN: usize = 2;
 const ADDED_AT_COLUMN: usize = 7;
 const UNAVAILABLE_SINCE_COLUMN: usize = 8;
 const SHOWS_WHILE_MISSING_COLUMN: usize = 9;
-const BOOKS_FOUND_ONLY_IN_ROOT: &str = "DELETE FROM book
-    WHERE id IN (SELECT book_id FROM book_file WHERE root_id = ?1)
-        AND NOT EXISTS (
-            SELECT 1 FROM book_file WHERE book_id = book.id AND root_id != ?1
-        )";
-
+const BOOKS_FOUND_ONLY_IN_ROOT: &str = delete_found_only_in_root!("book", "id");
+const TITLES_FOUND_ONLY_IN_ROOT: &str = delete_found_only_in_root!("book_title_search", "book_id");
 /// SQLite's AUTOINCREMENT never reuses a deleted row's id, so no later root takes this one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RootId(pub(crate) i64);
@@ -284,6 +299,9 @@ pub fn remove_root(transaction: &Transaction<'_>, id: RootId) -> Result<(), Erro
 }
 
 pub(crate) fn forget_root(transaction: &Transaction<'_>, id: RootId) -> Result<(), Error> {
+    transaction
+        .prepare(TITLES_FOUND_ONLY_IN_ROOT)?
+        .execute([id.0])?;
     transaction
         .prepare(BOOKS_FOUND_ONLY_IN_ROOT)?
         .execute([id.0])?;
@@ -549,6 +567,24 @@ mod tests {
                 "SEARCH book_file USING INDEX book_file_by_book (book_id=?)",
                 "SEARCH book_details USING PRIMARY KEY (book_id=?)",
                 "SEARCH book_file USING COVERING INDEX book_file_by_book (book_id=?)",
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_the_titles_of_a_removed_root_through_its_files_without_scanning_the_library() {
+        let scratch = ScratchLibrary::new("remove-root-titles-plan");
+
+        let plan = scratch.query_plan(TITLES_FOUND_ONLY_IN_ROOT);
+
+        assert_eq!(
+            plan,
+            [
+                "SEARCH book_title_search USING COVERING INDEX sqlite_autoindex_book_title_search_1 (book_id=?)",
+                "LIST SUBQUERY 1",
+                "SEARCH book_file USING INDEX sqlite_autoindex_book_file_1 (root_id=?)",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "SEARCH book_file USING INDEX book_file_by_book (book_id=?)",
             ]
         );
     }

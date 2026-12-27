@@ -51,7 +51,7 @@ impl From<[u8; TitleStamp::LENGTH]> for TitleStamp {
 
 pub(crate) fn stored_language(connection: &Connection) -> Result<Language, Error> {
     let tag: String = connection
-        .prepare("SELECT locale FROM title_key_stamp WHERE id = ?1")?
+        .prepare_cached("SELECT locale FROM title_key_stamp WHERE id = ?1")?
         .query_row([THE_STAMP], |row| row.get(0))?;
     Ok(tag.parse().unwrap_or_else(|error: Error| {
         tracing::warn!(%tag, %error, "sort titles by the root collation instead of a stored language that can't be read");
