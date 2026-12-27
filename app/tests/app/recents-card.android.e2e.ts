@@ -108,7 +108,7 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     await adbShell("input", "keyevent", key);
   }
 
-  /** Asks more than once, since another app still opening can take the front straight after this one is given it. */
+  /** Asks more than once, and never waits on one start, since another app still opening can hold it up or take the front straight after. */
   async function comeBack(): Promise<void> {
     await adbShell("cmd", "statusbar", "collapse");
     await pollUntil(
@@ -116,7 +116,7 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
         if (await isAppFocused()) {
           return true;
         }
-        await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+        await adbShell("am", "start", "-n", ANDROID_TEST_MAIN_COMPONENT);
         return undefined;
       },
       SYSTEM_TIMEOUT_MS,
