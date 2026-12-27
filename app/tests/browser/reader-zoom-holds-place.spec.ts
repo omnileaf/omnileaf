@@ -29,6 +29,7 @@ const TURNED = { width: 952, height: 426 };
 const TURNED_SPLIT_SCREEN = { width: 470, height: 426 };
 const NEAR_SHARE = 0.004;
 const RESTING_SHARE = 0.5;
+const PAST_DOUBLE_TAP_MS = 400;
 
 type Window = typeof UPRIGHT;
 
@@ -102,6 +103,17 @@ async function zoomAt(page: Page, across: number, down: number): Promise<void> {
   await page.mouse.dblclick(x + width * across, y + height * down);
   await expect(page.getByText(/^200%/u)).toBeVisible();
   await framesPassed(page);
+}
+
+/** A tap soon after a double tap would count as its third. */
+async function pastDoubleTap(page: Page): Promise<void> {
+  await page.evaluate(
+    (ms) =>
+      new Promise((past) => {
+        setTimeout(past, ms);
+      }),
+    PAST_DOUBLE_TAP_MS,
+  );
 }
 
 async function scrollBy(page: Page, left: number, top: number): Promise<void> {
@@ -412,4 +424,129 @@ test.describe("a page taller than its window at Fit width", () => {
       }
     },
   );
+});
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Where a page drawn at a size begins along one way when a point of it stays put as nearly as the edges of the page allow. */
+function startKeeping(
+  at: number,
+  share: number,
+  length: number,
+  room: { readonly start: number; readonly length: number },
+): number {
+  return length <= room.length
+    ? room.start + (room.length - length) / 2
+    : Math.min(
+        room.start,
+        Math.max(room.start + room.length - length, at - share * length),
+      );
+}
+
+async function twiceWithTheMouse(page: Page, { x, y }: Point): Promise<void> {
+  await page.mouse.dblclick(x, y);
+}
+
+/** Taps twice with a finger's events, which every engine pairs however slowly it takes real taps. */
+async function twiceWithAFinger(page: Page, { x, y }: Point): Promise<void> {
+  await page.evaluate(
+    ({ x, y }) => {
+      for (const pointerId of [21, 22]) {
+        for (const type of ["pointerdown", "pointerup", "click"]) {
+          document.elementFromPoint(x, y)?.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              clientX: x,
+              clientY: y,
+              pointerType: "touch",
+              isPrimary: true,
+              pointerId,
+              detail: type === "click" ? 1 : 0,
+            }),
+          );
+        }
+      }
+    },
+    { x, y },
+  );
+}
+
+test.describe("zooming out of a page that scrolls at its fit", () => {
+  for (const [press, twice] of [
+    ["a double click", twiceWithTheMouse],
+    ["a double tap", twiceWithAFinger],
+  ] as const) {
+    for (const fit of ["width", "original"] as const) {
+      for (const [where, scrolledTo] of [
+        ["the middle", 0.5],
+        ["the top", 0],
+        ["the bottom", 1],
+      ] as const) {
+        test(
+          `keeps the point of ${press} near its place at ${fit} fit, by ${where} of the page`,
+          { tag: "@native" },
+          async ({ page }) => {
+            await page.setViewportSize(TURNED);
+            await openReader(page, { fit });
+            const room = await boxOf(reader(page));
+            await reader(page).evaluate((element, share) => {
+              element.scrollTo({
+                left: (element.scrollWidth - element.clientWidth) / 2,
+                top: (element.scrollHeight - element.clientHeight) * share,
+                behavior: "instant",
+              });
+            }, scrolledTo);
+            await framesPassed(page);
+            const fitted = await boxOf(artwork(page, 1));
+            expect(fitted.height).toBeGreaterThan(2 * room.height);
+            const at = {
+              x: room.x + room.width * 0.55,
+              y: room.y + room.height * 0.6,
+            };
+            await twice(page, at);
+            await expect(page.getByText(/^200%/u)).toBeVisible();
+            await settle(artwork(page, 1).locator(".."));
+            await scrollBy(page, 40, 90);
+            await expect
+              .poll(async () => (await boxOf(artwork(page, 1))).width)
+              .toBeCloseTo(2 * fitted.width, 0);
+            const zoomed = await boxOf(artwork(page, 1));
+            const share = {
+              x: (at.x - zoomed.x) / zoomed.width,
+              y: (at.y - zoomed.y) / zoomed.height,
+            };
+
+            await pastDoubleTap(page);
+            await twice(page, at);
+            await expect(page.getByText(/^200%/u)).toBeHidden();
+
+            const wanted = {
+              x: startKeeping(at.x, share.x, fitted.width, {
+                start: room.x,
+                length: room.width,
+              }),
+              y: startKeeping(at.y, share.y, fitted.height, {
+                start: room.y,
+                length: room.height,
+              }),
+            };
+            await expect
+              .poll(async () => {
+                const { x, y, width } = await boxOf(artwork(page, 1));
+                return Math.max(
+                  Math.abs(x - wanted.x),
+                  Math.abs(y - wanted.y),
+                  Math.abs(width - fitted.width),
+                );
+              })
+              .toBeLessThan(2);
+          },
+        );
+      }
+    }
+  }
 });

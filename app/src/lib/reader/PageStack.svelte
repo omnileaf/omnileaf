@@ -232,6 +232,9 @@
   const thumb = new ThumbRest();
   let spaceWidth = $state(0);
   let spaceHeight = $state(0);
+  /** The scroller with its scrollbars, as its room inside them changes with no report when only a scrollbar comes or goes. */
+  let outerWidth = $state(0);
+  let outerHeight = $state(0);
   let isSlow = $state(untrack(() => showsLoadingAtOnce));
   let startingPlace = untrack(() => startAt);
 
@@ -407,18 +410,27 @@
     };
   });
 
+  /** A new size is reported before the next frame, which starts this again, so a hold waits for one frame at most and is then used in the size there is. */
   $effect(() => {
     const scale = zoom;
-    const width = spaceWidth;
-    const height = spaceHeight;
     const page = shown;
+    const reported = { width: outerWidth, height: outerHeight };
     if (untrack(() => heldPoint ?? viewsZoomed) === undefined) return;
-    const frame = requestAnimationFrame(() => {
+    let frame = requestAnimationFrame(() => {
       const caught = catchReframe();
       const before = viewsZoomed ?? caught;
       viewsZoomed = undefined;
-      if (scroller?.clientWidth === width && scroller.clientHeight === height) {
+      if (
+        scroller?.offsetWidth === reported.width &&
+        scroller.offsetHeight === reported.height
+      ) {
         keepHeldPoint(scale, page);
+      } else {
+        frame = requestAnimationFrame(() => {
+          onSettledLayout(() => {
+            keepHeldPoint(scale, page);
+          });
+        });
       }
       reframeFrom(before);
     });
@@ -1147,7 +1159,7 @@
     heldPoint = undefined;
     if (
       held === undefined ||
-      scale <= RESTING_ZOOM ||
+      !canScroll ||
       held.page !== page ||
       (held.appliedZoom !== undefined && held.appliedZoom !== scale)
     ) {
@@ -1258,7 +1270,7 @@
 
   function isLaidOut(element: HTMLDivElement): boolean {
     return (
-      element.clientWidth === spaceWidth && element.clientHeight === spaceHeight
+      element.offsetWidth === outerWidth && element.offsetHeight === outerHeight
     );
   }
 
@@ -1685,6 +1697,8 @@
     {@attach followsScrolling}
     bind:clientWidth={spaceWidth}
     bind:clientHeight={spaceHeight}
+    bind:offsetWidth={outerWidth}
+    bind:offsetHeight={outerHeight}
     class={[
       "absolute inset-none grid",
       canScroll ? "overflow-auto" : "overflow-hidden",
