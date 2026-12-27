@@ -627,6 +627,10 @@
       : undefined;
   }
 
+  /** What a row's height turns on besides its series and the room it has. */
+  const drawnAs = $derived(
+    JSON.stringify([view, usesStandIns, isSelecting, blendsWithWindow]),
+  );
   const coversPerRow = $derived(
     SCREEN_SIZES.map(
       (size) => `--${size}-covers-per-row: ${String(view.coversPerRow[size])}`,
@@ -1208,6 +1212,7 @@
         class={layout.list}
         style={coversPerRow}
         cell={layout.cell}
+        {drawnAs}
         isHeld={() => place?.isHolding === true}
         onRevealReady={(ready: Reveal) => {
           reveal = ready;

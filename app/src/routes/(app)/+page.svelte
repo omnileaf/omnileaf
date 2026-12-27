@@ -159,6 +159,7 @@
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import { holdScrollTop } from "#lib/navigation/hold-scroll.ts";
   import { itemsDrawnIn } from "#lib/virtual-grid/drawn-items.ts";
+  import { jumpToTop } from "#lib/virtual-grid/go-to-top.ts";
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
@@ -1071,7 +1072,10 @@
   function listFromTop(chosen: LibraryListing): void {
     place.forget();
     listing.choose(chosen);
-    document.querySelector("main")?.scrollTo({ top: 0 });
+    const main = document.querySelector("main");
+    if (main !== null) {
+      jumpToTop(main);
+    }
   }
 
   function chooseView(chosen: LibraryView): void {
@@ -1324,7 +1328,9 @@
     stopHoldingScroll?.();
     if (main === null || pagesBesideChosen === 0) {
       tab.choose(chosen);
-      main?.scrollTo({ top: 0 });
+      if (main !== null) {
+        jumpToTop(main);
+      }
       return;
     }
     if (pagerPlace.track !== null) {

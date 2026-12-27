@@ -26,7 +26,7 @@ import { withCountsUnderCovers } from "./view-options.ts";
 const PHONE = { width: 412, height: 700 };
 const LIBRARY_DOWN = 1160;
 const SETTINGS_DOWN = 300;
-const TABLET_LIBRARY_DOWN = 200;
+const TABLET_LIBRARY_DOWN = 180;
 const TABLET = { width: 820, height: 1180 };
 const SERIES_DOWN = 250;
 const SLACK_PX = 2;

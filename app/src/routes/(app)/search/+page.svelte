@@ -101,6 +101,7 @@
     type Reveal,
   } from "#lib/virtual-grid/grid-keys.ts";
 
+  import { jumpToTop } from "#lib/virtual-grid/go-to-top.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
   import { defaultLibraryView } from "#lib/library/library-view.ts";
@@ -458,7 +459,7 @@
       return;
     }
     if (scrolledKey !== undefined && answerPane != null) {
-      scrollerOf(answerPane).scrollTop = 0;
+      jumpToTop(scrollerOf(answerPane));
     }
     scrolledKey = key;
   });

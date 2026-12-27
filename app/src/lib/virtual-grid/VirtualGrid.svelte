@@ -9,14 +9,26 @@
   } from "#lib/page/shown-scale.ts";
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
+  import { followFingers } from "./fingers";
+  import { beforeGliding, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
-  import { HeldFocus, type HeldRow, holdRow } from "./held-row";
+  import { areaOf, HeldFocus, type HeldRow, holdRow } from "./held-row";
   import { type DrawnRow, listReorder } from "./list-reorder";
-  import { rowWindow, type Seen } from "./row-window";
+  import {
+    type Anchor,
+    anchorOf,
+    isStillShown,
+    rowsShown,
+    type RowsShown,
+    shiftDue,
+  } from "./row-shift";
+  import type { Seen } from "./row-window";
   import { scrollAlong } from "./scroll-along";
+  import { onceScrollRests } from "./scroll-rest";
   import { scrollerOf } from "./scroller";
   import { lookInTheSharedFrame } from "./shared-frame";
-  import { RowHeights, stackWindow } from "./stack-window";
+  import { type LaidOut, shiftForNewItems } from "./shift-for-new-items";
+  import { medianOf, RowHeights, stackWindow } from "./stack-window";
 
   interface Listbox {
     readonly id: string;
@@ -46,6 +58,7 @@
     isHeading,
     trailingGap = "kept",
     orderedBy,
+    drawnAs,
     holdsPlace = () => true,
     isHeld = () => false,
   }: {
@@ -71,6 +84,8 @@
     trailingGap?: "kept" | "dropped";
     /** The order the items came in; when it changes with them, the rows move around the item being looked at. */
     orderedBy?: string | undefined;
+    /** What besides the items decides how tall a row is, such as whether its titles show, so the heights known are forgotten once that changes them. */
+    drawnAs?: string | undefined;
     holdsPlace?: (item: Item) => boolean;
     /** Whether something else keeps the page in place, so the grid leaves the scrolling to it. */
     isHeld?: () => boolean;
@@ -82,40 +97,80 @@
   const UNKNOWN_SIZE = -1;
   const MOST_LOOKS_IN_A_FRAME = 4;
   const SAME_SIZE_PX = 0.1;
+  const FEWEST_ROWS_CHANGING_AT_ONCE = 2;
 
+  /** How the grid is laid out, the strides being those expected of rows not measured yet. */
   interface Measure {
     readonly columns: number;
     readonly rowStride: number;
-    readonly headingStride: number;
-    readonly droppedRowGap: number;
-    readonly unevenRows: UnevenRows;
+    readonly headingStride: number | undefined;
+    readonly gapLeftOut: number;
   }
 
-  /** How much more room the drawn rows of a grid take than as many even ones, known once its last row is drawn. */
-  interface UnevenRows {
-    readonly count: number;
-    readonly extra: number;
+  interface MeasuredRow {
+    readonly row: number;
+    readonly height: number;
+  }
+
+  /** The height of a row, which holds only while the same items are in it. */
+  interface RememberedRow {
+    readonly items: string;
+    readonly height: number;
+  }
+
+  /** What the rows drawn now say of the grid. */
+  interface Reading {
+    readonly columns: number;
+    readonly rowStride: number | undefined;
+    readonly headingStride: number | undefined;
+    readonly gapLeftOut: number;
+    readonly rows: readonly MeasuredRow[];
   }
 
   interface Sizing {
     readonly inlineSize: number;
     readonly fontSize: string;
     readonly textScale: number;
+    readonly columns: number;
   }
 
-  interface Shown {
+  /** What stays in place on the screen, and which item starts its row, should the rows be laid out in other columns. */
+  interface Held {
+    readonly anchor: Anchor;
+    readonly item: number;
+  }
+
+  interface DrawnRange {
     readonly start: number;
     readonly end: number;
+  }
+
+  interface Shown extends DrawnRange {
     readonly before: number;
     readonly size: number;
   }
 
   let frame = $state<HTMLDivElement | null>(null);
   let list = $state<HTMLUListElement | null>(null);
-  let measure: Measure | undefined = $state();
+  let measure: Measure | undefined = $state.raw();
   let seen: Seen = $state({ top: 0, bottom: 0 });
-  let rowSizes: ReadonlyMap<string, number> = $state(new Map());
+  let timesMeasured = $state(0);
+  /** How far the empty space above the rows has shrunk or grown for rows there that turned out another height than expected, so the ones on the screen stay put. */
+  let shift = $state(0);
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- timesMeasured tells of its changes, one row at a time
+  const remembered = new Map<string, RememberedRow>();
   let sizedFor: Sizing | undefined;
+  let drawnAsMeasured: string | undefined;
+  let rowsMeasured: DrawnRange | undefined;
+  let itemsMeasured: readonly Item[] | undefined;
+  let isMeasuringDue = true;
+  let lastShown: RowsShown | undefined;
+  let lastLaidOut: LaidOut<Item> | undefined;
+  /** The row held in place as the list became another, until the heights of the rows around it are known again. */
+  let rowHeld: number | undefined;
+  /** The rows the page itself has now, before any others chosen since are drawn. */
+  let itemsOnPage: readonly Item[] | undefined;
+  let stopWaitingForRest: (() => void) | undefined;
   let keeping: { readonly row: HeldRow; readonly scale: number } | undefined =
     $state.raw();
   let keepingDone: Promise<void> | undefined;
@@ -131,26 +186,23 @@
   const indexByKey = $derived(
     new Map(items.map((item, index) => [key(item), index])),
   );
-  const sizesByIndex = $derived(
-    new Map(
-      [...rowSizes].flatMap(([itemKey, size]) => {
-        const index = indexByKey.get(itemKey);
-        return index === undefined ? [] : [[index, size] as const];
-      }),
-    ),
-  );
-  const heights: RowHeights | undefined = $derived(
-    measure === undefined || measure.columns !== 1
-      ? undefined
-      : new RowHeights(
-          {
-            count,
-            isHeading: headings,
-            strides: { row: measure.rowStride, heading: measure.headingStride },
-          },
-          sizesByIndex,
-        ),
-  );
+  const heights: RowHeights | undefined = $derived.by(() => {
+    if (measure === undefined) {
+      return undefined;
+    }
+    const { columns, rowStride, headingStride, gapLeftOut } = measure;
+    return new RowHeights(
+      {
+        count: Math.ceil(count / columns),
+        isHeading: columns === 1 ? headings : [],
+        strides: { row: rowStride, heading: headingStride ?? rowStride },
+        gapLeftOut,
+      },
+      heightsRemembered(columns),
+    );
+  });
+  /** The heights along with how often they have changed, since they change in place. */
+  const laidOut = $derived({ rows: heights, timesMeasured });
   const drawnAround: Seen = $derived.by(() => {
     const index =
       keeping === undefined ? undefined : indexByKey.get(keeping.row.key);
@@ -163,33 +215,55 @@
     return { top, bottom: top + window.innerHeight / scale };
   });
   const shown: Shown | undefined = $derived.by(() => {
-    if (measure === undefined) {
+    const { rows } = laidOut;
+    if (measure === undefined || rows === undefined) {
       return undefined;
     }
-    if (heights !== undefined) {
-      return stackWindow(heights, drawnAround, EXTRA_ROWS);
-    }
-    const rows = rowWindow({ count, ...measure }, drawnAround, EXTRA_ROWS);
-    const gapUnderLastRow = rows.rows > 0 ? measure.droppedRowGap : 0;
+    const { columns } = measure;
+    const { start, end, before, size } = stackWindow(
+      rows,
+      drawnAround,
+      EXTRA_ROWS,
+      { shift, keepsNearest: columns === 1 },
+    );
     return {
-      start: rows.start,
-      end: rows.end,
-      before: rows.firstRow * measure.rowStride,
-      size:
-        rows.rows * measure.rowStride +
-        measure.unevenRows.extra -
-        gapUnderLastRow,
+      start: Math.min(start * columns, count),
+      end: Math.min(end * columns, count),
+      before,
+      size,
     };
   });
-  const drawn = $derived(
+  const drawn: DrawnRange = $derived(
     shown ?? { start: 0, end: Math.min(items.length, ITEMS_BEFORE_MEASURING) },
   );
-  const drawnItems = $derived(items.slice(drawn.start, drawn.end));
+  const firstDrawn = $derived(drawn.start);
+  const endDrawn = $derived(drawn.end);
+  const drawnItems = $derived(items.slice(firstDrawn, endDrawn));
 
   const positions = $derived(listedPositions(items));
   const setSize = $derived(
     isComplete ? positions.listed : (knownTotal ?? UNKNOWN_SIZE),
   );
+
+  function itemsIn(row: number, columns: number): string {
+    return items
+      .slice(row * columns, (row + 1) * columns)
+      .map(key)
+      .join("\n");
+  }
+
+  function heightsRemembered(columns: number): ReadonlyMap<number, number> {
+    return new Map(
+      [...remembered].flatMap(([first, { items: held, height }]) => {
+        const index = indexByKey.get(first);
+        return index === undefined ||
+          index % columns !== 0 ||
+          itemsIn(index / columns, columns) !== held
+          ? []
+          : [[index / columns, height] as const];
+      }),
+    );
+  }
 
   function isPresentation(item: Item): boolean {
     return itemRole?.(item) === "presentation";
@@ -207,45 +281,77 @@
     return { at, listed };
   }
 
-  function measured(
-    grid: HTMLUListElement,
-    scale: number,
-  ): Measure | undefined {
-    const rows = measuredRows(grid, scale);
-    if (rows === undefined) {
-      return undefined;
-    }
+  /** The rows drawn, told apart by the columns the grid now has, which are not always the ones the rows were chosen for. */
+  function readDrawn(grid: HTMLUListElement, scale: number): Reading {
+    const columns = columnsOf(grid);
+    const drawnItemElements = [...grid.children];
+    const firsts = drawnItemElements.filter((_, at) => at % columns === 0);
+    const firstRow = drawn.start / columns;
+    const endsList =
+      drawn.end === count &&
+      drawnItemElements.length === drawn.end - drawn.start;
+    const measuredRows = firsts.flatMap((element, at) => {
+      const next = firsts[at + 1];
+      const height =
+        next !== undefined
+          ? strideFrom(element, next, scale)
+          : endsList
+            ? lastRowHeight(grid, element, columns, scale)
+            : undefined;
+      return height === undefined
+        ? []
+        : [
+            {
+              row: firstRow + at,
+              height,
+              isHeading: element.hasAttribute("data-heading"),
+              isLast: next === undefined,
+            },
+          ];
+    });
+    const strideOf = (isHeading: boolean): number | undefined =>
+      medianOf(
+        measuredRows
+          .filter((row) => !row.isLast && row.isHeading === isHeading)
+          .map(({ height }) => height),
+      );
     return {
-      ...rows,
-      droppedRowGap: trailingGap === "dropped" ? rowGapOf(grid) : 0,
-      unevenRows: measuredUnevenRows(grid, rows, scale),
-      headingStride:
-        measuredHeadingStride(grid, scale) ??
-        measure?.headingStride ??
-        rows.rowStride,
+      columns,
+      rowStride: strideOf(false) ?? loneRowStride(grid, scale),
+      headingStride: strideOf(true),
+      gapLeftOut: leavesOutLastGap(columns) ? rowGapOf(grid) : 0,
+      rows: Number.isInteger(firstRow)
+        ? measuredRows.map(({ row, height }) => ({ row, height }))
+        : [],
     };
   }
 
-  function measuredUnevenRows(
+  function leavesOutLastGap(columns: number): boolean {
+    return columns === 1 || trailingGap === "dropped";
+  }
+
+  function loneRowStride(
     grid: HTMLUListElement,
-    { columns, rowStride }: Pick<Measure, "columns" | "rowStride">,
     scale: number,
-  ): UnevenRows {
+  ): number | undefined {
+    const row = grid.querySelector(":scope > :not([data-heading])");
+    return row === null ? undefined : strideFrom(row, null, scale);
+  }
+
+  function lastRowHeight(
+    grid: HTMLUListElement,
+    first: Element,
+    columns: number,
+    scale: number,
+  ): number {
+    const box = first.getBoundingClientRect();
     if (columns === 1) {
-      return { count, extra: 0 };
+      return laidOutSize(box.height, scale);
     }
-    const drawnCount = grid.childElementCount;
-    const isLastRowDrawn =
-      drawn.end === count && drawnCount === drawn.end - drawn.start;
-    if (!isLastRowDrawn) {
-      return measure?.columns === columns && measure.unevenRows.count === count
-        ? measure.unevenRows
-        : { count, extra: 0 };
-    }
-    const evenSize = Math.ceil(drawnCount / columns) * rowStride;
-    const size =
-      laidOutSize(grid.getBoundingClientRect().height, scale) + rowGapOf(grid);
-    return { count, extra: size - evenSize };
+    const gap = leavesOutLastGap(columns) ? 0 : rowGapOf(grid);
+    return (
+      laidOutSize(grid.getBoundingClientRect().bottom - box.top, scale) + gap
+    );
   }
 
   function rowGapOf(grid: Element | null): number {
@@ -267,85 +373,105 @@
       : laidOutSize(next.getBoundingClientRect().top - box.top, scale);
   }
 
-  function measuredHeadingStride(
-    grid: HTMLUListElement,
-    scale: number,
-  ): number | undefined {
-    const heading = grid.querySelector(":scope > [data-heading]");
-    return heading === null
-      ? undefined
-      : strideFrom(heading, heading.nextElementSibling, scale);
-  }
-
-  function rowAfter(first: Element, columns: number): Element | null {
-    let next: Element | null = first;
-    for (let step = 0; step < columns && next !== null; step += 1) {
-      next = next.nextElementSibling;
-    }
-    return next?.hasAttribute("data-heading") === true ? null : next;
-  }
-
-  function measuredRows(
-    grid: HTMLUListElement,
-    scale: number,
-  ): Pick<Measure, "columns" | "rowStride"> | undefined {
-    const columns = columnsOf(grid);
-    const rows = [...grid.querySelectorAll(":scope > :not([data-heading])")];
-    const first = rows[0];
-    if (first === undefined) {
-      return undefined;
-    }
-    const measuredPair = rows
-      .map((row) => ({ row, next: rowAfter(row, columns) }))
-      .find(({ next }) => next !== null);
-    if (measuredPair !== undefined) {
-      return {
-        columns,
-        rowStride: strideFrom(measuredPair.row, measuredPair.next, scale),
-      };
-    }
-    const isPartDrawn = grid.childElementCount < count;
-    if (isPartDrawn && measure?.columns === columns) {
-      return measure;
-    }
-    return { columns, rowStride: strideFrom(first, null, scale) };
-  }
-
-  async function look(scales = new ShownScales()): Promise<void> {
+  async function look(
+    scales = new ShownScales(),
+    isAtRest = false,
+  ): Promise<void> {
     const scale = list === null ? undefined : scales.measurableScaleOf(list);
     if (scale === undefined) {
       return;
     }
     for (let pass = 0; pass < MOST_LOOKS_IN_A_FRAME; pass += 1) {
-      if (keeping !== undefined || !(await lookOnce(scale))) {
+      if (keeping !== undefined || !(await lookOnce(scale, isAtRest))) {
         return;
       }
+      await tick();
     }
   }
 
-  async function lookOnce(scale: number): Promise<boolean> {
+  function seeNow(shownFrame: HTMLDivElement, scale: number): void {
+    const top = -shownFrame.getBoundingClientRect().top / scale;
+    seen = { top, bottom: top + window.innerHeight / scale };
+  }
+
+  async function lookOnce(scale: number, isAtRest: boolean): Promise<boolean> {
     if (frame === null || list === null) {
       return false;
     }
     const shownFrame = frame;
-    const grid = list;
-    const top = -shownFrame.getBoundingClientRect().top / scale;
-    seen = { top, bottom: top + window.innerHeight / scale };
-    remeasure(grid, scale);
-    await tick();
-    return (
-      shownFrame.isConnected && (await remeasureRows(shownFrame, grid, scale))
-    );
-  }
-
-  function remeasure(grid: HTMLUListElement, scale: number): boolean {
-    const latest = measured(grid, scale);
-    if (latest === undefined || isSameMeasure(latest, measure)) {
+    seeNow(shownFrame, scale);
+    if (drawnItems !== itemsOnPage) {
+      await tick();
+    }
+    if (!shownFrame.isConnected || keeping !== undefined) {
       return false;
     }
-    measure = latest;
-    onColumns?.(latest.columns);
+    const isMeasured = await measureDrawn(shownFrame, list, scale);
+    const isSettled = await settleShift(shownFrame, isAtRest);
+    noteShown();
+    return isMeasured || isSettled;
+  }
+
+  function noteShown(): void {
+    if (heights !== undefined && measure !== undefined) {
+      const { columns } = measure;
+      lastLaidOut = { heights, shift, items, columns };
+      lastShown = rowsShown(lastLaidOut, seen);
+    }
+  }
+
+  /** Lays the rows out by their heights alone again once the space above them can no longer take up the difference, scrolling along with the ones the reader still sees. */
+  async function settleShift(
+    shownFrame: HTMLDivElement,
+    isAtRest: boolean,
+  ): Promise<boolean> {
+    stopWaitingForRest?.();
+    stopWaitingForRest = undefined;
+    if (heights === undefined || keeping !== undefined) {
+      return false;
+    }
+    if (shift !== 0 && isGoingToTop(shownFrame)) {
+      shift = 0;
+      return true;
+    }
+    const placed = { heights, shift };
+    const due = shiftDue(placed, seen, EXTRA_ROWS);
+    if (due === "none") {
+      return false;
+    }
+    const isSeenToMove =
+      due !== "unseen" &&
+      lastShown !== undefined &&
+      isStillShown(lastShown, rowsShown(placed, seen));
+    if (due === "at rest" && isSeenToMove && !isAtRest) {
+      stopWaitingForRest = onceScrollRests(() => {
+        void look(new ShownScales(), true);
+      });
+      return false;
+    }
+    await dropShift(shownFrame, isSeenToMove);
     return true;
+  }
+
+  function isGoingToTop(shownFrame: HTMLDivElement): boolean {
+    return isHeadedForTheTop(scrollerOf(shownFrame));
+  }
+
+  async function layOutPlainly(scroller: Element): Promise<void> {
+    if (frame !== null && scrollerOf(frame) === scroller) {
+      await dropShift(frame, seen.bottom > 0);
+    }
+  }
+
+  async function dropShift(
+    shownFrame: HTMLDivElement,
+    keepsView: boolean,
+  ): Promise<void> {
+    const taken = shift;
+    shift = 0;
+    if (keepsView && taken !== 0 && !isHeld()) {
+      await scrollAlong(shownFrame, -taken);
+    }
   }
 
   /** Asked again before it is done, it ends where the last one asked for goes, and every caller waits for that. */
@@ -356,6 +482,7 @@
       return Promise.resolve();
     }
     keeping = { row, scale };
+    shift = 0;
     if (keepingDone === undefined) {
       focus.note(grid);
       keepingDone = keepRowsAsked(grid);
@@ -393,49 +520,24 @@
     if (frame === null || keeping === undefined || !frame.isConnected) {
       return false;
     }
-    const { scale } = keeping;
-    const isRemeasured = remeasure(grid, scale);
     await tick();
-    const isResized = await remeasureRows(frame, grid, scale);
+    isMeasuringDue = true;
+    const isMeasured = await measureDrawn(frame, grid, keeping.scale);
     await tick();
-    return isRemeasured || isResized;
+    return isMeasured;
   }
 
-  function drawnSizeOf(
-    row: Element,
-    index: number,
-    scale: number,
-  ): number | undefined {
-    const next = row.nextElementSibling;
-    if (next !== null) {
-      return strideFrom(row, next, scale);
-    }
-    return index === count - 1
-      ? laidOutSize(row.getBoundingClientRect().height, scale)
-      : undefined;
-  }
-
-  function drawnRowSizes(
+  function sizingOf(
     grid: HTMLUListElement,
+    columns: number,
     scale: number,
-  ): ReadonlyMap<string, number> {
-    return new Map(
-      [...grid.children].flatMap((row, offset) => {
-        const item = drawnItems[offset];
-        const size = drawnSizeOf(row, drawn.start + offset, scale);
-        return item === undefined || size === undefined
-          ? []
-          : [[key(item), size] as const];
-      }),
-    );
-  }
-
-  function sizingOf(grid: HTMLUListElement, scale: number): Sizing {
+  ): Sizing {
     const style = getComputedStyle(grid);
     return {
       inlineSize: laidOutSize(grid.getBoundingClientRect().width, scale),
       fontSize: style.fontSize,
       textScale: shownTextScaleIn(style),
+      columns,
     };
   }
 
@@ -444,72 +546,179 @@
       other !== undefined &&
       one.inlineSize === other.inlineSize &&
       one.fontSize === other.fontSize &&
-      one.textScale === other.textScale
+      one.textScale === other.textScale &&
+      one.columns === other.columns
     );
   }
 
-  async function remeasureRows(
+  function hasOtherRowsDrawn(): boolean {
+    return (
+      rowsMeasured?.start !== drawn.start ||
+      rowsMeasured.end !== drawn.end ||
+      itemsMeasured !== items ||
+      drawnAsMeasured !== drawnAs
+    );
+  }
+
+  function isSameHeight(one: number, other: number): boolean {
+    return Math.abs(one - other) < SAME_SIZE_PX;
+  }
+
+  /** Rows known to be one height that now all have another were changed by something the grid was not always told of, like a font that has arrived. */
+  function areHeightsOutdated(rows: readonly MeasuredRow[]): boolean {
+    const known = rows.filter(({ row }) => heights?.isMeasured(row) === true);
+    const changed = known.filter(
+      ({ row, height }) =>
+        heights !== undefined && !isSameHeight(heights.heightOf(row), height),
+    );
+    return drawnAsMeasured === drawnAs
+      ? changed.length >= FEWEST_ROWS_CHANGING_AT_ONCE &&
+          changed.length * 2 > known.length
+      : changed.length > 0;
+  }
+
+  /** Measures the rows drawn when others are, or when their size may have changed, and tells whether that changed the layout. */
+  async function measureDrawn(
     shownFrame: HTMLDivElement,
     grid: HTMLUListElement,
     scale: number,
   ): Promise<boolean> {
-    if (heights === undefined) {
+    if (!isMeasuringDue && !hasOtherRowsDrawn()) {
       return false;
     }
-    const sizing = sizingOf(grid, scale);
-    const isResized = !isSameSizing(sizing, sizedFor);
-    const kept = isResized ? new Map<string, number>() : rowSizes;
-    const changes = [...drawnRowSizes(grid, scale)].filter(
-      ([itemKey, size]) => kept.get(itemKey) !== size,
-    );
-    if (!isResized && changes.length === 0) {
+    const reading = readDrawn(grid, scale);
+    const sizing = sizingOf(grid, reading.columns, scale);
+    const isAfresh =
+      !isSameSizing(sizing, sizedFor) || areHeightsOutdated(reading.rows);
+    isMeasuringDue = false;
+    if (reading.rowStride === undefined && (isAfresh || !measure)) {
       return false;
     }
+    rowsMeasured = drawn;
+    itemsMeasured = items;
+    drawnAsMeasured = drawnAs;
     sizedFor = sizing;
-    const atTop = heights.rowAt(seen.top);
-    const before = heights.offsetOf(atTop);
-    rowSizes = new Map([
-      ...[...kept].filter(([itemKey]) => indexByKey.has(itemKey)),
-      ...changes,
-    ]);
-    const moved = heights.offsetOf(atTop) - before;
-    if (moved !== 0 && keeping === undefined && !isHeld()) {
-      await scrollAlong(shownFrame, moved);
+    const held = heldNow();
+    rowHeld = undefined;
+    const isChanged = isAfresh ? layOutAfresh(reading) : takeIn(reading);
+    if (isChanged && keeping === undefined) {
+      await holdStill(shownFrame, held, isAfresh);
     }
-    return shownFrame.isConnected;
+    return isChanged && shownFrame.isConnected;
   }
 
-  function isPlacedByRowSizes(at: Measure): boolean {
-    return at.columns === 1 && rowSizes.size > 0;
+  function heldNow(): Held | undefined {
+    if (heights === undefined || measure === undefined) {
+      return undefined;
+    }
+    const anchor: Anchor =
+      rowHeld === undefined
+        ? anchorOf({ heights, shift }, seen)
+        : {
+            kind: "row",
+            row: rowHeld,
+            at: heights.offsetOf(rowHeld) + shift,
+            isKnown: heights.isMeasured(rowHeld),
+          };
+    return {
+      anchor,
+      item: anchor.kind === "row" ? anchor.row * measure.columns : count,
+    };
   }
 
-  function isSameUnevenRows(one: UnevenRows, other: UnevenRows): boolean {
-    return (
-      Math.abs(one.extra - other.extra) < SAME_SIZE_PX &&
-      (one.extra === 0 || one.count === other.count)
+  function rememberRow(columns: number, { row, height }: MeasuredRow): void {
+    const first = items[row * columns];
+    if (first !== undefined) {
+      remembered.set(key(first), { items: itemsIn(row, columns), height });
+    }
+  }
+
+  function layOutAfresh({
+    columns,
+    rowStride = 0,
+    headingStride,
+    gapLeftOut,
+    rows,
+  }: Reading): boolean {
+    const isInOtherColumns = measure?.columns !== columns;
+    remembered.clear();
+    for (const row of rows) {
+      rememberRow(columns, row);
+    }
+    measure = { columns, rowStride, headingStride, gapLeftOut };
+    if (isInOtherColumns) {
+      onColumns?.(columns);
+    }
+    return true;
+  }
+
+  function takeIn(reading: Reading): boolean {
+    if (measure === undefined || heights === undefined) {
+      return false;
+    }
+    const known = heights;
+    const { columns, gapLeftOut } = measure;
+    const headingStride = measure.headingStride ?? reading.headingStride;
+    const changes = reading.rows.filter(
+      ({ row, height }) =>
+        !known.isMeasured(row) || known.heightOf(row) !== height,
     );
+    for (const change of changes) {
+      rememberRow(columns, change);
+      known.measure(change.row, change.height);
+    }
+    if (changes.length > 0) {
+      timesMeasured += 1;
+    }
+    const isLaidOutOtherwise =
+      headingStride !== measure.headingStride ||
+      gapLeftOut !== reading.gapLeftOut;
+    if (isLaidOutOtherwise) {
+      measure = {
+        ...measure,
+        headingStride,
+        gapLeftOut: reading.gapLeftOut,
+      };
+    }
+    return isLaidOutOtherwise || changes.length > 0;
   }
 
-  function isSameMeasure(one: Measure, other: Measure | undefined): boolean {
-    return (
-      other !== undefined &&
-      one.columns === other.columns &&
-      one.headingStride === other.headingStride &&
-      one.droppedRowGap === other.droppedRowGap &&
-      isSameUnevenRows(one.unevenRows, other.unevenRows) &&
-      (one.rowStride === other.rowStride || isPlacedByRowSizes(one))
-    );
+  /** Lets the empty space above take up what the heights of rows there changed by, or scrolls along when the whole list was laid out anew under the reader. */
+  async function holdStill(
+    shownFrame: HTMLDivElement,
+    held: Held | undefined,
+    isAfresh: boolean,
+  ): Promise<void> {
+    if (
+      held === undefined ||
+      heights === undefined ||
+      measure === undefined ||
+      isGoingToTop(shownFrame)
+    ) {
+      shift = 0;
+      return;
+    }
+    const { anchor, item } = held;
+    const place =
+      anchor.kind === "end"
+        ? heights.count
+        : Math.min(Math.floor(item / measure.columns), heights.count);
+    const moved = heights.offsetOf(place) - anchor.at;
+    if (isAfresh && anchor.kind === "row" && anchor.isKnown) {
+      shift = 0;
+      if (moved !== 0 && !isHeld()) {
+        await scrollAlong(shownFrame, moved);
+      }
+      return;
+    }
+    shift = Math.abs(moved) < SAME_SIZE_PX ? 0 : -moved;
   }
 
   function placeOf(index: number, at: Measure): { top: number; size: number } {
-    if (heights !== undefined) {
-      const top = heights.offsetOf(index);
-      return { top, size: heights.offsetOf(index + 1) - top };
-    }
-    return {
-      top: Math.floor(index / at.columns) * at.rowStride,
-      size: at.rowStride,
-    };
+    const row = Math.floor(index / at.columns);
+    return heights === undefined || row >= heights.count
+      ? { top: 0, size: 0 }
+      : { top: heights.offsetOf(row) + shift, size: heights.heightOf(row) };
   }
 
   function scrollNear(
@@ -523,7 +732,7 @@
     if (scale === undefined || scrollerScale === undefined) {
       return;
     }
-    const view = scroller.getBoundingClientRect();
+    const view = areaOf(scroller);
     const place = placeOf(index, at);
     const rowTop = shownFrame.getBoundingClientRect().top + place.top * scale;
     const below = rowTop + place.size * scale - view.bottom;
@@ -546,6 +755,7 @@
     }
     const isDrawn = index >= drawn.start && index < drawn.end;
     if (measure !== undefined && !isDrawn) {
+      await dropShift(shownFrame, true);
       scrollNear(index, measure, shownFrame);
       await look();
     }
@@ -638,6 +848,49 @@
   });
 
   $effect(() => {
+    itemsOnPage = drawnItems;
+    if (rowHeld !== undefined) {
+      void untrack(() => look());
+    }
+  });
+
+  /** Keeps what is on the screen in place as the list becomes another, with other rows above it. */
+  function holdThroughNewItems(before: LaidOut<Item>): void {
+    if (frame === null || heights === undefined || measure === undefined) {
+      return;
+    }
+    const held =
+      keeping === undefined
+        ? shiftForNewItems(before, seen, {
+            heights,
+            columns: measure.columns,
+            indexOf: (item) => indexByKey.get(key(item)),
+          })
+        : undefined;
+    shift = held === undefined || isGoingToTop(frame) ? 0 : held.shift;
+    rowHeld = held?.row;
+    noteShown();
+    if (held === undefined) {
+      lastShown = undefined;
+    }
+  }
+
+  $effect.pre(() => {
+    const shownItems = items;
+    untrack(() => {
+      if (lastLaidOut !== undefined && lastLaidOut.items !== shownItems) {
+        holdThroughNewItems(lastLaidOut);
+      }
+    });
+  });
+
+  $effect(() => {
+    if (drawnAs !== drawnAsMeasured && measure !== undefined) {
+      void untrack(() => look());
+    }
+  });
+
+  $effect(() => {
     if (orderedBy !== undefined) {
       lastDrawn = { start: drawn.start, items: drawnItems };
     }
@@ -671,6 +924,7 @@
   }
 
   function lookBeforeDrawingWhileUnmeasured(): void {
+    isMeasuringDue = true;
     if (measure === undefined) {
       void look();
       return;
@@ -678,13 +932,21 @@
     lookNextFrame();
   }
 
+  function lookAtSizes(): void {
+    isMeasuringDue = true;
+    lookNextFrame();
+  }
+
   onMount(() => {
+    followFingers();
+    const stopLayingOutPlainly = beforeGliding(layOutPlainly);
     const notifyActiveOption = onActiveOptionChange;
     onRevealReady?.(revealItem);
     onRowsReady?.({ has: (one) => indexByKey.has(one), keep: keepRow });
     lookNextFrame();
     const resized = new ResizeObserver(lookBeforeDrawingWhileUnmeasured);
     const restyled = new MutationObserver(() => {
+      isMeasuringDue = true;
       void look();
     });
     if (list !== null) {
@@ -699,15 +961,17 @@
       capture: true,
       passive: true,
     });
-    window.addEventListener("resize", lookNextFrame, { passive: true });
+    window.addEventListener("resize", lookAtSizes, { passive: true });
     return () => {
+      stopLayingOutPlainly();
       stopWaitingToLook?.();
+      stopWaitingForRest?.();
       reorder.stop();
       notifyActiveOption?.(undefined);
       resized.disconnect();
       restyled.disconnect();
       document.removeEventListener("scroll", lookNextFrame, { capture: true });
-      window.removeEventListener("resize", lookNextFrame);
+      window.removeEventListener("resize", lookAtSizes);
     };
   });
 

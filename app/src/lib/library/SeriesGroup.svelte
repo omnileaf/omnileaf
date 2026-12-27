@@ -59,7 +59,7 @@
     libraryChanges: number;
     covers: Omit<
       ComponentProps<typeof SeriesCovers>,
-      "series" | "isComplete" | "onNearEnd" | "group"
+      "series" | "isComplete" | "total" | "onNearEnd" | "group"
     >;
     kept?: KeptGroup | undefined;
     keeps?: ((keep: KeepGroup) => () => void) | undefined;
@@ -83,12 +83,16 @@
     (rows) => seriesThrough(listedSection, rows, listedBy()),
   );
   let count: number | undefined = $state(keptAtStart?.count);
+  /** How many series the list shown is to grow to, which a count read for another list than that one says nothing of. */
+  let total: number | undefined = $state(
+    keptAtStart?.series.isReplaced === true ? undefined : keptAtStart?.count,
+  );
   const headingId = $props.id();
   let section: HTMLElement | undefined = $state();
   let startsFromKept = keptAtStart !== undefined;
 
   let changesRead = untrack(() => libraryChanges);
-  let countsAsked = 0;
+  let readsAsked = 0;
   let isNear = keptAtStart?.wasNear ?? false;
   let isStale = false;
   const isShown = $derived(
@@ -99,18 +103,36 @@
     return list.list.kind !== "loading" && !isShown;
   }
 
-  async function recount(): Promise<void> {
-    countsAsked += 1;
-    const asked = countsAsked;
+  async function readCount(asked: number): Promise<number | undefined> {
     const result = await countSeries();
-    if (asked === countsAsked) {
-      count = result.status === "ok" ? result.data : undefined;
+    const counted = result.status === "ok" ? result.data : undefined;
+    if (asked === readsAsked) {
+      count = counted;
+    }
+    return counted;
+  }
+
+  /** Reads the list and its count at once, and keeps the room the list shown takes until both are there for the new one. */
+  async function readBoth(readList: () => Promise<void>): Promise<void> {
+    readsAsked += 1;
+    const asked = readsAsked;
+    let counted: number | undefined;
+    const counting = readCount(asked).then((result) => {
+      counted = result;
+    });
+    await readList();
+    if (asked === readsAsked) {
+      total = counted;
+    }
+    await counting;
+    if (asked === readsAsked) {
+      total = counted;
     }
   }
 
-  const reloadSoon = sendingNewest<undefined>(async () => {
-    await Promise.all([list.load(), recount()]);
-  });
+  const reloadSoon = sendingNewest<undefined>(() =>
+    readBoth(() => list.load()),
+  );
 
   function followNearness(isNowNear: boolean): void {
     isNear = isNowNear;
@@ -143,14 +165,12 @@
       }
       startsFromKept = false;
       isStale = false;
-      void list.start(
-        place?.readFirst({
-          group: groupKey,
-          section: listedSection,
-          listedBy,
-        }),
-      );
-      void recount();
+      const readFirst = place?.readFirst({
+        group: groupKey,
+        section: listedSection,
+        listedBy,
+      });
+      void readBoth(() => list.start(readFirst));
     });
   });
 
@@ -229,6 +249,7 @@
       group={groupKey}
       series={list.list.items}
       isComplete={list.list.isComplete}
+      total={list.list.isComplete ? undefined : total}
       onNearEnd={() => {
         void list.loadMore();
       }}
