@@ -6,8 +6,8 @@ use omnileaf_sync_proto::ProfileId;
 use super::copies_still_lacking;
 use crate::{catalog::SeriesMoves, store::portable_backup::taken_of};
 use devices::{
-    ANOTHER_FOLDER, ANOTHER_PROFILE, Base, Device, FOLDER, GIVEN, Naming, Relay, Shown, exchange,
-    folder_series, named_series,
+    ANOTHER_FOLDER, ANOTHER_PROFILE, Base, Device, FOLDER, GIVEN, Naming, Relay, Shown, TAG,
+    exchange, folder_series, named_series,
 };
 
 const LATER: &str = "Sample Series Renamed Again";
@@ -180,4 +180,48 @@ fn finds_nothing_lacking_once_everything_went_along() {
     let copies = copies_still_lacking(&device.transaction, &SeriesMoves::default()).unwrap();
 
     assert_eq!(copies.len(), 0);
+}
+
+#[test]
+fn keeps_a_tag_off_on_every_device_when_it_is_renamed_onto_another() {
+    let base = Base::new("carry-tag-renamed", 2);
+    let connections = base.open("one");
+    let devices: [Device<'_>; 2] = Device::all(&connections);
+    let mut relay = base.relay();
+    for device in &devices {
+        device.rescan(&[FOLDER], Naming::Named);
+    }
+    devices[0].take_everything_off(named_series());
+    devices[0].label(folder_series(ANOTHER_FOLDER), "Another Shelf", "my other");
+
+    devices[0].rename_tag(TAG, "my other");
+    exchange(&devices, &mut relay);
+
+    for device in &devices {
+        device.rescan_unchanged();
+        assert_eq!(device.shown(folder_series(FOLDER)).tags, ["my other"]);
+        assert_eq!(device.shown(named_series()), Shown::default());
+    }
+}
+
+#[test]
+fn keeps_a_tag_another_device_gave_after_its_equal_was_taken_off_here() {
+    let base = Base::new("carry-tag-added-meanwhile", 2);
+    let connections = base.open("one");
+    let devices: [Device<'_>; 2] = Device::all(&connections);
+    let mut relay = base.relay();
+    devices[0].rescan(&[FOLDER], Naming::Named);
+    devices[0].set_time(0);
+    devices[0].take_everything_off(named_series());
+    devices[1].set_time(1);
+    devices[1].label(named_series(), "Another Shelf", "my other");
+    devices[0].set_time(2);
+    devices[0].label(folder_series(ANOTHER_FOLDER), "Another Shelf", "my other");
+
+    devices[0].rename_tag(TAG, "my other");
+    exchange(&devices, &mut relay);
+
+    for device in &devices {
+        assert_eq!(device.shown(named_series()).tags, ["my other"]);
+    }
 }

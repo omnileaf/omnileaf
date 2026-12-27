@@ -40,7 +40,7 @@ const LINKED: &str = "/media/Comics";
 const LINKED_NAME: &str = "Comics";
 const SUMMARY: &str = "A summary written by hand.";
 const SHELF: &str = "Sample Shelf";
-const TAG: &str = "my tag";
+pub(super) const TAG: &str = "my tag";
 const STARTED_AT_MS: u64 = 1_790_000_000_000;
 const STEP_MS: u64 = 1_000;
 const BOOKS_IN_A_FOLDER: usize = 2;
@@ -339,6 +339,13 @@ impl<'c> Device<'c> {
                 .set_category_members(category, &[series], true)
                 .unwrap();
             writer.set_tag_members(tag, &[series], true).unwrap();
+        });
+    }
+
+    pub(super) fn rename_tag(&self, tag: &str, to: &str) {
+        self.write(|writer| {
+            let tag = writer.tag_named(tag).unwrap().unwrap();
+            writer.rename_tag(tag, to).unwrap();
         });
     }
 

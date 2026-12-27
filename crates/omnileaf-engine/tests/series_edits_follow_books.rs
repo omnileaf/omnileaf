@@ -243,6 +243,13 @@ fn everything_kept(title: &str) -> Kept {
     }
 }
 
+fn nothing_kept() -> Kept {
+    Kept {
+        title: NAMED.to_owned(),
+        ..Kept::default()
+    }
+}
+
 async fn edited_shelf(name: &str) -> Shelf {
     let shelf = Shelf::new(
         name,
@@ -278,17 +285,13 @@ async fn brings_nothing_back_a_person_took_off_after_it_went_along() {
     shelf.rescan().await;
     shelf.unlabel(GIVEN, "Sample Shelf", "my tag").await;
     shelf.edit(GIVEN, nothing_edited()).await;
-    let nothing_kept = Kept {
-        title: NAMED.to_owned(),
-        ..Kept::default()
-    };
-    assert_eq!(shelf.kept(NAMED).await, nothing_kept);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
 
     shelf.rescan().await;
     shelf.rescan().await;
 
     assert_eq!(shelf.titles().await, [NAMED]);
-    assert_eq!(shelf.kept(NAMED).await, nothing_kept);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
 }
 
 #[tokio::test]
@@ -446,4 +449,26 @@ async fn leaves_everything_behind_for_a_book_a_person_moves_to_another_folder() 
     assert_eq!(shelf.titles().await, [OTHER_FOLDER, GIVEN]);
     assert!(!shelf.is_marked(OTHER_FOLDER).await);
     assert!(shelf.is_marked(GIVEN).await);
+}
+
+#[tokio::test]
+async fn keeps_a_tag_off_that_is_renamed_onto_another_after_it_was_taken_off() {
+    let shelf = edited_shelf("follow-tag-renamed").await;
+    write_book_with(&shelf.path(0, "Sample Series 02/v01.cbz"), 50, Some(PLAIN));
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    shelf.tag("Sample Series 01/v02.cbz", 2, NAMING);
+    shelf.rescan().await;
+    shelf.unlabel(GIVEN, "Sample Shelf", "my tag").await;
+    shelf.label(OTHER_FOLDER, "Another Shelf", "my tag").await;
+    shelf.label(OTHER_FOLDER, "Another Shelf", "my other").await;
+
+    shelf
+        .library
+        .rename_library_tag("my tag".to_owned(), "my other".to_owned())
+        .await
+        .unwrap();
+    shelf.rescan().await;
+
+    assert_eq!(shelf.kept(GIVEN).await.personal_tags, Vec::<String>::new());
+    assert_eq!(shelf.kept(OTHER_FOLDER).await.personal_tags, ["my other"]);
 }

@@ -59,6 +59,13 @@ const SERIES_SET_BUT_WITHOUT_BOOKS: &str = "SELECT id FROM (
         SELECT 1 FROM series JOIN book ON book.series_local_id = series.local_id
         WHERE series.id = edited.id
     )";
+const SERIES_CLEARED_OF_ONE_FIELD: &str = "SELECT id, hlc, value FROM sync_register AS cleared
+    WHERE profile = ?1 AND entity = 'series' AND field = ?2 AND value IN (x'f4', x'f6')
+        AND NOT EXISTS (
+            SELECT 1 FROM sync_register AS other
+            WHERE other.profile = cleared.profile AND other.entity = 'series'
+                AND other.id = cleared.id AND other.field = ?3
+        )";
 const FIELDS_OF_SERIES: &str =
     "SELECT id, field, value NOT IN (x'f4', x'f6') AS is_set FROM sync_register
     WHERE profile = ?1 AND entity = 'series' ORDER BY id";
@@ -188,6 +195,24 @@ pub(crate) fn series_set_but_without_books(
         }
     }
     Ok(series)
+}
+
+/// The series one field was cleared on that never had another, with when it was cleared and the value it has since.
+pub(crate) fn series_cleared_of(
+    connection: &Connection,
+    profile: ProfileId,
+    (cleared, never_had): (&str, &str),
+) -> Result<Vec<(SeriesId, Hlc, Vec<u8>)>, Error> {
+    Ok(connection
+        .prepare_cached(SERIES_CLEARED_OF_ONE_FIELD)?
+        .query_map((profile.as_bytes(), cleared, never_had), |row| {
+            Ok((
+                stored_id(row, "id")?,
+                Hlc::from(row.get::<_, u64>("hlc")?),
+                row.get("value")?,
+            ))
+        })?
+        .collect::<Result<_, _>>()?)
 }
 
 /// The fields of each series asked about, read in one pass over what is set on any series.
@@ -375,6 +400,7 @@ mod tests {
             OF_SERIES,
             SERIES_SET_BUT_WITHOUT_BOOKS,
             FIELDS_OF_SERIES,
+            SERIES_CLEARED_OF_ONE_FIELD,
         ]
         .map(|sql| scratch.query_plan(sql));
 
@@ -392,6 +418,11 @@ mod tests {
                     "SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
                 ],
                 vec!["SEARCH sync_register USING PRIMARY KEY (profile=? AND entity=?)"],
+                vec![
+                    "SEARCH cleared USING PRIMARY KEY (profile=? AND entity=?)",
+                    "CORRELATED SCALAR SUBQUERY 1",
+                    "SEARCH other USING PRIMARY KEY (profile=? AND entity=? AND id=? AND field=?)",
+                ],
             ]
         );
     }
