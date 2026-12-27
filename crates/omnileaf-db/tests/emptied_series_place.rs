@@ -424,3 +424,33 @@ async fn remembers_the_folder_of_a_file_whose_new_content_is_a_book_of_another_s
         })
     );
 }
+
+#[tokio::test]
+async fn remembers_the_folder_of_a_file_that_now_holds_a_known_book_with_unread_details() {
+    let library = Library::open("emptied-place-details-unread").await;
+    library
+        .record(library.comics, EMPTIED, "Loose/v01.cbz", 1)
+        .await;
+    library
+        .record(library.comics, OTHER, "Kept/v02.cbz", 2)
+        .await;
+    let unread = ScannedBook {
+        details: None,
+        ..scanned(library.comics, OTHER, "Loose/v01.cbz", 2)
+    };
+
+    library
+        .store
+        .database()
+        .write(move |transaction| record_scanned_books(transaction, &[unread]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library.emptied_place(EMPTIED).await,
+        Some(EmptiedPlace {
+            root: library.comics,
+            folder: PathBuf::from("Loose"),
+        })
+    );
+}
