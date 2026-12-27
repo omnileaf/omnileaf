@@ -9,6 +9,7 @@
   import { navigating, page } from "$app/state";
 
   import { LinkOpening } from "#lib/about/link-opening.svelte.ts";
+  import { rememberBackupNoticeWords } from "#lib/backups/backup-notice-words.ts";
   import { backupResultsTeller } from "#lib/backups/backup-results.ts";
   import {
     BackupWorks,
@@ -552,6 +553,12 @@
   $effect(() => {
     if (data.libraryProblem === null) {
       void commands.setAppLanguage(language.resolved);
+    }
+  });
+
+  $effect(() => {
+    if (data.appInfo.platform === "android") {
+      void rememberBackupNoticeWords(language.resolved);
     }
   });
 

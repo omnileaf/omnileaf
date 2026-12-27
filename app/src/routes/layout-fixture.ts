@@ -34,7 +34,6 @@ export const OPENABLE_LIBRARY: RebuiltApp = {
 
 const COMMANDS_THE_LOAD_STARTS = new Set([
   "remember_app_lock_words",
-  "remember_backup_notice_words",
   "watch_system_bold_text",
   "watch_system_contrast",
   "watch_system_font_scale",

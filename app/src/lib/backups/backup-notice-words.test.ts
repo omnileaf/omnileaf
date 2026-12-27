@@ -11,7 +11,7 @@ test("hands Android every word a notification of backup work may say", async () 
     Promise.resolve({ status: "ok", data: null } as const),
   );
 
-  await rememberBackupNoticeWords(remember);
+  await rememberBackupNoticeWords("en", remember);
 
   expect(remember).toHaveBeenCalledWith({
     progressChannel: "Backup progress",
@@ -42,7 +42,7 @@ test("reports words the phone turns down", async () => {
     message: "something went wrong inside the app",
   } as const;
 
-  await rememberBackupNoticeWords(() =>
+  await rememberBackupNoticeWords("en", () =>
     Promise.resolve({ status: "error", error }),
   );
 
