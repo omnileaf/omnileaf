@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
+import { emitFakeEvent } from "./fake-backend.ts";
 import {
   boxOf,
   expect,
@@ -26,6 +27,7 @@ const HOLDS = {
 const library = new UnevenLibrary(HOLDS);
 const RESTS_FOR_MS = 500;
 const FLUNG_FROM = 0.25;
+const NEAR_THE_END = 0.95;
 const WITHIN_A_SCREEN_PX = 600;
 const SOME_SCREENS_PX = 3000;
 const STARTS = [0.9, 0.5, 0.25, 0.1];
@@ -151,6 +153,26 @@ for (const platform of ["android", "ios"] as const) {
 
         expect(await restingTop(page)).toBe(0);
         expect((await firstCover(page).boundingBox())?.y).toBe(first);
+      });
+    }
+
+    for (const left of [30, 200]) {
+      test(`a tap on the open tab takes the page there as only ${String(left)} series are left on the way`, async ({
+        page,
+      }) => {
+        await openLibrary(page, "covers");
+        await jumpPartway(page, NEAR_THE_END);
+
+        await tabOf(page, "Library").dispatchEvent("click");
+        library.change((all) => all.slice(0, left));
+        await emitFakeEvent(page, "library-changed", null);
+        await expect(
+          mainOf(page)
+            .locator(`li[aria-setsize="${String(left)}"]`)
+            .first(),
+        ).toBeAttached();
+
+        expect(await restingTop(page)).toBe(0);
       });
     }
 

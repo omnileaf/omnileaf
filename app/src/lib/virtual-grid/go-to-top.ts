@@ -20,11 +20,11 @@ export function isHeadedForTheTop(scroller: Element): boolean {
   return headedForTheTop.has(scroller);
 }
 
-function headForTheTop(scroller: Element): void {
+/** Takes the page to the top, and on from where it comes to rest on the way, since the browser stops it at the new end of a list that got shorter than that. */
+function headForTheTop(scroller: Element, behavior: ScrollBehavior): void {
   headedForTheTop.get(scroller)?.();
-  const stopWaiting = onceScrollRests(() => {
-    arrive();
-  });
+  let setOffFrom = scroller.scrollTop;
+  let stopWaiting: () => void;
   const arrive = (): void => {
     stopWaiting();
     headedForTheTop.delete(scroller);
@@ -32,19 +32,31 @@ function headForTheTop(scroller: Element): void {
       scroller.removeEventListener(input, arrive);
     }
   };
+  const goUp = (): void => {
+    stopWaiting = onceScrollRests(() => {
+      const isStoppedShort =
+        scroller.scrollTop > 0 && scroller.scrollTop < setOffFrom;
+      if (isStoppedShort) {
+        setOffFrom = scroller.scrollTop;
+        goUp();
+      } else {
+        arrive();
+      }
+    });
+    scroller.scrollTo({ top: 0, behavior });
+  };
   for (const input of TAKES_OVER) {
     scroller.addEventListener(input, arrive, { passive: true });
   }
   headedForTheTop.set(scroller, arrive);
+  goUp();
 }
 
 export function jumpToTop(scroller: Element): void {
-  headForTheTop(scroller);
-  scroller.scrollTo({ top: 0 });
+  headForTheTop(scroller, "auto");
 }
 
 export async function glideToTop(scroller: Element): Promise<void> {
   await Promise.all([...lists].map((layOutPlainly) => layOutPlainly(scroller)));
-  headForTheTop(scroller);
-  scroller.scrollTo({ top: 0, behavior: "smooth" });
+  headForTheTop(scroller, "smooth");
 }
