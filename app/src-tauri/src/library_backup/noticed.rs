@@ -1,8 +1,11 @@
 //! The backup work a notification tells of, as numbers alone, so nothing of the library or a file can reach one.
 
-use omnileaf_backup_job::BackUpNow;
+use std::io;
 #[cfg(target_os = "android")]
-use tokio::sync::watch;
+use std::sync::Arc;
+
+use omnileaf_backup_job::BackUpNow;
+use tokio::sync::{Notify, watch};
 
 use super::{
     ChosenBackup, RestoreOutcome, SavedCopy, UndoOutcome,
@@ -131,27 +134,50 @@ const fn refused(chosen: &ChosenBackup) -> Option<bool> {
     }
 }
 
-/// Tells the Android side how the work goes until the app ends, and only what changed for a notification since it last heard.
+/// Tells the Android side how the work goes until the app ends, from whenever it began to follow, and only what changed for a notification since it last heard.
 #[cfg(target_os = "android")]
-pub(crate) async fn tell_android(mut works: watch::Receiver<BackupWorkList>) {
+pub(crate) async fn tell_android(works: watch::Receiver<BackupWorkList>) {
+    let followed = Arc::new(Notify::new());
+    omnileaf_backup_job::android::once_work_is_followed({
+        let followed = Arc::clone(&followed);
+        move || followed.notify_one()
+    });
+    tell_changes(works, &followed, |next| {
+        omnileaf_backup_job::android::tell_work(next.running, next.bar, &next.results)
+    })
+    .await;
+}
+
+/// Tells each change through `tell`, and what it could not take again once `followed` says that somebody follows.
+async fn tell_changes(
+    mut works: watch::Receiver<BackupWorkList>,
+    followed: &Notify,
+    tell: impl Fn(&NoticedWorks) -> io::Result<()>,
+) {
     let mut told = NoticedWorks::of(&BackupWorkList::default());
     loop {
         let next = NoticedWorks::of(&works.borrow_and_update());
         if told != next {
-            match omnileaf_backup_job::android::tell_work(next.running, next.bar, &next.results) {
+            match tell(&next) {
                 Ok(()) => told = next,
                 Err(error) => tracing::warn!(%error, "tell Android how the backup work is going"),
             }
         }
-        if works.changed().await.is_err() {
-            return;
+        tokio::select! {
+            changed = works.changed() => if changed.is_err() {
+                return;
+            },
+            () = followed.notified() => {}
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::{Cell, RefCell};
+
     use omnileaf_backup_job::{BackupPlace, FailureKind, RecentId};
+    use tokio::task::yield_now;
 
     use super::{
         super::{
@@ -415,5 +441,34 @@ mod tests {
         works.take(1);
 
         assert_eq!((before, noticed(&works).results), (vec![3], vec![]));
+    }
+
+    #[tokio::test]
+    async fn a_result_listed_before_android_follows_is_told_once_it_does_and_then_taken_back() {
+        let works = BackupWorks::default();
+        works.settled_at_launch(restoring(), [7; 16], BackupWorkOutcome::NotFinished);
+        let is_followed = Cell::new(false);
+        let followed = Notify::new();
+        let told = RefCell::new(Vec::new());
+
+        tokio::select! {
+            biased;
+            () = tell_changes(works.subscribe(), &followed, |next| {
+                if !is_followed.get() {
+                    return Err(io::Error::other("nobody follows yet"));
+                }
+                told.borrow_mut().push(next.results.clone());
+                Ok(())
+            }) => {}
+            () = async {
+                is_followed.set(true);
+                followed.notify_one();
+                yield_now().await;
+                works.take(1);
+                yield_now().await;
+            } => {}
+        }
+
+        assert_eq!(told.into_inner(), [vec![3], vec![]]);
     }
 }

@@ -190,6 +190,7 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_failingSinceMs<'local>(
 }
 
 static WATCH: OnceLock<Watch> = OnceLock::new();
+static ONCE_FOLLOWED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
 /// The Android side that follows the backup work, told on the thread that asks, which needs neither the main thread nor a screen.
 struct Watch {
@@ -209,7 +210,15 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_followWork<'local>(
 ) {
     if let (Ok(vm), Ok(watch)) = (env.get_java_vm(), env.new_global_ref(watch)) {
         WATCH.get_or_init(|| Watch { vm, watch });
+        if let Some(followed) = ONCE_FOLLOWED.get() {
+            followed();
+        }
     }
+}
+
+/// Has `followed` called when the Android side begins to follow the work, for the first to ask alone; one that asks later finds it following already.
+pub fn once_work_is_followed(followed: impl Fn() + Send + Sync + 'static) {
+    drop(ONCE_FOLLOWED.set(Box::new(followed)));
 }
 
 /// Tells the Android side which work runs, how far its bar is filled and which results wait to be told, each as the number it knows it by.
