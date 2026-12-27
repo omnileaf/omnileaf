@@ -2582,6 +2582,14 @@
       ]
     },
     {
+      "name": "quick-xml",
+      "version": "0.43.0",
+      "licence": "MIT",
+      "texts": [
+        139
+      ]
+    },
+    {
       "name": "quote",
       "version": "1.0.47",
       "licence": "MIT OR Apache-2.0",
