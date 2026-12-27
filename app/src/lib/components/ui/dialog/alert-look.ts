@@ -31,6 +31,8 @@ export interface AlertLook {
   readonly actions: string;
   readonly cancel: string;
   readonly confirm: string;
+  /** What the button that confirms adds while it says what runs beside a spinner. */
+  readonly busyConfirm: string;
   readonly buttons: Readonly<Record<AlertAction, AlertButton>>;
   readonly actionOrder: readonly AlertAction[];
   readonly defaultAction: Readonly<Record<AlertTone, AlertAction>>;
@@ -54,6 +56,7 @@ export const TODAYS_ALERT_LOOK: AlertLook = {
   actions: "",
   cancel: "",
   confirm: "",
+  busyConfirm: "",
   buttons: {
     cancel: { look: "confirm-cancel" },
     confirm: { look: "confirm-danger" },
@@ -139,13 +142,14 @@ const ANDROID_LOOK: AlertLook = {
     "max-medium:fade-when-reduced max-medium:gap-none max-medium:rounded-native-dialog max-medium:border-none max-medium:p-xl max-medium:inline-max max-medium:min-inline-android-dialog max-medium:max-inline-android-dialog-limit",
   badge: "max-medium:hidden",
   title:
-    "max-medium:pbe-lg max-medium:text-native-large-title/native-large-title max-medium:font-native-large-title max-medium:tracking-native-large-title",
+    "max-medium:pbe-lg max-medium:wrap-anywhere max-medium:text-native-large-title/native-large-title max-medium:font-native-large-title max-medium:tracking-native-large-title",
   body: "max-medium:gap-xl",
   description: "max-medium:text-muted max-medium:text-native-row-subtitle",
   actions:
     "max-medium:mbs-none max-medium:flex max-medium:flex-wrap max-medium:justify-end max-medium:gap-sm",
   cancel: ANDROID_TEXT_BUTTON,
   confirm: ANDROID_TEXT_BUTTON,
+  busyConfirm: "max-medium:flex-wrap max-medium:wrap-normal",
   actionOrder: CANCEL_FIRST,
   defaultAction: CANCEL_BY_DEFAULT,
 };

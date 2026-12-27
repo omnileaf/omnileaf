@@ -52,6 +52,7 @@ const FITTING_SCREENS = {
     "series details adding a person",
     "backups with a backup and a fetch",
     "backups fetching from Recent",
+    "backups keeping a copy first",
     "backups during an undo",
     "backups saving a copy",
     "welcome back fetching a backup",
@@ -93,7 +94,7 @@ const LONG_BACKUP_WORK = [
   {
     name: "backups keeping a copy first",
     words: ["Keeping a copy first…"],
-    buttons: ["Cancel"],
+    buttons: ["Cancel", "Restoring…"],
   },
   {
     name: "backups saving a copy",
@@ -394,6 +395,28 @@ test.describe(
             });
           });
         }
+
+        test.describe("backups keeping a copy first", () => {
+          const screen = screenNamed("backups keeping a copy first");
+          test.use({
+            backend: atTheLargestSystemText(screen.backend("android")),
+          });
+
+          test("keeps the dialog's title and buttons inside its edges", async ({
+            page,
+          }) => {
+            await visit(page, screen, "android");
+            const dialog = page.getByRole("alertdialog");
+            const lines = await edgesOf(dialog.getByRole("progressbar"));
+            const title = dialog.getByRole("heading");
+
+            await title.scrollIntoViewIfNeeded();
+            expectBeside(await wordsOf(title), lines);
+            for (const button of await dialog.getByRole("button").all()) {
+              expectBeside(await edgesOf(button), lines);
+            }
+          });
+        });
 
         test.describe("saving a copy of the backup", () => {
           const screen = screenNamed("backups save a copy");
