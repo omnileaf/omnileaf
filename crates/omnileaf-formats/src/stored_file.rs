@@ -436,7 +436,7 @@ mod tests {
     struct TurnedDown;
 
     impl ServedFile for TurnedDown {
-        fn provider(&self) -> &str {
+        fn provider(&self) -> &'static str {
             "shelf.test"
         }
 
