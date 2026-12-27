@@ -53,6 +53,7 @@ test("saves the page source and says why there is no picture when the driver ref
 
   expect((await readdir(folder)).toSorted()).toEqual([
     `${SAVED}.png.error.txt`,
+    `${SAVED}.taps.txt`,
     `${SAVED}.txt`,
     `${SAVED}.xml`,
   ]);
@@ -86,6 +87,7 @@ test("saves the screen of a setup step that fails and keeps the step's own error
   await expect(setup).rejects.toThrow("the first launch never finished");
   expect((await readdir(folder)).toSorted()).toEqual([
     "add-folder-setup.png",
+    "add-folder-setup.taps.txt",
     "add-folder-setup.txt",
     "add-folder-setup.xml",
   ]);
