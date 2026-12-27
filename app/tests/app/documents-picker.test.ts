@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { openFolderInPicker } from "./documents-picker.ts";
+import { backOutOfThePicker, openFolderInPicker } from "./documents-picker.ts";
 import { ELEMENT_KEY, reply, serve } from "./fake-webdriver.ts";
 import { Session } from "./webdriver.ts";
 
@@ -111,5 +111,34 @@ test.for<[string, PickerFixture, string[]]>([
     await openFolderInPicker(session, FOLDER);
 
     expect(clicked).toEqual(["crumb-2", ...steps]);
+  },
+);
+
+test.for(["com.android.documentsui", "com.google.android.documentsui"])(
+  "leaves the picker Android calls %s with Back",
+  { timeout: PICKER_TEST_TIMEOUT_MS },
+  async (picker) => {
+    let inFront = picker;
+    const session = await Session.start(
+      await serve((route, response, body) => {
+        if (route === "POST /session") {
+          reply(response, 200, { sessionId: "app" });
+        } else if (route === "GET /session/app/appium/context") {
+          reply(response, 200, "WEBVIEW_1");
+        } else if (body.includes("mobile: getCurrentPackage")) {
+          reply(response, 200, inFront);
+        } else {
+          if (body.includes("mobile: pressKey")) {
+            inFront = "app.omnileaf.e2e";
+          }
+          reply(response, 200, null);
+        }
+      }),
+      {},
+    );
+
+    await backOutOfThePicker(session);
+
+    expect(inFront).toBe("app.omnileaf.e2e");
   },
 );

@@ -4,18 +4,23 @@ import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const PICKER_TIMEOUT_MS = 30_000;
 const PICKER_SETTLES_MS = 5_000;
-const PICKER = "com.android.documentsui";
+/** Google's Android images carry the picker under a name of their own. */
+const PICKERS: readonly unknown[] = [
+  "com.android.documentsui",
+  "com.google.android.documentsui",
+];
 const BACK_KEY = 4;
 
-const LIST = xpath("//*[@resource-id='com.android.documentsui:id/dir_list']");
+export function viewInPicker(id: string): string {
+  return `//*[contains(@resource-id, 'documentsui:id/${id}')]`;
+}
+
+const LIST = xpath(viewInPicker("dir_list"));
 /** Holds Save or Use this folder over the end of the list, in every picker but the Open one. */
-const ANSWER_BAR = xpath(
-  "//*[@resource-id='com.android.documentsui:id/container_save']",
-);
+const ANSWER_BAR = xpath(viewInPicker("container_save"));
 
 const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
-const DOCUMENTS_CRUMB =
-  "//*[@resource-id='com.android.documentsui:id/breadcrumb_text'][@text='Documents']";
+const DOCUMENTS_CRUMB = `${viewInPicker("breadcrumb_text")}[@text='Documents']`;
 const SAVE = xpath(
   "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
 );
@@ -23,13 +28,13 @@ const OVERWRITE = xpath("//*[@resource-id='android:id/button1'][@text='OK']");
 
 function pickerRoot(name: string): Locator {
   return xpath(
-    `//*[@resource-id='com.android.documentsui:id/roots_list']//*[@resource-id='android:id/title'][@text='${name}']`,
+    `${viewInPicker("roots_list")}//*[@resource-id='android:id/title'][@text='${name}']`,
   );
 }
 
 export function listedInPicker(name: string): Locator {
   return xpath(
-    `//*[@resource-id='com.android.documentsui:id/dir_list']//*[@resource-id='android:id/title'][@text='${name}']`,
+    `${viewInPicker("dir_list")}//*[@resource-id='android:id/title'][@text='${name}']`,
   );
 }
 
@@ -111,8 +116,14 @@ export async function openInPicker(
   });
 }
 
+async function isPickerInFront(session: Session): Promise<boolean> {
+  return PICKERS.includes(
+    await session.runMobileCommand("getCurrentPackage", {}),
+  );
+}
+
 async function pickerClosed(session: Session): Promise<true | undefined> {
-  if ((await session.runMobileCommand("getCurrentPackage", {})) !== PICKER) {
+  if (!(await isPickerInFront(session))) {
     return true;
   }
   await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
@@ -131,10 +142,7 @@ export async function closeThePickerIfOpen(session: Session): Promise<void> {
 
 async function pickerOpened(session: Session): Promise<void> {
   await pollUntil(
-    async () =>
-      (await session.runMobileCommand("getCurrentPackage", {})) === PICKER
-        ? true
-        : undefined,
+    async () => ((await isPickerInFront(session)) ? true : undefined),
     PICKER_TIMEOUT_MS,
     "the picker to open",
   );
