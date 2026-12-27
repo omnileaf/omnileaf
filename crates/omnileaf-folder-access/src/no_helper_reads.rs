@@ -24,6 +24,14 @@ impl ProviderFiles {
 
     #[expect(
         clippy::unused_self,
+        reason = "the Android function it stands in for looks at the reads a helper has to answer"
+    )]
+    pub(crate) fn refuses_reads(&self) -> bool {
+        false
+    }
+
+    #[expect(
+        clippy::unused_self,
         reason = "the Android function it stands in for asks a helper"
     )]
     pub(crate) fn open(&self, _document: &File, _questions: &Questions) -> io::Result<StoredFile> {

@@ -11,7 +11,7 @@ use std::{
 };
 
 use omnileaf_engine::{AndroidTree, TreeUri};
-use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, Storage, StoredFile};
+use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, RefusedRead, Storage, StoredFile};
 
 use crate::{helper_reads::ProviderFiles, listings::Listings, streamed_copy::StreamedCopies};
 
@@ -67,7 +67,7 @@ pub struct DocumentTree<D> {
 
 impl SlowToOpen {
     fn marking(error: io::Error) -> io::Error {
-        if error.kind() == io::ErrorKind::TimedOut {
+        if error.kind() == io::ErrorKind::TimedOut && !RefusedRead::caused(&error) {
             io::Error::new(io::ErrorKind::TimedOut, Self(error))
         } else {
             error
@@ -262,11 +262,15 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
-    /// Answers from the folders listed before and lists them again once when that answer fails, since the provider's folders may have changed since, but not when opening the document took too long, which a second try would only double.
+    /// Answers from the folders listed before and lists them again once when that answer fails, since the provider's folders may have changed since, but not when opening the document took too long or was refused, which a second try would only double.
     fn through_listings<T>(&self, path: &Path, reach: impl Fn() -> io::Result<T>) -> io::Result<T> {
         let listed = self.listed_folders_on(path);
         match reach() {
-            Err(error) if !SlowToOpen::caused(&error) && !listed.is_empty() => {
+            Err(error)
+                if !SlowToOpen::caused(&error)
+                    && !RefusedRead::caused(&error)
+                    && !listed.is_empty() =>
+            {
                 self.forget(&listed);
                 reach()
             }
@@ -415,6 +419,10 @@ impl<D: Documents> Storage for DocumentTree<D> {
         self.copies.questions().silent_for()
     }
 
+    fn refuses_reads(&self) -> bool {
+        self.copies.refuses_reads()
+    }
+
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
         self.through_listings(path, || {
             let file = self.open_placed(path)?;
@@ -473,6 +481,14 @@ fn is_one_name(name: &str) -> bool {
         (Some(Component::Normal(part)), None) if part == name
     )
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "each test opens its own library in a scratch folder, so a failed set-up should stop the test"
+)]
+mod refused_scan_tests;
 
 #[cfg(test)]
 mod tests {

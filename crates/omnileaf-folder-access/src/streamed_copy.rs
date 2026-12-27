@@ -65,6 +65,11 @@ impl StreamedCopies {
         &self.questions
     }
 
+    /// Whether the documents whose reads the provider answers would be refused now.
+    pub(crate) fn refuses_reads(&self) -> bool {
+        self.provider.refuses_reads()
+    }
+
     pub(crate) fn seekable(&self, document: File) -> io::Result<StoredFile> {
         if self.provider.must_read(&document)? {
             self.provider.open(&document, &self.questions)

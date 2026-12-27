@@ -11,7 +11,7 @@ use std::{
 
 #[cfg(target_os = "android")]
 use crate::direct_calls::HelperProcesses as PlatformHelper;
-use omnileaf_formats::{SERVED_READ_LIMIT, ServedFile, StoredFile};
+use omnileaf_formats::{RefusedRead, SERVED_READ_LIMIT, ServedFile, StoredFile};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::questions::Questions;
@@ -119,6 +119,10 @@ impl ProviderFiles {
     pub(crate) fn open(&self, document: &File, questions: &Questions) -> io::Result<StoredFile> {
         self.reads.open(&self.app, document, questions)
     }
+
+    pub(crate) fn refuses_reads(&self) -> bool {
+        refuse_while_stuck(&mut self.reads.apps(), &self.app).is_err()
+    }
 }
 
 /// The part of a `content://` address that names the app behind it.
@@ -206,7 +210,7 @@ impl OpenFile {
             }
             let left = given_up_at.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err(unread(&"other apps still have reads to answer"));
+                return Err(refused("other apps still have reads to answer"));
             }
             (apps, _) = self
                 .reads
@@ -350,7 +354,7 @@ fn refuse_while_stuck(apps: &mut BTreeMap<String, AppReads>, app: &str) -> io::R
     let is_stuck = |reads: &AppReads| !reads.stuck.is_empty();
     let stuck_helpers = apps.values().filter(|reads| is_stuck(reads)).count();
     if stuck_helpers >= STUCK_HELPERS_AT_MOST || apps.get(app).is_some_and(is_stuck) {
-        return Err(unread(&"an earlier read is still unanswered"));
+        return Err(refused("an earlier read is still unanswered"));
     }
     Ok(())
 }
@@ -369,6 +373,12 @@ fn unread(cause: &dyn fmt::Display) -> io::Error {
         io::ErrorKind::TimedOut,
         format!("the document's provider didn't let it be read: {cause}"),
     )
+}
+
+fn refused(cause: &str) -> io::Error {
+    RefusedRead::error(format!(
+        "the document's provider wasn't asked for it: {cause}"
+    ))
 }
 
 #[cfg(test)]
@@ -517,7 +527,7 @@ pub(crate) mod tests {
             }
         }
 
-        fn of_app(&self, address: &str) -> Self {
+        pub(crate) fn of_app(&self, address: &str) -> Self {
             Self {
                 app: app_at(address).to_owned(),
                 reads: Arc::clone(&self.reads),
@@ -615,6 +625,24 @@ pub(crate) mod tests {
         assert_eq!(shelf.helper.served(), served);
         shelf.helper.free(SHELF);
         assert!(wait_until(GENEROUS_WAIT, || shelf.open().is_ok()));
+    }
+
+    #[test]
+    fn tells_a_read_it_refuses_from_the_one_it_gave_up_on() {
+        let shelf = Shelf::giving_up_after(MOMENT);
+        shelf.helper.stall(SHELF);
+
+        let given_up = shelf.open().unwrap_err();
+        let refused = shelf.open().unwrap_err();
+
+        assert_eq!(
+            [&given_up, &refused].map(RefusedRead::caused),
+            [false, true]
+        );
+        assert!(shelf.files.refuses_reads());
+        assert!(!shelf.files.of_app(ATTIC).refuses_reads());
+        shelf.helper.free(SHELF);
+        assert!(wait_until(GENEROUS_WAIT, || !shelf.files.refuses_reads()));
     }
 
     #[test]
