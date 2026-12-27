@@ -1703,15 +1703,14 @@ test("keeps the row at the top in place from the first frame with a new item abo
   await screen.rerender({
     items: [{ id: "-1", name: "New" }, ...samples(COVER_ROWS * COVER_COLUMNS)],
   });
-  const tops: (number | undefined)[] = [];
+  const movedBy: number[] = [];
   for (let frames = 0; frames < FRAMES_TO_SETTLE; frames += 1) {
     await nextFrame();
-    tops.push(topsOnScreen(list.element()).get(name));
+    const now = topsOnScreen(list.element()).get(name) ?? Number.NaN;
+    movedBy.push(Math.abs(Math.round(now - top)));
   }
 
-  expect(tops).toEqual(
-    Array.from({ length: FRAMES_TO_SETTLE }, () => expect.closeTo(top, 0)),
-  );
+  expect(movedBy).toEqual(Array.from({ length: FRAMES_TO_SETTLE }, () => 0));
 });
 
 test("measures none of its rows on a frame that draws no other ones", async () => {
