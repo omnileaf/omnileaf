@@ -20,7 +20,8 @@ use crate::{
         BookDetails, BookFile, BookIdentities, NamedSeries, NewRoot, NewSeries, RescanBatch,
         RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming,
         Sourced, ValueSource, add_root, every_root, personal_labels_of_series,
-        record_identified_books, record_rescanned_books, remove_root,
+        record_identified_books, record_rescanned_books, remove_book_files,
+        remove_books_without_files, remove_root,
     },
     connection::open_writer,
     scratch::ScratchLibrary,
@@ -326,47 +327,21 @@ impl<'c> Device<'c> {
         self.write(|writer| writer.fill_in_joined_series(moves).unwrap());
     }
 
-    /// Forgets a folder whose files are gone and the books they held, which leaves its series behind without any.
-    pub(super) fn empty(&self, folder: &str) {
-        self.remove_books_of(folder_series(folder));
-        self.forget_folder(folder);
+    /// Takes the books of a folder that was deleted while its library is linked out of the library, as a rescan does.
+    pub(super) fn delete_folder(&self, folder: &str) {
+        let files: Vec<_> = (1..)
+            .take(BOOKS_IN_A_FOLDER)
+            .map(|volume| file_of(folder, volume))
+            .collect();
+        let books = remove_book_files(&self.transaction, self.root(LINKED), &files).unwrap();
+        assert_eq!(books.len(), BOOKS_IN_A_FOLDER);
+        remove_books_without_files(&self.transaction, &books).unwrap();
     }
 
     /// Forgets what was decided when series joined, as a library does not know it of joins older than that record.
     pub(super) fn forget_how_series_joined(&self) {
         self.transaction
             .execute("DELETE FROM series_earlier", [])
-            .unwrap();
-    }
-
-    /// Forgets a folder of the series its files name, and the books it held.
-    pub(super) fn delete_named(&self, folder: &str) {
-        self.transaction
-            .execute(
-                "DELETE FROM book WHERE id IN (
-                     SELECT book_id FROM book_file WHERE instr(location, CAST(?1 AS BLOB)) = 1
-                 )",
-                [folder],
-            )
-            .unwrap();
-        self.forget_folder(folder);
-    }
-
-    fn forget_folder(&self, folder: &str) {
-        self.transaction
-            .execute(
-                "DELETE FROM series_folder WHERE location = CAST(?1 AS BLOB)",
-                [folder],
-            )
-            .unwrap();
-    }
-
-    pub(super) fn remove_books_of(&self, series: SeriesId) {
-        self.transaction
-            .execute(
-                "DELETE FROM book WHERE series_local_id = (SELECT local_id FROM series WHERE id = ?1)",
-                [series.as_bytes()],
-            )
             .unwrap();
     }
 
@@ -669,6 +644,10 @@ pub(super) fn exchange(devices: &[Device<'_>], relay: &mut Relay) {
     }
 }
 
+fn file_of(folder: &str, volume: u32) -> PathBuf {
+    Path::new(folder).join(format!("v{volume:02}.cbz"))
+}
+
 fn scanned(
     root: RootId,
     (folder, volume): (&str, u32),
@@ -701,7 +680,7 @@ fn scanned(
         details: BookDetails::default(),
         file: BookFile {
             root,
-            location: Path::new(folder).join(format!("{title}.cbz")),
+            location: file_of(folder, volume),
             size_bytes: 100,
             modified_at_ms: 0,
         },

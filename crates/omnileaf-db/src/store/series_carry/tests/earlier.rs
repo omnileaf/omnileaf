@@ -38,7 +38,7 @@ fn remembers_a_join_at_the_end_of_a_rescan_that_removed_the_last_book_left_behin
     device.fill_in(&moves);
     assert_eq!(earlier(&device, joined), []);
 
-    device.remove_books_of(left);
+    device.delete_folder(FOLDER);
     device.fill_in(&moves);
     assert_eq!(earlier(&device, joined), [left]);
 }
@@ -85,7 +85,7 @@ fn keeps_what_it_remembers_through_a_restore() {
 /// A device whose edited folder was emptied and then refused by a series that holds books of another folder.
 fn refuse(device: &Device<'_>) {
     device.rescan(&[ANOTHER_FOLDER], Naming::Named);
-    device.empty(FOLDER);
+    device.delete_folder(FOLDER);
     device.rescan(&[FOLDER], Naming::Named);
     assert_eq!(device.shown(named_series()), Shown::default());
 }
@@ -96,10 +96,10 @@ fn keeps_a_refused_series_apart_when_the_other_has_no_books_left_at_the_next_sca
     let connections = base.open("one");
     let [device] = Device::all(&connections);
     refuse(&device);
+    device.delete_folder(ANOTHER_FOLDER);
 
     for _ in 0..2 {
-        device.delete_named(ANOTHER_FOLDER);
-        device.delete_named(FOLDER);
+        device.delete_folder(FOLDER);
         device.rescan(&[FOLDER], Naming::Named);
         device.rescan_unchanged();
 
@@ -114,7 +114,7 @@ fn joins_a_refused_series_once_books_of_its_own_go_over() {
     let connections = base.open("one");
     let [device] = Device::all(&connections);
     refuse(&device);
-    device.delete_named(FOLDER);
+    device.delete_folder(FOLDER);
     device.rescan(&[FOLDER], Naming::Plain);
 
     device.rescan(&[FOLDER], Naming::Named);
@@ -129,7 +129,7 @@ fn remembers_nothing_for_an_emptied_folder_that_a_series_with_other_books_moves_
     let connections = base.open("one");
     let [device] = Device::all(&connections);
     device.rescan(&[ANOTHER_FOLDER], Naming::Named);
-    device.empty(FOLDER);
+    device.delete_folder(FOLDER);
 
     device.rescan(&[FOLDER], Naming::Named);
     device.rescan(&[FOLDER], Naming::Named);

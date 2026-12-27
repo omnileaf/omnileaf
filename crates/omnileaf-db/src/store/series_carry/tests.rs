@@ -328,9 +328,9 @@ fn leaves_an_edit_behind_that_arrives_once_its_emptied_folder_was_refused() {
     let connections = base.open("one");
     let [device] = Device::all(&connections);
     device.rescan(&[ANOTHER_FOLDER], Naming::Named);
-    device.empty(FOLDER);
+    device.delete_folder(FOLDER);
     device.rescan(&[FOLDER], Naming::Named);
-    device.delete_named(ANOTHER_FOLDER);
+    device.delete_folder(ANOTHER_FOLDER);
     device.edit_everything(folder_series(FOLDER));
 
     device.rescan_unchanged();
@@ -357,7 +357,7 @@ fn backs_up_what_an_emptied_folder_had_when_it_never_went_along() {
     let connections = base.open("one");
     let [device] = Device::all(&connections);
     device.rescan(&[ANOTHER_FOLDER], Naming::Named);
-    device.empty(FOLDER);
+    device.delete_folder(FOLDER);
     device.rescan(&[FOLDER], Naming::Named);
     device.edit_everything(folder_series(FOLDER));
     device.title(named_series(), Some(LATER));
