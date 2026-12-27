@@ -1937,7 +1937,8 @@
       ? pickedCount
       : showsItemCounts &&
           (seriesCount.count !== undefined ||
-            (androidPhone.isOn && seriesCount.reading.kind === "counting"))
+            ((androidPhone.isOn || isIosPhone) &&
+              seriesCount.reading.kind === "counting"))
         ? shownCount
         : undefined}
   >
