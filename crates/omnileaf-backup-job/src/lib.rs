@@ -39,7 +39,9 @@ pub use run::{
     home_folder_chosen, keep_before_restore, record_crash,
 };
 pub use settings::{AutomaticBackups, BackupSettingsChange, Every, Keep};
-pub use status::{BackupStatus, HistoryLeftOutShown, HomeFolderProblem, LastBackup};
+pub use status::{
+    BackupStatus, HistoryLeftOutShown, HomeFolderProblem, LastBackup, failing_since_ms,
+};
 pub use trees_in_use::{forget_begun_out_of_reach, trees_in_use, trees_in_use_at_launch};
 
 #[cfg(test)]

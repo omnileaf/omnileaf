@@ -18,7 +18,8 @@ internal interface ResultNotices {
 /** What Android shows of backup work: fixed words and a bar, the same on a lock screen as anywhere. */
 internal class BackupNotifications(
     private val context: Context,
-) : ResultNotices {
+) : ResultNotices,
+    StoppedNotices {
     private val manager: NotificationManager =
         requireNotNull(context.getSystemService(NotificationManager::class.java)) { "look up the NotificationManager system service" }
     private val words = BackupNoticeWords.of(context)
@@ -40,6 +41,12 @@ internal class BackupNotifications(
     override fun post(result: WorkResult) = postResult(result.title)
 
     override fun withdraw(result: WorkResult) = manager.cancel(result.title.id, RESULT_ID)
+
+    override fun canShow(): Boolean = canShowNotices(manager.areNotificationsEnabled(), channels.importanceOfResults())
+
+    override fun postStopped() = postResult(BackupNoticeWord.STOPPED)
+
+    override fun withdrawStopped() = manager.cancel(BackupNoticeWord.STOPPED.id, RESULT_ID)
 
     private fun postResult(title: BackupNoticeWord) =
         manager.notify(title.id, RESULT_ID, saying(title, channels.forResults()).setAutoCancel(true).build())

@@ -3,6 +3,7 @@ package app.omnileaf
 import android.content.Context
 import android.os.Build
 import org.json.JSONObject
+import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -33,7 +34,16 @@ internal class BackgroundBackups(
                 now.offset.totalSeconds / SECONDS_PER_MINUTE,
                 Build.MODEL,
             )
+        }.also { settleStopped(now) }
+
+    /** Says that backups stopped, or takes that back, by how they stand after a run, a request or a change of settings. */
+    private fun settleStopped(now: ZonedDateTime) {
+        guarded(APP_LOG, {}) {
+            val failingSince = NativeBackup.failingSinceMs(dataFolder, now.toInstant().toEpochMilli())
+            StoppedBackupsNotice(BackupNoticeStore(context), BackupNotifications(context), ::isPageSeen)
+                .settle(failingSince.takeIf { it >= 0 }?.let(Instant::ofEpochMilli), now)
         }
+    }
 
     private fun noteFailure(now: ZonedDateTime) {
         guarded(APP_LOG, {}) { BackupCrashNote(context.noBackupFilesDir).failedAt(now.toInstant().toEpochMilli()) }
@@ -52,7 +62,7 @@ internal class BackgroundBackups(
                     .put("device", Build.MODEL)
                     .put("request", JSONObject(request))
             NativeBackup.answer(dataFolder, TreeBackupHomes(context), asked.toString())
-        } ?: CRASHED_REPLY
+        }.also { settleStopped(now) } ?: CRASHED_REPLY
 
     fun backUpSoon() {
         BACKUP_RUNS.execute { backUpIfDue() }
@@ -72,6 +82,7 @@ internal class BackgroundBackups(
         guarded(APP_LOG, { noteFailure(ZonedDateTime.now()) }) {
             BackupSchedule(SystemBackupJobs(context)).sync(NativeBackup.periodMs(dataFolder))
         }
+        settleStopped(ZonedDateTime.now())
     }
 }
 

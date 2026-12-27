@@ -191,3 +191,12 @@ impl BackupStatus {
         self
     }
 }
+
+/// When automatic backups that are on began to fail, find no folder or run late, reading nothing more while they are off.
+#[must_use]
+pub fn failing_since_ms(data_folder: &Path, now_ms: i64) -> Option<i64> {
+    AutomaticBackups::read(data_folder)
+        .on
+        .then(|| BackupStatus::read(data_folder, now_ms).stopped_since_ms)
+        .flatten()
+}

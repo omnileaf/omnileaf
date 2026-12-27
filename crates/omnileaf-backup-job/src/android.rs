@@ -18,7 +18,7 @@ use crate::{
     AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, FolderReply,
     FolderRequest, HomeFolders, ListedFile, Making, answer,
     automatic_runs::{back_up_if_due_telling, tell_follower},
-    record_crash,
+    failing_since_ms, record_crash,
 };
 
 const FILES: &str = "(Ljava/lang/String;Z)[Ljava/lang/String;";
@@ -162,6 +162,28 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_periodMs<'local>(
         }
     }))
     .unwrap_or(0)
+}
+
+/// When automatic backups that are on began to fail, or a negative number while they do not or it can't be read.
+#[expect(
+    unsafe_code,
+    reason = "the job calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativeBackup_failingSinceMs<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    data_folder: JString<'local>,
+    now_ms: jlong,
+) -> jlong {
+    let env = RefCell::new(env);
+    panic::catch_unwind(AssertUnwindSafe(|| {
+        let folder = text(&env, &data_folder)?;
+        failing_since_ms(Path::new(&folder), now_ms)
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(-1)
 }
 
 /// The folders of backups Kotlin reaches through Android's documents providers, by the tree address Android gave for the folder picked.

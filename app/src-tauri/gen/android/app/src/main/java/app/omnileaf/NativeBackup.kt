@@ -18,6 +18,13 @@ internal object NativeBackup {
     @JvmStatic
     external fun periodMs(dataFolder: String): Long
 
+    /** When automatic backups that are on began to fail, or a negative number while they do not. */
+    @JvmStatic
+    external fun failingSinceMs(
+        dataFolder: String,
+        nowMs: Long,
+    ): Long
+
     /** Answers one request about the backup folders, as JSON in and out, the request sent with who asks and when. */
     @JvmStatic
     external fun answer(

@@ -15,6 +15,8 @@ internal class BackupNoticeChannels(
 
     fun forResults(): String = made(RESULTS_CHANNEL, BackupNoticeWord.RESULTS_CHANNEL, NotificationManager.IMPORTANCE_DEFAULT)
 
+    fun importanceOfResults(): Int = manager.getNotificationChannel(forResults())?.importance ?: NotificationManager.IMPORTANCE_NONE
+
     /** Names the channels again once the app's language has changed, leaving one nothing was posted to unmade. */
     fun rename() {
         if (manager.getNotificationChannel(PROGRESS_CHANNEL) != null) forProgress()
