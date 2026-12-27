@@ -1,4 +1,4 @@
-use std::error::Error;
+use std::{error::Error, io, iter};
 
 use omnileaf_engine::{
     CrashReportError, DropError, HomeFolderError, LibraryError, NameLimit, OpenBookError,
@@ -49,6 +49,7 @@ pub(crate) enum IpcErrorCode {
     TextTooLong,
     BookNotFound,
     BookUnreadable,
+    BookTookTooLong,
     BookNotConnected,
     BookTypeUnsupported,
     FileTypeRead,
@@ -94,6 +95,17 @@ pub(crate) struct IpcError {
     message: &'static str,
 }
 
+const TOOK_TOO_LONG: (IpcErrorCode, &str) = (
+    IpcErrorCode::BookTookTooLong,
+    "the book's file took too long to come",
+);
+
+fn took_too_long(error: &(dyn Error + 'static)) -> bool {
+    iter::successors(Some(error), |&error| error.source())
+        .filter_map(|error| error.downcast_ref::<io::Error>())
+        .any(|error| error.kind() == io::ErrorKind::TimedOut)
+}
+
 impl IpcError {
     #[cfg(any(target_os = "linux", test))]
     pub(crate) fn folder_chooser_missing() -> Self {
@@ -104,12 +116,17 @@ impl IpcError {
     }
 
     #[cfg(any(target_os = "android", test))]
-    pub(crate) fn document_unreadable(error: &dyn Error) -> Self {
+    pub(crate) fn document_unreadable(error: &(dyn Error + 'static)) -> Self {
         tracing::warn!(error = %describe_error(error), "read a document handed to the app");
-        Self {
-            code: IpcErrorCode::BookUnreadable,
-            message: "the document could not be read",
-        }
+        let (code, message) = if took_too_long(error) {
+            TOOK_TOO_LONG
+        } else {
+            (
+                IpcErrorCode::BookUnreadable,
+                "the document could not be read",
+            )
+        };
+        Self { code, message }
     }
 
     pub(crate) fn clipboard_unavailable(error: &dyn Error) -> Self {
@@ -378,6 +395,9 @@ impl From<DropError> for IpcError {
 impl From<OpenFileError> for IpcError {
     fn from(error: OpenFileError) -> Self {
         let (code, message) = match error {
+            OpenFileError::Unreadable { ref source, .. } if took_too_long(source.as_ref()) => {
+                TOOK_TOO_LONG
+            }
             OpenFileError::Unreadable { .. } => (
                 IpcErrorCode::BookUnreadable,
                 "the file could not be read as a book",
@@ -403,6 +423,7 @@ impl From<OpenBookError> for IpcError {
                 IpcErrorCode::BookNotConnected,
                 "the book's folder or drive isn't there",
             ),
+            OpenBookError::Unreadable { ref source, .. } if took_too_long(source) => TOOK_TOO_LONG,
             OpenBookError::Unreadable { .. } | OpenBookError::FolderClosed { .. } => (
                 IpcErrorCode::BookUnreadable,
                 "the book's file could not be read",
@@ -659,6 +680,27 @@ mod tests {
         let error = IpcError::document_unreadable(&refused);
 
         assert_eq!(error.code, IpcErrorCode::BookUnreadable);
+    }
+
+    #[test]
+    fn tells_the_interface_a_book_took_too_long_to_come() {
+        let id = BookId::try_from("0190a3e4-0000-8000-8000-000000000002".to_owned()).unwrap();
+        let path = PathBuf::from("/media/Sample Library/Sample Series 01 v01.cbz");
+        let too_slow = || io::Error::from(io::ErrorKind::TimedOut);
+
+        let codes = [
+            IpcError::document_unreadable(&too_slow()),
+            IpcError::from(OpenBookError::Unreadable {
+                id,
+                source: FormatError::Read {
+                    path,
+                    source: too_slow(),
+                },
+            }),
+        ]
+        .map(|error| error.code);
+
+        assert_eq!(codes, [IpcErrorCode::BookTookTooLong; 2]);
     }
 
     #[test]

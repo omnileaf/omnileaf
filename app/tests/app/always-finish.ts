@@ -19,6 +19,13 @@ async function setAlwaysFinish(on: boolean): Promise<void> {
   }
 }
 
+/** Undoes what a run left behind when it was stopped before it could put the setting back. */
+export async function keepActivitiesAgain(): Promise<void> {
+  if ((await setting.read()) === "1") {
+    await setAlwaysFinish(false);
+  }
+}
+
 /** Runs steps while Android destroys each activity as soon as it is left, as it may when memory runs low. */
 export async function withoutKeptActivities<T>(
   steps: () => Promise<T>,

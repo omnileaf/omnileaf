@@ -37,7 +37,12 @@ test.beforeEach(() => {
 });
 
 function failingWith(
-  code: "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "internal",
+  code:
+    | "bookNotFound"
+    | "bookUnreadable"
+    | "bookTookTooLong"
+    | "bookNotConnected"
+    | "internal",
   place: typeof PLACE | null,
 ): FakeBackend {
   return {
@@ -79,6 +84,20 @@ test.describe("a book the library doesn't hold", () => {
     await expect(
       problem(page).getByRole("link", { name: "Back to the library" }).last(),
     ).toHaveAttribute("href", "/");
+  });
+});
+
+test.describe("a book whose file took too long to come", () => {
+  test.use({ backend: failingWith("bookTookTooLong", PLACE) });
+
+  test("asks to try again rather than call the file damaged", async ({
+    page,
+  }) => {
+    await page.goto(`/read/${BOOK_ID}`);
+
+    await expect(problem(page)).toContainText(
+      "Couldn’t open this book. Try again later.",
+    );
   });
 });
 

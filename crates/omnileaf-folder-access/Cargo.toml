@@ -13,6 +13,9 @@ omnileaf-formats.workspace = true
 serde.workspace = true
 tauri.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["event"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true
 serde_json.workspace = true

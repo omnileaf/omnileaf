@@ -302,6 +302,52 @@ test("gives Appium the verified copy for later emulator sessions and reinstalls"
   expect(existsSync(verifiedApk)).toBe(false);
 });
 
+function simulateEmulator(alwaysFinish: string): () => string {
+  let setting = alwaysFinish;
+  simulateDevice("app.omnileaf.e2e");
+  vi.stubEnv("ANDROID_SERIAL", "emulator-5554");
+  const implementation = command.getMockImplementation();
+  command.mockImplementation((program, args) => {
+    if (args[0] === "devices") {
+      return "List of devices attached\nemulator-5554\tdevice\n";
+    }
+    if (args[3] === "getprop") {
+      return "1\n";
+    }
+    if (args.includes("service")) {
+      setting = args.at(-1) ?? "";
+    }
+    if (args.includes("always_finish_activities")) {
+      return `${setting}\n`;
+    }
+    return implementation?.(program, args) ?? "";
+  });
+  return () => setting;
+}
+
+test("lets an emulator keep its activities again after a run that was stopped while it could not", async () => {
+  const setting = simulateEmulator("1");
+
+  const teardown = await setup(project, sourceApk);
+  await teardown();
+
+  expect(setting()).toBe("0");
+});
+
+test.each(["0", "null"])(
+  "leaves an emulator that keeps its activities as it is (%s)",
+  async (kept) => {
+    simulateEmulator(kept);
+
+    const teardown = await setup(project, sourceApk);
+    await teardown();
+
+    expect(command.mock.calls.map(([, args]) => args)).not.toContainEqual(
+      expect.arrayContaining(["service"]),
+    );
+  },
+);
+
 test("refuses a missing exported APK without calling a device", async () => {
   await expect(setup(project, sourceApk)).rejects.toThrow(/stage.*APK/);
   expect(command).not.toHaveBeenCalled();

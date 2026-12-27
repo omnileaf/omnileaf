@@ -59,6 +59,7 @@ const SEND_OUTCOMES = {
   textTooLong: "notSent",
   bookNotFound: "notSent",
   bookUnreadable: "notSent",
+  bookTookTooLong: "notSent",
   bookNotConnected: "notSent",
   bookTypeUnsupported: "notSent",
   fileTypeRead: "notSent",

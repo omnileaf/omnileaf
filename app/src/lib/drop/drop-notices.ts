@@ -63,6 +63,13 @@ export function unreadableFileNotice(error: unknown): Notice | undefined {
         body: m.reader_unreadable_body(),
         mayLapse: true,
       };
+    case "bookTookTooLong":
+      return {
+        tone: "warning",
+        icon: TriangleAlert,
+        title: m.reader_failed(),
+        mayLapse: true,
+      };
     case "bookTypeUnsupported":
       return {
         tone: "warning",

@@ -3681,6 +3681,7 @@ dependencies = [
  "omnileaf-engine",
  "omnileaf-formats",
  "omnileaf-testkit",
+ "rustix",
  "serde",
  "serde_json",
  "tauri",

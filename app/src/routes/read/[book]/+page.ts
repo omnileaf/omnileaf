@@ -19,6 +19,7 @@ const UNSUPPORTED = "unsupported";
 const SHOWN_ON_FAILURE = {
   bookNotFound: MISSING,
   bookUnreadable: UNREADABLE,
+  bookTookTooLong: FAILED,
   bookNotConnected: NOT_CONNECTED,
   bookTypeUnsupported: UNSUPPORTED,
   fileTypeRead: FAILED,

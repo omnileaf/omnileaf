@@ -68,6 +68,7 @@ const FAILURES = {
   textTooLong: ADDING_FAILED,
   bookNotFound: ADDING_FAILED,
   bookUnreadable: ADDING_FAILED,
+  bookTookTooLong: ADDING_FAILED,
   bookNotConnected: ADDING_FAILED,
   bookTypeUnsupported: ADDING_FAILED,
   fileTypeRead: ADDING_FAILED,

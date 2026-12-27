@@ -113,6 +113,18 @@ test("explains a file that could not be read", () => {
   });
 });
 
+test("asks to try again when a file took too long to come", () => {
+  const notice = unreadableFileNotice({
+    code: "bookTookTooLong",
+    message: "the book's file took too long to come",
+  });
+
+  expect(notice).toMatchObject({
+    tone: "warning",
+    title: "Couldn’t open this book. Try again later.",
+  });
+});
+
 test("explains a file of a type this version cannot read", () => {
   const notice = unreadableFileNotice({
     code: "bookTypeUnsupported",

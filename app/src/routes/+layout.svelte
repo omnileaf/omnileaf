@@ -222,7 +222,11 @@
   standInNumbers.connect(standInSource(reportFailure));
   const screenshotMode = setScreenshotMode(
     screenshotModeForDocument({
-      setOn: (isOn) => commands.setScreenshotMode(isOn),
+      setOn: async (isOn) => {
+        if (data.libraryProblem === null) {
+          await commands.setScreenshotMode(isOn);
+        }
+      },
       reportFailure,
     }),
   );
@@ -530,7 +534,9 @@
   }
 
   $effect(() => {
-    void commands.setAppLanguage(language.resolved);
+    if (data.libraryProblem === null) {
+      void commands.setAppLanguage(language.resolved);
+    }
   });
 
   $effect(() => {
@@ -623,9 +629,10 @@
           )
         : undefined;
     const stopFollowingWindow = followWindowActivity(window);
-    const stopFollowingFolderOrders = followFolderScans(CORE_FOLDER_SCANS, [
-      folderOrders,
-    ]);
+    const stopFollowingFolderOrders =
+      data.libraryProblem === null
+        ? followFolderScans(CORE_FOLDER_SCANS, [folderOrders])
+        : undefined;
     const stopDelivering = appInterfaceErrors.deliverTo((error) => {
       void crashReporting.offerInterfaceError(error);
     });
@@ -633,7 +640,7 @@
       stopFollowingSight();
       stopFollowingBackups?.();
       stopFollowingWindow();
-      stopFollowingFolderOrders();
+      stopFollowingFolderOrders?.();
       stopDelivering();
     };
   });
