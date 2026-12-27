@@ -31,6 +31,10 @@ pub trait Storage: fmt::Debug + Send + Sync {
     fn silent_for(&self) -> Option<Duration> {
         None
     }
+    /// Whether it would answer a read with [`RefusedRead`](crate::RefusedRead) now, as long as an earlier one is unanswered.
+    fn refuses_reads(&self) -> bool {
+        false
+    }
     fn remove(&self, _file: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
