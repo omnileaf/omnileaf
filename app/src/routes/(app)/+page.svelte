@@ -863,13 +863,13 @@
 
   const isEmpty = $derived(emptyCause?.kind === "library");
   const isFolderAway = $derived(
-    folderCardsPhone.isOn && (cardedFolders.length > 0 || hiddenSeries > 0),
+    cardedFolders.length > 0 || folderNotices.isShowing || hiddenSeries > 0,
   );
   let saysEmpty = $state(false);
   $effect.pre(() => {
     if (!isEmpty || isFolderAway) {
       saysEmpty = false;
-    } else if (folderAsksOpen === 0 || !folderCardsPhone.isOn) {
+    } else if (folderAsksOpen === 0) {
       saysEmpty = true;
     }
   });

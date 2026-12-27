@@ -1,15 +1,19 @@
 import type { Locator, Page } from "@playwright/test";
 
 import english from "../../messages/en.json" with { type: "json" };
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
   LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
   setTextScale,
   sidewaysOverflow,
   test as base,
+  testOnlyInItsWebview,
+  viewportOf,
 } from "./fixtures.ts";
 import {
   answerOnceReleased,
@@ -51,12 +55,13 @@ const state = {
 const folderReads: HeldReads = { isHolding: false, waiting: [] };
 const seriesReads: HeldReads = { isHolding: false, waiting: [] };
 
-const test = base.extend({
-  backend: async ({ platform }, use) => {
+const test = base.extend<{ wideOn: Platform | undefined }>({
+  wideOn: [undefined, { option: true }],
+  backend: async ({ platform, wideOn }, use) => {
     const listSeries = pagedSeries(() => state.listed);
     await use({
       ...DEFAULT_BACKEND,
-      appInfo: () => fakeAppInfo(platform ?? "linux"),
+      appInfo: () => fakeAppInfo(platform ?? wideOn ?? "linux"),
       librarySeries: async (...asked) => {
         await answerOnceReleased(seriesReads);
         return listSeries(...asked);
@@ -244,3 +249,140 @@ test.describe(
     });
   },
 );
+
+const WIDE = [
+  "android",
+  "ios",
+  "linux",
+  "macos",
+  "windows",
+] as const satisfies readonly Platform[];
+
+for (const wideOn of WIDE) {
+  test.describe(`the Library with a folder away, on a wide ${wideOn} screen`, () => {
+    testOnlyInItsWebview(wideOn);
+    test.use({ wideOn });
+
+    test.beforeEach(({ page, platform }) => {
+      test.skip(
+        platform !== undefined || viewportOf(page).width < MEDIUM_MIN_WIDTH,
+        "phones show the card in place",
+      );
+      state.listed = [];
+      state.missing = [COMICS_GONE];
+      state.hidden = HIDDEN;
+      folderReads.isHolding = false;
+      seriesReads.isHolding = false;
+    });
+
+    test.afterEach(() => {
+      releaseEvery(folderReads);
+      releaseEvery(seriesReads);
+    });
+
+    function notice(page: Page): Locator {
+      return page
+        .getByRole(wideOn === "windows" ? "region" : "listitem")
+        .filter({ hasText: "Comics isn’t there" });
+    }
+
+    test("counts the hidden series beside the notice, and once it is dismissed", async ({
+      page,
+    }) => {
+      const count = page.locator("[data-slot=series-count]");
+      await page.goto("/");
+
+      await expect(notice(page)).toBeVisible();
+      await expect(count).toHaveText("No series · 41 hidden");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Library" }),
+      ).toBeVisible();
+      await expect(emptyWords(page)).toHaveCount(0);
+      await expect(addFolder(page)).toHaveCount(0);
+
+      await notice(page).getByRole("button", { name: "Dismiss" }).click();
+
+      await expect(notice(page)).toHaveCount(0);
+      await expect(count).toHaveText("No series · 41 hidden");
+      await expect(emptyWords(page)).toHaveCount(0);
+    });
+
+    test("calls a library nothing was ever read in empty only once the notice is dismissed", async ({
+      page,
+    }) => {
+      state.missing = [{ ...COMICS_GONE, hiddenSeries: 0 }];
+      state.hidden = 0;
+      await page.goto("/");
+      await expect(notice(page)).toBeVisible();
+      await expect(emptyWords(page)).toHaveCount(0);
+
+      await notice(page).getByRole("button", { name: "Dismiss" }).click();
+
+      await expect(emptyWords(page)).toBeVisible();
+      await expect(addFolder(page)).toBeVisible();
+    });
+
+    test("never calls the library empty before it knows of the folder", async ({
+      page,
+    }) => {
+      await watchForEmptyWords(page);
+      folderReads.isHolding = true;
+      await page.goto("/");
+      await expect(page.locator("[data-slot=skeleton]").first()).toBeVisible();
+
+      releaseEvery(folderReads);
+
+      await expect(notice(page)).toBeVisible();
+      expect(await saidEmpty(page)).toBe(false);
+    });
+
+    test("never calls the library empty while a folder goes, or while it comes back", async ({
+      page,
+    }) => {
+      state.listed = READABLE;
+      state.missing = [];
+      state.hidden = 0;
+      await watchForEmptyWords(page);
+      await page.goto("/");
+      const tiles = page
+        .getByRole("list", { name: "Series" })
+        .getByRole("listitem");
+      await expect(tiles).toHaveCount(READABLE.length);
+
+      state.listed = [];
+      state.missing = [COMICS_GONE];
+      state.hidden = HIDDEN;
+      folderReads.isHolding = true;
+      await emitFakeEvent(page, "library-changed", null);
+      await expect(tiles).toHaveCount(0);
+      releaseEvery(folderReads);
+      await expect(notice(page)).toBeVisible();
+
+      state.listed = READABLE;
+      state.missing = [];
+      state.hidden = 0;
+      seriesReads.isHolding = true;
+      await emitFakeEvent(page, "library-changed", null);
+      await expect(notice(page)).toHaveCount(0);
+      releaseEvery(seriesReads);
+      await expect(tiles).toHaveCount(READABLE.length);
+
+      expect(await saidEmpty(page)).toBe(false);
+    });
+
+    test("says the library is empty once the folder is back with nothing in it", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(notice(page)).toBeVisible();
+
+      state.missing = [];
+      state.hidden = 0;
+      await emitFakeEvent(page, "library-changed", null);
+
+      await expect(notice(page)).toHaveCount(0);
+      await expect(emptyWords(page)).toBeVisible();
+      await expect(addFolder(page)).toBeVisible();
+    });
+  });
+}
