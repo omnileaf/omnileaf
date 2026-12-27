@@ -75,6 +75,7 @@
   } from "#lib/navigation/back-goes-up.ts";
   import { hearLinkTaps, setLinkTaps } from "#lib/navigation/link-taps.ts";
   import { setOpenGroupsMemory } from "#lib/history/open-groups.ts";
+  import { isLeavingGuarded } from "#lib/navigation/leave-guard.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
   import { followPageOpenings } from "#lib/navigation/page-opening.ts";
@@ -370,13 +371,15 @@
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
   followPageOpenings();
-  const isMoving = $derived(navigating.to !== null);
+  const mayAndroidsBackKeepThePage = $derived(
+    data.appInfo.platform === "android"
+      ? navigating.to !== null || isLeavingGuarded()
+      : undefined,
+  );
   $effect(() => {
-    if (data.appInfo.platform === "android" && isMoving) {
-      tellAndroidHowFarBack();
-      return tellAndroidHowFarBack;
+    if (mayAndroidsBackKeepThePage !== undefined) {
+      untrack(tellAndroidHowFarBack);
     }
-    return;
   });
   $effect(() =>
     data.appInfo.platform === "android"
