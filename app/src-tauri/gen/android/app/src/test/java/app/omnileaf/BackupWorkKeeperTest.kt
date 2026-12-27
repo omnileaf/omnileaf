@@ -143,6 +143,18 @@ class BackupWorkKeeperTest {
     }
 
     @Test
+    fun `shows the next work's change at once, though the last work ended just after a change`() {
+        keep(getting(bar = 100))
+        tell(getting(bar = 200))
+        tell()
+        keep(getting(bar = 100))
+
+        tell(getting(bar = 300))
+
+        assertEquals(listOf("show 300"), service.calls)
+    }
+
+    @Test
     fun `leaves the work alone after a refused start and asks again only for the next work`() {
         service.isAllowed = false
         tell(RESTORING)

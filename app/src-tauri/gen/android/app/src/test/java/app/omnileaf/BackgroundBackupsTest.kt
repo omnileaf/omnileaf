@@ -5,6 +5,9 @@ import org.junit.Test
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.concurrent.Executor
+import kotlin.concurrent.thread
+
+private const val SETTLED_AFTER_MS = 100L
 
 private class FakeBackupEngine(
     private val calls: MutableList<String>,
@@ -65,6 +68,21 @@ class BackgroundBackupsTest {
     @Test
     fun `settles whether backups have stopped after each run, before the job may end`() {
         backups().backUpInJob()
+
+        assertEquals(listOf("run", "settle"), calls)
+    }
+
+    @Test
+    fun `waits after a run until it is settled on another thread, as Android may end the app with the job`() {
+        val settledLate =
+            Executor { task ->
+                thread {
+                    Thread.sleep(SETTLED_AFTER_MS)
+                    task.run()
+                }
+            }
+
+        backups(settledLate).backUpInJob()
 
         assertEquals(listOf("run", "settle"), calls)
     }
