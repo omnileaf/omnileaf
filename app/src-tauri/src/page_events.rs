@@ -5,7 +5,7 @@ use tauri::AppHandle;
 use tauri_specta::Event;
 use tokio::sync::Mutex;
 
-/// Tells the page one thing at a time, the next once Android's main thread has taken the last, since wry's queue to that thread holds eight and the app stops for good when the thread itself must add to a full one.
+/// Tells the page one thing at a time, the next once Android's main thread has taken the last, so a busy app never piles up work in front of that thread.
 #[derive(Clone)]
 pub(crate) struct PageEvents {
     app: AppHandle,
