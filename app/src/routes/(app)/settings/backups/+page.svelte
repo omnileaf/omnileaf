@@ -241,10 +241,10 @@
     );
   }
 
-  const fetchingInStatus = $derived(showsFetchInRecent ? undefined : fetching);
   const statusJobs: ShownJobs = $derived([
     shownJob(longWorks.shown.find(({ kind }) => kind.kind === "backingUp")),
-    shownJob(fetchingInStatus ?? (isInDialog ? undefined : restoring)),
+    shownJob(isInDialog ? undefined : restoring),
+    shownJob(showsFetchInRecent ? undefined : fetching),
   ]);
   let restoreButton = $state<HTMLElement | null>(null);
   const recentRows = $state<

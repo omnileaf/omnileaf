@@ -12,8 +12,12 @@ export interface LongJob {
   readonly cancel: (() => void) | undefined;
 }
 
-/** What runs long in the status block, each kind of work in a place it keeps: a backup, then what brings one back. */
-export type ShownJobs = readonly [LongJob | undefined, LongJob | undefined];
+/** What runs long in the status block, each kind of work in a place it keeps: a backup, a restore or Undo, then a fetch with its Cancel last. */
+export type ShownJobs = readonly [
+  backup: LongJob | undefined,
+  restore: LongJob | undefined,
+  fetch: LongJob | undefined,
+];
 
 type Stage = Pick<LongJob, "name" | "words">;
 

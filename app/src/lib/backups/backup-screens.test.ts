@@ -39,7 +39,7 @@ const AT_REST: StatusWords = {
 
 async function statusBlock(
   words: StatusWords,
-  jobs: ShownJobs = [undefined, undefined],
+  jobs: ShownJobs = [undefined, undefined, undefined],
 ) {
   const onLineAction = vi.fn();
   const onBatterySettings = vi.fn();
@@ -125,7 +125,11 @@ test("work that runs long takes the place of where the last backup went, each wi
     percent: 42,
     cancel,
   };
-  const { screen } = await statusBlock(AT_REST, [BACKING_UP, getting]);
+  const { screen } = await statusBlock(AT_REST, [
+    BACKING_UP,
+    undefined,
+    getting,
+  ]);
   const bars = screen.getByRole("progressbar");
 
   await expect.element(screen.getByText("Backing up…")).toBeVisible();
@@ -141,7 +145,11 @@ test("work that runs long takes the place of where the last backup went, each wi
 test("the second of two jobs is not announced again when the first ends", async () => {
   await onAndroidPhone();
   const getting: LongJob = { ...BACKING_UP, words: "Getting the backup…" };
-  const { screen } = await statusBlock(AT_REST, [BACKING_UP, getting]);
+  const { screen } = await statusBlock(AT_REST, [
+    BACKING_UP,
+    undefined,
+    getting,
+  ]);
   const told: string[] = [];
   const watching = new MutationObserver((records) => {
     for (const { target } of records) {
@@ -157,7 +165,7 @@ test("the second of two jobs is not announced again when the first ends", async 
     subtree: true,
   });
 
-  await screen.rerender({ jobs: [undefined, getting] });
+  await screen.rerender({ jobs: [undefined, undefined, getting] });
   await vi.waitFor(() => {
     expect(told.length).toBeGreaterThan(0);
   });

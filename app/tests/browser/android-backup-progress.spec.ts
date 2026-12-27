@@ -314,6 +314,39 @@ test.describe(
         await expect(button(status, "Cancel")).toBeFocused();
       });
 
+      test("an Undo tapped during a fetch is named above it, and Cancel hands the focus on", async ({
+        page,
+      }) => {
+        const dialog = await chooseTheBackup(page);
+        await button(dialog, "Restore").tap();
+        await held.finish("restoreBackup");
+        await expect(button(page, "Undo")).toBeVisible();
+        const status = statusBlock(page);
+        await button(page, "Restore…").tap();
+        await held.asked("chooseBackup");
+        held.work.reach("gettingFile", "gettingFile");
+        await workOn(page);
+        await button(page, "Undo").tap();
+        await held.asked("undoRestore");
+        await workOn(page);
+
+        await expect(status).toContainText("Undoing…");
+        const [undoing, getting] = [
+          await boxOf(bar(status, "Undoing")),
+          await boxOf(bar(status, "Getting the backup")),
+        ];
+        expect(undoing.y).toBeLessThan(getting.y);
+        await expect(button(page, "Restore…")).toBeDisabled();
+        await button(status, "Cancel").focus();
+        await button(status, "Cancel").press("Enter");
+
+        await expect(bar(status, "Getting the backup")).toHaveCount(0);
+        await expect(bar(status, "Undoing")).toBeVisible();
+        await expect(
+          page.getByRole("switch", { name: "Automatic backups" }),
+        ).toBeFocused();
+      });
+
       test("a page opened while a backup runs shows it at once", async ({
         page,
       }) => {

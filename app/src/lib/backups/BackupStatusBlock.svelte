@@ -8,7 +8,7 @@
 
   let {
     words,
-    jobs = [undefined, undefined],
+    jobs = [undefined, undefined, undefined],
     fetchedFrom,
     onLineAction,
     onBatterySettings,
@@ -32,6 +32,7 @@
   const ACTION = "-ms-md self-start px-md";
 
   const headingId = $props.id();
+  const firstPlace = $derived(jobs.findIndex((job) => job !== undefined));
   const isCancellable = $derived(jobs.some((job) => job?.cancel !== undefined));
 </script>
 
@@ -64,7 +65,7 @@
     <LongJobProgress
       {job}
       startedFrom={fetchedFrom}
-      class={place === 0 || jobs[0] === undefined ? undefined : "mbs-sm"}
+      class={place > firstPlace ? "mbs-sm" : undefined}
     />
   {/each}
   {#if words.lineAction !== undefined}
