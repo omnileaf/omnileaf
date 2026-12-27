@@ -202,7 +202,9 @@
   let chosen: { id: string; change: ListingChange } | undefined = $state();
   const listingChoices = new ListingChoices(browserPreferenceStore());
   const chosenHere = $derived(
-    chosen?.id === data.id ? chosen.change : listingChoices.of(data.id),
+    chosen?.id === data.id
+      ? chosen.change
+      : listingChoices.of(found?.overview.id ?? data.id),
   );
   const sections = $derived(
     found?.overview.sections.map(({ section }) => section) ?? [],
@@ -221,7 +223,8 @@
   const foundId = $derived(found?.overview.id);
   const continuePlace: ContinuePlace = $derived(
     isAndroidPhone &&
-      seriesReadingDirection(data.id, null, null).mode === "longStrip"
+      seriesReadingDirection(found?.overview.id ?? data.id, null, null).mode ===
+        "longStrip"
       ? "howFarIn"
       : "pageOfPages",
   );

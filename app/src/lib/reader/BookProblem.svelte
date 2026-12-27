@@ -34,6 +34,7 @@
   import BookBackNav from "./BookBackNav.svelte";
   import type { ReaderWayBack } from "./reader-way-back.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
+  import { settingsKeyOf } from "./earlier-series.ts";
   import { TODAYS_PROBLEM_ACTIONS } from "./problem-actions.ts";
   import type { BookProblem } from "./opened-book.ts";
   import { readerSettings } from "./reader-settings.svelte.ts";
@@ -111,9 +112,7 @@
     onBack: () => Promise<void>;
   } = $props();
 
-  const settings = untrack(() =>
-    readerSettings(place !== null && place.isInLibrary ? place.series : ""),
-  );
+  const settings = untrack(() => readerSettings(settingsKeyOf(place)));
   const saying = $derived(SAYINGS[kind]);
   const libraryHref = resolve("/(app)");
   const showFile = $derived(showFileLabel(platform));

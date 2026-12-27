@@ -24,7 +24,7 @@
 
   import BookBackNav from "./BookBackNav.svelte";
   import type { ReaderWayBack } from "./reader-way-back.ts";
-  import { librarySeriesKey } from "./opened-book.ts";
+  import { settingsKeyOf } from "./earlier-series.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
   import ProblemHeading from "./ProblemHeading.svelte";
   import { PROBLEM_TEXT, problemLayout } from "./problem-heading.ts";
@@ -63,7 +63,7 @@
     };
   });
 
-  const settings = untrack(() => readerSettings(librarySeriesKey(book)));
+  const settings = untrack(() => readerSettings(settingsKeyOf(book)));
   const readable = $derived(book.pages.length);
   const showFile = $derived(showFileLabel(platform));
   const width = new WindowWidth();

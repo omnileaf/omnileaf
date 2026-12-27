@@ -32,6 +32,7 @@
   import BookBackNav from "./BookBackNav.svelte";
   import type { ReaderWayBack } from "./reader-way-back.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
+  import { settingsKeyOf } from "./earlier-series.ts";
   import { fileKindsOpened, fileTypeLabel } from "./file-types.ts";
   import ProblemHeading from "./ProblemHeading.svelte";
   import {
@@ -71,9 +72,7 @@
 
   let hiding: Hiding = $state("offered");
 
-  const settings = untrack(() =>
-    readerSettings(place !== null && place.isInLibrary ? place.series : ""),
-  );
+  const settings = untrack(() => readerSettings(settingsKeyOf(place)));
   const showFile = $derived(showFileLabel(platform));
   const width = new WindowWidth();
   const layout = $derived(problemLayout(platform, width.current));

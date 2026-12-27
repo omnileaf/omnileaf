@@ -2,6 +2,7 @@ import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
 import {
   browserPreferenceStore,
   type PreferenceStore,
+  type StoredEntry,
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 
@@ -317,6 +318,50 @@ function scopeIn(stored: string | null): SettingsScope | undefined {
   return stored === "series" || stored === "all" ? stored : undefined;
 }
 
+/** The settings `earlier` has and `series` lacks, in an order that ends the same when the storing stops half way and starts again. */
+export function readerSettingsLacking(
+  store: PreferenceStore,
+  series: string,
+  earlier: string,
+): StoredEntry[] {
+  const read = (prefix: string, of: string) =>
+    new StoredPreference(store, `${prefix}${of}`).read();
+  const own = lookIn(read(SERIES_KEY_PREFIX, series));
+  const scope = scopeIn(read(SCOPE_KEY_PREFIX, series));
+  const speedSavedFor = read(SPEED_SAVED_FOR_KEY_PREFIX, series);
+  const { screensPerMinute: earlierSpeed, ...earlierLook } = lookIn(
+    read(SERIES_KEY_PREFIX, earlier),
+  );
+  const earlierScope = read(SCOPE_KEY_PREFIX, earlier);
+  const earlierSpeedSavedFor = read(SPEED_SAVED_FOR_KEY_PREFIX, earlier);
+  const isLookSetAside = scope === "series" && earlierScope === "all";
+  const look = {
+    ...(isLookSetAside ? {} : earlierLook),
+    ...(earlierSpeed === undefined || speedSavedFor !== null
+      ? {}
+      : { screensPerMinute: earlierSpeed }),
+    ...own,
+  };
+  const isSpeedOwn =
+    own.screensPerMinute !== undefined && earlierSpeedSavedFor === "all";
+  return [
+    ...(Object.keys(look).length > Object.keys(own).length
+      ? [[`${SERIES_KEY_PREFIX}${series}`, JSON.stringify(look)] as const]
+      : []),
+    ...(scope === undefined && earlierScope !== null
+      ? [[`${SCOPE_KEY_PREFIX}${series}`, earlierScope] as const]
+      : []),
+    ...(speedSavedFor === null && earlierSpeedSavedFor !== null && !isSpeedOwn
+      ? [
+          [
+            `${SPEED_SAVED_FOR_KEY_PREFIX}${series}`,
+            earlierSpeedSavedFor,
+          ] as const,
+        ]
+      : []),
+  ];
+}
+
 /** How the reader shows one series' books, set for that series or shared by every series. */
 export class ReaderSettings {
   scope: SettingsScope = $state("all");
@@ -490,6 +535,7 @@ export class ReaderSettings {
     const own = { ...this.#own };
     delete own.screensPerMinute;
     this.#keepOwn(own);
+    this.#speedSavedForStored.writeIfPossible(this.speedSavedFor);
   }
 
   rememberDefaultPageTurn(): void {

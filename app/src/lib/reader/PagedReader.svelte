@@ -91,7 +91,6 @@
     readerShortcuts,
   } from "#lib/reader/reader-keys.ts";
   import { ReaderControls } from "#lib/reader/reader-controls.svelte.ts";
-  import { librarySeriesKey } from "#lib/reader/opened-book.ts";
   import LightQuickSetting from "#lib/reader/LightQuickSetting.svelte";
   import {
     type PageFit,
@@ -116,6 +115,7 @@
   } from "#lib/reader/double-tap-window.ts";
   import ReaderGuide from "#lib/reader/ReaderGuide.svelte";
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
+  import { settingsKeyOf } from "#lib/reader/earlier-series.ts";
   import { previewTransform } from "./reader-preview.ts";
   import ReaderBookmarkNotes from "./ReaderBookmarkNotes.svelte";
   import {
@@ -125,7 +125,11 @@
     turnPageClockwise,
   } from "./page-rotation.ts";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
-  import { seenOnce } from "#lib/reader/seen-once.ts";
+  import {
+    directionFoundKey,
+    seenOnce,
+    stripFoundKey,
+  } from "#lib/reader/seen-once.ts";
   import {
     fixedTapZones,
     L_SHAPE_GRIDS,
@@ -322,7 +326,7 @@
   const chrome = untrack(() => new ReaderChrome(platform));
   const hasCompactSide = new MediaQuery(COMPACT_SIDE_QUERY);
   setReaderChrome(chrome);
-  const seriesKey = untrack(() => librarySeriesKey(book));
+  const seriesKey = untrack(() => settingsKeyOf(book));
   const reading = untrack(() =>
     seriesReadingDirection(
       seriesKey,
@@ -487,9 +491,7 @@
       isAsked = false;
     };
   });
-  const stripFound = untrack(() =>
-    seenOnce(`omnileaf.stripFound.${seriesKey}`),
-  );
+  const stripFound = untrack(() => seenOnce(stripFoundKey(seriesKey)));
   let isStripFoundSeen = $state(stripFound.isSeen);
 
   function seeStripFound(): void {
@@ -1964,7 +1966,7 @@
   }
 
   function sayDirectionFound(): void {
-    const noticed = seenOnce(`omnileaf.directionFound.${seriesKey}`);
+    const noticed = seenOnce(directionFoundKey(seriesKey));
     if (
       chrome.isOnPhone ||
       noticed.isSeen ||
