@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
 import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
@@ -12,6 +13,11 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 private const val NOTIFICATIONS = "notifications"
+
+@InvokeArg
+class BackupWordsArgs {
+    var words: Map<String, String> = emptyMap()
+}
 
 /** Tells whether the app may show notifications and asks Android for them, in every build. */
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS)])
@@ -36,6 +42,15 @@ class NotificationsPlugin(
     fun answered(invoke: Invoke) {
         prompt.answered()
         resolveAccess(invoke)
+    }
+
+    @Command
+    fun rememberBackupWords(invoke: Invoke) {
+        if (!BackupNoticeWords.of(context).remember(invoke.parseArgs(BackupWordsArgs::class.java).words)) {
+            return invoke.reject("a notification of backup work needs all of its words")
+        }
+        BackupNotifications(context).channels.rename()
+        invoke.resolve()
     }
 
     private fun resolveAccess(invoke: Invoke) {

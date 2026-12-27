@@ -10,4 +10,22 @@
     <string name="update_notice_title">Omnileaf %1$s is available</string>
     <string name="update_notice_view_release">View release</string>
     <string name="update_notice_skip">Skip this version</string>
+    <string name="backup_notice_progress_channel">Backup progress</string>
+    <string name="backup_notice_results_channel">Backup results</string>
+    <string name="backup_notice_getting_file">Getting the backup…</string>
+    <string name="backup_notice_restoring">Restoring…</string>
+    <string name="backup_notice_undoing">Undoing…</string>
+    <string name="backup_notice_backing_up">Backing up…</string>
+    <string name="backup_notice_saving_copy">Saving a copy…</string>
+    <string name="backup_notice_file_ready">Backup ready</string>
+    <string name="backup_notice_file_unreadable">Couldn’t read that backup.</string>
+    <string name="backup_notice_restored">Library restored</string>
+    <string name="backup_notice_not_restored">Couldn’t restore. Nothing changed.</string>
+    <string name="backup_notice_undone">Restore undone</string>
+    <string name="backup_notice_not_undone">Couldn’t undo. Nothing changed.</string>
+    <string name="backup_notice_backed_up">Backed up</string>
+    <string name="backup_notice_not_backed_up">Couldn’t back up. Nothing was saved.</string>
+    <string name="backup_notice_copy_saved">Copy saved</string>
+    <string name="backup_notice_copy_not_saved">Couldn’t save the copy.</string>
+    <string name="backup_notice_stopped">Backups stopped</string>
 </resources>

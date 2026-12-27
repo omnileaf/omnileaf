@@ -24,6 +24,7 @@ const ANSWERED_WITHOUT_A_LIBRARY: ReadonlySet<string> = new Set([
   "openingPageShown",
   "playTouchFeedback",
   "rememberAppLockWords",
+  "rememberBackupNoticeWords",
   "rememberedTheme",
   "systemAppLanguage",
   "systemClock",

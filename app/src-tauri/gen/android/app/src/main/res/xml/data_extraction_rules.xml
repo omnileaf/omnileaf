@@ -21,6 +21,7 @@
         <exclude domain="root" path="app_webview/last-exit-info" />
         <exclude domain="file" path="profileInstalled" />
         <exclude domain="sharedpref" path="app_lock.xml" />
+        <exclude domain="sharedpref" path="backup_notices.xml" />
         <exclude domain="sharedpref" path="update_check.xml" />
         <exclude domain="sharedpref" path="PluginPermStates.xml" />
         <exclude domain="sharedpref" path="WebViewChromiumPrefs.xml" />

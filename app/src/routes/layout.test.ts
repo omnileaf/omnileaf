@@ -72,3 +72,14 @@ test("tells of a home folder move that ended as the page had the library opened 
 
   expect(loaded).toMatchObject({ homeArrival: "moved" });
 });
+
+test("hands Android the words of backup notifications, even with a library it can't open", async () => {
+  const asked = serveAndroidRebuiltOn(SAVED_PAGE, {
+    ...OPENABLE_LIBRARY,
+    libraryProblem: "couldNotOpen",
+  });
+
+  await load(openingAt(HISTORY));
+
+  expect(asked).toContain("remember_backup_notice_words");
+});

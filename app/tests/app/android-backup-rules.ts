@@ -16,6 +16,7 @@ export const LEFT_BEHIND_ON_TRANSFER: readonly TransferExclusion[] = [
   { domain: "root", path: "app_webview/last-exit-info" },
   { domain: "file", path: "profileInstalled" },
   { domain: "sharedpref", path: "app_lock.xml" },
+  { domain: "sharedpref", path: "backup_notices.xml" },
   { domain: "sharedpref", path: "update_check.xml" },
   { domain: "sharedpref", path: "PluginPermStates.xml" },
   { domain: "sharedpref", path: "WebViewChromiumPrefs.xml" },

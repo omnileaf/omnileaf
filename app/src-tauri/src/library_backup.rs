@@ -6,6 +6,7 @@ mod android;
 mod chosen;
 #[cfg(any(target_os = "android", test))]
 mod noted;
+pub(crate) mod notice_words;
 #[cfg(any(target_os = "android", test))]
 mod transfers;
 pub(crate) mod work;

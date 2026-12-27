@@ -3,7 +3,7 @@
 #[cfg(target_os = "android")]
 use android::{ask, read};
 #[cfg(target_os = "android")]
-pub(crate) use android::plugin;
+pub(crate) use android::{plugin, remember_backup_words};
 #[cfg(not(target_os = "android"))]
 use elsewhere::{ask, read};
 use serde::{Deserialize, Serialize};
@@ -80,6 +80,7 @@ mod android {
     const ANDROID_PLUGIN_CLASS: &str = "NotificationsPlugin";
     const ACCESS: &str = "access";
     const ASK: &str = "ask";
+    const REMEMBER_BACKUP_WORDS: &str = "rememberBackupWords";
     const ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
 
     struct NotificationsPlugin(PluginHandle<Wry>);
@@ -116,6 +117,13 @@ mod android {
             .await
             .map(|standing| standing.access)
             .map_err(|error| IpcError::internal(&error))
+    }
+
+    pub(crate) async fn remember_backup_words(
+        app: &AppHandle,
+        words: impl Serialize,
+    ) -> Result<(), IpcError> {
+        answered_soon(call(app, REMEMBER_BACKUP_WORDS, words)).await
     }
 
     async fn answered_soon<Answer>(
