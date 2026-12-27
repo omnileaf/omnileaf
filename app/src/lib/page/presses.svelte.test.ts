@@ -112,3 +112,20 @@ test.each([
 
   expect(presses.isInProgress).toBe(true);
 });
+
+test("asks at once and holds the answer back until the press is over", async () => {
+  const heard: string[] = [];
+  const ask = presses.heldBack((folder: string) => {
+    heard.push(`asked ${folder}`);
+    return Promise.resolve(`found ${folder}`);
+  });
+  send("pointerdown");
+  const answered = ask("Manga").then((answer) => heard.push(answer));
+  await vi.advanceTimersByTimeAsync(0);
+  heard.push("lifted");
+  send("pointerup");
+  await vi.runAllTimersAsync();
+  await answered;
+
+  expect(heard).toEqual(["asked Manga", "lifted", "found Manga"]);
+});

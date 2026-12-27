@@ -33,6 +33,17 @@ export class Presses {
     }
   }
 
+  /** Asks at once and gives the answer once no press is in progress, so what it shows moves nothing under one. */
+  heldBack<Asked extends unknown[], Answer>(
+    ask: (...asked: Asked) => Promise<Answer>,
+  ): (...asked: Asked) => Promise<Answer> {
+    return async (...asked) => {
+      const answer = await ask(...asked);
+      await this.over();
+      return answer;
+    };
+  }
+
   follow(target: EventTarget): () => void {
     const listening = new AbortController();
     const options = {
