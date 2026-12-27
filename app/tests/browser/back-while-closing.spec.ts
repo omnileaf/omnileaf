@@ -10,16 +10,12 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { AT_ONCE, clickThenBack } from "./shell-backs.ts";
 
 const LIBRARY_URL = /\/$/;
 const SERIES_URL = new RegExp(`/series/${SERIES_ID}$`);
-const BEFORE_THE_STEP_LANDS = "before the step lands";
 /** From the task of the tap to well after the step a closing menu takes, which lands within 30 to 80 ms. */
-const MOMENTS = [BEFORE_THE_STEP_LANDS, 0, 5, 16, 40, 100] as const;
-/** Longer than any step through history takes to land, so one too many would show. */
-const QUIET_MS = 600;
-/** Enough for the page to update in the task of a tap, which no step through history can land in. */
-const MICROTASKS_TO_UPDATE = 50;
+const MOMENTS = [AT_ONCE, 0, 5, 16, 40, 100] as const;
 
 const UNREAD_BOOKS = Array.from(
   { length: 6 },
@@ -84,56 +80,6 @@ async function openMenu(page: Page): Promise<Locator> {
   return menu(page, 2);
 }
 
-interface Backs {
-  readonly after: (typeof MOMENTS)[number];
-  readonly times?: number;
-  /** Something to tap while what the button closes is still closing. */
-  readonly thenTap?: Locator;
-}
-
-/** Presses Back from inside the page by the name Android's shell calls, since a call from the test would come too late, and lets every step land. Answers whether each Back stayed in the app, as the shell closes the app for one that did not. */
-async function clickThenBack(
-  button: Locator,
-  { after, times = 1, thenTap }: Backs,
-): Promise<boolean[]> {
-  const next = await thenTap?.elementHandle();
-  return button.evaluate(
-    async (element, { tapped, wait, presses, quiet, ticks }) => {
-      const pass = (time: number): Promise<void> =>
-        new Promise((resolve) => {
-          setTimeout(resolve, time);
-        });
-      const updatePage = async (): Promise<void> => {
-        for (let tick = 0; tick < ticks; tick += 1) {
-          await Promise.resolve();
-        }
-      };
-      (element as HTMLElement).click();
-      await updatePage();
-      if (tapped !== undefined) {
-        (tapped as HTMLElement).click();
-        await updatePage();
-      }
-      if (typeof wait === "number") {
-        await pass(wait);
-      }
-      const stayed: boolean[] = [];
-      for (let press = 0; press < presses; press += 1) {
-        stayed.push(window.__omnileafStepBack?.() ?? false);
-      }
-      await pass(quiet);
-      return stayed;
-    },
-    {
-      tapped: next,
-      wait: after,
-      presses: times,
-      quiet: QUIET_MS,
-      ticks: MICROTASKS_TO_UPDATE,
-    },
-  );
-}
-
 async function expectTheLibrary(page: Page): Promise<void> {
   await expect(page).toHaveURL(LIBRARY_URL);
   await expect(
@@ -193,7 +139,7 @@ test.describe("Back while a menu is closing", { tag: "@native" }, () => {
 
     await clickThenBack(
       sheet.getByRole("button", { name: "Mark read", exact: true }),
-      { after: BEFORE_THE_STEP_LANDS, thenTap: more(page, 3) },
+      { after: AT_ONCE, thenTap: more(page, 3) },
     );
 
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -211,7 +157,7 @@ test.describe("Back while a menu is closing", { tag: "@native" }, () => {
 
     await clickThenBack(
       sheet.getByRole("button", { name: "Mark read", exact: true }),
-      { after: BEFORE_THE_STEP_LANDS, times: 2, thenTap: more(page, 3) },
+      { after: AT_ONCE, times: 2, thenTap: more(page, 3) },
     );
 
     await expectTheLibrary(page);
@@ -251,7 +197,7 @@ test.describe("Back while a menu is closing", { tag: "@native" }, () => {
 
       const answers = await clickThenBack(
         sheet.getByRole("button", { name: /^Show \d+ series$/ }),
-        { after: BEFORE_THE_STEP_LANDS, times: backs, thenTap: opener },
+        { after: AT_ONCE, times: backs, thenTap: opener },
       );
 
       expect(answers).toEqual(stayed);
@@ -271,7 +217,7 @@ test.describe("Back while a menu is closing", { tag: "@native" }, () => {
 
     const answers = await clickThenBack(
       sheet.getByRole("button", { name: /^Show \d+ series$/ }),
-      { after: BEFORE_THE_STEP_LANDS },
+      { after: AT_ONCE },
     );
 
     expect(answers).toEqual([false]);
