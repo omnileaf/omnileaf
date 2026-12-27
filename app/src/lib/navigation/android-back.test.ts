@@ -13,6 +13,7 @@ import {
   takesBack,
 } from "./android-back";
 import { guardLeaving } from "./leave-guard";
+import { pageOpening } from "./page-opening";
 
 const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
 
@@ -245,6 +246,8 @@ test("counts a Back that has to wait at once, and steps back only when it is let
       return true;
     },
     entriesToCome: () => 0,
+    willTakeBack: () => false,
+    holdAgain: () => undefined,
   });
 
   history.back();
@@ -276,6 +279,8 @@ test("keeps Android's Back in the app while what is open waits for an entry no B
       return true;
     },
     entriesToCome: () => 1 - waiting,
+    willTakeBack: () => true,
+    holdAgain: () => undefined,
   });
 
   const answers = [stepBack(), stepBack()];
@@ -284,4 +289,52 @@ test("keeps Android's Back in the app while what is open waits for an entry no B
   expect(levelsBeneath).toBe(false);
   expect(answers).toEqual([true, false]);
   expect(waiting).toBe(1);
+});
+
+test("takes one Back to call off a page that is opening, and has what was left for it close on Back again", () => {
+  history.replaceState(null, "");
+  const backsBefore = historySteps.backs;
+  let heldAgain = 0;
+  let calledOff = 0;
+  const stopWaiting = letBacksWaitFor({
+    makesBackWait: () => false,
+    entriesToCome: () => 0,
+    willTakeBack: () => false,
+    holdAgain: () => {
+      heldAgain += 1;
+    },
+  });
+  pageOpening.hold(() => {
+    calledOff += 1;
+  });
+
+  const asksThePage = takesBack();
+  const answers = [stepBack(), stepBack()];
+  stopWaiting();
+
+  expect([asksThePage, takesBack()]).toEqual([true, false]);
+  expect(answers).toEqual([true, false]);
+  expect([calledOff, heldAgain]).toEqual([1, 1]);
+  expect(historySteps.backs).toBe(backsBefore);
+});
+
+test("closes what opened over the page rather than calling off the page on its way", () => {
+  history.replaceState(null, "");
+  let calledOff = 0;
+  const stopWaiting = letBacksWaitFor({
+    makesBackWait: () => true,
+    entriesToCome: () => 1,
+    willTakeBack: () => true,
+    holdAgain: () => undefined,
+  });
+  const letGo = pageOpening.hold(() => {
+    calledOff += 1;
+  });
+
+  const answer = stepBack();
+  stopWaiting();
+  letGo();
+
+  expect(answer).toBe(true);
+  expect(calledOff).toBe(0);
 });

@@ -3,6 +3,7 @@ import { commands, type Platform } from "#lib/ipc/bindings.ts";
 
 import { type ArrivedBack, HistorySteps } from "./history-steps";
 import { isLeavingGuarded } from "./leave-guard";
+import { pageOpening } from "./page-opening";
 
 type AfterEachNavigation = (listener: () => void) => void;
 
@@ -114,11 +115,17 @@ export interface OpenOverPage {
   makesBackWait(back: () => void): boolean;
   /** How many entries history is about to be given, less the Backs that wait to take one. */
   entriesToCome(): number;
+  /** Whether Back closes something open rather than leaving the page. */
+  willTakeBack(): boolean;
+  /** Has Back close what was left for another page, which is still open when that page was called off. */
+  holdAgain(): void;
 }
 
 const NOTHING_OPEN: OpenOverPage = {
   makesBackWait: () => false,
   entriesToCome: () => 0,
+  willTakeBack: () => false,
+  holdAgain: () => undefined,
 };
 
 let openOverPage = NOTHING_OPEN;
@@ -189,7 +196,7 @@ function countEntriesPushed(): void {
 
 /** Whether Android has to ask the page about a Back, which it closes the app for by itself otherwise. */
 export function takesBack(): boolean {
-  return depth.canGoBack || isLeavingGuarded();
+  return depth.canGoBack || isLeavingGuarded() || pageOpening.isUnderWay;
 }
 
 /** Tauri's bridge exists only inside the app's own shell, so a page in a plain browser has no command to call. */
@@ -199,8 +206,22 @@ export function tellAndroidHowFarBack(): void {
   }
 }
 
+/** Back pressed while a page is on its way keeps the page it was asked for on, unless something opened over that one since. */
+function callsOffOpening(): boolean {
+  return (
+    !openOverPage.willTakeBack() &&
+    pageOpening.callOff(() => {
+      openOverPage.holdAgain();
+      tellAndroidHowFarBack();
+    })
+  );
+}
+
 /** Answers Android's Back from the page's own count, since a busy page or screen can take any length of time over the step itself. A Back too many is left at that while what is shown may stay open, as the app would close with it. */
 export function stepBack(): boolean {
+  if (callsOffOpening()) {
+    return true;
+  }
   if (!historySteps.canStepBack(openOverPage.entriesToCome())) {
     return isLeavingGuarded();
   }

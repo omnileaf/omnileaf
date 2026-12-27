@@ -61,7 +61,10 @@
   } from "#lib/library/folder-removals.ts";
   import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
   import { followTouches } from "#lib/haptics/touch-response.ts";
-  import { followHistoryForBack } from "#lib/navigation/android-back.ts";
+  import {
+    followHistoryForBack,
+    tellAndroidHowFarBack,
+  } from "#lib/navigation/android-back.ts";
   import {
     AndroidBackPreview,
     setAndroidBackPreview,
@@ -74,6 +77,7 @@
   import { setOpenGroupsMemory } from "#lib/history/open-groups.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
+  import { followPageOpenings } from "#lib/navigation/page-opening.ts";
   import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
   import { followReaderOrigin } from "#lib/reader/reader-origin.ts";
   import {
@@ -365,6 +369,15 @@
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
+  followPageOpenings();
+  const isMoving = $derived(navigating.to !== null);
+  $effect(() => {
+    if (data.appInfo.platform === "android" && isMoving) {
+      tellAndroidHowFarBack();
+      return tellAndroidHowFarBack;
+    }
+    return;
+  });
   $effect(() =>
     data.appInfo.platform === "android"
       ? followPressRipples(document)

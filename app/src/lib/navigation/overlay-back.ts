@@ -25,6 +25,7 @@ import {
   tellAndroidHowFarBack,
 } from "./android-back";
 import type { BackGestureStep } from "./back-preview";
+import { pageOpening } from "./page-opening";
 
 export interface PushedEntry {
   /** Whether history stands on the page this entry was pushed on. */
@@ -211,6 +212,19 @@ export class OverlayBack implements OpenOverPage {
       this.#held.filter((entry) => isAwaitingEntry(entry)).length -
       this.#backsWaiting.length
     );
+  }
+
+  holdAgain(): void {
+    for (const entry of this.#held) {
+      if (entry.isGivenBack) {
+        entry.isGivenBack = false;
+        entry.isPushed = false;
+        entry.isPopped = false;
+      }
+    }
+    if (!this.#isSettling()) {
+      this.#pushWaiting();
+    }
   }
 
   async giveBack(): Promise<void> {
@@ -518,6 +532,18 @@ export function leaveOverlaysThen(go: () => Promise<unknown>): void {
   void overlays.giveBack().then(go).catch(reportFailure);
 }
 
+/** Opens a page once what is open over this one is left, unless Back calls it off before. */
+export function openOnceOverlaysAreLeft(open: () => Promise<unknown>): void {
+  let isCalledOff = false;
+  const letGo = pageOpening.hold(() => {
+    isCalledOff = true;
+  });
+  leaveOverlaysThen(() => {
+    letGo();
+    return isCalledOff ? Promise.resolve() : open();
+  });
+}
+
 export interface PageNavigation {
   readonly type: "enter" | "form" | "leave" | "link" | "goto" | "popstate";
   readonly event?: Event | undefined;
@@ -597,7 +623,13 @@ export function giveBackOverlayEntriesBeforeLeavingPage(): void {
     }
     const carried = optionsToCarry(navigation, started);
     navigation.cancel();
-    leaveOverlaysThen(() => carryOnTo(resolvedPathOf(to.url), carried));
+    const carryOn = (): Promise<void> =>
+      carryOnTo(resolvedPathOf(to.url), carried);
+    if (carried?.replace === true) {
+      leaveOverlaysThen(carryOn);
+    } else {
+      openOnceOverlaysAreLeft(carryOn);
+    }
   });
 }
 

@@ -1252,6 +1252,30 @@ test("counts no entry to come for an overlay that has its own, was handed one or
   expect(overlays.entriesToCome()).toBe(0);
 });
 
+for (const { when, landsFirst } of [
+  { when: "its entry was given back", landsFirst: true },
+  { when: "the step back is still on its way", landsFirst: false },
+]) {
+  test(`has Back close an overlay again that was left for a page called off once ${when}`, async () => {
+    const at = browser();
+    const search = openIn(at.overlays);
+    void at.overlays.giveBack();
+    if (landsFirst) {
+      await at.settle();
+    }
+
+    at.overlays.holdAgain();
+    await at.settle();
+    const entriesHeld = at.overlayEntries();
+    at.pressBack();
+    await at.settle();
+
+    expect(entriesHeld).toBe(1);
+    expect(search.isOpen()).toBe(false);
+    expect([at.page(), at.overlayEntries()]).toEqual(["/settings/backups", 0]);
+  });
+}
+
 /** What a closing menu leaves on its way, with a Back pressed over it that counts how often it was made. */
 async function backOverAClosingMenu(presses: number) {
   const delays = fakeDelays();
