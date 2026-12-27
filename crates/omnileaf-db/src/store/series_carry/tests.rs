@@ -4,7 +4,7 @@ mod titles;
 
 use omnileaf_sync_proto::ProfileId;
 
-use super::series_still_lacking;
+use super::{copies_still_lacking, series_still_lacking};
 use crate::{
     catalog::{HAS_BOOKS, SeriesMoves},
     store::portable_backup::taken_of,
@@ -274,6 +274,24 @@ fn keeps_a_tag_another_device_gave_when_the_rename_onto_it_is_undone() {
     });
 
     assert_eq!(tags, [["my other"], ["my other"]]);
+}
+
+#[test]
+fn leaves_an_edit_behind_when_its_series_got_its_books_back_before_it_was_filled_in() {
+    let base = Base::unedited("carry-books-back", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER], Naming::Named);
+    device.edit_everything(folder_series(FOLDER));
+    let lacking = series_still_lacking(&device.transaction, &SeriesMoves::default()).unwrap();
+    let copied = || copies_still_lacking(&device.transaction, &lacking).unwrap();
+    assert!(!copied().is_empty());
+
+    device.unlink();
+    device.link();
+    device.rescan(&[FOLDER], Naming::Plain);
+
+    assert!(copied().is_empty());
 }
 
 #[test]
