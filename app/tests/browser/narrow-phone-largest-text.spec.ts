@@ -125,6 +125,7 @@ const FULL_ROWS = [
   "privacy settings",
   "problem report",
   "folder guide",
+  "crash report prompt",
 ] as const;
 /** Rows whose control stands beside the words until one of them needs the control's room. */
 const ROWS_WITH_A_CONTROL = [

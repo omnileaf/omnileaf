@@ -36,6 +36,7 @@ const TITLES = [
   { size: "text-native-end-book", shown: [18.7, 22, 25.6, 34, 41.2] },
   { size: "text-native-end-card-title", shown: [18.7, 22, 25.6, 34, 41.2] },
   { size: "text-headline", shown: [20.4, 24, 27.6, 36, 43.2] },
+  { size: "text-crash-screen-title", shown: [20.4, 24, 27.6, 36, 43.2] },
   { size: "text-series-title", shown: [20.4, 24, 27.6, 36, 43.2] },
   { size: "text-native-page-title", shown: [20.4, 24, 27.6, 36, 43.2] },
   { size: "text-native-large-title", shown: [20.4, 24, 27.6, 36, 43.2] },

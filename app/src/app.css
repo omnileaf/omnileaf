@@ -345,7 +345,9 @@
   --text-app-name--line-height: calc(2 / 1.5);
   --text-page-title: calc(1.875rem * var(--title-scale) + var(--title-growth));
   --text-page-title--line-height: 1.1;
-  --text-crash-screen-title: calc(1.5rem * var(--text-scale));
+  --text-crash-screen-title: calc(
+    1.5rem * var(--title-scale) + var(--title-growth)
+  );
   --text-crash-screen-title--line-height: 1.25;
   --text-crash-screen-body: calc(0.9375rem * var(--text-scale));
   --text-crash-screen-body--line-height: 1.5;
