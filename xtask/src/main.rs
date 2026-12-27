@@ -79,7 +79,7 @@ struct Narrowing {
     /// Leave out this check, by the name it prints; repeat it for more.
     #[arg(long, value_name = "NAME")]
     skip: Vec<String>,
-    /// Run only this nextest partition of the tests, such as `hash:1/3`.
+    /// Run only this part of the tests, such as `hash:1/3` of the Rust tests or `1/2` of the Android ones.
     #[arg(long)]
     partition: Option<String>,
 }
@@ -91,8 +91,11 @@ impl Narrowing {
     ) -> anyhow::Result<Vec<&'static check::Step>> {
         let steps = check::narrow(selected, &self.steps, &self.skip)?;
         anyhow::ensure!(
-            self.partition.is_none() || steps.iter().any(|step| step.name == check::TEST),
-            "--partition only applies when the test step runs"
+            self.partition.is_none()
+                || steps
+                    .iter()
+                    .any(|step| check::partition_option(step).is_some()),
+            "--partition only applies when the test or android tests step runs"
         );
         Ok(steps)
     }
