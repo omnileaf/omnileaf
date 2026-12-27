@@ -35,6 +35,9 @@ private val START_LOOKUP_LIMIT: Duration = Duration.ofSeconds(START_LOOKUP_SECON
 private val TRANSFERS: ExecutorService =
     Executors.newCachedThreadPool { run -> Thread(run, "backup-transfer").apply { isDaemon = true } }
 
+/** One for the whole app, so a fetch can still be cancelled once the activity it began in has gone. */
+private val FETCHES = BackupFetches()
+
 /** One for the whole app, so a stalled save is still known of once the activity it began in has gone. */
 private val SAVES = BackupSaves()
 
@@ -67,6 +70,11 @@ class ReadBackupArgs {
     lateinit var path: String
     var limit: Long = 0
     lateinit var progress: Channel
+}
+
+@InvokeArg
+class CancelFetchArgs {
+    lateinit var path: String
 }
 
 @TauriPlugin
@@ -192,9 +200,10 @@ class BackupsPlugin(
             }
 
             PickedBackup.Ready -> {
+                val fetch = FETCHES.begin(args.path)
                 TRANSFERS.execute {
                     val chosen = requireNotNull(document)
-                    resolve(invoke, providers.copy(chosen, args.limit, File(args.path), args.progress::tell).status)
+                    resolve(invoke, fetch.run { providers.copy(chosen, args.limit, File(args.path), args.progress::tell) }.status)
                 }
             }
         }
@@ -203,28 +212,39 @@ class BackupsPlugin(
     @Command
     fun readBackup(invoke: Invoke) {
         val args = invoke.parseArgs(ReadBackupArgs::class.java)
+        val fetch = FETCHES.begin(args.path)
         TRANSFERS.execute {
             val folder = BackupTree(args.tree.toUri(), args.isChosen)
-            val document = TimedSteps().run(transferLimit(0), { reached { documents.file(folder, args.file) } })
-            val transfer = document?.let { providers.copy(it, args.limit, File(args.path), args.progress::tell) } ?: BackupTransfer.Failed
+            val transfer =
+                fetch.run {
+                    val document = TimedSteps().run(transferLimit(0), { reached { documents.file(folder, args.file) } })
+                    document?.let { providers.copy(it, args.limit, File(args.path), args.progress::tell) } ?: BackupTransfer.Failed
+                }
             resolve(invoke, transfer.status)
         }
     }
 
-    /** A missing picker or a gone activity chooses nothing, which the app hears as a picker it could not reach. */
-    private fun launch(
-        invoke: Invoke,
-        picker: Intent,
-        callback: String,
-    ) {
-        try {
-            startActivityForResult(invoke, picker, callback)
-            SystemPickers.opened(invoke) { resolve(invoke, CANCELLED) }
-        } catch (_: ActivityNotFoundException) {
-            invoke.reject("No document picker is available.")
-        } catch (_: IllegalStateException) {
-            invoke.reject("The document picker could not be opened.")
-        }
+    /** Commands arrive in the order they were asked, so the fetch this names has always begun, or has ended. */
+    @Command
+    fun cancelFetch(invoke: Invoke) {
+        FETCHES.cancel(invoke.parseArgs(CancelFetchArgs::class.java).path)
+        invoke.resolve()
+    }
+}
+
+/** A missing picker or a gone activity chooses nothing, which the app hears as a picker it could not reach. */
+private fun Plugin.launch(
+    invoke: Invoke,
+    picker: Intent,
+    callback: String,
+) {
+    try {
+        startActivityForResult(invoke, picker, callback)
+        SystemPickers.opened(invoke) { resolve(invoke, CANCELLED) }
+    } catch (_: ActivityNotFoundException) {
+        invoke.reject("No document picker is available.")
+    } catch (_: IllegalStateException) {
+        invoke.reject("The document picker could not be opened.")
     }
 }
 

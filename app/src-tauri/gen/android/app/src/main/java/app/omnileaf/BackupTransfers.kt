@@ -32,6 +32,7 @@ internal enum class BackupTransfer(
     Copied("copied"),
     TooLarge("tooLarge"),
     Failed("failed"),
+    Cancelled("cancelled"),
 }
 
 /** A documents provider can throw anything, even an out-of-memory error, which must never escape the transfer thread. */

@@ -25,7 +25,7 @@ use super::{
     copy_failure, holds_nothing, newest_that_opens, not_opened,
     noted::{self, Untold},
     refusal_of,
-    transfers::{Staged, Transfers},
+    transfers::{Staged, Transfers, unless_cancelled},
     work::{
         BackupSource, BackupStage, BackupWorkKind, BackupWorkOutcome, BackupWorks, Fetched,
         Previewed, Progress, Working, lists_automatic_runs,
@@ -165,8 +165,8 @@ enum SaveReply {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ChooseRequest<'a> {
-    path: &'a Path,
+struct ChooseRequest {
+    path: PathBuf,
     limit: u64,
     /// Where the picker starts: the folder chosen for backups, or the Backups folder of the home folder.
     start_tree: Option<String>,
@@ -176,13 +176,18 @@ struct ChooseRequest<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ReadRequest<'a> {
-    tree: &'a str,
+struct ReadRequest {
+    tree: String,
     is_chosen: bool,
-    file: &'a str,
-    path: &'a Path,
+    file: String,
+    path: PathBuf,
     limit: u64,
     progress: Channel<Fetched>,
+}
+
+#[derive(Serialize)]
+struct CancelRequest {
+    path: PathBuf,
 }
 
 /// A channel the Android side tells how many bytes it has copied through, which `follow` hears; anything it cannot read is left out.
@@ -207,6 +212,31 @@ enum CopyReply {
     Cancelled,
     TooLarge,
     Failed,
+}
+
+/// How a file was copied into the app's cache and that file, or nothing once the fetch was cancelled.
+type CopiedFile = Option<(CopyReply, Staged)>;
+
+/// Waits for the Android side's copy into `staged` unless the fetch is cancelled, when the Android side is told to stop waiting for the provider.
+async fn copied<R: Runtime>(
+    app: &AppHandle<R>,
+    staged: Staged,
+    progress: &Progress,
+    copying: impl Future<Output = Result<CopyReply, IpcError>> + Send + 'static,
+) -> Result<CopiedFile, IpcError> {
+    let path = staged.path().to_owned();
+    let app = app.clone();
+    let stop = || async move {
+        if let Err(error) = ask::<_, ()>(&app, "cancelFetch", CancelRequest { path }).await {
+            tracing::warn!(?error, "cancel getting a backup");
+        }
+    };
+    Ok(
+        match unless_cancelled(staged, progress, copying, stop).await {
+            Some((reply, staged)) => Some((reply?, staged)),
+            None => None,
+        },
+    )
 }
 
 async fn folder_request<R: Runtime>(
@@ -329,7 +359,9 @@ async fn write_copy<R: Runtime>(
         SaveRequest {
             path: staged.path(),
             name: &name,
-            progress: copying(move |_| picked.reached(BackupStage::Saving)),
+            progress: copying(move |_| {
+                picked.reached(BackupStage::Saving);
+            }),
         },
     );
     let reply = PICKERS
@@ -383,22 +415,22 @@ async fn pick<R: Runtime>(
     let chosen = ChosenFolder::read(database_folder).map(|chosen| chosen.tree);
     let starts_in_chosen = chosen.is_some();
     let start_tree = chosen.or_else(|| read_home_tree(database_folder).ok().flatten());
-    let asking = ask(
-        app,
-        "chooseBackup",
-        ChooseRequest {
-            path: staged.path(),
-            limit: LARGEST_BACKUP_BYTES,
-            start_tree,
-            starts_in_chosen,
-            progress: fetching(progress),
-        },
-    );
-    let copied: CopyReply = PICKERS
-        .ask(asking, progress.left(BackupStage::Picking))
-        .await?;
-    let source = BackupSource::File;
-    chosen_from(app, library, (copied, staged), (source, None), progress).await
+    let request = ChooseRequest {
+        path: staged.path().to_owned(),
+        limit: LARGEST_BACKUP_BYTES,
+        start_tree,
+        starts_in_chosen,
+        progress: fetching(progress),
+    };
+    let (asked, picking) = (app.clone(), progress.clone());
+    let copying = async move {
+        let asking = ask(&asked, "chooseBackup", request);
+        PICKERS
+            .ask(asking, picking.left(BackupStage::Picking))
+            .await
+    };
+    let copy = copied(app, staged, progress, copying).await?;
+    chosen_from(app, library, copy, (BackupSource::File, None), progress).await
 }
 
 /// Reads a backup Recent lists, which this device recorded writing, the way a chosen file is read.
@@ -464,38 +496,31 @@ async fn read_newest_at_home<R: Runtime>(
     newest_that_opens(left, unreadable, |left, older_day| async move {
         let staged = stage(app)?;
         progress.reached(BackupStage::GettingFile);
-        let copied = copy_from_folder(
-            app,
-            (BackupPlace::HomeBackups, &left.tree, &left.file),
-            &staged,
-            progress,
-        )
-        .await?;
+        let place = (BackupPlace::HomeBackups, left.tree, left.file);
+        let copy = copy_from_folder(app, place, staged, progress).await?;
         let source = BackupSource::Home { older_day };
-        chosen_from(app, library, (copied, staged), (source, None), progress).await
+        chosen_from(app, library, copy, (source, None), progress).await
     })
     .await
 }
 
 async fn copy_from_folder<R: Runtime>(
     app: &AppHandle<R>,
-    (place, tree, file): (BackupPlace, &str, &str),
-    staged: &Staged,
+    (place, tree, file): (BackupPlace, String, String),
+    staged: Staged,
     progress: &Progress,
-) -> Result<CopyReply, IpcError> {
-    ask(
-        app,
-        "readBackup",
-        ReadRequest {
-            tree,
-            is_chosen: place == BackupPlace::ChosenFolder,
-            file,
-            path: staged.path(),
-            limit: LARGEST_BACKUP_BYTES,
-            progress: fetching(progress),
-        },
-    )
-    .await
+) -> Result<CopiedFile, IpcError> {
+    let request = ReadRequest {
+        tree,
+        is_chosen: place == BackupPlace::ChosenFolder,
+        file,
+        path: staged.path().to_owned(),
+        limit: LARGEST_BACKUP_BYTES,
+        progress: fetching(progress),
+    };
+    let asked = app.clone();
+    let copying = async move { ask(&asked, "readBackup", request).await };
+    copied(app, staged, progress, copying).await
 }
 
 async fn copy_recorded<R: Runtime>(
@@ -503,19 +528,19 @@ async fn copy_recorded<R: Runtime>(
     database_folder: &Path,
     kept: &KeptBackup,
     progress: &Progress,
-) -> Result<(CopyReply, Staged), IpcError> {
+) -> Result<CopiedFile, IpcError> {
     let staged = stage(app)?;
-    let copied = if let Some(tree) = kept.folder.as_deref() {
-        copy_from_folder(app, (kept.place, tree, &kept.file), &staged, progress).await?
+    if let Some(tree) = kept.folder.clone() {
+        let place = (kept.place, tree, kept.file.clone());
+        return copy_from_folder(app, place, staged, progress).await;
+    }
+    let file = database_folder.join(PRIVATE_FOLDER).join(&kept.file);
+    let copied = if fs::copy(file, staged.path()).is_ok() {
+        CopyReply::Copied
     } else {
-        let file = database_folder.join(PRIVATE_FOLDER).join(&kept.file);
-        if fs::copy(file, staged.path()).is_ok() {
-            CopyReply::Copied
-        } else {
-            CopyReply::Failed
-        }
+        CopyReply::Failed
     };
-    Ok((copied, staged))
+    Ok(Some((copied, staged)))
 }
 
 enum CopiedBackup {
@@ -529,18 +554,23 @@ enum CopiedBackup {
 async fn chosen_from<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
-    (copied, staged): (CopyReply, Staged),
+    copy: CopiedFile,
     (source, trusted): (BackupSource, Option<KeptBackup>),
     progress: &Progress,
 ) -> Result<ChosenBackup, IpcError> {
     let refused = |refusal| Ok(ChosenBackup::Refused { refusal });
+    let Some((copied, staged)) = copy else {
+        return Ok(ChosenBackup::Cancelled);
+    };
     match copied {
         CopyReply::Copied => {}
         CopyReply::Cancelled => return Ok(ChosenBackup::Cancelled),
         CopyReply::TooLarge => return refused(Refusal::NotABackup),
         CopyReply::Failed => return refused(Refusal::Unreadable),
     }
-    progress.reached(BackupStage::Checking);
+    if !progress.reached(BackupStage::Checking) {
+        return Ok(ChosenBackup::Cancelled);
+    }
     with_chosen(app, Chosen::forget_all);
     forget_let_go(app);
     let (read, staged) = tauri::async_runtime::spawn_blocking(move || {
@@ -975,7 +1005,7 @@ async fn read_and_undo<R: Runtime>(
     else {
         return UndoOutcome::Failed;
     };
-    let Ok((CopyReply::Copied, staged)) =
+    let Ok(Some((CopyReply::Copied, staged))) =
         copy_recorded(app, database_folder, &kept, progress).await
     else {
         return UndoOutcome::Failed;

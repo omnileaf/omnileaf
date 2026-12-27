@@ -293,6 +293,7 @@ macro_rules! app_commands {
             choose_backups_folder,
             crate::library_backup::backup_work,
             crate::library_backup::take_backup_result,
+            crate::library_backup::cancel_backup_fetch,
             crate::library_backup::back_up_now,
             crate::library_backup::save_backup_copy,
             crate::library_backup::choose_backup,

@@ -17,7 +17,7 @@ private val PROVIDER_STEPS: ExecutorService =
 internal class TimedSteps(
     private val executor: ExecutorService = PROVIDER_STEPS,
 ) {
-    /** The step's answer, or null once [limit] has passed; an answer that comes later is handed to [late], which undoes it. */
+    /** The answer, or null once [limit] passed or the wait was interrupted, which stops the step; [late] undoes a later answer. */
     fun <T : Any> run(
         limit: Duration,
         step: () -> T?,
@@ -39,8 +39,11 @@ internal class TimedSteps(
         } catch (_: ExecutionException) {
             null
         } catch (_: InterruptedException) {
+            val isGivenUp = claimed.compareAndSet(false, true)
+            if (isGivenUp) answer.cancel(true)
+            val inTime = if (isGivenUp) null else answer.get()
             Thread.currentThread().interrupt()
-            null
+            inTime
         }
     }
 }

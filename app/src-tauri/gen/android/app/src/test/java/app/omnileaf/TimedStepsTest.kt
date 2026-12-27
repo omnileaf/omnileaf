@@ -47,4 +47,38 @@ class TimedStepsTest {
 
         assertEquals("renamed", next)
     }
+
+    @Test
+    fun `stops a step whose wait is interrupted and undoes its late answer`() {
+        val began = CountDownLatch(1)
+        val undone = CountDownLatch(1)
+        var answer: String? = "not answered"
+        var isStillInterrupted = false
+        val waiting =
+            Thread {
+                answer =
+                    steps.run(Duration.ofSeconds(WAIT_SECONDS), {
+                        began.countDown()
+                        untilInterrupted()
+                        "written"
+                    }) { undone.countDown() }
+                isStillInterrupted = Thread.interrupted()
+            }
+        waiting.start()
+
+        began.await()
+        waiting.interrupt()
+        waiting.join()
+
+        assertEquals(null to true, answer to isStillInterrupted)
+        assertEquals(true, undone.await(WAIT_SECONDS, TimeUnit.SECONDS))
+    }
+
+    private fun untilInterrupted() {
+        try {
+            CountDownLatch(1).await()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+    }
 }
