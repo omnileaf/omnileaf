@@ -80,7 +80,8 @@ internal class TreeBackupHomes(
     private val steps: TimedSteps = TimedSteps(),
 ) : BackupHomes {
     private val resolver = context.contentResolver
-    private val documents = BackupDocuments(resolver)
+    private val files = DocumentFiles(context)
+    private val documents = BackupDocuments(resolver, files)
 
     private fun folder(
         tree: String,
@@ -161,7 +162,7 @@ internal class TreeBackupHomes(
         bytes: ByteArray,
     ): Boolean =
         steps.deleteWhileAwaited(transferLimit(bytes.size.toLong()), {
-            findHolding(bytes, { documents.file(folder(tree, isChosen), name) }, resolver::openInputStream)
+            findHolding(bytes, { documents.file(folder(tree, isChosen), name) }, files::read)
         }) { DocumentsContract.deleteDocument(resolver, it) }
 
     private fun renamed(

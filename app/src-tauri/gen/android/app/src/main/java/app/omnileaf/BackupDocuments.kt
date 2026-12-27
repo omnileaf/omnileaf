@@ -93,6 +93,7 @@ internal data class BackupTree(
 /** The documents a backup run reads and writes in the folder backups go to. */
 internal class BackupDocuments(
     private val resolver: ContentResolver,
+    private val files: DocumentFiles,
 ) {
     /** Writes the bytes as a new document and reads them back; a document that fails any step is deleted. */
     fun put(
@@ -127,7 +128,7 @@ internal class BackupDocuments(
     fun read(
         document: Uri,
         limit: Long,
-    ): ByteArray? = resolver.openInputStream(document)?.use { startOf(it, limit, resolver.listedSize(document)) }
+    ): ByteArray? = files.read(document)?.use { startOf(it, limit, resolver.listedSize(document)) }
 
     /** The folder that holds the backups, or null when a home folder has no Backups folder yet. */
     fun existing(folder: BackupTree): Uri? = if (folder.isChosen) folder.top else existingBackupsIn(folder.top)

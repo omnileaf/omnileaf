@@ -86,6 +86,7 @@ internal class ResolverAccess(
     context: Context,
 ) : DocumentAccess {
     private val resolver = context.contentResolver
+    private val files = DocumentFiles(context)
     private val providers = BackupProviders(context)
     private val documentId = reached { DocumentsContract.getDocumentId(uri) }
 
@@ -93,9 +94,9 @@ internal class ResolverAccess(
 
     override fun listedSize() = providers.sizeOf(uri)
 
-    override fun fileSize() = resolver.openFileDescriptor(uri, "r")?.use { it.statSize }?.takeIf { it >= 0 }
+    override fun fileSize() = files.sizeOf(uri)
 
-    override fun openToRead() = resolver.openInputStream(uri)
+    override fun openToRead() = files.read(uri)
 
     override fun openToWrite() = open("w")
 

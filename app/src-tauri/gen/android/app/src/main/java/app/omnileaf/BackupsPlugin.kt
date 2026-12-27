@@ -82,7 +82,7 @@ class BackupsPlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
     private val backups = BackgroundBackups.of(activity)
-    private val documents = BackupDocuments(activity.applicationContext.contentResolver)
+    private val documents = BackupDocuments(activity.applicationContext.contentResolver, DocumentFiles(activity.applicationContext))
     private val providers = BackupProviders(activity)
 
     @Command
