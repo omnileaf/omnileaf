@@ -12,7 +12,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 
 class MainActivity : OneWindowActivity() {
-    private var pageBackground: Int? = null
+    private val remembered by lazy { RememberedTheme(this) }
+    private var pageBackdrop: PageBackdrop? = null
     internal val reportWebView: WebView?
         get() =
             webView?.takeIf { view ->
@@ -56,7 +57,11 @@ class MainActivity : OneWindowActivity() {
         AppLockGate(this, coverCallbacks)
     }
     internal val recentsGuard by lazy {
-        RecentsGuard(this) { pageBackground ?: getColor(R.color.page_background_light) }
+        RecentsGuard(this) {
+            val theme = surfaceTheme(remembered.theme())
+            val shell = { shellSurface(theme, remembered.colours().unresolved()).colour }
+            pageBackdrop?.coverColour(theme, shell) ?: shell()
+        }
     }
 
     internal var backNavigation: BackNavigation? = null
@@ -67,7 +72,6 @@ class MainActivity : OneWindowActivity() {
     override val handleBackNavigation = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val remembered = RememberedTheme(this)
         val startingTheme = remembered.theme()
         val startingBackground = shellSurface(surfaceTheme(startingTheme), remembered.colours().unresolved())
         launchRequests.takeCreating(intent.launchIntent(), savedInstanceState?.savedScreen())
@@ -96,6 +100,7 @@ class MainActivity : OneWindowActivity() {
         turnScreen(newConfig)
         webView?.followFontScale(newConfig)
         appLock.followConfiguration(newConfig)
+        recentsGuard.refresh()
     }
 
     /** AndroidX's Activity Result API and startActivity still launch every screen through this deprecated override. */
@@ -126,13 +131,16 @@ class MainActivity : OneWindowActivity() {
                 it.followCover(appLock.isCovering)
                 onBackPressedDispatcher.addCallback(this, it)
             }
-        pageBackground?.let(webView::setBackgroundColor)
+        pageBackdrop?.let { webView.setBackgroundColor(it.colour) }
     }
 
     internal fun showPageBackground(surface: PageSurface) {
-        pageBackground = surface.colour
+        pageBackdrop = PageBackdrop(surface.colour, surfaceTheme(remembered.theme()))
         window.setBackgroundDrawable(surface.colour.toDrawable())
-        webView?.setBackgroundColor(surface.colour)
+        webView?.let { page ->
+            page.setBackgroundColor(surface.colour)
+            recentsGuard.refresh()
+        }
         colourRecentsCard(surface) { style ->
             val recentsTheme = resources.newTheme().apply { setTo(theme) }
             onApplyThemeResource(recentsTheme, style, false)

@@ -28,7 +28,7 @@ internal class RecentsGuard(
         requests.startListening()
     }
 
-    private fun refresh() {
+    fun refresh() {
         if (rule.hidesPage(choices.isOn, activity.isInSplitScreen())) cover.show(pageColour()) else cover.hide()
     }
 
