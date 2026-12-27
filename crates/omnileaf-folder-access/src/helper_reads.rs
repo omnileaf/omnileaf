@@ -671,18 +671,22 @@ pub(crate) mod tests {
         let shelf = Shelf::giving_up_after(GENEROUS_WAIT);
         shelf.helper.stall(SHELF);
         shelf.helper.stall(ATTIC);
+        let (cellar, questions) = (shelf.files.of_app(CELLAR), Questions::default());
 
         thread::scope(|scope| {
             for app in [SHELF, ATTIC] {
                 scope.spawn(|| shelf.open_from(app));
             }
             assert!(wait_until(GENEROUS_WAIT, || shelf.helper.served() == 2));
-            let third = scope.spawn(|| shelf.open_from(CELLAR).is_ok());
+            let third = scope.spawn(|| cellar.open(&shelf.document(), &questions).is_ok());
+            assert!(wait_until(GENEROUS_WAIT, || third.is_finished()
+                || questions.silent_for() >= Some(MOMENT)));
 
             shelf.helper.free(ATTIC);
 
-            assert!(third.join().unwrap());
+            let is_read = third.join().unwrap();
             shelf.helper.free(SHELF);
+            assert!(is_read);
         });
     }
 
