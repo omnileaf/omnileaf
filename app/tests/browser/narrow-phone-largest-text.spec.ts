@@ -119,6 +119,8 @@ const FULL_ROWS = [
   "storage settings",
   "animation settings",
   "screenshot mode settings",
+  "settings",
+  "privacy settings",
 ] as const;
 /** Rows whose control stands beside the words until one of them needs the control's room. */
 const ROWS_WITH_A_CONTROL = [

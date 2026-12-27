@@ -3441,6 +3441,16 @@
   --text-scale: var(--native-scale-text);
 }
 
+/* The space beside a row's words gives way as text nears its largest, so a long word keeps its line. */
+:root[data-platform="android"],
+:root[data-platform="android"] [data-theme] {
+  @variant max-medium {
+    --large-text-give: clamp(0, var(--shown-text-scale) - 1.6, 1);
+    --native-spacing-row-gap: calc(16px - 8px * var(--large-text-give));
+    --native-spacing-row-end: calc(24px - 16px * var(--large-text-give));
+  }
+}
+
 :root[data-platform="android"][data-bold-text] {
   --font-weight-regular: 700;
   --font-weight-medium: 800;
