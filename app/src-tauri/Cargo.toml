@@ -85,7 +85,7 @@ webkit2gtk.workspace = true
 zbus.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-zbus = { workspace = true, features = ["async-io", "p2p"] }
+zbus = { workspace = true, features = ["p2p", "service"] }
 
 [target.'cfg(windows)'.dependencies]
 omnileaf-windows-probes.workspace = true
