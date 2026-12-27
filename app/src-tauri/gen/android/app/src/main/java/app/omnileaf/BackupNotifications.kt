@@ -23,7 +23,7 @@ internal class BackupNotifications(
     private val manager: NotificationManager =
         requireNotNull(context.getSystemService(NotificationManager::class.java)) { "look up the NotificationManager system service" }
     private val words = BackupNoticeWords.of(context)
-    val channels = BackupNoticeChannels(manager, words)
+    val channels = BackupNoticeChannels(SystemNoticeChannels(manager), words)
 
     fun of(progress: WorkProgress): Notification =
         saying(progress.title, channels.forProgress())
