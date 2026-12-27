@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use omnileaf_sync_proto::BookId;
-use rusqlite::{Statement, Transaction};
+use rusqlite::{CachedStatement, Statement, Transaction};
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, title_key::TitleCollation};
@@ -118,23 +118,23 @@ pub enum AgeRating {
 }
 
 pub(crate) struct DetailsRecorder<'t> {
-    details: Statement<'t>,
-    read: Statement<'t>,
+    details: CachedStatement<'t>,
+    read: CachedStatement<'t>,
     people: NamedStatements<'t>,
     tags: NamedStatements<'t>,
 }
 
 struct NamedStatements<'t> {
-    stored: Statement<'t>,
-    add: Statement<'t>,
-    remove: Statement<'t>,
+    stored: CachedStatement<'t>,
+    add: CachedStatement<'t>,
+    remove: CachedStatement<'t>,
 }
 
 impl<'t> DetailsRecorder<'t> {
     pub(crate) fn new(transaction: &'t Transaction<'_>) -> Result<Self, Error> {
         Ok(Self {
-            details: transaction.prepare(RECORD_DETAILS)?,
-            read: transaction.prepare(MARK_DETAILS_READ)?,
+            details: transaction.prepare_cached(RECORD_DETAILS)?,
+            read: transaction.prepare_cached(MARK_DETAILS_READ)?,
             people: PEOPLE.prepare(transaction)?,
             tags: TAGS.prepare(transaction)?,
         })
@@ -196,9 +196,9 @@ impl BookDetails {
 impl NamedRows {
     fn prepare<'t>(&self, transaction: &'t Transaction<'_>) -> Result<NamedStatements<'t>, Error> {
         Ok(NamedStatements {
-            stored: transaction.prepare(self.stored)?,
-            add: transaction.prepare(self.add)?,
-            remove: transaction.prepare(self.remove)?,
+            stored: transaction.prepare_cached(self.stored)?,
+            add: transaction.prepare_cached(self.add)?,
+            remove: transaction.prepare_cached(self.remove)?,
         })
     }
 }

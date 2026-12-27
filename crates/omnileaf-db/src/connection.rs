@@ -5,6 +5,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::{Config, Error, catalog::keep_search_matches, sql_functions::add_sql_functions};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+const WRITER_STATEMENTS_KEPT: usize = 64;
 const WRITE_AHEAD_LOG: &str = "wal";
 
 pub(crate) fn open_writer(config: &Config) -> Result<Connection, Error> {
@@ -16,6 +17,7 @@ pub(crate) fn open_writer(config: &Config) -> Result<Connection, Error> {
             mode,
         });
     }
+    connection.set_prepared_statement_cache_capacity(WRITER_STATEMENTS_KEPT);
     Ok(connection)
 }
 

@@ -1,6 +1,7 @@
 use omnileaf_sync_proto::{BookId, Fingerprint, FingerprintKind, SeriesId};
 use rusqlite::{
-    Connection, OptionalExtension, Statement, Transaction, params_from_iter, types::Value,
+    CachedStatement, Connection, OptionalExtension, Statement, Transaction, params_from_iter,
+    types::Value,
 };
 
 use crate::{
@@ -114,11 +115,11 @@ pub(crate) enum Filing {
 
 pub(crate) struct BookFiler<'t> {
     filing: Filing,
-    add: Statement<'t>,
-    move_to_series: Statement<'t>,
-    series_exists: Statement<'t>,
-    fill_name_language: Statement<'t>,
-    page_count: Statement<'t>,
+    add: CachedStatement<'t>,
+    move_to_series: CachedStatement<'t>,
+    series_exists: CachedStatement<'t>,
+    fill_name_language: CachedStatement<'t>,
+    page_count: CachedStatement<'t>,
 }
 
 #[derive(Clone, Debug)]
@@ -163,11 +164,11 @@ impl<'t> BookFiler<'t> {
         };
         Ok(Self {
             filing,
-            add: transaction.prepare(add)?,
-            move_to_series: transaction.prepare(move_to_series)?,
-            series_exists: transaction.prepare(SERIES_EXISTS)?,
-            fill_name_language: transaction.prepare(FILL_NAME_LANGUAGE)?,
-            page_count: transaction.prepare(RECORD_PAGE_COUNT)?,
+            add: transaction.prepare_cached(add)?,
+            move_to_series: transaction.prepare_cached(move_to_series)?,
+            series_exists: transaction.prepare_cached(SERIES_EXISTS)?,
+            fill_name_language: transaction.prepare_cached(FILL_NAME_LANGUAGE)?,
+            page_count: transaction.prepare_cached(RECORD_PAGE_COUNT)?,
         })
     }
 

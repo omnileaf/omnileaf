@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, path::PathBuf};
 
 use omnileaf_sync_proto::{BookId, Fingerprint, SeriesId};
-use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
+use rusqlite::{CachedStatement, Connection, OptionalExtension, Transaction};
 
 use crate::{
     Error,
@@ -351,8 +351,8 @@ struct Recorder<'t> {
     books: BookFiler<'t>,
     places: FilingPlaces<'t>,
     details: DetailsRecorder<'t>,
-    file: Statement<'t>,
-    series_of_book: Statement<'t>,
+    file: CachedStatement<'t>,
+    series_of_book: CachedStatement<'t>,
 }
 
 impl<'t> Recorder<'t> {
@@ -371,8 +371,8 @@ impl<'t> Recorder<'t> {
             books: BookFiler::new(transaction, filing)?,
             places: FilingPlaces::new(transaction)?,
             details: DetailsRecorder::new(transaction)?,
-            file: transaction.prepare(RECORD_FILE)?,
-            series_of_book: transaction.prepare(SERIES_OF_BOOK)?,
+            file: transaction.prepare_cached(RECORD_FILE)?,
+            series_of_book: transaction.prepare_cached(SERIES_OF_BOOK)?,
         })
     }
 
@@ -457,8 +457,99 @@ impl<'t> Recorder<'t> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        path::Path,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+    };
+
+    use omnileaf_sync_proto::ImageEntry;
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+
     use super::*;
-    use crate::scratch::ScratchLibrary;
+    use crate::{
+        Database,
+        catalog::{
+            NewRoot, RootKind, RootLocator, SeriesFolder, SeriesNaming, Sourced, ValueSource,
+            add_root,
+        },
+        connection::open_writer,
+        scratch::ScratchLibrary,
+    };
+
+    fn chapter(root: RootId, number: u32) -> ScannedBook {
+        let title = Sourced {
+            value: "Sample Series 01".to_owned(),
+            source: ValueSource::FolderName,
+        };
+        ScannedBook {
+            series: NewSeries::folder(
+                SeriesFolder {
+                    linked_folder: "Library",
+                    location: Path::new("Sample Series 01"),
+                },
+                SeriesNaming { title, year: None },
+                0,
+            )
+            .unwrap(),
+            named_series: None,
+            fingerprint: Fingerprint::pmf1([ImageEntry {
+                crc32: number,
+                size: 1,
+            }])
+            .unwrap(),
+            title: format!("Chapter {number}"),
+            added_at_ms: 0,
+            page_count: 1,
+            details: BookDetails {
+                title: Some(format!("The Harbour Lantern {number}")),
+                ..BookDetails::default()
+            },
+            file: BookFile {
+                root,
+                location: format!("Sample Series 01/Chapter {number}.cbz").into(),
+                size_bytes: 1,
+                modified_at_ms: 0,
+            },
+            numbering: None,
+            name_language: None,
+        }
+    }
+
+    #[test]
+    fn records_a_second_batch_without_preparing_a_write_again() {
+        let scratch = ScratchLibrary::new("scan-prepares-once");
+        drop(Database::open(&scratch.config).unwrap());
+        let mut connection = open_writer(&scratch.config).unwrap();
+        let prepared = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&prepared);
+        connection
+            .authorizer(Some(move |context: AuthContext<'_>| {
+                if let AuthAction::Insert { .. }
+                | AuthAction::Update { .. }
+                | AuthAction::Delete { .. } = context.action
+                {
+                    counted.fetch_add(1, Ordering::Relaxed);
+                }
+                Authorization::Allow
+            }))
+            .unwrap();
+        let transaction = connection.transaction().unwrap();
+        let folder = NewRoot {
+            kind: RootKind::Linked,
+            locator: RootLocator::Path("/media/Comics".into()),
+            added_at_ms: 0,
+        };
+        let root = add_root(&transaction, &folder).unwrap();
+        record_scanned_books(&transaction, &[chapter(root, 1), chapter(root, 2)]).unwrap();
+        assert!(prepared.swap(0, Ordering::Relaxed) > 0);
+
+        record_scanned_books(&transaction, &[chapter(root, 3), chapter(root, 4)]).unwrap();
+
+        assert_eq!(prepared.load(Ordering::Relaxed), 0);
+    }
 
     #[test]
     fn finds_the_other_files_of_a_book_through_their_book_index() {

@@ -4,7 +4,7 @@ use std::{
 };
 
 use omnileaf_sync_proto::{BookId, SeriesId};
-use rusqlite::{Connection, OptionalExtension, Row, Statement, Transaction};
+use rusqlite::{CachedStatement, Connection, OptionalExtension, Row, Statement, Transaction};
 
 use crate::{
     Error,
@@ -79,18 +79,18 @@ pub(crate) struct HeldPlace {
 }
 
 pub(crate) struct FilingPlaces<'t> {
-    last_place_of_book: Statement<'t>,
-    local_series_of_another_book_in_file: Statement<'t>,
-    remember: Statement<'t>,
+    last_place_of_book: CachedStatement<'t>,
+    local_series_of_another_book_in_file: CachedStatement<'t>,
+    remember: CachedStatement<'t>,
 }
 
 impl<'t> FilingPlaces<'t> {
     pub(crate) fn new(transaction: &'t Transaction<'_>) -> Result<Self, Error> {
         Ok(Self {
-            last_place_of_book: transaction.prepare(LAST_PLACE_OF_BOOK)?,
+            last_place_of_book: transaction.prepare_cached(LAST_PLACE_OF_BOOK)?,
             local_series_of_another_book_in_file: transaction
-                .prepare(LOCAL_SERIES_OF_ANOTHER_BOOK_IN_FILE)?,
-            remember: transaction.prepare(REMEMBER_PLACE)?,
+                .prepare_cached(LOCAL_SERIES_OF_ANOTHER_BOOK_IN_FILE)?,
+            remember: transaction.prepare_cached(REMEMBER_PLACE)?,
         })
     }
 

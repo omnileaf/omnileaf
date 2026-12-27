@@ -4,7 +4,7 @@ use std::{
 };
 
 use omnileaf_sync_proto::{KeyError, SeriesId, SourceId, norm};
-use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
+use rusqlite::{CachedStatement, Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
@@ -41,6 +41,7 @@ macro_rules! title_is_better {
     };
 }
 
+const EDITED_TITLE: &str = "SELECT title FROM series_edit WHERE series_id = ?1";
 const ADD_SERIES: &str = insert_series!("");
 const ADD_OR_RENAME_SERIES: &str = insert_series!(concat!(
     " ON CONFLICT (id) DO UPDATE SET
@@ -92,7 +93,7 @@ enum FolderAliases {
 
 pub(crate) struct SeriesAdder<'t> {
     transaction: &'t Transaction<'t>,
-    add: Statement<'t>,
+    add: CachedStatement<'t>,
 }
 
 #[derive(Clone, Debug)]
@@ -234,7 +235,7 @@ impl<'t> SeriesAdder<'t> {
     pub(crate) fn new(transaction: &'t Transaction<'_>) -> Result<Self, Error> {
         Ok(Self {
             transaction,
-            add: transaction.prepare(ADD_OR_RENAME_SERIES)?,
+            add: transaction.prepare_cached(ADD_OR_RENAME_SERIES)?,
         })
     }
 
@@ -419,7 +420,7 @@ fn insert(
 
 fn edited_title(connection: &Connection, series: SeriesId) -> Result<Option<String>, Error> {
     Ok(connection
-        .prepare("SELECT title FROM series_edit WHERE series_id = ?1")?
+        .prepare_cached(EDITED_TITLE)?
         .query_row([series.as_bytes()], |row| row.get(0))
         .optional()?
         .flatten())

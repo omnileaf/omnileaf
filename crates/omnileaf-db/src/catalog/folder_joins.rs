@@ -4,7 +4,7 @@ use std::{
 };
 
 use omnileaf_sync_proto::SeriesId;
-use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
+use rusqlite::{CachedStatement, Connection, OptionalExtension, Transaction};
 
 use crate::{
     Error,
@@ -62,10 +62,10 @@ const FORGET_EMPTIED_FOLDER: &str = "DELETE FROM series_folder
 
 pub(crate) struct FolderJoins<'t> {
     transaction: &'t Transaction<'t>,
-    add: Statement<'t>,
-    series_of_folder: Statement<'t>,
-    join: Statement<'t>,
-    move_books: Statement<'t>,
+    add: CachedStatement<'t>,
+    series_of_folder: CachedStatement<'t>,
+    join: CachedStatement<'t>,
+    move_books: CachedStatement<'t>,
 }
 
 pub(crate) struct FoundIn<'a> {
@@ -81,10 +81,10 @@ impl<'t> FolderJoins<'t> {
     pub(crate) fn new(transaction: &'t Transaction<'_>) -> Result<Self, Error> {
         Ok(Self {
             transaction,
-            add: transaction.prepare(ADD_FOLDER)?,
-            series_of_folder: transaction.prepare(SERIES_OF_FOLDER)?,
-            join: transaction.prepare(JOIN_FOLDERS)?,
-            move_books: transaction.prepare(MOVE_SERIES_BOOKS)?,
+            add: transaction.prepare_cached(ADD_FOLDER)?,
+            series_of_folder: transaction.prepare_cached(SERIES_OF_FOLDER)?,
+            join: transaction.prepare_cached(JOIN_FOLDERS)?,
+            move_books: transaction.prepare_cached(MOVE_SERIES_BOOKS)?,
         })
     }
 
