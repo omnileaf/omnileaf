@@ -148,6 +148,7 @@ function app(scenario: Scenario = {}) {
           taking.meanwhile();
           return Promise.resolve(taken);
         },
+        cancel: (id) => Promise.resolve(work.commands.cancelBackupFetch(id)),
       },
       { isSeen: () => sight.isSeen, isBookOpen: () => sight.isBookOpen },
     );
@@ -983,4 +984,41 @@ test("a folder chosen during a backup waits for it, and says so until then", asy
     false,
   ]);
   expect(titles(at.shown)).toEqual(["Backed up", "Backed up"]);
+});
+
+test("a file given up leaves the list, opens nothing and is told to nobody", async () => {
+  const at = app();
+  const flow = at.restoreFlow();
+  at.hold();
+  const choosing = flow.choose({ kind: "file" });
+  at.work.reach("gettingFile", "gettingFile");
+  const [fetch] = at.works.underWay;
+
+  at.works.cancel(fetch?.id ?? 0);
+  await choosing;
+  at.letThrough();
+  await settled();
+
+  expect(fetch?.kind.kind).toBe("gettingFile");
+  expect(flow.step.kind).toBe("idle");
+  expect(at.works.underWay).toEqual([]);
+  expect(at.isListed().works).toEqual([]);
+  expect(at.shown).toEqual([]);
+});
+
+test("a file given up keeps the backup already previewed", async () => {
+  const at = app();
+  const flow = at.restoreFlow();
+  await flow.choose({ kind: "file" });
+  const before = flow.step;
+  at.hold();
+  const choosing = flow.choose({ kind: "file" });
+  at.work.reach("gettingFile", "gettingFile");
+
+  at.works.cancel(at.works.underWay[0]?.id ?? 0);
+  await choosing;
+
+  expect(before.kind).toBe("preview");
+  expect(flow.step).toBe(before);
+  expect(at.discarded).toEqual([]);
 });

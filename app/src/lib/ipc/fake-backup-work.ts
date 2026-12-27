@@ -46,16 +46,19 @@ export class FakeBackupWork {
   #lastId = 0;
   #backingUp: Promise<unknown> | undefined;
   readonly #held = new Map<string, Held>();
+  readonly #fetches = new Map<number, () => void>();
 
   constructor(
     private readonly tell: (
       list: FakeBackupWorkList,
     ) => void | Promise<void> = () => undefined,
+    private readonly now: () => number = Date.now,
   ) {}
 
   readonly commands: {
     readonly backupWork: () => FakeBackupWorkList;
     readonly takeBackupResult: (id: number) => boolean;
+    readonly cancelBackupFetch: (id: number) => boolean;
   } = {
     backupWork: () => this.#list,
     takeBackupResult: (id) => {
@@ -67,7 +70,29 @@ export class FakeBackupWork {
       }
       return isThere;
     },
+    cancelBackupFetch: (id) => {
+      const canCancel = this.#list.works.some(
+        (work) =>
+          work.id === id &&
+          work.outcome === null &&
+          work.stage === "gettingFile",
+      );
+      const cancel = canCancel ? this.#fetches.get(id) : undefined;
+      cancel?.();
+      return cancel !== undefined;
+    },
   };
+
+  /** Tells how much of the file being fetched has arrived, as the core does when bytes come. */
+  arrive(bytes: number, listedBytes: number | null): void {
+    this.#change(
+      this.#list.works.map((work) =>
+        work.kind.kind === "gettingFile" && work.outcome === null
+          ? { ...work, stage: "gettingFile", fetched: { bytes, listedBytes } }
+          : work,
+      ),
+    );
+  }
 
   /** Lists a result no command of this page's asked for, as one from before the app was closed. */
   leave(kind: Kind, outcome: Outcome): void {
@@ -208,10 +233,18 @@ export class FakeBackupWork {
     command: (...asked: Args) => Chosen | Promise<Chosen>,
     asked: Args,
   ): Promise<Chosen> {
-    return this.#run(
+    const id = this.#begin(
       { kind: "gettingFile", source },
       source.kind === "file" ? "picking" : "gettingFile",
-      command,
+    );
+    const cancelled = new Promise<Chosen>((cancel) => {
+      this.#fetches.set(id, () => {
+        cancel({ kind: "cancelled" });
+      });
+    });
+    return this.#follow(
+      id,
+      (...args: Args) => Promise.race([command(...args), cancelled]),
       asked,
       (chosen) => {
         this.#hold(source, chosen);
@@ -273,7 +306,7 @@ export class FakeBackupWork {
         id,
         kind,
         stage,
-        beganAtMs: 0,
+        beganAtMs: this.now(),
         fetched: null,
         outcome,
         settledAtLaunch: outcome !== null,
