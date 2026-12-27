@@ -244,9 +244,8 @@ pub fn record_verified_move_details(
         .into_iter()
         .map(|book| {
             let id = identities.of(&book.fingerprint, &book.file);
-            match &book.details {
-                Some(read) => details.record(id, read, &collation)?,
-                None => details.keep_unread(id)?,
+            if let Some(read) = &book.details {
+                details.record(id, read, &collation)?;
             }
             Ok(book.into_parts().0)
         })
