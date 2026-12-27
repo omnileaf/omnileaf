@@ -20,7 +20,7 @@ internal class BackupWorkWatch private constructor(
 
     init {
         notifications.withdraw(NOTHING_WAITS)
-        guarded(APP_LOG, {}) { NativeBackup.followWork(this) }
+        guarded(APP_LOG, {}, LogEvent.BACKUP_WORK_NOT_FOLLOWED) { NativeBackup.followWork(this) }
     }
 
     /** The engine side finds this by its name and calls it on a thread of its own, which needs no screen. */

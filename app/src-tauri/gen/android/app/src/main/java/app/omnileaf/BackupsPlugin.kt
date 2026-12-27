@@ -81,7 +81,7 @@ class CancelFetchArgs {
 class BackupsPlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
-    private val backups = BackgroundBackups(activity)
+    private val backups = BackgroundBackups.of(activity)
     private val documents = BackupDocuments(activity.applicationContext.contentResolver)
     private val providers = BackupProviders(activity)
 
