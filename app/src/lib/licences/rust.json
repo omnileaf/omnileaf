@@ -4231,7 +4231,7 @@
     },
     {
       "name": "zstd",
-      "version": "0.13.6",
+      "version": "0.14.6",
       "licence": "BSD-3-Clause",
       "texts": [
         44
@@ -4239,7 +4239,7 @@
     },
     {
       "name": "zstd-safe",
-      "version": "7.4.2",
+      "version": "8.5.0",
       "licence": "BSD-3-Clause",
       "texts": [
         44
@@ -4247,7 +4247,7 @@
     },
     {
       "name": "zstd-sys",
-      "version": "2.2.0+zstd.1.6.0",
+      "version": "2.2.1+zstd.1.6.0",
       "licence": "BSD-3-Clause AND BSD-2-Clause",
       "texts": [
         43,
