@@ -170,6 +170,23 @@ async function newestBackup(session: Session): Promise<RecentBackup> {
   return newest;
 }
 
+/** Takes the results an earlier test left untold when it failed, and their notifications with them. */
+function untilNothingWaitsToBeTold(session: Session): Promise<true> {
+  return pollUntil(
+    async () => {
+      const { works } = await call<BackupWorkList>(session, "backup_work");
+      await Promise.all(
+        works
+          .filter(({ outcome }) => outcome !== null)
+          .map(({ id }) => call(session, "take_backup_result", { id })),
+      );
+      return works.length === 0 ? true : undefined;
+    },
+    STEP_TIMEOUT_MS,
+    "the backup work of the test before to go",
+  );
+}
+
 async function restartWithNotifications(
   session: Session,
   permission: "grant" | "revoke",
@@ -203,6 +220,7 @@ describeOnEmulator("backup work while the app is away", (appSession) => {
     const session = appSession();
     await openLibraryPage(session);
     await call(session, "set_screenshot_mode", { on: false });
+    await untilNothingWaitsToBeTold(session);
     await chooseAutomatic(session, { on: false });
     await call(session, "back_up_now");
     await untilNoneIsShown();
