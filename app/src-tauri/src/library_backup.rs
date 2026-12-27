@@ -4,11 +4,16 @@
 mod android;
 #[cfg(any(target_os = "android", test))]
 mod chosen;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod held_file;
 #[cfg(any(target_os = "android", test))]
 mod noted;
 pub(crate) mod notice_words;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod noticed;
+#[cfg(any(target_os = "android", test))]
+mod own_files;
 #[cfg(any(target_os = "android", test))]
 mod transfers;
 pub(crate) mod work;

@@ -9,7 +9,10 @@ use std::{
     task::Poll,
 };
 
-use super::work::{BackupStage, Progress};
+use super::{
+    own_files::off_the_runtime,
+    work::{BackupStage, Progress},
+};
 
 /// The files copied into the app's cache for one step of backup work each, and which of them are still in use.
 #[derive(Clone, Default)]
@@ -57,6 +60,10 @@ impl Staged {
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
+
+    pub(crate) async fn written(self, bytes: Vec<u8>) -> io::Result<Self> {
+        off_the_runtime(move || fs::write(&self.path, bytes).map(|()| self)).await
+    }
 }
 
 /// Waits for the copy into `staged` and moves its work on to being checked, whatever the copy answered, unless the work was cancelled first; `stop` is then asked to end the copy, and until the copy answers the file stays in use, so nothing it still writes outlasts it.
@@ -89,6 +96,17 @@ where
         drop(staged);
     });
     None
+}
+
+/// Copies `file`, which is the app's own, into `staged` unless the work is cancelled, answering whether it was copied whole.
+pub(crate) async fn copy_of(
+    file: PathBuf,
+    staged: Staged,
+    progress: &Progress,
+) -> Option<(bool, Staged)> {
+    let path = staged.path().to_owned();
+    let copying = off_the_runtime(move || fs::copy(file, path).is_ok());
+    unless_cancelled(staged, progress, copying, || async {}).await
 }
 
 impl Drop for Staged {
@@ -305,5 +323,73 @@ mod tests {
         Transfers::default().sweep(&folder.path().join("missing"));
 
         assert!(folder.path().exists());
+    }
+}
+
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod held_tests {
+    use omnileaf_testkit::ScratchFolder;
+
+    use super::{
+        super::{
+            held_file::{HeldFile, OneWorker},
+            work::{BackupSource, BackupWorkKind, BackupWorks},
+        },
+        *,
+    };
+
+    const MORE_THAN_A_PIPE_TAKES: usize = 1024 * 1024;
+
+    #[test]
+    fn writing_a_file_keeps_nothing_else_waiting() {
+        let folder = ScratchFolder::new("backup-transfers-written");
+        let staged = Transfers::default().stage(folder.path(), "copy").unwrap();
+        let held = HeldFile::at(staged.path().to_owned());
+        let worker = OneWorker::new();
+
+        let written = worker.run(staged.written(vec![7; MORE_THAN_A_PIPE_TAKES]));
+        let writer = held.until_written();
+        let is_free = worker.is_free();
+        let bytes = writer.take_all();
+
+        assert!(is_free);
+        assert_eq!(bytes, MORE_THAN_A_PIPE_TAKES);
+        assert!(written.wait().unwrap().is_ok());
+    }
+
+    #[test]
+    fn a_cancel_ends_the_copy_of_the_app_s_own_file_while_storage_still_takes_it() {
+        let folder = ScratchFolder::new("backup-transfers-own-cancelled");
+        let own = folder.path().join("own");
+        fs::write(&own, vec![7; MORE_THAN_A_PIPE_TAKES]).unwrap();
+        let staged = Transfers::default()
+            .stage(folder.path(), "fetched")
+            .unwrap();
+        let path = staged.path().to_owned();
+        let held = HeldFile::at(path.clone());
+        let works = BackupWorks::default();
+        let source = BackupSource::File;
+        let fetching = works.begin(
+            BackupWorkKind::GettingFile { source },
+            BackupStage::GettingFile,
+        );
+        let id = works.current().works.last().unwrap().id;
+        let worker = OneWorker::new();
+
+        let copied = worker.run(async move { copy_of(own, staged, &fetching).await.is_some() });
+        let writer = held.until_written();
+        let is_free = worker.is_free();
+        let is_cancelled = works.cancel(id);
+        let was_copied = copied.wait();
+        writer.take_all();
+
+        assert!(is_free);
+        assert!(is_cancelled);
+        assert_eq!(was_copied, Some(false));
+        assert!(omnileaf_testkit::wait_until(
+            omnileaf_testkit::GENEROUS_WAIT,
+            || !path.exists()
+        ));
     }
 }
