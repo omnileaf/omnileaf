@@ -34,6 +34,7 @@ type Motion =
 
 interface PreviewContext {
   readonly isMotionReduced: () => boolean;
+  readonly areAnimationsRemoved: () => boolean;
   readonly pageBehind: () => ScreenCopy | undefined;
   readonly isCurrent: (copy: ScreenCopy) => boolean;
 }
@@ -201,7 +202,10 @@ export class AndroidBackPreview {
     if (!this.#isGestureFromBeforeNavigating()) {
       return;
     }
-    if (this.#motion.kind === "following" && !this.#hasMoved()) {
+    if (
+      this.#motion.kind === "following" &&
+      (!this.#hasMoved() || this.#look.areAnimationsRemoved())
+    ) {
       this.#rest();
       return;
     }

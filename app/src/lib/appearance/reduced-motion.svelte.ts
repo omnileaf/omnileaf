@@ -25,6 +25,11 @@ export class ReducedMotion {
       : this.#reported === "removed";
   }
 
+  /** Whether the phone's Remove animations is on, which plays no fade where reduced motion keeps a short one. */
+  get isRemoved(): boolean {
+    return this.#reported === "removed";
+  }
+
   followSystem(isRemoved: boolean): void {
     this.#reported = isRemoved ? "removed" : "kept";
     followSystemMotion(this.#reported);

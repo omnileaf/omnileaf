@@ -13,6 +13,7 @@ const DRAWING_THE_PAGE_BEHIND_MS = 300;
 const AREA = { left: 0, top: 0, width: 400, height: 800 };
 const LOOK = {
   isMotionReduced: () => false,
+  areAnimationsRemoved: () => false,
   pageBehind: () => undefined,
   isCurrent: () => true,
 };
@@ -264,6 +265,22 @@ test("lets the page leave where it stands with reduced motion", () => {
   preview.navigationGoesAhead(COPY);
 
   expect(preview.commit?.to).toEqual({ scale: 1, x: 0, y: 0 });
+});
+
+test("takes the page away at once when animations are removed", () => {
+  const motion = new ReducedMotion({ current: false });
+  const preview = new AndroidBackPreview({
+    ...LOOK,
+    isMotionReduced: () => motion.isReduced,
+    areAnimationsRemoved: () => motion.isRemoved,
+  });
+  motion.followSystem(true);
+  swipedTo(preview, 1);
+
+  preview.navigationGoesAhead(COPY);
+
+  expect(preview.phase).toBe("resting");
+  expect(preview.commit).toBeUndefined();
 });
 
 test("keeps following a gesture that started while the page went back", () => {
