@@ -1,22 +1,24 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
-import type { RestorePreview } from "#lib/ipc/bindings.ts";
+import type { NotificationAccess, RestorePreview } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import type { StatusWords } from "./backup-words.ts";
 import type { LongJob, ShownJobs } from "./long-job.ts";
 import BackupStatusBlock from "./BackupStatusBlock.svelte";
 import LinkFoldersCard from "./LinkFoldersCard.svelte";
+import { NotifyOffer } from "./notify-offer.svelte.ts";
 import RestorePreviewDialog from "./RestorePreviewDialog.svelte";
 import { SaveCopy } from "./save-copy.svelte.ts";
 import SaveCopySheet from "./SaveCopySheet.svelte";
 
 const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 844;
+const LONG_WORK_MS = 60_000;
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
@@ -291,6 +293,73 @@ test("shows Undoing… on the button while a safety copy is brought back", async
   await expect
     .element(page.getByRole("button", { name: "Undoing…" }))
     .toHaveAttribute("aria-busy", "true");
+});
+
+describe("the room under long work", () => {
+  /** A restore with an offer Android was not asked about yet, and the same restore with none. */
+  function restoringWithOffer(): { offering: LongJob; plain: LongJob } {
+    const answering = (data: NotificationAccess) => () =>
+      Promise.resolve({ status: "ok" as const, data });
+    const notify = new NotifyOffer({
+      notificationAccess: answering("notAsked"),
+      askForNotifications: answering("allowed"),
+    });
+    notify.follow(Date.now() - LONG_WORK_MS);
+    return { offering: { ...RESTORING, notify }, plain: RESTORING };
+  }
+  const offer = () =>
+    page.getByRole("button", { name: "Notify me when it’s done" });
+
+  test("in the status is smaller only while the offer of a notification shows", async () => {
+    await onAndroidPhone();
+    const { offering, plain } = restoringWithOffer();
+    const room = () =>
+      getComputedStyle(
+        screen.container.querySelector("[data-backup-status]") ?? document.body,
+      ).paddingBlockEnd;
+    const { screen } = await statusBlock(AT_REST, [
+      undefined,
+      plain,
+      undefined,
+    ]);
+    const withNone = room();
+
+    await screen.rerender({ jobs: [undefined, offering, undefined] });
+    await expect.element(offer()).toBeVisible();
+    const offered = room();
+    await offer().click();
+    await expect.element(offer()).not.toBeInTheDocument();
+
+    expect(parseFloat(offered)).toBeLessThan(parseFloat(withNone));
+    expect(room()).toBe(withNone);
+  });
+
+  test("in the confirmation is smaller only while the offer of a notification shows", async () => {
+    await onAndroidPhone();
+    const { offering, plain } = restoringWithOffer();
+    const shown = {
+      preview: PREVIEW,
+      isRestoring: true,
+      hourCycle: "h23" as const,
+      onRestore: () => undefined,
+      onCancel: () => undefined,
+    };
+    const screen = await render(RestorePreviewDialog, { ...shown, job: plain });
+    const work = () =>
+      page.getByRole("progressbar").element().closest("[data-long-job]");
+    const room = () => getComputedStyle(work() ?? document.body).marginBlockEnd;
+    await expect.element(page.getByRole("progressbar")).toBeVisible();
+    const withNone = room();
+
+    await screen.rerender({ ...shown, job: offering });
+    await expect.element(offer()).toBeVisible();
+    const offered = room();
+    await offer().click();
+    await expect.element(offer()).not.toBeInTheDocument();
+
+    expect(parseFloat(offered)).toBeLessThan(parseFloat(withNone));
+    expect(room()).toBe(withNone);
+  });
 });
 
 test("lists each folder to link by name and where it was, with stand-ins under Screenshot mode", async () => {

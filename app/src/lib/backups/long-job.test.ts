@@ -304,6 +304,29 @@ describe("the offer of a notification", () => {
       .toHaveFocus();
   });
 
+  test("never takes the focus Cancel held, though it is the nearest that could", async () => {
+    const screen = await render(LongJobHarness, {
+      underWay: [fetching({ beganAtMs: 0 })],
+      isStarterOff: true,
+      hasOther: false,
+      notify: await offered(),
+    });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    cancel.element().focus();
+
+    await screen.rerender({
+      underWay: [fetching({ beganAtMs: 0, stage: "checking" })],
+    });
+
+    await expect.element(cancel).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: NOTIFY }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Before" }))
+      .toHaveFocus();
+  });
+
   test("keeps the focus it holds when Cancel goes", async () => {
     const notify = await offered();
     const screen = await render(LongJobHarness, {
