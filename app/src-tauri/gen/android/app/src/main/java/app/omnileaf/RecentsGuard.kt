@@ -29,7 +29,7 @@ internal class RecentsGuard(
     }
 
     private fun refresh() {
-        if (rule.hidesPage(choices.isOn, activity.isInMultiWindowMode)) cover.show(pageColour()) else cover.hide()
+        if (rule.hidesPage(choices.isOn, activity.isInSplitScreen())) cover.show(pageColour()) else cover.hide()
     }
 
     fun askedForPermission() {
