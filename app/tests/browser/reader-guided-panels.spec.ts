@@ -13,8 +13,11 @@ import {
   expect,
   fakeAppInfo,
   framesPassed,
+  LARGEST_TEXT_SCALE,
   openFakeApp,
+  setTextScale,
   settle,
+  sidewaysOverflow,
   test,
 } from "./fixtures.ts";
 import {
@@ -317,6 +320,62 @@ test("zooms the whole page at its original size while guided, then frames the pa
   await chooseFit("Home");
   await expect(page.getByText("Panel 1 of 2")).toBeVisible();
   await expect(image).toHaveAttribute("data-guided-panel", "");
+});
+
+for (const mode of ["Guided panels", "Split spread"]) {
+  test(`keeps both arrows on one line on a page with nothing for ${mode}`, async ({
+    context,
+  }) => {
+    const page = await openFakeApp(context, {
+      ...DEFAULT_BACKEND,
+      openBook: () => readerBook(NOT_STARTED),
+      pagePanels: () => WHOLE,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await read(page);
+    await openMore(page);
+    await page.getByText(mode, { exact: true }).click();
+    const bar = page.getByRole("group", { name: mode, exact: true });
+    const status = bar.getByRole("status");
+    await expect(status).toHaveText(`No ${mode.toLowerCase()} on this page`);
+
+    const middleOf = async (part: Locator) => {
+      const box = await boxOf(part);
+      return Math.round(box.y + box.height / 2);
+    };
+    const middle = await middleOf(status);
+    const middles = await Promise.all(
+      ["Full page", "Previous page", "Next page"].map((name) =>
+        middleOf(bar.getByRole("button", { name, exact: true })),
+      ),
+    );
+    expect(middles).toEqual([middle, middle, middle]);
+  });
+}
+
+test("keeps the arrows either side of the words at the largest text on a narrow phone", async ({
+  context,
+}) => {
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readerBook(NOT_STARTED),
+    pagePanels: () => WHOLE,
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await read(page);
+  await setTextScale(page, LARGEST_TEXT_SCALE);
+  await guide(page);
+  const bar = page.getByRole("group", { name: "Guided panels" });
+  const status = await boxOf(bar.getByRole("status"));
+  const [previous, next] = [
+    await boxOf(bar.getByRole("button", { name: "Previous page" })),
+    await boxOf(bar.getByRole("button", { name: "Next page" })),
+  ];
+
+  expect(previous.x + previous.width).toBeLessThanOrEqual(status.x);
+  expect(next.x).toBeGreaterThanOrEqual(status.x + status.width);
+  expect(next.y).toBe(previous.y);
+  expect(await sidewaysOverflow(page)).toEqual([]);
 });
 
 test("does not offer or request panels in Screenshot mode", async ({

@@ -48,31 +48,33 @@
   >
     {m.reader_full_page()}
   </Button>
-  <Button
-    type="button"
-    onkeydown={exitOnEscape}
-    class="min-block-touch-target min-inline-touch-target"
-    iconOnly
-    label={previousLabel}
-    onclick={() => {
-      onTurn(-1);
-    }}
-  >
-    <Previous aria-hidden="true" />
-  </Button>
-  <span class="text-small" role="status">
-    {status}
-  </span>
-  <Button
-    type="button"
-    onkeydown={exitOnEscape}
-    class="min-block-touch-target min-inline-touch-target"
-    iconOnly
-    label={nextLabel}
-    onclick={() => {
-      onTurn(1);
-    }}
-  >
-    <Next aria-hidden="true" />
-  </Button>
+  <div class="flex flex-1 items-center justify-center gap-xs">
+    <Button
+      type="button"
+      onkeydown={exitOnEscape}
+      class="shrink-0 min-block-touch-target min-inline-touch-target"
+      iconOnly
+      label={previousLabel}
+      onclick={() => {
+        onTurn(-1);
+      }}
+    >
+      <Previous aria-hidden="true" />
+    </Button>
+    <span class="text-center text-small" role="status">
+      {status}
+    </span>
+    <Button
+      type="button"
+      onkeydown={exitOnEscape}
+      class="shrink-0 min-block-touch-target min-inline-touch-target"
+      iconOnly
+      label={nextLabel}
+      onclick={() => {
+        onTurn(1);
+      }}
+    >
+      <Next aria-hidden="true" />
+    </Button>
+  </div>
 </div>
