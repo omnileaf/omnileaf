@@ -793,6 +793,30 @@ test.describe(
         ).toBeVisible();
       });
 
+      test("keep the app open for every Back pressed at once while restoring, with nothing beneath the page", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog");
+        await preview.getByRole("button", { name: "Restore" }).tap();
+        await expect(
+          preview.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+
+        const stayed = await page.evaluate(() =>
+          Array.from({ length: 3 }, () => window.__omnileafStepBack?.()),
+        );
+
+        expect(stayed).toEqual([true, true, true]);
+        await expect(notice(page, "Library restored")).toBeVisible();
+        await expect(preview).toBeHidden();
+        await expect(page).toHaveURL(/\/settings\/backups$/u);
+        expect(await page.evaluate(() => window.__omnileafStepBack?.())).toBe(
+          false,
+        );
+      });
+
       for (const presses of [2, 3]) {
         test(`keep the dialog and its page through ${String(presses)} Backs pressed before the page handles the first, then one Back leaves`, async ({
           page,
