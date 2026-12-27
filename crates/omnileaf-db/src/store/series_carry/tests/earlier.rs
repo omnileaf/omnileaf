@@ -2,6 +2,7 @@ use omnileaf_sync_proto::SeriesId;
 
 use super::devices::{
     ANOTHER_FOLDER, Base, Device, FOLDER, Naming, Shown, folder_series, named_series,
+    named_series_of_a_replaced_root,
 };
 use crate::{
     catalog::{SeriesMoves, earlier_series},
@@ -67,6 +68,17 @@ fn remembers_nothing_for_a_folder_first_seen_with_its_series_named() {
     device.rescan(&[ANOTHER_FOLDER], Naming::Named);
 
     assert_eq!(earlier(&device, named_series()), []);
+}
+
+#[test]
+fn remembers_nothing_for_a_folder_first_seen_in_a_replaced_root() {
+    let base = Base::unedited("earlier-first-seen-replaced", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+
+    device.rescan(&[ANOTHER_FOLDER], Naming::NamedInAReplacedRoot);
+
+    assert_eq!(earlier(&device, named_series_of_a_replaced_root()), []);
 }
 
 #[test]

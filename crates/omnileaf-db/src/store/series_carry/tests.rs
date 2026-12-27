@@ -369,6 +369,24 @@ fn backs_up_what_an_emptied_folder_had_when_it_never_went_along() {
 }
 
 #[test]
+fn leaves_out_of_a_backup_what_was_taken_off_a_series_that_holds_books_of_another_folder_too() {
+    let (_base, connections) = joined("carry-backed-up-beside-others");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.title(named_series(), None);
+
+    device.restore(taken_of(&device.transaction).unwrap());
+
+    assert_eq!(
+        device.shown(named_series()),
+        Shown {
+            title: None,
+            ..Shown::everything()
+        }
+    );
+}
+
+#[test]
 fn takes_along_what_every_folder_first_seen_in_a_replaced_root_had() {
     let (_base, connections) = joined("carry-replaced-root");
     let [device] = Device::all(&connections);
