@@ -8,15 +8,14 @@ import org.junit.Test
 
 private class PageHistory : WebHistory {
     var stepsBack = 0
-    var steppedBackAt = 0L
+    private var answer: (Boolean) -> Unit = {}
 
-    override fun goBack() {
+    override fun stepBack(onAnswered: (hasStepped: Boolean) -> Unit) {
         stepsBack += 1
+        answer = onAnswered
     }
 
-    override fun lastStepBack(onAnswered: (Long) -> Unit) {
-        onAnswered(steppedBackAt)
-    }
+    fun answers(hasStepped: Boolean) = answer(hasStepped)
 }
 
 private const val SCREEN_HEIGHT_PX = 2000f
@@ -150,8 +149,9 @@ class BackNavigationTest {
     @Test
     fun `leaves the app when the page had nowhere to go back to`() {
         back.followHistory(canGoBack = true)
-
         back.handleOnBackPressed()
+
+        history.answers(hasStepped = false)
 
         assertEquals(1, leftTheApp)
     }
@@ -159,7 +159,16 @@ class BackNavigationTest {
     @Test
     fun `stays in the app when the page stepped back`() {
         back.followHistory(canGoBack = true)
-        history.steppedBackAt = System.currentTimeMillis() + 1_000
+        back.handleOnBackPressed()
+
+        history.answers(hasStepped = true)
+
+        assertEquals(0, leftTheApp)
+    }
+
+    @Test
+    fun `stays in the app while the page is too busy to answer`() {
+        back.followHistory(canGoBack = true)
 
         back.handleOnBackPressed()
 

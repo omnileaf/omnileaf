@@ -30,6 +30,15 @@ export class HistorySteps {
     return this.#backs;
   }
 
+  /** Counts the steps under way as taken, since a step asked for now starts from where they land. */
+  get canStepBack(): boolean {
+    return this.#landing > 0;
+  }
+
+  get #landing(): number {
+    return this.#asked.at(-1)?.landsAt ?? this.#level();
+  }
+
   get isUnderWay(): boolean {
     return this.#asked.length > 0;
   }
@@ -39,7 +48,7 @@ export class HistorySteps {
     delta: number,
     { isPersonsBack }: { readonly isPersonsBack: boolean },
   ): void {
-    const landsAt = (this.#asked.at(-1)?.landsAt ?? this.#level()) + delta;
+    const landsAt = this.#landing + delta;
     if (delta === 0 || landsAt < 0) {
       return;
     }

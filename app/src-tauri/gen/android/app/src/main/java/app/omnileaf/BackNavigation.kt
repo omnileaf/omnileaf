@@ -5,13 +5,10 @@ import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 
 internal interface WebHistory {
-    fun goBack()
-
-    fun lastStepBack(onAnswered: (Long) -> Unit)
+    fun stepBack(onAnswered: (hasStepped: Boolean) -> Unit)
 }
 
-/** A page takes a frame or two to step back, so Android waits this long before deciding it did not. */
-private const val STEP_BACK_ALLOWANCE_MS = 400L
+private const val STEP_BACK = "window.__omnileafStepBack?.() ?? false"
 
 private const val SCREEN_MIDDLE = 0.5f
 
@@ -19,19 +16,8 @@ internal class WebViewHistory(
     private val webView: WebView,
 ) : WebHistory {
     /** Android's WebView keeps no entry for a `pushState`, so `goBack` there does nothing and the page is asked to step back itself. */
-    override fun goBack() {
-        webView.evaluateJavascript("history.back()", null)
-    }
-
-    override fun lastStepBack(onAnswered: (Long) -> Unit) {
-        webView.postDelayed(
-            {
-                webView.evaluateJavascript("String(window.__omnileafLastStepBack ?? 0)") { answer ->
-                    onAnswered(answer.trim('"').toLongOrNull() ?: 0L)
-                }
-            },
-            STEP_BACK_ALLOWANCE_MS,
-        )
+    override fun stepBack(onAnswered: (hasStepped: Boolean) -> Unit) {
+        webView.evaluateJavascript(STEP_BACK) { answer -> onAnswered(answer.toBoolean()) }
     }
 }
 
@@ -118,10 +104,8 @@ internal class BackNavigation(
     }
 
     override fun handleOnBackPressed() {
-        val asked = System.currentTimeMillis()
-        history.goBack()
-        history.lastStepBack { steppedBackAt ->
-            if (steppedBackAt < asked) {
+        history.stepBack { hasStepped ->
+            if (!hasStepped) {
                 leaveTheApp()
             }
         }

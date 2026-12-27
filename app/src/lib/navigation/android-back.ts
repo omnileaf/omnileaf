@@ -83,7 +83,7 @@ export const depth = new BackDepth(history.state);
 
 declare global {
   interface Window {
-    __omnileafLastStepBack?: number;
+    __omnileafStepBack?: () => boolean;
   }
 }
 
@@ -146,7 +146,6 @@ function countEntriesPushed(): void {
     replaceState(depth.replace(data), unused, url);
   };
   addEventListener("popstate", () => {
-    window.__omnileafLastStepBack = Date.now();
     depth.arriveAt(history.state);
     const back = historySteps.arrive();
     tellAndroidHowFarBack();
@@ -163,8 +162,18 @@ export function tellAndroidHowFarBack(): void {
   }
 }
 
+/** Answers Android's Back from the page's own count, since a busy page or screen can take any length of time over the step itself. */
+export function stepBack(): boolean {
+  if (!historySteps.canStepBack) {
+    return false;
+  }
+  history.back();
+  return true;
+}
+
 countEntriesPushed();
 countStepsAsked();
+window.__omnileafStepBack = stepBack;
 
 export function followHistoryForBack(
   platform: () => Platform,
