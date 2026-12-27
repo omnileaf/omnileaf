@@ -84,16 +84,7 @@ impl Library {
     async fn open(name: &str) -> Self {
         let folder = ScratchFolder::new(name);
         let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
-        let root = NewRoot {
-            kind: RootKind::Linked,
-            locator: RootLocator::Path(PathBuf::from("/media/Comics")),
-            added_at_ms: ADDED_AT_MS,
-        };
-        let root = store
-            .database()
-            .write(move |transaction| add_root(transaction, &root))
-            .await
-            .unwrap();
+        let root = add_folder(&store, "/media/Comics").await;
         Self {
             store,
             root,
@@ -245,6 +236,19 @@ impl Library {
             .await
             .unwrap()
     }
+}
+
+async fn add_folder(store: &Store, path: &str) -> RootId {
+    let folder = NewRoot {
+        kind: RootKind::Linked,
+        locator: RootLocator::Path(PathBuf::from(path)),
+        added_at_ms: ADDED_AT_MS,
+    };
+    store
+        .database()
+        .write(move |transaction| add_root(transaction, &folder))
+        .await
+        .unwrap()
 }
 
 fn fingerprint_of(number: u32) -> Fingerprint {
@@ -547,5 +551,37 @@ async fn keeps_the_index_in_step_with_the_books_through_mixed_changes() {
     let (mapped, expected) = library.mapped_and_expected_titles().await;
     assert!(!expected.is_empty());
     assert_eq!(mapped, expected);
+    assert!(library.integrity_holds().await);
+}
+
+#[tokio::test]
+async fn finds_only_the_books_another_folder_holds_once_a_folder_is_removed() {
+    let mut library = Library::open("book-title-index-shared-book").await;
+    let shared = || SampleBook::titled(1, "Chapter 1").with_comic_info_title("The Harbour Lantern");
+    library.record(shared()).await;
+    library
+        .record(SampleBook::titled(2, "Volume 2").with_comic_info_title("The Paper Boats"))
+        .await;
+    let removed = library.root;
+    library.root = add_folder(&library.store, "/media/Manga").await;
+    library.record(shared()).await;
+
+    library
+        .store
+        .database()
+        .write(move |transaction| remove_root(transaction, removed))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library.finding("Chapter").await,
+        [found(FILE_NAME, "Chapter 1")]
+    );
+    assert_eq!(
+        library.finding("Harbour").await,
+        [found(COMIC_INFO, "The Harbour Lantern")]
+    );
+    assert_eq!(library.finding("Volume").await, []);
+    assert_eq!(library.finding("Paper").await, []);
     assert!(library.integrity_holds().await);
 }
