@@ -1,6 +1,27 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { type LoadingPage, PageOpening } from "./page-opening";
+interface KitState {
+  readonly navigating: { to: { url: URL } | null; type: string | null };
+  arrive: PromiseWithResolvers<undefined>;
+}
+
+const kitState = vi.hoisted((): KitState => ({
+  navigating: { to: null, type: null },
+  arrive: Promise.withResolvers(),
+}));
+
+vi.mock("$app/navigation", () => ({
+  goto: () => kitState.arrive.promise,
+  onNavigate: () => undefined,
+}));
+
+vi.mock("$app/state", () => ({
+  navigating: kitState.navigating,
+  page: { url: new URL(location.href), state: {} },
+}));
+
+import { navigateTo } from "./navigate-to";
+import { type LoadingPage, PageOpening, pageOpening } from "./page-opening";
 
 function aPage(path: string): LoadingPage {
   return {
@@ -117,3 +138,23 @@ test("steps back from a page that opened just as it was called off, and from no 
 
   expect([beforeItOpened, kit.stepsBack]).toEqual([0, 1]);
 });
+
+test.each([
+  { how: "adds a page", replace: false, isCounted: true },
+  { how: "takes the place of the page shown", replace: true, isCounted: false },
+])(
+  "counts a page as opening when its move $how: $isCounted",
+  async ({ replace, isCounted }) => {
+    kitState.arrive = Promise.withResolvers<undefined>();
+    const move = navigateTo("/browse", { replace });
+    kitState.navigating.to = { url: new URL("/browse", location.href) };
+    kitState.navigating.type = "goto";
+
+    const isUnderWay = pageOpening.isUnderWay;
+    kitState.arrive.resolve(undefined);
+    await move;
+    kitState.navigating.to = null;
+
+    expect(isUnderWay).toBe(isCounted);
+  },
+);
