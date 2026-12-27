@@ -20,8 +20,8 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, FileFate, FolderId, FolderRescan, FolderScan, FolderScanState, ImportStep,
-    Library, LibraryError, LibraryListing, PowerMode, RemovalTarget, RescanConditions,
+    AndroidTree, FileChanges, FileFate, FolderId, FolderRescan, FolderScan, FolderScanState,
+    ImportStep, Library, LibraryError, LibraryListing, PowerMode, RemovalTarget, RescanConditions,
     RescanOutcome, ResultKept, RootLocator, ScanId, ScanStep, ScanTask, SeriesBookListing,
     Storage as StorageKind, TreeUri,
 };
@@ -338,10 +338,23 @@ impl Scanned {
     }
 
     async fn keeps_an_outcome_in_time(&self) -> RescanOutcome {
+        self.keeps_in_time(Some).await
+    }
+
+    /// The changes a scan that read the folder to its end tells.
+    async fn keeps_changes_in_time(&self) -> FileChanges {
+        self.keeps_in_time(|outcome| match outcome {
+            RescanOutcome::Rescanned(changes) => Some(changes),
+            _ => None,
+        })
+        .await
+    }
+
+    async fn keeps_in_time<T>(&self, sought: impl Fn(RescanOutcome) -> Option<T>) -> T {
         let kept = timeout(WAIT, async {
             loop {
-                if let Some(outcome) = self.outcomes_kept().pop() {
-                    return outcome;
+                if let Some(found) = self.outcomes_kept().pop().and_then(&sought) {
+                    return found;
                 }
                 sleep(Duration::from_millis(20)).await;
             }
@@ -794,16 +807,60 @@ async fn books_refused_after_one_that_came_late_are_read_once_the_app_has_answer
     assert!((1..BOOKS - 1).contains(&listed), "{listed}");
     sleep(MOMENT).await;
     assert_eq!(scanned.listings(), listings);
-    assert_eq!(outcomes_told(&mut told), []);
+    assert_eq!(outcomes_told(&mut told), [RescanOutcome::Unreachable]);
     scanned.shelf.late.lock().unwrap().clear();
     scanned.shelf.answers_late();
-    let outcome = scanned.keeps_an_outcome_in_time().await;
-    assert!(matches!(
-        outcome,
-        RescanOutcome::Rescanned(changes) if changes.unreadable_books == Some(0)
-    ));
+    let changes = scanned.keeps_changes_in_time().await;
+    assert_eq!(changes.unreadable_books, Some(0));
     assert_eq!(scanned.listed().await, BOOKS);
     background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rescan_the_reader_asked_for_tells_its_result_when_the_app_refuses_for_good() {
+    let scanned = Scanned::with_books_to_find("refuses-for-good").await;
+    let background = scanned.runs_in_the_background();
+    scanned.shelf.is_late_with(LATE_BOOK);
+
+    scanned.rescans_for_the_page().await.await.unwrap();
+
+    assert_eq!(scanned.outcomes_kept(), [RescanOutcome::Unreachable]);
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_repeat_refused_in_its_turn_leaves_the_reader_told() {
+    let scanned = Scanned::with_books_to_find("refused-in-turn").await;
+    let background = scanned.runs_in_the_background();
+    scanned.shelf.is_late_with(LATE_BOOK);
+    scanned.shelf.is_late_with(HELD_BOOK);
+    scanned.rescans_for_the_page().await.await.unwrap();
+
+    scanned.shelf.answers_late();
+
+    let refused_again = timeout(WAIT, async {
+        while !scanned.shelf.is_refusing() {
+            sleep(Duration::from_millis(5)).await;
+        }
+    });
+    refused_again.await.unwrap();
+    assert_eq!(
+        scanned.keeps_an_outcome_in_time().await,
+        RescanOutcome::Unreachable
+    );
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rescan_nobody_asked_for_tells_no_result_when_its_app_refuses_reads() {
+    let scanned = Scanned::with_books_to_find("nobody-asked").await;
+    let mut told = scanned.library.folder_scans().subscribe();
+    scanned.shelf.is_late_with(LATE_BOOK);
+
+    scanned.rescans().await.await.unwrap();
+
+    assert!(scanned.shelf.is_refusing());
+    assert_eq!(outcomes_told(&mut told), []);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -821,11 +878,8 @@ async fn one_book_that_always_comes_late_keeps_no_other_from_being_read() {
 
     scanned.rescans_for_the_page().await.await.unwrap();
 
-    let outcome = scanned.keeps_an_outcome_in_time().await;
-    assert!(matches!(
-        outcome,
-        RescanOutcome::Rescanned(changes) if changes.unreadable_books == Some(1)
-    ));
+    let changes = scanned.keeps_changes_in_time().await;
+    assert_eq!(changes.unreadable_books, Some(1));
     assert_eq!(scanned.listed().await, BOOKS - 1);
     answering.abort();
     background.abort();

@@ -33,6 +33,11 @@ impl UnfinishedScan {
             .as_ref()
             .is_none_or(|storage| !storage.refuses_reads())
     }
+
+    /// An app may refuse reads for good, so a reader who asked for the result hears it without waiting for the repeat.
+    fn leaves_result_to_repeat(&self) -> bool {
+        self.refused_by.is_none() || self.kept == ResultKept::Never
+    }
 }
 
 impl Default for UnfinishedScans {
@@ -73,6 +78,13 @@ impl UnfinishedScans {
 
     pub(crate) fn holds(&self, id: FolderId) -> bool {
         self.0.borrow().contains_key(&id)
+    }
+
+    pub(crate) fn leaves_result_to_repeat(&self, id: FolderId) -> bool {
+        let scans = self.0.borrow();
+        scans
+            .get(&id)
+            .is_some_and(UnfinishedScan::leaves_result_to_repeat)
     }
 
     /// Waits for a scan whose app, if it refused to be read, no longer does.

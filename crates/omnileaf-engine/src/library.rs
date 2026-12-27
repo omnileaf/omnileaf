@@ -3484,7 +3484,7 @@ impl Library {
         let scan_id = scan.id();
         let rescanned =
             Box::pin(self.rescan_root(id, turn, &how, |progress| scan.step(&progress))).await;
-        if rescanned.is_ok() && self.unfinished_scans.holds(id) {
+        if rescanned.is_ok() && self.unfinished_scans.leaves_result_to_repeat(id) {
             scan.left_to_its_repeat();
         } else {
             scan.rescanned(&rescanned);
