@@ -327,6 +327,71 @@ test("goes by what was found for the first of two joined series alone", () => {
   expect(direction(store, JOINED).automaticMode).toBe("paged");
 });
 
+test("has nothing left to take of what a series that joined had taken over itself", () => {
+  const store = memoryStore();
+  setEverything(store, OLD);
+  takeOverSettings(store, JOINED, [OLD]);
+  takeOverSettings(store, JOINED_AGAIN, [JOINED]);
+  const settled = new Map(store.values);
+
+  takeOverSettings(store, JOINED_AGAIN, [JOINED, OLD]);
+
+  expect(store.values).toEqual(settled);
+});
+
+test("leaves a series on the settings every series shares when that was chosen for it", () => {
+  const store = memoryStore();
+  setEverything(store, OLD);
+  new ReaderSettings(store, JOINED).applyTo("all");
+
+  takeOverSettings(store, JOINED, [OLD]);
+
+  expect(new ReaderSettings(store, JOINED).scope).toBe("all");
+});
+
+test("goes on saving a series' own speed for it when the one that joins saved its speed for all", () => {
+  const store = memoryStore();
+  new ReaderSettings(store, OLD).saveSpeedFor("all");
+  new ReaderSettings(store, JOINED).changeSpeed(9);
+
+  takeOverSettings(store, JOINED, [OLD]);
+
+  const settings = new ReaderSettings(store, JOINED);
+  expect([settings.speed, settings.speedSavedFor]).toEqual([9, "series"]);
+});
+
+test("leaves a series at the default speed it was put back to before another joins", () => {
+  const store = memoryStore();
+  new ReaderSettings(store, OLD).changeSpeed(7);
+  const settings = new ReaderSettings(store, JOINED);
+  settings.changeSpeed(9);
+  settings.useDefaultSpeed();
+
+  takeOverSettings(store, JOINED, [OLD]);
+
+  expect(new ReaderSettings(store, JOINED).speed).toBe(3);
+});
+
+test("takes nothing of a second series while the storage is too full for the first", () => {
+  const store = memoryStore();
+  setEverything(store, OLD);
+  choose(store, OTHER_OLD, "leftToRight");
+  const refuseLong = (key: string, value: string) => {
+    if (key.startsWith("omnileaf.readerSettings.series.")) {
+      throw new Error("the storage is full");
+    }
+    store.values.set(key, value);
+  };
+
+  takeOverSettings({ getItem: store.getItem, setItem: refuseLong }, JOINED, [
+    OLD,
+    OTHER_OLD,
+  ]);
+  takeOverSettings(store, JOINED, [OLD, OTHER_OLD]);
+
+  expect(everythingShown(store, JOINED)).toEqual(everythingShown(store, OLD));
+});
+
 test("touches nothing for a series that took no books over", () => {
   const store = memoryStore();
   setEverything(store, OLD);
