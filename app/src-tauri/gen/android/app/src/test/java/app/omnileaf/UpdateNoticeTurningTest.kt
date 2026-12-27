@@ -5,15 +5,16 @@ import org.junit.Test
 
 class UpdateNoticeTurningTest {
     private val store = MemoryUpdateStore()
-    private val asking = UpdateNoticeAsking(UpdateState(store))
+    private val asking = NotificationAsking(UpdateState(store))
 
     private fun asks(
         before: NotificationPermission,
         answer: NotificationPermission,
         canShow: Boolean = false,
     ): UpdateNoticeTurning {
-        asking.beforeAsking(before)
-        return asking.afterAsking(answer, canShow)
+        asking.learn(before)
+        asking.learn(answer)
+        return turningAfterAsking(answer, canShow, asking.hasRefused)
     }
 
     @Test
@@ -74,11 +75,11 @@ class UpdateNoticeTurningTest {
     fun `stays blocked on a later visit once Android has stopped asking`() {
         asks(NotificationPermission.NOT_ALLOWED, NotificationPermission.REFUSED_ONCE)
         asks(NotificationPermission.REFUSED_ONCE, NotificationPermission.NOT_ALLOWED)
-        val later = UpdateNoticeAsking(UpdateState(store))
+        val later = NotificationAsking(UpdateState(store))
 
-        later.beforeAsking(NotificationPermission.NOT_ALLOWED)
+        val turning = turningAfterAsking(NotificationPermission.NOT_ALLOWED, canShow = false, later.hasRefused)
 
-        assertEquals(UpdateNoticeTurning.BLOCKED, later.afterAsking(NotificationPermission.NOT_ALLOWED, canShow = false))
+        assertEquals(UpdateNoticeTurning.BLOCKED, turning)
     }
 
     @Test

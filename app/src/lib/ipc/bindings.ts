@@ -317,6 +317,9 @@ export const commands = {
 	takeBackupResult: (id: number) => typedError<boolean, IpcError>(__TAURI_INVOKE("take_backup_result", { id })),
 	/**  Stops getting a file somebody chose, answering whether it still could be; once the file is being checked it goes on. */
 	cancelBackupFetch: (id: number) => __TAURI_INVOKE<boolean>("cancel_backup_fetch", { id }),
+	notificationAccess: () => typedError<NotificationAccess, IpcError>(__TAURI_INVOKE("notification_access")),
+	/**  Opens the system's own prompt where it has not been answered, and says how that left things. */
+	askForNotifications: () => typedError<NotificationAccess, IpcError>(__TAURI_INVOKE("ask_for_notifications")),
 	backUpNow: () => typedError<BackUpNow, IpcError>(__TAURI_INVOKE("back_up_now")),
 	saveBackupCopy: (password: string | null) => typedError<SavedCopy, IpcError>(__TAURI_INVOKE("save_backup_copy", { password })),
 	chooseBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_backup")),
@@ -1928,7 +1931,6 @@ export type UpdateNoticeWords = {
 export type UpdateNotices = {
 	isOn: boolean,
 	canShow: boolean,
-	access: NotificationAccess,
 };
 
 export type UpdateStatus = {

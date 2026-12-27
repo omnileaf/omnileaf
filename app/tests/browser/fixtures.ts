@@ -354,6 +354,8 @@ export const DEFAULT_BACKEND: FakeBackend = {
   turnUpdateNoticesOn: refuseUpdateCheck,
   turnUpdateNoticesOff: refuseUpdateCheck,
   rememberUpdateNoticeWords: refuseUpdateCheck,
+  notificationAccess: () => "notAsked",
+  askForNotifications: () => "allowed",
   wallpaperColours: () => null,
   accentColours: () => null,
   captureVolumeKeys: () => null,

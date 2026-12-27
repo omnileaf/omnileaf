@@ -13,7 +13,7 @@
   import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
-  import { commands } from "#lib/ipc/bindings.ts";
+  import { commands, type NotificationAccess } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
@@ -30,8 +30,6 @@
   import { FLUSH_LIST, FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import { openSettingsOrWarn } from "#lib/settings/open-settings.ts";
-  import { offersUpdateCheck } from "#lib/updates/update-check.svelte.ts";
-  import { updateNoticesForApp } from "#lib/updates/update-notices.svelte.ts";
 
   import type { PageProps } from "./$types";
 
@@ -69,11 +67,20 @@
   const android = androidListLook();
   const phone = new AndroidPhone();
   const notices = getNotices();
-  const updateNotices = updateNoticesForApp();
+  let access: NotificationAccess | undefined = $state();
+
+  async function readAccess(): Promise<void> {
+    const read = await commands.notificationAccess();
+    if (read.status === "error") {
+      reportError(read.error);
+      return;
+    }
+    access = read.data;
+  }
 
   onMount(() => {
-    if (offersUpdateCheck(data.appInfo)) {
-      void updateNotices.load();
+    if (data.appInfo.platform === "android") {
+      void readAccess();
     }
   });
   const rowLook = $derived(
@@ -92,10 +99,7 @@
       icon: Bell,
       iconName: "bell",
       label: m.permissions_notifications(),
-      ...notificationsRow(
-        offersUpdateCheck(data.appInfo),
-        updateNotices.access,
-      ),
+      ...notificationsRow(data.appInfo, access),
     },
   ]);
   const additionalRows: readonly PermissionRow[] = $derived([

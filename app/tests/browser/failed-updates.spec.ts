@@ -47,7 +47,6 @@ function updatingBackend(
     updateNotices: () => ({
       isOn: false,
       canShow: true,
-      access: "allowed" as const,
     }),
     rememberUpdateNoticeWords: () => null,
     offerInterfaceErrorReport: reports.offer,

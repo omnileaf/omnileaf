@@ -48,7 +48,7 @@ const BUILD_WITH_THE_CHECK: FakeBackend = {
     status = { ...status, isAutomatic };
     return status;
   },
-  updateNotices: () => ({ isOn, canShow: true, access: "allowed" as const }),
+  updateNotices: () => ({ isOn, canShow: true }),
   rememberUpdateNoticeWords: (words) => {
     handedWords.push(words);
     return null;

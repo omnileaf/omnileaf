@@ -1,6 +1,6 @@
 package app.omnileaf
 
-internal class MemoryUpdateStore : UpdateStore {
+internal class MemoryUpdateStore : TextStore {
     private val values = mutableMapOf<String, String>()
 
     override fun snapshot(): Map<String, String> = values.toMap()

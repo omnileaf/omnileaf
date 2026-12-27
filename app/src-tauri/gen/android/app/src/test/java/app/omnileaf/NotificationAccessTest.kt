@@ -38,4 +38,23 @@ class NotificationAccessTest {
 
         assertEquals(NotificationAccess.NOT_ALLOWED, access)
     }
+
+    @Test
+    fun `is not allowed for any feature once one of them was refused, on a later start too`() {
+        val store = MemoryUpdateStore()
+        NotificationAsking(UpdateState(store)).learn(NotificationPermission.REFUSED_ONCE)
+
+        val access = NotificationAsking(UpdateState(store)).access(canShow = false, NotificationPermission.NOT_ALLOWED)
+
+        assertEquals(NotificationAccess.NOT_ALLOWED, access)
+    }
+
+    @Test
+    fun `is still not asked after the prompt was backed out of`() {
+        val asking = NotificationAsking(UpdateState(MemoryUpdateStore()))
+
+        asking.learn(NotificationPermission.NOT_ALLOWED)
+
+        assertEquals(NotificationAccess.NOT_ASKED, asking.access(canShow = false, NotificationPermission.NOT_ALLOWED))
+    }
 }

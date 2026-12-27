@@ -294,6 +294,8 @@ macro_rules! app_commands {
             crate::library_backup::backup_work,
             crate::library_backup::take_backup_result,
             crate::library_backup::cancel_backup_fetch,
+            crate::notifications::notification_access,
+            crate::notifications::ask_for_notifications,
             crate::library_backup::back_up_now,
             crate::library_backup::save_backup_copy,
             crate::library_backup::choose_backup,

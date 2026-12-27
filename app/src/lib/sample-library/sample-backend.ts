@@ -2430,6 +2430,8 @@ export function sampleBackend(
     turnUpdateNoticesOff: updates.checks
       ? updates.turnNoticesOff
       : refuseUpdateCheck,
+    notificationAccess: updates.access,
+    askForNotifications: updates.allow,
     rememberUpdateNoticeWords: updates.checks ? () => null : refuseUpdateCheck,
     wallpaperColours: () =>
       scenario.wallpaper === "swatch" ? SAMPLE_WALLPAPER : null,

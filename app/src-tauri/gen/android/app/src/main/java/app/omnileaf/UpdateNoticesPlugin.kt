@@ -2,12 +2,7 @@ package app.omnileaf
 
 import android.Manifest
 import android.app.Activity
-import android.content.pm.PackageManager
-import android.os.Build
 import android.webkit.WebView
-import androidx.annotation.RequiresApi
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
@@ -15,22 +10,20 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
-import app.tauri.plugin.PluginManager
 import java.time.Instant
 
 private const val NOTIFICATIONS = "notifications"
 
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS)])
 class UpdateNoticesPlugin(
-    private val activity: Activity,
+    activity: Activity,
 ) : Plugin(activity) {
     private val context = activity.applicationContext
     private val notices = UpdateNotifications(context)
     private val words = RememberedNoticeWords(PreferencesUpdateStore(context))
     private val state = UpdateState(PreferencesUpdateStore(context))
-    private val asking = UpdateNoticeAsking(state)
-    private val shownScreen: MainActivity?
-        get() = PluginManager.activity as? MainActivity
+    private val asking = NotificationAsking(state)
+    private val prompt = NotificationPrompt(activity, asking)
     private val switch =
         UpdateNoticeSwitch(
             state,
@@ -45,30 +38,21 @@ class UpdateNoticesPlugin(
 
     @Command
     fun read(invoke: Invoke) {
-        val canShow = notices.canShow()
-        val access = notificationAccess(canShow, askablePermission(), state.hasRefusedNotices)
-        invoke.resolve(JSObject().put("isOn", switch.isOn).put("canShow", canShow).put("access", access.id))
+        invoke.resolve(JSObject().put("isOn", switch.isOn).put("canShow", notices.canShow()))
     }
-
-    private fun askablePermission(): NotificationPermission? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notificationPermission() else null
 
     @Command
     fun turnOn(invoke: Invoke) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            asking.beforeAsking(notificationPermission())
-            shownScreen?.recentsGuard?.askedForPermission()
-            requestPermissionForAlias(NOTIFICATIONS, invoke, ::notificationsAnswered.name)
-        } else {
-            resolve(invoke, turningWithoutAsking(notices.canShow()))
-        }
+        if (prompt.permission() == null) return resolve(invoke, turningWithoutAsking(notices.canShow()))
+        prompt.opens()
+        requestPermissionForAlias(NOTIFICATIONS, invoke, ::notificationsAnswered.name)
     }
 
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     @PermissionCallback
     fun notificationsAnswered(invoke: Invoke) {
-        shownScreen?.recentsGuard?.permissionAnswered()
-        resolve(invoke, asking.afterAsking(notificationPermission(), notices.canShow()))
+        prompt.answered()
+        val answer = prompt.permission() ?: NotificationPermission.ALLOWED
+        resolve(invoke, turningAfterAsking(answer, notices.canShow(), asking.hasRefused))
     }
 
     @Command
@@ -85,16 +69,6 @@ class UpdateNoticesPlugin(
         }
         words.remember(handed)
         invoke.resolve()
-    }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun notificationPermission(): NotificationPermission {
-        val permission = Manifest.permission.POST_NOTIFICATIONS
-        return when {
-            ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED -> NotificationPermission.ALLOWED
-            ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) -> NotificationPermission.REFUSED_ONCE
-            else -> NotificationPermission.NOT_ALLOWED
-        }
     }
 
     private fun resolve(
