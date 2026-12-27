@@ -85,3 +85,30 @@ test("lets what waits for a press go on once nothing follows presses any more", 
 
   await expect(waiting).resolves.toBeUndefined();
 });
+
+test.each([
+  [
+    "the mouse moves with no button down",
+    () => new PointerEvent("pointermove", { pointerType: "mouse" }),
+  ],
+  ["the window loses the focus", () => new FocusEvent("blur")],
+])("ends a press never heard ending once %s", (_, happens) => {
+  send("pointerdown");
+
+  target.dispatchEvent(happens());
+  vi.advanceTimersByTime(0);
+
+  expect(presses.isInProgress).toBe(false);
+});
+
+test.each([
+  ["a mouse", { pointerType: "mouse", buttons: 1 }],
+  ["a finger", { pointerType: "touch" }],
+])("lasts while %s moves with the press", (_, moving) => {
+  send("pointerdown");
+
+  target.dispatchEvent(new PointerEvent("pointermove", moving));
+  vi.runAllTimers();
+
+  expect(presses.isInProgress).toBe(true);
+});
