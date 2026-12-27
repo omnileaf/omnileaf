@@ -38,6 +38,7 @@ import {
   isAppFocused,
   isPageCovered,
   openRecents,
+  stillScreen,
   tapTheCard,
   waitForAppFocus,
 } from "./recents.ts";
@@ -53,6 +54,7 @@ const LOCKS_LATER = "thirtyMinutes";
 const NO_SCREEN_MS = 2000;
 const PLAIN = 1;
 const DRAWN = 0.9;
+const ANIMATED = "1";
 const SIDEWAYS = "1";
 const TURNED_BY_HAND = "0";
 const LEFT_THE_FRONT = "wm_on_top_resumed_lost_called";
@@ -65,6 +67,20 @@ const SEARCH_FIELD = xpath("//input[@type='search']");
 
 const turnsWithThePhone = androidSetting("system", "accelerometer_rotation");
 const turnedTo = androidSetting("system", "user_rotation");
+const animationScales = [
+  "window_animation_scale",
+  "transition_animation_scale",
+  "animator_duration_scale",
+].map((name) => androidSetting("global", name));
+
+/** Android hands the app the focus between the closing panel and recent apps only while both are animated. */
+async function animateTheSystem(): Promise<void> {
+  for (const scale of animationScales) {
+    const before = await scale.read();
+    onTestFinished(() => scale.restore(before));
+    await scale.put(ANIMATED);
+  }
+}
 
 describeOnEmulator("the recent apps card with app lock on", (appSession) => {
   let removeScreenLock: (() => Promise<void>) | undefined;
@@ -117,6 +133,22 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     async (lockAfter) => {
       onTestFinished(() => chooseLockAfter(appSession(), LOCKS_LATER));
       await chooseLockAfter(appSession(), lockAfter);
+
+      expect(await openRecents()).toBe(PLAIN);
+
+      await tapTheCard();
+      await expectThePageShown();
+    },
+  );
+
+  test.each(["notifications", "settings"] as const)(
+    "is plain when opened over the panel of %s, and gives the page back",
+    { timeout: TEST_TIMEOUT_MS },
+    async (panel) => {
+      await animateTheSystem();
+      await adbShell("cmd", "statusbar", `expand-${panel}`);
+      await waitForAppFocus(false);
+      await stillScreen();
 
       expect(await openRecents()).toBe(PLAIN);
 

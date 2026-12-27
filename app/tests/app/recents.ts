@@ -9,6 +9,7 @@ import { pollUntil } from "./webdriver.ts";
 const RECENTS_KEY = "APP_SWITCH";
 const SYSTEM_TIMEOUT_MS = 30_000;
 const FOCUSED_WINDOW = /mCurrentFocus=Window\{[^}]*\}/u;
+const LAUNCHER = /launcher/iu;
 const COVER_ID = "app:id/recents_cover";
 /** Lies inside the card of the app recent apps opens on, below its header and clear of its neighbours. */
 const MIDDLE_OF_THE_CARD = { left: 0.3, right: 0.7, top: 0.25, bottom: 0.6 };
@@ -30,6 +31,14 @@ export async function waitForAppFocus(isFocused: boolean): Promise<void> {
   );
 }
 
+async function waitForLauncherFocus(): Promise<void> {
+  await pollUntil(
+    async () => (LAUNCHER.test(await focusedWindow()) ? true : undefined),
+    SYSTEM_TIMEOUT_MS,
+    "the launcher in use",
+  );
+}
+
 /** Waits for two pictures in a row that are alike, once whatever moves on the screen has come to rest. */
 export async function stillScreen(): Promise<Screen> {
   let last = await screenNow();
@@ -48,7 +57,7 @@ export async function stillScreen(): Promise<Screen> {
 /** Opens recent apps over the app and answers with how much of the app's card one colour fills. */
 export async function openRecents(): Promise<number> {
   await adbShell("input", "keyevent", RECENTS_KEY);
-  await waitForAppFocus(false);
+  await waitForLauncherFocus();
   return cardPlainness();
 }
 
