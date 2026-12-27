@@ -87,7 +87,9 @@ export class FakeBackupWork {
   arrive(bytes: number, listedBytes: number | null): void {
     this.#change(
       this.#list.works.map((work) =>
-        work.kind.kind === "gettingFile" && work.outcome === null
+        work.kind.kind === "gettingFile" &&
+        work.outcome === null &&
+        (work.stage === "picking" || work.stage === "gettingFile")
           ? {
               ...this.#atStage(work, "gettingFile"),
               fetched: { bytes, listedBytes },

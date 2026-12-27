@@ -86,3 +86,16 @@ test("work begins again when its picker closes, as in the core", () => {
 
   expect([oncePicked, began()]).toEqual([60_000, 60_000]);
 });
+
+test("bytes told once the file is checked change nothing, as in the core", () => {
+  const work = new FakeBackupWork();
+  const { chooseBackup } = work.tracking({ ...NOTHING, chooseBackup: waiting });
+  void chooseBackup();
+  work.arrive(1, null);
+  work.reach("gettingFile", "checking");
+  const checked = work.commands.backupWork().works;
+
+  work.arrive(2, null);
+
+  expect(work.commands.backupWork().works).toEqual(checked);
+});
