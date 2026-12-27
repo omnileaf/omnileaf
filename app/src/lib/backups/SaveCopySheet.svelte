@@ -10,6 +10,7 @@
     OUTLINED_FIELD_CONTROL,
     OutlinedField,
   } from "#lib/components/ui/outlined-field/index.ts";
+  import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -26,6 +27,8 @@
   const noteId = `${fieldId}-note`;
 
   let showsPassword = $state(false);
+
+  $effect(() => guardLeaving(() => copy.isOpen && copy.isSaving));
 
   $effect(() => {
     if (!copy.isOpen) {
