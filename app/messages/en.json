@@ -4035,8 +4035,6 @@
   "backups_notify_when_done": "Notify me when it’s done",
   "backups_notice_progress_channel": "Backup progress",
   "backups_notice_results_channel": "Backup results",
-  "backups_notice_getting_file": "Getting the backup…",
-  "backups_notice_undoing": "Undoing…",
   "backups_notice_saving_copy": "Saving a copy…",
   "backups_notice_file_ready": "Backup ready",
   "backups_notice_not_undone": "Couldn’t undo. Nothing changed.",

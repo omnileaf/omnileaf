@@ -8,9 +8,9 @@ function backupNoticeWords(locale: Locale): BackupNoticeWords {
   return {
     progressChannel: m.backups_notice_progress_channel(...shownIn),
     resultsChannel: m.backups_notice_results_channel(...shownIn),
-    gettingFile: m.backups_notice_getting_file(...shownIn),
+    gettingFile: m.backups_getting(...shownIn),
     restoring: m.backups_restoring(...shownIn),
-    undoing: m.backups_notice_undoing(...shownIn),
+    undoing: m.backups_undoing(...shownIn),
     backingUp: m.backups_backing_up(...shownIn),
     savingCopy: m.backups_notice_saving_copy(...shownIn),
     fileReady: m.backups_notice_file_ready(...shownIn),
