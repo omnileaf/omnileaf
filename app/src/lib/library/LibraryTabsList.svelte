@@ -427,7 +427,9 @@
               android.isOn ? "ps-xs" : "gap-2xs",
             ]}
           >
-            <span class={nameLook}>{tabNameShown(tab, usesStandIns)}</span>
+            <span data-tab-name class={nameLook}>
+              {tabNameShown(tab, usesStandIns)}
+            </span>
             <span
               class={[
                 "text-muted",
