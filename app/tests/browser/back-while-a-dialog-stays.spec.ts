@@ -4,11 +4,15 @@ import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
 import {
   DEFAULT_BACKEND,
   expect,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   selectByLongPress,
   settle,
   test,
+  viewportOf,
 } from "./fixtures.ts";
+import { cropDialog, croppingBackend, openReview } from "./panel-export.ts";
+import { BOOK_ID, servePages } from "./reader-book.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { AT_ONCE, clickThenBack, pressBack } from "./shell-backs.ts";
@@ -159,6 +163,24 @@ test.describe("Back while a dialog may stay open", { tag: "@native" }, () => {
     });
   }
 
+  test("has Android ask the page about Back from the first unsaved change on the page the app opened on, until it is taken back", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the editor is a page of its own on phones",
+    );
+    await page.goto(`/series/${SERIES_ID}/edit`);
+    await expect(title(page)).toHaveValue(SERIES_TITLE);
+    await expect.poll(() => toldAndroid.at(-1)).toBe(false);
+
+    await title(page).fill(DRAFT);
+    await expect.poll(() => toldAndroid.at(-1)).toBe(true);
+
+    await title(page).fill(SERIES_TITLE);
+    await expect.poll(() => toldAndroid.at(-1)).toBe(false);
+  });
+
   test("leaves the app only for the Back after the series once the changes are discarded", async ({
     page,
   }) => {
@@ -201,4 +223,25 @@ test.describe("Back while a dialog may stay open", { tag: "@native" }, () => {
       });
     }
   }
+});
+
+test.describe("Back while a panel is reviewed", { tag: "@native" }, () => {
+  test.use({ backend: croppingBackend(onPlatform("android").backend) });
+
+  test("goes back to the crop and keeps the app for quick Backs, with nothing beneath the reader", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform === "ios", "an iPhone swipes back instead");
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    const review = await openReview(page);
+    await settle(review);
+
+    const stayed = await pressBack(page, 3);
+
+    expect(stayed).toEqual([true, true, true]);
+    await expect(cropDialog(page)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
+  });
 });
