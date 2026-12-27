@@ -227,17 +227,6 @@ test(
 
     expect(new Set(tops).size).toBe(1);
     expect(starts).toEqual(starts.toSorted((one, other) => one - other));
-    const time = stats(page)
-      .getByText("reading", { exact: true })
-      .locator("..");
-    const [figure, label] = await time.locator("p").evaluateAll((lines) =>
-      lines.map((line) => {
-        const { lineHeight } = getComputedStyle(line);
-        return line.getBoundingClientRect().height / parseFloat(lineHeight);
-      }),
-    );
-    expect(figure).toBeCloseTo(1, 1);
-    expect(label).toBeCloseTo(1, 1);
   },
 );
 
@@ -766,6 +755,27 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
       PHONE_BUTTON_GAP[platform],
       0,
     );
+  });
+
+  test("keeps the reading time on one line at the usual text size", async ({
+    page,
+    platform,
+  }) => {
+    expectPhone(platform);
+    await openBook(page);
+    await turnPastTheEnd(page);
+
+    const time = stats(page)
+      .getByText("reading", { exact: true })
+      .locator("..");
+    const [figure, label] = await time.locator("p").evaluateAll((lines) =>
+      lines.map((line) => {
+        const { lineHeight } = getComputedStyle(line);
+        return line.getBoundingClientRect().height / parseFloat(lineHeight);
+      }),
+    );
+    expect(figure).toBeCloseTo(1, 1);
+    expect(label).toBeCloseTo(1, 1);
   });
 
   test("has no accessibility violations", async ({ page, platform }) => {
