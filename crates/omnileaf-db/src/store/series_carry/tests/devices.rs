@@ -1,21 +1,26 @@
 use std::{
     cell::Cell,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
+    sync::mpsc::{self, Receiver},
 };
 
 use omnileaf_sync_proto::{
     Fingerprint, ImageEntry, MergeClass, NodeId, ProfileId, Register, SeriesId,
 };
-use rusqlite::{Connection, Transaction};
+use rusqlite::{
+    Connection, Transaction,
+    trace::{TraceEvent, TraceEventCodes},
+};
 
 use crate::{
     Config, Database,
     catalog::{
-        BookDetails, BookFile, BookIdentities, NamedSeries, NewRoot, NewSeries, RootId, RootKind,
-        RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming, Sourced, ValueSource,
-        add_root, every_root, personal_labels_of_series, record_identified_books, remove_root,
+        BookDetails, BookFile, BookIdentities, NamedSeries, NewRoot, NewSeries, RescanBatch,
+        RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming,
+        Sourced, ValueSource, add_root, every_root, personal_labels_of_series,
+        record_identified_books, record_rescanned_books, remove_root,
     },
     connection::open_writer,
     scratch::ScratchLibrary,
@@ -37,6 +42,7 @@ pub(super) const NAMED: &str = "Sample Series 07";
 pub(super) const GIVEN: &str = "Sample Series Renamed";
 pub(super) const ANOTHER_PROFILE: &str = "0b5e1a3c-7d2f-8a4b-9c6d-1e2f3a4b5c6d";
 const LINKED: &str = "/media/Comics";
+const ANOTHER_LINKED: &str = "/media/Copies/Comics";
 const LINKED_NAME: &str = "Comics";
 const SUMMARY: &str = "A summary written by hand.";
 const SHELF: &str = "Sample Shelf";
@@ -51,6 +57,8 @@ pub(super) enum Naming {
     Plain,
     FirstPlain,
     Named,
+    /// Naming a series kept apart from the one of that name, as in a linked folder chosen again elsewhere.
+    NamedInAReplacedRoot,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -97,6 +105,10 @@ pub(super) fn folder_series(folder: &str) -> SeriesId {
 
 pub(super) fn named_series() -> SeriesId {
     named(0).id()
+}
+
+pub(super) fn named_series_of_a_replaced_root() -> SeriesId {
+    folder_series("Sample Series 07 Replaced")
 }
 
 fn named(at_ms: i64) -> NamedSeries {
@@ -233,20 +245,34 @@ impl<'c> Device<'c> {
     }
 
     pub(super) fn link(&self) {
+        self.link_at(LINKED);
+    }
+
+    /// Links a second folder of the same name, whose series are those of the first.
+    pub(super) fn link_another(&self) {
+        self.link_at(ANOTHER_LINKED);
+    }
+
+    fn link_at(&self, path: &str) {
         let root = NewRoot {
             kind: RootKind::Linked,
-            locator: RootLocator::Path(PathBuf::from(LINKED)),
+            locator: RootLocator::Path(PathBuf::from(path)),
             added_at_ms: 0,
         };
         add_root(&self.transaction, &root).unwrap();
     }
 
     pub(super) fn unlink(&self) {
-        remove_root(&self.transaction, self.root()).unwrap();
+        remove_root(&self.transaction, self.root(LINKED)).unwrap();
     }
 
-    fn root(&self) -> RootId {
-        every_root(&self.transaction).unwrap()[0].id
+    fn root(&self, path: &str) -> RootId {
+        every_root(&self.transaction)
+            .unwrap()
+            .into_iter()
+            .find(|root| root.locator == RootLocator::Path(PathBuf::from(path)))
+            .unwrap()
+            .id
     }
 
     /// Records the two books of each folder in one batch and fills in what is lacking, as a rescan does.
@@ -255,20 +281,33 @@ impl<'c> Device<'c> {
     }
 
     pub(super) fn rescan_in_batches(&self, folders: &[&str], naming: Naming, books: usize) {
+        self.rescan_at(LINKED, folders, naming, books);
+    }
+
+    pub(super) fn rescan_another(&self, folders: &[&str], naming: Naming) {
+        self.rescan_at(ANOTHER_LINKED, folders, naming, BOOKS_IN_A_FOLDER);
+    }
+
+    fn rescan_at(&self, path: &str, folders: &[&str], naming: Naming, books: usize) {
         let clock = self.tick();
         let at_ms = i64::try_from(clock.0).unwrap();
-        let root = self.root();
+        let root = self.root(path);
         let mut moves = SeriesMoves::default();
         for folder in folders {
             let scanned: Vec<_> = (1..)
                 .take(BOOKS_IN_A_FOLDER)
                 .map(|volume| {
-                    let is_named = match naming {
-                        Naming::Plain => false,
-                        Naming::FirstPlain => volume > 1,
-                        Naming::Named => true,
+                    let named = match naming {
+                        Naming::Plain => None,
+                        Naming::FirstPlain => (volume > 1).then(|| named(at_ms)),
+                        Naming::Named => Some(named(at_ms)),
+                        Naming::NamedInAReplacedRoot => {
+                            let mut named = named(at_ms);
+                            named.use_replacement_id(named_series_of_a_replaced_root());
+                            Some(named)
+                        }
                     };
-                    scanned(root, (folder, volume), is_named, at_ms)
+                    scanned(root, (folder, volume), named, at_ms)
                 })
                 .collect();
             for batch in scanned.chunks(books) {
@@ -281,6 +320,47 @@ impl<'c> Device<'c> {
             }
         }
         self.write(|writer| writer.fill_in_joined_series(&moves).unwrap());
+    }
+
+    /// Files the books of one folder in another of the second linked folder, where they are copies.
+    pub(super) fn copy_to_another(&self, from: &str, to: &str) {
+        let books = self.books_moved(ANOTHER_LINKED, (from, to), None);
+        record_identified_books(&self.transaction, &books, &BookIdentities::default()).unwrap();
+    }
+
+    /// Rescans the only folder after it was renamed and tagged at once.
+    pub(super) fn rescan_renamed_and_named(&self, from: &str, to: &str) {
+        let clock = self.tick();
+        let batch = RescanBatch {
+            scanned: self.books_moved(LINKED, (from, to), Some(&named(0))),
+            ..RescanBatch::default()
+        };
+        self.transaction
+            .execute(
+                "DELETE FROM book_file WHERE root_id = ?1",
+                [self.root(LINKED).0],
+            )
+            .unwrap();
+        let observed = BTreeSet::from([PathBuf::from(to)]);
+        let moves = record_rescanned_books(&self.transaction, &batch, &observed).unwrap();
+        let earlier = SeriesMoves::default();
+        follow_books(&self.transaction, &clock, (earlier, &moves), &[]).unwrap();
+    }
+
+    fn books_moved(
+        &self,
+        path: &str,
+        (from, to): (&str, &str),
+        named: Option<&NamedSeries>,
+    ) -> Vec<ScannedBook> {
+        let root = self.root(path);
+        (1..)
+            .take(BOOKS_IN_A_FOLDER)
+            .map(|volume| ScannedBook {
+                fingerprint: scanned(root, (from, volume), None, 0).fingerprint,
+                ..scanned(root, (to, volume), named.cloned(), 0)
+            })
+            .collect()
     }
 
     /// Records no book, as a rescan that finds every file as it was, and only fills in what is lacking.
@@ -511,6 +591,22 @@ impl<'c> Device<'c> {
     }
 }
 
+/// Every statement a connection runs from now on.
+pub(super) fn statements_of(connection: &mut Connection) -> Receiver<String> {
+    let (run, statements) = mpsc::channel();
+    connection
+        .trace_v2(
+            TraceEventCodes::SQLITE_TRACE_PROFILE,
+            Some(move |event: TraceEvent<'_>| {
+                if let TraceEvent::Profile(statement, _) = event {
+                    run.send(statement.sql().into_owned()).unwrap();
+                }
+            }),
+        )
+        .unwrap();
+    statements
+}
+
 /// Has every device send what is its own, then take what the others sent.
 pub(super) fn exchange(devices: &[Device<'_>], relay: &mut Relay) {
     for device in devices {
@@ -521,7 +617,12 @@ pub(super) fn exchange(devices: &[Device<'_>], relay: &mut Relay) {
     }
 }
 
-fn scanned(root: RootId, (folder, volume): (&str, u32), is_named: bool, at_ms: i64) -> ScannedBook {
+fn scanned(
+    root: RootId,
+    (folder, volume): (&str, u32),
+    named_series: Option<NamedSeries>,
+    at_ms: i64,
+) -> ScannedBook {
     let seed = folder.bytes().map(u32::from).sum::<u32>();
     let title = format!("v{volume:02}");
     let naming = SeriesNaming {
@@ -537,7 +638,7 @@ fn scanned(root: RootId, (folder, volume): (&str, u32), is_named: bool, at_ms: i
     };
     ScannedBook {
         series: NewSeries::folder(place, naming, at_ms).unwrap(),
-        named_series: is_named.then(|| named(at_ms)),
+        named_series,
         fingerprint: Fingerprint::pmf1([ImageEntry {
             crc32: seed,
             size: volume.into(),

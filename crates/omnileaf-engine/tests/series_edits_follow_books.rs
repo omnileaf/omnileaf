@@ -18,6 +18,11 @@ use std::{
 };
 
 use books::write_book_with;
+use omnileaf_db::{
+    Config, Database,
+    catalog::PersonRole,
+    store::{EditedPerson, SeriesEdits, Store},
+};
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CreditRole, DetailEdits, FolderId, LabelChanges, Library,
     LibraryListing, LibrarySeries, SeriesPerson,
@@ -38,7 +43,7 @@ struct Shelf {
     library: Library,
     folders: Vec<(FolderId, ScratchFolder)>,
     name: String,
-    _home: ScratchFolder,
+    home: ScratchFolder,
 }
 
 /// What a person set on a series, as its page and the library show it.
@@ -63,7 +68,7 @@ impl Shelf {
             library,
             folders: Vec::new(),
             name: name.to_owned(),
-            _home: home,
+            home,
         };
         shelf.link(books).await;
         shelf
@@ -137,6 +142,40 @@ impl Shelf {
         };
         let id = self.series(title).await.id;
         self.library.label_series(vec![id], changes).await.unwrap();
+    }
+
+    /// Sets everything on the series the first folder had by its own name, which holds no book any more.
+    async fn edit_what_the_folder_left(&self) {
+        let home = self.home.path();
+        let database = Database::open(&Config {
+            path: home.join("library.sqlite"),
+            backup_dir: home.join("backups"),
+            mmap_size_bytes: 0,
+        })
+        .unwrap();
+        let (_, linked) = self.folders.first().unwrap();
+        let linked = linked.path().file_name().unwrap().to_str().unwrap();
+        let left = omnileaf_sync_proto::SeriesId::folder(linked, &[FOLDER]).unwrap();
+        Store::new(database, FixedClock)
+            .write(move |writer| {
+                let edits = SeriesEdits {
+                    title: Some(GIVEN.to_owned()),
+                    summary: Some(SUMMARY.to_owned()),
+                    people: Some(vec![EditedPerson {
+                        name: "Sample Author".to_owned(),
+                        roles: vec![PersonRole::Writer],
+                    }]),
+                    tags: Some(vec!["storms".to_owned()]),
+                    is_adult: true,
+                };
+                writer.edit_series(left, edits)?;
+                let category = writer.create_category("Sample Shelf")?;
+                writer.set_category_members(category, &[left], true)?;
+                let tag = writer.create_tag("my tag")?;
+                writer.set_tag_members(tag, &[left], true)
+            })
+            .await
+            .unwrap();
     }
 
     async fn unlabel(&self, title: &str, category: &str, tag: &str) {
@@ -550,4 +589,70 @@ async fn takes_along_what_every_folder_had_once_they_are_linked_again_naming_one
 
     assert_eq!(shelf.titles().await, [GIVEN]);
     assert!(shelf.is_marked(GIVEN).await);
+}
+
+#[tokio::test]
+async fn gives_a_series_back_what_it_lost_before_edits_went_along() {
+    let shelf = Shelf::new(
+        "follow-lost-before",
+        &[
+            ("Sample Series 01/v01.cbz", 1, PLAIN),
+            ("Sample Series 01/v02.cbz", 2, PLAIN),
+        ],
+    )
+    .await;
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    shelf.tag("Sample Series 01/v02.cbz", 2, NAMING);
+    shelf.rescan().await;
+    shelf.edit_what_the_folder_left().await;
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [GIVEN]);
+    assert_eq!(shelf.kept(GIVEN).await, everything_kept(GIVEN));
+}
+
+#[tokio::test]
+async fn leaves_what_a_renamed_folder_had_behind_when_another_takes_its_old_name() {
+    let shelf = edited_shelf("follow-old-name").await;
+    fs::rename(shelf.path(0, FOLDER), shelf.path(0, "Sample Series 05")).unwrap();
+    shelf.rescan().await;
+    write_book_with(&shelf.path(0, "Sample Series 01/v09.cbz"), 9, Some(NAMING));
+    shelf.rescan().await;
+    fs::remove_dir_all(shelf.path(0, "Sample Series 05")).unwrap();
+
+    shelf.rescan().await;
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [NAMED]);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+}
+
+#[tokio::test]
+async fn takes_only_the_mark_along_when_a_renamed_folder_is_split_over_two_series() {
+    let shelf = edited_shelf("follow-split").await;
+    let other_naming = "<ComicInfo><Series>Sample Series 08</Series></ComicInfo>";
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    shelf.tag("Sample Series 01/v02.cbz", 2, other_naming);
+    for (book, folder) in [("v01.cbz", NAMED), ("v02.cbz", "Sample Series 08")] {
+        fs::create_dir_all(shelf.path(0, folder)).unwrap();
+        fs::rename(
+            shelf.path(0, FOLDER).join(book),
+            shelf.path(0, folder).join(book),
+        )
+        .unwrap();
+    }
+    fs::remove_dir(shelf.path(0, FOLDER)).unwrap();
+
+    shelf.rescan().await;
+
+    for title in [NAMED, "Sample Series 08"] {
+        let only_marked = Kept {
+            title: title.to_owned(),
+            is_marked_adult: true,
+            ..Kept::default()
+        };
+        assert_eq!(shelf.kept(title).await, only_marked);
+    }
 }

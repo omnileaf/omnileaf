@@ -190,6 +190,8 @@ pub use series_file_details::{
 pub use series_listing::{
     Inclusion, SeriesFilter, SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, SortDirection,
 };
+#[cfg(test)]
+pub(crate) use series_moves::HAS_BOOKS;
 pub use series_moves::SeriesMoves;
 pub(crate) use series_moves::{has_books, has_books_outside, series_joined_instead_of};
 pub use series_overview::{

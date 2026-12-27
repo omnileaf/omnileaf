@@ -15,7 +15,7 @@ use crate::{
     },
 };
 
-const HAS_BOOKS: &str = "SELECT EXISTS (
+pub(crate) const HAS_BOOKS: &str = "SELECT EXISTS (
     SELECT 1 FROM series JOIN book ON book.series_local_id = series.local_id WHERE series.id = ?1
 )";
 const FILES_OF_SERIES: &str = "SELECT file.location, file.root_id, file.book_id

@@ -5,10 +5,13 @@ mod titles;
 use omnileaf_sync_proto::ProfileId;
 
 use super::series_still_lacking;
-use crate::{catalog::SeriesMoves, store::portable_backup::taken_of};
+use crate::{
+    catalog::{HAS_BOOKS, SeriesMoves},
+    store::portable_backup::taken_of,
+};
 use devices::{
     ANOTHER_FOLDER, ANOTHER_PROFILE, Base, Device, FOLDER, GIVEN, Naming, Relay, Shown, TAG,
-    exchange, folder_series, named_series,
+    exchange, folder_series, named_series, named_series_of_a_replaced_root, statements_of,
 };
 
 const LATER: &str = "Sample Series Renamed Again";
@@ -253,4 +256,77 @@ fn backs_up_what_an_emptied_folder_had_when_it_never_went_along() {
     device.restore(taken_of(&device.transaction).unwrap());
 
     assert_eq!(device.shown(folder_series(FOLDER)), Shown::everything());
+}
+
+#[test]
+fn takes_along_what_every_folder_first_seen_in_a_replaced_root_had() {
+    let (_base, connections) = joined("carry-replaced-root");
+    let [device] = Device::all(&connections);
+    device.title(folder_series(FOLDER), None);
+    device.rescan(&[ANOTHER_FOLDER], Naming::Plain);
+    device.title(folder_series(ANOTHER_FOLDER), Some(LATER));
+    device.unlink();
+    device.link();
+
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::NamedInAReplacedRoot);
+
+    assert_eq!(
+        device.shown(named_series_of_a_replaced_root()),
+        Shown {
+            title: Some(LATER.to_owned()),
+            ..Shown::everything()
+        }
+    );
+}
+
+#[test]
+fn takes_nothing_along_from_a_replaced_root_while_the_books_stay_with_their_copies() {
+    let (_base, connections) = joined("carry-copies-stay");
+    let [device] = Device::all(&connections);
+    device.link_another();
+    device.rescan_another(&[FOLDER], Naming::Plain);
+
+    device.rescan(&[FOLDER], Naming::NamedInAReplacedRoot);
+
+    assert_eq!(
+        device.shown(named_series_of_a_replaced_root()),
+        Shown::default()
+    );
+    assert_eq!(device.shown(folder_series(FOLDER)), Shown::everything());
+}
+
+#[test]
+fn takes_nothing_along_from_a_renamed_folder_while_the_books_stay_with_their_copies() {
+    let (_base, connections) = joined("carry-renamed-copies-stay");
+    let [device] = Device::all(&connections);
+    device.link_another();
+    device.copy_to_another(FOLDER, ANOTHER_FOLDER);
+
+    device.rescan_renamed_and_named(FOLDER, "Sample Series 05");
+
+    assert_eq!(device.shown(named_series()), Shown::default());
+}
+
+#[test]
+fn takes_everything_along_from_a_folder_renamed_and_named_at_once() {
+    let (_base, connections) = joined("carry-renamed-and-named");
+    let [device] = Device::all(&connections);
+
+    device.rescan_renamed_and_named(FOLDER, "Sample Series 05");
+
+    assert_eq!(device.shown(named_series()), Shown::everything());
+}
+
+#[test]
+fn asks_nothing_more_of_folders_whose_files_name_no_series() {
+    let base = Base::unedited("carry-ordinary-scan", 1);
+    let mut connections = base.open("one");
+    let statements = statements_of(&mut connections[0]);
+    let [device] = Device::all(&connections);
+
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Plain);
+
+    let run: Vec<_> = statements.try_iter().collect();
+    assert!(!run.is_empty());
+    assert!(!run.iter().any(|statement| statement == HAS_BOOKS));
 }
