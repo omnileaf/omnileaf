@@ -2364,7 +2364,9 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .unwrap();
     connection
         .execute_batch(
-            "DROP TRIGGER series_findable_by_chapter_title_after_insert;
+            "DROP TRIGGER series_earlier_after_series_delete;
+         DROP TABLE series_earlier;
+         DROP TRIGGER series_findable_by_chapter_title_after_insert;
          DROP TRIGGER series_findable_by_chapter_title_again_after_retitle;
          DROP TRIGGER series_findable_by_chapter_title_again_after_file_retitle;
          DROP TRIGGER series_unfindable_by_chapter_title_before_delete;

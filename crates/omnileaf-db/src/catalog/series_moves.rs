@@ -35,6 +35,7 @@ const LOCATION_COLUMN: usize = 1;
 pub struct SeriesMoves {
     destinations: BTreeMap<SeriesId, BTreeSet<SeriesId>>,
     held_books: BTreeMap<SeriesId, bool>,
+    first_seen: BTreeSet<SeriesId>,
 }
 
 /// The folders whose files name another series than the folder does, by the series each would have by its own name and the one its books are filed in.
@@ -51,6 +52,15 @@ impl SeriesMoves {
     /// Notes whether a series held a book when the scan first came to it, which nothing the scan files later changes.
     pub(crate) fn note_held_books(&mut self, series: SeriesId, held_books: bool) {
         self.held_books.entry(series).or_insert(held_books);
+    }
+
+    /// Notes that the library had no series by this id before the scan that moved its books on, so that nobody can have set anything on it.
+    pub(crate) fn note_first_seen(&mut self, series: SeriesId) {
+        self.first_seen.insert(series);
+    }
+
+    pub(crate) fn is_first_seen(&self, series: SeriesId) -> bool {
+        self.first_seen.contains(&series)
     }
 
     /// Whether no book went from one series to another.
@@ -78,6 +88,7 @@ impl SeriesMoves {
         for (series, held_books) in later.held_books {
             self.note_held_books(series, held_books);
         }
+        self.first_seen.extend(later.first_seen);
     }
 
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (SeriesId, SeriesId)> + '_ {

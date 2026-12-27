@@ -114,7 +114,7 @@ impl<'t> FolderJoins<'t> {
                 return Ok(own);
             }
         };
-        let (filed_in, can_join) = if let Some((id, holds_books)) =
+        let (filed_in, can_join, is_new) = if let Some((id, holds_books)) =
             self.series_at_during_replacement(found.root, location, found.restoring)?
         {
             self.moves.note_held_books(id, holds_books);
@@ -124,6 +124,7 @@ impl<'t> FolderJoins<'t> {
             (
                 id,
                 found.named_series.is_some() && series.can_join_named(id, found.series)?,
+                false,
             )
         } else {
             if let Some(named) = found
@@ -136,6 +137,9 @@ impl<'t> FolderJoins<'t> {
                 self.add_at(found.root, location, named.id(), year, collation)?;
                 if gave_way(self.transaction, own)? {
                     self.moves.note(own, named.id());
+                    if !series.folder_id_taken(own)? {
+                        self.moves.note_first_seen(own);
+                    }
                 }
                 return Ok(named.id());
             }
@@ -146,7 +150,7 @@ impl<'t> FolderJoins<'t> {
                 self.come_to(id)?;
             }
             self.add_at(found.root, location, id, year, collation)?;
-            (id, true)
+            (id, true, is_new)
         };
         Ok(match found.named_series {
             Some(named) if can_join => {
@@ -164,6 +168,9 @@ impl<'t> FolderJoins<'t> {
                 };
                 if has_moved {
                     self.moves.note(filed_in, named.id());
+                    if is_new {
+                        self.moves.note_first_seen(filed_in);
+                    }
                 }
                 named.id()
             }

@@ -372,7 +372,7 @@ impl<'t> SeriesAdder<'t> {
         Ok(())
     }
 
-    fn folder_id_taken(&self, id: SeriesId) -> Result<bool, Error> {
+    pub(crate) fn folder_id_taken(&self, id: SeriesId) -> Result<bool, Error> {
         Ok(self
             .transaction
             .prepare_cached(FOLDER_ID_TAKEN)?

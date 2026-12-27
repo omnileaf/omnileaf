@@ -319,7 +319,31 @@ impl<'c> Device<'c> {
                 moves = followed.moves;
             }
         }
-        self.write(|writer| writer.fill_in_joined_series(&moves).unwrap());
+        self.fill_in(&moves);
+    }
+
+    pub(super) fn fill_in(&self, moves: &SeriesMoves) {
+        self.write(|writer| writer.fill_in_joined_series(moves).unwrap());
+    }
+
+    /// Forgets a folder whose files are gone and the books they held, which leaves its series behind without any.
+    pub(super) fn empty(&self, folder: &str) {
+        self.remove_books_of(folder_series(folder));
+        self.transaction
+            .execute(
+                "DELETE FROM series_folder WHERE location = CAST(?1 AS BLOB)",
+                [folder],
+            )
+            .unwrap();
+    }
+
+    pub(super) fn remove_books_of(&self, series: SeriesId) {
+        self.transaction
+            .execute(
+                "DELETE FROM book WHERE series_local_id = (SELECT local_id FROM series WHERE id = ?1)",
+                [series.as_bytes()],
+            )
+            .unwrap();
     }
 
     /// Files the books of one folder in another of the second linked folder, where they are copies.
@@ -365,11 +389,7 @@ impl<'c> Device<'c> {
 
     /// Records no book, as a rescan that finds every file as it was, and only fills in what is lacking.
     pub(super) fn rescan_unchanged(&self) {
-        self.write(|writer| {
-            writer
-                .fill_in_joined_series(&SeriesMoves::default())
-                .unwrap();
-        });
+        self.fill_in(&SeriesMoves::default());
     }
 
     pub(super) fn keep_a_way_back(&self) {

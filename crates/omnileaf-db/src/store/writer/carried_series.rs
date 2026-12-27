@@ -3,7 +3,7 @@ use omnileaf_sync_proto::{MergeClass, ProfileId, Register, Value};
 use super::Writer;
 use crate::{
     Error,
-    catalog::SeriesMoves,
+    catalog::{SeriesMoves, remember_earlier_series},
     store::{
         projector, register,
         series_carry::{
@@ -13,8 +13,13 @@ use crate::{
 };
 
 impl Writer<'_> {
+    pub(crate) fn remember_joined_series(&self, rescanned: &SeriesMoves) -> Result<(), Error> {
+        remember_earlier_series(self.connection, rescanned, rescanned)
+    }
+
     /// Fills in all that is lacking at once, for a restore, which is one whole.
     pub(crate) fn fill_in_joined_series(&mut self, rescanned: &SeriesMoves) -> Result<(), Error> {
+        self.remember_joined_series(rescanned)?;
         let lacking = series_still_lacking(self.connection, rescanned)?;
         self.fill_in_lacking(&lacking)
     }
