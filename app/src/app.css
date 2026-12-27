@@ -2265,6 +2265,12 @@
   }
 }
 
+@utility measured-lines {
+  &[data-label]::after {
+    content: attr(data-label) / "";
+  }
+}
+
 @utility room-for-semibold-label {
   display: flex;
   flex-direction: column;

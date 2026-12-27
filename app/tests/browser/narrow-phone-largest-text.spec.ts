@@ -23,6 +23,14 @@ import { devToolsFinger } from "./touch-finger.ts";
 
 const PHONES = ["android", "ios"] as const;
 type Phone = (typeof PHONES)[number];
+
+interface Edges {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 const WIDTHS = [320, 360] as const;
 const HEIGHT = 640;
 const ANDROID_LARGEST_PERCENT = 200;
@@ -110,6 +118,56 @@ async function hold(control: Locator, phone: Phone): Promise<void> {
     { x: x + width / 2, y: y + height / 2 },
     { steps: 1 },
   );
+}
+
+/** The words of a part that a line break runs through the middle of. */
+async function brokenWords(part: Locator): Promise<string[]> {
+  return part.evaluate((element) => {
+    const broken: string[] = [];
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode() !== null) {
+      const text = texts.currentNode;
+      for (const word of (text.textContent ?? "").matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        const lines = new Set(
+          [...range.getClientRects()].map((line) => Math.round(line.top)),
+        );
+        if (lines.size > 1) {
+          broken.push(word[0]);
+        }
+      }
+    }
+    return broken;
+  });
+}
+
+/** Where a part's words are drawn, which can lie outside the box they were given. */
+async function wordsOf(part: Locator): Promise<Edges> {
+  return part.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const { left, top, right, bottom } = range.getBoundingClientRect();
+    return { left, top, right, bottom };
+  });
+}
+
+async function edgesOf(part: Locator): Promise<Edges> {
+  const { x, y, width, height } = await boxOf(part);
+  return { left: x, top: y, right: x + width, bottom: y + height };
+}
+
+function expectBeside(inner: Edges, outer: Edges): void {
+  expect(inner.left).toBeGreaterThanOrEqual(outer.left - SUBPIXEL);
+  expect(inner.right).toBeLessThanOrEqual(outer.right + SUBPIXEL);
+}
+
+async function expectSaidInFull(button: Locator): Promise<void> {
+  await button.scrollIntoViewIfNeeded();
+  await expect(button).toBeInViewport({ ratio: 1 });
+  expect(await brokenWords(button)).toEqual([]);
+  expectBeside(await wordsOf(button), await edgesOf(button));
 }
 
 function label(page: Page): Locator {
@@ -222,4 +280,232 @@ for (const phone of PHONES) {
       }
     },
   );
+}
+
+test.describe(
+  "with the largest text on a narrow Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(async ({ platform, page }) => {
+      test.skip(platform !== "android", "Android's own screens");
+      await growTextToTheLargest(page, "android");
+    });
+
+    for (const width of WIDTHS) {
+      test.describe(`${String(width)} wide`, () => {
+        test.use({ viewport: { width, height: HEIGHT } });
+
+        test.describe("saving a copy of the backup", () => {
+          const screen = screenNamed("backups save a copy");
+          test.use({
+            backend: atTheLargestSystemText(screen.backend("android")),
+          });
+
+          test("says both buttons in full inside the sheet", async ({
+            page,
+          }) => {
+            await visit(page, screen, "android");
+            const sheet = page.getByRole("dialog", { name: "Save a copy" });
+            const title = await edgesOf(
+              sheet.getByRole("heading", { name: "Save a copy" }),
+            );
+
+            for (const name of ["Cancel", "Save…"]) {
+              const button = sheet.getByRole("button", { name, exact: true });
+              await expectSaidInFull(button);
+              expectBeside(await edgesOf(button), title);
+            }
+          });
+
+          test("keeps each field's label clear of what is above and typed in it", async ({
+            page,
+          }) => {
+            await visit(page, screen, "android");
+            const sheet = page.getByRole("dialog", { name: "Save a copy" });
+            const title = sheet.getByRole("heading", { name: "Save a copy" });
+            const password = sheet.getByLabel("Password (optional)");
+            const confirmation = sheet.getByLabel("Confirm password");
+
+            for (const [above, field, words] of [
+              [title, password, "Password (optional)"],
+              [password, confirmation, "Confirm password"],
+            ] as const) {
+              const shown = await wordsOf(
+                sheet.locator("label", { hasText: words }),
+              );
+              expect(shown.top).toBeGreaterThanOrEqual(
+                (await edgesOf(above)).bottom - SUBPIXEL,
+              );
+              expect(shown.bottom).toBeLessThanOrEqual(
+                (await edgesOf(field)).top + SUBPIXEL,
+              );
+            }
+          });
+        });
+
+        test.describe("on the Backups page", () => {
+          const screen = screenNamed("backups settings");
+          test.use({
+            backend: atTheLargestSystemText(screen.backend("android")),
+          });
+
+          test("breaks no word of the buttons that back up and restore", async ({
+            page,
+          }) => {
+            await visit(page, screen, "android");
+
+            for (const name of ["Back up now", "Restore…"]) {
+              await expectSaidInFull(
+                page.getByRole("button", { name, exact: true }),
+              );
+            }
+          });
+
+          test("gives each of those buttons a row of its own", async ({
+            page,
+          }) => {
+            await visit(page, screen, "android");
+            const [backUp, restore] = await Promise.all(
+              ["Back up now", "Restore…"].map((name) =>
+                edgesOf(page.getByRole("button", { name, exact: true })),
+              ),
+            );
+
+            expect(restore?.top).toBeGreaterThanOrEqual(backUp?.bottom ?? 0);
+          });
+        });
+
+        test.describe("on the Permissions page", () => {
+          const screen = screenNamed("permissions");
+          test.use({
+            backend: atTheLargestSystemText(screen.backend("android")),
+          });
+
+          test("breaks no word of what a permission is for and whether it is given", async ({
+            page,
+          }) => {
+            await visit(page, screen, "android");
+            const rows = page
+              .getByRole("list", { name: "Permissions" })
+              .getByRole("listitem");
+            await expect(rows).not.toHaveCount(0);
+
+            for (const row of await rows.all()) {
+              expect(await brokenWords(row)).toEqual([]);
+            }
+          });
+        });
+
+        test.describe("in History", () => {
+          const screen = screenNamed("history");
+          test.use({
+            backend: atTheLargestSystemText(screen.backend("android")),
+          });
+
+          test("leaves no separator alone on a line", async ({ page }) => {
+            await visit(page, screen, "android");
+            const entries = page.locator("[data-history-book]");
+            await expect(entries).not.toHaveCount(0);
+
+            const alone = await entries.evaluateAll((links) =>
+              links.flatMap((link) => {
+                const texts = document.createTreeWalker(
+                  link,
+                  NodeFilter.SHOW_TEXT,
+                );
+                const found: string[] = [];
+                while (texts.nextNode() !== null) {
+                  const text = texts.currentNode;
+                  const words = text.textContent ?? "";
+                  const lineAt = (at: number) => {
+                    const range = document.createRange();
+                    range.setStart(text, at);
+                    range.setEnd(text, at + 1);
+                    return Math.round(range.getBoundingClientRect().top);
+                  };
+                  for (const { index } of words.matchAll(/(?<=\S\s)·/g)) {
+                    if (lineAt(index) !== lineAt(index - 2)) {
+                      found.push(words);
+                    }
+                  }
+                }
+                return found;
+              }),
+            );
+
+            expect(alone).toEqual([]);
+          });
+        });
+
+        test.describe("while folders are counted in first launch", () => {
+          const screen = screenNamed(
+            "first launch folder linking with two folders counting",
+          );
+          test.use({
+            backend: atTheLargestSystemText(screen.backend("android")),
+          });
+
+          test("keeps the count beside the folder's own words", async ({
+            page,
+          }) => {
+            await visit(page, screen, "android");
+            const counts = page.locator("[data-report-capture-changing]");
+            await expect(counts).toHaveCount(2);
+
+            for (const count of await counts.all()) {
+              expectBeside(await wordsOf(count), await edgesOf(count));
+            }
+          });
+        });
+      });
+    }
+  },
+);
+
+for (const phone of PHONES) {
+  for (const width of WIDTHS) {
+    test.describe(
+      `the reader's top bar on a ${String(width)} wide ${phone} phone`,
+      { tag: "@native" },
+      () => {
+        test.use({
+          viewport: { width, height: HEIGHT },
+          backend: atTheLargestSystemText(
+            readerBackend(
+              phone === "ios" ? onPlatform("ios").backend : DEFAULT_BACKEND,
+            ),
+          ),
+        });
+
+        test("grows with the largest text around both its lines and leaves the page in the middle", async ({
+          platform,
+          page,
+        }) => {
+          test.skip(platform !== phone, "each phone in its own web view");
+          await growTextToTheLargest(page, phone);
+          await servePages(page);
+          await page.goto(`/read/${BOOK_ID}`);
+          await waitForTheBook(page);
+          const jump = page.getByRole("button", { name: /Jump to a book$/ });
+          if (!(await jump.isVisible())) {
+            await page.keyboard.press("m");
+          }
+          await expect(jump).toBeVisible();
+
+          const bar = await edgesOf(page.locator("main header").first());
+          const lines = jump.locator(":scope > span");
+          await expect(lines).toHaveCount(2);
+          for (const line of await lines.all()) {
+            const { top, bottom } = await edgesOf(line);
+            expect(top).toBeGreaterThanOrEqual(bar.top - SUBPIXEL);
+            expect(bottom).toBeLessThanOrEqual(bar.bottom + SUBPIXEL);
+          }
+          const { top, bottom } = await edgesOf(
+            page.locator("main img, main canvas").first(),
+          );
+          expect(Math.abs(top - (HEIGHT - bottom))).toBeLessThanOrEqual(1);
+        });
+      },
+    );
+  }
 }

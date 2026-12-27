@@ -54,6 +54,9 @@ export function historyWhen(
 
 export const TITLE_END = " ·";
 
+/** Keeps the separator with the title's last word where the title can wrap. */
+export const JOINED_TITLE_END = "\u00A0·";
+
 export function leftOffWords(
   entry: Pick<HistoryEntry, "readTo" | "startedAtMs" | "utcOffsetMinutes">,
   group: HistoryGroupName,

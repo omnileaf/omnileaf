@@ -78,7 +78,7 @@
         <OutlinedField
           label={m.backups_copy_password()}
           labelFor={fieldId}
-          labelClass="bg-sheet"
+          labelClass="bg-native-sheet"
           isInvalid={copy.isTooLong}
           isEmpty={copy.password === ""}
         >
@@ -135,7 +135,7 @@
             <OutlinedField
               label={m.backups_copy_confirm()}
               labelFor={confirmId}
-              labelClass="bg-sheet"
+              labelClass="bg-native-sheet"
               isInvalid={copy.isMismatched}
               isEmpty={copy.confirmation === ""}
               {...copy.isMismatched ? { trailing: problemMark } : {}}
@@ -177,7 +177,7 @@
         </div>
       {/if}
     </div>
-    <div class="flex justify-end gap-sm" {@attach marksActionRow}>
+    <div class="flex flex-wrap justify-end gap-sm" {@attach marksActionRow}>
       <Button
         type="button"
         variant="plain"

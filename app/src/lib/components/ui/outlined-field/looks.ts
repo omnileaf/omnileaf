@@ -4,6 +4,10 @@ export const OUTLINED_FIELD_BOX =
 export const OUTLINED_FIELD_LABEL =
   "absolute inset-s-md inset-bs-none -translate-y-1/2 px-xs text-native-group-footer/native-group-footer tracking-native-group-footer text-muted";
 
+/** Large text can need more room than the outline's edge gives a label, which then stands over the field instead. */
+export const OUTLINED_FIELD_LABEL_ABOVE =
+  "-translate-y-full field-rests:-translate-y-1/2";
+
 export const OUTLINED_FIELD_LABEL_RESTS =
   "android:-ms-px android:transition-[inset-block-start,translate,font-size,line-height,letter-spacing] android:duration-fade android:ease-out field-rests:pointer-events-none field-rests:inset-bs-1/2 field-rests:inset-e-md field-rests:truncate field-rests:text-body field-rests:tracking-native-row-title";
 
