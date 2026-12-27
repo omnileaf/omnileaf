@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
+  import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import {
     EmptyDescription,
     EmptyMedia,
@@ -111,6 +112,7 @@
       class="pointer-events-auto flex flex-wrap justify-center gap-sm"
     >
       <button
+        {@attach keepsRound}
         type="button"
         aria-disabled={isRetrying ? "true" : undefined}
         class={look.tryAgain}
@@ -129,7 +131,12 @@
         />
         {m.reader_try_again()}
       </button>
-      <button type="button" class={look.nextPage} onclick={onNextPage}>
+      <button
+        {@attach keepsRound}
+        type="button"
+        class={look.nextPage}
+        onclick={onNextPage}
+      >
         {m.reader_next_page()}
         <ReaderIcon
           name="chevron-right"
