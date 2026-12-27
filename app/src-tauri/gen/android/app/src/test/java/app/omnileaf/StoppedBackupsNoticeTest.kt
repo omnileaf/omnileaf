@@ -38,6 +38,13 @@ class StoppedBackupsNoticeTest {
     }
 
     @Test
+    fun `counts days as a calendar does, however few hours of the first are left`() {
+        settle(ZonedDateTime.parse("2026-12-24T00:10:00+11:00[Australia/Sydney]"))
+
+        assertEquals(listOf("post"), notices.calls)
+    }
+
+    @Test
     fun `says it once from the third day on, however often backups fail after that`() {
         settle(ZonedDateTime.parse("2026-12-24T00:10:00+11:00[Australia/Sydney]"))
         settle(firstFailure.plusDays(4))
