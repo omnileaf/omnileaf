@@ -260,11 +260,11 @@ test("holds a new entry only once its own step back for the last overlay has lan
   let closed = 0;
   const releaseSheet = overlays.hold(() => undefined);
   releaseSheet();
+  await Promise.resolve();
 
   overlays.hold(() => {
     closed += 1;
   });
-  await Promise.resolve();
   const pushedWhileStepping = page.entries.pushed;
   page.goBack();
   const pushedOnceLanded = page.entries.pushed;
@@ -278,6 +278,7 @@ test("settles a give-back once its last step back lands, never pushing the overl
   const { overlays, page } = overlayBack();
   const releaseSheet = overlays.hold(() => undefined);
   releaseSheet();
+  await Promise.resolve();
   overlays.hold(() => undefined);
   const settled = { isDone: false };
 
@@ -753,8 +754,10 @@ interface Entry {
   readonly step: number;
 }
 
-/** A browser that lands each step back in a task of its own, at the entry it was asked for from, and SvelteKit asking before each change of page. */
-function browser() {
+type Engine = "chromium" | "webkit";
+
+/** A browser that lands each step back in a task of its own, at the entry it was asked for from, or as WebKit does with the newest step in place of one still on its way, and SvelteKit asking before each change of page. */
+function browser(engine: Engine = "chromium") {
   const library: Entry = { url: "/", step: 0 };
   const settings: Entry = { url: "/settings", step: 1 };
   const backups: Entry = { url: "/settings/backups", step: 2 };
@@ -764,11 +767,14 @@ function browser() {
   let pageAt = backups;
   let queued: readonly number[] = [];
   const here = (): Entry => entries[at] ?? library;
-  const headed = (): number => queued.at(-1) ?? at;
+  let stepsAsked: readonly number[] = [];
+  const headed = (): number =>
+    engine === "webkit" ? at : (queued.at(-1) ?? at);
   const step = (by: number): void => {
+    stepsAsked = [...stepsAsked, by];
     const target = headed() + by;
     if (target >= 0 && target < entries.length) {
-      queued = [...queued, target];
+      queued = engine === "webkit" ? [target] : [...queued, target];
     }
   };
   const history: PageHistory = {
@@ -827,10 +833,19 @@ function browser() {
     overlays,
     delays,
     pressBack: (times = 1) => {
-      for (let press = 0; press < times; press += 1) {
+      const stepBack = (): void => {
         step(-1);
+      };
+      for (let press = 0; press < times; press += 1) {
+        if (!overlays.makesBackWait(stepBack)) {
+          stepBack();
+        }
       }
     },
+    loseSteps: () => {
+      queued = [];
+    },
+    stepsAsked: () => stepsAsked,
     landNext: async () => {
       land(true);
       await settle();
@@ -1005,4 +1020,193 @@ test("takes Back again when the step that returns to the page never lands", () =
   expect([isKept, whileReturning]).toEqual([true, true]);
   expect(overlays.mustGiveBackBeforeLeaving()).toBe(false);
   expect([listeningWhileReturning, page.listening()]).toEqual([1, 0]);
+});
+
+test("hands the entry of an overlay that closes to one that opens at the same moment, with no step through history", async () => {
+  const { overlays, page } = overlayBack();
+  let closed = 0;
+  const releaseMenu = overlays.hold(() => undefined);
+
+  releaseMenu();
+  overlays.hold(() => {
+    closed += 1;
+  });
+  await settle();
+  const entries = { ...page.entries };
+  page.goBack();
+
+  expect(entries).toMatchObject({ pushed: 1, backed: 0 });
+  expect(closed).toBe(1);
+});
+
+test("gives back the entries of two overlays that close as one opens, and then holds one of its own", async () => {
+  const at = browser();
+  const releaseSheet = at.overlays.hold(() => undefined);
+  const releaseMenu = at.overlays.hold(() => undefined);
+
+  releaseMenu();
+  releaseSheet();
+  const dialog = openIn(at.overlays);
+  await at.settle();
+  const entriesHeld = at.overlayEntries();
+  at.pressBack();
+  await at.settle();
+
+  expect(entriesHeld).toBe(1);
+  expect([dialog.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+    false,
+    "/settings/backups",
+    0,
+  ]);
+});
+
+test("will take back as soon as an overlay is open, though it waits for its entry", async () => {
+  const { overlays } = overlayBack();
+  const waiting = follower();
+  const releaseMenu = overlays.hold(() => undefined);
+  releaseMenu();
+  await settle();
+  const whileClosing = overlays.willTakeBack();
+
+  overlays.hold(() => undefined, waiting);
+  overlays.followBack(STARTED);
+
+  expect([whileClosing, overlays.willTakeBack()]).toEqual([false, true]);
+  expect(waiting.steps).toEqual([STARTED]);
+});
+
+async function closeMenu(at: ReturnType<typeof browser>): Promise<void> {
+  openIn(at.overlays).close();
+  await settle();
+}
+
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`closes what opened after a menu for one Back pressed while the menu's step is on its way in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays);
+
+    at.pressBack();
+    await at.settle();
+
+    expect(dialog.backs()).toBe(1);
+    expect([dialog.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+      false,
+      "/settings/backups",
+      0,
+    ]);
+    expect(at.stepsAsked()).toEqual([-1, -1]);
+  });
+
+  test(`closes what opened after a menu for a Back pressed before it opened in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+
+    at.pressBack();
+    const dialog = openIn(at.overlays);
+    await at.settle();
+
+    expect([dialog.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+      false,
+      "/settings/backups",
+      0,
+    ]);
+  });
+
+  test(`closes what opened after a menu and then leaves for two Backs pressed while the menu's step is on its way in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays);
+
+    at.pressBack(2);
+    await at.settle();
+
+    expect([dialog.isOpen(), at.page(), at.entry()]).toEqual([
+      false,
+      "/settings",
+      "/settings",
+    ]);
+  });
+
+  test(`leaves for a second Back pressed while the one that waited is on its way in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays);
+    at.pressBack();
+    await at.landNext();
+
+    at.pressBack();
+    await at.settle();
+
+    expect([dialog.isOpen(), at.page()]).toEqual([false, "/settings"]);
+  });
+
+  test(`leaves the page once for one Back pressed while a menu's step is on its way and nothing opened in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+
+    at.pressBack();
+    await at.settle();
+
+    expect([at.page(), at.entry()]).toEqual(["/settings", "/settings"]);
+    expect(at.stepsAsked()).toEqual([-1, -1]);
+  });
+
+  test(`keeps a busy overlay and its page through two Backs that waited in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays, BUSY);
+
+    at.pressBack(2);
+    await at.settle();
+
+    expect([dialog.isOpen(), dialog.backs()]).toEqual([true, 2]);
+    expect([at.page(), at.entry(), at.overlayEntries()]).toEqual([
+      "/settings/backups",
+      "/settings/backups",
+      1,
+    ]);
+  });
+}
+
+test("lets a Back through at once while nothing is closing", async () => {
+  const at = browser();
+  const waits = [at.overlays.makesBackWait(() => undefined)];
+  await closeMenu(at);
+  await at.settle();
+  openIn(at.overlays);
+
+  waits.push(at.overlays.makesBackWait(() => undefined));
+
+  expect(waits).toEqual([false, false]);
+});
+
+test("makes a Back that waited once the step it waited for is given up", async () => {
+  const at = browser();
+  await closeMenu(at);
+  at.pressBack();
+  at.loseSteps();
+  await at.settle();
+  const whileWaiting = at.stepsAsked();
+
+  at.delays.pass(GIVE_BACK_SETTLES_MS);
+  await at.settle();
+
+  expect([whileWaiting, at.stepsAsked()]).toEqual([[-1], [-1, -1]]);
+});
+
+test("makes the next Back that waited when the one before it never lands, and then lets Backs through again", async () => {
+  const at = browser();
+  await closeMenu(at);
+  at.pressBack(2);
+  await at.landNext();
+  at.loseSteps();
+  await at.settle();
+
+  at.delays.pass(GIVE_BACK_SETTLES_MS);
+  await at.settle();
+
+  expect(at.page()).toBe("/settings");
+  expect(at.stepsAsked()).toEqual([-1, -1, -1]);
+  expect(at.overlays.makesBackWait(() => undefined)).toBe(false);
 });

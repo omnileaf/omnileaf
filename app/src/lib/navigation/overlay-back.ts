@@ -19,6 +19,7 @@ import {
   depth,
   entryStateOf,
   followsHistoryForBack,
+  letBacksWait,
   tellAndroidHowFarBack,
 } from "./android-back";
 import type { BackGestureStep } from "./back-preview";
@@ -82,6 +83,11 @@ function isGiveable(entry: HeldEntry): boolean {
   );
 }
 
+/** Whether an overlay is open and has yet to get its entry, which it does once the entries before it are given back. */
+function isAwaitingEntry(entry: HeldEntry): boolean {
+  return !entry.isPushed && !entry.isGivenBack;
+}
+
 /** Back closes an overlay unless it says it is still open afterwards, as one busy with what it was asked to do is. */
 const CLOSES = (): boolean => false;
 
@@ -93,7 +99,9 @@ export class OverlayBack {
   #held: readonly HeldEntry[] = [];
   #following: BackFollower | undefined;
   #stepsOwed: readonly number[] = [];
-  #releasedTogether = 0;
+  #releasedTogether: readonly HeldEntry[] = [];
+  #backsWaiting: readonly (() => void)[] = [];
+  #stopAwaitingBack: (() => void) | undefined;
   #waiting: readonly (() => void)[] = [];
   #lastLanding: Event | undefined;
   #keptPageFrom: Event | undefined;
@@ -169,8 +177,8 @@ export class OverlayBack {
 
   followBack(step: BackGestureStep): void {
     if (step.kind === "started") {
-      this.#following = this.#held.findLast((entry) =>
-        isGiveable(entry),
+      this.#following = this.#held.findLast(
+        (entry) => isGiveable(entry) || isAwaitingEntry(entry),
       )?.follower;
     }
     this.#following?.follow(step);
@@ -180,7 +188,18 @@ export class OverlayBack {
   }
 
   willTakeBack(): boolean {
-    return this.#held.some((entry) => isGiveable(entry));
+    return this.#held.some(
+      (entry) => isGiveable(entry) || isAwaitingEntry(entry),
+    );
+  }
+
+  /** Answers whether a Back has to wait until the entries being given back are, since until then it would step past what is open. */
+  makesBackWait(back: () => void): boolean {
+    if (!this.#isSettling() && !this.#hasBacksToTake()) {
+      return false;
+    }
+    this.#backsWaiting = [...this.#backsWaiting, back];
+    return true;
   }
 
   async giveBack(): Promise<void> {
@@ -213,8 +232,47 @@ export class OverlayBack {
   #landed(landing: Event): void {
     if (landing !== this.#lastLanding) {
       this.#lastLanding = landing;
+      this.#stopAwaitingBack?.();
+      this.#stopAwaitingBack = undefined;
       this.#backed(landing);
+      this.#takeWaitingBackSoon();
     }
+  }
+
+  #hasBacksToTake(): boolean {
+    return (
+      this.#backsWaiting.length > 0 || this.#stopAwaitingBack !== undefined
+    );
+  }
+
+  /** SvelteKit may be in the middle of asking about the landing that ends the wait, and has its answer by the next microtask. */
+  #takeWaitingBackSoon(): void {
+    if (this.#backsWaiting.length > 0) {
+      queueMicrotask(() => {
+        this.#takeWaitingBack();
+      });
+    } else {
+      this.#stopWhenIdle();
+    }
+  }
+
+  /** WebKit makes one step of two asked for together, so each Back that waited is taken once the one before it has landed. */
+  #takeWaitingBack(): void {
+    const [back, ...later] = this.#backsWaiting;
+    if (
+      back === undefined ||
+      this.#isSettling() ||
+      this.#keptPageFrom !== undefined ||
+      this.#stopAwaitingBack !== undefined
+    ) {
+      return;
+    }
+    this.#backsWaiting = later;
+    this.#stopAwaitingBack = this.#after(GIVE_BACK_SETTLES_MS, () => {
+      this.#stopAwaitingBack = undefined;
+      this.#takeWaitingBackSoon();
+    });
+    back();
   }
 
   #isSettling(): boolean {
@@ -222,7 +280,7 @@ export class OverlayBack {
   }
 
   #isGivingBack(): boolean {
-    return this.#stepsOwed.length > 0 || this.#releasedTogether > 0;
+    return this.#stepsOwed.length > 0 || this.#releasedTogether.length > 0;
   }
 
   #stepBack(steps: number): void {
@@ -246,7 +304,7 @@ export class OverlayBack {
   #givingBackIsDone(): void {
     this.#pushWaiting();
     this.#settleWaiting();
-    this.#stopWhenIdle();
+    this.#takeWaitingBackSoon();
   }
 
   #push(entry: HeldEntry): void {
@@ -349,15 +407,10 @@ export class OverlayBack {
     this.#held = this.#held.filter((held) => held !== entry);
     if (isGiveable(entry)) {
       entry.isGivenBack = true;
-      this.#releasedTogether += 1;
-      if (this.#releasedTogether === 1) {
+      this.#releasedTogether = [...this.#releasedTogether, entry];
+      if (this.#releasedTogether.length === 1) {
         queueMicrotask(() => {
-          const together = this.#releasedTogether;
-          this.#releasedTogether = 0;
-          this.#stepBack(together);
-          if (!this.#isGivingBack()) {
-            this.#givingBackIsDone();
-          }
+          this.#giveBackReleased();
         });
       }
     }
@@ -365,16 +418,48 @@ export class OverlayBack {
     this.#tell();
   }
 
+  #giveBackReleased(): void {
+    const released = this.#releasedTogether;
+    this.#releasedTogether = [];
+    if (!this.#isHandedOver(released)) {
+      this.#stepBack(released.length);
+    }
+    if (!this.#isGivingBack()) {
+      this.#givingBackIsDone();
+    }
+  }
+
+  /** An overlay that opens as another closes takes its entry over, which leaves no step on its way for a Back to overtake. */
+  #isHandedOver(released: readonly HeldEntry[]): boolean {
+    const [closed, ...others] = released;
+    const opened = this.#held.find((entry) => isAwaitingEntry(entry));
+    if (
+      closed === undefined ||
+      opened === undefined ||
+      others.length > 0 ||
+      this.#isSettling()
+    ) {
+      return false;
+    }
+    opened.pushed = closed.pushed;
+    opened.isPushed = true;
+    return true;
+  }
+
   #pushWaiting(): void {
     for (const entry of this.#held) {
-      if (!entry.isPushed && !entry.isGivenBack) {
+      if (isAwaitingEntry(entry)) {
         this.#push(entry);
       }
     }
   }
 
   #stopWhenIdle(): void {
-    if (this.#held.length === 0 && !this.#isSettling()) {
+    if (
+      this.#held.length === 0 &&
+      !this.#isSettling() &&
+      !this.#hasBacksToTake()
+    ) {
       this.#stopListening?.();
       this.#stopListening = undefined;
     }
@@ -410,6 +495,8 @@ const windowHistory: PageHistory = {
 const overlays = new OverlayBack(windowHistory, tellAndroidHowFarBack, () =>
   followsHistoryForBack(currentPlatform()),
 );
+
+letBacksWait((back) => overlays.makesBackWait(back));
 
 export const willOverlayTakeBack = (): boolean => overlays.willTakeBack();
 
