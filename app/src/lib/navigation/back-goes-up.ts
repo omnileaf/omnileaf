@@ -31,6 +31,7 @@ import {
   navigateTo,
 } from "./navigate-to";
 import { giveBackOverlayEntries, mustLeaveOverlays } from "./overlay-back";
+import { pageOpening } from "./page-opening";
 import { isInAppShellAt } from "./sections";
 import { type HistoryMove, moveTo } from "./up-history";
 
@@ -61,6 +62,8 @@ export interface BackGuardEnvironment {
   readonly after: AfterDelay;
   readonly mustLeaveOverlays: () => boolean;
   readonly leaveOverlays: () => Promise<void>;
+  /** Counts a page as opening while it waits, until it is let go or Back calls it off. */
+  readonly holdOpening: (calledOff: () => void) => () => void;
 }
 
 let isAppSteppingBack = false;
@@ -83,7 +86,8 @@ const BROWSER: BackGuardEnvironment = {
     onMount(() => taps.takenBy(run));
   },
   gotoByTap: navigateByTap,
-  headedTo: () => navigating.to?.url,
+  headedTo: () =>
+    pageOpening.isCalledOff(navigating.to) ? undefined : navigating.to?.url,
   depth: () => depth.level,
   stepBackBy: (steps) => {
     history.go(-steps);
@@ -104,6 +108,7 @@ const BROWSER: BackGuardEnvironment = {
   },
   mustLeaveOverlays,
   leaveOverlays: giveBackOverlayEntries,
+  holdOpening: (calledOff) => pageOpening.hold(calledOff),
 };
 
 export type EntriesEnvironment = Pick<
@@ -157,8 +162,33 @@ export function makeBackGoUp(
   let isAwaitingSteps = false;
   let settle: (() => void) | undefined;
   let waiting: Followed | undefined;
+  let letGoOfWaiting = (): void => undefined;
   let didRecover = false;
   let underWay: Followed | undefined;
+
+  function planFor({ url }: Followed): HistoryMove {
+    return isInAppShellAt(url.pathname)
+      ? planMove(entries.paths, url.pathname)
+      : { kind: "push" };
+  }
+
+  function opensAPage(link: Followed): boolean {
+    return planFor(link).kind === "push" && link.url.href !== env.pageAt().href;
+  }
+
+  function wait(link: Followed): void {
+    dropWaiting();
+    waiting = link;
+    if (opensAPage(link)) {
+      letGoOfWaiting = env.holdOpening(dropWaiting);
+    }
+  }
+
+  function dropWaiting(): void {
+    letGoOfWaiting();
+    letGoOfWaiting = () => undefined;
+    waiting = undefined;
+  }
 
   async function move(link: Followed, options?: MoveOptions): Promise<void> {
     underWay = link;
@@ -245,7 +275,7 @@ export function makeBackGoUp(
       if (env.depth() < landsAt) {
         isOvertaken = true;
         if (waiting !== undefined && isOlderThan(waiting, back)) {
-          waiting = undefined;
+          dropWaiting();
         }
       }
     });
@@ -281,7 +311,7 @@ export function makeBackGoUp(
 
   async function followWaiting(): Promise<void> {
     const link = waiting;
-    waiting = undefined;
+    dropWaiting();
     if (
       link !== undefined &&
       !isOlderThan(link, env.steps.backs) &&
@@ -297,7 +327,7 @@ export function makeBackGoUp(
 
   /** A Back asked for before a tap would arrive after the move the tap makes at once, and undo it. */
   async function followOnceStepsArrive(link: Followed): Promise<void> {
-    waiting = link;
+    wait(link);
     if (isSteppingBack || isAwaitingSteps) {
       return;
     }
@@ -331,9 +361,7 @@ export function makeBackGoUp(
       return;
     }
     didRecover = false;
-    const planned: HistoryMove = isInAppShellAt(link.url.pathname)
-      ? planMove(entries.paths, link.url.pathname)
-      : { kind: "push" };
+    const planned = planFor(link);
     if (planned.kind === "push") {
       await move(link);
       return;
@@ -364,7 +392,7 @@ export function makeBackGoUp(
   }
 
   async function followOnceOverlaysAreLeft(link: Followed): Promise<void> {
-    waiting = link;
+    wait(link);
     await stepBack(entries.depthBehind(0), env.leaveOverlays, {
       passesThrough: true,
     });

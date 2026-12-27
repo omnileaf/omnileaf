@@ -14,6 +14,7 @@ import {
   HistorySteps,
   STEP_SILENCE_MS,
 } from "./history-steps";
+import { PageOpening } from "./page-opening";
 
 type Registered<T> = (navigation: T) => void;
 
@@ -73,6 +74,11 @@ class FakeBrowser {
   tellsOfMovesLate = false;
   #told: URL | undefined;
   isSteppingBack = false;
+  readonly opening = new PageOpening({
+    loading: () => undefined,
+    stayHere: () => undefined,
+    stepBack: () => undefined,
+  });
   readonly overlays: Overlays = {
     holds: false,
     leave: () => Promise.resolve(),
@@ -115,6 +121,7 @@ class FakeBrowser {
     after: this.#delay,
     mustLeaveOverlays: () => this.overlays.holds,
     leaveOverlays: () => this.overlays.leave(),
+    holdOpening: (calledOff) => this.opening.hold(calledOff),
   };
 
   #goBack(steps: number, by: { readonly isPersonsBack: boolean }): void {
@@ -888,4 +895,51 @@ test("drops a page tapped just before the person's Back where every page is kept
   await ticks();
 
   expect(browser.history).toEqual(["/"]);
+});
+
+test("drops a page tapped over something open when Back calls it off before that is left", async () => {
+  const { browser } = guarded();
+  const left = Promise.withResolvers<undefined>();
+  browser.overlays.holds = true;
+  browser.overlays.leave = async () => {
+    await left.promise;
+    browser.overlays.holds = false;
+  };
+
+  browser.click("/series/1");
+  const answer = browser.opening.callOff(() => undefined);
+  left.resolve(undefined);
+  await ticks();
+
+  expect(answer).toBe(true);
+  expect(browser.gone).toEqual([]);
+  expect(browser.history).toEqual(["/"]);
+});
+
+test("counts a page tapped as waiting to open only until it is asked for", async () => {
+  const { browser } = guarded();
+  browser.overlays.holds = true;
+  browser.overlays.leave = () => {
+    browser.overlays.holds = false;
+    return Promise.resolve();
+  };
+
+  browser.click("/series/1");
+  const whileWaiting = browser.opening.isUnderWay;
+  await ticks();
+
+  expect([whileWaiting, browser.opening.isUnderWay]).toEqual([true, false]);
+  expect(browser.history).toEqual(["/", "/series/1"]);
+});
+
+test("leaves a tap on a section to the Back after it, since that page takes the place of the one shown", async () => {
+  const { browser } = guarded();
+  browser.open("/browse");
+  browser.overlays.holds = true;
+  browser.overlays.leave = () => new Promise(() => undefined);
+
+  browser.click("/history");
+  await ticks();
+
+  expect(browser.opening.isUnderWay).toBe(false);
 });
