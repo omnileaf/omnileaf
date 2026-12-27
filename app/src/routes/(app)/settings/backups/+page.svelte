@@ -209,6 +209,10 @@
     choosing?.kind === "recent" ? choosing.id : undefined,
   );
 
+  function recentKey({ place, file }: RecentId): string {
+    return `${place}/${file}`;
+  }
+
   function isFetched(id: RecentId): boolean {
     return (
       choosingRecent?.place === id.place && choosingRecent.file === id.file
@@ -233,13 +237,15 @@
     );
   }
 
-  const statusJobs = $derived(
-    [
-      longWorks.shown.find(({ kind }) => kind.kind === "backingUp"),
-      showsFetchInRecent ? undefined : fetching,
-      isInDialog ? undefined : restoring,
-    ].flatMap((work) => (work === undefined ? [] : [shownJob(work)])),
-  );
+  const fetchingInStatus = $derived(showsFetchInRecent ? undefined : fetching);
+  const statusJobs = $derived([
+    shownJob(longWorks.shown.find(({ kind }) => kind.kind === "backingUp")),
+    shownJob(fetchingInStatus ?? (isInDialog ? undefined : restoring)),
+  ]);
+  let restoreButton = $state<HTMLElement | null>(null);
+  const recentRows = $state<
+    Record<string, HTMLButtonElement | null | undefined>
+  >({});
 
   const clock = $derived({ now: Date.now(), hourCycle: timeFormat.hourCycle });
   const status = $derived(page.status);
@@ -342,6 +348,7 @@
       <BackupStatusBlock
         {words}
         jobs={statusJobs}
+        fetchedFrom={restoreButton}
         onLineAction={chooseFolder}
         onBatterySettings={() => {
           void openSettingsOrWarn(
@@ -366,6 +373,7 @@
         {page.isBackingUp ? m.backups_backing_up() : m.backups_back_up_now()}
       </Button>
       <Button
+        bind:ref={restoreButton}
         type="button"
         variant="outline"
         aria-haspopup="dialog"
@@ -460,11 +468,13 @@
       <section aria-labelledby={recentId}>
         <h2 id={recentId} class={FLUSH_LIST_HEADING}>{m.backups_recent()}</h2>
         <ul class="flex flex-col">
-          {#each page.recent as backup (`${backup.id.place}/${backup.id.file}`)}
+          {#each page.recent as backup (recentKey(backup.id))}
+            {@const key = recentKey(backup.id)}
             {@const isBusy = isFetched(backup.id)}
             {@const job = isBusy ? shownJob(fetching) : undefined}
             <li data-backup-at={backup.atMs} class="flex flex-col">
               <SettingActionRow
+                bind:ref={recentRows[key]}
                 label={recentTitle(backup, clock)}
                 description={job?.words ??
                   (screenshotMode.isOn && backup.kind === "automatic"
@@ -478,13 +488,12 @@
                   void restore.choose({ kind: "recent", id: backup.id });
                 }}
               />
-              {#if isBusy}
-                <LongJobProgress
-                  {job}
-                  line="none"
-                  class={[FLUSH_BLEED, "ps-lg pe-xl pbe-sm"]}
-                />
-              {/if}
+              <LongJobProgress
+                {job}
+                line="none"
+                startedFrom={recentRows[key]}
+                class={[FLUSH_BLEED, "ps-lg pe-xl pbe-sm"]}
+              />
             </li>
           {/each}
         </ul>

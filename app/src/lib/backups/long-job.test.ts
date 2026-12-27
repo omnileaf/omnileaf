@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -223,4 +223,42 @@ test("the words' space stays when only the words go", async () => {
 
   expect(withSpace).toBe(withWords);
   expect(top()).toBeLessThan(withWords);
+});
+
+describe("where the focus goes once Cancel is gone", () => {
+  const ENDINGS = [
+    ["the fetch is given up", []],
+    ["the file is checked", [fetching({ stage: "checking" })]],
+  ] as const;
+
+  for (const [ending, underWay] of ENDINGS) {
+    test(`to what started the fetch when ${ending} while Cancel holds it`, async () => {
+      const screen = await render(LongJobHarness, { underWay: [fetching()] });
+      await pass(2_000);
+      const cancel = screen.getByRole("button", { name: "Cancel" });
+      await expect.element(cancel).toBeVisible();
+      cancel.element().focus();
+
+      await screen.rerender({ underWay });
+
+      await expect.element(cancel).not.toBeInTheDocument();
+      await expect
+        .element(screen.getByRole("button", { name: "Start" }))
+        .toHaveFocus();
+    });
+
+    test(`nowhere when ${ending} while something else holds it`, async () => {
+      const screen = await render(LongJobHarness, { underWay: [fetching()] });
+      await pass(2_000);
+      const cancel = screen.getByRole("button", { name: "Cancel" });
+      await expect.element(cancel).toBeVisible();
+      const other = screen.getByRole("button", { name: "Other" });
+      other.element().focus();
+
+      await screen.rerender({ underWay });
+
+      await expect.element(cancel).not.toBeInTheDocument();
+      await expect.element(other).toHaveFocus();
+    });
+  }
 });

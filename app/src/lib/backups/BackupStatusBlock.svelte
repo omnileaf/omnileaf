@@ -9,12 +9,15 @@
   let {
     words,
     jobs = [],
+    fetchedFrom,
     onLineAction,
     onBatterySettings,
   }: {
     words: StatusWords;
-    /** What runs long now, in place of where the last backup went. */
-    jobs?: readonly LongJob[];
+    /** What runs long now, in place of where the last backup went, each kind of work in a place it keeps. */
+    jobs?: readonly (LongJob | undefined)[];
+    /** The control that began a fetch shown here. */
+    fetchedFrom?: HTMLElement | null | undefined;
     onLineAction: () => void;
     onBatterySettings: () => void;
   } = $props();
@@ -30,9 +33,7 @@
 
   const JOB_PLACES = [0, 1];
   const headingId = $props.id();
-  const isCancellable = $derived(
-    jobs.some(({ cancel }) => cancel !== undefined),
-  );
+  const isCancellable = $derived(jobs.some((job) => job?.cancel !== undefined));
 </script>
 
 <section
@@ -57,13 +58,14 @@
   >
     {words.value}
   </p>
-  {#if jobs.length === 0}
+  {#if jobs.every((job) => job === undefined)}
     <p class={[LINE, TONES[words.lineTone]]}>{words.line}</p>
   {/if}
   {#each JOB_PLACES as place (place)}
     <LongJobProgress
       job={jobs[place]}
-      class={place === 0 ? undefined : "mbs-sm"}
+      startedFrom={fetchedFrom}
+      class={place === 0 || jobs[0] === undefined ? undefined : "mbs-sm"}
     />
   {/each}
   {#if words.lineAction !== undefined}

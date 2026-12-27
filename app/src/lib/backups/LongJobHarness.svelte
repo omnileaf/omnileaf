@@ -21,6 +21,13 @@
     },
   });
   const work = $derived(long.shown[0]);
+  let starter = $state<HTMLElement | null>(null);
 </script>
 
-<LongJobProgress job={work && longJob(work, onCancel)} {line} />
+<button type="button" bind:this={starter}>Start</button>
+<button type="button">Other</button>
+<LongJobProgress
+  job={work && longJob(work, onCancel)}
+  {line}
+  startedFrom={starter}
+/>

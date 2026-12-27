@@ -37,6 +37,8 @@
   const ROW =
     "flex inline-full items-center gap-lg px-lg py-sm text-start min-block-native-row-two";
 
+  let restoreButton = $state<HTMLElement | null>(null);
+
   function restoreFile(): void {
     if (!isChoosing) {
       onRestoreFile();
@@ -84,6 +86,7 @@
     </li>
     <li class="relative rule-above">
       <button
+        bind:this={restoreButton}
         type="button"
         aria-busy={isChoosing || undefined}
         aria-disabled={isChoosing || undefined}
@@ -101,7 +104,12 @@
           isChoosing,
         )}
       </button>
-      <LongJobProgress {job} line="none" class="ms-native-row pe-xl pbe-sm" />
+      <LongJobProgress
+        {job}
+        line="none"
+        startedFrom={restoreButton}
+        class="ms-native-row pe-xl pbe-sm"
+      />
     </li>
   </ul>
   {#snippet actions()}

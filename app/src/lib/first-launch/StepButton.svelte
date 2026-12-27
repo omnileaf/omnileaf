@@ -12,6 +12,7 @@
   } from "./step-button.ts";
 
   let {
+    ref = $bindable(null),
     kind,
     disabled = false,
     isBusy = false,
@@ -19,6 +20,7 @@
     onclick,
     children,
   }: {
+    ref?: HTMLElement | null;
     kind: StepButtonKind;
     disabled?: boolean;
     isBusy?: boolean;
@@ -41,6 +43,7 @@
 
 {#if isSetupPage}
   <Button
+    bind:ref
     type="button"
     variant={setupVariantOf(kind)}
     {disabled}
@@ -52,6 +55,7 @@
   </Button>
 {:else}
   <Button
+    bind:ref
     type="button"
     look={kind}
     {disabled}

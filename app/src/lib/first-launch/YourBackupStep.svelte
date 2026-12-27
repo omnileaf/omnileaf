@@ -36,6 +36,8 @@
     onRestore: () => void;
     onChooseAnother: () => void;
   } = $props();
+
+  let anotherButton = $state<HTMLElement | null>(null);
 </script>
 
 <StepFrame step="your-backup" {onBack}>
@@ -49,7 +51,11 @@
     made={madeWords(preview, hourCycle, usesStandIns)}
     holds={holdsWords(usesStandIns ? null : preview.holds)}
   />
-  <LongJobProgress {job} line={isRestoring ? "none" : "words"} />
+  <LongJobProgress
+    {job}
+    line={isRestoring ? "none" : "words"}
+    startedFrom={anotherButton}
+  />
   {#snippet actions()}
     <StepButton
       kind="primary"
@@ -60,6 +66,7 @@
       {isRestoring ? m.backups_restoring() : m.backups_restore_confirm()}
     </StepButton>
     <StepButton
+      bind:ref={anotherButton}
       kind="quiet"
       disabled={isRestoring}
       isWorking={isChoosing}

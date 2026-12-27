@@ -26,6 +26,7 @@
     readonly isBusy?: boolean;
     readonly disabled?: boolean;
     readonly class?: ClassValue;
+    ref?: HTMLButtonElement | null | undefined;
   }
 
   let {
@@ -37,6 +38,7 @@
     opensDialog = false,
     isBusy = false,
     disabled = false,
+    ref = $bindable(),
   }: Props = $props();
 
   const SPINNER_SIZE = 24;
@@ -57,6 +59,7 @@
 </script>
 
 <button
+  bind:this={ref}
   type="button"
   {disabled}
   aria-haspopup={opensDialog ? "dialog" : undefined}
