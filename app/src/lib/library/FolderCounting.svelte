@@ -84,9 +84,11 @@
       </span>
     {/if}
   {/if}
-  {place === undefined
-    ? label
-    : m.settings_summary_pair({ first: label, second: place })}
+  <span class="min-inline-none">
+    {place === undefined
+      ? label
+      : m.settings_summary_pair({ first: label, second: place })}
+  </span>
 </span>
 {#if look === "words-and-bar" && outcome.kind !== "queued"}
   <Progress

@@ -77,8 +77,9 @@ const TITLED_SCREENS = [
   "history",
 ] as const;
 /** Narrows DejaVu Sans, which a computer without Android's font falls back to, to a little over Roboto's width. */
-const ANDROID_FONT_STAND_IN =
-  '@font-face { font-family: Roboto; src: local("DejaVu Sans"); size-adjust: 95%; }';
+const TITLE_FONT_SIZE = "95%";
+/** Narrows it to the width of Roboto's own long words, which the rows are fitted to. */
+const ROW_FONT_SIZE = "91%";
 /** What each screen of long backup work must still say in full. */
 const LONG_BACKUP_WORK = [
   {
@@ -105,6 +106,23 @@ const LONG_BACKUP_WORK = [
     name: "welcome back fetching a backup",
     words: ["Getting the backup…"],
     buttons: ["Cancel"],
+  },
+] as const;
+/** Settings pages and first-launch steps whose rows hold more than words. */
+const FULL_ROWS = [
+  "library settings with a folder that looks empty",
+  "library settings with two folders counting",
+  "first launch folder linking with two folders counting",
+] as const;
+/** Rows whose control stands beside the words until one of them needs the control's room. */
+const ROWS_WITH_A_CONTROL = [
+  {
+    name: "library settings with a folder that looks empty",
+    movesAt: WIDTHS,
+    row: (page: Page) =>
+      page.locator("[data-slot=item]", { hasText: "Old comics" }),
+    words: "[data-slot=item-content]",
+    control: (row: Locator) => row.getByRole("button", { name: /^Remove / }),
   },
 ] as const;
 const HELD_CONTROLS = [
@@ -190,6 +208,96 @@ async function hold(control: Locator, phone: Phone): Promise<void> {
     { x: x + width / 2, y: y + height / 2 },
     { steps: 1 },
   );
+}
+
+async function drawInTheStandIn(page: Page, size: string): Promise<void> {
+  await page.addStyleTag({
+    content: `@font-face { font-family: Roboto; src: local("DejaVu Sans"); size-adjust: ${size}; }`,
+  });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** The words of a part that a line break runs through the middle of. */
+async function brokenWords(part: Locator): Promise<string[]> {
+  return part.evaluate((element) => {
+    const broken: string[] = [];
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode() !== null) {
+      const text = texts.currentNode;
+      for (const word of (text.textContent ?? "").matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        const lines = new Set(
+          [...range.getClientRects()].map((line) => Math.round(line.top)),
+        );
+        if (lines.size > 1) {
+          broken.push(word[0]);
+        }
+      }
+    }
+    return broken;
+  });
+}
+
+/** The words of a part that a line break runs through the middle of or an edge cuts, leaving out paths, file names and code, which may break. */
+async function wordsNotWhole(part: Locator): Promise<string[]> {
+  return part.evaluate((element, slack) => {
+    const found: string[] = [];
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode() !== null) {
+      const text = texts.currentNode;
+      const holder = text.parentElement;
+      if (
+        holder === null ||
+        holder.closest(".sr-only") !== null ||
+        !holder.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        })
+      ) {
+        continue;
+      }
+      let hidden = false;
+      let left = 0;
+      let right = window.innerWidth;
+      for (
+        let around: HTMLElement | null = holder;
+        around !== null;
+        around = around.parentElement
+      ) {
+        if (getComputedStyle(around).overflowX !== "visible") {
+          const edges = around.getBoundingClientRect();
+          if (edges.width <= 1) {
+            hidden = true;
+          }
+          left = Math.max(left, edges.left);
+          right = Math.min(right, edges.right);
+        }
+      }
+      if (hidden) {
+        continue;
+      }
+      for (const word of (text.textContent ?? "").matchAll(/\S+/g)) {
+        if (/[/-]|::|\.\w/.test(word[0])) {
+          continue;
+        }
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        const lines = [...range.getClientRects()];
+        if (
+          new Set(lines.map((line) => Math.round(line.top))).size > 1 ||
+          lines.some(
+            (line) => line.left < left - slack || line.right > right + slack,
+          )
+        ) {
+          found.push(word[0]);
+        }
+      }
+    }
+    return found;
+  }, SUBPIXEL);
 }
 
 /** Where a part's words are drawn, which can lie outside the box they were given. */
@@ -499,6 +607,67 @@ test.describe(
           });
         });
 
+        for (const name of FULL_ROWS) {
+          test.describe(name, () => {
+            const screen = screenNamed(name);
+            test.use({
+              backend: atTheLargestSystemText(screen.backend("android")),
+            });
+
+            test("breaks and cuts no word of its rows", async ({ page }) => {
+              await visit(page, screen, "android");
+              await drawInTheStandIn(page, ROW_FONT_SIZE);
+
+              const shown = page
+                .locator("body")
+                .or(page.getByRole("alertdialog"))
+                .last();
+
+              await expect.poll(() => wordsNotWhole(shown)).toEqual([]);
+            });
+          });
+        }
+
+        for (const { name, row, words, control } of ROWS_WITH_A_CONTROL.filter(
+          ({ movesAt }) => movesAt.some((narrow) => narrow === width),
+        )) {
+          test.describe(name, () => {
+            const screen = screenNamed(name);
+            test.use({
+              backend: atTheLargestSystemText(screen.backend("android")),
+            });
+
+            test("moves a control under the words that need its room, to the end of the row", async ({
+              page,
+            }) => {
+              await visit(page, screen, "android");
+              await drawInTheStandIn(page, ROW_FONT_SIZE);
+              const full = row(page).first();
+              const moved = control(full);
+
+              await expect
+                .poll(async () => (await edgesOf(moved)).top)
+                .toBeGreaterThanOrEqual(
+                  (await edgesOf(full.locator(words))).bottom - SUBPIXEL,
+                );
+              const { paddingRight, right, bottom } = await full.evaluate(
+                (element) => ({
+                  paddingRight: Number.parseFloat(
+                    getComputedStyle(element).paddingRight,
+                  ),
+                  right: element.getBoundingClientRect().right,
+                  bottom: element.getBoundingClientRect().bottom,
+                }),
+              );
+              const edges = await edgesOf(moved);
+              expect(edges.bottom).toBeLessThanOrEqual(bottom + SUBPIXEL);
+              expect(edges.right).toBeLessThanOrEqual(
+                right - paddingRight + SUBPIXEL,
+              );
+            });
+          });
+        }
+
         test.describe("on the Permissions page", () => {
           const screen = screenNamed("permissions");
           test.use({
@@ -586,6 +755,34 @@ test.describe(
   },
 );
 
+for (const width of WIDTHS) {
+  for (const { name, row, words, control } of ROWS_WITH_A_CONTROL) {
+    test.describe(
+      `${name} at the normal text size, ${String(width)} wide`,
+      { tag: "@native" },
+      () => {
+        const screen = screenNamed(name);
+        test.use({
+          viewport: { width, height: HEIGHT },
+          backend: screen.backend("android"),
+        });
+
+        test("keeps a control beside its words", async ({ platform, page }) => {
+          test.skip(platform !== "android", "Android's own rows");
+          await visit(page, screen, "android");
+          await drawInTheStandIn(page, ROW_FONT_SIZE);
+          const full = row(page).first();
+          const beside = await edgesOf(control(full));
+          const said = await edgesOf(full.locator(words));
+
+          expect(beside.left).toBeGreaterThanOrEqual(said.right);
+          expect(beside.top).toBeLessThan(said.bottom);
+        });
+      },
+    );
+  }
+}
+
 for (const { size, percent, inApp } of LARGE_TEXTS) {
   test.describe(`with ${size} on an Android phone`, { tag: "@native" }, () => {
     test.beforeEach(async ({ platform, page }) => {
@@ -605,8 +802,7 @@ for (const { size, percent, inApp } of LARGE_TEXTS) {
           page,
         }) => {
           await visit(page, screen, "android");
-          await page.addStyleTag({ content: ANDROID_FONT_STAND_IN });
-          await page.evaluate(() => document.fonts.ready);
+          await drawInTheStandIn(page, TITLE_FONT_SIZE);
           const title = page.getByRole("heading", { level: 1 });
           const labels = page
             .getByRole("navigation", { name: "Main" })

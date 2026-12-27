@@ -14,6 +14,7 @@
   import { AndroidMotion, fadeIn } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { folderTitle, type ShownFolder } from "./folder-title";
@@ -27,8 +28,8 @@
   const LOOKS = {
     android: {
       title: "text-native-row-title/native-row-title font-regular",
-      description: "text-native-row-subtitle wrap-anywhere",
-      detail: "text-native-row-subtitle wrap-anywhere text-muted",
+      description: "text-native-row-subtitle",
+      detail: "text-native-row-subtitle text-muted",
     },
     ios: {
       title: "truncate",
@@ -67,6 +68,10 @@
   const look = $derived(
     android.isOn ? LOOKS.android : isNative ? LOOKS.ios : LOOKS.standard,
   );
+
+  const textScale = new TextScale();
+  /** A path can hold a piece longer than any word, which breaks beside the actions until large text needs their room. */
+  const breaksAnywhere = $derived(android.isOn && !textScale.isLarge);
 
   const glyphSize = $derived(isNative ? IOS_ICON_SIZE : ICON_SIZE);
 
@@ -107,19 +112,24 @@
   look={android.isOn ? "row" : isNative ? "row-static" : "folder"}
   class={[
     isOwnCard && "windows:py-md windows:pe-lg",
-    android.isOn && "items-start android:max-medium:py-md",
+    android.isOn && "flex-wrap items-start gap-y-sm android:max-medium:py-md",
   ]}
 >
   {#if look === LOOKS.android}
-    <Icon
-      name={folder.kind === "home" ? "house" : "folder"}
-      class={[
-        "self-start",
-        status === undefined
-          ? "android:max-medium:text-muted"
-          : "android:max-medium:text-danger",
-      ]}
-    />
+    <span
+      class="flex flex-1 items-start gap-native-row-gap self-stretch max-inline-full"
+    >
+      <Icon
+        name={folder.kind === "home" ? "house" : "folder"}
+        class={[
+          "shrink-0",
+          status === undefined
+            ? "android:max-medium:text-muted"
+            : "android:max-medium:text-danger",
+        ]}
+      />
+      {@render words()}
+    </span>
   {:else}
     <ItemMedia
       class={isNative
@@ -136,13 +146,28 @@
         <Folder size={glyphSize} aria-hidden="true" />
       {/if}
     </ItemMedia>
+    {@render words()}
   {/if}
+  {#if android.isOn}
+    <span
+      {@attach actionsFollow}
+      class="ms-auto flex items-center self-center android:max-medium:gap-sm android:max-medium:self-start"
+    >
+      {@render action?.()}
+    </span>
+  {:else}
+    {@render action?.()}
+  {/if}
+</Item>
+
+{#snippet words()}
   <ItemContent>
     <ItemTitle class={look.title}>{folderTitle(folder)}</ItemTitle>
     <ItemDescription
       {@attach wordsFollow}
       class={[
         look.description,
+        breaksAnywhere && "wrap-anywhere",
         status !== undefined && "android:max-medium:text-danger",
       ]}
     >
@@ -154,22 +179,20 @@
       {/if}
     </ItemDescription>
     {#if statusLine !== undefined}
-      <div class={[look.detail, "android:max-medium:text-danger"]}>
+      <div
+        class={[
+          look.detail,
+          breaksAnywhere && "wrap-anywhere",
+          "android:max-medium:text-danger",
+        ]}
+      >
         {statusLine}
       </div>
     {/if}
     {#if detail !== undefined}
-      <div class={look.detail}>{@render detail(folder)}</div>
+      <div class={[look.detail, breaksAnywhere && "wrap-anywhere"]}>
+        {@render detail(folder)}
+      </div>
     {/if}
   </ItemContent>
-  {#if android.isOn}
-    <span
-      {@attach actionsFollow}
-      class="flex items-center self-center android:max-medium:gap-sm android:max-medium:self-start"
-    >
-      {@render action?.()}
-    </span>
-  {:else}
-    {@render action?.()}
-  {/if}
-</Item>
+{/snippet}
