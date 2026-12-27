@@ -1,17 +1,18 @@
 use rusqlite::Connection;
 
-use super::devices::{
-    Base, Device, FOLDER, GIVEN, Naming, Relay, Shown, exchange, folder_series, named_series,
+use super::{
+    devices::{Base, Device, FOLDER, Naming, Relay, Shown, exchange, folder_series, named_series},
+    titles::winning_title,
 };
 use crate::store::portable_backup::taken_of;
 
-const GIVEN_TO_THE_OLD: &str = "Sample Series Given Later";
-const GIVEN_TO_THE_NEW: &str = "Sample Series Kept";
-const ROUNDS_UNTIL_SETTLED: usize = 2;
+pub(super) const GIVEN_TO_THE_OLD: &str = "Sample Series Given Later";
+pub(super) const GIVEN_TO_THE_NEW: &str = "Sample Series Kept";
+pub(super) const ROUNDS_UNTIL_SETTLED: usize = 2;
 
 /// What happens on the device numbered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Event {
+pub(super) enum Event {
     Rescan(usize),
     EditOld(usize),
     EditNew(usize),
@@ -22,7 +23,7 @@ enum Event {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Syncing {
+pub(super) enum Syncing {
     AfterEveryEvent,
     OnlyAtTheEnd,
 }
@@ -155,7 +156,7 @@ impl<const DEVICES: usize> Sequences<'_, DEVICES> {
         }
     }
 
-    /// Syncs and rescans until nothing more is to be told, after which every device has to hold the same and all that was set on the old series, under any of its titles.
+    /// Syncs and rescans until nothing more is to be told, after which every device has to hold the same and all that was set on the old series, under the title the rules decide on.
     fn settle_alike(&self, mut relay: Relay, order: &[Event]) {
         let syncing = self.syncing;
         self.devices.iter().for_each(Device::keep_a_way_back);
@@ -169,16 +170,11 @@ impl<const DEVICES: usize> Sequences<'_, DEVICES> {
         self.devices.iter().for_each(Device::rescan_unchanged);
         let first = &self.devices[0];
         let shown = first.shown(named_series());
-        let title = shown.title.as_deref().unwrap_or_default();
-        assert!(
-            [GIVEN, GIVEN_TO_THE_OLD, GIVEN_TO_THE_NEW].contains(&title),
-            "{order:?} {syncing:?}: {title}"
-        );
         let is_unmarked = order
             .iter()
             .any(|event| matches!(event, Event::UnmarkNew(_)));
         let expected = Shown {
-            title: shown.title.clone(),
+            title: Some(winning_title(DEVICES, order, syncing).to_owned()),
             is_marked: shown.is_marked || !is_unmarked,
             ..Shown::everything()
         };
