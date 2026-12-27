@@ -249,6 +249,22 @@ impl Scanned {
         Some((folder.id, folder.is_available))
     }
 
+    async fn is_available(&self, name: &str) -> bool {
+        self.folder(name).await.unwrap().1
+    }
+
+    /// Rescans while the cloud folder is gone, then brings it back.
+    async fn misses_the_folder_once(&self) {
+        let (folder, aside) = (
+            self.shelf.device.join(CLOUD),
+            self.shelf.device.join("Aside"),
+        );
+        fs::rename(&folder, &aside).unwrap();
+        self.rescans().await.await.unwrap();
+        assert!(!self.is_available(CLOUD).await);
+        fs::rename(&aside, &folder).unwrap();
+    }
+
     async fn id(&self, name: &str) -> FolderId {
         self.folder(name).await.unwrap().0
     }
@@ -644,4 +660,46 @@ async fn a_scan_that_gives_way_a_second_time_tells_its_result() {
         RescanOutcome::Unreachable
     );
     background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_that_is_back_can_be_read_after_its_scan_gave_way() {
+    let scanned = Scanned::with_books_to_find("back-again").await;
+    scanned.misses_the_folder_once().await;
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let rescan = scanned.rescans_for_the_page().await;
+    is_asked_for(&held);
+
+    scanned.gives_way_to_a_removal(rescan).await;
+
+    assert!(scanned.is_available(CLOUD).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_folder_stays_missing_when_its_scan_gave_way_before_it_was_listed() {
+    let scanned = Scanned::with_books_to_find("still-missing").await;
+    scanned.misses_the_folder_once().await;
+    let held = scanned.shelf.leave_unanswered(PathBuf::from(CLOUD));
+    let rescan = scanned.rescans_for_the_page().await;
+    is_asked_for(&held);
+
+    scanned.gives_way_to_a_removal(rescan).await;
+
+    assert!(!scanned.is_available(CLOUD).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_that_is_back_can_be_read_after_adding_it_again_gave_way() {
+    let scanned = Scanned::with_books_to_find("added-again").await;
+    scanned.misses_the_folder_once().await;
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let library = Arc::clone(&scanned.library);
+    let adding = tokio::spawn(async move {
+        library.add_folder(cloud()).await.unwrap();
+    });
+    is_asked_for(&held);
+
+    scanned.gives_way_to_a_removal(adding).await;
+
+    assert!(scanned.is_available(CLOUD).await);
 }

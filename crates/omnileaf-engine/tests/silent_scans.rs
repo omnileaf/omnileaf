@@ -232,3 +232,25 @@ async fn stops_adding_a_folder_whose_app_falls_silent_and_tells_how_many_books_a
     scanned.rescan().await;
     assert_eq!(scanned.listed().await, BOOKS);
 }
+
+#[tokio::test]
+async fn a_folder_that_is_back_can_be_read_though_its_app_fell_silent_midway() {
+    let scanned = Scanned::new("back-then-silent").await;
+    scanned.write(0..2);
+    scanned.add().await;
+    let (folder, aside) = (
+        scanned.shelf.on_device(Path::new(FOLDER)),
+        scanned.shelf.on_device(Path::new("Aside")),
+    );
+    fs::rename(&folder, &aside).unwrap();
+    scanned.rescan().await;
+    assert!(!scanned.folder().await.1);
+    fs::rename(&aside, &folder).unwrap();
+    scanned.write(2..BOOKS);
+    scanned.shelf.falls_silent_after(FIRST_LATE);
+
+    let rescan = scanned.rescan().await;
+
+    assert_eq!(rescan.outcome, RescanOutcome::Unreachable);
+    assert!(scanned.folder().await.1);
+}

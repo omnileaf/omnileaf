@@ -89,8 +89,27 @@ pub(crate) struct Rescan {
     pub(crate) skipped_types: Vec<SkippedType>,
     /// Whether a book took its name and series from another of its files than before.
     pub(crate) has_named_books: bool,
-    /// How many books were left unread because the folder fell silent midway, which says nothing of whether it can be reached.
-    pub(crate) cut_short: Option<u32>,
+    /// Set when the scan ended before it had read the folder, which never says that the folder is gone.
+    pub(crate) cut_short: Option<CutShort>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum CutShort {
+    BeforeListing,
+    /// The folder was listed, so it is there.
+    AfterListing {
+        unread: u32,
+    },
+}
+
+impl CutShort {
+    /// How many of the books listed were left unread.
+    pub(crate) fn unread(self) -> u32 {
+        match self {
+            Self::BeforeListing => 0,
+            Self::AfterListing { unread } => unread,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -184,7 +203,9 @@ pub(crate) async fn rescan(
     if let Err(LibraryError::FolderFellSilent { unread, .. }) = &removed {
         let read_wrong = plan.finish().changes.unreadable_books.unwrap_or_default();
         return Ok(Rescan {
-            cut_short: Some(read_wrong.saturating_add(*unread)),
+            cut_short: Some(CutShort::AfterListing {
+                unread: read_wrong.saturating_add(*unread),
+            }),
             ..RescanOutcome::Unreachable.into()
         });
     }

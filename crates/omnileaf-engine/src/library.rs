@@ -108,7 +108,7 @@ use crate::{
     page_panels::PanelSessions,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
-    rescan::{Rescan, SeriesRenames, rescan},
+    rescan::{CutShort, Rescan, SeriesRenames, rescan},
     rescan_conditions::{RescanConditions, Storage},
     rescan_schedule::{Check, RescanSchedule},
     saturating_u32::saturating_u32,
@@ -892,10 +892,13 @@ impl Library {
                 )
                 .await?;
             let changes = match (result.cut_short, result.outcome) {
-                (Some(unread), _) => Some(crate::FileChanges {
-                    unreadable_books: Some(unread),
-                    ..crate::FileChanges::default()
-                }),
+                (Some(cut_short), _) => {
+                    self.note_cut_short(root, cut_short, None).await?;
+                    Some(crate::FileChanges {
+                        unreadable_books: Some(cut_short.unread()),
+                        ..crate::FileChanges::default()
+                    })
+                }
                 (None, outcome) => {
                     self.note_availability(root, &locator, None, standing_before, &outcome)
                         .await?;
@@ -3461,8 +3464,9 @@ impl Library {
             RescanOutcome::Unreachable.into()
         };
         self.let_reading_tree_go(&root.locator);
-        let is_told = if rescan.cut_short.is_some() {
-            false
+        let is_told = if let Some(cut_short) = rescan.cut_short {
+            self.note_cut_short(root.id, cut_short, root.unavailable_since_ms)
+                .await?
         } else {
             self.note_availability(
                 root.id,
@@ -3584,7 +3588,7 @@ impl Library {
         }
         self.store.database().settle_volume_counts().await?;
         Ok(Rescan {
-            cut_short: Some(unread),
+            cut_short: Some(CutShort::AfterListing { unread }),
             ..self.leave_unfinished(id, how)
         })
     }
@@ -3608,7 +3612,7 @@ impl Library {
             self.unfinished_scans.note(id, unfinished);
         }
         Rescan {
-            cut_short: Some(0),
+            cut_short: Some(CutShort::BeforeListing),
             ..RescanOutcome::Unreachable.into()
         }
     }
@@ -3915,6 +3919,35 @@ impl Library {
         }
     }
 
+    /// Takes a folder that was listed as there, however little of it was read, and never one as missing.
+    async fn note_cut_short(
+        &self,
+        root: RootId,
+        cut_short: CutShort,
+        unavailable_since_ms: Option<i64>,
+    ) -> Result<bool, LibraryError> {
+        match cut_short {
+            CutShort::BeforeListing => Ok(false),
+            CutShort::AfterListing { .. } => self.note_there(root, unavailable_since_ms).await,
+        }
+    }
+
+    async fn note_there(
+        &self,
+        root: RootId,
+        unavailable_since_ms: Option<i64>,
+    ) -> Result<bool, LibraryError> {
+        self.tree_standings.forget_failed_scan(root);
+        if unavailable_since_ms.is_none() {
+            return Ok(false);
+        }
+        self.store
+            .database()
+            .write(move |transaction| mark_root_available(transaction, root))
+            .await?;
+        Ok(true)
+    }
+
     /// Says whether readers of the library are to be told that what it holds of the folder changed.
     async fn note_availability(
         &self,
@@ -3924,6 +3957,9 @@ impl Library {
         standing_before: Option<TreeStanding>,
         outcome: &RescanOutcome,
     ) -> Result<bool, LibraryError> {
+        if matches!(outcome, RescanOutcome::Rescanned(_)) {
+            return self.note_there(root, unavailable_since_ms).await;
+        }
         let has_another_cause = if let (
             RescanOutcome::Unreachable,
             RootLocator::AndroidTree(tree),
@@ -3936,30 +3972,20 @@ impl Library {
             self.tree_standings.forget_failed_scan(root);
             false
         };
-        let database = self.store.database();
-        Ok(match (outcome, unavailable_since_ms) {
-            (RescanOutcome::Rescanned(_), None) => false,
-            (RescanOutcome::Rescanned(_), Some(_)) => {
-                database
-                    .write(move |transaction| mark_root_available(transaction, root))
-                    .await?;
-                true
-            }
-            (RescanOutcome::Unreachable | RescanOutcome::FoundEmpty, was_unavailable) => {
-                let since_ms = self.now_ms();
-                let looks_empty = matches!(outcome, RescanOutcome::FoundEmpty);
-                let is_new = was_unavailable.is_none();
-                let changed = database
-                    .write(move |transaction| {
-                        if is_new {
-                            mark_root_unavailable(transaction, root, since_ms)?;
-                        }
-                        note_root_looks_empty(transaction, root, looks_empty)
-                    })
-                    .await?;
-                is_new || changed || has_another_cause
-            }
-        })
+        let since_ms = self.now_ms();
+        let looks_empty = matches!(outcome, RescanOutcome::FoundEmpty);
+        let is_new = unavailable_since_ms.is_none();
+        let changed = self
+            .store
+            .database()
+            .write(move |transaction| {
+                if is_new {
+                    mark_root_unavailable(transaction, root, since_ms)?;
+                }
+                note_root_looks_empty(transaction, root, looks_empty)
+            })
+            .await?;
+        Ok(is_new || changed || has_another_cause)
     }
 
     fn noting_writes<'a>(
