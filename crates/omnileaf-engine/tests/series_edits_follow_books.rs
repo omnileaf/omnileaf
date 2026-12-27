@@ -212,6 +212,14 @@ impl Shelf {
         .unwrap()
     }
 
+    /// Forgets which series took over from others, as a library does not know it of joins older than that record.
+    async fn forget_how_series_joined(&self) {
+        self.database()
+            .write(|transaction| Ok(transaction.execute("DELETE FROM series_earlier", [])?))
+            .await
+            .unwrap();
+    }
+
     /// Sets everything on the series the first folder had by its own name, which holds no book any more.
     async fn edit_what_the_folder_left(&self) {
         let (_, linked) = self.folders.first().unwrap();
@@ -764,6 +772,7 @@ async fn gives_a_series_back_what_it_lost_before_edits_went_along() {
     shelf.tag("Sample Series 01/v02.cbz", 2, NAMING);
     shelf.rescan().await;
     shelf.edit_what_the_folder_left().await;
+    shelf.forget_how_series_joined().await;
     assert_eq!(shelf.kept(NAMED).await, nothing_kept());
 
     shelf.rescan().await;
@@ -885,6 +894,20 @@ async fn names_the_earlier_series_once_its_last_other_book_is_gone() {
         (title.as_str(), shelf.earlier_series(&title).await.overview),
         (GIVEN, vec![earlier])
     );
+}
+
+#[tokio::test]
+async fn names_the_earlier_series_of_a_renamed_folder_whose_other_book_was_deleted() {
+    let shelf = edited_shelf("follow-names-renamed-rest-gone").await;
+    let earlier = shelf.series(GIVEN).await.id;
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    fs::remove_file(shelf.path(0, "Sample Series 01/v02.cbz")).unwrap();
+    fs::rename(shelf.path(0, FOLDER), shelf.path(0, "Sample Series 05")).unwrap();
+
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [GIVEN]);
+    assert_eq!(shelf.earlier_series(GIVEN).await.opened, [earlier]);
 }
 
 #[tokio::test]
