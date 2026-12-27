@@ -6,6 +6,7 @@ use std::{
 };
 
 use omnileaf_formats::Storage;
+use omnileaf_sync_proto::BookId;
 use tokio::{sync::watch, time::sleep};
 
 use crate::{FolderId, ResultKept, library_removal::RemovedBooks, rescan::SeriesRenames};
@@ -58,6 +59,16 @@ impl UnfinishedScans {
             taken.is_some()
         });
         taken
+    }
+
+    /// Keeps books removed from the library out of it when the scans are finished.
+    pub(crate) fn leave_out(&self, removed: &[BookId]) {
+        self.0.send_if_modified(|scans| {
+            for scan in scans.values_mut() {
+                scan.removed_books.leave_out(removed);
+            }
+            false
+        });
     }
 
     pub(crate) fn holds(&self, id: FolderId) -> bool {

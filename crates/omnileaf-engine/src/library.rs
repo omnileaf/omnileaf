@@ -232,7 +232,7 @@ impl RescanRequest {
 
     fn bringing_back_under(folders: Vec<PathBuf>) -> Self {
         Self {
-            removed_books: RemovedBooks::BringingBackUnder(folders),
+            removed_books: RemovedBooks::bringing_back_under(folders),
             ..Self::UNASKED
         }
     }
@@ -3263,10 +3263,12 @@ impl Library {
             .database()
             .read(move |connection| expand(connection, &targets))
             .await?;
+        let to_remove = books.clone();
         let removed = self
             .store
-            .write(move |writer| writer.remove_books_from_library(&books))
+            .write(move |writer| writer.remove_books_from_library(&to_remove))
             .await?;
+        self.unfinished_scans.leave_out(&books);
         self.note_catalog_written();
         let files = match fate {
             FileFate::Keep => Vec::new(),

@@ -379,14 +379,7 @@ impl Scanned {
 
     /// Takes every book of the cloud folder out of the library, and the folder too.
     async fn removes_every_book(&self) {
-        let listed = self.library.series(LibraryListing::default(), None).await;
-        let series = listed.unwrap().series.into_iter();
-        let series = series.filter(|series| series.title == CLOUD_SERIES);
-        let targets: Vec<_> = series
-            .map(|series| RemovalTarget::Series { id: series.id })
-            .collect();
-        let removed = self.library.remove_from_library(&targets, FileFate::keep());
-        removed.await.unwrap();
+        self.removes_the_series().await;
         self.removes(CLOUD).await.await.unwrap();
     }
 
@@ -402,11 +395,29 @@ impl Scanned {
         self.write(0..BOOKS);
         self.adds_the_cloud_folder().await.unwrap();
         self.removes_every_book().await;
+        self.half_adds_the_cloud_folder().await;
+    }
+
+    async fn half_adds_the_cloud_folder(&self) {
         let held = self.shelf.hold(HELD_BOOK);
         let adding = self.adds_the_cloud_folder();
         is_asked_for(&held);
         self.gives_way_to_a_removal(adding).await;
         self.shelf.answers_again();
+    }
+
+    /// Takes the books listed so far out of the library, and says how many those were.
+    async fn removes_the_series(&self) -> usize {
+        let books = self.listed().await;
+        let listed = self.library.series(LibraryListing::default(), None).await;
+        let series = listed.unwrap().series.into_iter();
+        let series = series.filter(|series| series.title == CLOUD_SERIES);
+        let targets: Vec<_> = series
+            .map(|series| RemovalTarget::Series { id: series.id })
+            .collect();
+        let removed = self.library.remove_from_library(&targets, FileFate::keep());
+        removed.await.unwrap();
+        books
     }
 
     async fn lists_every_book_in_time(&self) -> bool {
@@ -851,6 +862,31 @@ async fn the_repeat_of_adding_a_folder_brings_its_removed_books_back() {
 
     assert!(scanned.lists_every_book_in_time().await);
     background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_repeat_leaves_out_books_removed_since_the_folder_was_added() {
+    let scanned = Scanned::new("removed-after-cut").await;
+    scanned.write(0..BOOKS);
+    scanned.half_adds_the_cloud_folder().await;
+    let removed = scanned.removes_the_series().await;
+    assert!((1..BOOKS).contains(&removed));
+
+    scanned.rescans().await.await.unwrap();
+
+    assert_eq!(scanned.listed().await, BOOKS - removed);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn adding_the_folder_once_more_brings_back_books_removed_since() {
+    let scanned = Scanned::new("added-once-more").await;
+    scanned.write(0..BOOKS);
+    scanned.half_adds_the_cloud_folder().await;
+    scanned.removes_the_series().await;
+
+    scanned.adds_the_cloud_folder().await.unwrap();
+
+    assert_eq!(scanned.listed().await, BOOKS);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -440,16 +440,45 @@ pub(crate) async fn identify<'a>(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RemovedBooks {
     LeftOut,
-    BringingBackUnder(Vec<PathBuf>),
+    BringingBack(Vec<BroughtBack>),
+}
+
+/// The books under a folder that come back, but those removed since that was asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BroughtBack {
+    under: PathBuf,
+    removed_since: BTreeSet<StoredBookId>,
+}
+
+impl BroughtBack {
+    fn holds(&self, book: StoredBookId, location: &Path) -> bool {
+        location.starts_with(&self.under) && !self.removed_since.contains(&book)
+    }
 }
 
 impl RemovedBooks {
+    pub(crate) fn bringing_back_under(folders: Vec<PathBuf>) -> Self {
+        let brought = folders.into_iter().map(|under| BroughtBack {
+            under,
+            removed_since: BTreeSet::new(),
+        });
+        Self::BringingBack(brought.collect())
+    }
+
+    pub(crate) fn leave_out(&mut self, removed: &[StoredBookId]) {
+        if let Self::BringingBack(brought) = self {
+            for one in brought {
+                one.removed_since.extend(removed);
+            }
+        }
+    }
+
     /// Brings back what either of the two does.
     pub(crate) fn and(self, other: Self) -> Self {
         match (self, other) {
-            (Self::BringingBackUnder(mut folders), Self::BringingBackUnder(others)) => {
-                folders.extend(others);
-                Self::BringingBackUnder(folders)
+            (Self::BringingBack(mut brought), Self::BringingBack(others)) => {
+                brought.extend(others);
+                Self::BringingBack(brought)
             }
             (Self::LeftOut, brought) | (brought, Self::LeftOut) => brought,
         }
@@ -477,28 +506,28 @@ pub(crate) async fn marked_to_leave_out<'a>(
     let marked = identities.removed().clone();
     match removed {
         RemovedBooks::LeftOut => Ok((marked, identities)),
-        RemovedBooks::BringingBackUnder(destinations) => {
-            let under = found_under(&batch, destinations, &identities);
-            let (bring_back, leave_out) = marked.into_iter().partition(|id| under.contains(id));
+        RemovedBooks::BringingBack(brought) => {
+            let found = found_among(&batch, brought, &identities);
+            let (bring_back, leave_out) = marked.into_iter().partition(|id| found.contains(id));
             restore(store, bring_back).await?;
             Ok((leave_out, identities))
         }
     }
 }
 
-fn found_under(
+fn found_among(
     books: &[&ScannedBook],
-    destinations: &[PathBuf],
+    brought: &[BroughtBack],
     identities: &BookIdentities,
 ) -> BTreeSet<StoredBookId> {
     books
         .iter()
-        .filter(|book| {
-            destinations
-                .iter()
-                .any(|destination| book.file.location.starts_with(destination))
+        .map(|book| {
+            let id = identities.of(&book.fingerprint, &book.file);
+            (id, &book.file.location)
         })
-        .map(|book| identities.of(&book.fingerprint, &book.file))
+        .filter(|(id, location)| brought.iter().any(|one| one.holds(*id, location)))
+        .map(|(id, _)| id)
         .collect()
 }
 
