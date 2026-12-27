@@ -117,7 +117,11 @@ impl Library {
             && import.change(ImportStatus::Active, ImportStatus::Linked(folder))
         {
             self.android_imports.note_filed(import);
-            scan.imported(&result);
+            if self.unfinished_scans.holds(folder) {
+                scan.cancelled();
+            } else {
+                scan.imported(&result);
+            }
             return Ok(());
         }
         self.discard_android_import(scan, import, linked, result)
@@ -188,6 +192,7 @@ impl Library {
             .scan_unless_wanted(
                 target,
                 layout,
+                ResultKept::UntilForgotten,
                 move || reading.is_stopping(),
                 |progress| scan.step(&progress),
             )

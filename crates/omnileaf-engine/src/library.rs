@@ -239,15 +239,16 @@ impl RescanRequest {
     fn finishing(scan: UnfinishedScan) -> Self {
         Self {
             removed_books: scan.removed_books,
+            kept: scan.kept,
             series_renames: scan.series_renames,
             finishes_another: true,
-            ..Self::UNASKED
         }
     }
 
     fn left_unfinished(&self) -> Option<UnfinishedScan> {
         (!self.finishes_another).then(|| UnfinishedScan {
             removed_books: self.removed_books.clone(),
+            kept: self.kept,
             series_renames: self.series_renames,
         })
     }
@@ -932,7 +933,7 @@ impl Library {
             });
         }
         let found = self
-            .scan_unless_wanted(target, layout, || false, on_progress)
+            .scan_unless_wanted(target, layout, starter.kept(), || false, on_progress)
             .await?;
         Ok(FolderScan {
             folder: linked,
@@ -3428,7 +3429,11 @@ impl Library {
         let scan_id = scan.id();
         let rescanned =
             Box::pin(self.rescan_root(id, turn, &how, |progress| scan.step(&progress))).await;
-        scan.rescanned(&rescanned);
+        if rescanned.is_ok() && self.unfinished_scans.holds(id) {
+            scan.left_to_its_repeat();
+        } else {
+            scan.rescanned(&rescanned);
+        }
         (scan_id, rescanned)
     }
 
@@ -3527,6 +3532,7 @@ impl Library {
         &self,
         target: Target,
         layout: Layout,
+        kept: ResultKept,
         should_stop: impl Fn() -> bool + Clone + Sync + Send + 'static,
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderScan, LibraryError> {
@@ -3541,7 +3547,11 @@ impl Library {
         ))
         .await?;
         if gave_way {
-            self.leave_unfinished(id, &RescanRequest::bringing_all_back());
+            let how = RescanRequest {
+                kept,
+                ..RescanRequest::bringing_all_back()
+            };
+            self.leave_unfinished(id, &how);
         }
         Ok(found)
     }

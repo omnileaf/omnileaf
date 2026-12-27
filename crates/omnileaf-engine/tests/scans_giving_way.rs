@@ -20,14 +20,15 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, FolderId, FolderRescan, FolderScan, Library, LibraryError, LibraryListing,
-    PowerMode, RescanConditions, RescanOutcome, RootLocator, SeriesBookListing,
-    Storage as StorageKind, TreeUri,
+    AndroidTree, FolderId, FolderRescan, FolderScan, FolderScanState, ImportStep, Library,
+    LibraryError, LibraryListing, PowerMode, RescanConditions, RescanOutcome, ResultKept,
+    RootLocator, ScanId, ScanStep, ScanTask, SeriesBookListing, Storage as StorageKind, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, LocalStorage, Storage, StoredFile};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_png};
 use support::{FixedClock, ScratchFolder};
 use tokio::{
+    sync::broadcast::Receiver,
     task::JoinHandle,
     time::{sleep, timeout},
 };
@@ -164,11 +165,30 @@ fn archive(seed: usize) -> Vec<u8> {
     cbz(&[page], Compression::Stored).unwrap()
 }
 
-fn cloud() -> RootLocator {
+fn cloud_tree() -> AndroidTree {
     let tree = TreeUri::parse(TREE.to_owned()).unwrap();
-    RootLocator::AndroidTree(
-        AndroidTree::new(tree, CLOUD.to_owned(), "Sample Cloud".to_owned()).unwrap(),
-    )
+    AndroidTree::new(tree, CLOUD.to_owned(), "Sample Cloud".to_owned()).unwrap()
+}
+
+fn cloud() -> RootLocator {
+    RootLocator::AndroidTree(cloud_tree())
+}
+
+/// The outcomes among the states told since the last look.
+fn outcomes_told(told: &mut Receiver<FolderScanState>) -> Vec<RescanOutcome> {
+    std::iter::from_fn(|| told.try_recv().ok())
+        .filter_map(|state| outcome_in(&state))
+        .collect()
+}
+
+fn outcome_in(state: &FolderScanState) -> Option<RescanOutcome> {
+    match &state.task {
+        ScanTask::Rescanning {
+            step: ScanStep::Finished { result },
+            ..
+        } => Some(result.outcome.clone()),
+        _ => None,
+    }
 }
 
 impl Scanned {
@@ -236,6 +256,47 @@ impl Scanned {
     async fn rescans(&self) -> JoinHandle<FolderRescan> {
         let (library, id) = (Arc::clone(&self.library), self.id(CLOUD).await);
         tokio::spawn(async move { library.rescan_folder(id).await.unwrap() })
+    }
+
+    /// Rescans as the folder settings do, which show the result until it is dismissed.
+    async fn rescans_for_the_page(&self) -> JoinHandle<()> {
+        let (library, id) = (Arc::clone(&self.library), self.id(CLOUD).await);
+        tokio::spawn(async move {
+            let ended = library.rescan_folder_followed(id, ResultKept::UntilForgotten);
+            assert_eq!(ended.await.failure, None);
+        })
+    }
+
+    async fn imports(&self) -> (ScanId, JoinHandle<()>) {
+        let queued = self.library.queue_android_import(cloud_tree()).await;
+        let import = queued.unwrap();
+        let (id, library) = (import.id(), Arc::clone(&self.library));
+        let running =
+            tokio::spawn(async move { library.run_android_import(import).await.unwrap() });
+        (id, running)
+    }
+
+    async fn gives_way_to_a_removal(&self, scan: JoinHandle<()>) {
+        let removed = timeout(SOON, self.removes(DEVICE).await).await;
+        removed.unwrap().unwrap();
+        timeout(SOON, scan).await.unwrap().unwrap();
+    }
+
+    fn outcomes_kept(&self) -> Vec<RescanOutcome> {
+        let kept = self.library.folder_scans().current();
+        kept.iter().filter_map(outcome_in).collect()
+    }
+
+    async fn keeps_an_outcome_in_time(&self) -> RescanOutcome {
+        let kept = timeout(WAIT, async {
+            loop {
+                if let Some(outcome) = self.outcomes_kept().pop() {
+                    return outcome;
+                }
+                sleep(Duration::from_millis(20)).await;
+            }
+        });
+        kept.await.unwrap()
     }
 
     async fn removes(&self, name: &str) -> JoinHandle<()> {
@@ -495,15 +556,7 @@ async fn a_folder_import_whose_app_is_silent_ends_when_cancelled() {
     let scanned = Scanned::new("import-cancelled").await;
     scanned.write(0..BOOKS);
     let held = scanned.shelf.hold(HELD_BOOK);
-    let RootLocator::AndroidTree(tree) = cloud() else {
-        panic!("the cloud folder is a tree");
-    };
-    let import = scanned.library.queue_android_import(tree).await.unwrap();
-    let id = import.id();
-    let running = {
-        let library = Arc::clone(&scanned.library);
-        tokio::spawn(async move { library.run_android_import(import).await.unwrap() })
-    };
+    let (id, running) = scanned.imports().await;
     is_asked_for(&held);
 
     let cancelled = timeout(SOON, scanned.library.cancel_android_import(id)).await;
@@ -511,4 +564,84 @@ async fn a_folder_import_whose_app_is_silent_ends_when_cancelled() {
     cancelled.unwrap().unwrap();
     running.await.unwrap();
     assert!(scanned.folder(CLOUD).await.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rescan_that_gave_way_tells_no_result_until_it_was_repeated() {
+    let scanned = Scanned::with_books_to_find("rescan-tells").await;
+    let background = scanned.runs_in_the_background();
+    let mut told = scanned.library.folder_scans().subscribe();
+    let mut replaced = scanned.library.folder_scans().subscribe_replaced();
+    scanned.library.set_book_open(true);
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let rescan = scanned.rescans_for_the_page().await;
+    is_asked_for(&held);
+
+    scanned.gives_way_to_a_removal(rescan).await;
+
+    assert_eq!(outcomes_told(&mut told), []);
+    assert_eq!(scanned.library.folder_scans().current(), []);
+    replaced.try_recv().unwrap();
+    scanned.shelf.answers_again();
+    scanned.library.set_book_open(false);
+    let outcome = scanned.keeps_an_outcome_in_time().await;
+    assert!(matches!(
+        outcome,
+        RescanOutcome::Rescanned(changes) if changes.unreadable_books == Some(0)
+    ));
+    assert_eq!(scanned.listed().await, BOOKS);
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_import_that_gave_way_tells_no_result_but_its_repeat_does() {
+    let scanned = Scanned::new("import-tells").await;
+    scanned.write(0..BOOKS);
+    let background = scanned.runs_in_the_background();
+    scanned.library.set_book_open(true);
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let (_, import) = scanned.imports().await;
+    is_asked_for(&held);
+
+    scanned.gives_way_to_a_removal(import).await;
+
+    let left = scanned.library.folder_scans().current();
+    assert!(left.iter().all(|state| matches!(
+        state.task,
+        ScanTask::Importing {
+            step: ImportStep::Cancelled,
+            ..
+        }
+    )));
+    assert!(scanned.folder(CLOUD).await.is_some());
+    scanned.shelf.answers_again();
+    scanned.library.set_book_open(false);
+    let outcome = scanned.keeps_an_outcome_in_time().await;
+    assert!(matches!(outcome, RescanOutcome::Rescanned(_)));
+    assert_eq!(scanned.listed().await, BOOKS);
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_that_gives_way_a_second_time_tells_its_result() {
+    let scanned = Scanned::with_books_to_find("second-tells").await;
+    let background = scanned.runs_in_the_background();
+    let mut told = scanned.library.folder_scans().subscribe();
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let rescan = scanned.rescans_for_the_page().await;
+    is_asked_for(&held);
+    let held_again = scanned.shelf.hold(HELD_BOOK);
+    scanned.gives_way_to_a_removal(rescan).await;
+    is_asked_for(&held_again);
+    assert_eq!(outcomes_told(&mut told), []);
+
+    let device = scanned.scratch.path().join(DEVICE);
+    let added = timeout(SOON, scanned.library.add_folder(device)).await;
+
+    added.unwrap().unwrap();
+    assert_eq!(
+        scanned.keeps_an_outcome_in_time().await,
+        RescanOutcome::Unreachable
+    );
+    background.abort();
 }

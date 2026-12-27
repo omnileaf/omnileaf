@@ -286,6 +286,10 @@ impl ScanLog {
         Some(changed)
     }
 
+    fn leave_out(&mut self, scan: ScanId) {
+        self.entries.retain(|entry| entry.state.scan != scan);
+    }
+
     fn forget(&mut self, forgotten: &[ScanId]) {
         self.entries.retain(|entry| {
             entry.state.task.is_running() || !forgotten.contains(&entry.state.scan)
@@ -386,6 +390,10 @@ impl FolderScans {
         for state in retold {
             self.tell(state);
         }
+        self.tell_all_again();
+    }
+
+    fn tell_all_again(&self) {
         if self.replaced.send(()).is_err() {
             tracing::trace!("no one follows the folder scans");
         }
@@ -517,6 +525,13 @@ impl ScanHandle {
     pub(crate) fn cancelled(mut self) {
         self.has_ended = true;
         self.scans.cancel_import(self.scan);
+    }
+
+    /// Ends a rescan another one repeats, which tells the result of both.
+    pub(crate) fn left_to_its_repeat(mut self) {
+        self.has_ended = true;
+        self.scans.log().leave_out(self.scan);
+        self.scans.tell_all_again();
     }
 
     pub(crate) fn added(mut self, result: &Result<FolderScan, LibraryError>) {
