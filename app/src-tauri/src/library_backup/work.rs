@@ -886,6 +886,19 @@ mod tests {
     }
 
     #[test]
+    fn a_fetch_that_ended_while_its_file_arrived_keeps_its_result_from_a_cancel() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::GettingFile);
+        let id = works.current().works[0].id;
+
+        fetch.ended(refused());
+        let is_cancelled = works.cancel(id);
+
+        assert!(!is_cancelled);
+        assert_eq!(told(&works), [(BackupStage::GettingFile, Some(refused()))]);
+    }
+
+    #[test]
     fn only_a_backup_somebody_chose_can_be_cancelled() {
         let kinds = [
             BackupWorkKind::GettingFile {

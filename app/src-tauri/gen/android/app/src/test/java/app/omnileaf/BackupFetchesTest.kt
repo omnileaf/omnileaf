@@ -171,6 +171,18 @@ class BackupFetchesTest {
     }
 
     @Test
+    fun `a cancel already on its way as the fetch ends leaves the thread's next work alone`() {
+        val staged = File(cache.root, "fetched")
+        val fetch = fetches.begin(staged.path)
+
+        val told = fetch.run { copied(backup::inputStream, staged) }
+        fetch.cancel()
+        val isNextInterrupted = Thread.interrupted()
+
+        assertEquals(BackupTransfer.Copied to false, told to isNextInterrupted)
+    }
+
+    @Test
     fun `cancelling one fetch leaves the other its file`() {
         val cancelled = File(cache.root, "cancelled")
         val kept = File(cache.root, "kept")
