@@ -27,16 +27,30 @@ interface Backs {
   readonly times?: number;
   /** Something to tap while what the button closes is still closing. */
   readonly thenTap?: Locator;
+  /** Something to tap once Back was pressed. */
+  readonly lastTap?: LastTap;
+}
+
+export interface LastTap {
+  readonly on: Locator;
+  /** How long after Back it is tapped: a number of milliseconds, or in the task of the Back. */
+  readonly after: typeof AT_ONCE | number;
+  /** How long the page is too busy to take anything in between, which makes the tap later still. */
+  readonly busyFor?: number;
 }
 
 /** Presses Back from inside the page by the name Android's shell calls, since a call from the test would come too late, and lets every step land. Answers whether each Back stayed in the app, as the shell closes the app for one that did not. */
 export async function clickThenBack(
   button: Locator,
-  { after, times = 1, thenTap }: Backs,
+  { after, times = 1, thenTap, lastTap }: Backs,
 ): Promise<boolean[]> {
   const next = await thenTap?.elementHandle();
+  const last = await lastTap?.on.elementHandle();
   return button.evaluate(
-    async (element, { tapped, wait, presses, quiet, ticks }) => {
+    async (
+      element,
+      { tapped, wait, presses, tappedLast, lastWait, busyFor, quiet, ticks },
+    ) => {
       const pass = (time: number): Promise<void> =>
         new Promise((resolve) => {
           setTimeout(resolve, time);
@@ -59,6 +73,14 @@ export async function clickThenBack(
       for (let press = 0; press < presses; press += 1) {
         stayed.push(window.__omnileafStepBack?.() ?? false);
       }
+      const freeAgain = performance.now() + busyFor;
+      while (performance.now() < freeAgain);
+      if (typeof lastWait === "number") {
+        await pass(lastWait);
+      }
+      if (tappedLast !== undefined) {
+        (tappedLast as HTMLElement).click();
+      }
       await pass(quiet);
       return stayed;
     },
@@ -66,6 +88,9 @@ export async function clickThenBack(
       tapped: next,
       wait: after,
       presses: times,
+      tappedLast: last,
+      lastWait: lastTap?.after,
+      busyFor: lastTap?.busyFor ?? 0,
       quiet: QUIET_MS,
       ticks: MICROTASKS_TO_UPDATE,
     },

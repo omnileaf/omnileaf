@@ -10,12 +10,27 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
-import { AT_ONCE, clickThenBack } from "./shell-backs.ts";
+import {
+  AT_ONCE,
+  clickThenBack,
+  type LastTap,
+  pressBack,
+} from "./shell-backs.ts";
 
 const LIBRARY_URL = /\/$/;
 const SERIES_URL = new RegExp(`/series/${SERIES_ID}$`);
 /** From the task of the tap to well after the step a closing menu takes, which lands within 30 to 80 ms. */
 const MOMENTS = [AT_ONCE, 0, 5, 16, 40, 100] as const;
+/** How soon after Back something else is tapped, from before the closing menu's step lands to after Back's own has. */
+const TAPS_AFTER_BACK: readonly (Omit<LastTap, "on"> & {
+  readonly moment: string;
+})[] = [
+  { moment: "at once", after: AT_ONCE },
+  { moment: "0 ms", after: 0 },
+  { moment: "30 ms", after: 30 },
+  { moment: "100 ms", after: 100 },
+  { moment: "at once, page busy for 300 ms", after: AT_ONCE, busyFor: 300 },
+];
 
 const UNREAD_BOOKS = Array.from(
   { length: 6 },
@@ -85,6 +100,23 @@ async function expectTheLibrary(page: Page): Promise<void> {
   await expect(
     page.getByRole("heading", { level: 1, name: "Library" }),
   ).toBeVisible();
+}
+
+function historyTab(page: Page): Locator {
+  return page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "History" });
+}
+
+async function expectHistoryOverTheLibrary(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "History" }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  expect(await pressBack(page)).toEqual([true]);
+  await expectTheLibrary(page);
 }
 
 test.describe("Back while a menu is closing", { tag: "@native" }, () => {
@@ -223,4 +255,39 @@ test.describe("Back while a menu is closing", { tag: "@native" }, () => {
     expect(answers).toEqual([false]);
     await expect(page).toHaveURL(LIBRARY_URL);
   });
+
+  for (const { moment, ...tap } of TAPS_AFTER_BACK) {
+    test(`opens the section tapped after a Back that waits for a closing menu (${moment})`, async ({
+      page,
+    }) => {
+      const sheet = await openMenu(page);
+
+      const answers = await clickThenBack(
+        sheet.getByRole("button", { name: "Mark read", exact: true }),
+        { after: AT_ONCE, lastTap: { on: historyTab(page), ...tap } },
+      );
+
+      expect(answers).toEqual([true]);
+      await expectHistoryOverTheLibrary(page);
+    });
+
+    test(`opens the section tapped after two Backs, with one menu opened as another closes (${moment})`, async ({
+      page,
+    }) => {
+      const sheet = await openMenu(page);
+
+      const answers = await clickThenBack(
+        sheet.getByRole("button", { name: "Mark read", exact: true }),
+        {
+          after: AT_ONCE,
+          times: 2,
+          thenTap: more(page, 3),
+          lastTap: { on: historyTab(page), ...tap },
+        },
+      );
+
+      expect(answers).toEqual([true, true]);
+      await expectHistoryOverTheLibrary(page);
+    });
+  }
 });
