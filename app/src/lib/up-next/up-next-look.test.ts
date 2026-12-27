@@ -5,6 +5,8 @@ import { render } from "vitest-browser-svelte";
 import "../../app.css";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { overwriteGetLocale } from "#lib/paraglide/runtime.js";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
@@ -33,6 +35,19 @@ const LARGEST_SYSTEM_SCALE = "2";
 const LARGEST_APP_SCALE = "1.3";
 const SPACELESS_TITLE = "Volume_4_The_Lighthouse_Keeper_and_the_Long_Winter";
 
+const STATS_ROOMS = [280, 320, 360, 412, 480] as const;
+const STATS_TEXT_SCALES = [1, 1.3, 1.6, 2, 2.6] as const;
+const STATS_SUMMARIES = {
+  usual: { readSeconds: 72 * 60, pageCount: 192, secondsPerPage: 23 },
+  long: {
+    readSeconds: (12 * 60 + 48) * 60,
+    pageCount: 1248,
+    secondsPerPage: 118,
+  },
+} as const;
+const STATS_GAPS = { android: 16, ios: 16, linux: 8 } as const;
+const WIDE_CARD_PX = 480;
+
 const NEVER_ANSWERS = new Promise<never>(() => undefined);
 
 beforeEach(() => {
@@ -43,6 +58,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+  overwriteGetLocale(() => "en");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.documentElement.style.removeProperty("--system-inset-top");
@@ -77,6 +93,13 @@ function boxOf(element: Element | null | undefined): DOMRect {
   return element.getBoundingClientRect();
 }
 
+function boxed(element: Element | undefined): Element {
+  if (element === undefined) {
+    throw new Error("the card drew no stat");
+  }
+  return element;
+}
+
 function cardHolding(element: Element): Element {
   const card = element.closest("[data-slot=card]");
   if (card === null) {
@@ -107,6 +130,80 @@ function expectCentredInItsColumn(section: Element): void {
     Number.parseFloat(style.paddingBottom) -
     boxOf(section).bottom;
   expectNear(above, below);
+}
+
+async function statsOn(
+  platform: keyof typeof STATS_GAPS,
+  room: number,
+  scale: number,
+  summary: (typeof STATS_SUMMARIES)[keyof typeof STATS_SUMMARIES],
+): Promise<Element[]> {
+  document.body.replaceChildren();
+  followCorePlatform(platform);
+  document.documentElement.style.setProperty("--text-scale", String(scale));
+  await page.viewport(room, PHONE.height);
+  await render(ReadingStats, {
+    title: "Volume 3",
+    ...summary,
+    isOnPhone: platform !== "linux",
+  });
+  return [
+    m.reader_stat_reading(),
+    m.reader_stat_pages({ count: summary.pageCount }),
+    m.reader_stat_a_page(),
+  ].map((label) => {
+    const stat = page.getByText(label, { exact: true }).element().parentElement;
+    if (stat === null) {
+      throw new Error(`the card drew no stat for ${label}`);
+    }
+    return stat;
+  });
+}
+
+/** The words a line break runs through, save one too wide for the card alone. */
+function wordsBrokenIn(stat: Element, room: number): string[] {
+  const broken: string[] = [];
+  for (const line of stat.children) {
+    const text = line.firstChild;
+    if (!(text instanceof Text)) {
+      throw new Error("the stat holds more than words");
+    }
+    for (const word of text.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      const pieces = [...range.getClientRects()];
+      const width = pieces.reduce((sum, piece) => sum + piece.width, 0);
+      const lines = new Set(pieces.map(({ top }) => top));
+      if (lines.size > 1 && width <= room) {
+        broken.push(word[0]);
+      }
+    }
+  }
+  return broken;
+}
+
+function isStacked(stats: readonly Element[]): boolean {
+  const starts = new Set(stats.map((stat) => boxOf(stat).left));
+  const tops = new Set(stats.map((stat) => boxOf(stat).top));
+  expect([starts.size, tops.size].toSorted()).toEqual([1, stats.length]);
+  return starts.size === 1;
+}
+
+/** The width the stats need side by side: the time by its longest word, the two short ones on a line each. */
+function roomNeeded(stats: readonly Element[], gap: number): number {
+  const widths = stats.map((stat, index) => {
+    const copy = stat.cloneNode(true);
+    if (!(copy instanceof HTMLElement)) {
+      throw new Error("the stat is no element");
+    }
+    copy.style.cssText = `position: absolute; min-width: 0; max-width: none; width: ${index === 0 ? "min-content" : "max-content"}`;
+    document.body.append(copy);
+    const { width } = copy.getBoundingClientRect();
+    copy.remove();
+    return width;
+  });
+  return widths.reduce((sum, width) => sum + width, 0) + 2 * gap;
 }
 
 function channels(colour: string): number[] {
@@ -391,4 +488,51 @@ test("sets each reading stat's value 4px over its label, as the board does", asy
         valueBox.getBoundingClientRect().bottom,
     ).toBe(STAT_VALUE_TO_LABEL);
   }
+});
+
+for (const platform of ["android", "ios", "linux"] as const) {
+  for (const locale of ["en", "en-XA"] as const) {
+    for (const [length, summary] of Object.entries(STATS_SUMMARIES)) {
+      test(`stacks a ${length} reading summary only where its words need the room on ${platform} in ${locale}`, async () => {
+        overwriteGetLocale(() => locale);
+        const drawn = new Set<boolean>();
+
+        for (const room of STATS_ROOMS) {
+          for (const scale of STATS_TEXT_SCALES) {
+            const at = `${String(room)}px at ${String(scale)}`;
+            const stats = await statsOn(platform, room, scale, summary);
+            const card = cardHolding(boxed(stats[0]));
+            const style = getComputedStyle(card);
+            const inside =
+              card.clientWidth -
+              Number.parseFloat(style.paddingLeft) -
+              Number.parseFloat(style.paddingRight);
+
+            const stacked = isStacked(stats);
+
+            drawn.add(stacked);
+            expect(
+              stats.flatMap((stat) => wordsBrokenIn(stat, inside)),
+              at,
+            ).toEqual([]);
+            expect(card.scrollWidth, at).toBeLessThanOrEqual(card.clientWidth);
+            expect(stacked, at).toBe(
+              roomNeeded(stats, STATS_GAPS[platform]) > inside,
+            );
+          }
+        }
+
+        expect(drawn).toEqual(new Set([false, true]));
+      });
+    }
+  }
+}
+
+test("gives the reading stats a third of the card each on desktop", async () => {
+  const stats = await statsOn("linux", WIDE_CARD_PX, 1, STATS_SUMMARIES.usual);
+
+  const [time, pages, pace] = stats.map((stat) => boxOf(stat));
+
+  expect(pages?.width).toBeCloseTo(time?.width ?? 0, 1);
+  expect(pace?.width).toBeCloseTo(time?.width ?? 0, 1);
 });

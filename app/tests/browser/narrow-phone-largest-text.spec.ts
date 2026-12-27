@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { brokenWords } from "./broken-words.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
@@ -38,6 +39,11 @@ const TITLE_WIDTHS = [320, 360, 412] as const;
 const HEIGHT = 640;
 const ANDROID_LARGEST_PERCENT = 200;
 const SUBPIXEL = 0.5;
+const LONG_READ = {
+  readSeconds: (12 * 60 + 48) * 60,
+  pageCount: 1248,
+  secondsPerPage: 37,
+};
 const FITTING_SCREENS = {
   android: [
     "library a newer Omnileaf wrote",
@@ -152,29 +158,6 @@ async function hold(control: Locator, phone: Phone): Promise<void> {
   );
 }
 
-/** The words of a part that a line break runs through the middle of. */
-async function brokenWords(part: Locator): Promise<string[]> {
-  return part.evaluate((element) => {
-    const broken: string[] = [];
-    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode() !== null) {
-      const text = texts.currentNode;
-      for (const word of (text.textContent ?? "").matchAll(/\S+/g)) {
-        const range = document.createRange();
-        range.setStart(text, word.index);
-        range.setEnd(text, word.index + word[0].length);
-        const lines = new Set(
-          [...range.getClientRects()].map((line) => Math.round(line.top)),
-        );
-        if (lines.size > 1) {
-          broken.push(word[0]);
-        }
-      }
-    }
-    return broken;
-  });
-}
-
 /** Where a part's words are drawn, which can lie outside the box they were given. */
 async function wordsOf(part: Locator): Promise<Edges> {
   return part.evaluate((element) => {
@@ -230,11 +213,16 @@ for (const phone of PHONES) {
 
           test.describe("in the reader", () => {
             test.use({
-              backend: atTheLargestSystemText(
-                readerBackend(
-                  phone === "ios" ? onPlatform("ios").backend : DEFAULT_BACKEND,
+              backend: {
+                ...atTheLargestSystemText(
+                  readerBackend(
+                    phone === "ios"
+                      ? onPlatform("ios").backend
+                      : DEFAULT_BACKEND,
+                  ),
                 ),
-              ),
+                readingSummary: () => LONG_READ,
+              },
             });
 
             test.beforeEach(async ({ page }) => {
@@ -249,6 +237,19 @@ for (const phone of PHONES) {
                 await page.keyboard.press("m");
               }
               await expect(settings).toBeVisible();
+            });
+
+            test("draws the reading summary's words whole on Up next", async ({
+              page,
+            }) => {
+              await page.keyboard.press("End");
+              await turnToUpNext(page);
+              const summary = page.getByRole("group", {
+                name: /^Reading stats for /,
+              });
+              await expect(summary).toContainText("12 h 48 min");
+
+              await expectDrawnWhole(summary, width);
             });
 
             test("keeps the page and both bars to the window", async ({
