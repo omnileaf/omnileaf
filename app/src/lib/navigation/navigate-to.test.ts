@@ -22,13 +22,22 @@ vi.mock("$app/navigation", () => ({
   },
 }));
 
+vi.mock("$app/state", () => ({
+  page: {
+    url: new URL("/history?of=week", location.href),
+    state: { libraryTag: "Sea" },
+  },
+}));
+
 import {
   isMadeByApp,
+  isStaying,
   navigateAcrossOverlays,
   navigateByItself,
   navigateTo,
   navigationStartedTo,
   optionsOfLinkClick,
+  stayOnPage,
 } from "./navigate-to";
 
 const links: HTMLElement[] = [];
@@ -119,6 +128,23 @@ test("tells a page the app opened by itself from one the person stepped to", asy
 
   expect(found).toEqual([true, false]);
   expect(isMadeByApp(target)).toBe(false);
+});
+
+test("moves to the page shown as it stands to stay on it, and tells that move from one that opens the page", async () => {
+  const target = new URL("/history?of=week", location.href);
+  const found: boolean[] = [];
+  kit.whileStarting = () => {
+    found.push(isStaying(target));
+  };
+
+  await stayOnPage();
+  await navigateTo("/history?of=week");
+
+  expect(kit.seen[0]).toEqual([
+    "/history?of=week",
+    { replace: true, reset: false, state: { libraryTag: "Sea" } },
+  ]);
+  expect(found).toEqual([true, false]);
 });
 
 test("reads a link's replace and reset options from its own attributes", () => {
