@@ -1,6 +1,6 @@
 use std::{
     path::{Path, PathBuf},
-    time::Instant,
+    time::Duration,
 };
 
 use omnileaf_db::{
@@ -12,6 +12,7 @@ use omnileaf_db::{
     },
 };
 use omnileaf_sync_proto::{Fingerprint, ImageEntry};
+use omnileaf_testkit::{Pass, Sampling, SpeedTrial, TimingBudget};
 use rusqlite::Transaction;
 
 use crate::support::{ScratchFolder, library_config};
@@ -46,7 +47,7 @@ impl Library {
         self.database.write(change).await.unwrap();
     }
 
-    pub(crate) async fn record(&self, books: Vec<ScannedBook>) {
+    pub(crate) async fn record(&self, books: &[ScannedBook]) {
         for chunk in books.chunks(BOOKS_PER_WRITE) {
             let chunk = chunk.to_vec();
             self.write(move |transaction| record_scanned_books(transaction, &chunk).map(drop))
@@ -112,7 +113,22 @@ pub(crate) async fn add_folder(database: &Database, path: &str) -> RootId {
         .unwrap()
 }
 
-pub(crate) fn assert_within(budget_ms: u128, started: Instant, change: &str) {
-    let took = started.elapsed().as_millis();
-    assert!(took < budget_ms, "{change}: took {took} ms");
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured time so each platform's margin under the budget shows on every run"
+)]
+pub(crate) async fn assert_fastest_pass_within<P>(
+    budget: Duration,
+    measured: &'static str,
+    set_up_pass: impl AsyncFnMut(Pass) -> P,
+    sample: impl AsyncFnMut(&mut P),
+) {
+    let trial = SpeedTrial {
+        measured,
+        sampling: Sampling::Once,
+        budget: TimingBudget::from_env(budget),
+    };
+    let outcome = trial.run(set_up_pass, sample).await;
+    eprintln!("{outcome}");
+    assert!(outcome.is_within_budget(), "{outcome}");
 }
