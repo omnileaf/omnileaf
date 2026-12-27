@@ -1,12 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { NotificationAccess } from "../../src/lib/ipc/bindings.ts";
-import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
-import {
-  DEFAULT_AUTOMATIC_BACKUPS,
-  sampleBackupCommands,
-} from "../../src/lib/sample-library/sample-backups.ts";
-import { emitFakeEvent } from "./fake-backend.ts";
 import {
   expect,
   LARGEST_TEXT_SCALE,
@@ -15,59 +9,30 @@ import {
   sidewaysOverflow,
   test,
 } from "./fixtures.ts";
-import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { HeldBackupWork } from "./held-backup-work.ts";
+import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 
-const WORK_LASTS_MS = 60_000;
+const SAMPLE_NOW = new Date("2026-12-20T16:45:00Z");
+/** Work that has run this long shows its bar. */
+const LONG_MS = 2_000;
+/** Work that has run this long is worth a notification. */
+const WORTH_OFFERING_MS = 5_000;
+const MINUTE_MS = 60_000;
 const NOTIFY = "Notify me when it’s done";
 
-/** Android's answers, before it is asked and once it is, and the work held until each step is let through. */
+/** Android's answers, before it is asked and once it is. */
 const android: {
   access: NotificationAccess;
   answer: NotificationAccess;
   timesAsked: number;
 } = { access: "notAsked", answer: "allowed", timesAsked: 0 };
-const held: (() => void)[] = [];
-const shown: { page?: Page } = {};
-let work = new FakeBackupWork();
-
-const freshSample = () =>
-  sampleBackupCommands({
-    state: "recent",
-    restore: "succeeds",
-    undo: "succeeds",
-    backUpNow: "written",
-    copy: "saved",
-    hidesAdult: () => false,
-    restoreCommitted: () => undefined,
-  });
-let sample = freshSample();
-
-const waiting =
-  <Asked extends unknown[], Answer>(command: (...asked: Asked) => Answer) =>
-  async (...asked: Asked): Promise<Awaited<Answer>> => {
-    await new Promise<void>((letThrough) => {
-      held.push(letThrough);
-    });
-    return await command(...asked);
-  };
-
-const tracked = () =>
-  work.tracking({
-    ...sample.commands,
-    chooseRecentBackup: waiting(sample.commands.chooseRecentBackup),
-    restoreBackup: waiting(sample.commands.restoreBackup),
-  });
+const held = new HeldBackupWork(SAMPLE_NOW.getTime());
+const sample = freshSampleLibraryOn("android", { backups: "recent" });
 
 test.describe("while a backup is brought back", { tag: "@native" }, () => {
   test.use({
     backend: {
-      ...sampleLibraryOn("android"),
-      automaticBackups: () => sample.status(DEFAULT_AUTOMATIC_BACKUPS),
-      recentBackups: () => sample.commands.recentBackups(),
-      chooseRecentBackup: (id) => tracked().chooseRecentBackup(id),
-      restoreBackup: (handle) => tracked().restoreBackup(handle),
-      backupWork: () => work.commands.backupWork(),
-      takeBackupResult: (id) => work.commands.takeBackupResult(id),
+      ...held.holding(sample.backend),
       notificationAccess: () => android.access,
       askForNotifications: () => {
         android.timesAsked += 1;
@@ -84,70 +49,67 @@ test.describe("while a backup is brought back", { tag: "@native" }, () => {
     android.access = "notAsked";
     android.answer = "allowed";
     android.timesAsked = 0;
-    held.length = 0;
-    sample = freshSample();
-    shown.page = page;
-    work = new FakeBackupWork(async (list) => {
-      if (shown.page !== undefined) {
-        await emitFakeEvent(shown.page, "backup-work-changed", list).catch(
-          () => undefined,
-        );
-      }
-    });
+    sample.startAfresh();
+    held.follow(page);
     await serveSampleArt(page);
-    await page.clock.install();
+    await page.clock.setFixedTime(SAMPLE_NOW);
     await page.goto("/settings/backups");
   });
 
   test.afterEach(() => {
-    delete shown.page;
-    for (const letThrough of held.splice(0)) {
-      letThrough();
-    }
+    held.release();
   });
 
   const block = (page: Page): Locator =>
     page.getByRole("region", { name: "Last backup" });
 
-  const notify = (within: Locator): Locator =>
+  const notify = (within: Page | Locator): Locator =>
     within.getByRole("button", { name: NOTIFY });
 
-  async function letThrough(): Promise<void> {
-    await expect.poll(() => held.length).toBe(1);
-    held.shift()?.();
-  }
+  const restoreButton = (page: Page): Locator =>
+    page.getByRole("button", { name: "Restore…" });
 
-  async function fetchFromRecent(page: Page): Promise<void> {
-    await page.locator("[data-backup-at]").getByRole("button").last().tap();
-    await expect.poll(() => held.length).toBe(1);
-    await expect(
-      page.getByRole("button", { name: "Restore…" }),
-    ).toHaveAttribute("aria-busy", "true");
+  async function chooseAFile(page: Page): Promise<void> {
+    await restoreButton(page).tap();
+    await held.asked("chooseBackup");
   }
 
   async function restoring(page: Page): Promise<Locator> {
-    await fetchFromRecent(page);
-    await letThrough();
+    await chooseAFile(page);
+    await held.finish("chooseBackup");
     const dialog = page.getByRole("alertdialog");
-    await dialog.getByRole("button", { name: "Restore" }).tap();
+    await dialog.getByRole("button", { name: "Restore", exact: true }).tap();
+    await held.asked("restoreBackup");
+    held.work.reach("restoring", "restoring");
     await expect(
       dialog.getByRole("button", { name: "Restoring…" }),
     ).toBeVisible();
     return dialog;
   }
 
-  test("offers a notification once a backup has been fetched for five seconds, and asks Android only when tapped", async ({
+  test("offers a notification once a file has been fetched for five seconds, however long its picker was open, and asks Android only when tapped", async ({
     page,
   }) => {
-    await fetchFromRecent(page);
-    await page.clock.fastForward(WORK_LASTS_MS);
+    await chooseAFile(page);
+    await page.clock.fastForward(MINUTE_MS);
+    const whilePicking = await notify(page).count();
+    held.work.reach("gettingFile", "gettingFile");
+    await page.clock.fastForward(LONG_MS);
+    await expect(block(page).getByRole("progressbar")).toBeVisible();
+    const atFirst = await notify(page).count();
+    await page.clock.fastForward(WORTH_OFFERING_MS - LONG_MS);
     await expect(notify(block(page))).toBeVisible();
-    expect(android.timesAsked).toBe(0);
+    const askedBefore = android.timesAsked;
 
     await notify(block(page)).tap();
 
-    await expect(notify(block(page))).toHaveCount(0);
-    expect(android.timesAsked).toBe(1);
+    await expect(notify(page)).toHaveCount(0);
+    expect({
+      whilePicking,
+      atFirst,
+      askedBefore,
+      asked: android.timesAsked,
+    }).toEqual({ whilePicking: 0, atFirst: 0, askedBefore: 0, asked: 1 });
   });
 
   test("offers it in the dialog of a restore, and never again after Don't allow", async ({
@@ -155,16 +117,17 @@ test.describe("while a backup is brought back", { tag: "@native" }, () => {
   }) => {
     android.answer = "notAllowed";
     const dialog = await restoring(page);
-    await page.clock.fastForward(WORK_LASTS_MS);
+    await page.clock.fastForward(WORTH_OFFERING_MS);
 
     await notify(dialog).tap();
     await expect(notify(dialog)).toHaveCount(0);
-    await letThrough();
+    await held.finish("restoreBackup");
     await expect(dialog).toHaveCount(0);
 
     await restoring(page);
-    await page.clock.fastForward(WORK_LASTS_MS);
-    await expect(notify(page.locator("body"))).toHaveCount(0);
+    await page.clock.fastForward(WORTH_OFFERING_MS);
+    await expect(dialog.getByRole("progressbar")).toBeVisible();
+    await expect(notify(page)).toHaveCount(0);
     expect(android.timesAsked).toBe(1);
   });
 
@@ -173,11 +136,13 @@ test.describe("while a backup is brought back", { tag: "@native" }, () => {
       page,
     }) => {
       android.access = access;
-      await fetchFromRecent(page);
+      await chooseAFile(page);
+      held.work.reach("gettingFile", "gettingFile");
 
-      await page.clock.fastForward(WORK_LASTS_MS);
+      await page.clock.fastForward(MINUTE_MS);
 
-      await expect(notify(page.locator("body"))).toHaveCount(0);
+      await expect(block(page).getByRole("progressbar")).toBeVisible();
+      await expect(notify(page)).toHaveCount(0);
     });
   }
 
@@ -190,7 +155,7 @@ test.describe("while a backup is brought back", { tag: "@native" }, () => {
       await setTextScale(page, LARGEST_TEXT_SCALE);
       await page.reload();
       const dialog = await restoring(page);
-      await page.clock.fastForward(WORK_LASTS_MS);
+      await page.clock.fastForward(WORTH_OFFERING_MS);
       await settle(dialog);
 
       await notify(dialog).scrollIntoViewIfNeeded();

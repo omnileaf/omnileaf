@@ -89,10 +89,6 @@ export interface SharedBackupWork extends PageBackupWork {
   readonly underWay: readonly BackupWork[];
   /** Gives up a file being fetched, whose command then answers as cancelled. */
   readonly cancel: (id: number) => void;
-  /** Since when the newest work of these kinds has run, not counting the time a system picker was open first. */
-  readonly runningSinceMs: (
-    ...kinds: readonly BackupWorkKind[]
-  ) => number | undefined;
 }
 
 /** The work of a page whose results nothing else follows, so each is its own to tell. */
@@ -182,8 +178,6 @@ export class BackupWorks implements SharedBackupWork {
   toldByApp: EndedWork | undefined = $state.raw();
   #list: BackupWorkList = $state.raw({ revision: 0, works: [] });
   #newestId = 0;
-  /** When the picker of each work that began at one was left. */
-  #picked: readonly { readonly id: number; readonly atMs: number }[] = [];
   /** Work seen running, the first seen first. */
   #ran: readonly Pick<BackupWork, "id" | "kind">[] = [];
   #held: readonly Hold[] = [];
@@ -257,17 +251,6 @@ export class BackupWorks implements SharedBackupWork {
     this.source.cancel(id).catch((error: unknown) => {
       reportError(error);
     });
-  }
-
-  runningSinceMs(...kinds: readonly BackupWorkKind[]): number | undefined {
-    const running = this.#list.works.findLast(
-      (work) =>
-        kinds.includes(work.kind.kind) &&
-        !hasEnded(work) &&
-        work.stage !== "picking",
-    );
-    const picked = this.#picked.find(({ id }) => id === running?.id);
-    return picked?.atMs ?? running?.beganAtMs;
   }
 
   toldFailure(kind: BackupWorkKind, withdraw: () => void): void {
@@ -461,7 +444,6 @@ export class BackupWorks implements SharedBackupWork {
         list.works.some((work) => work.id === id),
       );
     }
-    this.#notePicked(list);
     this.#list = {
       ...list,
       works: list.works.filter(({ id }) => !this.#taken.includes(id)),
@@ -488,20 +470,6 @@ export class BackupWorks implements SharedBackupWork {
       ),
     );
     this.check();
-  }
-
-  #notePicked(next: BackupWorkList): void {
-    const picking = this.#list.works.filter(({ stage }) => stage === "picking");
-    const left = next.works.filter(
-      (work) =>
-        work.stage !== "picking" && picking.some(({ id }) => id === work.id),
-    );
-    this.#picked = [
-      ...this.#picked.filter((picked) =>
-        next.works.some(({ id }) => id === picked.id),
-      ),
-      ...left.map(({ id }) => ({ id, atMs: Date.now() })),
-    ];
   }
 
   /** Takes a result and forgets its work at once, since the list that no longer holds it may be heard late. */

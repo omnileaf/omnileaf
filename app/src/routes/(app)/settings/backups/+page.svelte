@@ -178,13 +178,20 @@
     });
   });
 
-  const runningSinceMs = $derived(
-    works.runningSinceMs("gettingFile", "restoring", "undoing"),
+  const broughtBack = $derived(
+    works.underWay.findLast(
+      ({ kind, stage }) =>
+        stage !== "picking" &&
+        (kind.kind === "gettingFile" ||
+          kind.kind === "restoring" ||
+          kind.kind === "undoing"),
+    ),
   );
+  const broughtBackSinceMs = $derived(broughtBack?.beganAtMs);
   $effect(() =>
-    runningSinceMs === undefined
+    broughtBackSinceMs === undefined
       ? undefined
-      : notifyOffer.follow(runningSinceMs),
+      : notifyOffer.follow(broughtBackSinceMs),
   );
 
   const toldBefore = works.toldByApp;
