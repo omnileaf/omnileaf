@@ -47,17 +47,17 @@ test.each([
   [0, false],
   [1, true],
 ])("tells from level %i whether a step back lands on a page", (level, can) => {
-  expect(stepsFrom(level).steps.canStepBack).toBe(can);
+  expect(stepsFrom(level).steps.canStepBack(0)).toBe(can);
 });
 
 test("counts the steps still under way before it takes another back", () => {
   const { steps } = stepsFrom(2);
 
   steps.ask(-1, PERSONS);
-  const afterOne = steps.canStepBack;
+  const afterOne = steps.canStepBack(0);
   steps.ask(-1, PERSONS);
 
-  expect([afterOne, steps.canStepBack]).toEqual([true, false]);
+  expect([afterOne, steps.canStepBack(0)]).toEqual([true, false]);
 });
 
 test("takes the steps a browser made into one for arrived together", () => {
@@ -95,6 +95,17 @@ test("counts only the person's own Backs", () => {
   steps.ask(-1, APPS);
 
   expect(steps.backs).toBe(1);
+});
+
+test("counts the entries to come, less the Backs that wait for them", () => {
+  const { steps } = stepsFrom(1);
+  steps.ask(-1, APPS);
+
+  expect([1, 0].map((toCome) => steps.canStepBack(toCome))).toEqual([
+    true,
+    false,
+  ]);
+  expect(stepsFrom(1).steps.canStepBack(-1)).toBe(false);
 });
 
 test("knows a Back asked for later by when it was pressed", () => {

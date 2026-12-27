@@ -107,14 +107,27 @@ export function onHistoryStep(run: (back: ArrivedBack) => void): () => void {
   };
 }
 
-/** Takes a Back to make later and answers true, or answers false for one to make at once. */
-type BackWait = (back: () => void) => boolean;
+/** What is open over the page, which may have history in the middle of a change when a Back is pressed. */
+export interface OpenOverPage {
+  /** Takes a Back to make later and answers true, or answers false for one to make at once. */
+  makesBackWait(back: () => void): boolean;
+  /** How many entries history is about to be given, less the Backs that wait to take one. */
+  entriesToCome(): number;
+}
 
-let makesBackWait: BackWait = () => false;
+const NOTHING_OPEN: OpenOverPage = {
+  makesBackWait: () => false,
+  entriesToCome: () => 0,
+};
 
-/** Lets what is open over the page make a Back wait until history stands where it can take it. */
-export function letBacksWait(wait: BackWait): void {
-  makesBackWait = wait;
+let openOverPage = NOTHING_OPEN;
+
+/** Lets what is open over the page make a Back wait until history stands where it can take it, until it is let go. */
+export function letBacksWaitFor(open: OpenOverPage): () => void {
+  openOverPage = open;
+  return () => {
+    openOverPage = NOTHING_OPEN;
+  };
 }
 
 /** Android's system Back is a `history.back()` in the page, while the app's own steps are each a `history.go()`. */
@@ -128,7 +141,7 @@ function countStepsAsked(): void {
       historySteps.ask(-1, { isPersonsBack: true, counted });
       back();
     };
-    if (makesBackWait(stepBack)) {
+    if (openOverPage.makesBackWait(stepBack)) {
       counted = historySteps.countBack();
     } else {
       stepBack();
@@ -182,7 +195,7 @@ export function tellAndroidHowFarBack(): void {
 
 /** Answers Android's Back from the page's own count, since a busy page or screen can take any length of time over the step itself. */
 export function stepBack(): boolean {
-  if (!historySteps.canStepBack) {
+  if (!historySteps.canStepBack(openOverPage.entriesToCome())) {
     return false;
   }
   history.back();

@@ -30,9 +30,9 @@ export class HistorySteps {
     return this.#backs;
   }
 
-  /** Counts the steps under way as taken, since a step asked for now starts from where they land. */
-  get canStepBack(): boolean {
-    return this.#landing > 0;
+  /** Counts the steps under way as taken, since a step asked for now starts from where they land, and the entries history is about to be given on top of that. */
+  canStepBack(entriesToCome: number): boolean {
+    return this.#landing + entriesToCome > 0;
   }
 
   get #landing(): number {

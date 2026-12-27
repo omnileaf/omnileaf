@@ -1210,3 +1210,39 @@ test("makes the next Back that waited when the one before it never lands, and th
   expect(at.stepsAsked()).toEqual([-1, -1, -1]);
   expect(at.overlays.makesBackWait(() => undefined)).toBe(false);
 });
+
+test("counts an overlay that waits for its entry as an entry to come, and each Back that waits as one taken", async () => {
+  const at = browser();
+  const toCome = [at.overlays.entriesToCome()];
+  await closeMenu(at);
+  toCome.push(at.overlays.entriesToCome());
+
+  const dialog = openIn(at.overlays);
+  toCome.push(at.overlays.entriesToCome());
+  at.pressBack();
+  toCome.push(at.overlays.entriesToCome());
+  at.pressBack();
+  toCome.push(at.overlays.entriesToCome());
+  await at.settle();
+  toCome.push(at.overlays.entriesToCome());
+
+  expect(toCome).toEqual([0, 0, 1, 0, -1, 0]);
+  expect(dialog.isOpen()).toBe(false);
+});
+
+test("counts no entry to come for an overlay that has its own, was handed one or is being left", async () => {
+  const { overlays } = overlayBack();
+  const release = overlays.hold(() => undefined);
+  const whileOpen = overlays.entriesToCome();
+  release();
+  overlays.hold(() => undefined);
+  await settle();
+  const onceHandedOver = overlays.entriesToCome();
+  void overlays.giveBack();
+  overlays.hold(() => undefined);
+  const openedWhileLeaving = overlays.entriesToCome();
+  void overlays.giveBack();
+
+  expect([whileOpen, onceHandedOver, openedWhileLeaving]).toEqual([0, 0, 1]);
+  expect(overlays.entriesToCome()).toBe(0);
+});

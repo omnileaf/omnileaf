@@ -7,7 +7,7 @@ import {
   entryStateOf,
   followHistoryForBack,
   historySteps,
-  letBacksWait,
+  letBacksWaitFor,
   onHistoryStep,
   stepBack,
 } from "./android-back";
@@ -214,13 +214,16 @@ test("counts a Back that has to wait at once, and steps back only when it is let
   history.pushState(null, "");
   const backsBefore = historySteps.backs;
   let letGo: (() => void) | undefined;
-  letBacksWait((back) => {
-    letGo = back;
-    return true;
+  const stopWaiting = letBacksWaitFor({
+    makesBackWait: (back) => {
+      letGo = back;
+      return true;
+    },
+    entriesToCome: () => 0,
   });
 
   history.back();
-  letBacksWait(() => false);
+  stopWaiting();
   const whileWaiting = {
     backs: historySteps.backs - backsBefore,
     isUnderWay: historySteps.isUnderWay,
@@ -236,4 +239,24 @@ test("counts a Back that has to wait at once, and steps back only when it is let
   expect(whileWaiting).toEqual({ backs: 1, isUnderWay: false });
   expect(await arrived).toBe(backsBefore + 1);
   expect(historySteps.backs).toBe(backsBefore + 1);
+});
+
+test("keeps Android's Back in the app while what is open waits for an entry no Back has taken yet", () => {
+  history.replaceState(null, "");
+  const levelsBeneath = historySteps.canStepBack(0);
+  let waiting = 0;
+  const stopWaiting = letBacksWaitFor({
+    makesBackWait: () => {
+      waiting += 1;
+      return true;
+    },
+    entriesToCome: () => 1 - waiting,
+  });
+
+  const answers = [stepBack(), stepBack()];
+  stopWaiting();
+
+  expect(levelsBeneath).toBe(false);
+  expect(answers).toEqual([true, false]);
+  expect(waiting).toBe(1);
 });

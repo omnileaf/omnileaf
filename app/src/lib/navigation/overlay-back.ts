@@ -19,7 +19,8 @@ import {
   depth,
   entryStateOf,
   followsHistoryForBack,
-  letBacksWait,
+  letBacksWaitFor,
+  type OpenOverPage,
   tellAndroidHowFarBack,
 } from "./android-back";
 import type { BackGestureStep } from "./back-preview";
@@ -91,7 +92,7 @@ function isAwaitingEntry(entry: HeldEntry): boolean {
 /** Back closes an overlay unless it says it is still open afterwards, as one busy with what it was asked to do is. */
 const CLOSES = (): boolean => false;
 
-export class OverlayBack {
+export class OverlayBack implements OpenOverPage {
   readonly #history: PageHistory;
   readonly #tell: () => void;
   readonly #isOn: () => boolean;
@@ -200,6 +201,13 @@ export class OverlayBack {
     }
     this.#backsWaiting = [...this.#backsWaiting, back];
     return true;
+  }
+
+  entriesToCome(): number {
+    return (
+      this.#held.filter((entry) => isAwaitingEntry(entry)).length -
+      this.#backsWaiting.length
+    );
   }
 
   async giveBack(): Promise<void> {
@@ -496,7 +504,7 @@ const overlays = new OverlayBack(windowHistory, tellAndroidHowFarBack, () =>
   followsHistoryForBack(currentPlatform()),
 );
 
-letBacksWait((back) => overlays.makesBackWait(back));
+letBacksWaitFor(overlays);
 
 export const willOverlayTakeBack = (): boolean => overlays.willTakeBack();
 
