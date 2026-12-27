@@ -443,6 +443,24 @@ mod tests {
         assert_eq!((before, noticed(&works).results), (vec![3], vec![]));
     }
 
+    #[test]
+    fn work_that_ended_no_longer_runs_while_its_result_waits_to_be_told() {
+        let works = BackupWorks::default();
+        works
+            .begin(BackupWorkKind::BackingUp, BackupStage::Saving)
+            .ended(BackupWorkOutcome::BackedUp {
+                outcome: BackUpNow::Failed {
+                    failure: FailureKind::Unwritable,
+                },
+            });
+
+        let NoticedWorks {
+            running, results, ..
+        } = noticed(&works);
+
+        assert_eq!((running, results), (-1, vec![7]));
+    }
+
     #[tokio::test]
     async fn a_result_listed_before_android_follows_is_told_once_it_does_and_then_taken_back() {
         let works = BackupWorks::default();
