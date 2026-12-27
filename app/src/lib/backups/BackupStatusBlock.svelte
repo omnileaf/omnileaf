@@ -3,13 +3,18 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { StatusWords, Tone } from "./backup-words.ts";
+  import type { LongJob } from "./long-job.ts";
+  import LongJobProgress from "./LongJobProgress.svelte";
 
   let {
     words,
+    jobs = [],
     onLineAction,
     onBatterySettings,
   }: {
     words: StatusWords;
+    /** What runs long now, in place of where the last backup went. */
+    jobs?: readonly LongJob[];
     onLineAction: () => void;
     onBatterySettings: () => void;
   } = $props();
@@ -23,13 +28,20 @@
   const LINE = "text-native-row-subtitle";
   const ACTION = "-ms-md self-start px-md";
 
+  const JOB_PLACES = [0, 1];
   const headingId = $props.id();
+  const isCancellable = $derived(
+    jobs.some(({ cancel }) => cancel !== undefined),
+  );
 </script>
 
 <section
   data-backup-status
   aria-labelledby={headingId}
-  class="flex flex-col gap-2xs px-lg pbs-sm pbe-lg"
+  class={[
+    "relative flex flex-col gap-2xs px-lg pbs-sm",
+    isCancellable ? "pbe-sm" : "pbe-lg",
+  ]}
 >
   <h2
     id={headingId}
@@ -45,7 +57,15 @@
   >
     {words.value}
   </p>
-  <p class={[LINE, TONES[words.lineTone]]}>{words.line}</p>
+  {#if jobs.length === 0}
+    <p class={[LINE, TONES[words.lineTone]]}>{words.line}</p>
+  {/if}
+  {#each JOB_PLACES as place (place)}
+    <LongJobProgress
+      job={jobs[place]}
+      class={place === 0 ? undefined : "mbs-sm"}
+    />
+  {/each}
   {#if words.lineAction !== undefined}
     {@const action = words.lineAction}
     <Button type="button" variant="plain" class={ACTION} onclick={onLineAction}>

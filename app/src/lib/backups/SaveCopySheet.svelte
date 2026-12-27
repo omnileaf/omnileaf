@@ -14,9 +14,11 @@
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import type { LongJob } from "./long-job.ts";
+  import LongJobProgress from "./LongJobProgress.svelte";
   import type { SaveCopy } from "./save-copy.svelte.ts";
 
-  let { copy }: { copy: SaveCopy } = $props();
+  let { copy, job }: { copy: SaveCopy; job?: LongJob | undefined } = $props();
 
   const FIELD_PROBLEM =
     "px-lg pbs-xs text-native-group-footer/native-group-footer tracking-native-group-footer text-danger empty:hidden";
@@ -180,6 +182,7 @@
         </div>
       {/if}
     </div>
+    <LongJobProgress {job} line="none" />
     <div class="flex flex-wrap justify-end gap-sm" {@attach marksActionRow}>
       <Button
         type="button"

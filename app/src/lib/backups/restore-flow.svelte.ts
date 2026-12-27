@@ -55,7 +55,7 @@ export type PasswordProblem = "wrong" | "tooLong";
 
 export type RestoreStep =
   | { readonly kind: "idle" }
-  | { readonly kind: "choosing" }
+  | { readonly kind: "choosing"; readonly source: RestoreSource }
   | {
       readonly kind: "password";
       readonly handle: string;
@@ -185,7 +185,7 @@ export class RestoreFlow {
     const before = this.step;
     this.withdrawRetry();
     this.#source = source;
-    this.step = { kind: "choosing" };
+    this.step = { kind: "choosing", source };
     const attending = this.#works.attend("gettingFile");
     this.#leaveWork = attending.leave;
     const outcome = await attending.ending(
@@ -290,7 +290,7 @@ export class RestoreFlow {
     const { kind } = work;
     if (kind.kind === "gettingFile") {
       this.#source = kind.source;
-      this.step = { kind: "choosing" };
+      this.step = { kind: "choosing", source: kind.source };
       const ended = await this.#follow(work, getReady);
       this.step = IDLE;
       if (ended === "letGo") {

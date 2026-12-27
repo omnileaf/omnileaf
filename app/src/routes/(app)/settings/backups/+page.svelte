@@ -19,6 +19,9 @@
   import { BackupsPage } from "#lib/backups/backups-page.svelte.ts";
   import BackupStatusBlock from "#lib/backups/BackupStatusBlock.svelte";
   import LinkFoldersCard from "#lib/backups/LinkFoldersCard.svelte";
+  import { type LongJob, longJob } from "#lib/backups/long-job.ts";
+  import { LongWorks } from "#lib/backups/long-works.svelte.ts";
+  import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
   import { RestoreFlow } from "#lib/backups/restore-flow.svelte.ts";
   import RestorePreviewDialog from "#lib/backups/RestorePreviewDialog.svelte";
   import { SaveCopy } from "#lib/backups/save-copy.svelte.ts";
@@ -33,10 +36,12 @@
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import {
+    type BackupWork,
     commands,
     type Every,
     type FolderToLink,
     type Keep,
+    type RecentId,
   } from "#lib/ipc/bindings.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
@@ -62,6 +67,7 @@
   } from "#lib/settings/android-flush-look.ts";
   import { openSettingsOrWarn } from "#lib/settings/open-settings.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import { DISABLED_ROW } from "#lib/settings/setting-row-look.ts";
   import SettingActionRow from "#lib/settings/SettingActionRow.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
@@ -110,6 +116,7 @@
     () => screenshotMode.isOn,
     works,
   );
+  const longWorks = new LongWorks(works);
   const automaticId = $props.id();
   const recentId = `${automaticId}-recent`;
 
@@ -184,6 +191,55 @@
     }
     hadChoiceWaiting = isWaiting;
   });
+
+  const isRestore = ({ kind }: BackupWork): boolean =>
+    kind.kind === "restoring" || kind.kind === "undoing";
+  const isInDialog = $derived(
+    restore.step.kind === "preview" && restore.step.isRestoring,
+  );
+  /** A restore this page cannot show in its dialog, begun before it was opened or from a notice. */
+  const isRestoringUnseen = $derived(
+    !isInDialog && works.underWay.some(isRestore),
+  );
+  const restoring = $derived(longWorks.shown.find(isRestore));
+  const choosing = $derived(
+    restore.step.kind === "choosing" ? restore.step.source : undefined,
+  );
+  const choosingRecent = $derived(
+    choosing?.kind === "recent" ? choosing.id : undefined,
+  );
+
+  function isFetched(id: RecentId): boolean {
+    return (
+      choosingRecent?.place === id.place && choosingRecent.file === id.file
+    );
+  }
+
+  const showsFetchInRecent = $derived(
+    page.recent.some(({ id }) => isFetched(id)),
+  );
+  const fetching = $derived(
+    longWorks.shown.find(({ kind }) => kind.kind === "gettingFile"),
+  );
+
+  function shownJob(work: BackupWork): LongJob;
+  function shownJob(work: BackupWork | undefined): LongJob | undefined;
+  function shownJob(work: BackupWork | undefined): LongJob | undefined {
+    return (
+      work &&
+      longJob(work, (id) => {
+        works.cancel(id);
+      })
+    );
+  }
+
+  const statusJobs = $derived(
+    [
+      longWorks.shown.find(({ kind }) => kind.kind === "backingUp"),
+      showsFetchInRecent ? undefined : fetching,
+      isInDialog ? undefined : restoring,
+    ].flatMap((work) => (work === undefined ? [] : [shownJob(work)])),
+  );
 
   const clock = $derived({ now: Date.now(), hourCycle: timeFormat.hourCycle });
   const status = $derived(page.status);
@@ -285,6 +341,7 @@
     {#if words !== undefined}
       <BackupStatusBlock
         {words}
+        jobs={statusJobs}
         onLineAction={chooseFolder}
         onBatterySettings={() => {
           void openSettingsOrWarn(
@@ -299,7 +356,7 @@
       <Button
         type="button"
         variant="primary"
-        disabled={status === undefined || page.isChanging}
+        disabled={status === undefined || page.isChanging || isRestoringUnseen}
         isBusy={page.isBackingUp}
         class="flex-1 wrap-break-word whitespace-normal max-inline-full min-inline-fit"
         onclick={() => {
@@ -312,7 +369,8 @@
         type="button"
         variant="outline"
         aria-haspopup="dialog"
-        isBusy={restore.step.kind === "choosing"}
+        isBusy={choosing !== undefined && !showsFetchInRecent}
+        disabled={isRestoringUnseen}
         class="flex-1 wrap-break-word whitespace-normal max-inline-full min-inline-fit"
         onclick={() => {
           void restore.choose({ kind: "file" });
@@ -403,30 +461,44 @@
         <h2 id={recentId} class={FLUSH_LIST_HEADING}>{m.backups_recent()}</h2>
         <ul class="flex flex-col">
           {#each page.recent as backup (`${backup.id.place}/${backup.id.file}`)}
-            <li data-backup-at={backup.atMs}>
+            {@const isBusy = isFetched(backup.id)}
+            {@const job = isBusy ? shownJob(fetching) : undefined}
+            <li data-backup-at={backup.atMs} class="flex flex-col">
               <SettingActionRow
                 label={recentTitle(backup, clock)}
-                description={screenshotMode.isOn && backup.kind === "automatic"
-                  ? undefined
-                  : recentDetail(backup)}
+                description={job?.words ??
+                  (screenshotMode.isOn && backup.kind === "automatic"
+                    ? undefined
+                    : recentDetail(backup))}
                 opensDialog
                 bleeds
+                {isBusy}
+                disabled={isRestoringUnseen}
                 onPress={() => {
                   void restore.choose({ kind: "recent", id: backup.id });
                 }}
               />
+              {#if isBusy}
+                <LongJobProgress
+                  {job}
+                  line="none"
+                  class={[FLUSH_BLEED, "ps-lg pe-xl pbe-sm"]}
+                />
+              {/if}
             </li>
           {/each}
         </ul>
       </section>
     {/if}
     <div class={FLUSH_LIST}>
-      <Item look="row">
+      <Item look="row" class={isRestoringUnseen ? DISABLED_ROW : ""}>
         {#snippet child({ props })}
           <button
             {...props}
             type="button"
             aria-haspopup="dialog"
+            disabled={isRestoringUnseen}
+            aria-disabled={isRestoringUnseen || undefined}
             onclick={() => {
               copy.open();
             }}
@@ -442,7 +514,12 @@
     <p class={FLUSH_FOOTER}>{m.backups_footer()}</p>
   {/if}
 
-  <SaveCopySheet {copy} />
+  <SaveCopySheet
+    {copy}
+    job={shownJob(
+      longWorks.shown.find(({ kind }) => kind.kind === "savingCopy"),
+    )}
+  />
   <BackupPasswordDialog
     isOpen={restore.step.kind === "password"}
     problem={restore.step.kind === "password"
@@ -465,6 +542,8 @@
     hourCycle={timeFormat.hourCycle}
     usesStandIns={screenshotMode.isOn}
     usesSafetyCopy={restore.usesSafetyCopy}
+    job={isInDialog ? shownJob(restoring) : undefined}
+    isKeepingCopy={restoring?.stage === "keepingCopy"}
     onRestore={() => {
       void restore.confirm();
     }}
