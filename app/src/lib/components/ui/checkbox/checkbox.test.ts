@@ -31,7 +31,7 @@ const LOOKS: readonly CheckboxLook[] = [
     size: 18,
     corner: "2px",
     edgeWidth: "2px",
-    edge: "--android-outline",
+    edge: "--secondary-text",
   },
   {
     platform: "ios",
@@ -102,6 +102,33 @@ for (const look of LOOKS) {
     expect(style.borderTopColor).toBe(resolvedColour(look.edge, "color"));
   });
 }
+
+test.each(["light", "dark"])(
+  "outlines an unticked Android checkbox in the muted text colour and the others in the accent, theme %s",
+  async (theme) => {
+    document.documentElement.dataset.platform = "android";
+    document.documentElement.dataset.theme = theme;
+    await render(Checkbox, { "aria-label": "Unticked" });
+    await render(Checkbox, {
+      class: "border-check-off",
+      "aria-label": "In a list of books",
+    });
+    await render(Checkbox, { checked: true, "aria-label": "Ticked" });
+    await render(Checkbox, { indeterminate: true, "aria-label": "Some" });
+    const edgeOf = (name: string) =>
+      getComputedStyle(page.getByRole("checkbox", { name }).element())
+        .borderTopColor;
+
+    expect(edgeOf("Unticked")).toBe(
+      resolvedColour("--secondary-text", "color"),
+    );
+    expect(edgeOf("In a list of books")).toBe(
+      resolvedColour("--secondary-text", "color"),
+    );
+    expect(edgeOf("Ticked")).toBe(resolvedColour("--primary", "color"));
+    expect(edgeOf("Some")).toBe(resolvedColour("--primary", "color"));
+  },
+);
 
 test("leaves an unticked box clear in the light theme and lightly filled in the dark one", async () => {
   document.documentElement.dataset.platform = "linux";

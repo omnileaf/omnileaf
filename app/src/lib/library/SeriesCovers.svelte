@@ -697,9 +697,12 @@
                   onPointer={canHover.current}
                   showsHint={showsRevealHint}
                 />
-              {:else}
-                <CoverBadges series={one} onCovers={view.onCovers} />
               {/if}
+              {#snippet badges()}
+                {#if !veiled}
+                  <CoverBadges series={one} onCovers={view.onCovers} />
+                {/if}
+              {/snippet}
             </NotConnectedDim>
             {#if away}
               <NotConnectedMark class={tile.notConnected?.place ?? ""} />
@@ -833,9 +836,12 @@
           />
           {#if veiled}
             <AdultVeil onPointer={canHover.current} showsHint={false} />
-          {:else}
-            <CoverBadges series={one} onCovers={view.onCovers} />
           {/if}
+          {#snippet badges()}
+            {#if !veiled}
+              <CoverBadges series={one} onCovers={view.onCovers} />
+            {/if}
+          {/snippet}
         </NotConnectedDim>
         {#if marksPicks && !away}
           <SelectionMark
@@ -944,9 +950,12 @@
               onPointer={canHover.current}
               showsHint={showsRevealHint}
             />
-          {:else}
-            <CoverBadges series={one} onCovers={view.onCovers} />
           {/if}
+          {#snippet badges()}
+            {#if !veiled}
+              <CoverBadges series={one} onCovers={view.onCovers} />
+            {/if}
+          {/snippet}
         </NotConnectedDim>
         {#if away}
           <NotConnectedMark class={tile.notConnected?.place ?? ""} />

@@ -34,6 +34,7 @@
   class={cn(
     "flex shrink-0 items-center justify-center rounded-checkbox border border-control-edge bg-checkbox-off text-on-accent block-checkbox inline-checkbox focus-visible:focus-ring aria-checked:border-accent aria-checked:bg-accent android:border-2 windows:shadow-raised linux:shadow-raised",
     MACOS_CHECKBOX,
+    !checked && !indeterminate && "android:border-muted",
     indeterminate &&
       "border-accent bg-accent macos:bg-accent macos:shadow-none macos:active:bg-accent macos:active:shadow-native-radio-pressed-on",
     className,

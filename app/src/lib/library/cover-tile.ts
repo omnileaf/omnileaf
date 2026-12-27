@@ -12,6 +12,8 @@ export interface CoverStackLook {
 
 export interface NotConnectedLook {
   readonly dim: string;
+  /** Whether the badges fade on their own, so the cover shows through them. */
+  readonly dimsBadgesApart?: boolean;
   readonly mark: string;
   readonly place: string;
   readonly books: string;
@@ -279,6 +281,7 @@ const MACOS_TILE: CoverTileLook = {
 
 const ANDROID_NOT_CONNECTED: NotConnectedLook = {
   dim: "opacity-38",
+  dimsBadgesApart: true,
   mark: "inline-flex items-center gap-2xs rounded-android-xs bg-card px-xs py-2xs text-caption whitespace-nowrap text-foreground max-medium:text-native-count-badge/native-count-badge max-medium:font-medium max-medium:tracking-native-count-badge",
   place: "absolute inset-s-xs inset-be-xs max-inline-full",
   books: "",

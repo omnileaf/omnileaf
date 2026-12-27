@@ -431,10 +431,10 @@ test.describe(
           "opacity",
           NOT_CONNECTED_OPACITY,
         );
+        const badges = tile.locator("[data-slot=badges-dim]");
+        await expect(badges).toHaveCSS("opacity", NOT_CONNECTED_OPACITY);
         await expect(
-          tile
-            .locator("[data-slot=cover-dim]")
-            .getByRole("img", { name: "3 unread" }),
+          badges.getByRole("img", { name: "3 unread" }),
         ).toBeVisible();
         await expect(tile.locator("[data-slot=not-connected]")).not.toHaveCSS(
           "opacity",
@@ -444,6 +444,32 @@ test.describe(
           "opacity",
           "0.38",
         );
+      });
+
+      test("lets the dimmed cover show through its dimmed badge", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const badge = tileOf(page, AWAY_TITLE).getByRole("img", {
+          name: "3 unread",
+        });
+
+        await expect(badge).toBeVisible();
+        expect(
+          await badge.evaluate((element) => {
+            const dims = [];
+            for (
+              let around = element.parentElement;
+              around !== null;
+              around = around.parentElement
+            ) {
+              if (getComputedStyle(around).opacity !== "1") {
+                dims.push(around.querySelector("img") === null);
+              }
+            }
+            return dims;
+          }),
+        ).toEqual([true]);
       });
 
       test("sets Not connected in label small, 11px on a 16px line at 500 with 0.5px tracking", async ({
