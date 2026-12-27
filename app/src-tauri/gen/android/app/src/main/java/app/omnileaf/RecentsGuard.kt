@@ -1,12 +1,9 @@
 package app.omnileaf
 
 import android.content.SharedPreferences
-import android.view.ViewTreeObserver
+import android.view.View
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-
-/** Recent apps takes the focus well within this, unless it does not open after all. */
-private const val RECENTS_OPENS_WITHIN_MS = 1_000L
 
 /** Keeps the page off the recent apps card while the app lock is on, however recent apps is opened. */
 internal class RecentsGuard(
@@ -16,42 +13,19 @@ internal class RecentsGuard(
     private val choices = AppLockChoices(activity.applicationContext)
     private val rule = RecentsCoverRule()
     private val cover = RecentsCover(activity)
-    private val requests = RecentsRequests(activity, ::recentsAskedFor)
-    private val endWait =
-        Runnable {
-            rule.recentsWaitEnded()
-            refresh()
-        }
+    private val signals = RecentsSignals(rule, ViewDelays(activity.window.decorView), ::refresh)
+    private val requests = RecentsRequests(activity, signals::recentsAskedFor)
     private var lockListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
-
-    /** Only the window in use has focus, so a page still covered then is one Android never said is back in front. */
-    private val followsFocus =
-        ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
-            if (hasFocus) rule.cameToTheFront() else rule.lostFocus()
-            refresh()
-        }
 
     fun watch() {
         followLock(choices.isOn)
         lockListener = choices.startFollowingIsOn(::followLock)
         activity.window.decorView.viewTreeObserver
-            .addOnWindowFocusChangeListener(followsFocus)
-        activity.onFrontChanged = ::frontChanged
+            .addOnWindowFocusChangeListener(signals::focusChanged)
+        activity.onFrontChanged = signals::frontChanged
         activity.addOnMultiWindowModeChangedListener { refresh() }
         activity.lifecycle.addObserver(this)
         requests.startListening()
-    }
-
-    private fun recentsAskedFor() {
-        rule.recentsAskedFor()
-        refresh()
-        activity.window.decorView.removeCallbacks(endWait)
-        activity.window.decorView.postDelayed(endWait, RECENTS_OPENS_WITHIN_MS)
-    }
-
-    private fun frontChanged(isInFront: Boolean) {
-        if (isInFront) rule.cameToTheFront() else rule.leftTheFront()
-        refresh()
     }
 
     private fun refresh() {
@@ -70,10 +44,24 @@ internal class RecentsGuard(
         lockListener?.let(choices::stopFollowing)
         lockListener = null
         requests.stopListening()
+        signals.stop()
     }
 
     private fun followLock(isOn: Boolean) {
         activity.protectRecents(isOn)
         refresh()
+    }
+}
+
+private class ViewDelays(
+    private val view: View,
+) : Delays {
+    override fun start(
+        waitMs: Long,
+        action: () -> Unit,
+    ): () -> Unit {
+        val run = Runnable(action)
+        view.postDelayed(run, waitMs)
+        return { view.removeCallbacks(run) }
     }
 }

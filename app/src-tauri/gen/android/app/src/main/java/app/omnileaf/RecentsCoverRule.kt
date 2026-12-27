@@ -7,10 +7,10 @@ internal class RecentsCoverRule {
     private var isAskingForPermission = false
     private var isRecentsAskedFor = false
     private var isRecentsOpening = false
+    private var hasLostFocusToRecents = false
 
     fun cameToTheFront() {
         isInFront = true
-        hasFocus = true
         isAskingForPermission = false
         isRecentsAskedFor = false
     }
@@ -19,8 +19,20 @@ internal class RecentsCoverRule {
         isInFront = false
     }
 
+    /** A closing notification shade hands the app the focus for a moment before recent apps takes it. */
+    fun gainedFocus() {
+        hasFocus = true
+        if (hasLostFocusToRecents) isRecentsAskedFor = false
+    }
+
+    /** Only the window in use keeps the focus, so the app is in front even if Android never said so. */
+    fun keptFocus() {
+        isInFront = true
+    }
+
     fun lostFocus() {
         hasFocus = false
+        hasLostFocusToRecents = isRecentsAskedFor
     }
 
     fun askedForPermission() {
@@ -31,7 +43,9 @@ internal class RecentsCoverRule {
         isAskingForPermission = false
     }
 
+    /** Android 12 asks twice for one press of the button, and the app may lose the focus in between. */
     fun recentsAskedFor() {
+        if (!isRecentsOpening) hasLostFocusToRecents = false
         isRecentsAskedFor = true
         isRecentsOpening = true
     }

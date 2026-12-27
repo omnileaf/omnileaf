@@ -4,7 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RecentsCoverRuleTest {
-    private val rule = RecentsCoverRule().apply { cameToTheFront() }
+    private val rule =
+        RecentsCoverRule().apply {
+            cameToTheFront()
+            gainedFocus()
+        }
 
     private fun hidesPage(
         isLockOn: Boolean = true,
@@ -123,7 +127,7 @@ class RecentsCoverRuleTest {
     fun `shows the page once recent apps has closed`() {
         rule.recentsAskedFor()
         rule.lostFocus()
-        rule.cameToTheFront()
+        rule.gainedFocus()
 
         assertEquals(false, hidesPage())
     }
@@ -132,7 +136,7 @@ class RecentsCoverRuleTest {
     fun `leaves the page alone when something else takes the focus`() {
         rule.recentsAskedFor()
         rule.lostFocus()
-        rule.cameToTheFront()
+        rule.gainedFocus()
         rule.lostFocus()
 
         assertEquals(false, hidesPage())
@@ -147,5 +151,76 @@ class RecentsCoverRuleTest {
         rule.recentsWaitEnded()
 
         assertEquals(true, hidesPage())
+    }
+
+    @Test
+    fun `hides the page while the closing shade hands the focus over to recent apps`() {
+        rule.lostFocus()
+        rule.recentsAskedFor()
+        rule.gainedFocus()
+
+        assertEquals(true, hidesPage())
+    }
+
+    @Test
+    fun `hides the page in recent apps opened over the shade`() {
+        rule.lostFocus()
+        rule.recentsAskedFor()
+        rule.gainedFocus()
+        rule.lostFocus()
+
+        assertEquals(true, hidesPage())
+    }
+
+    @Test
+    fun `hides the page in recent apps opened over the shade by an app that heard it left the front`() {
+        rule.recentsAskedFor()
+        rule.leftTheFront()
+        rule.gainedFocus()
+        rule.lostFocus()
+        rule.recentsWaitEnded()
+
+        assertEquals(true, hidesPage())
+    }
+
+    @Test
+    fun `hides the page of an app behind another while it has the focus for a moment`() {
+        rule.leftTheFront()
+        rule.gainedFocus()
+
+        assertEquals(true, hidesPage())
+    }
+
+    @Test
+    fun `shows the page of a screen that keeps the focus but never hears it is in front`() {
+        val remade = RecentsCoverRule()
+        remade.gainedFocus()
+        remade.keptFocus()
+
+        assertEquals(false, remade.hidesPage(isLockOn = true, isBesideAnotherApp = false))
+    }
+
+    @Test
+    fun `hides the page when recent apps opens over the shade long after it was asked for`() {
+        rule.lostFocus()
+        rule.recentsAskedFor()
+        rule.gainedFocus()
+        rule.recentsWaitEnded()
+        rule.keptFocus()
+        rule.lostFocus()
+
+        assertEquals(true, hidesPage())
+    }
+
+    @Test
+    fun `forgets a request heard twice once recent apps has closed`() {
+        rule.recentsAskedFor()
+        rule.lostFocus()
+        rule.recentsAskedFor()
+        rule.recentsWaitEnded()
+        rule.gainedFocus()
+        rule.lostFocus()
+
+        assertEquals(false, hidesPage())
     }
 }
