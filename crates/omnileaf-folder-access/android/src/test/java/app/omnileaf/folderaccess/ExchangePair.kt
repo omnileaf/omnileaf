@@ -1,0 +1,40 @@
+package app.omnileaf.folderaccess
+
+import java.io.PushbackInputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+
+private const val GIVEN_UP_AFTER_MS = 300
+
+private class SocketExchange(
+    private val socket: Socket,
+) : Exchange {
+    override val questions = socket.getOutputStream()
+    override val answers = PushbackInputStream(socket.getInputStream())
+
+    override fun hasSpoken(): Boolean {
+        val patience = socket.soTimeout
+        socket.soTimeout = 1
+        return try {
+            answers.read().let { if (it >= 0) answers.unread(it) }
+            true
+        } catch (_: SocketTimeoutException) {
+            false
+        } finally {
+            socket.soTimeout = patience
+        }
+    }
+
+    override fun stopAsking() = socket.shutdownOutput()
+
+    override fun close() = socket.close()
+}
+
+/** The app's end, which gives up on a silent helper after a while, and the helper's, which waits for as long as it takes. */
+internal fun exchangePair(): Pair<Exchange, Exchange> =
+    ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+        val ours = Socket(server.inetAddress, server.localPort).apply { soTimeout = GIVEN_UP_AFTER_MS }
+        SocketExchange(ours) to SocketExchange(server.accept())
+    }
