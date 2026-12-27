@@ -292,6 +292,7 @@ impl ServedFile for HelperFile {
 
     fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> io::Result<usize> {
         let wanted = buffer.len().min(READ_AT_ONCE);
+        let is_before_the_end = offset < self.size;
         self.answered(|answers| {
             let mut question = [0; 12];
             let (start, length) = question.split_at_mut(8);
@@ -303,6 +304,9 @@ impl ServedFile for HelperFile {
                 .get_mut(..count)
                 .filter(|_| count <= wanted)
                 .ok_or_else(|| io::Error::other(format!("{count} bytes came of {wanted}")))?;
+            if read.is_empty() && wanted > 0 && is_before_the_end {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
             answers.read_exact(read)?;
             Ok(count)
         })
@@ -375,10 +379,19 @@ pub(crate) mod tests {
     #[derive(Clone, Debug, Default)]
     pub(crate) struct ThreadHelper(Arc<(Mutex<Orders>, Condvar)>);
 
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    enum Answer {
+        #[default]
+        Bytes,
+        Error,
+        NoBytes,
+        OneByteTooMany,
+    }
+
     #[derive(Debug, Default)]
     struct Orders {
         stalled: BTreeSet<String>,
-        fails: bool,
+        answer: Answer,
         ends: bool,
         cannot_start: bool,
         served: usize,
@@ -423,15 +436,17 @@ pub(crate) mod tests {
                 if !self.may_answer(app) {
                     return;
                 }
-                let mut answer = vec![0; 4 + usize::try_from(length).unwrap()];
-                let count = document.read_at(&mut answer[4..], start).unwrap();
-                let said = if self.0.0.lock().unwrap().fails {
-                    -EIO
-                } else {
-                    i32::try_from(count).unwrap()
+                let mut answer = vec![0; 5 + usize::try_from(length).unwrap()];
+                let whole = answer.len() - 1;
+                let count = document.read_at(&mut answer[4..whole], start).unwrap();
+                let (said, count) = match self.0.0.lock().unwrap().answer {
+                    Answer::Bytes => (count.try_into().unwrap(), count),
+                    Answer::Error => (-EIO, 0),
+                    Answer::NoBytes => (0, 0),
+                    Answer::OneByteTooMany => ((count + 1).try_into().unwrap(), count + 1),
                 };
                 answer[..4].copy_from_slice(&said.to_be_bytes());
-                answer.truncate(if said < 0 { 4 } else { 4 + count });
+                answer.truncate(4 + count);
                 let _ = answers.write_all(&answer);
             }
         }
@@ -681,12 +696,32 @@ pub(crate) mod tests {
     fn asks_to_try_again_when_the_provider_fails_a_read() {
         let shelf = Shelf::giving_up_after(GENEROUS_WAIT);
         let mut file = shelf.open().unwrap();
-        shelf.helper.order(|orders| orders.fails = true);
+        shelf.helper.order(|orders| orders.answer = Answer::Error);
 
         assert!(is_given_up(bytes_from(&mut file, SeekFrom::Start(0))));
 
-        shelf.helper.order(|orders| orders.fails = false);
+        shelf.helper.order(|orders| orders.answer = Answer::Bytes);
         assert!(shelf.open().is_ok());
+    }
+
+    #[test]
+    fn asks_to_try_again_when_no_bytes_come_before_the_end() {
+        let shelf = Shelf::giving_up_after(GENEROUS_WAIT);
+        let mut file = shelf.open().unwrap();
+        shelf.helper.order(|orders| orders.answer = Answer::NoBytes);
+
+        assert!(is_given_up(bytes_from(&mut file, SeekFrom::Start(0))));
+    }
+
+    #[test]
+    fn asks_to_try_again_when_more_bytes_come_than_were_asked_for() {
+        let shelf = Shelf::giving_up_after(GENEROUS_WAIT);
+        let mut file = shelf.open().unwrap();
+        shelf
+            .helper
+            .order(|orders| orders.answer = Answer::OneByteTooMany);
+
+        assert!(is_given_up(file.read(&mut vec![0; 2 * READ_AT_ONCE])));
     }
 
     #[test]
