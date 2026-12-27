@@ -58,3 +58,50 @@ fn open_failed(config: &Config, source: rusqlite::Error) -> Error {
         source,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::ErrorCode;
+
+    use super::*;
+    use crate::scratch::ScratchLibrary;
+
+    /// SQLite writes at most 131,071 bytes to a file at once on Unix, so a statement journal kept in memory for longer than that fails when it moves to a file.
+    const NOTES_PAST_THE_JOURNAL_KEPT_IN_MEMORY: u32 = 2_000;
+
+    #[test]
+    fn undoes_a_statement_that_changed_more_than_the_journal_kept_in_memory() {
+        let scratch = ScratchLibrary::new("undo-a-large-statement");
+        let mut connection = open_writer(&scratch.config).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE note (
+                    id INTEGER PRIMARY KEY, body TEXT NOT NULL, place INTEGER CHECK (place < 2000)
+                )",
+            )
+            .unwrap();
+        let transaction = connection.transaction().unwrap();
+        transaction
+            .execute(
+                "WITH RECURSIVE number (id) AS (
+                    SELECT 1 UNION ALL SELECT id + 1 FROM number WHERE id < ?1
+                )
+                INSERT INTO note (id, body) SELECT id, printf('%01000d', id) FROM number",
+                [NOTES_PAST_THE_JOURNAL_KEPT_IN_MEMORY],
+            )
+            .unwrap();
+
+        let refused = transaction
+            .execute("UPDATE note SET place = id", [])
+            .unwrap_err();
+
+        assert_eq!(
+            refused.sqlite_error_code(),
+            Some(ErrorCode::ConstraintViolation)
+        );
+        let placed: u32 = transaction
+            .query_row("SELECT count(place) FROM note", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(placed, 0);
+    }
+}
