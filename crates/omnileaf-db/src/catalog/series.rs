@@ -247,11 +247,12 @@ impl<'t> SeriesAdder<'t> {
         insert(self.transaction, &mut self.add, series, collation)
     }
 
+    /// The series of a folder, and whether the library had none by that id until now.
     pub(crate) fn add_folder(
         &mut self,
         found: &FoundIn<'_>,
         collation: &TitleCollation,
-    ) -> Result<SeriesId, Error> {
+    ) -> Result<(SeriesId, bool), Error> {
         let series = found.series;
         let key_holder = self.folder_key_holder(series)?;
         let can_use_default = match key_holder {
@@ -268,7 +269,7 @@ impl<'t> SeriesAdder<'t> {
         };
         if can_use_default {
             self.add_or_rename(series, collation)?;
-            return Ok(series.id);
+            return Ok((series.id, key_holder.is_none()));
         }
         let mut distinct = series.clone();
         let base = series.id.to_string();
@@ -277,7 +278,8 @@ impl<'t> SeriesAdder<'t> {
             let discriminator = format!("{DISTINCT_FOLDER_SUFFIX}{attempt}");
             distinct.id = SeriesId::folder(&base, &[&discriminator])?;
             distinct.natural_key = format!("{}{discriminator}", series.natural_key);
-            let can_use = match self.folder_key_holder(&distinct)? {
+            let key_holder = self.folder_key_holder(&distinct)?;
+            let can_use = match key_holder {
                 None => !self.folder_id_taken(distinct.id)?,
                 Some(id) if id == distinct.id => {
                     self.folder_aliases(id, found)? == FolderAliases::Observed
@@ -286,7 +288,7 @@ impl<'t> SeriesAdder<'t> {
             };
             if can_use {
                 self.add_or_rename(&distinct, collation)?;
-                return Ok(distinct.id);
+                return Ok((distinct.id, key_holder.is_none()));
             }
             attempt = attempt.saturating_add(1);
         }
@@ -388,6 +390,11 @@ impl<'t> SeriesAdder<'t> {
             })
             .optional()?)
     }
+}
+
+/// Whether the key is that of a series kept through a rename of its folder, which leaves its id behind for the folder's old name.
+pub(crate) fn is_key_of_a_moved_folder(key: &str) -> bool {
+    key.contains(RESERVED_FOLDER_SUFFIX)
 }
 
 fn reserved_folder_key(key: &str, id: SeriesId) -> String {

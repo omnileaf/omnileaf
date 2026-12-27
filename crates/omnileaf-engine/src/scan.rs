@@ -6,7 +6,7 @@ use std::{
 };
 
 use omnileaf_db::{
-    catalog::{ScannedBook, record_identified_books},
+    catalog::{ScannedBook, SeriesMoves, record_identified_books},
     store::Store,
 };
 use omnileaf_formats::Storage;
@@ -60,6 +60,7 @@ struct Tally {
     books: HashSet<BookId>,
     unread: UnreadBooks,
     series: BTreeSet<SeriesId>,
+    moves: SeriesMoves,
 }
 
 pub(crate) async fn find_books_in(
@@ -194,12 +195,13 @@ async fn record_batches(
                 .iter()
                 .map(|book| identities.of(&book.fingerprint, &book.file)),
         );
-        let filed_in = store
-            .database()
-            .write_deferring_volume_counts(move |transaction| {
-                record_identified_books(transaction, &found, &identities)
+        let (filed_in, moves) = store
+            .file_books(std::mem::take(&mut tally.moves), move |transaction| {
+                let filed = record_identified_books(transaction, &found, &identities)?;
+                Ok((filed.series, filed.moves))
             })
             .await?;
+        tally.moves = moves;
         tally.series.extend(filed_in);
         on_progress(ScanProgress::Reading {
             scanned: tally.scanned,

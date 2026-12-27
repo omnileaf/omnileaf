@@ -52,7 +52,7 @@ pub(crate) async fn settle_unsettled(
             .await?;
             let mut plan = Plan::settling_beside(unread.clone());
             let recording = plan.sort(read, &removed, identities);
-            store
+            plan.moves = store
                 .record_rescan_batch(recording, Arc::new(BTreeSet::new()))
                 .await?;
             forget(store.database(), root, plan.take_gone_files()).await?;

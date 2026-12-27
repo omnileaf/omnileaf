@@ -2,8 +2,8 @@ use std::{collections::BTreeMap, path::Path};
 
 use omnileaf_db::{
     catalog::{
-        BookWithFiles, HeldFile, NameFromFile, RootId, SeriesFolders, each_book_with_files,
-        every_root, name_books_after_files, series_folders, shown_root_name,
+        BookWithFiles, HeldFile, NameFromFile, RootId, SeriesFolders, SeriesMoves,
+        each_book_with_files, every_root, name_books_after_files, series_folders, shown_root_name,
     },
     store::Store,
 };
@@ -43,14 +43,17 @@ pub(crate) async fn name_books_after_their_files(store: &Store) -> Result<bool, 
         return Ok(false);
     }
     let mut has_changed = false;
+    let mut moves = SeriesMoves::default();
     while !names.is_empty() {
         let batch = names.split_off(names.len().saturating_sub(BOOKS_NAMED_AT_ONCE));
-        has_changed |= database
-            .write_deferring_volume_counts(move |transaction| {
-                name_books_after_files(transaction, &batch)
+        let count;
+        (count, moves) = store
+            .file_books(moves, move |transaction| {
+                let books = name_books_after_files(transaction, &batch)?;
+                Ok((books.count, books.moves))
             })
-            .await?
-            > 0;
+            .await?;
+        has_changed |= count > 0;
     }
     database.settle_volume_counts().await?;
     Ok(has_changed)

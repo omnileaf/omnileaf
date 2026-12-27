@@ -3,14 +3,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use omnileaf_sync_proto::BookId;
+use omnileaf_sync_proto::{BookId, SeriesId};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, named_params};
 
 use crate::{
     Error,
     catalog::{
-        Numbering, RootId, emptied_series_place::remember_emptied_by_a_move, native_path,
-        numbering::stored_numbering, stored_id::stored_id,
+        Numbering, RootId, SeriesMoves, emptied_series_place::remember_emptied_by_a_move,
+        native_path, numbering::stored_numbering, stored_id::stored_id,
     },
     reading_order::reading_order_key,
 };
@@ -27,7 +27,8 @@ const BOOKS_WITH_FILES: &str = "SELECT book.id AS book_id, book.title, book.seri
 const SERIES_FOLDERS: &str =
     "SELECT root_id, series_local_id, replacement_pending, location FROM series_folder";
 const LOCATION_OF_SERIES_FOLDER: usize = 3;
-const LOCAL_SERIES_OF_BOOK: &str = "SELECT series_local_id FROM book WHERE id = ?1";
+const SERIES_OF_BOOK: &str = "SELECT series.local_id, series.id
+    FROM book JOIN series ON series.local_id = book.series_local_id WHERE book.id = ?1";
 const NAME_BOOK: &str = "UPDATE book SET
         title = :title,
         reading_order_key = :reading_order_key,
@@ -88,6 +89,13 @@ pub struct NameFromFile {
     pub title: String,
     pub numbering: Numbering,
     pub name_language: Option<String>,
+}
+
+/// How many books were named, with which series books left for another.
+#[derive(Debug)]
+pub struct NamedBooks {
+    pub count: usize,
+    pub moves: SeriesMoves,
 }
 
 impl SeriesFolders {
@@ -168,14 +176,20 @@ fn stored_book(row: &Row<'_>, id: BookId, file: HeldFile) -> rusqlite::Result<Bo
 pub fn name_books_after_files(
     transaction: &Transaction<'_>,
     names: &[NameFromFile],
-) -> Result<usize, Error> {
-    let mut local_series = transaction.prepare(LOCAL_SERIES_OF_BOOK)?;
+) -> Result<NamedBooks, Error> {
+    let mut series_of_book = transaction.prepare(SERIES_OF_BOOK)?;
+    let mut series_of = |book: BookId| {
+        series_of_book
+            .query_row([book.as_bytes()], |row| {
+                Ok((row.get("local_id")?, stored_id(row, "id")?))
+            })
+            .optional()
+    };
     let mut rename = transaction.prepare(NAME_BOOK)?;
-    let mut changed = 0_usize;
+    let mut count = 0_usize;
+    let mut moves = SeriesMoves::default();
     for name in names {
-        let former: Option<i64> = local_series
-            .query_row([name.book.as_bytes()], |row| row.get(0))
-            .optional()?;
+        let former: Option<(i64, SeriesId)> = series_of(name.book)?;
         let number = name.numbering.number();
         let volume = name.numbering.volume();
         let is_named = rename.execute(named_params! {
@@ -194,13 +208,17 @@ pub fn name_books_after_files(
             ":name_language": name.name_language,
         })? > 0;
         if is_named {
-            changed = changed.saturating_add(1);
-            if let Some(former) = former {
-                remember_emptied_by_a_move(transaction, former)?;
+            count = count.saturating_add(1);
+            if let Some((local_id, former)) = former {
+                remember_emptied_by_a_move(transaction, local_id)?;
+                if let Some((_, filed_in)) = series_of(name.book)? {
+                    moves.note_held_books(former, true);
+                    moves.note(former, filed_in);
+                }
             }
         }
     }
-    Ok(changed)
+    Ok(NamedBooks { count, moves })
 }
 
 #[cfg(test)]
@@ -297,7 +315,7 @@ mod tests {
             numbering: Numbering::Special { number: None },
             name_language: None,
         };
-        let named = name_books_after_files(&transaction, &[name]).unwrap();
+        let named = name_books_after_files(&transaction, &[name]).unwrap().count;
         let mut titles = Vec::new();
         each_book_with_files(&transaction, |book| {
             assert_eq!(

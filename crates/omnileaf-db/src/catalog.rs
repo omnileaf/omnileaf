@@ -59,6 +59,7 @@ mod series_connection;
 mod series_count;
 mod series_file_details;
 mod series_listing;
+mod series_moves;
 mod series_order;
 mod series_overview;
 mod series_page;
@@ -91,8 +92,8 @@ pub use book_identity::{
     BookIdentities, DigestFailure, FileToIdentify, UnsettledFile, identify_books, unsettled_files,
 };
 pub use book_names::{
-    BookWithFiles, HeldFile, LocalSeries, NameFromFile, SeriesFolders, each_book_with_files,
-    name_books_after_files, series_folders,
+    BookWithFiles, HeldFile, LocalSeries, NameFromFile, NamedBooks, SeriesFolders,
+    each_book_with_files, name_books_after_files, series_folders,
 };
 pub use book_to_read::{BookCopyCursor, BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
@@ -167,7 +168,7 @@ pub use root_names::{
 pub use root_share::{remember_root_share, root_share};
 pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
-    BookFile, RefiledBook, RenumberedBook, RescanBatch, ScannedBook, ScannedPlacement,
+    BookFile, FiledBooks, RefiledBook, RenumberedBook, RescanBatch, ScannedBook, ScannedPlacement,
     record_identified_books, record_moved_books, record_scanned_books,
     record_verified_move_details, record_verified_placements,
 };
@@ -189,6 +190,10 @@ pub use series_file_details::{
 pub use series_listing::{
     Inclusion, SeriesFilter, SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, SortDirection,
 };
+#[cfg(test)]
+pub(crate) use series_moves::HAS_BOOKS;
+pub use series_moves::SeriesMoves;
+pub(crate) use series_moves::{has_books, has_books_outside, series_joined_instead_of};
 pub use series_overview::{
     SeriesOverview, series_numberings, series_overview, series_volumes_read,
 };

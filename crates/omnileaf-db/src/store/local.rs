@@ -43,6 +43,15 @@ impl LocalReplica {
         })
     }
 
+    /// A stamp of this device at the time of an edit it copies, which this device's clock is never behind afterwards.
+    pub(crate) fn stamp_at(&mut self, edited_at: Hlc) -> Stamp {
+        self.hlc = self.hlc.observe(edited_at);
+        Stamp {
+            hlc: edited_at,
+            node: self.node,
+        }
+    }
+
     pub(crate) const fn next_seq(&self) -> u64 {
         self.next_seq
     }
@@ -72,4 +81,33 @@ pub(crate) fn current_profile(connection: &Connection) -> Result<ProfileId, Erro
 pub(crate) fn switch_profile(connection: &Connection, profile: ProfileId) -> Result<(), Error> {
     connection.execute("UPDATE sync_local SET profile = ?1", [profile.as_bytes()])?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stamps_the_next_edit_later_than_one_it_copied_from_a_device_ahead_of_it() {
+        let now_unix_ms = 1_790_000_000_000;
+        let mut ahead = LocalReplica {
+            node: NodeId::from([1; NODE_ID_LENGTH]),
+            hlc: Hlc::from(0),
+            next_seq: 1,
+            profile: ProfileId::default_profile(),
+        };
+        let edited = ahead.stamp(now_unix_ms + 60_000).unwrap();
+        let mut local = LocalReplica {
+            node: NodeId::from([2; NODE_ID_LENGTH]),
+            hlc: Hlc::from(0),
+            next_seq: 1,
+            profile: ProfileId::default_profile(),
+        };
+
+        let copied = local.stamp_at(edited.hlc);
+        let next = local.stamp(now_unix_ms).unwrap();
+
+        assert_eq!((copied.hlc, copied.node), (edited.hlc, local.node()));
+        assert!(next.hlc > copied.hlc);
+    }
 }

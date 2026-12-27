@@ -277,6 +277,36 @@ impl Key {
         }
     }
 
+    /// The same choice about another series, which none of what is kept of a book, a category or a tag itself is.
+    pub(crate) const fn of_series(self, series: SeriesId) -> Option<Self> {
+        match self {
+            Self::SeriesEdit(edit) => Some(Self::SeriesEdit(match edit {
+                SeriesEditKey::Title(_) => SeriesEditKey::Title(series),
+                SeriesEditKey::Summary(_) => SeriesEditKey::Summary(series),
+                SeriesEditKey::People(_) => SeriesEditKey::People(series),
+                SeriesEditKey::Tags(_) => SeriesEditKey::Tags(series),
+                SeriesEditKey::Adult(_) => SeriesEditKey::Adult(series),
+            })),
+            Self::Label(LabelKey::SeriesCategory { category, .. }) => {
+                Some(Self::Label(LabelKey::SeriesCategory { series, category }))
+            }
+            Self::Label(LabelKey::SeriesTag { tag, .. }) => {
+                Some(Self::Label(LabelKey::SeriesTag { series, tag }))
+            }
+            Self::Label(
+                LabelKey::CategoryName(_)
+                | LabelKey::CategoryOrder(_)
+                | LabelKey::CategoryDeleted(_)
+                | LabelKey::TagName(_)
+                | LabelKey::TagDeleted(_),
+            )
+            | Self::Latest(_)
+            | Self::Maximum(_)
+            | Self::Bookmark(_)
+            | Self::Removal(_) => None,
+        }
+    }
+
     pub(crate) fn address(self, profile: ProfileId) -> Address {
         match self {
             Self::Latest(key) => key.address(profile),
@@ -400,6 +430,27 @@ mod tests {
             .collect();
 
         assert_eq!(read_back, keys.into_iter().map(Some).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn takes_every_choice_about_a_series_and_no_other_over_to_another_series() {
+        let book = BookId::local(&Fingerprint::pmf1([ImageEntry { crc32: 1, size: 1 }]).unwrap());
+        let another = SeriesId::local("Sample Series 04").unwrap();
+        let place = |key: Key| {
+            let address = key.address(ProfileId::default_profile());
+            (address.entity, address.field)
+        };
+
+        for key in every_key(book) {
+            let (entity, field) = place(key);
+            let taken = key.of_series(another).map(|key| {
+                let address = key.address(ProfileId::default_profile());
+                assert_eq!(address.id, *another.as_bytes());
+                place(key)
+            });
+
+            assert_eq!(taken, (entity == SERIES).then_some((entity, field)));
+        }
     }
 
     #[test]

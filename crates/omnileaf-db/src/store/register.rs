@@ -1,11 +1,17 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use omnileaf_sync_proto::{
-    BookId, Hlc, MergeClass, NODE_ID_LENGTH, NodeId, ProfileId, Register, Stamp, Value,
+    BookId, Hlc, MergeClass, NODE_ID_LENGTH, NodeId, ProfileId, Register, SeriesId, Stamp, Value,
 };
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, Row};
 
 use crate::{
     Error,
-    store::{key::Address, writer::book_halves},
+    catalog::stored_id::stored_id,
+    store::{
+        key::{Address, Key},
+        writer::book_halves,
+    },
 };
 
 const LAST_WRITER_WINS: &str = "lww";
@@ -40,13 +46,58 @@ pub(crate) const ERASE_BOOKMARKS_OF_BOOK: &str = "DELETE FROM sync_register
 const KEPT: &str = "SELECT rank, hlc, node, value FROM sync_register
     WHERE profile = ?1 AND entity = ?2 AND id = ?3 AND field = ?4";
 
+const SERIES_ENTITY: &str = "series";
+const NEXT_PROFILE: &str =
+    "SELECT profile FROM sync_register WHERE profile > ?1 ORDER BY profile LIMIT 1";
+const OF_SERIES: &str = "SELECT rank, hlc, node, value, field FROM sync_register
+    WHERE profile = ?1 AND entity = 'series' AND id = ?2";
+const SERIES_SET_BUT_WITHOUT_BOOKS: &str = "SELECT id FROM (
+        SELECT DISTINCT id FROM sync_register
+        WHERE profile = ?1 AND entity = 'series' AND value NOT IN (x'f4', x'f6')
+    ) AS edited
+    WHERE NOT EXISTS (
+        SELECT 1 FROM series JOIN book ON book.series_local_id = series.local_id
+        WHERE series.id = edited.id
+    )";
+const SERIES_CLEARED_OF_ONE_FIELD: &str = "SELECT id, value FROM sync_register AS cleared
+    WHERE profile = ?1 AND entity = 'series' AND field = ?2 AND value IN (x'f4', x'f6')
+        AND NOT EXISTS (
+            SELECT 1 FROM sync_register AS other
+            WHERE other.profile = cleared.profile AND other.entity = 'series'
+                AND other.id = cleared.id AND other.field = ?3
+        )";
+const FIELDS_OF_SERIES: &str =
+    "SELECT id, field, value NOT IN (x'f4', x'f6') AS is_set FROM sync_register
+    WHERE profile = ?1 AND entity = 'series' ORDER BY id";
+
+/// The fields a series has registers for in one profile, which stay once they are cleared, and those of them that set something.
+#[derive(Default)]
+pub(crate) struct SeriesFields {
+    known: BTreeSet<String>,
+    set: BTreeSet<String>,
+}
+
+impl SeriesFields {
+    pub(crate) fn has_all_set_on(&self, other: &Self) -> bool {
+        other.set.is_subset(&self.known)
+    }
+}
+
 pub(crate) struct StoredRegister {
     rank: Option<u64>,
-    stamp: Stamp,
+    pub(crate) stamp: Stamp,
     pub(crate) value: Vec<u8>,
 }
 
 impl StoredRegister {
+    /// A register that was cleared or switched off is kept, empty or false, so that it wins over what was set before.
+    pub(crate) fn sets_something(&self) -> bool {
+        !matches!(
+            Value::from_cbor(&self.value),
+            Ok(Value::Null | Value::Bool(false))
+        )
+    }
+
     pub(crate) fn fingerprint(&self) -> String {
         let mut fingerprint = blake3::Hasher::new_derive_key("omnileaf.app read inheritance v1");
         fingerprint.update(&[u8::from(self.rank.is_some())]);
@@ -79,18 +130,109 @@ pub(crate) fn read(
                 address.id,
                 &*address.field,
             ),
-            |row| {
-                Ok(StoredRegister {
-                    rank: row.get(0)?,
-                    stamp: Stamp {
-                        hlc: Hlc::from(row.get::<_, u64>(1)?),
-                        node: NodeId::from(row.get::<_, [u8; NODE_ID_LENGTH]>(2)?),
-                    },
-                    value: row.get(3)?,
-                })
-            },
+            stored_register,
         )
         .optional()?)
+}
+
+fn stored_register(row: &Row<'_>) -> rusqlite::Result<StoredRegister> {
+    Ok(StoredRegister {
+        rank: row.get(0)?,
+        stamp: Stamp {
+            hlc: Hlc::from(row.get::<_, u64>(1)?),
+            node: NodeId::from(row.get::<_, [u8; NODE_ID_LENGTH]>(2)?),
+        },
+        value: row.get(3)?,
+    })
+}
+
+/// Every profile with a register, the shared one among them.
+pub(crate) fn profiles(connection: &Connection) -> Result<Vec<ProfileId>, Error> {
+    let mut next = connection.prepare_cached(NEXT_PROFILE)?;
+    let mut profiles: Vec<ProfileId> = Vec::new();
+    loop {
+        let after = profiles
+            .last()
+            .map_or(&[][..], |profile| profile.as_bytes().as_slice());
+        match next
+            .query_row([after], |row| stored_id(row, "profile"))
+            .optional()?
+        {
+            Some(profile) => profiles.push(profile),
+            None => return Ok(profiles),
+        }
+    }
+}
+
+/// The registers of a series in one profile, but none this version does not know.
+pub(crate) fn of_series(
+    connection: &Connection,
+    profile: ProfileId,
+    series: SeriesId,
+) -> Result<Vec<(Key, StoredRegister)>, Error> {
+    let mut statement = connection.prepare_cached(OF_SERIES)?;
+    let mut rows = statement.query((profile.as_bytes(), series.as_bytes()))?;
+    let mut registers = Vec::new();
+    while let Some(row) = rows.next()? {
+        let field: String = row.get("field")?;
+        if let Ok(Some(key)) = Key::stored(SERIES_ENTITY, series.as_bytes(), &field) {
+            registers.push((key, stored_register(row)?));
+        }
+    }
+    Ok(registers)
+}
+
+/// The series something is set on in any profile although this device files no book in them.
+pub(crate) fn series_set_but_without_books(
+    connection: &Connection,
+) -> Result<BTreeSet<SeriesId>, Error> {
+    let mut statement = connection.prepare_cached(SERIES_SET_BUT_WITHOUT_BOOKS)?;
+    let mut series = BTreeSet::new();
+    for profile in profiles(connection)? {
+        let mut rows = statement.query([profile.as_bytes()])?;
+        while let Some(row) = rows.next()? {
+            series.insert(stored_id(row, "id")?);
+        }
+    }
+    Ok(series)
+}
+
+/// The series one field was cleared on that never had another, with the value it has since.
+pub(crate) fn series_cleared_of(
+    connection: &Connection,
+    profile: ProfileId,
+    (cleared, never_had): (&str, &str),
+) -> Result<Vec<(SeriesId, Vec<u8>)>, Error> {
+    Ok(connection
+        .prepare_cached(SERIES_CLEARED_OF_ONE_FIELD)?
+        .query_map((profile.as_bytes(), cleared, never_had), |row| {
+            Ok((stored_id(row, "id")?, row.get("value")?))
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+/// The fields of each series asked about, read in one pass over what is set on any series.
+pub(crate) fn fields_of(
+    connection: &Connection,
+    profile: ProfileId,
+    asked: &BTreeSet<SeriesId>,
+) -> Result<BTreeMap<SeriesId, SeriesFields>, Error> {
+    let mut statement = connection.prepare_cached(FIELDS_OF_SERIES)?;
+    let mut rows = statement.query([profile.as_bytes()])?;
+    let mut found: BTreeMap<SeriesId, SeriesFields> = BTreeMap::new();
+    while let Some(row) = rows.next()? {
+        let series = stored_id(row, "id")?;
+        if !asked.contains(&series) {
+            continue;
+        }
+        let fields = found.entry(series).or_default();
+        let field: String = row.get("field")?;
+        if row.get("is_set")? {
+            fields.set.insert(field.clone());
+        }
+        fields.known.insert(field);
+    }
+    Ok(found)
 }
 
 pub(crate) fn upsert(
@@ -157,6 +299,7 @@ mod tests {
     use super::*;
     use crate::{
         migration::{self, MIGRATIONS},
+        scratch::ScratchLibrary,
         sql_functions::add_sql_functions,
     };
 
@@ -242,5 +385,41 @@ mod tests {
 
             prop_assert_eq!(Some(stored(&connection)), writes.into_iter().reduce(Register::merge));
         }
+    }
+
+    #[test]
+    fn reads_what_is_set_on_series_without_a_scan_of_the_books() {
+        let scratch = ScratchLibrary::new("register-plans");
+
+        let plans = [
+            NEXT_PROFILE,
+            OF_SERIES,
+            SERIES_SET_BUT_WITHOUT_BOOKS,
+            FIELDS_OF_SERIES,
+            SERIES_CLEARED_OF_ONE_FIELD,
+        ]
+        .map(|sql| scratch.query_plan(sql));
+
+        assert_eq!(
+            plans,
+            [
+                vec!["SEARCH sync_register USING PRIMARY KEY (profile>?)"],
+                vec!["SEARCH sync_register USING PRIMARY KEY (profile=? AND entity=? AND id=?)"],
+                vec![
+                    "CO-ROUTINE edited",
+                    "SEARCH sync_register USING PRIMARY KEY (profile=? AND entity=?)",
+                    "SCAN edited",
+                    "CORRELATED SCALAR SUBQUERY 2",
+                    "SEARCH series USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
+                    "SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
+                ],
+                vec!["SEARCH sync_register USING PRIMARY KEY (profile=? AND entity=?)"],
+                vec![
+                    "SEARCH cleared USING PRIMARY KEY (profile=? AND entity=?)",
+                    "CORRELATED SCALAR SUBQUERY 1",
+                    "SEARCH other USING PRIMARY KEY (profile=? AND entity=? AND id=? AND field=?)",
+                ],
+            ]
+        );
     }
 }
