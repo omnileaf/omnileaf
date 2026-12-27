@@ -76,10 +76,9 @@ function pageToRestoreFor(
 }
 
 export const load: LayoutLoad = async ({ url, untrack }) => {
-  const [appInfo, libraryProblem, homeArrival] = await Promise.all([
+  const [appInfo, libraryProblem] = await Promise.all([
     commands.appInfo(),
     commands.libraryProblem(),
-    commands.homeArrival(),
   ]);
   followCorePlatform(appInfo.platform);
   const startingColours = startingAndroidColours(appInfo.platform);
@@ -98,12 +97,16 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
       appInfo,
       ...(await startingColours),
       libraryProblem,
-      homeArrival,
+      homeArrival: null,
       isFirstLaunch: false,
       pageToRestore: undefined,
     };
   }
-  const isFirstLaunch = needsFirstLaunch(await commands.firstLaunchFinished());
+  const [homeArrival, firstLaunchFinished] = await Promise.all([
+    commands.homeArrival(),
+    commands.firstLaunchFinished(),
+  ]);
+  const isFirstLaunch = needsFirstLaunch(firstLaunchFinished);
   if (
     isFirstLaunch &&
     untrack(() => url.pathname) !== resolve(FIRST_LAUNCH_ROUTE)

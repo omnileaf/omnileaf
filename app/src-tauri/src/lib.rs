@@ -98,7 +98,7 @@ use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{
     library_events::LibraryChangesForwarding,
-    library_problem::{LibraryAtLaunch, LibraryProblem},
+    library_problem::{LibraryAtLaunch, LibraryProblem, Opening},
     own_places::{cache_folder, data_folder, own_places},
     runtime_config::RuntimeConfig,
     scheduled_rescans::ScheduledRescans,
@@ -149,11 +149,10 @@ pub fn run() {
         .setup(move |app| {
             commands.mount_events(app);
             panel_export::expire_previews(app.handle().clone());
-            let launch = match open_or_say_why(app.handle(), &config?) {
-                Ok(home_arrival) => LibraryAtLaunch::opened(home_arrival),
-                Err(problem) => LibraryAtLaunch::failed(problem),
-            };
-            app.manage(launch);
+            app.manage(LibraryAtLaunch::from(open_or_say_why(
+                app.handle(),
+                &config?,
+            )));
             let window_backdrop = main_window::open(app, window_backdrop)?;
             app.manage(core_of_this_build(window_backdrop));
             app.manage(whats_new::bundled_notes()?);
@@ -246,53 +245,60 @@ where
     tracing_subscriber::fmt::layer().with_filter(tracing_subscriber::filter::LevelFilter::INFO)
 }
 
-fn open_or_say_why(
-    app: &AppHandle,
-    config: &RuntimeConfig,
-) -> Result<Option<HomeArrival>, LibraryProblem> {
-    open_library(app, config).map_err(|error| {
-        tracing::error!(error = %describe_error(error.as_ref()), "open the library");
-        LibraryProblem::of(error.as_ref())
-    })
+fn open_or_say_why(app: &AppHandle, config: &RuntimeConfig) -> Opening {
+    let data_dir = config.data_dir.as_deref();
+    match library_folders(app, data_dir) {
+        Ok((folders, home_arrival)) => Opening {
+            problem: open_library(app, &folders, data_dir)
+                .err()
+                .map(|error| logged_problem(error.as_ref())),
+            home_arrival,
+        },
+        Err(error) => Opening::failed(logged_problem(error.as_ref())),
+    }
+}
+
+fn logged_problem(error: &(dyn Error + 'static)) -> LibraryProblem {
+    tracing::error!(error = %describe_error(error), "open the library");
+    LibraryProblem::of(error)
 }
 
 /// Tries again what an earlier screen was told had failed, since Android keeps the app running once its screen closes.
-pub(crate) async fn open_again(app: AppHandle) -> Option<LibraryProblem> {
-    let opening = tauri::async_runtime::spawn_blocking(move || {
-        RuntimeConfig::from_environment()
-            .map_err(|error| LibraryProblem::of(&error))
-            .and_then(|config| open_or_say_why(&app, &config))
-    });
-    match opening.await {
-        Ok(opened) => opened.err(),
-        Err(error) => {
-            tracing::error!(error = %describe_error(&error), "open the library again");
-            Some(LibraryProblem::CouldNotOpen)
-        }
-    }
+pub(crate) async fn open_again(app: AppHandle) -> Opening {
+    let opening =
+        tauri::async_runtime::spawn_blocking(move || match RuntimeConfig::from_environment() {
+            Ok(config) => open_or_say_why(&app, &config),
+            Err(error) => Opening::failed(LibraryProblem::of(&error)),
+        });
+    opening.await.unwrap_or_else(|error| {
+        tracing::error!(error = %describe_error(&error), "open the library again");
+        Opening::failed(LibraryProblem::CouldNotOpen)
+    })
 }
 
 /// Gives a later screen its covers and pages when only they failed at launch.
 pub(crate) async fn open_missing_covers(app: AppHandle) {
-    if app.try_state::<ResourceRouter>().is_some() {
-        return;
-    }
-    let opening = tauri::async_runtime::spawn_blocking(move || {
-        if let Ok(config) = RuntimeConfig::from_environment() {
-            open_covers_and_pages(&app, config.data_dir.as_deref());
+    let opening = async || {
+        let covers_app = app.clone();
+        let opening = tauri::async_runtime::spawn_blocking(move || {
+            if let Ok(config) = RuntimeConfig::from_environment() {
+                open_covers_and_pages(&covers_app, config.data_dir.as_deref());
+            }
+        });
+        if let Err(error) = opening.await {
+            tracing::error!(error = %describe_error(&error), "start the covers and pages again");
         }
-    });
-    if let Err(error) = opening.await {
-        tracing::error!(error = %describe_error(&error), "start the covers and pages again");
-    }
+    };
+    app.state::<LibraryAtLaunch>()
+        .open_missing_covers(|| app.try_state::<ResourceRouter>().is_some(), opening)
+        .await;
 }
 
 fn open_library(
     app: &AppHandle,
-    config: &RuntimeConfig,
-) -> Result<Option<HomeArrival>, Box<dyn Error>> {
-    let data_dir = config.data_dir.as_deref();
-    let (folders, home_arrival) = library_folders(app, data_dir)?;
+    folders: &LibraryFolders,
+    data_dir: Option<&Path>,
+) -> Result<(), Box<dyn Error>> {
     app.manage(StoragePlaces::new(folders.database.clone()));
     let library = tauri::async_runtime::block_on(Library::open(folders.clone(), SystemClock))?;
     #[cfg(target_os = "android")]
@@ -314,13 +320,13 @@ fn open_library(
     android_folder_import::release_unused_at_launch(app.clone());
     app.manage(ScheduledRescans::start(app.clone()));
     #[cfg(desktop)]
-    app.manage(folder_watch::FolderWatching::start(app, folders));
+    app.manage(folder_watch::FolderWatching::start(app, folders.clone()));
     #[cfg(target_os = "ios")]
     folder_access::reopen_picked_folders_in_background(app.clone());
     #[cfg(target_os = "macos")]
     folder_share::remember_shares_in_background(app.clone());
     open_covers_and_pages(app, data_dir);
-    Ok(home_arrival)
+    Ok(())
 }
 
 #[cfg(desktop)]
@@ -341,7 +347,7 @@ fn library_folders(
 fn library_folders(
     app: &AppHandle,
     data_dir: Option<&Path>,
-) -> tauri::Result<(LibraryFolders, Option<HomeArrival>)> {
+) -> Result<(LibraryFolders, Option<HomeArrival>), Box<dyn Error>> {
     let database = data_folder(app, data_dir)?;
     #[cfg(target_os = "ios")]
     let home = match data_dir {

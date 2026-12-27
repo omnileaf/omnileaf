@@ -401,12 +401,8 @@ async fn library_problem(app: AppHandle) -> Option<LibraryProblem> {
 
 #[tauri::command]
 #[specta::specta]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Tauri hands command arguments over by value"
-)]
-fn home_arrival(launch: State<'_, LibraryAtLaunch>) -> Option<HomeArrival> {
-    launch.home_arrival()
+async fn home_arrival(app: AppHandle) -> Option<HomeArrival> {
+    app.state::<LibraryAtLaunch>().home_arrival().await
 }
 
 #[derive(serde::Serialize, specta::Type)]
