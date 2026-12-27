@@ -43,6 +43,7 @@ use crate::{
 };
 
 const CHANGE_BACKLOG: usize = 64;
+const SERIES_FILLED_IN_AT_ONCE: usize = 100;
 
 pub trait Clock: Send + Sync + 'static {
     /// The wall clock can jump backwards, which the stamps never do.
@@ -209,18 +210,25 @@ impl Store {
         Ok(filed.moves)
     }
 
-    /// Fills in what the series their files name still lack of what was set on the series folders had before, writing nothing where nothing is lacking.
+    /// Fills in what the series their files name still lack of what was set on the series folders had before, some at a time, so that other writes are never held up for long and a rescan that stops leaves the rest to the next.
     #[tracing::instrument(skip_all)]
     pub async fn fill_in_joined_series(&self, rescanned: SeriesMoves) -> Result<(), Error> {
-        let lacking = self
+        let mut lacking = self
             .database
             .read(move |connection| series_still_lacking(connection, &rescanned))
             .await?;
-        if lacking.is_empty() {
-            return Ok(());
+        while !lacking.is_empty() {
+            let later = lacking
+                .keys()
+                .nth(SERIES_FILLED_IN_AT_ONCE)
+                .copied()
+                .map(|first| lacking.split_off(&first))
+                .unwrap_or_default();
+            let now = std::mem::replace(&mut lacking, later);
+            self.write(move |writer| writer.fill_in_lacking(&now))
+                .await?;
         }
-        self.write(move |writer| writer.fill_in_lacking(&lacking))
-            .await
+        Ok(())
     }
 
     pub fn rebuild_projections(&self) -> impl Future<Output = Result<(), Error>> + use<> {

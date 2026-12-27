@@ -78,8 +78,42 @@ impl Shelf {
             _folder: folder,
         };
         shelf.file(false).await;
+        shelf
+    }
+
+    async fn edited(name: &str, folders: u32) -> Self {
+        let shelf = Self::new(name, folders).await;
         shelf.edit().await;
         shelf
+    }
+
+    /// Folders that joined the series their files name before anything was set on the series they had.
+    async fn lacking_everything(name: &str, folders: u32) -> Self {
+        let shelf = Self::new(name, folders).await;
+        shelf.file(true).await;
+        shelf.edit().await;
+        shelf
+    }
+
+    async fn filled_in(&self) -> usize {
+        let named: Vec<_> = self
+            .folders
+            .iter()
+            .map(|folder| named(folder).id())
+            .collect();
+        self.store
+            .database()
+            .read(move |connection| {
+                let mut filled_in = 0;
+                for series in named {
+                    if series_edits(connection, series)? == everything() {
+                        filled_in += 1;
+                    }
+                }
+                Ok(filled_in)
+            })
+            .await
+            .unwrap()
     }
 
     async fn file(&self, is_named: bool) -> SeriesMoves {
@@ -182,7 +216,7 @@ fn scanned(root: RootId, folder: &str, seed: u32, is_named: bool) -> ScannedBook
 
 #[tokio::test]
 async fn writes_nothing_and_wakes_nobody_when_nothing_is_lacking() {
-    let shelf = Shelf::new("carry-nothing-lacking", 3).await;
+    let shelf = Shelf::edited("carry-nothing-lacking", 3).await;
     let moves = shelf.file(true).await;
     let joined = shelf.edits_of_the_last(|folder| named(folder).id()).await;
     assert_eq!(joined, everything());
@@ -201,6 +235,49 @@ async fn writes_nothing_and_wakes_nobody_when_nothing_is_lacking() {
 }
 
 #[tokio::test]
+async fn fills_in_many_series_some_at_a_time() {
+    let shelf = Shelf::lacking_everything("carry-in-batches", 201).await;
+    let commits = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&commits);
+    shelf.store.database().watch_commits(move |_| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        ControlFlow::Continue(())
+    });
+
+    shelf
+        .store
+        .fill_in_joined_series(SeriesMoves::default())
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.filled_in().await, 201);
+    assert_eq!(commits.load(Ordering::Relaxed), 3);
+}
+
+#[tokio::test]
+async fn goes_on_with_what_a_stopped_fill_in_left() {
+    let shelf = Shelf::lacking_everything("carry-stopped", 201).await;
+    let mut changes = shelf.store.subscribe();
+    tokio::select! {
+        biased;
+        _ = changes.recv() => {}
+        _ = shelf.store.fill_in_joined_series(SeriesMoves::default()) => {
+            unreachable!("it writes some at a time, so the first of them is heard of before the last")
+        }
+    }
+    let filled_in = shelf.filled_in().await;
+    assert!((1..201).contains(&filled_in), "{filled_in}");
+
+    shelf
+        .store
+        .fill_in_joined_series(SeriesMoves::default())
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.filled_in().await, 201);
+}
+
+#[tokio::test]
 #[expect(
     clippy::print_stderr,
     reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
@@ -215,7 +292,7 @@ async fn finds_nothing_lacking_over_2_000_joined_series_within_100_ms() {
         },
         budget: TimingBudget::from_env(BUDGET),
     };
-    let shelf = Shelf::new("carry-speed", SERIES_COUNT).await;
+    let shelf = Shelf::edited("carry-speed", SERIES_COUNT).await;
     shelf.file(true).await;
     let joined = shelf.edits_of_the_last(|folder| named(folder).id()).await;
     assert_eq!(joined, everything());
