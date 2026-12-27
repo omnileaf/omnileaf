@@ -39,6 +39,8 @@ export const READER_KINDS = [
   "page-fails",
   "page-held",
   "open-fails",
+  "panels",
+  "spreads",
 ] as const;
 
 export type WallpaperKind = (typeof WALLPAPER_KINDS)[number];
