@@ -131,8 +131,9 @@ mod tests {
 
     #[test]
     fn finding_where_the_picker_starts_keeps_nothing_else_waiting() {
-        let chosen = json!({ "tree": "content://documents/tree/backups", "location": "Backups" })
-            .to_string();
+        let chosen =
+            json!({ "tree": "content://documents.test/tree/backups", "location": "Backups" })
+                .to_string();
 
         let (is_free, start) = asked_while_held(
             "backups-folder.json",
@@ -144,7 +145,7 @@ mod tests {
         assert_eq!(
             start,
             PickerStart {
-                tree: Some("content://documents/tree/backups".to_owned()),
+                tree: Some("content://documents.test/tree/backups".to_owned()),
                 is_chosen: true,
             }
         );
