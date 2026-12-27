@@ -332,8 +332,9 @@
   const historyEntries = setHistoryEntries(followHistoryEntries());
   setAndroidBackPreview(
     new AndroidBackPreview({
-      isMotionReduced: () => reducedMotion.isReduced,
-      areAnimationsRemoved: () => reducedMotion.isRemoved,
+      isMotionReduced: () => !animations.moves("navigation"),
+      areAnimationsRemoved: () =>
+        reducedMotion.isRemoved || !animations.isOn("navigation"),
       pageBehind: () => {
         const shown = navigating.to?.url ?? page.url;
         const behind = entryBehind(shown.pathname, historyEntries.paths);

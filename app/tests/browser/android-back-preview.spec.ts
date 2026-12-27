@@ -131,14 +131,18 @@ async function openInApp(page: Page, path: string): Promise<void> {
   await expect(page).toHaveURL(path);
 }
 
-async function openPrivacyFromSettings(page: Page): Promise<void> {
+async function openFromSettings(page: Page, path: string): Promise<void> {
   test.skip(
     viewportOf(page).width >= EXPANDED_MIN_WIDTH,
     "Settings opens its pages beside the list on a wide screen",
   );
   await page.goto(SETTINGS);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await openInApp(page, PRIVACY);
+  await openInApp(page, path);
+}
+
+async function openPrivacyFromSettings(page: Page): Promise<void> {
+  await openFromSettings(page, PRIVACY);
 }
 
 async function widthOf(page: Page): Promise<number> {
@@ -384,6 +388,47 @@ test("shrinks the page again once the phone gives animations back, though the ap
     "matrix(1, 0, 0, 1, 0, 0)",
   );
 });
+
+for (const { name, path, scale, cornerPx, title } of [
+  {
+    name: "Reduce motion",
+    path: "/settings/accessibility",
+    scale: 1,
+    cornerPx: 0,
+    title: "keeps the page full size with Reduce motion turned on in the app",
+  },
+  {
+    name: "Navigation",
+    path: "/settings/advanced/animations",
+    scale: 1,
+    cornerPx: 0,
+    title: "keeps the page full size with Navigation turned off in the app",
+  },
+  {
+    name: "Sheets and menus",
+    path: "/settings/advanced/animations",
+    scale: SMALLEST_SCALE,
+    cornerPx: CORNER_PX,
+    title: "shrinks the page with only Sheets and menus turned off in the app",
+  },
+]) {
+  test(title, async ({ page }) => {
+    await openFromSettings(page, path);
+    const setting = page.getByRole("switch", { name });
+    const wasOn = await setting.isChecked();
+    await setting.click();
+    await expect(setting).toBeChecked({ checked: !wasOn });
+    await backSwipes.send(started());
+
+    await backSwipes.send(moved(1, { touchY: 0.9 }));
+
+    await expect(page.getByRole("main")).toHaveCSS(
+      "border-top-left-radius",
+      `${String(cornerPx)}px`,
+    );
+    expect((await placementOf(page)).scale).toBeCloseTo(scale, 2);
+  });
+}
 
 test("puts the screen back when a finished back gesture closes something on the screen without leaving it", async ({
   page,
