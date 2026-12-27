@@ -4,7 +4,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom},
     path::Path,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use crate::{
@@ -12,6 +12,9 @@ use crate::{
     error::read_failed,
     unpacking_turns::{SERVED_UNPACKING, UnpackingTurn},
 };
+
+/// How long the app behind a served file may take to answer one read, as long as it may fall silent while it streams a document.
+pub const SERVED_READ_LIMIT: Duration = Duration::from_mins(1);
 
 /// A file this process never reads itself, since a read its provider doesn't answer would hold the thread for good.
 pub trait ServedFile: fmt::Debug + Send {

@@ -11,14 +11,11 @@ use std::{
 
 #[cfg(target_os = "android")]
 use crate::direct_calls::HelperProcesses as PlatformHelper;
-use omnileaf_formats::{ServedFile, StoredFile};
+use omnileaf_formats::{SERVED_READ_LIMIT, ServedFile, StoredFile};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 /// Where Android mounts the files whose reads the app that opened them answers one by one.
 const SERVED_UNDER: &str = "/mnt/appfuse/";
-
-/// How long a provider may take to answer one read, as long as it may fall silent while it streams a document.
-const READ_LIMIT: Duration = Duration::from_mins(1);
 
 /// A stuck helper stays until its provider answers or ends, so no more than these may pile up.
 const STUCK_HELPERS_AT_MOST: usize = 2;
@@ -143,7 +140,7 @@ impl HelperReads {
         Self {
             helper: Box::new(helper),
             served_under: PathBuf::from(SERVED_UNDER),
-            limit: READ_LIMIT,
+            limit: SERVED_READ_LIMIT,
             apps: Mutex::default(),
             answered: Condvar::new(),
         }

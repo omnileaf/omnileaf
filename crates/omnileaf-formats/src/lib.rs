@@ -47,4 +47,4 @@ pub use sevenz_book::SevenZipBook;
 pub use storage::{Details, Entry, EntryKind, FileVersion, LocalStorage, Storage};
 #[cfg(any(test, feature = "worn-out-files"))]
 pub use stored_file::Wear;
-pub use stored_file::{ServedFile, StoredFile};
+pub use stored_file::{SERVED_READ_LIMIT, ServedFile, StoredFile};
