@@ -14,10 +14,12 @@ import {
 } from "./fixtures.ts";
 import {
   BOOK_ID,
+  NEXT_BOOK,
   readerBackend,
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
+import { turnToUpNext, upNext } from "./reader-up-next-turn.ts";
 import { type Screen, SCREENS, visit } from "./screens.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
@@ -537,6 +539,38 @@ for (const { size, percent, inApp } of LARGE_TEXTS) {
         });
       });
     }
+
+    test.describe("Up next", () => {
+      test.use({
+        backend: atTheLargestSystemText(
+          readerBackend(DEFAULT_BACKEND),
+          percent,
+        ),
+      });
+
+      test("draws its title and the next book's whole at every phone width", async ({
+        page,
+      }) => {
+        await servePages(page);
+        await page.goto(`/read/${BOOK_ID}`);
+        await waitForTheBook(page);
+        await page.keyboard.press("End");
+        await turnToUpNext(page);
+        await page.addStyleTag({ content: ANDROID_FONT_STAND_IN });
+        await page.evaluate(() => document.fonts.ready);
+
+        for (const width of TITLE_WIDTHS) {
+          await page.setViewportSize({ width, height: HEIGHT });
+
+          await expectDrawnWhole(upNext(page), width);
+          await expectDrawnWhole(
+            page.getByText(NEXT_BOOK.title, { exact: true }),
+            width,
+          );
+          expect(await sidewaysOverflow(page, "body")).toEqual([]);
+        }
+      });
+    });
   });
 }
 

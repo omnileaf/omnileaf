@@ -29,6 +29,8 @@ const STAT_VALUE_TO_LABEL = 4;
 const CHANNEL_TOLERANCE = 1;
 const LONG_NEXT_TITLE = "Volume 4 · A Quiet Season by the Northern Sea";
 const LARGEST_TEXT_SCALE = "2";
+const LARGEST_SYSTEM_SCALE = "2";
+const LARGEST_APP_SCALE = "1.3";
 const SPACELESS_TITLE = "Volume_4_The_Lighthouse_Keeper_and_the_Long_Winter";
 
 const NEVER_ANSWERS = new Promise<never>(() => undefined);
@@ -46,6 +48,7 @@ afterEach(() => {
   document.documentElement.style.removeProperty("--system-inset-top");
   document.documentElement.style.removeProperty("--system-inset-bottom");
   document.documentElement.style.removeProperty("--text-scale");
+  document.documentElement.style.removeProperty("--system-font-scale");
   document.body.replaceChildren();
 });
 
@@ -313,6 +316,37 @@ test("keeps the Read button's words whole at the largest text", async () => {
   expect(label === null ? 0 : label.scrollWidth - label.clientWidth).toBe(0);
   expect(boxOf(read).right).toBeLessThanOrEqual(PHONE.width);
 });
+
+test.each([
+  {
+    title: "Volume 3 finished",
+    isSeriesEnd: false,
+    like: "text-native-first-launch-title",
+  },
+  { title: "Volume 4", isSeriesEnd: false, like: "text-native-bar-title" },
+  {
+    title: "You’ve read every book in this series",
+    isSeriesEnd: true,
+    like: "text-native-bar-title",
+  },
+])(
+  "draws $title at the largest text no larger than other titles of its size",
+  async ({ title, isSeriesEnd, like }) => {
+    const root = document.documentElement.style;
+    root.setProperty("--text-scale", LARGEST_APP_SCALE);
+    root.setProperty("--system-font-scale", LARGEST_SYSTEM_SCALE);
+    const screen = await onAndroidPhone({ isSeriesEnd });
+    const other = document.createElement("p");
+    other.className = like;
+    document.body.append(other);
+
+    const drawn = getComputedStyle(
+      screen.getByText(title, { exact: true }).element(),
+    );
+
+    expect(drawn.fontSize).toBe(getComputedStyle(other).fontSize);
+  },
+);
 
 test("centres the end of the series in its column, its title 16px over its words", async () => {
   const screen = await onAndroidPhone({ isSeriesEnd: true });
