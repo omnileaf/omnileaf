@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, framesOrAMomentPassed } from "./fixtures.ts";
+import { expect, framesPassed } from "./fixtures.ts";
 
 const SAME_PLACE_PX = 1;
 
@@ -94,7 +94,7 @@ export async function jumpPartway(page: Page, share: number): Promise<void> {
           (element.scrollHeight - element.clientHeight) * part;
         return element.scrollHeight;
       }, share);
-      await framesOrAMomentPassed(page);
+      await framesPassed(page);
       return main.evaluate((element, height) => {
         const view = element.getBoundingClientRect();
         const isRead = [...element.querySelectorAll("li[aria-posinset]")].some(
@@ -107,5 +107,5 @@ export async function jumpPartway(page: Page, share: number): Promise<void> {
       }, heightThen);
     })
     .toBe(true);
-  await framesOrAMomentPassed(page);
+  await framesPassed(page);
 }
