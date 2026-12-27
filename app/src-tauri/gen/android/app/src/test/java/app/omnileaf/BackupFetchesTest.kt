@@ -194,9 +194,10 @@ class BackupFetchesTest {
 
         providers.forEach { it.isReading.await() }
         fetches.cancel(cancelled.path)
+        val told = dropped.get(WAIT_SECONDS, TimeUnit.SECONDS)
         providers.forEach { it.mayGoOn.countDown() }
 
-        assertEquals(BackupTransfer.Cancelled, dropped.get(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertEquals(BackupTransfer.Cancelled, told)
         assertEquals(BackupTransfer.Copied, whole.get(WAIT_SECONDS, TimeUnit.SECONDS))
         assertEquals(true, deleted.await(WAIT_SECONDS, TimeUnit.SECONDS))
         assertEquals(listOf("kept"), cache.root.list()?.toList())
