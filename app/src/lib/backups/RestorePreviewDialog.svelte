@@ -9,6 +9,8 @@
   import { holdsWords, madeWords } from "./backup-words.ts";
   import type { LongJob } from "./long-job.ts";
   import LongJobProgress from "./LongJobProgress.svelte";
+  import type { NotifyOffer } from "./notify-offer.svelte.ts";
+  import NotifyWhenDone from "./NotifyWhenDone.svelte";
 
   let {
     preview,
@@ -18,6 +20,7 @@
     usesSafetyCopy = false,
     job,
     isKeepingCopy = false,
+    notifyOffer,
     onRestore,
     onCancel,
   }: {
@@ -30,6 +33,7 @@
     job?: LongJob | undefined;
     /** The library is being copied first, which the button does not say. */
     isKeepingCopy?: boolean;
+    notifyOffer?: NotifyOffer | undefined;
     onRestore: () => void;
     onCancel: () => void;
   } = $props();
@@ -77,6 +81,9 @@
       line={usesSafetyCopy ? "none" : isKeepingCopy ? "words" : "space"}
       class="-mbs-xs mbe-md"
     />
+    {#if isRestoring && notifyOffer !== undefined}
+      <NotifyWhenDone offer={notifyOffer} class="-ms-sm self-start px-sm" />
+    {/if}
     <p>
       {usesSafetyCopy
         ? m.backups_undo_preview_body()

@@ -26,6 +26,7 @@
   } from "#lib/backups/long-job.ts";
   import { LongWorks } from "#lib/backups/long-works.svelte.ts";
   import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
+  import { NotifyOffer } from "#lib/backups/notify-offer.svelte.ts";
   import { RestoreFlow } from "#lib/backups/restore-flow.svelte.ts";
   import RestorePreviewDialog from "#lib/backups/RestorePreviewDialog.svelte";
   import { SaveCopy } from "#lib/backups/save-copy.svelte.ts";
@@ -121,6 +122,7 @@
     works,
   );
   const longWorks = new LongWorks(works);
+  const notifyOffer = new NotifyOffer(commands);
   const automaticId = $props.id();
   const recentId = `${automaticId}-recent`;
 
@@ -175,6 +177,15 @@
       }
     });
   });
+
+  const runningSinceMs = $derived(
+    works.runningSinceMs("gettingFile", "restoring", "undoing"),
+  );
+  $effect(() =>
+    runningSinceMs === undefined
+      ? undefined
+      : notifyOffer.follow(runningSinceMs),
+  );
 
   const toldBefore = works.toldByApp;
   $effect(() => {
@@ -353,6 +364,7 @@
         {words}
         jobs={statusJobs}
         fetchedFrom={restoreButton}
+        notifyOffer={restore.step.kind === "choosing" ? notifyOffer : undefined}
         onLineAction={chooseFolder}
         onBatterySettings={() => {
           void openSettingsOrWarn(
@@ -557,6 +569,7 @@
     usesSafetyCopy={restore.usesSafetyCopy}
     job={isInDialog ? shownJob(restoring) : undefined}
     isKeepingCopy={restoring?.stage === "keepingCopy"}
+    {notifyOffer}
     onRestore={() => {
       void restore.confirm();
     }}

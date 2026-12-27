@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import type {
   AutomaticBackups,
@@ -1023,4 +1023,34 @@ test("a file given up keeps the backup already previewed", async () => {
   expect(before.kind).toBe("preview");
   expect(flow.step).toBe(before);
   expect(at.discarded).toEqual([]);
+});
+
+test("counts how long a file has been fetched from when the picker closed", () => {
+  vi.useFakeTimers({ now: 0 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const at = app();
+  const heard = (): (number | undefined)[] => [
+    at.works.runningSinceMs("gettingFile"),
+    at.works.runningSinceMs("backingUp"),
+  ];
+  at.hold();
+  vi.setSystemTime(1_000);
+  void at.restoreFlow().choose({ kind: "file" });
+  const picking = heard();
+  vi.setSystemTime(61_000);
+  at.work.reach("gettingFile", "gettingFile");
+  const fetching = heard();
+  vi.setSystemTime(90_000);
+  at.work.reach("gettingFile", "checking");
+  const checking = heard();
+  void at.backupsPage().backUpNow();
+
+  expect([picking, fetching, checking, heard()]).toEqual([
+    [undefined, undefined],
+    [61_000, undefined],
+    [61_000, undefined],
+    [61_000, 90_000],
+  ]);
 });

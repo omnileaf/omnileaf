@@ -4032,6 +4032,7 @@
   "backups_preview_body": "This replaces your progress, bookmarks, history, categories, tags, series edits and Library settings on this phone.",
   "backups_read_since": "You’ve read since then. That reading will be lost.",
   "backups_restore_confirm": "Restore",
+  "backups_notify_when_done": "Notify me when it’s done",
   "backups_notice_progress_channel": "Backup progress",
   "backups_notice_results_channel": "Backup results",
   "backups_notice_getting_file": "Getting the backup…",
