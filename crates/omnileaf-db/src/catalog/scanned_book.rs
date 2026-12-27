@@ -318,21 +318,24 @@ pub(crate) fn record_rescanned_books(
             moved.record(placement.placement(*id), None)?;
         }
     }
+    scanned.go_on_after(&mut moved);
     scanned.record_books(&batch.scanned, &batch.identities)?;
+    moved.go_on_after(&mut scanned);
     moved.record_books(&batch.moved, &batch.identities)?;
     for RenumberedBook { book, left } in &batch.renumbered {
         let id = batch.identities.of(&book.fingerprint, &book.file);
         let recorder = if is_held_elsewhere(transaction, id, &book.file, left)? {
+            scanned.go_on_after(&mut moved);
             &mut scanned
         } else {
+            moved.go_on_after(&mut scanned);
             &mut moved
         };
         recorder.record(book.placement(id), Some(&book.details))?;
     }
     record_learned_digests(transaction, &batch.identities)?;
-    let mut left_series = scanned.folders.moves;
-    left_series.extend(moved.folders.moves);
-    Ok(left_series)
+    scanned.go_on_after(&mut moved);
+    Ok(scanned.folders.moves)
 }
 
 /// Whether another file of any linked folder still holds the book, passing over those in the file's own folder that left it.
@@ -390,6 +393,13 @@ impl<'t> Recorder<'t> {
             file: transaction.prepare_cached(RECORD_FILE)?,
             series_of_book: transaction.prepare_cached(SERIES_OF_BOOK)?,
         })
+    }
+
+    /// Takes over what another recorder of the same batch noted, so that both know which series were empty at first.
+    fn go_on_after(&mut self, other: &mut Self) {
+        self.folders
+            .moves
+            .extend(std::mem::take(&mut other.folders.moves));
     }
 
     fn record_books(
@@ -452,7 +462,7 @@ impl<'t> Recorder<'t> {
             let left = self.folders.left_with_its_folder(&found_in, id, series)?;
             self.books.file(id, &book, scanned.file)?;
             if let Some(left) = left {
-                self.folders.note_left(&left, id, series)?;
+                self.folders.note_left(left, id, series)?;
             }
             self.books.record_page_count(id, scanned.page_count)?;
             if let Some(details) = details {

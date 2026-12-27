@@ -22,7 +22,7 @@ pub(crate) use local::current_profile;
 use omnileaf_sync_proto::{BookId, ProfileId};
 pub use reading_state::{ReadingState, reading_state};
 use rusqlite::{Connection, Transaction};
-use series_carry::{copies_still_lacking, copies_with_books};
+use series_carry::{copies_with_books, series_still_lacking};
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
 pub(crate) use tag_versions::{metadata_tag_version, personal_tag_version};
@@ -209,18 +209,17 @@ impl Store {
         Ok(filed.moves)
     }
 
-    /// Fills in what the series their files name still lacks of what was set on the series folders had before, writing nothing where nothing is lacking.
+    /// Fills in what the series their files name still lack of what was set on the series folders had before, writing nothing where nothing is lacking.
     #[tracing::instrument(skip_all)]
     pub async fn fill_in_joined_series(&self, rescanned: SeriesMoves) -> Result<(), Error> {
-        let looked_up = rescanned.clone();
-        let is_complete = self
+        let lacking = self
             .database
-            .read(move |connection| Ok(copies_still_lacking(connection, &looked_up)?.is_empty()))
+            .read(move |connection| series_still_lacking(connection, &rescanned))
             .await?;
-        if is_complete {
+        if lacking.is_empty() {
             return Ok(());
         }
-        self.write(move |writer| writer.fill_in_joined_series(&rescanned))
+        self.write(move |writer| writer.fill_in_lacking(&lacking))
             .await
     }
 
@@ -297,12 +296,8 @@ fn follow_books(
     (mut moves, moved_now): (SeriesMoves, &SeriesMoves),
     replaced: &[(BookId, BookId)],
 ) -> Result<Followed, Error> {
-    let copies = if moved_now.is_empty() {
-        Vec::new()
-    } else {
-        moves.extend(moved_now.clone());
-        copies_with_books(transaction, moved_now, &moves)?
-    };
+    moves.extend(moved_now.clone());
+    let copies = copies_with_books(transaction, moved_now, &moves)?;
     if copies.is_empty() && replaced.is_empty() {
         return Ok(Followed {
             moves,

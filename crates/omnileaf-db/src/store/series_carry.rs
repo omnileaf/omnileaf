@@ -5,7 +5,7 @@ use rusqlite::Connection;
 
 use crate::{
     Error,
-    catalog::{SeriesMoves, series_joined_instead_of},
+    catalog::{SeriesMoves, has_books, has_books_outside, series_joined_instead_of},
     store::{
         key::{Key, SeriesEditKey},
         register::{self, SeriesFields, StoredRegister},
@@ -58,14 +58,20 @@ pub(crate) fn copies_with_books(
     moved_now: &SeriesMoves,
     whole_rescan: &SeriesMoves,
 ) -> Result<Vec<SeriesCopy>, Error> {
+    if moved_now.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut gathered = Gathered::new(connection)?;
     for (from, to) in moved_now.pairs() {
+        if !whole_rescan.takes_along(from, to) {
+            continue;
+        }
         let taken = if whole_rescan.is_whole(connection, from, to)? {
             Taken::Everything
         } else {
             Taken::OnlyTheMark
         };
-        let own_mark = if moved_now.has_books_from_before(from, to) {
+        let own_mark = if whole_rescan.held_books(from) {
             OwnMark::MarkedAgain
         } else {
             OwnMark::MayBeOlder
@@ -75,38 +81,65 @@ pub(crate) fn copies_with_books(
     Ok(gathered.finish())
 }
 
-/// What the series that took the place of others still lacks of what was set on those, such as an edit that reached this device after the books went over.
+/// The series that still lack something set on others whose place they took, each with those others.
+pub(crate) type StillLacking = BTreeMap<SeriesId, BTreeSet<SeriesId>>;
+
+/// Which series still lack something that was set on those whose place they took, such as an edit that reached this device after the books went over.
 #[tracing::instrument(skip_all)]
-pub(crate) fn copies_still_lacking(
+pub(crate) fn series_still_lacking(
     connection: &Connection,
     rescanned: &SeriesMoves,
-) -> Result<Vec<SeriesCopy>, Error> {
+) -> Result<StillLacking, Error> {
     let left = register::series_set_but_without_books(connection)?;
+    let mut still_lacking = StillLacking::new();
     if left.is_empty() {
-        return Ok(Vec::new());
+        return Ok(still_lacking);
     }
-    let mut pairs = series_joined_instead_of(connection, &left)?;
+    let joined = series_joined_instead_of(connection, &left)?;
+    let mut went_along = BTreeSet::new();
     for (from, to) in rescanned.pairs() {
-        if left.contains(&from) && rescanned.is_whole(connection, from, to)? {
-            pairs.insert((from, to));
+        if left.contains(&from)
+            && rescanned.takes_along(from, to)
+            && rescanned.is_whole(connection, from, to)?
+        {
+            went_along.insert((from, to));
         }
     }
+    let pairs = joined.keys().chain(&went_along).copied().collect();
+    for (from, to) in pairs_lacking_something(connection, &pairs)? {
+        let folders = joined.get(&(from, to)).map_or(&[][..], Vec::as_slice);
+        if went_along.contains(&(from, to)) || !has_books_outside(connection, to, folders)? {
+            still_lacking.entry(to).or_default().insert(from);
+        }
+    }
+    Ok(still_lacking)
+}
+
+/// What some of the series found lacking something are still to be given.
+#[tracing::instrument(skip_all, fields(series = lacking.len()))]
+pub(crate) fn copies_still_lacking(
+    connection: &Connection,
+    lacking: &StillLacking,
+) -> Result<Vec<SeriesCopy>, Error> {
     let mut gathered = Gathered::new(connection)?;
-    for pair in pairs_lacking_something(connection, &gathered.profiles, &pairs)? {
-        gathered.add(pair, Taken::Everything, OwnMark::Kept)?;
+    for (&to, left) in lacking {
+        for &from in left {
+            if !has_books(connection, from)? {
+                gathered.add((from, to), Taken::Everything, OwnMark::Kept)?;
+            }
+        }
     }
     Ok(gathered.finish())
 }
 
 fn pairs_lacking_something(
     connection: &Connection,
-    profiles: &[ProfileId],
     pairs: &BTreeSet<(SeriesId, SeriesId)>,
 ) -> Result<BTreeSet<(SeriesId, SeriesId)>, Error> {
     let nothing = SeriesFields::default();
     let asked = pairs.iter().flat_map(|&(from, to)| [from, to]).collect();
     let mut lacking = BTreeSet::new();
-    for &profile in profiles {
+    for profile in register::profiles(connection)? {
         let fields = register::fields_of(connection, profile, &asked)?;
         lacking.extend(pairs.iter().filter(|(from, to)| {
             let set = fields.get(from).unwrap_or(&nothing);
@@ -124,7 +157,8 @@ pub(crate) fn taken_off_since(
 ) -> Result<BTreeSet<Key>, Error> {
     let left = register::series_set_but_without_books(connection)?;
     let mut taken_off = BTreeSet::new();
-    for (from, to) in series_joined_instead_of(connection, &left)? {
+    for ((from, to), folders) in series_joined_instead_of(connection, &left)? {
+        let mut taken_off_joined = Vec::new();
         for scope in [profile, ProfileId::shared()] {
             for (key, _) in settings_of(connection, scope, from)? {
                 let Some(joined) = key.of_series(to) else {
@@ -133,9 +167,12 @@ pub(crate) fn taken_off_since(
                 if register::read(connection, &joined.address(scope))?
                     .is_some_and(|kept| !kept.sets_something())
                 {
-                    taken_off.insert(key);
+                    taken_off_joined.push(key);
                 }
             }
+        }
+        if !taken_off_joined.is_empty() && !has_books_outside(connection, to, &folders)? {
+            taken_off.extend(taken_off_joined);
         }
     }
     Ok(taken_off)

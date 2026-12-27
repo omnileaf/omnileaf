@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
+    path::PathBuf,
 };
 
 use omnileaf_sync_proto::SeriesId;
@@ -17,14 +18,15 @@ use crate::{
 const HAS_BOOKS: &str = "SELECT EXISTS (
     SELECT 1 FROM series JOIN book ON book.series_local_id = series.local_id WHERE series.id = ?1
 )";
-const HAS_BOOKS_FROM_BEFORE: &str = "SELECT EXISTS (
-    SELECT 1 FROM series JOIN book ON book.series_local_id = series.local_id
-    WHERE series.id = ?1 AND book.added_at_ms < ?2
-)";
+const FILES_OF_SERIES: &str = "SELECT file.location, file.root_id, file.book_id
+    FROM series JOIN book ON book.series_local_id = series.local_id
+        JOIN book_file AS file ON file.book_id = book.id
+    WHERE series.id = ?1";
 const NATURAL_KEY: &str = "SELECT natural_key FROM series WHERE id = ?1";
 const FOLDERS_OF_NAMED_SERIES: &str = "SELECT folder.root_id, folder.location, series.id
     FROM series_folder AS folder JOIN series ON series.local_id = folder.series_local_id
     WHERE folder.replacement_pending = 0 AND instr(series.natural_key, char(10)) > 0";
+const FILE_LOCATION_COLUMN: usize = 0;
 const ROOT_COLUMN: usize = 0;
 const LOCATION_COLUMN: usize = 1;
 
@@ -32,42 +34,56 @@ const LOCATION_COLUMN: usize = 1;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SeriesMoves {
     destinations: BTreeMap<SeriesId, BTreeSet<SeriesId>>,
-    with_books_from_before: BTreeSet<(SeriesId, SeriesId)>,
+    held_books: BTreeMap<SeriesId, bool>,
 }
 
+/// The folders whose files name another series than the folder does, by the series each would have by its own name and the one its books are filed in.
+pub(crate) type JoinedFolders = BTreeMap<(SeriesId, SeriesId), Vec<(RootId, PathBuf)>>;
+
 impl SeriesMoves {
-    /// Notes that books of one series are filed in another, or that a folder's own series gave way to it, and whether any of the books was in the library before this scan.
-    pub(crate) fn note(&mut self, from: SeriesId, to: SeriesId, has_books_from_before: bool) {
-        if from == to {
-            return;
-        }
-        self.destinations.entry(from).or_default().insert(to);
-        if has_books_from_before {
-            self.with_books_from_before.insert((from, to));
+    /// Notes that books of one series are filed in another, or that a folder's own series gave way to it.
+    pub(crate) fn note(&mut self, from: SeriesId, to: SeriesId) {
+        if from != to {
+            self.destinations.entry(from).or_default().insert(to);
         }
     }
 
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
+    /// Notes whether a series held a book when the scan first came to it, which nothing the scan files later changes.
+    pub(crate) fn note_held_books(&mut self, series: SeriesId, held_books: bool) {
+        self.held_books.entry(series).or_insert(held_books);
+    }
+
+    /// Whether no book went from one series to another.
+    pub(crate) fn is_empty(&self) -> bool {
         self.destinations.is_empty()
     }
 
-    pub fn extend(&mut self, other: Self) {
-        for (from, to) in other.destinations {
+    pub(crate) fn has_come_to(&self, series: SeriesId) -> bool {
+        self.held_books.contains_key(&series)
+    }
+
+    pub(crate) fn held_books(&self, series: SeriesId) -> bool {
+        self.held_books.get(&series) == Some(&true)
+    }
+
+    /// Whether what was set on a series goes along to another, which it does not from a series that was empty into one with books of its own.
+    pub(crate) fn takes_along(&self, from: SeriesId, to: SeriesId) -> bool {
+        self.held_books(from) || !self.held_books(to)
+    }
+
+    pub fn extend(&mut self, later: Self) {
+        for (from, to) in later.destinations {
             self.destinations.entry(from).or_default().extend(to);
         }
-        self.with_books_from_before
-            .extend(other.with_books_from_before);
+        for (series, held_books) in later.held_books {
+            self.note_held_books(series, held_books);
+        }
     }
 
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (SeriesId, SeriesId)> + '_ {
         self.destinations
             .iter()
             .flat_map(|(from, to)| to.iter().map(|to| (*from, *to)))
-    }
-
-    pub(crate) fn has_books_from_before(&self, from: SeriesId, to: SeriesId) -> bool {
-        self.with_books_from_before.contains(&(from, to))
     }
 
     /// Whether every book that left `from` went to `to` and none is left behind.
@@ -91,15 +107,26 @@ pub(crate) fn has_books(connection: &Connection, series: SeriesId) -> Result<boo
         .query_row([series.as_bytes()], |row| row.get(0))?)
 }
 
-/// Whether the series holds a book the library had before a scan that began at `scanned_at_ms`.
-pub(crate) fn has_books_from_before(
+/// Whether a series holds a book that has no file in any of the folders.
+pub(crate) fn has_books_outside(
     connection: &Connection,
     series: SeriesId,
-    scanned_at_ms: i64,
+    folders: &[(RootId, PathBuf)],
 ) -> Result<bool, Error> {
-    Ok(connection
-        .prepare_cached(HAS_BOOKS_FROM_BEFORE)?
-        .query_row((series.as_bytes(), scanned_at_ms), |row| row.get(0))?)
+    let mut statement = connection.prepare_cached(FILES_OF_SERIES)?;
+    let mut files = statement.query([series.as_bytes()])?;
+    let mut inside = BTreeSet::new();
+    let mut outside = BTreeSet::new();
+    while let Some(file) = files.next()? {
+        let root = RootId(file.get("root_id")?);
+        let location = native_path::stored_native_path(file, FILE_LOCATION_COLUMN)?;
+        let is_inside = folders
+            .iter()
+            .any(|(of, folder)| *of == root && location.starts_with(folder));
+        let books = if is_inside { &mut inside } else { &mut outside };
+        books.insert(file.get::<_, Vec<u8>>("book_id")?);
+    }
+    Ok(!outside.is_subset(&inside))
 }
 
 /// Whether a series named after its folder stands for no other folder now, so that what was set on it belongs to whatever that folder's books are filed in.
@@ -119,8 +146,8 @@ pub(crate) fn gave_way(connection: &Connection, series: SeriesId) -> Result<bool
 pub(crate) fn series_joined_instead_of(
     connection: &Connection,
     asked: &BTreeSet<SeriesId>,
-) -> Result<BTreeSet<(SeriesId, SeriesId)>, Error> {
-    let mut joined = BTreeSet::new();
+) -> Result<JoinedFolders, Error> {
+    let mut joined = JoinedFolders::new();
     if asked.is_empty() {
         return Ok(joined);
     }
@@ -131,14 +158,18 @@ pub(crate) fn series_joined_instead_of(
     let mut statement = connection.prepare_cached(FOLDERS_OF_NAMED_SERIES)?;
     let mut folders = statement.query([])?;
     while let Some(folder) = folders.next()? {
-        let Some(root_name) = root_names.get(&RootId(folder.get(ROOT_COLUMN)?)) else {
+        let root = RootId(folder.get(ROOT_COLUMN)?);
+        let Some(root_name) = root_names.get(&root) else {
             continue;
         };
         let location = native_path::stored_native_path(folder, LOCATION_COLUMN)?;
         let parts: Vec<_> = location.iter().map(OsStr::to_string_lossy).collect();
         let own = SeriesId::folder(root_name, &parts)?;
         if asked.contains(&own) && gave_way(connection, own)? {
-            joined.insert((own, stored_id(folder, "id")?));
+            joined
+                .entry((own, stored_id(folder, "id")?))
+                .or_default()
+                .push((root, location));
         }
     }
     Ok(joined)
@@ -156,10 +187,10 @@ mod tests {
     #[test]
     fn keeps_every_destination_of_a_series_over_a_whole_rescan() {
         let mut earlier = SeriesMoves::default();
-        earlier.note(series(1), series(2), true);
+        earlier.note(series(1), series(2));
         let mut later = SeriesMoves::default();
-        later.note(series(1), series(3), false);
-        later.note(series(4), series(4), true);
+        later.note(series(1), series(3));
+        later.note(series(4), series(4));
 
         earlier.extend(later);
 
@@ -167,15 +198,31 @@ mod tests {
             earlier.pairs().collect::<BTreeSet<_>>(),
             BTreeSet::from([(series(1), series(2)), (series(1), series(3))])
         );
-        assert!(earlier.has_books_from_before(series(1), series(2)));
-        assert!(!earlier.has_books_from_before(series(1), series(3)));
+    }
+
+    #[test]
+    fn takes_nothing_along_from_a_series_that_was_empty_into_one_that_was_not() {
+        let mut moves = SeriesMoves::default();
+        moves.note_held_books(series(1), false);
+        moves.note_held_books(series(2), true);
+        moves.note_held_books(series(3), false);
+        let mut later = SeriesMoves::default();
+        later.note_held_books(series(1), true);
+        later.note_held_books(series(3), true);
+
+        moves.extend(later);
+
+        assert!(!moves.takes_along(series(1), series(2)));
+        assert!(moves.takes_along(series(1), series(3)));
+        assert!(moves.takes_along(series(2), series(1)));
+        assert!(moves.takes_along(series(2), series(3)));
     }
 
     #[test]
     fn looks_for_the_books_of_a_series_through_its_book_index() {
         let scratch = ScratchLibrary::new("series-has-books-plan");
 
-        let plans = [HAS_BOOKS, HAS_BOOKS_FROM_BEFORE].map(|sql| scratch.query_plan(sql));
+        let plans = [HAS_BOOKS, FILES_OF_SERIES].map(|sql| scratch.query_plan(sql));
 
         for plan in plans {
             assert!(

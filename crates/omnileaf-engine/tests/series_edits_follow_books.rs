@@ -472,3 +472,82 @@ async fn keeps_a_tag_off_that_is_renamed_onto_another_after_it_was_taken_off() {
     assert_eq!(shelf.kept(GIVEN).await.personal_tags, Vec::<String>::new());
     assert_eq!(shelf.kept(OTHER_FOLDER).await.personal_tags, ["my other"]);
 }
+
+#[tokio::test]
+async fn leaves_what_an_emptied_folder_had_behind_when_a_book_of_another_series_moves_in() {
+    let shelf = Shelf::new(
+        "follow-emptied-folder",
+        &[
+            ("Sample Series 01/v01.cbz", 1, PLAIN),
+            ("Sample Series 07/v02.cbz", 2, NAMING),
+            ("Sample Series 07/v03.cbz", 3, NAMING),
+        ],
+    )
+    .await;
+    shelf.edit(FOLDER, everything_edited()).await;
+    shelf.label(GIVEN, "Sample Shelf", "my tag").await;
+    fs::remove_file(shelf.path(0, "Sample Series 01/v01.cbz")).unwrap();
+    shelf.rescan().await;
+    fs::rename(
+        shelf.path(0, "Sample Series 07/v03.cbz"),
+        shelf.path(0, "Sample Series 01/v03.cbz"),
+    )
+    .unwrap();
+
+    shelf.rescan().await;
+    assert_eq!(shelf.titles().await, [NAMED]);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [NAMED]);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+}
+
+#[tokio::test]
+async fn leaves_what_a_deleted_folder_had_behind_when_a_new_one_holds_another_series() {
+    let shelf = Shelf::new(
+        "follow-folder-made-again",
+        &[
+            ("Sample Series 01/v01.cbz", 1, PLAIN),
+            ("Sample Series 07/v02.cbz", 2, NAMING),
+        ],
+    )
+    .await;
+    shelf.edit(FOLDER, everything_edited()).await;
+    fs::remove_dir_all(shelf.path(0, FOLDER)).unwrap();
+    shelf.rescan().await;
+    write_book_with(&shelf.path(0, "Sample Series 01/v04.cbz"), 4, Some(NAMING));
+
+    shelf.rescan().await;
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [NAMED]);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+}
+
+#[tokio::test]
+async fn takes_along_what_every_folder_had_once_they_are_linked_again_naming_one_series() {
+    let shelf = Shelf::new(
+        "follow-both-linked-again",
+        &[
+            ("Sample Series 01/v01.cbz", 1, PLAIN),
+            ("Sample Series 02/v02.cbz", 2, PLAIN),
+        ],
+    )
+    .await;
+    shelf.edit(FOLDER, titled(GIVEN)).await;
+    shelf.edit(OTHER_FOLDER, marked()).await;
+    let (id, folder) = shelf.folders.first().unwrap();
+    shelf.library.remove_folder(*id).await.unwrap();
+    shelf.tag("Sample Series 01/v01.cbz", 1, NAMING);
+    shelf.tag("Sample Series 02/v02.cbz", 2, NAMING);
+
+    shelf
+        .library
+        .add_folder(folder.path().to_path_buf())
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.titles().await, [GIVEN]);
+    assert!(shelf.is_marked(GIVEN).await);
+}

@@ -13,7 +13,7 @@ use crate::{
         folder_groups::group_key,
         native_path,
         series::{SeriesAdder, SeriesKey},
-        series_moves::{SeriesMoves, gave_way, has_books, has_books_from_before},
+        series_moves::{SeriesMoves, gave_way, has_books},
         series_of_book,
         stored_id::stored_id,
     },
@@ -30,7 +30,9 @@ const ADD_FOLDER: &str = "INSERT INTO series_folder
          group_key = excluded.group_key,
          replacement_pending = 0
      WHERE series_folder.replacement_pending = 1";
-const SERIES_OF_FOLDER: &str = "SELECT series.id
+const SERIES_OF_FOLDER: &str = "SELECT series.id, EXISTS (
+         SELECT 1 FROM book WHERE book.series_local_id = series.local_id
+     ) AS holds_books
      FROM series_folder JOIN series ON series.local_id = series_folder.series_local_id
      WHERE series_folder.root_id = ?1 AND series_folder.location = ?2
          AND (series_folder.replacement_pending = 0 OR ?3)";
@@ -41,7 +43,7 @@ const JOIN_FOLDERS: &str = "UPDATE series_folder SET series_local_id = joined.lo
 const MOVE_SERIES_BOOKS: &str = "UPDATE book SET series_local_id = joined.local_id
      FROM series AS joined, series AS left_behind
      WHERE joined.id = ?1 AND left_behind.id = ?2 AND book.series_local_id = left_behind.local_id";
-const LEFT_SERIES: &str = "SELECT former.id, book.added_at_ms < ?3 AS is_from_before
+const LEFT_SERIES: &str = "SELECT former.id
     FROM book JOIN series AS former ON former.local_id = book.series_local_id
     WHERE book.id = ?1 AND former.id != ?2";
 const FOLDERS_OF_SERIES: &str = "SELECT folder.location, folder.root_id
@@ -75,12 +77,6 @@ pub(crate) struct FolderJoins<'t> {
     join: CachedStatement<'t>,
     move_books: CachedStatement<'t>,
     pub(crate) moves: SeriesMoves,
-}
-
-/// The series a book is about to leave, and whether the library held the book before this scan.
-pub(crate) struct LeftSeries {
-    id: SeriesId,
-    is_from_before: bool,
 }
 
 pub(crate) struct FoundIn<'a> {
@@ -118,9 +114,10 @@ impl<'t> FolderJoins<'t> {
                 return Ok(own);
             }
         };
-        let (filed_in, can_join) = if let Some(id) =
+        let (filed_in, can_join) = if let Some((id, holds_books)) =
             self.series_at_during_replacement(found.root, location, found.restoring)?
         {
+            self.moves.note_held_books(id, holds_books);
             if id == own {
                 series.add_or_rename(found.series, collation)?;
             }
@@ -133,23 +130,28 @@ impl<'t> FolderJoins<'t> {
                 .named_series
                 .filter(|named| found.scope_named_joins || named.is_replacement())
             {
+                self.come_to(own)?;
+                self.come_to(named.id())?;
                 series.add_or_rename(named.as_series(), collation)?;
                 self.add_at(found.root, location, named.id(), year, collation)?;
                 if gave_way(self.transaction, own)? {
-                    self.moves.note(own, named.id(), false);
+                    self.moves.note(own, named.id());
                 }
                 return Ok(named.id());
             }
-            let id = series.add_folder(found, collation)?;
+            let (id, is_new) = series.add_folder(found, collation)?;
+            if is_new {
+                self.moves.note_held_books(id, false);
+            } else {
+                self.come_to(id)?;
+            }
             self.add_at(found.root, location, id, year, collation)?;
             (id, true)
         };
         Ok(match found.named_series {
             Some(named) if can_join => {
+                self.come_to(named.id())?;
                 series.add_or_rename(named.as_series(), collation)?;
-                let scanned_at_ms = found.series.added_at_ms();
-                let is_from_before =
-                    has_books_from_before(self.transaction, filed_in, scanned_at_ms)?;
                 let has_moved = if found.scope_named_joins || named.is_replacement() {
                     self.join_replacement_folder(found.root, location, filed_in, named.id())? > 0
                         || !has_books(self.transaction, filed_in)?
@@ -161,12 +163,21 @@ impl<'t> FolderJoins<'t> {
                     true
                 };
                 if has_moved {
-                    self.moves.note(filed_in, named.id(), is_from_before);
+                    self.moves.note(filed_in, named.id());
                 }
                 named.id()
             }
             Some(_) | None => filed_in,
         })
+    }
+
+    /// Notes whether a series holds a book, which an ordinary scan learns from statements it runs anyway.
+    fn come_to(&mut self, series: SeriesId) -> Result<(), Error> {
+        if !self.moves.has_come_to(series) {
+            self.moves
+                .note_held_books(series, has_books(self.transaction, series)?);
+        }
+        Ok(())
     }
 
     fn join_replacement_folder(
@@ -200,7 +211,7 @@ impl<'t> FolderJoins<'t> {
         found: &FoundIn<'_>,
         book: BookId,
         filed_in: SeriesId,
-    ) -> Result<Option<LeftSeries>, Error> {
+    ) -> Result<Option<SeriesId>, Error> {
         let Some(observed) = found.observed else {
             return Ok(None);
         };
@@ -213,22 +224,12 @@ impl<'t> FolderJoins<'t> {
         let left = self
             .transaction
             .prepare_cached(LEFT_SERIES)?
-            .query_row(
-                (
-                    book.as_bytes(),
-                    filed_in.as_bytes(),
-                    found.series.added_at_ms(),
-                ),
-                |row| {
-                    Ok(LeftSeries {
-                        id: stored_id(row, "id")?,
-                        is_from_before: row.get("is_from_before")?,
-                    })
-                },
-            )
+            .query_row((book.as_bytes(), filed_in.as_bytes()), |row| {
+                stored_id(row, "id")
+            })
             .optional()?;
         Ok(match left {
-            Some(left) if self.are_folders_gone(left.id, found.root, observed)? => Some(left),
+            Some(left) if self.are_folders_gone(left, found.root, observed)? => Some(left),
             Some(_) | None => None,
         })
     }
@@ -256,12 +257,13 @@ impl<'t> FolderJoins<'t> {
     /// Notes that a book left a series, unless a copy elsewhere kept it there.
     pub(crate) fn note_left(
         &mut self,
-        left: &LeftSeries,
+        left: SeriesId,
         book: BookId,
         filed_in: SeriesId,
     ) -> Result<(), Error> {
         if series_of_book(self.transaction, book)? == Some(filed_in) {
-            self.moves.note(left.id, filed_in, left.is_from_before);
+            self.moves.note_held_books(left, true);
+            self.moves.note(left, filed_in);
         }
         Ok(())
     }
@@ -271,7 +273,8 @@ impl<'t> FolderJoins<'t> {
         root: RootId,
         location: &Path,
     ) -> Result<Option<SeriesId>, Error> {
-        self.series_at_during_replacement(root, location, false)
+        let found = self.series_at_during_replacement(root, location, false)?;
+        Ok(found.map(|(series, _)| series))
     }
 
     fn series_at_during_replacement(
@@ -279,12 +282,12 @@ impl<'t> FolderJoins<'t> {
         root: RootId,
         location: &Path,
         restoring: bool,
-    ) -> Result<Option<SeriesId>, Error> {
+    ) -> Result<Option<(SeriesId, bool)>, Error> {
         Ok(self
             .series_of_folder
             .query_row(
                 (root.0, native_path::to_bytes(location), restoring),
-                |row| stored_id(row, "id"),
+                |row| Ok((stored_id(row, "id")?, row.get("holds_books")?)),
             )
             .optional()?)
     }
@@ -451,6 +454,8 @@ mod tests {
             [
                 "SEARCH series_folder USING INDEX sqlite_autoindex_series_folder_1 (root_id=? AND location=?)",
                 "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
+                "CORRELATED SCALAR SUBQUERY 1",
+                "SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
             ]
         );
     }

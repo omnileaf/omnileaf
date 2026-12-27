@@ -3,7 +3,7 @@ mod sequences;
 
 use omnileaf_sync_proto::ProfileId;
 
-use super::copies_still_lacking;
+use super::series_still_lacking;
 use crate::{catalog::SeriesMoves, store::portable_backup::taken_of};
 use devices::{
     ANOTHER_FOLDER, ANOTHER_PROFILE, Base, Device, FOLDER, GIVEN, Naming, Relay, Shown, TAG,
@@ -177,9 +177,9 @@ fn finds_nothing_lacking_once_everything_went_along() {
     let [device] = Device::all(&connections);
     device.rescan(&[FOLDER], Naming::Named);
 
-    let copies = copies_still_lacking(&device.transaction, &SeriesMoves::default()).unwrap();
+    let lacking = series_still_lacking(&device.transaction, &SeriesMoves::default()).unwrap();
 
-    assert_eq!(copies.len(), 0);
+    assert_eq!(lacking.len(), 0);
 }
 
 #[test]
@@ -224,4 +224,32 @@ fn keeps_a_tag_another_device_gave_after_its_equal_was_taken_off_here() {
     for device in &devices {
         assert_eq!(device.shown(named_series()).tags, ["my other"]);
     }
+}
+
+#[test]
+fn leaves_an_edit_behind_that_arrives_once_the_series_holds_books_of_another_folder() {
+    let base = Base::unedited("carry-arrives-beside-others", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.edit_everything(folder_series(FOLDER));
+
+    device.rescan_unchanged();
+
+    assert_eq!(device.shown(named_series()), Shown::default());
+}
+
+#[test]
+fn backs_up_what_an_emptied_folder_had_when_it_never_went_along() {
+    let base = Base::unedited("carry-backed-up-apart", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.edit_everything(folder_series(FOLDER));
+    device.title(named_series(), Some(LATER));
+    device.title(named_series(), None);
+
+    device.restore(taken_of(&device.transaction).unwrap());
+
+    assert_eq!(device.shown(folder_series(FOLDER)), Shown::everything());
 }

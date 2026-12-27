@@ -6,13 +6,21 @@ use crate::{
     catalog::SeriesMoves,
     store::{
         projector, register,
-        series_carry::{CopyTime, SeriesCopy, copies_still_lacking},
+        series_carry::{
+            CopyTime, SeriesCopy, StillLacking, copies_still_lacking, series_still_lacking,
+        },
     },
 };
 
 impl Writer<'_> {
+    /// Fills in all that is lacking at once, for a restore, which is one whole.
     pub(crate) fn fill_in_joined_series(&mut self, rescanned: &SeriesMoves) -> Result<(), Error> {
-        let copies = copies_still_lacking(self.connection, rescanned)?;
+        let lacking = series_still_lacking(self.connection, rescanned)?;
+        self.fill_in_lacking(&lacking)
+    }
+
+    pub(crate) fn fill_in_lacking(&mut self, lacking: &StillLacking) -> Result<(), Error> {
+        let copies = copies_still_lacking(self.connection, lacking)?;
         self.carry_series_settings(&copies)
     }
 
