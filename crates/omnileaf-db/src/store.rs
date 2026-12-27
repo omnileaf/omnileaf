@@ -22,7 +22,7 @@ pub(crate) use local::current_profile;
 use omnileaf_sync_proto::{BookId, ProfileId};
 pub use reading_state::{ReadingState, reading_state};
 use rusqlite::{Connection, Transaction};
-use series_carry::copies_with_books;
+use series_carry::{copies_still_lacking, copies_with_books};
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
 pub(crate) use tag_versions::{metadata_tag_version, personal_tag_version};
@@ -207,6 +207,21 @@ impl Store {
             )
             .await?;
         Ok(filed.moves)
+    }
+
+    /// Fills in what the series their files name still lacks of what was set on the series folders had before, writing nothing where nothing is lacking.
+    #[tracing::instrument(skip_all)]
+    pub async fn fill_in_joined_series(&self, rescanned: SeriesMoves) -> Result<(), Error> {
+        let looked_up = rescanned.clone();
+        let is_complete = self
+            .database
+            .read(move |connection| Ok(copies_still_lacking(connection, &looked_up)?.is_empty()))
+            .await?;
+        if is_complete {
+            return Ok(());
+        }
+        self.write(move |writer| writer.fill_in_joined_series(&rescanned))
+            .await
     }
 
     pub fn rebuild_projections(&self) -> impl Future<Output = Result<(), Error>> + use<> {

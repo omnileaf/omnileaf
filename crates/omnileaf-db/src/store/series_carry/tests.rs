@@ -1,0 +1,165 @@
+mod devices;
+
+use omnileaf_sync_proto::ProfileId;
+
+use super::copies_still_lacking;
+use crate::catalog::SeriesMoves;
+use devices::{
+    ANOTHER_FOLDER, ANOTHER_PROFILE, Base, Device, FOLDER, Naming, Relay, Shown, exchange,
+    folder_series, named_series,
+};
+
+const LATER: &str = "Sample Series Renamed Again";
+
+fn joined(name: &str) -> (Base, Vec<rusqlite::Connection>) {
+    let base = Base::new(name, 1);
+    let connections = base.open("one");
+    (base, connections)
+}
+
+#[test]
+fn writes_a_copy_at_the_time_of_the_edit_as_the_next_change_of_this_device() {
+    let base = Base::new("carry-stamp", 2);
+    let connections = base.open("one");
+    let [editor, scanner] = Device::all(&connections);
+    let edited = editor.register_of("meta.title", folder_series(FOLDER));
+    let next_seq = scanner.next_seq();
+
+    scanner.rescan(&[FOLDER], Naming::Named);
+
+    let copied = scanner.register_of("meta.title", named_series());
+    assert_eq!(copied.value, edited.value);
+    assert_eq!(copied.stamp.hlc, edited.stamp.hlc);
+    assert_eq!(edited.stamp.node, editor.node());
+    assert_eq!(copied.stamp.node, scanner.node());
+    assert!(scanner.own_numbers().iter().any(|seq| *seq >= next_seq));
+}
+
+#[test]
+fn takes_everything_along_once_the_last_book_went_over_in_a_later_batch() {
+    let (_base, connections) = joined("carry-batches");
+    let [device] = Device::all(&connections);
+
+    device.rescan_in_batches(&[FOLDER], Naming::Named, 1);
+
+    assert_eq!(device.shown(named_series()), Shown::everything());
+}
+
+#[test]
+fn ends_with_the_later_of_two_series_edits_on_devices_that_filed_them_in_either_order() {
+    let base = Base::new("carry-latest", 2);
+    let connections = base.open("one");
+    let devices: [Device<'_>; 2] = Device::all(&connections);
+    let mut relay = Relay::default();
+    for device in &devices {
+        device.rescan(&[ANOTHER_FOLDER], Naming::Plain);
+    }
+    devices[0].title(folder_series(ANOTHER_FOLDER), Some(LATER));
+    exchange(&devices, &mut relay);
+
+    devices[0].rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    devices[1].rescan(&[ANOTHER_FOLDER, FOLDER], Naming::Named);
+    exchange(&devices, &mut relay);
+
+    let titles = devices.map(|device| device.shown(named_series()).title);
+    assert_eq!(titles, [Some(LATER.to_owned()), Some(LATER.to_owned())]);
+}
+
+#[test]
+fn keeps_what_one_profile_set_from_every_other() {
+    let (_base, connections) = joined("carry-profiles");
+    let [device] = Device::all(&connections);
+    let another: ProfileId = ANOTHER_PROFILE.parse().unwrap();
+    device.switch_profile(another);
+    device.label(folder_series(FOLDER), "Another Shelf", "another tag");
+    device.switch_profile(ProfileId::default_profile());
+
+    device.rescan(&[FOLDER], Naming::Named);
+
+    let first = device.shown(named_series());
+    device.switch_profile(another);
+    let second = device.shown(named_series());
+    assert_eq!(first, Shown::everything());
+    assert_eq!(
+        second,
+        Shown {
+            categories: vec!["Another Shelf".to_owned()],
+            tags: vec!["another tag".to_owned()],
+            ..Shown::everything()
+        }
+    );
+}
+
+#[test]
+fn marks_a_series_again_when_books_that_were_hidden_move_in_once_for_every_move() {
+    let (_base, connections) = joined("carry-marks-again");
+    let [device] = Device::all(&connections);
+    device.mark(named_series(), true);
+    device.mark(named_series(), false);
+
+    device.rescan(&[FOLDER], Naming::Named);
+
+    assert!(device.shown(named_series()).is_marked);
+    device.mark(named_series(), false);
+    device.rescan(&[FOLDER], Naming::Named);
+    device.rescan(&[FOLDER], Naming::Named);
+    assert!(!device.shown(named_series()).is_marked);
+}
+
+#[test]
+fn leaves_a_series_unmarked_when_its_folder_is_only_linked_again() {
+    let (_base, connections) = joined("carry-linked-again");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER], Naming::Named);
+    device.mark(named_series(), false);
+    device.unlink();
+
+    device.link();
+    device.rescan(&[FOLDER], Naming::FirstPlain);
+
+    assert!(!device.shown(named_series()).is_marked);
+}
+
+#[test]
+fn fills_in_an_edit_that_arrives_after_the_books_went_over() {
+    let base = Base::unedited("carry-arrives-later", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER], Naming::Named);
+    device.edit_everything(folder_series(FOLDER));
+    assert_eq!(device.shown(named_series()), Shown::default());
+
+    device.rescan(&[FOLDER], Naming::Named);
+
+    assert_eq!(device.shown(named_series()), Shown::everything());
+}
+
+#[test]
+fn brings_nothing_back_that_was_taken_off_after_it_was_filled_in() {
+    let base = Base::unedited("carry-taken-off", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER], Naming::Named);
+    device.edit_everything(folder_series(FOLDER));
+    device.rescan(&[FOLDER], Naming::Named);
+    device.take_everything_off(named_series());
+    assert_eq!(device.shown(named_series()), Shown::default());
+    let next_seq = device.next_seq();
+
+    device.rescan(&[FOLDER], Naming::Named);
+    assert_eq!(device.next_seq(), next_seq);
+    device.rescan(&[FOLDER], Naming::Named);
+
+    assert_eq!(device.shown(named_series()), Shown::default());
+}
+
+#[test]
+fn finds_nothing_lacking_once_everything_went_along() {
+    let (_base, connections) = joined("carry-complete");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER], Naming::Named);
+
+    let copies = copies_still_lacking(&device.transaction, &SeriesMoves::default()).unwrap();
+
+    assert_eq!(copies.len(), 0);
+}

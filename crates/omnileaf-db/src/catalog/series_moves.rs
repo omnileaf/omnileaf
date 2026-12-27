@@ -1,9 +1,18 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsStr,
+};
 
 use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{Error, catalog::series::is_key_of_a_moved_folder};
+use crate::{
+    Error,
+    catalog::{
+        RootId, every_root, native_path, series::is_key_of_a_moved_folder, shown_root_name,
+        stored_id::stored_id,
+    },
+};
 
 const HAS_BOOKS: &str = "SELECT EXISTS (
     SELECT 1 FROM series JOIN book ON book.series_local_id = series.local_id WHERE series.id = ?1
@@ -13,6 +22,11 @@ const HAS_BOOKS_FROM_BEFORE: &str = "SELECT EXISTS (
     WHERE series.id = ?1 AND book.added_at_ms < ?2
 )";
 const NATURAL_KEY: &str = "SELECT natural_key FROM series WHERE id = ?1";
+const FOLDERS_OF_NAMED_SERIES: &str = "SELECT folder.root_id, folder.location, series.id
+    FROM series_folder AS folder JOIN series ON series.local_id = folder.series_local_id
+    WHERE folder.replacement_pending = 0 AND instr(series.natural_key, char(10)) > 0";
+const ROOT_COLUMN: usize = 0;
+const LOCATION_COLUMN: usize = 1;
 
 /// Which series the app filed the books of each series in, which a person moving files is no part of.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -98,6 +112,36 @@ pub(crate) fn gave_way(connection: &Connection, series: SeriesId) -> Result<bool
         .query_row([series.as_bytes()], |row| row.get(0))
         .optional()?;
     Ok(!key.is_some_and(|key| is_key_of_a_moved_folder(&key)))
+}
+
+/// Each of the series asked about that a folder would have by its own name, with the series its files name and its books are filed in instead.
+#[tracing::instrument(skip_all, fields(series = asked.len()))]
+pub(crate) fn series_joined_instead_of(
+    connection: &Connection,
+    asked: &BTreeSet<SeriesId>,
+) -> Result<BTreeSet<(SeriesId, SeriesId)>, Error> {
+    let mut joined = BTreeSet::new();
+    if asked.is_empty() {
+        return Ok(joined);
+    }
+    let root_names: BTreeMap<RootId, String> = every_root(connection)?
+        .into_iter()
+        .map(|root| (root.id, shown_root_name(&root.locator)))
+        .collect();
+    let mut statement = connection.prepare_cached(FOLDERS_OF_NAMED_SERIES)?;
+    let mut folders = statement.query([])?;
+    while let Some(folder) = folders.next()? {
+        let Some(root_name) = root_names.get(&RootId(folder.get(ROOT_COLUMN)?)) else {
+            continue;
+        };
+        let location = native_path::stored_native_path(folder, LOCATION_COLUMN)?;
+        let parts: Vec<_> = location.iter().map(OsStr::to_string_lossy).collect();
+        let own = SeriesId::folder(root_name, &parts)?;
+        if asked.contains(&own) && gave_way(connection, own)? {
+            joined.insert((own, stored_id(folder, "id")?));
+        }
+    }
+    Ok(joined)
 }
 
 #[cfg(test)]

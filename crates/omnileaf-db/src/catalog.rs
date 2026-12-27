@@ -191,6 +191,7 @@ pub use series_listing::{
     Inclusion, SeriesFilter, SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, SortDirection,
 };
 pub use series_moves::SeriesMoves;
+pub(crate) use series_moves::series_joined_instead_of;
 pub use series_overview::{
     SeriesOverview, series_numberings, series_overview, series_volumes_read,
 };

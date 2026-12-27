@@ -1,0 +1,502 @@
+use std::{
+    cell::Cell,
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use omnileaf_sync_proto::{
+    Fingerprint, ImageEntry, MergeClass, NodeId, ProfileId, Register, SeriesId,
+};
+use rusqlite::{Connection, Transaction};
+
+use crate::{
+    Config, Database,
+    catalog::{
+        BookDetails, BookFile, BookIdentities, NamedSeries, NewRoot, NewSeries, RootId, RootKind,
+        RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming, Sourced, ValueSource,
+        add_root, every_root, personal_labels_of_series, record_identified_books, remove_root,
+    },
+    connection::open_writer,
+    scratch::ScratchLibrary,
+    store::{
+        Clock, EditedPerson, Key, SeriesEdits, Writer, follow_books,
+        local::{self, LocalReplica},
+        projector,
+        register::{self, StoredRegister},
+        series_edits, with_writer,
+    },
+};
+
+pub(super) const FOLDER: &str = "Sample Series 01";
+pub(super) const ANOTHER_FOLDER: &str = "Sample Series 02";
+pub(super) const NAMED: &str = "Sample Series 07";
+pub(super) const GIVEN: &str = "Sample Series Renamed";
+pub(super) const ANOTHER_PROFILE: &str = "0b5e1a3c-7d2f-8a4b-9c6d-1e2f3a4b5c6d";
+const LINKED: &str = "/media/Comics";
+const LINKED_NAME: &str = "Comics";
+const SUMMARY: &str = "A summary written by hand.";
+const SHELF: &str = "Sample Shelf";
+const TAG: &str = "my tag";
+const STARTED_AT_MS: u64 = 1_790_000_000_000;
+const STEP_MS: u64 = 1_000;
+const BOOKS_IN_A_FOLDER: usize = 2;
+
+/// Whether the files of a folder name a series, as they do once a tagger went over them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Naming {
+    Plain,
+    FirstPlain,
+    Named,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Shown {
+    pub(super) title: Option<String>,
+    pub(super) summary: Option<String>,
+    pub(super) people: Option<Vec<EditedPerson>>,
+    pub(super) metadata_tags: Option<Vec<String>>,
+    pub(super) is_marked: bool,
+    pub(super) categories: Vec<String>,
+    pub(super) tags: Vec<String>,
+}
+
+/// The library of several devices that know the same books and edits, before any file was tagged.
+pub(super) struct Base {
+    scratch: ScratchLibrary,
+    devices: usize,
+    relay: Relay,
+}
+
+pub(super) struct Device<'c> {
+    pub(super) transaction: Transaction<'c>,
+    now_ms: Cell<u64>,
+}
+
+/// What a server relays: every change it accepted, merged, and the last number it saw from each device.
+#[derive(Default)]
+pub(super) struct Relay {
+    registers: BTreeMap<(ProfileId, Key), (Register, u64)>,
+    seen: BTreeMap<NodeId, u64>,
+}
+
+struct At(u64);
+
+impl Clock for At {
+    fn now_unix_ms(&self) -> u64 {
+        self.0
+    }
+}
+
+pub(super) fn folder_series(folder: &str) -> SeriesId {
+    SeriesId::folder(LINKED_NAME, &[folder]).unwrap()
+}
+
+pub(super) fn named_series() -> SeriesId {
+    named(0).id()
+}
+
+fn named(at_ms: i64) -> NamedSeries {
+    NamedSeries::new("comic_info", NAMED, at_ms).unwrap()
+}
+
+impl Shown {
+    pub(super) fn everything() -> Self {
+        Self {
+            title: Some(GIVEN.to_owned()),
+            summary: Some(SUMMARY.to_owned()),
+            people: Some(author()),
+            metadata_tags: Some(vec!["storms".to_owned()]),
+            is_marked: true,
+            categories: vec![SHELF.to_owned()],
+            tags: vec![TAG.to_owned()],
+        }
+    }
+}
+
+fn author() -> Vec<EditedPerson> {
+    vec![EditedPerson {
+        roles: Vec::new(),
+        name: "Sample Author".to_owned(),
+    }]
+}
+
+impl Base {
+    pub(super) fn new(name: &str, devices: usize) -> Self {
+        let mut base = Self::unedited(name, devices);
+        let connections = base.open_originals();
+        for (number, connection) in connections.iter().enumerate() {
+            let device = Device::new(connection, number);
+            if number == 0 {
+                device.edit_everything(folder_series(FOLDER));
+                device.push(&mut base.relay);
+            }
+            device.pull(&base.relay);
+            device.transaction.commit().unwrap();
+        }
+        base
+    }
+
+    pub(super) fn unedited(name: &str, devices: usize) -> Self {
+        let base = Self {
+            scratch: ScratchLibrary::new(name),
+            devices,
+            relay: Relay::default(),
+        };
+        for number in 0..devices {
+            drop(Database::open(&base.config(number)).unwrap());
+        }
+        for (number, connection) in base.open_originals().iter().enumerate() {
+            let device = Device::new(connection, number);
+            device.link();
+            device.rescan(&[FOLDER], Naming::Plain);
+            device.transaction.commit().unwrap();
+        }
+        base
+    }
+
+    /// Copies of every device's library as the base left it, each still the same device.
+    pub(super) fn open(&self, copy: &str) -> Vec<Connection> {
+        self.open_originals()
+            .iter()
+            .enumerate()
+            .map(|(number, original)| {
+                let mut config = self.config(number);
+                config.path = self.folder().join(format!("{copy}-{number}.sqlite"));
+                original
+                    .execute("VACUUM INTO ?1", [config.path.to_str().unwrap()])
+                    .unwrap();
+                open_writer(&config).unwrap()
+            })
+            .collect()
+    }
+
+    fn open_originals(&self) -> Vec<Connection> {
+        (0..self.devices)
+            .map(|number| open_writer(&self.config(number)).unwrap())
+            .collect()
+    }
+
+    fn config(&self, number: usize) -> Config {
+        let folder = self.folder().join(format!("device-{number}"));
+        fs::create_dir_all(&folder).unwrap();
+        Config {
+            path: folder.join("library.sqlite"),
+            backup_dir: folder.join("backups"),
+            mmap_size_bytes: 0,
+        }
+    }
+
+    fn folder(&self) -> &Path {
+        self.scratch.config.path.parent().unwrap()
+    }
+}
+
+impl<'c> Device<'c> {
+    /// Every device takes its turn a little later than the one before, and starts its clock anew with each.
+    pub(super) fn all<const N: usize>(connections: &'c [Connection]) -> [Self; N] {
+        assert_eq!(connections.len(), N);
+        std::array::from_fn(|number| Self::new(&connections[number], number))
+    }
+
+    fn new(connection: &'c Connection, number: usize) -> Self {
+        Self {
+            transaction: connection.unchecked_transaction().unwrap(),
+            now_ms: Cell::new(STARTED_AT_MS + u64::try_from(number).unwrap()),
+        }
+    }
+
+    fn tick(&self) -> At {
+        self.now_ms.set(self.now_ms.get() + STEP_MS);
+        At(self.now_ms.get())
+    }
+
+    fn write(&self, job: impl FnOnce(&mut Writer<'_>)) {
+        with_writer(&self.transaction, &self.tick(), |writer| {
+            job(writer);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    pub(super) fn link(&self) {
+        let root = NewRoot {
+            kind: RootKind::Linked,
+            locator: RootLocator::Path(PathBuf::from(LINKED)),
+            added_at_ms: 0,
+        };
+        add_root(&self.transaction, &root).unwrap();
+    }
+
+    pub(super) fn unlink(&self) {
+        remove_root(&self.transaction, self.root()).unwrap();
+    }
+
+    fn root(&self) -> RootId {
+        every_root(&self.transaction).unwrap()[0].id
+    }
+
+    /// Records the two books of each folder in one batch and fills in what is lacking, as a rescan does.
+    pub(super) fn rescan(&self, folders: &[&str], naming: Naming) {
+        self.rescan_in_batches(folders, naming, BOOKS_IN_A_FOLDER);
+    }
+
+    pub(super) fn rescan_in_batches(&self, folders: &[&str], naming: Naming, books: usize) {
+        let clock = self.tick();
+        let at_ms = i64::try_from(clock.0).unwrap();
+        let root = self.root();
+        let mut moves = SeriesMoves::default();
+        for folder in folders {
+            let scanned: Vec<_> = (1..)
+                .take(BOOKS_IN_A_FOLDER)
+                .map(|volume| {
+                    let is_named = match naming {
+                        Naming::Plain => false,
+                        Naming::FirstPlain => volume > 1,
+                        Naming::Named => true,
+                    };
+                    scanned(root, (folder, volume), is_named, at_ms)
+                })
+                .collect();
+            for batch in scanned.chunks(books) {
+                let filed =
+                    record_identified_books(&self.transaction, batch, &BookIdentities::default())
+                        .unwrap();
+                let followed =
+                    follow_books(&self.transaction, &clock, (moves, &filed.moves), &[]).unwrap();
+                moves = followed.moves;
+            }
+        }
+        self.write(|writer| writer.fill_in_joined_series(&moves).unwrap());
+    }
+
+    pub(super) fn switch_profile(&self, profile: ProfileId) {
+        local::switch_profile(&self.transaction, profile).unwrap();
+        projector::rebuild(&self.transaction).unwrap();
+    }
+
+    fn edit(&self, series: SeriesId, change: impl FnOnce(&mut SeriesEdits)) {
+        let mut edits = series_edits(&self.transaction, series).unwrap();
+        change(&mut edits);
+        self.write(|writer| writer.edit_series(series, edits).unwrap());
+    }
+
+    pub(super) fn title(&self, series: SeriesId, title: Option<&str>) {
+        self.edit(series, |edits| edits.title = title.map(str::to_owned));
+    }
+
+    pub(super) fn mark(&self, series: SeriesId, is_marked: bool) {
+        self.edit(series, |edits| edits.is_adult = is_marked);
+    }
+
+    pub(super) fn label(&self, series: SeriesId, category: &str, tag: &str) {
+        self.write(|writer| {
+            let category = writer.create_category(category).unwrap();
+            let tag = writer.create_tag(tag).unwrap();
+            writer
+                .set_category_members(category, &[series], true)
+                .unwrap();
+            writer.set_tag_members(tag, &[series], true).unwrap();
+        });
+    }
+
+    pub(super) fn edit_everything(&self, series: SeriesId) {
+        self.edit(series, |edits| {
+            *edits = SeriesEdits {
+                title: Some(GIVEN.to_owned()),
+                summary: Some(SUMMARY.to_owned()),
+                people: Some(author()),
+                tags: Some(vec!["storms".to_owned()]),
+                is_adult: true,
+            };
+        });
+        self.label(series, SHELF, TAG);
+    }
+
+    pub(super) fn take_everything_off(&self, series: SeriesId) {
+        self.edit(series, |edits| *edits = SeriesEdits::default());
+        self.write(|writer| {
+            let category = writer.create_category(SHELF).unwrap();
+            let tag = writer.create_tag(TAG).unwrap();
+            writer
+                .set_category_members(category, &[series], false)
+                .unwrap();
+            writer.set_tag_members(tag, &[series], false).unwrap();
+        });
+    }
+
+    pub(super) fn shown(&self, series: SeriesId) -> Shown {
+        let edits = series_edits(&self.transaction, series).unwrap();
+        let mut categories = self
+            .transaction
+            .prepare_cached(
+                "SELECT category.name FROM series_category JOIN category USING (category_id)
+                 WHERE series_id = ?1 ORDER BY category.name",
+            )
+            .unwrap();
+        Shown {
+            title: edits.title,
+            summary: edits.summary,
+            people: edits.people,
+            metadata_tags: edits.tags,
+            is_marked: edits.is_adult,
+            categories: categories
+                .query_map([series.as_bytes()], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap(),
+            tags: personal_labels_of_series(&self.transaction, series)
+                .unwrap()
+                .into_iter()
+                .map(|(_, name)| name)
+                .collect(),
+        }
+    }
+
+    pub(super) fn node(&self) -> NodeId {
+        LocalReplica::read(&self.transaction).unwrap().node()
+    }
+
+    pub(super) fn next_seq(&self) -> u64 {
+        LocalReplica::read(&self.transaction).unwrap().next_seq()
+    }
+
+    pub(super) fn register_of(&self, field: &str, series: SeriesId) -> StoredRegister {
+        let key = Key::stored("series", series.as_bytes(), field)
+            .unwrap()
+            .unwrap();
+        register::read(&self.transaction, &key.address(ProfileId::shared()))
+            .unwrap()
+            .unwrap()
+    }
+
+    pub(super) fn own_numbers(&self) -> Vec<u64> {
+        self.own_changes(0).into_iter().map(|own| own.2).collect()
+    }
+
+    fn own_changes(&self, after: u64) -> Vec<((ProfileId, Key), Register, u64)> {
+        let node = self.node();
+        let mut own: Vec<_> = self
+            .registers()
+            .into_iter()
+            .filter(|(_, register, seq)| register.stamp.node == node && *seq > after)
+            .collect();
+        own.sort_unstable_by_key(|(_, _, seq)| *seq);
+        own
+    }
+
+    /// Everything stored but the restore mark, which is about one device alone.
+    fn registers(&self) -> Vec<((ProfileId, Key), Register, u64)> {
+        let mut statement = self
+            .transaction
+            .prepare_cached(
+                "SELECT profile, entity, id, field, hlc, node, value, seq, class
+                 FROM sync_register ORDER BY profile, entity, id, field",
+            )
+            .unwrap();
+        let mut rows = statement.query([]).unwrap();
+        let mut registers = Vec::new();
+        while let Some(row) = rows.next().unwrap() {
+            let id: Vec<u8> = row.get(2).unwrap();
+            let entity: String = row.get(1).unwrap();
+            let field: String = row.get(3).unwrap();
+            let Some(key) = Key::stored(&entity, &id, &field).unwrap() else {
+                continue;
+            };
+            assert_eq!(row.get::<_, String>(8).unwrap(), "lww");
+            let profile: Vec<u8> = row.get(0).unwrap();
+            let register = Register {
+                class: MergeClass::LastWriterWins,
+                stamp: omnileaf_sync_proto::Stamp {
+                    hlc: row.get::<_, u64>(4).unwrap().into(),
+                    node: row.get::<_, [u8; 16]>(5).unwrap().into(),
+                },
+                value: row.get(6).unwrap(),
+            };
+            let profile = ProfileId::try_from(profile.as_slice()).unwrap();
+            registers.push(((profile, key), register, row.get(7).unwrap()));
+        }
+        registers
+    }
+
+    /// Sends this device's own changes numbered past the last the relay saw of it, which is all the relay takes from it.
+    pub(super) fn push(&self, relay: &mut Relay) {
+        let node = self.node();
+        let seen = relay.seen.get(&node).copied().unwrap_or_default();
+        for (place, register, seq) in self.own_changes(seen) {
+            assert!(seq < self.next_seq());
+            assert!(relay.seen.insert(node, seq).is_none_or(|last| last < seq));
+            let merged = match relay.registers.remove(&place) {
+                Some((kept, kept_seq)) => {
+                    let merged = kept.clone().merge(register);
+                    let seq = if merged == kept { kept_seq } else { seq };
+                    (merged, seq)
+                }
+                None => (register, seq),
+            };
+            relay.registers.insert(place, merged);
+        }
+    }
+
+    pub(super) fn pull(&self, relay: &Relay) {
+        let mut local = LocalReplica::read(&self.transaction).unwrap();
+        let mut is_changed = false;
+        for ((profile, key), (register, seq)) in &relay.registers {
+            local.stamp_at(register.stamp.hlc);
+            is_changed |=
+                register::upsert(&self.transaction, &key.address(*profile), register, *seq)
+                    .unwrap();
+        }
+        local.save(&self.transaction).unwrap();
+        if is_changed {
+            projector::rebuild(&self.transaction).unwrap();
+        }
+    }
+}
+
+/// Has every device send what is its own, then take what the others sent.
+pub(super) fn exchange(devices: &[Device<'_>], relay: &mut Relay) {
+    for device in devices {
+        device.push(relay);
+    }
+    for device in devices {
+        device.pull(relay);
+    }
+}
+
+fn scanned(root: RootId, (folder, volume): (&str, u32), is_named: bool, at_ms: i64) -> ScannedBook {
+    let seed = folder.bytes().map(u32::from).sum::<u32>();
+    let title = format!("v{volume:02}");
+    let naming = SeriesNaming {
+        title: Sourced {
+            value: folder.to_owned(),
+            source: ValueSource::FolderName,
+        },
+        year: None,
+    };
+    let place = SeriesFolder {
+        linked_folder: LINKED_NAME,
+        location: Path::new(folder),
+    };
+    ScannedBook {
+        series: NewSeries::folder(place, naming, at_ms).unwrap(),
+        named_series: is_named.then(|| named(at_ms)),
+        fingerprint: Fingerprint::pmf1([ImageEntry {
+            crc32: seed,
+            size: volume.into(),
+        }])
+        .unwrap(),
+        added_at_ms: at_ms,
+        page_count: 1,
+        details: BookDetails::default(),
+        file: BookFile {
+            root,
+            location: Path::new(folder).join(format!("{title}.cbz")),
+            size_bytes: 100,
+            modified_at_ms: 0,
+        },
+        title,
+        numbering: None,
+        name_language: None,
+    }
+}

@@ -1,14 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::{Hlc, ProfileId, SeriesId, Stamp};
 use rusqlite::Connection;
 
 use crate::{
     Error,
-    catalog::SeriesMoves,
+    catalog::{SeriesMoves, series_joined_instead_of},
     store::{
         key::{Key, SeriesEditKey},
-        register::{self, StoredRegister},
+        register::{self, SeriesFields, StoredRegister},
     },
 };
 
@@ -73,6 +73,47 @@ pub(crate) fn copies_with_books(
         gathered.add((from, to), taken, own_mark)?;
     }
     Ok(gathered.finish())
+}
+
+/// What the series that took the place of others still lacks of what was set on those, such as an edit that reached this device after the books went over.
+#[tracing::instrument(skip_all)]
+pub(crate) fn copies_still_lacking(
+    connection: &Connection,
+    rescanned: &SeriesMoves,
+) -> Result<Vec<SeriesCopy>, Error> {
+    let left = register::series_set_but_without_books(connection)?;
+    if left.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut pairs = series_joined_instead_of(connection, &left)?;
+    for (from, to) in rescanned.pairs() {
+        if left.contains(&from) && rescanned.is_whole(connection, from, to)? {
+            pairs.insert((from, to));
+        }
+    }
+    let mut gathered = Gathered::new(connection)?;
+    for pair in pairs_lacking_something(connection, &gathered.profiles, &pairs)? {
+        gathered.add(pair, Taken::Everything, OwnMark::Kept)?;
+    }
+    Ok(gathered.finish())
+}
+
+fn pairs_lacking_something(
+    connection: &Connection,
+    profiles: &[ProfileId],
+    pairs: &BTreeSet<(SeriesId, SeriesId)>,
+) -> Result<BTreeSet<(SeriesId, SeriesId)>, Error> {
+    let nothing = SeriesFields::default();
+    let asked = pairs.iter().flat_map(|&(from, to)| [from, to]).collect();
+    let mut lacking = BTreeSet::new();
+    for &profile in profiles {
+        let fields = register::fields_of(connection, profile, &asked)?;
+        lacking.extend(pairs.iter().filter(|(from, to)| {
+            let set = fields.get(from).unwrap_or(&nothing);
+            !fields.get(to).unwrap_or(&nothing).has_all_set_on(set)
+        }));
+    }
+    Ok(lacking)
 }
 
 impl<'c> Gathered<'c> {
@@ -160,3 +201,6 @@ fn settings_of(
     settings.retain(|(key, set)| set.sets_something() && key.address(profile).profile == profile);
     Ok(settings)
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,13 +3,19 @@ use omnileaf_sync_proto::{MergeClass, ProfileId, Register, Value};
 use super::Writer;
 use crate::{
     Error,
+    catalog::SeriesMoves,
     store::{
         projector, register,
-        series_carry::{CopyTime, SeriesCopy},
+        series_carry::{CopyTime, SeriesCopy, copies_still_lacking},
     },
 };
 
 impl Writer<'_> {
+    pub(crate) fn fill_in_joined_series(&mut self, rescanned: &SeriesMoves) -> Result<(), Error> {
+        let copies = copies_still_lacking(self.connection, rescanned)?;
+        self.carry_series_settings(&copies)
+    }
+
     /// Writes each copy as this device's own change, numbered as every other, whichever device made the edit copied, since a device tells others only of its own.
     #[tracing::instrument(skip_all, fields(copies = copies.len()))]
     pub(crate) fn carry_series_settings(&mut self, copies: &[SeriesCopy]) -> Result<(), Error> {

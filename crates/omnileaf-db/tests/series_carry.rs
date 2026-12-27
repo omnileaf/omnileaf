@@ -1,0 +1,195 @@
+//! Filling in what the series folders joined lack costs a rescan next to nothing when nothing is lacking.
+#![expect(
+    clippy::unwrap_used,
+    reason = "seeding the library is test set-up, so a failure should stop the test"
+)]
+
+mod support;
+
+use std::{
+    ops::ControlFlow,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+use omnileaf_db::{
+    Database,
+    catalog::{
+        BookDetails, BookFile, BookIdentities, NamedSeries, NewRoot, NewSeries, RootId, RootKind,
+        RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming, Sourced, ValueSource,
+        add_root, record_identified_books,
+    },
+    store::{Clock, SeriesEdits, Store, series_edits},
+};
+use omnileaf_sync_proto::{Fingerprint, ImageEntry, SeriesId};
+use support::{ScratchFolder, library_config};
+use tokio::sync::broadcast::error::TryRecvError;
+
+const LINKED: &str = "/media/Comics";
+const LINKED_NAME: &str = "Comics";
+
+struct StoppedClock;
+
+impl Clock for StoppedClock {
+    fn now_unix_ms(&self) -> u64 {
+        1_790_000_000_000
+    }
+}
+
+/// Folders of one book each, whose series were edited in every way.
+struct Shelf {
+    store: Store,
+    root: RootId,
+    folders: Vec<String>,
+    _folder: ScratchFolder,
+}
+
+impl Shelf {
+    async fn new(name: &str, folders: u32) -> Self {
+        let folder = ScratchFolder::new(name);
+        let store = Store::new(
+            Database::open(&library_config(&folder)).unwrap(),
+            StoppedClock,
+        );
+        let root = NewRoot {
+            kind: RootKind::Linked,
+            locator: RootLocator::Path(PathBuf::from(LINKED)),
+            added_at_ms: 0,
+        };
+        let shelf = Self {
+            root: store
+                .database()
+                .write(move |transaction| add_root(transaction, &root))
+                .await
+                .unwrap(),
+            store,
+            folders: (0..folders)
+                .map(|number| format!("Sample Series {number:05}"))
+                .collect(),
+            _folder: folder,
+        };
+        shelf.file(false).await;
+        shelf.edit().await;
+        shelf
+    }
+
+    async fn file(&self, is_named: bool) -> SeriesMoves {
+        let books: Vec<_> = (0..)
+            .zip(&self.folders)
+            .map(|(seed, folder)| scanned(self.root, folder, seed, is_named))
+            .collect();
+        let ((), moves) = self
+            .store
+            .file_books(SeriesMoves::default(), move |transaction| {
+                let filed =
+                    record_identified_books(transaction, &books, &BookIdentities::default())?;
+                Ok(((), filed.moves))
+            })
+            .await
+            .unwrap();
+        moves
+    }
+
+    async fn edit(&self) {
+        let series: Vec<_> = self
+            .folders
+            .iter()
+            .map(|folder| folder_series(folder))
+            .collect();
+        self.store
+            .write(move |writer| {
+                let category = writer.create_category("Sample Shelf")?;
+                writer.set_category_members(category, &series, true)?;
+                series
+                    .iter()
+                    .try_for_each(|series| writer.edit_series(*series, everything()).map(drop))
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn edits_of_the_last(&self, series: impl Fn(&str) -> SeriesId) -> SeriesEdits {
+        let series = series(self.folders.last().unwrap());
+        self.store
+            .database()
+            .read(move |connection| series_edits(connection, series))
+            .await
+            .unwrap()
+    }
+}
+
+fn everything() -> SeriesEdits {
+    SeriesEdits {
+        title: Some("Sample Series Renamed".to_owned()),
+        summary: Some("A summary written by hand.".to_owned()),
+        people: None,
+        tags: Some(vec!["storms".to_owned()]),
+        is_adult: true,
+    }
+}
+
+fn folder_series(folder: &str) -> SeriesId {
+    SeriesId::folder(LINKED_NAME, &[folder]).unwrap()
+}
+
+fn named(folder: &str) -> NamedSeries {
+    NamedSeries::new("comic_info", &format!("{folder} Named"), 1).unwrap()
+}
+
+fn scanned(root: RootId, folder: &str, seed: u32, is_named: bool) -> ScannedBook {
+    let naming = SeriesNaming {
+        title: Sourced {
+            value: folder.to_owned(),
+            source: ValueSource::FolderName,
+        },
+        year: None,
+    };
+    let place = SeriesFolder {
+        linked_folder: LINKED_NAME,
+        location: Path::new(folder),
+    };
+    ScannedBook {
+        series: NewSeries::folder(place, naming, 1).unwrap(),
+        named_series: is_named.then(|| named(folder)),
+        fingerprint: Fingerprint::pmf1([ImageEntry {
+            crc32: seed,
+            size: 1,
+        }])
+        .unwrap(),
+        title: "v01".to_owned(),
+        added_at_ms: 1,
+        page_count: 1,
+        details: BookDetails::default(),
+        numbering: None,
+        name_language: None,
+        file: BookFile {
+            root,
+            location: Path::new(folder).join("v01.cbz"),
+            size_bytes: 100,
+            modified_at_ms: 0,
+        },
+    }
+}
+
+#[tokio::test]
+async fn writes_nothing_and_wakes_nobody_when_nothing_is_lacking() {
+    let shelf = Shelf::new("carry-nothing-lacking", 3).await;
+    let moves = shelf.file(true).await;
+    let joined = shelf.edits_of_the_last(|folder| named(folder).id()).await;
+    assert_eq!(joined, everything());
+    let commits = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&commits);
+    shelf.store.database().watch_commits(move |_| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        ControlFlow::Continue(())
+    });
+    let mut changes = shelf.store.subscribe();
+
+    shelf.store.fill_in_joined_series(moves).await.unwrap();
+
+    assert_eq!(commits.load(Ordering::Relaxed), 0);
+    assert_eq!(changes.try_recv(), Err(TryRecvError::Empty));
+}

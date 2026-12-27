@@ -180,6 +180,9 @@ pub(crate) async fn rescan(
     .await?;
     settle_unsettled(store, &target, plan.unread_files()).await?;
     let has_named_books = name_books_after_their_files(store).await?;
+    store
+        .fill_in_joined_series(std::mem::take(&mut plan.moves))
+        .await?;
     let finished = plan.finish();
     Ok(Rescan {
         has_named_books,
