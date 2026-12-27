@@ -123,6 +123,7 @@ const FULL_ROWS = [
   "tag settings",
   "settings",
   "privacy settings",
+  "problem report",
 ] as const;
 /** Rows whose control stands beside the words until one of them needs the control's room. */
 const ROWS_WITH_A_CONTROL = [

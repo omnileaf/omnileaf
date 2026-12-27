@@ -322,7 +322,7 @@ test("names the field by its label whether the label rests or is lifted, once ea
     .toBeInTheDocument();
 });
 
-for (const textScale of ["1.3", "2"]) {
+for (const textScale of ["1", "1.15"]) {
   test(`keeps a long resting label inside the field, cut with an ellipsis, at text scale ${textScale}`, async () => {
     document.documentElement.style.setProperty("--text-scale", textScale);
     const { box, label } = await drawField(
@@ -339,6 +339,23 @@ for (const textScale of ["1.3", "2"]) {
     expect(words.right).toBeLessThanOrEqual(field.right);
     expect(words.top).toBeGreaterThanOrEqual(field.top);
     expect(words.bottom).toBeLessThanOrEqual(field.bottom);
+  });
+}
+
+for (const textScale of ["1.3", "2"]) {
+  test(`says a label too long to rest in an empty field in full over it at text scale ${textScale}`, async () => {
+    document.documentElement.style.setProperty("--text-scale", textScale);
+    const { box, label } = await drawField(
+      { value: "", label: LONG_LABEL },
+      "android",
+      360,
+    );
+
+    await expect
+      .poll(() => label.getBoundingClientRect().bottom)
+      .toBeLessThanOrEqual(box.getBoundingClientRect().top + 1);
+    expect(label.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
   });
 }
 
@@ -409,22 +426,23 @@ test("stands a label too long for its line over a filled field in large text", a
   expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
 });
 
-test("lifts a long label over an empty field in large text without moving the field", async () => {
+test("moves neither a long label nor its empty field on focus in large text", async () => {
   document.documentElement.style.setProperty("--text-scale", "2");
   const { box, label } = await drawField(
     { label: "Password (optional)", value: "" },
     "android",
     240,
   );
-  expect(Math.abs(middleOf(label) - middleOf(box))).toBeLessThanOrEqual(1);
-  const resting = box.getBoundingClientRect().top;
+  await expect
+    .poll(() => label.getBoundingClientRect().bottom)
+    .toBeLessThanOrEqual(box.getBoundingClientRect().top + 1);
+  const field = box.getBoundingClientRect().top;
+  const words = label.getBoundingClientRect().top;
 
   await page.getByRole("textbox").click();
 
-  expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    box.getBoundingClientRect().top + 1,
-  );
-  expect(box.getBoundingClientRect().top).toBe(resting);
+  expect(box.getBoundingClientRect().top).toBe(field);
+  expect(label.getBoundingClientRect().top).toBe(words);
 });
 
 test("keeps a label that fits its line on the outline in large text", async () => {
