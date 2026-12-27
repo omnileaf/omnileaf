@@ -3448,6 +3448,9 @@
     --large-text-give: clamp(0, var(--shown-text-scale) - 1.6, 1);
     --native-spacing-row-gap: calc(16px - 8px * var(--large-text-give));
     --native-spacing-row-end: calc(24px - 16px * var(--large-text-give));
+    --spacing-folder-depth-1: calc(1.25rem - 0.875rem * var(--large-text-give));
+    --spacing-folder-depth-2: calc(2.5rem - 1.75rem * var(--large-text-give));
+    --spacing-folder-depth-3: calc(3.75rem - 2.625rem * var(--large-text-give));
   }
 }
 
