@@ -113,8 +113,42 @@ async function savedLook(page: Page): Promise<Record<string, string | null>> {
   );
 }
 
+/** The platforms whose web view is WebKit, which draws a filter without the graphics card unless its picture has a layer. */
+const WEBKIT_PLATFORMS = ["ios", "linux", "macos"];
+
+function pagesWithFilterLayer(page: Page): Promise<string[]> {
+  return page
+    .locator('img[alt^="Page "]')
+    .evaluateAll((images) =>
+      images
+        .filter((image) => getComputedStyle(image).willChange === "filter")
+        .map((image) => image.getAttribute("alt") ?? ""),
+    );
+}
+
+async function drawsFiltersInLayers(page: Page): Promise<boolean> {
+  const platform = await page.evaluate(
+    () => document.documentElement.dataset.platform ?? "",
+  );
+  return WEBKIT_PLATFORMS.includes(platform);
+}
+
 test.describe("page filters", { tag: "@native" }, () => {
   test.use({ backend: readerBackend(DEFAULT_BACKEND) });
+
+  test("draws a filtered page in a layer of its own where the web view is WebKit", async ({
+    page,
+  }) => {
+    await openShortDrawer(page);
+    expect(await pagesWithFilterLayer(page)).toEqual([]);
+
+    await choose(page, "Sepia");
+
+    const layered = await pagesWithFilterLayer(page);
+    expect(layered.includes("Page 1")).toBe(await drawsFiltersInLayers(page));
+    await page.getByRole("button", { name: "Cancel filter preview" }).click();
+    await expect.poll(() => pagesWithFilterLayer(page)).toEqual([]);
+  });
 
   for (const [motion, isStill] of [
     ["over the effects time", false],
@@ -534,6 +568,30 @@ test.describe("long-strip page filters", { tag: "@native" }, () => {
         startPage: 13,
       }),
     },
+  });
+
+  test("gives only the filtered pages near the screen a layer, wherever the strip is", async ({
+    page,
+  }) => {
+    await openLongStrip(page);
+    const strip = page.locator("[data-strip]");
+    await expect(strip.locator('img[alt="Page 14"]')).toBeInViewport();
+    await openSettings(page);
+    expect(await pagesWithFilterLayer(page)).toEqual([]);
+
+    await choose(page, "Sepia");
+
+    const isLayered = await drawsFiltersInLayers(page);
+    const near = await pagesWithFilterLayer(page);
+    expect(near.includes("Page 14")).toBe(isLayered);
+    expect(near).not.toContain("Page 1");
+    await strip.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await expect
+      .poll(async () => (await pagesWithFilterLayer(page)).includes("Page 1"))
+      .toBe(isLayered);
+    expect(await pagesWithFilterLayer(page)).not.toContain("Page 14");
   });
 
   test("filters mid-strip artwork through inheritance and preserves the offset", async ({

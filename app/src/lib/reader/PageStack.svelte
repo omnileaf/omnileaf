@@ -58,7 +58,10 @@
     showWhenSlow,
     SPINNER_DELAY_MS,
   } from "#lib/reader/show-when-slow.ts";
-  import { PAGE_FILTER_MOTION } from "#lib/reader/page-filter.ts";
+  import {
+    PAGE_FILTER_LAYER,
+    PAGE_FILTER_MOTION,
+  } from "#lib/reader/page-filter.ts";
   import PageProblem from "#lib/reader/PageProblem.svelte";
   import {
     PageReframe,
@@ -1777,6 +1780,7 @@
                   class={[
                     "select-none",
                     PAGE_FILTER_MOTION,
+                    artworkFilter !== undefined && PAGE_FILTER_LAYER,
                     frame === undefined
                       ? "relative object-contain block-full inline-full"
                       : "absolute",

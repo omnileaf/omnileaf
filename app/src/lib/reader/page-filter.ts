@@ -13,3 +13,7 @@ export const PAGE_FILTER_CSS = {
 /** Lets a page take on or drop its filter over a moment on an Android phone. */
 export const PAGE_FILTER_MOTION =
   "android:max-medium:motion-reader:transition-[filter] android:max-medium:motion-reader:duration-effects android:max-medium:motion-reader:ease-effects";
+
+/** Has the graphics card draw a page's filter, as WebKit otherwise works it out on the thread that also scrolls and answers taps. */
+export const PAGE_FILTER_LAYER =
+  "ios:will-change-[filter] linux:will-change-[filter] macos:will-change-[filter]";
