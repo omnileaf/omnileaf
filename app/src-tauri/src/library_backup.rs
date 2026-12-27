@@ -8,6 +8,8 @@ mod chosen;
 mod noted;
 pub(crate) mod notice_words;
 #[cfg(any(target_os = "android", test))]
+pub(crate) mod noticed;
+#[cfg(any(target_os = "android", test))]
 mod transfers;
 pub(crate) mod work;
 

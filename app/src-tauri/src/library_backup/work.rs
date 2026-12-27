@@ -198,7 +198,7 @@ pub(crate) struct Fetched {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[cfg_attr(
-    not(target_os = "android"),
+    not(any(target_os = "android", test)),
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 pub(crate) enum BackupWorkOutcome {

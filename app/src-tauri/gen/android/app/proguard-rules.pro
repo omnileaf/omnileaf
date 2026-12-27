@@ -31,3 +31,5 @@
 }
 # A scan's folder calls are handed over by their JNI name and answered by a method called by name.
 -keep class app.omnileaf.folderaccess.FolderCalls { *; }
+# The engine tells how the backup work goes by calling a method by name.
+-keep class app.omnileaf.BackupWorkWatch { public void told(int, int, int[]); }

@@ -3,6 +3,7 @@ package app.omnileaf
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
+import android.webkit.WebView
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -19,7 +20,7 @@ class BackupWordsArgs {
     var words: Map<String, String> = emptyMap()
 }
 
-/** Tells whether the app may show notifications and asks Android for them, in every build. */
+/** Starts the notifications of backup work, and tells whether the app may show any and asks Android for them, in every build. */
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS)])
 class NotificationsPlugin(
     private val activity: Activity,
@@ -27,6 +28,10 @@ class NotificationsPlugin(
     private val context = activity.applicationContext
     private val asking = NotificationAsking(UpdateState(PreferencesUpdateStore(context)))
     private val prompt = NotificationPrompt(activity, asking)
+
+    override fun load(webView: WebView) {
+        BackupWorkWatch.of(context)
+    }
 
     @Command
     fun access(invoke: Invoke) = resolveAccess(invoke)
@@ -41,6 +46,7 @@ class NotificationsPlugin(
     @PermissionCallback
     fun answered(invoke: Invoke) {
         prompt.answered()
+        BackupWorkWatch.of(context).keeper.mayShow()
         resolveAccess(invoke)
     }
 

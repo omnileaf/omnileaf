@@ -32,4 +32,8 @@ internal object NativeBackup {
         homes: BackupHomes,
         asked: String,
     ): String?
+
+    /** Hands [watch] over to be told how the backup work goes, which the engine side does by the name of its method. */
+    @JvmStatic
+    external fun followWork(watch: BackupWorkWatch)
 }

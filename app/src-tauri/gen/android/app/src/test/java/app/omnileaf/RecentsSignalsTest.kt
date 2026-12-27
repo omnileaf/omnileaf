@@ -3,32 +3,6 @@ package app.omnileaf
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-private class HandDelays : Delays {
-    private class Waiting(
-        val endsAt: Long,
-        val action: () -> Unit,
-    )
-
-    private var now = 0L
-    private var waiting = emptyList<Waiting>()
-
-    override fun start(
-        waitMs: Long,
-        action: () -> Unit,
-    ): () -> Unit {
-        val started = Waiting(now + waitMs, action)
-        waiting = waiting + started
-        return { waiting = waiting - started }
-    }
-
-    fun pass(ms: Long) {
-        now += ms
-        val (ended, left) = waiting.partition { it.endsAt <= now }
-        waiting = left
-        ended.sortedBy(Waiting::endsAt).forEach { it.action() }
-    }
-}
-
 class RecentsSignalsTest {
     private val rule = RecentsCoverRule()
     private val delays = HandDelays()
