@@ -61,6 +61,7 @@ const SIDEWAYS = "1";
 const TURNED_BY_HAND = "0";
 const APP_DETAILS = "android.settings.APPLICATION_DETAILS_SETTINGS";
 const APP_PACKAGE = `package:${ANDROID_TEST_APP_ID}`;
+const SETTINGS_APP = "com.android.settings";
 const LEFT_THE_FRONT = "wm_on_top_resumed_lost_called";
 const LOCK_COVERS =
   'return window.__TAURI_INTERNALS__.invoke("app_lock_covering");';
@@ -123,10 +124,12 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     );
   }
 
-  /** Pressing Recents twice switches to this app, whose page opens in several steps. */
-  async function openAnotherApp(): Promise<void> {
+  /** Pressing Recents twice switches to this app, which opens anew in several steps since Android has stopped it. */
+  async function leaveAnotherAppInRecents(): Promise<void> {
     await adbShell("am", "start", "-W", "-a", APP_DETAILS, "-d", APP_PACKAGE);
     await waitForAppFocus(false);
+    await comeBack();
+    await adbShell("am", "force-stop", SETTINGS_APP);
   }
 
   /** Android's launcher can leave the card half off a small screen the first time recent apps opens after a start. */
@@ -210,11 +213,10 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
   );
 
   test.each(["BACK", "APP_SWITCH"])(
-    "gives the page back when %s closes recent apps with another app open",
+    "gives the page back when %s closes recent apps with another app in them",
     { timeout: TEST_TIMEOUT_MS },
     async (key) => {
-      await openAnotherApp();
-      await comeBack();
+      await leaveAnotherAppInRecents();
       expect(await openRecents()).toBe(PLAIN);
 
       await press(key);
