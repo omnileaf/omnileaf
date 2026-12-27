@@ -1100,6 +1100,9 @@ export async function openFakeApp(
   return page;
 }
 
+/** Its pages are timed, so nothing may be attached to them. */
+const SPEED_PROJECT = "speed";
+
 export const test = base.extend<{
   backend: FakeBackend;
   hasSeenReaderGuide: boolean;
@@ -1113,8 +1116,11 @@ export const test = base.extend<{
     use,
     testInfo,
   ) => {
-    const explainStuckPage =
-      browserName === "chromium" ? await watchForAStuckPage(page) : undefined;
+    const canWatch =
+      browserName === "chromium" && testInfo.project.name !== SPEED_PROJECT;
+    const explainStuckPage = canWatch
+      ? await watchForAStuckPage(page)
+      : undefined;
     drawAfterEachResize(page);
     if (hasSeenReaderGuide) {
       await markReaderGuideSeen(page);
