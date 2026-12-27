@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 import type {
   AutomaticBackups,
+  BackupWorkList,
   RecentBackup,
 } from "../../src/lib/ipc/bindings.ts";
 import { withoutKeptActivities } from "./always-finish.ts";
@@ -339,6 +340,37 @@ describeOnEmulator("backup work while the app is away", (appSession) => {
       await untilNoneIsShown();
 
       expect(told).toBeDefined();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "ends with a file given up while it arrives",
+    async () => {
+      const session = appSession();
+      const { id } = await newestBackup(session);
+      await holdingBackupWork(async () => {
+        await session.run(begun("choose_recent_backup", { id }));
+        await putAppInTheBackground(session);
+        await untilKeptGoing();
+        await shown("Getting the backup…", HELD_BACK_MS);
+        await bringAppBack(session);
+        const { works } = await call<BackupWorkList>(session, "backup_work");
+        const stillShown = await shownNotifications();
+
+        const answers = await Promise.all(
+          works.map((work) =>
+            call<boolean>(session, "cancel_backup_fetch", { id: work.id }),
+          ),
+        );
+
+        await untilNoneIsShown();
+        await untilLetGo();
+        expect(stillShown.map(({ title }) => title)).toEqual([
+          "Getting the backup…",
+        ]);
+        expect(answers).toEqual([true]);
+      });
     },
     TEST_TIMEOUT_MS,
   );
