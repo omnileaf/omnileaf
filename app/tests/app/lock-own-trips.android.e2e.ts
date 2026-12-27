@@ -34,6 +34,7 @@ import { pollUntil } from "./webdriver.ts";
 const TEST_TIMEOUT_MS = 180_000;
 const SYSTEM_TIMEOUT_MS = 30_000;
 const STOPPED_APP = /mResumed=false mStopped=true/u;
+const CLOSED_APP = /ACTIVITY .* pid=\(not running\)/u;
 const ASK_FOR_A_FOLDER = `void window.__TAURI_INTERNALS__.invoke("add_library_folder", { kept: "never" }).catch(() => {}); return true;`;
 
 async function openAFile(): Promise<void> {
@@ -64,24 +65,24 @@ describeOnEmulator("app lock and the folder picker", (appSession) => {
     await turnAppLockOff(appSession()).finally(removeScreenLock);
   }, TEST_TIMEOUT_MS);
 
-  async function openThePicker(): Promise<void> {
+  async function openThePicker(appBehind = STOPPED_APP): Promise<void> {
     await openLibraryPage(appSession());
     await appSession().run(ASK_FOR_A_FOLDER);
     await waitForThePicker(appSession());
     await pollUntil(
       async () =>
-        STOPPED_APP.test(
+        appBehind.test(
           await adbShell("dumpsys", "activity", ANDROID_TEST_MAIN_COMPONENT),
         )
           ? true
           : undefined,
       SYSTEM_TIMEOUT_MS,
-      "the app stopped behind the picker",
+      "the app to leave the front for the picker",
     );
   }
 
-  async function leaveThePickerForHome(): Promise<void> {
-    await openThePicker();
+  async function leaveThePickerForHome(appBehind?: RegExp): Promise<void> {
+    await openThePicker(appBehind);
     await adbShell("input", "keyevent", "HOME");
     await waitForLauncherFocus();
   }
@@ -123,7 +124,7 @@ describeOnEmulator("app lock and the folder picker", (appSession) => {
     { timeout: TEST_TIMEOUT_MS },
     async () => {
       await withoutKeptActivities(async () => {
-        await leaveThePickerForHome();
+        await leaveThePickerForHome(CLOSED_APP);
 
         await openFromTheLauncher();
 
