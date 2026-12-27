@@ -31,6 +31,7 @@ function shiftBetween(
   before: List & { readonly shift?: number },
   now: List,
   top: number,
+  rowsOnScreen = 3,
 ): number | undefined {
   return shiftForNewItems(
     {
@@ -39,7 +40,7 @@ function shiftBetween(
       items: before.items,
       columns: before.columns ?? 1,
     },
-    { top, bottom: top + 3 * STRIDE },
+    { top, bottom: top + rowsOnScreen * STRIDE },
     {
       heights: heightsOf(now),
       columns: now.columns ?? 1,
@@ -48,10 +49,23 @@ function shiftBetween(
         return index === -1 ? undefined : index;
       },
     },
-  );
+  )?.shift;
 }
 
 const ITEMS = namesTo(40);
+const FIRST_ON_SCREEN = 10;
+
+function without(taken: readonly number[]): readonly string[] {
+  return ITEMS.filter((_, index) => !taken.includes(index));
+}
+
+function inFront(...taken: readonly number[]): readonly string[] {
+  return [...taken.flatMap((index) => ITEMS[index] ?? []), ...without(taken)];
+}
+
+function atTheEnd(...taken: readonly number[]): readonly string[] {
+  return [...without(taken), ...taken.flatMap((index) => ITEMS[index] ?? [])];
+}
 
 test("takes a new row out of the space above", () => {
   expect(
@@ -104,6 +118,64 @@ test("goes by the next item on the screen that is still there", () => {
   ).toBe(2 * STRIDE);
 });
 
+test("leaves the others where they are as the first item on the screen moves to the front", () => {
+  expect(
+    shiftBetween({ items: ITEMS }, { items: inFront(FIRST_ON_SCREEN) }, 1000),
+  ).toBe(0);
+  expect(
+    shiftBetween(
+      { items: ITEMS, columns: 3 },
+      { items: inFront(16), columns: 3 },
+      500,
+    ),
+  ).toBe(0);
+});
+
+test("leaves the others where they are as the first item on the screen moves to the end", () => {
+  expect(
+    shiftBetween({ items: ITEMS }, { items: atTheEnd(FIRST_ON_SCREEN) }, 1000),
+  ).toBe(STRIDE);
+  expect(
+    shiftBetween(
+      { items: ITEMS, columns: 3 },
+      { items: atTheEnd(16), columns: 3 },
+      500,
+    ),
+  ).toBe(0);
+});
+
+test("stays with the half of the items on the screen that stay", () => {
+  expect(
+    shiftBetween({ items: ITEMS }, { items: inFront(10, 11) }, 1000, 4),
+  ).toBe(0);
+  expect(
+    shiftBetween({ items: ITEMS }, { items: inFront(12, 13) }, 1000, 4),
+  ).toBe(-2 * STRIDE);
+});
+
+test("stays with the few that stay as most of the items on the screen move to the front", () => {
+  expect(
+    shiftBetween({ items: ITEMS }, { items: inFront(10, 11, 12) }, 1000, 4),
+  ).toBe(0);
+  expect(
+    shiftBetween({ items: ITEMS }, { items: inFront(10, 11, 12) }, 1000, 3),
+  ).toBe(0);
+});
+
+test("goes by the rows around a single item on the screen", () => {
+  expect(
+    shiftBetween(
+      { items: ITEMS },
+      { items: inFront(FIRST_ON_SCREEN) },
+      1000,
+      1,
+    ),
+  ).toBe(0);
+  expect(
+    shiftBetween({ items: ITEMS }, { items: ["new", ...ITEMS] }, 1000, 1),
+  ).toBe(-STRIDE);
+});
+
 test("starts afresh with none of the items on the screen left", () => {
   expect(
     shiftBetween({ items: ITEMS }, { items: ["another"] }, 1000),
@@ -133,6 +205,6 @@ test("keeps the shift where the items looked at have not come yet", () => {
         columns: 1,
         indexOf: (item) => ITEMS.indexOf(item),
       },
-    ),
+    )?.shift,
   ).toBe(-40);
 });

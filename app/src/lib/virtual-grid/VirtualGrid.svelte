@@ -166,6 +166,8 @@
   let isMeasuringDue = true;
   let lastShown: RowsShown | undefined;
   let lastLaidOut: LaidOut<Item> | undefined;
+  /** The row held in place as the list became another, until the heights of the rows around it are known again. */
+  let rowHeld: number | undefined;
   /** The rows the page itself has now, before any others chosen since are drawn. */
   let itemsOnPage: readonly Item[] | undefined;
   let stopWaitingForRest: (() => void) | undefined;
@@ -597,6 +599,7 @@
     drawnAsMeasured = drawnAs;
     sizedFor = sizing;
     const held = heldNow();
+    rowHeld = undefined;
     const isChanged = isAfresh ? layOutAfresh(reading) : takeIn(reading);
     if (isChanged && keeping === undefined) {
       await holdStill(shownFrame, held, isAfresh);
@@ -608,7 +611,15 @@
     if (heights === undefined || measure === undefined) {
       return undefined;
     }
-    const anchor = anchorOf({ heights, shift }, seen);
+    const anchor: Anchor =
+      rowHeld === undefined
+        ? anchorOf({ heights, shift }, seen)
+        : {
+            kind: "row",
+            row: rowHeld,
+            at: heights.offsetOf(rowHeld) + shift,
+            isKnown: heights.isMeasured(rowHeld),
+          };
     return {
       anchor,
       item: anchor.kind === "row" ? anchor.row * measure.columns : count,
@@ -853,8 +864,8 @@
             indexOf: (item) => indexByKey.get(key(item)),
           })
         : undefined;
-    const isLeftAlone = held === undefined || held === 0;
-    shift = isLeftAlone || isGoingToTop(frame) ? 0 : held;
+    shift = held === undefined || isGoingToTop(frame) ? 0 : held.shift;
+    rowHeld = held?.row;
     noteShown();
     if (held === undefined) {
       lastShown = undefined;

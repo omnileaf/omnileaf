@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 
-import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
+import {
+  DEFAULT_LIBRARY_VIEW,
+  type LibraryView,
+} from "../../src/lib/ipc/bindings.ts";
 import { emitFakeEvent } from "./fake-backend.ts";
 import {
   expect,
@@ -20,6 +23,7 @@ const TITLES_COME_EVERY = 20;
 const SETTLES_WITHIN_MS = 500;
 const AMONG_THE_LONG = 0.3;
 const COUNTED_FIRST_BY_MS = 100;
+const A_LITTLE_PX = 2;
 
 function isLong(number: number): boolean {
   return (
@@ -61,6 +65,40 @@ const CHANGES: Readonly<Record<string, Change>> = {
     ...series.slice(-1),
     ...series.slice(0, -1),
   ],
+};
+
+type Leave = (
+  series: readonly WireSeries[],
+  goes: ReadonlySet<string>,
+) => readonly WireSeries[];
+
+function split(
+  series: readonly WireSeries[],
+  goes: ReadonlySet<string>,
+): readonly [readonly WireSeries[], readonly WireSeries[]] {
+  return [
+    series.filter(({ id }) => goes.has(id)),
+    series.filter(({ id }) => !goes.has(id)),
+  ];
+}
+
+const toTheFront: Leave = (series, goes) => {
+  const [gone, stay] = split(series, goes);
+  return [...gone, ...stay];
+};
+
+const LEAVES: Readonly<
+  Record<string, { readonly to: Leave; readonly half?: boolean }>
+> = {
+  "the first goes to the front": { to: toTheFront },
+  "the first goes to the end": {
+    to: (series, goes) => {
+      const [gone, stay] = split(series, goes);
+      return [...stay, ...gone];
+    },
+  },
+  "the first is removed": { to: (series, goes) => split(series, goes)[1] },
+  "the first half goes to the front": { to: toTheFront, half: true },
 };
 
 interface CoverSeen {
@@ -117,8 +155,12 @@ async function scanChanges(page: Page, by: Change): Promise<void> {
 }
 
 /** How far each cover looked at has moved, the ones that stayed left out. */
-async function movedBy(page: Page, by: Change): Promise<Moved> {
-  const before = await middleCovers(page);
+async function movedBy(
+  page: Page,
+  by: Change,
+  looked?: readonly CoverSeen[],
+): Promise<Moved> {
+  const before = looked ?? (await middleCovers(page));
   if (before.length === 0) {
     return ["no cover on the screen"];
   }
@@ -135,6 +177,59 @@ async function movedBy(page: Page, by: Change): Promise<Moved> {
     .filter((far) => typeof far === "string" || Math.abs(far) > 1);
 }
 
+/** How far the covers that stay in the list have moved, as the first cover on the screen or every one in the upper half goes elsewhere. */
+async function movedAsSomeLeave(
+  page: Page,
+  { to, half = false }: (typeof LEAVES)[string],
+): Promise<Moved> {
+  const middles = await middleCovers(page);
+  const leaving = half ? Math.ceil(middles.length / 2) : 1;
+  const goes = half
+    ? await coversAbove(page, middles[leaving]?.top)
+    : middles.slice(0, 1).map(({ id }) => id);
+  return movedBy(
+    page,
+    (series) => to(series, new Set(goes)),
+    middles.slice(leaving),
+  );
+}
+
+/** Every cover on the screen in a row above the place. */
+function coversAbove(
+  page: Page,
+  place = Number.POSITIVE_INFINITY,
+): Promise<readonly string[]> {
+  return page.getByRole("main").evaluate((main, below) => {
+    const view = main.getBoundingClientRect();
+    return [...main.querySelectorAll<HTMLElement>("li [data-series-id]")]
+      .filter((cell) => {
+        const { top, bottom } = cell.getBoundingClientRect();
+        return bottom > view.top && Math.round(top) < below;
+      })
+      .map((cell) => cell.dataset.seriesId ?? "");
+  }, place);
+}
+
+/** Makes the window a little lower than one row, and scrolls that row over all of it. */
+async function showOneRow(page: Page): Promise<readonly CoverSeen[]> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const lowerBy = await page.getByRole("main").evaluate((main, less) => {
+    const row = main.querySelector("li[aria-posinset]");
+    return main.clientHeight - (row?.clientHeight ?? 0) + 2 * less;
+  }, A_LITTLE_PX);
+  await page.setViewportSize({ width, height: height - lowerBy });
+  await framesOrAMomentPassed(page);
+  await page.getByRole("main").evaluate((main, less) => {
+    const view = main.getBoundingClientRect();
+    const row = [...main.querySelectorAll("li[aria-posinset]")].find(
+      (cell) => cell.getBoundingClientRect().bottom > view.top + 2 * less,
+    );
+    main.scrollBy(0, (row?.getBoundingClientRect().top ?? 0) - view.top + less);
+  }, A_LITTLE_PX);
+  await page.waitForTimeout(SETTLES_WITHIN_MS);
+  return middleCovers(page);
+}
+
 const VIEWS = {
   covers: DEFAULT_LIBRARY_VIEW,
   "a list": { ...DEFAULT_LIBRARY_VIEW, display: "list" },
@@ -145,6 +240,20 @@ const VIEWS = {
     groupBy: "creator",
   },
 } as const;
+
+/** Scrolls past the long titles to covers that all have short ones, and has a scan's series come after their count. */
+async function openPartway(page: Page, view: LibraryView): Promise<void> {
+  library.view = view;
+  await page.goto("/");
+  await expect(
+    page.getByRole("main").locator("li [data-series-id]").first(),
+  ).toBeVisible();
+  await framesOrAMomentPassed(page);
+  await jumpPartway(page, AMONG_THE_LONG);
+  await strayCovers(page, { px: -300, count: 4 });
+  await strayCovers(page, { px: 600, count: 6 });
+  library.readsTakeMs = COUNTED_FIRST_BY_MS;
+}
 
 for (const platform of ["android", "ios", "linux"] as const) {
   test.describe(`on ${platform}`, () => {
@@ -157,17 +266,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
       test(`${name} stay in place as series above them change`, async ({
         page,
       }) => {
-        library.view = view;
-        await page.goto("/");
-        await expect(
-          page.getByRole("main").locator("li [data-series-id]").first(),
-        ).toBeVisible();
-        await framesOrAMomentPassed(page);
-        await jumpPartway(page, AMONG_THE_LONG);
-        await strayCovers(page, { px: -300, count: 4 });
-        await strayCovers(page, { px: 600, count: 6 });
-
-        library.readsTakeMs = COUNTED_FIRST_BY_MS;
+        await openPartway(page, view);
         const moved: Record<string, Moved> = {};
         for (const [change, by] of Object.entries(CHANGES)) {
           moved[change] = await movedBy(page, by);
@@ -180,6 +279,46 @@ for (const platform of ["android", "ios", "linux"] as const) {
         });
         library.readsTakeMs = 0;
         expect(await strayCovers(page, { px: -300, count: 4 })).toEqual([]);
+      });
+
+      test(`${name} stay in place as series among them go elsewhere`, async ({
+        page,
+      }) => {
+        await openPartway(page, view);
+
+        const moved: Record<string, Moved> = {};
+        for (const [leave, how] of Object.entries(LEAVES)) {
+          moved[leave] = await movedAsSomeLeave(page, how);
+        }
+
+        expect(moved).toEqual({
+          "the first goes to the front": [],
+          "the first goes to the end": [],
+          "the first is removed": [],
+          "the first half goes to the front": [],
+        });
+      });
+    }
+
+    for (const name of ["covers", "a list"] as const) {
+      test(`${name} stay in place as the only one on the screen goes to the front`, async ({
+        page,
+      }) => {
+        await openPartway(page, VIEWS[name]);
+        const [only, ...others] = await showOneRow(page);
+        expect(only).toBeDefined();
+        expect(others).toEqual([]);
+        const { series } = library.holds;
+        const before =
+          series[series.findIndex(({ id }) => id === only?.id) - 1];
+
+        await scanChanges(page, (all) =>
+          toTheFront(all, new Set([only?.id ?? ""])),
+        );
+
+        expect(await middleCovers(page)).toEqual([
+          { id: before?.id, top: only?.top },
+        ]);
       });
     }
   });
