@@ -285,6 +285,30 @@ describe("where the focus goes once Cancel is gone", () => {
         .toHaveFocus();
     });
 
+    for (const [nearest, hasOther] of [
+      ["Other", true],
+      ["Before", false],
+    ] as const) {
+      test(`to ${nearest}, the nearest that takes it, when ${ending} while what started the fetch is off`, async () => {
+        const screen = await render(LongJobHarness, {
+          underWay: [fetching()],
+          isStarterOff: true,
+          hasOther,
+        });
+        await pass(2_000);
+        const cancel = screen.getByRole("button", { name: "Cancel" });
+        await expect.element(cancel).toBeVisible();
+        cancel.element().focus();
+
+        await screen.rerender({ underWay });
+
+        await expect.element(cancel).not.toBeInTheDocument();
+        await expect
+          .element(screen.getByRole("button", { name: nearest }))
+          .toHaveFocus();
+      });
+    }
+
     test(`nowhere when ${ending} while something else holds it`, async () => {
       const screen = await render(LongJobHarness, { underWay: [fetching()] });
       await pass(2_000);

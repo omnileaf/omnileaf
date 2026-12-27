@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { tabbable } from "tabbable";
   import type { ClassValue } from "svelte/elements";
 
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -17,7 +18,7 @@
     job: LongJob | undefined;
     /** Whether the work's words show over the bar, only their space does, or neither, when something beside the bar says them. */
     line?: "words" | "space" | "none";
-    /** The control that began the work, which takes the focus Cancel held when it goes away. */
+    /** The control that began the work, which takes the focus Cancel held when it goes away, or while it is off what is nearest to it. */
     startedFrom?: HTMLElement | null | undefined;
     class?: ClassValue | undefined;
   } = $props();
@@ -25,9 +26,21 @@
   let cancelButton = $state<HTMLElement | null>(null);
   const isCancellable = $derived(job?.cancel !== undefined);
 
+  /** The control itself, or while it is off the next one on its page that can take the focus, or else the last one before it. */
+  function takingFocusNear(control: HTMLElement): HTMLElement | undefined {
+    const page = control.closest("main") ?? document.body;
+    const inReach = tabbable(page).filter((other) => other !== cancelButton);
+    const isBefore = (other: Node): boolean =>
+      (control.compareDocumentPosition(other) &
+        Node.DOCUMENT_POSITION_PRECEDING) !==
+      0;
+    return (inReach.find((other) => !isBefore(other)) ?? inReach.at(-1)) as
+      HTMLElement | undefined;
+  }
+
   function passFocusOn(): void {
-    if (cancelButton?.contains(document.activeElement) === true) {
-      startedFrom?.focus({ preventScroll: true });
+    if (startedFrom && cancelButton?.contains(document.activeElement)) {
+      takingFocusNear(startedFrom)?.focus({ preventScroll: true });
     }
   }
 
