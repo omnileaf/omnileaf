@@ -120,7 +120,8 @@
     <SelectMenu
       {choices}
       aria-labelledby={labelId}
-      class="min-inline-(--bits-select-anchor-width)"
+      align="end"
+      class="min-inline-(--bits-select-anchor-width) max-medium:border max-medium:border-border"
     />
   </SelectPrimitive.Root>
 </div>

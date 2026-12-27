@@ -240,6 +240,36 @@ test.describe(
       expect(preset.arrow.turned).not.toEqual(closed.arrow.turned);
     });
 
+    for (const { tab, name } of [
+      { tab: "Page", name: "Page filter" },
+      { tab: "Controls", name: "Page turn" },
+    ] as const) {
+      test(`outlines the open ${name} menu and ends it where its field ends`, async ({
+        page,
+      }) => {
+        const sheet = await openSettings(page);
+        await showReadingSettingsTab(page, tab);
+        const field = fieldNamed(sheet, name);
+        await field.tap();
+        const menu = page.getByRole("listbox", { name });
+        await expect(menu).toBeVisible();
+        await settle(menu);
+        const divider = await field.evaluate((element) => {
+          const row = element.closest("[data-slot=setting-row]");
+          return row === null ? "" : getComputedStyle(row).borderBottomColor;
+        });
+        const [fieldBox, menuBox] = [await boxOf(field), await boxOf(menu)];
+
+        await expect(menu).toHaveCSS("border-top-width", "1px");
+        await expect(menu).toHaveCSS("border-top-color", divider);
+        expect(menuBox.x + menuBox.width).toBeCloseTo(
+          fieldBox.x + fieldBox.width,
+          0,
+        );
+        expect(menuBox.width).toBeGreaterThanOrEqual(fieldBox.width);
+      });
+    }
+
     test("keeps Preset's buttons at 48px beside it, level with it, while one is tried", async ({
       page,
     }) => {

@@ -30,6 +30,7 @@
     choices,
     note,
     optionClass,
+    align = "center",
     class: className,
     onNaturalHeight,
     ...name
@@ -37,6 +38,7 @@
     choices: readonly SelectChoice<Value>[];
     note?: string | undefined;
     optionClass?: ClassValue | undefined;
+    align?: "start" | "center" | "end";
     class?: ClassValue;
     onNaturalHeight?: ((px: number | undefined) => void) | undefined;
   } = $props();
@@ -134,6 +136,7 @@
     {@attach takesTapsUnderReveal}
     {...name}
     aria-describedby={note === undefined ? undefined : noteId}
+    {align}
     sideOffset={MENU_ANCHOR_GAP_PX}
     collisionPadding={gapInsideSafeArea(SCREEN_EDGE_GAP_PX, safeArea)}
     class={cn(
