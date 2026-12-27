@@ -1,11 +1,17 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 
 use omnileaf_sync_proto::{Hlc, ProfileId, SeriesId, Stamp};
 use rusqlite::Connection;
 
 use crate::{
     Error,
-    catalog::{SeriesMoves, has_books, has_books_outside, series_joined_instead_of},
+    catalog::{
+        Joined, RootId, SeriesMoves, has_books, has_books_outside, remembered_join,
+        series_joined_instead_of, takes_along,
+    },
     store::{
         key::{Key, SeriesEditKey},
         register::{self, SeriesFields, StoredRegister},
@@ -63,7 +69,7 @@ pub(crate) fn copies_with_books(
     }
     let mut gathered = Gathered::new(connection)?;
     for (from, to) in moved_now.pairs() {
-        if !whole_rescan.takes_along(from, to) {
+        if !takes_along(connection, whole_rescan, (from, to))? {
             continue;
         }
         let taken = if whole_rescan.is_whole(connection, from, to)? {
@@ -99,7 +105,7 @@ pub(crate) fn series_still_lacking(
     let mut went_along = BTreeSet::new();
     for (from, to) in rescanned.pairs() {
         if left.contains(&from)
-            && rescanned.takes_along(from, to)
+            && takes_along(connection, rescanned, (from, to))?
             && rescanned.is_whole(connection, from, to)?
         {
             went_along.insert((from, to));
@@ -108,7 +114,7 @@ pub(crate) fn series_still_lacking(
     let pairs = joined.keys().chain(&went_along).copied().collect();
     for (from, to) in pairs_lacking_something(connection, &pairs)? {
         let folders = joined.get(&(from, to)).map_or(&[][..], Vec::as_slice);
-        if went_along.contains(&(from, to)) || !has_books_outside(connection, to, folders)? {
+        if went_along.contains(&(from, to)) || took_over(connection, (from, to), folders)? {
             still_lacking.entry(to).or_default().insert(from);
         }
     }
@@ -130,6 +136,18 @@ pub(crate) fn copies_still_lacking(
         }
     }
     Ok(gathered.finish())
+}
+
+/// Whether the second series took over from the first, whose folders these are, by what the scan that joined them decided or, for a join older than that record, by holding no other books.
+fn took_over(
+    connection: &Connection,
+    (from, to): (SeriesId, SeriesId),
+    folders: &[(RootId, PathBuf)],
+) -> Result<bool, Error> {
+    Ok(match remembered_join(connection, (from, to))? {
+        Some(joined) => joined == Joined::TookOver,
+        None => !has_books_outside(connection, to, folders)?,
+    })
 }
 
 fn pairs_lacking_something(
@@ -171,7 +189,7 @@ pub(crate) fn taken_off_since(
                 }
             }
         }
-        if !taken_off_joined.is_empty() && !has_books_outside(connection, to, &folders)? {
+        if !taken_off_joined.is_empty() && took_over(connection, (from, to), &folders)? {
             taken_off.extend(taken_off_joined);
         }
     }

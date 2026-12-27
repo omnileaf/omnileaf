@@ -1,6 +1,8 @@
 use omnileaf_sync_proto::SeriesId;
 
-use super::devices::{ANOTHER_FOLDER, Base, Device, FOLDER, Naming, folder_series, named_series};
+use super::devices::{
+    ANOTHER_FOLDER, Base, Device, FOLDER, Naming, Shown, folder_series, named_series,
+};
 use crate::{
     catalog::{SeriesMoves, earlier_series},
     store::portable_backup::taken_of,
@@ -78,6 +80,47 @@ fn keeps_what_it_remembers_through_a_restore() {
     device.restore(backup);
 
     assert_eq!(earlier(&device, named_series()), [folder_series(FOLDER)]);
+}
+
+/// A device whose edited folder was emptied and then refused by a series that holds books of another folder.
+fn refuse(device: &Device<'_>) {
+    device.rescan(&[ANOTHER_FOLDER], Naming::Named);
+    device.empty(FOLDER);
+    device.rescan(&[FOLDER], Naming::Named);
+    assert_eq!(device.shown(named_series()), Shown::default());
+}
+
+#[test]
+fn keeps_a_refused_series_apart_when_the_other_has_no_books_left_at_the_next_scan() {
+    let base = Base::new("earlier-refused-still", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    refuse(&device);
+
+    for _ in 0..2 {
+        device.delete_named(ANOTHER_FOLDER);
+        device.delete_named(FOLDER);
+        device.rescan(&[FOLDER], Naming::Named);
+        device.rescan_unchanged();
+
+        assert_eq!(earlier(&device, named_series()), []);
+        assert_eq!(device.shown(named_series()), Shown::default());
+    }
+}
+
+#[test]
+fn joins_a_refused_series_once_books_of_its_own_go_over() {
+    let base = Base::new("earlier-refused-no-more", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    refuse(&device);
+    device.delete_named(FOLDER);
+    device.rescan(&[FOLDER], Naming::Plain);
+
+    device.rescan(&[FOLDER], Naming::Named);
+
+    assert_eq!(earlier(&device, named_series()), [folder_series(FOLDER)]);
+    assert_eq!(device.shown(named_series()), Shown::everything());
 }
 
 #[test]

@@ -110,7 +110,9 @@ pub use closest_title_words::closest_title_words;
 pub use cover::{BookFileId, Cover, CoverLocation, book_file_root, cover_file, cover_location};
 pub use cursor::Cursor;
 pub use earlier_series::earlier_series;
-pub(crate) use earlier_series::{has_all_remembered, remember_earlier_series};
+pub(crate) use earlier_series::{
+    Joined, has_all_remembered, remember_earlier_series, remembered_join, takes_along,
+};
 pub use emptied_series_place::{EmptiedPlace, emptied_series_place};
 pub use filter_choices::{FilterChoices, filter_choices};
 pub use findable_spelling::{Spelling, SpellingAsked, findable_spelling};

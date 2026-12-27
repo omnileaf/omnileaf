@@ -329,6 +329,30 @@ impl<'c> Device<'c> {
     /// Forgets a folder whose files are gone and the books they held, which leaves its series behind without any.
     pub(super) fn empty(&self, folder: &str) {
         self.remove_books_of(folder_series(folder));
+        self.forget_folder(folder);
+    }
+
+    /// Forgets what was decided when series joined, as a library does not know it of joins older than that record.
+    pub(super) fn forget_how_series_joined(&self) {
+        self.transaction
+            .execute("DELETE FROM series_earlier", [])
+            .unwrap();
+    }
+
+    /// Forgets a folder of the series its files name, and the books it held.
+    pub(super) fn delete_named(&self, folder: &str) {
+        self.transaction
+            .execute(
+                "DELETE FROM book WHERE id IN (
+                     SELECT book_id FROM book_file WHERE instr(location, CAST(?1 AS BLOB)) = 1
+                 )",
+                [folder],
+            )
+            .unwrap();
+        self.forget_folder(folder);
+    }
+
+    fn forget_folder(&self, folder: &str) {
         self.transaction
             .execute(
                 "DELETE FROM series_folder WHERE location = CAST(?1 AS BLOB)",

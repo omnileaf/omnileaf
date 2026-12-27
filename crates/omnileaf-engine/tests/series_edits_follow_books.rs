@@ -589,6 +589,96 @@ async fn leaves_what_an_emptied_folder_had_behind_when_a_book_of_another_series_
     );
 }
 
+/// Two volumes filed in the series their files name, beside a series that was edited before its only folder was deleted.
+async fn shelf_with_a_deleted_folder(name: &str) -> Shelf {
+    let shelf = Shelf::new(
+        name,
+        &[
+            ("Sample Series 01/v01.cbz", 1, PLAIN),
+            ("Sample Series 07/v02.cbz", 2, NAMING),
+            ("Sample Series 07/v03.cbz", 3, NAMING),
+        ],
+    )
+    .await;
+    shelf.edit(FOLDER, everything_edited()).await;
+    fs::remove_dir_all(shelf.path(0, FOLDER)).unwrap();
+    shelf.rescan().await;
+    shelf
+}
+
+#[tokio::test]
+async fn leaves_what_a_deleted_folder_had_behind_when_another_is_renamed_to_its_name() {
+    let shelf = shelf_with_a_deleted_folder("follow-takes-old-name").await;
+    fs::rename(shelf.path(0, NAMED), shelf.path(0, FOLDER)).unwrap();
+
+    shelf.rescan().await;
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [NAMED]);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+}
+
+#[tokio::test]
+async fn leaves_what_a_deleted_folder_had_behind_when_every_book_of_another_series_moves_in() {
+    let shelf = shelf_with_a_deleted_folder("follow-all-move-in").await;
+    fs::create_dir_all(shelf.path(0, FOLDER)).unwrap();
+    for book in ["v02.cbz", "v03.cbz"] {
+        fs::rename(
+            shelf.path(0, NAMED).join(book),
+            shelf.path(0, FOLDER).join(book),
+        )
+        .unwrap();
+    }
+
+    shelf.rescan().await;
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [NAMED]);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+}
+
+#[tokio::test]
+async fn leaves_what_a_deleted_folder_had_behind_once_only_the_book_moved_in_is_left() {
+    let shelf = shelf_with_a_deleted_folder("follow-rest-deleted").await;
+    fs::create_dir_all(shelf.path(0, FOLDER)).unwrap();
+    fs::rename(
+        shelf.path(0, "Sample Series 07/v03.cbz"),
+        shelf.path(0, "Sample Series 01/v03.cbz"),
+    )
+    .unwrap();
+    shelf.rescan().await;
+    fs::remove_dir_all(shelf.path(0, NAMED)).unwrap();
+
+    shelf.rescan().await;
+    shelf.rescan().await;
+
+    assert_eq!(shelf.titles().await, [NAMED]);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+}
+
+#[tokio::test]
+async fn leaves_what_a_deleted_folder_had_behind_when_the_library_is_linked_again() {
+    let shelf = shelf_with_a_deleted_folder("follow-refused-linked-again").await;
+    fs::create_dir_all(shelf.path(0, FOLDER)).unwrap();
+    fs::rename(
+        shelf.path(0, "Sample Series 07/v03.cbz"),
+        shelf.path(0, "Sample Series 01/v03.cbz"),
+    )
+    .unwrap();
+    shelf.rescan().await;
+    let (id, folder) = shelf.folders.first().unwrap();
+    shelf.library.remove_folder(*id).await.unwrap();
+
+    shelf
+        .library
+        .add_folder(folder.path().to_path_buf())
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.titles().await, [NAMED]);
+    assert_eq!(shelf.kept(NAMED).await, nothing_kept());
+}
+
 #[tokio::test]
 async fn leaves_what_a_deleted_folder_had_behind_when_a_new_one_holds_another_series() {
     let shelf = Shelf::new(

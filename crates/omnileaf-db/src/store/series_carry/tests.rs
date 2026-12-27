@@ -296,7 +296,7 @@ fn leaves_an_edit_behind_when_its_series_got_its_books_back_before_it_was_filled
 }
 
 #[test]
-fn leaves_an_edit_behind_that_arrives_once_the_series_holds_books_of_another_folder() {
+fn fills_in_an_edit_that_arrives_beside_books_of_another_folder() {
     let base = Base::unedited("carry-arrives-beside-others", 1);
     let connections = base.open("one");
     let [device] = Device::all(&connections);
@@ -305,7 +305,50 @@ fn leaves_an_edit_behind_that_arrives_once_the_series_holds_books_of_another_fol
 
     device.rescan_unchanged();
 
+    assert_eq!(device.shown(named_series()), Shown::everything());
+}
+
+#[test]
+fn leaves_an_edit_behind_beside_books_of_another_folder_when_nothing_tells_how_they_joined() {
+    let base = Base::unedited("carry-joined-before-the-record", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.edit_everything(folder_series(FOLDER));
+    device.forget_how_series_joined();
+
+    device.rescan_unchanged();
+
     assert_eq!(device.shown(named_series()), Shown::default());
+}
+
+#[test]
+fn leaves_an_edit_behind_that_arrives_once_its_emptied_folder_was_refused() {
+    let base = Base::unedited("carry-arrives-refused", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[ANOTHER_FOLDER], Naming::Named);
+    device.empty(FOLDER);
+    device.rescan(&[FOLDER], Naming::Named);
+    device.delete_named(ANOTHER_FOLDER);
+    device.edit_everything(folder_series(FOLDER));
+
+    device.rescan_unchanged();
+
+    assert_eq!(device.shown(named_series()), Shown::default());
+}
+
+#[test]
+fn fills_in_what_a_backup_from_before_two_folders_were_joined_sets() {
+    let (_base, connections) = joined("carry-restored-two-folders");
+    let [device] = Device::all(&connections);
+    device.rescan(&[ANOTHER_FOLDER], Naming::Plain);
+    let backup = taken_of(&device.transaction).unwrap();
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+
+    device.restore(backup);
+
+    assert_eq!(device.shown(named_series()), Shown::everything());
 }
 
 #[test]
@@ -313,7 +356,9 @@ fn backs_up_what_an_emptied_folder_had_when_it_never_went_along() {
     let base = Base::unedited("carry-backed-up-apart", 1);
     let connections = base.open("one");
     let [device] = Device::all(&connections);
-    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.rescan(&[ANOTHER_FOLDER], Naming::Named);
+    device.empty(FOLDER);
+    device.rescan(&[FOLDER], Naming::Named);
     device.edit_everything(folder_series(FOLDER));
     device.title(named_series(), Some(LATER));
     device.title(named_series(), None);
