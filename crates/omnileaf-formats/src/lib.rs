@@ -45,4 +45,6 @@ pub use rar_book::RarBook;
 pub use rar_header::{RarEntry, RarFormat, RarListing};
 pub use sevenz_book::SevenZipBook;
 pub use storage::{Details, Entry, EntryKind, FileVersion, LocalStorage, Storage};
+#[cfg(any(test, feature = "worn-out-files"))]
+pub use stored_file::Wear;
 pub use stored_file::{ServedFile, StoredFile};

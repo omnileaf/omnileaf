@@ -38,8 +38,14 @@ enum Source {
 struct Local {
     file: File,
     failed: Mutex<Option<Lost>>,
-    #[cfg(test)]
-    unreadable: std::ops::Range<u64>,
+    #[cfg(any(test, feature = "worn-out-files"))]
+    wear: Option<Arc<dyn Wear>>,
+}
+
+/// Decides which reads of a local file fail in a test, as on a worn-out card.
+#[cfg(any(test, feature = "worn-out-files"))]
+pub trait Wear: fmt::Debug + Send + Sync {
+    fn read(&self, bytes: std::ops::Range<u64>) -> io::Result<()>;
 }
 
 #[derive(Debug)]
@@ -67,8 +73,8 @@ impl From<File> for StoredFile {
         Self(Source::Local(Arc::new(Local {
             file,
             failed: Mutex::default(),
-            #[cfg(test)]
-            unreadable: 0..0,
+            #[cfg(any(test, feature = "worn-out-files"))]
+            wear: None,
         })))
     }
 }
@@ -193,17 +199,17 @@ impl Local {
         })
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "worn-out-files")))]
     fn read_from_disk(&self, buffer: &mut [u8]) -> io::Result<usize> {
         (&self.file).read(buffer)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "worn-out-files"))]
     fn read_from_disk(&self, buffer: &mut [u8]) -> io::Result<usize> {
         let start = (&self.file).stream_position()?;
         let count = (&self.file).read(buffer)?;
-        if start < self.unreadable.end && start + count as u64 > self.unreadable.start {
-            return Err(io::Error::from_raw_os_error(tests::INPUT_OUTPUT_ERROR));
+        if let Some(wear) = &self.wear {
+            wear.read(start..start.saturating_add(count as u64))?;
         }
         Ok(count)
     }
@@ -266,14 +272,14 @@ impl Seek for StoredFile {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "worn-out-files"))]
 impl StoredFile {
-    /// A file whose bytes in `unreadable` no read gets, as on a worn-out card.
-    fn worn_out(file: File, unreadable: std::ops::Range<u64>) -> Self {
+    #[must_use]
+    pub fn worn_out(file: File, wear: Arc<dyn Wear>) -> Self {
         Self(Source::Local(Arc::new(Local {
             file,
             failed: Mutex::default(),
-            unreadable,
+            wear: Some(wear),
         })))
     }
 }
@@ -289,16 +295,23 @@ mod tests {
     use super::*;
     use crate::{Book, Entry, Limits, LocalStorage, Storage, open_book_in, salvage_book_in};
 
-    pub(super) const INPUT_OUTPUT_ERROR: i32 = 5;
+    const INPUT_OUTPUT_ERROR: i32 = 5;
     /// More than a reader takes in at once, so that some reads miss the bytes no read gets.
     const PAGE_BYTES: usize = 70_000;
     const PAGES: u64 = 3;
     const PLACES_TRIED: usize = 40;
 
-    /// Opens books from a card worn out at `unreadable`.
-    #[derive(Debug)]
-    struct WornOutCard {
-        unreadable: Range<u64>,
+    /// Opens books from a card worn out at the bytes in the range.
+    #[derive(Clone, Debug)]
+    struct WornOutCard(Range<u64>);
+
+    impl Wear for WornOutCard {
+        fn read(&self, bytes: Range<u64>) -> io::Result<()> {
+            if bytes.start < self.0.end && bytes.end > self.0.start {
+                return Err(io::Error::from_raw_os_error(INPUT_OUTPUT_ERROR));
+            }
+            Ok(())
+        }
     }
 
     impl Storage for WornOutCard {
@@ -313,7 +326,7 @@ mod tests {
         fn open(&self, file: &Path) -> io::Result<StoredFile> {
             Ok(StoredFile::worn_out(
                 File::open(file)?,
-                self.unreadable.clone(),
+                Arc::new(self.clone()),
             ))
         }
     }
@@ -338,11 +351,7 @@ mod tests {
     }
 
     fn open(path: &Path, unreadable: Range<u64>) -> Result<Book, FormatError> {
-        open_book_in(
-            Arc::new(WornOutCard { unreadable }),
-            path,
-            &Limits::default(),
-        )
+        open_book_in(Arc::new(WornOutCard(unreadable)), path, &Limits::default())
     }
 
     /// Every failure met while reading all of the book.
@@ -389,9 +398,7 @@ mod tests {
         let (name, book) = books().swap_remove(0);
         let path = written(&folder, name, &book);
         let end = book.len() as u64;
-        let storage: Arc<dyn Storage> = Arc::new(WornOutCard {
-            unreadable: end - 1..end,
-        });
+        let storage: Arc<dyn Storage> = Arc::new(WornOutCard(end - 1..end));
 
         let opened = salvage_book_in(&storage, &path, &Limits::default()).unwrap();
 
