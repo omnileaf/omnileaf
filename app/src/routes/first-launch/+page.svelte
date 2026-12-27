@@ -10,7 +10,7 @@
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
   import BackupPasswordDialog from "#lib/backups/BackupPasswordDialog.svelte";
-  import { longJob, restoringJob } from "#lib/backups/long-job.ts";
+  import { longJob, unlistedJob } from "#lib/backups/long-job.ts";
   import { LongWorks } from "#lib/backups/long-works.svelte.ts";
   import BackupsHereStep from "#lib/first-launch/BackupsHereStep.svelte";
   import ChoicesStep from "#lib/first-launch/ChoicesStep.svelte";
@@ -180,7 +180,8 @@
         backupWorks.cancel(id);
       });
     }
-    return showsNewestJob ? restoringJob() : undefined;
+    const stage = showsNewestJob ? returning.newestStage : undefined;
+    return stage && unlistedJob(stage);
   });
   $effect(() => {
     if (returning.flow.toResume !== undefined) {
@@ -734,7 +735,7 @@
           {presses}
           isRestoring={returning.isRestoringNewest}
           job={returning.isRestoringNewest ? returningJob : undefined}
-          isGettingFile={returningWork?.kind.kind === "gettingFile"}
+          isGettingFile={returning.isChoosing}
           isChanging={homeChange.isBusy ||
             rescans.isBusy ||
             returning.isLooking ||

@@ -66,6 +66,26 @@ async function preview(page: Page, title: string): Promise<Locator> {
   return dialog;
 }
 
+/** Notes everything the page's status lines say from now on, answering how to read it. */
+async function listenToStatus(page: Page): Promise<() => Promise<string[]>> {
+  const said = await page.evaluateHandle(() => {
+    const heard: string[] = [];
+    new MutationObserver(() => {
+      heard.push(
+        ...[...document.querySelectorAll("[role=status]")].map(
+          ({ textContent }) => textContent.trim(),
+        ),
+      );
+    }).observe(document.body, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return heard;
+  });
+  return () => said.evaluate((heard) => heard);
+}
+
 test.describe(
   "backup work that runs long on an Android phone",
   { tag: "@native" },
@@ -462,5 +482,39 @@ test.describe(
         ).toBeFocused();
       });
     });
+
+    for (const [restore, ending] of [
+      ["damaged", "none of them opens"],
+      ["password", "it needs its password"],
+    ] as const) {
+      test.describe(`at first launch, from the home folder, when ${ending}`, () => {
+        const held = sampleAtWork({
+          launch: "first",
+          home: "backups",
+          restore,
+        });
+
+        test("nothing says that a restore runs", async ({ page }) => {
+          await page.goto("/first-launch");
+          await button(page, "Get started").tap();
+          await button(page, "Restore the newest").tap();
+          await held.asked("chooseHomeBackup");
+          await workOn(page);
+          await expect(bar(page, "Getting the backup")).toBeVisible();
+          const said = await listenToStatus(page);
+
+          await held.finish("chooseHomeBackup");
+          await expect(
+            restore === "password"
+              ? page.getByRole("dialog", {
+                  name: "This backup has a password",
+                })
+              : button(page, "Choose a file"),
+          ).toBeVisible();
+
+          expect(await said()).not.toContain("Restoring…");
+        });
+      });
+    }
   },
 );

@@ -19,6 +19,10 @@ type Stage = Pick<LongJob, "name" | "words">;
 
 const WHOLE = 100;
 
+function checking(): Stage {
+  return { name: m.backups_job_checking(), words: m.backups_checking() };
+}
+
 function restoring(): Stage {
   return { name: m.backups_job_restoring(), words: m.backups_restoring() };
 }
@@ -27,7 +31,7 @@ function stageOf({ kind, stage }: BackupWork): Stage {
   switch (kind.kind) {
     case "gettingFile":
       return stage === "checking"
-        ? { name: m.backups_job_checking(), words: m.backups_checking() }
+        ? checking()
         : { name: m.backups_job_getting(), words: m.backups_getting() };
     case "restoring":
       return stage === "keepingCopy"
@@ -84,7 +88,11 @@ export function longJob(
   };
 }
 
-/** A restore as it is shown in the moment before the list of work tells of it. */
-export function restoringJob(): LongJob {
-  return { ...restoring(), percent: undefined, cancel: undefined };
+/** A fetch or a restore as it is shown in the moment the list of work does not tell of it. */
+export function unlistedJob(stage: "checking" | "restoring"): LongJob {
+  return {
+    ...(stage === "checking" ? checking() : restoring()),
+    percent: undefined,
+    cancel: undefined,
+  };
 }
