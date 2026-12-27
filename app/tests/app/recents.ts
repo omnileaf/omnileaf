@@ -31,7 +31,7 @@ export async function waitForAppFocus(isFocused: boolean): Promise<void> {
   );
 }
 
-async function waitForLauncherFocus(): Promise<void> {
+export async function waitForLauncherFocus(): Promise<void> {
   await pollUntil(
     async () => (LAUNCHER.test(await focusedWindow()) ? true : undefined),
     SYSTEM_TIMEOUT_MS,

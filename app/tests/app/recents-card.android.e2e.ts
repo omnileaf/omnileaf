@@ -44,6 +44,7 @@ import {
 } from "./recents.ts";
 import { chooseOnTheIcon } from "./icon-action-intent.ts";
 import { followRestartedApp } from "./restarted-app.ts";
+import { closeSettings, useSettingsBesideTheApp } from "./split-screen.ts";
 import { pollUntil, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
@@ -315,4 +316,16 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
       );
     });
   });
+
+  test(
+    "leaves the page in view beside another app in use",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      onTestFinished(closeSettings);
+
+      await useSettingsBesideTheApp();
+
+      expect(await isPageCovered()).toBe(false);
+    },
+  );
 });
