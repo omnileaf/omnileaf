@@ -9,7 +9,7 @@ private val RESTORED = WorkResult(NoticedWork.RESTORING, hasFailed = false)
 private val NOT_RESTORED = WorkResult(NoticedWork.RESTORING, hasFailed = true)
 private val BACKED_UP = WorkResult(NoticedWork.BACKING_UP, hasFailed = false)
 
-private class FakeKeepingService : KeepingService {
+internal class FakeKeepingService : KeepingService {
     val calls = mutableListOf<String>()
     var isAllowed = true
 
@@ -27,7 +27,7 @@ private class FakeKeepingService : KeepingService {
     }
 }
 
-private class FakeResultNotices : ResultNotices {
+internal class FakeResultNotices : ResultNotices {
     val calls = mutableListOf<String>()
     val shown = mutableSetOf<WorkResult>()
 

@@ -6,14 +6,13 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import java.time.Duration
 
 private const val WAKE_LOCK = "omnileaf:backup-work"
 
 /** Keeps Android from freezing or ending the app while backup work it began goes on; it does none of the work itself. */
 class BackupWorkService : Service() {
-    private val watch by lazy { BackupWorkWatch.of(this) }
-    private val notifications by lazy { BackupNotifications(applicationContext) }
-    private var awake: PowerManager.WakeLock? = null
+    private val inFront by lazy { WorkInFront(BackupWorkWatch.of(this).keeper, SystemFrontService(this)) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -22,46 +21,49 @@ class BackupWorkService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        val progress = watch.keeper.progress
-        when {
-            progress == null -> stopSelf()
-            comesInFront(progress) -> stayAwake()
-            else -> watch.keeper.refused()
-        }
+        inFront.started()
         return START_NOT_STICKY
     }
 
-    /** Android ends an app that goes on for more than a few seconds after this. */
     override fun onTimeout(
         startId: Int,
         fgsType: Int,
-    ) {
-        watch.keeper.timedOut()
-        stopSelf()
-    }
+    ) = inFront.timedOut()
 
     override fun onDestroy() {
-        awake?.takeIf { it.isHeld }?.release()
-        awake = null
-        notifications.withdrawProgress()
+        inFront.ended()
         super.onDestroy()
     }
+}
 
-    private fun comesInFront(progress: WorkProgress): Boolean =
+private class SystemFrontService(
+    private val service: Service,
+) : FrontService {
+    private val notifications = BackupNotifications(service.applicationContext)
+    private var awake: PowerManager.WakeLock? = null
+
+    override fun comeInFront(progress: WorkProgress): Boolean =
         unlessRefused(APP_LOG) {
-            startForeground(BACKUP_PROGRESS_ID, notifications.of(progress), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            service.startForeground(BACKUP_PROGRESS_ID, notifications.of(progress), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         }
 
-    /** The lock ends by itself after the longest the service may last, so nothing can leave the phone awake. */
-    private fun stayAwake() {
-        if (awake != null) return
-        val power = getSystemService(PowerManager::class.java) ?: return
+    override fun stayAwake(limit: Duration) {
+        val power = service.getSystemService(PowerManager::class.java) ?: return
         awake =
             power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK).apply {
                 setReferenceCounted(false)
-                acquire(LONGEST_KEPT.toMillis())
+                acquire(limit.toMillis())
             }
     }
+
+    override fun rest() {
+        awake?.takeIf { it.isHeld }?.release()
+        awake = null
+    }
+
+    override fun withdrawProgress() = notifications.withdrawProgress()
+
+    override fun stop() = service.stopSelf()
 }
 
 /** The service as the keeper asks for it, by the app's own context, which outlives every screen. */
