@@ -31,6 +31,7 @@ const LOCK_SCREEN_OFF = "true";
 const STOPPED_APP = /mResumed=false mStopped=true/;
 const APP_SCREEN = new RegExp(`Hist .*${ANDROID_TEST_MAIN_COMPONENT}.*`, "gu");
 const IS_LOCKED = `return window.__TAURI_INTERNALS__.invoke("app_lock_covering");`;
+const IS_UNLOCKED = `return window.__TAURI_INTERNALS__.invoke("app_lock_covering").then((isCovering) => !isCovering);`;
 const FOCUSED_WINDOW = /mCurrentFocus=Window\{[^}]*\}/;
 const HOME_COMPONENT = /^\s*([\w.]+)\/[\w.$]+\s*$/;
 const RESOLVER_PACKAGE = "android";
@@ -90,6 +91,12 @@ describeOnEmulator("lock cover", (appSession) => {
     );
     await adbShell("input", "text", PIN);
     await adbShell("input", "keyevent", "ENTER");
+  }
+
+  /** The app lifts its lock only a moment after Android takes the PIN. */
+  async function answerTheLock(): Promise<void> {
+    await answerScreenLock();
+    await appSession().waitUntil(IS_UNLOCKED, "the app lock to lift");
   }
 
   async function pressKey(keycode: number): Promise<void> {
@@ -226,7 +233,7 @@ describeOnEmulator("lock cover", (appSession) => {
       return button;
     });
     if (unlock !== undefined) {
-      await answerScreenLock();
+      await answerTheLock();
     }
   }
 
@@ -297,8 +304,9 @@ describeOnEmulator("lock cover", (appSession) => {
       });
 
       await closeAndOpenAtOnce();
+      expect(await appSession().run(IS_LOCKED)).toBe(true);
 
-      await answerScreenLock();
+      await answerTheLock();
       await openLibraryPage(appSession());
       expect(await appSession().run(IS_LOCKED)).toBe(false);
     },
