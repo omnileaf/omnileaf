@@ -77,7 +77,7 @@ pub(super) struct Device<'c> {
 }
 
 /// What a server relays: every change it accepted, merged, and the last number it saw from each device.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Relay {
     registers: BTreeMap<(ProfileId, Key), (Register, u64)>,
     seen: BTreeMap<NodeId, u64>,
@@ -158,6 +158,11 @@ impl Base {
         base
     }
 
+    /// The server as the base left it, which knows what the devices sent each other until then.
+    pub(super) fn relay(&self) -> Relay {
+        self.relay.clone()
+    }
+
     /// Copies of every device's library as the base left it, each still the same device.
     pub(super) fn open(&self, copy: &str) -> Vec<Connection> {
         self.open_originals()
@@ -174,7 +179,7 @@ impl Base {
             .collect()
     }
 
-    fn open_originals(&self) -> Vec<Connection> {
+    pub(super) fn open_originals(&self) -> Vec<Connection> {
         (0..self.devices)
             .map(|number| open_writer(&self.config(number)).unwrap())
             .collect()
@@ -207,6 +212,11 @@ impl<'c> Device<'c> {
             transaction: connection.unchecked_transaction().unwrap(),
             now_ms: Cell::new(STARTED_AT_MS + u64::try_from(number).unwrap()),
         }
+    }
+
+    pub(super) fn set_time(&self, steps: usize) {
+        self.now_ms
+            .set(STARTED_AT_MS + STEP_MS * (100 + u64::try_from(steps).unwrap()));
     }
 
     fn tick(&self) -> At {
@@ -271,6 +281,25 @@ impl<'c> Device<'c> {
             }
         }
         self.write(|writer| writer.fill_in_joined_series(&moves).unwrap());
+    }
+
+    /// Records no book, as a rescan that finds every file as it was, and only fills in what is lacking.
+    pub(super) fn rescan_unchanged(&self) {
+        self.write(|writer| {
+            writer
+                .fill_in_joined_series(&SeriesMoves::default())
+                .unwrap();
+        });
+    }
+
+    pub(super) fn keep_a_way_back(&self) {
+        self.transaction.execute_batch("SAVEPOINT back").unwrap();
+    }
+
+    pub(super) fn go_back(&self) {
+        self.transaction
+            .execute_batch("ROLLBACK TO back; RELEASE back")
+            .unwrap();
     }
 
     pub(super) fn restore(&self, backup: PortableBackup) {
@@ -430,6 +459,14 @@ impl<'c> Device<'c> {
             registers.push(((profile, key), register, row.get(7).unwrap()));
         }
         registers
+    }
+
+    /// What is stored without the number each change got from its own device.
+    pub(super) fn stored(&self) -> Vec<((ProfileId, Key), Register)> {
+        self.registers()
+            .into_iter()
+            .map(|(place, register, _)| (place, register))
+            .collect()
     }
 
     /// Sends this device's own changes numbered past the last the relay saw of it, which is all the relay takes from it.

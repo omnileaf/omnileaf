@@ -1,4 +1,5 @@
 mod devices;
+mod sequences;
 
 use omnileaf_sync_proto::ProfileId;
 
