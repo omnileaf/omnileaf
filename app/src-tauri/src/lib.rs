@@ -249,7 +249,7 @@ fn open_or_say_why(app: &AppHandle, config: &RuntimeConfig) -> Opening {
     let data_dir = config.data_dir.as_deref();
     match library_folders(app, data_dir) {
         Ok((folders, home_arrival)) => Opening {
-            problem: open_library(app, folders, data_dir)
+            problem: open_library(app, &folders, data_dir)
                 .err()
                 .map(|error| logged_problem(error.as_ref())),
             home_arrival,
@@ -296,7 +296,7 @@ pub(crate) async fn open_missing_covers(app: AppHandle) {
 
 fn open_library(
     app: &AppHandle,
-    folders: LibraryFolders,
+    folders: &LibraryFolders,
     data_dir: Option<&Path>,
 ) -> Result<(), Box<dyn Error>> {
     app.manage(StoragePlaces::new(folders.database.clone()));
@@ -320,7 +320,7 @@ fn open_library(
     android_folder_import::release_unused_at_launch(app.clone());
     app.manage(ScheduledRescans::start(app.clone()));
     #[cfg(desktop)]
-    app.manage(folder_watch::FolderWatching::start(app, folders));
+    app.manage(folder_watch::FolderWatching::start(app, folders.clone()));
     #[cfg(target_os = "ios")]
     folder_access::reopen_picked_folders_in_background(app.clone());
     #[cfg(target_os = "macos")]
