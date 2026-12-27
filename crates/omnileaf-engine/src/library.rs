@@ -39,6 +39,7 @@ use omnileaf_db::{
         series_volumes_read, show_root_while_missing, shown_root_names, stand_in_numbers,
         store_page_dimensions, unread_books, up_next, visible_root_book_count, writer_series_count,
         writer_series_page, writerless_series_count, writerless_series_page, writers,
+        written_reading_direction,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -69,11 +70,11 @@ use crate::{
     HistoryOf, HistoryPage, HistorySeries, HomeChoice, LibraryChanges, LibraryFilter,
     LibraryFilterChoices, LibraryFolder, LibraryFolderGroup, LibraryListing, LibrarySearch,
     LibrarySection, LibraryTab, LibraryView, LibraryWriter, LocalDay, LogStandIns, MissingFolder,
-    Platform, ReadMark, ReadingSummary, ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget,
-    RescanOutcome, ResolvedBookmark, ScanProgress, SeriesBook, SeriesBookListing, SeriesBookPage,
-    SeriesCursor, SeriesDetails, SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress,
-    ShareLookup, StandInsAsked, StandInsFound, TreeStanding, UnreachableShare, UtcOffset,
-    WriterCursor, WriterPage,
+    Platform, ReadMark, ReadingDirection, ReadingSummary, ReadingWeek, RemovalPreview,
+    RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark, ScanProgress, SeriesBook,
+    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesOverview,
+    SeriesPage, SeriesVolume, ShareAddress, ShareLookup, StandInsAsked, StandInsFound,
+    TreeStanding, UnreachableShare, UtcOffset, WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
     android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
@@ -2844,6 +2845,18 @@ impl Library {
                     next: None,
                 },
             })
+    }
+
+    /// The direction the book gave when its details were last read.
+    pub(crate) async fn written_reading_direction(
+        &self,
+        id: BookId,
+    ) -> Result<Option<ReadingDirection>, LibraryError> {
+        let read = self
+            .store
+            .database()
+            .read(move |connection| written_reading_direction(connection, id.0));
+        Ok(read.await?.map(Into::into))
     }
 
     pub(crate) async fn page_dimensions(

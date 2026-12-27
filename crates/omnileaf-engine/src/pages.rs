@@ -270,6 +270,10 @@ impl Pages {
             probed,
             direction,
         } = opening;
+        let direction = match direction {
+            WrittenDirection::Read(direction) => direction,
+            WrittenDirection::Unread => library.written_reading_direction(id).await?,
+        };
         let fill_window = probed
             .as_ref()
             .filter(|window| window.len() < opened.page_count);
@@ -1284,11 +1288,19 @@ impl Drop for PreparedPage {
     }
 }
 
+/// What the book's `ComicInfo` says of its direction.
+#[derive(Clone, Copy)]
+pub(crate) enum WrittenDirection {
+    Read(Option<ReadingDirection>),
+    /// A read of it failed, so the direction it gave before still holds.
+    Unread,
+}
+
 struct Opening {
     opened: OpenBook,
     sizes: PageSizes,
     probed: Option<SizeWindow>,
-    direction: Option<ReadingDirection>,
+    direction: WrittenDirection,
 }
 
 impl Opening {
@@ -1321,7 +1333,7 @@ impl Opening {
         known: Option<PageSizes>,
         reading: StoredReading,
     ) -> Result<Self, FormatError> {
-        let direction = written_direction(&mut opened.lock());
+        let direction = written_direction(&mut opened.lock())?;
         Ok(match known {
             Some(sizes) if sizes.len() == opened.page_count => Self {
                 opened,
@@ -1352,7 +1364,7 @@ impl Opening {
         reading: StoredReading,
         cancelled: &dyn Fn() -> bool,
     ) -> Option<Self> {
-        let direction = written_direction(&mut opened.lock());
+        let direction = written_direction(&mut opened.lock()).ok()?;
         if cancelled() {
             return None;
         }
@@ -1516,16 +1528,25 @@ fn opened_book(
     }
 }
 
-/// The direction the book's `ComicInfo` gives, none when it can't be read.
-fn written_direction(book: &mut Book) -> Option<ReadingDirection> {
-    let comic_info = book.comic_info().unwrap_or_else(|error| {
-        tracing::debug!(
-            error = %describe_error(&error),
-            "leave the reading direction to the reader for a book whose ComicInfo can't be read"
-        );
-        None
-    });
-    comic_info?.reading_direction.map(Into::into)
+/// Fails only when the book's file didn't come, since the book would open in a direction that may be wrong.
+fn written_direction(book: &mut Book) -> Result<WrittenDirection, FormatError> {
+    let error = match book.comic_info() {
+        Ok(comic_info) => {
+            let direction = comic_info.and_then(|info| info.reading_direction);
+            return Ok(WrittenDirection::Read(direction.map(Into::into)));
+        }
+        Err(error) if error.has_timed_out() => return Err(error),
+        Err(error) => error,
+    };
+    tracing::debug!(
+        error = %describe_error(&error),
+        "open a book whose ComicInfo can't be read without the direction it gives"
+    );
+    Ok(if error.is_failed_read() {
+        WrittenDirection::Unread
+    } else {
+        WrittenDirection::Read(None)
+    })
 }
 
 #[cfg(test)]

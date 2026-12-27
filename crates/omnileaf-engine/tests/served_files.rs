@@ -13,8 +13,8 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, CoverPath, Library, LibraryListing, OpenBookError, OpenedBook, Resource,
-    ResourceRouter, RootLocator, SeriesBookListing, TreeUri,
+    AndroidTree, BookId, CoverPath, Library, LibraryListing, OpenBookError, OpenedBook,
+    ReadingDirection, Resource, ResourceRouter, RootLocator, SeriesBookListing, TreeUri,
 };
 use omnileaf_formats::{
     Details, Entry, FormatError, LocalStorage, ServedFile, Storage, StoredFile,
@@ -35,11 +35,20 @@ const LATER: Duration = Duration::from_hours(500_000);
 /// More than any reader takes in at once, so nothing read beside the details reaches their middle.
 const PADDING: usize = 64 * 1024;
 
-/// Serves the files of a folder read by read, and leaves any read that reaches the bytes at `silent_at` unanswered.
+/// What Linux answers a read of a card that was pulled out.
+const CARD_PULLED_OUT: i32 = 5;
+
+#[derive(Clone, Copy, Debug)]
+enum Failure {
+    Silent,
+    ReadError,
+}
+
+/// Serves the files of a folder read by read, and fails any read that reaches the bytes at `failing_at`.
 #[derive(Debug)]
 struct Provider {
     folder: PathBuf,
-    silent_at: Mutex<Option<Vec<u8>>>,
+    failing_at: Mutex<Option<(Vec<u8>, Failure)>>,
 }
 
 #[derive(Debug)]
@@ -58,11 +67,24 @@ impl Provider {
     }
 
     fn falls_silent_at(&self, bytes: &[u8]) {
-        *self.silent_at.lock().unwrap() = Some(bytes.to_vec());
+        *self.failing_at.lock().unwrap() = Some((bytes.to_vec(), Failure::Silent));
+    }
+
+    fn cannot_read(&self, bytes: &[u8]) {
+        *self.failing_at.lock().unwrap() = Some((bytes.to_vec(), Failure::ReadError));
     }
 
     fn answers_again(&self) {
-        *self.silent_at.lock().unwrap() = None;
+        *self.failing_at.lock().unwrap() = None;
+    }
+}
+
+impl Failure {
+    fn error(self) -> io::Error {
+        match self {
+            Self::Silent => io::ErrorKind::TimedOut.into(),
+            Self::ReadError => io::Error::from_raw_os_error(CARD_PULLED_OUT),
+        }
     }
 }
 
@@ -82,17 +104,14 @@ impl ServedFile for ServedBytes {
     fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> io::Result<usize> {
         let start = usize::try_from(offset).unwrap().min(self.bytes.len());
         let count = io::Read::read(&mut self.bytes.get(start..).unwrap_or_default(), buffer)?;
-        let silent_at = self.provider.silent_at.lock().unwrap();
-        let reaches_silence = silent_at.as_ref().is_some_and(|silent| {
+        let failing_at = self.provider.failing_at.lock().unwrap();
+        let reached = failing_at.as_ref().filter(|(failing, _)| {
             self.bytes
-                .windows(silent.len())
-                .position(|window| window == silent)
-                .is_some_and(|at| at < start + count && start < at + silent.len())
+                .windows(failing.len())
+                .position(|window| window == failing)
+                .is_some_and(|at| at < start + count && start < at + failing.len())
         });
-        if reaches_silence {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        Ok(count)
+        reached.map_or(Ok(count), |(_, failure)| Err(failure.error()))
     }
 }
 
@@ -120,8 +139,8 @@ struct Shelf {
     library: Library,
     router: ResourceRouter,
     _served: ScratchFolder,
-    _home: ScratchFolder,
-    _cache: ScratchFolder,
+    home: ScratchFolder,
+    cache: ScratchFolder,
 }
 
 /// A page of more bytes than a reader takes in at once.
@@ -150,7 +169,7 @@ fn end_of(page: &[u8]) -> &[u8] {
 fn comic_info() -> Vec<u8> {
     let padding = " ".repeat(PADDING);
     format!(
-        r#"<ComicInfo>{padding}<Series>{WRITTEN_SERIES}</Series><Pages><Page Image="{NOT_THE_FIRST_PAGE}" Type="FrontCover"/></Pages>{padding}</ComicInfo>"#
+        r#"<ComicInfo>{padding}<Series>{WRITTEN_SERIES}</Series><Manga>YesAndRightToLeft</Manga><Pages><Page Image="{NOT_THE_FIRST_PAGE}" Type="FrontCover"/></Pages>{padding}</ComicInfo>"#
     )
     .into_bytes()
 }
@@ -181,7 +200,7 @@ impl Shelf {
         let served = ScratchFolder::new(&format!("{name}-provider"));
         let provider = Arc::new(Provider {
             folder: served.path().to_path_buf(),
-            silent_at: Mutex::default(),
+            failing_at: Mutex::default(),
         });
         let series = provider.on_device(Path::new(FOLDER)).join(SERIES);
         fs::create_dir_all(&series).unwrap();
@@ -198,8 +217,8 @@ impl Shelf {
             library,
             router: ResourceRouter::open(cache.path()).unwrap(),
             _served: served,
-            _home: home,
-            _cache: cache,
+            home,
+            cache,
         }
     }
 
@@ -250,6 +269,14 @@ impl Shelf {
             .library
             .series_books(series, SeriesBookListing::default(), None);
         books.await.unwrap().books.first().unwrap().id
+    }
+
+    /// Opens the book until the size of each of its pages is known, then forgets it as a restart does.
+    async fn know_the_sizes_of(&mut self, book: BookId) {
+        self.open(book).await.unwrap();
+        let opened = self.open(book).await.unwrap();
+        assert!(opened.pages.iter().all(|page| page.size.is_some()));
+        self.router = ResourceRouter::open(self.cache.path()).unwrap();
     }
 
     /// The book, or why its file couldn't be read.
@@ -374,4 +401,39 @@ async fn serves_a_page_that_did_not_come_when_asked_again() {
         }
     );
     assert!(!shelf.router.page_came_too_late(path));
+}
+
+#[tokio::test]
+async fn opens_a_book_whose_page_sizes_are_known_only_once_its_direction_comes() {
+    let mut shelf = Shelf::with_an_archive("served-direction").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let book = shelf.book().await;
+    shelf.know_the_sizes_of(book).await;
+    shelf.provider.falls_silent_at(WRITTEN_SERIES.as_bytes());
+
+    let unanswered = shelf
+        .open(book)
+        .await
+        .map(|opened| opened.reading_direction);
+
+    assert_eq!(unanswered, Err(Some(io::ErrorKind::TimedOut)));
+    shelf.provider.answers_again();
+    assert_eq!(
+        shelf.open(book).await.unwrap().reading_direction,
+        Some(ReadingDirection::RightToLeft)
+    );
+}
+
+#[tokio::test]
+async fn opens_a_book_in_the_direction_it_had_while_its_details_cannot_be_read() {
+    let shelf = Shelf::with_a_folder_of_images("unread-direction").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    let opened = shelf.open(shelf.book().await).await.unwrap();
+
+    assert_eq!(
+        opened.reading_direction,
+        Some(ReadingDirection::RightToLeft)
+    );
 }
