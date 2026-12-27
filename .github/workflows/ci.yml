@@ -994,7 +994,7 @@ jobs:
         run: test "$RESULT" = success || test "$RESULT" = skipped
 
   android:
-    name: android
+    name: android (${{ matrix.part }})
     needs: changes
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || needs.changes.outputs.labels == '' || (github.event_name == 'pull_request' && needs.changes.outputs.device-tests != 'false')) }}
     runs-on: ubuntu-24.04
@@ -1002,6 +1002,12 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: checks and tests 1/2, index: 1, check: --partition 1/2 }
+          - { part: tests 2/2, index: 2, check: --step "android tests" --partition 2/2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1032,7 +1038,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+          save-if: ${{ matrix.index == 1 && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
 
       - name: Install Appium
         run: npm install --global appium@3.8.0 && appium driver install uiautomator2@8.7.0
@@ -1045,6 +1051,7 @@ jobs:
 
       - name: Run the slow Android specs nightly, or when a pull request changes scheduled rescans
         id: slow-specs
+        if: matrix.index == 2
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
@@ -1063,24 +1070,24 @@ jobs:
       - name: Build and test the app on an emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          CHECK_ARGS: ${{ matrix.check }}
           RUN_SLOW_SPECS: ${{ steps.slow-specs.outputs.run }}
+          RUN_TABLET_SPEC: ${{ matrix.index == 2 }}
         with:
           api-level: 34
           target: default
           arch: x86_64
           disable-animations: true
           script: |
-            cargo xtask check --only android
+            eval "cargo xtask check --only android $CHECK_ARGS"
             if [ "$RUN_SLOW_SPECS" = true ]; then pnpm --dir app test:android:slow; fi
-            adb -e shell wm size 1600x2560
-            adb -e shell wm density 320
-            OMNILEAF_REQUIRE_TABLET_LAYOUT=1 pnpm --dir app test:android tablet-search-folder-recovery.android.e2e.ts
+            if [ "$RUN_TABLET_SPEC" = true ]; then adb -e shell wm size 1600x2560 && adb -e shell wm density 320 && OMNILEAF_REQUIRE_TABLET_LAYOUT=1 pnpm --dir app test:android tablet-search-folder-recovery.android.e2e.ts; fi
 
       - name: Keep the Appium log of failed tests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-appium-log
+          name: android-appium-log-${{ matrix.index }}
           path: app/test-results/
           retention-days: 7
 
