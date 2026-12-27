@@ -7,12 +7,14 @@
 mod support;
 
 use std::{
+    num::NonZeroUsize,
     ops::ControlFlow,
     path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 
 use omnileaf_db::{
@@ -25,11 +27,15 @@ use omnileaf_db::{
     store::{Clock, SeriesEdits, Store, series_edits},
 };
 use omnileaf_sync_proto::{Fingerprint, ImageEntry, SeriesId};
+use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget};
 use support::{ScratchFolder, library_config};
 use tokio::sync::broadcast::error::TryRecvError;
 
 const LINKED: &str = "/media/Comics";
 const LINKED_NAME: &str = "Comics";
+const SERIES_COUNT: u32 = 2_000;
+const RESCANS: usize = 9;
+const BUDGET: Duration = Duration::from_millis(100);
 
 struct StoppedClock;
 
@@ -192,4 +198,41 @@ async fn writes_nothing_and_wakes_nobody_when_nothing_is_lacking() {
 
     assert_eq!(commits.load(Ordering::Relaxed), 0);
     assert_eq!(changes.try_recv(), Err(TryRecvError::Empty));
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn finds_nothing_lacking_over_2_000_joined_series_within_100_ms() {
+    let trial = SpeedTrial {
+        measured: "looking for what 2,000 joined series lack",
+        sampling: Sampling::Repeated {
+            samples: NonZeroUsize::new(RESCANS).unwrap(),
+            statistic: Statistic::Median,
+        },
+        budget: TimingBudget::from_env(BUDGET),
+    };
+    let shelf = Shelf::new("carry-speed", SERIES_COUNT).await;
+    shelf.file(true).await;
+    let joined = shelf.edits_of_the_last(|folder| named(folder).id()).await;
+    assert_eq!(joined, everything());
+
+    let outcome = trial
+        .run(
+            async |_| SeriesMoves::default(),
+            async |rescanned| {
+                shelf
+                    .store
+                    .fill_in_joined_series(rescanned.clone())
+                    .await
+                    .unwrap();
+            },
+        )
+        .await;
+
+    eprintln!("{outcome}");
+    assert!(outcome.is_within_budget(), "{outcome}");
 }
