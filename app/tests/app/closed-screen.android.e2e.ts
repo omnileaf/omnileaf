@@ -32,7 +32,7 @@ import {
   useSampleLibraryFromFiles,
   withSampleLibraryOnDevice,
 } from "./files-sample-library.ts";
-import { followRestartedApp, waitForAnAppPage } from "./restarted-app.ts";
+import { showTheOnlyPage, waitForAnAppPage } from "./restarted-app.ts";
 import {
   pageCounterAt,
   readSampleBookToPage,
@@ -118,16 +118,6 @@ async function closeTheScreen(session: Session): Promise<void> {
 async function reopen(session: Session): Promise<void> {
   await bringAppBack(session);
   await showTheOnlyPage(session);
-}
-
-async function showTheOnlyPage(session: Session): Promise<void> {
-  await followRestartedApp(session);
-  const [page, ...others] = await session.windows();
-  if (page === undefined || others.length > 0) {
-    throw new Error("the reopened app shows other than one page");
-  }
-  await session.switchToWindow(page);
-  await session.waitForAppPage(CLOSE_TIMEOUT_MS);
 }
 
 function asTheApp(command: string): Promise<string> {

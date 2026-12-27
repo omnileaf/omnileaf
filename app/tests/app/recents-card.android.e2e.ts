@@ -44,7 +44,7 @@ import {
   waitForAppFocus,
 } from "./recents.ts";
 import { chooseOnTheIcon } from "./icon-action-intent.ts";
-import { followRestartedApp } from "./restarted-app.ts";
+import { showTheOnlyPage } from "./restarted-app.ts";
 import { closeSettings, useSettingsBesideTheApp } from "./split-screen.ts";
 import { pollUntil, xpath } from "./webdriver.ts";
 
@@ -273,22 +273,12 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
         await delay(NO_SCREEN_MS);
         await comeBack();
       });
-      await showTheOnlyPage();
+      await showTheOnlyPage(appSession());
 
       await expectThePageShown();
       expect(await openRecents()).toBe(PLAIN);
     },
   );
-
-  async function showTheOnlyPage(): Promise<void> {
-    await followRestartedApp(appSession());
-    const [page, ...others] = await appSession().windows();
-    if (page === undefined || others.length > 0) {
-      throw new Error("the reopened app shows other than one page");
-    }
-    await appSession().switchToWindow(page);
-    await appSession().waitForAppPage(SYSTEM_TIMEOUT_MS);
-  }
 
   async function timesLeftTheFront(): Promise<number> {
     const events = await adbShell(
