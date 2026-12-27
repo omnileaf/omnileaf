@@ -9,6 +9,7 @@ import { afterAll, expect, test } from "vitest";
 import type {
   BackUpNow,
   BackupStatus,
+  BackupWorkList,
   FolderPage,
   LibraryListing,
   SeriesLabels,
@@ -23,6 +24,7 @@ import type {
 import { chooseHome, pickHomeFolder } from "./android-home-fixture.ts";
 import { ANDROID_TEST_APP_ID, adbFile, adbShell } from "./android-settings.ts";
 import {
+  clickRowOfPage,
   clickWhenShown,
   describeOnEmulator,
   onPhysicalDevice,
@@ -959,6 +961,91 @@ describeOnEmulator("replaced Android safety copy", (appSession) => {
               recentBefore.filter(({ kind }) => kind === "beforeRestoring"),
             );
           });
+        });
+      });
+    },
+  );
+});
+
+const STORAGE_PROVIDER = "com.android.externalstorage";
+const CANCEL_IN_RECENT = xpath(
+  "//main//li[@data-backup-at]//button[normalize-space()='Cancel']",
+);
+const RESTORE_IN_DIALOG = xpath(
+  "//*[@role='alertdialog' or @role='dialog']//button[normalize-space()='Restore']",
+);
+const TRANSFERRED = "ls cache/backup-transfers 2>/dev/null || true";
+
+/** Keeps the app that serves the device's folders from answering, as a cloud app without a connection does, and lets it answer late. */
+async function withSilentStorage(
+  use: (answerLate: () => Promise<void>) => Promise<void>,
+): Promise<void> {
+  const pid = await adbShell("pidof", STORAGE_PROVIDER);
+  const signal = async (name: "STOP" | "CONT"): Promise<void> => {
+    await adbShell("su", "0", "kill", `-${name}`, pid);
+  };
+  await signal("STOP");
+  try {
+    await use(() => signal("CONT"));
+  } finally {
+    await signal("CONT");
+  }
+}
+
+describeOnEmulator("a backup file slow to arrive", (appSession) => {
+  test(
+    "is given up at Cancel, leaves no file once it is answered late, and can be chosen again",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf Home Test", async (home) => {
+          const session = appSession();
+          await addSampleLibraryFromFiles(session, sample);
+          await chooseHome(session, home);
+          await session.run(SHELF_A_SERIES(`Slow shelf ${home.id}`));
+          expect(await call<BackUpNow>(session, "back_up_now")).toEqual({
+            kind: "written",
+            place: "homeBackups",
+          });
+          const [newest] = await call<RecentBackup[]>(
+            session,
+            "recent_backups",
+          );
+          const row = xpath(
+            `//main//li[@data-backup-at="${String(newest?.atMs)}"]//button[@aria-haspopup="dialog"]`,
+          );
+          const worksUnderWay = async (): Promise<string[]> =>
+            (await call<BackupWorkList>(session, "backup_work")).works.map(
+              ({ kind }) => kind.kind,
+            );
+          await openSettingsPage(session, "Backups");
+
+          await withSilentStorage(async (answerLate) => {
+            await clickRowOfPage(session, row);
+            await session.waitFor(CANCEL_IN_RECENT);
+            expect(await worksUnderWay()).toEqual(["gettingFile"]);
+            await clickWhenShown(session, CANCEL_IN_RECENT);
+            await pollUntil(
+              async () =>
+                (await session.findWithin(CANCEL_IN_RECENT, 0)) === undefined
+                  ? true
+                  : undefined,
+              ANSWER_TIMEOUT_MS,
+              "the fetch to leave the page",
+            );
+            expect(await worksUnderWay()).toEqual([]);
+            await answerLate();
+          });
+
+          await pollUntil(
+            async () =>
+              (await asTheApp(TRANSFERRED)) === "" ? true : undefined,
+            ANSWER_TIMEOUT_MS,
+            "the cancelled file to go",
+          );
+          await clickRowOfPage(session, row);
+          await session.waitFor(RESTORE_IN_DIALOG, ANSWER_TIMEOUT_MS);
+          expect(await worksUnderWay()).toEqual([]);
         });
       });
     },
