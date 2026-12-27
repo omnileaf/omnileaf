@@ -3,19 +3,19 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { StatusWords, Tone } from "./backup-words.ts";
-  import type { LongJob } from "./long-job.ts";
+  import type { ShownJobs } from "./long-job.ts";
   import LongJobProgress from "./LongJobProgress.svelte";
 
   let {
     words,
-    jobs = [],
+    jobs = [undefined, undefined],
     fetchedFrom,
     onLineAction,
     onBatterySettings,
   }: {
     words: StatusWords;
-    /** What runs long now, in place of where the last backup went, each kind of work in a place it keeps. */
-    jobs?: readonly (LongJob | undefined)[];
+    /** What runs long now, in place of where the last backup went. */
+    jobs?: ShownJobs;
     /** The control that began a fetch shown here. */
     fetchedFrom?: HTMLElement | null | undefined;
     onLineAction: () => void;
@@ -31,7 +31,6 @@
   const LINE = "text-native-row-subtitle";
   const ACTION = "-ms-md self-start px-md";
 
-  const JOB_PLACES = [0, 1];
   const headingId = $props.id();
   const isCancellable = $derived(jobs.some((job) => job?.cancel !== undefined));
 </script>
@@ -61,9 +60,9 @@
   {#if jobs.every((job) => job === undefined)}
     <p class={[LINE, TONES[words.lineTone]]}>{words.line}</p>
   {/if}
-  {#each JOB_PLACES as place (place)}
+  {#each jobs as job, place (place)}
     <LongJobProgress
-      job={jobs[place]}
+      {job}
       startedFrom={fetchedFrom}
       class={place === 0 || jobs[0] === undefined ? undefined : "mbs-sm"}
     />

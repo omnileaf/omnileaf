@@ -19,7 +19,11 @@
   import { BackupsPage } from "#lib/backups/backups-page.svelte.ts";
   import BackupStatusBlock from "#lib/backups/BackupStatusBlock.svelte";
   import LinkFoldersCard from "#lib/backups/LinkFoldersCard.svelte";
-  import { type LongJob, longJob } from "#lib/backups/long-job.ts";
+  import {
+    type LongJob,
+    longJob,
+    type ShownJobs,
+  } from "#lib/backups/long-job.ts";
   import { LongWorks } from "#lib/backups/long-works.svelte.ts";
   import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
   import { RestoreFlow } from "#lib/backups/restore-flow.svelte.ts";
@@ -238,7 +242,7 @@
   }
 
   const fetchingInStatus = $derived(showsFetchInRecent ? undefined : fetching);
-  const statusJobs = $derived([
+  const statusJobs: ShownJobs = $derived([
     shownJob(longWorks.shown.find(({ kind }) => kind.kind === "backingUp")),
     shownJob(fetchingInStatus ?? (isInDialog ? undefined : restoring)),
   ]);

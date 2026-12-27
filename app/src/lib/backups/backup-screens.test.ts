@@ -8,7 +8,7 @@ import type { RestorePreview } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import type { StatusWords } from "./backup-words.ts";
-import type { LongJob } from "./long-job.ts";
+import type { LongJob, ShownJobs } from "./long-job.ts";
 import BackupStatusBlock from "./BackupStatusBlock.svelte";
 import LinkFoldersCard from "./LinkFoldersCard.svelte";
 import RestorePreviewDialog from "./RestorePreviewDialog.svelte";
@@ -37,7 +37,10 @@ const AT_REST: StatusWords = {
   leftOut: undefined,
 };
 
-async function statusBlock(words: StatusWords, jobs: LongJob[] = []) {
+async function statusBlock(
+  words: StatusWords,
+  jobs: ShownJobs = [undefined, undefined],
+) {
   const onLineAction = vi.fn();
   const onBatterySettings = vi.fn();
   const screen = await render(BackupStatusBlock, {
@@ -133,6 +136,35 @@ test("work that runs long takes the place of where the last backup went, each wi
   ).toEqual([null, "42"]);
   await screen.getByRole("button", { name: "Cancel" }).click();
   expect(cancel).toHaveBeenCalledOnce();
+});
+
+test("the second of two jobs is not announced again when the first ends", async () => {
+  await onAndroidPhone();
+  const getting: LongJob = { ...BACKING_UP, words: "Getting the backup…" };
+  const { screen } = await statusBlock(AT_REST, [BACKING_UP, getting]);
+  const told: string[] = [];
+  const watching = new MutationObserver((records) => {
+    for (const { target } of records) {
+      const status = (
+        target instanceof Element ? target : target.parentElement
+      )?.closest("[role=status]");
+      told.push(status?.textContent.trim() ?? "");
+    }
+  });
+  watching.observe(screen.container, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+
+  await screen.rerender({ jobs: [undefined, getting] });
+  await vi.waitFor(() => {
+    expect(told.length).toBeGreaterThan(0);
+  });
+  watching.disconnect();
+
+  expect(told.filter((words) => words !== "")).toEqual([]);
+  await expect.element(screen.getByText("Getting the backup…")).toBeVisible();
 });
 
 const PREVIEW: RestorePreview = {

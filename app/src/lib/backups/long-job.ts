@@ -12,6 +12,9 @@ export interface LongJob {
   readonly cancel: (() => void) | undefined;
 }
 
+/** What runs long in the status block, each kind of work in a place it keeps: a backup, then what brings one back. */
+export type ShownJobs = readonly [LongJob | undefined, LongJob | undefined];
+
 type Stage = Pick<LongJob, "name" | "words">;
 
 const WHOLE = 100;
