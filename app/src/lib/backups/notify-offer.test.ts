@@ -54,6 +54,16 @@ test("offers a notification once work has run five seconds, and no longer than i
   expect([...shown, await pass(0)]).toEqual([0, 1, 0]);
 });
 
+test("offers nothing for work that ended before five seconds were up", async () => {
+  const { offer } = await offered("notAsked");
+
+  const stop = offer.follow(NOW);
+  await pass(4_999);
+  stop();
+
+  expect(await pass(60_000)).toBe(0);
+});
+
 test("counts the time work ran before its page was opened", async () => {
   const { offer } = await offered("notAsked");
 
