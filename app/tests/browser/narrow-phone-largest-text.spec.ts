@@ -402,7 +402,7 @@ test.describe(
             backend: atTheLargestSystemText(screen.backend("android")),
           });
 
-          test("keeps the dialog's title and buttons inside its edges", async ({
+          test("keeps the dialog's title whole, and it and the buttons inside its edges", async ({
             page,
           }) => {
             await visit(page, screen, "android");
@@ -411,6 +411,7 @@ test.describe(
             const title = dialog.getByRole("heading");
 
             await title.scrollIntoViewIfNeeded();
+            expect(await brokenWords(title)).toEqual([]);
             expectBeside(await wordsOf(title), lines);
             for (const button of await dialog.getByRole("button").all()) {
               expectBeside(await edgesOf(button), lines);
