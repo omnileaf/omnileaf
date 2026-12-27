@@ -1,6 +1,8 @@
 <script lang="ts">
   import { RotateCcwClock } from "@lucide/svelte";
 
+  import type { LongJob } from "#lib/backups/long-job.ts";
+  import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
   import {
     ROW_FOCUS_RING,
     ROW_SUBTITLE_TYPE,
@@ -18,11 +20,14 @@
 
   let {
     isChoosing,
+    job,
     onBack,
     onRestoreFile,
     onStartFresh,
   }: {
     isChoosing: boolean;
+    /** Getting the backup chosen, once it runs long. */
+    job?: LongJob | undefined;
     onBack: () => void;
     onRestoreFile: () => void;
     onStartFresh: () => void;
@@ -77,7 +82,7 @@
         )}
       </button>
     </li>
-    <li class="rule-above">
+    <li class="relative rule-above">
       <button
         type="button"
         aria-busy={isChoosing || undefined}
@@ -92,10 +97,11 @@
         {@render words(
           "archive-restore",
           m.first_launch_back_restore(),
-          m.first_launch_back_restore_from(),
+          job?.words ?? m.first_launch_back_restore_from(),
           isChoosing,
         )}
       </button>
+      <LongJobProgress {job} line="none" class="ms-native-row pe-xl pbe-sm" />
     </li>
   </ul>
   {#snippet actions()}

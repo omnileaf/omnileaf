@@ -10,6 +10,8 @@
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
   import BackupPasswordDialog from "#lib/backups/BackupPasswordDialog.svelte";
+  import { longJob, restoringJob } from "#lib/backups/long-job.ts";
+  import { LongWorks } from "#lib/backups/long-works.svelte.ts";
   import BackupsHereStep from "#lib/first-launch/BackupsHereStep.svelte";
   import ChoicesStep from "#lib/first-launch/ChoicesStep.svelte";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
@@ -35,6 +37,7 @@
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import {
     type AdultTreatment,
+    type BackupWork,
     commands,
     type HomeArrival,
     type LibraryFolder,
@@ -126,6 +129,7 @@
   });
 
   const backupWorks = getBackupWorks();
+  const longWorks = new LongWorks(backupWorks);
   const pickerQuestion = new PickerQuestion(
     () => data.appInfo.platform === "android",
   );
@@ -156,6 +160,28 @@
     restoredBefore(),
     backupWorks,
   );
+  /** Restoring the newest is one job to whoever tapped it, so its bar stays from getting the file to the end of the restore. */
+  let showsNewestJob = $state(false);
+  const isReturning = ({ kind }: BackupWork): boolean =>
+    kind.kind === "gettingFile" || kind.kind === "restoring";
+  $effect(() => {
+    if (!returning.isRestoringNewest) {
+      showsNewestJob = false;
+    } else if (longWorks.shown.some(isReturning)) {
+      showsNewestJob = true;
+    }
+  });
+  const returningWork = $derived(
+    (showsNewestJob ? backupWorks.underWay : longWorks.shown).find(isReturning),
+  );
+  const returningJob = $derived.by(() => {
+    if (returningWork !== undefined) {
+      return longJob(returningWork, (id) => {
+        backupWorks.cancel(id);
+      });
+    }
+    return showsNewestJob ? restoringJob() : undefined;
+  });
   $effect(() => {
     if (returning.flow.toResume !== undefined) {
       untrack(() => {
@@ -665,6 +691,7 @@
           preview={returning.preview}
           isRestoring={returning.restoringAt !== undefined}
           isChoosing={returning.isChoosing}
+          job={returningJob}
           hourCycle={timeFormat.hourCycle}
           usesStandIns={screenshotMode.isOn}
           onBack={backUnlessRestoring}
@@ -678,6 +705,7 @@
       {:else if step === "welcome-back" || step === "your-backup"}
         <WelcomeBackStep
           isChoosing={returning.isChoosing}
+          job={returningJob}
           onBack={back}
           onRestoreFile={() => {
             void returning.chooseFile();
@@ -705,6 +733,8 @@
           madeOn={homeBackupsShown.madeOn}
           {presses}
           isRestoring={returning.isRestoringNewest}
+          job={returning.isRestoringNewest ? returningJob : undefined}
+          isGettingFile={returningWork?.kind.kind === "gettingFile"}
           isChanging={homeChange.isBusy ||
             rescans.isBusy ||
             returning.isLooking ||
