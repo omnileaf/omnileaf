@@ -229,6 +229,24 @@ test.describe(
         ).toHaveCount(0);
       });
 
+      test("a restore in a low window scrolls inside its dialog, never the dialog itself", async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 320, height: 280 });
+        const dialog = await chooseTheBackup(page);
+        await button(dialog, "Restore").tap();
+        await held.asked("restoreBackup");
+        held.work.reach("restoring", "restoring");
+        await workOn(page);
+        await expect(bar(dialog, "Restoring")).toBeVisible();
+
+        const hidden = await dialog.evaluate(
+          ({ scrollHeight, clientHeight }) => scrollHeight - clientHeight,
+        );
+
+        expect(hidden).toBe(0);
+      });
+
       test("an Undo from Before restoring names itself on its button", async ({
         page,
       }) => {

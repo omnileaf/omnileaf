@@ -153,7 +153,7 @@
     </div>
     <div
       class={cn(
-        "-m-sm flex flex-col gap-lg overflow-auto p-sm min-block-none",
+        "relative -m-sm flex flex-col gap-lg overflow-auto p-sm min-block-none",
         alert.body,
       )}
     >
