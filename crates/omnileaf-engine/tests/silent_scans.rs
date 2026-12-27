@@ -28,6 +28,8 @@ const FOLDER: &str = "Sample Library";
 const SERIES: &str = "Sample Series 01";
 const BOOKS: usize = 24;
 const FIRST_LATE: usize = 10;
+/// Enough that two in a row are read alone, however many were read beside others.
+const NEVER_COME: usize = 4;
 const READ_AT_ONCE: usize = 8;
 const TIME_OUTS_BEFORE_STOPPING: usize = 2;
 const NEVER: usize = usize::MAX;
@@ -165,8 +167,8 @@ impl Scanned {
 }
 
 #[tokio::test]
-async fn adds_the_books_after_two_that_never_come() {
-    let scanned = Scanned::new("two-never-come").await;
+async fn adds_the_books_after_some_in_a_row_that_never_come() {
+    let scanned = Scanned::new("some-never-come").await;
     scanned.write(0..1);
     scanned.add().await;
     scanned.write(1..BOOKS);
@@ -175,12 +177,12 @@ async fn adds_the_books_after_two_that_never_come() {
         .never_come
         .lock()
         .unwrap()
-        .extend([book_file(FIRST_LATE), book_file(FIRST_LATE + 1)]);
+        .extend((FIRST_LATE..FIRST_LATE + NEVER_COME).map(book_file));
 
     let rescan = scanned.rescan().await;
 
     assert!(matches!(rescan.outcome, RescanOutcome::Rescanned(_)));
-    assert_eq!(scanned.listed().await, BOOKS - 2);
+    assert_eq!(scanned.listed().await, BOOKS - NEVER_COME);
     scanned.shelf.never_come.lock().unwrap().clear();
     scanned.rescan().await;
     assert_eq!(scanned.listed().await, BOOKS);
