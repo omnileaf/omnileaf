@@ -10,7 +10,7 @@ use std::{
 use omnileaf_db::catalog::{BookDetails, BookFile, NewSeries, ScannedBook, SeriesFolder};
 use omnileaf_formats::{Book, Details, FormatError, Limits, RecognisedBook, recognise_book_in};
 use omnileaf_sync_proto::Fingerprint;
-use tokio::task::spawn_blocking;
+use tokio::{sync::oneshot, task::spawn_blocking};
 
 use crate::{
     LibraryError,
@@ -124,13 +124,20 @@ impl BookReader {
         Ok(())
     }
 
+    /// Begins no other book once nobody waits for them any more.
     pub(crate) async fn read_until(
         &self,
         batch: Vec<FoundBook>,
         should_stop: impl Fn() -> bool + Sync + Send + 'static,
     ) -> Result<Vec<Result<ScannedBook, UnreadableBook>>, LibraryError> {
         let reader = self.clone();
-        spawn_blocking(move || reader.read_each_until(&batch, &should_stop)).await?
+        let (waits, is_waited_for) = oneshot::channel::<()>();
+        let read = spawn_blocking(move || {
+            reader.read_each_until(&batch, &|| should_stop() || waits.is_closed())
+        })
+        .await?;
+        drop(is_waited_for);
+        read
     }
 
     #[cfg(test)]
@@ -683,6 +690,26 @@ mod tests {
 
         assert!(read.iter().all(Result::is_ok), "{read:?}");
         assert!(storage.most_open_at_once() > 1);
+    }
+
+    #[tokio::test]
+    async fn begins_no_other_book_once_nobody_waits_for_them() {
+        let scratch = ScratchFolder::new("scan-left-behind");
+        let books = archives_of(&scratch, TWO_BATCHES);
+        let storage = PacedStorage::holding_each_open(&scratch, u64::MAX, Duration::from_secs(1));
+        let reader = BookReader::new(target_over(storage.clone()));
+
+        {
+            let mut reading = Box::pin(reader.read(books));
+            while storage.most_open_at_once() < FIRST_WAVE {
+                let read = tokio::time::timeout(Duration::from_millis(10), &mut reading).await;
+                assert!(read.is_err());
+            }
+        }
+        drop(reader);
+
+        assert!(wait_until(GENEROUS_WAIT, || Arc::strong_count(&storage) == 1));
+        assert_eq!(storage.take_opened().len(), 8);
     }
 
     fn archives_with_a_set_listed_size(scratch: &ScratchFolder) -> Vec<FoundBook> {
