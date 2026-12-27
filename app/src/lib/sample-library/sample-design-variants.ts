@@ -50,6 +50,7 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-no-related",
   "designs-volume-gaps",
   "designs-long-title-history",
+  "designs-grouped-history",
   "designs-split-series",
   "designs-not-connected-search",
   "designs-first-launch",
@@ -647,6 +648,22 @@ const MISSING_VOLUMES = new Set(["Volume 5", "Volume 6"]);
 const UNSHARED_TAG = "Lighthouse";
 const UNSHARED_WRITER = "Author Z";
 
+/** Two volumes of the series History opens with, finished before the one it is left in, on the same day. */
+const EARLIER_TODAY = [
+  {
+    series: SERIES_04,
+    book: 1,
+    isFinished: true,
+    at: { daysAgo: 0, hour: 20, minute: 15 },
+  },
+  {
+    series: SERIES_04,
+    book: 0,
+    isFinished: true,
+    at: { daysAgo: 0, hour: 18, minute: 30 },
+  },
+] as const;
+
 const longTitledReadLast = {
   series: LONG_TITLED_SERIES,
   book: 2,
@@ -1019,6 +1036,10 @@ export const DESIGN_VARIANTS = {
   "designs-long-home-path": derived((shelf) => shelf, {
     homeLocations: { android: LONG_HOME_PATH },
   }),
+  "designs-grouped-history": {
+    ...DESIGN_CONTENT,
+    history: (DESIGN_CONTENT.history ?? []).toSpliced(1, 0, ...EARLIER_TODAY),
+  },
   "designs-long-title-history": derived(
     inOrder(longTitle, rewriting(LONG_TITLED_SERIES, shortBookNames)),
     {
