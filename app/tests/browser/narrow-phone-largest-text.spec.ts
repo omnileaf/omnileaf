@@ -117,6 +117,8 @@ const FULL_ROWS = [
   "backups after a restore",
   "first launch folders from a backup",
   "storage settings",
+  "animation settings",
+  "screenshot mode settings",
 ] as const;
 /** Rows whose control stands beside the words until one of them needs the control's room. */
 const ROWS_WITH_A_CONTROL = [
@@ -145,6 +147,14 @@ const ROWS_WITH_A_CONTROL = [
       page.getByRole("listitem").filter({ hasText: "Cached pages" }),
     words: ":scope > :first-child",
     control: (row: Locator) => row.getByRole("button", { name: /^Clear / }),
+  },
+  {
+    name: "animation settings",
+    movesAt: [320],
+    row: (page: Page) =>
+      page.getByRole("switch", { name: "Loading and progress" }),
+    words: "[data-switch-words] > span",
+    control: (row: Locator) => row.locator("[data-switch-track]"),
   },
 ] as const;
 const HELD_CONTROLS = [

@@ -72,7 +72,7 @@
     class={[
       TRACK,
       ANDROID_TRACK,
-      children === undefined && ANDROID_FOCUSED_TRACK,
+      children === undefined ? ANDROID_FOCUSED_TRACK : "android:ms-auto",
     ]}
   >
     <SwitchPrimitive.Thumb

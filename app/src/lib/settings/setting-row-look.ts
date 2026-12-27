@@ -5,7 +5,8 @@ import type { AndroidListLook } from "./android-list-look.svelte.ts";
 export const ROW =
   "flex items-center gap-md px-lg py-md text-start inline-full min-block-touch-target";
 
-export const ANDROID_ROW = "flex gap-lg ps-lg pe-xl text-start text-body";
+export const ANDROID_ROW =
+  "flex flex-wrap gap-x-lg gap-y-sm ps-lg pe-xl text-start text-body";
 
 const THREE_LINES = 3;
 
