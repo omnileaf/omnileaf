@@ -45,7 +45,8 @@ const ROUNDING_PX = 1;
 const WHOLE_CONTROL = 0.8;
 const BOARD_HEADER = 60;
 const BOARD_GRIP_TOP = 10;
-const BOARD_LIST_START = 16;
+const NOTES_START = 12;
+const FORM_START = 16;
 const TOUCH_TARGET = 48;
 const BOARD_WIDTHS = [360, 412] as const;
 
@@ -69,9 +70,12 @@ const strip = {
   openBook: () => ({ ...tallStripBook(), bookmarkedPages: bookmarked }),
 };
 
+type Role = Parameters<Page["getByRole"]>[0];
+
+/** A `choice` is a drop-down in an Android phone's sheet and a group of radio buttons in an iPhone's. */
 interface Row {
-  readonly role: Parameters<Page["getByRole"]>[0];
-  readonly name: string | RegExp;
+  readonly role: Role | "choice";
+  readonly name: string;
   readonly only?: "android" | "ios";
 }
 
@@ -81,9 +85,9 @@ const PAGED_ROWS: Readonly<
   Page: [
     { role: "combobox", name: "Preset" },
     { role: "button", name: "Save preset" },
-    { role: "radiogroup", name: "Apply to" },
+    { role: "choice", name: "Apply to" },
     { role: "combobox", name: "Reading mode" },
-    { role: "radiogroup", name: "Page layout" },
+    { role: "choice", name: "Page layout" },
     { role: "combobox", name: "Fit page to" },
     { role: "combobox", name: "Page filter" },
     { role: "button", name: "Rotate" },
@@ -95,12 +99,12 @@ const PAGED_ROWS: Readonly<
     { role: "switch", name: "Learn my reading speed" },
   ],
   Controls: [
-    { role: "radiogroup", name: "Apply to" },
+    { role: "choice", name: "Apply to" },
     { role: "combobox", name: "Tap zones" },
     { role: "combobox", name: "Page turn" },
     { role: "switch", name: "Volume keys turn pages", only: "android" },
-    { role: "radiogroup", name: "Controls" },
-    { role: "radiogroup", name: "Orientation preference", only: "android" },
+    { role: "choice", name: "Controls" },
+    { role: "choice", name: "Orientation", only: "android" },
     { role: "switch", name: "Keep the screen on" },
   ],
   Session: [
@@ -115,9 +119,8 @@ const PAGED_ROWS: Readonly<
 const STRIP_ROWS: typeof PAGED_ROWS = {
   Page: [
     { role: "combobox", name: "Preset" },
-    { role: "radiogroup", name: "Apply to" },
-    { role: "button", name: /^Reading mode/u, only: "android" },
-    { role: "combobox", name: "Reading mode", only: "ios" },
+    { role: "choice", name: "Apply to" },
+    { role: "combobox", name: "Reading mode" },
     { role: "combobox", name: "Page filter" },
     { role: "button", name: "Rotate" },
     { role: "switch", name: "Crop white borders" },
@@ -125,11 +128,11 @@ const STRIP_ROWS: typeof PAGED_ROWS = {
     { role: "slider", name: "Brightness" },
   ],
   Controls: [
-    { role: "radiogroup", name: "Apply to" },
-    { role: "radiogroup", name: "Tap to scroll" },
-    { role: "radiogroup", name: "Speed" },
+    { role: "choice", name: "Apply to" },
+    { role: "choice", name: "Tap to scroll" },
+    { role: "choice", name: "Speed" },
     { role: "switch", name: "Pause auto scroll at the end of a book" },
-    { role: "radiogroup", name: "Orientation preference", only: "android" },
+    { role: "choice", name: "Orientation", only: "android" },
     { role: "switch", name: "Keep the screen on" },
   ],
   Session: [
@@ -140,8 +143,10 @@ const STRIP_ROWS: typeof PAGED_ROWS = {
   ],
 };
 
-/** An iPhone's row of choices is a group of native radio buttons, where Android's is a radio group. */
-function roleOn(platform: string | undefined, { role }: Row): Row["role"] {
+function roleOn(platform: string | undefined, { role }: Row): Role {
+  if (role === "choice") {
+    return platform === "ios" ? "group" : "combobox";
+  }
   return platform === "ios" && role === "radiogroup" ? "group" : role;
 }
 
@@ -219,25 +224,10 @@ async function toLowest(page: Page): Promise<void> {
   await settle(sheet(page));
 }
 
-/** How far under the tabs' rule the panel's topmost words or control start. */
-function listStart(page: Page): Promise<number> {
-  return sheet(page).evaluate((node) => {
-    const rule = node.querySelector("[role=tablist]")?.getBoundingClientRect();
-    const tops = [...node.querySelectorAll("[role=tabpanel] *")]
-      .filter(
-        (item) =>
-          item.matches("button, input, textarea, [role=progressbar]") ||
-          [...item.childNodes].some(
-            (child) =>
-              child.nodeType === Node.TEXT_NODE &&
-              child.textContent?.trim() !== "",
-          ),
-      )
-      .map((item) => item.getBoundingClientRect())
-      .filter(({ width, height }) => width > 1 && height > 1)
-      .map(({ top }) => top);
-    return Math.min(...tops) - (rule?.bottom ?? Number.NaN);
-  });
+/** How far under the tabs' rule the first thing in the panel that matches starts. */
+async function startUnderRule(page: Page, first: Locator): Promise<number> {
+  const rule = await boxOf(tabs(page));
+  return (await boxOf(first)).y - rule.y - rule.height;
 }
 
 /** Names each tab whose words are cut or whose box reaches outside the row, unless the row scrolls sideways to it. */
@@ -306,7 +296,7 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
                 name: row.name,
                 exact: true,
               }),
-              `${String(row.name)} in ${name}`,
+              `${row.name} in ${name}`,
             ).toHaveCount(
               row.only === undefined || row.only === platform ? 1 : 0,
             );
@@ -323,7 +313,7 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
                   name: row.name,
                   exact: true,
                 }),
-                `${String(row.name)} outside ${other}`,
+                `${row.name} outside ${other}`,
               ).toHaveCount(0);
             }
           }
@@ -456,7 +446,7 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
       await open(page);
       const mode = sheet(page).getByRole("combobox", { name: "Reading mode" });
       const tapToScroll = panel(page, "Controls").getByRole(
-        platform === "ios" ? "group" : "radiogroup",
+        platform === "ios" ? "group" : "combobox",
         { name: "Tap to scroll" },
       );
 
@@ -475,14 +465,12 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
       if (platform === "ios") {
         await mode.selectOption({ label: "Left to right" });
       } else {
-        await sheet(page)
-          .getByRole("button", { name: /^Reading mode/u })
-          .click();
+        await mode.click();
         await page
-          .getByRole("dialog", { name: "Reading mode" })
-          .getByRole("radio", { name: "Left to right", exact: true })
+          .getByRole("option", { name: "Left to right", exact: true })
           .click();
-        await expect(mode).toContainText("Left to right");
+        await expect(page.getByRole("listbox")).toHaveCount(0);
+        await expect(mode).toHaveText("Left to right");
       }
       await expectChosen(page, "Page");
       await choose(page, "Controls");
@@ -804,19 +792,27 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
 
         for (const width of BOARD_WIDTHS) {
           for (const scale of [1, LARGEST_TEXT_SCALE]) {
-            test(`starts every tab at the same distance under the rule at ${String(width)}px and ${String(scale * 100)}% text`, async ({
+            test(`starts the first row of every tab straight under the rule at ${String(width)}px and ${String(scale * 100)}% text`, async ({
               page,
             }) => {
               await setTextScale(page, scale);
               await page.setViewportSize({ ...PHONE, width });
               await open(page);
-              for (const name of TABS) {
+              for (const name of ["Page", "Controls", "Session"] as const) {
                 await choose(page, name);
-                expect(await listStart(page), name).toBeCloseTo(
-                  BOARD_LIST_START,
-                  0,
-                );
+                const row = panel(page, name)
+                  .locator("[data-slot=setting-row], [role=switch]")
+                  .first();
+                expect(await startUnderRule(page, row), name).toBeCloseTo(0, 0);
               }
+              await choose(page, "Notes");
+              expect(
+                await startUnderRule(
+                  page,
+                  panel(page, "Notes").locator("label").first(),
+                ),
+                "Notes",
+              ).toBeCloseTo(NOTES_START, 0);
               await choose(page, "Page");
               await sheet(page)
                 .getByRole("button", { name: "Save preset" })
@@ -827,10 +823,13 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
               await list(page).evaluate((node) => {
                 node.scrollTop = 0;
               });
-              expect(await listStart(page), "Save preset").toBeCloseTo(
-                BOARD_LIST_START,
-                0,
-              );
+              expect(
+                await startUnderRule(
+                  page,
+                  panel(page, "Page").locator("form").first(),
+                ),
+                "Save preset",
+              ).toBeCloseTo(FORM_START, 0);
             });
           }
         }

@@ -40,6 +40,52 @@ export async function showReadingSettingsTab(
   await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
+/** One of the reader's settings, which an Android phone's sheet draws as a drop-down and every other window as radio buttons. */
+export class ReaderChoice {
+  readonly control: Locator;
+  readonly #page: Page;
+  readonly #field: Locator;
+  readonly #group: Locator;
+
+  constructor(
+    scope: Locator,
+    { field, group = field }: { field: string; group?: string },
+  ) {
+    this.#page = scope.page();
+    this.#field = scope.getByRole("combobox", { name: field, exact: true });
+    this.#group = scope
+      .getByRole("radiogroup", { name: group, exact: true })
+      .or(scope.getByRole("group", { name: group, exact: true }));
+    this.control = this.#field.or(this.#group);
+  }
+
+  async choose(option: string): Promise<void> {
+    await expect(this.control).toBeVisible();
+    if (await this.#field.isVisible()) {
+      await this.#field.click();
+      await this.#page
+        .getByRole("option", { name: option, exact: true })
+        .click();
+      await expect(this.#page.getByRole("listbox")).toHaveCount(0);
+      return;
+    }
+    await this.#group.getByRole("radio", { name: option, exact: true }).click();
+  }
+
+  /** What has the focus of this setting while `option` is chosen, and nothing while another one is. */
+  showing(option: string): Locator {
+    return this.#field
+      .filter({ has: this.#page.getByText(option, { exact: true }) })
+      .or(
+        this.#group.getByRole("radio", {
+          name: option,
+          exact: true,
+          checked: true,
+        }),
+      );
+  }
+}
+
 function bookmarkNotesButton(page: Page): Locator {
   return page.getByRole("button", { name: "Bookmark notes", exact: true });
 }

@@ -4,8 +4,10 @@ import { CommandFailure } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   expect,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
+  viewportOf,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -19,6 +21,7 @@ import {
 import {
   leaveBookmarkNotes,
   openBookmarkNotes,
+  ReaderChoice,
   showReadingSettingsTab,
 } from "./reading-settings-tabs.ts";
 
@@ -43,6 +46,13 @@ async function openSettings(page: Page): Promise<void> {
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
   await showReadingSettingsTab(page, "Controls");
+}
+
+function orientationIn(page: Page): ReaderChoice {
+  return new ReaderChoice(page.locator("[data-reader-settings]"), {
+    field: "Orientation",
+    group: "Orientation preference",
+  });
 }
 
 test.describe("reader orientation on Android", () => {
@@ -104,25 +114,23 @@ test.describe("reader orientation on Android", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openReader(page);
     await openSettings(page);
-    const group = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await expect(group).toHaveCount(0);
+    const orientation = orientationIn(page);
+    await expect(orientation.control).toHaveCount(0);
 
     supported = true;
     await page.setViewportSize({ width: 392, height: 844 });
-    const landscape = group.getByRole("radio", { name: "Landscape" });
-    await landscape.click();
+    const landscape = orientation.showing("Landscape");
+    await orientation.choose("Landscape");
     await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(landscape).toBeFocused();
-    await expect(landscape).toBeChecked();
+    await expect(landscape).toBeVisible();
     await page.setViewportSize({ width: 394, height: 844 });
     await expect(landscape).toBeFocused();
 
     supported = false;
     await page.setViewportSize({ width: 396, height: 844 });
-    await expect(group).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
     const unavailable = page.getByText(
       "Orientation preferences are unavailable in this window.",
     );
@@ -133,8 +141,8 @@ test.describe("reader orientation on Android", () => {
 
     supported = true;
     await page.setViewportSize({ width: 398, height: 844 });
-    const system = group.getByRole("radio", { name: "System" });
-    await expect(system).toBeChecked();
+    const system = orientation.showing("System");
+    await expect(system).toBeVisible();
     await expect(system).toBeFocused();
   });
 
@@ -162,17 +170,15 @@ test.describe("reader orientation on Android", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openReader(page);
     await openSettings(page);
-    const group = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    const landscape = group.getByRole("radio", { name: "Landscape" });
-    await landscape.click();
+    const orientation = orientationIn(page);
+    const landscape = orientation.showing("Landscape");
+    await orientation.choose("Landscape");
     await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
 
     await openBookmarkNotes(page);
-    await expect(group).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
     await leaveBookmarkNotes(page, "Controls");
-    await expect(landscape).toBeChecked();
+    await expect(landscape).toBeVisible();
 
     await openBookmarkNotes(page);
     supported = false;
@@ -192,44 +198,72 @@ test.describe("reader orientation on Android", () => {
     supported = false;
     await openReader(page);
     await openSettings(page);
-    const group = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await expect(group).toHaveCount(0);
+    const orientation = orientationIn(page);
+    await expect(orientation.control).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     supported = true;
     await openSettings(page);
 
-    await expect(group.getByRole("radio", { name: "System" })).toBeChecked();
+    await expect(orientation.showing("System")).toBeVisible();
+  });
+
+  test("supports keyboard choices in the phone's menu and has accessible orientation feedback", async ({
+    page,
+  }) => {
+    test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's menu");
+    await openReader(page);
+    await openSettings(page);
+    const orientation = orientationIn(page);
+    const pending = page
+      .locator("[data-reader-orientation]")
+      .getByRole("status");
+    await expect(pending).toBeEmpty();
+    await expect(orientation.control).toHaveAccessibleDescription(
+      "Until you leave the reader. Your device may override it.",
+    );
+
+    await orientation.showing("System").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(orientation.showing("Portrait")).toBeFocused();
+    await expect(pending).toHaveText("Requesting orientation…");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    portrait.resolve(null);
+    await expect(pending).toBeEmpty();
+    await expect(orientation.showing("Portrait")).toBeFocused();
+    expect(requests).toEqual(["followDevice", "portrait"]);
   });
 
   test("supports keyboard choices and has accessible orientation feedback", async ({
     page,
   }) => {
+    test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "radio buttons");
     await openReader(page);
     await openSettings(page);
-    const group = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    const system = group.getByRole("radio", { name: "System" });
-    const pending = group.locator("..").getByRole("status");
+    const orientation = orientationIn(page);
+    const system = orientation.showing("System");
+    const pending = page
+      .locator("[data-reader-orientation]")
+      .getByRole("status");
     await expect(pending).toBeAttached();
     await expect(pending).toBeEmpty();
-    await expect(group).toHaveAccessibleDescription(
+    await expect(orientation.control).toHaveAccessibleDescription(
       "Your device may override this preference.",
     );
 
     await system.focus();
     await page.keyboard.press("ArrowRight");
-    await expect(group.getByRole("radio", { name: "Portrait" })).toBeFocused();
+    await expect(orientation.showing("Portrait")).toBeFocused();
     await expect(pending).toHaveText("Requesting orientation…");
     portrait.resolve(null);
     await expect(pending).toBeEmpty();
 
     await page.keyboard.press("ArrowLeft");
     await expect(system).toBeFocused();
-    await expect(system).toBeChecked();
+    await expect(system).toBeVisible();
     await expect
       .poll(() => requests)
       .toEqual(["followDevice", "portrait", "followDevice"]);
@@ -245,29 +279,21 @@ test.describe("reader orientation on Android", () => {
     await page.keyboard.press("ArrowRight");
     await expect(slider).toHaveAttribute("aria-valuenow", "2");
     await openSettings(page);
-    const orientation = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await expect(
-      orientation.getByRole("radio", { name: "System" }),
-    ).toBeChecked();
+    const orientation = orientationIn(page);
+    await expect(orientation.showing("System")).toBeVisible();
 
-    await orientation.getByRole("radio", { name: "Landscape" }).click();
-    await expect(
-      orientation.getByRole("radio", { name: "Landscape" }),
-    ).toBeChecked();
+    await orientation.choose("Landscape");
+    await expect(orientation.showing("Landscape")).toBeVisible();
     await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
     await page.keyboard.press("Escape");
-    await expect(orientation).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(slider).toHaveAttribute("aria-valuenow", "2");
     await openSettings(page);
-    await expect(
-      orientation.getByRole("radio", { name: "Landscape" }),
-    ).toBeChecked();
+    await expect(orientation.showing("Landscape")).toBeVisible();
 
     await page.keyboard.press("Escape");
-    await expect(orientation).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
     await clickReaderControl(
       page,
       page.getByRole("link", { name: /^Back to Sample Series/ }),
@@ -282,13 +308,11 @@ test.describe("reader orientation on Android", () => {
   }) => {
     await openReader(page);
     await openSettings(page);
-    const group = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await group.getByRole("radio", { name: "Landscape" }).click();
+    const orientation = orientationIn(page);
+    await orientation.choose("Landscape");
     await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
     await page.keyboard.press("Escape");
-    await expect(group).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
 
     await clickReaderControl(
       page,
@@ -299,7 +323,7 @@ test.describe("reader orientation on Android", () => {
     ).toBeAttached();
     await openSettings(page);
 
-    await expect(group.getByRole("radio", { name: "Landscape" })).toBeChecked();
+    await expect(orientation.showing("Landscape")).toBeVisible();
     expect(requests).toEqual(["followDevice", "landscape"]);
   });
 
@@ -310,13 +334,11 @@ test.describe("reader orientation on Android", () => {
     nextBookReady = opening.promise;
     await openReader(page);
     await openSettings(page);
-    const group = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await group.getByRole("radio", { name: "Landscape" }).click();
+    const orientation = orientationIn(page);
+    await orientation.choose("Landscape");
     await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
     await page.keyboard.press("Escape");
-    await expect(group).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
 
     await clickReaderControl(
       page,
@@ -340,13 +362,11 @@ test.describe("reader orientation on Android", () => {
   }) => {
     await openReader(page);
     await openSettings(page);
-    const orientation = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await orientation.getByRole("radio", { name: "Portrait" }).click();
+    const orientation = orientationIn(page);
+    await orientation.choose("Portrait");
     await expect.poll(() => requests).toEqual(["followDevice", "portrait"]);
 
-    await orientation.getByRole("radio", { name: "Landscape" }).click();
+    await orientation.choose("Landscape");
     expect(requests).toEqual(["followDevice", "portrait"]);
     portrait.reject(
       new CommandFailure({ code: "internal", message: "turn failed" }),
@@ -355,9 +375,7 @@ test.describe("reader orientation on Android", () => {
     await expect
       .poll(() => requests)
       .toEqual(["followDevice", "portrait", "landscape"]);
-    await expect(
-      orientation.getByRole("radio", { name: "Landscape" }),
-    ).toBeChecked();
+    await expect(orientation.showing("Landscape")).toBeVisible();
     await expect(
       page.getByText("Couldn’t set the orientation preference."),
     ).toHaveCount(0);
@@ -365,10 +383,8 @@ test.describe("reader orientation on Android", () => {
   test("restores the last applied choice if a turn fails", async ({ page }) => {
     await openReader(page);
     await openSettings(page);
-    const orientation = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await orientation.getByRole("radio", { name: "Portrait" }).click();
+    const orientation = orientationIn(page);
+    await orientation.choose("Portrait");
     await expect(page.getByText("Requesting orientation…")).toBeVisible();
 
     portrait.reject(
@@ -380,9 +396,7 @@ test.describe("reader orientation on Android", () => {
         .getByRole("alert")
         .filter({ hasText: "Couldn’t set the orientation preference." }),
     ).toBeVisible();
-    await expect(
-      orientation.getByRole("radio", { name: "System" }),
-    ).toBeChecked();
+    await expect(orientation.showing("System")).toBeVisible();
   });
 
   test("accepts a System request when the window no longer supports locking", async ({
@@ -390,24 +404,20 @@ test.describe("reader orientation on Android", () => {
   }) => {
     await openReader(page);
     await openSettings(page);
-    const orientation = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await expect(
-      orientation.getByRole("radio", { name: "System" }),
-    ).toBeChecked();
+    const orientation = orientationIn(page);
+    await expect(orientation.showing("System")).toBeVisible();
     const probesBeforeLandscape = probes;
-    await orientation.getByRole("radio", { name: "Landscape" }).click();
+    await orientation.choose("Landscape");
     await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
 
     await expect.poll(() => probes).toBeGreaterThan(probesBeforeLandscape);
     supported = false;
-    await orientation.getByRole("radio", { name: "System" }).click();
+    await orientation.choose("System");
 
     await expect
       .poll(() => requests)
       .toEqual(["followDevice", "landscape", "followDevice"]);
-    await expect(orientation).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
     await expect(
       page.getByText("Couldn’t set the orientation preference."),
     ).toHaveCount(0);
@@ -419,18 +429,16 @@ test.describe("reader orientation on Android", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openReader(page);
     await openSettings(page);
-    const group = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    const system = group.getByRole("radio", { name: "System" });
-    await expect(system).toBeChecked();
+    const orientation = orientationIn(page);
+    const system = orientation.showing("System");
+    await expect(system).toBeVisible();
     const probesBeforeLandscape = probes;
-    await group.getByRole("radio", { name: "Landscape" }).click();
+    await orientation.choose("Landscape");
     await expect.poll(() => probes).toBeGreaterThan(probesBeforeLandscape);
 
     const systemTurn = Promise.withResolvers<null>();
     nextSystemTurn = systemTurn.promise;
-    await system.click();
+    await orientation.choose("System");
     await expect
       .poll(() => requests)
       .toEqual(["followDevice", "landscape", "followDevice"]);
@@ -450,7 +458,7 @@ test.describe("reader orientation on Android", () => {
       .toEqual(["followDevice", "landscape", "followDevice", "followDevice"]);
     supported = true;
     await page.setViewportSize({ width: 394, height: 844 });
-    await expect(system).toBeChecked();
+    await expect(system).toBeVisible();
     await expect(system).toBeFocused();
     await expect(
       page.getByText("Couldn’t set the orientation preference."),
@@ -469,19 +477,17 @@ test.describe("reader orientation on Android", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openReader(page);
     await openSettings(page);
-    const group = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await expect(group.getByRole("radio", { name: "System" })).toBeChecked();
+    const orientation = orientationIn(page);
+    await expect(orientation.showing("System")).toBeVisible();
     const probesBeforeLandscape = probes;
-    await group.getByRole("radio", { name: "Landscape" }).click();
+    await orientation.choose("Landscape");
     await expect.poll(() => probes).toBeGreaterThan(probesBeforeLandscape);
 
     const release = Promise.withResolvers<null>();
     nextSystemTurn = release.promise;
     supported = false;
     await page.setViewportSize({ width: 392, height: 844 });
-    await expect(group).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
     await expect
       .poll(() => requests)
       .toEqual(["followDevice", "landscape", "followDevice"]);
@@ -496,7 +502,7 @@ test.describe("reader orientation on Android", () => {
 
     supported = true;
     await page.setViewportSize({ width: 396, height: 844 });
-    await expect(group.getByRole("radio", { name: "System" })).toBeChecked();
+    await expect(orientation.showing("System")).toBeVisible();
   });
 
   test("restores the app policy after a pending turn and skips the abandoned choice", async ({
@@ -504,15 +510,13 @@ test.describe("reader orientation on Android", () => {
   }) => {
     await openReader(page);
     await openSettings(page);
-    const orientation = page.getByRole("radiogroup", {
-      name: "Orientation preference",
-    });
-    await orientation.getByRole("radio", { name: "Portrait" }).click();
+    const orientation = orientationIn(page);
+    await orientation.choose("Portrait");
     await expect.poll(() => requests).toEqual(["followDevice", "portrait"]);
-    await orientation.getByRole("radio", { name: "Landscape" }).click();
+    await orientation.choose("Landscape");
 
     await page.keyboard.press("Escape");
-    await expect(orientation).toHaveCount(0);
+    await expect(orientation.control).toHaveCount(0);
     await clickReaderControl(
       page,
       page.getByRole("link", { name: /^Back to Sample Series/ }),
@@ -534,9 +538,12 @@ for (const platform of ["android", "ios", "linux"] as const) {
       await openReader(page);
       await openSettings(page);
 
+      await expect(page.getByText(/^Orientation( preference)?$/)).toHaveCount(
+        0,
+      );
       await expect(
-        page.getByText("Orientation preference", { exact: true }),
-      ).toHaveCount(0);
+        page.getByRole("switch", { name: "Keep the screen on" }),
+      ).toBeVisible();
     });
   });
 }

@@ -82,16 +82,14 @@ test("says a series of tall pages opened as a long strip, then shows how to scro
 test(
   "opens Reading settings at Reading mode from Change",
   { tag: "@native" },
-  async ({ page, platform }) => {
+  async ({ page }) => {
     await openStrip(page);
 
     await stripFound(page).getByRole("button", { name: "Change" }).click();
 
-    const mode =
-      platform === "android"
-        ? page.getByRole("button", { name: /^Reading mode/ })
-        : page.getByRole("combobox", { name: "Reading mode" });
-    await expect(mode).toBeFocused();
+    await expect(
+      page.getByRole("combobox", { name: "Reading mode" }),
+    ).toBeFocused();
     await expect(stripFound(page)).toHaveCount(0);
   },
 );

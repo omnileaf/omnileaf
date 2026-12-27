@@ -18,14 +18,30 @@ import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const TOUCH_TARGET = 48;
 const SAVED_PRESET = "Evening scans";
+const SIDE = 16;
 const PAGED_FIELDS = {
-  Page: ["Preset", "Reading mode", "Fit page to", "Page filter"],
-  Controls: ["Tap zones", "Left", "Middle", "Right", "Page turn"],
+  Page: [
+    "Preset",
+    "Apply to",
+    "Reading mode",
+    "Page layout",
+    "Fit page to",
+    "Page filter",
+  ],
+  Controls: [
+    "Apply to",
+    "Controls",
+    "Tap zones",
+    "Left",
+    "Middle",
+    "Right",
+    "Page turn",
+  ],
   Session: ["Duration"],
 } as const;
 const STRIP_FIELDS = {
-  Page: ["Preset", "Page filter"],
-  Controls: [],
+  Page: ["Preset", "Apply to", "Reading mode", "Page filter"],
+  Controls: ["Apply to", "Tap to scroll", "Speed", "Save the speed for"],
   Session: ["Duration"],
 } as const;
 const THEMES = [
@@ -105,24 +121,22 @@ async function expectFieldsDrawnAs(
 /** Everything a reader sees of a closed field but its words and its width, so two fields can be compared with each other. */
 function lookOf(field: Locator) {
   return field.evaluate((element) => {
-    const labelId = element.getAttribute("aria-labelledby");
     const label =
-      (labelId === null ? null : document.getElementById(labelId)) ??
-      (element instanceof HTMLButtonElement ? element.labels[0] : undefined);
-    const holder = element.parentElement;
-    const arrow = holder?.querySelector(":scope > svg, :scope > [data-icon]");
+      element instanceof HTMLButtonElement ? element.labels[0] : undefined;
+    const row = element.closest("[data-slot=setting-row]");
+    const arrow = element.querySelector("[data-icon]");
     const value = element.querySelector("span");
     if (
       label === undefined ||
+      row === null ||
       arrow === null ||
-      arrow === undefined ||
       value === null
     ) {
       throw new Error("the field has no label, value or arrow");
     }
     const box = element.getBoundingClientRect();
     const labelBox = label.getBoundingClientRect();
-    const arrowBox = arrow.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
     const style = getComputedStyle(element);
     const typeOf = (words: Element) => {
       const { color, fontSize, fontWeight, letterSpacing, lineHeight } =
@@ -144,15 +158,22 @@ function lookOf(field: Locator) {
       valueType: typeOf(value),
       arrow: {
         icon: arrow.getAttribute("data-icon"),
-        size: arrowBox.width,
-        end: box.right - arrowBox.right,
         colour: getComputedStyle(arrow).color,
+        turned: getComputedStyle(arrow).rotate,
       },
       label: {
         type: typeOf(label),
         background: getComputedStyle(label).backgroundColor,
-        start: labelBox.left - box.left,
-        aboveBorder: Math.round(labelBox.top + labelBox.height / 2 - box.top),
+        start: labelBox.left - rowBox.left,
+        middle: Math.round(
+          labelBox.top + labelBox.height / 2 - box.top - box.height / 2,
+        ),
+      },
+      row: {
+        start: rowBox.left,
+        end: innerWidth - rowBox.right,
+        height: rowBox.height,
+        divider: getComputedStyle(row).borderBottomWidth,
       },
     };
   });
@@ -167,34 +188,39 @@ test.describe(
       reducedMotion: "reduce",
     });
     test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Material's outlined field");
+      test.skip(platform !== "android", "Android's rows");
     });
 
     for (const { colorScheme, controls } of THEMES) {
       const bars = controls === "dark" ? "dark" : "matching";
-      test(`draws every drop-down as the Reading mode field in the ${colorScheme} theme with ${bars} bars`, async ({
+      test(`draws every drop-down as the Reading mode row in the ${colorScheme} theme with ${bars} bars`, async ({
         page,
       }) => {
         await page.emulateMedia({ colorScheme });
         const sheet = await openSettings(page, { controls });
         const mode = await lookOf(fieldNamed(sheet, "Reading mode"));
 
-        expect(mode.label.aboveBorder).toBe(0);
+        expect(mode.label).toMatchObject({ start: 0, middle: 0 });
+        expect(mode.row).toMatchObject({
+          start: SIDE,
+          end: SIDE,
+          divider: "1px",
+        });
         await expectFieldsDrawnAs(sheet, mode, PAGED_FIELDS);
       });
     }
 
-    test("draws every drop-down of a long strip's settings as its Preset field", async ({
+    test("draws every drop-down of a long strip's settings as its Preset row", async ({
       page,
     }) => {
       const sheet = await openSettings(page, { mode: "longStrip" });
       const preset = await lookOf(fieldNamed(sheet, "Preset"));
 
-      expect(preset.label.aboveBorder).toBe(0);
+      expect(preset.label.middle).toBe(0);
       await expectFieldsDrawnAs(sheet, preset, STRIP_FIELDS);
     });
 
-    test("draws Preset focused while its menu is open, as Reading mode is", async ({
+    test("turns the arrow of Preset while its menu is open, as Reading mode does", async ({
       page,
     }) => {
       const sheet = await openSettings(page);
@@ -211,10 +237,10 @@ test.describe(
       const preset = await openLook("Preset");
 
       expect(preset).toEqual(await openLook("Reading mode"));
-      expect(preset.border).not.toEqual(closed.border);
+      expect(preset.arrow.turned).not.toEqual(closed.arrow.turned);
     });
 
-    test("keeps Preset's buttons at 48px beside its field, level with it, while one is tried", async ({
+    test("keeps Preset's buttons at 48px beside it, level with it, while one is tried", async ({
       page,
     }) => {
       const sheet = await openSettings(page);
