@@ -20,36 +20,30 @@ export function isHeadedForTheTop(scroller: Element): boolean {
   return headedForTheTop.has(scroller);
 }
 
-/** Takes the page to the top, and on from where it comes to rest on the way, since the browser stops it at the new end of a list that got shorter than that. */
+/** Takes the page to the top, at once from where it comes to rest in a list that got shorter on the way, since the browser stops it at the new end. */
 function headForTheTop(scroller: Element, behavior: ScrollBehavior): void {
   headedForTheTop.get(scroller)?.();
-  let setOffFrom = scroller.scrollTop;
-  let stopWaiting: () => void;
-  const arrive = (): void => {
+  const heightAtFirst = scroller.scrollHeight;
+  let stopWaiting = onceScrollRests(() => {
+    if (scroller.scrollTop > 0 && scroller.scrollHeight < heightAtFirst) {
+      stopWaiting = onceScrollRests(arrive);
+      scroller.scrollTo({ top: 0 });
+    } else {
+      arrive();
+    }
+  });
+  function arrive(): void {
     stopWaiting();
     headedForTheTop.delete(scroller);
     for (const input of TAKES_OVER) {
       scroller.removeEventListener(input, arrive);
     }
-  };
-  const goUp = (): void => {
-    stopWaiting = onceScrollRests(() => {
-      const isStoppedShort =
-        scroller.scrollTop > 0 && scroller.scrollTop < setOffFrom;
-      if (isStoppedShort) {
-        setOffFrom = scroller.scrollTop;
-        goUp();
-      } else {
-        arrive();
-      }
-    });
-    scroller.scrollTo({ top: 0, behavior });
-  };
+  }
   for (const input of TAKES_OVER) {
     scroller.addEventListener(input, arrive, { passive: true });
   }
   headedForTheTop.set(scroller, arrive);
-  goUp();
+  scroller.scrollTo({ top: 0, behavior });
 }
 
 export function jumpToTop(scroller: Element): void {
