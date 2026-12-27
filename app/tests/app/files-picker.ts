@@ -77,11 +77,21 @@ export async function pickFolderInOnMyDevice(
   });
 }
 
+/** Cancel is only on Recents, and the picker can ignore a tap on that tab too, so each look taps it again. */
+async function cancelFromRecents(session: Session): Promise<void> {
+  const cancel = await session.pollOnPage(
+    async () => {
+      await (await session.waitFor(RECENT_TAB, PICKER_TIMEOUT_MS)).click();
+      return session.findWithin(CANCEL_BUTTON, LISTING_SETTLES_MS);
+    },
+    PICKER_TIMEOUT_MS,
+    "Cancel in the Files picker",
+  );
+  await cancel.click();
+}
+
 export async function cancelPicker(session: Session): Promise<void> {
-  await session.inNativeContext(async () => {
-    await (await session.waitFor(RECENT_TAB, PICKER_TIMEOUT_MS)).click();
-    await (await session.waitFor(CANCEL_BUTTON, PICKER_TIMEOUT_MS)).click();
-  });
+  await session.inNativeContext(() => cancelFromRecents(session));
 }
 
 async function openFirstPicker(
@@ -132,8 +142,7 @@ export async function closeAnyPicker(
     if (recentTab === undefined) {
       return;
     }
-    await recentTab.click();
-    await (await session.waitFor(CANCEL_BUTTON, PICKER_TIMEOUT_MS)).click();
+    await cancelFromRecents(session);
   });
 }
 
