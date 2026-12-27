@@ -5,8 +5,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.InputStream
 import java.time.Duration
 
@@ -177,16 +175,7 @@ internal class BackupDocuments(
         bytes: ByteArray,
     ): Put =
         try {
-            resolver.openFileDescriptor(document, "rw")?.use { opened ->
-                FileOutputStream(opened.fileDescriptor).run {
-                    write(bytes)
-                    flush()
-                }
-                opened.fileDescriptor.sync()
-                val reading = FileInputStream(opened.fileDescriptor)
-                reading.channel.position(0)
-                if (sameStreams(bytes.inputStream(), reading)) Put.Written(document) else Put.Failed
-            } ?: Put.Failed
+            if (files.holdsOnceWritten(document, bytes)) Put.Written(document) else Put.Failed
         } catch (_: UnsupportedOperationException) {
             Put.Refused
         } catch (_: Exception) {
