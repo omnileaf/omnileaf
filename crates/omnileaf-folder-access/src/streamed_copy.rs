@@ -76,6 +76,7 @@ impl StreamedCopies {
         }
     }
 
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn copy(&self, document: File) -> io::Result<File> {
         if self.provider.must_read(&document)? {
             self.copy_of(self.provider.open(&document)?)
