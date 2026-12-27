@@ -282,6 +282,10 @@ impl HelperFile {
 }
 
 impl ServedFile for HelperFile {
+    fn provider(&self) -> &str {
+        &self.open.app
+    }
+
     fn size(&self) -> u64 {
         self.size
     }

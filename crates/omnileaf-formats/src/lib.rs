@@ -19,6 +19,7 @@ mod sevenz_book;
 mod sevenz_header;
 mod storage;
 mod stored_file;
+mod unpacking_turns;
 mod zip_book;
 
 pub use book::{

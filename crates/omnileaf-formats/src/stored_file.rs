@@ -7,10 +7,16 @@ use std::{
     time::SystemTime,
 };
 
-use crate::{Details, FileVersion, FormatError, error::read_failed};
+use crate::{
+    Details, FileVersion, FormatError,
+    error::read_failed,
+    unpacking_turns::{SERVED_UNPACKING, UnpackingTurn},
+};
 
 /// A file this process never reads itself, since a read its provider doesn't answer would hold the thread for good.
 pub trait ServedFile: fmt::Debug + Send {
+    /// Names the app that answers the reads, which may fall silent without the others.
+    fn provider(&self) -> &str;
     fn size(&self) -> u64;
     fn modified(&self) -> Option<SystemTime>;
     /// Reads as `pread` does, so nothing read before the end means the file ends there.
@@ -29,6 +35,7 @@ enum Source {
 
 #[derive(Debug)]
 struct Served {
+    provider: Arc<str>,
     reading: Mutex<Reading>,
     lost: OnceLock<Lost>,
 }
@@ -56,6 +63,7 @@ impl StoredFile {
     #[must_use]
     pub fn served(file: Box<dyn ServedFile>) -> Self {
         Self(Source::Served(Arc::new(Served {
+            provider: Arc::from(file.provider()),
             reading: Mutex::new(Reading { file, position: 0 }),
             lost: OnceLock::new(),
         })))
@@ -103,6 +111,14 @@ impl StoredFile {
         match &self.0 {
             Source::Local(file) => FileVersion::from_open_file(file),
             Source::Served(_) => Ok(None),
+        }
+    }
+
+    /// Waits for the turn to unpack a solid archive among those served files hold, none for a file read here.
+    pub(crate) fn unpacking_turn(&self) -> Option<UnpackingTurn> {
+        match &self.0 {
+            Source::Local(_) => None,
+            Source::Served(served) => Some(SERVED_UNPACKING.wait_for(&served.provider)),
         }
     }
 

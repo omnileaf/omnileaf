@@ -23,6 +23,7 @@ use omnileaf_testkit::{ArchiveEntry, Compression, DrawnScan, cbz};
 use support::{FixedClock, ScratchFolder};
 
 const TREE: &str = "content://documents.test/tree/shelf";
+const PROVIDER: &str = "documents.test";
 const FOLDER: &str = "Sample Library";
 const SERIES: &str = "Sample Series 01";
 const WRITTEN_SERIES: &str = "Sample Series 02";
@@ -66,6 +67,10 @@ impl Provider {
 }
 
 impl ServedFile for ServedBytes {
+    fn provider(&self) -> &'static str {
+        PROVIDER
+    }
+
     fn size(&self) -> u64 {
         self.bytes.len() as u64
     }

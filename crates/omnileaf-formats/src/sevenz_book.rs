@@ -13,7 +13,7 @@ use sevenz_rust2::{Archive, ArchiveEntry, BlockDecoder, Coder, EncoderMethod, Pa
 use crate::{
     FileVersion, FormatError, Limits, Page, StoredFile,
     block_reader::BlockReader,
-    book::{in_reading_order, unpacking_turn},
+    book::in_reading_order,
     entries::{is_contained_page, is_fingerprinted_image},
     error::read_failed,
     fingerprint::{fingerprint_failed, raw_fingerprint},
@@ -238,7 +238,7 @@ impl SevenZipBook {
         cancelled: impl Fn() -> bool,
         read: impl FnMut(Result<(usize, &mut dyn Read), FormatError>) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
-        let _turn = (self.file.is_served() && self.is_solid()).then(unpacking_turn);
+        let _turn = self.is_solid().then(|| self.file.unpacking_turn());
         self.page_streams(cancelled, read)
     }
 

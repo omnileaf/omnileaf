@@ -2,7 +2,7 @@ use std::{
     io,
     ops::ControlFlow,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::Arc,
 };
 
 use omnileaf_sync_proto::{ContentDigest, Fingerprint};
@@ -16,9 +16,6 @@ use crate::{
 };
 
 const FIRST_PAGE: usize = 0;
-
-/// Held while a solid archive of a served file is unpacked, since such files are read beside the others and each unpacking may hold a whole dictionary.
-static SERVED_UNPACKING: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
@@ -121,7 +118,7 @@ impl Book {
         let Some(served) = self.file().filter(|file| file.is_served()).cloned() else {
             return read(self);
         };
-        let _turn = self.is_solid().then(unpacking_turn);
+        let _turn = self.is_solid().then(|| served.unpacking_turn());
         let outcome = read(self);
         served.unless_lost(self.path(), outcome)
     }
@@ -260,13 +257,6 @@ impl Book {
             Self::Rar(book) => book.pages_digest(),
         })
     }
-}
-
-/// Waits until no other solid archive of a served file is being unpacked.
-pub(crate) fn unpacking_turn() -> MutexGuard<'static, ()> {
-    SERVED_UNPACKING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn open_book(path: &Path) -> Result<Book, FormatError> {

@@ -9,18 +9,19 @@ use std::{
     path::Path,
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
     },
     thread,
     time::{Duration, SystemTime},
 };
 
 use omnileaf_formats::{
-    Book, Details, Entry, FormatError, Limits, ServedFile, Storage, StoredFile, open_book_in,
-    salvage_book_in,
+    Book, Details, Entry, FormatError, Limits, ServedFile, Storage, StoredFile, salvage_book_in,
 };
 use omnileaf_testkit::{
-    ArchiveEntry, Compression, Packing, cb7, cbz, cut_inside_entry, incompressible_bytes,
+    ArchiveEntry, Compression, GENEROUS_WAIT, Packing, cb7, cbz, cut_inside_entry,
+    incompressible_bytes,
 };
 
 const PAGE_BYTES: usize = 70_000;
@@ -29,9 +30,14 @@ const COMIC_INFO: &[u8] = b"<ComicInfo><Series>Sample Series 01</Series></ComicI
 const BOOK: &str = "book";
 const LONG_ENOUGH_TO_OVERLAP: Duration = Duration::from_millis(20);
 
+const SHELF: &str = "shelf.test";
+const ATTIC: &str = "attic.test";
+const CELLAR: &str = "cellar.test";
+
 /// Serves one book from memory and answers only its first `answered` reads.
 #[derive(Debug)]
 struct Provider {
+    name: &'static str,
     book: Vec<u8>,
     answered: usize,
     reads: AtomicUsize,
@@ -42,7 +48,12 @@ struct ServedBytes(Arc<Provider>);
 
 impl Provider {
     fn answering(book: &[u8], answered: usize) -> Arc<Self> {
+        Self::named(SHELF, book, answered)
+    }
+
+    fn named(name: &'static str, book: &[u8], answered: usize) -> Arc<Self> {
         Arc::new(Self {
+            name,
             book: book.to_vec(),
             answered,
             reads: AtomicUsize::new(0),
@@ -55,6 +66,10 @@ impl Provider {
 }
 
 impl ServedFile for ServedBytes {
+    fn provider(&self) -> &str {
+        self.0.name
+    }
+
     fn size(&self) -> u64 {
         self.0.book.len() as u64
     }
@@ -198,30 +213,33 @@ fn asks_a_provider_nothing_more_once_a_read_went_unanswered() {
     assert_eq!(provider.reads.load(Ordering::SeqCst), answered + 1);
 }
 
-#[test]
-fn unpacks_one_solid_served_archive_at_a_time() {
+fn solid_book_from(provider: &'static str) -> Book {
     let solid = cb7(&entries(), Packing::Solid).unwrap();
-    let provider = Provider::answering(&solid, usize::MAX);
-    let mut books = [(); 2]
-        .map(|()| open_book_in(provider.storage(), Path::new(BOOK), &Limits::default()).unwrap());
-    let unpacking = Arc::new((Mutex::new(0), Condvar::new()));
-    let overlapped = Arc::new(AtomicBool::new(false));
+    open(&Provider::named(provider, &solid, usize::MAX).storage()).unwrap()
+}
 
+/// How many solid archives, one from each of `providers`, were unpacked at the same time.
+fn most_unpacked_at_once(providers: &[&'static str]) -> usize {
+    let unpacking = (Mutex::new(0), Condvar::new());
+    let most = AtomicUsize::new(0);
     thread::scope(|scope| {
-        for book in &mut books {
-            let (unpacking, overlapped) = (Arc::clone(&unpacking), Arc::clone(&overlapped));
+        for provider in providers {
+            let mut book = solid_book_from(provider);
+            let (unpacking, most) = (&unpacking, &most);
             scope.spawn(move || {
                 let mut is_first = true;
                 book.read_every_page(|_, _| {
-                    let (count, changed) = &*unpacking;
+                    let (count, changed) = unpacking;
                     let mut count = count.lock().unwrap();
                     *count += usize::from(is_first);
                     is_first = false;
                     changed.notify_all();
                     let (count, _) = changed
-                        .wait_timeout_while(count, LONG_ENOUGH_TO_OVERLAP, |count| *count < 2)
+                        .wait_timeout_while(count, LONG_ENOUGH_TO_OVERLAP, |count| {
+                            *count < providers.len()
+                        })
                         .unwrap();
-                    overlapped.fetch_or(*count > 1, Ordering::SeqCst);
+                    most.fetch_max(*count, Ordering::SeqCst);
                     ControlFlow::Continue(())
                 })
                 .unwrap();
@@ -229,8 +247,41 @@ fn unpacks_one_solid_served_archive_at_a_time() {
             });
         }
     });
+    most.into_inner()
+}
 
-    assert!(!overlapped.load(Ordering::SeqCst));
+#[test]
+fn unpacks_one_solid_archive_of_a_provider_at_a_time() {
+    assert_eq!(most_unpacked_at_once(&[SHELF; 2]), 1);
+}
+
+#[test]
+fn unpacks_the_solid_archives_of_two_providers_at_a_time_and_no_more() {
+    assert!(most_unpacked_at_once(&[SHELF, ATTIC, CELLAR]) <= 2);
+}
+
+#[test]
+fn unpacks_a_solid_archive_while_another_provider_does_not_answer() {
+    let (stuck, is_stuck) = mpsc::channel();
+    let (answer, answered) = mpsc::channel::<()>();
+    let (unpacked, is_unpacked) = mpsc::channel();
+    let mut silent = solid_book_from(SHELF);
+    let mut answering = solid_book_from(ATTIC);
+    let silence = thread::spawn(move || {
+        silent.read_every_page(|_, _| {
+            stuck.send(()).unwrap();
+            let _ = answered.recv();
+            ControlFlow::Break(())
+        })
+    });
+    is_stuck.recv_timeout(GENEROUS_WAIT).unwrap();
+
+    thread::spawn(move || unpacked.send(answering.read_page(0).is_ok()));
+
+    let while_stuck = is_unpacked.recv_timeout(GENEROUS_WAIT);
+    drop(answer);
+    silence.join().unwrap().unwrap();
+    assert_eq!(while_stuck, Ok(true));
 }
 
 #[test]

@@ -144,6 +144,10 @@ mod tests {
     struct SilentStorage(SilentAfter);
 
     impl ServedFile for SilentAfter {
+        fn provider(&self) -> &'static str {
+            "shelf.test"
+        }
+
         fn size(&self) -> u64 {
             self.book.len() as u64
         }
