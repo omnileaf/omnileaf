@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use omnileaf_sync_proto::SeriesId;
@@ -36,6 +37,10 @@ pub struct SeriesMoves {
     destinations: BTreeMap<SeriesId, BTreeSet<SeriesId>>,
     held_books: BTreeMap<SeriesId, bool>,
 }
+
+/// Where the books of each series went in a scan so far, which each write adds to itself, so that nothing is missing when nobody waits for the write any more.
+#[derive(Clone, Debug, Default)]
+pub struct MovesSoFar(Arc<Mutex<SeriesMoves>>);
 
 /// The folders whose files name another series than the folder does, by the series each would have by its own name and the one its books are filed in.
 pub(crate) type JoinedFolders = BTreeMap<(SeriesId, SeriesId), Vec<(RootId, PathBuf)>>;
@@ -98,6 +103,17 @@ impl SeriesMoves {
             .get(&from)
             .is_some_and(|all| all.len() == 1 && all.contains(&to));
         Ok(is_only_destination && !has_books(connection, from)?)
+    }
+}
+
+impl MovesSoFar {
+    #[must_use]
+    pub fn noted(&self) -> SeriesMoves {
+        self.lock().clone()
+    }
+
+    pub(crate) fn lock(&self) -> MutexGuard<'_, SeriesMoves> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

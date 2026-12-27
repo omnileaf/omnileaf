@@ -4,8 +4,8 @@ use std::{
 };
 
 use omnileaf_db::catalog::{
-    BookIdentities, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch, ScannedBook,
-    ScannedPlacement, SeriesMoves, StoredFile, UnreadFile, UnreadFiles,
+    BookIdentities, MovesSoFar, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch,
+    ScannedBook, ScannedPlacement, StoredFile, UnreadFile, UnreadFiles,
 };
 use omnileaf_sync_proto::BookId;
 
@@ -74,8 +74,7 @@ pub(crate) struct Plan {
     first_found_now: BTreeSet<BookId>,
     arrived: BTreeSet<BookId>,
     unread_over: Vec<(BookId, UnreadFile)>,
-    /// Where the books of each series went in this rescan so far.
-    pub(crate) moves: SeriesMoves,
+    pub(crate) moves: MovesSoFar,
 }
 
 pub(crate) struct ReadBook {
@@ -371,7 +370,7 @@ impl Plan {
             scope_named_joins: self.observe_unchanged,
             unread: self.unread_files.clone(),
             refiled: self.take_books_to_refile(),
-            moves: std::mem::take(&mut self.moves),
+            moves: self.moves.clone(),
             ..RescanBatch::default()
         };
         recording.replaced = self.replaced_files(&read, removed, &identities);

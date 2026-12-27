@@ -36,8 +36,8 @@ pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Resul
 use crate::{
     Database, Error, Language,
     catalog::{
-        RescanBatch, SeriesMoves, hand_overs_before_recording, has_a_file, record_rescanned_books,
-        remove_books_without_files,
+        MovesSoFar, RescanBatch, SeriesMoves, hand_overs_before_recording, has_a_file,
+        record_rescanned_books, remove_books_without_files,
     },
     title_key::{Resorted, sort_titles_for},
 };
@@ -142,49 +142,45 @@ impl Store {
     /// Runs a job that files books in series, and has them take along what was set on the series they leave, before anyone can see them without it.
     pub fn file_books<T, F>(
         &self,
-        earlier: SeriesMoves,
+        so_far: &MovesSoFar,
         job: F,
-    ) -> impl Future<Output = Result<(T, SeriesMoves), Error>> + use<T, F>
+    ) -> impl Future<Output = Result<T, Error>> + use<T, F>
     where
         T: Send + 'static,
         F: FnOnce(&Transaction<'_>) -> Result<(T, SeriesMoves), Error> + Send + 'static,
     {
         let clock = Arc::clone(&self.clock);
         let subscribers = self.subscribers.clone();
+        let so_far = so_far.clone();
         let filed = self.database.write_deferring_volume_counts_then(
             move |transaction| {
                 let (value, moved) = job(transaction)?;
-                let filed = follow_books(transaction, clock.as_ref(), (earlier, &moved), &[])?;
-                Ok((value, filed))
+                let changed = follow_books(transaction, clock.as_ref(), (&so_far, &moved), &[])?;
+                Ok((value, changed))
             },
-            move |(_, filed)| filed.announce(&subscribers),
+            move |(_, changed)| announce_any(&subscribers, changed.as_ref()),
         );
-        async move {
-            let (value, filed) = filed.await?;
-            Ok((value, filed.moves))
-        }
+        async move { Ok(filed.await?.0) }
     }
 
-    /// Records a batch, and hands what was read of a replaced book over to its new one when the catalog shows here that the old one was not moved and the new one was never held before the rescan, telling where the books of each series went in this rescan so far.
+    /// Records a batch, and hands what was read of a replaced book over to its new one when the catalog shows here that the old one was not moved and the new one was never held before the rescan.
     pub async fn record_rescan_batch(
         &self,
         mut batch: RescanBatch,
         observed: Arc<BTreeSet<PathBuf>>,
-    ) -> Result<SeriesMoves, Error> {
-        let earlier = std::mem::take(&mut batch.moves);
+    ) -> Result<(), Error> {
+        let so_far = batch.moves.clone();
         if batch.replaced.is_empty() && batch.displaced.is_empty() {
-            let ((), moves) = self
-                .file_books(earlier, move |transaction| {
+            return self
+                .file_books(&so_far, move |transaction| {
                     Ok(((), record_rescanned_books(transaction, &batch, &observed)?))
                 })
-                .await?;
-            return Ok(moves);
+                .await;
         }
 
         let clock = Arc::clone(&self.clock);
         let subscribers = self.subscribers.clone();
-        let filed = self
-            .database
+        self.database
             .write_deferring_volume_counts_then(
                 move |transaction| {
                     batch.leave_out_books_read_since(transaction)?;
@@ -197,17 +193,17 @@ impl Store {
                             left.push((file.previous, file.book));
                         }
                     }
-                    let filed =
-                        follow_books(transaction, clock.as_ref(), (earlier, &moved), &left)?;
+                    let changed =
+                        follow_books(transaction, clock.as_ref(), (&so_far, &moved), &left)?;
                     let mut previous = std::mem::take(&mut batch.displaced);
                     previous.extend(batch.replaced.iter().map(|file| file.previous));
                     remove_books_without_files(transaction, &previous)?;
-                    Ok(filed)
+                    Ok(changed)
                 },
-                move |filed| filed.announce(&subscribers),
+                move |changed| announce_any(&subscribers, changed.as_ref()),
             )
-            .await?;
-        Ok(filed.moves)
+            .await
+            .map(drop)
     }
 
     /// Fills in what the series their files name still lack of what was set on the series folders had before, some at a time, so that other writes are never held up for long and a rescan that stops leaves the rest to the next.
@@ -283,34 +279,26 @@ impl Store {
     }
 }
 
-/// Where the books of each series went in the rescan so far, with what going along with them changed.
-struct Followed {
-    moves: SeriesMoves,
-    changed: Option<Changed>,
-}
-
-impl Followed {
-    fn announce(&self, subscribers: &broadcast::Sender<Changed>) {
-        if let Some(changed) = &self.changed {
-            announce(subscribers, changed);
-        }
+fn announce_any(subscribers: &broadcast::Sender<Changed>, changed: Option<&Changed>) {
+    if let Some(changed) = changed {
+        announce(subscribers, changed);
     }
 }
 
-/// Has what was set on the series books just left, and what was read of the books just replaced, go along with them.
+/// Has what was set on the series books just left, and what was read of the books just replaced, go along with them, and tells what that changed.
 fn follow_books(
     transaction: &Transaction<'_>,
     clock: &dyn Clock,
-    (mut moves, moved_now): (SeriesMoves, &SeriesMoves),
+    (so_far, moved_now): (&MovesSoFar, &SeriesMoves),
     replaced: &[(BookId, BookId)],
-) -> Result<Followed, Error> {
-    moves.extend(moved_now.clone());
-    let copies = copies_with_books(transaction, moved_now, &moves)?;
+) -> Result<Option<Changed>, Error> {
+    let copies = {
+        let mut moves = so_far.lock();
+        moves.extend(moved_now.clone());
+        copies_with_books(transaction, moved_now, &moves)?
+    };
     if copies.is_empty() && replaced.is_empty() {
-        return Ok(Followed {
-            moves,
-            changed: None,
-        });
+        return Ok(None);
     }
     let ((), changed) = with_writer(transaction, clock, |writer| {
         replaced
@@ -318,10 +306,7 @@ fn follow_books(
             .try_for_each(|&(old, new)| writer.carry_reading_state(old, new))?;
         writer.carry_series_settings(&copies)
     })?;
-    Ok(Followed {
-        moves,
-        changed: Some(changed),
-    })
+    Ok(Some(changed))
 }
 
 fn with_writer<T>(

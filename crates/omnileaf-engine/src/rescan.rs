@@ -8,13 +8,12 @@ use std::{
 use omnileaf_db::{
     Database,
     catalog::{
-        BookFile, BookIdentities, FolderRenameProof, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, SeriesMoves, StoredFile, UnreadFile, books_never_held,
-        has_protected_named_series, prior_replacement_files, protected_series,
-        record_renamed_folder, record_verified_move_details, record_verified_placements,
-        remember_replacement_series, remove_book_files, remove_books_without_files,
-        replacement_folder_aliases, replacements_to_hold_back, resolve_replacement_folders,
-        root_files, root_was_replaced,
+        BookFile, BookIdentities, FolderRenameProof, MovesSoFar, RescanBatch, RootId, RootKind,
+        SeriesFolderScan, StoredFile, UnreadFile, books_never_held, has_protected_named_series,
+        prior_replacement_files, protected_series, record_renamed_folder,
+        record_verified_move_details, record_verified_placements, remember_replacement_series,
+        remove_book_files, remove_books_without_files, replacement_folder_aliases,
+        replacements_to_hold_back, resolve_replacement_folders, root_files, root_was_replaced,
     },
     store::Store,
 };
@@ -233,9 +232,7 @@ pub(crate) async fn rescan(
     let removed = removed?;
     settle_unsettled(store, &target, plan.unread_files()).await?;
     let has_named_books = name_books_after_their_files(store).await?;
-    store
-        .fill_in_joined_series(std::mem::take(&mut plan.moves))
-        .await?;
+    store.fill_in_joined_series(plan.moves.noted()).await?;
     let finished = plan.finish();
     Ok(Rescan {
         has_named_books,
@@ -406,7 +403,7 @@ async fn record_batches(
         if let Some(rename) = &mut rename {
             rename.capture(&mut recording);
         }
-        plan.moves = store
+        store
             .record_rescan_batch(recording, Arc::clone(&observed))
             .await?;
         on_progress(ScanProgress::Reading { scanned, total });
@@ -431,7 +428,7 @@ async fn record_batches(
             store,
             (&reader, &target.folder),
             rename,
-            &mut plan.moves,
+            &plan.moves,
         ))
         .await?;
         on_progress(ScanProgress::Reading { scanned, total });
@@ -507,7 +504,7 @@ async fn record_held_back(
         ))
         .await?;
         let recording = plan.sort(read, &removed, identities);
-        plan.moves = store
+        store
             .record_rescan_batch(recording, Arc::clone(observed))
             .await?;
     }
@@ -635,7 +632,7 @@ async fn record_replacement_folders(
         if let Some(rename) = &mut rename {
             rename.capture(&mut recording);
         }
-        plan.moves = store
+        store
             .record_rescan_batch(recording, Arc::clone(observed))
             .await?;
     }
@@ -708,7 +705,7 @@ async fn record_possible_rename(
     store: &Store,
     reading: (&BookReader, &Path),
     pending: PendingRenames,
-    series_moves: &mut SeriesMoves,
+    series_moves: &MovesSoFar,
 ) -> Result<(), LibraryError> {
     let (reader, root_folder) = reading;
     let PendingRenames {
@@ -757,9 +754,8 @@ async fn record_possible_rename(
     for moved in moves {
         let observed = Arc::clone(&observed);
         let known = Arc::clone(&identities);
-        let earlier = std::mem::take(series_moves);
-        ((), *series_moves) = store
-            .file_books(earlier, move |transaction| {
+        store
+            .file_books(series_moves, move |transaction| {
                 let filed = record_renamed_folder(transaction, &moved, &observed, &known)?;
                 Ok(((), filed))
             })
@@ -773,9 +769,8 @@ async fn record_possible_rename(
         }
         let observed = Arc::clone(&observed);
         let known = Arc::clone(&identities);
-        let earlier = std::mem::take(series_moves);
-        ((), *series_moves) = store
-            .file_books(earlier, move |transaction| {
+        store
+            .file_books(series_moves, move |transaction| {
                 let filed = record_verified_placements(transaction, &batch, &observed, &known)?;
                 Ok(((), filed))
             })
