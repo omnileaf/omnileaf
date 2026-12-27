@@ -849,6 +849,9 @@
 
   $effect(() => {
     itemsOnPage = drawnItems;
+    if (rowHeld !== undefined) {
+      void untrack(() => look());
+    }
   });
 
   /** Keeps what is on the screen in place as the list becomes another, with other rows above it. */

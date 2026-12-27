@@ -1694,6 +1694,26 @@ test("keeps the heights it knows when told of a change that leaves its rows as t
   expect(window.scrollY).toBe(scrolledTo);
 });
 
+test("keeps the row at the top in place from the first frame with a new item above it", async () => {
+  const { screen, list, frame } = await renderCovers();
+  await jumpToRow(frame, MIDDLE_ROW);
+  const [, , middle] = [...topsOnScreen(list.element())];
+  const [name, top] = middle ?? ["", Number.NaN];
+
+  await screen.rerender({
+    items: [{ id: "-1", name: "New" }, ...samples(COVER_ROWS * COVER_COLUMNS)],
+  });
+  const tops: (number | undefined)[] = [];
+  for (let frames = 0; frames < FRAMES_TO_SETTLE; frames += 1) {
+    await nextFrame();
+    tops.push(topsOnScreen(list.element()).get(name));
+  }
+
+  expect(tops).toEqual(
+    Array.from({ length: FRAMES_TO_SETTLE }, () => expect.closeTo(top, 0)),
+  );
+});
+
 test("measures none of its rows on a frame that draws no other ones", async () => {
   const { list } = await renderCovers({ columns: 4 });
   window.scrollTo(0, 500);
