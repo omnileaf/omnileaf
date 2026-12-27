@@ -45,6 +45,15 @@ pub enum ResultKept {
     Never,
 }
 
+impl ResultKept {
+    pub(crate) fn or(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Never, Self::Never) => Self::Never,
+            _ => Self::UntilForgotten,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderScanState {

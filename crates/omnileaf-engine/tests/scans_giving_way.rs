@@ -20,9 +20,10 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, FolderId, FolderRescan, FolderScan, FolderScanState, ImportStep, Library,
-    LibraryError, LibraryListing, PowerMode, RescanConditions, RescanOutcome, ResultKept,
-    RootLocator, ScanId, ScanStep, ScanTask, SeriesBookListing, Storage as StorageKind, TreeUri,
+    AndroidTree, FileFate, FolderId, FolderRescan, FolderScan, FolderScanState, ImportStep,
+    Library, LibraryError, LibraryListing, PowerMode, RemovalTarget, RescanConditions,
+    RescanOutcome, ResultKept, RootLocator, ScanId, ScanStep, ScanTask, SeriesBookListing,
+    Storage as StorageKind, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, LocalStorage, RefusedRead, Storage, StoredFile};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_png};
@@ -40,6 +41,7 @@ const CLOUD_SERIES: &str = "Sample Series 01";
 const DEVICE_SERIES: &str = "Sample Series 02";
 const BOOKS: usize = 40;
 const LATE_BOOK: usize = 12;
+const READ_AT_ONCE: usize = 8;
 /// Past the books a scan reads and records together, so some are recorded before it.
 const HELD_BOOK: usize = 36;
 const LONG_SILENT: Duration = Duration::from_secs(6);
@@ -56,6 +58,7 @@ struct Shelf {
     is_slow_only: AtomicBool,
     reached: Mutex<Option<mpsc::Sender<()>>>,
     listings: AtomicUsize,
+    opened: Mutex<BTreeSet<PathBuf>>,
     late: Mutex<BTreeSet<PathBuf>>,
     is_refusing: AtomicBool,
 }
@@ -126,6 +129,7 @@ impl Storage for ShelfStorage {
     }
 
     fn open(&self, file: &Path) -> io::Result<StoredFile> {
+        self.0.opened.lock().unwrap().insert(file.to_path_buf());
         self.0.answer(file);
         if self.0.is_refusing() {
             return Err(RefusedRead::error("an earlier read is unanswered".into()));
@@ -235,6 +239,7 @@ impl Scanned {
             is_slow_only: AtomicBool::new(false),
             reached: Mutex::default(),
             listings: AtomicUsize::new(0),
+            opened: Mutex::default(),
             late: Mutex::default(),
             is_refusing: AtomicBool::new(false),
         });
@@ -370,6 +375,38 @@ impl Scanned {
             .library
             .series_books(series.id, SeriesBookListing::default(), None);
         books.await.unwrap().books.len()
+    }
+
+    /// Takes every book of the cloud folder out of the library, and the folder too.
+    async fn removes_every_book(&self) {
+        let listed = self.library.series(LibraryListing::default(), None).await;
+        let series = listed.unwrap().series.into_iter();
+        let series = series.filter(|series| series.title == CLOUD_SERIES);
+        let targets: Vec<_> = series
+            .map(|series| RemovalTarget::Series { id: series.id })
+            .collect();
+        let removed = self.library.remove_from_library(&targets, FileFate::keep());
+        removed.await.unwrap();
+        self.removes(CLOUD).await.await.unwrap();
+    }
+
+    fn adds_the_cloud_folder(&self) -> JoinHandle<()> {
+        let library = Arc::clone(&self.library);
+        tokio::spawn(async move {
+            library.add_folder(cloud()).await.unwrap();
+        })
+    }
+
+    /// Adds a folder whose books had all been removed from the library, and gives way midway.
+    async fn half_adds_removed_books(&self) {
+        self.write(0..BOOKS);
+        self.adds_the_cloud_folder().await.unwrap();
+        self.removes_every_book().await;
+        let held = self.shelf.hold(HELD_BOOK);
+        let adding = self.adds_the_cloud_folder();
+        is_asked_for(&held);
+        self.gives_way_to_a_removal(adding).await;
+        self.shelf.answers_again();
     }
 
     async fn lists_every_book_in_time(&self) -> bool {
@@ -722,10 +759,7 @@ async fn a_folder_that_is_back_can_be_read_after_adding_it_again_gave_way() {
     let scanned = Scanned::with_books_to_find("added-again").await;
     scanned.misses_the_folder_once().await;
     let held = scanned.shelf.hold(HELD_BOOK);
-    let library = Arc::clone(&scanned.library);
-    let adding = tokio::spawn(async move {
-        library.add_folder(cloud()).await.unwrap();
-    });
+    let adding = scanned.adds_the_cloud_folder();
     is_asked_for(&held);
 
     scanned.gives_way_to_a_removal(adding).await;
@@ -805,4 +839,84 @@ async fn a_folder_import_whose_app_refuses_reads_is_finished_once_it_answers() {
     scanned.shelf.answers_late();
     assert!(scanned.lists_every_book_in_time().await);
     background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_repeat_of_adding_a_folder_brings_its_removed_books_back() {
+    let scanned = Scanned::new("repeat-brings-back").await;
+    scanned.half_adds_removed_books().await;
+    assert!(scanned.listed().await < BOOKS);
+
+    let background = scanned.runs_in_the_background();
+
+    assert!(scanned.lists_every_book_in_time().await);
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rescan_before_the_repeat_brings_removed_books_back_in_its_place() {
+    let scanned = Scanned::new("rescan-brings-back").await;
+    scanned.half_adds_removed_books().await;
+
+    scanned.rescans().await.await.unwrap();
+
+    assert_eq!(scanned.listed().await, BOOKS);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rescan_before_the_repeat_keeps_the_result_asked_for() {
+    let scanned = Scanned::with_books_to_find("rescan-keeps").await;
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let rescan = scanned.rescans_for_the_page().await;
+    is_asked_for(&held);
+    scanned.gives_way_to_a_removal(rescan).await;
+    scanned.shelf.answers_again();
+
+    scanned.rescans().await.await.unwrap();
+
+    assert!(matches!(
+        scanned.outcomes_kept()[..],
+        [RescanOutcome::Rescanned(_)]
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_scan_is_repeated_of_a_folder_removed_since() {
+    let scanned = Scanned::with_books_to_find("removed-since").await;
+    let background = scanned.runs_in_the_background();
+    scanned.library.set_book_open(true);
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let rescan = scanned.rescans_for_the_page().await;
+    is_asked_for(&held);
+    scanned.gives_way_to_a_removal(rescan).await;
+    scanned.shelf.answers_again();
+    scanned.removes(CLOUD).await.await.unwrap();
+    let mut told = scanned.library.folder_scans().subscribe();
+
+    scanned.library.set_book_open(false);
+
+    sleep(MOMENT).await;
+    assert!(told.try_recv().is_err());
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_that_gave_way_begins_no_other_book_once_its_app_answers() {
+    let scanned = Scanned::with_books_to_find("begins-no-other").await;
+    let held = scanned.shelf.hold(1);
+    for book in 2..=READ_AT_ONCE {
+        scanned.shelf.held.lock().unwrap().insert(book_file(book));
+    }
+    scanned.shelf.opened.lock().unwrap().clear();
+    let rescan = scanned.rescans_for_the_page().await;
+    is_asked_for(&held);
+    while scanned.shelf.waiting.load(Ordering::SeqCst) < READ_AT_ONCE {
+        sleep(Duration::from_millis(5)).await;
+    }
+    scanned.gives_way_to_a_removal(rescan).await;
+
+    scanned.shelf.answers_again();
+
+    sleep(MOMENT).await;
+    assert_eq!(scanned.shelf.opened.lock().unwrap().len(), READ_AT_ONCE);
 }

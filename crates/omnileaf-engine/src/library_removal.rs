@@ -443,6 +443,19 @@ pub(crate) enum RemovedBooks {
     BringingBackUnder(Vec<PathBuf>),
 }
 
+impl RemovedBooks {
+    /// Brings back what either of the two does.
+    pub(crate) fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::BringingBackUnder(mut folders), Self::BringingBackUnder(others)) => {
+                folders.extend(others);
+                Self::BringingBackUnder(folders)
+            }
+            (Self::LeftOut, brought) | (brought, Self::LeftOut) => brought,
+        }
+    }
+}
+
 pub(crate) async fn bring_back_marked(
     store: &Store,
     places: &DigestPlaces,

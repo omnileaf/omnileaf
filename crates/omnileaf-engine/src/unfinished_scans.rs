@@ -48,7 +48,16 @@ impl UnfinishedScans {
     }
 
     pub(crate) fn forget(&self, id: FolderId) {
-        self.0.send_if_modified(|scans| scans.remove(&id).is_some());
+        drop(self.take(id));
+    }
+
+    pub(crate) fn take(&self, id: FolderId) -> Option<UnfinishedScan> {
+        let mut taken = None;
+        self.0.send_if_modified(|scans| {
+            taken = scans.remove(&id);
+            taken.is_some()
+        });
+        taken
     }
 
     pub(crate) fn holds(&self, id: FolderId) -> bool {

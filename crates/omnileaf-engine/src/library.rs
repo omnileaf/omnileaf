@@ -251,6 +251,23 @@ impl RescanRequest {
         }
     }
 
+    /// Also does what a scan of the same folder left undone, whose repeat is no longer needed.
+    fn taking_over(self, scan: Option<UnfinishedScan>) -> Self {
+        let Some(scan) = scan else {
+            return self;
+        };
+        Self {
+            removed_books: self.removed_books.and(scan.removed_books),
+            kept: self.kept.or(scan.kept),
+            series_renames: match (self.series_renames, scan.series_renames) {
+                (SeriesRenames::Detect, SeriesRenames::Detect) => SeriesRenames::Detect,
+                _ => SeriesRenames::Skip,
+            },
+            left_before: self.left_before,
+            read_last: scan.late,
+        }
+    }
+
     fn left_unfinished(&self, left: Left) -> Option<UnfinishedScan> {
         let got_on = self.left_before.is_none_or(|before| left.books < before);
         got_on.then(|| UnfinishedScan {
@@ -918,14 +935,10 @@ impl Library {
         let linked = (kind == RootKind::Linked && offers_order).then_some(FolderId(root));
         let target = self.target(root, RootKind::Linked, files).await?;
         if replaced || !is_new {
-            self.unfinished_scans.forget(FolderId(root));
+            let unfinished = self.unfinished_scans.take(FolderId(root));
+            let how = RescanRequest::bringing_all_back().taking_over(unfinished);
             let result = self
-                .rescan_unless_wanted(
-                    target,
-                    layout,
-                    &RescanRequest::bringing_all_back(),
-                    on_progress,
-                )
+                .rescan_unless_wanted(target, layout, &how, on_progress)
                 .await?;
             let changes = match (result.cut_short, result.outcome) {
                 (Some(cut_short), _) => {
@@ -3462,6 +3475,7 @@ impl Library {
             turn,
             scanning: _scanning,
         } = reading;
+        let how = how.taking_over(self.unfinished_scans.take(id));
         let scan = self
             .folder_scans
             .start(folder_scans::rescanning(id), how.kept);
@@ -3488,7 +3502,6 @@ impl Library {
             .database()
             .read(move |connection| library_root(connection, id.0))
             .await?;
-        self.unfinished_scans.forget(id);
         let name = folder_name(&root_folder(&root.locator));
         on_progress(ScanProgress::Finding { found: 0 });
         let standing_before = self.standing_before_scan(&root.locator).await;
