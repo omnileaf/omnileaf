@@ -651,16 +651,20 @@ impl Pages {
                         return Ok(None);
                     };
                     let shared = Arc::clone(&self.shared);
+                    let sessions = Arc::clone(&library.panel_sessions);
                     self.lane
                         .run(move || {
-                            shared
-                                .books
-                                .catalog_file(
-                                    file,
-                                    &stored,
-                                    found.needs_verification || found.file == BookFileId::UNSTORED,
-                                )
-                                .map(|opened| shared.activate_book(opened, found.file_stamp).0)
+                            let opened = shared.books.catalog_file(
+                                file,
+                                &stored,
+                                found.needs_verification || found.file == BookFileId::UNSTORED,
+                            )?;
+                            let before = sessions.open_copy_of(file);
+                            let (opened, _) = shared.activate_book(opened, found.file_stamp);
+                            if before.is_some_and(|before| opened.reopens(&before)) {
+                                sessions.follow(&opened);
+                            }
+                            Ok::<_, FormatError>(opened)
                         })
                         .await??
                 }

@@ -13,8 +13,9 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, CoverPath, Library, LibraryListing, OpenBookError, OpenedBook,
-    ReadingDirection, Resource, ResourceRouter, RootLocator, SeriesBookListing, TreeUri,
+    AndroidTree, BookId, CoverPath, Library, LibraryListing, OpenBookError, OpenedBook, PagePanels,
+    PagePanelsRequest, PagePath, ReadingDirection, Resource, ResourceRouter, RootLocator,
+    SeriesBookListing, TreeUri,
 };
 use omnileaf_formats::{
     Details, Entry, FormatError, LocalStorage, ServedFile, Storage, StoredFile,
@@ -279,6 +280,15 @@ impl Shelf {
         self.router = ResourceRouter::open(self.cache.path()).unwrap();
     }
 
+    async fn panels(&self, path: PagePath) -> Option<PagePanels> {
+        let direction = ReadingDirection::LeftToRight;
+        let request = PagePanelsRequest { path, direction };
+        self.router
+            .page_panels(&self.library, request)
+            .await
+            .unwrap()
+    }
+
     /// The book, or why its file couldn't be read.
     async fn open(&self, book: BookId) -> Result<OpenedBook, Option<io::ErrorKind>> {
         let opened = self.router.open_book(&self.library, book, Vec::new());
@@ -436,4 +446,27 @@ async fn opens_a_book_in_the_direction_it_had_while_its_details_cannot_be_read()
         opened.reading_direction,
         Some(ReadingDirection::RightToLeft)
     );
+}
+
+#[tokio::test]
+async fn finds_panels_again_once_a_page_that_did_not_come_is_served() {
+    let shelf = Shelf::with_an_archive("served-panels").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let opened = shelf.open(shelf.book().await).await.unwrap();
+    let past = u32::try_from(PAGE_PAST_THE_OPENING_ONES).unwrap();
+    let late = opened.pages[PAGE_PAST_THE_OPENING_ONES].path;
+    shelf.provider.falls_silent_at(end_of(&page(past)));
+    assert_eq!(shelf.request(late).await, Resource::Failed);
+    shelf.provider.answers_again();
+    assert!(matches!(
+        shelf.request(late).await,
+        Resource::Immutable { .. }
+    ));
+
+    let panels = [
+        shelf.panels(late).await,
+        shelf.panels(opened.pages[0].path).await,
+    ];
+
+    assert!(panels.iter().all(Option::is_some), "{panels:?}");
 }

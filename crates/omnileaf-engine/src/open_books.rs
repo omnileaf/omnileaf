@@ -244,6 +244,12 @@ impl OpenBook {
         self.archive.is_lost()
     }
 
+    /// Whether this copy was opened afresh only because a read of `before` failed.
+    pub(crate) fn reopens(&self, before: &Self) -> bool {
+        !Arc::ptr_eq(&self.archive, &before.archive)
+            && !before.archive.is_replaced_by(&self.archive)
+    }
+
     pub(crate) fn is_displaced(&self) -> bool {
         self.archive.displaced.load(Ordering::Acquire)
     }
