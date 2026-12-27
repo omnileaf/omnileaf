@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -40,6 +41,7 @@ let isAboutAsked = false;
 let overviewReads: Promise<undefined> | undefined;
 /** What the page last told Android, which closes the app without asking the page while there is nothing to go back to. */
 let toldAndroid: boolean[] = [];
+const backSwipes = new BackSwipes();
 
 test.beforeEach(() => {
   shelf = new FakeShelf([{ state: "notStarted" }]);
@@ -47,6 +49,7 @@ test.beforeEach(() => {
   isAboutAsked = false;
   overviewReads = undefined;
   toldAndroid = [];
+  backSwipes.forget();
 });
 
 test.use({
@@ -77,6 +80,7 @@ test.use({
       toldAndroid.push(canGoBack);
       return null;
     },
+    watchBackSwipes: backSwipes.watch,
   },
 });
 
@@ -247,6 +251,29 @@ test.describe("Back while a page is opening", { tag: "@native" }, () => {
 
     expect(await pressBack(page)).toEqual([true]);
     await expectPage(page, "Library", LIBRARY_URL);
+  });
+
+  test("previews no page behind for a back swipe while a page is loading, which stays on its way when the swipe is cancelled", async ({
+    page,
+  }) => {
+    await openSettings(page);
+    const main = page.locator("main").last();
+    const behind = page.locator("[data-previous-screen]");
+    await backSwipes.send(started(), moved(0.5));
+    await expect(behind).toHaveCount(1);
+    await backSwipes.send({ kind: "cancelled" });
+    await expect(behind).toHaveCount(0);
+    await settingsRow(page, "About").click();
+    await expect.poll(() => isAboutAsked).toBe(true);
+
+    await backSwipes.send(started(), moved(0.5));
+    await framesPassed(page);
+
+    await expect(behind).toHaveCount(0);
+    await expect(main).toHaveCSS("transform", "none");
+    await backSwipes.send({ kind: "cancelled" });
+    aboutLoads.resolve(undefined);
+    await expectPage(page, "About", /\/settings\/about$/);
   });
 
   test("leaves the page a slow one was tapped on with a second quick Back", async ({
