@@ -25,6 +25,7 @@ internal fun Activity.isLastShown(): Boolean = PluginManager.activity === this
 abstract class OneWindowActivity : TauriActivity() {
     protected var webView: WebView? = null
         private set
+    internal var onFrontChanged: (isInFront: Boolean) -> Unit = {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         intent.showInTheSameWindow()
@@ -40,6 +41,11 @@ abstract class OneWindowActivity : TauriActivity() {
     /** Tao ends the process with its last window, running work and all, unless a closing activity says another takes its place. */
     override fun isChangingConfigurations(): Boolean =
         lifecycle.currentState == Lifecycle.State.DESTROYED || super.isChangingConfigurations()
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        onFrontChanged(isTopResumedActivity)
+    }
 
     override fun onWebViewCreate(webView: WebView) {
         this.webView = webView

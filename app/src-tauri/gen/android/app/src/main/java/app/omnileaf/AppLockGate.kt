@@ -1,7 +1,6 @@
 package app.omnileaf
 
 import android.app.Activity
-import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.PowerManager
 import android.view.ViewTreeObserver
@@ -40,7 +39,6 @@ internal class AppLockGate(
     private val cover = LockCover(activity, onUnlock = ::ask, onStatusBarChanged = coverCallbacks.onStatusBarChanged)
     private val prompt = LockPrompt()
     private var keepsBackOut: OnBackPressedCallback? = null
-    private var recentsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var drawnFor = Configuration(activity.resources.configuration)
 
     /** System UI cancels a screen lock prompt that opens before the app's task is back on top, which can come after onStart. */
@@ -53,8 +51,6 @@ internal class AppLockGate(
         get() = cover.isShown
 
     fun watch() {
-        activity.protectRecents(choices.isOn)
-        recentsListener = choices.startFollowingIsOn(activity::protectRecents)
         activity.window.decorView.viewTreeObserver
             .addOnWindowFocusChangeListener(asksOnceFocused)
         activity.lifecycle.addObserver(this)
@@ -90,11 +86,6 @@ internal class AppLockGate(
             isStillInTheApp = prompt.isStillInTheApp(activity.isChangingConfigurations),
             isScreenOn = activity.getSystemService(PowerManager::class.java)?.isInteractive != false,
         )
-    }
-
-    override fun onDestroy(owner: LifecycleOwner) {
-        recentsListener?.let(choices::stopFollowing)
-        recentsListener = null
     }
 
     private fun showCover() {
