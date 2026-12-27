@@ -95,6 +95,11 @@ async function editUnsaved(
   await title(page).fill(DRAFT);
 }
 
+/** Whether a dialog is open, rather than still fading out on a busy machine after it closed. */
+async function isOpen(dialog: Locator): Promise<boolean> {
+  return dialog.and(dialog.page().locator("[data-state=open]")).isVisible();
+}
+
 async function expectTheDraft(page: Page): Promise<void> {
   await expect(page).toHaveURL(SERIES_URL);
   await expect(title(page)).toHaveValue(DRAFT);
@@ -189,7 +194,7 @@ test.describe("Back while a dialog may stay open", { tag: "@native" }, () => {
 
         expect(stayed).toEqual(Array.from({ length: presses }, () => true));
         await expectTheDraft(page);
-        const isAsking = await dialog.isVisible();
+        const isAsking = await isOpen(dialog);
         expect(await pressBack(page)).toEqual([true]);
         await expect(dialog).toBeVisible({ visible: !isAsking });
         await expectTheDraft(page);
