@@ -8,7 +8,11 @@ import type {
 } from "../../src/lib/ipc/bindings.ts";
 import { withoutKeptActivities } from "./always-finish.ts";
 import { ANDROID_TEST_APP_ID, adbShell } from "./android-settings.ts";
-import { bringAppBack, putAppInTheBackground } from "./app-in-background.ts";
+import {
+  bringAppBack,
+  putAppInTheBackground,
+  restartAppAsAndroidWould,
+} from "./app-in-background.ts";
 import { unlockTheApp, withAppLock } from "./app-lock.ts";
 import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
@@ -307,6 +311,34 @@ describeOnEmulator("backup work while the app is away", (appSession) => {
       await followRestartedApp(session);
 
       await untilNoneIsShown();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "takes back how a restore ended once the app has told it, though Android ended the app in between",
+    async () => {
+      const session = appSession();
+      const backup = await newestBackup(session);
+      const chosen = await call<{ handle: string }>(
+        session,
+        "choose_recent_backup",
+        { id: backup.id },
+      );
+      await holdingBackupWork(async (letGo) => {
+        await session.run(begun("restore_backup", { handle: chosen.handle }));
+        await putAppInTheBackground(session);
+        await untilKeptGoing();
+        await letGo();
+        await shown("Library restored");
+        await untilLetGo();
+      });
+
+      await restartAppAsAndroidWould(session);
+      const told = await notice(session, "Library restored");
+      await untilNoneIsShown();
+
+      expect(told).toBeDefined();
     },
     TEST_TIMEOUT_MS,
   );
