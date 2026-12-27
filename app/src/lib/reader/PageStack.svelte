@@ -111,6 +111,8 @@
     ["ArrowUp", { top: -KEYBOARD_PAN_STEP }],
     ["ArrowDown", { top: KEYBOARD_PAN_STEP }],
   ]);
+  /** WebKit lets a sticky grid item go sideways with a page read from right to left, so what stays over the page sticks inside a plain box filling the page's cell. */
+  const OVER_THE_PAGE = "col-start-1 row-start-1";
 
   let {
     pages,
@@ -1885,25 +1887,27 @@
         {/each}
       </div>
     {/each}
-    <div
-      class="sticky inset-s-none inset-bs-none col-start-1 row-start-1"
-      style:width="{spaceWidth}px"
-      style:height="{spaceHeight}px"
-    >
-      {@render overlay()}
-      <div dir={uiDirection} class="contents">
-        <PageProblem
-          failedPage={failedInSpread}
-          retryingPage={retryingInSpread}
-          slowPage={isSlowSaid ? loadingInSpread : undefined}
-          surface={problemPage !== undefined && isLeftOnGround(problemPage)
-            ? background
-            : pageCell.surface}
-          {bookTitle}
-          onTryAgain={tryAgain}
-          {onNextPage}
-          {onFocusLeft}
-        />
+    <div class={OVER_THE_PAGE}>
+      <div
+        class="sticky inset-s-none inset-bs-none"
+        style:width="{spaceWidth}px"
+        style:height="{spaceHeight}px"
+      >
+        {@render overlay()}
+        <div dir={uiDirection} class="contents">
+          <PageProblem
+            failedPage={failedInSpread}
+            retryingPage={retryingInSpread}
+            slowPage={isSlowSaid ? loadingInSpread : undefined}
+            surface={problemPage !== undefined && isLeftOnGround(problemPage)
+              ? background
+              : pageCell.surface}
+            {bookTitle}
+            onTryAgain={tryAgain}
+            {onNextPage}
+            {onFocusLeft}
+          />
+        </div>
       </div>
     </div>
     {#if pageLight !== undefined}
