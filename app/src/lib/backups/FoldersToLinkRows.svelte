@@ -57,46 +57,50 @@
     {@const name = nameOf(folder)}
     <li
       class={[
-        "flex items-center gap-lg py-sm ps-lg min-block-native-row-two",
+        "flex flex-wrap items-center gap-native-row-gap gap-y-sm py-sm ps-lg min-block-native-row-two",
         onGiveUp === undefined ? "pe-md" : "pe-native-row-end",
         rowClass,
       ]}
     >
-      <Icon name="folder" class="shrink-0 text-muted" />
-      <span class="flex flex-1 flex-col min-inline-none">
-        <span class="text-body tracking-native-row-title wrap-anywhere">
-          {name}
-        </span>
-        <span class="text-native-row-subtitle wrap-anywhere text-muted">
-          {wasOf(folder)}
+      <span class="flex flex-1 items-center gap-native-row-gap max-inline-full">
+        <Icon name="folder" class="shrink-0 text-muted" />
+        <span class="flex flex-1 flex-col min-inline-none">
+          <span class="text-body tracking-native-row-title">
+            {name}
+          </span>
+          <span class="text-native-row-subtitle text-muted">
+            {wasOf(folder)}
+          </span>
         </span>
       </span>
-      <Button
-        type="button"
-        variant="plain"
-        aria-label={m.backups_link_folder({ name })}
-        aria-disabled={isLinking || undefined}
-        class="shrink-0 px-md"
-        onclick={() => {
-          if (!isLinking) {
-            onLink(folder);
-          }
-        }}
-      >
-        {m.backups_link()}
-      </Button>
-      {#if onGiveUp !== undefined}
-        <RowActionButton
-          label={m.library_remove_folder_label({ name })}
-          tooltip={m.library_remove_folder()}
-          class={FOLDER_ACTION}
+      <span class="ms-auto flex items-center gap-native-row-gap">
+        <Button
+          type="button"
+          variant="plain"
+          aria-label={m.backups_link_folder({ name })}
+          aria-disabled={isLinking || undefined}
+          class="shrink-0 px-md"
           onclick={() => {
-            onGiveUp(folder);
+            if (!isLinking) {
+              onLink(folder);
+            }
           }}
         >
-          <Icon name="folder-minus" />
-        </RowActionButton>
-      {/if}
+          {m.backups_link()}
+        </Button>
+        {#if onGiveUp !== undefined}
+          <RowActionButton
+            label={m.library_remove_folder_label({ name })}
+            tooltip={m.library_remove_folder()}
+            class={FOLDER_ACTION}
+            onclick={() => {
+              onGiveUp(folder);
+            }}
+          >
+            <Icon name="folder-minus" />
+          </RowActionButton>
+        {/if}
+      </span>
     </li>
   {/each}
 </ul>

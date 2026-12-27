@@ -113,6 +113,9 @@ const FULL_ROWS = [
   "library settings with a folder that looks empty",
   "library settings with two folders counting",
   "first launch folder linking with two folders counting",
+  "library settings with folders to link",
+  "backups after a restore",
+  "first launch folders from a backup",
 ] as const;
 /** Rows whose control stands beside the words until one of them needs the control's room. */
 const ROWS_WITH_A_CONTROL = [
@@ -123,6 +126,16 @@ const ROWS_WITH_A_CONTROL = [
       page.locator("[data-slot=item]", { hasText: "Old comics" }),
     words: "[data-slot=item-content]",
     control: (row: Locator) => row.getByRole("button", { name: /^Remove / }),
+  },
+  {
+    name: "library settings with folders to link",
+    movesAt: [320],
+    row: (page: Page) =>
+      page
+        .getByRole("listitem")
+        .filter({ has: page.getByRole("button", { name: /^Link / }) }),
+    words: ":scope > span:first-child",
+    control: (row: Locator) => row.getByRole("button", { name: /^Link / }),
   },
 ] as const;
 const HELD_CONTROLS = [
