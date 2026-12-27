@@ -337,6 +337,9 @@ test.describe(
         await button(sheet, "Save…").tap();
         await held.asked("saveBackupCopy");
         await workOn(page);
+        await expect(sheet.getByRole("progressbar")).toHaveCount(0);
+        held.work.reach("savingCopy", "saving");
+        await workOn(page);
 
         const saving = bar(sheet, "Saving");
         await expect(saving).toBeVisible();

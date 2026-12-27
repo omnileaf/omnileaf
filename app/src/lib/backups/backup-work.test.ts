@@ -430,6 +430,8 @@ test("Back up now and Save a copy are busy on a page opened mid-way", async () =
   at.hold();
   void left.backUpNow();
   void leftCopy.saveCopy();
+  await settled();
+  at.work.reach("savingCopy", "saving");
   const works = at.reload();
   const page = at.backupsPage(works);
   const copy = at.copy(works);

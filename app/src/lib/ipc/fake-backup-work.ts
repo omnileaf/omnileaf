@@ -88,7 +88,10 @@ export class FakeBackupWork {
     this.#change(
       this.#list.works.map((work) =>
         work.kind.kind === "gettingFile" && work.outcome === null
-          ? { ...work, stage: "gettingFile", fetched: { bytes, listedBytes } }
+          ? {
+              ...this.#atStage(work, "gettingFile"),
+              fetched: { bytes, listedBytes },
+            }
           : work,
       ),
     );
@@ -143,14 +146,22 @@ export class FakeBackupWork {
         }
         return picked;
       },
-      saveBackupCopy: (...asked) =>
-        this.#run(
-          { kind: "savingCopy" },
-          "saving",
-          answers.saveBackupCopy,
+      saveBackupCopy: (...asked) => {
+        const id = this.#begin({ kind: "savingCopy" }, "saving");
+        return this.#follow(
+          id,
+          async (...args: typeof asked) => {
+            this.#reach(id, "picking");
+            const outcome = await answers.saveBackupCopy(...args);
+            if (outcome.kind !== "cancelled") {
+              this.#reach(id, "saving");
+            }
+            return outcome;
+          },
           asked,
           (outcome) => ({ kind: "copySaved", outcome }),
-        ),
+        );
+      },
       chooseBackup: () =>
         this.#fetch({ kind: "file" }, answers.chooseBackup, []),
       chooseRecentBackup: (...asked) =>
@@ -315,10 +326,18 @@ export class FakeBackupWork {
     return id;
   }
 
+  #atStage(work: Work, stage: Work["stage"]): Work {
+    const beganAtMs =
+      work.stage === "picking" && stage !== "picking"
+        ? this.now()
+        : work.beganAtMs;
+    return { ...work, stage, beganAtMs };
+  }
+
   #reach(id: number, stage: Work["stage"]): void {
     this.#change(
       this.#list.works.map((work) =>
-        work.id === id ? { ...work, stage } : work,
+        work.id === id ? this.#atStage(work, stage) : work,
       ),
     );
   }
