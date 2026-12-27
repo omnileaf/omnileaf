@@ -16,7 +16,7 @@ import {
 function pageHistory() {
   const listeners = new Set<(landing: Event) => void>();
   const entries = { pushed: 0, backed: 0, steps: [] as number[] };
-  const page = { isOnOverlayEntry: true, level: 0 };
+  const page = { isOnOverlayEntry: true, level: 0, isStepping: false };
   const history: PageHistory = {
     push: () => {
       entries.pushed += 1;
@@ -32,6 +32,7 @@ function pageHistory() {
       entries.backed += steps;
       entries.steps.push(steps);
     },
+    isStepping: () => page.isStepping,
     onBack: (listener) => {
       listeners.add(listener);
       return () => {
@@ -46,6 +47,9 @@ function pageHistory() {
       page.isOnOverlayEntry = false;
     },
     listening: () => listeners.size,
+    steps: (isStepping: boolean) => {
+      page.isStepping = isStepping;
+    },
     goBack: () => {
       const landing = new Event("popstate");
       page.level -= 1;
@@ -794,6 +798,7 @@ function browser(engine: Engine = "chromium") {
     back: (steps) => {
       step(-steps);
     },
+    isStepping: () => queued.length > 0,
     onBack: (listener) => {
       listeners.add(listener);
       return () => {
@@ -1246,3 +1251,100 @@ test("counts no entry to come for an overlay that has its own, was handed one or
   expect([whileOpen, onceHandedOver, openedWhileLeaving]).toEqual([0, 0, 1]);
   expect(overlays.entriesToCome()).toBe(0);
 });
+
+/** What a closing menu leaves on its way, with a Back pressed over it that counts how often it was made. */
+async function backOverAClosingMenu(presses: number) {
+  const delays = fakeDelays();
+  const { overlays, page } = overlayBack(true, delays.after);
+  const release = overlays.hold(() => undefined);
+  release();
+  await settle();
+  const made = { backs: 0 };
+  for (let press = 0; press < presses; press += 1) {
+    overlays.makesBackWait(() => {
+      made.backs += 1;
+    });
+  }
+  return { overlays, page, delays, made };
+}
+
+test("has a Back that waited wait again for what closes just as its turn comes", async () => {
+  const { overlays, page, delays, made } = await backOverAClosingMenu(1);
+  const release = overlays.hold(() => undefined);
+  page.goBack();
+  release();
+  await settle();
+
+  delays.pass(0);
+  const whileClosing = made.backs;
+  page.goBack();
+  delays.pass(0);
+
+  expect(page.entries.steps).toEqual([1, 1]);
+  expect([whileClosing, made.backs]).toEqual([0, 1]);
+});
+
+test("has a Back that waited wait for the page to come back to itself from the Back before it", async () => {
+  const { page, delays, made } = await backOverAClosingMenu(2);
+  page.goBack();
+  delays.pass(0);
+  const first = made.backs;
+  page.goBack();
+  page.steps(true);
+  delays.pass(0);
+  const whileReturning = made.backs;
+
+  page.steps(false);
+  page.goBack();
+  delays.pass(0);
+
+  expect([first, whileReturning, made.backs]).toEqual([1, 1, 2]);
+});
+
+test("makes a Back that waited for a step that never lands", async () => {
+  const { page, delays, made } = await backOverAClosingMenu(1);
+  page.goBack();
+  page.steps(true);
+  delays.pass(0);
+  page.steps(false);
+
+  delays.pass(GIVE_BACK_SETTLES_MS);
+  delays.pass(0);
+
+  expect(made.backs).toBe(1);
+});
+
+test("lets the Back after two that waited through at once, though the first closed all there was and SvelteKit starts no navigation for the second", async () => {
+  const at = browser();
+  await closeMenu(at);
+  const dialog = openIn(at.overlays);
+
+  at.pressBack(2);
+  await at.settle(false);
+
+  expect([dialog.isOpen(), at.page()]).toEqual([false, "/settings"]);
+  expect(at.overlays.makesBackWait(() => undefined)).toBe(false);
+});
+
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`hands a sheet's entry over while the menu on it is still giving its own back in ${engine}`, async () => {
+    const at = browser(engine);
+    const sheet = openIn(at.overlays);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays);
+    sheet.close();
+    await at.settle();
+    const entriesHeld = at.overlayEntries();
+
+    at.pressBack();
+    await at.settle();
+
+    expect(at.stepsAsked()).toEqual([-1, -1]);
+    expect(entriesHeld).toBe(1);
+    expect([dialog.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+      false,
+      "/settings/backups",
+      0,
+    ]);
+  });
+}

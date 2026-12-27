@@ -19,6 +19,7 @@ import {
   depth,
   entryStateOf,
   followsHistoryForBack,
+  historySteps,
   letBacksWaitFor,
   type OpenOverPage,
   tellAndroidHowFarBack,
@@ -37,6 +38,8 @@ export interface PushedEntry {
 export interface PageHistory {
   push(): PushedEntry;
   back(steps: number): void;
+  /** Whether a step someone asked for is still to land, the page's own way back from a Back it stayed open for among them. */
+  isStepping(): boolean;
   onBack(listener: (landing: Event) => void): () => void;
 }
 
@@ -253,10 +256,10 @@ export class OverlayBack implements OpenOverPage {
     );
   }
 
-  /** SvelteKit may be in the middle of asking about the landing that ends the wait, and has its answer by the next microtask. */
+  /** A page asked about the landing that ends the wait may send history back to itself, which it has asked for by the next task. */
   #takeWaitingBackSoon(): void {
     if (this.#backsWaiting.length > 0) {
-      queueMicrotask(() => {
+      this.#after(0, () => {
         this.#takeWaitingBack();
       });
     } else {
@@ -270,17 +273,18 @@ export class OverlayBack implements OpenOverPage {
     if (
       back === undefined ||
       this.#isSettling() ||
-      this.#keptPageFrom !== undefined ||
       this.#stopAwaitingBack !== undefined
     ) {
       return;
     }
-    this.#backsWaiting = later;
     this.#stopAwaitingBack = this.#after(GIVE_BACK_SETTLES_MS, () => {
       this.#stopAwaitingBack = undefined;
       this.#takeWaitingBackSoon();
     });
-    back();
+    if (!this.#history.isStepping()) {
+      this.#backsWaiting = later;
+      back();
+    }
   }
 
   #isSettling(): boolean {
@@ -441,12 +445,7 @@ export class OverlayBack implements OpenOverPage {
   #isHandedOver(released: readonly HeldEntry[]): boolean {
     const [closed, ...others] = released;
     const opened = this.#held.find((entry) => isAwaitingEntry(entry));
-    if (
-      closed === undefined ||
-      opened === undefined ||
-      others.length > 0 ||
-      this.#isSettling()
-    ) {
+    if (closed === undefined || opened === undefined || others.length > 0) {
       return false;
     }
     opened.pushed = closed.pushed;
@@ -492,6 +491,7 @@ const windowHistory: PageHistory = {
   back: (steps) => {
     history.go(-steps);
   },
+  isStepping: () => historySteps.isUnderWay,
   onBack: (listener) => {
     addEventListener("popstate", listener);
     return () => {
