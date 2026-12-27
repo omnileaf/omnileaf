@@ -28,7 +28,7 @@ const LABEL_ICON = {
 
 const DISABLED_LABEL = "disabled:text-native-on-control-disabled";
 
-const DISABLED = {
+export const ANDROID_DISABLED = {
   primary: `disabled:bg-native-control-disabled ${DISABLED_LABEL}`,
   secondary: `disabled:bg-native-control-disabled ${DISABLED_LABEL}`,
   outline: `disabled:inset-ring-native-control-disabled ${DISABLED_LABEL}`,
@@ -70,7 +70,7 @@ export function androidButtonStates(
   const focusedLayer = isStandardIconButton(variant, isIconOnly)
     ? FOCUSED_STANDARD_ICON_LAYER
     : FOCUSED_LAYER[variant];
-  return `${RIPPLE} transition-shape ${RESTING_SHAPE[size]} ${PRESSED_SHAPE[size]} ${DISABLED[variant]} ${focusedLayer} ${icon}`;
+  return `${RIPPLE} transition-shape ${RESTING_SHAPE[size]} ${PRESSED_SHAPE[size]} ${ANDROID_DISABLED[variant]} ${focusedLayer} ${icon}`;
 }
 
 export const ANDROID_PHONE_OPEN_MENU_BUTTON =

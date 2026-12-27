@@ -1,4 +1,5 @@
 import { cn } from "#lib/components/cn.ts";
+import { ANDROID_DISABLED } from "#lib/components/ui/button/android-button.ts";
 import type { ButtonLook } from "#lib/components/ui/button/index.ts";
 import type { ButtonVariant } from "#lib/components/ui/button/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
@@ -31,6 +32,8 @@ const KIND_CLASSES = {
   outline: "enabled:hover:bg-hover enabled:active:bg-pressed",
 } as const satisfies Record<StepButtonKind, string>;
 
+const ANDROID_PRIMARY_OFF = `${ANDROID_DISABLED.primary} disabled:opacity-100`;
+
 const SETUP_VARIANTS = {
   primary: "primary",
   quiet: "secondary",
@@ -45,7 +48,12 @@ export function stepButtonClass(
   kind: StepButtonKind,
   platform: Platform,
 ): string {
-  return usesSetupPages(platform)
-    ? cn(SETUP_BUTTON, SETUP_KIND_CLASSES[kind])
-    : cn(STEP_BUTTON, KIND_CLASSES[kind]);
+  if (usesSetupPages(platform)) {
+    return cn(SETUP_BUTTON, SETUP_KIND_CLASSES[kind]);
+  }
+  return cn(
+    STEP_BUTTON,
+    KIND_CLASSES[kind],
+    platform === "android" && kind === "primary" && ANDROID_PRIMARY_OFF,
+  );
 }
