@@ -4,4 +4,4 @@ area: library
 credit: [kaiserbh]
 ---
 
-When Omnileaf puts books into another series, for example after their files were tagged, the title, details, tags, categories and 18+ mark you gave the old series now go along.
+When Omnileaf puts all books of a series into another one, for example after you tagged their files, what you set on the old series now goes along.
