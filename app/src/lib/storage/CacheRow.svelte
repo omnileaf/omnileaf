@@ -25,12 +25,15 @@
   class={[
     "flex items-center",
     phone.isOn
-      ? "gap-lg py-sm ps-lg pe-xl min-block-native-row-two"
+      ? "flex-wrap gap-x-lg gap-y-sm py-sm ps-lg pe-xl min-block-native-row-two"
       : "gap-md px-lg py-md",
   ]}
 >
   <div
-    class={["flex flex-1 flex-col min-inline-none", !phone.isOn && "gap-2xs"]}
+    class={[
+      "flex flex-1 flex-col",
+      phone.isOn ? "max-inline-full" : "gap-2xs min-inline-none",
+    ]}
   >
     <span
       class={[
@@ -59,8 +62,9 @@
     class={[
       "shrink-0 rounded-full px-lg text-body font-medium disabled:opacity-60 desktop:rounded-shadcn-control desktop:px-md desktop:text-label desktop:min-block-pointer-button",
       android.isOn
-        ? "border-0 bg-native-accent-soft text-native-button/native-button font-native-button tracking-native-button text-native-on-button-secondary block-native-button"
+        ? "border-0 bg-native-accent-soft text-native-button/native-button font-native-button tracking-native-button text-native-on-button-secondary min-block-native-button"
         : "min-block-touch-target",
+      phone.isOn && "ms-auto",
     ]}
     onclick={onClear}
   >

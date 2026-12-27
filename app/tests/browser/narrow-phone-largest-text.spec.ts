@@ -116,6 +116,7 @@ const FULL_ROWS = [
   "library settings with folders to link",
   "backups after a restore",
   "first launch folders from a backup",
+  "storage settings",
 ] as const;
 /** Rows whose control stands beside the words until one of them needs the control's room. */
 const ROWS_WITH_A_CONTROL = [
@@ -136,6 +137,14 @@ const ROWS_WITH_A_CONTROL = [
         .filter({ has: page.getByRole("button", { name: /^Link / }) }),
     words: ":scope > span:first-child",
     control: (row: Locator) => row.getByRole("button", { name: /^Link / }),
+  },
+  {
+    name: "storage settings",
+    movesAt: [320],
+    row: (page: Page) =>
+      page.getByRole("listitem").filter({ hasText: "Cached pages" }),
+    words: ":scope > :first-child",
+    control: (row: Locator) => row.getByRole("button", { name: /^Clear / }),
   },
 ] as const;
 const HELD_CONTROLS = [
