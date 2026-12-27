@@ -10,7 +10,9 @@ import {
   letBacksWaitFor,
   onHistoryStep,
   stepBack,
+  takesBack,
 } from "./android-back";
+import { guardLeaving } from "./leave-guard";
 
 const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
 
@@ -186,6 +188,29 @@ test("answers Android's Back at once with whether a page lies beneath, before th
     false,
   ]);
   await arrived;
+});
+
+test("keeps Android's Back in the app without a step while what is shown may stay open on Back", () => {
+  history.replaceState(null, "");
+  const backsBefore = historySteps.backs;
+  const stopGuarding = guardLeaving(() => true);
+
+  const whileGuarded = [stepBack(), stepBack()];
+  stopGuarding();
+
+  expect(whileGuarded).toEqual([true, true]);
+  expect(historySteps.backs).toBe(backsBefore);
+  expect(stepBack()).toBe(false);
+});
+
+test("has Android ask the page about Back while what is shown may stay open on it, though no page lies beneath", () => {
+  history.replaceState(null, "");
+  const stopGuarding = guardLeaving(() => true);
+
+  const whileGuarded = takesBack();
+  stopGuarding();
+
+  expect([whileGuarded, takesBack()]).toEqual([true, false]);
 });
 
 test("gives Android's shell its step back by the name it calls", () => {

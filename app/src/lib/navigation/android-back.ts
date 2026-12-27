@@ -2,6 +2,7 @@ import { afterNavigate } from "$app/navigation";
 import { commands, type Platform } from "#lib/ipc/bindings.ts";
 
 import { type ArrivedBack, HistorySteps } from "./history-steps";
+import { isLeavingGuarded } from "./leave-guard";
 
 type AfterEachNavigation = (listener: () => void) => void;
 
@@ -186,17 +187,22 @@ function countEntriesPushed(): void {
   });
 }
 
+/** Whether Android has to ask the page about a Back, which it closes the app for by itself otherwise. */
+export function takesBack(): boolean {
+  return depth.canGoBack || isLeavingGuarded();
+}
+
 /** Tauri's bridge exists only inside the app's own shell, so a page in a plain browser has no command to call. */
 export function tellAndroidHowFarBack(): void {
   if (SHELL_BRIDGE in window) {
-    void commands.followBackHistory(depth.canGoBack);
+    void commands.followBackHistory(takesBack());
   }
 }
 
-/** Answers Android's Back from the page's own count, since a busy page or screen can take any length of time over the step itself. */
+/** Answers Android's Back from the page's own count, since a busy page or screen can take any length of time over the step itself. A Back too many is left at that while what is shown may stay open, as the app would close with it. */
 export function stepBack(): boolean {
   if (!historySteps.canStepBack(openOverPage.entriesToCome())) {
-    return false;
+    return isLeavingGuarded();
   }
   history.back();
   return true;
@@ -210,7 +216,7 @@ export function followHistoryForBack(
   platform: () => Platform,
   afterEachNavigation: AfterEachNavigation = afterNavigate,
   follow: () => Promise<unknown> = () =>
-    commands.followBackHistory(depth.canGoBack),
+    commands.followBackHistory(takesBack()),
 ): void {
   afterEachNavigation(() => {
     if (followsHistoryForBack(platform())) {
