@@ -13,12 +13,15 @@ use crate::network_share::share_of_tree;
 pub struct TreeStanding {
     pub is_volume_mounted: bool,
     pub is_granted: bool,
+    /// Is false only once the tree's provider said that it holds no such folder.
+    pub is_there: bool,
 }
 
 impl TreeStanding {
     const HELD: Self = Self {
         is_volume_mounted: true,
         is_granted: true,
+        is_there: true,
     };
 }
 

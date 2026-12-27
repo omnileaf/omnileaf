@@ -6,16 +6,26 @@ export function eventClockNow(): number {
   return new Event("now").timeStamp;
 }
 
-/** Follows each press from the finger landing to the end of its click, so a step can hold still under it. */
+/** Follows each press from the finger landing to the end of its click, so a page can hold still under it. */
 export class Presses {
   isInProgress: boolean = $state(false);
   #beganAt: number | undefined;
   #hasClicked = false;
   #ending: ReturnType<typeof setTimeout> | undefined;
+  #waiting: (() => void)[] = [];
 
   /** When the press being handled began, which for a key or a screen reader is its click. */
   get beganAt(): number {
     return this.#beganAt ?? eventClockNow();
+  }
+
+  /** Resolves once no press is in progress, at once when none is. */
+  async over(): Promise<void> {
+    while (this.isInProgress) {
+      await new Promise<void>((resolve) => {
+        this.#waiting.push(resolve);
+      });
+    }
   }
 
   follow(target: EventTarget): () => void {
@@ -80,5 +90,8 @@ export class Presses {
     this.isInProgress = false;
     this.#beganAt = undefined;
     this.#hasClicked = false;
+    for (const resolve of this.#waiting.splice(0)) {
+      resolve();
+    }
   }
 }

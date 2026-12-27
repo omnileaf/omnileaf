@@ -74,6 +74,7 @@ struct Grant {
 pub(crate) struct Standing {
     is_volume_mounted: bool,
     is_granted: bool,
+    is_there: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -194,6 +195,7 @@ impl From<Standing> for TreeStanding {
         Self {
             is_volume_mounted: standing.is_volume_mounted,
             is_granted: standing.is_granted,
+            is_there: standing.is_there,
         }
     }
 }
@@ -531,8 +533,8 @@ mod tests {
     }
 
     #[test]
-    fn reads_how_a_tree_stands_with_its_volume_and_its_grant() {
-        let reply = r#"{"isVolumeMounted":false,"isGranted":true}"#;
+    fn reads_how_a_tree_stands_with_its_volume_its_grant_and_its_folder() {
+        let reply = r#"{"isVolumeMounted":false,"isGranted":true,"isThere":false}"#;
 
         let standing = TreeStanding::from(serde_json::from_str::<Standing>(reply).unwrap());
 
@@ -541,13 +543,19 @@ mod tests {
             TreeStanding {
                 is_volume_mounted: false,
                 is_granted: true,
+                is_there: false,
             }
         );
     }
 
     #[test]
     fn refuses_a_standing_that_leaves_a_fact_out() {
-        assert!(serde_json::from_str::<Standing>(r#"{"isVolumeMounted":true}"#).is_err());
+        for reply in [
+            r#"{"isVolumeMounted":true}"#,
+            r#"{"isVolumeMounted":true,"isGranted":true}"#,
+        ] {
+            assert!(serde_json::from_str::<Standing>(reply).is_err());
+        }
     }
 
     #[test]

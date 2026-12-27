@@ -28,10 +28,12 @@ private val DELETING_BOUND = 20.seconds
 
 /**
  * Answers a scan's calls on the thread that asks, since they come eight at once and the queue to Android's main thread
- * holds eight, which stops the app for good once the main thread has to add to it itself.
+ * holds eight, which stops the app for good once the main thread has to add to it itself. How a tree stands is answered
+ * there too, since the library's first page asks for it while the main thread is still busy drawing that page.
  */
 internal class FolderCalls(
     private val trees: DocumentTrees,
+    private val standings: TreeStandings,
     private val scope: CoroutineScope,
 ) {
     /** Hands this to the Rust side, which finds the entry and `answer` by their names. */
@@ -84,6 +86,11 @@ internal class FolderCalls(
                 val deleting = requireNotNull(document) { "delete a document without naming it" }
                 scope.withinBound(DELETING_BOUND) { _ -> trees.delete(tree, deleting) }
                 null
+            }
+
+            "treeStanding" -> {
+                val isThere = isThere { scope.withinBound(DESCRIBING_BOUND) { signal -> standings.checkTop(tree, signal) } }
+                standings.of(tree).put("isThere", isThere)
             }
 
             else -> {

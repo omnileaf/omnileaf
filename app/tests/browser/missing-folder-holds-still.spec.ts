@@ -1,0 +1,186 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { MissingFolder } from "../../src/lib/ipc/bindings.ts";
+import { emitFakeEvent } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  fakeAppInfo,
+  test as base,
+} from "./fixtures.ts";
+import {
+  answerOnceReleased,
+  type HeldReads,
+  releaseEvery,
+} from "./held-reads.ts";
+import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+
+declare global {
+  interface Window {
+    __coverTops?: number[];
+  }
+}
+
+const HIDDEN = 2;
+const EVERY_SERIES = sampleSeries(8);
+const STILL_THERE = EVERY_SERIES.slice(HIDDEN);
+const COMICS_GONE = {
+  folder: {
+    id: "5a4d1e00-0000-4000-8002-000000000002",
+    kind: "linked",
+    name: "Comics",
+    location: "/media/Comics",
+    isAvailable: false,
+  },
+  problem: { kind: "missing" },
+  hiddenSeries: HIDDEN,
+  isShownAnyway: false,
+} as MissingFolder;
+
+const state = { listed: EVERY_SERIES, missing: [] as MissingFolder[] };
+const hiddenCounts: HeldReads = { isHolding: false, waiting: [] };
+
+const test = base.extend({
+  backend: async ({ platform }, use) => {
+    await use({
+      ...DEFAULT_BACKEND,
+      appInfo: () => fakeAppInfo(platform ?? "linux"),
+      librarySeries: pagedSeries(() => state.listed),
+      librarySeriesCount: () => state.listed.length,
+      missingLibraryFolders: () => [...state.missing],
+      libraryHiddenSeriesCount: async () => {
+        await answerOnceReleased(hiddenCounts);
+        return state.missing.length === 0 ? 0 : HIDDEN;
+      },
+    });
+  },
+});
+
+function takeComicsAway(): void {
+  state.missing = [COMICS_GONE];
+  state.listed = STILL_THERE;
+}
+
+function card(page: Page): Locator {
+  return page.getByRole("status").filter({ hasText: "Comics isn’t there" });
+}
+
+function coverOf(page: Page, title: string): Locator {
+  return page
+    .getByRole("list", { name: "Series" })
+    .getByRole("link", { name: title });
+}
+
+/** Notes where the first cover is on every frame that shows one. */
+async function watchTheFirstCover(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const tops: number[] = [];
+    window.__coverTops = tops;
+    const look = () => {
+      const cover = document.querySelector("ul[aria-label='Series'] a");
+      if (cover !== null) {
+        tops.push(Math.round(cover.getBoundingClientRect().top));
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+}
+
+async function pressOn(page: Page, cover: Locator): Promise<void> {
+  const { x, y, width, height } = await boxOf(cover);
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+}
+
+/** Lets a folder go away and waits until the page has every answer about it. */
+async function hearThatComicsWent(page: Page): Promise<void> {
+  takeComicsAway();
+  const answers = page.waitForFunction(() => {
+    const { asked, unanswered } = window.__omnileafFakeCommands?.() ?? {
+      asked: 0,
+      unanswered: 1,
+    };
+    return asked > 0 && unanswered === 0;
+  });
+  await emitFakeEvent(page, "library-changed");
+  await answers;
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(done);
+        });
+      }),
+  );
+}
+
+test.describe("a missing folder on a phone", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(
+      platform !== "android" && platform !== "ios",
+      "only phones show the notice above the covers",
+    );
+    state.listed = EVERY_SERIES;
+    state.missing = [];
+    releaseEvery(hiddenCounts);
+  });
+
+  test("shows its notice with the first covers, which stay where they came", async ({
+    page,
+  }) => {
+    takeComicsAway();
+    hiddenCounts.isHolding = true;
+    await watchTheFirstCover(page);
+
+    await page.goto("/");
+    await expect(coverOf(page, STILL_THERE[0]?.title ?? "")).toBeVisible();
+    await expect(card(page)).toBeVisible();
+    releaseEvery(hiddenCounts);
+    await expect(page.locator("[data-slot=series-count]")).toContainText(
+      `${String(HIDDEN)} hidden`,
+    );
+
+    const tops = await page.evaluate(() => window.__coverTops ?? []);
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  test("leaves the covers under a finger until its tap has opened one", async ({
+    page,
+  }) => {
+    const [pressed] = STILL_THERE.slice(1);
+    if (pressed === undefined) {
+      throw new Error("the library lists no cover to press");
+    }
+    await page.goto("/");
+    const cover = coverOf(page, pressed.title);
+    await expect(cover).toBeVisible();
+    const before = await boxOf(cover);
+
+    await pressOn(page, cover);
+    await hearThatComicsWent(page);
+    const during = await boxOf(cover);
+    await page.mouse.up();
+
+    expect(during).toEqual(before);
+    await expect(page).toHaveURL(new RegExp(`/series/${pressed.id}$`));
+  });
+
+  test("shows its notice once a finger that opened nothing has lifted", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const heading = page.getByRole("heading", { level: 1, name: "Library" });
+    await expect(coverOf(page, STILL_THERE[0]?.title ?? "")).toBeVisible();
+
+    await pressOn(page, heading);
+    await hearThatComicsWent(page);
+    const shownUnderTheFinger = await card(page).count();
+    await page.mouse.up();
+
+    await expect(card(page)).toBeVisible();
+    await expect(coverOf(page, EVERY_SERIES[0]?.title ?? "")).toHaveCount(0);
+    expect(shownUnderTheFinger).toBe(0);
+  });
+});

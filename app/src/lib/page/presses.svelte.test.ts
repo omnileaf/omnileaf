@@ -62,3 +62,26 @@ test("begins a click made without a finger at the click itself", () => {
 
   expect(presses.beganAt).toBe(byKey.timeStamp);
 });
+
+test("lets what waits for a press go on once it is over, and at once when there is none", async () => {
+  const heard: string[] = [];
+  await presses.over();
+  send("pointerdown");
+  const waiting = presses.over().then(() => heard.push("over"));
+  send("pointerup");
+  await Promise.resolve();
+  heard.push("lifted");
+  vi.runAllTimers();
+  await waiting;
+
+  expect(heard).toEqual(["lifted", "over"]);
+});
+
+test("lets what waits for a press go on once nothing follows presses any more", async () => {
+  send("pointerdown");
+  const waiting = presses.over();
+
+  stop();
+
+  await expect(waiting).resolves.toBeUndefined();
+});

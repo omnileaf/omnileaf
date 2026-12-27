@@ -42,6 +42,7 @@
     countSeries,
     listed,
     libraryChanges,
+    untilMovable,
     covers,
     kept,
     keeps,
@@ -57,6 +58,7 @@
     countSeries: () => Promise<CountResult>;
     listed: unknown;
     libraryChanges: number;
+    untilMovable?: () => Promise<void>;
     covers: Omit<
       ComponentProps<typeof SeriesCovers>,
       "series" | "isComplete" | "total" | "onNearEnd" | "group"
@@ -81,6 +83,7 @@
     (after) => listSeries(after),
     keptAtStart?.series,
     (rows) => seriesThrough(listedSection, rows, listedBy()),
+    () => untilMovable?.() ?? Promise.resolve(),
   );
   let count: number | undefined = $state(keptAtStart?.count);
   /** How many series the list shown is to grow to, which a count read for another list than that one says nothing of. */

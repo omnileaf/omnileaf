@@ -8,7 +8,7 @@
 
   import ChangeHomeRow from "./ChangeHomeRow.svelte";
   import HomeCard from "./HomeCard.svelte";
-  import { eventClockNow, type Presses } from "./presses.svelte.ts";
+  import { eventClockNow, type Presses } from "#lib/page/presses.svelte.ts";
   import StepBadge from "./StepBadge.svelte";
   import StepButton from "./StepButton.svelte";
   import StepFrame from "./StepFrame.svelte";

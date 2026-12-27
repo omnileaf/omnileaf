@@ -66,7 +66,7 @@ public class FolderAccessPlugin
         private val handedDocuments = HandedDocuments(activity)
 
         init {
-            FolderCalls(trees, scope).serve()
+            FolderCalls(trees, TreeStandings(activity.applicationContext, grants), scope).serve()
         }
 
         @Command
@@ -134,19 +134,6 @@ public class FolderAccessPlugin
                 null
             }
         }
-
-        @Command
-        public fun treeStanding(invoke: Invoke) {
-            val args = invoke.parseArgs(GrantArgs::class.java)
-            scope.answer(invoke) {
-                val tree = args.uri.toUri()
-                val address = requireNotNull(treeAddressOf(tree)) { "ask after an address that is no tree" }
-                val volumes = host.getSystemService(StorageManager::class.java).volumes()
-                JSObject()
-                    .put("isVolumeMounted", volumes.isMounted(volumeIdOf(address)))
-                    .put("isGranted", grants.canRead(tree))
-            }
-        }
     }
 
 /** Tauri's Rust side blocks until the plugin answers, so even an exception nobody expected must answer it. */
@@ -188,12 +175,6 @@ private fun folderPickerIntent(start: DocumentAddress): Intent =
     Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         .addFlags(READ_WRITE_GRANT)
         .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(start.authority, start.documentId))
-
-private fun treeAddressOf(tree: Uri): DocumentAddress? {
-    val authority = tree.authority ?: return null
-    val id = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return null
-    return DocumentAddress(authority, id)
-}
 
 /** The Files app opens a folder when it is handed the folder's document address with the directory type. */
 private fun folderViewIntent(

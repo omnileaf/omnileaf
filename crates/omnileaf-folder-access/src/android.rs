@@ -127,10 +127,8 @@ impl<R: Runtime> FolderAccess<R> {
             .run_mobile_plugin(RELEASE_GRANT, GrantRequest::of(tree))
     }
 
-    pub fn standing(&self, tree: &TreeUri) -> Result<TreeStanding, PluginInvokeError> {
-        let standing: Standing = self
-            .0
-            .run_mobile_plugin(TREE_STANDING, GrantRequest::of(tree))?;
+    pub fn standing(&self, tree: &TreeUri) -> io::Result<TreeStanding> {
+        let standing: Standing = ask(TREE_STANDING, &DocumentRequest::children_of(tree, None))?;
         Ok(standing.into())
     }
 }
