@@ -9,6 +9,7 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.EOFException
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -82,10 +83,32 @@ private class ServedBytes(
     }
 }
 
+/** Takes no more than [room] bytes, as a socket whose reader is stuck does. */
+private class Full(
+    private val exchange: Exchange,
+    private var room: Int,
+) : Exchange by exchange {
+    override val questions =
+        object : FilterOutputStream(exchange.questions) {
+            override fun write(
+                bytes: ByteArray,
+                offset: Int,
+                length: Int,
+            ) {
+                room -= length
+                if (room < 0) throw IOException("nothing more was taken")
+                out.write(bytes, offset, length)
+            }
+        }
+}
+
 /** Answers on threads of its own, as the helper process does. */
 private class ThreadHelper : TransferHelper<ServedBytes> {
     var rests = 0
     var refusal: Exception? = null
+
+    /** How many bytes it takes before it is full. */
+    var room = Int.MAX_VALUE
 
     /** Ends as soon as it has the document, as a killed process does. */
     var isGone = false
@@ -108,7 +131,7 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
                 }
             }
         }.apply { isDaemon = true }.start()
-        return ours
+        return Full(ours, room)
     }
 
     override fun rest() {
@@ -292,6 +315,20 @@ class TransfersTest {
         val silence = CountDownLatch(1)
         val document = ServedBytes().also { it.silence = silence }
         failsSoon { transfers.write(document).use { it.write(bytes) } }
+
+        failsSoon { transfers.read(ServedBytes(bytes)) }
+        silence.countDown()
+
+        assertArrayEquals(bytes, beside.submit<ByteArray> { readOnceAnswered() }.soon())
+    }
+
+    @Test
+    fun `a write given up on before all of it was sent ends once it is answered`() {
+        val silence = CountDownLatch(1)
+        val document = ServedBytes().also { it.silence = silence }
+        helper.room = READ_AT_ONCE + Int.SIZE_BYTES
+        failsSoon { transfers.write(document).use { it.write(bytes) } }
+        helper.room = Int.MAX_VALUE
 
         failsSoon { transfers.read(ServedBytes(bytes)) }
         silence.countDown()

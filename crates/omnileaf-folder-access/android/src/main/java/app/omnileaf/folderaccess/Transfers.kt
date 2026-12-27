@@ -236,11 +236,12 @@ public class ServedOutput internal constructor(
         return ServedInput(transfer)
     }
 
+    /** Waits for the helper's only answer, which never comes when the document could not be written. */
     private fun finish() {
         flush()
         transfer.answered {
             it.send(piece, 0)
-            if (DataInputStream(it.answers).readInt() != 0) throw IOException("the document could not be written")
+            DataInputStream(it.answers).readInt()
         }
     }
 }
