@@ -120,6 +120,7 @@ const FULL_ROWS = [
   "animation settings",
   "screenshot mode settings",
   "library tab settings",
+  "tag settings",
   "settings",
   "privacy settings",
 ] as const;
