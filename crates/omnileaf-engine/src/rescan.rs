@@ -93,21 +93,29 @@ pub(crate) struct Rescan {
     pub(crate) cut_short: Option<CutShort>,
 }
 
-#[derive(Clone, Copy)]
 pub(crate) enum CutShort {
     BeforeListing,
     /// The folder was listed, so it is there.
     AfterListing {
         unread: u32,
+        refusal: Option<Refusal>,
     },
+}
+
+/// What a scan leaves to the one that finishes it, once the storage no longer refuses to be read.
+#[derive(Clone)]
+pub(crate) struct Refusal {
+    pub(crate) left: u32,
+    /// The books that kept the others waiting, which are read after them.
+    pub(crate) late: BTreeSet<PathBuf>,
 }
 
 impl CutShort {
     /// How many of the books listed were left unread.
-    pub(crate) fn unread(self) -> u32 {
-        match self {
+    pub(crate) fn unread(&self) -> u32 {
+        match *self {
             Self::BeforeListing => 0,
-            Self::AfterListing { unread } => unread,
+            Self::AfterListing { unread, .. } => unread,
         }
     }
 }
@@ -140,6 +148,7 @@ pub(crate) async fn rescan(
     mut layout: Layout,
     removed_books: &RemovedBooks,
     series_renames: SeriesRenames,
+    read_last: &BTreeSet<PathBuf>,
     on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<Rescan, LibraryError> {
     let database = store.database();
@@ -164,7 +173,7 @@ pub(crate) async fn rescan(
         return Ok(RescanOutcome::FoundEmpty.into());
     }
     let planning = target.clone();
-    let (mut plan, to_read, evidence) = spawn_blocking(move || {
+    let (mut plan, mut to_read, evidence) = spawn_blocking(move || {
         let replaced = replacement_state.is_some();
         let has_old_files = replaced && stored.iter().any(|file| !file.rename_eligible);
         let mut replacement = replacement_state
@@ -190,6 +199,7 @@ pub(crate) async fn rescan(
         Ok::<_, omnileaf_db::Error>((plan, to_read, evidence))
     })
     .await??;
+    to_read.sort_by_key(|book| read_last.contains(&book.found.path));
     let removed = Box::pin(record_changed(
         store,
         &target,
@@ -200,11 +210,22 @@ pub(crate) async fn rescan(
         on_progress,
     ))
     .await;
-    if let Err(LibraryError::FolderFellSilent { unread, .. }) = &removed {
+    let cut = match &removed {
+        Err(LibraryError::FolderFellSilent { unread, .. }) => Some((*unread, None)),
+        Err(LibraryError::FolderReadsRefused {
+            unread, left, late, ..
+        }) => {
+            let (left, late) = (*left, late.clone());
+            Some((*unread, Some(Refusal { left, late })))
+        }
+        _ => None,
+    };
+    if let Some((unread, refusal)) = cut {
         let read_wrong = plan.finish().changes.unreadable_books.unwrap_or_default();
         return Ok(Rescan {
             cut_short: Some(CutShort::AfterListing {
-                unread: read_wrong.saturating_add(*unread),
+                unread: read_wrong.saturating_add(unread),
+                refusal,
             }),
             ..RescanOutcome::Unreachable.into()
         });

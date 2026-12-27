@@ -262,7 +262,7 @@ impl From<LibraryError> for IpcError {
             return Self::name_limit(limit);
         }
         let (code, message) = match error {
-            LibraryError::FolderUnreadable { .. } | LibraryError::FolderFellSilent { .. } => (
+            LibraryError::FolderUnreadable { .. } | LibraryError::FolderFellSilent { .. } | LibraryError::FolderReadsRefused { .. } => (
                 IpcErrorCode::FolderUnreadable,
                 "the folder could not be read",
             ),

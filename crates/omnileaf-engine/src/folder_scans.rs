@@ -134,9 +134,9 @@ pub enum ScanFailure {
 impl From<&LibraryError> for ScanFailure {
     fn from(error: &LibraryError) -> Self {
         match error {
-            LibraryError::FolderUnreadable { .. } | LibraryError::FolderFellSilent { .. } => {
-                Self::FolderUnreadable
-            }
+            LibraryError::FolderUnreadable { .. }
+            | LibraryError::FolderFellSilent { .. }
+            | LibraryError::FolderReadsRefused { .. } => Self::FolderUnreadable,
             LibraryError::FolderNotFound { .. } => Self::FolderNotFound,
             LibraryError::FolderAlreadyInLibrary { .. }
             | LibraryError::AndroidImportAlreadyQueued => Self::FolderAlreadyInLibrary,

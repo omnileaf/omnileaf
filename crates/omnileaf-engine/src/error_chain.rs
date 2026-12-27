@@ -1,5 +1,7 @@
 use std::{error::Error, io, iter};
 
+use omnileaf_formats::RefusedRead;
+
 #[must_use]
 pub fn describe_error(error: &dyn Error) -> String {
     let mut description = error.to_string();
@@ -18,6 +20,13 @@ pub fn has_timed_out(error: &(dyn Error + 'static)) -> bool {
     iter::successors(Some(error), |&error| error.source())
         .filter_map(|error| error.downcast_ref::<io::Error>())
         .any(|error| error.kind() == io::ErrorKind::TimedOut)
+}
+
+/// Whether a storage turned a read down somewhere down the error's causes.
+pub(crate) fn is_refused(error: &(dyn Error + 'static)) -> bool {
+    iter::successors(Some(error), |&error| error.source())
+        .filter_map(|error| error.downcast_ref::<io::Error>())
+        .any(RefusedRead::caused)
 }
 
 #[cfg(test)]

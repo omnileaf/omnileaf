@@ -21,6 +21,7 @@ use crate::{
     describe_error,
     library_layout::{Layout, find_books, folder_name},
     library_removal::bring_back_marked,
+    rescan::Refusal,
     saturating_u32::saturating_u32,
     scan_target::Target,
     skipped_types::SkippedType,
@@ -62,6 +63,7 @@ struct Tally {
     unread: UnreadBooks,
     series: BTreeSet<SeriesId>,
     moves: SeriesMoves,
+    refused: Option<Refusal>,
 }
 
 pub(crate) async fn find_books_in(
@@ -126,10 +128,16 @@ pub(crate) async fn walk_until(
     }
 }
 
-/// A folder read for the first time, up to where the scan gave way to others when it did.
+/// A folder read for the first time, up to where the scan ended.
 pub(crate) struct FirstScan {
     pub(crate) found: FolderScan,
-    pub(crate) gave_way: bool,
+    pub(crate) unfinished: Option<Unfinished>,
+}
+
+/// What a scan left to the one that finishes it.
+pub(crate) enum Unfinished {
+    GaveWay { left: u32 },
+    Refused(Refusal),
 }
 
 /// Leaves the books not yet read once the library is `wanted`.
@@ -161,9 +169,14 @@ pub(crate) async fn scan_until(
     }
     recorded.transpose()?;
     settled?;
-    if gave_way {
-        tally.leave_the_rest(saturating_u32(layout.books.len()));
-    }
+    let total = saturating_u32(layout.books.len());
+    let unfinished = if gave_way {
+        let left = total.saturating_sub(tally.scanned);
+        tally.leave_the_rest(total);
+        Some(Unfinished::GaveWay { left })
+    } else {
+        tally.refused.take().map(Unfinished::Refused)
+    };
     let found = FolderScan {
         folder: None,
         name: folder_name(&target.folder),
@@ -174,7 +187,7 @@ pub(crate) async fn scan_until(
         unreadable_folders: Some(saturating_u32(layout.unreadable_folders.len())),
         skipped_types: tally.unread.skipped.into(),
     };
-    Ok(FirstScan { found, gave_way })
+    Ok(FirstScan { found, unfinished })
 }
 
 async fn record_batches(
@@ -221,6 +234,9 @@ async fn record_batches(
         if let Err(silent) = reader.check_silence(total.saturating_sub(tally.scanned)) {
             tally.leave_the_rest(total);
             tracing::warn!(error = %describe_error(&silent), "add only the books read so far");
+            if let LibraryError::FolderReadsRefused { left, late, .. } = silent {
+                tally.refused = Some(Refusal { left, late });
+            }
             break;
         }
     }

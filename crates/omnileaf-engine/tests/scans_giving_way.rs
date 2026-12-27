@@ -24,7 +24,7 @@ use omnileaf_engine::{
     LibraryError, LibraryListing, PowerMode, RescanConditions, RescanOutcome, ResultKept,
     RootLocator, ScanId, ScanStep, ScanTask, SeriesBookListing, Storage as StorageKind, TreeUri,
 };
-use omnileaf_formats::{Details, Entry, LocalStorage, Storage, StoredFile};
+use omnileaf_formats::{Details, Entry, LocalStorage, RefusedRead, Storage, StoredFile};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_png};
 use support::{FixedClock, ScratchFolder};
 use tokio::{
@@ -39,6 +39,7 @@ const DEVICE: &str = "Sample Device Library";
 const CLOUD_SERIES: &str = "Sample Series 01";
 const DEVICE_SERIES: &str = "Sample Series 02";
 const BOOKS: usize = 40;
+const LATE_BOOK: usize = 12;
 /// Past the books a scan reads and records together, so some are recorded before it.
 const HELD_BOOK: usize = 36;
 const LONG_SILENT: Duration = Duration::from_secs(6);
@@ -55,6 +56,8 @@ struct Shelf {
     is_slow_only: AtomicBool,
     reached: Mutex<Option<mpsc::Sender<()>>>,
     listings: AtomicUsize,
+    late: Mutex<BTreeSet<PathBuf>>,
+    is_refusing: AtomicBool,
 }
 
 #[derive(Debug)]
@@ -75,6 +78,19 @@ impl Shelf {
 
     fn answers_again(&self) {
         self.held.lock().unwrap().clear();
+    }
+
+    /// Answers for the book too late, and refuses every other read until it has.
+    fn is_late_with(&self, book: usize) {
+        self.late.lock().unwrap().insert(book_file(book));
+    }
+
+    fn answers_late(&self) {
+        self.is_refusing.store(false, Ordering::SeqCst);
+    }
+
+    fn is_refusing(&self) -> bool {
+        self.is_refusing.load(Ordering::SeqCst)
     }
 
     fn is_held(&self, place: &Path) -> bool {
@@ -111,7 +127,18 @@ impl Storage for ShelfStorage {
 
     fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.0.answer(file);
+        if self.0.is_refusing() {
+            return Err(RefusedRead::error("an earlier read is unanswered".into()));
+        }
+        if self.0.late.lock().unwrap().contains(file) {
+            self.0.is_refusing.store(true, Ordering::SeqCst);
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         LocalStorage.open(&self.0.device.join(file))
+    }
+
+    fn refuses_reads(&self) -> bool {
+        self.0.is_refusing()
     }
 
     fn silent_for(&self) -> Option<Duration> {
@@ -208,6 +235,8 @@ impl Scanned {
             is_slow_only: AtomicBool::new(false),
             reached: Mutex::default(),
             listings: AtomicUsize::new(0),
+            late: Mutex::default(),
+            is_refusing: AtomicBool::new(false),
         });
         let storage: Arc<dyn Storage> = Arc::new(ShelfStorage(Arc::clone(&shelf)));
         let library = Library::open(home.path().to_path_buf(), FixedClock)
@@ -702,4 +731,78 @@ async fn a_folder_that_is_back_can_be_read_after_adding_it_again_gave_way() {
     scanned.gives_way_to_a_removal(adding).await;
 
     assert!(scanned.is_available(CLOUD).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn books_refused_after_one_that_came_late_are_read_once_the_app_has_answered() {
+    let scanned = Scanned::with_books_to_find("came-late").await;
+    let background = scanned.runs_in_the_background();
+    let mut told = scanned.library.folder_scans().subscribe();
+    scanned.shelf.is_late_with(LATE_BOOK);
+
+    scanned.rescans_for_the_page().await.await.unwrap();
+
+    assert!(scanned.shelf.is_refusing());
+    let (listed, listings) = (scanned.listed().await, scanned.listings());
+    assert!((1..BOOKS - 1).contains(&listed), "{listed}");
+    sleep(MOMENT).await;
+    assert_eq!(scanned.listings(), listings);
+    assert_eq!(outcomes_told(&mut told), []);
+    scanned.shelf.late.lock().unwrap().clear();
+    scanned.shelf.answers_late();
+    let outcome = scanned.keeps_an_outcome_in_time().await;
+    assert!(matches!(
+        outcome,
+        RescanOutcome::Rescanned(changes) if changes.unreadable_books == Some(0)
+    ));
+    assert_eq!(scanned.listed().await, BOOKS);
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_book_that_always_comes_late_keeps_no_other_from_being_read() {
+    let scanned = Scanned::with_books_to_find("always-late").await;
+    let background = scanned.runs_in_the_background();
+    scanned.shelf.is_late_with(1);
+    let shelf = Arc::clone(&scanned.shelf);
+    let answering = tokio::spawn(async move {
+        loop {
+            sleep(MOMENT).await;
+            shelf.answers_late();
+        }
+    });
+
+    scanned.rescans_for_the_page().await.await.unwrap();
+
+    let outcome = scanned.keeps_an_outcome_in_time().await;
+    assert!(matches!(
+        outcome,
+        RescanOutcome::Rescanned(changes) if changes.unreadable_books == Some(1)
+    ));
+    assert_eq!(scanned.listed().await, BOOKS - 1);
+    answering.abort();
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_import_whose_app_refuses_reads_is_finished_once_it_answers() {
+    let scanned = Scanned::new("import-refused").await;
+    scanned.write(0..BOOKS);
+    let background = scanned.runs_in_the_background();
+    scanned.shelf.is_late_with(LATE_BOOK);
+
+    scanned.imports().await.1.await.unwrap();
+
+    let left = scanned.library.folder_scans().current();
+    assert!(left.iter().all(|state| matches!(
+        state.task,
+        ScanTask::Importing {
+            step: ImportStep::Cancelled,
+            ..
+        }
+    )));
+    scanned.shelf.late.lock().unwrap().clear();
+    scanned.shelf.answers_late();
+    assert!(scanned.lists_every_book_in_time().await);
+    background.abort();
 }

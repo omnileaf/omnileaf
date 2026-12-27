@@ -3,7 +3,7 @@ mod android_importing;
 pub use android_importing::AndroidImport;
 
 use std::{
-    collections::{BTreeMap, btree_map},
+    collections::{BTreeMap, BTreeSet, btree_map},
     fs, io, mem,
     ops::ControlFlow,
     path::{Path, PathBuf},
@@ -108,11 +108,11 @@ use crate::{
     page_panels::PanelSessions,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
-    rescan::{CutShort, Rescan, SeriesRenames, rescan},
+    rescan::{CutShort, Refusal, Rescan, SeriesRenames, rescan},
     rescan_conditions::{RescanConditions, Storage},
     rescan_schedule::{Check, RescanSchedule},
     saturating_u32::saturating_u32,
-    scan::{FirstScan, find_books_in, scan_until, walk},
+    scan::{FirstScan, Unfinished, find_books_in, scan_until, walk},
     scan_counts::Uncounted,
     scan_target::{OpenRoot, Target},
     series_details::shown_details,
@@ -209,8 +209,9 @@ struct RescanRequest {
     removed_books: RemovedBooks,
     kept: ResultKept,
     series_renames: SeriesRenames,
-    /// Finishes a scan that gave way, and isn't tried once more by itself when it gives way too.
-    finishes_another: bool,
+    /// How many books the scan it finishes had left, of which it must leave fewer to be finished by itself in turn.
+    left_before: Option<u32>,
+    read_last: BTreeSet<PathBuf>,
 }
 
 impl RescanRequest {
@@ -218,12 +219,16 @@ impl RescanRequest {
         removed_books: RemovedBooks::LeftOut,
         kept: ResultKept::Never,
         series_renames: SeriesRenames::Detect,
-        finishes_another: false,
+        left_before: None,
+        read_last: BTreeSet::new(),
     };
-    const CHOSEN_AGAIN: Self = Self {
-        series_renames: SeriesRenames::Skip,
-        ..Self::UNASKED
-    };
+
+    fn chosen_again() -> Self {
+        Self {
+            series_renames: SeriesRenames::Skip,
+            ..Self::UNASKED
+        }
+    }
 
     fn bringing_back_under(folders: Vec<PathBuf>) -> Self {
         Self {
@@ -241,16 +246,40 @@ impl RescanRequest {
             removed_books: scan.removed_books,
             kept: scan.kept,
             series_renames: scan.series_renames,
-            finishes_another: true,
+            left_before: Some(scan.left),
+            read_last: scan.late,
         }
     }
 
-    fn left_unfinished(&self) -> Option<UnfinishedScan> {
-        (!self.finishes_another).then(|| UnfinishedScan {
+    fn left_unfinished(&self, left: Left) -> Option<UnfinishedScan> {
+        let got_on = self.left_before.is_none_or(|before| left.books < before);
+        got_on.then(|| UnfinishedScan {
             removed_books: self.removed_books.clone(),
             kept: self.kept,
             series_renames: self.series_renames,
+            left: left.books,
+            late: self.read_last.union(&left.late).cloned().collect(),
+            refused_by: left.refused_by,
         })
+    }
+}
+
+/// The books a scan left unread, and the storage to wait for when that refused to be read.
+struct Left {
+    books: u32,
+    late: BTreeSet<PathBuf>,
+    refused_by: Option<Arc<dyn omnileaf_formats::Storage>>,
+}
+
+impl Left {
+    const UNLISTED: Self = Self::by_giving_way(u32::MAX);
+
+    const fn by_giving_way(books: u32) -> Self {
+        Self {
+            books,
+            late: BTreeSet::new(),
+            refused_by: None,
+        }
     }
 }
 
@@ -322,6 +351,13 @@ pub enum LibraryError {
     },
     #[error("read on in folder {}, which answers nothing any more, with {unread} books left", path.display())]
     FolderFellSilent { path: PathBuf, unread: u32 },
+    #[error("read on in folder {}, whose storage still waits for an earlier read, with {left} books left", path.display())]
+    FolderReadsRefused {
+        path: PathBuf,
+        unread: u32,
+        left: u32,
+        late: BTreeSet<PathBuf>,
+    },
     #[error("library folder {id} isn't in the library")]
     FolderNotFound { id: FolderId },
     #[error("series {id} isn't in the library")]
@@ -893,7 +929,7 @@ impl Library {
                 .await?;
             let changes = match (result.cut_short, result.outcome) {
                 (Some(cut_short), _) => {
-                    self.note_cut_short(root, cut_short, None).await?;
+                    self.note_cut_short(root, &cut_short, None).await?;
                     Some(crate::FileChanges {
                         unreadable_books: Some(cut_short.unread()),
                         ..crate::FileChanges::default()
@@ -3162,7 +3198,7 @@ impl Library {
             .await?;
         let rescan = match chosen {
             RootChoice::Same => RescanRequest::UNASKED,
-            RootChoice::Substituted => RescanRequest::CHOSEN_AGAIN,
+            RootChoice::Substituted => RescanRequest::chosen_again(),
             RootChoice::AlreadyLinked => return Err(LibraryError::FolderAlreadyInLibrary { id }),
         };
         self.tree_standings.forget_failed_scan(id.0);
@@ -3362,11 +3398,11 @@ impl Library {
         );
     }
 
-    /// Reads such a folder again as soon as nobody waits for the library and no book is open.
+    /// Reads such a folder again as soon as its app answers, nobody waits for the library and no book is open.
     async fn finish_scans_that_gave_way(&self) {
         let mut schedule_gate = self.schedule_gate.subscribe();
         loop {
-            self.unfinished_scans.wait_for_one().await;
+            self.unfinished_scans.wait_for_ready().await;
             if schedule_gate
                 .wait_for(|gate| !gate.is_book_open)
                 .await
@@ -3375,7 +3411,7 @@ impl Library {
                 return;
             }
             let scanning = self.catalog_turns.take_after_others().await;
-            let Some((id, unfinished)) = self.unfinished_scans.take_first() else {
+            let Some((id, unfinished)) = self.unfinished_scans.take_ready() else {
                 continue;
             };
             let reading = Reading {
@@ -3464,7 +3500,7 @@ impl Library {
             RescanOutcome::Unreachable.into()
         };
         self.let_reading_tree_go(&root.locator);
-        let is_told = if let Some(cut_short) = rescan.cut_short {
+        let is_told = if let Some(cut_short) = &rescan.cut_short {
             self.note_cut_short(root.id, cut_short, root.unavailable_since_ms)
                 .await?
         } else {
@@ -3506,7 +3542,11 @@ impl Library {
             .unless_wanted_from_silent(&files.storage, walking)
             .await
         else {
-            return Ok(self.leave_unfinished(FolderId(root), how));
+            self.leave_to_others(FolderId(root), how, Left::UNLISTED);
+            return Ok(Rescan {
+                cut_short: Some(CutShort::BeforeListing),
+                ..RescanOutcome::Unreachable.into()
+            });
         };
         match walked? {
             Ok(layout) => {
@@ -3541,7 +3581,7 @@ impl Library {
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderScan, LibraryError> {
         let (id, storage) = (FolderId(target.root), Arc::clone(&target.storage));
-        let FirstScan { found, gave_way } = Box::pin(scan_until(
+        let FirstScan { found, unfinished } = Box::pin(scan_until(
             &self.store,
             target,
             layout,
@@ -3550,12 +3590,18 @@ impl Library {
             self.noting_writes(on_progress),
         ))
         .await?;
-        if gave_way {
-            let how = RescanRequest {
-                kept,
-                ..RescanRequest::bringing_all_back()
-            };
-            self.leave_unfinished(id, &how);
+        let how = RescanRequest {
+            kept,
+            ..RescanRequest::bringing_all_back()
+        };
+        match unfinished {
+            Some(Unfinished::GaveWay { left }) => {
+                self.leave_to_others(id, &how, Left::by_giving_way(left));
+            }
+            Some(Unfinished::Refused(refusal)) => {
+                self.leave_until_answered(id, &how, refusal, storage);
+            }
+            None => {}
         }
         Ok(found)
     }
@@ -3576,6 +3622,7 @@ impl Library {
             layout,
             &how.removed_books,
             how.series_renames,
+            &how.read_last,
             |progress| {
                 if let ScanProgress::Reading { scanned, total } = progress {
                     unread = total.saturating_sub(scanned);
@@ -3584,12 +3631,27 @@ impl Library {
             },
         ));
         if let Some(rescanned) = self.unless_wanted_from_silent(&storage, rescanning).await {
+            if let Ok(Rescan {
+                cut_short:
+                    Some(CutShort::AfterListing {
+                        refusal: Some(refusal),
+                        ..
+                    }),
+                ..
+            }) = &rescanned
+            {
+                self.leave_until_answered(id, how, refusal.clone(), storage);
+            }
             return rescanned;
         }
         self.store.database().settle_volume_counts().await?;
+        self.leave_to_others(id, how, Left::by_giving_way(unread));
         Ok(Rescan {
-            cut_short: Some(CutShort::AfterListing { unread }),
-            ..self.leave_unfinished(id, how)
+            cut_short: Some(CutShort::AfterListing {
+                unread,
+                refusal: None,
+            }),
+            ..RescanOutcome::Unreachable.into()
         })
     }
 
@@ -3606,14 +3668,29 @@ impl Library {
         }
     }
 
-    fn leave_unfinished(&self, id: FolderId, how: &RescanRequest) -> Rescan {
+    fn leave_to_others(&self, id: FolderId, how: &RescanRequest, left: Left) {
         tracing::warn!(folder = %id, "stop reading a folder whose app is silent, since others wait for the library");
-        if let Some(unfinished) = how.left_unfinished() {
+        self.leave_unfinished(id, how, left);
+    }
+
+    fn leave_until_answered(
+        &self,
+        id: FolderId,
+        how: &RescanRequest,
+        refusal: Refusal,
+        storage: Arc<dyn omnileaf_formats::Storage>,
+    ) {
+        let left = Left {
+            books: refusal.left,
+            late: refusal.late,
+            refused_by: Some(storage),
+        };
+        self.leave_unfinished(id, how, left);
+    }
+
+    fn leave_unfinished(&self, id: FolderId, how: &RescanRequest, left: Left) {
+        if let Some(unfinished) = how.left_unfinished(left) {
             self.unfinished_scans.note(id, unfinished);
-        }
-        Rescan {
-            cut_short: Some(CutShort::BeforeListing),
-            ..RescanOutcome::Unreachable.into()
         }
     }
 
@@ -3923,7 +4000,7 @@ impl Library {
     async fn note_cut_short(
         &self,
         root: RootId,
-        cut_short: CutShort,
+        cut_short: &CutShort,
         unavailable_since_ms: Option<i64>,
     ) -> Result<bool, LibraryError> {
         match cut_short {

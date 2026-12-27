@@ -1,10 +1,18 @@
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
-use tokio::sync::watch;
+use omnileaf_formats::Storage;
+use tokio::{sync::watch, time::sleep};
 
 use crate::{FolderId, ResultKept, library_removal::RemovedBooks, rescan::SeriesRenames};
 
-/// The folders whose scan stopped because others waited for the library while their app was silent, until something reads them again.
+const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(1);
+
+/// The folders whose scan stopped because others waited for the library while their app was silent, or because the app refused reads, until something reads them again.
 pub(crate) struct UnfinishedScans(watch::Sender<BTreeMap<FolderId, UnfinishedScan>>);
 
 /// What the scan did beside reading, which the one that finishes it does too.
@@ -13,6 +21,17 @@ pub(crate) struct UnfinishedScan {
     pub(crate) removed_books: RemovedBooks,
     pub(crate) kept: ResultKept,
     pub(crate) series_renames: SeriesRenames,
+    pub(crate) left: u32,
+    pub(crate) late: BTreeSet<PathBuf>,
+    pub(crate) refused_by: Option<Arc<dyn Storage>>,
+}
+
+impl UnfinishedScan {
+    fn is_ready(&self) -> bool {
+        self.refused_by
+            .as_ref()
+            .is_none_or(|storage| !storage.refuses_reads())
+    }
 }
 
 impl Default for UnfinishedScans {
@@ -36,16 +55,24 @@ impl UnfinishedScans {
         self.0.borrow().contains_key(&id)
     }
 
-    pub(crate) async fn wait_for_one(&self) {
-        let _ = self.0.subscribe().wait_for(|scans| !scans.is_empty()).await;
+    /// Waits for a scan whose app, if it refused to be read, no longer does.
+    pub(crate) async fn wait_for_ready(&self) {
+        let mut scans = self.0.subscribe();
+        loop {
+            let _ = scans.wait_for(|scans| !scans.is_empty()).await;
+            if self.0.borrow().values().any(UnfinishedScan::is_ready) {
+                return;
+            }
+            sleep(LOOK_AGAIN_AFTER).await;
+        }
     }
 
-    pub(crate) fn take_first(&self) -> Option<(FolderId, UnfinishedScan)> {
-        let mut first = None;
+    pub(crate) fn take_ready(&self) -> Option<(FolderId, UnfinishedScan)> {
+        let mut ready = None;
         self.0.send_if_modified(|scans| {
-            first = scans.pop_first();
+            ready = scans.extract_if(.., |_, scan| scan.is_ready()).next();
             false
         });
-        first
+        ready
     }
 }

@@ -1,9 +1,10 @@
 use std::{
+    collections::BTreeSet,
     num::NonZeroUsize,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
     },
 };
 
@@ -49,6 +50,10 @@ fn is_timed_out(book: &Result<ScannedBook, UnreadableBook>) -> bool {
     book.as_ref().is_err_and(UnreadableBook::has_timed_out)
 }
 
+fn is_not_reached(book: &Result<ScannedBook, UnreadableBook>) -> bool {
+    matches!(book, Err(UnreadableBook::NotReached))
+}
+
 #[derive(Clone)]
 pub(crate) struct BookReader {
     target: Target,
@@ -56,6 +61,21 @@ pub(crate) struct BookReader {
     bytes: Arc<ByteBudget>,
     has_timed_out: Arc<AtomicBool>,
     silence: Arc<Silence>,
+    refusals: Arc<Refusals>,
+}
+
+/// The books a storage turned down because it still waits for an earlier read, which it answers once that read has ended.
+#[derive(Default)]
+struct Refusals {
+    has_refused: AtomicBool,
+    not_reached: AtomicU32,
+    late: Mutex<BTreeSet<PathBuf>>,
+}
+
+impl Refusals {
+    fn late(&self) -> MutexGuard<'_, BTreeSet<PathBuf>> {
+        self.late.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// Tells a storage that has fallen silent from one with a few files that never come.
@@ -102,6 +122,7 @@ impl BookReader {
             bytes,
             has_timed_out: Arc::new(AtomicBool::new(false)),
             silence: Arc::default(),
+            refusals: Arc::default(),
         }
     }
 
@@ -113,12 +134,22 @@ impl BookReader {
         self.read_until(batch, || false).await
     }
 
-    /// Fails once the folder has fallen silent, with `unread` more books of it left to read.
+    /// Fails once the folder has fallen silent or refuses reads, with `unread` more books of it left to read.
     pub(crate) fn check_silence(&self, unread: u32) -> Result<(), LibraryError> {
         if self.silence.has_fallen() {
             return Err(LibraryError::FolderFellSilent {
                 path: self.target.folder.clone(),
                 unread,
+            });
+        }
+        let not_reached = self.refusals.not_reached.load(Ordering::Relaxed);
+        let left = unread.saturating_add(not_reached);
+        if self.has_refused() && left > 0 {
+            return Err(LibraryError::FolderReadsRefused {
+                path: self.target.folder.clone(),
+                unread,
+                left,
+                late: self.refusals.late().clone(),
             });
         }
         Ok(())
@@ -150,7 +181,7 @@ impl BookReader {
         batch: &[FoundBook],
         should_stop: &(impl Fn() -> bool + Sync),
     ) -> Result<Vec<Result<ScannedBook, UnreadableBook>>, LibraryError> {
-        let is_over = || should_stop() || self.silence.has_fallen();
+        let is_over = || should_stop() || self.silence.has_fallen() || self.has_refused();
         let overlap = Overlap {
             at_once: self.books_read_at_once(),
             is_slow: is_timed_out,
@@ -173,12 +204,27 @@ impl BookReader {
             {
                 warn_unreadable(found, error);
             }
+            if is_timed_out(book) {
+                self.refusals.late().insert(found.path.clone());
+            }
         }
         if self.silence.has_fallen() {
             tracing::warn!(folder = %self.target.folder.display(), "stop reading a folder that answers nothing any more");
             read.resize_with(batch.len(), || Err(UnreadableBook::NotReached));
         }
+        if self.has_refused() {
+            tracing::warn!(folder = %self.target.folder.display(), "stop reading a folder until an earlier read is answered");
+            read.resize_with(batch.len(), || Err(UnreadableBook::NotReached));
+            let not_reached = read.iter().filter(|book| is_not_reached(book)).count();
+            self.refusals
+                .not_reached
+                .fetch_add(saturating_u32(not_reached), Ordering::Relaxed);
+        }
         Ok(read)
+    }
+
+    fn has_refused(&self) -> bool {
+        self.refusals.has_refused.load(Ordering::Relaxed)
     }
 
     fn books_read_at_once(&self) -> NonZeroUsize {
@@ -203,7 +249,10 @@ impl BookReader {
             }
             if is_timed_out(book) {
                 self.has_timed_out.store(true, Ordering::Relaxed);
-                *book = self.read_alone(found);
+                let again = self.read_alone(found);
+                if !is_not_reached(&again) {
+                    *book = again;
+                }
             }
         }
     }
@@ -217,6 +266,16 @@ impl BookReader {
     }
 
     fn read_found_book(&self, found: &FoundBook) -> Result<ScannedBook, UnreadableBook> {
+        self.scan_found_book(found).map_err(|error| {
+            if !error.is_refused() {
+                return error;
+            }
+            self.refusals.has_refused.store(true, Ordering::Relaxed);
+            UnreadableBook::NotReached
+        })
+    }
+
+    fn scan_found_book(&self, found: &FoundBook) -> Result<ScannedBook, UnreadableBook> {
         let target = &self.target;
         let location = found.path.strip_prefix(&target.folder)?.to_path_buf();
         let linked_folder = folder_name(&target.folder);
