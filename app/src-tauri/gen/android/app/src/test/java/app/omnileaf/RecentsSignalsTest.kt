@@ -37,6 +37,8 @@ class RecentsSignalsTest {
 
     private fun isHidden(): Boolean = rule.hidesPage(isLockOn = true, isBesideAnotherApp = false)
 
+    private fun isDrawnHidden(): Boolean = seen.last()
+
     private fun openTheApp() {
         signals.frontChanged(isInFront = true)
         signals.focusChanged(hasFocus = true)
@@ -66,7 +68,7 @@ class RecentsSignalsTest {
         assertEquals(listOf(true), seen.distinct())
         signals.frontChanged(isInFront = true)
         signals.focusChanged(hasFocus = true)
-        assertEquals(false, isHidden())
+        assertEquals(false, isDrawnHidden())
     }
 
     @Test
@@ -83,7 +85,7 @@ class RecentsSignalsTest {
 
         assertEquals(listOf(true), seen.distinct())
         signals.focusChanged(hasFocus = true)
-        assertEquals(false, isHidden())
+        assertEquals(false, isDrawnHidden())
     }
 
     @Test
@@ -94,7 +96,7 @@ class RecentsSignalsTest {
         signals.focusChanged(hasFocus = false)
         signals.focusChanged(hasFocus = true)
 
-        assertEquals(false, isHidden())
+        assertEquals(false, isDrawnHidden())
     }
 
     @Test
@@ -102,19 +104,20 @@ class RecentsSignalsTest {
         openTheApp()
 
         signals.recentsAskedFor()
+        assertEquals(true, isDrawnHidden())
         delays.pass(LONG_MS)
 
-        assertEquals(false, isHidden())
+        assertEquals(false, isDrawnHidden())
     }
 
     @Test
     fun `gives a remade screen its page once it keeps the focus`() {
         signals.focusChanged(hasFocus = true)
-        assertEquals(true, isHidden())
+        assertEquals(true, isDrawnHidden())
 
         delays.pass(LONG_MS)
 
-        assertEquals(false, isHidden())
+        assertEquals(false, isDrawnHidden())
     }
 
     @Test
@@ -127,7 +130,21 @@ class RecentsSignalsTest {
         signals.frontChanged(isInFront = false)
         delays.pass(LONG_MS)
 
-        assertEquals(true, isHidden())
+        assertEquals(true, isDrawnHidden())
+    }
+
+    @Test
+    fun `keeps the page hidden behind another app through short turns of focus`() {
+        openTheApp()
+
+        signals.frontChanged(isInFront = false)
+        signals.focusChanged(hasFocus = false)
+        signals.focusChanged(hasFocus = true)
+        delays.pass(MOMENT_MS)
+        signals.focusChanged(hasFocus = false)
+        delays.pass(LONG_MS)
+
+        assertEquals(true, isDrawnHidden())
     }
 
     @Test
