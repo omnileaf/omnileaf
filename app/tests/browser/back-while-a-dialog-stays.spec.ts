@@ -13,7 +13,14 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { AT_ONCE, clickThenBack, pressBack } from "./shell-backs.ts";
 
-const LIBRARY = sampleSeries(6);
+const LIBRARY = [
+  ...sampleSeries(1).map((series) => ({
+    ...series,
+    id: SERIES_ID,
+    title: SERIES_TITLE,
+  })),
+  ...sampleSeries(5, 2),
+];
 const LIBRARY_URL = /\/$/;
 const SERIES_URL = new RegExp(`/series/${SERIES_ID}`);
 const DRAFT = "The Harbour Gate";
@@ -29,13 +36,11 @@ const DETAILS = {
 } satisfies SeriesDetails;
 
 let shelf = new FakeShelf([{ state: "notStarted" }]);
-let removal = Promise.withResolvers<undefined>();
 /** What the page last told Android, which closes the app without asking the page while there is nothing to go back to. */
 let toldAndroid: boolean[] = [];
 
 test.beforeEach(() => {
   shelf = new FakeShelf([{ state: "notStarted" }]);
-  removal = Promise.withResolvers<undefined>();
   toldAndroid = [];
 });
 
@@ -51,10 +56,7 @@ test.use({
     keepsDetailEdits: () => true,
     seriesDetails: () => DETAILS,
     previewRemoval: () => ({ books: 3, files: 3, folders: 1 }),
-    removeFromLibrary: async () => {
-      await removal.promise;
-      return { removedSeries: 1, removedBooks: 3, files: [] };
-    },
+    removeFromLibrary: () => new Promise<never>(() => undefined),
     followBackHistory: (canGoBack) => {
       toldAndroid.push(canGoBack);
       return null;
@@ -70,9 +72,21 @@ function question(page: Page): Locator {
   return page.getByRole("alertdialog", { name: "Discard your changes?" });
 }
 
-/** Opens the editor with nothing but the series beneath it, and types a change nobody has saved. */
-async function editUnsaved(page: Page): Promise<void> {
-  await page.goto(`/series/${SERIES_ID}`);
+/** Opens the editor over the series, with the Library beneath that or nothing at all, and types a change nobody has saved. */
+async function editUnsaved(
+  page: Page,
+  { overTheLibrary = false } = {},
+): Promise<void> {
+  if (overTheLibrary) {
+    await page.goto("/");
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: new RegExp(SERIES_TITLE) })
+      .first()
+      .click();
+  } else {
+    await page.goto(`/series/${SERIES_ID}`);
+  }
   await page
     .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
     .click();
@@ -91,9 +105,14 @@ test.describe("Back while a dialog may stay open", { tag: "@native" }, () => {
     test.skip(platform === "ios", "an iPhone swipes back instead");
   });
 
-  test("never leaves the app from the Library while series are being removed, and does once they are", async ({
+  test("leaves the app from the Library only once the dialog that removes series has gone", async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      browserName === "webkit",
+      "WebKit makes one step of any two asked for in one task",
+    );
     await page.goto("/");
     await selectByLongPress(
       page,
@@ -109,17 +128,13 @@ test.describe("Back while a dialog may stay open", { tag: "@native" }, () => {
     await expect(dialog).toBeVisible();
     await settle(dialog);
     await dialog.getByRole("button", { name: "Remove" }).click();
-    toldAndroid = [];
 
     const stayed = await pressBack(page, 4);
 
     expect(stayed).toEqual([true, true, true, true]);
-    expect(toldAndroid).not.toContain(false);
-    await expect(dialog).toBeVisible();
-    await expect(page).toHaveURL(LIBRARY_URL);
-
-    removal.resolve(undefined);
     await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(LIBRARY_URL);
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expect.poll(() => toldAndroid.at(-1)).toBe(false);
     expect(await pressBack(page)).toEqual([false]);
   });
@@ -155,27 +170,30 @@ test.describe("Back while a dialog may stay open", { tag: "@native" }, () => {
     expect(await pressBack(page)).toEqual([false]);
   });
 
-  for (const presses of [1, 2, 3]) {
-    test(`asks again on the first Back after Keep editing and ${String(presses)} quick Backs`, async ({
-      page,
-    }) => {
-      await editUnsaved(page);
-      await pressBack(page);
-      const dialog = question(page);
-      await expect(dialog).toBeVisible();
-      await settle(dialog);
+  for (const overTheLibrary of [false, true]) {
+    const beneath = overTheLibrary ? "over the Library" : "with none beneath";
+    for (const presses of [1, 2, 3]) {
+      test(`has the next Back ask or stop asking after Keep editing and ${String(presses)} quick Backs, ${beneath}`, async ({
+        page,
+      }) => {
+        await editUnsaved(page, { overTheLibrary });
+        await pressBack(page);
+        const dialog = question(page);
+        await expect(dialog).toBeVisible();
+        await settle(dialog);
 
-      const stayed = await clickThenBack(
-        dialog.getByRole("button", { name: "Keep editing" }),
-        { after: AT_ONCE, times: presses },
-      );
+        const stayed = await clickThenBack(
+          dialog.getByRole("button", { name: "Keep editing" }),
+          { after: AT_ONCE, times: presses },
+        );
 
-      expect(stayed).toEqual(Array.from({ length: presses }, () => true));
-      await expectTheDraft(page);
-      const isAsking = await dialog.isVisible();
-      expect(await pressBack(page)).toEqual([true]);
-      await expect(dialog).toBeVisible({ visible: !isAsking });
-      await expectTheDraft(page);
-    });
+        expect(stayed).toEqual(Array.from({ length: presses }, () => true));
+        await expectTheDraft(page);
+        const isAsking = await dialog.isVisible();
+        expect(await pressBack(page)).toEqual([true]);
+        await expect(dialog).toBeVisible({ visible: !isAsking });
+        await expectTheDraft(page);
+      });
+    }
   }
 });
