@@ -147,7 +147,7 @@ const ANDROID_LOOK: AlertLook = {
   badge: "max-medium:hidden",
   title:
     "max-medium:pbe-lg max-medium:wrap-anywhere max-medium:text-native-large-title/native-large-title max-medium:font-native-large-title max-medium:tracking-native-large-title",
-  body: "max-medium:gap-xl",
+  body: "max-medium:-mx-md max-medium:gap-xl max-medium:px-md",
   description: "max-medium:text-muted max-medium:text-native-row-subtitle",
   actions:
     "max-medium:mbs-none max-medium:flex max-medium:flex-wrap max-medium:justify-end max-medium:gap-sm",
