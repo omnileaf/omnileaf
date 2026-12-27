@@ -3405,7 +3405,7 @@
       seriesTitle={named.seriesTitle}
       {canUseMyPace}
       progressLock={{
-        isOn: lockedProgress !== undefined,
+        savedPage: lockedProgress?.shown,
         onToggle: toggleProgressLock,
       }}
       onClose={() => {

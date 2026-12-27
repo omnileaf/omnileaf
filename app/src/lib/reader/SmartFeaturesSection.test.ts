@@ -85,6 +85,8 @@ const DESKTOP_LOOKS = (["linux", "macos", "windows"] as const).flatMap(
     (["regular", "small"] as const).map((size) => ({ platform, size })),
 );
 
+const ICON_LAST = "android flat";
+
 for (const { platform, size } of LOOKS) {
   test(`ends the ${platform} ${size} list with Turn all off as a row as wide as the switches`, async () => {
     followCorePlatform(platform);
@@ -101,7 +103,8 @@ for (const { platform, size } of LOOKS) {
     expect(rowBox.width).toBeCloseTo(switchBox.width, 0);
   });
 
-  test(`leads the ${platform} ${size} Turn all off row with a power icon`, async () => {
+  const isIconLast = `${platform} ${size}` === ICON_LAST;
+  test(`${isIconLast ? "ends" : "leads"} the ${platform} ${size} Turn all off row with a power icon`, async () => {
     followCorePlatform(platform);
     const screen = await render(SmartFeaturesSection, { heading: "h2", size });
 
@@ -109,9 +112,9 @@ for (const { platform, size } of LOOKS) {
     const icon = row.querySelector("[data-icon='power']");
     const label = screen.getByText("Turn all off").element();
 
-    expect(icon).not.toBeNull();
-    expect(icon?.getBoundingClientRect().right).toBeLessThan(
-      label.getBoundingClientRect().left,
+    const [first, last] = isIconLast ? [label, icon] : [icon, label];
+    expect(first?.getBoundingClientRect().right).toBeLessThan(
+      last?.getBoundingClientRect().left ?? 0,
     );
   });
 
@@ -173,7 +176,7 @@ for (const size of ["regular", "flat"] as const) {
   });
 }
 
-test("sets the Android sheet row's words 16px after its icon", async () => {
+test("sets the Android sheet row's words at its start and its icon at its end", async () => {
   followCorePlatform("android");
   const screen = await render(SmartFeaturesSection, {
     heading: "h3",
@@ -184,10 +187,9 @@ test("sets the Android sheet row's words 16px after its icon", async () => {
   const icon = row.querySelector("[data-icon='power']");
   const label = screen.getByText("Turn all off").element();
 
-  expect(
-    label.getBoundingClientRect().left -
-      (icon?.getBoundingClientRect().right ?? 0),
-  ).toBeCloseTo(16, 0);
+  const box = row.getBoundingClientRect();
+  expect(label.getBoundingClientRect().left).toBeCloseTo(box.left, 0);
+  expect(icon?.getBoundingClientRect().right).toBeCloseTo(box.right, 0);
 });
 
 for (const size of ["regular", "small"] as const) {

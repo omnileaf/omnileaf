@@ -16,12 +16,9 @@ import SheetSwitchRowHarness from "./SheetSwitchRowHarness.svelte";
 const SheetWithAppContext = WithAppContext<{ platform: Platform }>;
 
 const PHONE = { width: 400, height: 800 };
-const ROW_START = 16;
-const LIST_START = 16;
-const SWITCH_END = 24;
-const ONE_LINE_ROW = 56;
-const TWO_LINE_ROW = 72;
-const THREE_LINE_PADDING = 12;
+const EDGE = 16;
+const ROW = 60;
+const ROW_ICON = 20;
 const DISABLED_OPACITY = "0.3";
 
 async function openSheet(platform: Platform = "android"): Promise<void> {
@@ -54,6 +51,11 @@ function row(name: string): HTMLElement {
   return asElement(page.getByRole("switch", { name }).element());
 }
 
+async function choose(name: string, option: string): Promise<void> {
+  await page.getByRole("combobox", { name, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 function trackOf(found: HTMLElement): DOMRect {
   return asElement(found.lastElementChild).getBoundingClientRect();
 }
@@ -74,7 +76,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test("sets a switch row 56px tall across the sheet, its title in the row's own type and its switch 24px from the edge", async () => {
+test("sets a switch row 60px tall over a divider, its title at 16px and its switch at the row's end", async () => {
   await openSheet();
 
   const crop = row("Crop white borders");
@@ -82,49 +84,28 @@ test("sets a switch row 56px tall across the sheet, its title in the row's own t
   const title = words(crop, "Crop white borders");
   const style = getComputedStyle(title);
 
-  expect(box.height).toBeCloseTo(ONE_LINE_ROW, 0);
-  expect(box.left).toBeCloseTo(sheet().left, 0);
-  expect(box.width).toBeCloseTo(sheet().width, 0);
-  expect(title.getBoundingClientRect().left - box.left).toBeCloseTo(
-    ROW_START,
+  expect(box.height).toBeCloseTo(ROW, 0);
+  expect(getComputedStyle(crop).borderBottomWidth).toBe("1px");
+  expect(title.getBoundingClientRect().left - sheet().left).toBeCloseTo(
+    EDGE,
     0,
   );
-  expect(sheet().right - trackOf(crop).right).toBeCloseTo(SWITCH_END, 0);
+  expect(sheet().right - trackOf(crop).right).toBeCloseTo(EDGE, 0);
   expect(style.fontSize).toBe("16px");
   expect(style.fontWeight).toBe("400");
   expect(style.lineHeight).toBe("24px");
-  expect(style.letterSpacing).toBe("0.5px");
 });
 
-test("sets a switch row with one line under its title 72px tall, the switch centred", async () => {
+test("sets the line under a switch's title at 13px on an 18px line", async () => {
   await openSheet();
   await showReadingSettingsTab("Session");
 
   const skip = row("Skip Up next");
-  const box = skip.getBoundingClientRect();
   const line = getComputedStyle(words(skip, "Go straight to the next book."));
-  const track = trackOf(skip);
 
-  expect(box.height).toBeCloseTo(TWO_LINE_ROW, 0);
-  expect(line.fontSize).toBe("14px");
-  expect(line.lineHeight).toBe("20px");
-  expect(track.top + track.height / 2).toBeCloseTo(box.top + box.height / 2, 0);
-});
-
-test("pads a switch row of three lines 12px and lines its switch up with the title", async () => {
-  await openSheet();
-
-  const summary = row("Book summary");
-  const offsetOf = (rect: DOMRect): number =>
-    rect.top - summary.getBoundingClientRect().top;
-
-  expect(summary.getBoundingClientRect().height).toBeGreaterThan(TWO_LINE_ROW);
-  expect(
-    offsetOf(words(summary, "Book summary").getBoundingClientRect()),
-  ).toBeCloseTo(THREE_LINE_PADDING, 0);
-  await expect
-    .poll(() => offsetOf(trackOf(summary)))
-    .toBeCloseTo(THREE_LINE_PADDING, 0);
+  expect(skip.getBoundingClientRect().height).toBeCloseTo(ROW, 0);
+  expect(line.fontSize).toBe("13px");
+  expect(line.lineHeight).toBe("18px");
 });
 
 test("dims every word of a row that needs Learn my reading speed to 0.3, as the board", async () => {
@@ -142,7 +123,7 @@ test("dims every word of a row that needs Learn my reading speed to 0.3, as the 
   ).toBe(DISABLED_OPACITY);
 });
 
-test("ends Smart features with Turn all off as a 56px row across the sheet in the row's own type", async () => {
+test("ends Smart features with Turn all off as a 60px row with its icon at the end", async () => {
   await openSheet();
 
   const turnAllOff = asElement(
@@ -151,10 +132,33 @@ test("ends Smart features with Turn all off as a 56px row across the sheet in th
   const box = turnAllOff.getBoundingClientRect();
   const label = getComputedStyle(words(turnAllOff, "Turn all off"));
 
-  expect(box.height).toBeCloseTo(ONE_LINE_ROW, 0);
-  expect(box.width).toBeCloseTo(sheet().width, 0);
+  const icon = asElement(turnAllOff.querySelector("[data-icon=power]"));
+
+  expect(box.height).toBeCloseTo(ROW, 0);
+  expect(sheet().right - icon.getBoundingClientRect().right).toBeCloseTo(
+    EDGE,
+    0,
+  );
+  expect(icon.getBoundingClientRect().width).toBeCloseTo(ROW_ICON, 0);
+  expect(getComputedStyle(icon).color).toBe(label.color);
+  expect(getComputedStyle(turnAllOff).borderBottomWidth).toBe("1px");
   expect(label.fontSize).toBe("16px");
   expect(label.fontWeight).toBe("400");
+});
+
+test("turns the page from a 60px row with its icon at the end", async () => {
+  await openSheet();
+
+  const rotate = asElement(
+    page.getByRole("button", { name: "Rotate" }).element(),
+  );
+  const icon = asElement(
+    rotate.querySelector("[data-icon]"),
+  ).getBoundingClientRect();
+
+  expect(rotate.getBoundingClientRect().height).toBeCloseTo(ROW, 0);
+  expect(icon.width).toBeCloseTo(ROW_ICON, 0);
+  expect(sheet().right - icon.right).toBeCloseTo(EDGE, 0);
 });
 
 test("keeps the other platforms' switch rows in the small type", async () => {
@@ -168,33 +172,30 @@ test("keeps the other platforms' switch rows in the small type", async () => {
   expect(crop.getBoundingClientRect().width).toBeLessThan(sheet().width);
 });
 
-const HELPER_TYPE = ["14px", "20px", "0.25px"];
-const FOOTNOTE_TYPE = ["12px", "16px", "0.4px"];
-const LABEL_TRACKING = "0.1px";
-const PAGE_TURN_HELP =
-  "Animated turns follow your finger. With reduced motion a drag still follows it, then settles at once.";
+const HELPER_TYPE = ["13px", "18px"];
+const PAGE_TURN_HELP = "Animated turns follow your finger.";
 
 function helperType(text: string | RegExp): string[] {
   const style = getComputedStyle(
     asElement(page.getByText(text, { exact: true }).element()),
   );
-  return [style.fontSize, style.lineHeight, style.letterSpacing];
+  return [style.fontSize, style.lineHeight];
 }
 
-test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, and Page turn's help as a row's supporting text", async () => {
+test("sets every line under a paged book's rows at 13px", async () => {
   await openSheet();
-  await page.getByRole("radio", { name: "This series" }).click();
+  await choose("Apply to", "This series");
 
-  expect(helperType("For Sample Series only.")).toEqual(FOOTNOTE_TYPE);
+  expect(helperType("For Sample Series only.")).toEqual(HELPER_TYPE);
   expect(helperType("Pinch or double-tap a page to zoom.")).toEqual(
-    FOOTNOTE_TYPE,
+    HELPER_TYPE,
   );
   await showReadingSettingsTab("Controls");
   expect(helperType(PAGE_TURN_HELP)).toEqual(HELPER_TYPE);
 });
 
 test.each([1, 2])(
-  "starts Preset's label 16px below the sheet's draggable header at %sx text",
+  "starts Preset's row right below the sheet's draggable header at %sx text",
   async (scale) => {
     await openSheet();
     document.documentElement.style.setProperty("--text-scale", String(scale));
@@ -204,27 +205,15 @@ test.each([1, 2])(
     );
     const header = asElement(title.closest("[data-sheet-drag]"));
     const preset = asElement(
-      page.getByText("Preset", { exact: true }).element(),
+      page
+        .getByRole("combobox", { name: "Preset" })
+        .element()
+        .closest('[data-slot="setting-row"]'),
     ).getBoundingClientRect();
 
-    expect(preset.top - header.getBoundingClientRect().bottom).toBeCloseTo(
-      LIST_START,
-      0,
-    );
+    expect(preset.top).toBeCloseTo(header.getBoundingClientRect().bottom, 0);
   },
 );
-
-test("tracks the sheet's setting labels 0.1px, as a headline", async () => {
-  await openSheet();
-
-  for (const label of ["Apply to", "Page layout", "Brightness", "Warmth"]) {
-    expect(
-      getComputedStyle(
-        asElement(page.getByText(label, { exact: true }).element()),
-      ).letterSpacing,
-    ).toBe(LABEL_TRACKING);
-  }
-});
 
 test("shows the speed and its help on Android and lets the keyboard choose Instant", async () => {
   await openSheet();
@@ -245,12 +234,11 @@ test("shows the speed and its help on Android and lets the keyboard choose Insta
   await expect.element(pageTurn).toHaveAccessibleDescription(PAGE_TURN_HELP);
 });
 
-test("sets every helper line of a long strip's settings at 14px on a 20px line, as a row's supporting text", async () => {
+test("sets every line under a long strip's rows at 13px", async () => {
   await openSheet();
-  await page.getByRole("combobox", { name: "Reading mode" }).click();
-  await page.getByRole("option", { name: "Long strip", exact: true }).click();
+  await choose("Reading mode", "Long strip");
   await showReadingSettingsTab("Controls");
-  await page.getByRole("radio", { name: /^Set speed/ }).click();
+  await choose("Speed", "Set speed");
 
   expect(helperType("The middle always shows the controls.")).toEqual(
     HELPER_TYPE,
@@ -267,51 +255,45 @@ test("keeps the other platforms' helper lines in caption type", async () => {
   expect(helperType("Pinch or double-tap a page to zoom.")[0]).toBe("12px");
 });
 
-const SLIDER_INSET = 16;
-
-function sliderRoot(name: string | RegExp): HTMLElement {
-  return asElement(
-    page.getByRole("slider", { name }).element().closest("[data-slider-root]"),
-  );
-}
-
-function expectAboveAcrossTheSheet(label: string, name: string | RegExp): void {
-  const slider = sliderRoot(name).getBoundingClientRect();
-  const title = asElement(
-    page.getByText(label, { exact: true }).element(),
-  ).getBoundingClientRect();
-
-  expect(title.bottom).toBeLessThanOrEqual(slider.top);
-  expect(title.left - sheet().left).toBeCloseTo(SLIDER_INSET, 0);
-  expect(slider.left - sheet().left).toBeCloseTo(SLIDER_INSET, 0);
-  expect(sheet().right - slider.right).toBeCloseTo(SLIDER_INSET, 0);
-}
-
-test("puts Brightness and Warmth above sliders as wide as the sheet's rows", async () => {
+async function speedRow(): Promise<{ label: DOMRect; slider: DOMRect }> {
   await openSheet();
+  await choose("Reading mode", "Long strip");
+  await showReadingSettingsTab("Controls");
+  await choose("Speed", "Set speed");
 
-  expectAboveAcrossTheSheet("Brightness", "Brightness");
-  expectAboveAcrossTheSheet("Warmth", "Warmth");
+  const slider = page
+    .getByRole("slider", { name: /^Screens a minute/ })
+    .element()
+    .closest("[data-slider-root]");
+  const label = page.getByText("Screens a minute: 3", { exact: true });
+  return {
+    label: asElement(label.element()).getBoundingClientRect(),
+    slider: asElement(slider).getBoundingClientRect(),
+  };
+}
+
+test("puts Screens a minute beside a Material slider that ends with the sheet's rows", async () => {
+  const { label, slider } = await speedRow();
+
+  expect(label.left - sheet().left).toBeCloseTo(EDGE, 0);
+  expect(sheet().right - slider.right).toBeCloseTo(EDGE, 0);
+  expect(label.right).toBeLessThan(slider.left);
 });
 
-test("puts Screens a minute above a Material slider as wide as the sheet's rows", async () => {
-  await openSheet();
-  await page.getByRole("combobox", { name: "Reading mode" }).click();
-  await page.getByRole("option", { name: "Long strip", exact: true }).click();
-  await showReadingSettingsTab("Controls");
-  await page.getByRole("radio", { name: /^Set speed/ }).click();
+test("keeps the slider at the end of the row once large text puts it on a line of its own", async () => {
+  document.documentElement.style.setProperty("--text-scale", "1.3");
+  const { label, slider } = await speedRow();
 
-  expectAboveAcrossTheSheet("Screens a minute: 3", /^Screens a minute/);
+  expect(slider.top).toBeGreaterThanOrEqual(label.bottom);
+  expect(sheet().right - slider.right).toBeCloseTo(EDGE, 0);
 });
 
 const TEXT_SCALES = [1, 1.3, 2] as const;
-const CENTRED = "centred";
-const AT_THE_TITLE = "at the title";
 const ROWS_OF_KNOWN_LINES = [
-  ["a title alone", CENTRED, undefined],
-  ["a title over one line", CENTRED, "B"],
-  ["a title over two lines", AT_THE_TITLE, "B\nB"],
-  ["a title over three lines", AT_THE_TITLE, "B\nB\nB"],
+  ["a title alone", undefined],
+  ["a title over one line", "B"],
+  ["a title over two lines", "B\nB"],
+  ["a title over three lines", "B\nB\nB"],
 ] as const;
 
 function framesPassed(): Promise<void> {
@@ -324,23 +306,15 @@ function framesPassed(): Promise<void> {
   });
 }
 
-function switchPlace(found: HTMLElement): string {
-  const box = found.getBoundingClientRect();
-  const track = trackOf(found);
-  const centreOffset =
-    track.top + track.height / 2 - (box.top + box.height / 2);
-  if (Math.round(centreOffset) === 0) {
-    return CENTRED;
-  }
-  return Math.round(track.top - box.top) === THREE_LINE_PADDING
-    ? AT_THE_TITLE
-    : `${String(Math.round(track.top - box.top))}px down`;
+function contentMiddle(found: HTMLElement): number {
+  const { top } = found.getBoundingClientRect();
+  return top + found.clientHeight / 2;
 }
 
 describe.each(TEXT_SCALES)("at %sx text", (scale) => {
   test.each(ROWS_OF_KNOWN_LINES)(
-    "places the switch of %s %s",
-    async (_name, place, line) => {
+    "centres the switch of %s",
+    async (_name, line) => {
       document.body.replaceChildren();
       followCorePlatform("android");
       document.documentElement.dataset.theme = "dark";
@@ -349,7 +323,11 @@ describe.each(TEXT_SCALES)("at %sx text", (scale) => {
       await render(SheetSwitchRowHarness, { line });
       await framesPassed();
 
-      expect(switchPlace(row("A"))).toBe(place);
+      const track = trackOf(row("A"));
+      expect(track.top + track.height / 2).toBeCloseTo(
+        contentMiddle(row("A")),
+        0,
+      );
     },
   );
 });
@@ -358,11 +336,7 @@ test("says only that animated turns follow your finger on Linux, as its board do
   await openSheet("linux");
 
   await expect
-    .element(
-      page.getByText("Animated turns follow your finger.", { exact: true }),
-    )
+    .element(page.getByText(PAGE_TURN_HELP, { exact: true }))
     .toBeVisible();
-  expect(page.getByText(PAGE_TURN_HELP, { exact: true }).elements()).toEqual(
-    [],
-  );
+  expect(page.getByText(/settles at once/u).elements()).toEqual([]);
 });

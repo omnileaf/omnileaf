@@ -2,17 +2,11 @@
   import type { ClassValue } from "svelte/elements";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import {
-    ROW_FOCUS_RING,
-    ROW_SUBTITLE_MUTED_TYPE,
-    ROW_TITLE_TYPE,
-  } from "#lib/components/ui/item/looks.ts";
+  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
-    ANDROID_LIST_HEADING,
-    ANDROID_SHEET_BLEED,
     FLUSH_BLEED,
     FLUSH_LIST_HEADING,
   } from "#lib/settings/android-flush-look.ts";
@@ -23,6 +17,11 @@
   } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
+  import {
+    SHEET_ROW,
+    SHEET_ROW_HEADING,
+    SHEET_ROW_ICON_SIZE,
+  } from "./sheet-row-look.ts";
   import {
     ANDROID_SHEET_SWITCH_ROW,
     type SheetSwitchRowLook,
@@ -53,7 +52,7 @@
 
   const FLUSH_ACTION_ROW = `${FLUSH_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start text-body min-block-native-row`;
 
-  const SHEET_ACTION_ROW = `${ANDROID_SHEET_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start min-block-native-row ${ROW_FOCUS_RING}`;
+  const SHEET_ACTION_ROW = `${SHEET_ROW} text-start ${ROW_FOCUS_RING}`;
 
   const LOOKS = {
     small: {
@@ -72,10 +71,10 @@
     },
     flat: {
       section: "",
-      heading: ANDROID_LIST_HEADING,
+      heading: SHEET_ROW_HEADING,
       rows: "",
-      label: ROW_TITLE_TYPE,
-      description: ROW_SUBTITLE_MUTED_TYPE,
+      label: ANDROID_SHEET_SWITCH_ROW.label,
+      description: ANDROID_SHEET_SWITCH_ROW.line,
     },
   } satisfies Record<Size, Look>;
 
@@ -121,7 +120,10 @@
   );
   const fade = $derived(allOff && fadesWhenOff && DISABLED_ROW);
   const iconFade = $derived(allOff && fadesWhenOff && DISABLED_ICON);
-  const allOffIcon = $derived([!isIos && "text-muted", iconFade]);
+  const allOffIcon = $derived([
+    !isIos && size !== "flat" && "text-muted",
+    iconFade,
+  ]);
   const allOffLabel = $derived(["flex-1 min-inline-none", look.label, fade]);
 
   function turnAllOff(): void {
@@ -231,9 +233,14 @@
           class={[
             "flex shrink-0 justify-center",
             isIos && "inline-native-row-lead",
+            size === "flat" && "order-last",
           ]}
         >
-          <Icon name="power" class={allOffIcon} />
+          <Icon
+            name="power"
+            size={size === "flat" ? SHEET_ROW_ICON_SIZE : undefined}
+            class={allOffIcon}
+          />
         </span>
         <span class={allOffLabel}>
           {allOff ? m.reader_smart_features_all_off() : m.reader_turn_all_off()}

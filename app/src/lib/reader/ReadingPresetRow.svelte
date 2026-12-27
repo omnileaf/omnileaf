@@ -4,7 +4,6 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
-  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
@@ -23,7 +22,7 @@
   import { BUILT_IN_PRESET_NAMES } from "./reader-names.ts";
   import { revealInSettings } from "./reveal-in-settings.ts";
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
-  import { SHEET_SELECT, SHEET_SELECT_ROW } from "./sheet-select-look.ts";
+  import SheetChoiceRow from "./SheetChoiceRow.svelte";
 
   interface Choice {
     readonly value: string;
@@ -36,13 +35,11 @@
     presets,
     target,
     control,
-    class: className,
     onSave,
   }: {
     presets: ReadingPresets;
     target: PresetTarget;
     control: SettingChoiceControl;
-    class?: string;
     onSave: () => void;
   } = $props();
 
@@ -50,7 +47,6 @@
   const ICON_SIZE = 20;
   const TARGET = "shrink-0 min-block-native-target min-inline-native-target";
   const id = $props.id();
-  const isOutlined = $derived(control === "pills");
   const screenshotMode = getScreenshotMode();
   const hidesSaved = $derived(screenshotMode.isOn);
   const choices: readonly Choice[] = $derived([
@@ -154,27 +150,80 @@
   });
 </script>
 
-<div
-  data-slot="setting-row"
-  class={[
-    isOutlined ? SHEET_SELECT_ROW : "flex flex-col gap-sm py-setting-grid-pad",
-    className,
-  ]}
->
-  {#if !isOutlined}
+{#snippet presetActions()}
+  {#if selected?.savedAs !== undefined}
+    {@const name = selected.savedAs}
+    <Button
+      type="button"
+      look="icon"
+      iconOnly
+      label={m.reader_preset_delete()}
+      class={[TARGET, "text-danger"]}
+      onclick={() => {
+        remove(name);
+      }}
+    >
+      <Trash size={ICON_SIZE} aria-hidden="true" />
+    </Button>
+  {/if}
+  {#if tried !== undefined}
+    <Button
+      type="button"
+      look="icon"
+      iconOnly
+      label={m.reader_preset_cancel()}
+      class={TARGET}
+      onclick={() => {
+        leave();
+        void returnToPicker();
+      }}
+    >
+      <X size={ICON_SIZE} aria-hidden="true" />
+    </Button>
+    <Button
+      type="button"
+      look="icon"
+      iconOnly
+      label={m.reader_preset_apply()}
+      class={[TARGET, "text-accent"]}
+      onclick={apply}
+    >
+      <Check size={ICON_SIZE} aria-hidden="true" />
+    </Button>
+  {:else if !hidesSaved}
+    <Button
+      type="button"
+      look="icon"
+      iconOnly
+      label={m.reader_preset_save()}
+      class={TARGET}
+      onclick={onSave}
+    >
+      <Plus size={ICON_SIZE} aria-hidden="true" />
+    </Button>
+  {/if}
+{/snippet}
+
+{#snippet rowActions()}
+  <div class="-me-sheet-icon-inset flex shrink-0">
+    {@render presetActions()}
+  </div>
+{/snippet}
+
+{#if control === "rows"}
+  <SheetChoiceRow
+    {...select}
+    label={m.reader_preset()}
+    isOneLine
+    isCrowded={tried !== undefined}
+    actions={hidesSaved && tried === undefined ? undefined : rowActions}
+  />
+{:else}
+  <div data-slot="setting-row" class="flex flex-col gap-sm py-setting-grid-pad">
     <label id="{id}-label" for={id} class="text-small font-medium">
       {m.reader_preset()}
     </label>
-  {/if}
-  <div class="flex items-center gap-2xs min-block-native-target">
-    {#if isOutlined}
-      <OutlinedSelect
-        {...SHEET_SELECT}
-        {...select}
-        label={m.reader_preset()}
-        class="flex-1"
-      />
-    {:else}
+    <div class="flex items-center gap-2xs min-block-native-target">
       <NativeSelect
         {...select}
         aria-labelledby="{id}-label"
@@ -183,57 +232,7 @@
         optionClass="touch:min-block-native-target"
         usesAppMenu
       />
-    {/if}
-    {#if selected?.savedAs !== undefined}
-      {@const name = selected.savedAs}
-      <Button
-        type="button"
-        look="icon"
-        iconOnly
-        label={m.reader_preset_delete()}
-        class={[TARGET, "text-danger"]}
-        onclick={() => {
-          remove(name);
-        }}
-      >
-        <Trash size={ICON_SIZE} aria-hidden="true" />
-      </Button>
-    {/if}
-    {#if tried !== undefined}
-      <Button
-        type="button"
-        look="icon"
-        iconOnly
-        label={m.reader_preset_cancel()}
-        class={TARGET}
-        onclick={() => {
-          leave();
-          void returnToPicker();
-        }}
-      >
-        <X size={ICON_SIZE} aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        look="icon"
-        iconOnly
-        label={m.reader_preset_apply()}
-        class={[TARGET, "text-accent"]}
-        onclick={apply}
-      >
-        <Check size={ICON_SIZE} aria-hidden="true" />
-      </Button>
-    {:else if !hidesSaved}
-      <Button
-        type="button"
-        look="icon"
-        iconOnly
-        label={m.reader_preset_save()}
-        class={TARGET}
-        onclick={onSave}
-      >
-        <Plus size={ICON_SIZE} aria-hidden="true" />
-      </Button>
-    {/if}
+      {@render presetActions()}
+    </div>
   </div>
-</div>
+{/if}

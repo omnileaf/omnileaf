@@ -1,12 +1,13 @@
 <script lang="ts">
   import { Switch } from "#lib/components/ui/switch/index.ts";
 
+  import { SHEET_ROW_NOTE } from "./sheet-row-look.ts";
   import type { SheetSwitchRowLook } from "./sheet-switch-row-look.ts";
-  import { marksThreeLines } from "./three-line-row.ts";
 
   let {
     label,
     line,
+    note,
     isOn,
     disabled = false,
     look,
@@ -14,6 +15,7 @@
   }: {
     label: string;
     line?: string | undefined;
+    note?: string | undefined;
     isOn: boolean;
     disabled?: boolean;
     look: SheetSwitchRowLook;
@@ -21,21 +23,24 @@
   } = $props();
 
   const id = $props.id();
-  const hasLine = $derived(line !== undefined);
+  const lineId = `${id}-line`;
+  const hasLine = $derived(line !== undefined || note !== undefined);
 </script>
 
 <Switch
-  {@attach hasLine && look.alignsThreeLines ? marksThreeLines : undefined}
   bind:checked={() => isOn, onToggle}
   {disabled}
   aria-label={label}
-  aria-describedby={hasLine ? `${id}-line` : undefined}
-  class={[look.row, hasLine && look.rowWithLine, disabled && look.disabledRow]}
+  aria-describedby={hasLine ? lineId : undefined}
+  class={[look.row, disabled && look.disabledRow]}
 >
   <span class={[look.words, disabled && look.disabledWords]}>
     <span class={look.label}>{label}</span>
-    {#if hasLine}
-      <span id="{id}-line" class={look.line}>{line}</span>
+    {#if line !== undefined}
+      <span id={lineId} class={look.line}>{line}</span>
     {/if}
   </span>
 </Switch>
+{#if note !== undefined}
+  <p id={lineId} class={SHEET_ROW_NOTE}>{note}</p>
+{/if}

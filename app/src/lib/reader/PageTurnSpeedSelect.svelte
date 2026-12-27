@@ -1,6 +1,5 @@
 <script lang="ts">
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
-  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -14,7 +13,7 @@
     type ReaderSettings,
   } from "./reader-settings.svelte.ts";
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
-  import { SHEET_SELECT, SHEET_SELECT_ROW } from "./sheet-select-look.ts";
+  import SheetChoiceRow from "./SheetChoiceRow.svelte";
 
   let {
     settings,
@@ -29,7 +28,6 @@
   } = $props();
 
   const id = $props.id();
-  const isOutlined = $derived(control === "pills");
   const chrome = getReaderChrome();
   const usesNativeTargets = $derived(
     chrome.platform === "ios" || chrome.platform === "android",
@@ -75,19 +73,15 @@
   });
 </script>
 
-<div
-  data-slot="setting-row"
-  class={isOutlined
-    ? SHEET_SELECT_ROW
-    : "grid grid-cols-setting-grid items-center gap-x-md gap-y-sm py-setting-grid-pad min-block-setting-grid-row"}
->
-  {#if isOutlined}
-    <OutlinedSelect
-      {...SHEET_SELECT}
-      {...select}
-      label={m.reader_page_turn()}
-    />
-  {:else}
+{#if control === "rows"}
+  <SheetChoiceRow {...select} label={m.reader_page_turn()} />
+  <PageTurnPreview speed={chosen} {direction} isRow />
+  <p id="{id}-note" class={helper}>{m.reader_page_turn_help_short()}</p>
+{:else}
+  <div
+    data-slot="setting-row"
+    class="grid grid-cols-setting-grid items-center gap-x-md gap-y-sm py-setting-grid-pad min-block-setting-grid-row"
+  >
     <label id="{id}-label" for={id} class="text-small font-medium">
       {m.reader_page_turn()}
     </label>
@@ -99,11 +93,11 @@
       optionClass={targetClass}
       usesAppMenu
     />
-  {/if}
-  <PageTurnPreview speed={chosen} {direction} />
-  <p id="{id}-note" class={["col-span-full", helper]}>
-    {chrome.platform === "linux"
-      ? m.reader_page_turn_help_short()
-      : m.reader_page_turn_help()}
-  </p>
-</div>
+    <PageTurnPreview speed={chosen} {direction} />
+    <p id="{id}-note" class={["col-span-full", helper]}>
+      {chrome.platform === "linux"
+        ? m.reader_page_turn_help_short()
+        : m.reader_page_turn_help()}
+    </p>
+  </div>
+{/if}
