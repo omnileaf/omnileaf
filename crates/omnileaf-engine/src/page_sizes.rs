@@ -62,7 +62,7 @@ fn measure_window(
     range: Range<usize>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(PageSizes, SizeWindow), FormatError> {
-    let retry_failed_reads = book.is_solid_seven_zip();
+    let is_solid = book.is_solid_seven_zip();
     let mut sizes = vec![None; book.pages().len()];
     let mut failures = Vec::new();
     for (index, size) in sizes
@@ -79,7 +79,8 @@ fn measure_window(
             Err(ProbeError::Archive(error)) if error.has_timed_out() => return Err(error),
             Err(error) => {
                 tracing::debug!(index, error = %describe_error(&error), "read the size of a page");
-                if retry_failed_reads && matches!(error, ProbeError::Archive(_)) {
+                if matches!(&error, ProbeError::Archive(error) if is_solid || error.is_failed_read())
+                {
                     failures.push(index);
                 }
             }
@@ -182,7 +183,7 @@ pub(crate) fn one_size_read_per_page(
                 let size = read_size(&mut opened.lock(), index);
                 let mut reading = reading.lock().unwrap_or_else(PoisonError::into_inner);
                 match size {
-                    Err(ProbeError::Archive(error)) if error.has_timed_out() => reading.give_up(),
+                    Err(ProbeError::Archive(error)) if error.is_failed_read() => reading.give_up(),
                     size => reading.read(index, known_size(index, size)),
                 }
             })
