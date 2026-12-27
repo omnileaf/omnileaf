@@ -4,7 +4,7 @@ use crate::{
     BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePanels, PagePanelsError,
     PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat, ReadyBookRequest, Resource,
     cover_path::THUMBNAIL_VERSION,
-    cover_thumbnails::{CoverThumbnails, ThumbnailError},
+    cover_thumbnails::{CoverThumbnails, Thumbnail, ThumbnailError},
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
     describe_error,
     pages::{OpenBookError, PAGE_CACHE_VERSION, Pages},
@@ -180,9 +180,13 @@ impl ResourceRouter {
     }
 }
 
-fn thumbnail_resource(made: Result<Option<Vec<u8>>, ThumbnailError>) -> Resource {
+fn thumbnail_resource(made: Result<Option<Thumbnail>, ThumbnailError>) -> Resource {
     match made {
-        Ok(Some(body)) => Resource::Immutable {
+        Ok(Some(Thumbnail::Kept(body))) => Resource::Immutable {
+            content_type: JPEG,
+            body,
+        },
+        Ok(Some(Thumbnail::ForNow(body))) => Resource::Volatile {
             content_type: JPEG,
             body,
         },

@@ -204,6 +204,13 @@ fn shelf_folder() -> RootLocator {
     )
 }
 
+fn body(resource: Resource) -> Vec<u8> {
+    match resource {
+        Resource::Immutable { body, .. } | Resource::Volatile { body, .. } => body,
+        _ => Vec::new(),
+    }
+}
+
 impl Shelf {
     async fn holding(name: &str, write: impl FnOnce(&Path)) -> Self {
         let served = ScratchFolder::new(&format!("{name}-provider"));
@@ -593,4 +600,20 @@ async fn reads_another_book_put_in_the_place_of_one_again_when_its_details_canno
         shelf.listed().await.unwrap().0,
         healthy.listed().await.unwrap().0
     );
+}
+
+#[tokio::test]
+async fn keeps_no_cover_of_the_first_page_while_the_details_cannot_be_read() {
+    let shelf = Shelf::with_a_folder_of_images("unread-cover").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let (_, cover) = shelf.listed().await.unwrap();
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    let for_now = shelf.request(cover).await;
+
+    shelf.provider.answers_again();
+    let kept = shelf.request(cover).await;
+    assert!(matches!(for_now, Resource::Volatile { .. }));
+    assert!(matches!(kept, Resource::Immutable { .. }));
+    assert_ne!(body(for_now), body(kept));
 }
