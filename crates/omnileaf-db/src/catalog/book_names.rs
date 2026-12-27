@@ -272,7 +272,7 @@ mod tests {
             title: location.file_stem().unwrap().display().to_string(),
             added_at_ms: AT_MS,
             page_count: 1,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root,
                 location,

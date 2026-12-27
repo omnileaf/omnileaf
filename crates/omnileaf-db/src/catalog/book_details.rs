@@ -32,6 +32,8 @@ const RECORD_DETAILS: &str = "INSERT INTO book_details (
             excluded.summary, excluded.publisher, excluded.format, excluded.language,
             excluded.reading_direction, excluded.age_rating, excluded.year, excluded.is_manga)";
 const READING_DIRECTION: &str = "SELECT reading_direction FROM book_details WHERE book_id = ?1";
+pub(crate) const READ_BOOK_AGAIN: &str =
+    "UPDATE book_details SET reader_version = 0 WHERE book_id = ?1";
 const MARK_DETAILS_READ: &str =
     "UPDATE book_details SET reader_version = ?2 WHERE book_id = ?1 AND reader_version != ?2";
 
@@ -135,6 +137,7 @@ pub fn written_reading_direction(
 pub(crate) struct DetailsRecorder<'t> {
     details: CachedStatement<'t>,
     read: CachedStatement<'t>,
+    read_again: CachedStatement<'t>,
     people: NamedStatements<'t>,
     tags: NamedStatements<'t>,
 }
@@ -150,9 +153,16 @@ impl<'t> DetailsRecorder<'t> {
         Ok(Self {
             details: transaction.prepare_cached(RECORD_DETAILS)?,
             read: transaction.prepare_cached(MARK_DETAILS_READ)?,
+            read_again: transaction.prepare_cached(READ_BOOK_AGAIN)?,
             people: PEOPLE.prepare(transaction)?,
             tags: TAGS.prepare(transaction)?,
         })
+    }
+
+    /// Keeps what was read of the book before and has the next rescan read it again.
+    pub(crate) fn keep_unread(&mut self, book: BookId) -> Result<(), Error> {
+        self.read_again.execute([book.as_bytes()])?;
+        Ok(())
     }
 
     pub(crate) fn record(

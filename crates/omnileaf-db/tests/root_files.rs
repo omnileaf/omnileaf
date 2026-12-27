@@ -62,7 +62,7 @@ impl Library {
             title: format!("Volume {page_crc:02}"),
             added_at_ms: ADDED_AT_MS,
             page_count: 1,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root,
                 location: PathBuf::from(location),

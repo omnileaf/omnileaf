@@ -654,7 +654,7 @@ fn scanned(
         .unwrap(),
         added_at_ms: at_ms,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         file: BookFile {
             root,
             location: Path::new(folder).join(format!("{title}.cbz")),

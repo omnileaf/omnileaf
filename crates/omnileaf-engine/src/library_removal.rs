@@ -528,7 +528,7 @@ mod tests {
             title: format!("Volume {crc32:02}"),
             added_at_ms: 0,
             page_count: 1,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root,
                 location: format!("Sample Series 01/Volume {crc32:02}.cbz").into(),

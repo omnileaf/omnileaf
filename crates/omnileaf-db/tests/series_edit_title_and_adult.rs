@@ -55,7 +55,7 @@ fn book(root: RootId, series: NewSeries, volume: u32, details: BookDetails) -> S
         title: format!("Volume {volume:02}"),
         added_at_ms: ADDED_AT_MS,
         page_count: 1,
-        details,
+        details: Some(details),
         file: BookFile {
             root,
             location: PathBuf::from(format!("{SERIES}/Volume {volume:02}.cbz")),

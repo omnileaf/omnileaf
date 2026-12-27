@@ -191,7 +191,7 @@ fn scanned_book(root: RootId, crc: u32, series: &str, writers: &[&str]) -> Scann
         title: format!("Volume {crc:02}"),
         added_at_ms: 0,
         page_count: 1,
-        details: BookDetails {
+        details: Some(BookDetails {
             people: writers
                 .iter()
                 .map(|name| BookPerson {
@@ -200,7 +200,7 @@ fn scanned_book(root: RootId, crc: u32, series: &str, writers: &[&str]) -> Scann
                 })
                 .collect(),
             ..BookDetails::default()
-        },
+        }),
         numbering: None,
         name_language: None,
         file: BookFile {

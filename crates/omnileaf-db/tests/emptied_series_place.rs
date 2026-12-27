@@ -132,7 +132,7 @@ fn scanned(root: RootId, series: &str, location: &str, number: u32) -> ScannedBo
         title: format!("Volume {number:02}"),
         added_at_ms: ADDED_AT_MS,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         file: BookFile {
             root,
             location: PathBuf::from(location),

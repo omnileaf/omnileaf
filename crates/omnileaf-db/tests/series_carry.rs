@@ -202,7 +202,7 @@ fn scanned(root: RootId, folder: &str, seed: u32, is_named: bool) -> ScannedBook
         title: "v01".to_owned(),
         added_at_ms: 1,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         numbering: None,
         name_language: None,
         file: BookFile {

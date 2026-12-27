@@ -9,8 +9,8 @@ use rusqlite::{Connection, OptionalExtension, Params, Transaction};
 use crate::{
     Error,
     catalog::{
-        LibraryRoot, RootId, folder_joins::locations_inside, native_path,
-        remove_books_without_files, root_files::delete_book_files_leaving_no_place,
+        LibraryRoot, RootId, book_details::READ_BOOK_AGAIN, folder_joins::locations_inside,
+        native_path, remove_books_without_files, root_files::delete_book_files_leaving_no_place,
         root_names::shown_root_name, series::folder_series_keys, stored_id::stored_id,
     },
     store::erase_reading,
@@ -33,7 +33,6 @@ const FILES_OF_BOOK: &str =
 const SERIES_AT: &str =
     "SELECT series_local_id FROM series_folder WHERE root_id = ?1 AND location = ?2";
 const REFILE_BOOK: &str = "UPDATE book SET series_local_id = ?2 WHERE id = ?1";
-const READ_BOOK_AGAIN: &str = "UPDATE book_details SET reader_version = 0 WHERE book_id = ?1";
 
 /// Takes the files listed inside `folder`, where only the app can have put anything, out of the library with each book left without a file and all that was read of it, giving how many books went; an empty `folder` stands for the whole library folder.
 #[tracing::instrument(skip_all, fields(root = %root.id))]

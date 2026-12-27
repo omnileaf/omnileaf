@@ -145,7 +145,7 @@ impl History {
             title: title_of(series, number),
             added_at_ms: ADDED_AT_MS,
             page_count: 1,
-            details,
+            details: Some(details),
             file: BookFile {
                 root: self.root,
                 location: location_of(series, number),

@@ -15,7 +15,7 @@ use std::{
 use omnileaf_engine::{
     AndroidTree, BookId, CoverPath, Library, LibraryListing, OpenBookError, OpenedBook, PagePanels,
     PagePanelsRequest, PagePath, ReadingDirection, Resource, ResourceRouter, RootLocator,
-    SeriesBookListing, TreeUri,
+    SeriesBook, SeriesBookListing, TreeUri,
 };
 use omnileaf_formats::{
     Details, Entry, FormatError, LocalStorage, ServedFile, Storage, StoredFile,
@@ -28,7 +28,9 @@ const PROVIDER: &str = "documents.test";
 const FOLDER: &str = "Sample Library";
 const SERIES: &str = "Sample Series 01";
 const WRITTEN_SERIES: &str = "Sample Series 02";
+const OTHER_SERIES: &str = "Sample Series 03";
 const BOOK: &str = "Sample Series 01 v01";
+const WRITTEN_TITLE: &str = "Sample Title";
 const PAGES: u32 = 8;
 const NOT_THE_FIRST_PAGE: u32 = 2;
 const PAGE_PAST_THE_OPENING_ONES: usize = 6;
@@ -169,15 +171,19 @@ fn end_of(page: &[u8]) -> &[u8] {
     page.last_chunk::<1024>().unwrap()
 }
 
-fn comic_info() -> Vec<u8> {
+fn comic_info(series: &str) -> Vec<u8> {
     let padding = " ".repeat(PADDING);
     format!(
-        r#"<ComicInfo>{padding}<Series>{WRITTEN_SERIES}</Series><Manga>YesAndRightToLeft</Manga><Pages><Page Image="{NOT_THE_FIRST_PAGE}" Type="FrontCover"/></Pages>{padding}</ComicInfo>"#
+        r#"<ComicInfo>{padding}<Series>{series}</Series><Title>{WRITTEN_TITLE}</Title><Manga>YesAndRightToLeft</Manga><Pages><Page Image="{NOT_THE_FIRST_PAGE}" Type="FrontCover"/></Pages>{padding}</ComicInfo>"#
     )
     .into_bytes()
 }
 
 fn entries() -> Vec<ArchiveEntry> {
+    entries_of(WRITTEN_SERIES)
+}
+
+fn entries_of(series: &str) -> Vec<ArchiveEntry> {
     let mut entries: Vec<ArchiveEntry> = (0..PAGES)
         .map(|index| ArchiveEntry {
             name: format!("{index:03}.jpg"),
@@ -186,7 +192,7 @@ fn entries() -> Vec<ArchiveEntry> {
         .collect();
     entries.push(ArchiveEntry {
         name: "ComicInfo.xml".to_owned(),
-        bytes: comic_info(),
+        bytes: comic_info(series),
     });
     entries
 }
@@ -244,18 +250,24 @@ impl Shelf {
         .await
     }
 
+    fn archive(&self) -> PathBuf {
+        let folder = self.provider.on_device(Path::new(FOLDER));
+        folder.join(SERIES).join(format!("{BOOK}.cbz"))
+    }
+
     fn archive_changed(&self) {
-        let archive = self
-            .provider
-            .on_device(Path::new(FOLDER))
-            .join(SERIES)
-            .join(format!("{BOOK}.cbz"));
         fs::File::options()
             .write(true)
-            .open(archive)
+            .open(self.archive())
             .unwrap()
             .set_modified(SystemTime::UNIX_EPOCH + LATER)
             .unwrap();
+    }
+
+    fn archive_replaced(&self) {
+        let mut other = entries_of(OTHER_SERIES);
+        other.remove(0);
+        fs::write(self.archive(), cbz(&other, Compression::Stored).unwrap()).unwrap();
     }
 
     /// The series of the one book and its cover, none while no book is in the library.
@@ -265,13 +277,21 @@ impl Shelf {
         Some((series.title, series.cover.unwrap()))
     }
 
-    async fn book(&self) -> BookId {
+    async fn series_book(&self) -> SeriesBook {
         let listed = self.library.series(LibraryListing::default(), None);
         let series = listed.await.unwrap().series.first().unwrap().id;
         let books = self
             .library
             .series_books(series, SeriesBookListing::default(), None);
-        books.await.unwrap().books.first().unwrap().id
+        books.await.unwrap().books.remove(0)
+    }
+
+    async fn book(&self) -> BookId {
+        self.series_book().await.id
+    }
+
+    async fn own_title(&self) -> Option<String> {
+        self.series_book().await.own_title
     }
 
     /// Opens the book until the size of each of its pages is known, then forgets it as a restart does.
@@ -489,4 +509,88 @@ async fn asks_to_try_again_when_the_file_of_a_book_to_verify_does_not_come() {
     assert_eq!(unanswered, Err(Some(io::ErrorKind::TimedOut)));
     shelf.provider.answers_again();
     assert_eq!(shelf.open(book).await.unwrap().id, book);
+}
+
+#[tokio::test]
+async fn adds_a_new_book_whose_details_cannot_be_read_and_reads_them_at_the_next_scan() {
+    let shelf = Shelf::with_an_archive("unread-new").await;
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+
+    assert_eq!(shelf.listed().await.unwrap().0, SERIES);
+    let book = shelf.book().await;
+    assert_eq!(
+        shelf.open(book).await.unwrap().pages.len(),
+        usize::try_from(PAGES).unwrap()
+    );
+    shelf.library.rescan_folders().await.unwrap();
+    assert_eq!(shelf.listed().await.unwrap().0, SERIES);
+    shelf.provider.answers_again();
+    shelf.library.rescan_folders().await.unwrap();
+    assert_eq!(shelf.listed().await.unwrap().0, WRITTEN_SERIES);
+    assert_eq!(shelf.book().await, book);
+}
+
+#[tokio::test]
+async fn keeps_the_details_and_cover_of_a_changed_book_whose_details_cannot_be_read() {
+    let shelf = Shelf::with_an_archive("unread-changed").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let before = shelf.listed().await;
+    shelf.archive_changed();
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    shelf.library.rescan_folders().await.unwrap();
+
+    assert_eq!(shelf.listed().await, before);
+}
+
+#[tokio::test]
+async fn keeps_the_series_of_a_moved_book_whose_details_cannot_be_read() {
+    let shelf = Shelf::with_an_archive("unread-moved").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let book = shelf.book().await;
+    let elsewhere = shelf
+        .provider
+        .on_device(Path::new(FOLDER))
+        .join(OTHER_SERIES);
+    fs::create_dir(&elsewhere).unwrap();
+    fs::rename(shelf.archive(), elsewhere.join("v01.cbz")).unwrap();
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    shelf.library.rescan_folders().await.unwrap();
+
+    assert_eq!(shelf.listed().await.unwrap().0, WRITTEN_SERIES);
+    assert!(shelf.open(book).await.is_ok());
+    shelf.provider.answers_again();
+    shelf.library.rescan_folders().await.unwrap();
+    assert_eq!(shelf.listed().await.unwrap().0, WRITTEN_SERIES);
+}
+
+#[tokio::test]
+async fn reads_another_book_put_in_the_place_of_one_again_when_its_details_cannot_be_read() {
+    let healthy = Shelf::with_an_archive("healthy-replaced").await;
+    healthy.library.add_folder(shelf_folder()).await.unwrap();
+    healthy.archive_replaced();
+    healthy.library.rescan_folders().await.unwrap();
+    let shelf = Shelf::with_an_archive("unread-replaced").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let before = shelf.book().await;
+    shelf.archive_replaced();
+    shelf.provider.cannot_read(OTHER_SERIES.as_bytes());
+
+    shelf.library.rescan_folders().await.unwrap();
+
+    let after = shelf.book().await;
+    assert_ne!(after, before);
+    assert_eq!(shelf.own_title().await, None);
+    assert!(shelf.open(after).await.is_ok());
+    shelf.provider.answers_again();
+    shelf.library.rescan_folders().await.unwrap();
+    assert_eq!(shelf.book().await, after);
+    assert_eq!(shelf.own_title().await.unwrap(), WRITTEN_TITLE);
+    assert_eq!(
+        shelf.listed().await.unwrap().0,
+        healthy.listed().await.unwrap().0
+    );
 }

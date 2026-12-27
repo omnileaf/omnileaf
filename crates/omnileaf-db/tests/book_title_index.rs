@@ -100,10 +100,10 @@ impl Library {
             title: sample.title.to_owned(),
             added_at_ms: ADDED_AT_MS,
             page_count: PAGES_PER_BOOK,
-            details: BookDetails {
+            details: Some(BookDetails {
                 title: sample.comic_info_title.map(str::to_owned),
                 ..BookDetails::default()
-            },
+            }),
             file: BookFile {
                 root: self.root,
                 location: format!("{SERIES}/{}.cbz", sample.number).into(),

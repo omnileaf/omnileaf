@@ -105,7 +105,7 @@ impl Library {
             title: format!("Volume {number:02}"),
             added_at_ms: ADDED_AT_MS,
             page_count: PAGES_PER_BOOK,
-            details,
+            details: Some(details),
             file: BookFile {
                 root,
                 location: location_of(series, number),
@@ -172,7 +172,7 @@ impl Library {
             title: format!("Volume {number:02}"),
             added_at_ms: ADDED_AT_MS,
             page_count: PAGES_PER_BOOK,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root: self.comics,
                 location: location.join(format!("Volume {number:02}.cbz")),

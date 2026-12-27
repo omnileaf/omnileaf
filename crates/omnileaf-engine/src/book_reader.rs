@@ -161,15 +161,16 @@ impl BookReader {
             page_bytes,
             details,
         } = self.recognise_and_parse(found, unopened)?;
+        let written = details.clone().unwrap_or_default();
         let Placement {
             series,
             title,
             numbering,
             language,
-        } = place_book(&location, &linked_folder, FileNumbers::of(&details));
+        } = place_book(&location, &linked_folder, FileNumbers::of(&written));
         let stamp = FileStamp::of(recognised_details, || Ok(page_bytes))?;
         Ok(ScannedBook {
-            named_series: series_named_in_files(&details, target.added_at_ms)?,
+            named_series: series_named_in_files(&written, target.added_at_ms)?,
             series: NewSeries::folder(
                 SeriesFolder {
                     linked_folder: &linked_folder,
@@ -222,7 +223,7 @@ struct ParsedBook {
     fingerprint: Fingerprint,
     page_count: u32,
     page_bytes: u64,
-    details: BookDetails,
+    details: Option<BookDetails>,
 }
 
 impl ParsedBook {

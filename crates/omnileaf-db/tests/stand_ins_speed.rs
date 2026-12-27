@@ -81,7 +81,7 @@ fn scanned(root: RootId, series: u32, book: u32) -> ScannedBook {
         title: format!("Volume {book:02}"),
         added_at_ms: ADDED_AT_MS,
         page_count: 24,
-        details: BookDetails {
+        details: Some(BookDetails {
             people: (0..2)
                 .map(|at| BookPerson {
                     role: PersonRole::Writer,
@@ -90,7 +90,7 @@ fn scanned(root: RootId, series: u32, book: u32) -> ScannedBook {
                 .collect(),
             tags: (0..3).map(|at| tag(series, at)).collect(),
             ..BookDetails::default()
-        },
+        }),
         file: BookFile {
             root,
             location: PathBuf::from(&folder).join(format!("Volume {book:02}.cbz")),

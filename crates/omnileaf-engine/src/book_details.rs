@@ -8,19 +8,22 @@ use omnileaf_formats::{self as formats, Book, ComicInfo, FormatError};
 
 use crate::error_chain::describe_error;
 
-pub(crate) fn read_details(book: &mut Book, file: &Path) -> Result<BookDetails, FormatError> {
-    let comic_info = book.comic_info().or_else(|error| {
-        if error.has_timed_out() {
-            return Err(error);
-        }
-        tracing::warn!(
-            file = %file.display(),
-            error = %describe_error(&error),
-            "keep no details for a book whose ComicInfo can't be read"
-        );
-        Ok(None)
-    })?;
-    Ok(comic_info.map(details_of).unwrap_or_default())
+/// The details written in the book, none while a failed read leaves them unknown, or an error when the file didn't come in time.
+pub(crate) fn read_details(
+    book: &mut Book,
+    file: &Path,
+) -> Result<Option<BookDetails>, FormatError> {
+    let error = match book.comic_info() {
+        Ok(comic_info) => return Ok(Some(comic_info.map(details_of).unwrap_or_default())),
+        Err(error) if error.has_timed_out() => return Err(error),
+        Err(error) => error,
+    };
+    tracing::warn!(
+        file = %file.display(),
+        error = %describe_error(&error),
+        "keep no details for a book whose ComicInfo can't be read"
+    );
+    Ok((!error.is_failed_read()).then(BookDetails::default))
 }
 
 fn details_of(info: ComicInfo) -> BookDetails {
