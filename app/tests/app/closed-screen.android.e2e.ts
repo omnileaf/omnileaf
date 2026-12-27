@@ -49,6 +49,11 @@ const SCAN_TIMEOUT_MS = 180_000;
 const TEST_TIMEOUT_MS = 5 * 60_000;
 const NO_SCREEN_MS = 2_000;
 const FOLLOW_TIMEOUT_MS = 10_000;
+const CALLS_AT_ONCE = 24;
+const SLOW_CLOSE_MS = 2_000;
+const SLOW_CLOSE = `${ANDROID_TEST_APP_ID}/app.omnileaf.SlowCloseReceiver`;
+/** What `am broadcast` prints once a receiver has answered with `RESULT_OK`. */
+const BROADCAST_TAKEN = "result=-1";
 const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
 const ROUNDS = 3;
 const HELD_SCREENS = /\bActivities:\s+(\d+)/u;
@@ -75,6 +80,8 @@ const NOT_ACCEPTED = "Android kept handing the start to the last screen";
 const START_A_NEW_SCREEN = `ends=$((SECONDS + ${String(START_ACCEPTED_WITHIN_S)})); while am start -n ${ANDROID_TEST_MAIN_COMPONENT} 2>&1 | grep -q "Activity not started"; do [ $SECONDS -lt $ends ] || { echo "${NOT_ACCEPTED}"; break; }; done`;
 /** Asks from the first page, so nothing but Back stands between the scan's start and the screen closing. */
 const ASK_FOR_A_FOLDER = `void window.__TAURI_INTERNALS__.invoke("add_library_folder", { kept: "never" }); return true;`;
+/** Every one of these needs Android's main thread, more at once than wry's own queue for it had room for. */
+const ASK_THE_PHONE = `for (let call = 0; call < ${String(CALLS_AT_ONCE)}; call += 1) window.__TAURI_INTERNALS__.invoke("system_clock").catch(() => undefined); return true;`;
 const READ_FOLDERS = `return window.__TAURI_INTERNALS__.invoke("library_folders", { after: null }).then(({ folders }) => folders.map(({ name }) => name));`;
 const bookCount = (name: string): string =>
   `const { invoke } = window.__TAURI_INTERNALS__; return invoke("library_folders", { after: null }).then(({ folders }) => { const folder = folders.find((folder) => folder.name === ${JSON.stringify(name)}); return folder === undefined ? null : invoke("library_folder_book_count", { id: folder.id }); });`;
@@ -91,6 +98,20 @@ function processId(): Promise<string> {
 
 async function press(session: Session, keycode: number): Promise<void> {
   await session.runMobileCommand("pressKey", { keycode });
+}
+
+/** Keeps the page's requests back until the app's next screen closes, which then holds the main thread they want. */
+async function closeSlowly(): Promise<void> {
+  const answer = await adbShell(
+    "am",
+    "broadcast",
+    "-n",
+    SLOW_CLOSE,
+    "--el",
+    "heldForMs",
+    String(SLOW_CLOSE_MS),
+  );
+  expect(answer).toContain(BROADCAST_TAKEN);
 }
 
 async function goBackFromTheBook(session: Session): Promise<void> {
@@ -378,6 +399,26 @@ describeOnEmulator("a closed screen", (appSession) => {
           timeout: FOLLOW_TIMEOUT_MS,
         })
         .toBe("removed");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "opens again after closing with the page's requests still waiting",
+    async () => {
+      const before = await processId();
+
+      for (let round = 0; round < ROUNDS; round += 1) {
+        await openLibraryPage(appSession());
+        await appSession().waitFor(LIBRARY_HEADING);
+        await closeSlowly();
+        await appSession().run(ASK_THE_PHONE);
+        await press(appSession(), BACK_KEY);
+        await waitForNoScreen();
+        await reopen(appSession());
+      }
+
+      expect(await processId()).toBe(before);
     },
     TEST_TIMEOUT_MS,
   );
