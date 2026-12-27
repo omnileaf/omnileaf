@@ -10,7 +10,6 @@ import android.system.StructTimeval
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.runBlocking
 import java.io.FileDescriptor
 import java.io.IOException
 import java.io.InputStream
@@ -60,16 +59,7 @@ private class IsolatedTransfers(
         work: HelperWork,
     ): Exchange {
         val (ours, theirs) = ParcelFileDescriptor.createSocketPair()
-        try {
-            theirs.use { runBlocking { helpers.serve(ONLY_HELPER, document.fd, theirs.fd, work) } }
-            return SocketExchange(ours)
-        } catch (error: HelperEnded) {
-            ours.close()
-            throw IOException(error)
-        } catch (error: CallTimedOut) {
-            ours.close()
-            throw IOException(error)
-        }
+        return handOver(ours, theirs, { helpers.serve(ONLY_HELPER, document.fd, it.fd, work) }, ::SocketExchange)
     }
 
     override fun rest() = helpers.dismiss(ONLY_HELPER)
