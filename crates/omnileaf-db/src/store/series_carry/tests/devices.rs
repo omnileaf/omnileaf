@@ -22,9 +22,12 @@ use crate::{
     store::{
         Clock, EditedPerson, Key, SeriesEdits, Writer, follow_books,
         local::{self, LocalReplica},
+        portable_backup::{PortableBackup, restore_on},
         projector,
         register::{self, StoredRegister},
-        series_edits, with_writer,
+        series_edits,
+        session::SessionInsertion,
+        with_writer,
     },
 };
 
@@ -268,6 +271,16 @@ impl<'c> Device<'c> {
             }
         }
         self.write(|writer| writer.fill_in_joined_series(&moves).unwrap());
+    }
+
+    pub(super) fn restore(&self, backup: PortableBackup) {
+        restore_on(
+            &self.transaction,
+            backup,
+            SessionInsertion::Bulk,
+            self.tick().0,
+        )
+        .unwrap();
     }
 
     pub(super) fn switch_profile(&self, profile: ProfileId) {

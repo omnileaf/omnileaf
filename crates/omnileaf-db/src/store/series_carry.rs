@@ -116,6 +116,31 @@ fn pairs_lacking_something(
     Ok(lacking)
 }
 
+/// The registers of joined series whose value was since taken off the series they joined, which a backup, holding only what is set, would otherwise bring back.
+#[tracing::instrument(skip_all)]
+pub(crate) fn taken_off_since(
+    connection: &Connection,
+    profile: ProfileId,
+) -> Result<BTreeSet<Key>, Error> {
+    let left = register::series_set_but_without_books(connection)?;
+    let mut taken_off = BTreeSet::new();
+    for (from, to) in series_joined_instead_of(connection, &left)? {
+        for scope in [profile, ProfileId::shared()] {
+            for (key, _) in settings_of(connection, scope, from)? {
+                let Some(joined) = key.of_series(to) else {
+                    continue;
+                };
+                if register::read(connection, &joined.address(scope))?
+                    .is_some_and(|kept| !kept.sets_something())
+                {
+                    taken_off.insert(key);
+                }
+            }
+        }
+    }
+    Ok(taken_off)
+}
+
 impl<'c> Gathered<'c> {
     fn new(connection: &'c Connection) -> Result<Self, Error> {
         Ok(Self {

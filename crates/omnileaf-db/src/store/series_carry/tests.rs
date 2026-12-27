@@ -3,9 +3,9 @@ mod devices;
 use omnileaf_sync_proto::ProfileId;
 
 use super::copies_still_lacking;
-use crate::catalog::SeriesMoves;
+use crate::{catalog::SeriesMoves, store::portable_backup::taken_of};
 use devices::{
-    ANOTHER_FOLDER, ANOTHER_PROFILE, Base, Device, FOLDER, Naming, Relay, Shown, exchange,
+    ANOTHER_FOLDER, ANOTHER_PROFILE, Base, Device, FOLDER, GIVEN, Naming, Relay, Shown, exchange,
     folder_series, named_series,
 };
 
@@ -102,6 +102,7 @@ fn marks_a_series_again_when_books_that_were_hidden_move_in_once_for_every_move(
     assert!(device.shown(named_series()).is_marked);
     device.mark(named_series(), false);
     device.rescan(&[FOLDER], Naming::Named);
+    device.restore(taken_of(&device.transaction).unwrap());
     device.rescan(&[FOLDER], Naming::Named);
     assert!(!device.shown(named_series()).is_marked);
 }
@@ -148,9 +149,25 @@ fn brings_nothing_back_that_was_taken_off_after_it_was_filled_in() {
 
     device.rescan(&[FOLDER], Naming::Named);
     assert_eq!(device.next_seq(), next_seq);
+    device.restore(taken_of(&device.transaction).unwrap());
     device.rescan(&[FOLDER], Naming::Named);
 
     assert_eq!(device.shown(named_series()), Shown::default());
+    assert_eq!(device.shown(folder_series(FOLDER)), Shown::default());
+}
+
+#[test]
+fn fills_in_what_a_backup_from_before_the_books_went_over_sets() {
+    let (_base, connections) = joined("carry-restored");
+    let [device] = Device::all(&connections);
+    let backup = taken_of(&device.transaction).unwrap();
+    device.rescan(&[FOLDER], Naming::Named);
+    device.title(named_series(), Some(LATER));
+
+    device.restore(backup);
+
+    assert_eq!(device.shown(named_series()), Shown::everything());
+    assert_eq!(device.shown(named_series()).title.as_deref(), Some(GIVEN));
 }
 
 #[test]

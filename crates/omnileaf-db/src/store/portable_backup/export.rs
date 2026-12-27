@@ -1,4 +1,4 @@
-use std::fmt::Debug;
+use std::{collections::BTreeSet, fmt::Debug};
 
 use omnileaf_sync_proto::{ProfileId, SeriesId};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -11,7 +11,10 @@ use crate::{
     library_listing::library_listing,
     library_tabs::library_tabs,
     library_view::library_view,
-    store::{BookmarkNote, series_edit::series_edits},
+    store::{
+        BookmarkNote, Key, LabelKey, SeriesEditKey, series_carry::taken_off_since,
+        series_edit::series_edits,
+    },
 };
 
 use super::{
@@ -65,6 +68,7 @@ pub(super) fn read(
     budget: u64,
 ) -> Result<(LibraryData, u64), Error> {
     let (history, left_out) = read_history(connection, profile, most_sessions)?;
+    let taken_off = taken_off_since(connection, profile)?;
     let data = LibraryData {
         reading: rows(connection, READING, MOST_READING, |row| {
             let position: Option<u32> = row.get(1)?;
@@ -96,19 +100,9 @@ pub(super) fn read(
                 name: cleaned(&row.get::<_, String>(1)?),
             })
         })?,
-        category_members: rows(connection, CATEGORY_MEMBERS, MOST_MEMBERS, |row| {
-            Ok(CategoryMember {
-                series: id(row, 0)?,
-                category: id(row, 1)?,
-            })
-        })?,
-        tag_members: rows(connection, TAG_MEMBERS, MOST_MEMBERS, |row| {
-            Ok(TagMember {
-                series: id(row, 0)?,
-                tag: id(row, 1)?,
-            })
-        })?,
-        series_edits: read_series_edits(connection)?,
+        category_members: read_category_members(connection, &taken_off)?,
+        tag_members: read_tag_members(connection, &taken_off)?,
+        series_edits: read_series_edits(connection, &taken_off)?,
         preferences: Preferences {
             view: library_view(connection)?,
             listing: library_listing(connection)?,
@@ -199,12 +193,65 @@ fn folder_place(locator: &RootLocator) -> String {
     }
 }
 
-fn read_series_edits(connection: &Connection) -> Result<Vec<SeriesEdit>, Error> {
+fn read_category_members(
+    connection: &Connection,
+    taken_off: &BTreeSet<Key>,
+) -> Result<Vec<CategoryMember>, Error> {
+    let mut members = rows(connection, CATEGORY_MEMBERS, MOST_MEMBERS, |row| {
+        Ok(CategoryMember {
+            series: id(row, 0)?,
+            category: id(row, 1)?,
+        })
+    })?;
+    members.retain(|member| {
+        !taken_off.contains(&Key::Label(LabelKey::SeriesCategory {
+            series: member.series,
+            category: member.category,
+        }))
+    });
+    Ok(members)
+}
+
+fn read_tag_members(
+    connection: &Connection,
+    taken_off: &BTreeSet<Key>,
+) -> Result<Vec<TagMember>, Error> {
+    let mut members = rows(connection, TAG_MEMBERS, MOST_MEMBERS, |row| {
+        Ok(TagMember {
+            series: id(row, 0)?,
+            tag: id(row, 1)?,
+        })
+    })?;
+    members.retain(|member| {
+        !taken_off.contains(&Key::Label(LabelKey::SeriesTag {
+            series: member.series,
+            tag: member.tag,
+        }))
+    });
+    Ok(members)
+}
+
+fn read_series_edits(
+    connection: &Connection,
+    taken_off: &BTreeSet<Key>,
+) -> Result<Vec<SeriesEdit>, Error> {
+    let is_kept = |key: SeriesEditKey| !taken_off.contains(&Key::SeriesEdit(key));
     let mut edits = Vec::new();
     for series in rows(connection, EDITED_SERIES, MOST_SERIES_EDITS, |row| {
         id::<SeriesId>(row, 0)
     })? {
-        let found = series_edits(connection, series)?.normalized();
+        let mut found = series_edits(connection, series)?.normalized();
+        found.title = found
+            .title
+            .filter(|_| is_kept(SeriesEditKey::Title(series)));
+        found.summary = found
+            .summary
+            .filter(|_| is_kept(SeriesEditKey::Summary(series)));
+        found.people = found
+            .people
+            .filter(|_| is_kept(SeriesEditKey::People(series)));
+        found.tags = found.tags.filter(|_| is_kept(SeriesEditKey::Tags(series)));
+        found.is_adult &= is_kept(SeriesEditKey::Adult(series));
         if !found.is_empty() {
             edits.push(SeriesEdit {
                 series,

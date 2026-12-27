@@ -12,15 +12,16 @@ use std::{
 };
 
 use omnileaf_sync_proto::ProfileId;
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction};
 
 use crate::{
     Config, Error,
-    catalog::{RootLocator, home_root},
+    catalog::{RootLocator, SeriesMoves, home_root},
     connection,
     migration::{self, MIGRATIONS, Pending},
     store::{
-        Changed, Store, announce, local::current_profile, projector, session::SessionInsertion,
+        Changed, Store, Writer, announce, local::current_profile, projector,
+        session::SessionInsertion,
     },
 };
 
@@ -332,22 +333,7 @@ impl Store {
         self.database()
             .write_then(
                 move |transaction| {
-                    let profile = require_default_profile(transaction)?;
-                    let preferences = {
-                        let data = backup.data;
-                        restore::clear_registers(transaction, data.removed.is_some())?;
-                        restore::write_registers(transaction, &data, now)?;
-                        restore::replace_notes(transaction, profile, &data.notes)?;
-                        if let Some(history) = &data.history {
-                            restore::replace_history(transaction, history, insertion)?;
-                        }
-                        data.preferences
-                    };
-                    projector::rebuild_replacing(transaction)?;
-                    restore::write_preferences(transaction, &preferences)?;
-                    if let Some(id) = backup.mark {
-                        restore_mark::write(transaction, id, now)?;
-                    }
+                    restore_on(transaction, backup, insertion, now)?;
                     Ok(Changed::Replaced)
                 },
                 move |changed| {
@@ -358,6 +344,35 @@ impl Store {
             .await?;
         Ok(())
     }
+}
+
+/// Replaces what the library holds by what the backup does, and fills in from it what the series folders joined since still lack.
+pub(super) fn restore_on(
+    transaction: &Transaction<'_>,
+    backup: PortableBackup,
+    insertion: SessionInsertion,
+    now: u64,
+) -> Result<(), Error> {
+    let profile = require_default_profile(transaction)?;
+    let preferences = {
+        let data = backup.data;
+        restore::clear_registers(transaction, data.removed.is_some())?;
+        restore::write_registers(transaction, &data, now)?;
+        restore::replace_notes(transaction, profile, &data.notes)?;
+        if let Some(history) = &data.history {
+            restore::replace_history(transaction, history, insertion)?;
+        }
+        data.preferences
+    };
+    projector::rebuild_replacing(transaction)?;
+    let mut writer = Writer::begin(transaction, now)?;
+    writer.fill_in_joined_series(&SeriesMoves::default())?;
+    writer.finish()?;
+    restore::write_preferences(transaction, &preferences)?;
+    if let Some(id) = backup.mark {
+        restore_mark::write(transaction, id, now)?;
+    }
+    Ok(())
 }
 
 /// Writes a portable backup straight from a library file through a read-only connection of its own, refusing a file this build would first have to upgrade, so a job never migrates a library behind the app's back.
@@ -461,6 +476,15 @@ fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Conte
         data,
         profile,
         left_out,
+    })
+}
+
+#[cfg(test)]
+pub(super) fn taken_of(connection: &Connection) -> Result<PortableBackup, Error> {
+    Ok(PortableBackup {
+        header: None,
+        data: read_contents(connection, FORMAT_LIMITS)?.data,
+        mark: None,
     })
 }
 
