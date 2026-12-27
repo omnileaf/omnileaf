@@ -85,7 +85,7 @@ const PHONE_LABEL_TYPE = {
   ios: { size: "15px", tracking: "-0.23px", weight: "590" },
   android: { size: "14px", tracking: "0.1px", weight: "500" },
 } satisfies Record<PhonePlatform, PhoneType>;
-const NO_SPACES = "One_Piece_Vol_105_Digital_Colored_Edition";
+const NO_SPACES = "Low_Tides_Vol_105_Digital_Colored_Edition";
 const TABLET_TITLE_SIZE = "20px";
 const TABLET_READ_LOOK = {
   ios: { height: 50, corner: "14px" },

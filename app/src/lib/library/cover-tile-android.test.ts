@@ -40,7 +40,7 @@ const SUBPIXEL = 0.5;
 const HEARD_ONLY = 1;
 
 const SHORT_TITLES = ["Harbour Lights", "Salt Roads"] as const;
-const ONE_LINE = "Saga";
+const ONE_LINE = "Reef";
 const TWO_LINES = "The Complete Collected Harbour Lights Omnibus";
 
 async function seriesNamed(
