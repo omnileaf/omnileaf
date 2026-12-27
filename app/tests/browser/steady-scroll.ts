@@ -84,25 +84,27 @@ export function strayCovers(
   );
 }
 
-/** Goes to a place partway down the page at once, as pulling the scroll handle there does, and waits for covers to be read there. */
+/** Goes to a place partway down the page at once, as pulling the scroll handle there does, again until covers are read there and the page no longer grows. */
 export async function jumpPartway(page: Page, share: number): Promise<void> {
   const main = page.getByRole("main");
   await expect
     .poll(async () => {
-      await main.evaluate((element, part) => {
+      const heightThen = await main.evaluate((element, part) => {
         element.scrollTop =
           (element.scrollHeight - element.clientHeight) * part;
+        return element.scrollHeight;
       }, share);
       await framesOrAMomentPassed(page);
-      return main.evaluate((element) => {
+      return main.evaluate((element, height) => {
         const view = element.getBoundingClientRect();
-        return [...element.querySelectorAll("li[aria-posinset]")].some(
+        const isRead = [...element.querySelectorAll("li[aria-posinset]")].some(
           (cell) => {
             const box = cell.getBoundingClientRect();
             return box.top < view.bottom && box.bottom > view.top;
           },
         );
-      });
+        return isRead && element.scrollHeight === height;
+      }, heightThen);
     })
     .toBe(true);
   await framesOrAMomentPassed(page);
