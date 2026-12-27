@@ -7,6 +7,7 @@ use std::{
 const SHA256_HEX_LENGTH: usize = 64;
 const HASH_SEPARATOR: &str = "  ";
 const SECURE_SCHEME: &str = "https://";
+const RELEASE_FIELD: &str = "crates.io";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ListedFile {
@@ -15,10 +16,28 @@ pub(crate) struct ListedFile {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    Tarball {
+        address: String,
+        root: String,
+    },
+    /// A release of the crates.io registry, by its name and version, which Cargo fetches.
+    Release(String),
+}
+
+impl fmt::Display for Origin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Tarball { address, root } => write!(f, "tarball {address} with root {root}"),
+            Self::Release(release) => write!(f, "{RELEASE_FIELD} {release}"),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Manifest {
-    pub(crate) tarball: String,
-    pub(crate) tarball_sha256: String,
-    pub(crate) root: String,
+    pub(crate) origin: Origin,
+    pub(crate) sha256: String,
     pub(crate) files: Vec<ListedFile>,
 }
 
@@ -29,6 +48,7 @@ pub(crate) enum ManifestError {
     DuplicateField { field: &'static str },
     DuplicateFile { path: String },
     InsecureTarball,
+    TwoOrigins,
 }
 
 impl fmt::Display for ManifestError {
@@ -39,6 +59,7 @@ impl fmt::Display for ManifestError {
             Self::DuplicateField { field } => write!(f, "the manifest has two `{field}` lines"),
             Self::DuplicateFile { path } => write!(f, "the manifest lists {path} twice"),
             Self::InsecureTarball => write!(f, "the manifest's tarball is not an https address"),
+            Self::TwoOrigins => write!(f, "the manifest names both a tarball and a release"),
         }
     }
 }
@@ -48,8 +69,9 @@ impl Error for ManifestError {}
 impl Manifest {
     pub(crate) fn parse(text: &str) -> Result<Self, ManifestError> {
         let mut tarball = None;
-        let mut tarball_sha256 = None;
+        let mut archive_sha256 = None;
         let mut root = None;
+        let mut release = None;
         let mut files: Vec<ListedFile> = Vec::new();
         for (index, line) in text
             .lines()
@@ -78,19 +100,27 @@ impl Manifest {
                 }
                 Some(("tarball", _)) => return Err(ManifestError::InsecureTarball),
                 Some(("sha256", value)) if is_sha256(value) => {
-                    ("sha256", value, &mut tarball_sha256)
+                    ("sha256", value, &mut archive_sha256)
                 }
                 Some(("root", value)) if is_inside_folder(value) => ("root", value, &mut root),
+                Some((RELEASE_FIELD, value)) => (RELEASE_FIELD, value, &mut release),
                 _ => return Err(unreadable),
             };
             if slot.replace(value.to_owned()).is_some() {
                 return Err(ManifestError::DuplicateField { field });
             }
         }
+        let origin = match (release, tarball, root) {
+            (Some(release), None, None) => Origin::Release(release),
+            (Some(_), _, _) => return Err(ManifestError::TwoOrigins),
+            (None, tarball, root) => Origin::Tarball {
+                address: tarball.ok_or(ManifestError::MissingField("tarball"))?,
+                root: root.ok_or(ManifestError::MissingField("root"))?,
+            },
+        };
         Ok(Self {
-            tarball: tarball.ok_or(ManifestError::MissingField("tarball"))?,
-            tarball_sha256: tarball_sha256.ok_or(ManifestError::MissingField("sha256"))?,
-            root: root.ok_or(ManifestError::MissingField("root"))?,
+            origin,
+            sha256: archive_sha256.ok_or(ManifestError::MissingField("sha256"))?,
             files,
         })
     }
@@ -134,15 +164,35 @@ mod tests {
         assert_eq!(
             manifest,
             Manifest {
-                tarball: "https://example.com/sample-1.0.tar.gz".to_owned(),
-                tarball_sha256: TARBALL_HASH.to_owned(),
-                root: "sample-1.0".to_owned(),
+                origin: Origin::Tarball {
+                    address: "https://example.com/sample-1.0.tar.gz".to_owned(),
+                    root: "sample-1.0".to_owned(),
+                },
+                sha256: TARBALL_HASH.to_owned(),
                 files: vec![ListedFile {
                     path: "src/reader.c".to_owned(),
                     sha256: HASH_A.to_owned(),
                 }],
             }
         );
+    }
+
+    #[test]
+    fn reads_a_release_of_the_registry_in_place_of_a_tarball() {
+        let text = format!("crates.io sample 1.0.0\nsha256 {TARBALL_HASH}\n\n");
+
+        let manifest = Manifest::parse(&text).unwrap();
+
+        assert_eq!(manifest.origin, Origin::Release("sample 1.0.0".to_owned()));
+    }
+
+    #[test]
+    fn rejects_a_release_beside_a_tarball() {
+        let text = format!("crates.io sample 1.0.0\n{}", manifest_text(""));
+
+        let result = Manifest::parse(&text);
+
+        assert_eq!(result, Err(ManifestError::TwoOrigins));
     }
 
     #[test]

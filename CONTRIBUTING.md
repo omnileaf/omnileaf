@@ -118,10 +118,10 @@ The `portable` group holds the Rust checks whose answer is the same everywhere, 
 
 - formatting of the workspace and of the fuzz crate, and clippy over the fuzz crate;
 - the WebAssembly build of `omnileaf-sync-proto`;
-- `cargo deny`: every third-party crate must be permissively licensed (or MPL-2.0) and come from crates.io (apart from a Tauri revision pinned in `[patch.crates-io]` while a fix waits for a release), and no crate may have an open security advisory. The advisory check is its own step, `advisories`. A new advisory fails every pull request that runs it, whatever the pull request changes, so CI runs it on every push to `main`, every night and in the merge queue, and on a pull request only when it changes a `Cargo.toml`, `Cargo.lock`, `deny.toml` or the fuzz crate's lockfile. `cargo xtask check` still runs it every time;
+- `cargo deny`: every third-party crate must be permissively licensed (or MPL-2.0) and come from crates.io (apart from a Tauri revision, or a copy under `vendor/`, pinned in `[patch.crates-io]` while a fix waits for a release), and no crate may have an open security advisory. The advisory check is its own step, `advisories`, which runs `cargo xtask advisories`: an advisory never matches a copy under `vendor/`, so it checks the published release behind each copy as well. The `advisory match` step proves that with a made-up advisory. A new advisory fails every pull request that runs it, whatever the pull request changes, so CI runs it on every push to `main`, every night and in the merge queue, and on a pull request only when it changes a `Cargo.toml`, `Cargo.lock`, `deny.toml` or the fuzz crate's lockfile. `cargo xtask check` still runs it every time;
 - `cargo xtask policy`, the content policy check below;
 - `cargo xtask licences --check`, the licence catalogue check below;
-- `cargo xtask vendor-check`, which checks offline that every file under `vendor/` sits in the pinned libarchive folder and matches its `MANIFEST` hash, so vendored files are never edited by hand; CI also runs `cargo xtask vendor-check --upstream`, which downloads the pinned tarball and compares the files with it, on `main` and whenever `vendor/` changes;
+- `cargo xtask vendor-check`, which checks offline that every file under `vendor/` sits in one of the pinned folders, libarchive's and wry's, and matches its `MANIFEST` hash, so vendored files are never edited by hand; CI also runs `cargo xtask vendor-check --upstream`, which downloads the pinned libarchive tarball, has Cargo fetch the pinned wry release, and compares the files with them, on `main` and whenever `vendor/` changes. `vendor/wry-0.58.2` is the published crate with one change, listed in `xtask/src/vendor.rs`: the queue to Android's main thread has no limit, since the app freezes for good when that thread has to add to a full one. The check fails when anything else differs, and when `Cargo.lock` stops using the copy, as an update of Tauri makes it do. Look then whether the new release still has the limit: copy that release with the same change if it does, and remove the copy and its `[patch.crates-io]` line if it does not;
 - `cargo xtask lint-sync`, which checks how synced state is written;
 - `cargo xtask lint-comments`, which checks the comments in the code.
 
@@ -133,7 +133,7 @@ The `portable` group holds the Rust checks whose answer is the same everywhere, 
 
 Integration tests under `tests/` may still seed any table directly.
 
-`cargo xtask lint-comments` reads the comments that start a line in the Rust, TypeScript, JavaScript and Svelte files, leaving generated ones alone, and fails on:
+`cargo xtask lint-comments` reads the comments that start a line in the Rust, TypeScript, JavaScript and Svelte files, leaving generated ones and the pinned folders under `vendor/` alone, and fails on:
 - a `//` comment, unless it is a directive a tool reads, such as `// SAFETY:`, `// eslint-disable-next-line … -- reason` or `// @ts-expect-error`;
 - a `/* */` block that isn't a `/** */` doc comment, and an HTML comment in a Svelte file that isn't a licence notice;
 - `TODO`, `FIXME`, `XXX` or `HACK`, a comment that only names a test phase, and an issue or ticket number, an ADR or a pointer to `docs/` or `AGENTS.md`;
@@ -198,7 +198,7 @@ CI measures test coverage in two `coverage (part …)` jobs, each running half t
 - links only to hosts in `policy/allowed-hosts.txt`, or to reserved ones such as `example.com` and `*.test`;
 - none of the phrases in `policy/forbidden-phrases.txt`.
 
-The last two rules skip the generated licence catalogues in `app/src/lib/licences`, which hold third-party licence texts word for word, and the third-party sources under `vendor/`. Adding an entry to one of those lists is reviewed like any other change.
+The last two rules skip the generated licence catalogues in `app/src/lib/licences`, which hold third-party licence texts word for word, and the third-party sources in the pinned folders under `vendor/`. Adding an entry to one of those lists is reviewed like any other change.
 
 ### Licences
 
