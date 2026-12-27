@@ -77,3 +77,82 @@ impl Drop for WaitingForLibrary<'_> {
             .send_modify(|waiting| *waiting = waiting.saturating_sub(1));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{io, path::Path};
+
+    use omnileaf_formats::{Details, Entry, StoredFile};
+    use tokio::{task::yield_now, time::timeout};
+
+    use super::*;
+
+    const MOMENT: Duration = Duration::from_millis(50);
+
+    /// The files of an app that answers nothing.
+    #[derive(Debug)]
+    struct SilentFiles;
+
+    impl Storage for SilentFiles {
+        fn entries(&self, _folder: &Path) -> io::Result<Vec<Entry>> {
+            Err(io::ErrorKind::TimedOut.into())
+        }
+
+        fn details(&self, _path: &Path) -> io::Result<Details> {
+            Err(io::ErrorKind::TimedOut.into())
+        }
+
+        fn open(&self, _file: &Path) -> io::Result<StoredFile> {
+            Err(io::ErrorKind::TimedOut.into())
+        }
+
+        fn silent_for(&self) -> Option<Duration> {
+            Some(SILENCE_OTHERS_WAIT_FOR)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_repeat_goes_after_everyone_who_waits_even_those_who_came_later() {
+        let turns = CatalogTurns::default();
+        let order = std::sync::Mutex::new(Vec::new());
+        let holding = turns.take().await;
+        let asks = async |name| {
+            let _turn = turns.take().await;
+            order.lock().unwrap().push(name);
+        };
+
+        tokio::join!(
+            asks("first"),
+            async {
+                let _turn = turns.take_after_others().await;
+                order.lock().unwrap().push("repeat");
+            },
+            async {
+                yield_now().await;
+                asks("later").await;
+            },
+            async {
+                timeout(MOMENT, std::future::pending::<()>())
+                    .await
+                    .unwrap_err();
+                drop(holding);
+            },
+        );
+
+        assert_eq!(*order.lock().unwrap(), ["first", "later", "repeat"]);
+    }
+
+    #[tokio::test]
+    async fn a_repeat_that_waits_makes_no_silent_scan_give_way() {
+        let turns = CatalogTurns::default();
+        let _scanning = turns.take().await;
+
+        tokio::select! {
+            _turn = turns.take_after_others() => panic!("the scan holds the turn"),
+            () = turns.wanted_from_silent(&SilentFiles) => panic!("the scan gave way"),
+            () = sleep(MOMENT) => {}
+        }
+        let _waiting = turns.waiting();
+        turns.wanted_from_silent(&SilentFiles).await;
+    }
+}

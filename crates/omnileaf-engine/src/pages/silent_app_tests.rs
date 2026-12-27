@@ -1,4 +1,7 @@
-use std::sync::mpsc;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
 
 use omnileaf_db::catalog::{AndroidTree, TreeUri};
 use omnileaf_formats::{Entry, LocalStorage, StoredFile};
@@ -261,6 +264,28 @@ impl Shelf {
         tokio::spawn(async move { pages.ready_book(&library, request).await })
     }
 
+    /// Has the silent app's reader wait at work with a page to read ahead, which notes when it is read.
+    async fn reads_ahead(&self) -> (mpsc::Sender<()>, Arc<AtomicBool>, Arc<BookLanes>) {
+        let book = BookFileAt {
+            book: self.book("Stuck").await.0,
+            rev: 1,
+        };
+        let app = CloudApp::behind(&tree(SILENT_APP, "Silent Shelf"));
+        let lanes = self.pages.lanes.of(app.as_ref());
+        let (release, released) = mpsc::channel::<()>();
+        let (started, has_started) = mpsc::channel();
+        drop(tokio::spawn(lanes.pages.run(book, move || {
+            started.send(()).unwrap();
+            let _ = released.recv();
+        })));
+        has_started.recv_timeout(WAIT).unwrap();
+        let is_read = Arc::new(AtomicBool::new(false));
+        let reading = Arc::clone(&is_read);
+        let ahead: Job = Box::new(move || reading.store(true, Ordering::SeqCst));
+        lanes.pages.prefetch(book, vec![ahead]);
+        (release, is_read, lanes)
+    }
+
     async fn opens_soon(&self, title: &str) -> bool {
         timeout(SOON, self.open(title))
             .await
@@ -300,7 +325,7 @@ async fn a_book_behind_two_that_never_come_gives_up_within_the_time_of_one() {
     let _next = shelf.leaves_stuck("Next").await;
 
     let asked_at = Instant::now();
-    let third = shelf.open("Third").await;
+    let third = timeout(WAIT, shelf.open("Third")).await.unwrap();
     let waited = asked_at.elapsed();
 
     assert!(has_timed_out(&third.unwrap_err()));
@@ -373,4 +398,18 @@ async fn covers_an_app_never_sends_hold_up_no_cover_on_the_device() {
         shown,
         Ok(crate::Resource::Immutable { .. } | crate::Resource::Volatile { .. })
     ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn opening_a_book_ends_the_reading_ahead_of_every_other_app() {
+    let shelf = Shelf::new("silent-app-ahead").await;
+    let (release, is_read, lanes) = shelf.reads_ahead().await;
+
+    shelf.open(ON_DEVICE).await.unwrap();
+
+    drop(release);
+    let next = shelf.book("Next").await.0;
+    let next = BookFileAt { book: next, rev: 1 };
+    lanes.pages.run(next, || ()).await.unwrap();
+    assert!(!is_read.load(Ordering::SeqCst));
 }
