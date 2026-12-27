@@ -553,14 +553,16 @@ async fn a_scan_that_gives_way_a_second_time_waits_for_the_next_rescan() {
         .unwrap();
     timeout(SOON, rescan).await.unwrap().unwrap();
     is_asked_for(&held_again);
+    let held_once_more = scanned.shelf.hold(HELD_BOOK);
 
     let device = scanned.scratch.path().join(DEVICE);
     let added = timeout(SOON, scanned.library.add_folder(device)).await;
 
     added.unwrap().unwrap();
-    let listings = scanned.listings();
-    sleep(MOMENT).await;
-    assert_eq!(scanned.listings(), listings);
+    assert_eq!(
+        held_once_more.recv_timeout(MOMENT),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
     scanned.shelf.answers_again();
     scanned.rescans().await.await.unwrap();
     assert_eq!(scanned.listed().await, BOOKS);

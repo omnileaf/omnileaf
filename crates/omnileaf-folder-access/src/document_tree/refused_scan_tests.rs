@@ -11,7 +11,7 @@ use omnileaf_engine::{
     RootLocator, SeriesBookListing, Storage as StorageKind, SystemClock, TreeUri,
 };
 use omnileaf_testkit::{
-    ArchiveEntry, Compression, GENEROUS_WAIT, PageShape, ScratchFolder, cbz, page_png,
+    ArchiveEntry, Compression, GENEROUS_WAIT, PageShape, ScratchFolder, cbz, page_png, wait_until,
 };
 use tokio::time::{sleep, timeout};
 
@@ -104,6 +104,23 @@ impl RescanConditions for Conditions {
     }
 }
 
+fn tree() -> AndroidTree {
+    let address = TreeUri::parse(PROVIDER.to_owned()).unwrap();
+    AndroidTree::new(address, TREE_NAME.to_owned(), String::new()).unwrap()
+}
+
+fn tree_read_by(
+    files: &ProviderFiles,
+    documents: PlainDocuments,
+    tree: &AndroidTree,
+    copied_to: &Path,
+) -> DocumentTree<PlainDocuments> {
+    DocumentTree {
+        copies: StreamedCopies::new(files.clone(), copied_to.to_path_buf()),
+        ..DocumentTree::new(documents, tree, copied_to.to_path_buf())
+    }
+}
+
 impl Cloud {
     /// A library whose cloud folder holds its first book, with the others written since.
     async fn with_books_to_find() -> Self {
@@ -118,10 +135,7 @@ impl Cloud {
         let documents = PlainDocuments(folder.path().to_path_buf());
         let (read_by, copied_to) = (files.clone(), copies.path().to_path_buf());
         let library = library.reading_trees_with(Arc::new(move |tree: &AndroidTree| {
-            Arc::new(DocumentTree {
-                copies: StreamedCopies::new(read_by.clone(), copied_to.clone()),
-                ..DocumentTree::new(documents.clone(), tree, copied_to.clone())
-            })
+            Arc::new(tree_read_by(&read_by, documents.clone(), tree, &copied_to))
         }));
         let mut cloud = Self {
             library,
@@ -132,11 +146,9 @@ impl Cloud {
             _scratch: [home, copies],
         };
         cloud.write(0..1);
-        let tree = TreeUri::parse(PROVIDER.to_owned()).unwrap();
-        let tree = AndroidTree::new(tree, TREE_NAME.to_owned(), String::new()).unwrap();
         let added = cloud
             .library
-            .add_folder(RootLocator::AndroidTree(tree))
+            .add_folder(RootLocator::AndroidTree(tree()))
             .await;
         cloud.id = added.unwrap().folder;
         cloud.write(1..BOOKS);
@@ -225,4 +237,19 @@ async fn an_app_refused_because_two_others_are_stuck_is_read_once_one_of_them_an
     );
     cloud.helper.free(ATTIC);
     assert!(cloud.lists_every_book_in_time().await);
+}
+
+#[tokio::test]
+async fn a_folder_says_that_it_refuses_reads_until_its_app_has_answered() {
+    let cloud = Cloud::with_books_to_find().await;
+    let documents = PlainDocuments(cloud.folder.path().to_path_buf());
+    let folder = tree_read_by(&cloud.files, documents, &tree(), cloud.folder.path());
+    let before = folder.refuses_reads();
+    cloud.is_stuck(PROVIDER);
+
+    let while_stuck = folder.refuses_reads();
+    cloud.helper.free(PROVIDER);
+
+    assert_eq!((before, while_stuck), (false, true));
+    assert!(wait_until(GENEROUS_WAIT, || !folder.refuses_reads()));
 }
