@@ -429,6 +429,14 @@ impl<'c> Device<'c> {
         });
     }
 
+    pub(super) fn rename_tag_and_undo(&self, tag: &str, to: &str) {
+        self.write(|writer| {
+            let tag = writer.tag_named(tag).unwrap().unwrap();
+            let undo = writer.rename_tag_undoable(tag, to).unwrap();
+            writer.restore(&undo).unwrap();
+        });
+    }
+
     pub(super) fn edit_everything(&self, series: SeriesId) {
         self.edit(series, |edits| {
             *edits = SeriesEdits {

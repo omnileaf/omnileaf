@@ -230,6 +230,52 @@ fn keeps_a_tag_another_device_gave_after_its_equal_was_taken_off_here() {
     }
 }
 
+/// The tags each device shows on the joined series, which got a second tag on one device before the first was taken off it on the other and renamed onto the second.
+fn tags_once_a_tag_given_earlier_is_renamed_onto(
+    name: &str,
+    rename: impl FnOnce(&Device<'_>),
+) -> Vec<Vec<String>> {
+    let base = Base::new(name, 2);
+    let connections = base.open("one");
+    let devices: [Device<'_>; 2] = Device::all(&connections);
+    let mut relay = base.relay();
+    for device in &devices {
+        device.rescan(&[FOLDER], Naming::Named);
+    }
+    devices[0].label(folder_series(ANOTHER_FOLDER), "Another Shelf", "my other");
+    exchange(&devices, &mut relay);
+    devices[1].set_time(0);
+    devices[1].label(named_series(), "Another Shelf", "my other");
+    devices[0].set_time(1);
+    devices[0].take_everything_off(named_series());
+
+    rename(&devices[0]);
+    exchange(&devices, &mut relay);
+
+    devices
+        .iter()
+        .map(|device| device.shown(named_series()).tags)
+        .collect()
+}
+
+#[test]
+fn keeps_a_tag_another_device_gave_before_its_equal_was_taken_off_here() {
+    let tags = tags_once_a_tag_given_earlier_is_renamed_onto("carry-tag-added-before", |device| {
+        device.rename_tag(TAG, "my other");
+    });
+
+    assert_eq!(tags, [["my other"], ["my other"]]);
+}
+
+#[test]
+fn keeps_a_tag_another_device_gave_when_the_rename_onto_it_is_undone() {
+    let tags = tags_once_a_tag_given_earlier_is_renamed_onto("carry-tag-undone", |device| {
+        device.rename_tag_and_undo(TAG, "my other");
+    });
+
+    assert_eq!(tags, [["my other"], ["my other"]]);
+}
+
 #[test]
 fn leaves_an_edit_behind_that_arrives_once_the_series_holds_books_of_another_folder() {
     let base = Base::unedited("carry-arrives-beside-others", 1);

@@ -59,7 +59,7 @@ const SERIES_SET_BUT_WITHOUT_BOOKS: &str = "SELECT id FROM (
         SELECT 1 FROM series JOIN book ON book.series_local_id = series.local_id
         WHERE series.id = edited.id
     )";
-const SERIES_CLEARED_OF_ONE_FIELD: &str = "SELECT id, hlc, value FROM sync_register AS cleared
+const SERIES_CLEARED_OF_ONE_FIELD: &str = "SELECT id, value FROM sync_register AS cleared
     WHERE profile = ?1 AND entity = 'series' AND field = ?2 AND value IN (x'f4', x'f6')
         AND NOT EXISTS (
             SELECT 1 FROM sync_register AS other
@@ -197,20 +197,16 @@ pub(crate) fn series_set_but_without_books(
     Ok(series)
 }
 
-/// The series one field was cleared on that never had another, with when it was cleared and the value it has since.
+/// The series one field was cleared on that never had another, with the value it has since.
 pub(crate) fn series_cleared_of(
     connection: &Connection,
     profile: ProfileId,
     (cleared, never_had): (&str, &str),
-) -> Result<Vec<(SeriesId, Hlc, Vec<u8>)>, Error> {
+) -> Result<Vec<(SeriesId, Vec<u8>)>, Error> {
     Ok(connection
         .prepare_cached(SERIES_CLEARED_OF_ONE_FIELD)?
         .query_map((profile.as_bytes(), cleared, never_had), |row| {
-            Ok((
-                stored_id(row, "id")?,
-                Hlc::from(row.get::<_, u64>("hlc")?),
-                row.get("value")?,
-            ))
+            Ok((stored_id(row, "id")?, row.get("value")?))
         })?
         .collect::<Result<_, _>>()?)
 }

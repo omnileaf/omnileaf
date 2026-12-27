@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use omnileaf_sync_proto::{CategoryId, MergeClass, SeriesId, TagId, Value, norm};
+use omnileaf_sync_proto::{CategoryId, Hlc, MergeClass, SeriesId, TagId, Value, norm};
 use rusqlite::OptionalExtension;
 
 use super::Writer;
@@ -204,7 +204,7 @@ impl Writer<'_> {
         }
     }
 
-    /// Counts a tag as taken off each series an equal one was taken off, or a series that took another's place would be given it from there under its new name.
+    /// Counts a tag as taken off each series an equal one was taken off, or a series that took another's place would be given it from there under its new name, but as cleared before any edit, so that it gives way to the tag given on any device.
     fn keep_tag_off(&mut self, tag: TagId, renamed_onto: TagId) -> Result<(), Error> {
         let profile = self.local.profile();
         let copies: Vec<_> = register::series_cleared_of(
@@ -213,7 +213,7 @@ impl Writer<'_> {
             (&tag.membership_field(), &renamed_onto.membership_field()),
         )?
         .into_iter()
-        .map(|(series, cleared_at, value)| SeriesCopy {
+        .map(|(series, value)| SeriesCopy {
             profile,
             key: LabelKey::SeriesTag {
                 series,
@@ -221,7 +221,7 @@ impl Writer<'_> {
             }
             .into(),
             value,
-            time: CopyTime::OfTheEdit(cleared_at),
+            time: CopyTime::OfTheEdit(Hlc::ZERO),
         })
         .collect();
         self.carry_series_settings(&copies)
