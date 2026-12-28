@@ -2095,6 +2095,7 @@
   let glideStopper: number | undefined;
   let isUntouchedSincePagedInto = untrack(() => isPagedInto);
   let isSecondTapOfTheTurnIn = false;
+  let isSwipingAcross = false;
 
   /** WebKit sends a pointermove whenever the page scrolls under a pointer that hasn't moved, so only a change of position counts. */
   function hasPointerMoved(event: PointerEvent): boolean {
@@ -2386,6 +2387,12 @@
   };
 
   const readerPhone = $derived(phoneOf(platform, chrome.width));
+  const consumesSwipes = $derived(
+    platform !== "ios" &&
+      !isStripShown &&
+      !isPagePanning &&
+      !pansOriginalAcross,
+  );
   const isAndroidPhone = $derived(readerPhone === "android");
 
   function slidesPages(): boolean {
@@ -2394,6 +2401,7 @@
 
   function onSwipeStart(event: PointerEvent): void {
     swipe.started(event);
+    isSwipingAcross = false;
     tappedWith = event.pointerType;
     dragFrom = 0;
     const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
@@ -2437,6 +2445,7 @@
       return;
     }
     const across = swipe.moved(event);
+    isSwipingAcross ||= across !== undefined;
     if (across === undefined || hasLeft || keepsArtworkStill) {
       return;
     }
@@ -2509,6 +2518,19 @@
       event.stopPropagation();
     }
   }
+
+  /** Chromium starts a fling from a swipe that the page's touch-action blocks and then swallows a tap that lands while it runs, so the reader consumes the moves of a finger that swipes across. */
+  const consumesSwipeMoves: Attachment<HTMLElement> = (element) =>
+    on(
+      element,
+      "touchmove",
+      (event: TouchEvent) => {
+        if (isSwipingAcross && event.touches.length === 1 && event.cancelable) {
+          event.preventDefault();
+        }
+      },
+      { passive: false },
+    );
 
   const swipeEvents = {
     onclickcapture: swallowClickOfASwipe,
@@ -3086,6 +3108,7 @@
         ? undefined
         : `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`}
       {...isStripShown ? {} : swipeEvents}
+      {@attach consumesSwipes && consumesSwipeMoves}
     >
       {#each stacks as stack (stack.crop)}
         {const isWaiting = $derived(stack !== cropped)}
