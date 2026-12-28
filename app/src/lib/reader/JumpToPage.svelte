@@ -51,6 +51,7 @@
     if (!/^\d+$/u.test(entered) || page < 1 || page > pageCount) {
       isInvalid = true;
       input?.focus();
+      input?.select();
       return;
     }
     outcome = "jumped";

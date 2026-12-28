@@ -212,6 +212,28 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     await expect(dialog).toBeHidden();
     await expect(slider(page)).toHaveValue("12");
   });
+
+  test("replaces a refused page number with what is typed next", async ({
+    page,
+  }) => {
+    await openReader(page);
+    const dialog = await openJump(page);
+    const input = dialog.getByRole("textbox", { name: "Page number" });
+    await input.pressSequentially("31");
+    await dialog.getByRole("button", { name: "Jump", exact: true }).click();
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+
+    await page.keyboard.type("99");
+    await expect(input).toHaveValue("99");
+    await page.keyboard.press("Enter");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await page.keyboard.type("12");
+    await expect(input).toHaveValue("12");
+    await page.keyboard.press("Enter");
+
+    await expect(dialog).toBeHidden();
+    await expect(slider(page)).toHaveValue("12");
+  });
 });
 
 test.describe("jumping right-to-left in two-up", { tag: "@native" }, () => {
