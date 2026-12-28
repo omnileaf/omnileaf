@@ -75,6 +75,7 @@ struct Shelf {
     listings: AtomicUsize,
     opened: Mutex<BTreeSet<PathBuf>>,
     late: Mutex<BTreeSet<PathBuf>>,
+    came_late: Mutex<BTreeSet<PathBuf>>,
     is_refusing: AtomicBool,
 }
 
@@ -91,6 +92,14 @@ impl Shelf {
         let (reached, has_reached) = mpsc::channel();
         self.held.lock().unwrap().insert(place);
         *self.reached.lock().unwrap() = Some(reached);
+        has_reached
+    }
+
+    /// Answers for the places held so far, and holds this one from the same moment.
+    fn leaves_only_unanswered(&self, place: PathBuf) -> mpsc::Receiver<()> {
+        let (reached, has_reached) = mpsc::channel();
+        *self.reached.lock().unwrap() = Some(reached);
+        *self.held.lock().unwrap() = BTreeSet::from([place]);
         has_reached
     }
 
@@ -152,6 +161,7 @@ impl Storage for ShelfStorage {
         let is_late = self.0.late.lock().unwrap().contains(file);
         if is_late {
             std::thread::sleep(LATE_AFTER);
+            self.0.came_late.lock().unwrap().insert(file.to_path_buf());
             self.0.is_refusing.store(true, Ordering::SeqCst);
             return Err(io::ErrorKind::TimedOut.into());
         }
@@ -294,6 +304,7 @@ impl Scanned {
             listings: AtomicUsize::new(0),
             opened: Mutex::default(),
             late: Mutex::default(),
+            came_late: Mutex::default(),
             is_refusing: AtomicBool::new(false),
         });
         let library = opens(&shelf, &home).await;
@@ -564,6 +575,23 @@ impl Scanned {
                 app.answers_late();
             }
         })
+    }
+
+    /// Has the app answer each time it refuses, until each book that comes late has done so.
+    async fn meets_every_late_book(&self) {
+        let asked = timeout(WAIT, async {
+            loop {
+                if self.shelf.is_refusing() {
+                    sleep(MOMENT).await;
+                    if *self.shelf.came_late.lock().unwrap() == *self.shelf.late.lock().unwrap() {
+                        return;
+                    }
+                    self.shelf.answers_late();
+                }
+                sleep(Duration::from_millis(20)).await;
+            }
+        });
+        asked.await.unwrap();
     }
 
     async fn listed(&self) -> usize {
@@ -1050,6 +1078,51 @@ async fn a_scan_that_gives_way_a_second_time_tells_its_result() {
         scanned.keeps_an_outcome_in_time().await,
         RescanOutcome::Unreachable
     );
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_past_late_books_deleted_since_gives_way_and_is_still_repeated() {
+    let scanned = Scanned::with_books_to_find("late-deleted").await;
+    let late = 1..=5 * READ_AT_ONCE;
+    scanned.write(late.clone());
+    let others = 100..100 + 2 * RECORDED_TOGETHER + 2;
+    scanned.write_naming(LAST_FOLDER, others.clone(), NAMED);
+    let other = |book: usize| {
+        Path::new(CLOUD)
+            .join(LAST_FOLDER)
+            .join(format!("v{book}.cbz"))
+    };
+    for book in late.clone() {
+        scanned.shelf.is_late_with(book);
+    }
+    let background = scanned.runs_in_the_background();
+    scanned.rescans_for_the_page().await.await.unwrap();
+    scanned.meets_every_late_book().await;
+    for book in late {
+        fs::remove_file(scanned.shelf.device.join(book_file(book))).unwrap();
+    }
+
+    let second_part = other(others.start + RECORDED_TOGETHER);
+    let held = scanned.shelf.leave_unanswered(second_part.clone());
+    scanned.shelf.answers_late();
+    is_asked_for(&held);
+    let held_again = scanned.shelf.leave_unanswered(second_part);
+    timeout(SOON, scanned.removes(DEVICE).await)
+        .await
+        .unwrap()
+        .unwrap();
+    is_asked_for(&held_again);
+    let held_at_the_end = scanned.shelf.leaves_only_unanswered(other(others.end - 1));
+    is_asked_for(&held_at_the_end);
+    let device = scanned.scratch.path().join(DEVICE);
+    let added = timeout(SOON, scanned.library.add_folder(device)).await;
+    added.unwrap().unwrap();
+    scanned.shelf.answers_again();
+
+    let changes = scanned.keeps_changes_in_time().await;
+
+    assert_eq!(changes.unreadable_books, Some(0));
     background.abort();
 }
 

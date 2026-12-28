@@ -3696,7 +3696,7 @@ impl Library {
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<Rescan, LibraryError> {
         let (id, storage) = (FolderId(target.root), Arc::clone(&target.storage));
-        let mut unread = 0;
+        let (mut unread, mut left_to_last) = (0, 0);
         let mut on_progress = self.noting_writes(on_progress);
         let rescanning = Box::pin(rescan(
             &self.store,
@@ -3706,6 +3706,7 @@ impl Library {
                 removed_books: &how.removed_books,
                 series_renames: how.series_renames,
                 read_last: &how.read_last,
+                left_to_last: &mut left_to_last,
                 moves,
             },
             |progress| {
@@ -3730,8 +3731,7 @@ impl Library {
             return rescanned;
         }
         self.store.database().settle_volume_counts().await?;
-        let asked_before = saturating_u32(how.read_last.len());
-        let left = Left::by_giving_way(unread.saturating_sub(asked_before));
+        let left = Left::by_giving_way(unread.saturating_sub(left_to_last));
         self.leave_to_others(id, how, left);
         Ok(Rescan {
             cut_short: Some(CutShort::AfterListing {

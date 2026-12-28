@@ -131,6 +131,8 @@ pub(crate) struct RescanWork<'a> {
     pub(crate) removed_books: &'a RemovedBooks,
     pub(crate) series_renames: SeriesRenames,
     pub(crate) read_last: &'a BTreeSet<PathBuf>,
+    /// Told how many of those books the rescan still has to read.
+    pub(crate) left_to_last: &'a mut u32,
     /// Where the books of each series went in the scans this one finishes, to which it adds.
     pub(crate) moves: MovesSoFar,
 }
@@ -208,6 +210,7 @@ pub(crate) async fn rescan(
     .await??;
     plan.moves = work.moves;
     plan.read_last = put_last(&mut to_read, work.read_last);
+    *work.left_to_last = saturating_u32(plan.read_last.len());
     let removed = Box::pin(record_changed(
         store,
         &target,
