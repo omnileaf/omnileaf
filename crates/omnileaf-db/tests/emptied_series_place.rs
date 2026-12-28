@@ -132,7 +132,7 @@ fn scanned(root: RootId, series: &str, location: &str, number: u32) -> ScannedBo
         title: format!("Volume {number:02}"),
         added_at_ms: ADDED_AT_MS,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         file: BookFile {
             root,
             location: PathBuf::from(location),
@@ -415,6 +415,36 @@ async fn remembers_the_folder_of_a_file_whose_new_content_is_a_book_of_another_s
     library
         .record(library.comics, OTHER, "Loose/v01.cbz", 2)
         .await;
+
+    assert_eq!(
+        library.emptied_place(EMPTIED).await,
+        Some(EmptiedPlace {
+            root: library.comics,
+            folder: PathBuf::from("Loose"),
+        })
+    );
+}
+
+#[tokio::test]
+async fn remembers_the_folder_of_a_file_that_now_holds_a_known_book_with_unread_details() {
+    let library = Library::open("emptied-place-details-unread").await;
+    library
+        .record(library.comics, EMPTIED, "Loose/v01.cbz", 1)
+        .await;
+    library
+        .record(library.comics, OTHER, "Kept/v02.cbz", 2)
+        .await;
+    let unread = ScannedBook {
+        details: None,
+        ..scanned(library.comics, OTHER, "Loose/v01.cbz", 2)
+    };
+
+    library
+        .store
+        .database()
+        .write(move |transaction| record_scanned_books(transaction, &[unread]))
+        .await
+        .unwrap();
 
     assert_eq!(
         library.emptied_place(EMPTIED).await,

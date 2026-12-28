@@ -54,6 +54,8 @@ struct OpenArchive {
     active: AtomicBool,
     displaced: AtomicBool,
     replacement: AtomicBool,
+    /// Whether it was opened only because a read of the copy before it failed, which that copy may have got over since.
+    follows_failure: AtomicBool,
     verification: ContentVerification,
     folder_pages: Option<FolderPages>,
 }
@@ -110,7 +112,8 @@ impl OpenArchive {
 
     /// Whether `newer` holds other bytes, taken as so unless this one was only opened again because a read of it failed.
     fn is_replaced_by(&self, newer: &Self) -> bool {
-        !self.is_lost() || self.details != newer.details
+        let follows_failure = self.is_lost() || newer.follows_failure.load(Ordering::Acquire);
+        !follows_failure || self.details != newer.details
     }
 }
 
@@ -172,10 +175,18 @@ impl OpenBook {
                 active: AtomicBool::new(false),
                 displaced: AtomicBool::new(false),
                 replacement: AtomicBool::new(false),
+                follows_failure: AtomicBool::new(false),
                 verification,
                 folder_pages,
             }),
         })
+    }
+
+    fn following_failure(self, follows_failure: bool) -> Self {
+        self.archive
+            .follows_failure
+            .store(follows_failure, Ordering::Release);
+        self
     }
 
     pub(crate) fn is_from(&self, source: &FileInStorage) -> bool {
@@ -490,6 +501,7 @@ impl OpenBooks {
         file: BookFileAt,
         stored: &FileInStorage,
     ) -> Result<OpenBook, FormatError> {
+        let follows_failure = self.state().is_lost(file);
         let current = self.get(file).or_else(|| self.state().current_solid(file));
         if let Some(book) = current.filter(|book| {
             book.archive.verification == ContentVerification::Catalog
@@ -498,7 +510,7 @@ impl OpenBooks {
         }) {
             return Ok(book);
         }
-        OpenBook::open(file, stored)
+        Ok(OpenBook::open(file, stored)?.following_failure(follows_failure))
     }
 
     pub(crate) fn catalog_file(
@@ -508,7 +520,9 @@ impl OpenBooks {
         use_checked_open: bool,
     ) -> Result<OpenBook, FormatError> {
         if use_checked_open {
-            return OpenBook::open_with(file, stored, ContentVerification::Fingerprint);
+            let follows_failure = self.state().is_lost(file);
+            let opened = OpenBook::open_with(file, stored, ContentVerification::Fingerprint)?;
+            return Ok(opened.following_failure(follows_failure));
         }
         self.current_file(file, stored)
     }
@@ -575,6 +589,15 @@ impl OpenBooks {
 }
 
 impl OpenBookCache {
+    fn is_lost(&self, file: BookFileAt) -> bool {
+        let live = self.live.iter().filter_map(LiveArchive::upgrading);
+        self.recent
+            .iter()
+            .cloned()
+            .chain(live)
+            .any(|book| book.file == file && !book.is_displaced() && book.is_lost())
+    }
+
     fn current_solid(&self, file: BookFileAt) -> Option<OpenBook> {
         self.live
             .iter()
@@ -616,5 +639,85 @@ impl OpenBookCache {
         }
         self.live.push(opened.downgrade());
         opened
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs::File, path::Path};
+
+    use omnileaf_formats::{Entry, LocalStorage, Storage, Wear};
+    use omnileaf_testkit::{ArchiveEntry, Compression, ScratchFolder, cbz, incompressible_bytes};
+
+    use super::*;
+
+    const PAGE_BYTES: usize = 70_000;
+
+    #[derive(Clone, Debug, Default)]
+    struct Card(Arc<AtomicBool>);
+
+    impl Wear for Card {
+        fn read(&self, _: std::ops::Range<u64>) -> io::Result<()> {
+            if self.0.load(Ordering::SeqCst) {
+                return Err(io::Error::other("the card was pulled out"));
+            }
+            Ok(())
+        }
+    }
+
+    impl Storage for Card {
+        fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+            LocalStorage.entries(folder)
+        }
+
+        fn details(&self, path: &Path) -> io::Result<Details> {
+            LocalStorage.details(path)
+        }
+
+        fn open(&self, file: &Path) -> io::Result<StoredFile> {
+            Ok(StoredFile::worn_out(
+                File::open(file)?,
+                Arc::new(self.clone()),
+            ))
+        }
+    }
+
+    #[test]
+    fn takes_no_book_for_replaced_whose_old_copy_was_read_while_it_opened_again() {
+        let entries: Vec<ArchiveEntry> = (0..3)
+            .map(|page| ArchiveEntry {
+                name: format!("{page}.png"),
+                bytes: incompressible_bytes(page, PAGE_BYTES),
+            })
+            .collect();
+        for use_checked_open in [false, true] {
+            let folder = ScratchFolder::new("reopened-book");
+            let path = folder.path().join("Sample Series 01 v01.cbz");
+            std::fs::write(&path, cbz(&entries, Compression::Stored).unwrap()).unwrap();
+            let card = Card::default();
+            let stored = FileInStorage {
+                storage: Arc::new(card.clone()),
+                path,
+            };
+            let fingerprint = stored.open(None).unwrap().fingerprint().unwrap();
+            let file = BookFileAt {
+                book: omnileaf_sync_proto::BookId::local(&fingerprint),
+                rev: 1,
+            };
+            let books = OpenBooks::default();
+            let open = || books.catalog_file(file, &stored, use_checked_open).unwrap();
+            let (before, _) = books.activate(open());
+            card.0.store(true, Ordering::SeqCst);
+            before.lock().read_page(1).unwrap_err();
+            card.0.store(false, Ordering::SeqCst);
+
+            let again = open();
+            before.lock().read_page(2).unwrap();
+            let (again, is_replaced) = books.activate(again);
+
+            assert!(!is_replaced);
+            assert!(!again.is_replacement());
+            assert!(again.reopens(&before));
+        }
     }
 }

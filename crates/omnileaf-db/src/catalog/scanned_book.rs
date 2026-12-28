@@ -48,7 +48,8 @@ pub struct ScannedBook {
     pub title: String,
     pub added_at_ms: i64,
     pub page_count: u32,
-    pub details: BookDetails,
+    /// None while a failed read leaves them unknown, so that the next rescan reads the book again.
+    pub details: Option<BookDetails>,
     pub file: BookFile,
     pub numbering: Option<Numbering>,
     pub name_language: Option<String>,
@@ -144,6 +145,7 @@ pub struct ScannedPlacement {
     page_count: u32,
     numbering: Option<Numbering>,
     name_language: Option<String>,
+    are_details_unread: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -158,11 +160,12 @@ struct PlaceBook<'a> {
     page_count: u32,
     numbering: Option<Numbering>,
     name_language: Option<&'a str>,
+    are_details_unread: bool,
 }
 
 impl ScannedBook {
     #[must_use]
-    pub fn into_parts(self) -> (ScannedPlacement, BookDetails) {
+    pub fn into_parts(self) -> (ScannedPlacement, Option<BookDetails>) {
         let placement = ScannedPlacement {
             series: self.series,
             named_series: self.named_series,
@@ -173,6 +176,7 @@ impl ScannedBook {
             page_count: self.page_count,
             numbering: self.numbering,
             name_language: self.name_language,
+            are_details_unread: self.details.is_none(),
         };
         (placement, self.details)
     }
@@ -189,13 +193,14 @@ impl ScannedBook {
             page_count: self.page_count,
             numbering: self.numbering,
             name_language: self.name_language.as_deref(),
+            are_details_unread: self.details.is_none(),
         }
     }
 }
 
 impl ScannedPlacement {
     #[must_use]
-    pub fn with_details(self, details: BookDetails) -> ScannedBook {
+    pub fn with_details(self, details: Option<BookDetails>) -> ScannedBook {
         ScannedBook {
             series: self.series,
             named_series: self.named_series,
@@ -222,6 +227,7 @@ impl ScannedPlacement {
             page_count: self.page_count,
             numbering: self.numbering,
             name_language: self.name_language.as_deref(),
+            are_details_unread: self.are_details_unread,
         }
     }
 }
@@ -238,7 +244,9 @@ pub fn record_verified_move_details(
         .into_iter()
         .map(|book| {
             let id = identities.of(&book.fingerprint, &book.file);
-            details.record(id, &book.details, &collation)?;
+            if let Some(read) = &book.details {
+                details.record(id, read, &collation)?;
+            }
             Ok(book.into_parts().0)
         })
         .collect()
@@ -331,7 +339,7 @@ pub(crate) fn record_rescanned_books(
             moved.go_on_after(&mut scanned);
             &mut moved
         };
-        recorder.record(book.placement(id), Some(&book.details))?;
+        recorder.record(book.placement(id), book.details.as_ref())?;
     }
     record_learned_digests(transaction, &batch.identities)?;
     scanned.go_on_after(&mut moved);
@@ -411,7 +419,7 @@ impl<'t> Recorder<'t> {
             .iter()
             .map(|book| {
                 let id = identities.of(&book.fingerprint, &book.file);
-                self.record(book.placement(id), Some(&book.details))
+                self.record(book.placement(id), book.details.as_ref())
             })
             .collect()
     }
@@ -429,6 +437,15 @@ impl<'t> Recorder<'t> {
                 }
                 _ => false,
             });
+        if scanned.are_details_unread
+            && let Some(series) = self.series_holding(scanned.book)?
+        {
+            let held_before = self.places.held_before_filing(scanned.book, scanned.file)?;
+            self.record_file(&scanned, restoring)?;
+            self.details.keep_unread(scanned.book)?;
+            self.places.remember_emptied(&held_before)?;
+            return Ok(series);
+        }
         let found_in = FoundIn {
             root: scanned.file.root,
             series: scanned.series,
@@ -452,9 +469,7 @@ impl<'t> Recorder<'t> {
         let id = scanned.book;
         let held_before = self.places.held_before_filing(id, scanned.file)?;
         let restored_owner = if restoring {
-            self.series_of_book
-                .query_row([id.as_bytes()], |row| stored_id::<SeriesId>(row, "id"))
-                .optional()?
+            self.series_holding(id)?
         } else {
             None
         };
@@ -469,19 +484,31 @@ impl<'t> Recorder<'t> {
                 self.details.record(id, details, &self.collation)?;
             }
         }
+        self.record_file(&scanned, restoring)?;
+        self.places.remember_emptied(&held_before)?;
+        Ok(self
+            .series_of_book
+            .query_row([id.as_bytes()], |row| stored_id(row, "id"))?)
+    }
+
+    fn series_holding(&mut self, book: BookId) -> Result<Option<SeriesId>, Error> {
+        Ok(self
+            .series_of_book
+            .query_row([book.as_bytes()], |row| stored_id(row, "id"))
+            .optional()?)
+    }
+
+    fn record_file(&mut self, scanned: &PlaceBook<'_>, restoring: bool) -> Result<(), Error> {
         let file = scanned.file;
         self.file.execute((
-            id.as_bytes(),
+            scanned.book.as_bytes(),
             file.root.0,
             native_path::to_bytes(&file.location),
             i64::try_from(file.size_bytes).unwrap_or(i64::MAX),
             file.modified_at_ms,
             !restoring,
         ))?;
-        self.places.remember_emptied(&held_before)?;
-        Ok(self
-            .series_of_book
-            .query_row([id.as_bytes()], |row| stored_id(row, "id"))?)
+        Ok(())
     }
 }
 
@@ -533,10 +560,10 @@ mod tests {
             title: format!("Chapter {number}"),
             added_at_ms: 0,
             page_count: 1,
-            details: BookDetails {
+            details: Some(BookDetails {
                 title: Some(format!("The Harbour Lantern {number}")),
                 ..BookDetails::default()
-            },
+            }),
             file: BookFile {
                 root,
                 location: format!("Sample Series 01/Chapter {number}.cbz").into(),

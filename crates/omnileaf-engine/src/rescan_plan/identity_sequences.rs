@@ -268,7 +268,7 @@ fn scanned(root: RootId, location: &str, modified_at_ms: i64) -> ScannedBook {
         title: "Volume 01".to_owned(),
         added_at_ms: 0,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         file: BookFile {
             root,
             location: PathBuf::from(location),

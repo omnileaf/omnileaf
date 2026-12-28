@@ -77,7 +77,7 @@ impl Library {
             title: title_of(number),
             added_at_ms: ADDED_AT_MS,
             page_count: 1,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root: self.root,
                 location,

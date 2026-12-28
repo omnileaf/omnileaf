@@ -392,6 +392,9 @@ impl Plan {
                 self.leave_out(known);
                 continue;
             }
+            if book.details.is_none() && known.keeps(id) {
+                continue;
+            }
             match known {
                 Known::Unverified(previous) => {
                     if previous.book != id {
@@ -570,6 +573,11 @@ impl Known {
                 Some(file.book)
             }
         }
+    }
+
+    /// Whether the file still holds the book its row names, which then keeps all it has until its details can be read.
+    fn keeps(&self, book: BookId) -> bool {
+        matches!(self, Self::Changed(file) | Self::DetailsUnread(file) if file.book == book)
     }
 
     pub(crate) const fn settling(book: BookId, location: PathBuf) -> Self {
@@ -948,7 +956,7 @@ mod tests {
             title: "Volume 01".to_owned(),
             added_at_ms: 0,
             page_count: 1,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root,
                 location: PathBuf::from(location),

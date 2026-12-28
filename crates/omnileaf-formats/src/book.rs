@@ -115,12 +115,12 @@ impl Book {
         &mut self,
         read: impl FnOnce(&mut Self) -> Result<T, FormatError>,
     ) -> Result<T, FormatError> {
-        let Some(served) = self.file().filter(|file| file.is_served()).cloned() else {
+        let Some(file) = self.file().cloned() else {
             return read(self);
         };
-        let _turn = self.is_solid().then(|| served.unpacking_turn());
-        let outcome = read(self);
-        served.unless_lost(self.path(), outcome)
+        let _turn = self.is_solid().then(|| file.unpacking_turn());
+        let path = self.path().to_owned();
+        file.telling_failed_reads(&path, || read(self))
     }
 
     #[must_use]
@@ -313,25 +313,25 @@ impl RecognisedBook {
             container,
             ..
         } = self;
-        let (file, opened) = match container {
-            Container::Folder => {
-                return FolderBook::open(storage, &path, limits).map(Book::Folder);
+        let file = container.file().cloned();
+        let open = || match container {
+            Container::Folder => FolderBook::open(storage, &path, limits).map(Book::Folder),
+            Container::Zip(file) => ZipBook::from_file(file, &path, limits).map(Book::Archive),
+            Container::SevenZip(file) => {
+                SevenZipBook::from_file(file, &path, limits).map(Book::SevenZip)
             }
-            Container::Zip(file) => (
-                file.clone(),
-                ZipBook::from_file(file, &path, limits).map(Book::Archive),
-            ),
-            Container::SevenZip(file) => (
-                file.clone(),
-                SevenZipBook::from_file(file, &path, limits).map(Book::SevenZip),
-            ),
             #[cfg(feature = "rar")]
-            Container::Rar(file) => (
-                file.clone(),
-                RarBook::from_file(file, &path, limits).map(Book::Rar),
-            ),
+            Container::Rar(file) => RarBook::from_file(file, &path, limits).map(Book::Rar),
         };
-        file.unless_lost(&path, opened)
+        match file {
+            Some(file) => file.telling_failed_reads(&path, open),
+            None => open(),
+        }
+    }
+
+    /// Whether some pages may still be read when a read fails, unlike a served file, whose every later read fails too.
+    fn is_local_zip(&self) -> bool {
+        matches!(&self.container, Container::Zip(file) if !file.is_served())
     }
 }
 
@@ -379,15 +379,18 @@ pub fn salvage_book_and_details_in(
     recognised_again_once_replaced(|| {
         let recognised = RecognisedBook::in_storage(Arc::clone(storage), path)?;
         let details = recognised.details();
+        let is_local_zip = recognised.is_local_zip();
         let book = match recognised.open(limits) {
-            Err(damaged @ FormatError::Corrupt { .. }) => {
+            Err(failure)
+                if matches!(failure, FormatError::Corrupt { .. })
+                    || is_local_zip && failure.is_failed_read() =>
+            {
                 let file = storage.open(path).map_err(read_failed(path))?;
-                file.unless_lost(
-                    path,
-                    SalvagedZipBook::salvaged_from(file.clone(), path, limits),
-                )?
+                file.telling_failed_reads(path, || {
+                    SalvagedZipBook::salvaged_from(file.clone(), path, limits)
+                })?
                 .map(Book::Salvaged)
-                .ok_or(damaged)
+                .ok_or(failure)
             }
             opened => opened,
         }?;

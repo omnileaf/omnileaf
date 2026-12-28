@@ -7,18 +7,22 @@ mod support;
 
 use std::{
     fs, io,
+    ops::Range,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, SystemTime},
 };
 
 use omnileaf_engine::{
     AndroidTree, BookId, CoverPath, Library, LibraryListing, OpenBookError, OpenedBook, PagePanels,
     PagePanelsRequest, PagePath, ReadingDirection, Resource, ResourceRouter, RootLocator,
-    SeriesBookListing, TreeUri,
+    SeriesBook, SeriesBookListing, TreeUri,
 };
 use omnileaf_formats::{
-    Details, Entry, FormatError, LocalStorage, ServedFile, Storage, StoredFile,
+    Details, Entry, FormatError, LocalStorage, ServedFile, Storage, StoredFile, Wear,
 };
 use omnileaf_testkit::{ArchiveEntry, Compression, DrawnScan, cbz};
 use support::{FixedClock, ScratchFolder};
@@ -28,9 +32,12 @@ const PROVIDER: &str = "documents.test";
 const FOLDER: &str = "Sample Library";
 const SERIES: &str = "Sample Series 01";
 const WRITTEN_SERIES: &str = "Sample Series 02";
+const OTHER_SERIES: &str = "Sample Series 03";
 const BOOK: &str = "Sample Series 01 v01";
+const WRITTEN_TITLE: &str = "Sample Title";
 const PAGES: u32 = 8;
 const NOT_THE_FIRST_PAGE: u32 = 2;
+const PAGE_AMONG_THE_OPENING_ONES: usize = 3;
 const PAGE_PAST_THE_OPENING_ONES: usize = 6;
 const LATER: Duration = Duration::from_hours(500_000);
 /// More than any reader takes in at once, so nothing read beside the details reaches their middle.
@@ -47,11 +54,22 @@ enum Failure {
     ReadError,
 }
 
+/// Fails the reads that reach `bytes` after as many went well as `spared`, only the first of them or all.
+#[derive(Debug)]
+struct Fault {
+    bytes: Vec<u8>,
+    failure: Failure,
+    spared: usize,
+    is_over_after_one: bool,
+}
+
 /// Serves the files of a folder read by read, and fails any read that reaches the bytes at `failing_at`.
 #[derive(Debug)]
 struct Provider {
     folder: PathBuf,
-    failing_at: Mutex<Option<(Vec<u8>, Failure)>>,
+    failing_at: Mutex<Option<Fault>>,
+    hands_files_over: bool,
+    files_opened: AtomicUsize,
 }
 
 #[derive(Debug)]
@@ -70,11 +88,37 @@ impl Provider {
     }
 
     fn falls_silent_at(&self, bytes: &[u8]) {
-        *self.failing_at.lock().unwrap() = Some((bytes.to_vec(), Failure::Silent));
+        self.fails(bytes, Failure::Silent);
     }
 
     fn cannot_read(&self, bytes: &[u8]) {
-        *self.failing_at.lock().unwrap() = Some((bytes.to_vec(), Failure::ReadError));
+        self.fails(bytes, Failure::ReadError);
+    }
+
+    fn cannot_read_once(&self, bytes: &[u8], spared: usize) {
+        *self.failing_at.lock().unwrap() = Some(Fault {
+            bytes: bytes.to_vec(),
+            failure: Failure::ReadError,
+            spared,
+            is_over_after_one: true,
+        });
+    }
+
+    fn fails(&self, bytes: &[u8], failure: Failure) {
+        *self.failing_at.lock().unwrap() = Some(Fault {
+            bytes: bytes.to_vec(),
+            failure,
+            spared: 0,
+            is_over_after_one: false,
+        });
+    }
+
+    fn has_failed(&self) -> bool {
+        self.failing_at.lock().unwrap().is_none()
+    }
+
+    fn files_opened(&self) -> usize {
+        self.files_opened.load(Ordering::SeqCst)
     }
 
     fn answers_again(&self) {
@@ -88,6 +132,35 @@ impl Failure {
             Self::Silent => io::ErrorKind::TimedOut.into(),
             Self::ReadError => io::Error::from_raw_os_error(CARD_PULLED_OUT),
         }
+    }
+}
+
+impl ServedBytes {
+    fn check(&self, read: Range<usize>) -> io::Result<()> {
+        let mut failing_at = self.provider.failing_at.lock().unwrap();
+        let Some(fault) = failing_at.as_mut().filter(|fault| {
+            self.bytes
+                .windows(fault.bytes.len())
+                .position(|window| window == fault.bytes)
+                .is_some_and(|at| at < read.end && read.start < at + fault.bytes.len())
+        }) else {
+            return Ok(());
+        };
+        if fault.spared > 0 {
+            fault.spared -= 1;
+            return Ok(());
+        }
+        let error = fault.failure.error();
+        if fault.is_over_after_one {
+            *failing_at = None;
+        }
+        Err(error)
+    }
+}
+
+impl Wear for ServedBytes {
+    fn read(&self, bytes: Range<u64>) -> io::Result<()> {
+        self.check(bytes.start.try_into().unwrap()..bytes.end.try_into().unwrap())
     }
 }
 
@@ -107,14 +180,8 @@ impl ServedFile for ServedBytes {
     fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> io::Result<usize> {
         let start = usize::try_from(offset).unwrap().min(self.bytes.len());
         let count = io::Read::read(&mut self.bytes.get(start..).unwrap_or_default(), buffer)?;
-        let failing_at = self.provider.failing_at.lock().unwrap();
-        let reached = failing_at.as_ref().filter(|(failing, _)| {
-            self.bytes
-                .windows(failing.len())
-                .position(|window| window == failing)
-                .is_some_and(|at| at < start + count && start < at + failing.len())
-        });
-        reached.map_or(Ok(count), |(_, failure)| Err(failure.error()))
+        self.check(start..start + count)?;
+        Ok(count)
     }
 }
 
@@ -128,12 +195,20 @@ impl Storage for ServedFolder {
     }
 
     fn open(&self, file: &Path) -> io::Result<StoredFile> {
+        self.0.files_opened.fetch_add(1, Ordering::SeqCst);
         let on_device = self.0.on_device(file);
-        Ok(StoredFile::served(Box::new(ServedBytes {
+        let bytes = ServedBytes {
             provider: Arc::clone(&self.0),
             modified: fs::metadata(&on_device)?.modified().ok(),
-            bytes: fs::read(on_device)?,
-        })))
+            bytes: fs::read(&on_device)?,
+        };
+        if self.0.hands_files_over {
+            return Ok(StoredFile::worn_out(
+                fs::File::open(on_device)?,
+                Arc::new(bytes),
+            ));
+        }
+        Ok(StoredFile::served(Box::new(bytes)))
     }
 }
 
@@ -169,15 +244,19 @@ fn end_of(page: &[u8]) -> &[u8] {
     page.last_chunk::<1024>().unwrap()
 }
 
-fn comic_info() -> Vec<u8> {
+fn comic_info(series: &str) -> Vec<u8> {
     let padding = " ".repeat(PADDING);
     format!(
-        r#"<ComicInfo>{padding}<Series>{WRITTEN_SERIES}</Series><Manga>YesAndRightToLeft</Manga><Pages><Page Image="{NOT_THE_FIRST_PAGE}" Type="FrontCover"/></Pages>{padding}</ComicInfo>"#
+        r#"<ComicInfo>{padding}<Series>{series}</Series><Title>{WRITTEN_TITLE}</Title><Manga>YesAndRightToLeft</Manga><Pages><Page Image="{NOT_THE_FIRST_PAGE}" Type="FrontCover"/></Pages>{padding}</ComicInfo>"#
     )
     .into_bytes()
 }
 
 fn entries() -> Vec<ArchiveEntry> {
+    entries_of(WRITTEN_SERIES)
+}
+
+fn entries_of(series: &str) -> Vec<ArchiveEntry> {
     let mut entries: Vec<ArchiveEntry> = (0..PAGES)
         .map(|index| ArchiveEntry {
             name: format!("{index:03}.jpg"),
@@ -186,9 +265,14 @@ fn entries() -> Vec<ArchiveEntry> {
         .collect();
     entries.push(ArchiveEntry {
         name: "ComicInfo.xml".to_owned(),
-        bytes: comic_info(),
+        bytes: comic_info(series),
     });
     entries
+}
+
+fn write_archive(series: &Path, entries: &[ArchiveEntry]) {
+    let archive = cbz(entries, Compression::Stored).unwrap();
+    fs::write(series.join(format!("{BOOK}.cbz")), archive).unwrap();
 }
 
 fn shelf_folder() -> RootLocator {
@@ -198,12 +282,25 @@ fn shelf_folder() -> RootLocator {
     )
 }
 
+fn body(resource: Resource) -> Vec<u8> {
+    match resource {
+        Resource::Immutable { body, .. } | Resource::Volatile { body, .. } => body,
+        _ => Vec::new(),
+    }
+}
+
 impl Shelf {
     async fn holding(name: &str, write: impl FnOnce(&Path)) -> Self {
+        Self::holding_files(name, false, write).await
+    }
+
+    async fn holding_files(name: &str, hands_files_over: bool, write: impl FnOnce(&Path)) -> Self {
         let served = ScratchFolder::new(&format!("{name}-provider"));
         let provider = Arc::new(Provider {
             folder: served.path().to_path_buf(),
             failing_at: Mutex::default(),
+            hands_files_over,
+            files_opened: AtomicUsize::default(),
         });
         let series = provider.on_device(Path::new(FOLDER)).join(SERIES);
         fs::create_dir_all(&series).unwrap();
@@ -226,11 +323,16 @@ impl Shelf {
     }
 
     async fn with_an_archive(name: &str) -> Self {
-        Self::holding(name, |series| {
-            let archive = cbz(&entries(), Compression::Stored).unwrap();
-            fs::write(series.join(format!("{BOOK}.cbz")), archive).unwrap();
-        })
-        .await
+        Self::with_an_archive_of(name, &entries()).await
+    }
+
+    async fn with_an_archive_of(name: &str, entries: &[ArchiveEntry]) -> Self {
+        Self::holding(name, |series| write_archive(series, entries)).await
+    }
+
+    /// A shelf on the device itself, whose files this process reads.
+    async fn with_a_local_archive(name: &str) -> Self {
+        Self::holding_files(name, true, |series| write_archive(series, &entries())).await
     }
 
     async fn with_a_folder_of_images(name: &str) -> Self {
@@ -244,18 +346,24 @@ impl Shelf {
         .await
     }
 
+    fn archive(&self) -> PathBuf {
+        let folder = self.provider.on_device(Path::new(FOLDER));
+        folder.join(SERIES).join(format!("{BOOK}.cbz"))
+    }
+
     fn archive_changed(&self) {
-        let archive = self
-            .provider
-            .on_device(Path::new(FOLDER))
-            .join(SERIES)
-            .join(format!("{BOOK}.cbz"));
         fs::File::options()
             .write(true)
-            .open(archive)
+            .open(self.archive())
             .unwrap()
             .set_modified(SystemTime::UNIX_EPOCH + LATER)
             .unwrap();
+    }
+
+    fn archive_replaced(&self) {
+        let mut other = entries_of(OTHER_SERIES);
+        other.remove(0);
+        fs::write(self.archive(), cbz(&other, Compression::Stored).unwrap()).unwrap();
     }
 
     /// The series of the one book and its cover, none while no book is in the library.
@@ -265,21 +373,42 @@ impl Shelf {
         Some((series.title, series.cover.unwrap()))
     }
 
-    async fn book(&self) -> BookId {
+    async fn series_book(&self) -> SeriesBook {
         let listed = self.library.series(LibraryListing::default(), None);
         let series = listed.await.unwrap().series.first().unwrap().id;
         let books = self
             .library
             .series_books(series, SeriesBookListing::default(), None);
-        books.await.unwrap().books.first().unwrap().id
+        books.await.unwrap().books.remove(0)
+    }
+
+    async fn book(&self) -> BookId {
+        self.series_book().await.id
+    }
+
+    async fn own_title(&self) -> Option<String> {
+        self.series_book().await.own_title
     }
 
     /// Opens the book until the size of each of its pages is known, then forgets it as a restart does.
     async fn know_the_sizes_of(&mut self, book: BookId) {
         self.open(book).await.unwrap();
-        let opened = self.open(book).await.unwrap();
-        assert!(opened.pages.iter().all(|page| page.size.is_some()));
+        assert_eq!(self.unsized_pages(book).await, Vec::<usize>::new());
+        self.restart();
+    }
+
+    fn restart(&mut self) {
         self.router = ResourceRouter::open(self.cache.path()).unwrap();
+    }
+
+    /// The pages whose size isn't known when the book opens.
+    async fn unsized_pages(&self, book: BookId) -> Vec<usize> {
+        let pages = self.open(book).await.unwrap().pages;
+        (0..)
+            .zip(pages)
+            .filter(|(_, page)| page.size.is_none())
+            .map(|(index, _)| index)
+            .collect()
     }
 
     async fn panels(&self, path: PagePath) -> Option<PagePanels> {
@@ -289,6 +418,25 @@ impl Shelf {
             .page_panels(&self.library, request)
             .await
             .unwrap()
+    }
+
+    async fn finds_panels_after_a_failed_page(&self) {
+        self.library.add_folder(shelf_folder()).await.unwrap();
+        let opened = self.open(self.book().await).await.unwrap();
+        let past = u32::try_from(PAGE_PAST_THE_OPENING_ONES).unwrap();
+        let path = |index: usize| opened.pages.get(index).unwrap().path;
+        let late = path(PAGE_PAST_THE_OPENING_ONES);
+        self.provider.falls_silent_at(end_of(&page(past)));
+        assert_eq!(self.request(late).await, Resource::Failed);
+        self.provider.answers_again();
+        assert!(matches!(
+            self.request(late).await,
+            Resource::Immutable { .. }
+        ));
+
+        let panels = [self.panels(late).await, self.panels(path(0)).await];
+
+        assert!(panels.iter().all(Option::is_some), "{panels:?}");
     }
 
     /// The book, or why its file couldn't be read.
@@ -392,6 +540,51 @@ async fn learns_the_size_of_a_page_that_did_not_come_the_next_time() {
 }
 
 #[tokio::test]
+async fn learns_the_size_of_a_page_the_next_time_after_one_read_of_it_failed() {
+    for unread in [PAGE_AMONG_THE_OPENING_ONES, PAGE_PAST_THE_OPENING_ONES] {
+        let bytes = page(u32::try_from(unread).unwrap());
+        for (mut shelf, reads_to_open) in [
+            (
+                Shelf::with_a_folder_of_images("unread-size-folder").await,
+                0,
+            ),
+            (Shelf::with_an_archive("unread-size-archive").await, 1),
+            (Shelf::with_a_local_archive("unread-size-local").await, 1),
+        ] {
+            shelf.library.add_folder(shelf_folder()).await.unwrap();
+            let book = shelf.book().await;
+            shelf
+                .provider
+                .cannot_read_once(inside(&bytes), reads_to_open);
+            assert!(shelf.unsized_pages(book).await.contains(&unread));
+            shelf.open(book).await.unwrap();
+            assert!(shelf.provider.has_failed());
+
+            assert_eq!(shelf.unsized_pages(book).await, Vec::<usize>::new());
+            shelf.restart();
+            assert_eq!(shelf.unsized_pages(book).await, Vec::<usize>::new());
+        }
+    }
+}
+
+#[tokio::test]
+async fn knows_a_damaged_page_to_have_no_size() {
+    for damaged in [PAGE_AMONG_THE_OPENING_ONES, PAGE_PAST_THE_OPENING_ONES] {
+        let mut entries = entries();
+        entries[damaged].bytes = b"no image at all".to_vec();
+        let mut shelf = Shelf::with_an_archive_of("damaged-size", &entries).await;
+        shelf.library.add_folder(shelf_folder()).await.unwrap();
+        let book = shelf.book().await;
+        shelf.open(book).await.unwrap();
+        assert_eq!(shelf.unsized_pages(book).await, [damaged]);
+
+        shelf.restart();
+
+        assert_eq!(shelf.unsized_pages(book).await, [damaged]);
+    }
+}
+
+#[tokio::test]
 async fn serves_a_page_that_did_not_come_when_asked_again() {
     let shelf = Shelf::with_an_archive("served-page").await;
     shelf.library.add_folder(shelf_folder()).await.unwrap();
@@ -453,24 +646,15 @@ async fn opens_a_book_in_the_direction_it_had_while_its_details_cannot_be_read()
 #[tokio::test]
 async fn finds_panels_again_once_a_page_that_did_not_come_is_served() {
     let shelf = Shelf::with_an_archive("served-panels").await;
-    shelf.library.add_folder(shelf_folder()).await.unwrap();
-    let opened = shelf.open(shelf.book().await).await.unwrap();
-    let past = u32::try_from(PAGE_PAST_THE_OPENING_ONES).unwrap();
-    let late = opened.pages[PAGE_PAST_THE_OPENING_ONES].path;
-    shelf.provider.falls_silent_at(end_of(&page(past)));
-    assert_eq!(shelf.request(late).await, Resource::Failed);
-    shelf.provider.answers_again();
-    assert!(matches!(
-        shelf.request(late).await,
-        Resource::Immutable { .. }
-    ));
 
-    let panels = [
-        shelf.panels(late).await,
-        shelf.panels(opened.pages[0].path).await,
-    ];
+    shelf.finds_panels_after_a_failed_page().await;
+}
 
-    assert!(panels.iter().all(Option::is_some), "{panels:?}");
+#[tokio::test]
+async fn finds_panels_again_once_a_page_of_a_local_book_is_read_after_all() {
+    let shelf = Shelf::with_a_local_archive("local-panels").await;
+
+    shelf.finds_panels_after_a_failed_page().await;
 }
 
 #[tokio::test]
@@ -489,4 +673,117 @@ async fn asks_to_try_again_when_the_file_of_a_book_to_verify_does_not_come() {
     assert_eq!(unanswered, Err(Some(io::ErrorKind::TimedOut)));
     shelf.provider.answers_again();
     assert_eq!(shelf.open(book).await.unwrap().id, book);
+}
+
+#[tokio::test]
+async fn adds_a_new_book_whose_details_cannot_be_read_and_reads_them_at_the_next_scan() {
+    let shelf = Shelf::with_an_archive("unread-new").await;
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+
+    assert_eq!(shelf.listed().await.unwrap().0, SERIES);
+    let book = shelf.book().await;
+    assert_eq!(
+        shelf.open(book).await.unwrap().pages.len(),
+        usize::try_from(PAGES).unwrap()
+    );
+    shelf.library.rescan_folders().await.unwrap();
+    assert_eq!(shelf.listed().await.unwrap().0, SERIES);
+    shelf.provider.answers_again();
+    shelf.library.rescan_folders().await.unwrap();
+    assert_eq!(shelf.listed().await.unwrap().0, WRITTEN_SERIES);
+    assert_eq!(shelf.book().await, book);
+}
+
+#[tokio::test]
+async fn keeps_the_details_and_cover_of_a_changed_book_whose_details_cannot_be_read() {
+    let shelf = Shelf::with_an_archive("unread-changed").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let before = shelf.listed().await;
+    shelf.archive_changed();
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    shelf.library.rescan_folders().await.unwrap();
+
+    assert_eq!(shelf.listed().await, before);
+}
+
+#[tokio::test]
+async fn keeps_the_series_of_a_moved_book_whose_details_cannot_be_read() {
+    let shelf = Shelf::with_an_archive("unread-moved").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let book = shelf.book().await;
+    let elsewhere = shelf
+        .provider
+        .on_device(Path::new(FOLDER))
+        .join(OTHER_SERIES);
+    fs::create_dir(&elsewhere).unwrap();
+    fs::rename(shelf.archive(), elsewhere.join("v01.cbz")).unwrap();
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    shelf.library.rescan_folders().await.unwrap();
+
+    assert_eq!(shelf.listed().await.unwrap().0, WRITTEN_SERIES);
+    assert!(shelf.open(book).await.is_ok());
+    shelf.provider.answers_again();
+    shelf.library.rescan_folders().await.unwrap();
+    assert_eq!(shelf.listed().await.unwrap().0, WRITTEN_SERIES);
+}
+
+#[tokio::test]
+async fn reads_another_book_put_in_the_place_of_one_again_when_its_details_cannot_be_read() {
+    let healthy = Shelf::with_an_archive("healthy-replaced").await;
+    healthy.library.add_folder(shelf_folder()).await.unwrap();
+    healthy.archive_replaced();
+    healthy.library.rescan_folders().await.unwrap();
+    let shelf = Shelf::with_an_archive("unread-replaced").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let before = shelf.book().await;
+    shelf.archive_replaced();
+    shelf.provider.cannot_read(OTHER_SERIES.as_bytes());
+
+    shelf.library.rescan_folders().await.unwrap();
+
+    let after = shelf.book().await;
+    assert_ne!(after, before);
+    assert_eq!(shelf.own_title().await, None);
+    assert!(shelf.open(after).await.is_ok());
+    shelf.provider.answers_again();
+    shelf.library.rescan_folders().await.unwrap();
+    assert_eq!(shelf.book().await, after);
+    assert_eq!(shelf.own_title().await.unwrap(), WRITTEN_TITLE);
+    assert_eq!(
+        shelf.listed().await.unwrap().0,
+        healthy.listed().await.unwrap().0
+    );
+}
+
+#[tokio::test]
+async fn keeps_no_cover_of_the_first_page_while_the_details_cannot_be_read() {
+    let shelf = Shelf::with_a_folder_of_images("unread-cover").await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let (_, cover) = shelf.listed().await.unwrap();
+    shelf.provider.cannot_read(WRITTEN_SERIES.as_bytes());
+
+    let for_now = shelf.request(cover).await;
+
+    shelf.provider.answers_again();
+    let kept = shelf.request(cover).await;
+    assert!(matches!(for_now, Resource::Volatile { .. }));
+    assert!(matches!(kept, Resource::Immutable { .. }));
+    assert_ne!(body(for_now), body(kept));
+}
+
+#[tokio::test]
+async fn reads_a_book_with_damaged_details_only_once() {
+    let mut entries = entries();
+    entries.last_mut().unwrap().bytes = b"<ComicInfo></Series>".to_vec();
+    let shelf = Shelf::with_an_archive_of("damaged-details", &entries).await;
+    shelf.library.add_folder(shelf_folder()).await.unwrap();
+    let opened = shelf.provider.files_opened();
+
+    shelf.library.rescan_folders().await.unwrap();
+
+    assert_eq!(shelf.provider.files_opened(), opened);
 }

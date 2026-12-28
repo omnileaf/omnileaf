@@ -85,10 +85,10 @@ impl Library {
             title: format!("Chapter {number}"),
             added_at_ms: ADDED_AT_MS,
             page_count: 1,
-            details: BookDetails {
+            details: Some(BookDetails {
                 title: Some(format!("Chapter {number}: The Harbour Lantern")),
                 ..BookDetails::default()
-            },
+            }),
             file: BookFile {
                 root: self.root,
                 location: format!("{folder}/Chapter {number}.cbz").into(),

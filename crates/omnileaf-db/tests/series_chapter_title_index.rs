@@ -177,10 +177,10 @@ impl Library {
             title: file_title.to_owned(),
             added_at_ms: ADDED_AT_MS,
             page_count: 10,
-            details: BookDetails {
+            details: Some(BookDetails {
                 title: title.map(str::to_owned),
                 ..BookDetails::default()
-            },
+            }),
             file: BookFile {
                 root,
                 location: format!("{number}.cbz").into(),
