@@ -16,7 +16,6 @@ pub enum BackSwipe {
         edge: SwipeEdge,
         #[serde(rename = "touchY")]
         touch_y: f64,
-        corner: f64,
     },
     Moved {
         progress: f64,
@@ -25,8 +24,6 @@ pub enum BackSwipe {
         #[serde(rename = "touchY")]
         #[specta(optional)]
         touch_y: Option<f64>,
-        #[specta(optional)]
-        corner: Option<f64>,
     },
     Released {
         progress: f64,

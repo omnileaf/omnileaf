@@ -1,17 +1,19 @@
 import { assertNever } from "#lib/assert-never.ts";
 import type { BackSwipe, SwipeEdge } from "#lib/ipc/bindings.ts";
 
+import { ANDROID_BACK_SHAPE } from "./android-system-motion";
 import { watchBackSwipes } from "./back-swipe-watch";
-import { settlingOf } from "./back-spring";
-import { cssLinearEasing } from "./css-easing";
 import { easedBackProgress } from "./back-progress";
-import { cubicPath } from "./cubic-bezier";
+
+export {
+  ANDROID_BACK_MOTION,
+  ANDROID_BACK_TRANSITIONS,
+} from "./android-system-motion";
 
 export interface BackGestureAt {
   readonly progress: number;
   readonly edge: SwipeEdge | null;
   readonly touchY: number;
-  readonly cornerPx: number;
 }
 
 interface PreviewScreen {
@@ -27,57 +29,16 @@ export interface PlacedScreen {
 
 export interface BackPreviewFrame {
   readonly closing: PlacedScreen;
-  readonly entering: PlacedScreen;
+  readonly cornerPx: number;
   readonly scrimOpacity: number;
 }
 
-/** Android's cross-activity back animation: `CrossActivityBackAnimation` and `DefaultCrossActivityBackAnimation` in AOSP's WindowManager Shell. */
-const ANDROID_BACK = {
-  smallestScale: 0.9,
-  edgeMarginPx: 8,
-  enteringOffsetPx: 96,
-} as const;
-
-const EMPHASIZED_STOPS = 64;
-
-/** WindowManager Shell's `Interpolators.EMPHASIZED`, the two-segment `fast_out_extra_slow_in` path. */
-const ANDROID_EMPHASIZED = cubicPath([
-  {
-    control1: { x: 0.05, y: 0 },
-    control2: { x: 0.133333, y: 0.06 },
-    to: { x: 0.166666, y: 0.4 },
-  },
-  {
-    control1: { x: 0.208333, y: 0.82 },
-    control2: { x: 0.25, y: 1 },
-    to: { x: 1, y: 1 },
-  },
-]);
-
-/** Android's post-commit motion: `DefaultCrossActivityBackAnimation.POST_COMMIT_DURATION` on its emphasized curve, and the closing alpha `1 - progress * 5`. */
-export const ANDROID_BACK_MOTION = {
-  commitMs: 450,
-  commitEasing: cssLinearEasing(ANDROID_EMPHASIZED, EMPHASIZED_STOPS),
-  leavingFadeMs: 90,
-} as const;
-
-/** Android springs a cancelled gesture's progress back to rest with a medium-stiffness, unbouncy spring that stops within 0.75% of rest (`BackProgressAnimator`). */
-export const ANDROID_BACK_SPRING = settlingOf({
-  stiffness: 1500,
-  restingWithin: 0.75 / 100,
-});
-
-const COMMIT_TRANSFORM = `transform ${String(ANDROID_BACK_MOTION.commitMs)}ms ${ANDROID_BACK_MOTION.commitEasing}`;
-
-export const ANDROID_BACK_TRANSITIONS = {
-  springBack: `transform ${String(ANDROID_BACK_SPRING.durationMs)}ms ${ANDROID_BACK_SPRING.easing}`,
-  entering: COMMIT_TRANSFORM,
-  leaving: `${COMMIT_TRANSFORM}, opacity ${String(ANDROID_BACK_MOTION.leavingFadeMs)}ms linear`,
-  leavingScrim: `opacity ${String(ANDROID_BACK_MOTION.commitMs)}ms linear`,
-} as const;
-
 const SCRIM_SHOWN = 1;
 const SCRIM_HIDDEN = 0;
+const SQUARE_CORNER_PX = 0;
+const ROUNDED_WHEN_EASED = easedBackProgress(
+  ANDROID_BACK_SHAPE.roundedAtProgress,
+);
 
 export const RESTING_SCREEN: PlacedScreen = { scale: 1, x: 0, y: 0 };
 
@@ -90,7 +51,7 @@ export function leavingTarget(
   width: number,
 ): PlacedScreen {
   const left = closing.x + (width - width * closing.scale) / 2;
-  return { scale: 1, x: left + ANDROID_BACK.enteringOffsetPx, y: 0 };
+  return { scale: 1, x: left + ANDROID_BACK_SHAPE.leavingOffsetPx, y: 0 };
 }
 
 /** Android reads at most half the screen's height of the finger's travel up or down (`CrossActivityBackAnimation.getYOffset`). */
@@ -100,15 +61,10 @@ function decelerate(ratio: number): number {
   return 1 - (1 - ratio) * (1 - ratio);
 }
 
-function sidewaysShift(
-  edge: SwipeEdge | null,
-  scale: number,
-  width: number,
-): number {
-  if (edge === "right") {
-    return 0;
-  }
-  return (width - width * scale) / 2 - ANDROID_BACK.edgeMarginPx;
+function sidewaysShift(edge: SwipeEdge | null, width: number): number {
+  const { smallestScale, edgeMarginPx } = ANDROID_BACK_SHAPE;
+  const furthest = (width - width * smallestScale) / 2 - edgeMarginPx;
+  return edge === "right" ? -furthest : furthest;
 }
 
 function verticalShift(
@@ -122,7 +78,7 @@ function verticalShift(
     Math.min(FINGER_REACH_OF_SCREEN, Math.abs(moved)) / FINGER_REACH_OF_SCREEN;
   const room = Math.max(
     0,
-    (height - height * scale) / 2 - ANDROID_BACK.edgeMarginPx,
+    (height - height * scale) / 2 - ANDROID_BACK_SHAPE.edgeMarginPx,
   );
   return room * decelerate(reach) * Math.sign(moved);
 }
@@ -136,27 +92,25 @@ export function backPreviewFrame(
   if (isReducedMotion) {
     return {
       closing: RESTING_SCREEN,
-      entering: RESTING_SCREEN,
+      cornerPx: SQUARE_CORNER_PX,
       scrimOpacity: SCRIM_HIDDEN,
     };
   }
+  const { smallestScale, cornerPx } = ANDROID_BACK_SHAPE;
   const eased = easedBackProgress(now.progress);
-  const scale = 1 - (1 - ANDROID_BACK.smallestScale) * eased;
-  const sideways = sidewaysShift(
-    now.edge,
-    ANDROID_BACK.smallestScale,
-    screen.width,
-  );
-  const y = verticalShift(start, now, scale, screen.height);
+  const scale = 1 - (1 - smallestScale) * eased;
   return {
-    closing: { scale, x: sideways * eased, y },
-    entering: { scale, x: -ANDROID_BACK.enteringOffsetPx, y },
+    closing: {
+      scale,
+      x: sidewaysShift(now.edge, screen.width) * eased,
+      y: verticalShift(start, now, scale, screen.height),
+    },
+    cornerPx: cornerPx * Math.min(1, eased / ROUNDED_WHEN_EASED),
     scrimOpacity: SCRIM_SHOWN,
   };
 }
 
 const MIDDLE_OF_THE_SCREEN = 0.5;
-const SQUARE_CORNER_PX = 0;
 
 export type BackGestureStep =
   | { readonly kind: "started"; readonly at: BackGestureAt }
@@ -172,7 +126,6 @@ function positionOf(
     progress: swipe.progress ?? 0,
     edge: swipe.edge ?? null,
     touchY: swipe.touchY ?? MIDDLE_OF_THE_SCREEN,
-    cornerPx: swipe.corner ?? SQUARE_CORNER_PX,
   };
 }
 

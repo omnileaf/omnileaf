@@ -1,11 +1,13 @@
 import { CircleCheck } from "@lucide/svelte";
 
+import { touchResponse } from "#lib/haptics/touch-response.ts";
 import {
   commands,
   type DetailSubmission,
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+import { readerReturnsFor } from "#lib/navigation/reader-returns.ts";
 import { failureTitleOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
@@ -80,6 +82,7 @@ export async function saveDetails(
   if (editing.saving) {
     return NOTHING_SAID;
   }
+  const respond = touchResponse();
   const draft = editing.draft;
   const edits = editsOf(editing.details, draft);
   const fields = changesBetween(editing.opened, draft);
@@ -103,6 +106,10 @@ export async function saveDetails(
       said: failureTitleOf(saved.error, m.edit_details_save_failed()),
     };
   }
+  readerReturnsFor(document).forgetFound();
+  if (fields.length > 0) {
+    respond("confirm");
+  }
   const notice = {
     title: m.edit_details_saved(),
     body: m.edit_details_saved_note(),
@@ -111,7 +118,9 @@ export async function saveDetails(
   if (saved.data === null) {
     notices.show({ ...notice, tone: "plain", icon: CircleCheck });
   } else {
-    offerLibraryUndo(notices, notice, saved.data);
+    offerLibraryUndo(notices, notice, saved.data, () => {
+      readerReturnsFor(document).forgetFound();
+    });
   }
   return {
     kind:

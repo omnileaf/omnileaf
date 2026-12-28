@@ -1,17 +1,25 @@
 <script lang="ts">
-  import { ownExcursions } from "#lib/page/own-excursions.ts";
+  import { ownExcursions, rescanLeftUnread } from "#lib/page/own-excursions.ts";
   import ReportCaptureLayer from "#lib/problem-report/ReportCaptureLayer.svelte";
+  import { BitsConfig } from "bits-ui";
   import { onMount, untrack } from "svelte";
 
   import { afterNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { page } from "$app/state";
+  import { navigating, page } from "$app/state";
 
   import { LinkOpening } from "#lib/about/link-opening.svelte.ts";
+  import { backupResultsTeller } from "#lib/backups/backup-results.ts";
+  import {
+    BackupWorks,
+    CORE_BACKUP_WORK,
+    setBackupWorks,
+  } from "#lib/backups/backup-work.svelte.ts";
   import {
     coloursSettingForDocument,
     setColoursSetting,
   } from "#lib/appearance/colours.svelte.ts";
+  import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
   import { systemBarsTheme, type Theme } from "#lib/appearance/theme.ts";
   import {
     setThemeSetting,
@@ -40,17 +48,38 @@
     commands,
   } from "#lib/ipc/bindings.ts";
   import {
+    FolderOrderOffers,
+    shareFolderOrderOffers,
+  } from "#lib/library/folder-order-offers.ts";
+  import {
+    CORE_FOLDER_SCANS,
+    followFolderScans,
+  } from "#lib/library/folder-scans.ts";
+  import {
     FolderRemovals,
     shareFolderRemovals,
   } from "#lib/library/folder-removals.ts";
   import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
-  import { followHistoryForBack } from "#lib/navigation/android-back.ts";
+  import { followTouches } from "#lib/haptics/touch-response.ts";
+  import {
+    followHistoryForBack,
+    tellAndroidHowFarBack,
+  } from "#lib/navigation/android-back.ts";
+  import {
+    AndroidBackPreview,
+    setAndroidBackPreview,
+  } from "#lib/navigation/android-back-preview.svelte.ts";
   import {
     followHistoryEntries,
     setHistoryEntries,
   } from "#lib/navigation/back-goes-up.ts";
+  import { hearLinkTaps, setLinkTaps } from "#lib/navigation/link-taps.ts";
+  import { setOpenGroupsMemory } from "#lib/history/open-groups.ts";
+  import { isLeavingGuarded } from "#lib/navigation/leave-guard.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
+  import { followPageOpenings } from "#lib/navigation/page-opening.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
   import { followReaderOrigin } from "#lib/reader/reader-origin.ts";
   import {
     LibraryReturn,
@@ -72,13 +101,19 @@
     languageSettingForDocument,
     setLanguageSetting,
   } from "#lib/language/language.svelte.ts";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { followSystemAppLanguage } from "#lib/language/system-app-language.ts";
+  import {
+    ReaderBookmarks,
+    setReaderBookmarks,
+  } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { Notices, setNotices } from "#lib/notices/notices.ts";
   import {
     setUndoSetting,
     undoSettingForDocument,
   } from "#lib/notices/undo-setting.svelte.ts";
   import { afterNextPaint } from "#lib/page/after-next-paint.ts";
+  import { SeenPage } from "#lib/page/seen-page.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { followWindowBackdropOnceThemed } from "#lib/page/display-modes.ts";
   import { isPhone, isPointer, opensHandedFiles } from "#lib/page/platform.ts";
@@ -93,17 +128,29 @@
     PreviousScreens,
     setPreviousScreens,
   } from "#lib/navigation/previous-screens.ts";
+  import { entryBehind } from "#lib/navigation/ways-back.ts";
+  import {
+    ScreenMemory,
+    ScrollMemory,
+    setScrollMemory,
+  } from "#lib/navigation/scroll-memory.ts";
   import {
     screenshotModeForDocument,
     setScreenshotMode,
   } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import { standInSource } from "#lib/screenshot-mode/stand-in-source.ts";
+  import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
+  import { tellFoldersPickedTooLate } from "#lib/library/folder-picked-too-late.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     scheduledRescansSettingForDocument,
     setScheduledRescansSetting,
   } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
+  import {
+    readerReturnsFor,
+    setReaderReturns,
+  } from "#lib/navigation/reader-returns.ts";
   import {
     setSwipeActionsSetting,
     swipeActionsSettingForDocument,
@@ -125,6 +172,7 @@
     timeFormatSettingForDocument,
   } from "#lib/general/time-format.svelte.ts";
   import { followSystemClock } from "#lib/general/system-clock.ts";
+  import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import { ANIMATIONS_PREFERENCE_KEY } from "#lib/appearance/animations-preference.ts";
   import {
     animationsSettingForDocument,
@@ -136,6 +184,7 @@
     screenshotModeShortcutForDocument,
     setScreenshotModeShortcut,
   } from "#lib/screenshot-mode/shortcut-setting.svelte.ts";
+  import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import { shortcut } from "#lib/shortcut.ts";
   import FileDropSync from "#lib/drop/FileDropSync.svelte";
   import { reportFailure } from "#lib/errors/report-failure.ts";
@@ -178,7 +227,11 @@
   standInNumbers.connect(standInSource(reportFailure));
   const screenshotMode = setScreenshotMode(
     screenshotModeForDocument({
-      setOn: (isOn) => commands.setScreenshotMode(isOn),
+      setOn: async (isOn) => {
+        if (data.libraryProblem === null) {
+          await commands.setScreenshotMode(isOn);
+        }
+      },
       reportFailure,
     }),
   );
@@ -212,14 +265,38 @@
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
   shareFolderRemovals(new FolderRemovals());
+  const folderOrders = shareFolderOrderOffers(
+    new FolderOrderOffers(browserPreferenceStore()),
+  );
+  const seenPage = new SeenPage(
+    () => data.appInfo.platform,
+    async () => {
+      const covering = await commands.appLockCovering();
+      return covering.status === "ok" && covering.data;
+    },
+  );
   const notices = setNotices(
     new Notices(
       () => undo.rules,
       undefined,
       undefined,
       () => commands.screenReaderIsRunning(),
+      seenPage,
     ),
   );
+  const readerBookmarks = setReaderBookmarks(
+    new ReaderBookmarks(
+      notices,
+      commands,
+      () => screenshotMode.isOn,
+      () => screenshotMode.engineReady,
+    ),
+  );
+  screenshotMode.onMaskChanged(() => {
+    if (screenshotMode.isOn) {
+      readerBookmarks.clearNoteDrafts();
+    }
+  });
   const everyFolderRescan = setEveryFolderRescan(
     new CoalescedRescan(rescanEveryFolder, notices),
   );
@@ -235,22 +312,82 @@
     ),
   );
   const bookPresence = setBookPresence(new BookPresence());
+  const backupWorks = new BackupWorks(CORE_BACKUP_WORK, {
+    isSeen: () => !seenPage.isHidden(),
+    isBookOpen: () => bookPresence.isOpen,
+  });
+  setBackupWorks(backupWorks);
+  seenPage.onChange(() => {
+    backupWorks.check();
+  });
+  $effect(() => {
+    if (!bookPresence.isOpen) {
+      untrack(() => {
+        backupWorks.check();
+      });
+    }
+  });
   const libraryReturn = setLibraryReturn(new LibraryReturn(resolve("/(app)")));
-  setPreviousScreens(
+  const previousScreens = setPreviousScreens(
     new PreviousScreens(
       () => screenshotMode.isOn,
       (pathname) => libraryReturn.comesBackAsCopied(pathname),
       (pathname) => libraryReturn.comesBackAsLeft(pathname),
     ),
   );
-  setHistoryEntries(followHistoryEntries());
+  setScrollMemory(new ScrollMemory());
+  setOpenGroupsMemory(new ScreenMemory());
+  const readerReturns = setReaderReturns(readerReturnsFor(document));
+  const historyEntries = setHistoryEntries(followHistoryEntries());
+  setAndroidBackPreview(
+    new AndroidBackPreview({
+      isMotionReduced: () => !animations.moves("navigation"),
+      areAnimationsRemoved: () =>
+        reducedMotion.isRemoved || !animations.isOn("navigation"),
+      pageBehind: () => {
+        const shown = navigating.to?.url ?? page.url;
+        const behind = entryBehind(shown.pathname, historyEntries.paths);
+        return behind === undefined ? undefined : previousScreens.of(behind);
+      },
+      isCurrent: (copy) => previousScreens.isCurrent(copy),
+    }),
+  );
+  onMount(() =>
+    screenshotMode.onMaskChanged(() => {
+      readerReturns.forgetLists();
+    }),
+  );
+  afterNavigate(({ to, shallow }) => {
+    if (!shallow && to?.route.id !== READER_ROUTE_ID) {
+      readerReturns.arrived({
+        isSearchBehind: historyEntries.paths
+          .slice(0, -1)
+          .includes(resolve(SEARCH_ROUTE_ID)),
+      });
+    }
+  });
+  setLinkTaps(hearLinkTaps());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
+  followPageOpenings();
+  const mayAndroidsBackKeepThePage = $derived(
+    data.appInfo.platform === "android"
+      ? navigating.to !== null || isLeavingGuarded()
+      : undefined,
+  );
+  $effect(() => {
+    if (mayAndroidsBackKeepThePage !== undefined) {
+      untrack(tellAndroidHowFarBack);
+    }
+  });
   $effect(() =>
     data.appInfo.platform === "android"
       ? followPressRipples(document)
       : undefined,
+  );
+  $effect(() =>
+    isPointer(data.appInfo.platform) ? undefined : followTouches(document),
   );
   afterNavigate(({ type }) => {
     if (type === "enter") {
@@ -317,9 +454,7 @@
       return;
     }
     if (keepsOwnReturns && ownReturn !== undefined) {
-      for (const folder of ownReturn.folders) {
-        void rescanFolderOnce(folder);
-      }
+      rescanLeftUnread(ownReturn, rescanFolderOnce);
       return;
     }
     void everyFolderRescan.request("quiet");
@@ -415,7 +550,9 @@
   }
 
   $effect(() => {
-    void commands.setAppLanguage(language.resolved);
+    if (data.libraryProblem === null) {
+      void commands.setAppLanguage(language.resolved);
+    }
   });
 
   $effect(() => {
@@ -472,18 +609,54 @@
     isPhone(data.appInfo.platform, width.current) ? "phone" : "dialog",
   );
 
+  onMount(() =>
+    listenForLibraryChanges(() => {
+      readerReturns.forgetIfChanged(commands).catch(reportFailure);
+    }, reportFailure),
+  );
+
+  onMount(() =>
+    data.appInfo.platform === "android"
+      ? tellFoldersPickedTooLate(notices, reportFailure)
+      : undefined,
+  );
+
   onMount(() => {
     androidArtwork.attachAfterFirstPaint();
     void crashReporting.offerSaved();
     if (data.libraryProblem === null) {
       void everyFolderRescan.request("quiet");
+      folderOrders
+        .forgetGone(() => readAllFolders(commands.libraryFolders))
+        .catch(reportFailure);
     }
+    const stopFollowingSight = seenPage.follow();
+    const stopFollowingBackups =
+      data.appInfo.platform === "android" && data.libraryProblem === null
+        ? backupWorks.start(
+            backupResultsTeller({
+              commands,
+              works: backupWorks.unheld,
+              notices: () => notices,
+              offersUndo: () => !data.isFirstLaunch,
+              isUndoOn: () => undo.rules.isOffered,
+              usesStandIns: () => screenshotMode.isOn,
+            }),
+          )
+        : undefined;
     const stopFollowingWindow = followWindowActivity(window);
+    const stopFollowingFolderOrders =
+      data.libraryProblem === null
+        ? followFolderScans(CORE_FOLDER_SCANS, [folderOrders])
+        : undefined;
     const stopDelivering = appInterfaceErrors.deliverTo((error) => {
       void crashReporting.offerInterfaceError(error);
     });
     return () => {
+      stopFollowingSight();
+      stopFollowingBackups?.();
       stopFollowingWindow();
+      stopFollowingFolderOrders?.();
       stopDelivering();
     };
   });
@@ -501,6 +674,7 @@
     if (event.key === ANIMATIONS_PREFERENCE_KEY) {
       animations.reread();
     }
+    folderOrders.followStorage(event);
   }}
 />
 <svelte:document onvisibilitychange={followVisibility} />
@@ -511,15 +685,17 @@
   {/key}
 </svelte:head>
 
-{#if data.libraryProblem !== null}
-  <LibraryProblemScreen problem={data.libraryProblem} {opening} />
-{:else if startsInScreenshotMode}
-  {#await engineReadyAtStart then}
+<BitsConfig dir={getTextDirection(language.resolved)}>
+  {#if data.libraryProblem !== null}
+    <LibraryProblemScreen problem={data.libraryProblem} {opening} />
+  {:else if startsInScreenshotMode}
+    {#await engineReadyAtStart then}
+      {@render children()}
+    {/await}
+  {:else}
     {@render children()}
-  {/await}
-{:else}
-  {@render children()}
-{/if}
+  {/if}
+</BitsConfig>
 {#if isAndroidStatusBarSettling}
   <div
     aria-hidden="true"

@@ -126,10 +126,10 @@ pub(crate) fn chosen(app: &AppHandle) -> Result<(HomeFolderSetting, PathBuf), Ip
 
 #[cfg(test)]
 mod tests {
-    use std::{fs::File, io, sync::Arc};
+    use std::{io, sync::Arc};
 
     use omnileaf_engine::{LibraryError, SystemClock, TreeUri};
-    use omnileaf_formats::{Details, Entry, LocalStorage, Storage};
+    use omnileaf_formats::{Details, Entry, LocalStorage, Storage, StoredFile};
     use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, ScratchFolder, write_sample_library};
 
     use super::*;
@@ -163,7 +163,7 @@ mod tests {
             LocalStorage.details(&self.on_device(path)?)
         }
 
-        fn open(&self, file: &Path) -> io::Result<File> {
+        fn open(&self, file: &Path) -> io::Result<StoredFile> {
             LocalStorage.open(&self.on_device(file)?)
         }
     }

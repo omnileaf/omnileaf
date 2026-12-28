@@ -106,6 +106,30 @@ test("restarts the delay each time the controls are shown", () => {
   expect(controls.isShown).toBe(true);
 });
 
+test("restarts the delay each time the pointer moves over the page", () => {
+  const controls = openedControls();
+  vi.advanceTimersByTime(HIDE_AFTER_MS - 1);
+
+  controls.pointerMoved();
+  vi.advanceTimersByTime(HIDE_AFTER_MS - 1);
+  const isShownBefore = controls.isShown;
+  vi.advanceTimersByTime(1);
+
+  expect([isShownBefore, controls.isShown]).toEqual([true, false]);
+});
+
+test("a pointer moving over the page neither shows hidden controls nor starts the delay before the book opens", () => {
+  const controls = new ReaderControls(HIDE_AFTER_MS);
+
+  controls.pointerMoved();
+  vi.advanceTimersByTime(HIDE_AFTER_MS);
+  const isShownWhileOpening = controls.isShown;
+  controls.hide();
+  controls.pointerMoved();
+
+  expect([isShownWhileOpening, controls.isShown]).toEqual([true, false]);
+});
+
 test("keeps the controls while the pointer rests on them, then hides them the delay after it leaves", () => {
   const controls = openedControls();
   controls.pointerEntered();

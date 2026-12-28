@@ -31,6 +31,7 @@ pub(crate) struct Step {
 }
 
 pub(crate) const TEST: &str = "test";
+const ANDROID_TESTS: &str = "android tests";
 
 pub(crate) const STEPS: &[Step] = &[
     Step {
@@ -135,7 +136,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-formats",
             "--test",
             "listing_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -153,7 +155,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-formats",
             "--test",
             "cb7_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -173,7 +176,8 @@ pub(crate) const STEPS: &[Step] = &[
             "rar",
             "--test",
             "rar_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -191,7 +195,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "stand_ins_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -209,7 +214,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "title_page_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -227,9 +233,50 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "series_books_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
+            "--no-capture",
+            "--locked",
+        ],
+    },
+    Step {
+        name: "long series scan speed",
+        group: Group::Rust,
+        program: Program::OnPath("cargo"),
+        args: &[
+            "nextest",
+            "run",
+            "--package",
+            "omnileaf-db",
+            "--test",
+            "long_series_scan_speed",
+            "--cargo-profile",
+            "speed-gate",
+            "--run-ignored",
+            "only",
+            "--no-capture",
+            "--locked",
+        ],
+    },
+    Step {
+        name: "missing long series speed",
+        group: Group::Rust,
+        program: Program::OnPath("cargo"),
+        args: &[
+            "nextest",
+            "run",
+            "--package",
+            "omnileaf-db",
+            "--test",
+            "missing_long_series_speed",
+            "--cargo-profile",
+            "speed-gate",
+            "--run-ignored",
+            "only",
+            "--test-threads",
+            "1",
             "--no-capture",
             "--locked",
         ],
@@ -245,7 +292,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "library_filter_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -263,7 +311,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "library_search_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -281,7 +330,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "title_rekey_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -299,7 +349,27 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-db",
             "--test",
             "profile_switch_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
+            "--run-ignored",
+            "only",
+            "--no-capture",
+            "--locked",
+        ],
+    },
+    Step {
+        name: "series carry speed",
+        group: Group::Rust,
+        program: Program::OnPath("cargo"),
+        args: &[
+            "nextest",
+            "run",
+            "--package",
+            "omnileaf-db",
+            "--test",
+            "series_carry",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -317,7 +387,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "scan_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -335,7 +406,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "cover_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -353,7 +425,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "page_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -371,7 +444,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "cropped_page_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--no-capture",
@@ -389,7 +463,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--test",
             "next_book_speed",
-            "--release",
+            "--cargo-profile",
+            "speed-gate",
             "--run-ignored",
             "only",
             "--test-threads",
@@ -519,6 +594,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--package",
             "omnileaf-libarchive",
+            "--package",
+            "omnileaf-panel-export",
             "--features",
             "omnileaf-formats/rar",
             "--all-targets",
@@ -541,6 +618,7 @@ pub(crate) const STEPS: &[Step] = &[
             "detekt",
             ":app:lintUniversalDebug",
             ":omnileaf-folder-access:lintDebug",
+            "--stacktrace",
         ],
     },
     Step {
@@ -555,7 +633,7 @@ pub(crate) const STEPS: &[Step] = &[
         ],
     },
     Step {
-        name: "android tests",
+        name: ANDROID_TESTS,
         group: Group::Android,
         program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "test:android"],
@@ -678,10 +756,19 @@ pub(crate) fn narrow<'a>(
         .collect())
 }
 
+/// The option a step takes to run one part of its tests, if it can be split.
+pub(crate) fn partition_option(step: &Step) -> Option<&'static str> {
+    match step.name {
+        TEST => Some("--partition"),
+        ANDROID_TESTS => Some("--shard"),
+        _ => None,
+    }
+}
+
 pub(crate) fn args_with_partition<'a>(step: &'a Step, partition: Option<&'a str>) -> Vec<&'a str> {
     let mut args = step.args.to_vec();
-    if let Some(partition) = partition.filter(|_| step.name == TEST) {
-        args.extend(["--partition", partition]);
+    if let (Some(option), Some(partition)) = (partition_option(step), partition) {
+        args.extend([option, partition]);
     }
     args
 }
@@ -870,10 +957,13 @@ mod tests {
                 "stand-ins speed",
                 "title page speed",
                 "series books speed",
+                "long series scan speed",
+                "missing long series speed",
                 "library filter speed",
                 "library search speed",
                 "title re-key speed",
                 "profile switch speed",
+                "series carry speed",
                 "scan speed",
                 "cover speed",
                 "page speed",
@@ -903,6 +993,29 @@ mod tests {
                 "comment rules",
             ]
         );
+    }
+
+    #[test]
+    fn every_speed_gate_builds_without_the_link_time_optimization_a_release_uses() {
+        let manifest =
+            std::fs::read_to_string(crate::workspace::root().join("Cargo.toml")).unwrap();
+        let gate = manifest
+            .split("\n[")
+            .find_map(|table| table.strip_prefix("profile.speed-gate]\n"))
+            .unwrap();
+
+        assert!(gate.contains("inherits = \"release\""));
+        assert!(gate.contains("lto = false"));
+        for step in STEPS.iter().filter(|step| step.name.ends_with("speed")) {
+            assert!(!step.args.contains(&"--release"), "{}", step.name);
+            assert!(
+                step.args
+                    .windows(2)
+                    .any(|pair| pair == ["--cargo-profile", "speed-gate"]),
+                "{}",
+                step.name
+            );
+        }
     }
 
     #[test]
@@ -1133,6 +1246,13 @@ mod tests {
         let args = args_with_partition(step(Group::Rust, "test"), Some("hash:2/3"));
 
         assert_eq!(args.last_chunk(), Some(&["--partition", "hash:2/3"]));
+    }
+
+    #[test]
+    fn runs_only_its_partition_of_the_android_tests() {
+        let args = args_with_partition(step(Group::Android, "android tests"), Some("2/2"));
+
+        assert_eq!(args.last_chunk(), Some(&["--shard", "2/2"]));
     }
 
     #[test]

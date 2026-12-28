@@ -7,6 +7,7 @@
   import { Icon as SharedIcon } from "#lib/components/ui/icon/index.ts";
   import {
     choiceOf,
+    ChoiceSettling,
     type SelectChoice,
     type SelectName,
     SelectMenu,
@@ -23,6 +24,7 @@
 
   type FieldAttributes = SelectName & {
     readonly id?: string;
+    readonly disabled?: boolean;
     readonly "aria-describedby"?: string | undefined;
     readonly [data: `data-${string}`]: unknown;
   };
@@ -30,27 +32,33 @@
   let {
     class: className,
     fieldClass,
+    optionClass,
     icon,
     iconSize = ICON_SIZE,
     choices,
     value,
     placeholder,
+    usesAppMenu = false,
     onChoose,
+    onChoiceSettled,
     ...fieldAttributes
   }: FieldAttributes & {
     class?: ClassValue;
     fieldClass?: string;
+    optionClass?: ClassValue;
     icon?: typeof ChevronDown;
     iconSize?: number;
     choices: readonly SelectChoice<Value>[];
     value: Value;
     placeholder?: string | undefined;
+    usesAppMenu?: boolean;
     onChoose: (value: Value) => void;
+    onChoiceSettled?: () => void;
   } = $props();
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const drawsItsOwnMenu = platform === "android";
+  const drawsItsOwnMenu = $derived(usesAppMenu || platform === "android");
   const drawsMaterialArrow = $derived(
     icon === undefined && phoneOf(platform, width.current) === "android",
   );
@@ -62,10 +70,17 @@
   );
   const chosenLabel = $derived(choiceOf(choices, value)?.label ?? "");
 
+  const settling = new ChoiceSettling(() => onChoiceSettled?.());
+
   function choose(picked: string): void {
     const choice = choiceOf(choices, picked);
-    if (choice !== undefined) {
-      onChoose(choice.value);
+    if (choice === undefined) {
+      return;
+    }
+    const changed = choice.value !== value;
+    onChoose(choice.value);
+    if (changed) {
+      settling.choiceChanged();
     }
   }
 </script>
@@ -76,6 +91,16 @@
       type="single"
       {value}
       onValueChange={choose}
+      onOpenChange={(open: boolean) => {
+        if (open) {
+          settling.menuOpened();
+        }
+      }}
+      onOpenChangeComplete={(open: boolean) => {
+        if (!open) {
+          settling.menuClosed();
+        }
+      }}
       items={[...choices]}
     >
       <SelectPrimitive.Trigger
@@ -90,6 +115,7 @@
       </SelectPrimitive.Trigger>
       <SelectMenu
         {choices}
+        {optionClass}
         {...name}
         class="min-inline-(--bits-select-anchor-width)"
       />

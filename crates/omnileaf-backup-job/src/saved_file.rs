@@ -25,3 +25,12 @@ pub(crate) fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     drop(file);
     fs::rename(&unsaved, path)
 }
+
+/// Writes a folder's entries to the disk, so a file just renamed into it is still there after a power cut; only a Unix folder can be opened for it.
+pub(crate) fn sync_folder(folder: &Path) -> io::Result<()> {
+    if cfg!(unix) {
+        File::open(folder)?.sync_all()
+    } else {
+        Ok(())
+    }
+}

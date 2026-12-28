@@ -2,7 +2,7 @@
   import { type Snippet, tick } from "svelte";
   import type { ClassValue, HTMLAnchorAttributes } from "svelte/elements";
 
-  import { goto } from "$app/navigation";
+  import { navigateFrom, navigateTo } from "#lib/navigation/navigate-to.ts";
   import type { ResolvedPathname } from "$app/types";
   import { LongPress } from "#lib/components/long-press.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
@@ -66,6 +66,11 @@
     longPress.released(event);
   }
 
+  function liftPress(event: PointerEvent): void {
+    movePress(event);
+    releasePress(event);
+  }
+
   function isPlainPointerClick(event: MouseEvent): boolean {
     return (
       event.detail > 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey
@@ -83,7 +88,9 @@
   }
 
   function open(): void {
-    void goto(href);
+    void (element === undefined
+      ? navigateTo(href)
+      : navigateFrom(href, element));
   }
 
   function opensOnReturn(event: KeyboardEvent): void {
@@ -150,6 +157,7 @@
     {@attach longPress.watchTarget}
     bind:this={element}
     data-pickable-link
+    data-pickable-href={href}
     type="button"
     role="checkbox"
     aria-checked={selection.has(id)}
@@ -162,7 +170,7 @@
       }
     }}
     onpointermove={movePress}
-    onpointerup={releasePress}
+    onpointerup={liftPress}
     onpointercancel={releasePress}
     onpointerleave={releasePress}
     onclick={(event) => {
@@ -190,7 +198,7 @@
       });
     }}
     onpointermove={movePress}
-    onpointerup={releasePress}
+    onpointerup={liftPress}
     onpointercancel={releasePress}
     onpointerleave={releasePress}
     onclick={(event) => {
@@ -228,7 +236,7 @@
     }}
     onpointerup={(event) => {
       onpointerup?.(event);
-      longPress.released(event);
+      liftPress(event);
     }}
     onpointercancel={(event) => {
       onpointercancel?.(event);

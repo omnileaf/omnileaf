@@ -130,3 +130,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(violations).toEqual([]);
   });
 }
+
+test(
+  "says that Reader controls moves the page on Android phones, and nowhere else",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    await openAnimations(page);
+    await expect(
+      page.getByRole("switch", { name: "Reader controls" }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByText("a page rotates or resizes smoothly", { exact: false }),
+    ).toHaveCount(platform === "android" ? 1 : 0);
+  },
+);

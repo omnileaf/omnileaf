@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   bar,
-  holdClockStill,
   isFocusInsideTheBar,
   scrollTopOf,
   startAutoScroll,
@@ -128,7 +127,6 @@ test.describe("at a set speed", () => {
     const height = await screenHeightOf(page);
     await startAutoScroll(page);
     await expect(bar(page)).toContainText("3 screens a minute");
-    await holdClockStill(page);
     const start = await scrollTopOf(page);
 
     await page.clock.runFor(FOUR_SECONDS_MS);
@@ -298,6 +296,7 @@ test.describe("at a set speed", () => {
   test("stops when the reader leaves the long strip", async ({ page }) => {
     await openStrip(page);
     await startAutoScroll(page);
+    await page.clock.resume();
     await page.keyboard.press("m");
     await page
       .getByRole("button", { name: "Reading settings", exact: true })
@@ -727,7 +726,6 @@ test.describe("once the library knows the reading speed", () => {
     const height = await pageHeightOf(page);
     await startAutoScroll(page);
     await expect(bar(page)).toContainText("Your pace");
-    await holdClockStill(page);
     const start = await scrollTopOf(page);
 
     await page.clock.runFor(SIX_SECONDS_MS);

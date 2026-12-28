@@ -10,6 +10,8 @@ import {
   DEFAULT_BACKEND,
   expect,
   LARGE_MIN_WIDTH,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -58,6 +60,17 @@ let removed = new Set<string>();
 let isCleared = false;
 let asked: string[] = [];
 
+function nameByNumber(
+  { numbers }: WireEntry,
+  of: Parameters<FakeBackend["readingHistory"]>[1],
+): string {
+  return of.kind === "books" && numbers !== null
+    ? (of.names?.volume ?? "")
+        .toLowerCase()
+        .replace("{first}", String(numbers.first))
+    : "";
+}
+
 function booksBackend(books: readonly WireEntry[]): FakeBackend {
   return {
     ...DEFAULT_BACKEND,
@@ -68,7 +81,8 @@ function booksBackend(books: readonly WireEntry[]): FakeBackend {
           !isCleared &&
           !removed.has(one.book) &&
           (one.seriesTitle.toLowerCase().includes(matching) ||
-            one.bookTitle.toLowerCase().includes(matching)),
+            one.bookTitle.toLowerCase().includes(matching) ||
+            nameByNumber(one, of).includes(matching)),
       );
       const start = after === null ? 0 : Number(after);
       const end = start + ENTRIES_PER_PAGE;
@@ -128,6 +142,46 @@ async function openHistory(page: Page): Promise<void> {
   await expect(
     page.getByRole("heading", { level: 1, name: "History" }),
   ).toBeVisible();
+}
+
+interface DrawnWords {
+  readonly top: number;
+  readonly end: number;
+  readonly lines: number;
+  readonly isClipped: boolean;
+  readonly clippedAt: number;
+  readonly columnEnd: number;
+}
+
+/** Measures words by their glyphs, since a clamp cuts them off without changing the text the page holds. */
+function drawnWords(row: Locator, words: string): Promise<DrawnWords> {
+  return row.evaluate((item, wanted) => {
+    const texts = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text;
+      const at = text.data.indexOf(wanted);
+      if (at === -1 || text.parentElement === null) {
+        continue;
+      }
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + wanted.length);
+      const drawn = range.getBoundingClientRect();
+      const box = text.parentElement.getBoundingClientRect();
+      const style = getComputedStyle(text.parentElement);
+      const column = text.parentElement.closest("a")?.getBoundingClientRect();
+      const isClamped = style.overflowY !== "visible";
+      return {
+        top: Math.round(drawn.top),
+        end: drawn.right,
+        lines: Math.round(box.height / Number.parseFloat(style.lineHeight)),
+        isClipped: isClamped && drawn.bottom > box.bottom + 1,
+        clippedAt: Math.floor(box.bottom),
+        columnEnd: column?.right ?? 0,
+      };
+    }
+    throw new Error(`no ${wanted} in the row`);
+  }, words);
 }
 
 async function openMenuOf(page: Page, number: number): Promise<Locator> {
@@ -386,6 +440,25 @@ test.describe("with books read", () => {
   }
 });
 
+test.describe("with a volume whose file only gives its number", () => {
+  const volume: WireEntry = {
+    ...entry(4, "2026-10-08T21:40:00.000Z", { state: "end" }),
+    bookTitle: "v12",
+    kind: "volume",
+    numbers: { first: 12, last: 12 },
+  };
+  test.use({ backend: booksBackend([volume, ...BOOKS.slice(1)]) });
+
+  test("finds it by the name its row shows", async ({ page }) => {
+    await openHistory(page);
+
+    await search(page, "volume 12");
+
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rowOf(page, 4)).toContainText("Volume 12");
+  });
+});
+
 test.describe("before anything is read", () => {
   test.use({ backend: booksBackend([]) });
 
@@ -481,6 +554,87 @@ test.describe("with a series whose title runs unbroken", () => {
   });
 });
 
+test.describe("a book with a long title", () => {
+  const LONG_BOOK_TITLE =
+    "Sample Series 01 Volume 01 of the Collected Harbour Edition With Extra Pages";
+
+  test.use({
+    backend: booksBackend([
+      {
+        ...entry(1, "2026-10-08T15:13:00.000Z", {
+          state: "page",
+          page: 9,
+          pageCount: 24,
+        }),
+        bookTitle: LONG_BOOK_TITLE,
+      },
+      entry(2, "2026-10-08T14:02:00.000Z", {
+        state: "page",
+        page: 9,
+        pageCount: 24,
+      }),
+    ]),
+  });
+
+  test("clamps the title at two lines and keeps the page and the time under it at the largest text size", async ({
+    page,
+  }) => {
+    test.skip(isDesktop(page), "the system text size reaches phones");
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await openHistory(page);
+    const row = rowOf(page, 1);
+
+    const [title, place, time] = await Promise.all([
+      drawnWords(row, LONG_BOOK_TITLE),
+      drawnWords(row, "page 9 of 24"),
+      drawnWords(row, ":13"),
+    ]);
+
+    expect([title.lines, place.isClipped, time.isClipped]).toEqual([
+      2,
+      false,
+      false,
+    ]);
+    expect(place.top).toBeGreaterThanOrEqual(title.clippedAt);
+    expect(time.end).toBeLessThanOrEqual(title.columnEnd);
+  });
+
+  test("keeps the page and the time whole beside a title too long for its line at the usual text size", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const row = rowOf(page, 1);
+
+    const [title, place, time] = await Promise.all([
+      drawnWords(row, LONG_BOOK_TITLE),
+      drawnWords(row, "page 9 of 24"),
+      drawnWords(row, ":13"),
+    ]);
+
+    expect([title.lines, place.isClipped, time.isClipped]).toEqual([
+      1,
+      false,
+      false,
+    ]);
+    expect(time.end).toBeLessThanOrEqual(title.columnEnd);
+  });
+
+  test("keeps a short title, the page and the time on one line at the usual text size", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const row = rowOf(page, 2);
+
+    const tops = await Promise.all(
+      [bookTitle(2), "page 9 of 24", ":02"].map(
+        async (words) => (await drawnWords(row, words)).top,
+      ),
+    );
+
+    expect(new Set(tops).size).toBe(1);
+  });
+});
+
 test.describe("when History can't be read", () => {
   test.use({
     backend: {
@@ -551,3 +705,464 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
     await expect(rowOf(page, 7).locator("[role='progressbar']")).toHaveCount(1);
   });
 });
+
+test.describe("with several books from a series", { tag: "@native" }, () => {
+  const second = {
+    ...entry(5, "2026-10-08T07:00:00Z", { state: "end" }),
+    series: seriesId(4),
+    seriesNumber: 4,
+    seriesTitle: seriesTitle(4),
+  };
+  const yesterday = {
+    ...entry(8, "2026-10-07T07:00:00Z", { state: "end" }),
+    series: seriesId(4),
+    seriesNumber: 4,
+    seriesTitle: seriesTitle(4),
+  };
+  test.use({
+    backend: booksBackend(
+      [
+        ...BOOKS.slice(0, 2),
+        second,
+        ...BOOKS.slice(2, 3),
+        yesterday,
+        ...BOOKS.slice(3),
+      ].map((one) => ({ ...one, cover: `thumb/v1/${one.book}/1/1` })),
+    ),
+  });
+
+  test("discloses that day's books in reading order and resumes the chosen volume", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const today = page.getByRole("region", { name: "Today" });
+    const disclosure = today.getByRole("button", {
+      name: /^Sample Series 04 2 books · 9:40\sPM$/,
+    });
+
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(today.getByRole("link")).toHaveCount(1);
+    await expect(
+      page
+        .getByRole("region", { name: "Yesterday" })
+        .getByRole("link", { name: /Volume 8/ }),
+    ).toBeVisible();
+    await disclosure.focus();
+    await disclosure.press("Enter");
+    await expect(disclosure).toBeFocused();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(today.getByRole("link")).toHaveText([
+      /Volume 4 · page 14 of 192/,
+      /Volume 5 · finished/,
+      /Volume 7 · finished/,
+    ]);
+    await disclosure.press("Space");
+    await expect(today.getByRole("link")).toHaveCount(1);
+    await disclosure.press("Enter");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await today.getByRole("link", { name: /Volume 5/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/read/${bookId(5)}$`));
+  });
+
+  test("keeps focus on the remaining book after Delete and restores the group with Undo", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const today = page.getByRole("region", { name: "Today" });
+    await today
+      .getByRole("button", { name: /^Sample Series 04 2 books/ })
+      .click();
+    const first = today.getByRole("link", { name: /Volume 4/ });
+    const second = today.getByRole("link", { name: /Volume 5/ });
+    await first.focus();
+
+    await page.keyboard.press("Delete");
+
+    await expect(first).toHaveCount(0);
+    await expect(second).toBeFocused();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(
+      today.getByRole("button", { name: /^Sample Series 04 2 books/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await expect(first).toBeVisible();
+  });
+
+  test("uses stand-ins for the disclosure and its expanded books", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.screenshotMode",
+        JSON.stringify({ activity: { kind: "on" } }),
+      );
+    });
+    const coverRequests: string[] = [];
+    await page.route(fakeProtocolRoute("omni"), (route) => {
+      coverRequests.push(route.request().url());
+      return route.abort();
+    });
+    await openHistory(page);
+    const disclosure = page.getByRole("button", { name: /2 books/ });
+
+    await disclosure.click();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+
+    expect(await page.content()).not.toContain("Sample Series");
+    expect(await page.content()).not.toContain("Volume 5");
+    expect(coverRequests).toEqual([]);
+  });
+});
+
+async function movePointerAcrossClosingMenu(trigger: Locator): Promise<void> {
+  await trigger.evaluate((button) => {
+    const menuId = button.getAttribute("aria-controls");
+    const item =
+      menuId === null
+        ? null
+        : document.getElementById(menuId)?.querySelector('[role="menuitem"]');
+    if (!item) {
+      throw new Error(
+        "The open History menu has no action to receive the pointer",
+      );
+    }
+    button.addEventListener(
+      "focus",
+      () => {
+        queueMicrotask(() => {
+          item.dispatchEvent(
+            new PointerEvent("pointermove", {
+              bubbles: true,
+              pointerType: "mouse",
+            }),
+          );
+        });
+      },
+      { once: true },
+    );
+  });
+}
+
+test.describe("with a series split across pages", () => {
+  const firstPage = Array.from({ length: ENTRIES_PER_PAGE }, (_, index) =>
+    entry(
+      index + 1,
+      new Date(
+        THURSDAY_EVENING.getTime() - index * MINUTE * 1000,
+      ).toISOString(),
+      { state: "end" },
+    ),
+  );
+  const nextBook = {
+    ...entry(51, "2026-10-08T20:30:00Z", { state: "end" }),
+    series: seriesId(1),
+    seriesNumber: 1,
+    seriesTitle: seriesTitle(1),
+  };
+  const finalSeries = {
+    ...readToday(52, 121),
+    series: seriesId(50),
+    seriesNumber: 50,
+    seriesTitle: seriesTitle(50),
+  };
+  const paged = booksBackend([...firstPage, nextBook, finalSeries]);
+  let paging:
+    | {
+        requested: PromiseWithResolvers<undefined>;
+        ready: PromiseWithResolvers<undefined>;
+      }
+    | undefined;
+  test.use({
+    backend: {
+      ...paged,
+      readingHistory: async (after, of) => {
+        if (after !== null) {
+          paging?.requested.resolve(undefined);
+          await paging?.ready.promise;
+        }
+        return paged.readingHistory(after, of);
+      },
+    },
+  });
+
+  test.afterEach(() => {
+    paging?.ready.resolve(undefined);
+    paging = undefined;
+  });
+
+  function holdPaging() {
+    paging = {
+      requested: Promise.withResolvers<undefined>(),
+      ready: Promise.withResolvers<undefined>(),
+    };
+    return paging;
+  }
+
+  for (const book of [1, 50]) {
+    test(`keeps open actions and visible focus after paging groups book ${String(book)}`, async ({
+      page,
+    }) => {
+      const { requested, ready } = holdPaging();
+      await openHistory(page);
+      await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+      if (book === 1) {
+        await search(page, seriesTitle(book));
+        await expect(page.locator("[data-history-series]")).toHaveAttribute(
+          "aria-expanded",
+          "false",
+        );
+        await search(page, "");
+        await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+      }
+      await rows(page).last().scrollIntoViewIfNeeded();
+      await requested.promise;
+      const more = page.getByRole("button", {
+        name: `More for ${seriesTitle(book)}, ${bookTitle(book)}`,
+      });
+      await more.click();
+      const actions = isDesktop(page)
+        ? page.getByRole("menu")
+        : page.getByRole("dialog");
+      await expect(actions).toBeVisible();
+
+      ready.resolve(undefined);
+
+      await expect(
+        page
+          .locator("[data-history-series]")
+          .filter({ hasText: seriesTitle(book) }),
+      ).toBeAttached();
+      await expect(actions).toBeVisible();
+      await expect(
+        menuAction(actions, page, "Remove from History"),
+      ).toBeVisible();
+      if (book === 50 && isDesktop(page)) {
+        await movePointerAcrossClosingMenu(more);
+      }
+      await page.keyboard.press("Escape");
+      await expect(actions).toBeHidden();
+      await expect(more).toBeFocused();
+      await expect(more).toBeInViewport();
+
+      if (book === 1 && isDesktop(page)) {
+        await more.press("Enter");
+        await expect(actions).toBeVisible();
+        await page.keyboard.press("Shift+Tab");
+        await expect(actions).toBeHidden();
+        await expect(
+          page.getByRole("link", { name: /Volume 1 ·/ }),
+        ).toBeFocused();
+      }
+    });
+  }
+
+  test("continues reading from actions opened by keyboard before paging groups the book", async ({
+    page,
+  }) => {
+    const { requested, ready } = holdPaging();
+    await openHistory(page);
+    await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+    await rows(page).last().scrollIntoViewIfNeeded();
+    await requested.promise;
+    const more = page.getByRole("button", {
+      name: `More for ${seriesTitle(50)}, ${bookTitle(50)}`,
+    });
+    await more.press("Enter");
+    const actions = isDesktop(page)
+      ? page.getByRole("menu")
+      : page.getByRole("dialog");
+    const continueReading = menuAction(actions, page, "Continue reading");
+    await expect(continueReading).toBeVisible();
+
+    ready.resolve(undefined);
+    await expect(
+      page.getByRole("button", { name: /^Sample Series 50 2 books/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    if (isDesktop(page)) {
+      await page.keyboard.press("Home");
+      await expect(continueReading).toBeFocused();
+      await page.keyboard.press("Enter");
+    } else {
+      await continueReading.click();
+    }
+
+    await expect(page).toHaveURL(new RegExp(`/read/${bookId(50)}$`));
+  });
+
+  test("merges a later page into the same series and keeps the focused book", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+    const first = page.getByRole("link", {
+      name: /Sample Series 01, Volume 1 ·/,
+    });
+    await first.focus();
+    await rows(page).last().scrollIntoViewIfNeeded();
+
+    const disclosure = page.getByRole("button", {
+      name: /^Sample Series 01 2 books/,
+    });
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(first).toBeFocused();
+    await expect(
+      page.getByRole("link", { name: /Sample Series 01, Volume 51 ·/ }),
+    ).toBeAttached();
+  });
+});
+
+function readToday(number: number, minutesAgo: number): WireEntry {
+  return entry(
+    number,
+    new Date(
+      THURSDAY_EVENING.getTime() - minutesAgo * MINUTE * 1000,
+    ).toISOString(),
+    { state: "end" },
+  );
+}
+
+const FIRST_SERIES = {
+  series: seriesId(1),
+  seriesNumber: 1,
+  seriesTitle: seriesTitle(1),
+};
+const LATE_BOOK = { ...readToday(30, 30), ...FIRST_SERIES };
+const LAST_BOOK = { ...readToday(31, 31), ...FIRST_SERIES };
+
+test.describe("with three books in one expanded group", () => {
+  const grouped = booksBackend([readToday(1, 0), LATE_BOOK, LAST_BOOK]);
+  let removalReady: Promise<void> | undefined;
+  test.use({
+    backend: {
+      ...grouped,
+      removeFromHistory: async (book) => {
+        await removalReady;
+        return grouped.removeFromHistory(book);
+      },
+    },
+  });
+  test.afterEach(() => {
+    removalReady = undefined;
+  });
+
+  test("keeps visible focus within the expanded group after removing a middle book from its actions", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const disclosure = page.getByRole("button", {
+      name: /^Sample Series 01 3 books/,
+    });
+    await disclosure.click();
+    const more = page.getByRole("button", {
+      name: "More for Sample Series 01, Volume 30",
+    });
+    await more.click();
+    const actions = isDesktop(page)
+      ? page.getByRole("menu")
+      : page.getByRole("dialog");
+
+    await menuAction(actions, page, "Remove from History").click();
+
+    await expect(more).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /^Sample Series 01 2 books/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    const next = page.getByRole("link", { name: /Volume 31 ·/ });
+    await expect(next).toBeFocused();
+    await expect(next).toBeInViewport();
+  });
+
+  test("leaves deliberate search focus in place when removal finishes", async ({
+    page,
+  }) => {
+    test.skip(!isDesktop(page), "the search field stays visible on desktop");
+    const pending = Promise.withResolvers<undefined>();
+    removalReady = pending.promise;
+    await openHistory(page);
+    await page
+      .getByRole("button", { name: /^Sample Series 01 3 books/ })
+      .click();
+    const newest = page.getByRole("link", {
+      name: /Sample Series 01, Volume 1 ·/,
+    });
+    await newest.focus();
+    await page.keyboard.press("Delete");
+    const field = page.getByRole("searchbox", { name: "Search History" });
+    await field.focus();
+
+    pending.resolve(undefined);
+
+    await expect(newest).toHaveCount(0);
+    await expect(field).toBeFocused();
+  });
+});
+
+for (const count of [2, 3]) {
+  test.describe(`with ${String(count)} books spread down History`, () => {
+    const interleaved = Array.from({ length: 23 }, (_, index) =>
+      readToday(index + 2, index + 1),
+    );
+    const backend = booksBackend([
+      readToday(1, 0),
+      ...interleaved,
+      LATE_BOOK,
+      ...(count === 3 ? [LAST_BOOK] : []),
+    ]);
+    let hold: Promise<void> | undefined;
+    test.use({
+      backend: {
+        ...backend,
+        removeFromHistory: async (book) => {
+          await hold;
+          return backend.removeFromHistory(book);
+        },
+      },
+    });
+    if (count === 3) {
+      test("preserves a deliberate move to another book while removal reorders History", async ({
+        page,
+      }) => {
+        const pending = Promise.withResolvers<undefined>();
+        hold = pending.promise;
+        await openHistory(page);
+        await page
+          .getByRole("button", { name: /^Sample Series 01 3 books/ })
+          .click();
+        const first = page.getByRole("link", {
+          name: /Sample Series 01, Volume 1 ·/,
+        });
+        await first.focus();
+        await page.keyboard.press("Delete");
+        const chosen = page.getByRole("link", { name: /Volume 31 ·/ });
+        await chosen.focus();
+        pending.resolve(undefined);
+        await expect(first).toHaveCount(0);
+        await expect(chosen).toBeFocused();
+        await expect(chosen).toBeInViewport();
+      });
+    }
+
+    test("keeps visible focus on the surviving book after Delete reorders the group", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page
+        .getByRole("button", {
+          name: new RegExp(`^Sample Series 01 ${String(count)} books`),
+        })
+        .click();
+      const newest = page.getByRole("link", {
+        name: /Sample Series 01, Volume 1 ·/,
+      });
+      await newest.focus();
+
+      await page.keyboard.press("Delete");
+
+      await expect(newest).toHaveCount(0);
+      const surviving = page.getByRole("link", {
+        name: /Sample Series 01, Volume 30 ·/,
+      });
+      await expect(surviving).toBeFocused();
+      await expect(surviving).toBeInViewport();
+    });
+  });
+}

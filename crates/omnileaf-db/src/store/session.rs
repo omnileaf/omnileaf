@@ -110,6 +110,8 @@ fn latest_session(
         .optional()?)
 }
 const REMOVE_SESSIONS: &str = "DELETE FROM reading_session WHERE profile = ?1";
+pub(crate) const ERASE_BOOK: &str =
+    "DELETE FROM reading_session WHERE profile = ?1 AND book_id = ?2";
 const RESTORE_SESSION: &str = "INSERT INTO reading_session
     (profile, book_id, started_at_ms, ended_at_ms, utc_offset_minutes, page, page_count, first_page)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
@@ -136,6 +138,16 @@ pub(crate) struct PastSession {
     pub(crate) first_page: Option<u32>,
     pub(crate) page: u32,
     pub(crate) page_count: u32,
+}
+
+/// Removes every session of `book`, which has to be out of the library already, since no series' last read time is lowered for it.
+pub(crate) fn erase_book(
+    connection: &Connection,
+    profile: ProfileId,
+    book: BookId,
+) -> Result<(), Error> {
+    connection.execute(ERASE_BOOK, (profile.as_bytes(), book.as_bytes()))?;
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

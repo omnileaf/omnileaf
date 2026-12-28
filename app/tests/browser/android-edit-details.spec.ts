@@ -874,8 +874,13 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await open(page);
     const summary = page.getByRole("textbox", { name: "Summary" });
 
-    expect((await boxOf(fieldBox(page, "Summary"))).height).toBe(128);
-    await expect(summary).toHaveCSS("padding-top", "16px");
+    const field = await boxOf(fieldBox(page, "Summary"));
+    const wordsInset = await summary.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).paddingTop),
+    );
+
+    expect(field.height).toBe(128);
+    expect((await boxOf(summary)).y + wordsInset - field.y).toBe(16);
   });
 
   test("leaves 16px between Summary's line and Mark as 18+", async ({

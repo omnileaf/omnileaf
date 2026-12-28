@@ -61,6 +61,42 @@ export const SHOT_ROUTES = [
     route: "/first-launch",
     heading: "Welcome to Omnileaf",
   },
+  {
+    baseline: "first-launch-welcome-back",
+    route: "/first-launch",
+    heading: "Welcome back",
+    shownOn: {
+      platforms: ["android"],
+      reason: "only Android phones restore a backup at first launch",
+    },
+  },
+  {
+    baseline: "first-launch-your-backup",
+    route: "/first-launch",
+    heading: "Your backup",
+    shownOn: {
+      platforms: ["android"],
+      reason: "only Android phones restore a backup at first launch",
+    },
+  },
+  {
+    baseline: "first-launch-backups-here",
+    route: "/first-launch",
+    heading: "Backups are here",
+    shownOn: {
+      platforms: ["android"],
+      reason: "only Android phones restore a backup at first launch",
+    },
+  },
+  {
+    baseline: "first-launch-from-your-backup",
+    route: "/first-launch",
+    heading: "Already have comics or books?",
+    shownOn: {
+      platforms: ["android"],
+      reason: "only Android phones restore a backup at first launch",
+    },
+  },
   { baseline: "missing-page", route: null, heading: MISSING_PAGE_HEADING },
   {
     baseline: "settings",
@@ -162,6 +198,15 @@ export const SHOT_ROUTES = [
     baseline: "settings-advanced-animations",
     route: "/(app)/settings/advanced/animations",
     heading: "Animations",
+  },
+  {
+    baseline: "settings-backups",
+    route: "/(app)/settings/backups",
+    heading: "Backups",
+    shownOn: {
+      platforms: ["android"],
+      reason: "Backups are on Android phones only",
+    },
   },
   {
     baseline: "settings-storage",

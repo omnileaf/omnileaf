@@ -61,3 +61,14 @@ test("opens first launch instead of the page Android saved", async () => {
     location: FIRST_LAUNCH,
   });
 });
+
+test("tells of a home folder move that ended as the page had the library opened again", async () => {
+  serveAndroidRebuiltOn(SAVED_PAGE, {
+    ...OPENABLE_LIBRARY,
+    arrivalOnceOpened: "moved",
+  });
+
+  const loaded = await load(openingAt(HISTORY));
+
+  expect(loaded).toMatchObject({ homeArrival: "moved" });
+});

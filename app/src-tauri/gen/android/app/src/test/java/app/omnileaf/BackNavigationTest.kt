@@ -8,15 +8,14 @@ import org.junit.Test
 
 private class PageHistory : WebHistory {
     var stepsBack = 0
-    var steppedBackAt = 0L
+    private var answer: (Boolean) -> Unit = {}
 
-    override fun goBack() {
+    override fun stepBack(onAnswered: (hasStepped: Boolean) -> Unit) {
         stepsBack += 1
+        answer = onAnswered
     }
 
-    override fun lastStepBack(onAnswered: (Long) -> Unit) {
-        onAnswered(steppedBackAt)
-    }
+    fun answers(hasStepped: Boolean) = answer(hasStepped)
 }
 
 private const val SCREEN_HEIGHT_PX = 2000f
@@ -30,13 +29,11 @@ private fun swipedTo(
     edge: Int = BackEventCompat.EDGE_LEFT,
 ) = BackEventCompat(0f, touchYPx, progress, edge)
 
-private const val SCREEN_CORNER_DP = 32f
-
 private fun positionAt(
     progress: Float,
     touchY: Float = 0.25f,
     edge: SwipeSide = SwipeSide.LEFT,
-) = BackPosition(progress, edge, touchY, SCREEN_CORNER_DP)
+) = BackPosition(progress, edge, touchY)
 
 private fun startedAt(
     progress: Float,
@@ -53,7 +50,7 @@ class BackNavigationTest {
     private var leftTheApp = 0
 
     private val back =
-        BackNavigation(history, ScreenShape(heightPx = { SCREEN_HEIGHT_PX }, cornerDp = { SCREEN_CORNER_DP })) {
+        BackNavigation(history, screenHeightPx = { SCREEN_HEIGHT_PX }) {
             leftTheApp += 1
         }
 
@@ -152,8 +149,9 @@ class BackNavigationTest {
     @Test
     fun `leaves the app when the page had nowhere to go back to`() {
         back.followHistory(canGoBack = true)
-
         back.handleOnBackPressed()
+
+        history.answers(hasStepped = false)
 
         assertEquals(1, leftTheApp)
     }
@@ -161,25 +159,20 @@ class BackNavigationTest {
     @Test
     fun `stays in the app when the page stepped back`() {
         back.followHistory(canGoBack = true)
-        history.steppedBackAt = System.currentTimeMillis() + 1_000
-
         back.handleOnBackPressed()
+
+        history.answers(hasStepped = true)
 
         assertEquals(0, leftTheApp)
     }
 
     @Test
-    fun `takes the largest of the screen's corners, as Material's full-screen back does`() {
-        val cornerDp = largestCornerDp(listOf(60, 90, 120, 90), density = 2f)
+    fun `stays in the app while the page is too busy to answer`() {
+        back.followHistory(canGoBack = true)
 
-        assertEquals(60f, cornerDp)
-    }
+        back.handleOnBackPressed()
 
-    @Test
-    fun `takes a screen without rounded corners as square`() {
-        val cornerDp = largestCornerDp(emptyList(), density = 2f)
-
-        assertEquals(0f, cornerDp)
+        assertEquals(0, leftTheApp)
     }
 
     @Test

@@ -13,8 +13,12 @@ val tauriGeneratedSources = "**/generated/**"
 
 spotless {
     kotlin {
-        target("src/**/*.kt")
-        targetExclude(tauriGeneratedSources)
+        target(
+            fileTree("src") {
+                include("**/*.kt")
+                exclude(tauriGeneratedSources)
+            },
+        )
         ktlint(ktlintVersion).editorConfigOverride(mapOf("ktlint_code_style" to "ktlint_official"))
     }
 }

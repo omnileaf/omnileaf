@@ -3,12 +3,12 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { beforeAll, beforeEach, expect, test } from "vitest";
 
 import {
+  ADD_FOLDER_BUTTON,
   FINISHED_SCAN_REPORT,
-  mainNavigationLink,
-  openLibraryPage,
+  openLibrarySettings,
   useAppSession,
 } from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
@@ -18,32 +18,23 @@ import {
   closePickerLeftBy,
   LEFT_OPEN_TIMEOUT_MS,
   PICKER_APPEARS_TIMEOUT_MS,
-  PICKER_TIMEOUT_MS,
+  pickFolderInOnMyDevice,
+  READY_ADD_FOLDER_BUTTON,
   RECENT_TAB,
+  warmUpFilesPicker,
 } from "./files-picker.ts";
 import { relaunchOnSimulator } from "./ios-app-data.ts";
+import { noteWhenShown } from "./passing-notice.ts";
 import { SAMPLE_LIBRARY, writeSampleLibrary } from "./sample-library.ts";
-import {
-  pollUntil,
-  type Session,
-  type WebElement,
-  xpath,
-} from "./webdriver.ts";
+import { xpath } from "./webdriver.ts";
 
 const FILES_APP = "com.apple.DocumentsApp";
 const ON_MY_DEVICE_GROUP = "group.com.apple.FileProvider.LocalStorage";
 const ON_MY_DEVICE_FOLDER = "File Provider Storage";
 const SIMCTL_TIMEOUT_MS = 30_000;
 const SCAN_TIMEOUT_MS = 60_000;
-const LISTING_SETTLES_MS = 3_000;
 const PICKER_TEST_TIMEOUT_MS = 220_000;
 
-const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
-const READY_ADD_FOLDER_BUTTON = xpath(
-  "//button[normalize-space()='Add a folder'][not(@disabled)]",
-);
-const SETTINGS_LINK = mainNavigationLink("Settings");
-const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
 const RESCAN_SAMPLE_LIBRARY = xpath(
   `//button[@aria-label='Rescan ${SAMPLE_LIBRARY.name}']`,
 );
@@ -51,20 +42,11 @@ const UP_TO_DATE_REPORT = xpath(
   `//*[@role='status']/p[normalize-space()='${SAMPLE_LIBRARY.name} is up to date.']`,
 );
 
-const BROWSE_TAB = xpath("//XCUIElementTypeButton[@name='Browse']");
-const ON_MY_DEVICE = xpath(
-  "//*[self::XCUIElementTypeCell or self::XCUIElementTypeButton][@label='On My iPhone' or @label='On My iPad']",
-);
-const SAMPLE_LIBRARY_FOLDER = xpath(
-  `//XCUIElementTypeCell[starts-with(@name, '${SAMPLE_LIBRARY.name},')]`,
-);
-const OPEN_BUTTON = xpath("//XCUIElementTypeButton[@name='Open']");
-
 const SCAN_REPORT = `Added ${String(SAMPLE_LIBRARY.books)} books from ${SAMPLE_LIBRARY.name}`;
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
+const appSession = useAppSession(closePickerLeftBy);
 
 /** Finds where the Simulator keeps On My iPhone, which the Files app only lists as a group container. */
 async function onMyDeviceFolder(): Promise<string> {
@@ -89,41 +71,12 @@ async function onMyDeviceFolder(): Promise<string> {
   return join(group.trim(), ON_MY_DEVICE_FOLDER);
 }
 
-async function sampleLibraryInOnMyDevice(
-  session: Session,
-): Promise<WebElement | undefined> {
-  await (await session.waitFor(BROWSE_TAB, PICKER_TIMEOUT_MS)).click();
-  await (await session.waitFor(ON_MY_DEVICE, PICKER_TIMEOUT_MS)).click();
-  return session.findWithin(SAMPLE_LIBRARY_FOLDER, LISTING_SETTLES_MS);
-}
-
-/** The File Provider can list On My iPhone before it has indexed a folder written straight to the Simulator's disk, so the picker opens On My iPhone again until the folder is there. */
-async function pickSampleLibrary(session: Session): Promise<void> {
-  await session.inNativeContext(async () => {
-    await session.waitFor(BROWSE_TAB, PICKER_APPEARS_TIMEOUT_MS);
-    const folder = await pollUntil(
-      () => sampleLibraryInOnMyDevice(session),
-      PICKER_APPEARS_TIMEOUT_MS,
-      `${SAMPLE_LIBRARY.name} in On My iPhone`,
-    );
-    await folder.click();
-    await (await session.waitFor(OPEN_BUTTON, PICKER_TIMEOUT_MS)).click();
-  });
-}
-
-async function openLibrarySettings(): Promise<void> {
-  await openLibraryPage(appSession());
-  await (await appSession().waitFor(SETTINGS_LINK)).click();
-  await (await appSession().waitFor(LIBRARY_SETTINGS_LINK)).click();
-}
-
 async function addSampleLibrary(): Promise<string> {
-  await openLibrarySettings();
+  await openLibrarySettings(appSession());
+  const scanReport = await noteWhenShown(appSession(), FINISHED_SCAN_REPORT);
   await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
-  await pickSampleLibrary(appSession());
-  return (
-    await appSession().waitFor(FINISHED_SCAN_REPORT, SCAN_TIMEOUT_MS)
-  ).text();
+  await pickFolderInOnMyDevice(appSession(), SAMPLE_LIBRARY.name);
+  return scanReport(SCAN_TIMEOUT_MS);
 }
 
 beforeAll(async () => {
@@ -138,10 +91,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await closeAnyPicker(appSession(), LEFT_OPEN_TIMEOUT_MS);
-});
-
-afterEach(async ({ task }) => {
-  await closePickerLeftBy(appSession(), task);
+  await warmUpFilesPicker(appSession());
 });
 
 test(
@@ -162,7 +112,7 @@ test(
 
     await appSession().relaunchApp(relaunchOnSimulator);
 
-    await openLibrarySettings();
+    await openLibrarySettings(appSession());
     await (await appSession().waitFor(RESCAN_SAMPLE_LIBRARY)).click();
     const report = await appSession().waitFor(
       UP_TO_DATE_REPORT,
@@ -176,7 +126,7 @@ test(
   "adds nothing when the Files picker is cancelled",
   { timeout: PICKER_TEST_TIMEOUT_MS },
   async () => {
-    await openLibrarySettings();
+    await openLibrarySettings(appSession());
     await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
 
     await appSession().inNativeContext(async () => {

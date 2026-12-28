@@ -2,7 +2,18 @@ import { expect, test } from "vitest";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
 
-import { BackDepth, entryStateOf, followHistoryForBack } from "./android-back";
+import {
+  BackDepth,
+  entryStateOf,
+  followHistoryForBack,
+  historySteps,
+  letBacksWaitFor,
+  onHistoryStep,
+  stepBack,
+  takesBack,
+} from "./android-back";
+import { guardLeaving } from "./leave-guard";
+import { pageOpening } from "./page-opening";
 
 const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
 
@@ -160,4 +171,170 @@ test.each(ELSEWHERE)("leaves the back gesture alone on %s", (platform) => {
   navigate();
 
   expect(told).toBe(0);
+});
+
+test("answers Android's Back at once with whether a page lies beneath, before the browser takes the step", async () => {
+  const arrived = new Promise((resolve) => {
+    addEventListener("popstate", resolve, { once: true });
+  });
+  const atTheFirst = stepBack();
+  history.pushState(null, "");
+
+  const fromThePushed = stepBack();
+  const pressedAgain = stepBack();
+
+  expect([atTheFirst, fromThePushed, pressedAgain]).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  await arrived;
+});
+
+test("keeps Android's Back in the app without a step while what is shown may stay open on Back", () => {
+  history.replaceState(null, "");
+  const backsBefore = historySteps.backs;
+  const stopGuarding = guardLeaving(() => true);
+
+  const whileGuarded = [stepBack(), stepBack()];
+  stopGuarding();
+
+  expect(whileGuarded).toEqual([true, true]);
+  expect(historySteps.backs).toBe(backsBefore);
+  expect(stepBack()).toBe(false);
+});
+
+test("has Android ask the page about Back while what is shown may stay open on it, though no page lies beneath", () => {
+  history.replaceState(null, "");
+  const stopGuarding = guardLeaving(() => true);
+
+  const whileGuarded = takesBack();
+  stopGuarding();
+
+  expect([whileGuarded, takesBack()]).toEqual([true, false]);
+});
+
+test("gives Android's shell its step back by the name it calls", () => {
+  expect(window.__omnileafStepBack).toBe(stepBack);
+});
+
+test("tells of a history step before a router that listened first hears it, until it stops", () => {
+  const heard: string[] = [];
+  const router = (): void => {
+    heard.push("router");
+  };
+  addEventListener("popstate", router);
+  const stop = onHistoryStep(() => {
+    heard.push("app");
+  });
+
+  dispatchEvent(new PopStateEvent("popstate"));
+  stop();
+  dispatchEvent(new PopStateEvent("popstate"));
+  removeEventListener("popstate", router);
+
+  expect(heard).toEqual(["app", "router", "router"]);
+});
+
+test("counts a Back that has to wait at once, and steps back only when it is let go", async () => {
+  history.pushState(null, "");
+  const backsBefore = historySteps.backs;
+  let letGo: (() => void) | undefined;
+  const stopWaiting = letBacksWaitFor({
+    makesBackWait: (back) => {
+      letGo = back;
+      return true;
+    },
+    entriesToCome: () => 0,
+    willTakeBack: () => false,
+    holdAgain: () => undefined,
+  });
+
+  history.back();
+  stopWaiting();
+  const whileWaiting = {
+    backs: historySteps.backs - backsBefore,
+    isUnderWay: historySteps.isUnderWay,
+  };
+  const arrived = new Promise<number | undefined>((resolve) => {
+    const stop = onHistoryStep((back) => {
+      stop();
+      resolve(back);
+    });
+  });
+  letGo?.();
+
+  expect(whileWaiting).toEqual({ backs: 1, isUnderWay: false });
+  expect(await arrived).toBe(backsBefore + 1);
+  expect(historySteps.backs).toBe(backsBefore + 1);
+});
+
+test("keeps Android's Back in the app while what is open waits for an entry no Back has taken yet", () => {
+  history.replaceState(null, "");
+  const levelsBeneath = historySteps.canStepBack(0);
+  let waiting = 0;
+  const stopWaiting = letBacksWaitFor({
+    makesBackWait: () => {
+      waiting += 1;
+      return true;
+    },
+    entriesToCome: () => 1 - waiting,
+    willTakeBack: () => true,
+    holdAgain: () => undefined,
+  });
+
+  const answers = [stepBack(), stepBack()];
+  stopWaiting();
+
+  expect(levelsBeneath).toBe(false);
+  expect(answers).toEqual([true, false]);
+  expect(waiting).toBe(1);
+});
+
+test("takes one Back to call off a page that is opening, and has what was left for it close on Back again", () => {
+  history.replaceState(null, "");
+  const backsBefore = historySteps.backs;
+  let heldAgain = 0;
+  let calledOff = 0;
+  const stopWaiting = letBacksWaitFor({
+    makesBackWait: () => false,
+    entriesToCome: () => 0,
+    willTakeBack: () => false,
+    holdAgain: () => {
+      heldAgain += 1;
+    },
+  });
+  pageOpening.hold(() => {
+    calledOff += 1;
+  });
+
+  const asksThePage = takesBack();
+  const answers = [stepBack(), stepBack()];
+  stopWaiting();
+
+  expect([asksThePage, takesBack()]).toEqual([true, false]);
+  expect(answers).toEqual([true, false]);
+  expect([calledOff, heldAgain]).toEqual([1, 1]);
+  expect(historySteps.backs).toBe(backsBefore);
+});
+
+test("closes what opened over the page rather than calling off the page on its way", () => {
+  history.replaceState(null, "");
+  let calledOff = 0;
+  const stopWaiting = letBacksWaitFor({
+    makesBackWait: () => true,
+    entriesToCome: () => 1,
+    willTakeBack: () => true,
+    holdAgain: () => undefined,
+  });
+  const letGo = pageOpening.hold(() => {
+    calledOff += 1;
+  });
+
+  const answer = stepBack();
+  stopWaiting();
+  letGo();
+
+  expect(answer).toBe(true);
+  expect(calledOff).toBe(0);
 });

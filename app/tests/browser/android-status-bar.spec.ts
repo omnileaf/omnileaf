@@ -62,6 +62,7 @@ const LIBRARY_SCREENS: readonly GuardedScreen[] = [
     "/settings/privacy/app-lock",
     "/settings/privacy/permissions",
     "/settings/privacy/screenshot-mode",
+    "/settings/backups",
     "/settings/storage",
     "/settings/advanced",
     "/settings/advanced/animations",

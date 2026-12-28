@@ -1,4 +1,27 @@
+import type { AnimationsSetting } from "#lib/appearance/animations.svelte.ts";
+import type { PhonePlatform } from "#lib/page/platform.ts";
 import { durationMs } from "#lib/library/settle-row.ts";
+
+import type { PageTurnStyle } from "./reader-settings.svelte.ts";
+
+export const PAGE_TURN_DURATION = {
+  instant: 0,
+  fast: 220,
+  normal: 350,
+  slow: 500,
+} as const satisfies Record<Exclude<PageTurnStyle, "slide">, number>;
+
+export function canSlidePageTurn(
+  speed: PageTurnStyle,
+  animations: AnimationsSetting,
+  phone: PhonePlatform | undefined,
+): boolean {
+  return (
+    speed !== "instant" &&
+    !animations.isMotionReduced &&
+    (speed !== "slide" || phone === "android" || animations.isOn("reader"))
+  );
+}
 
 export interface SlidePath {
   readonly from: number;
@@ -58,16 +81,25 @@ export function turnsOnScreen(
   return { low: Math.min(...ends), high: Math.max(...ends) };
 }
 
+interface SlideMotion {
+  readonly start: SlideStart;
+  readonly settle: SlideSettle;
+}
+
 export function slideTiming(
   element: Element,
-  start: SlideStart,
-  settle: SlideSettle,
+  { start, settle }: SlideMotion,
+  pageTurn: PageTurnStyle = "slide",
 ): SlideTiming {
   const style = getComputedStyle(element);
   const tokens = SETTLES[settle];
   const easing = style.getPropertyValue(tokens.easings[start]).trim();
+  const tokenDuration = durationMs(style.getPropertyValue(tokens.duration));
   return {
-    duration: durationMs(style.getPropertyValue(tokens.duration)),
+    duration:
+      tokenDuration <= 0 || pageTurn === "slide"
+        ? tokenDuration
+        : PAGE_TURN_DURATION[pageTurn],
     easing,
     overshoot: overshootOf(easing),
   };

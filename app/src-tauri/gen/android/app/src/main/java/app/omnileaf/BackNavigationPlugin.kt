@@ -54,4 +54,3 @@ private fun BackPosition.toJson(kind: String): JSObject =
         .put("progress", progress.toDouble())
         .put("edge", edge.id)
         .put("touchY", touchY.toDouble())
-        .put("corner", cornerDp.toDouble())

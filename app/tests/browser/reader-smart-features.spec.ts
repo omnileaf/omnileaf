@@ -34,7 +34,6 @@ const DESKTOPS = ["linux", "macos", "windows"] as const;
 const ANDROID_ROW_PX = 56;
 const ANDROID_ROW_START = 16;
 const ANDROID_WORDS_START = 56;
-const ANDROID_ICON_GAP = 16;
 const ANDROID_FADE = "0.38";
 const ANDROID_WORDS_FADE = "0.3";
 
@@ -200,11 +199,10 @@ test.describe("in the reader", () => {
 
       const row = turnAllOffRow(page);
       await expectSpansTheSwitches(page, row);
-      expect(
-        (await boxOf(row.getByText("Turn all off"))).x -
-          ((await boxOf(powerIcon(row))).x +
-            (await boxOf(powerIcon(row))).width),
-      ).toBe(ANDROID_ICON_GAP);
+      const { x, width } = await boxOf(row);
+      const icon = await boxOf(powerIcon(row));
+      expect((await boxOf(row.getByText("Turn all off"))).x).toBeCloseTo(x, 0);
+      expect(icon.x + icon.width).toBeCloseTo(x + width, 0);
     });
 
     test("fades the sheet's row to All off once everything is off", async ({
@@ -256,7 +254,9 @@ test.describe("in Settings > Reader", () => {
     await page.goto("/settings/reading");
 
     await expect(
-      page.getByText("For every series, unless changed in the reader."),
+      page.getByText(
+        "For every series, unless its book, its folder or the reader says otherwise.",
+      ),
     ).toBeVisible();
   });
 

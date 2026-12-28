@@ -16,8 +16,10 @@ import { Notices } from "#lib/notices/notices.ts";
 import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
 
 import {
+  MissingFolderNotices,
   noticeFolderBack,
   noticeFolderStillMissing,
+  type MissingFolderActions,
 } from "./missing-folder-notices.ts";
 
 beforeEach(() => {
@@ -45,6 +47,21 @@ const MISSING_SHARE = {
   isShownAnyway: false,
 } as MissingFolder;
 const REAL_NAME = /Sample Share Folder|sample-share-server/;
+
+const UNUSED_HANDLERS: MissingFolderActions = {
+  showAnyway: () => undefined,
+  hide: () => undefined,
+  find: () => undefined,
+  unlink: () => undefined,
+  signIn: () => undefined,
+  tryAgain: () => undefined,
+  showFolder: () => undefined,
+};
+
+function shownProblem(props: unknown): string | undefined {
+  return (props as { missing: MissingFolder } | undefined)?.missing.problem
+    .kind;
+}
 
 async function wordsShownBy(
   say: (notices: Notices) => Promise<void>,
@@ -115,4 +132,65 @@ test("waits for the library's number of a share's server before saying it is sti
 
   expect(words).toMatch(/Server 0\d/u);
   expect(words).not.toMatch(/Server(?! \d)/u);
+});
+
+test("tells the folder's present problem in the notice already shown", () => {
+  const notices = new Notices();
+  const present = vi.spyOn(notices, "present");
+  const folderNotices = new MissingFolderNotices(notices, UNUSED_HANDLERS);
+  const cardOut = {
+    ...MISSING_SHARE,
+    problem: { kind: "driveDisconnected" },
+  } as MissingFolder;
+  const moved = { ...cardOut, problem: { kind: "missing" } } as MissingFolder;
+
+  folderNotices.show([cardOut]);
+  const props = present.mock.calls[0]?.[1]({
+    dismiss: () => undefined,
+    lapse: () => undefined,
+    keep: () => undefined,
+  });
+  const before = shownProblem(props);
+  folderNotices.show([moved]);
+
+  expect(before).toBe("driveDisconnected");
+  expect(shownProblem(props)).toBe("missing");
+  expect(present).toHaveBeenCalledTimes(1);
+});
+
+test("lets a missing folder's warnings make way for an Undo offer, as Needs attention lists the folder", async () => {
+  const notices = new Notices();
+  const present = vi.spyOn(notices, "present");
+  const show = vi.spyOn(notices, "show");
+
+  new MissingFolderNotices(notices, UNUSED_HANDLERS).show([MISSING_SHARE]);
+  await noticeFolderStillMissing(notices, MISSING_SHARE, false);
+
+  expect(present.mock.calls[0]?.[3]).toEqual({ isInNeedsAttention: true });
+  expect(show.mock.calls[0]?.[0].isInNeedsAttention).toBe(true);
+});
+
+test("is showing from the first missing folder until its notice is put away", () => {
+  const folderNotices = new MissingFolderNotices(
+    new Notices(),
+    UNUSED_HANDLERS,
+  );
+
+  expect(folderNotices.isShowing).toBe(false);
+  folderNotices.show([MISSING_SHARE]);
+  expect(folderNotices.isShowing).toBe(true);
+  folderNotices.show([]);
+  expect(folderNotices.isShowing).toBe(false);
+});
+
+test("never counts as showing where the page shows the folder in place", () => {
+  const folderNotices = new MissingFolderNotices(
+    new Notices(),
+    UNUSED_HANDLERS,
+    () => true,
+  );
+
+  folderNotices.show([MISSING_SHARE]);
+
+  expect(folderNotices.isShowing).toBe(false);
 });

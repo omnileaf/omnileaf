@@ -1,8 +1,18 @@
 import type { ChapterVolume } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { bookRunStandIn } from "#lib/series/series-stand-ins.ts";
+
+import type { SectionTile } from "./section-tiles";
 
 export function volumeTileTitle(volume: number): string {
   return m.series_volume({ number: volume });
+}
+
+export function volumeTileName(
+  { volume, places }: Extract<SectionTile, { kind: "volume" }>,
+  isStandIn: boolean,
+): string {
+  return isStandIn ? bookRunStandIn(places) : volumeTileTitle(volume);
 }
 
 export function volumeTileMeta({

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use omnileaf_sync_proto::{CategoryId, MergeClass, SeriesId, TagId, Value, norm};
+use omnileaf_sync_proto::{CategoryId, Hlc, MergeClass, SeriesId, TagId, Value, norm};
 use rusqlite::OptionalExtension;
 
 use super::Writer;
@@ -11,7 +11,8 @@ use crate::{
     limits::{MAX_NAME_BYTES, cleaned_name},
     store::{
         key::{Key, LabelKey},
-        personal_tag_version,
+        personal_tag_version, register,
+        series_carry::{CopyTime, SeriesCopy},
     },
 };
 
@@ -191,6 +192,7 @@ impl Writer<'_> {
         match self.tag_named(to)? {
             Some(target) if target != tag => {
                 let members = self.members_of(SERIES_WITH_TAG, tag.as_bytes())?;
+                self.keep_tag_off(tag, target)?;
                 self.set_tag_members(target, &members, true)?;
                 self.delete_tag(tag)?;
                 Ok(target)
@@ -200,6 +202,29 @@ impl Writer<'_> {
                 Ok(tag)
             }
         }
+    }
+
+    /// Counts a tag as taken off each series an equal one was taken off, or a series that took another's place would be given it from there under its new name, but as cleared before any edit, so that it gives way to the tag given on any device.
+    fn keep_tag_off(&mut self, tag: TagId, renamed_onto: TagId) -> Result<(), Error> {
+        let profile = self.local.profile();
+        let copies: Vec<_> = register::series_cleared_of(
+            self.connection,
+            profile,
+            (&tag.membership_field(), &renamed_onto.membership_field()),
+        )?
+        .into_iter()
+        .map(|(series, value)| SeriesCopy {
+            profile,
+            key: LabelKey::SeriesTag {
+                series,
+                tag: renamed_onto,
+            }
+            .into(),
+            value,
+            time: CopyTime::OfTheEdit(Hlc::ZERO),
+        })
+        .collect();
+        self.carry_series_settings(&copies)
     }
 
     fn free_tag_id(&mut self, name: &str) -> Result<TagId, Error> {

@@ -9,6 +9,7 @@ import { Notices } from "#lib/notices/notices.ts";
 
 import type { AddFolder } from "./add-folder";
 import { FolderAdding } from "./folder-adding.svelte";
+import { FolderOrderOffers } from "./folder-order-offers.ts";
 import type { ScanId } from "./folder-scans";
 
 const SCAN: FolderScan = {
@@ -69,11 +70,9 @@ const ADDED: AddingStep = { kind: "finished", result: SCAN };
 test("opens no picker and stays idle when asked first and told not to", async () => {
   const { addFolder, picks } = countingPicks();
   const notices = new Notices();
-  const adding = new FolderAdding(
-    addFolder,
-    () => notices,
-    () => Promise.resolve(false),
-  );
+  const adding = new FolderAdding(addFolder, () => notices, {
+    mayPick: () => Promise.resolve(false),
+  });
 
   await adding.add();
 
@@ -84,14 +83,12 @@ test("stays enabled while it asks before picking", async () => {
   const { addFolder } = countingPicks();
   const notices = new Notices();
   let answer: (goesOn: boolean) => void = () => {};
-  const adding = new FolderAdding(
-    addFolder,
-    () => notices,
-    () =>
+  const adding = new FolderAdding(addFolder, () => notices, {
+    mayPick: () =>
       new Promise((resolve) => {
         answer = resolve;
       }),
-  );
+  });
 
   const added = adding.add();
   const whileAsking = adding.isAdding;
@@ -155,6 +152,31 @@ test("shows the failure notice of an add it started that failed", async () => {
   );
 });
 
+test("picks from the place of the folder it links, again when a failed link is retried", async () => {
+  const notices = new Notices();
+  const shown = vi.spyOn(notices, "show");
+  const shelf = { name: "Shelf", place: "SD card" };
+  const pickedFrom: unknown[] = [];
+  const adding = new FolderAdding(
+    (linkedBefore) => {
+      pickedFrom.push(linkedBefore);
+      return Promise.resolve({
+        status: "ok",
+        data: { scan: scanId(1), failure: "folderUnreadable" },
+      });
+    },
+    () => notices,
+  );
+  adding.follow(stateOf(1, 1, ADDED));
+
+  await adding.add(shelf);
+  shown.mock.lastCall?.[0].action?.run();
+  await expect.poll(() => pickedFrom).toHaveLength(2);
+  await adding.add();
+
+  expect(pickedFrom).toEqual([shelf, shelf, undefined]);
+});
+
 test("takes no add the app started itself, such as a dropped folder", () => {
   const notices = new Notices();
   const adding = new FolderAdding(countingPicks().addFolder, () => notices);
@@ -190,4 +212,145 @@ test("ends an add it showed running once a full list no longer has it", () => {
   adding.heardAll([]);
 
   expect([adding.outcome.kind, adding.isAdding]).toEqual(["idle", false]);
+});
+
+test("offers a preset only for the import that finishes successfully", async () => {
+  const notices = new Notices();
+  const folder = "24" as NonNullable<FolderScan["folder"]>;
+  const beingAdded = { name: SCAN.name, location: "/sample/Comics" };
+  const adding = new FolderAdding(
+    () => Promise.resolve({ status: "ok", data: { scan: scanId(1) } }),
+    () => notices,
+  );
+  const importing = { kind: "importing", beingAdded, folder } as const;
+  const finished = { kind: "finished", result: { ...SCAN, folder } } as const;
+
+  await adding.add();
+  adding.follow({
+    scan: scanId(2),
+    revision: 1,
+    task: { ...importing, step: finished },
+  });
+  expect(adding.orderOffers).toEqual([]);
+  adding.follow({
+    scan: scanId(1),
+    revision: 2,
+    task: { ...importing, step: { kind: "cancelled" } },
+  });
+  adding.follow({
+    scan: scanId(1),
+    revision: 1,
+    task: { ...importing, step: finished },
+  });
+
+  expect(adding.orderOffers).toEqual([]);
+});
+
+test("keeps the preset offer after its count notice is dismissed", async () => {
+  const notices = new Notices();
+  const folder = "24" as NonNullable<FolderScan["folder"]>;
+  const adding = new FolderAdding(startedScan(1), () => notices);
+  const result = { ...SCAN, folder };
+
+  const addingFolder = adding.add();
+  await Promise.resolve();
+  adding.follow(stateOf(1, 1, { kind: "finished", result }));
+  await addingFolder;
+  adding.dismissLegacy();
+
+  expect(adding.orderOffers).toEqual([{ scan: 1, folder, name: SCAN.name }]);
+  adding.dismissOrderOffer(folder);
+  expect(adding.orderOffers).toEqual([]);
+});
+
+test.each(["desktop", "android"] as const)(
+  "offers the %s folder when its scan finishes on a different route before the add replies",
+  async (platform) => {
+    const notices = new Notices();
+    const orders = new FolderOrderOffers();
+    const folder = "24" as NonNullable<FolderScan["folder"]>;
+    const result = { ...SCAN, folder };
+    const reply = Promise.withResolvers<Awaited<ReturnType<AddFolder>>>();
+    const command = vi.fn(() => reply.promise);
+    const original = new FolderAdding(command, () => notices, { orders });
+    const returned = new FolderAdding(command, () => notices, { orders });
+    const finished = stateOf(1, 3, { kind: "finished", result });
+
+    const adding = original.addWith(command);
+    returned.follow(stateOf(2, 2, { kind: "finished", result }));
+    returned.follow(finished);
+    expect(returned.orderOffers).toEqual([]);
+    reply.resolve({
+      status: "ok",
+      data:
+        platform === "android"
+          ? { scan: scanId(1) }
+          : { scan: scanId(1), failure: null },
+    });
+    await adding;
+
+    expect(returned.orderOffers).toEqual([
+      { scan: 1, folder, name: SCAN.name },
+    ]);
+    returned.dismissOrderOffer(folder);
+    returned.follow(finished);
+    expect(returned.orderOffers).toEqual([]);
+  },
+);
+
+test("discards a cancelled import and early results from unrelated scans", async () => {
+  const notices = new Notices();
+  const orders = new FolderOrderOffers();
+  const folder = "24" as NonNullable<FolderScan["folder"]>;
+  const result = { ...SCAN, folder };
+  const reply = Promise.withResolvers<Awaited<ReturnType<AddFolder>>>();
+  const command = () => reply.promise;
+  const adding = new FolderAdding(command, () => notices, { orders });
+  const importing = {
+    kind: "importing",
+    beingAdded: { name: SCAN.name, location: "/sample/Comics" },
+    folder,
+  } as const;
+
+  const pending = adding.addWith(command);
+  orders.follow({
+    scan: scanId(1),
+    revision: 3,
+    task: { ...importing, step: { kind: "cancelled" } },
+  });
+  orders.follow({
+    scan: scanId(1),
+    revision: 2,
+    task: { ...importing, step: { kind: "finished", result } },
+  });
+  orders.follow(stateOf(2, 4, { kind: "finished", result }));
+  reply.resolve({ status: "ok", data: { scan: scanId(1) } });
+  await pending;
+  await adding.addWith(startedScan(2));
+
+  expect(adding.orderOffers).toEqual([]);
+});
+
+test("shows an add as under way until the page may move, then how it went", async () => {
+  const movable = Promise.withResolvers<undefined>();
+  const adding = new FolderAdding(
+    () => Promise.resolve({ status: "ok", data: null }),
+    () => new Notices(),
+    {
+      untilMovable: async () => {
+        await movable.promise;
+      },
+    },
+  );
+
+  const added = adding.add();
+  await vi.waitFor(() => {
+    expect(adding.isAdding).toBe(true);
+  });
+  await new Promise((resolve) => setTimeout(resolve));
+  const whilePressed = adding.isAdding;
+  movable.resolve(undefined);
+  await added;
+
+  expect([whilePressed, adding.isAdding]).toEqual([true, false]);
 });

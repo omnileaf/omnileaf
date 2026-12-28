@@ -20,15 +20,18 @@
     ReadMark,
     SeriesBook,
     SeriesBookListing,
+    SortDirection,
   } from "#lib/ipc/bindings.ts";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { dateLocale } from "#lib/general/date-locale.ts";
+  import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksPicking, marksPickingBar } from "#lib/page/page-marks.ts";
   import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { searchedBookNames } from "#lib/series-sections/book-number-words.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import {
     isChaptersOnly,
@@ -44,7 +47,8 @@
   import { booksMatching } from "./book-search";
   import { type BookmarkAction, bookmarkToggleOf } from "./bookmark-toggle";
   import { type BooksControls, OWN_CONTROLS } from "./books-controls";
-  import { standInBook } from "./series-stand-ins.ts";
+  import { SeriesView } from "./series-view.svelte.ts";
+  import { shownBookName } from "./series-stand-ins.ts";
   import type { BooksHeading } from "./books-heading";
   import { bookmarksAnnounced, PickedBooks } from "./picked-books.svelte.ts";
   import type { SeriesBookCommands } from "./series-book-commands";
@@ -90,9 +94,7 @@
     onMark,
     onMarkWithUndo,
     onBookmark,
-    onUndoBookmark,
     onRemoveBookmarks,
-    onRestoreBookmarks,
     onRemove,
     onShowInFolder,
     onNotConnected,
@@ -102,6 +104,8 @@
     onPickedCount,
     controls = OWN_CONTROLS,
     hasShownChoices = true,
+    orderedBy,
+    view = new SeriesView(),
   }: {
     books: readonly SeriesBook[];
     justRead?: SeriesBook["id"] | undefined;
@@ -116,9 +120,7 @@
     onMark: SeriesBookCommands["mark"];
     onMarkWithUndo: SeriesBookCommands["markWithUndo"];
     onBookmark: SeriesBookCommands["bookmark"];
-    onUndoBookmark: SeriesBookCommands["undoBookmark"];
     onRemoveBookmarks: SeriesBookCommands["removeBookmarks"];
-    onRestoreBookmarks: SeriesBookCommands["restoreBookmarks"];
     onRemove: SeriesBookCommands["remove"];
     onShowInFolder: SeriesBookCommands["showFile"];
     onNotConnected: (book: SeriesBook) => void;
@@ -128,6 +130,8 @@
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     controls?: BooksControls;
     hasShownChoices?: boolean;
+    orderedBy?: SortDirection | undefined;
+    view?: SeriesView;
   } = $props();
 
   type Outcome =
@@ -193,13 +197,13 @@
   const dates = $derived(
     new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }),
   );
-  let ownSearch = $state("");
   const search = $derived(
-    controls.kind === "above" ? controls.search : ownSearch,
+    controls.kind === "above" ? controls.search : view.bookSearch,
   );
-  let isSearching = $state(false);
   let isShownCrowded = $state(false);
-  const shownBooks = $derived(booksMatching(books, search, getLocale()));
+  const shownBooks = $derived(
+    booksMatching(books, searchedBookNames, search, getLocale()),
+  );
   const ids = $derived(shownBooks.map((book) => book.id));
 
   let outcome: Outcome = $state({ kind: "none" });
@@ -304,7 +308,6 @@
     commands: () => ({
       bookmark: onBookmark,
       removeBookmarks: onRemoveBookmarks,
-      restoreBookmarks: onRestoreBookmarks,
       remove: onRemove,
     }),
     notices,
@@ -325,7 +328,7 @@
 
   async function markSwiped(book: SeriesBook, read: ReadMark): Promise<void> {
     const marked = await onMarkWithUndo([book.id], read, () => {
-      const title = usesStandIns ? standInBook(book).title : book.title;
+      const title = shownBookName(book, usesStandIns);
       return read === "read"
         ? m.series_marked_book_read({ title })
         : m.series_marked_book_unread({ title });
@@ -339,16 +342,11 @@
       await picks.removeBookmarks([book]);
       return;
     }
-    const { newlyBookmarked } = await picks.bookmark([...toggle.books]);
-    if (newlyBookmarked.length === 0) {
-      return;
-    }
-    notices.offerUndo({
-      title: m.series_bookmarked_book({ title: book.title }),
-      undo: () => {
-        void onUndoBookmark(book.id);
-      },
-    });
+    await picks.bookmark([...toggle.books], () =>
+      m.series_bookmarked_book({
+        title: shownBookName(book, usesStandIns),
+      }),
+    );
   }
 
   async function mark(read: ReadMark): Promise<void> {
@@ -435,7 +433,7 @@
   );
 
   beforeNavigate((navigation) => {
-    if (navigation.type === "popstate" && navigation.delta < 0 && isPicking) {
+    if (isPersonsBack(navigation) && isPicking) {
       navigation.cancel();
       void end();
     }
@@ -466,9 +464,9 @@
       controls.onSearch("");
       return;
     }
-    ownSearch = "";
+    view.bookSearch = "";
     if (searchPlace === "inPlaceOfShown") {
-      isSearching = false;
+      view.isFindingBooks = false;
     }
   }
 
@@ -637,7 +635,7 @@
       onChoose={onListing}
       {search}
       onSearch={(typed: string) => {
-        ownSearch = typed;
+        view.bookSearch = typed;
         if (!isComplete) {
           void onLoadAll();
         }
@@ -646,7 +644,7 @@
         isShownCrowded = isCrowded;
       }}
       {searchPlace}
-      bind:isSearching
+      bind:isSearching={view.isFindingBooks}
       head={headsListingChoices ? listingHead : undefined}
       {hasShownChoices}
     />
@@ -671,6 +669,7 @@
       hasContextMenu={platform === "linux"}
       books={shownBooks}
       {dates}
+      {orderedBy}
       {isComplete}
       {onNearEnd}
       {selection}
@@ -717,8 +716,10 @@
       books={shownBooks}
       {justRead}
       {rows}
+      {orderedBy}
       {seriesTitle}
       hasTwoLineTitles={isShownCrowded}
+      {usesStandIns}
       {isComplete}
       {onNearEnd}
       {selection}

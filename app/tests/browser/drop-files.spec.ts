@@ -25,6 +25,7 @@ import {
   folderScans,
   test,
 } from "./fixtures.ts";
+import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
 import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 
 const DRAG_ENTER = TauriEvent.DRAG_ENTER;
@@ -92,14 +93,18 @@ async function dragOver(
   }).toPass();
 }
 
-async function dropOn(page: Page, target: Locator): Promise<void> {
+async function dropOn(
+  page: Page,
+  target: Locator,
+  paths = PATHS,
+): Promise<void> {
   const box = await target.boundingBox();
   if (box === null) {
     throw new Error("the drop target has no box");
   }
   const ratio = await page.evaluate(() => window.devicePixelRatio);
   await emitFakeEvent(page, DRAG_DROP, {
-    paths: PATHS,
+    paths,
     position: {
       x: (box.x + box.width / 2) * ratio,
       y: (box.y + box.height / 2) * ratio,
@@ -158,6 +163,9 @@ test.describe("with comic files dragged over the window", () => {
 
     await expect(page.getByText("Added 12 books from Downloads")).toBeVisible();
     expect(dropped).toEqual([{ paths: PATHS, mode: "add" }]);
+    await expect(
+      page.getByRole("button", { name: /^Choose reading order for/ }),
+    ).toHaveCount(0);
   });
 
   test("copies the files when dropped on Copy into your home folder, without Alt", async ({
@@ -383,3 +391,85 @@ test.describe("with the library open while a dropped folder is added", () => {
     });
   });
 });
+
+for (const masked of [false, true]) {
+  test.describe(
+    masked
+      ? "multiple dropped folders in Screenshot mode"
+      : "one dropped folder",
+    () => {
+      const folders = [
+        { folder: "24", name: "Sample Shelf One" },
+        ...(masked ? [{ folder: "25", name: "Sample Shelf Two" }] : []),
+      ];
+      const paths = folders.map(({ name }) => `/home/reader/${name}`);
+      const scan = {
+        series: 1,
+        books: 1,
+        unreadableBooks: 0,
+        unsupportedBooks: 0,
+        unreadableFolders: 0,
+      };
+      test.use({
+        backend: {
+          ...backendFor({ ...USABLE, first: folders[0]?.name ?? null }),
+          dropFiles: () => ({
+            kind: "added",
+            folders: folders.map((folder) => ({ ...scan, ...folder })),
+          }),
+        },
+      });
+
+      test("asks for the reading order of each linked folder, one at a time, from the next visit on", async ({
+        page,
+      }) => {
+        if (masked) {
+          await turnOnScreenshotMode(page);
+          await page.reload();
+        }
+        await dragOver(page, paths, page.getByText("Read now"));
+        await dropOn(page, page.locator('[data-drop-target="add"]'), paths);
+
+        const offers = page.getByRole("button", {
+          name: /^Choose reading order for /,
+        });
+        await expect
+          .poll(() =>
+            page.evaluate(() =>
+              localStorage.getItem("omnileaf.folderOrderOffers"),
+            ),
+          )
+          .not.toBeNull();
+        await expect(offers).toHaveCount(0);
+        const nav = page.getByRole("navigation", { name: "Main" });
+        await nav.getByRole("link", { name: "History" }).click();
+        await expect(page).toHaveURL("/history");
+        await nav.getByRole("link", { name: "Library" }).click();
+        await expect(offers).toHaveCount(1);
+        const first = await offers.getAttribute("aria-label");
+        if (masked) {
+          for (const { name } of folders) {
+            await expect(
+              page.getByRole("button", {
+                name: `Choose reading order for ${name}`,
+              }),
+            ).toHaveCount(0);
+          }
+        } else {
+          await expect(offers).toHaveAccessibleName(
+            "Choose reading order for Sample Shelf One",
+          );
+        }
+        await offers.click();
+        const dialog = page.getByRole("dialog", { name: "Reading order" });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole("radio", { name: /^Manga/ }).click();
+        await dialog.getByRole("button", { name: "Save" }).click();
+        await expect(offers).toHaveCount(folders.length - 1);
+        if (masked) {
+          await expect(offers).not.toHaveAccessibleName(first ?? "");
+        }
+      });
+    },
+  );
+}

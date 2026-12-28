@@ -1,0 +1,385 @@
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(desktop)]
+mod desktop;
+#[cfg(target_os = "ios")]
+mod ios;
+#[cfg(desktop)]
+#[cfg(test)]
+mod ipc_tests;
+
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use omnileaf_engine::{
+    CropTurn, Library, PLAIN_PANEL_FILE_NAME, PagePanelCropError, PagePanelCropRequest, PagePath,
+    PanelCrop, PanelCropError, PanelCropSize, PanelRect, ResourceRouter, describe_error,
+};
+use omnileaf_panel_export::{PanelPreviews, Preview};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::{AppHandle, Manager, Runtime, State, Window, ipc::Channel};
+
+use crate::ipc_error::IpcError;
+
+#[cfg(target_os = "android")]
+use android as destination;
+#[cfg(target_os = "android")]
+pub(crate) use android::plugin;
+#[cfg(desktop)]
+use desktop as destination;
+#[cfg(target_os = "ios")]
+use ios as destination;
+
+const MAX_PNG_BYTES: usize = 24 * 1024 * 1024;
+/// As long as the app stays unlocked while one of its own system screens is open.
+const PREVIEW_LIFETIME: Duration = Duration::from_mins(5);
+/// A little longer than a share lasts, since its time starts only once its file is written.
+const SHARE_WATCHED: Duration = Duration::from_mins(6);
+const CLEANUP_INTERVAL: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PanelPreviewRequest {
+    path: PagePath,
+    generation: u32,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+    page_width: u32,
+    page_height: u32,
+    turn: PanelTurn,
+}
+
+/// How far clockwise the reader had turned the page when its crop was opened.
+#[derive(Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PanelTurn {
+    Upright,
+    Quarter,
+    Half,
+    ThreeQuarters,
+}
+
+impl From<PanelTurn> for CropTurn {
+    fn from(turn: PanelTurn) -> Self {
+        match turn {
+            PanelTurn::Upright => Self::Upright,
+            PanelTurn::Quarter => Self::Quarter,
+            PanelTurn::Half => Self::Half,
+            PanelTurn::ThreeQuarters => Self::ThreeQuarters,
+        }
+    }
+}
+
+impl From<PanelPreviewRequest> for PagePanelCropRequest {
+    fn from(request: PanelPreviewRequest) -> Self {
+        Self {
+            path: request.path,
+            generation: request.generation,
+            crop: PanelCrop {
+                rect: PanelRect {
+                    x: request.x,
+                    y: request.y,
+                    width: request.width,
+                    height: request.height,
+                },
+                page_size: PanelCropSize {
+                    width: request.page_width,
+                    height: request.page_height,
+                },
+                turn: request.turn.into(),
+            },
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum PanelPreview {
+    #[serde(rename_all = "camelCase")]
+    Ready { token: String, png_base64: String },
+    /// The crop makes a larger image than the app hands over.
+    TooLarge,
+    /// The page is stored in a way whose shown pixels cannot be cropped.
+    Unsupported,
+    /// The page was hidden, turned into another book's or closed meanwhile.
+    Expired,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    target_os = "ios",
+    expect(dead_code, reason = "iOS neither saves nor shares a crop")
+)]
+pub(crate) enum PanelExportOutcome {
+    Cancelled,
+    Expired,
+    Failed,
+    /// The chosen place does not say whether the name belongs to a file that is already there.
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(
+            dead_code,
+            reason = "only an Android documents provider can leave this open"
+        )
+    )]
+    PlaceRefused,
+    /// The file the reader agreed to replace was emptied, and the picture is not in it.
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(
+            dead_code,
+            reason = "only Android empties a file before the new picture is whole"
+        )
+    )]
+    OldFileGone,
+    /// The save or share before it has not ended.
+    Busy,
+    /// Too many shared crops can still be read by the apps they went to.
+    #[cfg_attr(
+        not(any(target_os = "android", all(desktop, test))),
+        expect(dead_code, reason = "only Android shares a crop")
+    )]
+    TooManyShares,
+    Saved,
+    Shared,
+    Unavailable,
+}
+
+#[derive(Clone, Copy, Serialize, Type)]
+pub(crate) struct PanelExportCapabilities {
+    save: bool,
+    share: bool,
+}
+
+const CAPABILITIES: PanelExportCapabilities = PanelExportCapabilities {
+    save: cfg!(any(desktop, target_os = "android")),
+    share: cfg!(any(target_os = "android", all(desktop, test))),
+};
+
+/// Keeps one crop and one delivery under way at a time.
+#[derive(Default)]
+pub(crate) struct PanelExports {
+    rendering: tokio::sync::Mutex<()>,
+    delivery: tokio::sync::Mutex<()>,
+}
+
+pub(crate) fn manage(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    let previews = Arc::new(PanelPreviews::default());
+    #[cfg(target_os = "android")]
+    omnileaf_panel_export::android::serve(Arc::clone(&previews));
+    app.manage(previews).manage(PanelExports::default())
+}
+
+pub(crate) fn expire_previews(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut cleanup = tokio::time::interval(CLEANUP_INTERVAL);
+        loop {
+            cleanup.tick().await;
+            app.state::<Arc<PanelPreviews>>()
+                .drop_expired(Instant::now());
+        }
+    });
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn panel_export_capabilities() -> PanelExportCapabilities {
+    CAPABILITIES
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn preview_panel_export<R: Runtime>(
+    app: AppHandle<R>,
+    request: PanelPreviewRequest,
+) -> Result<PanelPreview, IpcError> {
+    if !CAPABILITIES.save && !CAPABILITIES.share {
+        return Ok(PanelPreview::Expired);
+    }
+    let exports = app.state::<PanelExports>();
+    let _render = exports.rendering.lock().await;
+    let (Some(library), Some(router)) = (
+        app.try_state::<Library>(),
+        app.try_state::<ResourceRouter>(),
+    ) else {
+        return Ok(PanelPreview::Expired);
+    };
+    let previews = app.state::<Arc<PanelPreviews>>();
+    let source: PagePanelCropRequest = request.into();
+    let book = source.path.book_id();
+    let was_veiled = library.is_veiled(book).await?;
+    let Some(rendering) = previews.begin(source, was_veiled) else {
+        return Ok(PanelPreview::Expired);
+    };
+    #[cfg(all(desktop, test))]
+    ipc_tests::a_crop_started(&app).await;
+    if library.screenshot_mode() {
+        return Ok(PanelPreview::Expired);
+    }
+    let (watched, hidden) = (Arc::clone(&previews), app.clone());
+    library.watch_for_veil(
+        move || watched.books_to_watch(),
+        move || {
+            hidden.state::<Arc<PanelPreviews>>().hide();
+            end_shares(&hidden);
+        },
+    );
+    if !was_veiled && library.is_veiled(book).await? {
+        return Ok(PanelPreview::Expired);
+    }
+    let png = match router.crop_panel(&library, source).await {
+        Ok(Some(png)) => png,
+        Ok(None) => return Ok(PanelPreview::Expired),
+        Err(PagePanelCropError::Crop(PanelCropError::Unsupported)) => {
+            return Ok(PanelPreview::Unsupported);
+        }
+        Err(PagePanelCropError::Crop(error)) if error.is_too_large() => {
+            return Ok(PanelPreview::TooLarge);
+        }
+        Err(error) => return Err(IpcError::internal(&error)),
+    };
+    if png.len() > MAX_PNG_BYTES {
+        return Ok(PanelPreview::TooLarge);
+    }
+    let mut random = [0; 16];
+    getrandom::fill(&mut random).map_err(|error| IpcError::internal(&error))?;
+    let token = format!("{:032x}", u128::from_ne_bytes(random));
+    let png_base64 = STANDARD.encode(&png);
+    let approved = rendering.approve(Preview {
+        token: token.clone(),
+        source,
+        was_veiled,
+        png,
+        expires: Instant::now() + PREVIEW_LIFETIME,
+    });
+    if !approved || valid(&app, &token).await?.is_none() {
+        return Ok(PanelPreview::Expired);
+    }
+    Ok(PanelPreview::Ready { token, png_base64 })
+}
+
+/// The approved preview while its page is still open, unchanged and allowed to be shown.
+async fn valid(
+    app: &AppHandle<impl Runtime>,
+    token: &str,
+) -> Result<Option<Arc<Preview>>, IpcError> {
+    let previews = app.state::<Arc<PanelPreviews>>();
+    let Some(preview) = previews.live(token) else {
+        return Ok(None);
+    };
+    let (Some(library), Some(router)) = (
+        app.try_state::<Library>(),
+        app.try_state::<ResourceRouter>(),
+    ) else {
+        return Ok(None);
+    };
+    let is_current = router
+        .panel_crop_is_current(&library, preview.source)
+        .await
+        .map_err(|error| IpcError::internal(&error))?;
+    if !is_current || library.screenshot_mode() {
+        previews.finish(token);
+        return Ok(None);
+    }
+    Ok(previews.live(token))
+}
+
+/// What to call the picture where other apps and people see it; a name that cannot be read says nothing.
+async fn file_name(app: &AppHandle<impl Runtime>, preview: &Preview) -> String {
+    let named = match app.try_state::<Library>() {
+        Some(library) => library.panel_file_name(preview.source.path).await,
+        None => return PLAIN_PANEL_FILE_NAME.to_owned(),
+    };
+    named.unwrap_or_else(|error| {
+        tracing::warn!(error = %describe_error(&error), "name a panel");
+        PLAIN_PANEL_FILE_NAME.to_owned()
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn discard_panel_export(previews: State<'_, Arc<PanelPreviews>>, token: String) {
+    previews.finish(&token);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn save_panel_export<R: Runtime>(
+    window: Window<R>,
+    token: String,
+    on_writing: Channel<()>,
+) -> Result<PanelExportOutcome, IpcError> {
+    if !CAPABILITIES.save {
+        return Ok(PanelExportOutcome::Unavailable);
+    }
+    let app = window.app_handle();
+    let exports = app.state::<PanelExports>();
+    let Ok(_delivery) = exports.delivery.try_lock() else {
+        return Ok(PanelExportOutcome::Busy);
+    };
+    let Some(shown) = valid(app, &token).await? else {
+        return Ok(PanelExportOutcome::Expired);
+    };
+    let name = file_name(app, &shown).await;
+    drop(shown);
+    let target = match destination::pick(&window, &name).await {
+        Ok(target) => target,
+        Err(outcome) => return Ok(outcome),
+    };
+    match valid(app, &token).await {
+        Ok(Some(preview)) => {
+            if destination::loses_the_old_file_first(app)
+                && let Err(error) = on_writing.send(())
+            {
+                tracing::warn!(%error, "tell the interface a panel is being written");
+            }
+            Ok(destination::save(app, target, preview).await)
+        }
+        refused => {
+            destination::discard(app, target).await;
+            refused.map(|_| PanelExportOutcome::Expired)
+        }
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn share_panel_export<R: Runtime>(
+    app: AppHandle<R>,
+    token: String,
+) -> Result<PanelExportOutcome, IpcError> {
+    if !CAPABILITIES.share {
+        return Ok(PanelExportOutcome::Unavailable);
+    }
+    let exports = app.state::<PanelExports>();
+    let Ok(_delivery) = exports.delivery.try_lock() else {
+        return Ok(PanelExportOutcome::Busy);
+    };
+    let Some(preview) = valid(&app, &token).await? else {
+        return Ok(PanelExportOutcome::Expired);
+    };
+    let name = file_name(&app, &preview).await;
+    let previews = app.state::<Arc<PanelPreviews>>();
+    previews.share(&preview, Instant::now() + SHARE_WATCHED);
+    let outcome = destination::share(&app, preview, &name).await;
+    if outcome != PanelExportOutcome::Shared {
+        previews.share_failed(&token);
+    }
+    Ok(outcome)
+}
+
+/// Ends every share still open once something in the app hides what was shared.
+pub(crate) fn end_shares(app: &AppHandle<impl Runtime>) {
+    destination::end_shares(app);
+}

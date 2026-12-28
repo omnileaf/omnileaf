@@ -1,6 +1,6 @@
 use std::{
-    fs::{self, OpenOptions},
-    io::{self, Read, Seek, SeekFrom, Write},
+    fs::{self, File, OpenOptions},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::PathBuf,
 };
 
@@ -10,33 +10,111 @@ pub static FOLDER_STEPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// The app's own folder that backups go to when the home folder is inside the app or its Backups folder cannot be reached.
 pub const PRIVATE_FOLDER: &str = "backups";
 
+/// What Android's side lists in place of a folder's size.
+const FOLDER_SIZE: &str = "folder";
+
+/// A file, or a folder, as the folder that holds it lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedFile {
+    pub name: String,
+    /// Absent when the folder tells no size.
+    pub size: Option<u64>,
+    pub is_folder: bool,
+}
+
+impl ListedFile {
+    /// Reads a file as Android's side lists it: its size, empty when unknown, or `folder`, then a slash and its name.
+    pub fn parse(listed: &str) -> io::Result<Self> {
+        let (size, name) = listed
+            .split_once('/')
+            .ok_or_else(|| io::Error::other("the folder listed a file without its size"))?;
+        Ok(Self {
+            name: name.to_owned(),
+            size: size.parse().ok(),
+            is_folder: size == FOLDER_SIZE,
+        })
+    }
+}
+
 /// A folder backups are written into, by name only, since a folder picked on Android has no path; a step the folder refuses for good fails with `io::ErrorKind::Unsupported`.
 pub trait BackupFolder {
-    /// The names in the folder, failing when the folder can't be reached.
-    fn names(&self) -> io::Result<Vec<String>>;
+    /// The files in the folder, failing when the folder can't be reached.
+    fn files(&self) -> io::Result<Vec<ListedFile>>;
+
+    /// Whether the folder says for certain that it was deleted, rather than failing to answer as one on a card taken out or behind a provider that is offline does.
+    fn no_longer_exists(&self) -> bool {
+        false
+    }
+
+    fn names(&self) -> io::Result<Vec<String>> {
+        Ok(self.files()?.into_iter().map(|file| file.name).collect())
+    }
 
     /// Writes `bytes` as a new file, flushes it to storage, reads it back and compares, failing unless the file holds exactly those bytes.
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()>;
 
+    /// The first `limit` bytes of a file, or all of them when it holds fewer.
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>>;
+
     fn rename(&self, from: &str, to: &str) -> io::Result<()>;
 
     fn delete(&self, name: &str) -> io::Result<()>;
+
+    /// Deletes a file only while it holds exactly `bytes`, so another saved over it since it was read stays.
+    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let holds = self.read(name, (bytes.len() as u64).saturating_add(1))?;
+        if holds == bytes {
+            self.delete(name)
+        } else {
+            Err(io::Error::other("the file holds something else by now"))
+        }
+    }
 }
 
-/// Reaches the Backups folder inside a home folder picked on Android.
+/// Reaches the folders picked on Android that backups go to.
 pub trait HomeFolders {
     /// The Backups folder of the home folder at `tree`, made when missing; its listing fails when Android no longer lets the app reach it.
     fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_>;
+
+    /// The folder at `tree` itself, chosen for backups alone; its listing fails when Android no longer lets the app reach it.
+    fn chosen(&self, tree: &str) -> Box<dyn BackupFolder + '_>;
+}
+
+/// How much of a backup is read back at once, so no second copy of it is held in memory.
+const COMPARED_AT_ONCE: usize = 64 * 1024;
+
+fn holds_exactly(written: impl Read, mut bytes: &[u8]) -> io::Result<bool> {
+    let mut written = BufReader::with_capacity(COMPARED_AT_ONCE, written);
+    loop {
+        let read = written.fill_buf()?;
+        if read.is_empty() {
+            return Ok(bytes.is_empty());
+        }
+        let Some(rest) = bytes.strip_prefix(read) else {
+            return Ok(false);
+        };
+        bytes = rest;
+        let compared = read.len();
+        written.consume(compared);
+    }
 }
 
 /// A folder on the device's own file system.
 pub struct PathFolder(pub PathBuf);
 
 impl BackupFolder for PathFolder {
-    fn names(&self) -> io::Result<Vec<String>> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
         fs::create_dir_all(&self.0)?;
         fs::read_dir(&self.0)?
-            .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+            .map(|entry| {
+                let entry = entry?;
+                let details = entry.metadata().ok();
+                Ok(ListedFile {
+                    name: entry.file_name().to_string_lossy().into_owned(),
+                    is_folder: details.as_ref().is_some_and(fs::Metadata::is_dir),
+                    size: details.map(|details| details.len()),
+                })
+            })
             .collect()
     }
 
@@ -50,15 +128,21 @@ impl BackupFolder for PathFolder {
         file.write_all(bytes)?;
         file.sync_all()?;
         file.seek(SeekFrom::Start(0))?;
-        let mut read_back = Vec::with_capacity(bytes.len());
-        file.read_to_end(&mut read_back)?;
-        if read_back == bytes {
+        if holds_exactly(file, bytes)? {
             Ok(())
         } else {
             Err(io::Error::other(
                 "the file read back differs from what was written",
             ))
         }
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        File::open(self.0.join(name))?
+            .take(limit)
+            .read_to_end(&mut bytes)?;
+        Ok(bytes)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
@@ -70,5 +154,58 @@ impl BackupFolder for PathFolder {
 
     fn delete(&self, name: &str) -> io::Result<()> {
         fs::remove_file(self.0.join(name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Gives a file's bytes and notes the most it was asked for at once.
+    struct Counted<'a> {
+        bytes: &'a [u8],
+        most_asked_for: &'a mut usize,
+    }
+
+    impl Read for Counted<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            *self.most_asked_for = buffer.len().max(*self.most_asked_for);
+            self.bytes.read(buffer)
+        }
+    }
+
+    fn whole_backup() -> Vec<u8> {
+        (0..=u8::MAX).cycle().take(1024 * 1024 + 7).collect()
+    }
+
+    #[test]
+    fn reads_a_backup_back_a_little_at_a_time() {
+        let backup = whole_backup();
+        let mut most_asked_for = 0;
+
+        let is_whole = holds_exactly(
+            Counted {
+                bytes: &backup,
+                most_asked_for: &mut most_asked_for,
+            },
+            &backup,
+        );
+
+        assert!(is_whole.unwrap());
+        assert!(most_asked_for <= COMPARED_AT_ONCE, "{most_asked_for}");
+    }
+
+    #[test]
+    fn a_file_cut_padded_or_changed_is_not_the_backup_written() {
+        let backup = whole_backup();
+        let cut = &backup[..backup.len() - 1];
+        let mut padded = backup.clone();
+        padded.push(0);
+        let mut changed = backup.clone();
+        *changed.last_mut().unwrap() ^= 1;
+
+        for held in [cut, &padded, &changed, &[]] {
+            assert!(!holds_exactly(held, &backup).unwrap());
+        }
     }
 }

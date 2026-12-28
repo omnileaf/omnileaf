@@ -42,13 +42,17 @@ function fadeMotionDuration(platform: Platform): string {
   return getComputedStyle(element).transitionDuration;
 }
 
-test("fades dialogs and tooltips over the fade duration on macOS, as its board draws", () => {
-  expect(fadeMotionDuration("macos")).toBe(TODAYS_FADE);
-});
+const GENERIC_FADES: Record<Platform, string> = {
+  android: TODAYS_SLIDE,
+  ios: TODAYS_SLIDE,
+  linux: TODAYS_FADE,
+  macos: TODAYS_FADE,
+  windows: TODAYS_FADE,
+};
 
-for (const platform of PLATFORMS.filter((each) => each !== "macos")) {
-  test(`keeps fading dialogs and tooltips at the slide pace on ${platform}`, () => {
-    expect(fadeMotionDuration(platform)).toBe(TODAYS_SLIDE);
+for (const platform of PLATFORMS) {
+  test(`uses the generic fade duration on ${platform}`, () => {
+    expect(fadeMotionDuration(platform)).toBe(GENERIC_FADES[platform]);
   });
 }
 

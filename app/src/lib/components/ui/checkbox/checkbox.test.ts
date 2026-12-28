@@ -31,7 +31,7 @@ const LOOKS: readonly CheckboxLook[] = [
     size: 18,
     corner: "2px",
     edgeWidth: "2px",
-    edge: "--android-outline",
+    edge: "--secondary-text",
   },
   {
     platform: "ios",
@@ -102,6 +102,33 @@ for (const look of LOOKS) {
     expect(style.borderTopColor).toBe(resolvedColour(look.edge, "color"));
   });
 }
+
+test.each(["light", "dark"])(
+  "outlines an unticked Android checkbox in the muted text colour and the others in the accent, theme %s",
+  async (theme) => {
+    document.documentElement.dataset.platform = "android";
+    document.documentElement.dataset.theme = theme;
+    await render(Checkbox, { "aria-label": "Unticked" });
+    await render(Checkbox, {
+      class: "border-check-off",
+      "aria-label": "In a list of books",
+    });
+    await render(Checkbox, { checked: true, "aria-label": "Ticked" });
+    await render(Checkbox, { indeterminate: true, "aria-label": "Some" });
+    const edgeOf = (name: string) =>
+      getComputedStyle(page.getByRole("checkbox", { name }).element())
+        .borderTopColor;
+
+    expect(edgeOf("Unticked")).toBe(
+      resolvedColour("--secondary-text", "color"),
+    );
+    expect(edgeOf("In a list of books")).toBe(
+      resolvedColour("--secondary-text", "color"),
+    );
+    expect(edgeOf("Ticked")).toBe(resolvedColour("--primary", "color"));
+    expect(edgeOf("Some")).toBe(resolvedColour("--primary", "color"));
+  },
+);
 
 test("leaves an unticked box clear in the light theme and lightly filled in the dark one", async () => {
   document.documentElement.dataset.platform = "linux";
@@ -220,7 +247,7 @@ test("leaves the raised shadow off the macOS box", async () => {
 });
 
 for (const checked of [true, "indeterminate"] as const) {
-  test(`draws an Android phone's ${checked === true ? "tick" : "dash"} as the box's own heavy mark, not a Material icon`, async () => {
+  test(`draws an Android phone's ${checked === true ? "tick" : "dash"} as the box's own 2 px mark, not a Material icon`, async () => {
     await page.viewport(390, 844);
     document.documentElement.dataset.platform = "android";
     const { container } = await render(Checkbox, {
@@ -230,8 +257,10 @@ for (const checked of [true, "indeterminate"] as const) {
     });
 
     expect(container.querySelector("[data-icon]")).toBeNull();
-    expect(container.querySelector("svg")?.getAttribute("stroke-width")).toBe(
-      "3",
+    const mark = container.querySelector("svg");
+    expect(mark?.getAttribute("stroke-width")).toBe("2");
+    expect(mark?.querySelector("path")?.getAttribute("d")).toBe(
+      checked === true ? "M1.697 6.561 5.232 10.096 12.303 3.025" : "M2 7H12",
     );
   });
 }

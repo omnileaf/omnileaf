@@ -14,3 +14,12 @@ export function swipeAcross(target: Element, across: number): void {
   }
   target.dispatchEvent(new PointerEvent("pointerup", at(across)));
 }
+
+/** What a finger put down in the middle of a control would touch. */
+export function touchedAt(control: Element): Element | null {
+  const box = control.getBoundingClientRect();
+  return document.elementFromPoint(
+    box.x + box.width / 2,
+    box.y + box.height / 2,
+  );
+}

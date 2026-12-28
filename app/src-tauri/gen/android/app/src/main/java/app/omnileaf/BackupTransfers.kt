@@ -4,7 +4,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
 private const val PRIMARY_VOLUME = "primary"
 private const val INTERNAL_STORAGE = "Internal storage"
 private const val RAW_PATH = "raw:"
@@ -102,7 +101,8 @@ internal fun sameBytes(
         false
     }
 
-private fun sameStreams(
+/** Compares a buffer at a time, so checking a backup never holds a second copy of it. */
+internal fun sameStreams(
     left: InputStream,
     right: InputStream,
 ): Boolean {
@@ -116,8 +116,24 @@ private fun sameStreams(
     }
 }
 
+/** How much [found] holds when it is the start of [whole], or null when it differs from it. */
+internal fun lengthOfStart(
+    whole: InputStream,
+    found: InputStream,
+): Long? {
+    val wholeBuffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    val foundBuffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var length = 0L
+    while (true) {
+        val read = filled(found, foundBuffer, foundBuffer.size)
+        if (read == 0) return length
+        if (filled(whole, wholeBuffer, read) != read || !wholeBuffer.copyOf(read).contentEquals(foundBuffer.copyOf(read))) return null
+        length += read
+    }
+}
+
 /** Reads until [length] bytes are in [buffer] or the stream ends, since one read may return fewer. */
-private fun filled(
+internal fun filled(
     stream: InputStream,
     buffer: ByteArray,
     length: Int,

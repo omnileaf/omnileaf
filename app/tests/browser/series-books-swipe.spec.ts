@@ -16,6 +16,7 @@ import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 import { POINTER_TOUCH } from "./touch-finger.ts";
 
+const NOTICE_WINDOW_MS = 5_000;
 const NOT_STARTED = { state: "notStarted" } as const;
 const PLAIN_BOOK = 0;
 const BOOKMARKED_BOOK = 1;
@@ -33,12 +34,14 @@ const SHORT_ICON_SCALE = 0.85;
 
 let shelf = new FakeShelf([]);
 let failsBookmarks = false;
+let areNumbered = false;
 let markDelivered: Promise<void>;
 
 test.beforeEach(() => {
   shelf = new FakeShelf([NOT_STARTED, NOT_STARTED, NOT_STARTED]);
   shelf.bookmark(BOOKMARKED_BOOK);
   failsBookmarks = false;
+  areNumbered = false;
   markDelivered = Promise.resolve();
 });
 
@@ -46,8 +49,19 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     seriesOverview: (id) => shelf.backend().seriesOverview(id),
-    seriesBooks: (id, listing, after) =>
-      shelf.backend().seriesBooks(id, listing, after),
+    seriesBooks: async (id, listing, after) => {
+      const page = await shelf.backend().seriesBooks(id, listing, after);
+      return areNumbered
+        ? {
+            ...page,
+            books: page.books.map((book) => ({
+              ...book,
+              kind: "chapter",
+              numbers: { first: book.position, last: book.position },
+            })),
+          }
+        : page;
+    },
     markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
     markBooksUndoable: async (books, mark) => {
       const marked = await shelf.backend().markBooksUndoable(books, mark);
@@ -64,7 +78,26 @@ test.use({
       }
       return shelf.backend().bookmarkPages(book, pages, isBookmarked);
     },
-    clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
+    addBookmarksUndoable: (bookmarks) => {
+      if (failsBookmarks) {
+        throw new CommandFailure({
+          code: "bookmarksNotKept",
+          message: "the bookmark could not be kept",
+        });
+      }
+      return shelf.backend().addBookmarksUndoable(bookmarks);
+    },
+    undoBookmarkAddition: (id) => {
+      if (failsBookmarks) {
+        throw new CommandFailure({
+          code: "bookmarksNotKept",
+          message: "the bookmark could not be removed",
+        });
+      }
+      return shelf.backend().undoBookmarkAddition(id);
+    },
+    clearBookmarksUndoable: (books) =>
+      shelf.backend().clearBookmarksUndoable(books),
   },
 });
 
@@ -303,6 +336,25 @@ test.describe(
       await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
     });
 
+    test("keeps an external note when undoing a swipe addition", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await swipeLeft(page, PLAIN_BOOK);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
+      shelf.noteOn(
+        shelf.idOf(PLAIN_BOOK),
+        0,
+        "Private note from another window",
+      );
+
+      await undo(page).click();
+      await expect(
+        notice(page, "This change can no longer be undone."),
+      ).toBeVisible();
+      expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+    });
+
     test("warns when undoing the first-page bookmark fails", async ({
       page,
     }) => {
@@ -313,7 +365,7 @@ test.describe(
 
       await undo(page).click();
 
-      await expect(notice(page, "Couldn’t keep the bookmark")).toBeVisible();
+      await expect(notice(page, "Couldn’t undo. Try again.")).toBeVisible();
       expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
     });
 
@@ -753,6 +805,19 @@ test.describe(
       await expect.poll(() => shelf.marked.length).toBe(1);
     });
 
+    test("says which chapter was marked and bookmarked by its number", async ({
+      page,
+    }) => {
+      areNumbered = true;
+      await openSeries(page);
+
+      await swipeRight(page, PLAIN_BOOK);
+      await expect(notice(page, "Marked Chapter 1 read")).toBeVisible();
+
+      await swipeLeft(page, READ_BOOK);
+      await expect(notice(page, "Bookmarked Chapter 3")).toBeVisible();
+    });
+
     test("offers Undo after tapping the revealed mark action", async ({
       page,
     }) => {
@@ -780,6 +845,7 @@ test.describe(
     }) => {
       const delivery = Promise.withResolvers<undefined>();
       markDelivered = delivery.promise;
+      await page.clock.install();
       await openSeries(page);
       await lift(await drag(page, PLAIN_BOOK, SHORT_SWIPE));
       await expect
@@ -800,6 +866,7 @@ test.describe(
       ).toBeAttached();
 
       delivery.resolve(undefined);
+      await page.clock.fastForward(NOTICE_WINDOW_MS);
 
       await expect(notice(page, "Marked Book 1 read")).toBeVisible();
       await expect(

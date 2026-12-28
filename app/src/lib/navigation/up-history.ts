@@ -46,3 +46,8 @@ export function moveTo(
     stepsBack: Math.max(entries.length - onTheWay - 1, 0),
   };
 }
+
+/** Leaves every page behind where it is, so Back from the next one returns to the page it was opened from. */
+export function addPage(): HistoryMove {
+  return { kind: "push" };
+}

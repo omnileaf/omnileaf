@@ -1,8 +1,10 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import { page } from "$app/state";
   import { m } from "#lib/paraglide/messages.js";
 
   import { DESTINATIONS } from "./destinations";
+  import { pageShownLink } from "./page-shown-link.ts";
   import { type Section, SECTION_ROUTE_IDS } from "./sections";
 
   let { current }: { current: Section } = $props();
@@ -16,9 +18,11 @@
   <ul class="flex block-full">
     {#each DESTINATIONS as { section, label } (section)}
       {@const isSelected = section === current}
+      {@const href = resolve(SECTION_ROUTE_IDS[section])}
       <li class="flex min-inline-native-top-tab">
         <a
-          href={resolve(SECTION_ROUTE_IDS[section])}
+          {...pageShownLink(href, page.url)}
+          {href}
           aria-current={isSelected ? "page" : undefined}
           class={[
             "flex flex-1 items-center justify-center rounded-full px-lg text-native-button/native-button font-native-bar-button tracking-native-button transition-tint min-inline-none focus-visible:focus-ring focus-visible:-outline-offset-5 active:opacity-50",

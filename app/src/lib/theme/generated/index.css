@@ -44,6 +44,14 @@
   --ease-effects: var(--native-ease-effects);
   --ease-emphasized-decelerate: var(--native-ease-emphasized-decelerate);
   --ease-emphasized-accelerate: var(--native-ease-emphasized-accelerate);
+  --transition-duration-pulse: var(--native-duration-pulse);
+  --ease-pulse: var(--native-ease-pulse);
+  --ease-in-out: var(--native-ease-in-out);
+  --ease-steady: var(--native-ease-steady);
+  --delay-ready-check: var(--native-delay-ready-check);
+  --delay-ready-leaf: var(--native-delay-ready-leaf);
+  --delay-ready-shelf: var(--native-delay-ready-shelf);
+  --delay-ready-shelf-step: var(--native-delay-ready-shelf-step);
   --color-native-glass: var(--native-color-glass);
   --blur-native-glass: var(--native-blur-glass);
   --shadow-native-shadow-glass: var(--native-shadow-shadow-glass);
@@ -279,7 +287,6 @@
   --spacing-native-reader-quick-pill-block: var(--native-spacing-reader-quick-pill-block);
   --spacing-native-reader-guide-card-end: var(--native-spacing-reader-guide-card-end);
   --color-native-reader-guide-menu-zone: var(--native-color-reader-guide-menu-zone);
-  --color-native-back-preview-scrim: var(--native-color-back-preview-scrim);
   --shadow-native-bar-button-lift: var(--native-shadow-bar-button-lift);
   --color-native-on-top-bar: var(--native-color-on-top-bar);
   --color-native-top-bar-scrolled: var(--native-color-top-bar-scrolled);
@@ -291,6 +298,7 @@
   --color-native-on-bar-badge: var(--native-color-on-bar-badge);
   --color-native-tab-bar: var(--native-color-tab-bar);
   --color-native-tab-pill: var(--native-color-tab-pill);
+  --color-native-slider-rest: var(--native-color-slider-rest);
   --color-native-accent-soft: var(--native-color-accent-soft);
   --color-native-jump-current: var(--native-color-jump-current);
   --color-native-on-jump-current: var(--native-color-on-jump-current);
@@ -329,6 +337,8 @@
   --leading-native-tab: var(--native-leading-tab);
   --font-weight-native-tab: var(--native-weight-tab);
   --tracking-native-tab: var(--native-tracking-tab);
+  --text-native-tab-bar-label: var(--native-text-tab-bar-label);
+  --tracking-native-tab-bar-label: var(--native-tracking-tab-bar-label);
   --text-native-search-field: var(--native-text-search-field);
   --leading-native-search-field: var(--native-leading-search-field);
   --font-weight-native-search-field: var(--native-weight-search-field);
@@ -336,6 +346,7 @@
   --radius-native-cover: var(--native-radius-cover);
   --radius-native-picked-tile: var(--native-radius-picked-tile);
   --spacing-native-read-mark: var(--native-spacing-read-mark);
+  --color-native-cover-shade: var(--native-color-cover-shade);
   --color-native-cover-badge: var(--native-color-cover-badge);
   --color-native-on-cover-badge: var(--native-color-on-cover-badge);
   --radius-native-cover-badge: var(--native-radius-cover-badge);
@@ -461,6 +472,7 @@
   --spacing-native-search-field-gap: var(--native-spacing-search-field-gap);
   --shadow-native-notice-lift: var(--native-shadow-notice-lift);
   --shadow-native-toolbar-lift: var(--native-shadow-toolbar-lift);
+  --shadow-native-back-preview-lift: var(--native-shadow-back-preview-lift);
   --spacing-native-notice-inline: var(--native-spacing-notice-inline);
   --spacing-native-notice-top: var(--native-spacing-notice-top);
   --color-native-info-bar: var(--native-color-info-bar);

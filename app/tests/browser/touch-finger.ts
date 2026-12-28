@@ -1,5 +1,7 @@
 import type { ElementHandle, Locator, Page } from "@playwright/test";
 
+import { boxOf, framesPassed } from "./fixtures.ts";
+
 export interface Point {
   readonly x: number;
   readonly y: number;
@@ -137,6 +139,7 @@ export async function watchTrustedTouchEndings(
 export async function tapWithVerticalExcursion(
   target: Locator,
   travel: number,
+  tap: () => Promise<void> = () => target.tap(),
 ): Promise<void> {
   await target.evaluate((node, distance) => {
     window.addEventListener(
@@ -167,5 +170,59 @@ export async function tapWithVerticalExcursion(
       { once: true },
     );
   }, travel);
-  await target.tap();
+  await tap();
+}
+
+/** Touches where a control is drawn, whatever takes the touch there. */
+export async function tapWhereDrawn(target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await boxOf(target);
+  await target.page().touchscreen.tap(x + width / 2, y + height / 2);
+}
+
+export interface TwoFingers {
+  readonly spreadTo: (halfGap: number) => Promise<void>;
+  readonly release: () => Promise<void>;
+}
+
+const SPREAD_STEPS = 8;
+
+/** Chromium multiplies the points it is sent by the page's pinched scale, so each is divided by that scale to stay under one place on the glass. */
+export async function twoFingersOn(
+  page: Page,
+  middle: Point,
+  halfGap: number,
+): Promise<TwoFingers> {
+  const session = await page.context().newCDPSession(page);
+  let reached = halfGap;
+  const send = async (type: "touchStart" | "touchMove"): Promise<void> => {
+    await framesPassed(page);
+    const scale = await page.evaluate(() => window.visualViewport?.scale ?? 1);
+    await session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: [-reached, reached].map((away, id) => ({
+        id,
+        x: middle.x / scale,
+        y: (middle.y + away) / scale,
+      })),
+    });
+  };
+  await send("touchStart");
+  return {
+    spreadTo: async (wanted) => {
+      const from = reached;
+      for (let step = 1; step <= SPREAD_STEPS; step += 1) {
+        reached = from + ((wanted - from) * step) / SPREAD_STEPS;
+        await send("touchMove");
+      }
+    },
+    release: async () => {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await session.detach();
+      await framesPassed(page);
+    },
+  };
 }

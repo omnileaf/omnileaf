@@ -202,13 +202,13 @@ test("reads the three colours of each theme that the wallpaper's swatch is drawn
   expect(swatch).toEqual({
     light: {
       primary: "#416189",
-      secondaryContainer: "#f9f9fe",
       surfaceContainerLow: "#f9f9fe",
+      surface: "#f9f9fe",
     },
     dark: {
       primary: "#0c0e12",
-      secondaryContainer: "#0c0e12",
       surfaceContainerLow: "#111418",
+      surface: "#0c0e12",
     },
   });
 });

@@ -1,3 +1,5 @@
+import { ANDROID_SHEET_BACK } from "./android-system-motion";
+
 export interface SheetBackSize {
   readonly width: number;
   readonly height: number;
@@ -9,15 +11,14 @@ export interface SheetBackShape {
   readonly layoutHeight: number;
 }
 
-/** Material Components for Android's bottom container back animation: `maxScaleXDistance` and `maxScaleYDistance`. */
-const SHEET_BACK = { maxShrinkWidthPx: 48, maxShrinkHeightPx: 24 } as const;
-
 export function sheetBackShape(
   size: SheetBackSize,
   progress: number,
 ): SheetBackShape {
-  const scaleX = 1 - (SHEET_BACK.maxShrinkWidthPx / size.width) * progress;
-  const scaleY = 1 - (SHEET_BACK.maxShrinkHeightPx / size.height) * progress;
+  const scaleX =
+    1 - (ANDROID_SHEET_BACK.maxShrinkWidthPx / size.width) * progress;
+  const scaleY =
+    1 - (ANDROID_SHEET_BACK.maxShrinkHeightPx / size.height) * progress;
   const wanted = Math.max(0, (size.height * scaleY) / scaleX - size.height);
   const growth = Math.min(wanted, size.fillableHeight);
   return { scale: scaleX, layoutHeight: size.height + growth };
@@ -27,5 +28,5 @@ export function sheetBackProgressOf(
   size: SheetBackSize,
   shape: SheetBackShape,
 ): number {
-  return ((1 - shape.scale) * size.width) / SHEET_BACK.maxShrinkWidthPx;
+  return ((1 - shape.scale) * size.width) / ANDROID_SHEET_BACK.maxShrinkWidthPx;
 }

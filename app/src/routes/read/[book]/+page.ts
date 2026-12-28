@@ -6,6 +6,7 @@ import {
   type BookProblem,
   type BookShown,
 } from "#lib/reader/opened-book.ts";
+import { openBookAfterNoteWrites } from "#lib/reader/bookmark-note-writes.ts";
 
 import type { PageLoad } from "./$types";
 
@@ -18,6 +19,7 @@ const UNSUPPORTED = "unsupported";
 const SHOWN_ON_FAILURE = {
   bookNotFound: MISSING,
   bookUnreadable: UNREADABLE,
+  bookTookTooLong: FAILED,
   bookNotConnected: NOT_CONNECTED,
   bookTypeUnsupported: UNSUPPORTED,
   fileTypeRead: FAILED,
@@ -27,6 +29,7 @@ const SHOWN_ON_FAILURE = {
   folderNotFound: FAILED,
   folderAlreadyInLibrary: FAILED,
   homeFolderKept: FAILED,
+  homeFolderDriveUnfit: FAILED,
   clipboardUnavailable: FAILED,
   browserUnavailable: FAILED,
   fileManagerUnavailable: FAILED,
@@ -42,6 +45,10 @@ const SHOWN_ON_FAILURE = {
   nameEmpty: FAILED,
   textTooLong: FAILED,
   bookmarksNotKept: FAILED,
+  bookmarkNoteContainsNul: FAILED,
+  bookmarkNotesUnavailable: FAILED,
+  bookmarkNotePageOutOfRange: FAILED,
+  bookmarkChangeUnavailable: FAILED,
   labelsNotKept: FAILED,
   detailsNotKept: FAILED,
   detailSubmissionUnavailable: FAILED,
@@ -80,16 +87,21 @@ async function shownOnFailure(
   return { kind, place: await placeOf(id) };
 }
 
-/** Opens the book before the reader shows, once the webview has said which page formats it can't decode. */
-export const load: PageLoad = async ({ params }) => {
+export const load: PageLoad = ({ params }) => {
   const id = bookIdIn(params.book);
-  if (id === undefined) {
-    return { shown: { kind: MISSING, place: null } satisfies BookShown };
-  }
-  const opened = await commands.openBook(id, await webviewUndecodableFormats());
-  const shown: BookShown =
-    opened.status === "ok"
-      ? { kind: "found", book: opened.data }
-      : await shownOnFailure(id, opened.error.code);
-  return { shown };
+  return {
+    open: async (signal: AbortSignal): Promise<BookShown> => {
+      if (id === undefined) {
+        return { kind: MISSING, place: null };
+      }
+      const undecodable = await webviewUndecodableFormats();
+      signal.throwIfAborted();
+      const opened = await openBookAfterNoteWrites(id, undecodable, signal);
+      if (opened.status === "ok") {
+        return { kind: "found", book: opened.data };
+      }
+      signal.throwIfAborted();
+      return shownOnFailure(id, opened.error.code);
+    },
+  };
 };

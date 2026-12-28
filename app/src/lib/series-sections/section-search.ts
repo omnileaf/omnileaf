@@ -1,28 +1,46 @@
 import { booksMatching } from "#lib/series/book-search.ts";
+import { standInBook } from "#lib/series/series-stand-ins.ts";
 
-import { bookWords } from "./book-number-words";
+import { searchedBookNames } from "./book-number-words.ts";
 import type { SectionTile } from "./section-tiles";
-import { volumeTileTitle } from "./volume-tile-words";
+import { volumeTileName } from "./volume-tile-words";
 
-function tileWords(tile: SectionTile): string | undefined {
+const NUMBER_ALONE = /^\s*\p{Nd}+(?:[.,]\p{Nd}+)?\s*$/u;
+
+function tileNames(
+  tile: SectionTile,
+  usesStandIns: boolean,
+  findsChapterFiles: boolean,
+): readonly string[] {
   switch (tile.kind) {
     case "book":
-      return bookWords(tile.book);
+      return searchedBookNames(
+        usesStandIns ? standInBook(tile.book) : tile.book,
+      );
     case "volume":
-      return volumeTileTitle(tile.volume);
+      return [
+        volumeTileName(tile, usesStandIns),
+        ...(findsChapterFiles
+          ? tile.chapters.map((chapter) => chapter.title)
+          : []),
+      ];
     case "gap":
-      return undefined;
+      return [];
   }
 }
 
+/** A number alone is the number of a tile, so it never finds a volume by a chapter inside it. */
 export function tilesMatching(
   tiles: readonly SectionTile[],
   search: string,
   locale: string,
+  usesStandIns: boolean,
 ): readonly SectionTile[] {
-  const named = tiles.flatMap((tile) => {
-    const title = tileWords(tile);
-    return title === undefined ? [] : [{ tile, title }];
-  });
-  return booksMatching(named, search, locale).map(({ tile }) => tile);
+  const findsChapterFiles = !usesStandIns && !NUMBER_ALONE.test(search);
+  return booksMatching(
+    tiles,
+    (tile) => tileNames(tile, usesStandIns, findsChapterFiles),
+    search,
+    locale,
+  );
 }

@@ -8,6 +8,7 @@
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -15,7 +16,8 @@
   import type { SeriesId } from "#lib/series/series-id.ts";
 
   import { GROUPED_GROUP_LOOK } from "./group-look";
-  import { LabelDraft } from "./label-draft.svelte";
+  import { labelConfirmation } from "./label-confirmation.ts";
+  import { afterRemoval, LabelDraft } from "./label-draft.svelte";
   import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
   import { focusFieldWhenNothingToPick } from "./label-focus";
@@ -40,6 +42,7 @@
   const suggestedLabelId = $props.id();
   const count = $derived(series.length);
   const draft = new LabelDraft(() => count);
+  const confirmLabel = labelConfirmation(draft);
   const failures = getLabelFailures();
   const screenshotMode = getScreenshotMode();
   const names = $derived(
@@ -151,10 +154,16 @@
     ) {
       return;
     }
+    const respond = touchResponse();
     isSaving = true;
     problem = undefined;
     try {
-      const applied = await commands.labelSeries([...series], draft.changes());
+      const changes = draft.changes(
+        screenshotMode.isOn
+          ? undefined
+          : { category: newCategory, tag: newTag },
+      );
+      const applied = await commands.labelSeries([...series], changes);
       if (applied.status !== "ok") {
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
           const labels = await read([...series], session);
@@ -174,6 +183,9 @@
           failures.report(applied.error, session);
         }
       } else if (isOpen && isCurrentSession(session)) {
+        if (LabelDraft.hasChanges(changes)) {
+          respond("confirm");
+        }
         isOpen = false;
         onApplied?.();
       }
@@ -241,6 +253,12 @@
                 bind:checked={
                   () => choice === "all",
                   (isChecked: boolean) => {
+                    if (!isChecked) {
+                      newCategory = afterRemoval(
+                        newCategory,
+                        held.category.name,
+                      );
+                    }
                     draft.choices[held.category.id] = isChecked
                       ? "all"
                       : "none";
@@ -266,13 +284,17 @@
             </label>
           {/each}
           {#each draft.created as name (name)}
-            <label class="flex items-center gap-md py-sm">
+            <label
+              class="flex items-center gap-md py-sm"
+              {@attach confirmLabel("category", name)}
+            >
               <Checkbox
                 disabled={isSaving}
                 class="rounded-full aria-checked:border-transparent aria-checked:bg-native-button-primary"
                 bind:checked={
                   () => true,
                   () => {
+                    newCategory = afterRemoval(newCategory, name);
                     draft.created = draft.created.filter(
                       (each) => each !== name,
                     );
@@ -348,6 +370,7 @@
             <ul class="flex flex-wrap gap-sm py-sm">
               {#each draft.tagsShown as { tag, holding } (tag)}
                 <li
+                  {@attach confirmLabel("tag", tag)}
                   class="flex items-center gap-2xs rounded-full bg-chip ps-md pe-xs text-small font-medium block-search-chip max-inline-full min-inline-none"
                 >
                   <span class="truncate">
@@ -366,6 +389,7 @@
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
                     class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
                     onclick={() => {
+                      newTag = afterRemoval(newTag, tag);
                       draft.removeTag(tag);
                     }}
                   >

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { brokenWords } from "./broken-words.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -29,6 +30,7 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import { FINISHED, turnToUpNext, upNext } from "./reader-up-next-turn.ts";
 import { overTheZone } from "./reader-zone-point.ts";
 
 const READ_SECONDS = 72 * 60;
@@ -41,7 +43,6 @@ const SUMMARY = {
 const SWIPE_PX = 120;
 const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
 const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
-const FINISHED = `${BOOK_TITLE} finished`;
 const TABLET = { width: 820, height: 1180 };
 const PAST_A_DOUBLE_TAP_MS = 600;
 const BESIDE_THE_SWITCH_PX = 4;
@@ -85,7 +86,7 @@ const PHONE_LABEL_TYPE = {
   ios: { size: "15px", tracking: "-0.23px", weight: "590" },
   android: { size: "14px", tracking: "0.1px", weight: "500" },
 } satisfies Record<PhonePlatform, PhoneType>;
-const NO_SPACES = "One_Piece_Vol_105_Digital_Colored_Edition";
+const NO_SPACES = "Low_Tides_Vol_105_Digital_Colored_Edition";
 const TABLET_TITLE_SIZE = "20px";
 const TABLET_READ_LOOK = {
   ios: { height: 50, corner: "14px" },
@@ -115,17 +116,12 @@ async function openBook(page: Page): Promise<void> {
   ).toBeAttached();
 }
 
-function upNext(page: Page): Locator {
-  return page.getByRole("heading", { level: 2, name: FINISHED });
-}
-
 async function turnPastTheEnd(page: Page): Promise<void> {
   await page.keyboard.press("End");
   await expect(
     page.getByRole("img", { name: `Page ${String(PAGE_COUNT)}`, exact: true }),
   ).toBeVisible();
-  await page.keyboard.press("ArrowRight");
-  await expect(upNext(page)).toBeVisible();
+  await turnToUpNext(page);
 }
 
 function stats(page: Page): Locator {
@@ -209,31 +205,51 @@ test("puts the stats between the title and the Up next card", async ({
   expect(card.y).toBeGreaterThan(row.y + row.height);
 });
 
-test("keeps the stats in three columns at the largest text, wrapping inside them", async ({
-  page,
-}) => {
-  await setTextScale(page, LARGEST_TEXT_SCALE);
-  await openBook(page);
-  await turnPastTheEnd(page);
-  const row = await boxOf(stats(page));
-
+async function statEdges(
+  page: Page,
+): Promise<{ starts: number[]; tops: number[] }> {
   const labels = await Promise.all(
     ["reading", "pages", "a page"].map((label) =>
-      boxOf(stats(page).getByText(label, { exact: true })),
+      boxOf(stats(page).getByText(label, { exact: true }).locator("..")),
     ),
   );
+  return { starts: labels.map(({ x }) => x), tops: labels.map(({ y }) => y) };
+}
 
-  const starts = labels.map(({ x }) => x);
-  expect(starts).toEqual(starts.toSorted((one, other) => one - other));
-  for (const label of labels) {
-    expect(label.x + label.width).toBeLessThanOrEqual(row.x + row.width);
-  }
-  expect(
-    await stats(page).evaluate(
-      (element) => element.scrollWidth <= element.clientWidth,
-    ),
-  ).toBe(true);
-});
+test(
+  "keeps the stats side by side at the usual text size",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBook(page);
+    await turnPastTheEnd(page);
+
+    const { starts, tops } = await statEdges(page);
+
+    expect(new Set(tops).size).toBe(1);
+    expect(starts).toEqual(starts.toSorted((one, other) => one - other));
+  },
+);
+
+test(
+  "draws the stats' words whole at the largest text, inside their card",
+  { tag: "@native" },
+  async ({ page }) => {
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await openBook(page);
+    await turnPastTheEnd(page);
+
+    expect(await brokenWords(stats(page))).toEqual([]);
+    const { starts, tops } = await statEdges(page);
+    expect([new Set(starts).size, new Set(tops).size].toSorted()).toEqual([
+      1, 3,
+    ]);
+    expect(
+      await stats(page).evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+  },
+);
 
 test("lets the title be scrolled to at the largest text", async ({ page }) => {
   await setTextScale(page, LARGEST_TEXT_SCALE);
@@ -243,6 +259,30 @@ test("lets the title be scrolled to at the largest text", async ({ page }) => {
   await upNext(page).scrollIntoViewIfNeeded();
 
   expect((await boxOf(upNext(page))).y).toBeGreaterThanOrEqual(0);
+});
+
+test.describe("in the narrowest window, after a long read", () => {
+  test.use({
+    viewport: { width: 360, height: 640 },
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
+      readingSummary: () => ({
+        readSeconds: (12 * 60 + 48) * 60,
+        pageCount: 1248,
+        secondsPerPage: 118,
+      }),
+    },
+  });
+
+  test("draws the stats' words whole at the largest text", async ({ page }) => {
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await openBook(page);
+    await turnPastTheEnd(page);
+    await expect(stats(page)).toContainText("12 h 48 min");
+
+    expect(await brokenWords(stats(page))).toEqual([]);
+  });
 });
 
 test.describe("a book whose reading isn't timed", () => {
@@ -717,22 +757,25 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
     );
   });
 
-  test("wraps the stats between words at the largest text", async ({
+  test("keeps the reading time on one line at the usual text size", async ({
     page,
     platform,
   }) => {
     expectPhone(platform);
-    await setTextScale(page, LARGEST_TEXT_SCALE);
     await openBook(page);
     await turnPastTheEnd(page);
-    const label = stats(page).getByText("pages", { exact: true });
 
-    const { height } = await boxOf(label);
-    const lineHeight = await label.evaluate((element) =>
-      parseFloat(getComputedStyle(element).lineHeight),
+    const time = stats(page)
+      .getByText("reading", { exact: true })
+      .locator("..");
+    const [figure, label] = await time.locator("p").evaluateAll((lines) =>
+      lines.map((line) => {
+        const { lineHeight } = getComputedStyle(line);
+        return line.getBoundingClientRect().height / parseFloat(lineHeight);
+      }),
     );
-
-    expect(height).toBeCloseTo(lineHeight, 0);
+    expect(figure).toBeCloseTo(1, 1);
+    expect(label).toBeCloseTo(1, 1);
   });
 
   test("has no accessibility violations", async ({ page, platform }) => {
@@ -1073,6 +1116,89 @@ test.describe("the last book of a series", () => {
 
     await turnPastTheEnd(page);
 
+    await expect(upNext(page)).toBeVisible();
+  });
+});
+
+test.describe("the turn onto the last page", { tag: "@native" }, () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: (id) => ({
+        ...readerBook({
+          reading: { state: "started", page: PAGE_COUNT - 1 },
+          startPage: PAGE_COUNT - 2,
+        }),
+        id,
+      }),
+      readingSummary: () => SUMMARY,
+    },
+  });
+
+  async function openBeforeTheEnd(page: Page, pageTurn: string): Promise<void> {
+    await page.addInitScript((turn) => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ layout: "one", pageTurn: turn }),
+      );
+    }, pageTurn);
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("img", { name: `Page ${String(PAGE_COUNT - 1)}` }),
+    ).toBeVisible();
+  }
+
+  for (const pageTurn of ["instant", "slide"]) {
+    test(`is drawn before Up next is built, for ${pageTurn} turns`, async ({
+      page,
+    }) => {
+      await openBeforeTheEnd(page, pageTurn);
+      const isBuiltInTheTurn = await page.locator("[data-shown-page]").evaluate(
+        (reader, last) =>
+          new Promise<boolean>((resolve) => {
+            const turned = new MutationObserver(() => {
+              if (reader.getAttribute("data-shown-page") === last) {
+                turned.disconnect();
+                requestAnimationFrame(() => {
+                  resolve(document.querySelector("[data-up-next]") !== null);
+                });
+              }
+            });
+            turned.observe(reader, { attributes: true });
+            document.body.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "ArrowRight",
+                bubbles: true,
+              }),
+            );
+          }),
+        String(PAGE_COUNT),
+      );
+
+      expect(isBuiltInTheTurn).toBe(false);
+      await expect(page.locator("[data-up-next]")).toBeAttached();
+      await turnToUpNext(page);
+    });
+  }
+
+  test("still shows Up next at once for a second turn made straight after", async ({
+    page,
+  }) => {
+    await openBeforeTheEnd(page, "instant");
+
+    const isShown = await page.evaluate(async () => {
+      const press = () =>
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+        );
+      press();
+      await new Promise(requestAnimationFrame);
+      press();
+      await new Promise(requestAnimationFrame);
+      return document.querySelector("[data-up-next]") !== null;
+    });
+
+    expect(isShown).toBe(true);
     await expect(upNext(page)).toBeVisible();
   });
 });

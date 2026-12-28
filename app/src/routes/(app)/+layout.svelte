@@ -28,6 +28,7 @@
   } from "#lib/navigation/tap-open-tab.svelte.ts";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { getAndroidBackPreview } from "#lib/navigation/android-back-preview.svelte.ts";
   import AppNavigation from "#lib/navigation/AppNavigation.svelte";
   import { openTabTap } from "#lib/navigation/open-tab-tap.ts";
   import {
@@ -54,9 +55,17 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
+  import {
+    isModalOverNotices,
+    setSnackbarRoom,
+  } from "#lib/notices/toast-room.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
+  import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { fixProblem } from "#lib/problems/fix-problem.ts";
+  import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
+  import { readBackupsStopped } from "#lib/backups/backups-stopped.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
     NeedsAttention,
     type Problem,
@@ -94,6 +103,7 @@
     noticeWords,
     startUpdateNotices,
   } from "#lib/updates/update-notices.svelte.ts";
+  import { glideToTop, jumpToTop } from "#lib/virtual-grid/go-to-top.ts";
 
   import type { LayoutProps } from "./$types";
 
@@ -104,6 +114,9 @@
   const language = getLanguageSetting();
   const LIBRARY_ROUTE = "/(app)";
   const notices = getNotices();
+  notices.snackbarRoom.release();
+  setSnackbarRoom(notices.snackbarRoom);
+  const backupWorks = getBackupWorks();
   setLabelFailures(new LabelFailures(notices));
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
@@ -116,6 +129,7 @@
   const sidebar = setSidebarSetting(sidebarSettingForDocument());
   const tapOpenTab = setTapOpenTabSetting(tapOpenTabSettingForDocument());
   const animations = getAnimationsSetting();
+  const androidBack = getAndroidBackPreview();
 
   function tapOpenSection(event: MouseEvent): void {
     const main = document.querySelector("main");
@@ -128,28 +142,31 @@
       return;
     }
     event.preventDefault();
-    if (tap === "scrollToTop") {
-      main?.scrollTo({
-        top: 0,
-        behavior: animations.moves("navigation") ? "smooth" : "auto",
-      });
+    if (tap === "scrollToTop" && main !== null) {
+      if (animations.moves("navigation")) {
+        void glideToTop(main);
+      } else {
+        jumpToTop(main);
+      }
     }
   }
   const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
   const updateCheck = startUpdateCheck(notices);
   const updateNotices = startUpdateNotices(notices);
+  const backupsAsk = new AndroidPhone();
   const needsAttention = setNeedsAttention(
     new NeedsAttention(
       {
-        missingFolders: () => commands.missingLibraryFolders(),
+        missingFolders: askMissingFolders,
         storageUse: () => storage.use,
+        backupsStopped: () => readBackupsStopped(backupsAsk.isOn),
       },
       reportFailure,
     ),
   );
   const folderFinder = noticingFolderFinder(
     notices,
-    () => needsAttention.gather(),
+    () => needsAttention.refresh(),
     () => screenshotMode.isOn,
   );
   let isShowingShortcuts = $state(false);
@@ -217,9 +234,13 @@
   });
 
   function fix(problem: Problem): void {
-    void fixProblem(problem, folderFinder, notices, screenshotMode).then(() =>
-      needsAttention.gather(),
-    );
+    void fixProblem(
+      problem,
+      folderFinder,
+      notices,
+      screenshotMode,
+      backupWorks.unheld,
+    ).then(() => needsAttention.gather());
   }
 
   async function showHomeArrival(arrival: HomeArrival): Promise<void> {
@@ -264,9 +285,13 @@
     if (offersUpdateCheck(data.appInfo)) {
       void updateNotices.keepWords(noticeWords());
     }
-    return listenForLibraryChanges(() => {
+    const stopListening = listenForLibraryChanges(() => {
       void needsAttention.gather();
     }, reportFailure);
+    return () => {
+      stopListening();
+      needsAttention.stop();
+    };
   });
 </script>
 
@@ -321,6 +346,7 @@
           <AppNavigation
             current={sectionOf(page.url.pathname)}
             isCollapsed={isTabBarCollapsed}
+            isAbovePage={androidBack.isLifted}
             onOpenTabTap={phone === undefined ? undefined : tapOpenSection}
             historyMoves={backGoesUp}
             attention={isPointer(data.appInfo.platform) &&
@@ -353,12 +379,14 @@
     {@render navigation()}
   {/if}
   <div
-    class="relative z-notice order-1 desktop-shell:max-medium:fixed desktop-shell:max-medium:inset-x-none desktop-shell:max-medium:inset-be-none"
+    class={[
+      "relative order-1 desktop-shell:max-medium:fixed desktop-shell:max-medium:inset-x-none desktop-shell:max-medium:inset-be-none",
+      isModalOverNotices() ? "z-dialog" : "z-notice",
+    ]}
   >
     {#key language.resolved}
       <Toasts
         {notices}
-        reservesSnackbarRoom={page.route.id === EDIT_DETAILS_ROUTE}
         platform={data.appInfo.platform}
         theme={theme.resolved}
       />

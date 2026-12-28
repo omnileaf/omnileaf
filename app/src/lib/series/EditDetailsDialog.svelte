@@ -22,6 +22,7 @@
   } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import {
@@ -42,6 +43,8 @@
   import DiscardDetailsDialog from "./DiscardDetailsDialog.svelte";
   import EditDetailsFields from "./EditDetailsFields.svelte";
   import type { EditedSeries } from "./edited-series.ts";
+  import type { RemovedDetail } from "./removed-detail.ts";
+  import RemovedDetailStatus from "./RemovedDetailStatus.svelte";
 
   let {
     series,
@@ -69,6 +72,7 @@
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
+  let removed = $state.raw<RemovedDetail | undefined>();
   let problem = $state<{ readonly message: string; readonly at: string }>();
   const draftState = $derived(
     editing === undefined ? undefined : JSON.stringify(editing.draft),
@@ -84,12 +88,15 @@
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
 
+  $effect(() => guardLeaving(() => series !== undefined && changed.length > 0));
+
   $effect(() => {
     const id = usesStandIns ? undefined : series?.id;
     untrack(() => {
       editing = undefined;
       isAsking = false;
       undoOffer = undefined;
+      removed = undefined;
       problem = undefined;
       if (id !== undefined) {
         void load(id);
@@ -203,6 +210,10 @@
       }}
       offerUndo={(offer: UndoOffer) => {
         undoOffer = offer;
+        removed = undefined;
+      }}
+      onRemoved={(name: string) => {
+        removed = { name };
       }}
     />
   {/if}
@@ -238,6 +249,12 @@
   >
     {#snippet children(view)}
       {#if !usesStandIns}
+        <RemovedDetailStatus
+          {removed}
+          onSaid={() => {
+            removed = undefined;
+          }}
+        />
         {#if isIosPhone}
           <SheetBar
             title={m.series_edit_details()}

@@ -36,7 +36,13 @@
   }}
 >
   {#if android.isOn}
-    <Icon name="refresh-cw" class={[spins && "motion-safe:animate-spin"]} />
+    <Icon
+      name="refresh-cw"
+      class={[
+        spins &&
+          "motion-safe:animate-spin android:max-medium:motion-gentle:animate-spin",
+      ]}
+    />
   {:else}
     <RefreshCw
       size={ACTION_ICON_SIZE}

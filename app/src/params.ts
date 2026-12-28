@@ -1,6 +1,6 @@
 import { defineParams } from "@sveltejs/kit/params";
 
-const KIT_PAGE_SEGMENT = "kit";
+export const KIT_PAGE_SEGMENT = "kit";
 
 export const params = defineParams({
   kitPage: (segment: string) =>

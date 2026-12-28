@@ -6,11 +6,15 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appInfo: () => __TAURI_INVOKE<AppInfo>("app_info"),
+	playTouchFeedback: (feedback: TouchFeedback) => __TAURI_INVOKE<void>("play_touch_feedback", { feedback }),
 	whatsNew: () => __TAURI_INVOKE<WhatsNew>("whats_new"),
 	whatsNewNotice: (lastSeen: LastSeen) => __TAURI_INVOKE<WhatsNewNotice>("whats_new_notice", { lastSeen }),
 	libraryProblem: () => __TAURI_INVOKE<"writtenByANewerVersion" | "couldNotOpen" | null>("library_problem"),
-	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | null>("home_arrival"),
-	addLibraryFolder: (kept: ResultKept) => typedError<{ scan: number & { readonly __brand: "ScanId" } } | ScanEnded | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
+	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | "driveUnfit" | null>("home_arrival"),
+	addLibraryFolder: (kept: ResultKept, linkedBefore: {
+	name: string,
+	place: string,
+} | null) => typedError<{ scan: number & { readonly __brand: "ScanId" } } | ScanEnded | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept, linkedBefore })),
 	cancelLibraryFolderImport: (scan: number & { readonly __brand: "ScanId" }) => typedError<null, IpcError>(__TAURI_INVOKE("cancel_library_folder_import", { scan })),
 	linkLibraryFolder: (folder: string, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("link_library_folder", { folder, kept })),
 	addOpenedBookFolder: (book: string & { readonly __brand: "BookId" }) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("add_opened_book_folder", { book })),
@@ -26,6 +30,8 @@ export const commands = {
 	openingPageShown: () => typedError<null, IpcError>(__TAURI_INVOKE("opening_page_shown")),
 	systemClock: () => typedError<SystemClock, IpcError>(__TAURI_INVOKE("system_clock")),
 	appLock: () => typedError<AppLock, IpcError>(__TAURI_INVOKE("app_lock")),
+	/**  Whether the lock screen hides the page, which the page cannot tell by itself. */
+	appLockCovering: () => typedError<boolean, IpcError>(__TAURI_INVOKE("app_lock_covering")),
 	turnAppLockOn: (promptTitle: string) => typedError<AppLockTurning, IpcError>(__TAURI_INVOKE("turn_app_lock_on", { promptTitle })),
 	turnAppLockOff: () => typedError<null, IpcError>(__TAURI_INVOKE("turn_app_lock_off")),
 	rememberAppLockWords: (words: LockWords) => typedError<null, IpcError>(__TAURI_INVOKE("remember_app_lock_words", { words })),
@@ -59,6 +65,9 @@ export const commands = {
 	libraryFolders: (after: string & { readonly __brand: "FolderCursor" } | null) => typedError<FolderPage, IpcError>(__TAURI_INVOKE("library_folders", { after })),
 	librarySeries: (after: string & { readonly __brand: "SeriesCursor" } | null, listing: LibraryListing) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("library_series", { after, listing })),
 	librarySeriesCount: (filter: LibraryFilter) => typedError<number, IpcError>(__TAURI_INVOKE("library_series_count", { filter })),
+	librarySeriesPlace: (section: LibrarySection, series: string & { readonly __brand: "SeriesId" }, listing: LibraryListing) => typedError<number | null, IpcError>(__TAURI_INVOKE("library_series_place", { section, series, listing })),
+	librarySeriesThrough: (section: LibrarySection, rows: number, listing: LibraryListing) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("library_series_through", { section, rows, listing })),
+	librarySeriesIds: (section: LibrarySection, filter: LibraryFilter) => typedError<(string & { readonly __brand: "SeriesId" })[], IpcError>(__TAURI_INVOKE("library_series_ids", { section, filter })),
 	libraryCategories: () => typedError<LibraryCategory[], IpcError>(__TAURI_INVOKE("library_categories")),
 	libraryFilterChoices: () => typedError<LibraryFilterChoices, IpcError>(__TAURI_INVOKE("library_filter_choices")),
 	seriesLabels: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<SeriesLabels, IpcError>(__TAURI_INVOKE("series_labels", { series })),
@@ -104,15 +113,26 @@ export const commands = {
 	bookCount: number,
 	readCount: number,
 	pageCount: number | null,
+	/**  Where the volume's first chapter comes among all the series' books, counted from one; the rest follow it. */
+	firstPosition: number,
 	upNext: SeriesBook | null,
 } | null, IpcError>(__TAURI_INVOKE("series_volume", { id, volume })),
 	seriesChapterVolumes: (id: string & { readonly __brand: "SeriesId" }) => typedError<ChapterVolume[], IpcError>(__TAURI_INVOKE("series_chapter_volumes", { id })),
 	creatorSeries: (creator: string) => typedError<CreatorSeries[], IpcError>(__TAURI_INVOKE("creator_series", { creator })),
 	bookmarkPages: (book: string & { readonly __brand: "BookId" }, pages: number[], isBookmarked: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("bookmark_pages", { book, pages, isBookmarked })),
 	clearBookmarks: (books: (string & { readonly __brand: "BookId" })[]) => typedError<ClearedBookmarks[], IpcError>(__TAURI_INVOKE("clear_bookmarks", { books })),
+	bookmarkNote: (book: string & { readonly __brand: "BookId" }, page: number) => typedError<string | null, IpcError>(__TAURI_INVOKE("bookmark_note", { book, page })),
+	setBookmarkNote: (book: string & { readonly __brand: "BookId" }, page: number, text: string) => typedError<null, IpcError>(__TAURI_INVOKE("set_bookmark_note", { book, page, text })),
+	addBookmarksUndoable: (bookmarks: ClearedBookmarks[]) => typedError<AddedBookmarksUndo, IpcError>(__TAURI_INVOKE("add_bookmarks_undoable", { bookmarks })),
+	undoBookmarkAddition: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<UndoneBookmarkAddition, IpcError>(__TAURI_INVOKE("undo_bookmark_addition", { id })),
+	removeBookmarksUndoable: (book: string & { readonly __brand: "BookId" }, pages: number[]) => typedError<ClearedBookmarksUndo, IpcError>(__TAURI_INVOKE("remove_bookmarks_undoable", { book, pages })),
+	clearBookmarksUndoable: (books: (string & { readonly __brand: "BookId" })[]) => typedError<ClearedBookmarksUndo, IpcError>(__TAURI_INVOKE("clear_bookmarks_undoable", { books })),
 	bookPlace: (book: string & { readonly __brand: "BookId" }) => typedError<{
 	id: string & { readonly __brand: "BookId" },
 	title: string,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
 	series: string & { readonly __brand: "SeriesId" },
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
@@ -133,7 +153,15 @@ export const commands = {
 	dismissLibraryUndo: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<null, IpcError>(__TAURI_INVOKE("dismiss_library_undo", { id })),
 	markSeriesRead: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<(string & { readonly __brand: "BookId" })[], IpcError>(__TAURI_INVOKE("mark_series_read", { series })),
 	openBook: (id: string & { readonly __brand: "BookId" }, undecodable: ProbedFormat[]) => typedError<OpenedBook, IpcError>(__TAURI_INVOKE("open_book", { id, undecodable })),
-	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, generation })),
+	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, cause: ReadyCause, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, cause, generation })),
+	listBookFolder: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("list_book_folder", { id })),
+	pagePanels: (request: PagePanelsRequest) => typedError<{ kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] } | null, IpcError>(__TAURI_INVOKE("page_panels", { request })),
+	pageCameTooLate: (path: string & { readonly __brand: "PagePath" }) => __TAURI_INVOKE<boolean>("page_came_too_late", { path }),
+	panelExportCapabilities: () => __TAURI_INVOKE<PanelExportCapabilities>("panel_export_capabilities"),
+	previewPanelExport: (request: PanelPreviewRequest) => typedError<PanelPreview, IpcError>(__TAURI_INVOKE("preview_panel_export", { request })),
+	discardPanelExport: (token: string) => __TAURI_INVOKE<void>("discard_panel_export", { token }),
+	savePanelExport: (token: string, onWriting: Channel<null>) => typedError<PanelExportOutcome, IpcError>(__TAURI_INVOKE("save_panel_export", { token, onWriting })),
+	sharePanelExport: (token: string) => typedError<PanelExportOutcome, IpcError>(__TAURI_INVOKE("share_panel_export", { token })),
 	dropReadyBook: (generation: string) => __TAURI_INVOKE<void>("drop_ready_book", { generation }),
 	fileToOpen: () => typedError<{
 	book: string & { readonly __brand: "BookId" },
@@ -147,7 +175,7 @@ export const commands = {
 	readingRestored: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number, arrival: ReadingArrival) => typedError<null, IpcError>(__TAURI_INVOKE("reading_restored", { id, page, utcOffset, arrival })),
 	turnedPastEnd: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("turned_past_end", { id })),
 	pageShown: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number) => typedError<null, IpcError>(__TAURI_INVOKE("page_shown", { id, page, utcOffset })),
-	closeBook: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("close_book", { id })),
+	closeBook: (id: string & { readonly __brand: "BookId" }, generation: number) => typedError<null, IpcError>(__TAURI_INVOKE("close_book", { id, generation })),
 	readingHistory: (after: string & { readonly __brand: "HistoryCursor" } | null, of: HistoryOf) => typedError<HistoryPage, IpcError>(__TAURI_INVOKE("reading_history", { after, of })),
 	removeFromHistory: (book: string & { readonly __brand: "BookId" }) => typedError<number | null, IpcError>(__TAURI_INVOKE("remove_from_history", { book })),
 	restoreToHistory: (book: string & { readonly __brand: "BookId" }, mark: number | null) => typedError<null, IpcError>(__TAURI_INVOKE("restore_to_history", { book, mark })),
@@ -171,6 +199,7 @@ export const commands = {
 	secondsPerPage: number | null,
 } | null, IpcError>(__TAURI_INVOKE("reading_summary", { id })),
 	orientScreen: (orientation: ScreenOrientation) => typedError<null, IpcError>(__TAURI_INVOKE("orient_screen", { orientation })),
+	screenOrientationSupported: () => typedError<boolean, IpcError>(__TAURI_INVOKE("screen_orientation_supported")),
 	changeFullScreen: (change: FullScreenChange) => typedError<boolean, IpcError>(__TAURI_INVOKE("change_full_screen", { change })),
 	libraryListing: () => typedError<LibraryListing, IpcError>(__TAURI_INVOKE("library_listing")),
 	setLibraryListing: (listing: LibraryListing) => typedError<null, IpcError>(__TAURI_INVOKE("set_library_listing", { listing })),
@@ -186,6 +215,8 @@ export const commands = {
 	chapterOf: string | null,
 } | null, IpcError>(__TAURI_INVOKE("library_spelling_suggestion", { search, listed })),
 	missingLibraryFolders: () => typedError<MissingFolder[], IpcError>(__TAURI_INVOKE("missing_library_folders")),
+	/**  Names each folder left out of the missing ones because it only waits to be read again, once, for the app to rescan. */
+	waitingLibraryFolders: () => typedError<(string & { readonly __brand: "FolderId" })[], IpcError>(__TAURI_INVOKE("waiting_library_folders")),
 	seriesMissingFolder: (id: string & { readonly __brand: "SeriesId" }) => typedError<{
 	folder: LibraryFolder,
 	problem: FolderProblem,
@@ -223,8 +254,10 @@ export const commands = {
 	forgetFolderScans: (forgotten: (number & { readonly __brand: "ScanId" })[]) => __TAURI_INVOKE<void>("forget_folder_scans", { forgotten }),
 	removeBooksOfEmptiedFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<BooksRemoval, IpcError>(__TAURI_INVOKE("remove_books_of_emptied_folder", { id })),
 	foundLibrary: () => __TAURI_INVOKE<{
-	series: number,
-	books: number,
+	/**  Left out while that library or this one leaves 18+ series out, since any number could count theirs. */
+	series: number | null,
+	/**  Left out while that library or this one leaves 18+ series out, since any number could count theirs. */
+	books: number | null,
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	lastBackupAtMs: number | null,
 } | null>("found_library"),
@@ -249,6 +282,7 @@ export const commands = {
 	shownProblemReport: () => __TAURI_INVOKE<{
 	code: ReportCode,
 	version: string,
+	device: string | null,
 	system: string | null,
 	log: string[],
 } | null>("shown_problem_report"),
@@ -272,7 +306,13 @@ export const commands = {
 	declineCrashReport: () => typedError<null, IpcError>(__TAURI_INVOKE("decline_crash_report")),
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
 	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
-	changeAutomaticBackups: (settings: AutomaticBackups) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
+	changeAutomaticBackups: (settings: BackupSettingsChange_Deserialize) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
+	/**  Asks for a folder for backups alone, keeps it and backs up into it at once. */
+	chooseBackupsFolder: () => typedError<BackupsFolderPick, IpcError>(__TAURI_INVOKE("choose_backups_folder")),
+	/**  Every piece of backup work under way, with the results nobody was told of yet. */
+	backupWork: () => __TAURI_INVOKE<BackupWorkList>("backup_work"),
+	/**  Takes the result of a piece of work that ended, answering whether it was still there to take, so only one page ever tells it. */
+	takeBackupResult: (id: number) => typedError<boolean, IpcError>(__TAURI_INVOKE("take_backup_result", { id })),
 	backUpNow: () => typedError<BackUpNow, IpcError>(__TAURI_INVOKE("back_up_now")),
 	saveBackupCopy: (password: string | null) => typedError<SavedCopy, IpcError>(__TAURI_INVOKE("save_backup_copy", { password })),
 	chooseBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_backup")),
@@ -280,10 +320,16 @@ export const commands = {
 	openSealedBackup: (handle: string, password: string) => typedError<OpenedBackup, IpcError>(__TAURI_INVOKE("open_sealed_backup", { handle, password })),
 	discardChosenBackup: (handle: string) => __TAURI_INVOKE<void>("discard_chosen_backup", { handle }),
 	restoreBackup: (handle: string) => typedError<RestoreOutcome, IpcError>(__TAURI_INVOKE("restore_backup", { handle })),
-	undoRestore: (safetyCopy: RecentId) => typedError<UndoOutcome, IpcError>(__TAURI_INVOKE("undo_restore", { safetyCopy })),
+	undoRestore: (safetyCopy: SafetyCopyId) => typedError<UndoOutcome, IpcError>(__TAURI_INVOKE("undo_restore", { safetyCopy })),
+	/**  The day, as `2026-12-20`, of the newest backup an earlier install left in the home folder, when there is one. */
+	homeBackupMadeOn: () => typedError<string | null, IpcError>(__TAURI_INVOKE("home_backup_made_on")),
+	/**  Chooses the newest backup an earlier install left in the home folder that reads as one, as picking its file would, or answers why the newest was refused when none of those tried does; `unreadable` names the files the page found damaged with their password, which are left out. */
+	chooseHomeBackup: (unreadable: string[]) => typedError<HomeBackupChosen, IpcError>(__TAURI_INVOKE("choose_home_backup", { unreadable })),
 	recentBackups: () => typedError<RecentBackup[], IpcError>(__TAURI_INVOKE("recent_backups")),
 	foldersToLink: () => typedError<FoldersToLink, IpcError>(__TAURI_INVOKE("folders_to_link")),
 	putOffLinkingFolders: () => typedError<null, IpcError>(__TAURI_INVOKE("put_off_linking_folders")),
+	/**  Stops asking for a folder a restored backup named. */
+	giveUpLinkingFolder: (folder: FolderToLink) => typedError<null, IpcError>(__TAURI_INVOKE("give_up_linking_folder", { folder })),
 	clearCachedPages: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_cached_pages")),
 	clearCovers: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_covers")),
 	showTrayMenu: (menu: TrayMenu) => typedError<null, IpcError>(__TAURI_INVOKE("show_tray_menu", { menu })),
@@ -301,8 +347,10 @@ export const commands = {
 
 /** Events */
 export const events = {
+	backupWorkChanged: makeEvent<BackupWorkChanged>("backup-work-changed"),
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
 	folderCountVisibilityChanged: makeEvent<FolderCountVisibilityChanged>("folder-count-visibility-changed"),
+	folderPickedTooLate: makeEvent<FolderPickedTooLate>("folder-picked-too-late"),
 	folderScanChanged: makeEvent<FolderScanChanged>("folder-scan-changed"),
 	folderScansReplaced: makeEvent<FolderScansReplaced>("folder-scans-replaced"),
 	libraryChanged: makeEvent<LibraryChanged>("library-changed"),
@@ -325,6 +373,11 @@ export type AccentColours = {
 	dark: number,
 	lightText: number,
 	darkText: number,
+};
+
+export type AddedBookmarksUndo = {
+	added: ClearedBookmarks[],
+	undo: number & { readonly __brand: "LibraryUndoId" } | null,
 };
 
 export type AddedFolder = { scan: number & { readonly __brand: "ScanId" } } | ScanEnded;
@@ -375,12 +428,14 @@ export type AutomaticBackups = {
 	keep: Keep,
 };
 
-export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeEdge; touchY: number | null; corner: number | null } | { kind: "moved"; progress: number | null; edge?: SwipeEdge | null; touchY?: number | null; corner?: number | null } | { kind: "released"; progress: number | null; velocity: number | null } | { kind: "cancelled" };
+export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeEdge; touchY: number | null } | { kind: "moved"; progress: number | null; edge?: SwipeEdge | null; touchY?: number | null } | { kind: "released"; progress: number | null; velocity: number | null } | { kind: "cancelled" };
 
 /**  How "Back up now" ended. */
 export type BackUpNow = { kind: "written"; place: BackupPlace } | 
 /**  The library holds nothing a restore would bring back beyond its home folder's name and its preferences. */
-{ kind: "nothingToBackUp" } | { kind: "failed"; failure: FailureKind };
+{ kind: "nothingToBackUp" } | 
+/**  A restore replaced the library while the backup of it was being written. */
+{ kind: "stopped" } | { kind: "failed"; failure: FailureKind };
 
 export type BackupHolds = {
 	books: number,
@@ -392,21 +447,96 @@ export type BackupHolds = {
 export type BackupPlace = 
 /**  The Backups folder inside the person's home folder. */
 "homeBackups" | 
+/**  The folder the person chose for backups alone, which holds them directly. */
+"chosenFolder" | 
 /**  The app's own `backups` folder, erased with the app. */
 "insideApp";
+
+export type BackupSettingsChange = BackupSettingsChange_Serialize | BackupSettingsChange_Deserialize;
+
+export type BackupSettingsChange_Deserialize = {
+	on?: boolean | null,
+	every?: Every | null,
+	keep?: Keep | null,
+};
+
+export type BackupSettingsChange_Serialize = {
+	on?: boolean | null,
+	every?: Every | null,
+	keep?: Keep | null,
+};
+
+/**  Where a backup to restore was asked for from. */
+export type BackupSource = { kind: "file" } | { kind: "recent"; id: RecentId } | { kind: "home"; 
+/**  The day in the backup's name once newer ones there could not be read, which the result names. */
+olderDay: string | null };
+
+export type BackupStage = 
+/**  A backup already under way is let finish first, before a folder chosen meanwhile takes effect. */
+"waiting" | 
+/**  A system picker is open, so the work waits for the person. */
+"picking" | "gettingFile" | "checking" | "keepingCopy" | "restoring" | "saving";
 
 /**  What the Backups page shows about automatic backups. */
 export type BackupStatus = {
 	settings: AutomaticBackups,
 	lastBackup: LastBackup | null,
+	destination: BackupPlace,
+	/**  Where the folder chosen for backups alone is, while there is one, as "Internal storage › Documents › Backups". */
+	chosenFolder: string | null,
 	/**  The last failure, only when no backup succeeded after it. */
 	failure: LastFailure | null,
 	/**  Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs. */
 	late: boolean,
-	/**  Why backups go inside the app instead of the home folder's Backups folder, and since when. */
+	/**  Why backups go inside the app instead of the folder they are meant for, and since when. */
 	folderProblem: HomeFolderProblem | null,
 	historyLeftOut: HistoryLeftOutShown | null,
+	/**  When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number. */
+	stoppedSinceMs: number | null,
 };
+
+/**  One piece of backup work, running until it has an outcome. */
+export type BackupWork = {
+	id: number,
+	kind: BackupWorkKind,
+	stage: BackupStage,
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	beganAtMs: number,
+	fetched: Fetched | null,
+	outcome: BackupWorkOutcome | null,
+	/**  Begun before the app was closed and settled at this launch, so no page of this run began it. */
+	settledAtLaunch: boolean,
+};
+
+export type BackupWorkChanged = BackupWorkList;
+
+export type BackupWorkKind = { kind: "gettingFile"; source: BackupSource } | 
+/**  A restore, with the backup its confirmation showed, which a restore an earlier run of the app began no longer has. */
+{ kind: "restoring"; source: BackupSource; previewed: Previewed | null } | 
+/**  The restore of a safety copy, with what its confirmation showed when one was chosen from Recent. */
+{ kind: "undoing"; previewed: Previewed | null } | { kind: "backingUp" } | { kind: "savingCopy" } | { kind: "automaticRun" };
+
+/**  Every piece of work in the order it began, with a number that grows at each change, so a list read late never replaces a newer one heard first. */
+export type BackupWorkList = {
+	revision: number,
+	works: BackupWork[],
+};
+
+/**  How a piece of work ended, as its command answers it. */
+export type BackupWorkOutcome = { kind: "chosen"; chosen: ChosenBackup } | { kind: "chosenAtHome"; home: HomeBackupChosen } | { kind: "restoreEnded"; outcome: RestoreOutcome } | 
+/**  A restore or its Undo stopped before its end, as the app was closed or on an error of its own, and the library's own mark tells that nothing changed. */
+{ kind: "notFinished" } | { kind: "undoEnded"; outcome: UndoOutcome } | { kind: "backedUp"; outcome: BackUpNow } | { kind: "copySaved"; outcome: SavedCopy } | 
+/**  An automatic run ended, which the status on the Backups page tells and no notice does. */
+{ kind: "automaticRunEnded" } | 
+/**  The work stopped on an error of the app's own; of a restore or its Undo, nothing tells whether it happened. */
+{ kind: "broke" };
+
+/**  How asking for a folder for backups alone ended. */
+export type BackupsFolderPick = "cancelled" | 
+/**  Backups go there from now on, and one is already on its way. */
+"chosen" | 
+/**  Android lets the app only read the folder, so backups go where they went. */
+"readOnly";
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */
 export type BookDamage = {
@@ -434,6 +564,9 @@ export type BookPage = {
 export type BookPlace = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
 	series: string & { readonly __brand: "SeriesId" },
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
@@ -511,7 +644,7 @@ export type CheckedForUpdates = {
 };
 
 /**  How choosing a backup to restore ended; a handle names the backup the restore then uses. */
-export type ChosenBackup = { kind: "cancelled" } | { kind: "refused"; refusal: Refusal } | { kind: "needsPassword"; handle: string } | { kind: "preview"; handle: string; preview: RestorePreview };
+export type ChosenBackup = { kind: "cancelled" } | { kind: "refused"; refusal: Refusal } | { kind: "needsPassword"; handle: string } | { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "safetyCopy"; handle: string; preview: RestorePreview };
 
 export type ChosenHomeFolder = {
 	location: string,
@@ -521,6 +654,11 @@ export type ChosenHomeFolder = {
 export type ClearedBookmarks = {
 	book: string & { readonly __brand: "BookId" },
 	pages: number[],
+};
+
+export type ClearedBookmarksUndo = {
+	cleared: ClearedBookmarks[],
+	undo: number & { readonly __brand: "LibraryUndoId" } | null,
 };
 
 export type ColourRoles = {
@@ -547,6 +685,10 @@ export type ColourRoles = {
 export type CopyFailure = 
 /**  The copy could not be made or written, and any document begun for it was deleted. */
 "unwritable" | 
+/**  The picked file already holds something and cannot be replaced without risking it, so it was left as it is. */
+"nameTaken" | 
+/**  The provider does not say whether the picked file holds something, so it was left as it is. */
+"placeRefused" | 
 /**  Sealing the copy needs more memory than this device gives. */
 "needsMoreMemory" | 
 /**  The library holds more than a backup may. */
@@ -605,7 +747,9 @@ export type DropMode =
 /**  Copies the files and folders into the home folder. */
 "copy";
 
-export type DropOutcome = { kind: "reading"; book: string & { readonly __brand: "BookId" }; isInLibrary: boolean } | { kind: "added"; folders: FolderScan[] } | { kind: "copied"; files: number };
+export type DropOutcome = { kind: "reading"; book: string & { readonly __brand: "BookId" }; isInLibrary: boolean } | { kind: "added"; folders: FolderScan[] } | { kind: "copied"; 
+/**  Left out while 18+ series are, since the files copied could be some of theirs. */
+files: number | null };
 
 /**  What a drop would hold, read from the dragged paths alone. */
 export type DropSummary = {
@@ -646,14 +790,22 @@ export type FailureKind = "outOfSpace" | "unwritable" |
 /**  The run stopped on an error of the app's own, its native library failing to load included. */
 "crashed";
 
+/**  How much of a file has arrived, and the size its provider lists when it lists one, which may be wrong. */
+export type Fetched = {
+	/**  Crosses as a plain number, which holds every size a backup may have exactly. */
+	bytes: number,
+	listedBytes: number | null,
+};
+
+/**  Each count is left out, unless it is zero, while 18+ series are, since a file changed or unread could be one of theirs. */
 export type FileChanges = {
-	added: number,
-	updated: number,
-	moved: number,
-	removed: number,
-	unreadableBooks: number,
-	unsupportedBooks: number,
-	unreadableFolders: number,
+	added: number | null,
+	updated: number | null,
+	moved: number | null,
+	removed: number | null,
+	unreadableBooks: number | null,
+	unsupportedBooks: number | null,
+	unreadableFolders: number | null,
 };
 
 export type FileOpenRequested = null;
@@ -693,13 +845,18 @@ export type FolderPage = {
 	next: string & { readonly __brand: "FolderCursor" } | null,
 };
 
+/**  A folder was picked after the app had stopped waiting for one, so nothing came of it. */
+export type FolderPickedTooLate = null;
+
 export type FolderProblem = { kind: "missing" } | { kind: "driveDisconnected" } | { kind: "lostAccess" } | { kind: "looksEmpty" } | { kind: "needsSignIn"; share: NetworkShare } | { kind: "needsMounting"; share: NetworkShare } | { kind: "shareUnreachable"; share: NetworkShare };
 
 export type FolderProblemKind = 
 /**  The folder was moved, deleted or its grant revoked, so choosing it again fixes it. */
 "unreachable" | 
 /**  The folder's documents provider refuses to open a file for writing or to rename one, so only another folder fixes it. */
-"cannotHoldBackups";
+"cannotHoldBackups" | 
+/**  The app can no longer read which folder was chosen, so only choosing one again fixes it. */
+"choiceLost";
 
 export type FolderRescan = {
 	id: string & { readonly __brand: "FolderId" },
@@ -709,12 +866,18 @@ export type FolderRescan = {
 };
 
 export type FolderScan = {
+	folder?: string & { readonly __brand: "FolderId" } | null,
 	name: string,
-	series: number,
-	books: number,
-	unreadableBooks: number,
-	unsupportedBooks: number,
-	unreadableFolders: number,
+	/**  Left out, unless none were found, while 18+ series are, since any other number could count theirs. */
+	series: number | null,
+	/**  Left out, unless none were found, while 18+ series are, since any other number could count theirs. */
+	books: number | null,
+	/**  Left out, unless none were found, while 18+ series are, since a file left unread could be one of theirs. */
+	unreadableBooks: number | null,
+	/**  Left out, unless none were found, while 18+ series are, since a file left unread could be one of theirs. */
+	unsupportedBooks: number | null,
+	/**  Left out, unless none were found, while 18+ series are, since a folder left unread could be one of theirs. */
+	unreadableFolders: number | null,
 	skippedTypes?: SkippedType[],
 };
 
@@ -736,6 +899,8 @@ export type FolderToLink = {
 
 /**  The folders the last restored backup named that this library still lacks, for the card that asks for them to be linked again. */
 export type FoldersToLink = {
+	/**  This library came from a backup, until that restore is undone. */
+	restored: boolean,
 	folders: FolderToLink[],
 	putOff: boolean,
 };
@@ -744,15 +909,17 @@ export type FoldersToLink = {
 export type FoundDetail = "reasons" | "titlesOnly";
 
 export type FoundLibrary = {
-	series: number,
-	books: number,
+	/**  Left out while that library or this one leaves 18+ series out, since any number could count theirs. */
+	series: number | null,
+	/**  Left out while that library or this one leaves 18+ series out, since any number could count theirs. */
+	books: number | null,
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	lastBackupAtMs: number | null,
 };
 
 export type FoundSeries = {
 	series: LibrarySeries,
-	/**  The first fields the words matched, the title first, then tags, then people; empty for a search with no words. */
+	/**  The first fields the words matched, the title first, then tags, then people, then a chapter's title; empty for a search with no words. */
 	matched: SeriesMatch[],
 	place: ReadingPlace | null,
 };
@@ -767,6 +934,9 @@ export type FullScreenChange = "toggle" | "leave";
 export type HistoryEntry = {
 	book: string & { readonly __brand: "BookId" },
 	bookTitle: string,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
 	series: string & { readonly __brand: "SeriesId" },
 	seriesNumber: number,
 	seriesTitle: string,
@@ -798,8 +968,10 @@ export type HistoryMark = number;
 export type HistoryOf = { kind: "everything" } | { kind: "series"; series: string & { readonly __brand: "SeriesId" } } | { kind: "book"; book: string & { readonly __brand: "BookId" } } | 
 /**  The latest session of each book started and not finished, for the library's Continue reading row. */
 { kind: "unfinished" } | 
-/**  The latest session of each book read since History was cleared or the book removed from it, whose series or book title holds `matching` when it isn't empty. */
-{ kind: "books"; matching: string };
+/**  The latest session of each book read since History was cleared or the book removed from it, whose series title, book title or name by number holds `matching` when it isn't empty. */
+{ kind: "books"; matching: string; 
+/**  Absent while the interface shows no book by its number. */
+names?: NumberedNames | null };
 
 export type HistoryPage = {
 	entries: HistoryEntry[],
@@ -811,7 +983,17 @@ export type HistorySeries = {
 	title: string,
 };
 
-export type HomeArrival = "moved" | "moveFailed";
+export type HomeArrival = "moved" | "moveFailed" | "driveUnfit";
+
+/**  The backup taken from the ones an earlier install left in the home folder, with the day in its name. */
+export type HomeBackupChosen = {
+	/**  The file it was read from, by which the page has it left out once its password shows it damaged. */
+	file: string | null,
+	madeOn: string | null,
+	/**  A newer one there could not be read, so this is not the newest. */
+	skippedNewer: boolean,
+	chosen: ChosenBackup,
+};
 
 export type HomeChoice = { kind: "current" } | { kind: "found"; library: FoundLibrary } | { kind: "foundFromANewerVersion" } | { kind: "overlapsHome" } | { kind: "empty" };
 
@@ -847,9 +1029,9 @@ export type IpcError = {
 	message: string,
 };
 
-export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
+export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookTookTooLong" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
 /**  The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached. */
-"backupsUnavailable" | "internal";
+"backupsUnavailable" | "internal" | "bookmarkNoteContainsNul" | "bookmarkNotesUnavailable" | "bookmarkNotePageOutOfRange" | "bookmarkChangeUnavailable";
 
 export type Keep = "three" | "seven" | "fourteen" | "thirty";
 
@@ -877,6 +1059,8 @@ export type LastBackup = {
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	atMs: number,
 	place: BackupPlace,
+	/**  Where the folder chosen for backups alone was when it was written there, which may not be the one chosen now. */
+	location: string | null,
 };
 
 export type LastFailure = {
@@ -957,6 +1141,9 @@ export type LibrarySearch = {
 	text: string,
 	filter: LibraryFilter,
 };
+
+/**  One list of series the Library shows: all of them, or one of the parts it is tabbed or grouped by. */
+export type LibrarySection = { kind: "all" } | { kind: "category"; id: string & { readonly __brand: "CategoryId" } } | { kind: "categoryless" } | { kind: "folder"; id: string & { readonly __brand: "FolderId" } } | { kind: "writer"; name: string } | { kind: "writerless" };
 
 export type LibrarySeries = {
 	id: string & { readonly __brand: "SeriesId" },
@@ -1072,6 +1259,18 @@ export type NumberedName = {
 	number: number,
 };
 
+/**  How the interface names a book by its numbers, `{first}` and `{last}` standing for them. */
+export type NumberedNames = {
+	volume: string,
+	volumes: string,
+	chapter: string,
+	chapters: string,
+	/**  What the interface writes between a number's whole part and its fraction. */
+	decimalMark: string,
+	/**  What the interface writes between a large number's groups of digits. */
+	groupMark: string,
+};
+
 export type OnCovers = {
 	showsUnreadCount: boolean,
 	showsVolumeAndChapterCounts: boolean,
@@ -1081,13 +1280,17 @@ export type OnCovers = {
 	showsContinueButton: boolean,
 };
 
-/**  How opening a backup sealed with a password ended; every outcome but a preview, damage and an expired handle keeps the backup for another try. */
-export type OpenedBackup = { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "wrongPassword" } | { kind: "passwordEmpty" } | { kind: "passwordTooLong" } | { kind: "needsMoreMemory" } | { kind: "damaged" } | { kind: "expired" };
+/**  How opening a backup sealed with a password ended; every outcome but a preview, a refusal and an expired handle keeps the backup for another try. */
+export type OpenedBackup = { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "wrongPassword" } | { kind: "passwordEmpty" } | { kind: "passwordTooLong" } | { kind: "needsMoreMemory" } | 
+/**  The backup itself failed once its password was right, and is let go of. */
+{ kind: "refused"; refusal: Refusal } | { kind: "expired" };
 
 export type OpenedBook = {
 	id: string & { readonly __brand: "BookId" },
+	generation?: number | null,
 	title: string,
 	series: string & { readonly __brand: "SeriesId" },
+	newSeriesFolder?: string & { readonly __brand: "FolderId" } | null,
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
 	seriesTitle: string,
@@ -1122,9 +1325,69 @@ export type PageDimensions = {
 	height: number,
 };
 
+/**  A rectangle in original page pixels measured from the upper-left corner. */
+export type PagePanelRect = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+};
+
+/**  Original page dimensions and, when confidently detected, rectangles in reading order. */
+export type PagePanels = { kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] };
+
+export type PagePanelsRequest = {
+	path: string & { readonly __brand: "PagePath" },
+	direction: ReadingDirection,
+};
+
 export type PageTurn = "previous" | "next";
 
+export type PanelExportCapabilities = {
+	save: boolean,
+	share: boolean,
+};
+
+export type PanelExportOutcome = "cancelled" | "expired" | "failed" | 
+/**  The chosen place does not say whether the name belongs to a file that is already there. */
+"placeRefused" | 
+/**  The file the reader agreed to replace was emptied, and the picture is not in it. */
+"oldFileGone" | 
+/**  The save or share before it has not ended. */
+"busy" | 
+/**  Too many shared crops can still be read by the apps they went to. */
+"tooManyShares" | "saved" | "shared" | "unavailable";
+
+export type PanelPreview = { kind: "ready"; token: string; pngBase64: string } | 
+/**  The crop makes a larger image than the app hands over. */
+{ kind: "tooLarge" } | 
+/**  The page is stored in a way whose shown pixels cannot be cropped. */
+{ kind: "unsupported" } | 
+/**  The page was hidden, turned into another book's or closed meanwhile. */
+{ kind: "expired" };
+
+export type PanelPreviewRequest = {
+	path: string & { readonly __brand: "PagePath" },
+	generation: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	pageWidth: number,
+	pageHeight: number,
+	turn: PanelTurn,
+};
+
+/**  How far clockwise the reader had turned the page when its crop was opened. */
+export type PanelTurn = "upright" | "quarter" | "half" | "threeQuarters";
+
 export type Platform = "android" | "ios" | "macos" | "windows" | "linux";
+
+/**  A backup as its confirmation showed it, with the handle it is kept under should the restore be refused for now. */
+export type Previewed = {
+	handle: string,
+	preview: RestorePreview,
+};
 
 /**  A format the webview may be unable to show, which it tries before asking for pages, limited to the formats pages can be transcoded from. */
 export type ProbedFormat = "webp" | "jxl";
@@ -1132,6 +1395,7 @@ export type ProbedFormat = "webp" | "jxl";
 export type ProblemReportPreview = {
 	code: ReportCode,
 	version: string,
+	device: string | null,
 	system: string | null,
 	log: string[],
 };
@@ -1192,6 +1456,9 @@ export type ReadingWeek = {
 	booksFinished: number,
 	daysInARow: number,
 };
+
+/**  Why a book is made ready, since one only looked at may never be read. */
+export type ReadyCause = "seriesShown" | "upNext";
 
 /**  A backup the Backups page lists under Recent, newest first. */
 export type RecentBackup = {
@@ -1269,9 +1536,9 @@ export type RescanOutcome = {
 /**  How a restore ended; every outcome but a restore and a failure keeps the chosen backup for another try. */
 export type RestoreOutcome = 
 /**  Restored, with the safety copy Undo restores and the folders the backup names that this library lacks. */
-{ kind: "restored"; safetyCopy: RecentId; foldersToLink: FolderToLink[]; 
+{ kind: "restored"; safetyCopy: SafetyCopyId | null; foldersToLink: FolderToLink[]; 
 /**  The oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back. */
-historyLeftOut: HistoryLeftOutShown | null } | { kind: "bookOpen" } | 
+historyLeftOut: HistoryLeftOutShown | null } | { kind: "undone" } | { kind: "bookOpen" } | 
 /**  The handle was let go of: another backup was chosen, the page reloaded or it went untouched too long. */
 { kind: "expired" } | 
 /**  The safety copy could not be written, so nothing was restored. */
@@ -1295,6 +1562,11 @@ export type RestorePreview = {
 
 export type ResultKept = "untilForgotten" | "never";
 
+export type SafetyCopyId = {
+	id: RecentId,
+	digest: string,
+};
+
 /**  How saving a copy through the system's Save picker ended. */
 export type SavedCopy = { kind: "cancelled" } | 
 /**  Saved, with the provider's and the folder's names when Android tells them. */
@@ -1307,7 +1579,11 @@ export type SavedProblemReport = {
 	file: string,
 };
 
-export type ScanCount = { stage: "finding"; found: number } | { stage: "reading"; scanned: number; total: number };
+export type ScanCount = 
+/**  Left out, unless none were found yet, while 18+ series are, since any other number could count theirs. */
+{ stage: "finding"; found: number | null } | 
+/**  Both left out, unless there is nothing to read, while 18+ series are, since any other number could count theirs. */
+{ stage: "reading"; scanned: number | null; total: number | null };
 
 export type ScanEnded = {
 	scan: number & { readonly __brand: "ScanId" },
@@ -1322,7 +1598,7 @@ export type ScanTask = { kind: "adding"; startedBy: StartedBy; beingAdded: Folde
 
 export type ScreenOrientation = "followDevice" | 
 /**  Upright on phones and turning with the device on tablets, as the rest of the app is laid out. */
-"portraitOnPhones";
+"portraitOnPhones" | "portrait" | "landscape";
 
 export type SentProblemReport = {
 	code: ReportCode,
@@ -1339,6 +1615,8 @@ export type SeriesBook = {
 	/**  Counting from 1 in the series' order, whichever of its books a list holds. */
 	position: number,
 	title: string,
+	/**  The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name. */
+	ownTitle: string | null,
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	/**  When the library first found the book, in milliseconds since the Unix epoch; it crosses as a plain number, which holds every such date exactly. */
@@ -1424,11 +1702,15 @@ export type SeriesLabels = {
 /**  A field of a series the searched words matched, named with the words it holds. */
 export type SeriesMatch = { field: "title" } | { field: "tag"; name: string } | 
 /**  The role is absent for a person their books credit without one. */
-{ field: "person"; name: string; role: CreditRole | null };
+{ field: "person"; name: string; role: CreditRole | null } | 
+/**  The first chapter in reading order whose own title, from its file's details, holds the words. */
+{ field: "chapterTitle"; title: string };
 
 export type SeriesNeighbour = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
+	/**  The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name. */
+	ownTitle: string | null,
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	reading: BookReading,
@@ -1500,6 +1782,8 @@ export type SeriesVolume = {
 	bookCount: number,
 	readCount: number,
 	pageCount: number | null,
+	/**  Where the volume's first chapter comes among all the series' books, counted from one; the rest follow it. */
+	firstPosition: number,
 	upNext: SeriesBook | null,
 };
 
@@ -1507,7 +1791,8 @@ export type SignInOutcome = "signedIn" | "cancelled" | "failed";
 
 export type SkippedType = {
 	fileType: FileType,
-	files: number,
+	/**  Left out while 18+ series are, since a file skipped could be one of theirs. */
+	files: number | null,
 	firstLocations: string[],
 };
 
@@ -1589,6 +1874,8 @@ export type Theme = "light" | "dark";
 
 export type ThemePreference = "system" | "light" | "dark";
 
+export type TouchFeedback = "toggleOn" | "toggleOff" | "selection" | "confirm";
+
 export type TrayItemChosen = "screenshotMode" | "continueReading";
 
 export type TrayMenu = {
@@ -1612,6 +1899,10 @@ export type UndoOutcome = "undone" | "bookOpen" |
 "failed";
 
 export type UndoableCategoryRename = { kind: "renamed"; undo: number & { readonly __brand: "LibraryUndoId" } } | { kind: "nameEmpty" } | { kind: "nameTaken" } | { kind: "gone" };
+
+export type UndoneBookmarkAddition = {
+	removed: ClearedBookmarks[],
+};
 
 export type UpdateNotice = "shown" | "snoozed" | "skipped";
 

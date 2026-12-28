@@ -14,6 +14,7 @@ import type {
 
 import type { KeptHistory } from "#lib/history/history-list.svelte.ts";
 
+import type { KeptPlace } from "./library-place.ts";
 import type { KeptSeries } from "./library-series.svelte.ts";
 import { type ArrangedTab, arrangedTabs } from "./library-tabs.ts";
 import { isSameValue } from "./same-value.ts";
@@ -49,6 +50,8 @@ export interface LibraryScreen {
   readonly groups: readonly KeptGroupOf[];
   readonly continueRow: KeptHistory | undefined;
   readonly usesStandIns: boolean;
+  /** The series being looked at when a new list was still on its way. */
+  readonly place?: KeptPlace | undefined;
 }
 
 export type KeepGroup = () => KeptGroup | undefined;

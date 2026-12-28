@@ -64,6 +64,17 @@ test("keeps the chapters with no number in a last run of their own when the newe
   ]);
 });
 
+test("says which books each run holds by their place in the series", () => {
+  const books = [chapter(9, { first: 14, last: 14 }), chapter(3), chapter(1)];
+
+  const runs = chapterRuns(books).filter((row) => row.kind === "run");
+
+  expect(runs.map(({ positions }) => positions)).toEqual([
+    { first: 9, last: 9 },
+    { first: 1, last: 3 },
+  ]);
+});
+
 test("keys every row apart", () => {
   const rows = chapterRuns(numbered(1, 13, 25));
 

@@ -4,6 +4,12 @@ import { page } from "vitest/browser";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import {
+  newSeriesReadingMode,
+  SeriesReadingDirection,
+  seriesReadingDirection,
+} from "./reading-direction.svelte";
+import { readerHints } from "./reader-hints.svelte";
+import {
   DEFAULT_LOOK,
   ReaderDefaults,
   ReaderSettings,
@@ -17,6 +23,10 @@ function memoryStore() {
   const values = new Map<string, string>();
   return {
     values,
+    get length() {
+      return values.size;
+    },
+    key: (index: number) => [...values.keys()][index] ?? null,
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => {
       values.set(key, value);
@@ -55,6 +65,79 @@ test("keeps a series' own changes to it once they apply to this series only", ()
   ]);
 });
 
+test("defaults existing settings to Original when no valid page filter was saved", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ fit: "width" }),
+  );
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ pageFilter: "invert(1)" }),
+  );
+
+  const settings = new ReaderSettings(store, SERIES, "series");
+
+  expect(settings.look).toMatchObject({
+    pageFilter: "original",
+    pageTurn: "instant",
+  });
+});
+
+test("previews and rolls back a filter without writing any settings", () => {
+  const store = memoryStore();
+  const settings = new ReaderSettings(store, SERIES, "series");
+
+  settings.previewPageFilter("paper");
+
+  expect(settings.visiblePageFilter).toBe("paper");
+  expect(settings.look.pageFilter).toBe("original");
+  expect(store.values.size).toBe(0);
+
+  settings.cancelPageFilter();
+
+  expect(settings.visiblePageFilter).toBe("original");
+  expect(store.values.size).toBe(0);
+});
+
+test("applies a filter to the selected scope and inherits it in other series", () => {
+  const store = memoryStore();
+  const settings = new ReaderSettings(store, SERIES);
+  settings.previewPageFilter("paper");
+  settings.applyPageFilter();
+
+  settings.applyTo("series");
+  settings.previewPageFilter("sepia");
+  settings.applyPageFilter();
+
+  expect(new ReaderSettings(store, SERIES).look.pageFilter).toBe("sepia");
+  expect(
+    new ReaderSettings(store, OTHER_SERIES, "series").look.pageFilter,
+  ).toBe("paper");
+
+  settings.previewPageFilter("greyscale");
+  settings.applyTo("all");
+
+  expect(settings.visiblePageFilter).toBe("paper");
+  expect(new ReaderSettings(store, SERIES, "series").look.pageFilter).toBe(
+    "paper",
+  );
+});
+
+test("cancels back to a saved filter without rewriting it", () => {
+  const store = memoryStore();
+  const settings = new ReaderSettings(store, SERIES);
+  settings.previewPageFilter("highContrast");
+  settings.applyPageFilter();
+  const saved = [...store.values];
+
+  settings.previewPageFilter("original");
+  settings.cancelPageFilter();
+
+  expect(settings.visiblePageFilter).toBe("highContrast");
+  expect([...store.values]).toEqual(saved);
+});
+
 test("follows the shared settings again once they apply to all series", () => {
   const store = memoryStore();
   const settings = new ReaderSettings(store, SERIES);
@@ -66,7 +149,7 @@ test("follows the shared settings again once they apply to all series", () => {
   expect(settings.look.layout).toBe("automatic");
 });
 
-test("reads settings it can't make sense of as the defaults", () => {
+test("keeps the upgrade default while ignoring invalid settings", () => {
   const store = memoryStore();
   store.values.set("omnileaf.readerSettings.all", "{not json");
   store.values.set(
@@ -77,18 +160,149 @@ test("reads settings it can't make sense of as the defaults", () => {
 
   const settings = new ReaderSettings(store, SERIES);
 
-  expect(settings.look).toEqual(DEFAULT_LOOK);
+  expect(settings.look).toEqual({ ...DEFAULT_LOOK, pageTurn: "instant" });
 });
 
-test("turns pages at once until slide is chosen, and keeps the choice", () => {
+test("remembers original size separately from the shared and series fits", () => {
+  const store = memoryStore();
+  const shared = new ReaderDefaults(store);
+  shared.change("fit", "original");
+  const series = new ReaderSettings(store, SERIES);
+  series.applyTo("series");
+  series.change("fit", "height");
+
+  const reloaded = new ReaderSettings(store, SERIES);
+
+  expect(reloaded.look.fit).toBe("height");
+  expect(new ReaderSettings(store, OTHER_SERIES).look.fit).toBe("original");
+  reloaded.applyTo("all");
+  expect(reloaded.look.fit).toBe("original");
+  reloaded.change("fit", "width");
+  reloaded.applyTo("series");
+  reloaded.change("fit", "original");
+  expect(new ReaderSettings(store, SERIES).look.fit).toBe("original");
+  expect(new ReaderDefaults(store).look.fit).toBe("width");
+});
+
+test("starts new readers at Normal and remembers an explicit speed", () => {
   const store = memoryStore();
   const settings = new ReaderSettings(store, SERIES);
-  const first = settings.look.pageTurn;
-  settings.change("pageTurn", "slide");
+  expect(settings.look.pageTurn).toBe("normal");
 
-  const again = new ReaderSettings(store, OTHER_SERIES);
+  settings.change("pageTurn", "fast");
 
-  expect([first, again.look.pageTurn]).toEqual(["instant", "slide"]);
+  expect(new ReaderSettings(store, OTHER_SERIES).look.pageTurn).toBe("fast");
+});
+
+test("preserves Instant for a partial shared look and an explicit series Slide", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ fit: "width" }),
+  );
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ pageTurn: "slide" }),
+  );
+  store.setItem(`omnileaf.readerSettings.scope.${SERIES}`, "series");
+
+  const settings = new ReaderSettings(store, SERIES);
+
+  expect(settings.look.pageTurn).toBe("slide");
+  expect(new ReaderDefaults(store).look.pageTurn).toBe("instant");
+  settings.applyTo("all");
+  expect(settings.look.pageTurn).toBe("instant");
+});
+
+test("inherits the shared speed for a partial series look", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ pageTurn: "slow" }),
+  );
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ fit: "width" }),
+  );
+
+  const settings = new ReaderSettings(store, SERIES, "series");
+
+  expect(settings.look.pageTurn).toBe("slow");
+});
+
+test("keeps the old shared default when only another series has stored preferences", () => {
+  const store = memoryStore();
+  store.setItem(
+    `omnileaf.readerSettings.series.${OTHER_SERIES}`,
+    JSON.stringify({ fit: "height" }),
+  );
+
+  expect(new ReaderSettings(store, SERIES).look.pageTurn).toBe("instant");
+  expect(new ReaderDefaults(store).look.pageTurn).toBe("instant");
+});
+
+test("keeps Instant for an existing partial series in a store without key listing", () => {
+  const { getItem, setItem } = memoryStore();
+  setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ fit: "height" }),
+  );
+
+  const settings = new ReaderSettings({ getItem, setItem }, SERIES, "series");
+
+  expect(settings.look).toMatchObject({ fit: "height", pageTurn: "instant" });
+});
+
+test("keeps Normal after a new reader stores only a series preference", () => {
+  const store = memoryStore();
+  new ReaderSettings(store, SERIES, "series").change("fit", "height");
+
+  expect(new ReaderSettings(store, OTHER_SERIES).look.pageTurn).toBe("normal");
+});
+
+test("keeps the previous default when a guide was seen before upgrading", () => {
+  localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
+});
+
+test("keeps Instant on upgrade with only a saved reading mode for new series", () => {
+  localStorage.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
+  newSeriesReadingMode().choose("longStrip");
+  expect(readerSettings(OTHER_SERIES).look.pageTurn).toBe("instant");
+});
+
+test("keeps Normal when a fresh reader chooses a default reading mode first", () => {
+  newSeriesReadingMode().choose("rightToLeft");
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
+});
+
+test("keeps Normal when a fresh reader turns off the tap guide before opening a book", () => {
+  readerHints().turnTapGuide(false);
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
+});
+
+test("keeps Instant when a reader with legacy hints changes the tap guide", () => {
+  localStorage.setItem("omnileaf.readerHints.tapGuide", "on");
+
+  readerHints().turnTapGuide(false);
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
+});
+
+test("keeps Normal after a fresh reader chooses a series reading direction", () => {
+  seriesReadingDirection(SERIES, null, null).choose("rightToLeft");
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
+});
+
+test("leaves a fresh profile unwritten when reader settings are only read", () => {
+  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
+  expect(localStorage.getItem("omnileaf.readerSettings.all")).toBeNull();
 });
 
 test("leaves the volume keys to the volume until turned on", () => {
@@ -345,4 +559,191 @@ test("starts a book outside the library on All series on an Android phone", asyn
   await page.viewport(400, 800);
 
   expect(readerSettings("").scope).toBe("all");
+});
+
+test("shows page counts for new readers and older stored looks", () => {
+  const store = memoryStore();
+  expect(new ReaderSettings(store, SERIES).look.showsPageCount).toBe(true);
+
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ fit: "width" }),
+  );
+  const { showsPageCount, fit, pageTurn } = new ReaderSettings(store, SERIES)
+    .look;
+
+  expect({ showsPageCount, fit, pageTurn }).toEqual({
+    showsPageCount: true,
+    fit: "width",
+    pageTurn: "instant",
+  });
+});
+
+test("inherits page count visibility and restores an explicit series override", () => {
+  const store = memoryStore();
+  new ReaderDefaults(store).change("showsPageCount", false);
+  const settings = new ReaderSettings(store, SERIES, "series");
+  expect(settings.look.showsPageCount).toBe(false);
+
+  settings.change("showsPageCount", true);
+  const reopened = new ReaderSettings(store, SERIES);
+
+  expect(reopened.look.showsPageCount).toBe(true);
+  expect(new ReaderSettings(store, OTHER_SERIES).look.showsPageCount).toBe(
+    false,
+  );
+  reopened.applyTo("all");
+  expect(reopened.look.showsPageCount).toBe(false);
+  reopened.applyTo("series");
+  expect(reopened.look.showsPageCount).toBe(true);
+});
+
+test("ignores malformed page count values without discarding other settings", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ showsPageCount: "false", background: "grey" }),
+  );
+  expect(new ReaderSettings(store, SERIES).look.showsPageCount).toBe(true);
+  new ReaderDefaults(store).change("showsPageCount", false);
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ showsPageCount: 1, fit: "height" }),
+  );
+
+  const { showsPageCount, background, fit } = new ReaderSettings(
+    store,
+    SERIES,
+    "series",
+  ).look;
+
+  expect({ showsPageCount, background, fit }).toEqual({
+    showsPageCount: false,
+    background: "grey",
+    fit: "height",
+  });
+});
+
+test("reads a saved custom arrangement and ignores a series arrangement with duplicate actions", () => {
+  const store = memoryStore();
+  const customTapZones = {
+    left: "controls",
+    middle: "previous",
+    right: "next",
+  };
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ tapZones: "custom", customTapZones }),
+  );
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({
+      customTapZones: { left: "next", middle: "previous", right: "next" },
+    }),
+  );
+  store.setItem(`omnileaf.readerSettings.scope.${SERIES}`, "series");
+
+  expect(new ReaderDefaults(store).look).toMatchObject({
+    tapZones: "custom",
+    customTapZones,
+  });
+  expect(new ReaderSettings(store, SERIES).look).toMatchObject({
+    tapZones: "custom",
+    customTapZones,
+  });
+});
+
+test("uses the folder preset before the global default, also once set back to Automatic", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
+
+  const inherited = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    false,
+    "longStrip",
+  );
+
+  expect(inherited.mode).toBe("longStrip");
+  inherited.choose("leftToRight");
+  inherited.choose("automatic");
+  const reopened = new SeriesReadingDirection(store, SERIES, null, false);
+  expect(reopened.choice).toBe("automatic");
+  expect(reopened.mode).toBe("longStrip");
+  expect(
+    new SeriesReadingDirection(store, OTHER_SERIES, null, null).direction,
+  ).toBe("rightToLeft");
+});
+
+test("keeps an inherited preset after opening another copy and detects order for folder Automatic", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.newSeries", "longStrip");
+
+  const initial = new SeriesReadingDirection(
+    store,
+    SERIES,
+    "rightToLeft",
+    false,
+    "automatic",
+  );
+  const alternate = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    false,
+    "leftToRight",
+  );
+
+  expect(initial.direction).toBe("rightToLeft");
+  expect(initial.mode).toBe("paged");
+  expect(alternate.choice).toBe("automatic");
+  expect(alternate.direction).toBe("rightToLeft");
+});
+
+test("uses the normal Automatic fallback with no direction or strip metadata", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
+
+  const reading = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    null,
+    "automatic",
+  );
+
+  expect(reading.direction).toBe("leftToRight");
+  expect(reading.mode).toBe("paged");
+});
+
+test("keeps the global fallback on a series opened before its folder had a preset", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
+  new SeriesReadingDirection(store, SERIES, null, false);
+
+  const reading = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    false,
+    "leftToRight",
+  );
+
+  expect(reading.direction).toBe("rightToLeft");
+});
+
+test("uses Normal when the first book inherits a preset saved during setup", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.folder.24", "rightToLeft");
+  const reading = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    false,
+    "rightToLeft",
+  );
+
+  expect(reading.direction).toBe("rightToLeft");
+  expect(new ReaderSettings(store, SERIES).look.pageTurn).toBe("normal");
 });

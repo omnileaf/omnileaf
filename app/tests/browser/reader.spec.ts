@@ -38,6 +38,7 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import { LONGEST_IMAGE_LOAD_MS } from "../../src/lib/reader/page-requests.ts";
 import { colourUnder } from "./reader-paint.ts";
 
 const SWIPE_PX = 120;
@@ -617,6 +618,35 @@ test("keeps the controls up while the pointer rests on them", async ({
   await expectControlsHidden(page);
 });
 
+test("keeps the controls up for a pointer on its way to one of them", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "pointer screens only");
+  await page.setViewportSize({
+    width: MEDIUM_MIN_WIDTH,
+    height: viewportOf(page).height,
+  });
+  await openBookBeforeControlsHide(page);
+  const twoPages = page.getByRole("button", { name: "Two pages", exact: true });
+  const button = await boxOf(twoPages);
+  const target = {
+    x: button.x + button.width / 2,
+    y: button.y + button.height / 2,
+  };
+  await page.mouse.move(target.x, target.y / 2);
+  await page.clock.runFor(CONTROLS_HIDE_AFTER_MS - 1000);
+
+  await page.mouse.move(target.x, target.y * 0.75);
+  await page.clock.runFor(1000);
+  await page.mouse.move(target.x, target.y);
+  await page.mouse.down();
+  await page.mouse.up();
+
+  await expect(twoPages).toHaveAttribute("aria-pressed", "true");
+  await expectControlsShown(page);
+});
+
 test("shows hidden controls when the pointer reaches the top or bottom edge", async ({
   page,
   isMobile,
@@ -834,6 +864,64 @@ test("says so when a page can't be shown, and that the rest of the book still op
   ).toBeVisible();
 });
 
+test.describe("a page whose file didn't come", () => {
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      pageCameTooLate: () => true,
+    },
+  });
+
+  test("asks to try again later, never calling the page damaged", async ({
+    page,
+  }) => {
+    await page.unrouteAll();
+    await page.route(fakeProtocolRoute("omni"), (route) => route.abort());
+    await openBook(page);
+
+    await expect(pageProblem(page)).toContainText(
+      "This page couldn’t be shown.",
+    );
+    await expect(pageProblem(page)).toContainText("Try again later.");
+    await expect(page.getByText(/may be damaged/)).toHaveCount(0);
+  });
+});
+
+test("asks to try again later for a page that is still on its way after a while", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.unrouteAll();
+  await servePages(page, () => new Promise(() => {}));
+  await openBook(page);
+  await expect(page.getByText("Loading page 1", { exact: true })).toBeVisible();
+
+  await page.clock.runFor(LONGEST_IMAGE_LOAD_MS);
+
+  await expect(pageProblem(page)).toContainText("Try again later.");
+});
+
+test("calls a page damaged that came at last and can't be shown", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.unrouteAll();
+  await servePages(page, () => new Promise(() => {}));
+  await openBook(page);
+  await expect(page.getByText("Loading page 1", { exact: true })).toBeVisible();
+  await page.clock.runFor(LONGEST_IMAGE_LOAD_MS);
+  await expect(pageProblem(page)).toContainText("Try again later.");
+  await page.unrouteAll();
+  await page.route(fakeProtocolRoute("omni"), (route) =>
+    route.fulfill({ contentType: "image/jpeg", body: "not a picture" }),
+  );
+
+  await page.getByRole("button", { name: "Try again" }).click();
+
+  await expect(pageProblem(page)).toContainText("Page 1 may be damaged.");
+  await expect(pageProblem(page)).not.toContainText("Try again later.");
+});
+
 test("keeps a page that can't be shown on its page cell off an Android phone", async ({
   page,
   platform,
@@ -999,6 +1087,14 @@ async function chooseDirection(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("menu")).toBeHidden();
 }
 
+/** The notice slides in over the quick settings and takes a press meant for them. */
+async function directionNoticeAtRest(page: Page): Promise<void> {
+  const notice = page
+    .getByRole("listitem")
+    .filter({ hasText: "Reading right to left" });
+  await notice.getByRole("button", { name: "Change" }).hover({ trial: true });
+}
+
 test.describe("the reading direction", () => {
   test("reads left to right until chosen otherwise when the book doesn't say, marking the choice as the app's", async ({
     page,
@@ -1126,6 +1222,7 @@ test.describe("the reading direction", () => {
 
     test("reads left to right once chosen by hand", async ({ page }) => {
       await openBook(page);
+      await directionNoticeAtRest(page);
 
       await chooseDirection(page, "Left to right");
 
@@ -1174,7 +1271,7 @@ test.describe("the reading direction", () => {
     await expect(quickSettings).toHaveCount(1);
     await expect(quickSettings.getByRole("button")).toHaveText(
       viewportOf(page).width >= EXPANDED_MIN_WIDTH
-        ? [/^\s*Left to right/, "Two pages", "Fit height", "Light"]
+        ? [/^\s*Left to right/, "Two pages", "Fit", "Light"]
         : [/^\s*Left to right/, "Two pages", "Light"],
     );
   });

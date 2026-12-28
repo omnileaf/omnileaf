@@ -11,12 +11,14 @@
     fullPage: fullText,
     shortPage: shortText,
     look,
+    showsPageCount,
     stage = $bindable("full"),
   }: {
     bookTitle: string;
     fullPage: string;
     shortPage: string;
     look: JumpTriggerLook;
+    showsPageCount: boolean;
     stage?: PageStage;
   } = $props();
 
@@ -30,12 +32,13 @@
   $effect(() => {
     if (
       !look.shortensPage ||
-      line === undefined ||
-      named === undefined ||
-      name === undefined ||
-      fullPage === undefined ||
-      shortPage === undefined ||
-      floor === undefined
+      !showsPageCount ||
+      !line ||
+      !named ||
+      !name ||
+      !fullPage ||
+      !shortPage ||
+      !floor
     ) {
       return undefined;
     }
@@ -79,34 +82,40 @@
         class={look.chevron}
       />
     </span>
-    {#if stage !== "tight"}
-      <span class={look.page}>
-        {stage === "short" ? shortText : fullText}
-      </span>
+    {#if showsPageCount}
+      {#if stage !== "tight"}
+        <span class={look.page}>
+          {stage === "short" ? shortText : fullText}
+        </span>
+      {/if}
+      <span
+        bind:this={fullPage}
+        data-label={fullText}
+        aria-hidden="true"
+        class="invisible absolute ps-2xs measured-label"
+      ></span>
+      <span
+        bind:this={shortPage}
+        data-label={shortText}
+        aria-hidden="true"
+        class="invisible absolute ps-2xs measured-label"
+      ></span>
+      <span
+        bind:this={floor}
+        aria-hidden="true"
+        class="invisible absolute inline-xl"
+      ></span>
     {/if}
-    <span
-      bind:this={fullPage}
-      data-label={fullText}
-      aria-hidden="true"
-      class="invisible absolute ps-2xs measured-label"
-    ></span>
-    <span
-      bind:this={shortPage}
-      data-label={shortText}
-      aria-hidden="true"
-      class="invisible absolute ps-2xs measured-label"
-    ></span>
-    <span
-      bind:this={floor}
-      aria-hidden="true"
-      class="invisible absolute inline-xl"
-    ></span>
   </span>
 {:else}
   <span class={look.book}>
     <span class={look.bookName}>{bookTitle}</span>
     <span
-      class={["flex shrink-0 items-center gap-2xs max-inline-full", look.page]}
+      class={[
+        "flex shrink-0 items-center max-inline-full",
+        showsPageCount && "gap-2xs",
+        look.page,
+      ]}
     >
       <ReaderIcon
         name="chevron-down"
@@ -115,7 +124,9 @@
         size={ICON_SIZE}
         class={look.chevron}
       />
-      <span class="truncate">{fullText}</span>
+      {#if showsPageCount}
+        <span class="truncate">{fullText}</span>
+      {/if}
     </span>
   </span>
 {/if}

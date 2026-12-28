@@ -1,6 +1,7 @@
 import type {
   FolderBeingAdded,
   FolderScanState,
+  FolderToLink,
   IpcErrorCode,
   LibraryFolder,
 } from "#lib/ipc/bindings.ts";
@@ -8,6 +9,11 @@ import type { Notice, Notices } from "#lib/notices/notices.ts";
 
 import type { AddFolder } from "./add-folder";
 import { addFailureNotice } from "./add-failure";
+import {
+  FolderOrderOffers,
+  type FolderOrderOffer,
+} from "./folder-order-offers.ts";
+import type { FolderRemovals } from "./folder-removals.ts";
 import type { FolderScanFollower, ScanId } from "./folder-scans";
 import { type FolderOutcome, FollowedAdd } from "./followed-add.svelte";
 import {
@@ -19,10 +25,21 @@ import {
 export type MayPick = () => Promise<boolean>;
 
 const ALWAYS_PICK: MayPick = () => Promise.resolve(true);
+const MOVABLE_AT_ONCE = (): Promise<void> => Promise.resolve();
+
+interface AddingOptions {
+  readonly mayPick?: MayPick;
+  readonly orders?: FolderOrderOffers;
+  /** Resolves once what an answer shows may move the page. */
+  readonly untilMovable?: () => Promise<void>;
+}
 
 export class FolderAdding implements FolderScanFollower {
   readonly #followed = new FollowedAdd();
   readonly #imports = new FollowedImports();
+  readonly #orders: FolderOrderOffers;
+  readonly #mayPick: MayPick;
+  readonly #untilMovable: () => Promise<void>;
   #isAsking = false;
   #isPicking = $state(false);
   #awaited: ScanId | undefined = $state();
@@ -31,8 +48,16 @@ export class FolderAdding implements FolderScanFollower {
   constructor(
     private readonly addFolder: AddFolder,
     private readonly notices: () => Notices,
-    private readonly mayPick: MayPick = ALWAYS_PICK,
-  ) {}
+    {
+      mayPick = ALWAYS_PICK,
+      orders = new FolderOrderOffers(),
+      untilMovable = MOVABLE_AT_ONCE,
+    }: AddingOptions = {},
+  ) {
+    this.#mayPick = mayPick;
+    this.#orders = orders;
+    this.#untilMovable = untilMovable;
+  }
 
   get outcome(): FolderOutcome {
     const legacy = this.legacyOutcome;
@@ -67,6 +92,18 @@ export class FolderAdding implements FolderScanFollower {
 
   get importResults(): readonly ImportResult[] {
     return this.#imports.results;
+  }
+
+  get orderOffers(): readonly FolderOrderOffer[] {
+    return this.#orders.offers;
+  }
+
+  orderOffersBesides(removals: FolderRemovals): readonly FolderOrderOffer[] {
+    return this.#orders.offersBesides(removals);
+  }
+
+  dismissOrderOffer(folder: LibraryFolder["id"]): void {
+    this.#orders.dismiss(folder);
   }
 
   get isAdding(): boolean {
@@ -118,6 +155,7 @@ export class FolderAdding implements FolderScanFollower {
   }
 
   follow(state: FolderScanState): void {
+    this.#orders.follow(state);
     if (state.task.kind === "importing") {
       const failure = this.#imports.follow(state);
       if (failure !== undefined) {
@@ -140,33 +178,43 @@ export class FolderAdding implements FolderScanFollower {
     this.#followed.heardAll(states);
   }
 
-  async add(): Promise<void> {
+  async add(linkedBefore?: FolderToLink): Promise<void> {
     if (this.#isAsking || this.isPickDisabled) {
       return;
     }
     this.#isAsking = true;
     try {
-      if (!(await this.mayPick())) {
+      if (!(await this.#mayPick())) {
         return;
       }
     } finally {
       this.#isAsking = false;
     }
-    await this.addWith(this.addFolder);
+    await this.addWith(() => this.addFolder(linkedBefore), linkedBefore);
   }
 
-  async addWith(addFolder: AddFolder): Promise<void> {
+  async addWith(
+    addFolder: AddFolder,
+    linkedBefore?: FolderToLink,
+  ): Promise<void> {
     this.#isPicking = true;
-    const result = await addFolder();
-    this.#isPicking = false;
+    const result = await this.#orders
+      .add(async () => {
+        const added = await addFolder();
+        await this.#untilMovable();
+        return added;
+      })
+      .finally(() => {
+        this.#isPicking = false;
+      });
     if (result.status === "error") {
-      this.#fail(result.error.code);
+      this.#fail(result.error.code, linkedBefore);
       return;
     }
     if (result.data !== null && "failure" in result.data) {
       const { scan, failure } = result.data;
       if (failure !== null) {
-        this.#fail(failure);
+        this.#fail(failure, linkedBefore);
       }
       this.#awaited =
         this.#awaited === undefined || scan > this.#awaited
@@ -193,9 +241,9 @@ export class FolderAdding implements FolderScanFollower {
     }
   }
 
-  #fail(code: IpcErrorCode): void {
+  #fail(code: IpcErrorCode, linkedBefore?: FolderToLink): void {
     this.#failure = addFailureNotice(code, () => {
-      void this.add();
+      void this.add(linkedBefore);
     });
     this.notices().show(this.#failure);
   }

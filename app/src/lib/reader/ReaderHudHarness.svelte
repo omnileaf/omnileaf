@@ -69,6 +69,7 @@
     fit="screen"
     onLayout={nothing}
     onFit={nothing}
+    onOpenChange={nothing}
   />
   <LightQuickSetting
     light={{ isOn: isLit, brightness: 80, warmth: 20 }}

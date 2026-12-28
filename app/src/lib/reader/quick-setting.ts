@@ -28,6 +28,7 @@ export interface QuickSettingLook {
   readonly autoMark: string;
   readonly autoMarkRoom: AutoMarkRoom;
   readonly hasPill: boolean;
+  readonly fillsWhenOn: boolean;
   readonly pill: string;
   readonly words: string;
   readonly group: string;
@@ -53,6 +54,7 @@ const SEGMENT_LOOK: QuickSettingLook = {
   autoMark: AUTO_MARK,
   autoMarkRoom: "inline",
   hasPill: false,
+  fillsWhenOn: false,
   pill: "",
   words: "contents",
   group:
@@ -76,6 +78,7 @@ const CAPSULE_LOOK: QuickSettingLook = {
   autoMark: AUTO_MARK,
   autoMarkRoom: "inline",
   hasPill: false,
+  fillsWhenOn: false,
   pill: "",
   words: "contents",
   group: cn(READER_CAPSULE, "flex-wrap justify-center px-2xs max-inline-full"),
@@ -95,6 +98,7 @@ const WINDOWS_LOOK: QuickSettingLook = {
   autoMark: "sr-only",
   autoMarkRoom: "inline",
   hasPill: false,
+  fillsWhenOn: false,
   pill: "",
   words: "contents",
   group: "flex flex-wrap items-center justify-center gap-2xs large:hidden",
@@ -121,6 +125,7 @@ const STRIP_LOOK: QuickSettingLook = {
     "rounded-auto-mark border border-current px-xs text-reader-thumbnail font-medium tracking-native-tab",
   autoMarkRoom: "behind",
   hasPill: true,
+  fillsWhenOn: true,
   pill: "flex items-center justify-center rounded-full block-native-reader-quick-pill-block inline-native-reader-quick-pill-inline",
   words:
     "flex max-inline-full flex-wrap items-center justify-center gap-x-xs gap-y-2xs",

@@ -329,6 +329,20 @@ test("takes rm without a flag, cp and touch for commands on the phone", () => {
   }
 });
 
+test("takes a change to the phone's cards for a command on the phone, but not a look at them", () => {
+  const spec = (...command: string[]) =>
+    new Map([
+      [
+        "card.android.e2e.ts",
+        `test("works", () => adbShell(${command.map((word) => JSON.stringify(word)).join(", ")}));`,
+      ],
+    ]);
+
+  expect(specsConsidered(spec("sm", "unmount", "public:7,1"))).toHaveLength(1);
+  expect(specsConsidered(spec("sm", "partition", "disk:7,0"))).toHaveLength(1);
+  expect(specsConsidered(spec("sm", "list-volumes", "public"))).toEqual([]);
+});
+
 test("every android spec that could change what a phone holds runs only on an emulator", () => {
   const files = new Map(
     readdirSync(SPECS)

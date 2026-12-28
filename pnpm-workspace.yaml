@@ -5,3 +5,5 @@ packages:
   - site
 verifyDepsBeforeRun: install
 enableGlobalVirtualStore: false
+patchedDependencies:
+  "@vitest/browser@5.1.2": patches/@vitest__browser@5.1.2.patch

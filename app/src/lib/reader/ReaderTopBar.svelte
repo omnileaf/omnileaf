@@ -8,6 +8,8 @@
   } from "@lucide/svelte";
   import { mergeProps } from "bits-ui";
   import type { Snippet } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
 
   import type { ResolvedPathname } from "$app/types";
   import { cn } from "#lib/components/cn.ts";
@@ -36,6 +38,7 @@
     readerCommandButton,
     readerIconSize,
   } from "./reader-bar.ts";
+  import { onPlainClick } from "./reader-origin.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderBackArrow from "./ReaderBackArrow.svelte";
   import ReaderCommandLabel from "./ReaderCommandLabel.svelte";
@@ -55,12 +58,14 @@
     backLabel,
     isBackToSeries,
     onBack,
+    goesBackToSeries = false,
     isInLibrary,
     platform,
     seriesTitle,
     bookTitle,
     pageNumber,
     pageCount,
+    showsPageCount = true,
     quickSettings,
     more,
     isSettingsOpen,
@@ -78,18 +83,26 @@
     backLabel: string;
     isBackToSeries: boolean;
     onBack: () => void;
+    /** Whether going back lands on the series, so the link naming it goes back too. */
+    goesBackToSeries?: boolean;
     isInLibrary: boolean;
     platform: Platform;
     seriesTitle: string;
     bookTitle: string;
     pageNumber: number;
     pageCount: number;
+    showsPageCount?: boolean;
     quickSettings: Snippet | undefined;
     more: Snippet;
     isSettingsOpen: boolean;
     areShortcutsOpen: boolean;
     onShortcuts: () => void;
-    bookmark: { readonly label: string; readonly isPressed: boolean } | null;
+    bookmark: {
+      readonly label: string;
+      readonly isPressed: boolean;
+      readonly isPending?: boolean;
+      readonly endSettle?: (() => void) | undefined;
+    } | null;
     onBookmark: () => void;
     isJumpOpen: boolean;
     onJump: (() => void) | undefined;
@@ -98,6 +111,15 @@
   } = $props();
 
   const JUMP_ICON_SIZE = 12;
+
+  function finishBookmarkSettle(event: AnimationEvent): void {
+    if (event.animationName === "bookmark-settle") {
+      bookmark?.endSettle?.();
+    }
+  }
+
+  const cancelsBookmarkSettle: Attachment<HTMLButtonElement> = (button) =>
+    on(button, "animationcancel", finishBookmarkSettle);
 
   const chrome = getReaderChrome();
   const isOnPhone = $derived(chrome.isOnPhone);
@@ -118,18 +140,23 @@
     }),
   );
   const jumpLabel = $derived(
-    m.reader_jump_from_series_book({
-      series: seriesTitle,
-      title: bookTitle,
-      page: pageStage === "short" ? shortPage : fullPage,
-    }),
+    showsPageCount
+      ? m.reader_jump_from_series_book({
+          series: seriesTitle,
+          title: bookTitle,
+          page: pageStage === "short" ? shortPage : fullPage,
+        })
+      : m.reader_jump_from_series_title({
+          series: seriesTitle,
+          title: bookTitle,
+        }),
   );
 </script>
 
 <div
   data-reader-bar={isWindows ? "top" : undefined}
   class={floats
-    ? "relative isolate flex items-center gap-sm before:pointer-events-none before:absolute before:-inset-x-reader-bar-inline before:-inset-bs-reader-bar-top before:-inset-be-reader-scrim-fade before:z-behind before:reader-top-scrim before:backdrop-blur-ios"
+    ? "relative isolate flex items-center gap-sm before:pointer-events-none before:absolute before:-inset-s-reader-bar-start before:-inset-e-reader-bar-end before:-inset-bs-reader-bar-top before:-inset-be-reader-scrim-fade before:z-behind before:reader-top-scrim before:backdrop-blur-ios"
     : isWindows
       ? WINDOWS_BAR
       : cn(
@@ -137,7 +164,7 @@
           chrome.spans
             ? [
                 edgeToEdgeBars(chrome.hasSolidBars),
-                "box-content gap-sm px-xs pbs-safe-top min-block-native-top-bar",
+                "box-content gap-sm ps-reader-span-start pe-reader-span-end pbs-safe-top min-block-native-top-bar",
               ]
             : [
                 READER_GLASS,
@@ -199,11 +226,13 @@
       <span class="truncate text-small font-semibold max-inline-full">
         {bookTitle}
       </span>
-      <span
-        class="truncate text-caption font-medium text-muted max-inline-full"
-      >
-        {m.reader_page_of({ page: pageNumber, count: pageCount })}
-      </span>
+      {#if showsPageCount}
+        <span
+          class="truncate text-caption font-medium text-muted max-inline-full"
+        >
+          {m.reader_page_of({ page: pageNumber, count: pageCount })}
+        </span>
+      {/if}
     </div>
   {:else if floats || chrome.spans}
     <button
@@ -222,6 +251,7 @@
         {bookTitle}
         {fullPage}
         {shortPage}
+        {showsPageCount}
         look={jumpLook}
         bind:stage={pageStage}
       />
@@ -236,11 +266,13 @@
         {seriesTitle}
       </span>
       <span class="pointer-events-none truncate text-caption text-muted">
-        {m.reader_book_at_page({
-          title: bookTitle,
-          page: pageNumber,
-          count: pageCount,
-        })}
+        {showsPageCount
+          ? m.reader_book_at_page({
+              title: bookTitle,
+              page: pageNumber,
+              count: pageCount,
+            })
+          : bookTitle}
         <ChevronDown
           size={JUMP_ICON_SIZE}
           aria-hidden="true"
@@ -273,6 +305,7 @@
       <BreadcrumbItem class="min-inline-none">
         <a
           href={seriesHref}
+          onclick={goesBackToSeries ? onPlainClick(onBack) : undefined}
           class="-my-xs block truncate py-xs text-muted transition-control max-inline-reader-crumb-series hover:text-foreground"
         >
           {seriesTitle}
@@ -384,12 +417,15 @@
         type="button"
         aria-label={bookmark.label}
         aria-pressed={bookmark.isPressed}
+        aria-disabled={bookmark.isPending || undefined}
         onclick={onBookmark}
       >
         {#snippet child({ props })}
           <Button
             {...props}
             look="icon"
+            onanimationend={finishBookmarkSettle}
+            {@attach cancelsBookmarkSettle}
             class={cn(
               commandButton,
               bookmark.isPressed && !isOnPhone && !isWindows && "bg-hover",
@@ -402,6 +438,9 @@
               isKit={isOnPhone}
               size={iconSize}
               isFilled={bookmark.isPressed}
+              class={bookmark.endSettle !== undefined
+                ? "motion-reader:animate-bookmark-settle"
+                : ""}
             />
             <ReaderCommandLabel label={m.reader_command_bookmark()} />
           </Button>
@@ -413,7 +452,7 @@
       type="button"
       aria-label={m.reader_settings()}
       aria-expanded={isSettingsOpen}
-      data-pane={isWindows ? "settings" : undefined}
+      data-pane="settings"
       onclick={onSettings}
     >
       {#snippet child({ props })}

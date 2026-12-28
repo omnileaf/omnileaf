@@ -15,6 +15,7 @@
     OUTLINED_FIELD_CONTROL,
     OutlinedField,
   } from "#lib/components/ui/outlined-field/index.ts";
+  import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
   import {
     ROW_SUBTITLE_MUTED_TYPE,
@@ -25,13 +26,15 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
 
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   import { AndroidPhone } from "./android-phone.svelte";
-  import { LabelDraft } from "./label-draft.svelte";
+  import { labelConfirmation } from "./label-confirmation.ts";
+  import { afterRemoval, LabelDraft } from "./label-draft.svelte";
   import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
   import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
@@ -61,6 +64,7 @@
 
   const count = $derived(series.length);
   const draft = new LabelDraft(() => count);
+  const confirmLabel = labelConfirmation(draft);
   const failures = getLabelFailures();
   let isSaving = $state(false);
   let newCategory = $state("");
@@ -94,6 +98,8 @@
   const actionOrder = alertLook(platform).actionOrder;
   const ANDROID_ROW =
     "flex min-block-native-row flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
+  const ANDROID_CHECK_ROOM =
+    "m-[calc((var(--spacing-native-button)-var(--spacing-checkbox))/2)]";
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
@@ -109,6 +115,10 @@
     return android.isOn && !isWide
       ? ANDROID_ROW
       : "flex items-center gap-md py-sm";
+  }
+
+  function checkClass(isWide: boolean): string {
+    return android.isOn && !isWide ? ANDROID_CHECK_ROOM : "";
   }
 
   function titleClass(isWide: boolean): string {
@@ -203,10 +213,16 @@
     ) {
       return;
     }
+    const respond = touchResponse();
     isSaving = true;
     problem = undefined;
     try {
-      const applied = await commands.labelSeries([...series], draft.changes());
+      const changes = draft.changes(
+        screenshotMode.isOn
+          ? undefined
+          : { category: newCategory, tag: newTag },
+      );
+      const applied = await commands.labelSeries([...series], changes);
       if (applied.status !== "ok") {
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
           const labels = await read([...series], session);
@@ -226,6 +242,9 @@
           failures.report(applied.error, session);
         }
       } else if (isOpen && isCurrentSession(session)) {
+        if (LabelDraft.hasChanges(changes)) {
+          respond("confirm");
+        }
         isOpen = false;
         onApplied?.();
       }
@@ -307,10 +326,14 @@
               {@const choice = draft.choiceOf(held)}
               <label class={rowClass(view === "wide")}>
                 <Checkbox
+                  class={checkClass(view === "wide")}
                   disabled={isSaving}
                   bind:checked={
                     () => choice === "all",
                     (isChecked: boolean) => {
+                      if (!isChecked) {
+                        newCategory = afterRemoval(newCategory, category.name);
+                      }
                       draft.choices[category.id] = isChecked ? "all" : "none";
                     }
                   }
@@ -336,12 +359,17 @@
               </label>
             {/each}
             {#each draft.created as name (name)}
-              <label class={rowClass(view === "wide")}>
+              <label
+                class={rowClass(view === "wide")}
+                {@attach confirmLabel("category", name)}
+              >
                 <Checkbox
+                  class={checkClass(view === "wide")}
                   disabled={isSaving}
                   bind:checked={
                     () => true,
                     () => {
+                      newCategory = afterRemoval(newCategory, name);
                       draft.created = draft.created.filter(
                         (each) => each !== name,
                       );
@@ -414,6 +442,7 @@
             >
               {#each draft.tagsShown as { tag, holding } (tag)}
                 <li
+                  {@attach confirmLabel("tag", tag)}
                   class={[
                     "max-inline-full min-inline-none",
                     android.isOn && view !== "wide"
@@ -421,7 +450,7 @@
                           ANDROID_FILTER_CHIP_LOOK.chip,
                           "flex items-center",
                           holding >= count &&
-                            "bg-native-accent-soft text-foreground inset-ring-0",
+                            "bg-native-accent-soft text-native-on-button-secondary inset-ring-0",
                         )
                       : [
                           "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
@@ -444,8 +473,14 @@
                     disabled={isSaving}
                     look="icon"
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
-                    class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
+                    class={[
+                      "shrink-0",
+                      android.isOn && view !== "wide"
+                        ? ANDROID_FILTER_CHIP_LOOK.remove
+                        : "block-chip-remove inline-chip-remove touch:touch-target-around",
+                    ]}
                     onclick={() => {
+                      newTag = afterRemoval(newTag, tag);
                       draft.removeTag(tag);
                     }}
                   >
@@ -512,6 +547,7 @@
             </div>
           {/if}
         </section>
+        <NoticeRoom />
       </div>
       <div
         class={[

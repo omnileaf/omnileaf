@@ -22,6 +22,7 @@ const CHIP_WEIGHT = "500";
 const SCOPE_GAP = 8;
 const LINE_UNDER_SCOPE = 12;
 const HEADING_UNDER_LINE = 16;
+const ROOM_AFTER_WORDS = 24;
 
 const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const NOTHING = "nothing-here";
@@ -359,6 +360,28 @@ test.describe(
       await expect(title).toHaveCSS("font-weight", "400");
       await expect(match).toHaveCSS("font-weight", "500");
       await expect(match).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    });
+
+    test("ends the words of a series and of a chapter 24px before the edge", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const width = page.viewportSize()?.width ?? 0;
+      const lines = [
+        page.getByRole("list", { name: "Series found" }).locator("p").first(),
+        page
+          .getByRole("link", { name: /^Harbour chapter 1/u })
+          .locator("[data-chapter-book]"),
+      ];
+
+      const roomAfterWords = await Promise.all(
+        lines.map(async (line) => {
+          const words = await boxOf(line);
+          return width - (words.x + words.width);
+        }),
+      );
+
+      expect(roomAfterWords).toEqual([ROOM_AFTER_WORDS, ROOM_AFTER_WORDS]);
     });
 
     test("names and hints the field with the same Search your library", async ({

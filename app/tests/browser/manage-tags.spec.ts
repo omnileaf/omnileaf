@@ -11,6 +11,7 @@ import {
   expect,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  settle,
   test,
   testOnlyInItsWebview,
   viewportOf,
@@ -77,6 +78,15 @@ function rowOf(page: Page, tag: string): Locator {
   return tagList(page).getByRole("listitem").filter({ hasText: tag });
 }
 
+/** Waits for the dialog to come to rest, since a press on a sheet still sliding up lands beside the button it was aimed at. */
+async function openRenameOfSea(page: Page): Promise<Locator> {
+  await rowOf(page, "Sea").getByRole("button", { name: "Rename Sea" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+  await expect(dialog).toBeVisible();
+  await settle(dialog);
+  return dialog;
+}
+
 async function sizesOfRowButtons(
   page: Page,
   tag: string,
@@ -112,8 +122,7 @@ test("finds a tag by what's typed", async ({ page }) => {
 test("renames a tag", async ({ page }) => {
   await page.goto("/settings/library/tags");
 
-  await rowOf(page, "Sea").getByRole("button", { name: "Rename Sea" }).click();
-  const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+  const dialog = await openRenameOfSea(page);
   await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
   await dialog.getByRole("button", { name: "Rename" }).click();
 
@@ -123,8 +132,7 @@ test("renames a tag", async ({ page }) => {
 
 test("undoes a tag rename and restores its series count", async ({ page }) => {
   await page.goto("/settings/library/tags");
-  await rowOf(page, "Sea").getByRole("button", { name: "Rename Sea" }).click();
-  const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+  const dialog = await openRenameOfSea(page);
   await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
   await dialog.getByRole("button", { name: "Rename" }).click();
   await expect(rowOf(page, "Ocean")).toBeVisible();
@@ -161,10 +169,7 @@ test.describe("when Undo succeeds but its response is lost", () => {
     attempts = 0;
     writes = 0;
     await page.goto("/settings/library/tags");
-    await rowOf(page, "Sea")
-      .getByRole("button", { name: "Rename Sea" })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    const dialog = await openRenameOfSea(page);
     await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
     await dialog.getByRole("button", { name: "Rename" }).click();
     await expect(rowOf(page, "Ocean")).toBeVisible();
@@ -215,10 +220,7 @@ test.describe("recovering a tag rename's Undo", () => {
 
   async function renameSea(page: Page): Promise<void> {
     await page.goto("/settings/library/tags");
-    await rowOf(page, "Sea")
-      .getByRole("button", { name: "Rename Sea" })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    const dialog = await openRenameOfSea(page);
     await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
     await dialog.getByRole("button", { name: "Rename" }).click();
     await expect(rowOf(page, "Ocean")).toBeVisible();
@@ -285,10 +287,7 @@ test.describe("when dismissal of an Undo offer loses its response", () => {
   }) => {
     dismissed = [];
     await page.goto("/settings/library/tags");
-    await rowOf(page, "Sea")
-      .getByRole("button", { name: "Rename Sea" })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    const dialog = await openRenameOfSea(page);
     await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
     await dialog.getByRole("button", { name: "Rename" }).click();
     await expect(rowOf(page, "Ocean")).toBeVisible();
@@ -328,10 +327,7 @@ test.describe("when the first tag rename rejects", () => {
     attempts = 0;
     reports.clear();
     await page.goto("/settings/library/tags");
-    await rowOf(page, "Sea")
-      .getByRole("button", { name: "Rename Sea" })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    const dialog = await openRenameOfSea(page);
     const rename = dialog.getByRole("button", { name: "Rename" });
     await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
     await rename.click();

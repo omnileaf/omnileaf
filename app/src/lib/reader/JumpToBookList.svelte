@@ -35,7 +35,12 @@
   } from "#lib/ipc/bindings.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import {
+    bookListWords,
+    searchedBookNames,
+  } from "#lib/series-sections/book-number-words.ts";
   import {
     isBooksShown,
     ORDER_LABELS,
@@ -63,11 +68,13 @@
     books,
     current,
     currentPage,
+    showsPageCount = true,
     onClose,
   }: {
     books: readonly SeriesBook[] | undefined;
     current: OpenedBook["id"];
     currentPage: number;
+    showsPageCount?: boolean;
     onClose: () => void;
   } = $props();
 
@@ -91,6 +98,7 @@
   const listed = $derived.by(() => {
     const kept = booksMatching(
       (books ?? []).filter((book) => isShownBy(shown, book)),
+      searchedBookNames,
       search,
       getLocale(),
     );
@@ -290,7 +298,7 @@
             class={cn(look.rowLayout, "pointer-events-none", look.missingRow)}
           >
             <ItemTitle class={cn(look.title, look.missingTitle)}>
-              {book.title}
+              {bookListWords(book)}
             </ItemTitle>
             <ItemDescription class={look.detail}>
               <ReaderIcon
@@ -338,7 +346,7 @@
                       isCurrent && look.currentTitle,
                     )}
                   >
-                    {book.title}
+                    {bookListWords(book)}
                   </ItemTitle>
                   {#if book.isBookmarked}
                     <span
@@ -376,7 +384,9 @@
                       class={look.detailIcon}
                     />
                   {/if}
-                  {bookSummary(book)}
+                  {isCurrent && !showsPageCount
+                    ? m.series_book_started()
+                    : bookSummary(book)}
                 </ItemDescription>
                 <BookProgress {book} isSaidNearby class={look.progress} />
               </a>
@@ -385,5 +395,6 @@
         {/if}
       </li>
     {/each}
+    <NoticeRoom />
   </ul>
 </div>

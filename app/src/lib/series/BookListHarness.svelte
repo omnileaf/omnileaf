@@ -30,6 +30,7 @@
     rows="books"
     seriesTitle="Sample Series 04"
     hasTwoLineTitles={false}
+    usesStandIns={false}
     isComplete
     onNearEnd={() => undefined}
     {selection}

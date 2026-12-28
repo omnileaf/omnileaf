@@ -6,21 +6,18 @@ import { render } from "vitest-browser-svelte";
 import "../../app.css";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
-import type { CoverPath } from "#lib/library/cover-url.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import SeriesBand from "./SeriesBand.svelte";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
-const PICTURE = {
-  kind: "picture",
-  path: "thumb/v1/0190a3e4-0000-8000-8000-000000000001/1/1" as CoverPath,
-} as const;
+const PICTURE =
+  "omni://localhost/thumb/v1/0190a3e4-0000-8000-8000-000000000001/1/1";
 
 async function bandOn(platform: Platform) {
   followCorePlatform(platform);
-  await render(SeriesBand, { cover: PICTURE });
+  await render(SeriesBand, { source: PICTURE });
   const band = document.querySelector("[data-series-band]");
   const picture = band?.querySelector("img");
   if (band === null || !picture) {

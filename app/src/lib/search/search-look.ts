@@ -26,7 +26,6 @@ export interface NotConnectedResultLook {
   readonly tag: string;
   readonly findButton: string;
   readonly chapterItem: string;
-  readonly chapterOpens: string;
   readonly chapterFind: string;
 }
 
@@ -97,7 +96,6 @@ const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   tag: "ms-auto",
   findButton: "text-muted",
   chapterItem: "",
-  chapterOpens: "",
   chapterFind: "",
 };
 
@@ -112,11 +110,10 @@ const ANDROID_PHONE_FIND = `${ANDROID_PHONE_FIND_BUTTON} -me-lg`;
 const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   ...ANDROID_NOT_CONNECTED_RESULT,
   opens:
-    "flex flex-1 items-center gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none",
+    "flex flex-1 items-start gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none",
   mark: "text-foreground",
   findButton: `self-start -mbs-md before:inset-bs-none ${ANDROID_PHONE_FIND} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
   chapterItem: "gap-lg",
-  chapterOpens: "pe-xl",
   chapterFind: `${ANDROID_PHONE_FIND_BUTTON} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
 };
 
@@ -126,12 +123,12 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
     "line-clamp-2 text-native-row-title/native-row-title font-native-row-title tracking-native-row-title",
   mark: ANDROID_MARK,
   isListbox: false,
-  opens: `flex flex-1 items-center gap-lg self-stretch -mx-lg -my-md px-lg py-md text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`,
+  opens: `flex flex-1 items-start gap-lg self-stretch -mx-lg -my-md ps-lg pe-xl py-md text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`,
   heading: `pbs-lg pbe-sm ${ANDROID_SUBHEADING}`,
   section: "flex flex-col pbe-md",
   grid: "-ms-page-start -me-page-end grid-cols-1",
   cover: ANDROID_LIST_COVER,
-  result: "flex cursor-default items-center gap-lg px-lg py-md min-inline-none",
+  result: "flex cursor-default items-start gap-lg px-lg py-md min-inline-none",
   words: "gap-none",
   notConnected: ANDROID_PHONE_NOT_CONNECTED_RESULT,
 };
@@ -281,7 +278,7 @@ export const ANDROID_SEARCH_VIEW = {
   ground:
     "-ms-page-start -me-page-end isolate shrink-0 -mbs-page-top -mbe-xl bg-native-search-view ps-page-start pe-page-end pbs-safe-top before:fixed before:inset-none before:-z-10 before:bg-native-search-view min-block-dvh",
   results: "pbe-safe-bottom",
-  bar: "-ms-page-start -me-page-end shrink-0 border-be border-native-button-outline-edge px-sm min-block-native-search-view-bar",
+  bar: "-ms-page-start -me-page-end shrink-0 overflow-x-clip border-be border-native-button-outline-edge px-sm min-block-native-search-view-bar",
   field:
     "flex-1 gap-md rounded-none border-0 bg-transparent px-xs shadow-none block-auto min-inline-none min-block-none",
   back: "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target",

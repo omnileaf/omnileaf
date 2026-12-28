@@ -139,7 +139,7 @@ fn scanned(root: RootId, copy: &BookCopy) -> ScannedBook {
         title: format!("Volume {:02}", copy.content),
         added_at_ms: MODIFIED_AT_MS,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         file: BookFile {
             root,
             location: PathBuf::from(copy.location),

@@ -88,6 +88,15 @@ test.use({
     appInfo: () => fakeAppInfo("android"),
     firstLaunchFinished: () => hasFinished,
     libraryFolders: () => ({ folders: [...folders], next: null }),
+    missingLibraryFolders: () =>
+      folders
+        .filter(({ isAvailable }) => !isAvailable)
+        .map((folder) => ({
+          folder,
+          problem: { kind: "missing" },
+          hiddenSeries: null,
+          isShownAnyway: false,
+        })),
     foundLibrary: () => foundLibrary,
     libraryFolderVisibleBookCount: (id) => (id === MANGA.id ? 214 : 38),
     folderSeriesCount: (id) => (id === MANGA.id ? 32 : 3),
@@ -187,7 +196,7 @@ test.describe(
       page,
     }) => {
       await openFirstLaunch(page);
-      const icon = page.getByRole("main").locator("img").first();
+      const icon = page.locator("[data-slot=app-mark]");
       const lede = ledeOf(page);
 
       expect(await boxOf(icon)).toMatchObject({
@@ -200,6 +209,15 @@ test.describe(
       const ledeBox = await boxOf(lede);
       expect(ledeBox.y).toBe((await bottomOf(heading)) + HERO_GAP);
       expect(ledeBox.x + ledeBox.width / 2).toBe(SCREEN_CENTRE);
+    });
+
+    test("explains on Welcome that linking leaves books in place", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await expect(
+        page.getByText("Link folders. Your books stay where they are."),
+      ).toBeVisible();
     });
 
     test("draws the welcome's promises as list items with muted icons, centred beside two lines and at the top beside more", async ({
@@ -252,7 +270,9 @@ test.describe(
       await openFirstLaunch(page);
 
       expect(
-        await bottomOf(page.getByRole("button", { name: "Get started" })),
+        await bottomOf(
+          page.getByRole("button", { name: "I’ve used Omnileaf before" }),
+        ),
       ).toBe(BOTTOM_BUTTON_END);
       await leaveWith(page, "Get started");
       expect(

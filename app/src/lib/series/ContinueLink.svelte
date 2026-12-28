@@ -13,7 +13,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
-  import { standInBook } from "./series-stand-ins.ts";
+  import { readyContinueBook } from "./ready-continue-book.svelte.ts";
 
   const ICON_SIZE = 16;
   const TODAYS_LOOK =
@@ -22,14 +22,17 @@
   let {
     book,
     class: className,
-    isStandIn = false,
+    isWaiting = false,
     onFind,
   }: {
     book: SeriesBook;
     class?: string;
-    isStandIn?: boolean;
+    /** Whether the book to go on with is still being read again, so nothing can be followed yet. */
+    isWaiting?: boolean;
     onFind: (book: SeriesBook) => void;
   } = $props();
+
+  readyContinueBook(() => (isWaiting ? undefined : book));
 
   const platform = currentPlatform();
   const width = new WindowWidth();
@@ -58,7 +61,8 @@
   });
 
   function goOn(book: SeriesBook): string {
-    const { reading, title } = book;
+    const { reading } = book;
+    const title = bookWords(book);
     if (reading.state !== "started") {
       return m.series_start({ title });
     }
@@ -67,23 +71,27 @@
       : m.series_continue_at({ title, page: reading.page });
   }
 
-  function phoneName(book: SeriesBook): string {
-    return isStandIn ? standInBook(book).title : bookWords(book);
-  }
-
   function shortLabel(book: SeriesBook): string {
     return book.reading.state === "started"
       ? m.series_continue_short()
-      : m.series_start({
-          title: isAndroidPhone ? phoneName(book) : book.title,
-        });
+      : m.series_start({ title: bookWords(book) });
   }
 </script>
 
-{#if find !== undefined}
+{#if isWaiting}
   <button
     type="button"
-    aria-label={m.missing_find_folder_for({ title: book.title })}
+    disabled
+    aria-busy="true"
+    aria-label={m.series_continue_short()}
+    class={cn(look, "opacity-50", className)}
+  >
+    <span class="invisible truncate">{shortLabel(book)}</span>
+  </button>
+{:else if find !== undefined}
+  <button
+    type="button"
+    aria-label={m.missing_find_folder_for({ title: bookWords(book) })}
     class={cn(look, className)}
     onclick={() => {
       find(book);

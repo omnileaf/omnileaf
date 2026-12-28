@@ -9,6 +9,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  withBookmarkReceipts,
 } from "./reader-book.ts";
 
 const kept = new Set<number>();
@@ -66,7 +67,9 @@ test.describe(
   "removing a bookmark in the reader on a phone",
   { tag: "@native" },
   () => {
-    test.use({ backend: keepingBookmarks([0, 1]) });
+    test.use({
+      backend: withBookmarkReceipts(keepingBookmarks([0, 1])),
+    });
 
     test.beforeEach(({ platform }) => {
       test.skip(platform === undefined, "a phone's reader");

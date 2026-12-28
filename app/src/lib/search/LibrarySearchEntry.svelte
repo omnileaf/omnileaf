@@ -1,8 +1,10 @@
 <script lang="ts">
   import { Search } from "@lucide/svelte";
+  import { untrack } from "svelte";
 
-  import { goto } from "$app/navigation";
+  import { afterNavigate, goto, onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { navigating } from "$app/state";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
@@ -18,6 +20,7 @@
 
   import { searchShortcutLabel } from "./quick-open-shortcut.ts";
   import { SEARCH_ROUTE_ID, searchQuery } from "./search-route";
+  import { searchOpening } from "./search-opening.ts";
 
   const ICON_SIZE = 16;
   const IOS_BAR_ICON_SIZE = 22;
@@ -31,6 +34,34 @@
   const label = $derived(
     phone === "android" ? m.search_open_library() : m.search_open(),
   );
+
+  let entry: HTMLAnchorElement | undefined = $state();
+
+  /** The button that opened Search takes the focus back once Search is left. */
+  let takesFocusBack = $state(
+    untrack(
+      () =>
+        phone === "android" && navigating.from?.route.id === SEARCH_ROUTE_ID,
+    ),
+  );
+
+  const isFocusedQuietly = $derived(
+    takesFocusBack && !searchOpening.wasLeftByKey,
+  );
+
+  afterNavigate(() => {
+    takesFocusBack = false;
+  });
+
+  onNavigate(({ to, complete }) => {
+    if (
+      phone === "android" &&
+      entry !== undefined &&
+      to?.route.id === SEARCH_ROUTE_ID
+    ) {
+      searchOpening.begin(entry, complete);
+    }
+  });
 
   function searchTheLibrary(): void {
     void goto(resolve(SEARCH_ROUTE_ID));
@@ -55,12 +86,18 @@
   })}
 />
 
-<Tooltip {label}>
+<Tooltip label={isFocusedQuietly ? undefined : label}>
   {#snippet child({ props })}
     <a
       {...props}
+      bind:this={entry}
       href={resolve(SEARCH_ROUTE_ID)}
       aria-label={label}
+      data-arrival-focus={takesFocusBack
+        ? isFocusedQuietly
+          ? "quiet"
+          : ""
+        : undefined}
       class={[
         "flex items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed search-field:hidden",
         isPhone(platform, width.current)

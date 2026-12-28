@@ -4,6 +4,7 @@ import type { WallpaperColours } from "../../src/lib/ipc/bindings.ts";
 import { BLUE_WALLPAPER as SAMPLE, uniformRoles } from "../sample-wallpaper.ts";
 import {
   accessibilityViolations,
+  appPageShown,
   expect,
   leaveAndComeBack,
   onPlatform,
@@ -42,6 +43,13 @@ test.beforeEach(() => {
   wallpaper = BLUE;
   wallpaperReads = 0;
 });
+
+/** Waits for the page too, as the app takes its first colours before it draws anything or follows the phone. */
+async function settingsShownInBlue(page: Page): Promise<void> {
+  await page.goto("/settings");
+  await appPageShown(page);
+  await expect.poll(() => lightPrimary(page)).toBe("#416189");
+}
 
 async function chooseColours(page: Page, choice: string): Promise<void> {
   await page.addInitScript(
@@ -99,8 +107,7 @@ test.describe("colours from the wallpaper", () => {
     page,
   }) => {
     await chooseColours(page, "wallpaper");
-    await page.goto("/settings");
-    await expect.poll(() => lightPrimary(page)).toBe("#416189");
+    await settingsShownInBlue(page);
     wallpaper = ROSE;
 
     await leaveAndComeBack(page);
@@ -112,8 +119,7 @@ test.describe("colours from the wallpaper", () => {
     page,
   }) => {
     await chooseColours(page, "wallpaper");
-    await page.goto("/settings");
-    await expect.poll(() => lightPrimary(page)).toBe("#416189");
+    await settingsShownInBlue(page);
     const readsBefore = wallpaperReads;
 
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

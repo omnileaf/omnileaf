@@ -63,8 +63,8 @@ test("settles on the emphasized curve from rest and eases out of a drag", () => 
   const element = timedElement();
 
   const timings = [
-    slideTiming(element, "fromRest", "curve"),
-    slideTiming(element, "inMotion", "curve"),
+    slideTiming(element, { start: "fromRest", settle: "curve" }),
+    slideTiming(element, { start: "inMotion", settle: "curve" }),
   ];
   element.remove();
 
@@ -78,8 +78,8 @@ test("settles on the fast spatial spring however the slide starts", () => {
   const element = timedElement();
 
   const timings = [
-    slideTiming(element, "fromRest", "spring"),
-    slideTiming(element, "inMotion", "spring"),
+    slideTiming(element, { start: "fromRest", settle: "spring" }),
+    slideTiming(element, { start: "inMotion", settle: "spring" }),
   ];
   element.remove();
 
@@ -93,6 +93,46 @@ test("settles on the fast spatial spring however the slide starts", () => {
     { duration: 383, easing: "linear(0, 1.09 38%, 1)", overshoot: "0.090" },
     { duration: 383, easing: "linear(0, 1.09 38%, 1)", overshoot: "0.090" },
   ]);
+});
+
+test.each([
+  ["instant", 0],
+  ["fast", 220],
+  ["normal", 350],
+  ["slow", 500],
+] as const)(
+  "uses the %s time on both curves and springs",
+  (speed, duration) => {
+    const element = timedElement();
+
+    const curve = slideTiming(
+      element,
+      { start: "fromRest", settle: "curve" },
+      speed,
+    );
+    const spring = slideTiming(
+      element,
+      { start: "inMotion", settle: "spring" },
+      speed,
+    );
+    element.remove();
+
+    expect([curve.duration, spring.duration]).toEqual([duration, duration]);
+  },
+);
+
+test("does not restore motion suppressed by the duration tokens", () => {
+  const element = timedElement();
+  element.style.setProperty("--transition-duration-fast-spatial", "0ms");
+
+  const timing = slideTiming(
+    element,
+    { start: "fromRest", settle: "spring" },
+    "slow",
+  );
+  element.remove();
+
+  expect(timing.duration).toBe(0);
 });
 
 test("measures how far a spring carries past its end", () => {

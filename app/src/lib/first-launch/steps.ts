@@ -1,22 +1,36 @@
 export const NUMBERED_STEPS = ["home", "link", "choices"] as const;
 
-export const FIRST_LAUNCH_STEPS = [
-  "welcome",
-  ...NUMBERED_STEPS,
-  "ready",
-] as const;
-
-export type FirstLaunchStep = (typeof FIRST_LAUNCH_STEPS)[number];
+/** Where someone who used Omnileaf before goes from the welcome to bring their library back. */
+export const RETURNING_STEPS = ["welcome-back", "your-backup"] as const;
 
 export type NumberedStep = (typeof NUMBERED_STEPS)[number];
+
+export type ReturningStep = (typeof RETURNING_STEPS)[number];
+
+export type FirstLaunchStep =
+  "welcome" | ReturningStep | NumberedStep | "ready";
 
 export interface StepNumber {
   readonly number: number;
   readonly count: number;
 }
 
-export function stepAfter(step: FirstLaunchStep): FirstLaunchStep | undefined {
-  return FIRST_LAUNCH_STEPS[FIRST_LAUNCH_STEPS.indexOf(step) + 1];
+const NEXT = {
+  welcome: "home",
+  "welcome-back": "home",
+  "your-backup": "home",
+  home: "link",
+  link: "choices",
+  choices: "ready",
+  ready: undefined,
+} as const satisfies Record<FirstLaunchStep, FirstLaunchStep | undefined>;
+
+/** The step after `step`, leaving out the choices a restored backup has already made. */
+export function stepAfter(
+  step: FirstLaunchStep,
+  isRestored = false,
+): FirstLaunchStep | undefined {
+  return isRestored && step === "link" ? "ready" : NEXT[step];
 }
 
 export function numberOf(step: FirstLaunchStep): StepNumber | undefined {

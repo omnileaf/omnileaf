@@ -24,12 +24,14 @@
     "rounded-link underline underline-offset-3 text-native-on-button-plain android:max-medium:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
 
   let {
+    title,
     series,
     volume,
     cover,
     coverUrl,
     underHead,
   }: {
+    title: string;
     series: SeriesOverview;
     volume: SeriesVolume;
     cover: ShownCover;
@@ -43,7 +45,6 @@
     phoneOf(platform, width.current) === "android",
   );
 
-  const title = $derived(m.series_volume({ number: volume.volume }));
   const chapters = $derived(
     m.series_chapter_count({ count: volume.bookCount }),
   );

@@ -1,4 +1,5 @@
 import { createContext } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 
 import {
   browserStorage,
@@ -40,6 +41,7 @@ export class ScreenshotMode {
   #settings: ScreenshotModeSettings = $state.raw(DEFAULT_SCREENSHOT_MODE);
   #reportHolds = $state(0);
   #cancelTurningOff: (() => void) | undefined;
+  readonly #maskListeners = new SvelteSet<() => void>();
   #engineIsMasked = false;
   #engineReady: Promise<void> = Promise.resolve();
 
@@ -52,11 +54,14 @@ export class ScreenshotMode {
       readPreference(store, PREFERENCE_KEY),
     );
     this.#apply(settle(stored, clock.now()));
-    if (readPreference(store, REPORT_HOLD_KEY) === HELD) {
+    const wasHeldForReport = readPreference(store, REPORT_HOLD_KEY) === HELD;
+    if (wasHeldForReport) {
       rememberPreference(store, REPORT_HOLD_KEY, ENDED);
-      if (!this.isOn) {
-        this.#engineReady = this.#tellEngine(false);
-      }
+    }
+    const mayHaveLeftEngineOn =
+      wasHeldForReport || stored.activity.kind !== "off";
+    if (mayHaveLeftEngineOn && !this.isOn) {
+      this.#engineReady = this.#tellEngine(false);
     }
   }
 
@@ -111,6 +116,13 @@ export class ScreenshotMode {
     };
   }
 
+  onMaskChanged(listener: () => void): () => void {
+    this.#maskListeners.add(listener);
+    return () => {
+      this.#maskListeners.delete(listener);
+    };
+  }
+
   async reportMaskIsReady(): Promise<boolean> {
     await this.#engineReady;
     return this.#reportHolds > 0 && this.#engineIsMasked;
@@ -136,6 +148,9 @@ export class ScreenshotMode {
   #syncEngine(wasOn: boolean): void {
     const isOn = this.isOn;
     if (isOn !== wasOn) {
+      for (const listener of this.#maskListeners) {
+        listener();
+      }
       this.#engineReady = this.#engineReady.then(() => this.#tellEngine(isOn));
     }
   }
@@ -180,5 +195,5 @@ export function screenshotModeForDocument(
   return new ScreenshotMode(browserStorage(), browserClock, engine);
 }
 
-export const [getScreenshotMode, setScreenshotMode] =
+export const [getScreenshotMode, setScreenshotMode, hasScreenshotMode] =
   createContext<ScreenshotMode>();

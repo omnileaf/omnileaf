@@ -6,46 +6,51 @@
     afterNavigate,
     beforeNavigate,
     type AfterNavigate,
+    type BeforeNavigate,
     type NavigationType,
     type OnNavigate,
     onNavigate,
   } from "$app/navigation";
-  import { navigating, page } from "$app/state";
+  import { page } from "$app/state";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
-  import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
   import type { SwipeEdge } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { SystemMotion } from "#lib/page/display-modes.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
+  import { TOP_BAR_FADE } from "#lib/page/top-bar.ts";
 
   import AndroidBackLayers from "./AndroidBackLayers.svelte";
   import { depth } from "./android-back";
-  import { AndroidBackPreview } from "./android-back-preview.svelte";
+  import { getAndroidBackPreview } from "./android-back-preview.svelte";
+  import { CoverFlight, type CoverMotion } from "./cover-flight";
   import { getBackGoesUp } from "./back-goes-up";
-  import { previewBackGestures } from "./back-preview";
   import { wayBackFrom } from "./back-link";
   import { backSwipeEdge, directionOf } from "./back-swipe";
   import {
     holdScrollPlace,
     holdScrollTop,
+    placeAmongRows,
     placeOf,
     type ScrollPlace,
   } from "./hold-scroll";
-  import { isLeavingGuarded } from "./leave-guard";
-  import { isMadeByApp } from "./navigate-to";
-  import { followOverlayBack, willOverlayTakeBack } from "./overlay-back";
-  import { ScrollMemory } from "./scroll-memory";
+  import { isMadeByApp, isStaying } from "./navigate-to";
+  import { followBackOutOfPage } from "./page-back-preview";
+  import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
+  import { getScrollMemory } from "./scroll-memory";
+  import { isInAppShell, SECTION_ROUTE_IDS } from "./sections";
   import { focusArrival } from "./page-heading";
   import { areaStyle, getPreviousScreens, showCopy } from "./previous-screens";
   import { screenMotion, screenStep } from "./screen-transition";
   import { ScreenTransition } from "./screen-transition.svelte";
   import ScreenBehindSwipe from "./ScreenBehindSwipe.svelte";
   import { SwipedScreen } from "./swiped-screen.svelte";
-  import { entryBehind, waysBackFrom } from "./ways-back";
+  import { waysBackFrom } from "./ways-back";
 
   const SWITCH = '[role="switch"]';
   const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -62,20 +67,14 @@
     children: Snippet;
   } = $props();
 
-  const androidBack = new AndroidBackPreview({
-    isMotionReduced: () => reducedMotion.isReduced,
-    pageBehind: () => {
-      const shown = navigating.to?.url ?? page.url;
-      const behind = entryBehind(shown.pathname, backGoesUp.entries);
-      return behind === undefined ? undefined : previousScreens.of(behind);
-    },
-    isCurrent: (copy) => previousScreens.isCurrent(copy),
-  });
-
+  const androidBack = getAndroidBackPreview();
   const language = getLanguageSetting();
   const animations = getAnimationsSetting();
   const screenTransition = new ScreenTransition();
+  const coverFlight = new CoverFlight();
+  const screenshotMode = getScreenshotMode();
   let shownDepth = depth.level;
+  let fallbackTransition: (() => void) | undefined;
   const backGoesUp = getBackGoesUp();
   const width = new WindowWidth();
   const previousScreens = getPreviousScreens();
@@ -88,7 +87,8 @@
   let isScrolled = $state(false);
   let stopHoldingScroll: (() => void) | undefined;
   let hasArrivedInShell = false;
-  const scrollMemory = new ScrollMemory();
+  let focusedAtLink: Element | null = null;
+  const scrollMemory = getScrollMemory();
   const screenShown = $derived(
     `${page.url.pathname} ${language.resolved} ${width.current}`,
   );
@@ -127,20 +127,41 @@
     };
   }
 
-  beforeNavigate(({ from, to, complete }) => {
+  function staysInShell(to: BeforeNavigate["to"]): boolean {
+    const route = to?.route.id;
+    return route === undefined || route === null || isInAppShell(route);
+  }
+
+  beforeNavigate((navigation) => {
+    const { from, to, complete } = navigation;
+    fallbackTransition = undefined;
     screenTransition.stop();
     androidBack.navigationStarted();
     complete.catch(() => {
       androidBack.navigationStopped();
     });
-    if (swiped.element === undefined) {
+    const main = swiped.element;
+    if (main === undefined) {
       return;
     }
+    const tile = coverFlight.prepare(main, navigation, coverMotion());
     if (from !== null) {
-      scrollMemory.leave(from.url, placeOf(swiped.element, to?.url));
+      scrollMemory.leave(
+        shownDepth,
+        from.url,
+        staysInShell(to)
+          ? placeOf(main, to?.url, tile)
+          : placeAmongRows(main, to?.url),
+      );
     }
     if (isIos || isAndroid) {
-      previousScreens.keepAfterThisTask(page.url.pathname, swiped.element);
+      previousScreens.keepAfterThisTask(
+        page.url.pathname,
+        main,
+        isAndroid && !staysInShell(to)
+          ? (main.parentElement ?? undefined)
+          : undefined,
+      );
     }
   });
 
@@ -149,7 +170,21 @@
     return reported === "removed" || reported === "kept" ? reported : undefined;
   }
 
-  function transitionScreens({ from, to }: OnNavigate): void {
+  /** Opening Search from the Library is its field's own move, which the whole screen sliding would double. */
+  function opensSearch(
+    from: NonNullable<OnNavigate["from"]>,
+    to: NonNullable<OnNavigate["to"]>,
+  ): boolean {
+    return (
+      from.route.id === SECTION_ROUTE_IDS.library &&
+      to.route.id === SEARCH_ROUTE_ID
+    );
+  }
+
+  function screenTransitionFor({
+    from,
+    to,
+  }: OnNavigate): (() => void) | undefined {
     const main = swiped.element;
     if (
       !isAndroid ||
@@ -172,17 +207,25 @@
     if (step === undefined) {
       return;
     }
-    const motion = screenMotion({
-      isNavigationOn: animations.isOn("navigation"),
-      prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
-      systemMotion: systemMotion(),
-    });
-    screenTransition.play(
-      main,
-      step,
-      motion,
-      previousScreens.leftFrom(from.url.pathname),
-    );
+    const copy = previousScreens.leftFrom(from.url.pathname);
+    return () => {
+      const motion = screenMotion({
+        isNavigationOn: animations.isOn("navigation"),
+        prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
+        systemMotion: systemMotion(),
+      });
+      if (motion === "shared-axis" && opensSearch(from, to)) {
+        return;
+      }
+      screenTransition.play(
+        main,
+        step,
+        motion,
+        copy !== undefined && previousScreens.isCurrent(copy)
+          ? copy
+          : undefined,
+      );
+    };
   }
 
   onNavigate((navigation) => {
@@ -193,8 +236,30 @@
         ? previousScreens.of(from.url.pathname)
         : undefined,
     );
-    transitionScreens(navigation);
+    const main = swiped.element;
+    const fallback = screenTransitionFor(navigation);
+    fallbackTransition = undefined;
+    if (
+      main === undefined ||
+      screenshotMode.isOn ||
+      backGoesUp.isPassingThrough
+    ) {
+      coverFlight.forget();
+    } else if (coverFlight.leave(main, navigation, coverMotion())) {
+      fallbackTransition = fallback;
+      return;
+    }
+    fallback?.();
   });
+
+  function coverMotion(): CoverMotion {
+    return !screenshotMode.isOn &&
+      animations.moves("navigation") &&
+      androidBack.phase === "resting" &&
+      swiped.transform === undefined
+      ? "allowed"
+      : "still";
+  }
 
   function isArrival(type: NavigationType): boolean {
     const isProblem = page.error !== null;
@@ -203,6 +268,27 @@
 
   function isNewScreen({ from, to }: AfterNavigate): boolean {
     return from?.url.pathname !== to?.url.pathname;
+  }
+
+  function noteFocusAtLink({ target }: MouseEvent): void {
+    if (
+      target instanceof Element &&
+      target.closest("a") !== null &&
+      swiped.element?.contains(target) !== true
+    ) {
+      focusedAtLink = document.activeElement;
+    }
+  }
+
+  /** Whether the focus went to something on the page since the link to that same page was followed. */
+  function hasFocusMovedOnPage(navigation: AfterNavigate): boolean {
+    const focused = document.activeElement;
+    return (
+      page.error === null &&
+      !isNewScreen(navigation) &&
+      focused !== focusedAtLink &&
+      swiped.element?.contains(focused) === true
+    );
   }
 
   function placeScroll(
@@ -238,16 +324,30 @@
     const { type, to } = navigation;
     const landedOn = previousScreens.landedOn(page.url.pathname)?.scrollTop;
     const restored =
-      to === null ? undefined : scrollMemory.placeToRestore(type, to.url);
-    if (isArrival(type)) {
-      focusArrival({
-        preventScroll: landedOn !== undefined || restored !== undefined,
-      });
+      to === null
+        ? undefined
+        : coverFlight.returnsToOrigin(navigation)
+          ? scrollMemory.take(to.url)
+          : scrollMemory.placeToRestore(type, depth.level, to.url);
+    if (to === null || !isStaying(to.url)) {
+      if (isArrival(type) && !hasFocusMovedOnPage(navigation)) {
+        focusArrival({
+          preventScroll: landedOn !== undefined || restored !== undefined,
+        });
+      }
+      placeScroll(navigation, landedOn, restored);
     }
-    placeScroll(navigation, landedOn, restored);
     shownDepth = depth.level;
     swiped.arrived();
-    androidBack.navigationArrived();
+    androidBack.navigationArrived(swiped.element);
+    const fallback = fallbackTransition;
+    fallbackTransition = undefined;
+    if (
+      swiped.element !== undefined &&
+      !coverFlight.arrive(swiped.element, navigation, coverMotion())
+    ) {
+      fallback?.();
+    }
     if (hasArrivedInShell) {
       previousScreens.forgetAllBut(waysBackFromShownScreen());
     } else {
@@ -274,30 +374,36 @@
     });
   });
 
+  $effect.pre(() => {
+    if (!animations.moves("navigation")) {
+      coverFlight.stop();
+    }
+  });
+
   onMount(() => {
+    const stopWatchingMask = screenshotMode.onMaskChanged(() => {
+      screenTransition.stop();
+      fallbackTransition = undefined;
+      coverFlight.forget();
+    });
     const stopPreviewing = isAndroid
-      ? previewBackGestures(
-          (step) => {
-            if (swiped.element !== undefined) {
-              if (step.kind === "started") {
-                screenTransition.stop();
-              }
-              androidBack.follow(step, swiped.element);
+      ? followBackOutOfPage((step) => {
+          if (swiped.element !== undefined) {
+            if (step.kind === "started") {
+              coverFlight.stop();
+              screenTransition.stop();
             }
-          },
-          () =>
-            location.pathname === page.url.pathname &&
-            location.search === page.url.search,
-          {
-            isTaking: () => willOverlayTakeBack() || isLeavingGuarded(),
-            follow: followOverlayBack,
-          },
-        )
+            androidBack.follow(step, swiped.element);
+          }
+        })
       : undefined;
     const stopListening = listenForLibraryChanges(() => {
+      coverFlight.forget();
       previousScreens.forgetAll();
     }, reportFailure);
     return () => {
+      coverFlight.forget();
+      stopWatchingMask();
       screenTransition.stop();
       stopPreviewing?.();
       stopHoldingScroll?.();
@@ -305,6 +411,8 @@
     };
   });
 </script>
+
+<svelte:window onclickcapture={noteFocusAtLink} />
 
 {#if swiped.behind !== undefined}
   <ScreenBehindSwipe {...swiped.behind} />
@@ -344,6 +452,7 @@
     "windows:desktop-shell:rounded-ss-windows-layer windows:desktop-shell:border-s windows:desktop-shell:border-bs windows:desktop-shell:border-windows-stroke windows:desktop-shell:bg-background",
     swiped.look,
     androidBack.mainTransform !== undefined && "bg-background",
+    androidBack.isLifted && "shadow-native-back-preview-lift",
   ]}
 >
   {#if isAndroid && !isFullScreen}
@@ -351,7 +460,8 @@
       aria-hidden="true"
       data-status-bar-surface
       class={[
-        "sticky -inset-bs-page-top z-series-bar -ms-gutter -me-page-end -mbs-page-top mbe-title-gap shrink-0 block-safe-top motion-safe:transition-colors motion-safe:duration-fade max-medium:-ms-page-start",
+        "sticky -inset-bs-page-top z-series-bar -ms-gutter -me-page-end -mbs-page-top mbe-title-gap shrink-0 block-safe-top max-medium:-ms-page-start",
+        TOP_BAR_FADE.colors,
         isScrolled ? "bg-background" : "bg-transparent",
         "over-hero:bg-transparent",
       ]}
@@ -359,4 +469,7 @@
   {/if}
   <PageNoticeSlot />
   {@render children()}
+  {#if !isFullScreen}
+    <NoticeRoom />
+  {/if}
 </main>

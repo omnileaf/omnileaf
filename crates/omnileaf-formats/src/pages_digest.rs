@@ -1,7 +1,6 @@
 use std::{
     io::{self, Read, Seek, SeekFrom},
     path::Path,
-    sync::Arc,
 };
 
 use omnileaf_sync_proto::{ContentDigest, FileDigest, PageSample, PagesDigest};
@@ -41,10 +40,9 @@ pub fn pages_digest_in(
             let entries = read_folder(storage, path, limits)?;
             folder_pages_digest(storage, path, &entries)
         }
-        Container::Zip(file) => {
-            let file = Arc::new(file);
-            let mut archive = archive_from(Arc::clone(&file), path, limits)?;
-            archive_pages_digest(path, &mut archive, &mut &*file, limits)
+        Container::Zip(mut file) => {
+            let mut archive = archive_from(file.clone(), path, limits)?;
+            archive_pages_digest(path, &mut archive, &mut file, limits)
         }
         Container::SevenZip(file) => sevenz_book::pages_digest(file, path, limits),
         #[cfg(feature = "rar")]
@@ -174,7 +172,7 @@ pub(crate) fn folder_pages_digest(
     let mut samples = Vec::new();
     for (image, file) in folder_images(path, entries) {
         let sample = storage.open(&file).and_then(|mut opened| {
-            let length = opened.metadata()?.len();
+            let length = opened.size()?;
             if length != image.size {
                 return Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,

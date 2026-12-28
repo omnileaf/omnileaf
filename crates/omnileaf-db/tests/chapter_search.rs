@@ -368,13 +368,13 @@ fn scanned_book(root: RootId, chapter: &Chapter<'_>) -> ScannedBook {
         title: chapter.title.to_owned(),
         added_at_ms: ADDED_AT_MS,
         page_count: PAGES_PER_BOOK,
-        details: BookDetails {
+        details: Some(BookDetails {
             title: chapter.comic_info_title.map(str::to_owned),
             tags: chapter.tags.clone(),
             age_rating: chapter.age_rating,
             is_manga: chapter.is_manga,
             ..BookDetails::default()
-        },
+        }),
         file: BookFile {
             root,
             location: format!("{}/{}.cbz", chapter.series, chapter.number).into(),
@@ -525,6 +525,38 @@ async fn finds_a_book_once_at_every_page_size_when_both_its_titles_match() {
     assert_eq!(titles(&by_fifty).len(), 6);
     assert_eq!(titles(&by_one), titles(&by_fifty));
     assert_eq!(titles(&by_two), titles(&by_fifty));
+}
+
+#[tokio::test]
+async fn finds_a_book_once_when_more_matches_than_one_call_reads_part_its_two_titles() {
+    let library = Library::open("chapters-both-titles-apart").await;
+    for number in [1, 2] {
+        library
+            .record(Chapter::titled(number, LANTERNS, &gate_title(number)))
+            .await;
+    }
+    library
+        .record_titled(CROWD, 3..CHAPTER_CANDIDATES_PER_CALL + 10, gate_title)
+        .await;
+    for (number, comic_info_title) in [(1, "Harbor Gate"), (2, "The Lantern")] {
+        library
+            .record(
+                Chapter::titled(number, LANTERNS, &gate_title(number))
+                    .with_comic_info_title(comic_info_title),
+            )
+            .await;
+    }
+
+    let first_page = library
+        .page(&search("harbor gate", SeriesFilter::NONE), None, 2)
+        .await;
+
+    let titles: Vec<&str> = first_page
+        .hits
+        .iter()
+        .map(|hit| hit.title.as_str())
+        .collect();
+    assert_eq!(titles, [gate_title(2)]);
 }
 
 #[tokio::test]

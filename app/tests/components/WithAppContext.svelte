@@ -29,6 +29,10 @@
     setLibraryReturn,
   } from "#lib/library/library-return.ts";
   import {
+    PreviousScreens,
+    setPreviousScreens,
+  } from "#lib/navigation/previous-screens.ts";
+  import {
     setSidebarSetting,
     SidebarSetting,
   } from "#lib/navigation/sidebar.svelte.ts";
@@ -75,6 +79,7 @@
   setAnimationsSetting(new AnimationsSetting(undefined));
   setScheduledRescansSetting(new ScheduledRescansSetting(undefined));
   setLibraryReturn(new LibraryReturn("/"));
+  setPreviousScreens(new PreviousScreens(() => screenshotMode.isOn));
   setHiddenFileTypes(
     new HiddenFileTypes(
       {

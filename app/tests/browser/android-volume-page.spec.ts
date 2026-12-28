@@ -13,6 +13,7 @@ import {
   framesPassed,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  settle,
   sidewaysOverflow,
   test,
   tokenColour,
@@ -27,6 +28,11 @@ import {
   type HeldReads,
   releaseEvery,
 } from "./held-reads.ts";
+import {
+  forgetPlayedMotions,
+  notePlayedMotions,
+  playedMotions,
+} from "./played-motion.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { textClippedUnmarked } from "./text-fit.ts";
 
@@ -34,10 +40,12 @@ const SERIES = sampleSeriesId(21);
 const SERIES_TITLE = "Sample Series 21";
 const VOLUME_PAGE = `/series/${SERIES}/volume/2`;
 const SERIES_FOLDER = "Sample Comics";
-const CHAPTER_SEVEN = "Volume 2 · Chapter 7";
+const CHAPTER_SEVEN = "Chapter 7";
 const LIBRARY_CHANGED = "library-changed";
 const SHOW_FAILED = "Couldn’t open the folder. Try again.";
 const PLACE_LINE_PX = 20;
+/** A row fades its words and, for a chapter left part way, its progress strip. */
+const PARTS_OF_A_ROW = 2;
 
 async function startPickingFrom(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: `More for ${title}` }).click();
@@ -162,7 +170,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
 
     const box = await boxOf(card);
     const place = await boxOf(
-      card.getByText("Volume 2 · Chapter 6, page 11 of 28", { exact: true }),
+      card.getByText("Chapter 6, page 11 of 28", { exact: true }),
     );
     const extraPlaceLines = Math.round(place.height / PLACE_LINE_PX) - 1;
 
@@ -201,14 +209,14 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     const card = page.getByRole("region", { name: "Continue", exact: true });
 
     await expect(
-      card.getByText("Volume 2 · Chapter 6, page 11 of 28", { exact: true }),
+      card.getByText("Chapter 6, page 11 of 28", { exact: true }),
     ).toBeVisible();
     await expect(
       card.getByText("1 of 4 chapters read", { exact: true }),
     ).toBeVisible();
     await expect(
       card.getByRole("link", {
-        name: "Continue Volume 2 · Chapter 6 at page 11",
+        name: "Continue Chapter 6 at page 11",
       }),
     ).toHaveAttribute("href", `/read/${sampleBookId(21, 6)}`);
   });
@@ -325,7 +333,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
       );
     }
     const more = await boxOf(
-      page.getByRole("button", { name: "More for Volume 2 · Chapter 5" }),
+      page.getByRole("button", { name: "More for Chapter 5" }),
     );
     expect(more.x).toBeCloseTo(338, 0);
     expect(more.width).toBeCloseTo(40, 0);
@@ -670,7 +678,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     await expect(chapterRows(page)).toHaveCount(4);
 
     const shown = (await page.getByRole("main").textContent()) ?? "";
-    for (const own of [SERIES_TITLE, SERIES_FOLDER, "Volume 2 · Chapter"]) {
+    for (const own of [SERIES_TITLE, SERIES_FOLDER, "Chapter "]) {
       expect(shown).not.toContain(own);
     }
     await expect(page.locator("main img")).toHaveCount(0);
@@ -936,7 +944,7 @@ test.describe(
 
       await page
         .getByRole("button", {
-          name: "Find the folder for Volume 2 · Chapter 6",
+          name: "Find the folder for Chapter 6",
         })
         .click();
 
@@ -1007,6 +1015,57 @@ test.describe(
           page.evaluate((): unknown => Reflect.get(window, "reportedErrors")),
         )
         .toContainEqual(failure);
+    });
+  },
+);
+
+test.describe(
+  "a chapter read from its volume's page",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android phones' motion");
+    });
+
+    test("is noted once in its row on coming back", async ({ page }) => {
+      await serveSampleArt(page);
+      await notePlayedMotions(page);
+      await page.goto(VOLUME_PAGE);
+      const chapter = chapterRows(page)
+        .locator('a[data-slot="item"]')
+        .filter({ hasNotText: "Read" })
+        .last();
+      await chapter.click();
+      await expect(page.locator("[data-shown-page]")).toBeVisible();
+      await expect(
+        page.locator('[data-turns="0"] img[data-decoded]'),
+      ).toBeVisible();
+      await forgetPlayedMotions(page);
+      const before = await page
+        .locator("[data-shown-page]")
+        .getAttribute("data-shown-page");
+      await page.keyboard.press("ArrowRight");
+      await expect(page.locator("[data-shown-page]")).not.toHaveAttribute(
+        "data-shown-page",
+        before ?? "",
+      );
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${VOLUME_PAGE}$`, "u"));
+
+      const noted = () => playedMotions(page, "series-reading-noted");
+      await expect.poll(noted).not.toHaveLength(0);
+      await settle(page.getByRole("list", { name: "Books" }));
+      await framesPassed(page);
+      const once = await noted();
+      expect(once.length).toBeLessThanOrEqual(PARTS_OF_A_ROW);
+
+      await page.setViewportSize({ width: 844, height: 390 });
+      await framesPassed(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await framesPassed(page);
+      expect(await noted()).toEqual(once);
     });
   },
 );

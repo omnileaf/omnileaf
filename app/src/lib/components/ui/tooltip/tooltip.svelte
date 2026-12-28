@@ -1,5 +1,7 @@
 <script lang="ts">
   import { Tooltip as TooltipPrimitive } from "bits-ui";
+  import { flushSync } from "svelte";
+  import { on } from "svelte/events";
 
   import { LongPress } from "#lib/components/long-press.ts";
   import { Kbd, WINDOWS_PLAIN_KEY } from "#lib/components/ui/kbd/index.ts";
@@ -75,7 +77,7 @@
       return;
     }
     longPress.pressed(event, () => {
-      open = true;
+      open = isPointerDown;
     });
   }
 
@@ -91,6 +93,25 @@
     }
   }
 
+  /** Bits UI cancels Escape while a tooltip is its only open layer, so the label goes before the key gets there and the page's own shortcuts still see it. */
+  function hideOnEscape({ key }: KeyboardEvent): void {
+    if (key === "Escape") {
+      flushSync(() => {
+        open = false;
+      });
+    }
+  }
+
+  $effect(() =>
+    open ? on(window, "keydown", hideOnEscape, { capture: true }) : undefined,
+  );
+
+  function hideOnResize(): void {
+    open = false;
+  }
+
+  $effect(() => (open ? on(window, "resize", hideOnResize) : undefined));
+
   $effect(() => release);
 </script>
 
@@ -102,6 +123,8 @@
       data-pointer-down={isPointerDown ? "" : undefined}
       onpointerdown={press}
       onpointerup={(event) => {
+        isPointerDown = false;
+        longPress.released(event);
         if (longPress.wasHeld) {
           event.preventDefault();
         } else {
@@ -130,9 +153,9 @@
           {align}
           {alignOffset}
           collisionPadding={screenEdgeGap}
-          class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
+          class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip max-inline-tooltip-limit android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
         >
-          <span>{label}</span>
+          <span class="wrap-anywhere">{label}</span>
           {#each keys ?? [] as key (key)}
             <Kbd class={TOOLTIP_KEY}>{key}</Kbd>
           {/each}

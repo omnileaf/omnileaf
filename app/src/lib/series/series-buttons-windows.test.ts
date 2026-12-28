@@ -19,6 +19,7 @@ const BOOK: SeriesBook = {
   id: BOOK_ID,
   position: 1,
   title: "Volume 1",
+  ownTitle: null,
   cover: null,
   addedAtMs: 0,
   reading: { state: "notStarted" },

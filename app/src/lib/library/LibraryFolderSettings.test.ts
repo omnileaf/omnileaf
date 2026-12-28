@@ -17,7 +17,10 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
-import { swipeAcross } from "../../../tests/components/row-swipe-finger";
+import {
+  swipeAcross,
+  touchedAt,
+} from "../../../tests/components/row-swipe-finger";
 import Toasts from "#lib/notices/Toasts.svelte";
 
 import { clearToasts } from "../../../tests/components/clear-toasts";
@@ -719,6 +722,38 @@ test("brings every folder of a shared removal back with one Undo", async () => {
   expect(removed).toEqual([]);
 });
 
+test("shares one bar and one Undo between removals made while another notice is leaving an Android phone", async () => {
+  const library = [HOME, COMICS, MANGA];
+  serveFolders(library);
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { removeFolder, removed } = removingFrom(library);
+  const { folders, toasts, notices } = await renderSettings({
+    removeFolder,
+    platform: "android",
+  });
+  const leaving: (() => void)[] = [];
+  notices.waitForExits(
+    () =>
+      new Promise((gone) => {
+        leaving.push(gone);
+      }),
+  );
+  notices.offerUndo({ title: "An earlier change", undo: () => undefined });
+
+  await removeComicsThenManga(folders);
+  leaving.shift()?.();
+  const shared = toasts.getByRole("listitem").filter({ hasText: "2 removed" });
+  await shared.getByRole("button", { name: "Undo" }).click();
+  leaving.shift()?.();
+
+  await expect.element(folders.getByText("Sample Manga")).toBeVisible();
+  await expect.element(folders.getByText("Sample Comics")).toBeVisible();
+  await expect.element(shared).not.toBeInTheDocument();
+  expect(notices.undoOffer).toBeUndefined();
+  expect(removed).toEqual([]);
+});
+
 test("removes every folder of a shared removal for good once its Undo is gone", async () => {
   const library = [HOME, COMICS, MANGA];
   serveFolders(library);
@@ -1312,6 +1347,25 @@ test("rescans a folder found empty from its warning", async () => {
   await expect
     .element(folders.getByRole("button", { name: "Remove its books" }))
     .not.toBeInTheDocument();
+});
+
+test("takes a completed rescan count off the screen when its replacement is empty", async () => {
+  serveFolders([HOME, COMICS]);
+  const { folders } = await renderSettings();
+  await expect.element(comicsRow(folders)).toBeVisible();
+  await scanSource.scans.rescan(COMICS.id, "never", () =>
+    Promise.resolve({
+      id: COMICS.id,
+      name: COMICS.name,
+      outcome: { kind: "rescanned", ...NO_CHANGES, added: 2 },
+    }),
+  );
+  const count = folders.getByText("2 books added.");
+  await expect.element(count).toBeVisible();
+
+  scanSource.tellAll();
+
+  await expect.element(count).not.toBeInTheDocument();
 });
 
 test("asks before removing the books of a folder found empty", async () => {
@@ -1952,11 +2006,7 @@ const FULL_SWIPE_SHARE = 0.75;
 const SHORT_SWIPE_PX = -80;
 
 function isUncovered(control: Locator): boolean {
-  const box = control.element().getBoundingClientRect();
-  const top = document.elementFromPoint(
-    box.x + box.width / 2,
-    box.y + box.height / 2,
-  );
+  const top = touchedAt(control.element());
   return top !== null && control.element().contains(top);
 }
 
@@ -1977,6 +2027,19 @@ test("keeps Remove behind the row until the row is swiped toward its start on an
 
   await expect.poll(() => isUncovered(remove)).toBe(true);
   await expect.element(remove).toHaveTextContent("Remove");
+});
+
+test("takes a press on Remove from the moment the row opens, while it still slides off it, on an iPhone", async () => {
+  const { folders } = await renderOnIphone();
+  const remove = folders.getByRole("button", { name: "Remove Sample Comics" });
+  await expect.element(remove).toBeInTheDocument();
+  const row = comicsTitle(folders).closest("[data-swiped]");
+
+  swipeAcross(comicsTitle(folders), SHORT_SWIPE_PX);
+  flushSync();
+
+  expect(row?.getAnimations()).toHaveLength(1);
+  expect(remove.element().contains(touchedAt(remove.element()))).toBe(true);
 });
 
 test("draws the swiped Remove as a red capsule 10 points past the row and 16 from its end on an iPhone", async () => {

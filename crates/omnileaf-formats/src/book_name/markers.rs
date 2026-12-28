@@ -4,6 +4,11 @@ use super::{
 };
 
 const DOT: u8 = b'.';
+const SEPARATORS: [char; 13] = [
+    ':', '\u{FF1A}', '-', '\u{2010}', '\u{2013}', '\u{2014}', '.', ',', '\u{3001}', '\u{30FB}',
+    '\u{B7}', '|', '_',
+];
+const TRAILING_OFF: &str = "..";
 
 #[derive(Debug, Clone, Copy)]
 enum MarkerKind {
@@ -123,6 +128,47 @@ pub(super) fn read_only_volume_markers(text: &str) -> Option<NumberRange> {
         at = found.end;
     }
     first_volume
+}
+
+/// What a title says after the volume and chapter markers it starts with, reading past each only while it gives the book's own number.
+#[must_use]
+pub fn title_past_own_numbers(
+    title: &str,
+    volume: Option<NumberRange>,
+    chapter: Option<NumberRange>,
+) -> &str {
+    let mut rest = title.trim();
+    while let Some((kind, found)) = marker_at(rest, 0) {
+        let own = match kind {
+            MarkerKind::Volume => volume,
+            MarkerKind::Chapter => chapter,
+        };
+        let Some(after) = rest.get(found.end..).and_then(past_separator) else {
+            break;
+        };
+        if own != Some(found.value) {
+            break;
+        }
+        rest = after;
+    }
+    rest
+}
+
+fn past_separator(after: &str) -> Option<&str> {
+    let is_apart = after
+        .chars()
+        .next()
+        .is_none_or(|next| next.is_whitespace() || SEPARATORS.contains(&next));
+    if !is_apart {
+        return None;
+    }
+    let mut title = after.trim_start();
+    while let Some(past) = title.strip_prefix(SEPARATORS)
+        && !title.starts_with(TRAILING_OFF)
+    {
+        title = past.trim_start();
+    }
+    Some(title)
 }
 
 fn marker_at(text: &str, at: usize) -> Option<(MarkerKind, Found<NumberRange>)> {

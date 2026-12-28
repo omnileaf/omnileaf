@@ -4,7 +4,7 @@
 
   import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { navigating } from "$app/state";
+  import { navigating, page } from "$app/state";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { paneFoldQuery } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
@@ -20,6 +20,7 @@
 
   import { DESTINATIONS, SIDE_END_SECTION } from "./destinations";
   import NavigationIcon from "./NavigationIcon.svelte";
+  import { pageShownLink } from "./page-shown-link.ts";
   import { paneArrowKeys } from "./pane-arrow-keys.ts";
   import PaneToggle from "./PaneToggle.svelte";
   import { type Section, SECTION_ROUTE_IDS } from "./sections";
@@ -40,12 +41,14 @@
     current,
     attention,
     isCollapsed = false,
+    isAbovePage = false,
     onOpenTabTap,
     historyMoves = STILL_HISTORY,
   }: {
     current: Section;
     attention?: Snippet<[{ isFolded: boolean }]> | undefined;
     isCollapsed?: boolean;
+    isAbovePage?: boolean;
     onOpenTabTap?: ((event: MouseEvent) => void) | undefined;
     historyMoves?: HistoryMoves;
   } = $props();
@@ -209,6 +212,7 @@
     "shrink-0 border-bs border-border bg-bar ps-safe-start pbe-safe-bottom medium:flex medium:flex-col medium:border-e medium:border-bs-0 medium:pbs-safe-top medium:inline-rail expanded:inline-sidebar while-phone-picks:hidden",
     "desktop-shell:flex desktop-shell:flex-col desktop-shell:border-e desktop-shell:border-bs-0 desktop-shell:border-sidebar-edge desktop-shell:bg-shell-ground desktop-shell:pbs-safe-top desktop-shell:inline-sidebar-desktop windows:desktop-shell:border-e-0 sidebar-hidden:inline-sidebar-hidden",
     look.bar,
+    isAbovePage && "z-tab-bar",
   ]}
 >
   {#if platform === "windows"}
@@ -247,6 +251,7 @@
       {@const isWayBack = isCollapsed && isSelected}
       {@const isArriving = destination.section === arriving}
       {@const isAtSideEnd = destination.section === SIDE_END_SECTION}
+      {@const href = resolve(SECTION_ROUTE_IDS[destination.section])}
       {#if isAtSideEnd && attention !== undefined}
         <li class="hidden desktop-shell:mbs-auto desktop-shell:flex">
           {@render attention({ isFolded })}
@@ -280,7 +285,8 @@
           {#snippet child({ props })}
             <a
               {...props}
-              href={resolve(SECTION_ROUTE_IDS[destination.section])}
+              {...pageShownLink(href, page.url)}
+              {href}
               aria-current={isSelected && !isWayBack ? "page" : undefined}
               aria-label={isWayBack ? m.search_back() : undefined}
               data-back-link={isWayBack || undefined}

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
-  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { ANDROID_SHEET_BLEED } from "#lib/settings/android-flush-look.ts";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
@@ -11,6 +10,7 @@
     type ReadingModeChoice,
     type SeriesReadingDirection,
   } from "./reading-direction.svelte.ts";
+  import SheetChoiceRow from "./SheetChoiceRow.svelte";
 
   const CHOSEN_NAMES = {
     leftToRight: m.reader_left_to_right,
@@ -30,9 +30,9 @@
   const id = $props.id();
 
   function automaticName(): string {
-    return reading.mode === "longStrip"
+    return reading.automaticMode === "longStrip"
       ? m.reader_direction_automatic_long_strip()
-      : AUTOMATIC_NAMES[reading.direction]();
+      : AUTOMATIC_NAMES[reading.automaticDirection]();
   }
 
   function choiceName(choice: ReadingModeChoice): string {
@@ -51,7 +51,7 @@
   }
 </script>
 
-{#if field === "row"}
+{#if field === "dialog"}
   <SettingChoiceRow
     data-reading-mode
     title={m.reader_mode()}
@@ -61,17 +61,14 @@
     bleed={ANDROID_SHEET_BLEED}
     onChoose={chooseMode}
   />
-{:else if field === "outlined"}
-  <div data-slot="setting-row" class="py-md">
-    <OutlinedSelect
-      data-reading-mode
-      label={m.reader_mode()}
-      labelClass="bg-native-sheet"
-      choices={modes}
-      value={reading.choice}
-      onChoose={chooseMode}
-    />
-  </div>
+{:else if field === "choice"}
+  <SheetChoiceRow
+    data-reading-mode
+    label={m.reader_mode()}
+    choices={modes}
+    value={reading.choice}
+    onChoose={chooseMode}
+  />
 {:else}
   <div
     data-slot="setting-row"

@@ -2,6 +2,7 @@ mod export;
 mod framing;
 mod model;
 mod restore;
+mod restore_mark;
 mod v1;
 mod v2;
 
@@ -11,24 +12,29 @@ use std::{
 };
 
 use omnileaf_sync_proto::ProfileId;
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction};
 
 use crate::{
     Config, Error,
-    catalog::{RootLocator, home_root},
+    catalog::{RootLocator, SeriesMoves, home_root},
     connection,
     migration::{self, MIGRATIONS, Pending},
     store::{
-        Changed, Store, announce, local::current_profile, projector, session::SessionInsertion,
+        Changed, Store, Writer, announce, local::current_profile, projector,
+        session::SessionInsertion,
     },
 };
 
+pub(super) use v2::limits::MOST_PAGES as BOOKMARK_NOTE_PAGE_LIMIT;
+
 pub use model::{FolderHint, FolderKind};
+pub use restore_mark::RestoreId;
 pub use v2::{BackupHeader, BackupPassword, RecordCounts};
 
 pub struct PortableBackup {
     header: Option<BackupHeader>,
     data: model::LibraryData,
+    mark: Option<RestoreId>,
 }
 
 /// What a restore preview tells of a backup without restoring it; the caller decides whether to show its counts.
@@ -97,10 +103,11 @@ impl PortableBackup {
     }
 
     fn open(mut source: impl Read, password: Option<&BackupPassword>) -> Result<Self, Error> {
-        let (header, data) = match read_format(&mut source)? {
+        let format = read_format(&mut source)?;
+        let (header, data) = match format {
             v1::VERSION => (None, v1::read(source)?),
-            v2::FORMAT => {
-                let (header, data) = v2::read(source, password)?;
+            v2::FORMAT | v2::FORMAT_WITH_NOTES => {
+                let (header, data) = v2::read(source, password, format)?;
                 (Some(header), data)
             }
             0 => return Err(Error::BackupDamaged),
@@ -110,7 +117,18 @@ impl PortableBackup {
             Error::PortableBackupTooLarge => Error::BackupDamaged,
             other => other,
         })?;
-        Ok(Self { header, data })
+        Ok(Self {
+            header,
+            data,
+            mark: None,
+        })
+    }
+
+    /// Has the restore of this backup leave `id` in the library, in the same transaction as everything it replaces.
+    #[must_use]
+    pub const fn marked_as(mut self, id: RestoreId) -> Self {
+        self.mark = Some(id);
+        self
     }
 
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
@@ -162,7 +180,7 @@ fn home_tree_of(connection: &Connection) -> Result<Option<String>, Error> {
 pub fn read_backup_header(mut source: impl Read) -> Result<Option<BackupHeader>, Error> {
     match read_format(&mut source)? {
         v1::VERSION => Ok(None),
-        v2::FORMAT => v2::read_header(source).map(Some),
+        format @ (v2::FORMAT | v2::FORMAT_WITH_NOTES) => v2::read_header(source, format).map(Some),
         0 => Err(Error::BackupDamaged),
         format => Err(Error::BackupFromNewerApp { format }),
     }
@@ -194,7 +212,7 @@ fn read_format(source: &mut impl Read) -> Result<u8, Error> {
 }
 
 impl Store {
-    /// Writes a version 2 backup of the default profile into `out`, which holds a complete backup only once this returns.
+    /// Writes a portable backup of the default profile into `out`, which holds a complete backup only once this returns.
     pub async fn export_backup<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
@@ -238,7 +256,7 @@ impl Store {
             .await
     }
 
-    /// Writes a version 2 backup as `export_backup` does, sealed with a password that is wiped once the last holder of it lets go.
+    /// Writes a portable backup as `export_backup` does, sealed with a password that is wiped once the last holder of it lets go.
     pub async fn export_sealed_backup<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
@@ -273,6 +291,11 @@ impl Store {
                 )?)
             })
             .await
+    }
+
+    /// The id of the last marked restore this library went through on this device.
+    pub async fn last_marked_restore(&self) -> Result<Option<RestoreId>, Error> {
+        self.database().read(restore_mark::read).await
     }
 
     pub async fn restore_backup(&self, backup: PortableBackup) -> Result<(), Error> {
@@ -310,18 +333,7 @@ impl Store {
         self.database()
             .write_then(
                 move |transaction| {
-                    require_default_profile(transaction)?;
-                    let preferences = {
-                        let data = backup.data;
-                        restore::clear_registers(transaction, data.removed.is_some())?;
-                        restore::write_registers(transaction, &data, now)?;
-                        if let Some(history) = &data.history {
-                            restore::replace_history(transaction, history, insertion)?;
-                        }
-                        data.preferences
-                    };
-                    projector::rebuild_replacing(transaction)?;
-                    restore::write_preferences(transaction, &preferences)?;
+                    restore_on(transaction, backup, insertion, now)?;
                     Ok(Changed::Replaced)
                 },
                 move |changed| {
@@ -334,7 +346,36 @@ impl Store {
     }
 }
 
-/// Writes a version 2 backup straight from a library file through a read-only connection of its own, refusing a file this build would first have to upgrade, so a job never migrates a library behind the app's back.
+/// Replaces what the library holds by what the backup does, and fills in from it what the series folders joined since still lack.
+pub(super) fn restore_on(
+    transaction: &Transaction<'_>,
+    backup: PortableBackup,
+    insertion: SessionInsertion,
+    now: u64,
+) -> Result<(), Error> {
+    let profile = require_default_profile(transaction)?;
+    let preferences = {
+        let data = backup.data;
+        restore::clear_registers(transaction, data.removed.is_some())?;
+        restore::write_registers(transaction, &data, now)?;
+        restore::replace_notes(transaction, profile, &data.notes)?;
+        if let Some(history) = &data.history {
+            restore::replace_history(transaction, history, insertion)?;
+        }
+        data.preferences
+    };
+    projector::rebuild_replacing(transaction)?;
+    let mut writer = Writer::begin(transaction, now)?;
+    writer.fill_in_joined_series(&SeriesMoves::default())?;
+    writer.finish()?;
+    restore::write_preferences(transaction, &preferences)?;
+    if let Some(id) = backup.mark {
+        restore_mark::write(transaction, id, now)?;
+    }
+    Ok(())
+}
+
+/// Writes a portable backup straight from a library file through a read-only connection of its own, refusing a file this build would first have to upgrade, so a job never migrates a library behind the app's back.
 pub fn export_backup_from_file<W: Write>(
     database: &Path,
     making: &BackupMaking,
@@ -424,7 +465,8 @@ struct Contents {
 /// Reads within the caller's transaction, so every record comes from one snapshot of the library.
 fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Contents, Error> {
     let profile = require_default_profile(transaction)?;
-    let (mut data, left_out) = export::read(transaction, profile, limits.most_sessions)?;
+    let (mut data, left_out) =
+        export::read(transaction, profile, limits.most_sessions, limits.budget)?;
     data.make_writable();
     data.validate().map_err(|error| match error {
         Error::BackupDamaged => Error::PortableBackupUnwritable,
@@ -434,6 +476,15 @@ fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Conte
         data,
         profile,
         left_out,
+    })
+}
+
+#[cfg(test)]
+pub(super) fn taken_of(connection: &Connection) -> Result<PortableBackup, Error> {
+    Ok(PortableBackup {
+        header: None,
+        data: read_contents(connection, FORMAT_LIMITS)?.data,
+        mark: None,
     })
 }
 
@@ -537,6 +588,9 @@ mod golden;
 
 #[cfg(test)]
 mod golden_v2;
+
+#[cfg(test)]
+mod golden_v3;
 
 #[cfg(test)]
 mod format_tests;

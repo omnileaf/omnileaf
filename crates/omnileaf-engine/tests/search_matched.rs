@@ -261,3 +261,56 @@ async fn names_no_field_or_place_for_a_search_asking_for_titles_alone() {
 
     assert_eq!(found, [("Sample Series 01".to_owned(), Vec::new(), None)]);
 }
+
+#[tokio::test]
+async fn leaves_a_series_only_its_chapter_s_title_names_out_of_a_search_asking_for_titles_alone() {
+    let by_chapter = book("Sample Series 01", "v01.cbz");
+    let by_tag = book("Sample Series 02", "v01.cbz");
+    let by_title = book("West Harbour Lights", "v01.cbz");
+    let scanned = Scanned::with(
+        "search-titles-alone-chapter",
+        &[
+            (
+                &by_chapter,
+                "<ComicInfo><Title>Harbour Gate at Night</Title></ComicInfo>",
+            ),
+            (&by_tag, TAGGED),
+            (&by_title, PLAIN),
+        ],
+    )
+    .await;
+
+    let mut found = Vec::new();
+    for detail in [FoundDetail::Reasons, FoundDetail::TitlesOnly] {
+        let page = scanned
+            .library
+            .search(
+                LibrarySearch {
+                    text: "harbour".to_owned(),
+                    filter: LibraryListing::default().filter,
+                },
+                None,
+                detail,
+            )
+            .await
+            .unwrap();
+        found.push(
+            page.series
+                .into_iter()
+                .map(|found| found.series.title)
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    assert_eq!(
+        found,
+        [
+            vec![
+                "Sample Series 01",
+                "Sample Series 02",
+                "West Harbour Lights"
+            ],
+            vec!["Sample Series 02", "West Harbour Lights"],
+        ]
+    );
+}

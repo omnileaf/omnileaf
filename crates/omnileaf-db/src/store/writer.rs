@@ -1,3 +1,4 @@
+mod carried_series;
 mod labels;
 mod removals;
 mod series_edits;
@@ -10,9 +11,10 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     Error,
-    catalog::series_of_book,
+    catalog::{book_bookmarks, series_of_book},
     store::{
         Changed,
+        bookmark_notes::{BookmarkNote, clear_note, is_bookmarked, note_at, put_note},
         key::{BookmarkKey, Key, LatestKey, MaximumKey},
         local::LocalReplica,
         projector,
@@ -39,6 +41,8 @@ const STAGE_OF_BOOK: &str = concat!(
     " IS 1
     FROM book LEFT JOIN book_state ON book_state.book_id = book.id WHERE book.id = ?1"
 );
+
+const PAGE_COUNT_OF_BOOK: &str = "SELECT page_count FROM book WHERE id = ?1";
 
 type ReadingStage = (bool, bool);
 
@@ -88,7 +92,38 @@ impl<'t> Writer<'t> {
         self.write_bookmark(BookmarkKey::BookHigh(bookmark), &Value::Unsigned(high))?;
         self.write_bookmark(BookmarkKey::BookLow(bookmark), &Value::Unsigned(low))?;
         self.write_bookmark(BookmarkKey::Page(bookmark), &Value::Unsigned(page.into()))?;
-        self.write_bookmark(BookmarkKey::Deleted(bookmark), &Value::Bool(!is_bookmarked))
+        self.write_bookmark(BookmarkKey::Deleted(bookmark), &Value::Bool(!is_bookmarked))?;
+        if !is_bookmarked {
+            self.guarded(|writer| {
+                clear_note(writer.connection, writer.local.profile(), book, page)
+            })?;
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(%book, page))]
+    pub fn set_bookmark_note(&mut self, book: BookId, page: u32, text: &str) -> Result<(), Error> {
+        self.guarded(|writer| {
+            let Some(note) = BookmarkNote::from_edit(text)? else {
+                return clear_note(writer.connection, writer.local.profile(), book, page);
+            };
+            if page >= crate::store::portable_backup::BOOKMARK_NOTE_PAGE_LIMIT {
+                return Err(Error::BookmarkNotePageOutOfRange);
+            }
+            if !is_bookmarked(writer.connection, book, page)? {
+                writer.set_bookmark(book, page, true)?;
+            }
+            put_note(
+                writer.connection,
+                writer.local.profile(),
+                (book, page),
+                &note,
+            )
+        })
+    }
+
+    pub fn bookmarked_pages(&self, book: BookId) -> Result<Vec<u32>, Error> {
+        book_bookmarks(self.connection, book)
     }
 
     #[tracing::instrument(skip_all, fields(?key))]
@@ -103,11 +138,13 @@ impl<'t> Writer<'t> {
         self.write(furthest.into(), class, &Value::Unsigned(page.into()))
     }
 
+    /// Copies the page, furthest page and read mark, with the bookmarks and their notes, to a book with no reading of its own.
     #[tracing::instrument(skip_all, fields(%from, %to))]
     pub fn carry_reading_state(&mut self, from: BookId, to: BookId) -> Result<(), Error> {
         if reading_state(self.connection, to)?.is_some() {
             return Ok(());
         }
+        self.carry_bookmarks(from, to)?;
         let Some(state) = reading_state(self.connection, from)? else {
             return Ok(());
         };
@@ -121,6 +158,35 @@ impl<'t> Writer<'t> {
             self.set_read(to, is_read)?;
         }
         Ok(())
+    }
+
+    /// Copies the bookmarks and their notes for the pages `to` has, but none deleted there, unless it has bookmarks of its own.
+    fn carry_bookmarks(&mut self, from: BookId, to: BookId) -> Result<(), Error> {
+        if !self.bookmarked_pages(to)?.is_empty() {
+            return Ok(());
+        }
+        let page_count = page_count_of(self.connection, to)?;
+        let profile = self.local.profile();
+        for page in self.bookmarked_pages(from)? {
+            if page_count.is_some_and(|count| page >= count) || self.deleted_bookmark(to, page)? {
+                continue;
+            }
+            self.set_bookmark(to, page, true)?;
+            self.guarded(|writer| {
+                note_at(writer.connection, profile, from, page)?.map_or(Ok(()), |note| {
+                    put_note(writer.connection, profile, (to, page), &note)
+                })
+            })?;
+        }
+        Ok(())
+    }
+
+    fn deleted_bookmark(&self, book: BookId, page: u32) -> Result<bool, Error> {
+        let deleted = BookmarkKey::Deleted(BookmarkId::of(book, page));
+        Ok(matches!(
+            self.value_before(deleted.into())?,
+            undo::PriorValue::Written(Value::Bool(true))
+        ))
     }
 
     pub fn is_read(&self, book: BookId) -> Result<bool, Error> {
@@ -262,9 +328,17 @@ impl<'t> Writer<'t> {
 
 fn stage_of(connection: &Connection, book: BookId) -> Result<Option<ReadingStage>, Error> {
     Ok(connection
-        .prepare(STAGE_OF_BOOK)?
+        .prepare_cached(STAGE_OF_BOOK)?
         .query_row([book.as_bytes()], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?)
+}
+
+fn page_count_of(connection: &Connection, book: BookId) -> Result<Option<u32>, Error> {
+    Ok(connection
+        .prepare(PAGE_COUNT_OF_BOOK)?
+        .query_row([book.as_bytes()], |row| row.get(0))
+        .optional()?
+        .flatten())
 }
 
 pub(crate) fn book_halves(book: BookId) -> (u64, u64) {

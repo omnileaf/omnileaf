@@ -5,20 +5,29 @@ interface Point {
   readonly y: number;
 }
 
+interface SwipeStart extends Point {
+  readonly pointerId: number;
+}
+
 export class Swipe {
-  #start: Point | undefined;
+  #start: SwipeStart | undefined;
   #isClickSwallowed = false;
 
   constructor(private readonly minDistancePx: number) {}
 
   started(event: PointerEvent): void {
-    this.#start = { x: event.clientX, y: event.clientY };
+    const { pointerId, clientX: x, clientY: y } = event;
+    this.#start = { pointerId, x, y };
     this.#isClickSwallowed = false;
+  }
+
+  isMadeBy(event: PointerEvent): boolean {
+    return this.#start?.pointerId === event.pointerId;
   }
 
   moved(event: PointerEvent): number | undefined {
     const start = this.#start;
-    if (start === undefined) {
+    if (start?.pointerId !== event.pointerId) {
       return undefined;
     }
     const across = event.clientX - start.x;
@@ -28,10 +37,10 @@ export class Swipe {
 
   ended(event: PointerEvent): SwipeTurn | undefined {
     const start = this.#start;
-    this.#start = undefined;
-    if (start === undefined) {
+    if (start?.pointerId !== event.pointerId) {
       return undefined;
     }
+    this.#start = undefined;
     const across = event.clientX - start.x;
     const down = event.clientY - start.y;
     if (

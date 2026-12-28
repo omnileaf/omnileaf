@@ -3,7 +3,12 @@ import type { Locator, Page } from "@playwright/test";
 import { BackSwipes, moved, started } from "./back-swipe.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
-import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  readerBackend,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
@@ -514,6 +519,7 @@ test.describe(
         await page.getByRole("menuitem", { name: "Edit details" }).click();
         await page.getByRole("button", { name: "Add a person" }).click();
         const role = page.getByRole("combobox", { name: "Role" });
+        await settle(page.getByRole("dialog").filter({ has: role }).last());
         await tapWithFinger(page, role);
         const last = page.getByRole("option").last();
         const lastRole = (await last.textContent())?.trim() ?? "";
@@ -738,6 +744,7 @@ test.describe(
       async function openBook(page: Page): Promise<void> {
         await servePages(page);
         await page.goto(`/read/${BOOK_ID}`);
+        await waitForTheBook(page);
       }
 
       async function openReadingSettings(page: Page): Promise<Locator> {
@@ -823,11 +830,10 @@ test.describe(
       test("expands Reading settings on emphasized decelerate after it slid back from a drag", async ({
         page,
       }) => {
-        await page.clock.install();
         const sheet = await openReadingSettings(page);
         await settle(sheet);
-        const { height } = await boxOf(sheet);
-        await dragSheet(page, sheet, height * UNDER_A_THIRD);
+        await page.clock.install();
+        await dragSheet(page, sheet, 24);
         await settle(sheet);
         await forgetStarted(page);
 

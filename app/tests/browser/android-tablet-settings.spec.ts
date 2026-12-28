@@ -97,6 +97,27 @@ test.describe(
       });
     }
 
+    test("lists no Backups and sends its address back to Settings, at both tablet widths", async ({
+      page,
+    }) => {
+      for (const size of [TABLET, TWO_PANES]) {
+        await page.setViewportSize(size);
+        await page.goto("/settings");
+        await expect(
+          page.getByRole("link", { name: "Privacy and security" }).first(),
+        ).toBeVisible();
+        await expect(page.getByRole("link", { name: /^Backups/ })).toHaveCount(
+          0,
+        );
+
+        await page.goto("/settings/backups");
+        await expect(page).not.toHaveURL(/\/settings\/backups/u);
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Backups" }),
+        ).toHaveCount(0);
+      }
+    });
+
     test("pins the top app bar over the status bar on a single pane", async ({
       page,
     }) => {

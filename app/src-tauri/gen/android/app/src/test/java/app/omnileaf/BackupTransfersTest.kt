@@ -18,6 +18,28 @@ class BackupTransfersTest {
     private val steps = TimedSteps()
 
     @Test
+    fun `a backup is read back a buffer at a time and matches only when it is whole`() {
+        val backup = ByteArray(DEFAULT_BUFFER_SIZE * 4 + 1) { it.toByte() }
+        var mostAskedFor = 0
+        val written =
+            object : ByteArrayInputStream(backup) {
+                override fun read(
+                    into: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int {
+                    mostAskedFor = maxOf(mostAskedFor, length)
+                    return super.read(into, offset, length)
+                }
+            }
+
+        assertEquals(true, sameStreams(backup.inputStream(), written))
+        assertEquals(DEFAULT_BUFFER_SIZE, mostAskedFor)
+        assertEquals(false, sameStreams(backup.inputStream(), backup.copyOf(backup.size - 1).inputStream()))
+        assertEquals(false, sameStreams(backup.inputStream(), backup.copyOf(backup.size + 1).inputStream()))
+    }
+
+    @Test
     fun `a copy into the cache in time is kept and one that finishes late is deleted`() {
         var discarded = 0
         assertEquals(
@@ -37,42 +59,6 @@ class BackupTransfersTest {
 
         assertEquals(BackupTransfer.Failed, late)
         assertEquals(true, deleted.await(WAIT_SECONDS, TimeUnit.SECONDS))
-    }
-
-    @Test
-    fun `a save that finishes late is reported failed and its kept document deleted`() {
-        val release = CountDownLatch(1)
-        val deleted = CountDownLatch(1)
-
-        val late =
-            timedSave(steps, SHORT_LIMIT, {
-                release.await()
-                BackupTransfer.Copied
-            }) { deleted.countDown() }
-        release.countDown()
-
-        assertEquals(BackupTransfer.Failed, late)
-        assertEquals(true, deleted.await(WAIT_SECONDS, TimeUnit.SECONDS))
-    }
-
-    @Test
-    fun `a save that fails late deletes nothing more, since it deleted its own document`() {
-        val release = CountDownLatch(1)
-        val answered = CountDownLatch(1)
-        var discarded = 0
-
-        val late =
-            timedSave(steps, SHORT_LIMIT, {
-                release.await()
-                answered.countDown()
-                BackupTransfer.Failed
-            }) { discarded++ }
-        release.countDown()
-
-        assertEquals(true, answered.await(WAIT_SECONDS, TimeUnit.SECONDS))
-        Thread.sleep(SHORT_LIMIT.toMillis())
-        assertEquals(BackupTransfer.Failed, late)
-        assertEquals(0, discarded)
     }
 
     @Test

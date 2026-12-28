@@ -64,6 +64,10 @@ function otherLabel(path: string): string {
   return (NAMED_ORIGINS[path] ?? m.reader_back)();
 }
 
+export function leadsBackToSeries({ kind, isSeries }: ReaderWayBack): boolean {
+  return kind === "history" && isSeries;
+}
+
 function wayBackTo(
   kind: ReaderWayBack["kind"],
   page: OriginPage,

@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { ResolvedPathname } from "$app/types";
-  import type { SeriesBook } from "#lib/ipc/bindings.ts";
+  import type { SeriesBook, SortDirection } from "#lib/ipc/bindings.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { foundBookReturn } from "#lib/series/found-book.ts";
+  import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import SectionCover from "./SectionCover.svelte";
@@ -29,6 +31,7 @@
     volumePage,
     selection,
     onNotConnected,
+    orderedBy,
   }: {
     tiles: readonly SectionTile[];
     justRead?: SeriesBook["id"] | undefined;
@@ -39,8 +42,10 @@
     volumePage: (volume: number) => ResolvedPathname;
     selection: Selection<PickKey> | undefined;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
+    orderedBy?: SortDirection | undefined;
   } = $props();
 
+  const foundBook = foundBookReturn();
   const platform = currentPlatform();
   const look = sectionTileLook(platform);
   const width = new WindowWidth();
@@ -60,7 +65,7 @@
     }
     return book.cover === null
       ? { kind: "none" }
-      : { kind: "picture", path: book.cover };
+      : { kind: "picture", path: book.cover, owner: `book:${book.id}` };
   }
 </script>
 
@@ -69,6 +74,7 @@
     <SectionCover
       book={tile.book}
       showsNew={isAndroidPhone && tile.book.isNew}
+      showsPages={isAndroidPhone && tile.book.section === "specials"}
       isJustRead={isAndroidPhone &&
         tile.book.id === justRead &&
         tile.book.reading.state === "read"}
@@ -88,12 +94,13 @@
       href={volumePage(tile.volume)}
       cover={shownCover(tile.chapters[0])}
       {look}
+      isStandIn={usesStandIns}
       {selection}
       {marksPicks}
       order={pickOrder}
     />
   {:else}
-    <SectionGap missing={tile.missing} {look} />
+    <SectionGap missing={tile.missing} {look} isStandIn={usesStandIns} />
   {/if}
 {/snippet}
 
@@ -103,6 +110,11 @@
   {label}
   {isComplete}
   {onNearEnd}
+  {orderedBy}
+  onRowsReady={(rows: GridRows) => {
+    foundBook?.rowsReady(rows);
+  }}
+  holdsPlace={(tile: SectionTile) => tile.kind !== "gap"}
   {cell}
   style={grid.track}
   class={grid.gap}

@@ -25,7 +25,6 @@
 >
   <span class={isSheet ? SHEET_SWITCH_WORDS : "flex flex-1 flex-col gap-2xs"}>
     <span
-      id="{id}-label"
       class={isSheet ? SHEET_ROW_TITLE : "font-medium expanded:font-semibold"}
     >
       {m.edit_details_mark_adult()}
@@ -40,7 +39,7 @@
   <Switch
     checked
     disabled
-    aria-labelledby="{id}-label"
+    aria-label={m.edit_details_mark_adult()}
     aria-describedby="{id}-description"
     class="disabled:cursor-not-allowed disabled:opacity-50"
   />

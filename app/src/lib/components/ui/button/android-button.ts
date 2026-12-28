@@ -1,10 +1,14 @@
 import { RIPPLE } from "../ripple/press-ripple.ts";
 import type { ButtonSize, ButtonVariant } from "./looks.ts";
 
+export const ROUND_CORNER = "--button-round";
+
 const RESTING_SHAPE = {
-  small: "rounded-[calc(var(--spacing-native-button-small)/2)]",
-  regular: "rounded-[calc(var(--spacing-native-button)/2)]",
-  large: "rounded-[calc(var(--spacing-native-button-large)/2)]",
+  small:
+    "rounded-[var(--button-round,calc(var(--spacing-native-button-small)/2))]",
+  regular: "rounded-[var(--button-round,calc(var(--spacing-native-button)/2))]",
+  large:
+    "rounded-[var(--button-round,calc(var(--spacing-native-button-large)/2))]",
 } satisfies Record<ButtonSize, string>;
 
 const PRESSED_SHAPE = {

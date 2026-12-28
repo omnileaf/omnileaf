@@ -19,7 +19,8 @@
   import { AndroidPhone } from "./android-phone.svelte";
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import type { ShareToChoose } from "./folder-finder.svelte";
-  import { marksActionRow } from "#lib/notices/toast-room.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
+  import { getSnackbarRoom, marksActionRow } from "#lib/notices/toast-room.ts";
 
   interface PickerWording {
     readonly lead: string;
@@ -46,8 +47,10 @@
   const titleId = $props.id();
   let instructionHeight = $state(0);
   let instructionViewportHeight = $state(0);
+  const snackbarRoom = getSnackbarRoom();
+  const isNoticeOverInstructions = $derived((snackbarRoom?.current ?? 0) > 0);
   const scrollsInstructions = $derived(
-    instructionHeight > instructionViewportHeight,
+    isNoticeOverInstructions || instructionHeight > instructionViewportHeight,
   );
   const android = new AndroidPhone();
   const screenshotMode = getScreenshotMode();
@@ -144,6 +147,7 @@
             {/each}
           </ol>
         </div>
+        <NoticeRoom />
       </div>
       <div
         {@attach marksActionRow}

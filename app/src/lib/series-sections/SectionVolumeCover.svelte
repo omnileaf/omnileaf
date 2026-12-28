@@ -16,7 +16,7 @@
   import {
     volumeProgressOf,
     volumeTileMeta,
-    volumeTileTitle,
+    volumeTileName,
   } from "./volume-tile-words";
 
   let {
@@ -24,6 +24,7 @@
     href,
     cover,
     look,
+    isStandIn,
     selection,
     marksPicks,
     order,
@@ -32,13 +33,14 @@
     href: ResolvedPathname;
     cover: ShownCover;
     look: SectionTileLook;
+    isStandIn: boolean;
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
     order: () => readonly PickKey[];
   } = $props();
 
   const key = $derived(volumeKey(tile.volume));
-  const title = $derived(volumeTileTitle(tile.volume));
+  const title = $derived(volumeTileName(tile, isStandIn));
   const meta = $derived(
     tile.counts === undefined ? undefined : volumeTileMeta(tile.counts),
   );

@@ -1,26 +1,54 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { getAbortSignal, onMount, tick } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { refreshAll } from "$app/navigation";
   import { page } from "$app/state";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
+  import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
+  import {
+    getHistoryEntries,
+    makeBackGoUp,
+  } from "#lib/navigation/back-goes-up.ts";
+  import ReaderBackSwipe from "#lib/navigation/ReaderBackSwipe.svelte";
+  import { previewReaderBack } from "#lib/navigation/reader-back-preview.ts";
+  import { SwipedScreen } from "#lib/navigation/swiped-screen.svelte.ts";
+  import { addPage } from "#lib/navigation/up-history.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import {
+    isMenuOpen,
+    isModalOpen,
+  } from "#lib/notices/open-overlays.svelte.ts";
+  import {
+    isModalOverNotices,
+    setSnackbarRoom,
+  } from "#lib/notices/toast-room.ts";
+  import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
+  import BookBackNav from "#lib/reader/BookBackNav.svelte";
   import BookProblem from "#lib/reader/BookProblem.svelte";
   import DamagedBook from "#lib/reader/DamagedBook.svelte";
+  import type { BookId, BookShown } from "#lib/reader/opened-book.ts";
   import PagedReader from "#lib/reader/PagedReader.svelte";
   import UnsupportedBook from "#lib/reader/UnsupportedBook.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import { standInShown } from "#lib/reader/stand-in-shown.ts";
+  import { shownByNumber, standInShown } from "#lib/reader/stand-in-shown.ts";
+  import { mouseBack } from "#lib/reader/mouse-back.ts";
+  import { backShortcut } from "#lib/reader/reader-keys.ts";
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
   import { allowPinchZoom } from "#lib/reader/pinch-zoom.ts";
+  import { readingReportsFor } from "#lib/reader/reading-report.ts";
+  import { m } from "#lib/paraglide/messages.js";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { shortcut } from "#lib/shortcut.ts";
   import { readerLeaving } from "#lib/reader/reader-leaving.ts";
   import {
     readerSeriesOf,
@@ -31,9 +59,73 @@
 
   let { data }: PageProps = $props();
 
-  const shown = $derived(data.shown);
+  const OPENING = { kind: "opening", place: null } as const;
+  type Open = typeof data.open;
+  let opened: { readonly open: Open; readonly book: BookShown } | undefined =
+    $state.raw();
+  const hasArrived = $derived(opened?.open === data.open);
+  const keepsLoadingPage = $derived(
+    !hasArrived &&
+      page.state.readerPagedInto === true &&
+      opened?.book.kind === "found",
+  );
+  const shown = $derived(
+    hasArrived || keepsLoadingPage ? (opened?.book ?? OPENING) : OPENING,
+  );
+  const reports = readingReportsFor(document);
+
+  async function closeOpening(id: BookId, generation: number): Promise<void> {
+    try {
+      const closed = await commands.closeBook(id, generation);
+      if (closed.status === "error") {
+        reportFailure(closed.error);
+      }
+    } catch (error) {
+      reportFailure(error);
+    }
+  }
+
+  /** Lets the outgoing reader queue its close as the route changes before opening another book. */
+  async function openWhenReady(open: Open, signal: AbortSignal): Promise<void> {
+    await tick();
+    await reports.send(async () => {
+      try {
+        signal.throwIfAborted();
+        const book = await open(signal);
+        if (signal.aborted) {
+          if (book.kind === "found") {
+            await closeOpening(book.book.id, book.book.generation ?? 0);
+          }
+          return;
+        }
+        opened = { open, book };
+      } catch (error) {
+        if (!signal.aborted) {
+          reportFailure(error);
+          opened = { open, book: { kind: "failed", place: null } };
+        }
+      }
+    });
+  }
+
+  $effect(() => {
+    void openWhenReady(data.open, getAbortSignal());
+  });
   const screenshotMode = getScreenshotMode();
   const notices = getNotices();
+  notices.snackbarRoom.release();
+  setSnackbarRoom(notices.snackbarRoom);
+  const androidPhone = new AndroidPhone();
+  /** The reader is a layer of its own and its menus and sheets open inside it, so a notice lies under one only by lying under the reader. */
+  const noticeLayer = $derived.by(() => {
+    const isUnder = androidPhone.isOn && (isMenuOpen() || isModalOverNotices());
+    return isUnder ? "z-behind" : "z-notice";
+  });
+  const readerFoot = $derived(
+    androidPhone.isOn && isModalOpen()
+      ? "var(--spacing-safe-bottom)"
+      : "var(--reader-toast-room, var(--spacing-safe-bottom))",
+  );
   const hiddenFileTypes = getHiddenFileTypes();
   const hideFilesLike: typeof commands.hideFilesLike = (book) =>
     hiddenFileTypes.hideLike(book);
@@ -45,8 +137,12 @@
       notices,
     ),
   );
-  const named = $derived(screenshotMode.isOn ? standInShown(shown) : shown);
-  const isFound = $derived(shown.kind === "found");
+  const named = $derived(
+    shown.kind === "opening"
+      ? shown
+      : (screenshotMode.isOn ? standInShown : shownByNumber)(shown),
+  );
+  const hasOpenReader = $derived(opened?.book.kind === "found");
   const folderFinder = noticingFolderFinder(
     notices,
     refreshAll,
@@ -68,35 +164,73 @@
     ),
   );
   const leaveReader = readerLeaving(() => wayBack);
+  makeBackGoUp(undefined, getHistoryEntries(), addPage);
+
+  function leaveOpening(): void {
+    void leaveReader();
+  }
+
   const tapWindow = readerTapWindow();
+  const orientation = new ReaderOrientation();
+  let splitSpread = $state(false);
   const bookPresence = getBookPresence();
   const theme = getThemeSetting();
-  let damagedBookRead: string | undefined = $state();
+  let damagedBookRead: typeof shown | undefined = $state.raw();
+  const hasCompactSide = new MediaQuery(COMPACT_SIDE_QUERY);
+  const isOpeningOrReading = $derived(
+    shown.kind === "opening" ||
+      (shown.kind === "found" &&
+        (shown.book.damage === null || damagedBookRead === shown)),
+  );
+  const canSwipeBack = $derived(
+    data.appInfo.platform === "ios" &&
+      hasCompactSide.current &&
+      isOpeningOrReading,
+  );
+  const swiped = new SwipedScreen({
+    isOn: () => canSwipeBack,
+    backPathFrom: () => wayBack.path,
+    goBack: () => {
+      void leaveReader().finally(() => {
+        swiped.putBack();
+      });
+      return true;
+    },
+  });
+
+  const followAndroidBack = previewReaderBack(() => swiped.element);
+
+  $effect(() =>
+    data.appInfo.platform === "android" ? followAndroidBack() : undefined,
+  );
+
+  function closeDamagedOpening(id: BookId, generation: number): void {
+    void reports.send(() => closeOpening(id, generation));
+  }
 
   $effect(() => {
     bookPresence.isOpen = true;
   });
 
   $effect(() => {
-    bookPresence.isBeingRead = isFound;
+    bookPresence.isBeingRead = hasOpenReader;
   });
 
   $effect(() => {
-    if (!isFound) {
+    if (!hasOpenReader) {
       return;
     }
-    void commands.orientScreen("followDevice");
-    const lockScale = allowPinchZoom();
-    return () => {
-      lockScale();
-      void commands.orientScreen("portraitOnPhones");
-    };
+    return allowPinchZoom();
+  });
+
+  $effect(() => {
+    orientation.show(shown);
   });
 
   $effect(() => {
     if (
       shown.kind !== "found" ||
-      (shown.book.damage !== null && damagedBookRead !== shown.book.id)
+      (shown.book.damage !== null && damagedBookRead !== shown)
     ) {
       focusPageHeading();
     }
@@ -104,6 +238,7 @@
 
   onMount(() => {
     return () => {
+      orientation.close();
       bookPresence.isOpen = false;
       bookPresence.isBeingRead = false;
       void commands.changeFullScreen("leave");
@@ -111,33 +246,54 @@
   });
 </script>
 
-{#if named.kind === "found" && named.book.damage !== null && damagedBookRead !== named.book.id}
-  <DamagedBook
-    book={named.book}
-    damage={named.book.damage}
-    platform={data.appInfo.platform}
-    onRead={() => {
-      damagedBookRead = named.book.id;
-    }}
-    onShowFile={showFile}
-    {wayBack}
-    onBack={leaveReader}
-  />
+{#if named.kind === "found" && named.book.damage !== null && damagedBookRead !== shown}
+  {#key shown.kind === "found" ? (shown.book.generation ?? shown.book.id) : undefined}
+    <DamagedBook
+      book={named.book}
+      damage={named.book.damage}
+      platform={data.appInfo.platform}
+      onRead={() => {
+        damagedBookRead = shown;
+      }}
+      onLeave={closeDamagedOpening}
+      onShowFile={showFile}
+      {wayBack}
+      onBack={leaveReader}
+    />
+  {/key}
 {:else if named.kind === "found"}
   {#if shown.kind === "found"}
-    {#key shown.book.id}
+    {#key shown.book.generation ?? shown.book.id}
       <PagedReader
         book={shown.book}
         platform={data.appInfo.platform}
         opensAtEnd={page.state.readerOpensAtEnd === true}
         hasJumped={page.state.readerJumped === true}
         isPagedInto={page.state.readerPagedInto === true}
+        bind:splitSpread
         {wayBack}
         {tapWindow}
+        orientation={data.appInfo.platform === "android"
+          ? orientation
+          : undefined}
         {leaveReader}
+        {swiped}
+        isHandingOff={keepsLoadingPage}
       />
     {/key}
   {/if}
+{:else if named.kind === "opening"}
+  <ReaderBackSwipe {swiped}>
+    <main aria-busy="true" class="flex flex-col gap-lg">
+      <BookBackNav
+        place={null}
+        platform={data.appInfo.platform}
+        {wayBack}
+        onBack={leaveReader}
+      />
+      <h1 tabindex="-1" class="px-lg text-body">{m.reader_opening_handed()}</h1>
+    </main>
+  </ReaderBackSwipe>
 {:else if named.kind === "unsupported"}
   <UnsupportedBook
     place={named.place}
@@ -162,11 +318,21 @@
   />
 {/if}
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
-<div class="fixed inset-x-none inset-be-none z-notice">
+<div class={["fixed inset-x-none inset-be-none", noticeLayer]}>
   <Toasts
     {notices}
     platform={data.appInfo.platform}
     theme={theme.resolved}
-    bottom="calc(var(--reader-toast-room, var(--spacing-safe-bottom)) + var(--spacing-lg))"
+    bottom="calc(max({readerFoot}, var(--page-card-toast-room, 0px)) + var(--spacing-lg))"
   />
 </div>
+
+<svelte:window
+  {@attach shown.kind === "opening"
+    ? shortcut(
+        { key: "Escape", run: leaveOpening },
+        backShortcut(data.appInfo.platform, leaveOpening),
+      )
+    : undefined}
+  {@attach shown.kind === "opening" ? mouseBack(leaveOpening) : undefined}
+/>

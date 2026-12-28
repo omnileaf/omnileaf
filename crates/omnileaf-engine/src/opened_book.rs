@@ -7,16 +7,21 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    BookId, BookKind, BookReading, CoverPath, FileType, NumberRange, PagePath, PageThumbnailPath,
-    SeriesId, library_book::kind_and_numbers,
+    BookId, BookKind, BookReading, CoverPath, FileType, FolderId, NumberRange, PagePath,
+    PageThumbnailPath, SeriesId,
+    library_book::{kind_and_numbers, own_title},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenedBook {
     pub id: BookId,
+    #[specta(optional)]
+    pub generation: Option<u32>,
     pub title: String,
     pub series: SeriesId,
+    #[specta(optional)]
+    pub new_series_folder: Option<FolderId>,
     /// Zero for a file opened from outside the library.
     pub series_number: u32,
     pub series_title: String,
@@ -87,6 +92,9 @@ impl From<Damage> for DamageCause {
 pub struct BookPlace {
     pub id: BookId,
     pub title: String,
+    /// Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again.
+    pub kind: Option<BookKind>,
+    pub numbers: Option<NumberRange>,
     pub series: SeriesId,
     /// Zero for a file opened from outside the library.
     pub series_number: u32,
@@ -111,7 +119,7 @@ impl BookFile {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ReadingDirection {
     LeftToRight,
@@ -123,6 +131,8 @@ pub enum ReadingDirection {
 pub struct SeriesNeighbour {
     pub id: BookId,
     pub title: String,
+    /// The title the book's own details give without its number in front, absent when they give no other or only repeat its file's name.
+    pub own_title: Option<String>,
     /// The book's own cover, absent while it has no file.
     pub cover: Option<CoverPath>,
     pub reading: BookReading,
@@ -171,6 +181,15 @@ impl ProbedFormat {
     }
 }
 
+impl From<catalog::ReadingDirection> for ReadingDirection {
+    fn from(direction: catalog::ReadingDirection) -> Self {
+        match direction {
+            catalog::ReadingDirection::LeftToRight => Self::LeftToRight,
+            catalog::ReadingDirection::RightToLeft => Self::RightToLeft,
+        }
+    }
+}
+
 impl From<omnileaf_formats::ReadingDirection> for ReadingDirection {
     fn from(direction: omnileaf_formats::ReadingDirection) -> Self {
         match direction {
@@ -185,6 +204,11 @@ impl From<catalog::SeriesNeighbour> for SeriesNeighbour {
         let (kind, numbers) = kind_and_numbers(neighbour.numbering);
         Self {
             id: BookId(neighbour.id),
+            own_title: own_title(
+                neighbour.details_title,
+                &neighbour.title,
+                neighbour.numbering,
+            ),
             title: neighbour.title,
             cover: neighbour.cover.map(CoverPath),
             reading: neighbour.reading.into(),

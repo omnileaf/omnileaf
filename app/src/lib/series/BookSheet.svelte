@@ -26,6 +26,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
   import { bookActions } from "./book-actions";
   import { bookmarkToggleOf } from "./bookmark-toggle";
@@ -119,7 +120,7 @@
     type="button"
     variant="plain"
     iconOnly
-    label={m.series_book_more({ title: book.title })}
+    label={m.series_book_more({ title: bookWords(book) })}
     aria-haspopup="dialog"
     aria-expanded={isOpen}
     class="me-md shrink-0 text-muted"
@@ -135,7 +136,7 @@
     type="button"
     aria-haspopup="dialog"
     aria-expanded={isOpen}
-    aria-label={m.series_book_more({ title: book.title })}
+    aria-label={m.series_book_more({ title: bookWords(book) })}
     onclick={() => {
       isOpen = true;
     }}
@@ -163,7 +164,7 @@
       </span>
       <div class={look.words}>
         <DialogTitle class={look.title}>
-          {book.title}
+          {bookWords(book)}
         </DialogTitle>
         <p class={look.line}>
           {subtitle}

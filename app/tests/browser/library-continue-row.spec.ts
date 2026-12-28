@@ -27,7 +27,7 @@ type WireEntry = Awaited<
 const STARTED = 5;
 const LIBRARY = sampleSeries(12);
 const LONG_NAME =
-  "Attack on Titan v01-v30 (Digital) (LostNerevarine+Hexer+danke-Empire) ".repeat(
+  "Gulls at Harbor v01-v30 (Digital) (EveningHarbour+Tides+gulls-Island) ".repeat(
     2,
   );
 
@@ -51,6 +51,8 @@ function unfinished(number: number): WireEntry {
   return {
     book: bookId(number),
     bookTitle: bookTitle(number),
+    kind: null,
+    numbers: null,
     series: seriesId(number),
     seriesNumber: number,
     seriesTitle: seriesTitle(number),

@@ -31,6 +31,14 @@ export const folderScans = new FakeFolderScans(async (state) => {
   await emitFakeEvent(pageTold, FOLDER_SCAN_CHANGED, state);
 });
 
+export async function tellScansReplaced(): Promise<void> {
+  if (pageTold === undefined) {
+    throw new Error("no page follows the fake folder scans");
+  }
+  await folderScans.retell();
+  await emitFakeEvent(pageTold, "folder-scans-replaced", folderScans.list());
+}
+
 export function tellScansTo(page: Page): void {
   pageTold = page;
   folderScans.clear();

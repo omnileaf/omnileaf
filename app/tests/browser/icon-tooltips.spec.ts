@@ -186,6 +186,16 @@ function readerPanelCloseStep(opener: string, label: string): IconAction {
   };
 }
 
+/** Lets the screen a tap opened finish sliding in, since a pointer put on its control mid-slide is left beside it. */
+async function restingOnArrival(
+  page: Page,
+  control: Locator,
+): Promise<Locator> {
+  await expect(control).toBeVisible();
+  await settle(page.getByRole("main"));
+  return control;
+}
+
 const CLOSE_ACTIONS: readonly IconAction[] = [
   {
     screen: "the Edit details page",
@@ -348,7 +358,10 @@ const ICON_ACTIONS: readonly IconAction[] = [
         .locator('main a[href^="/settings/about/licences/"]')
         .first()
         .click();
-      return page.getByRole("link", { name: "Back to Open-source licences" });
+      return restingOnArrival(
+        page,
+        page.getByRole("link", { name: "Back to Open-source licences" }),
+      );
     },
     label: "Back to Open-source licences",
   },
@@ -513,5 +526,23 @@ test.describe("an icon action's tooltip", () => {
       page.getByRole("listitem").filter({ hasText: "Sample Comics removed" }),
     ).toBeVisible();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
+  });
+
+  test("goes away when the screen turns, leaving the page as wide as the screen", async ({
+    page,
+  }) => {
+    const { width, height } = viewportOf(page);
+    await page.setViewportSize({ width: height, height: width });
+    await page.goto("/settings/library");
+    const remove = removeSampleComics(page);
+    await expect(remove).toBeVisible();
+    await page.getByRole("button", { name: "Rescan Sample Comics" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(tooltipOf(page, REMOVE_FOLDER)).toBeVisible();
+
+    await page.setViewportSize({ width, height });
+
+    await expect(tooltipOf(page, REMOVE_FOLDER)).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
   });
 });

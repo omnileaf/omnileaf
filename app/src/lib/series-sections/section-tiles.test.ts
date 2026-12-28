@@ -277,7 +277,7 @@ test("folds the chapters filed in one volume into one tile, leaving volume books
     unfiledChapter(20),
   ];
 
-  const tiles = withChapterVolumesFolded(booksOnly(books), []);
+  const tiles = withChapterVolumesFolded(booksOnly(books), [], "ascending");
 
   expect(shapeOf(tiles)).toEqual([
     "v1",
@@ -290,7 +290,11 @@ test("folds the chapters filed in one volume into one tile, leaving volume books
 test("keeps the gaps around a folded volume", () => {
   const books = [volume(4), chapterIn(7, 61), chapterIn(7, 62)];
 
-  const tiles = withChapterVolumesFolded(withGaps(books, IN_ORDER), []);
+  const tiles = withChapterVolumesFolded(
+    withGaps(books, IN_ORDER),
+    [],
+    "ascending",
+  );
 
   expect(shapeOf(tiles)).toEqual(["v4", "gap 5-6", "volume 7: v7c61 v7c62"]);
 });
@@ -301,6 +305,7 @@ test("folds a volume's chapters the way they came when the last come first", () 
   const tiles = withChapterVolumesFolded(
     withGaps(books, { ...IN_ORDER, direction: "descending" }),
     [],
+    "descending",
   );
 
   expect(shapeOf(tiles)).toEqual(["volume 7: v7c62 v7c61", "gap 5-6", "v4"]);
@@ -313,6 +318,7 @@ test("folds a volume whose chapters came over two pages into one tile", () => {
   const tiles = withChapterVolumesFolded(
     booksOnly([...firstPage, ...secondPage]),
     [],
+    "ascending",
   );
 
   expect(shapeOf(tiles)).toEqual(["v1", "volume 2: v2c5 v2c6 v2c7"]);
@@ -322,7 +328,7 @@ test("gives a folded volume the counts the library has for it, and none where it
   const books = [chapterIn(2, 5), chapterIn(3, 7)];
   const counts = [counted(2, 4), counted(9, 1)];
 
-  const tiles = withChapterVolumesFolded(booksOnly(books), counts);
+  const tiles = withChapterVolumesFolded(booksOnly(books), counts, "ascending");
 
   expect(
     tiles.map((tile) => (tile.kind === "volume" ? tile.counts : "not folded")),
@@ -331,7 +337,7 @@ test("gives a folded volume the counts the library has for it, and none where it
 
 test("keys and picks a folded volume by its number, and picking it picks every chapter in it", () => {
   const books = [volume(4), chapterIn(7, 61), chapterIn(7, 62)];
-  const tiles = withChapterVolumesFolded(booksOnly(books), []);
+  const tiles = withChapterVolumesFolded(booksOnly(books), [], "ascending");
 
   const picked = pickedBooksIn(tiles, (key) => key === "volume-7").map(
     ({ id }) => id,
@@ -348,6 +354,7 @@ test("says a picked volume at the end of a list still loading may have chapters 
   const tiles = withChapterVolumesFolded(
     booksOnly([volume(1), chapterIn(2, 5), chapterIn(2, 6)]),
     [],
+    "ascending",
   );
   const isLastPicked = (key: string) => key === "volume-2";
   const isFirstPicked = (key: string) => key === "v1";
@@ -359,4 +366,35 @@ test("says a picked volume at the end of a list still loading may have chapters 
   ];
 
   expect(answers).toEqual([true, false, false]);
+});
+
+test("places a folded volume by all its chapters, those still to load too, whichever way they come", () => {
+  const fromPlace = (position: number) => [
+    { ...chapterIn(2, position), position },
+  ];
+  const placesOf = (tiles: readonly SectionTile[]) =>
+    tiles.map((tile) => (tile.kind === "volume" ? tile.places : undefined));
+
+  const counts = [counted(2, 4)];
+  const ascending = withChapterVolumesFolded(
+    booksOnly(fromPlace(3)),
+    counts,
+    "ascending",
+  );
+  const descending = withChapterVolumesFolded(
+    booksOnly(fromPlace(6)),
+    counts,
+    "descending",
+  );
+  const uncounted = withChapterVolumesFolded(
+    booksOnly([...fromPlace(3), ...fromPlace(4)]),
+    [],
+    "ascending",
+  );
+
+  expect([ascending, descending, uncounted].map(placesOf)).toEqual([
+    [{ first: 3, last: 6 }],
+    [{ first: 3, last: 6 }],
+    [{ first: 3, last: 4 }],
+  ]);
 });

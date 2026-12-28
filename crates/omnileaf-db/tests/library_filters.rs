@@ -12,8 +12,8 @@ use omnileaf_db::{
     adult_content::AdultHiding,
     catalog::{
         Cursor, Inclusion, NewBook, NewSeries, PageRequest, PageSize, SeriesFilter, SeriesFormat,
-        SeriesListing, SeriesOrder, SeriesSort, add_book, filter_choices,
-        remove_books_without_files, series_count, series_page,
+        SeriesListing, SeriesOrder, SeriesSection, SeriesSort, add_book, filter_choices,
+        remove_books_without_files, section_series_ids, series_count, series_page,
     },
     store::{Clock, LatestKey, Store, Writer},
 };
@@ -130,6 +130,14 @@ impl Library {
         self.store
             .database()
             .read(move |connection| series_count(connection, &filter))
+            .await
+            .unwrap()
+    }
+
+    async fn ids(&self, filter: SeriesFilter) -> Vec<SeriesId> {
+        self.store
+            .database()
+            .read(move |connection| section_series_ids(connection, &SeriesSection::All, &filter))
             .await
             .unwrap()
     }
@@ -294,6 +302,55 @@ async fn counts_only_the_series_the_filter_lists() {
     ];
 
     assert_eq!(counts, [6, 5, 2, 1]);
+}
+
+#[tokio::test]
+async fn reads_the_id_of_each_series_a_filter_lists_and_counts() {
+    let library = Library::at_reading_stages("filtered-ids").await;
+    name_the_language_and_rating(&library, LANGUAGES_AND_RATINGS).await;
+    mark_manga(&library, &["Sample Series 01", "Sample Series 04"]).await;
+    tag_the_books(&library, TAGGED_BOOKS).await;
+
+    for filter in [
+        SeriesFilter::NONE,
+        unread(Inclusion::Only),
+        unread(Inclusion::Hide),
+        started(Inclusion::Only),
+        started(Inclusion::Hide),
+        finished(Inclusion::Only),
+        finished(Inclusion::Hide),
+        in_languages(&["en"]),
+        in_languages(&["ja", "fr", "de"]),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, false),
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, false),
+        tagged(&["trains"]),
+        tagged(&["storms", "harbour"]),
+        tagged(&["unheard of"]),
+        tagged(&["storms", "harbour"]).with_unread(Inclusion::Hide),
+        in_formats(&[SeriesFormat::Manga]),
+        in_formats(&[SeriesFormat::Comic]),
+        in_formats(&[SeriesFormat::Book]),
+    ] {
+        let mut listed: Vec<SeriesId> = library
+            .filtered(filter.clone())
+            .await
+            .iter()
+            .map(|title| SeriesId::local(title).unwrap())
+            .collect();
+        listed.sort_unstable();
+
+        let mut ids = library.ids(filter.clone()).await;
+
+        ids.sort_unstable();
+        assert_eq!(ids, listed, "{filter:?}");
+        assert_eq!(
+            u32::try_from(ids.len()).unwrap(),
+            library.count(filter.clone()).await,
+            "{filter:?}"
+        );
+    }
 }
 
 #[tokio::test]

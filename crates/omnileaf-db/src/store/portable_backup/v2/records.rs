@@ -5,7 +5,10 @@ use crate::{
     catalog::{SeriesFilter, SeriesListing, SeriesSort},
     library_tabs::{StoredTab, TabPlace},
     library_view::{OnCovers, StoredLibraryView},
-    store::series_edit::{EditedPerson, SeriesEdits},
+    store::{
+        BookmarkNote,
+        series_edit::{EditedPerson, SeriesEdits},
+    },
 };
 
 use super::{
@@ -14,16 +17,16 @@ use super::{
     kind::COUNTED,
     limits::{
         MOST_APP_VERSION_BYTES, MOST_DEVICE_BYTES, MOST_FILE_TYPE_BYTES, MOST_HIDDEN_FILE_TYPES,
-        MOST_LISTED_NAMES, MOST_NAME_BYTES, MOST_ROLES, MOST_SUMMARY_BYTES, MOST_TABS,
-        MOST_TIME_MS, MOST_UTC_OFFSET_MINUTES,
+        MOST_LISTED_NAMES, MOST_NAME_BYTES, MOST_NOTE_BYTES, MOST_ROLES, MOST_SUMMARY_BYTES,
+        MOST_TABS, MOST_TIME_MS, MOST_UTC_OFFSET_MINUTES,
     },
     rules::{is_clean_name, is_clean_text},
     wire::{Body, ID_BYTES, ReadFailure, put_optional_page, put_signed, put_text, put_varint},
 };
 
 use super::super::model::{
-    Bookmark, Category, CategoryMember, FolderHint, HiddenBook, Preferences, Reading, SeriesEdit,
-    Session, Tag, TagMember,
+    Bookmark, Category, CategoryMember, FolderHint, HiddenBook, NotedBookmark, Preferences,
+    Reading, SeriesEdit, Session, Tag, TagMember,
 };
 
 const HAS_TITLE: u8 = 1;
@@ -131,6 +134,20 @@ pub(super) fn bookmark(body: &mut Body<'_>) -> Result<Bookmark, ReadFailure> {
     Ok(Bookmark {
         book: body.book()?,
         page: body.u32()?,
+    })
+}
+
+pub(super) fn put_note(out: &mut Vec<u8>, note: &NotedBookmark) {
+    put_bookmark(out, &note.place);
+    put_text(out, note.note.as_str());
+}
+
+pub(super) fn note(body: &mut Body<'_>) -> Result<NotedBookmark, ReadFailure> {
+    let place = bookmark(body)?;
+    let text = body.text(MOST_NOTE_BYTES)?;
+    Ok(NotedBookmark {
+        place,
+        note: BookmarkNote::from_stored(text),
     })
 }
 

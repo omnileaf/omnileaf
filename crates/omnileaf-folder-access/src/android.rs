@@ -1,17 +1,19 @@
 use std::{fmt, fs::File, io, path::PathBuf};
 
-use omnileaf_engine::{AndroidTree, RootLocator, TreeUri};
+use omnileaf_engine::{AndroidTree, RootLocator, TreeStanding, TreeUri};
 use tauri::{
     Manager, Runtime,
     plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
 };
 
 use crate::{
-    Document, DocumentId, DocumentUri, Documents, HandedDocument, PersistedGrant,
+    Document, DocumentId, DocumentUri, Documents, FolderToWrite, HandedDocument, PersistedGrant,
     descriptor::OpenedDocument,
+    direct_calls::ask,
     handed_messages::{HandedReply, HandedRequest},
     tree_messages::{
-        DocumentRequest, GrantRequest, Grants, Listing, PickRequest, PickedTree, refusal_kind,
+        DocumentRequest, GrantRequest, Grants, LinkedBefore, Listing, PickRequest, PickedTree,
+        Standing, refusal_kind,
     },
 };
 
@@ -26,6 +28,7 @@ const DELETE_DOCUMENT: &str = "deleteDocument";
 const SHOW_FOLDER: &str = "showFolder";
 const PERSISTED_GRANTS: &str = "persistedGrants";
 const RELEASE_GRANT: &str = "releaseGrant";
+const TREE_STANDING: &str = "treeStanding";
 
 pub struct FolderAccess<R: Runtime>(PluginHandle<R>);
 
@@ -72,10 +75,23 @@ impl<R: Runtime> FolderAccess<R> {
         Ok(picked.map(RootLocator::from))
     }
 
-    pub fn pick_tree(&self) -> Result<Option<AndroidTree>, PluginInvokeError> {
+    /// Asks for a folder the app is to write into, as `pick_folder_near` does, and tells whether Android lets it.
+    pub fn pick_folder_to_write(
+        &self,
+        near: Option<&TreeUri>,
+    ) -> Result<Option<FolderToWrite>, PluginInvokeError> {
+        self.0
+            .run_mobile_plugin(PICK_FOLDER, PickRequest::near(near))
+    }
+
+    /// Opens the picker where a folder linked before was, as far as this phone still has that place, and otherwise waits as `pick_folder` does.
+    pub fn pick_tree(
+        &self,
+        linked_before: Option<LinkedBefore<'_>>,
+    ) -> Result<Option<AndroidTree>, PluginInvokeError> {
         let picked: Option<PickedTree> = self
             .0
-            .run_mobile_plugin(PICK_FOLDER, PickRequest::near(None))?;
+            .run_mobile_plugin(PICK_FOLDER, PickRequest::at_old_place(linked_before))?;
         Ok(picked.map(|PickedTree(tree)| tree))
     }
 
@@ -89,7 +105,7 @@ impl<R: Runtime> FolderAccess<R> {
             .0
             .run_mobile_plugin(OPEN_HANDED_DOCUMENT, HandedRequest::of(uri))
             .map_err(io_error)?;
-        reply.into_document(copies)
+        reply.into_document(uri, copies)
     }
 
     pub fn show_folder(
@@ -110,29 +126,32 @@ impl<R: Runtime> FolderAccess<R> {
         self.0
             .run_mobile_plugin(RELEASE_GRANT, GrantRequest::of(tree))
     }
+
+    pub fn standing(&self, tree: &TreeUri) -> io::Result<TreeStanding> {
+        let standing: Standing = ask(TREE_STANDING, &DocumentRequest::children_of(tree, None))?;
+        Ok(standing.into())
+    }
 }
 
 impl<R: Runtime> Documents for FolderAccess<R> {
     fn children(&self, tree: &TreeUri, folder: Option<&DocumentId>) -> io::Result<Vec<Document>> {
-        let listing: Listing = self
-            .0
-            .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::children_of(tree, folder))
-            .map_err(io_error)?;
+        let listing: Listing = ask(LIST_DOCUMENTS, &DocumentRequest::children_of(tree, folder))?;
         Ok(listing.into_documents())
     }
 
+    fn describe(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<Document> {
+        let listing: Listing = ask(LIST_DOCUMENTS, &DocumentRequest::itself(tree, document))?;
+        listing.into_document()
+    }
+
     fn open(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<File> {
-        let opened: OpenedDocument = self
-            .0
-            .run_mobile_plugin(OPEN_DOCUMENT, DocumentRequest::document(tree, document))
-            .map_err(io_error)?;
+        let opened: OpenedDocument =
+            ask(OPEN_DOCUMENT, &DocumentRequest::document(tree, document))?;
         File::try_from(opened)
     }
 
     fn delete(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<()> {
-        self.0
-            .run_mobile_plugin(DELETE_DOCUMENT, DocumentRequest::document(tree, document))
-            .map_err(io_error)
+        ask(DELETE_DOCUMENT, &DocumentRequest::document(tree, document))
     }
 
     fn children_placed(
@@ -140,10 +159,7 @@ impl<R: Runtime> Documents for FolderAccess<R> {
         tree: &TreeUri,
         folder: &DocumentId,
     ) -> io::Result<(Vec<Document>, Option<Vec<String>>)> {
-        let listing: Listing = self
-            .0
-            .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::placed(tree, folder))
-            .map_err(io_error)?;
+        let listing: Listing = ask(LIST_DOCUMENTS, &DocumentRequest::placed(tree, folder))?;
         Ok(listing.into_placed())
     }
 
@@ -152,10 +168,7 @@ impl<R: Runtime> Documents for FolderAccess<R> {
         tree: &TreeUri,
         document: &DocumentId,
     ) -> io::Result<(File, Option<Vec<String>>)> {
-        let opened: OpenedDocument = self
-            .0
-            .run_mobile_plugin(OPEN_DOCUMENT, DocumentRequest::placed(tree, document))
-            .map_err(io_error)?;
+        let opened: OpenedDocument = ask(OPEN_DOCUMENT, &DocumentRequest::placed(tree, document))?;
         opened.into_placed()
     }
 }

@@ -39,6 +39,14 @@
   --native-ease-effects: linear(0, 0.016 2%, 0.08 5%, 0.26, 0.45, 0.605, 0.726, 0.815 33%, 0.89, 0.935 47%, 0.972 58%, 0.996, 1);
   --native-ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
   --native-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --native-duration-pulse: 2s;
+  --native-ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);
+  --native-ease-in-out: ease-in-out;
+  --native-ease-steady: linear;
+  --native-delay-ready-check: 300ms;
+  --native-delay-ready-leaf: 600ms;
+  --native-delay-ready-shelf: 300ms;
+  --native-delay-ready-shelf-step: 60ms;
   --native-color-glass: var(--card);
   --native-blur-glass: 0px;
   --native-shadow-shadow-glass: none;
@@ -276,7 +284,6 @@
   --native-spacing-reader-quick-pill-block: 0px;
   --native-spacing-reader-guide-card-end: 0px;
   --native-color-reader-guide-menu-zone: transparent;
-  --native-color-back-preview-scrim: transparent;
   --native-shadow-bar-button-lift: var(--shadow-raised);
   --native-color-on-top-bar: var(--foreground);
   --native-color-top-bar-scrolled: var(--background);
@@ -288,6 +295,7 @@
   --native-color-on-bar-badge: var(--color-on-danger);
   --native-color-tab-bar: var(--bar);
   --native-color-tab-pill: var(--glass-pill);
+  --native-color-slider-rest: var(--native-color-tab-pill);
   --native-color-accent-soft: var(--chip);
   --native-color-jump-current: transparent;
   --native-color-on-jump-current: var(--color-accent);
@@ -326,6 +334,8 @@
   --native-leading-tab: var(--text-tab--line-height);
   --native-weight-tab: var(--font-weight-semibold);
   --native-tracking-tab: 0;
+  --native-text-tab-bar-label: var(--text-tab);
+  --native-tracking-tab-bar-label: 0;
   --native-text-search-field: var(--text-body);
   --native-leading-search-field: var(--text-body--line-height);
   --native-weight-search-field: var(--font-weight-regular);
@@ -333,6 +343,7 @@
   --native-radius-cover: var(--radius-cover);
   --native-radius-picked-tile: var(--radius-cover);
   --native-spacing-read-mark: 1.5rem;
+  --native-color-cover-shade: var(--color-band);
   --native-color-cover-badge: var(--card);
   --native-color-on-cover-badge: var(--foreground);
   --native-radius-cover-badge: var(--radius-label-badge);
@@ -458,6 +469,7 @@
   --native-spacing-search-field-gap: var(--spacing-sm);
   --native-shadow-notice-lift: var(--shadow-toast);
   --native-shadow-toolbar-lift: none;
+  --native-shadow-back-preview-lift: none;
   --native-spacing-notice-inline: var(--spacing-md);
   --native-spacing-notice-top: 0px;
   --native-color-info-bar: transparent;

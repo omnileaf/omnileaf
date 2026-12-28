@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use omnileaf_sync_proto::{
-    BookId, CategoryId, MergeClass, ProfileId, Register, SeriesId, TagId, Value,
+    BookId, BookmarkId, CategoryId, MergeClass, ProfileId, Register, SeriesId, TagId, Value,
 };
 
 use super::{CategoryRename, Writer};
@@ -9,7 +9,8 @@ use crate::{
     Error,
     catalog::series_overview,
     store::{
-        key::{Key, LabelKey, LatestKey, SeriesEditKey},
+        bookmark_notes::{BookmarkNote, is_bookmarked, note_at, put_note},
+        key::{BookmarkKey, Key, LabelKey, LatestKey, SeriesEditKey},
         read_inheritance,
         register::{self, StoredRegister},
         series_edit::SeriesEdits,
@@ -37,6 +38,8 @@ pub(super) enum PriorValue {
 
 #[derive(Clone)]
 enum UndoKind {
+    BookmarkRemovals(Vec<RemovedBookmark>),
+    BookmarkAdditions(Vec<(BookId, u32)>),
     ReadMarks,
     SeriesDetails(SeriesId),
     Tag {
@@ -48,6 +51,13 @@ enum UndoKind {
         id: CategoryId,
         before: String,
     },
+}
+
+#[derive(Clone)]
+struct RemovedBookmark {
+    book: BookId,
+    page: u32,
+    note: Option<BookmarkNote>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,12 +74,62 @@ impl LibraryUndo {
     }
 
     #[must_use]
+    pub fn is_bookmark_addition(&self) -> bool {
+        matches!(self.kind, UndoKind::BookmarkAdditions(_))
+    }
+
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.fields.is_empty()
     }
 }
 
 impl Writer<'_> {
+    #[tracing::instrument(skip_all)]
+    pub fn add_bookmarks_undoable(
+        &mut self,
+        places: impl IntoIterator<Item = (BookId, u32)>,
+    ) -> Result<(Vec<(BookId, u32)>, LibraryUndo), Error> {
+        self.guarded(|writer| {
+            let (added, mut fields) = writer.capture(|writer| {
+                let mut added = Vec::new();
+                for (book, page) in places {
+                    if !is_bookmarked(writer.connection, book, page)? {
+                        writer.set_bookmark(book, page, true)?;
+                        added.push((book, page));
+                    }
+                }
+                Ok(added)
+            })?;
+            fields.retain(|key, _| matches!(key, Key::Bookmark(BookmarkKey::Deleted(_))));
+            let undo = writer.undo_with(fields, UndoKind::BookmarkAdditions(added.clone()));
+            Ok((added, undo))
+        })
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub fn remove_bookmarks_undoable(
+        &mut self,
+        places: impl IntoIterator<Item = (BookId, u32)>,
+    ) -> Result<(Vec<(BookId, u32)>, LibraryUndo), Error> {
+        self.guarded(|writer| {
+            let (removed, fields) = writer.capture(|writer| {
+                let mut removed = Vec::new();
+                for (book, page) in places {
+                    if is_bookmarked(writer.connection, book, page)? {
+                        let note = note_at(writer.connection, writer.local.profile(), book, page)?;
+                        writer.set_bookmark(book, page, false)?;
+                        removed.push(RemovedBookmark { book, page, note });
+                    }
+                }
+                Ok(removed)
+            })?;
+            let pages = removed.iter().map(|item| (item.book, item.page)).collect();
+            let undo = writer.undo_with(fields, UndoKind::BookmarkRemovals(removed));
+            Ok((pages, undo))
+        })
+    }
+
     #[tracing::instrument(skip_all, fields(books = books.len(), is_read))]
     pub fn mark_books_undoable(
         &mut self,
@@ -212,6 +272,13 @@ impl Writer<'_> {
         if !self.is_in_undo_profile(undo) {
             return Ok(RestoredChange::Unavailable);
         }
+        if undo.is_bookmark_addition() {
+            return Ok(if self.undo_bookmark_addition(undo)?.is_empty() {
+                RestoredChange::Unavailable
+            } else {
+                RestoredChange::Restored
+            });
+        }
         for (&key, field) in &undo.fields {
             if self
                 .register_at(key)?
@@ -223,6 +290,22 @@ impl Writer<'_> {
         if let Some(refused) = self.restore_conflict(&undo.kind)? {
             return Ok(refused);
         }
+        if let UndoKind::BookmarkRemovals(removed) = &undo.kind {
+            return self.guarded(|writer| {
+                for bookmark in removed {
+                    writer.set_bookmark(bookmark.book, bookmark.page, true)?;
+                    if let Some(note) = &bookmark.note {
+                        put_note(
+                            writer.connection,
+                            writer.local.profile(),
+                            (bookmark.book, bookmark.page),
+                            note,
+                        )?;
+                    }
+                }
+                Ok(RestoredChange::Restored)
+            });
+        }
         for (&key, field) in &undo.fields {
             match &field.before {
                 PriorValue::Written(value) => self.write(key, MergeClass::LastWriterWins, value)?,
@@ -232,6 +315,39 @@ impl Writer<'_> {
             }
         }
         Ok(RestoredChange::Restored)
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub fn undo_bookmark_addition(
+        &mut self,
+        undo: &LibraryUndo,
+    ) -> Result<Vec<(BookId, u32)>, Error> {
+        let UndoKind::BookmarkAdditions(added) = &undo.kind else {
+            return Ok(Vec::new());
+        };
+        if !self.is_in_undo_profile(undo) {
+            return Ok(Vec::new());
+        }
+        self.guarded(|writer| {
+            let profile = writer.local.profile();
+            let mut removed = Vec::new();
+            for &(book, page) in added {
+                let key = BookmarkKey::Deleted(BookmarkId::of(book, page)).into();
+                let Some(written) = undo.fields.get(&key) else {
+                    continue;
+                };
+                if writer
+                    .register_at(key)?
+                    .is_some_and(|kept| kept.matches(&written.after))
+                    && is_bookmarked(writer.connection, book, page)?
+                    && note_at(writer.connection, profile, book, page)?.is_none()
+                {
+                    writer.set_bookmark(book, page, false)?;
+                    removed.push((book, page));
+                }
+            }
+            Ok(removed)
+        })
     }
 
     fn restore_inherited_mark(&mut self, book: BookId, undone: &Register) -> Result<(), Error> {
@@ -257,7 +373,9 @@ impl Writer<'_> {
 
     fn restore_conflict(&self, kind: &UndoKind) -> Result<Option<RestoredChange>, Error> {
         Ok(match kind {
-            UndoKind::ReadMarks => None,
+            UndoKind::BookmarkRemovals(_)
+            | UndoKind::BookmarkAdditions(_)
+            | UndoKind::ReadMarks => None,
             UndoKind::SeriesDetails(series) => {
                 (!self.holds_series_books(*series)?).then_some(RestoredChange::Unavailable)
             }

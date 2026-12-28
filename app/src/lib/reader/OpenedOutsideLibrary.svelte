@@ -18,7 +18,7 @@
   icon={FolderSearch}
   iconName="folder-search"
   role="status"
-  class="pointer-events-auto fixed inset-x-none inset-bs-safe-top z-notice m-md"
+  class="pointer-events-auto fixed inset-s-safe-start inset-e-safe-end inset-bs-safe-top z-notice m-md"
 >
   <AlertTitle class="text-small font-semibold">
     {openedFromLabel(platform)}

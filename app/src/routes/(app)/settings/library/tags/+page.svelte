@@ -12,6 +12,7 @@
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { commands, type LibraryTag } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
@@ -105,6 +106,7 @@
     if (isRenaming) {
       return;
     }
+    const respond = touchResponse();
     const shownTag = () => (screenshotMode.isOn ? tagStandIn(tag) : tag);
     isRenaming = true;
     renameFailure = undefined;
@@ -126,6 +128,7 @@
       }
       renaming = undefined;
       if (renamed.data !== null) {
+        respond("confirm");
         offerLibraryUndo(
           notices,
           await standInNumbers.composed(() =>

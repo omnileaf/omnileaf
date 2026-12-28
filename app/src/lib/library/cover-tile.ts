@@ -12,6 +12,8 @@ export interface CoverStackLook {
 
 export interface NotConnectedLook {
   readonly dim: string;
+  /** Whether the badges fade on their own, so the cover shows through them. */
+  readonly dimsBadgesApart?: boolean;
   readonly mark: string;
   readonly place: string;
   readonly books: string;
@@ -95,9 +97,9 @@ const ANDROID_GRID = "max-medium:covers-gap-sm! max-medium:covers-row-gap-lg!";
 
 const ANDROID_TILE_META = `max-medium:mbs-xs max-medium:text-native-tile-meta/native-tile-meta max-medium:font-native-tile-meta max-medium:tracking-native-tile-meta ${ANDROID_PICKED_CAPTION}`;
 
-const ANDROID_PRESS_LAYER = `${RIPPLE_OVER} max-medium:active:after:transition-none max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:active:after:bg-native-row-pressed max-medium:aria-checked:after:-inset-x-2xs max-medium:aria-checked:after:inset-bs-[calc(var(--picked-room,0px)-var(--spacing-2xs))] max-medium:aria-checked:after:inset-be-[calc(-1*var(--picked-below,var(--spacing-xs)))] max-medium:aria-checked:after:rounded-native-picked-tile`;
+const ANDROID_PRESS_LAYER = `${RIPPLE_OVER} max-medium:active:after:transition-none max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:active:after:bg-native-row-pressed max-medium:aria-checked:after:inset-x-none max-medium:aria-checked:after:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:after:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:after:rounded-native-picked-tile`;
 
-const ANDROID_FRAME_ON_COVER = "max-medium:[--picked-below:0px]";
+const ANDROID_FRAME_ON_COVER = "max-medium:[--picked-below:var(--spacing-2xs)]";
 
 export const ANDROID_LANGUAGE_TAG =
   "max-medium:inline-flex max-medium:items-center max-medium:rounded-native-cover max-medium:px-xs max-medium:py-none max-medium:text-native-count-badge/native-count-badge max-medium:font-medium max-medium:tracking-native-count-badge max-medium:min-block-native-cover-badge";
@@ -106,7 +108,7 @@ const ANDROID_COVER_LANGUAGE_TAG = `${ANDROID_LANGUAGE_TAG} max-medium:bg-backgr
 
 const NATIVE_COUNT_BADGE = `${BADGE_GEOMETRY} max-medium:rounded-full max-medium:min-block-native-cover-badge max-medium:min-inline-native-cover-badge`;
 
-const ANDROID_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:block-native-cover-badge max-medium:inset-s-xs max-medium:inset-bs-xs max-medium:px-xs max-medium:text-native-cover-count/native-count-badge max-medium:tracking-native-cover-count`;
+const ANDROID_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:z-over-ripple max-medium:block-native-cover-badge max-medium:inset-s-xs max-medium:inset-bs-xs max-medium:px-xs max-medium:text-native-cover-count/native-count-badge max-medium:tracking-native-cover-count`;
 
 const LINUX_BADGE = `${COUNT_BADGE_ON_COVER} border border-transparent px-sm py-2xs`;
 
@@ -128,7 +130,7 @@ const PHONE_STACK: CoverStackLook = {
 };
 
 const ANDROID_SHEET =
-  "max-medium:in-aria-checked:hidden max-medium:not-forced-colors:border-0";
+  "max-medium:in-aria-checked:hidden max-medium:rounded-t-native-cover max-medium:not-forced-colors:border-0";
 
 const ANDROID_PHONE_STACK: CoverStackLook = {
   ...PHONE_STACK,
@@ -208,12 +210,12 @@ const NATIVE_TILE = {
   notConnected: undefined,
 };
 
-const ANDROID_COVER = `${NATIVE_TILE.cover} max-medium:border-0`;
+const ANDROID_COVER = `${NATIVE_TILE.cover} max-medium:border-0 max-medium:has-[>[data-slot=cover-dim]>img:not([data-failed])]:bg-background`;
 
-export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:bg-chip/76 max-medium:has-[>img:not([data-failed])]:bg-transparent max-medium:[&>img]:bg-chip max-medium:[&>img[data-failed]]:invisible max-medium:*:not-data-[slot=badge]:opacity-76 max-medium:mx-2xs max-medium:mbs-2xs max-medium:mbe-xs`;
+export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:bg-chip/76 max-medium:has-[>img:not([data-failed])]:bg-transparent max-medium:[&>img]:bg-chip max-medium:[&>img[data-failed]]:invisible max-medium:*:not-data-[slot=badge]:opacity-76 max-medium:mx-2xs max-medium:mbs-2xs`;
 
 export const ANDROID_PICKED_TILE =
-  "max-medium:relative max-medium:isolate max-medium:aria-checked:grow max-medium:aria-checked:before:absolute max-medium:aria-checked:before:-inset-x-2xs max-medium:aria-checked:before:inset-bs-[calc(var(--picked-room,0px)-var(--spacing-2xs))] max-medium:aria-checked:before:inset-be-[calc(-1*var(--picked-below,var(--spacing-xs)))] max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent";
+  "max-medium:relative max-medium:isolate max-medium:aria-checked:grow max-medium:aria-checked:pbe-xs max-medium:aria-checked:before:absolute max-medium:aria-checked:before:inset-x-none max-medium:aria-checked:before:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:before:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent";
 
 const NATIVE_DOWNLOADED =
   "max-medium:block-native-downloaded-mark max-medium:inline-native-downloaded-mark";
@@ -279,6 +281,7 @@ const MACOS_TILE: CoverTileLook = {
 
 const ANDROID_NOT_CONNECTED: NotConnectedLook = {
   dim: "opacity-38",
+  dimsBadgesApart: true,
   mark: "inline-flex items-center gap-2xs rounded-android-xs bg-card px-xs py-2xs text-caption whitespace-nowrap text-foreground max-medium:text-native-count-badge/native-count-badge max-medium:font-medium max-medium:tracking-native-count-badge",
   place: "absolute inset-s-xs inset-be-xs max-inline-full",
   books: "",
@@ -331,11 +334,12 @@ const COVER_TILE_LOOKS = {
     cell: "max-medium:flex max-medium:flex-col max-medium:block-full",
     link: `max-medium:flex max-medium:flex-col ${ANDROID_PICKED_TILE} ${ANDROID_PRESS_LAYER}`,
     captionedLink: "max-medium:gap-sm",
-    tags: "max-medium:inset-e-xs max-medium:inset-bs-xs",
+    tags: "max-medium:z-over-ripple max-medium:inset-e-xs max-medium:inset-bs-xs",
     progressRoom: "max-medium:block",
     coverOnlyLink: ANDROID_FRAME_ON_COVER,
     compactProgressRow: "max-medium:block",
-    compactBand: "max-medium:px-sm max-medium:pbs-xl",
+    compactBand:
+      "max-medium:bg-linear-to-b/srgb max-medium:from-transparent max-medium:from-0% max-medium:to-native-cover-shade max-medium:to-40% max-medium:px-sm max-medium:pbs-xl",
     continueDisc: ANDROID_PHONE_CONTINUE,
     pickedRing: ANDROID_PICKED_COVER,
     title: ANDROID_TILE_TITLE,

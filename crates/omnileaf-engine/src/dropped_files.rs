@@ -2,6 +2,7 @@ use std::{
     collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use omnileaf_db::catalog::{RootKind, home_root};
@@ -11,7 +12,8 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     BookId, FileToRead, FileType, FolderId, FolderScan, Library, LibraryError, OpenFileError,
-    library_layout::folder_name, saturating_u32::saturating_u32, scan::find_books_in,
+    library_layout::folder_name, own_places::PrivatePlaces, saturating_u32::saturating_u32,
+    scan::find_books_in,
 };
 
 /// What a drop would hold, read from the dragged paths alone.
@@ -64,7 +66,8 @@ pub enum DropOutcome {
         folders: Vec<FolderScan>,
     },
     Copied {
-        files: u32,
+        /// Left out while 18+ series are, since the files copied could be some of theirs.
+        files: Option<u32>,
     },
 }
 
@@ -144,11 +147,12 @@ impl Library {
         if usable.is_empty() {
             return Err(DropError::NothingToUse);
         }
-        match mode {
+        let outcome = match mode {
             DropMode::ReadNow => self.read_dropped(usable).await,
             DropMode::Add => self.add_dropped(usable).await,
             DropMode::Copy => self.copy_dropped(usable).await,
-        }
+        }?;
+        Ok(self.counts_told(outcome))
     }
 
     async fn read_dropped(&self, usable: Vec<Dropped>) -> Result<DropOutcome, DropError> {
@@ -190,7 +194,14 @@ impl Library {
     }
 
     async fn add_dropped(&self, usable: Vec<Dropped>) -> Result<DropOutcome, DropError> {
-        let folders: BTreeSet<PathBuf> = usable
+        let explicit: BTreeSet<_> = usable
+            .iter()
+            .filter_map(|dropped| match dropped {
+                Dropped::Folder(folder) => Some(folder.clone()),
+                _ => None,
+            })
+            .collect();
+        let folders: BTreeSet<_> = usable
             .into_iter()
             .filter_map(|dropped| match dropped {
                 Dropped::Comic { path, .. } => path.parent().map(Path::to_path_buf),
@@ -201,7 +212,15 @@ impl Library {
         let mut scans = Vec::with_capacity(folders.len());
         let mut first_failure = None;
         for folder in folders {
-            match self.add_folder(folder).await {
+            let added = if explicit.contains(&folder) {
+                self.add_dropped_folder(folder).await
+            } else {
+                self.add_folder(folder).await.map(|mut scan| {
+                    scan.folder = None;
+                    scan
+                })
+            };
+            match added {
                 Ok(scan) => scans.push(scan),
                 Err(error) => {
                     first_failure.get_or_insert(error);
@@ -224,7 +243,8 @@ impl Library {
             })
             .collect();
         let copying = home.clone();
-        let copy = spawn_blocking(move || copy_all(&sources, &copying))
+        let private_places = Arc::clone(&self.private_places);
+        let copy = spawn_blocking(move || copy_all(&sources, &copying, &private_places))
             .await
             .map_err(LibraryError::from)?;
         if let Err(error) = self
@@ -233,7 +253,8 @@ impl Library {
         {
             tracing::warn!(error = %crate::describe_error(&error), "list the files copied into the home folder");
         }
-        copy.files.map(|files| DropOutcome::Copied { files })
+        copy.files
+            .map(|files| DropOutcome::Copied { files: Some(files) })
     }
 
     async fn home_folder_path(&self) -> Result<(PathBuf, FolderId), LibraryError> {
@@ -283,9 +304,9 @@ struct Copying {
     files: Result<u32, DropError>,
 }
 
-fn copy_all(sources: &[PathBuf], home: &Path) -> Copying {
+fn copy_all(sources: &[PathBuf], home: &Path, private_places: &PrivatePlaces) -> Copying {
     let mut destinations = Vec::new();
-    let files = copy_each(sources, home, &mut destinations);
+    let files = copy_each(sources, home, private_places, &mut destinations);
     Copying {
         destinations,
         files,
@@ -295,6 +316,7 @@ fn copy_all(sources: &[PathBuf], home: &Path) -> Copying {
 fn copy_each(
     sources: &[PathBuf],
     home: &Path,
+    private_places: &PrivatePlaces,
     destinations: &mut Vec<PathBuf>,
 ) -> Result<u32, DropError> {
     if !home.is_dir() {
@@ -312,7 +334,7 @@ fn copy_each(
         if source.file_name().is_none() || holds_home(source, &home_now) {
             continue;
         }
-        files = files.saturating_add(copy_into(source, home, destinations)?);
+        files = files.saturating_add(copy_into(source, home, private_places, destinations)?);
     }
     if destinations.is_empty() {
         Err(DropError::NothingToUse)
@@ -330,10 +352,14 @@ fn holds_home(source: &Path, home: &Path) -> bool {
 fn copy_into(
     source: &Path,
     folder: &Path,
+    private_places: &PrivatePlaces,
     destinations: &mut Vec<PathBuf>,
 ) -> Result<u32, DropError> {
     let name = source.file_name().unwrap_or_default();
-    let destination = unused_name(folder, Path::new(name));
+    let is_taken = |name: &Path| {
+        folder.join(name).exists() || private_places.is_private(folder, name.as_os_str())
+    };
+    let destination = unused_name(Path::new(name), is_taken);
     let target = folder.join(&destination);
     destinations.push(destination);
     if source.is_dir() {
@@ -371,8 +397,8 @@ fn copy_folder(source: &Path, target: &Path) -> Result<u32, DropError> {
     Ok(files)
 }
 
-fn unused_name(folder: &Path, name: &Path) -> PathBuf {
-    if !folder.join(name).exists() {
+fn unused_name(name: &Path, is_taken: impl Fn(&Path) -> bool) -> PathBuf {
+    if !is_taken(name) {
         return name.to_path_buf();
     }
     let stem = name
@@ -384,6 +410,6 @@ fn unused_name(folder: &Path, name: &Path) -> PathBuf {
         .unwrap_or_default();
     (2_u32..=u32::MAX)
         .map(|number| PathBuf::from(format!("{stem} ({number}){extension}")))
-        .find(|candidate| !folder.join(candidate).exists())
+        .find(|candidate| !is_taken(candidate))
         .unwrap_or_else(|| name.to_path_buf())
 }

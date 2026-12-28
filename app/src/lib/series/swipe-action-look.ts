@@ -13,6 +13,13 @@ export interface SwipeActionLook {
 
 export type SwipeLooks = Readonly<Record<SwipeStage, SwipeActionLook>>;
 
+export const ROW_SWIPE_MOTION = {
+  settle:
+    "not-android:motion-safe:transition-transform not-android:motion-safe:duration-slide android:medium:motion-safe:transition-transform android:medium:motion-safe:duration-slide android:max-medium:motion-sheets:transition-transform android:max-medium:motion-sheets:duration-spatial android:max-medium:motion-sheets:ease-spatial",
+  actionsFade:
+    "not-android:motion-safe:transition-opacity not-android:motion-safe:duration-slide android:medium:motion-safe:transition-opacity android:medium:motion-safe:duration-slide android:max-medium:motion-sheets:transition-opacity android:max-medium:motion-sheets:duration-effects android:max-medium:motion-sheets:ease-effects",
+};
+
 const PLAIN_LOOK: SwipeActionLook = {
   panel: "bg-accent px-sm text-on-accent",
   action:

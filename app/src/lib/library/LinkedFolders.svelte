@@ -42,6 +42,7 @@
   import { folderTitle, type ShownFolder } from "./folder-title";
   import FolderNotice from "./FolderNotice.svelte";
   import { folderRemovals } from "./folder-removals.ts";
+  import FolderReadingOrderOffers from "./FolderReadingOrderOffers.svelte";
   import FolderRow from "./FolderRow.svelte";
   import { ACTION_ICON_SIZE } from "./icon-size";
   import type { LibraryFolders } from "./library-folders.svelte";
@@ -59,11 +60,13 @@
     rowNotice,
     listNotice,
     isFoundEmpty,
+    isWaiting,
     unavailableLine,
     status,
     usesStandIns,
     hint,
     addArea,
+    aboveAdd,
     addPlacement = "card",
     countingLook = "words",
   }: {
@@ -77,11 +80,14 @@
     rowNotice?: Snippet<[LibraryFolder]> | undefined;
     listNotice?: Snippet<[readonly LibraryFolder[]]> | undefined;
     isFoundEmpty?: (folder: LibraryFolder) => boolean;
+    /** Tells a folder that only waits to be read again, whose row says nothing is wrong. */
+    isWaiting?: (folder: LibraryFolder) => boolean;
     unavailableLine?: string | undefined;
     status?: Snippet;
     usesStandIns: boolean;
     hint?: Snippet | undefined;
-    addArea?: Snippet | undefined;
+    addArea?: Snippet<[(element: HTMLElement | null) => void]> | undefined;
+    aboveAdd?: Snippet | undefined;
     addPlacement?: "card" | "below-list" | "none";
     countingLook?: CountingLook;
   } = $props();
@@ -192,6 +198,10 @@
     }
   });
 
+  export function focusHeading(): void {
+    foldersHeading?.focus();
+  }
+
   export function focusRow(folder: LibraryFolder): void {
     rows[folder.id]?.focus();
   }
@@ -251,6 +261,7 @@
       isTakenOver: false,
       offer: {
         ...offerFor(removed),
+        ...(earlier === undefined ? {} : { inPlaceOf: earlier.offer }),
         undo: () => {
           for (const each of removed) {
             endRemoval(each);
@@ -283,6 +294,10 @@
     if ("scan" in folder) {
       const result = await commands.cancelLibraryFolderImport(folder.scan);
       if (result.status === "ok") {
+        const imported = adding.importedFolder(folder.scan);
+        if (imported !== undefined) {
+          adding.dismissOrderOffer(imported);
+        }
         removals.confirmImportRemoval(folder.scan);
         adding.dismissImport(folder.scan);
       }
@@ -293,6 +308,7 @@
     }
     const outcome = await folders.remove(folder);
     if (outcome === "removed") {
+      adding.dismissOrderOffer(folder.id);
       await removals.removed(folder.id);
     } else {
       endRemoval(folder);
@@ -310,7 +326,12 @@
   pending?: PendingImport,
 )}
   {#snippet countingDetail()}
-    <FolderCounting {outcome} look={countingLook} inList={isCountedFirst} />
+    <FolderCounting
+      {outcome}
+      folder={folder.name}
+      look={countingLook}
+      inList={isCountedFirst}
+    />
   {/snippet}
   {#snippet removePending()}
     {#if pending !== undefined}
@@ -334,6 +355,7 @@
         {#if isCountedBesidePath}
           <FolderCounting
             {outcome}
+            folder={folder.name}
             inList
             place={folderLocation(folder, platform)}
           />
@@ -381,7 +403,9 @@
   {@const count =
     folder.isAvailable && !foundEmpty ? bookCount?.(folder) : undefined}
   <FolderRow
-    folder={shown}
+    folder={isWaiting?.(folder) === true
+      ? { ...shown, isAvailable: true }
+      : shown}
     isOwnCard={!isInCard}
     isFoundEmpty={foundEmpty}
     {unavailableLine}
@@ -498,6 +522,7 @@
       </p>
     {/if}
     {#if isInCard}
+      {@render aboveAdd?.()}
       {#if isNative || android.isOn}
         <div
           class={[
@@ -537,8 +562,11 @@
     </p>
   {/if}
   {#if addArea !== undefined}
-    {@render addArea()}
+    {@render addArea((element) => {
+      addButton = element;
+    })}
   {:else if addPlacement === "below-list"}
+    {@render aboveAdd?.()}
     <AddFolderButton bind:element={addButton} {adding} placement="below-list" />
     {#if hint !== undefined}
       <p
@@ -548,6 +576,11 @@
       </p>
     {/if}
   {/if}
+  <FolderReadingOrderOffers
+    {adding}
+    {usesStandIns}
+    focusAfter={() => (addButton ?? foldersHeading)?.focus()}
+  />
   <div
     class={isInCard
       ? "mbs-sm android:max-medium:status-empty:mbs-none"

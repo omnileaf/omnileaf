@@ -1,12 +1,21 @@
-import {
-  SHEET_DRAG_ZONE_CLASS,
-  type SheetBackdrop,
-  type SheetStops,
-} from "#lib/components/ui/drawer/sheet.ts";
+import type { SheetBackdrop } from "#lib/components/ui/drawer/sheet.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { phoneOf } from "#lib/page/platform.ts";
+import { phoneOf, type PhonePlatform } from "#lib/page/platform.ts";
 import { ANDROID_SHEET_INLINE } from "#lib/settings/android-flush-look.ts";
+
+/** Equal columns while the longest word fits a quarter of the row, and a row that scrolls sideways once the words no longer fit it at all. */
+const TAB_COLUMNS =
+  "mx-lg grid grid-flow-col auto-cols-[minmax(max-content,1fr)] scrollbar-none touch-pan-x overflow-x-auto";
+
+/** With the touch target the sheet already keeps in view, this shows the whole first row at the low stop. */
+const FIRST_ROW_REST = "pbs-sheet-first-row-rest";
+
+export interface ReadingSettingsTabsLook {
+  readonly list: string;
+  readonly trigger: string;
+  readonly words?: string;
+}
 
 export interface ReadingSettingsSheetLook {
   readonly backdrop: SheetBackdrop;
@@ -15,10 +24,11 @@ export interface ReadingSettingsSheetLook {
   readonly body: string;
   readonly list: string;
   readonly height?: string;
+  readonly handle?: string;
+  readonly listMinimum?: string;
   readonly surface: string;
-  readonly hasBadge: boolean;
-  readonly hasDone: boolean;
-  readonly stops?: Readonly<Record<"paged" | "longStrip", SheetStops>>;
+  readonly phone?: PhonePlatform;
+  readonly tabs?: ReadingSettingsTabsLook;
 }
 
 const TODAYS_LOOK: ReadingSettingsSheetLook = {
@@ -27,45 +37,66 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
   title: "flex-1 text-body font-semibold",
   body: "px-sheet-inline",
   list: "pbs-md",
-  height: "max-block-reader-sheet",
+  height: "max-block-reader-settings-drawer",
   surface: "",
-  hasBadge: true,
-  hasDone: true,
 };
 
-const MIN_ANDROID_PEEK =
-  "calc(var(--native-spacing-sheet-handle-area) + var(--spacing-lg) + 2 * var(--native-spacing-target) + var(--spacing-sheet-bottom))";
-const FULL_ANDROID_SHEET = "var(--native-spacing-reader-sheet)";
-const PAGED_PEEK_SHARE = "628 / 844";
-const STRIP_PEEK_SHARE = "452 / 844";
-
-const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
-  backdrop: "clear",
-  header: `flex ${SHEET_DRAG_ZONE_CLASS} items-center px-lg pbe-sm`,
-  title:
-    "flex-1 text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
-  body: ANDROID_SHEET_INLINE,
-  list: "",
-  surface: "shadow-android-level-1",
-  stops: {
-    paged: {
-      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * ${PAGED_PEEK_SHARE}))`,
-      full: FULL_ANDROID_SHEET,
-    },
-    longStrip: {
-      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * ${STRIP_PEEK_SHARE}))`,
-      full: FULL_ANDROID_SHEET,
+const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
+  android: {
+    phone: "android",
+    backdrop: "clear",
+    handle: "absolute inset-bs-none pbs-reader-sheet-grip",
+    header: "flex items-center ps-lg pe-sm pbs-md",
+    title: "flex-1 text-title font-semibold",
+    body: ANDROID_SHEET_INLINE,
+    list: "",
+    listMinimum: FIRST_ROW_REST,
+    height: "keyboard-shown:min-block-reader-sheet",
+    surface: "shadow-android-level-1",
+    tabs: {
+      list: TAB_COLUMNS,
+      trigger:
+        "px-[min(0.5em,var(--spacing-sm))] min-inline-native-target aria-selected:after:inset-x-none aria-selected:after:block-2xs aria-selected:after:rounded-none aria-selected:font-semibold",
+      words: "room-for-semibold-label",
     },
   },
-  hasBadge: false,
-  hasDone: false,
+  ios: {
+    phone: "ios",
+    backdrop: "clear",
+    header: "grid grid-cols-4 items-center px-lg",
+    title:
+      "col-span-2 col-start-2 text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+    body: TODAYS_LOOK.body,
+    list: TODAYS_LOOK.list,
+    surface: "",
+    tabs: { list: TAB_COLUMNS, trigger: "native-target px-sm" },
+  },
 };
 
 export function readingSettingsSheetLook(
   platform: Platform,
   width: WidthClass,
 ): ReadingSettingsSheetLook {
-  return phoneOf(platform, width) === "android"
-    ? ANDROID_PHONE_LOOK
-    : TODAYS_LOOK;
+  const phone = phoneOf(platform, width);
+  return phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone];
+}
+
+export interface AutoScrollSpeedSheetLook extends ReadingSettingsSheetLook {
+  readonly end: string;
+}
+
+/** The speed sheet has no tabs, so on an Android phone its title follows the handle in the flow and its rows start closer to the title. */
+export function autoScrollSpeedSheetLook(
+  platform: Platform,
+  width: WidthClass,
+): AutoScrollSpeedSheetLook {
+  const look = readingSettingsSheetLook(platform, width);
+  return look.phone === "android"
+    ? {
+        ...look,
+        header: "flex items-center ps-lg pe-sm",
+        list: "pbs-speed-sheet-start",
+        end: "pbe-speed-sheet-end",
+      }
+    : { ...look, end: "pbe-sheet-bottom" };
 }

@@ -21,6 +21,7 @@ use crate::{
     device_class::{IS_MOBILE, MEBIBYTE},
     file_in_storage::{CoverAccess, FileInStorage},
     lane::LaneStopped,
+    per_app::PerApp,
 };
 
 const CACHE_BUDGET_BYTES: u64 = (if IS_MOBILE { 300 } else { 1024 }) * MEBIBYTE as u64;
@@ -37,7 +38,7 @@ const PAGE_THUMBNAIL_WIDTH: u32 = 160;
 pub(crate) struct CoverThumbnails {
     folder: PathBuf,
     cache: OnceCell<Option<Arc<DiskCache>>>,
-    lane: BackgroundLane,
+    lanes: PerApp<BackgroundLane>,
     decodes: Arc<DecodePermits>,
     failed_covers: Mutex<HashSet<CacheKey>>,
 }
@@ -66,6 +67,17 @@ enum Pictured {
     Page(u32, Option<omnileaf_sync_proto::BookId>),
 }
 
+struct PageToPicture {
+    index: usize,
+    is_for_now: bool,
+}
+
+pub(crate) enum Thumbnail {
+    Kept(Vec<u8>),
+    /// Stands in until a read that failed tells which page to picture.
+    ForNow(Vec<u8>),
+}
+
 impl Pictured {
     const fn width(self) -> u32 {
         match self {
@@ -80,7 +92,9 @@ impl CoverThumbnails {
         Ok(Self {
             folder,
             cache: OnceCell::new(),
-            lane: BackgroundLane::start(WORKER_NAME, WORKERS)?,
+            lanes: PerApp::new(BackgroundLane::start(WORKER_NAME, WORKERS)?, || {
+                BackgroundLane::start(WORKER_NAME, NonZeroUsize::MIN)
+            }),
             decodes,
             failed_covers: Mutex::default(),
         })
@@ -90,7 +104,7 @@ impl CoverThumbnails {
         &self,
         library: &Library,
         cover: Cover,
-    ) -> Result<Option<Vec<u8>>, ThumbnailError> {
+    ) -> Result<Option<Thumbnail>, ThumbnailError> {
         let CoverAccess::Current(file) = library.cover_access(cover).await? else {
             return Ok(None);
         };
@@ -122,7 +136,7 @@ impl CoverThumbnails {
         &self,
         library: &Library,
         page: PagePath,
-    ) -> Result<Option<Vec<u8>>, ThumbnailError> {
+    ) -> Result<Option<Thumbnail>, ThumbnailError> {
         let key = format!("page-v2-{}-{}-{}", page.book, page.rev, page.index).parse()?;
         let found = async move {
             let book = library.book_to_read(BookId(page.book)).await?;
@@ -142,7 +156,7 @@ impl CoverThumbnails {
         &self,
         key: CacheKey,
         found: impl Future<Output = Result<Option<(FileInStorage, Pictured)>, LibraryError>>,
-    ) -> Result<Option<Vec<u8>>, ThumbnailError> {
+    ) -> Result<Option<Thumbnail>, ThumbnailError> {
         if self.failed_covers().contains(&key) {
             return Err(ThumbnailError::FailedBefore);
         }
@@ -152,7 +166,7 @@ impl CoverThumbnails {
             if let Some(cached) =
                 spawn_blocking(move || cached_thumbnail(&cache, &cached_key)).await?
             {
-                return Ok(Some(cached));
+                return Ok(Some(Thumbnail::Kept(cached)));
             }
         }
         let Some((file, pictured)) = found.await? else {
@@ -161,7 +175,8 @@ impl CoverThumbnails {
         let made_key = key.clone();
         let decodes = Arc::clone(&self.decodes);
         let made = self
-            .lane
+            .lanes
+            .of(file.app.as_ref())
             .run(move || make_thumbnail(cache.as_deref(), &made_key, (&file, pictured), &decodes))
             .await?;
         if let Err(ThumbnailError::Imaging(_)) = made {
@@ -222,17 +237,24 @@ async fn open_cache(folder: PathBuf) -> Option<Arc<DiskCache>> {
     }
 }
 
-/// The page the book shows as its cover, the first when its `ComicInfo` can't be read.
-fn cover_page(book: &mut Book, file: &Path) -> usize {
-    let comic_info = book.comic_info().unwrap_or_else(|error| {
-        tracing::warn!(
-            file = %file.display(),
-            error = %describe_error(&error),
-            "show the first page of a book whose ComicInfo can't be read"
-        );
-        None
-    });
-    book.cover_page(comic_info.as_ref())
+/// The page the book shows as its cover, the first when its `ComicInfo` can't be read, and only for now when a read failed.
+fn cover_page(book: &mut Book, file: &Path) -> Result<PageToPicture, FormatError> {
+    let (comic_info, is_for_now) = match book.comic_info() {
+        Ok(comic_info) => (comic_info, false),
+        Err(error) if error.has_timed_out() => return Err(error),
+        Err(error) => {
+            tracing::warn!(
+                file = %file.display(),
+                error = %describe_error(&error),
+                "show the first page of a book whose ComicInfo can't be read"
+            );
+            (None, error.is_failed_read())
+        }
+    };
+    Ok(PageToPicture {
+        index: book.cover_page(comic_info.as_ref()),
+        is_for_now,
+    })
 }
 
 fn cache_key(cover: Cover) -> Result<CacheKey, CacheError> {
@@ -254,23 +276,29 @@ fn make_thumbnail(
     key: &CacheKey,
     (file, pictured): (&FileInStorage, Pictured),
     decodes: &DecodePermits,
-) -> Result<Vec<u8>, ThumbnailError> {
+) -> Result<Thumbnail, ThumbnailError> {
     if let Some(cached) = cache.and_then(|cache| cached_thumbnail(cache, key)) {
-        return Ok(cached);
+        return Ok(Thumbnail::Kept(cached));
     }
     let expected = match pictured {
         Pictured::Cover(expected) | Pictured::Page(_, expected) => expected,
     };
     let mut book = file.open(expected)?;
-    let index = match pictured {
-        Pictured::Cover(_) => cover_page(&mut book, &file.path),
-        Pictured::Page(index, _) => usize::try_from(index).unwrap_or(usize::MAX),
+    let PageToPicture { index, is_for_now } = match pictured {
+        Pictured::Cover(_) => cover_page(&mut book, &file.path)?,
+        Pictured::Page(index, _) => PageToPicture {
+            index: usize::try_from(index).unwrap_or(usize::MAX),
+            is_for_now: false,
+        },
     };
     let page = book.read_page(index)?;
     let made = {
         let _decoding = decodes.hold();
         thumbnail(&page, pictured.width())?.jpeg
     };
+    if is_for_now {
+        return Ok(Thumbnail::ForNow(made));
+    }
     if let Some(Err(error)) = cache.map(|cache| cache.put(key, &made)) {
         tracing::warn!(
             file = %file.path.display(),
@@ -278,5 +306,5 @@ fn make_thumbnail(
             "keep a cover thumbnail for next time"
         );
     }
-    Ok(made)
+    Ok(Thumbnail::Kept(made))
 }

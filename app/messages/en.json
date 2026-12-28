@@ -569,6 +569,26 @@
   "library_select_all_command": "⌘ A",
   "library_cancel_selecting": "Cancel selecting",
   "library_selection_done": "Done",
+  "folder_order_title": "Reading order",
+  "folder_order_action": "Reading order for {name}",
+  "folder_order_offer_action": "Choose reading order for {name}",
+  "folder_order_skip": "Skip reading order",
+  "folder_order_skip_action": "Skip reading order for {name}",
+  "folder_order_offer": "Choose a reading order for new series in {name}.",
+  "folder_order_offer_short": "Reading order for {name}?",
+  "folder_order_choose": "Choose",
+  "folder_order_intro": "The starting order for new series from this folder, unless the book says otherwise.",
+  "folder_order_global": "Use reader default",
+  "folder_order_global_hint": "Use your default for new series in Reader settings.",
+  "folder_order_automatic": "Automatic",
+  "folder_order_automatic_hint": "Use the order in each book when available.",
+  "folder_order_manga": "Manga",
+  "folder_order_manga_hint": "Turn pages from right to left.",
+  "folder_order_comics": "Comics",
+  "folder_order_comics_hint": "Turn pages from left to right.",
+  "folder_order_vertical": "Vertical scroll",
+  "folder_order_vertical_hint": "Scroll from top to bottom for long strips.",
+  "folder_order_save": "Save",
   "library_cancel": "Cancel",
   "library_mark_read": "Mark as read",
   "library_marked_read": "{count} series marked as read",
@@ -705,6 +725,7 @@
   "library_import_removed_files_stay": "The files stay where they are.",
   "library_folder_waiting_to_count": "Waiting to count",
   "library_folder_counting": "Counting…",
+  "library_folder_counting_name": "Counting {name}",
   "library_folder_counting_so_far": [
     {
       "declarations": ["input found", "local formattedFound = found: number"],
@@ -728,6 +749,7 @@
       }
     }
   ],
+  "library_scan_added_uncounted": "Added books from {name}",
   "library_scan_show": "Show",
   "library_folder_unreadable_books": [
     {
@@ -743,6 +765,7 @@
       }
     }
   ],
+  "library_folder_unreadable_books_uncounted": "Some books couldn’t be read.",
   "library_folder_unsupported_books": [
     {
       "declarations": [
@@ -757,6 +780,7 @@
       }
     }
   ],
+  "library_folder_unsupported_books_uncounted": "Some files are RAR archives, which this version can’t open yet.",
   "library_skipped_type": [
     {
       "declarations": [
@@ -772,6 +796,7 @@
       }
     }
   ],
+  "library_skipped_type_uncounted": "Some {type} files can’t be opened yet.",
   "library_folder_unreadable_subfolders": [
     {
       "declarations": [
@@ -786,6 +811,7 @@
       }
     }
   ],
+  "library_folder_unreadable_subfolders_uncounted": "Some folders inside it couldn’t be read.",
   "library_folder_unreadable_title": "Couldn’t read that folder",
   "library_folder_unreadable_body": "Omnileaf may not be allowed to open it, or it may have moved. Your library hasn’t changed.",
   "library_choose_another_folder": "Choose another folder",
@@ -802,6 +828,7 @@
   "home_choice_newer_body": "Update Omnileaf to use it, or choose another folder. Your library hasn’t changed.",
   "home_change_failed_title": "Couldn’t use that folder",
   "home_change_failed_body": "Something went wrong inside Omnileaf. Your library hasn’t changed.",
+  "home_drive_unfit_body": "Omnileaf can’t open a library on that drive. Choose a folder on this computer. Your library hasn’t changed.",
   "home_change_try_again": "Try again",
   "home_moved_title": "Your library moved",
   "home_moved_body": "It’s in {location} now.",
@@ -841,6 +868,7 @@
       }
     }
   ],
+  "home_use_found_last_backup": "Last backup {date}",
   "home_use_found_body": "Omnileaf restarts with it. Your current library stays where it is.",
   "home_use_found_confirm": "Use this library",
   "home_use_found_cancel": "Cancel",
@@ -858,7 +886,9 @@
   "history_cleared_body": "Books you open from now on show up here.",
   "history_go_to_library": "Go to the library",
   "history_earlier": "Earlier",
+  "history_series_line": "{books} · {when}",
   "history_entry_line": "{book} · {where} · {when}",
+  "history_left_off": "{where} · {when}",
   "history_entry_name": "Continue {series}, {line}",
   "history_entry_place": "{book} · {where}",
   "history_entry_page": "page {page} of {count}",
@@ -1227,6 +1257,7 @@
       }
     }
   ],
+  "library_rescan_added_uncounted": "Books added.",
   "library_rescan_updated": [
     {
       "declarations": [
@@ -1241,6 +1272,7 @@
       }
     }
   ],
+  "library_rescan_updated_uncounted": "Books updated.",
   "library_rescan_moved": [
     {
       "declarations": [
@@ -1255,6 +1287,7 @@
       }
     }
   ],
+  "library_rescan_moved_uncounted": "Books moved or renamed.",
   "library_rescan_removed": [
     {
       "declarations": [
@@ -1269,6 +1302,7 @@
       }
     }
   ],
+  "library_rescan_removed_uncounted": "Books removed.",
   "library_rescan_unreachable": "{name} isn’t available. Its books stay in your library until it’s back.",
   "library_rescan_failed": "Couldn’t rescan {name}. Try again.",
   "library_rescan_all_failed": "Couldn’t rescan your library. Try again.",
@@ -1332,7 +1366,7 @@
   "library_folder_unavailable": "Not available",
   "library_folder_found_empty": "Looks empty",
   "appearance_title": "Appearance",
-  "reading_defaults_intro": "For every series, unless changed in the reader.",
+  "reading_defaults_intro": "For every series, unless its book, its folder or the reader says otherwise.",
   "reading_keep_screen_on": "Keep the screen on while reading",
   "reading_title": "Reader",
   "reading_skip_up_next": "Skip Up next",
@@ -1382,8 +1416,23 @@
   "first_launch_welcome_body_tablet": "Comics, manga, webtoons and books in one reader. Your library stays on this device.",
   "first_launch_welcome_body_desktop": "Your library stays on this computer. No account needed.",
   "first_launch_get_started": "Get started",
+  "first_launch_used_before": "I’ve used Omnileaf before",
+  "first_launch_back_title": "Welcome back",
+  "first_launch_back_body": "Bring back your progress, bookmarks, history, categories and tags. Your books stay in your folders.",
+  "first_launch_back_sync": "Sync with your other devices",
+  "first_launch_back_sync_later": "Coming later",
+  "first_launch_back_restore": "Restore a backup file",
+  "first_launch_back_restore_from": "From this phone, a USB stick or a cloud folder",
+  "first_launch_start_fresh": "Start fresh instead",
+  "first_launch_backup_title": "Your backup",
+  "first_launch_backup_another": "Choose another file",
+  "first_launch_backups_here_title": "Backups are here",
+  "first_launch_restore_newest": "Restore the newest",
+  "first_launch_backups_unreadable": "Couldn’t read the backups in this folder.",
+  "first_launch_choose_file": "Choose a file",
+  "first_launch_from_backup": "From your backup",
   "first_launch_promise_folders": "Reads what you already have",
-  "first_launch_promise_folders_detail_phone": "Link your folders. Nothing is copied or moved.",
+  "first_launch_promise_folders_detail_phone": "Link folders. Your books stay where they are.",
   "first_launch_promise_folders_detail_desktop": "Link folders, drives and network shares. Nothing is copied or moved.",
   "first_launch_promise_reading": "Reads each series the right way",
   "first_launch_promise_reading_detail_phone": "Pages, right to left or a long strip, chosen for you.",
@@ -1393,27 +1442,28 @@
   "first_launch_promise_private_detail_tablet": "Your books and history stay on this device unless you sync.",
   "first_launch_promise_private_desktop": "Open source, and yours",
   "first_launch_promise_private_detail_desktop": "No account. Your books and history stay here unless you sync.",
-  "first_launch_home_title": "Where your library lives",
-  "first_launch_home_body_desktop": "Omnileaf keeps its own data in one home folder. You can move it later.",
-  "first_launch_home_body_android": "Omnileaf keeps its own data in one home folder. You can move it later.",
-  "first_launch_home_note_android": "Tap the folder to choose another. Android’s picker opens in Documents.",
-  "first_launch_home_note_desktop": "Documents is the usual place.",
+  "first_launch_home_title": "Where Omnileaf saves your data",
+  "first_launch_home_body_desktop": "Keep this home folder for your library data or choose a different one. You can move it later.",
+  "first_launch_home_body_android": "Your library data stays inside Omnileaf. You can link existing book folders in the next step.",
+  "first_launch_home_note_android": "Tap the folder to choose where to keep books and backups. Android’s picker opens in Documents.",
+  "first_launch_home_note_desktop": "Choose Change to pick a home folder. You can link existing book folders in the next step.",
   "first_launch_home_title_ios": "Your backups and books are in Files",
-  "first_launch_home_body_ios": "Omnileaf keeps its own folder in the Files app, so your backups and books are easy to copy or move.",
+  "first_launch_home_body_ios": "Your library data stays inside Omnileaf. Its folder in Files holds books you put there and backups.",
   "first_launch_home_in_files": "In Files",
   "first_launch_home_keeps": "Keeps",
-  "first_launch_home_keeps_detail": "Progress, categories and backups",
-  "first_launch_home_keeps_detail_ios": "Backups, and books you add",
+  "first_launch_home_keeps_detail": "Reading progress, categories, library settings and backups",
+  "first_launch_home_keeps_detail_android": "Books, plus backups when supported",
+  "first_launch_home_keeps_detail_ios": "Backups and books placed here",
   "first_launch_home_also_holds": "Also holds",
-  "first_launch_home_also_holds_detail": "Books you download or import",
+  "first_launch_home_also_holds_detail": "Books placed in this folder",
   "first_launch_home_in_the_app": "In the app",
-  "first_launch_home_in_the_app_detail": "Progress and categories, kept safe",
-  "first_launch_home_your_comics": "Your comics",
-  "first_launch_home_your_comics_detail": "Stay where they are",
+  "first_launch_home_in_the_app_detail": "Progress, categories and library settings",
+  "first_launch_home_linked_books": "Linked books",
+  "first_launch_home_linked_books_detail": "Stay in their own folders",
   "first_launch_home_change": "Change",
   "first_launch_home_change_macos": "Change…",
   "first_launch_found_title": "A library is already here",
-  "first_launch_found_body": "Use it to bring back your progress, categories and settings, as they were.",
+  "first_launch_found_body": "Use this home folder to bring back your progress, categories and settings, or choose a different home folder.",
   "first_launch_found_series": "Series",
   "first_launch_found_books": "Books",
   "first_launch_found_last_backup": "Last backup",
@@ -1446,9 +1496,10 @@
   "first_launch_ready_empty_body": "Add folders from the empty library or Settings › Library.",
   "first_launch_ready_unreadable_title": "{name} couldn’t be read",
   "first_launch_ready_unreadable_body": "Nothing in it changed. The rest of your library is ready.",
+  "first_launch_ready_unreadable_titles": "{count} folders couldn’t be read",
+  "first_launch_ready_unreadable_bodies": "Nothing in them changed. The rest of your library is ready.",
   "first_launch_ready_unreadable_folder": "Couldn’t be read",
   "first_launch_ready_fix_title": "How to fix it",
-  "first_launch_ready_fix_android": "Pick it again in Settings › Library, so Android allows access.",
   "first_launch_ready_fix_ios": "Link it again from Files in Settings › Library.",
   "first_launch_ready_fix_macos": "Allow Omnileaf in System Settings › Privacy & Security › Files and Folders, then Rescan.",
   "first_launch_ready_fix_windows": "Check that its drive is connected and you can open it in File Explorer, then Rescan.",
@@ -1469,7 +1520,7 @@
   "first_launch_choices_open_files_failed": "Couldn’t change the default app. You can set it in your system settings.",
   "first_launch_choices_blur": "Blur",
   "first_launch_link_title": "Already have comics or books?",
-  "first_launch_link_body": "Link the folders they’re in. Omnileaf reads them where they are and never moves or changes them.",
+  "first_launch_link_body": "Choose an existing folder of comics or books. Linking leaves your files in place and doesn’t change them. You can add folders later in Settings › Library.",
   "first_launch_link_hint_android_phone": "Folders on your phone, an SD card or a USB drive all work.",
   "first_launch_link_hint_android_tablet": "Folders on this device, an SD card or a USB drive all work.",
   "first_launch_link_hint_ios": "Folders in Files, iCloud Drive or a connected drive all work.",
@@ -1478,7 +1529,7 @@
   "first_launch_skip_phone": "Skip, I’ll add them later",
   "first_launch_skip_desktop": "Skip for now",
   "first_launch_pick_folder_title": "Pick a folder",
-  "first_launch_pick_folder_body": "Android shows its folder picker next. Choose a folder of comics or books, tap Use this folder, then Allow. Omnileaf reads it there and changes nothing.",
+  "first_launch_pick_folder_body": "Android shows its folder picker next. Choose a folder that already has books, tap Use this folder, then Allow. Linking leaves your files in place and doesn’t change them.",
   "first_launch_not_now": "Not now",
   "first_launch_folder_books": [
     {
@@ -1574,6 +1625,60 @@
   "stand_in_series": "Series {number}",
   "stand_in_unnumbered_series": "Series",
   "stand_in_series_book": "Book {number}",
+  "stand_in_series_books": [
+    {
+      "declarations": [
+        "input first",
+        "input last",
+        "local formattedFirst = first: number",
+        "local formattedLast = last: number"
+      ],
+      "match": {
+        "*": "Books {formattedFirst}–{formattedLast}"
+      }
+    }
+  ],
+  "stand_in_missing_books": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Book",
+        "countPlural=other": "Books"
+      }
+    }
+  ],
+  "stand_in_missing_books_label": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} book is not in the folder",
+        "countPlural=other": "{formattedCount} books are not in the folder"
+      }
+    }
+  ],
+  "stand_in_series_gap_note": [
+    {
+      "declarations": [
+        "input count",
+        "input gaps",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number",
+        "local gapsPlural = gaps: plural"
+      ],
+      "selectors": ["countPlural", "gapsPlural"],
+      "match": {
+        "countPlural=one, gapsPlural=*": "{formattedCount} book isn’t in the folder. The gap keeps the others in place.",
+        "countPlural=other, gapsPlural=one": "{formattedCount} books aren’t in the folder. The gap keeps the others in place.",
+        "countPlural=other, gapsPlural=other": "{formattedCount} books aren’t in the folder. The gaps keep the others in place."
+      }
+    }
+  ],
   "stand_in_unnumbered_book": "{series} · Book",
   "stand_in_writer": "Writer {number}",
   "stand_in_artist": "Artist {number}",
@@ -1695,6 +1800,7 @@
   "animations_sheets_help": "Sheets, menus, dialogs and toasts slide or grow into place.",
   "animations_reader": "Reader controls",
   "animations_reader_help": "The reader’s bars and its sheets slide and fade.",
+  "animations_reader_help_android_phone": "The reader’s bars and sheets slide and fade, and a page rotates or resizes smoothly.",
   "animations_reader_help_desktop": "The reader’s bars, Reading settings and Jump to a book slide and fade.",
   "animations_loading": "Loading and progress",
   "animations_loading_help": "Placeholders pulse and progress bars fill smoothly. Spinners always turn, at half speed with this off.",
@@ -1792,6 +1898,7 @@
   "search_matched_editor": "Editor",
   "search_matched_translator": "Translator",
   "search_matched_creator": "Creator",
+  "search_matched_chapter_title": "Chapter title",
   "search_matched_fields": "{first} · {second}",
   "search_count_and_place": "{count} · {place}",
   "search_reading_place": [
@@ -2493,6 +2600,7 @@
   "series_enter_key": "Enter",
   "series_delete_key": "Del",
   "series_column_actions": "Actions",
+  "series_book_titled": "{book} · {title}",
   "series_book_more": "More for {title}",
   "series_book_more_short": "More",
   "series_book_context_menu": "{book} · {reading}",
@@ -2665,6 +2773,7 @@
   "edit_details_summary_left_empty": "Left empty, the file’s summary shows.",
   "edit_details_person": "{role} · {name}",
   "edit_details_remove_named": "Remove {name}",
+  "edit_details_removed": "{name} removed",
   "edit_details_remove_story": "Remove {name} as story",
   "edit_details_remove_art": "Remove {name} as art",
   "edit_details_remove_colours": "Remove {name} as colours",
@@ -2807,6 +2916,18 @@
       }
     }
   ],
+  "reader_full_page": "Full page",
+  "reader_split_spread": "Split spread",
+  "reader_previous_half": "Previous half",
+  "reader_next_half": "Next half",
+  "reader_half_of": "Half {half} of {count}",
+  "reader_split_unavailable": "No split spread on this page",
+  "reader_guided_panels": "Guided panels",
+  "reader_previous_panel": "Previous panel",
+  "reader_next_panel": "Next panel",
+  "reader_panel_of": "Panel {panel} of {count}",
+  "reader_panels_unavailable": "No guided panels on this page",
+  "reader_panels_loading": "Finding panels…",
   "reader_previous_page": "Previous page",
   "reader_next_page": "Next page",
   "reader_show_controls": "Show the controls",
@@ -2814,7 +2935,6 @@
   "reader_full_screen": "Full screen",
   "reader_quick_settings": "Quick settings",
   "reader_two_pages": "Two pages",
-  "reader_fit_height": "Fit height",
   "reader_light": "Light",
   "reader_keyboard_shortcuts": "Keyboard shortcuts",
   "reader_bookmark": "Bookmark this page",
@@ -2823,14 +2943,65 @@
   "reader_pages_bookmarked": "Pages {first}–{last} bookmarked",
   "reader_page_bookmark_removed": "Bookmark on page {page} removed",
   "reader_pages_bookmark_removed": "Bookmarks on pages {first}–{last} removed",
-  "reader_bookmark_failed": "Couldn’t keep the bookmark",
-  "reader_bookmark_failed_body": "Try again in a moment.",
+  "reader_page_bookmark_change_failed": "Couldn’t change the bookmark on page {page}",
+  "reader_pages_bookmark_change_failed": "Couldn’t change the bookmarks on pages {first}–{last}",
+  "reader_bookmark_notes": "Bookmark notes",
+  "reader_bookmark_note_label": "Note for page {page}",
+  "reader_bookmark_note_limit": "{count} of {limit} characters",
+  "reader_bookmark_note_save_failed": "Couldn’t save the note. Try again.",
+  "reader_bookmark_note_read_failed": "Couldn’t read the saved note.",
+  "reader_bookmark_note_saving": "Saving…",
+  "reader_bookmark_note_update": "Update bookmark",
+  "reader_bookmark_note_add": "Add bookmark",
+  "reader_bookmark_note_cancel": "Cancel edit",
+  "reader_bookmark_note_saved": "Bookmarks in this volume",
+  "reader_bookmark_note_empty": "Your saved pages will appear here.",
+  "reader_bookmark_note_page_unavailable": "Page unavailable",
+  "reader_bookmark_note_page": "Page {page}",
+  "reader_bookmark_note_remove": "Remove bookmark on page {page}",
   "reader_settings": "Reading settings",
   "reader_command_settings": "Settings",
   "reader_command_shortcuts": "Shortcuts",
   "reader_command_bookmark": "Bookmark",
   "reader_settings_close": "Close reading settings",
   "reader_settings_done": "Done",
+  "reader_settings_tabs": "Reading settings sections",
+  "reader_settings_tab_page": "Page",
+  "reader_settings_tab_controls": "Controls",
+  "reader_settings_tab_session": "Session",
+  "reader_settings_tab_notes": "Notes",
+  "reader_lock_progress": "Lock progress",
+  "reader_lock_progress_help": "Browse without saving progress. Unlock to return to where you were.",
+  "reader_lock_progress_saved": "Saved at page {page}. Browse freely. Unlock to return.",
+  "reader_unlock_progress": "Unlock and return",
+  "reader_locked_end": "End of {title}",
+  "reader_progress_locked": "Progress locked",
+  "reader_session_title": "Session",
+  "reader_session_timer": "Reading timer",
+  "reader_session_duration": "Duration",
+  "reader_session_minutes": [
+    {
+      "declarations": [
+        "input minutes",
+        "local minutesPlural = minutes: plural",
+        "local formattedMinutes = minutes: number"
+      ],
+      "selectors": ["minutesPlural"],
+      "match": {
+        "minutesPlural=one": "{formattedMinutes} minute",
+        "minutesPlural=other": "{formattedMinutes} minutes"
+      }
+    }
+  ],
+  "reader_session_clock": "{minutes}:{seconds}",
+  "reader_session_remaining": "Time remaining",
+  "reader_session_remaining_value": "{minutes} min {seconds} sec",
+  "reader_session_start": "Start",
+  "reader_session_pause": "Pause",
+  "reader_session_resume": "Resume",
+  "reader_session_reset": "Reset",
+  "reader_session_finished": "Time’s up. Keep reading or take a break.",
+  "reader_session_stays_open": "When time is up, your book stays open.",
   "reader_back_on_page": [
     {
       "declarations": [
@@ -2864,13 +3035,27 @@
   "reader_pages_title": "Pages",
   "reader_page_turn": "Page turn",
   "reader_page_turn_instant": "Instant",
+  "reader_page_turn_fast": "Fast · {duration} ms",
+  "reader_page_turn_normal": "Normal · {duration} ms",
+  "reader_page_turn_slow": "Slow · {duration} ms",
   "reader_page_turn_slide": "Slide",
-  "reader_page_turn_help": "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.",
-  "reader_page_turn_help_short": "Slide follows your finger.",
+  "reader_page_turn_replay": "Replay page turn",
+  "reader_page_turn_help": "Animated turns follow your finger. With reduced motion a drag still follows it, then settles at once.",
+  "reader_page_turn_help_short": "Animated turns follow your finger.",
   "reader_screen_title": "Screen",
+  "reader_orientation": "Orientation preference",
+  "reader_orientation_row": "Orientation",
+  "reader_orientation_help": "Your device may override this preference.",
+  "reader_orientation_until_left": "Until you leave the reader. Your device may override it.",
+  "reader_orientation_unavailable": "Orientation preferences are unavailable in this window.",
+  "reader_orientation_system": "System",
+  "reader_orientation_portrait": "Portrait",
+  "reader_orientation_landscape": "Landscape",
+  "reader_orientation_changing": "Requesting orientation…",
+  "reader_orientation_failed": "Couldn’t set the orientation preference.",
   "reader_smart_features": "Smart features",
   "reader_learn_speed": "Learn my reading speed",
-  "reader_learn_speed_help": "From your reading on this device; never leaves it.",
+  "reader_learn_speed_help": "From your reading on this device.",
   "reader_show_time_left": "Show time left",
   "reader_show_time_left_help": "In the reader and on the series page.",
   "reader_needs_learn_speed": "Needs Learn my reading speed.",
@@ -2983,6 +3168,17 @@
   "reader_tap_zones": "Tap zones",
   "reader_tap_zones_edges": "Edges",
   "reader_tap_zones_l": "L shape",
+  "reader_tap_zones_left_hand": "Left hand",
+  "reader_tap_zones_right_hand": "Right hand",
+  "reader_tap_zones_custom": "Custom",
+  "reader_tap_zone_left": "Left",
+  "reader_tap_zone_middle": "Middle",
+  "reader_tap_zone_right": "Right",
+  "reader_tap_zone_menu": "Menu",
+  "reader_tap_zones_swap": "Choose an action to swap it with the action in another zone.",
+  "reader_tap_zones_swap_short": "Choose an action to swap its position.",
+  "reader_tap_zones_preview": "Tap zone preview",
+  "reader_guide_zone_mapping": "Left: {left}. Middle: {middle}. Right: {right}.",
   "reader_tap_zones_off": "Off",
   "reader_guide_tap_body": "Tap the right edge for the next page and the left edge to go back. Tap the middle to show the controls.",
   "reader_guide_tap_body_rtl": "Tap the left edge for the next page and the right edge to go back. Tap the middle to show the controls.",
@@ -2991,9 +3187,23 @@
   "reader_guide_click_body_rtl": "Click the left third for the next page and the right third to go back. Click the middle to show the controls. ← and Space work too.",
   "reader_guide_done": "Got it",
   "reader_shortcuts_close": "Close keyboard shortcuts",
+  "reader_jump_to_page": "Jump to page",
+  "reader_jump_page_number": "Page number",
+  "reader_jump_page_range": "Enter a whole page number from 1 to {count}.",
+  "reader_jump_page_invalid": "Use digits to enter a page from 1 to {count}.",
+  "reader_jump_page_submit": "Jump",
+  "reader_return_to_page": [
+    {
+      "declarations": ["input page", "local formattedPage = page: number"],
+      "match": {
+        "*": "Return to page {formattedPage}"
+      }
+    }
+  ],
   "reader_jump_to_book": "Jump to a book",
   "reader_jump_from_book": "{title}, Jump to a book",
   "reader_jump_from_series_book": "{series} {title} {page}, Jump to a book",
+  "reader_jump_from_series_title": "{series} {title}, Jump to a book",
   "reader_page_after_book": "· {page}",
   "reader_jump_close": "Close Jump to a book",
   "reader_jump_loading": "Loading the series’ books",
@@ -3009,6 +3219,21 @@
       "match": {
         "countPlural=one": "{series} · {formattedCount} book",
         "countPlural=other": "{series} · {formattedCount} books"
+      }
+    }
+  ],
+  "reader_jump_subtitle_chapters": [
+    {
+      "declarations": [
+        "input series",
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{series} · {formattedCount} chapter",
+        "countPlural=other": "{series} · {formattedCount} chapters"
       }
     }
   ],
@@ -3071,14 +3296,41 @@
   "reader_layout_one_page": "One page",
   "reader_layout_two_pages": "Two pages",
   "reader_fit": "Fit",
+  "reader_fit_page_to": "Fit page to",
   "reader_fit_screen": "Screen",
   "reader_fit_width": "Width",
   "reader_fit_height_choice": "Height",
+  "reader_fit_original": "Original size",
+  "reader_page_pan": "Page panning",
+  "reader_page_pan_hint": "Use the arrow keys to pan the page.",
   "reader_fit_zoom_hint": "Pinch or double-tap a page to zoom.",
+  "reader_preset": "Preset",
+  "reader_preset_custom": "Custom",
+  "reader_preset_comics": "Comics",
+  "reader_preset_manga": "Manga",
+  "reader_preset_wide_scans": "Wide scans",
+  "reader_preset_save": "Save preset",
+  "reader_preset_includes": "Keeps the reading mode, page layout, fit, page filter and background.",
+  "reader_preset_name": "Preset name",
+  "reader_preset_blank": "Enter a name.",
+  "reader_preset_taken": "Another preset has this name.",
+  "reader_preset_cancel": "Cancel preset preview",
+  "reader_preset_apply": "Apply preset",
+  "reader_preset_delete": "Delete preset",
+  "reader_page_filter": "Page filter",
+  "reader_page_filter_original": "Original",
+  "reader_page_filter_paper": "Paper",
+  "reader_page_filter_sepia": "Sepia",
+  "reader_page_filter_greyscale": "Greyscale",
+  "reader_page_filter_high_contrast": "High contrast",
+  "reader_page_filter_cancel": "Cancel filter preview",
+  "reader_page_filter_apply": "Apply filter",
   "reader_background": "Background",
   "reader_background_black": "Black",
   "reader_background_grey": "Grey",
   "reader_background_white": "White",
+  "reader_rotate_page": "Rotate",
+  "reader_bars": "Reader controls",
   "reader_controls": "Controls",
   "reader_controls_dark": "Dark",
   "reader_controls_match": "Match the app",
@@ -3086,6 +3338,30 @@
   "reader_brightness": "Brightness",
   "reader_warmth": "Warmth",
   "reader_keep_screen_on": "Keep the screen on",
+  "reader_save_panel": "Save a panel",
+  "reader_review_crop": "Review crop",
+  "reader_crop_instructions": "Drag on the page or move the corners.",
+  "reader_crop_top_left": "Top left corner",
+  "reader_crop_top_right": "Top right corner",
+  "reader_crop_bottom_left": "Bottom left corner",
+  "reader_crop_bottom_right": "Bottom right corner",
+  "reader_crop_preview_alt": "Selected panel",
+  "reader_crop_edit": "Edit",
+  "reader_crop_save": "Save",
+  "reader_crop_share": "Share",
+  "reader_crop_saved": "Image saved.",
+  "reader_crop_unavailable": "The page couldn't be loaded.",
+  "reader_crop_too_large": "The crop is too large. Choose a smaller area.",
+  "reader_crop_unsupported": "This page can't be cropped.",
+  "reader_crop_preview_failed": "The crop couldn't be prepared. Try again.",
+  "reader_crop_save_failed": "The image couldn't be saved. Try again.",
+  "reader_crop_old_file_gone": "The image couldn't be saved, and the old one is gone. Try again.",
+  "save_place_refused": "Can't save here. Choose another place.",
+  "reader_crop_busy": "Still working on the last one.",
+  "reader_crop_too_many_shares": "Too many shares. Try again in a few minutes.",
+  "reader_crop_share_failed": "The image couldn't be shared. Try again.",
+  "reader_crop_expired": "The preview expired. Review the crop again.",
+  "reader_show_page_count": "Show page count",
   "reader_crop_borders": "Crop white borders",
   "reader_volume_keys": "Volume keys turn pages",
   "reader_volume_keys_help": "Only in the reader; everywhere else they change the volume.",
@@ -3199,7 +3475,9 @@
   "reader_damaged_ends_early_body": "The file may not have finished copying. Copy it again to get every page. Nothing else in your library has changed.",
   "reader_read_pages_that_work": "Read the {count} pages that work",
   "reader_page_failed_body": "Page {page} may be damaged. The rest of {title} still opens.",
+  "reader_page_late_body": "Try again later.",
   "reader_try_again": "Try again",
+  "reader_resuming": "Resuming {title}",
   "reader_starting": "Starting {title}",
   "reader_page_of": [
     {
@@ -3431,6 +3709,7 @@
       }
     }
   ],
+  "drop_copied_uncounted": "Copied files into your home folder",
   "drop_copy_into_home": "Copy into your home folder",
   "drop_some_refused": [
     {
@@ -3574,5 +3853,209 @@
   "undo_no_longer_available": "This change can no longer be undone.",
   "undo_failed": "Couldn’t undo. Try again.",
   "sheet_close": "Close",
-  "sheet_expand": "Expand"
+  "sheet_collapse": "Collapse",
+  "sheet_expand": "Expand",
+  "backups_title": "Backups",
+  "backups_summary_today": "Last backup today, {time}",
+  "backups_summary_yesterday": "Last backup yesterday, {time}",
+  "backups_summary_on": "Last backup {when}",
+  "backups_summary_none": "No backup yet",
+  "backups_summary_off": "Backups are off",
+  "backups_stopped": "Backups stopped",
+  "backups_today_at": "Today, {time}",
+  "backups_yesterday_at": "Yesterday, {time}",
+  "backups_day_at": "{day}, {time}",
+  "backups_days_ago": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} day ago",
+        "countPlural=other": "{formattedCount} days ago"
+      }
+    }
+  ],
+  "backups_last_backup": "Last backup",
+  "backups_none_yet": "None yet",
+  "backups_home_place": "{home} › Backups",
+  "backups_inside_app": "Inside the app",
+  "backups_couldnt_save_to": "Couldn’t save to {place}",
+  "backups_choose_folder_again": "Choose the folder again",
+  "backups_choose_folder": "Choose a folder",
+  "backups_choice_lost": "Omnileaf lost track of the backups folder.",
+  "backups_folder_read_only": "Omnileaf can only read that folder. Choose another one.",
+  "backups_folder_waits": "Waiting for the backup to finish",
+  "folder_picked_too_late": "The picker was open too long. Choose the folder again.",
+  "backups_erased_with_app": "Erased with the app.",
+  "backups_last_erased_with_app": "The last backup is erased with the app.",
+  "backups_late": "Android didn’t run the last backups.",
+  "backups_battery_settings": "Battery settings",
+  "backups_out_of_space": "Couldn’t back up. This phone is out of space.",
+  "backups_failed_on": "Couldn’t back up on {when}",
+  "backups_left_out_before": "The last backup left out reading from before {date}.",
+  "backups_left_out_oldest": "The last backup left out the oldest reading.",
+  "backups_left_out_sessions_before": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The last backup left out {formattedCount} reading session from before {date}.",
+        "countPlural=other": "The last backup left out {formattedCount} reading sessions from before {date}."
+      }
+    }
+  ],
+  "backups_back_up_now": "Back up now",
+  "backups_backing_up": "Backing up…",
+  "backups_restore": "Restore…",
+  "backups_automatic": "Automatic",
+  "backups_automatic_switch": "Automatic backups",
+  "backups_how_often": "How often",
+  "backups_every_six_hours": "Every 6 hours",
+  "backups_every_twelve_hours": "Every 12 hours",
+  "backups_every_day": "Every day",
+  "backups_every_week": "Every week",
+  "backups_keep": "Keep",
+  "backups_keep_last": "Last {count}",
+  "backups_folder": "Folder",
+  "backups_recent": "Recent",
+  "backups_before_restoring": "Before restoring",
+  "backups_save_copy": "Save a copy…",
+  "backups_footer": "Holds your progress, bookmarks, history, categories, tags, series edits, Library settings and folder names. Not your books.",
+  "backups_backed_up": "Backed up",
+  "backups_backup_failed": "Couldn’t back up. Nothing was saved.",
+  "backups_backup_stopped": "Backup stopped",
+  "backups_nothing_to_back_up": "Nothing to back up yet.",
+  "backups_try_again": "Try again",
+  "backups_copy_title": "Save a copy",
+  "backups_copy_password": "Password (optional)",
+  "backups_copy_confirm": "Confirm password",
+  "backups_copy_note": "You’ll need it to restore. It can’t be recovered.",
+  "backups_copy_only_spaces": "A password can’t be only spaces.",
+  "backups_copy_mismatch": "Passwords don’t match.",
+  "backups_copy_save": "Save…",
+  "backups_copy_saving": "Saving…",
+  "backups_show_password": "Show the password",
+  "backups_saved_to": "Saved to {place}",
+  "backups_saved": "Saved",
+  "backups_copy_failed": "Couldn’t save the copy.",
+  "backups_copy_name_taken": "Can’t replace this file here. Choose another name.",
+  "backups_copy_memory": "Couldn’t save the copy. This phone doesn’t have enough free memory.",
+  "backups_copy_too_large": "Couldn’t save the copy. The library is too large for one backup.",
+  "backups_password_too_long": "That password is too long.",
+  "backups_not_a_backup": "That file isn’t an Omnileaf backup.",
+  "backups_damaged": "This backup is damaged and can’t be read.",
+  "backups_from_newer": "This backup is from a newer Omnileaf. Update the app, then try again.",
+  "backups_open_memory": "This phone doesn’t have enough free memory to open this backup.",
+  "backups_unreadable": "Couldn’t read that backup.",
+  "backups_password_title": "This backup has a password",
+  "backups_password": "Password",
+  "backups_open": "Open",
+  "backups_wrong_password": "That password doesn’t open this backup.",
+  "backups_preview_title": "Restore this backup?",
+  "backups_made": "Made",
+  "backups_holds": "Holds",
+  "backups_made_on": "{date} · {device}",
+  "backups_holds_books": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Progress for {formattedCount} book",
+        "countPlural=other": "Progress for {formattedCount} books"
+      }
+    }
+  ],
+  "backups_holds_bookmarks": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} bookmark",
+        "countPlural=other": "{formattedCount} bookmarks"
+      }
+    }
+  ],
+  "backups_holds_categories": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} category",
+        "countPlural=other": "{formattedCount} categories"
+      }
+    }
+  ],
+  "backups_holds_tags": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} tag",
+        "countPlural=other": "{formattedCount} tags"
+      }
+    }
+  ],
+  "backups_holds_counts": "{books} · {bookmarks} · {categories} · {tags}",
+  "backups_holds_uncounted": "Progress, bookmarks, history, categories and tags",
+  "backups_undo_preview_title": "Undo the restore?",
+  "backups_undo_preview_body": "This brings back your earlier library. Changes made since this copy was saved will be replaced, and no new safety copy will be made.",
+  "backups_preview_body": "This replaces your progress, bookmarks, history, categories, tags, series edits and Library settings on this phone.",
+  "backups_read_since": "You’ve read since then. That reading will be lost.",
+  "backups_restore_confirm": "Restore",
+  "backups_restoring": "Restoring…",
+  "backups_restored": "Library restored",
+  "backups_restored_older": "Library restored from {day}. Newer backups couldn’t be read.",
+  "backups_undo_loses_before": "Undo won’t bring back reading from before {date}.",
+  "backups_undo_loses_oldest": "Undo won’t bring back the oldest reading.",
+  "backups_restore_undone": "Restore undone",
+  "backups_undo_failed": "Couldn’t undo. Your earlier library is in Recent as Before restoring.",
+  "backups_restore_failed": "Couldn’t restore. Nothing changed.",
+  "backups_choose_again": "Couldn’t restore. Choose the backup again.",
+  "backups_copy_not_kept": "Couldn’t keep a copy of your library first. Nothing changed.",
+  "backups_book_open": "Close the book you’re reading, then restore.",
+  "backups_link_title": "Link your folders to bring the books back",
+  "backups_link_body": "Progress returns as each book is found.",
+  "backups_link_was": "was {place}",
+  "backups_link": "Link",
+  "backups_link_folder": "Link {name}",
+  "backups_not_now": "Not now",
+  "backups_attention_folder": "Omnileaf can’t save to {place}.",
+  "backups_attention_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The last backup was {formattedCount} day ago.",
+        "countPlural=other": "The last backup was {formattedCount} days ago."
+      }
+    }
+  ]
 }

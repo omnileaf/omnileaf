@@ -418,3 +418,59 @@ test.describe("L-shaped tap zones elsewhere", () => {
     });
   }
 });
+
+/** A phone sets each zone in a choice dialog, as its other settings, and a tablet in a menu under a field. */
+async function assignZone(
+  page: Page,
+  zone: string,
+  action: string,
+): Promise<void> {
+  if (isPhoneWide(page)) {
+    await page.getByRole("button", { name: new RegExp(`^${zone} `) }).tap();
+    await page
+      .getByRole("dialog", { name: zone })
+      .getByRole("radio", { name: action, exact: true })
+      .tap();
+    return;
+  }
+  await page.getByRole("combobox", { name: zone, exact: true }).tap();
+  await page
+    .getByRole("listbox", { name: zone })
+    .getByRole("option", { name: action, exact: true })
+    .tap();
+}
+
+test.describe("custom tap zones on Android", { tag: "@native" }, () => {
+  test.use({ backend: androidReader });
+
+  test("opens the controls from the left and turns from the middle on a touch screen", async ({
+    page,
+  }) => {
+    await page.addInitScript((guide) => {
+      localStorage.setItem(guide, "seen");
+    }, "omnileaf.readerGuide.zones.custom");
+    await page.goto("/settings/reading");
+    await page.getByRole("button", { name: /^Tap zones/ }).tap();
+    await page
+      .getByRole("dialog", { name: "Tap zones" })
+      .getByRole("radio", { name: "Custom" })
+      .tap();
+    await assignZone(page, "Left", "Menu");
+    await assignZone(page, "Middle", "Next page");
+
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
+    ).toBeAttached();
+    const session = await page.context().newCDPSession(page);
+    const menu = page.locator("[data-tap-zones] > button").first();
+    const label = await menu.getAttribute("aria-label");
+
+    await touch(page, session, { across: 0.1, down: 0.5 });
+    await expect(menu).not.toHaveAttribute("aria-label", label ?? "");
+    await touch(page, session, MIDDLE);
+
+    await expectOnPage(page, 15);
+  });
+});

@@ -12,6 +12,8 @@ export interface AttentionFix {
   readonly look?: ButtonLook;
   readonly variant?: ButtonVariant;
   readonly class: string;
+  /** Where a fix sits under its words instead of beside them. */
+  readonly belowClass?: string;
 }
 
 export interface AttentionLook {
@@ -71,7 +73,11 @@ const ANDROID_LOOK: AttentionLook = {
   icon: "text-muted",
   title: ROW_TITLE_TYPE,
   detail: `line-clamp-2 ${ROW_SUBTITLE_MUTED_TYPE}`,
-  fix: { variant: "secondary", class: "max-inline-1/2" },
+  fix: {
+    variant: "secondary",
+    class: "max-inline-1/2",
+    belowClass: "mbs-sm self-start",
+  },
   badge:
     "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-caption font-semibold text-on-danger block-lg min-inline-lg",
   hasFoldedDot: false,

@@ -40,6 +40,13 @@ class TreeGrantTest {
     }
 
     @Test
+    fun `only a grant that includes writing makes a folder one to write into`() {
+        assertEquals(true, isWritable(READ_WRITE_GRANT))
+        assertEquals(false, isWritable(READ_GRANT))
+        assertEquals(false, isWritable(0))
+    }
+
+    @Test
     fun `releases only the read mode of a grant a picker persisted for reading`() {
         assertEquals(READ_GRANT, modesToRelease(READ_GRANT))
     }

@@ -7,6 +7,7 @@
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -84,7 +85,7 @@
           <span
             class={[
               "flex-1 truncate",
-              android.isOn ? "font-regular" : "font-medium",
+              android.isOn ? ROW_TITLE_TYPE : "font-medium",
             ]}
           >
             <bdi translate="no">{licensed.name}</bdi>

@@ -26,7 +26,8 @@ const SETUP_KIND_CLASSES = {
 const KIND_CLASSES = {
   primary:
     "font-bold android:bg-native-button-primary android:font-medium android:text-native-on-button-primary",
-  quiet: "android:font-medium android:text-native-on-button-plain",
+  quiet:
+    "android:font-medium android:text-native-on-button-plain android:max-medium:disabled:text-native-on-control-disabled android:max-medium:disabled:opacity-100",
   outline: "enabled:hover:bg-hover enabled:active:bg-pressed",
 } as const satisfies Record<StepButtonKind, string>;
 

@@ -134,6 +134,26 @@ fn makes_a_spread_twice_as_wide_as_a_portrait_page() {
 }
 
 #[test]
+fn draws_one_ink_band_across_a_page_of_one_light_colour() {
+    const ROW_BYTES: usize = 800 * 3;
+    const BAND_ROWS: std::ops::Range<usize> = 180..240;
+
+    let pixels = png_pixels(&page_png(SEED, 13, PageShape::Spread).unwrap());
+
+    let ground = [pixels[0], pixels[1], pixels[2]];
+    assert!(ground.iter().all(|channel| *channel >= 128));
+    assert_eq!(pixels.len(), 600 * ROW_BYTES);
+    for (row, drawn) in pixels.as_chunks::<ROW_BYTES>().0.iter().enumerate() {
+        let colour = if BAND_ROWS.contains(&row) {
+            [28, 27, 24]
+        } else {
+            ground
+        };
+        assert!(drawn.as_slice() == colour.repeat(800), "row {row}");
+    }
+}
+
+#[test]
 fn draws_a_jpeg_page_at_the_size_of_its_shape() {
     let jpeg = page_jpeg(SEED, 0, PageShape::Spread).unwrap();
 

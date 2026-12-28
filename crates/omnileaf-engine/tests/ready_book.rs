@@ -48,6 +48,18 @@ async fn opens_a_ready_book_with_no_more_opens_of_its_file_than_a_book_opened_be
 }
 
 #[tokio::test]
+async fn opens_the_book_a_series_page_names_without_opening_its_file_again() {
+    let shelf = shelf("ready-book-series-shown").await;
+    let named = shelf.books[0];
+    shelf.ready_as_its_series_shows(named).await;
+
+    let first = shelf.first_page(named).await;
+
+    assert_eq!(first.opens, 0);
+    assert!(first.bytes == page(0, 0).unwrap(), "served the wrong page");
+}
+
+#[tokio::test]
 async fn serves_the_first_page_of_a_ready_book_without_reading_its_file_again() {
     let shelf = Shelf::of("ready-book-no-reads", 2, 1, |volume, _| {
         subsampled_scan_jpeg(volume)

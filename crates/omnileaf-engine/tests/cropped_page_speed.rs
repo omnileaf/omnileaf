@@ -46,7 +46,9 @@ async fn opens_a_book_never_opened_before_to_its_first_page_cropped_within_150_m
                     .serve(&cold.router, first.path.cropped(PageCrop::Borders))
                     .await;
                 let served = match &cropped {
-                    Resource::Immutable { body, .. } => page_size(body).ok(),
+                    Resource::Immutable { body, .. } | Resource::Volatile { body, .. } => {
+                        page_size(body).ok()
+                    }
                     Resource::NotFound | Resource::Failed => None,
                 };
                 let whole = first.size.unwrap();

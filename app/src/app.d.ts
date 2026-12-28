@@ -11,6 +11,8 @@ declare global {
   namespace App {
     interface PageState {
       firstLaunchStep?: FirstLaunchStep;
+      /** How many steps were taken from the welcome, which leaving the first launch goes back over. */
+      firstLaunchDepth?: number;
       folderGuide?: boolean;
       readerOpensAtEnd?: boolean;
       readerJumped?: boolean;

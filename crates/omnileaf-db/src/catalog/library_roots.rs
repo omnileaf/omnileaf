@@ -7,7 +7,7 @@ use crate::{
     catalog::{
         cursor::Position,
         native_path,
-        page::{Page, PageRequest},
+        page::{Page, PageRequest, PageSize},
         root::{
             APPLE_BOOKMARK_LOCATOR, AppleBookmark, LibraryRoot, RootId, RootKind, stored_root,
             stored_root_columns,
@@ -15,6 +15,7 @@ use crate::{
     },
 };
 
+const ROOTS_PER_READ: u16 = 100;
 const IN_ADDED_ORDER: &str = concat!(
     "SELECT ",
     stored_root_columns!(),
@@ -82,6 +83,26 @@ pub fn library_roots(
         })?
         .collect::<Result<_, _>>()?;
     Ok(Page::of(rows, request.size))
+}
+
+/// Every folder of the library, in the order they were added.
+pub fn every_root(connection: &Connection) -> Result<Vec<LibraryRoot>, Error> {
+    let mut roots = Vec::new();
+    let mut after = None;
+    loop {
+        let page = library_roots(
+            connection,
+            &PageRequest {
+                after,
+                size: PageSize::try_from(ROOTS_PER_READ)?,
+            },
+        )?;
+        roots.extend(page.items);
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(roots),
+        }
+    }
 }
 
 pub fn bookmarked_roots(connection: &Connection) -> Result<Vec<BookmarkedRoot>, Error> {

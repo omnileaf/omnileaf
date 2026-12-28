@@ -7,10 +7,10 @@ import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import { expect, fakeAppInfo, test } from "./fixtures.ts";
 
-const emitted: string[] = [];
+const emitted: { readonly event: string; readonly payload: unknown }[] = [];
 const sample = sampleBackend(
   scenarioFrom(new URLSearchParams({ search: "harbour" })),
-  { emit: (event) => emitted.push(event) },
+  { emit: (event, payload) => emitted.push({ event, payload }) },
 );
 
 function sampleListingChapterTitles(platform: Platform): FakeBackend {
@@ -41,8 +41,8 @@ test(
     emitted.length = 0;
 
     await sample.setScreenshotMode(true);
-    for (const event of emitted) {
-      await emitFakeEvent(page, event);
+    for (const { event, payload } of emitted) {
+      await emitFakeEvent(page, event, payload);
     }
 
     await expect(page.getByText("Chapter titles · 1")).toBeVisible();

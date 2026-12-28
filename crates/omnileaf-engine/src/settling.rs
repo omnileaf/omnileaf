@@ -5,7 +5,7 @@ use std::{
 };
 
 use omnileaf_db::{
-    catalog::{RootId, UnsettledFile, library_root, unsettled_files},
+    catalog::{RootId, UnreadFiles, UnsettledFile, library_root, unsettled_files},
     store::Store,
 };
 use omnileaf_formats::Details;
@@ -22,7 +22,11 @@ use crate::{
 };
 
 /// Reads again each file filed provisionally under a book another file holds, so it settles into its own book once both files can be read.
-pub(crate) async fn settle_unsettled(store: &Store, scanned: &Target) -> Result<(), LibraryError> {
+pub(crate) async fn settle_unsettled(
+    store: &Store,
+    scanned: &Target,
+    unread: &UnreadFiles,
+) -> Result<(), LibraryError> {
     let unsettled = store.database().read(unsettled_files).await?;
     if unsettled.is_empty() {
         return Ok(());
@@ -46,12 +50,12 @@ pub(crate) async fn settle_unsettled(store: &Store, scanned: &Target) -> Result<
                 read.iter().filter_map(|read| read.book.as_ref().ok()),
             ))
             .await?;
-            let mut plan = Plan::settling();
+            let mut plan = Plan::settling_beside(unread.clone());
             let recording = plan.sort(read, &removed, identities);
             store
                 .record_rescan_batch(recording, Arc::new(BTreeSet::new()))
                 .await?;
-            forget(store.database(), root, plan.finish().gone).await?;
+            forget(store.database(), root, plan.take_gone_files()).await?;
         }
     }
     Ok(())

@@ -5,6 +5,7 @@ import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   adding,
   APP_PAGES,
+  appPageShown,
   boxOf,
   expect,
   LARGEST_TEXT_SCALE,
@@ -17,8 +18,13 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { ALL_SERIES } from "../../src/lib/library/library-tab.svelte.ts";
-import { goToStep } from "./first-launch-steps.ts";
+import {
+  goToReturningStep,
+  goToStep,
+  RETURNING_STEPS,
+} from "./first-launch-steps.ts";
 import { LONG_FOLDER_NAME, longFoldersOn } from "./long-folders.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -61,6 +67,8 @@ function withFileItCantOpen(platform: (typeof PLATFORMS)[number]): FakeBackend {
     bookPlace: () => ({
       id: BOOK_ID,
       title: LONG_FOLDER_NAME,
+      kind: null,
+      numbers: null,
       series: BOOK_SERIES_ID,
       seriesNumber: 1,
       seriesTitle: BOOK_SERIES_TITLE,
@@ -170,7 +178,7 @@ for (const platform of PLATFORMS) {
         for (const path of APP_PAGES) {
           test(`fits ${path} to the screen`, async ({ page }) => {
             await page.goto(path);
-            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            await appPageShown(page);
 
             const overflowing = await sidewaysOverflow(page);
 
@@ -316,6 +324,35 @@ for (const platform of PLATFORMS) {
           });
         }
       });
+
+      if (platform === "android") {
+        test.describe("on the first launch of someone coming back", () => {
+          test.use({
+            backend: sampleLibraryOn(platform, {
+              launch: "first",
+              home: "backups",
+            }),
+          });
+
+          for (const step of RETURNING_STEPS) {
+            test(`fits the ${step} step to the screen`, async ({
+              page,
+              viewport,
+            }) => {
+              test.skip(
+                (viewport?.width ?? 0) >= MEDIUM_MIN_WIDTH,
+                "only an Android phone shows it",
+              );
+              await goToReturningStep(page, step, messages);
+              await settle(page.getByRole("main"));
+
+              const overflowing = await sidewaysOverflow(page);
+
+              expect(overflowing).toEqual([]);
+            });
+          }
+        });
+      }
     });
   }
 }

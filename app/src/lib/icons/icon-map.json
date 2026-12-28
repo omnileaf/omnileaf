@@ -13,6 +13,10 @@
     "lucide": "app-window",
     "material": "web_asset"
   },
+  "archive-restore": {
+    "lucide": "archive-restore",
+    "material": "settings_backup_restore"
+  },
   "arrow-down": {
     "framework7": "arrow_down",
     "lucide": "arrow-down",
@@ -453,6 +457,10 @@
     "lucide": "power",
     "material": "power_settings_new"
   },
+  "refresh-ccw": {
+    "lucide": "refresh-ccw",
+    "material": "sync"
+  },
   "refresh-cw": {
     "framework7": "arrow_clockwise",
     "lucide": "refresh-cw",
@@ -571,6 +579,10 @@
     "framework7": "tag",
     "lucide": "tags",
     "material": "sell"
+  },
+  "timer": {
+    "lucide": "timer",
+    "material": "timer"
   },
   "trash": {
     "framework7": "trash",

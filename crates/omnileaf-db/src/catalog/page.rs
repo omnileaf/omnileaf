@@ -4,17 +4,23 @@ use crate::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PageSize(u16);
+pub struct PageSize(u32);
 
 impl PageSize {
     pub const MAX: u16 = 200;
+
+    /// One page holding the first `rows` rows of a list, for reading on to a place already known to be that deep.
+    #[must_use]
+    pub const fn through(rows: u32) -> Self {
+        Self(if rows == 0 { 1 } else { rows })
+    }
 
     pub(crate) fn rows_to_fetch(self) -> i64 {
         i64::from(self.0) + 1
     }
 
     pub(crate) fn items(self) -> usize {
-        usize::from(self.0)
+        usize::try_from(self.0).unwrap_or(usize::MAX)
     }
 }
 
@@ -23,7 +29,7 @@ impl TryFrom<u16> for PageSize {
 
     fn try_from(requested: u16) -> Result<Self, Error> {
         if (1..=Self::MAX).contains(&requested) {
-            Ok(Self(requested))
+            Ok(Self(u32::from(requested)))
         } else {
             Err(Error::PageSize {
                 requested,

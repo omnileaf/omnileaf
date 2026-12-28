@@ -293,8 +293,8 @@ pub(crate) mod plans {
     use crate::{
         Database,
         catalog::series_listing::{FilterParams, SeriesFilter, TagParams},
-        letter_case::add_fold_case,
         scratch::ScratchLibrary,
+        sql_functions::add_sql_functions,
     };
 
     const PAGE_ROWS: i64 = 101;
@@ -444,7 +444,7 @@ pub(crate) mod plans {
     pub(crate) fn connection_to_an_empty_library(scratch: &ScratchLibrary) -> Connection {
         drop(Database::open(&scratch.config).unwrap());
         let connection = Connection::open(&scratch.config.path).unwrap();
-        add_fold_case(&connection).unwrap();
+        add_sql_functions(&connection).unwrap();
         connection
     }
 

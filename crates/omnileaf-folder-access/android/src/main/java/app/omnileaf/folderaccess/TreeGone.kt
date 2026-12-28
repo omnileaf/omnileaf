@@ -17,6 +17,19 @@ internal fun requireTopAnswers(rowsFound: () -> Int?) {
     }
 }
 
+/** Only a provider that found no such folder says it isn't there, not one that is slow or keeps the app out. */
+internal suspend fun isThere(checkTop: suspend () -> Unit): Boolean =
+    try {
+        checkTop()
+        true
+    } catch (_: TreeGone) {
+        false
+    } catch (_: CallTimedOut) {
+        true
+    } catch (_: SecurityException) {
+        true
+    }
+
 /** Android's Files app opens on a dead address when a tree's storage is gone, so the tree's own document is asked for first. */
 internal fun checkTreeTop(
     resolver: ContentResolver,

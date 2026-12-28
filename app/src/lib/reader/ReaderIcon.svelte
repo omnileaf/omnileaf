@@ -25,7 +25,7 @@
 </script>
 
 {#if isKit}
-  <Icon {name} size={kitSize} class={className} />
+  <Icon {name} filled={isFilled} size={kitSize} class={className} />
 {:else}
   <Fallback
     {size}

@@ -282,7 +282,7 @@ test.describe(
         .click();
       const sheet = page.getByRole("dialog", { name: "Categories and tags" });
       await expect(sheet).toBeVisible();
-      await backSwipes.send(started({ corner: 0 }), {
+      await backSwipes.send(started(), {
         kind: "moved",
         progress: 0.4,
       });

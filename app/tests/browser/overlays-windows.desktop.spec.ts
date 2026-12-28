@@ -46,7 +46,7 @@ const THEMES = {
 
 const WINDOWS = onPlatform("windows").backend;
 const SHELF = new SectionShelf([...volumes(1, 2), ...chapters(13, 14)]);
-const FIRST_BOOK = "Sample Series 04 volume 01.cbz";
+const FIRST_BOOK = "Volume 1";
 
 const FOLDER_FOUND_EMPTY: FakeBackend = {
   ...WINDOWS,

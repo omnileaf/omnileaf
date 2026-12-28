@@ -72,7 +72,7 @@ export const ANDROID_LIST_COVER = `${NATIVE_LIST_COVER} border-0!`;
 
 const ANDROID_PHONE: ListRowLook = {
   ...PHONE,
-  row: "flex items-start gap-lg -ms-page-start -me-page-end",
+  row: "flex items-center gap-lg -ms-page-start -me-page-end has-[[role=progressbar]]:items-start",
   link: `${RIPPLE_ROW} flex flex-1 items-center gap-native-row-gap rounded-none py-native-row-block ps-native-row-start pe-native-row-end min-inline-none min-block-native-row-two wrap-normal transition-control not-last:pe-sm active:bg-native-row-pressed active:[--secondary-text:var(--native-color-on-row-selected-muted)] aria-checked:bg-native-cover-accent/20 has-[[role=progressbar]]:items-start has-[[role=progressbar]]:py-md has-[[role=progressbar]]:min-block-list-row-progress`,
   text: "flex flex-col min-inline-none",
   progress: "mbs-sm block-xs inline-list-progress-wide",

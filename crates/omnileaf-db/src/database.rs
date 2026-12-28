@@ -1,4 +1,8 @@
-use std::path::{Path, PathBuf};
+use std::{
+    ops::ControlFlow,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
@@ -21,6 +25,9 @@ const FIRST_STAND_IN_SCHEMA: usize = 83;
 
 type Settle = fn(&Transaction<'_>) -> Result<(), Error>;
 
+/// Looks at the library after a commit, and answers `Break` once it has seen what it waits for.
+type CommitWatch = Box<dyn FnMut(&Connection) -> ControlFlow<()> + Send>;
+
 pub struct Database {
     /// Fields drop in declaration order, and the last SQLite connection to close checkpoints and removes the write-ahead log.
     readers: ConnectionWorkers,
@@ -28,6 +35,7 @@ pub struct Database {
     checkpointer: Checkpointer,
     settle: Settle,
     prunes_stand_ins: bool,
+    watch: Arc<Mutex<Option<CommitWatch>>>,
     directory: PathBuf,
 }
 
@@ -76,6 +84,7 @@ impl Database {
             checkpointer,
             settle,
             prunes_stand_ins,
+            watch: Arc::default(),
             directory: config
                 .path
                 .parent()
@@ -87,6 +96,14 @@ impl Database {
     #[must_use]
     pub fn directory(&self) -> &Path {
         &self.directory
+    }
+
+    /// Runs `watch` after every write from now on, in place of the last one, before the write's caller hears of it and before the next write.
+    pub fn watch_commits(
+        &self,
+        watch: impl FnMut(&Connection) -> ControlFlow<()> + Send + 'static,
+    ) {
+        *self.watch.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(watch));
     }
 
     pub fn write<T, F>(&self, job: F) -> impl Future<Output = Result<T, Error>> + use<T, F>
@@ -125,7 +142,8 @@ impl Database {
         self.write(|_| Ok(()))
     }
 
-    pub(crate) fn write_then<T, F, C>(
+    /// Runs `committed` on the writer thread after a successful commit and before the next write.
+    pub fn write_then<T, F, C>(
         &self,
         job: F,
         committed: C,
@@ -151,6 +169,7 @@ impl Database {
     {
         let checkpoints = self.checkpointer.requests();
         let prunes_stand_ins = self.prunes_stand_ins;
+        let watch = Arc::clone(&self.watch);
         self.writer.submit(move |connection| {
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -160,8 +179,9 @@ impl Database {
                 settle_stand_ins(&transaction)?;
             }
             transaction.commit()?;
-            checkpoints.request_if_due();
             committed(&value);
+            show_commit(&watch, connection);
+            checkpoints.request_if_due();
             Ok(value)
         })
     }
@@ -172,6 +192,16 @@ impl Database {
         F: FnOnce(&Connection) -> Result<T, Error> + Send + 'static,
     {
         self.readers.submit(move |connection| job(connection))
+    }
+}
+
+fn show_commit(watch: &Mutex<Option<CommitWatch>>, connection: &Connection) {
+    let mut watch = watch.lock().unwrap_or_else(PoisonError::into_inner);
+    if watch
+        .as_mut()
+        .is_some_and(|look| look(connection).is_break())
+    {
+        *watch = None;
     }
 }
 
@@ -250,6 +280,60 @@ mod tests {
         assert_eq!(book_ids(&scratch), [1, 2]);
     }
 
+    #[tokio::test]
+    async fn shows_each_commit_to_the_watch_until_it_has_seen_enough() {
+        let scratch = ScratchLibrary::new("commit-watch");
+        let database = Database::open_with(&scratch.config, &[NOTES]).unwrap();
+        let (seen, counts) = std::sync::mpsc::channel();
+        database.watch_commits(move |connection| {
+            let count: i64 = connection
+                .query_row("SELECT count(*) FROM note", [], |row| row.get(0))
+                .unwrap();
+            seen.send(count).unwrap();
+            if count < 3 {
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(())
+            }
+        });
+
+        for _ in 0..4 {
+            let add = |transaction: &Transaction<'_>| {
+                Ok(transaction.execute("INSERT INTO note (body) VALUES ('more')", [])?)
+            };
+            database.write(add).await.unwrap();
+        }
+
+        assert_eq!(counts.try_iter().collect::<Vec<_>>(), [2, 3]);
+    }
+
+    #[tokio::test]
+    async fn a_watch_that_panics_leaves_the_commit_in_place_and_its_hearer_told() {
+        let scratch = ScratchLibrary::new("commit-watch-panics");
+        let database = Database::open_with(&scratch.config, &[NOTES]).unwrap();
+        database.watch_commits(|_| panic!("the watch fails"));
+        let (told, hears) = std::sync::mpsc::channel();
+
+        let written = database
+            .write_then(
+                |transaction| {
+                    Ok(transaction.execute("INSERT INTO note (body) VALUES ('more')", [])?)
+                },
+                move |added| told.send(*added).unwrap(),
+            )
+            .await;
+        let kept: i64 = database
+            .read(|connection| {
+                Ok(connection.query_row("SELECT count(*) FROM note", [], |row| row.get(0))?)
+            })
+            .await
+            .unwrap();
+
+        assert!(matches!(written, Err(Error::JobPanicked)));
+        assert_eq!(hears.try_iter().collect::<Vec<_>>(), [1]);
+        assert_eq!(kept, 2);
+    }
+
     #[test]
     fn refuses_a_migration_that_leaves_a_reference_dangling() {
         let scratch = ScratchLibrary::new("dangling");
@@ -298,6 +382,23 @@ mod tests {
             backup(&scratch, 1),
             (1, vec!["kept".to_owned(), "newer".to_owned()])
         );
+    }
+
+    #[test]
+    fn leaves_a_library_it_cannot_copy_at_the_schema_it_had() {
+        let scratch = ScratchLibrary::new("no-copy");
+        drop(Database::open_with(&scratch.config, &[NOTES]).unwrap());
+        std::fs::remove_dir_all(&scratch.config.backup_dir).ok();
+        std::fs::write(&scratch.config.backup_dir, "in the way").unwrap();
+
+        let refused = Database::open_with(&scratch.config, &[NOTES, PINNED]);
+
+        assert!(matches!(refused, Err(Error::BackupFile { .. })));
+        let version: u32 = Connection::open(&scratch.config.path)
+            .unwrap()
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 1);
     }
 
     fn book_ids(scratch: &ScratchLibrary) -> Vec<i64> {

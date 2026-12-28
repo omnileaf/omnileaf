@@ -12,11 +12,6 @@ export const sheetDragZone = { [SHEET_DRAG_ZONE]: "" } as const;
 
 export const SHEET_DRAG_ZONE_CLASS = "touch-none";
 
-export interface SheetStops {
-  readonly peek: string;
-  readonly full: string;
-}
-
 export interface SheetLook {
   readonly scrim: string;
   readonly surface: string;

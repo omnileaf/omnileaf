@@ -38,10 +38,10 @@ pub(crate) struct PowerModeProbe {
 impl PowerModeProbe {
     #[cfg(target_os = "linux")]
     pub(crate) async fn connect(_app: &AppHandle) -> Self {
-        let system_bus = match zbus::connection::Builder::system() {
-            Ok(builder) => builder.method_timeout(SYSTEM_BUS_TIMEOUT).build().await,
-            Err(error) => Err(error),
-        };
+        let system_bus = zbus::connection::Builder::system()
+            .method_timeout(SYSTEM_BUS_TIMEOUT)
+            .build()
+            .await;
         if let Err(error) = &system_bus {
             tracing::debug!(%error, "reach the system bus for the power profile");
         }
@@ -129,8 +129,8 @@ async fn active_profile(bus: &zbus::Connection, daemon: &str, path: &str) -> zbu
             &(daemon, "ActiveProfile"),
         )
         .await?;
-    let profile: zbus::zvariant::OwnedValue = reply.body().deserialize()?;
-    Ok(String::try_from(&*profile)?)
+    let profile: zbus::OwnedVariant = reply.body().deserialize()?;
+    String::try_from(&*profile)
 }
 
 #[cfg(any(target_os = "android", test))]

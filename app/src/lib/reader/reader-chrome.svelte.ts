@@ -4,18 +4,18 @@ import { MediaQuery } from "svelte/reactivity";
 import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import {
-  COMPACT_SIDE_QUERY,
+  TABLET_QUERY,
   WindowWidth,
   type WidthClass,
 } from "#lib/page/breakpoints.ts";
-import { isPhone } from "#lib/page/platform.ts";
+import { isPhone, isPointer } from "#lib/page/platform.ts";
 
 import { floatsReaderBars, spansReaderBars } from "./reader-bar.ts";
 import { usesCommandBar } from "./windows-reader-bar.ts";
 
 export class ReaderChrome {
   readonly #width = new WindowWidth();
-  readonly #hasCompactSide = new MediaQuery(COMPACT_SIDE_QUERY);
+  readonly #isTablet = new MediaQuery(TABLET_QUERY);
 
   constructor(readonly platform: Platform) {}
 
@@ -27,8 +27,12 @@ export class ReaderChrome {
     return isPhone(this.platform, this.width);
   }
 
-  get isPhoneSized(): boolean {
-    return this.#hasCompactSide.current;
+  get isOnPhoneOnItsSide(): boolean {
+    return (
+      !isPointer(this.platform) &&
+      this.width !== "compact" &&
+      !this.#isTablet.current
+    );
   }
 
   get floats(): boolean {
@@ -37,6 +41,19 @@ export class ReaderChrome {
 
   get isCommandBar(): boolean {
     return usesCommandBar(this.platform);
+  }
+
+  get usesSettingsDrawer(): boolean {
+    return this.width !== "expanded" && !this.isCommandBar;
+  }
+
+  /** Whether open settings stand beside the page in a window too short to repeat their choices in the bottom bar. */
+  get settingsReplaceQuickOnes(): boolean {
+    return this.isOnPhoneOnItsSide && !this.usesSettingsDrawer;
+  }
+
+  get hasCompactCommandBar(): boolean {
+    return this.isCommandBar && this.width === "compact";
   }
 
   get spans(): boolean {

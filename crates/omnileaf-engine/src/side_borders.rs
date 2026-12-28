@@ -241,6 +241,7 @@ mod tests {
         let stored = FileInStorage {
             storage: Arc::new(LocalStorage),
             path: folder.write("book.cbz", &cbz(&entries, Compression::Stored).unwrap()),
+            app: None,
         };
         let file = BookFileAt {
             book: BookId::local(&Fingerprint::pmf1([ImageEntry { crc32: 3, size: 1 }]).unwrap()),

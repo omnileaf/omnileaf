@@ -21,6 +21,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { clickLinkTo, followInApp } from "./follow-in-app.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 type WireEdits = Parameters<FakeBackend["editSeriesDetails"]>[1];
@@ -663,6 +664,156 @@ test("takes a tag off, adds one, and saves the tags over the file's", async ({
     .toEqual([["Seinen", "Slice of life"]]);
 });
 
+test.describe(
+  "taking a person or a tag off with the keyboard",
+  { tag: "@native" },
+  () => {
+    test("says each tag is removed and moves on to the next, the one before, then Add a tag", async ({
+      page,
+      platform,
+    }) => {
+      details = {
+        ...FROM_FILES,
+        tags: { fromFile: ["Seinen", "Sea", "Slice of life"], edited: null },
+      };
+      const shown = await openEditor(page, platform);
+      const remove = (tag: string) =>
+        shown.getByRole("button", { name: `Remove ${tag}`, exact: true });
+      const removed = (tag: string) =>
+        shown.getByRole("status").getByText(`${tag} removed`, { exact: true });
+
+      await remove("Sea").focus();
+      await page.keyboard.press("Enter");
+      await expect(removed("Sea")).toHaveCount(1);
+      await expect(remove("Slice of life")).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await expect(removed("Slice of life")).toHaveCount(1);
+      await expect(remove("Seinen")).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await expect(removed("Seinen")).toHaveCount(1);
+      await expect(
+        shown.getByRole("button", { name: "Add a tag" }),
+      ).toBeFocused();
+    });
+
+    test("says only the removal while an Undo notice shows, and stops saying it once the tags are back", async ({
+      page,
+      platform,
+    }) => {
+      details = {
+        ...FROM_FILES,
+        tags: { fromFile: ["Seinen", "Sea"], edited: ["Seinen"] },
+      };
+      const shown = await openEditor(page, platform);
+      const backToFile = shown.getByRole("button", {
+        name: "Use the file’s tags",
+      });
+      const removal = page.getByRole("status").filter({ hasText: "removed" });
+
+      await backToFile.press("Enter");
+      await expect(
+        page.getByText("Tags back to the file’s", { exact: true }),
+      ).toBeVisible();
+      await shown.getByRole("button", { name: "Remove Sea" }).press("Enter");
+      await expect(removal).toHaveText("Sea removed");
+
+      await backToFile.press("Enter");
+      await expect(
+        shown.getByRole("button", { name: "Remove Sea" }),
+      ).toBeVisible();
+      await expect(removal).toHaveCount(0);
+    });
+
+    test("removes one tag however long Enter is held", async ({
+      page,
+      platform,
+    }) => {
+      details = {
+        ...FROM_FILES,
+        tags: { fromFile: ["Seinen", "Sea", "Slice of life"], edited: null },
+      };
+      const shown = await openEditor(page, platform);
+      const remove = shown.getByRole("button", {
+        name: /^Remove (?:Seinen|Sea|Slice of life)$/u,
+      });
+
+      await remove.first().focus();
+      await page.keyboard.down("Enter");
+      await expect(remove).toHaveCount(2);
+      await expect(remove.first()).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+
+      await framesPassed(page);
+      await expect(remove).toHaveCount(2);
+    });
+
+    test("keeps the add field closed while Enter is held past the last tag and the last person", async ({
+      page,
+      platform,
+    }) => {
+      details = {
+        ...FROM_FILES,
+        tags: { fromFile: ["Sea"], edited: null },
+        people: {
+          fromFile: [{ name: "Author A", roles: ["writer"] }],
+          edited: null,
+        },
+      };
+      const shown = await openEditor(page, platform);
+
+      for (const [removed, add] of [
+        [/^Remove Sea$/u, "Add a tag"],
+        [/Author A/u, "Add a person"],
+      ] as const) {
+        const addButton = shown.getByRole("button", { name: add });
+        await shown.getByRole("button", { name: removed }).focus();
+        await page.keyboard.down("Enter");
+        await expect(addButton).toBeFocused();
+        await page.keyboard.down("Enter");
+        await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+
+        await framesPassed(page);
+        await expect(addButton).toBeFocused();
+        await expect(shown.getByRole("textbox", { name: add })).toHaveCount(0);
+      }
+      await expect(
+        page.getByRole("dialog", { name: "Add a person" }),
+      ).toHaveCount(0);
+    });
+
+    test("says each person is removed with their role and ends on Add a person", async ({
+      page,
+      platform,
+    }) => {
+      const shown = await openEditor(page, platform);
+      const people = shown.getByRole("group", { name: "People" });
+      const status = shown.getByRole("status");
+
+      await people.getByRole("button", { name: /Author A/u }).focus();
+      await page.keyboard.press("Enter");
+      await expect(
+        status.getByText("Story · Author A removed", { exact: true }),
+      ).toHaveCount(1);
+      await expect(
+        people.getByRole("button", { name: /Author C/u }),
+      ).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await expect(
+        status.getByText("Art · Author C removed", { exact: true }),
+      ).toHaveCount(1);
+      await expect(
+        shown.getByRole("button", { name: "Add a person" }),
+      ).toBeFocused();
+    });
+  },
+);
+
 test("asks before leaving with unsaved changes, and Keep editing stays", async ({
   page,
 }) => {
@@ -702,6 +853,30 @@ test("Discard leaves without saving", async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`, "u"));
   }
   expect(sent).toEqual([]);
+});
+
+test("goes on to the page tapped once the changes are discarded", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeVisible();
+  await followInApp(page, `/series/${SERIES_ID}`);
+  await followInApp(page, `/series/${SERIES_ID}/edit`);
+  await page
+    .getByRole("textbox", { name: "Title", exact: true })
+    .fill(TYPED_TITLE);
+
+  await clickLinkTo(page, "/history");
+  await discardConfirm(page).getByRole("button", { name: "Discard" }).click();
+
+  await expect(page).toHaveURL("/history");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "History" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
 });
 
 test("dismisses the discard prompt with a second Back on narrow Linux", async ({
@@ -1159,7 +1334,7 @@ test.describe("on an iPhone", { tag: "@native" }, () => {
 
     await tap(shown.getByRole("button", { name: "Use the file’s title" }));
 
-    const notice = shown.getByRole("status");
+    const notice = shown.getByRole("status").filter({ hasText: "Undo" });
     await expect(notice.getByText("Title back to the file’s")).toBeVisible();
     const [sheetBox, noticeBox, closeBox, fieldBox] = await Promise.all([
       boxOf(shown),
@@ -1571,7 +1746,9 @@ test.describe("Edit details on a wide iOS window", () => {
     );
     await expect(shown.getByRole("heading", { level: 3 })).toHaveCount(0);
     await shown.getByRole("button", { name: "Use the file’s title" }).click();
-    await expect(shown.getByRole("status")).toHaveCSS("position", "sticky");
+    await expect(
+      shown.getByRole("status").filter({ hasText: "Undo" }),
+    ).toHaveCSS("position", "sticky");
   });
 });
 
@@ -1937,7 +2114,7 @@ test.describe(
 
       await tap(shown.getByRole("button", { name: "Use the file’s title" }));
 
-      const notice = shown.getByRole("status");
+      const notice = shown.getByRole("status").filter({ hasText: "Undo" });
       const words = notice.getByText("Title back to the file’s");
       await expect(words).toBeVisible();
       await expect(notice.locator("svg")).toHaveCount(0);

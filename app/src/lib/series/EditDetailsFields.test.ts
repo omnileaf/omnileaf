@@ -50,6 +50,7 @@ async function fieldsOn(
     isAndroid: look === "android",
     onDraft,
     offerUndo: () => undefined,
+    onRemoved: () => undefined,
   });
   return { onDraft, people: page.getByRole("group", { name: "People" }) };
 }

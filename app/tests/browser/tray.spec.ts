@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import type { HistoryEntry, TrayMenu } from "../../src/lib/ipc/bindings.ts";
+import type { TrayMenu } from "../../src/lib/ipc/bindings.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
@@ -9,6 +9,7 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
+import type { WireEntry } from "./history-entries.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -22,10 +23,13 @@ const STARTED_AT_MS = 1_790_000_000_000;
 const TRAY_ITEM_CHOSEN = "tray-item-chosen";
 const READING_SAVED = "reading-saved";
 
-const LAST_BOOK = {
+const LAST_BOOK: WireEntry = {
   book: BOOK_ID,
   bookTitle: BOOK_TITLE,
+  kind: null,
+  numbers: null,
   series: "0190a3e4-0000-8000-8001-000000000001",
+  seriesNumber: 1,
   seriesTitle: "Sample Series 01",
   position: 1,
   cover: null,
@@ -35,13 +39,13 @@ const LAST_BOOK = {
   readTo: { state: "page", page: 14, pageCount: 30 },
   reading: { state: "started", page: 14 },
   day: { day: Math.floor(STARTED_AT_MS / 86_400_000), readSeconds: 600 },
-} as HistoryEntry;
+};
 
 const shownMenus: TrayMenu[] = [];
 
 function backendOn(
   platform: "linux" | "macos" | "android",
-  unfinished: readonly HistoryEntry[] = [LAST_BOOK],
+  unfinished: readonly WireEntry[] = [LAST_BOOK],
 ): FakeBackend {
   return {
     ...DEFAULT_BACKEND,
@@ -163,7 +167,7 @@ test.describe("with nothing left unfinished", () => {
 });
 
 test.describe("when the last unfinished book is finished", () => {
-  const unfinished: HistoryEntry[] = [];
+  const unfinished: WireEntry[] = [];
   test.use({ backend: backendOn("linux", unfinished) });
 
   test.beforeEach(() => {

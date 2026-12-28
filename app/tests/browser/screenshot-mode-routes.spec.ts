@@ -28,6 +28,8 @@ const FILLED_IN: Readonly<Record<string, string>> = {
   "[book]": sampleBookId(SERIES_WITH_EVERYTHING, 1),
 };
 
+const ANDROID_PHONE_ONLY = "/settings/backups";
+
 const SKIPPED: Readonly<Record<string, string>> = {
   "/[...missing]": "an address that leads nowhere has no screen of its own",
   "/[kit=kitPage]": "the kit page opens only in a development build",
@@ -68,6 +70,9 @@ function walkOn(platform: Platform): void {
   });
 
   for (const route of everyRoute().filter((one) => !(one in SKIPPED))) {
+    if (route === ANDROID_PHONE_ONLY && platform !== "android") {
+      continue;
+    }
     if (route === "/first-launch") {
       test.describe("on first launch", () => {
         test.use({

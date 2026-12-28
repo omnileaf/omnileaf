@@ -1,3 +1,5 @@
+import type { Attachment } from "svelte/attachments";
+
 interface Viewport extends EventTarget {
   readonly height: number;
   readonly offsetTop: number;
@@ -62,3 +64,25 @@ export function whenKeyboardOpens(
     window.removeEventListener("resize", placeAfterResize);
   };
 }
+
+/** Scrolls the field being typed in wholly into this scroller once the keyboard has shortened it, and again if the scroller settles at another height after that. */
+export const showsFieldOverKeyboard: Attachment<HTMLElement> = (scroller) => {
+  const root = document.documentElement;
+  const place = (): void => {
+    const field = document.activeElement;
+    if (scroller.contains(field)) {
+      field?.scrollIntoView({ block: "nearest" });
+    }
+  };
+  const settling = new ResizeObserver(() => {
+    if (root.hasAttribute(KEYBOARD_SHOWN)) {
+      place();
+    }
+  });
+  settling.observe(scroller);
+  const stopWatching = whenKeyboardOpens(root, place);
+  return () => {
+    settling.disconnect();
+    stopWatching();
+  };
+};

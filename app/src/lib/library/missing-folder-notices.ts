@@ -102,6 +102,7 @@ export async function noticeFolderStillMissing(
     tone: "warning",
     icon: TriangleAlert,
     ...words,
+    isInNeedsAttention: true,
   });
 }
 
@@ -119,6 +120,10 @@ export class MissingFolderNotices {
     private readonly handlers: MissingFolderActions,
     private readonly isInline: () => boolean = () => false,
   ) {}
+
+  get isShowing(): boolean {
+    return this.#shown.size > 0;
+  }
 
   show(missing: readonly MissingFolder[]): void {
     const canHideAgain = currentPlatform() !== "android";
@@ -138,10 +143,7 @@ export class MissingFolderNotices {
       const shown = this.#shown.get(id);
       if (shown === undefined) {
         this.#present(folder);
-      } else if (
-        folder.problem.kind === "looksEmpty" ||
-        shown.missing.problem.kind === "looksEmpty"
-      ) {
+      } else {
         this.#shown.set(id, { ...shown, missing: folder });
       }
     }
@@ -200,6 +202,7 @@ export class MissingFolderNotices {
         handlers: this.handlers,
       }),
       "assertive",
+      { isInNeedsAttention: true },
     );
     this.#shown.set(id, { missing, toast });
   }

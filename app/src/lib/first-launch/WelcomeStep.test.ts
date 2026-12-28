@@ -35,7 +35,7 @@ test("styles hero icon and promises for Android", async () => {
     onNext: () => {},
   });
 
-  const appIcon = screen.container.querySelector("img");
+  const appIcon = screen.container.querySelector('[data-slot="app-mark"]');
   expect(appIcon?.className).toContain("rounded-full");
 
   const title = screen.container.querySelector("h1");

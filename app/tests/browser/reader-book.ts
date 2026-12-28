@@ -2,6 +2,7 @@ import { expect, type Page, type Route } from "@playwright/test";
 
 import type { PageCrop } from "../../src/lib/ipc/bindings.ts";
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 export const READER_MORE = /^More for /u;
 
@@ -15,6 +16,7 @@ export const BOOK_POSITION = 2;
 export const PREVIOUS_BOOK = {
   id: "0190a3e4-0000-8000-8000-0000000000b0",
   title: "Sample Series 01 v01",
+  ownTitle: null,
   cover: null,
   reading: { state: "read" },
   kind: null,
@@ -24,6 +26,7 @@ export const PREVIOUS_BOOK = {
 export const NEXT_BOOK = {
   id: "0190a3e4-0000-8000-8000-0000000000b2",
   title: "Sample Series 01 v03",
+  ownTitle: null,
   cover: null,
   reading: { state: "notStarted" },
   kind: null,
@@ -122,11 +125,9 @@ export function pageIndexOf(url: string): number | undefined {
 const PAUSE_AHEAD_MS = 1000;
 export const LOADING_A_PAGE = /^Loading page \d+$/;
 
+/** Holds a clock installed before the book opened, as a timer set on the real clock would run on through the pause. */
 export async function pauseTheClock(page: Page): Promise<void> {
-  await page.clock.install();
-  await page.clock.pauseAt(
-    (await page.evaluate(() => Date.now())) + PAUSE_AHEAD_MS,
-  );
+  await stopTheClock(page, PAUSE_AHEAD_MS);
 }
 
 const IMMUTABLE = { "cache-control": "public, max-age=31536000, immutable" };
@@ -172,6 +173,46 @@ export const readerBackend = (
   ...base,
   openBook: () => readerBook(opening),
 });
+
+/** Waits for the reader with the book in it, as the "Opening this book" screen already has the reader's address, and the page being left has More buttons too. */
+export async function waitForTheBook(page: Page): Promise<void> {
+  await expect(page.locator("[data-reader-preview]")).toBeAttached();
+  await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
+}
+
+/** Waits for the "Opening this book" screen, which stands in for a book until its opening is answered. */
+export async function waitForTheOpeningScreen(page: Page): Promise<void> {
+  await expect(
+    page.getByRole("heading", { name: "Opening this book" }),
+  ).toBeVisible();
+}
+
+const MOUSE_BACK = { button: 3, buttons: 0 };
+
+/** Lets go of the mouse's back button, which Playwright's own mouse doesn't have. */
+export async function pressMouseBack(page: Page): Promise<void> {
+  await page.getByRole("main").dispatchEvent("mouseup", MOUSE_BACK);
+}
+
+/** Serves the page at `index` as a picture of `size` once `released`, since a strip's page grows to the picture it holds. */
+export async function servePageSized(
+  page: Page,
+  index: number,
+  { width, height }: { readonly width: number; readonly height: number },
+  released: Promise<void> = Promise.resolve(),
+): Promise<void> {
+  await page.route(fakeProtocolRoute("omni"), async (route) => {
+    if (pageIndexOf(route.request().url()) !== index) {
+      await route.fallback();
+      return;
+    }
+    await released;
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"><rect width="100%" height="100%" fill="#d9d4c8"/></svg>`,
+    });
+  });
+}
 
 const TALL_PAGE = { width: 800, height: 2400 } as const;
 
@@ -256,4 +297,78 @@ export function pageDrawnAtRest(page: Page): Promise<number> {
     });
     return Number(/Page (\d+)/.exec(drawn?.alt ?? "")?.[1]);
   });
+}
+
+export function withBookmarkReceipts(backend: FakeBackend): FakeBackend {
+  let nextReceipt = 0;
+  const key = (book: string, page: number): string => `${book}/${String(page)}`;
+  const versions = new Map<string, number>();
+  const additions = new Map<number, { book: string; pages: number[] }[]>();
+  const removals = new Map<number, { book: string; pages: number[] }>();
+  async function write(
+    book: string,
+    pages: number[],
+    on: boolean,
+    version = ++nextReceipt,
+  ): Promise<number> {
+    await backend.bookmarkPages(book, pages, on);
+    for (const page of pages) {
+      versions.set(key(book, page), version);
+    }
+    return version;
+  }
+  return {
+    ...backend,
+    bookmarkPages: async (book, pages, on) => {
+      await write(book, pages, on);
+      return null;
+    },
+    addBookmarksUndoable: async (bookmarks) => {
+      const id = ++nextReceipt;
+      for (const { book, pages } of bookmarks) {
+        await write(book, pages, true, id);
+      }
+      additions.set(id, bookmarks);
+      return { added: bookmarks, undo: id };
+    },
+    undoBookmarkAddition: async (id) => {
+      const added = additions.get(id) ?? [];
+      const removed = [];
+      for (const { book, pages } of added) {
+        const held = pages.filter(
+          (page) => versions.get(key(book, page)) === id,
+        );
+        if (held.length > 0) {
+          await write(book, held, false);
+          removed.push({ book, pages: held });
+        }
+      }
+      additions.delete(id);
+      return { removed };
+    },
+    removeBookmarksUndoable: async (book, pages) => {
+      const id = await write(book, pages, false);
+      removals.set(id, { book, pages });
+      return { cleared: [{ book, pages }], undo: id };
+    },
+    undoLibraryChange: async (id) => {
+      const removal = removals.get(id);
+      if (
+        removal === undefined ||
+        removal.pages.some(
+          (page) => versions.get(key(removal.book, page)) !== id,
+        )
+      ) {
+        return "unavailable";
+      }
+      await write(removal.book, removal.pages, true);
+      removals.delete(id);
+      return "restored";
+    },
+    dismissLibraryUndo: (id) => {
+      additions.delete(id);
+      removals.delete(id);
+      return null;
+    },
+  };
 }

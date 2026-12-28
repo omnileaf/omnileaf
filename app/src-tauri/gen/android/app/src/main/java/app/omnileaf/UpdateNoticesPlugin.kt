@@ -15,6 +15,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 import java.time.Instant
 
 private const val NOTIFICATIONS = "notifications"
@@ -28,6 +29,8 @@ class UpdateNoticesPlugin(
     private val words = RememberedNoticeWords(PreferencesUpdateStore(context))
     private val state = UpdateState(PreferencesUpdateStore(context))
     private val asking = UpdateNoticeAsking(state)
+    private val shownScreen: MainActivity?
+        get() = PluginManager.activity as? MainActivity
     private val switch =
         UpdateNoticeSwitch(
             state,
@@ -54,6 +57,7 @@ class UpdateNoticesPlugin(
     fun turnOn(invoke: Invoke) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             asking.beforeAsking(notificationPermission())
+            shownScreen?.recentsGuard?.askedForPermission()
             requestPermissionForAlias(NOTIFICATIONS, invoke, ::notificationsAnswered.name)
         } else {
             resolve(invoke, turningWithoutAsking(notices.canShow()))
@@ -63,6 +67,7 @@ class UpdateNoticesPlugin(
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     @PermissionCallback
     fun notificationsAnswered(invoke: Invoke) {
+        shownScreen?.recentsGuard?.permissionAnswered()
         resolve(invoke, asking.afterAsking(notificationPermission(), notices.canShow()))
     }
 

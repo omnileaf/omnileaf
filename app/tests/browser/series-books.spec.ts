@@ -16,7 +16,7 @@ import {
 import { settleBarTitle } from "./series-bar.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { fitPhoneToShowRow } from "./show-row-fit.ts";
-import { tapWithVerticalExcursion } from "./touch-finger.ts";
+import { tapWhereDrawn, tapWithVerticalExcursion } from "./touch-finger.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const NARROWEST_WINDOW = { width: 200, height: 568 };
@@ -817,7 +817,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
   });
 
   for (const input of [
-    { action: "tapped", activate: (more: Locator) => more.tap() },
+    { action: "tapped", activate: tapWhereDrawn },
     {
       action: "activated with Enter",
       activate: (more: Locator) => more.press("Enter"),
@@ -841,11 +841,13 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       const more = bookMore(page, 2);
       await swipeFrom(link, -(await boxOf(link)).width * SHORT_SWIPE);
       await expect(swipeAction(page, 2)).toBeVisible();
+      await settle(bookRows(page).nth(2));
 
       await input.activate(more);
 
       await expect(swipeAction(page, 2)).toHaveCount(0);
       await expect(page.getByRole("menu")).toHaveCount(0);
+      await settle(bookRows(page).nth(2));
       await input.activate(more);
       await expect(page.getByRole("menu")).toBeVisible();
     });
@@ -865,8 +867,12 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     const more = bookMore(page, 2);
     await swipeFrom(more, -row.width * SHORT_SWIPE);
     await expect(swipeAction(page, 2)).toBeVisible();
+    const openRow = bookRows(page).nth(2);
+    await settle(openRow);
 
-    await tapWithVerticalExcursion(more, PAST_ROW_SLOP_PX);
+    await tapWithVerticalExcursion(openRow, PAST_ROW_SLOP_PX, () =>
+      tapWhereDrawn(more),
+    );
 
     await expect(swipeAction(page, 2)).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);

@@ -16,7 +16,9 @@ export interface SampleNumbering {
 const DISPLAYED_RANGES = 12;
 const FILED_CHAPTER_TITLE = /^Volume (?<volume>\d+) · Chapter (?<chapter>\d+)/u;
 const NUMBERED_TITLE = /^(?<marker>Volume|Chapter) (?<number>\d+)/u;
-const SPECIAL_TITLE = /^Special \d+/u;
+const SPECIAL_TITLE = /^Special \d+| SP\d+$/u;
+const FILE_NAMED = /^Sample Series \d+ (?<marker>[vc])(?<number>\d+)$/u;
+const TITLED = /^(?:Volume|Chapter) \d+ · (?!Chapter \d)(?<own>.+)$/u;
 const SPECIAL: SampleNumbering = {
   kind: "special",
   numbers: null,
@@ -53,11 +55,11 @@ export function numberingOf(title: string): SampleNumbering {
   if (SPECIAL_TITLE.test(title)) {
     return SPECIAL;
   }
-  const groups = NUMBERED_TITLE.exec(title)?.groups;
+  const groups = (NUMBERED_TITLE.exec(title) ?? FILE_NAMED.exec(title))?.groups;
   if (groups?.marker === undefined || groups.number === undefined) {
     return NOT_PLACED;
   }
-  const kind = groups.marker === "Volume" ? "volume" : "chapter";
+  const kind = ["Volume", "v"].includes(groups.marker) ? "volume" : "chapter";
   const number = Number(groups.number);
   return {
     kind,
@@ -76,6 +78,13 @@ export function bookNumberingOf(book: {
   return book.volume !== undefined && numbering.kind === "chapter"
     ? { ...numbering, volume: book.volume, section: "volumes" }
     : numbering;
+}
+
+export function ownTitleOf(book: {
+  readonly title: string;
+  readonly ownTitle?: string;
+}): string | null {
+  return book.ownTitle ?? TITLED.exec(book.title)?.groups?.own ?? null;
 }
 
 export function isListedIn(

@@ -1,6 +1,6 @@
 use std::{
     error::Error,
-    io, iter,
+    io,
     path::{Path, StripPrefixError},
 };
 
@@ -8,6 +8,7 @@ use omnileaf_formats::FormatError;
 use omnileaf_sync_proto::KeyError;
 
 use crate::{
+    error_chain::{has_timed_out, is_refused},
     file_type::{FileType, HiddenFileTypes},
     library_layout::FoundBook,
     skipped_types::SkippedFile,
@@ -31,6 +32,8 @@ pub(crate) enum UnreadableBook {
     SeriesName(#[from] KeyError),
     #[error("place the book inside the folder scanned")]
     OutsideFolder(#[from] StripPrefixError),
+    #[error("reach the book before its folder left a read unanswered")]
+    NotReached,
 }
 
 impl UnreadableBook {
@@ -58,11 +61,11 @@ impl UnreadableBook {
     }
 
     pub(crate) fn has_timed_out(&self) -> bool {
-        iter::successors(Some(self as &(dyn Error + 'static)), |&error| {
-            error.source()
-        })
-        .filter_map(|error| error.downcast_ref::<io::Error>())
-        .any(|error| error.kind() == io::ErrorKind::TimedOut)
+        has_timed_out(self)
+    }
+
+    pub(crate) fn is_refused(&self) -> bool {
+        is_refused(self)
     }
 }
 

@@ -70,4 +70,31 @@ class BackupScheduleTest {
 
         assertEquals(null, jobs.timing)
     }
+
+    @Test
+    fun `leaves a running job alone and matches the last change once it has ended`() {
+        val afterJob = SyncAfterJob()
+        schedule.sync(DAY_MS)
+        afterJob.jobBegan()
+
+        afterJob.sync { schedule.sync(0) }
+        val whileRunning = jobs.timing
+        afterJob.jobEnded { schedule.sync(WEEK_MS) }
+
+        assertEquals(BackupJobTiming(DAY_MS, DAY_MS / 8), whileRunning)
+        assertEquals(BackupJobTiming(WEEK_MS, WEEK_MS / 8), jobs.timing)
+    }
+
+    @Test
+    fun `a job no one changed ends without its schedule being touched, and the next change counts at once`() {
+        val afterJob = SyncAfterJob()
+        schedule.sync(DAY_MS)
+        afterJob.jobBegan()
+
+        afterJob.jobEnded { schedule.sync(WEEK_MS) }
+        val onceEnded = jobs.schedules
+        afterJob.sync { schedule.sync(WEEK_MS) }
+
+        assertEquals(1 to 2, onceEnded to jobs.schedules)
+    }
 }

@@ -1,14 +1,17 @@
-import type { Platform } from "../../src/lib/ipc/bindings.ts";
+import type { Page } from "@playwright/test";
+
+import type { Platform, ReadingDirection } from "../../src/lib/ipc/bindings.ts";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   NOT_STARTED,
   readerBook,
-  servePages,
   READER_MORE,
+  servePages,
+  waitForTheBook,
 } from "./reader-book.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
-const CONTROLS_PAUSE_AHEAD_MS = 500;
 const FAKE_SERIES_ID = "0190a3e4-0000-8000-8000-00000000dead";
 const SERIES_URL = new RegExp(`/series/${FAKE_SERIES_ID}$`);
 
@@ -26,9 +29,24 @@ const BOOK = {
   isInLibrary: false,
 };
 
+let direction: ReadingDirection | null = null;
+
 test.use({
-  backend: { ...DEFAULT_BACKEND, openBook: () => BOOK },
+  backend: {
+    ...DEFAULT_BACKEND,
+    openBook: () => ({ ...BOOK, readingDirection: direction }),
+  },
 });
+
+test.beforeEach(() => {
+  direction = null;
+});
+
+async function openBook(page: Page): Promise<void> {
+  await servePages(page);
+  await page.goto(`/read/${BOOK.id}`);
+  await waitForTheBook(page);
+}
 
 test.describe(
   "a book opened from outside the library",
@@ -38,8 +56,7 @@ test.describe(
       page,
       platform,
     }) => {
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
 
       const banner = page
         .getByRole("status")
@@ -57,11 +74,8 @@ test.describe(
       page,
     }) => {
       await page.clock.install();
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
-      await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
-      const now = await page.evaluate(() => Date.now());
-      await page.clock.pauseAt(now + CONTROLS_PAUSE_AHEAD_MS);
+      await openBook(page);
+      await stopTheClock(page);
       await page.getByRole("button", { name: READER_MORE }).focus();
       await page.keyboard.press("Enter");
 
@@ -73,10 +87,32 @@ test.describe(
       ).toHaveCount(0);
     });
 
+    test("doesn't read the way the file opened before it says", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("omnileaf.readingMode.newSeries", "leftToRight");
+      });
+      direction = "rightToLeft";
+      await openBook(page);
+      await page.keyboard.press("ArrowLeft");
+      const second = page.getByRole("img", { name: "Page 2", exact: true });
+      await expect(second).toBeVisible();
+
+      direction = null;
+      await page.reload();
+      await waitForTheBook(page);
+      await expect(
+        page.getByRole("img", { name: "Page 1", exact: true }),
+      ).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+
+      await expect(second).toBeVisible();
+    });
+
     test("sits below the status bar", async ({ page }) => {
       const STATUS_BAR_PX = 48;
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
       await page.evaluate((top) => {
         document.documentElement.style.setProperty(
           "--system-inset-top",
@@ -96,8 +132,7 @@ test.describe(
     test("goes back to the library, not the book's made-up series", async ({
       page,
     }) => {
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
 
       await expect(
         page.getByRole("link", { name: "Back to the library" }),
@@ -107,8 +142,7 @@ test.describe(
     test("names no series anywhere a back link could point at it", async ({
       page,
     }) => {
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
 
       await expect(page.getByRole("link", { name: SERIES_URL })).toHaveCount(0);
       await expect(page.locator(`a[href*="${FAKE_SERIES_ID}"]`)).toHaveCount(0);
@@ -117,8 +151,7 @@ test.describe(
     test("offers no way to jump to another book in the series", async ({
       page,
     }) => {
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
 
       await expect(
         page.getByRole("button", { name: "Jump to a book" }),

@@ -148,6 +148,7 @@
   --warning-soft: oklch(0.97 0.04 85);
   --warning-strong: oklch(0.58 0.13 70);
   --warning-foreground: oklch(0.33 0.08 60);
+  --warning-text: var(--warning-foreground);
   --shadow-color: oklch(0 0 0 / 10%);
   --key-ink: var(--foreground);
 }
@@ -299,6 +300,7 @@
   --warning-soft: oklch(0.27 0.05 70);
   --warning-strong: oklch(0.78 0.13 75);
   --warning-foreground: oklch(0.93 0.06 85);
+  --warning-text: var(--warning);
   --shadow-color: oklch(0 0 0 / 50%);
   --key-ink: var(--secondary-text);
 }

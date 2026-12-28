@@ -4,13 +4,14 @@ import type {
   FolderProblem,
   SignInOutcome,
 } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  framesPassed,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   rescanning,
@@ -19,6 +20,11 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
+import {
+  answerOnceReleased,
+  type HeldReads,
+  releaseEvery,
+} from "./held-reads.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
@@ -36,6 +42,7 @@ type WireMissingFolder = Awaited<
 
 let missing: WireMissingFolder[] = [];
 let asked: string[] = [];
+const reads: HeldReads = { isHolding: false, waiting: [] };
 
 function missingFolder(
   problem: FolderProblem,
@@ -283,6 +290,110 @@ test.describe("with a drive that isn't connected", () => {
     ).toContainText(
       "Connect it to see its 41 series again. Your reading progress is safe.",
     );
+  });
+
+  test.describe("once Android says otherwise", () => {
+    testOnlyInItsWebview("android");
+    test.use({
+      backend: {
+        ...backendMissing(folder),
+        appInfo: onPlatform("android").backend.appInfo,
+      },
+    });
+
+    test("changes the notice's words when the library changes, and takes it away once the folder is there", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(
+        notice(page, "The drive with Comics isn’t connected"),
+      ).toBeVisible();
+
+      missing = [{ ...folder, problem: { kind: "lostAccess" } }];
+      await emitFakeEvent(page, "library-changed");
+      const lost = notice(page, "Omnileaf can’t open Comics");
+      await expect(
+        lost.getByRole("button", { name: "Choose it again" }),
+      ).toBeVisible();
+      await expect(
+        notice(page, "The drive with Comics isn’t connected"),
+      ).toHaveCount(0);
+
+      missing = [];
+      await emitFakeEvent(page, "library-changed");
+      await expect(lost).toHaveCount(0);
+    });
+  });
+});
+
+test.describe("with an answer about the folders that comes late", () => {
+  const folder = missingFolder({ kind: "missing" }, "Comics", "/media/Comics");
+  test.use({
+    backend: {
+      ...backendMissing(folder),
+      missingLibraryFolders: async () => {
+        const answer = missing;
+        await answerOnceReleased(reads);
+        return answer;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    missing = [folder];
+    reads.isHolding = true;
+    reads.waiting.length = 0;
+  });
+
+  test("says nothing about a folder on the page a person has gone to since", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
+    await page.getByRole("link", { name: "Settings" }).first().click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Library" }),
+    ).toHaveCount(0);
+
+    releaseEvery(reads);
+    await framesPassed(page);
+
+    await expect(notice(page, "Comics isn’t there")).toHaveCount(0);
+  });
+
+  test("tells what an older answer says while a newer one is on its way", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
+    const older = reads.waiting.splice(0);
+    missing = [];
+    await emitFakeEvent(page, "library-changed");
+    await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
+
+    for (const answer of older) {
+      answer.resolve(undefined);
+    }
+    await expect(notice(page, "Comics isn’t there")).toBeVisible();
+    releaseEvery(reads);
+
+    await expect(notice(page, "Comics isn’t there")).toHaveCount(0);
+  });
+
+  test("keeps to the newer answer when an older one comes after it", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
+
+    missing = [];
+    reads.isHolding = false;
+    await emitFakeEvent(page, "library-changed");
+    await framesPassed(page);
+    releaseEvery(reads);
+    await framesPassed(page);
+
+    await expect(notice(page, "Comics isn’t there")).toHaveCount(0);
   });
 });
 

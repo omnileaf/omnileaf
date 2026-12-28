@@ -21,14 +21,13 @@ pub(crate) struct FileNumbers {
 
 impl FileNumbers {
     pub(crate) fn of(details: &BookDetails) -> Self {
+        Self::embedded(details.number.as_deref(), details.volume)
+    }
+
+    pub(crate) fn embedded(number: Option<&str>, volume: Option<u32>) -> Self {
         Self {
-            number: details
-                .number
-                .as_deref()
-                .and_then(|number| read_book_name(number, None).number),
-            volume: details
-                .volume
-                .filter(|volume| !YEARS_IN_VOLUME.contains(volume)),
+            number: number.and_then(|number| read_book_name(number, None).number),
+            volume: volume.filter(|volume| !YEARS_IN_VOLUME.contains(volume)),
         }
     }
 

@@ -30,7 +30,7 @@ use omnileaf_engine::{
     RemovalTarget, RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing,
     SeriesId, TreeUri,
 };
-use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage};
+use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage, StoredFile};
 use support::{FixedClock, ScratchFolder};
 use tokio::sync::Notify;
 
@@ -119,7 +119,7 @@ impl Storage for GrantedTree {
         LocalStorage.file_version(&self.on_device(path)?)
     }
 
-    fn open(&self, file: &Path) -> io::Result<fs::File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         if file.ends_with("Other copy/v01.cbz") && self.documents.join(".transient-error").exists()
         {
             return Err(io::ErrorKind::PermissionDenied.into());
@@ -630,7 +630,7 @@ async fn keeps_the_series_when_its_folder_is_renamed(name: &str, kind: Kind) {
 
     assert!(matches!(
         shelf.rescan(shelf.linked).await,
-        RescanOutcome::Rescanned(changes) if changes.moved == 35
+        RescanOutcome::Rescanned(changes) if changes.moved == Some(35)
     ));
     assert_eq!(shelf.kept().await, expected);
     shelf.rescan(shelf.linked).await;
@@ -779,6 +779,32 @@ async fn a_recreated_old_folder_gets_its_own_unlabelled_series_on_each_reuse() {
     shelf.change_every_book(FOLDER);
     shelf.rescan(shelf.linked).await;
     assert_eq!(shelf.kept().await, before);
+}
+
+#[tokio::test]
+async fn numbers_the_ids_of_the_series_recreated_in_a_folder_whose_own_id_moved_away() {
+    let shelf = Shelf::new("series-recreated-ids", Kind::Disk).await;
+    let series_02 = shelf.comics().join(SERIES_02);
+    let mut ids = vec![shelf.series_id(SERIES_02).await.to_string()];
+
+    for seed in 10..=20 {
+        let moved_to = format!("{SERIES_02} Moved {seed}");
+        fs::rename(&series_02, shelf.comics().join(moved_to)).unwrap();
+        shelf.rescan(shelf.linked).await;
+        write_book(&series_02.join("v01.cbz"), seed);
+        shelf.rescan(shelf.linked).await;
+        ids.push(shelf.series_id(SERIES_02).await.to_string());
+    }
+
+    assert_eq!(
+        [0, 1, 2, 11].map(|times_recreated| ids[times_recreated].as_str()),
+        [
+            "a628e688-6224-87e6-8325-ec35e2974987",
+            "674ba817-4622-8465-98a9-6cd722505769",
+            "d5a174b3-a833-8473-a16d-80621f831d5f",
+            "4a77166d-c006-86aa-84c1-fdaa57f4f3dd"
+        ]
+    );
 }
 
 #[tokio::test]
@@ -1637,7 +1663,7 @@ async fn files_renamed_inside_still_present_series_do_not_need_a_second_read() {
     tokio::select! {
         () = pause.opened.notified() => panic!("an ordinary file move was read twice"),
         outcome = shelf.rescan(shelf.linked) => {
-            assert!(matches!(outcome, RescanOutcome::Rescanned(changes) if changes.moved == 2));
+            assert!(matches!(outcome, RescanOutcome::Rescanned(changes) if changes.moved == Some(2)));
         }
         () = tokio::time::sleep(omnileaf_testkit::GENEROUS_WAIT) => panic!("rescan did not finish"),
     }
@@ -1679,16 +1705,16 @@ fn assert_is_unlabelled(series: &KeptSeries) {
 }
 
 #[tokio::test]
-async fn a_committed_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
+async fn a_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
     retry_replacement_after_failed_rename("series-rename-replacement-progress", false).await;
 }
 
 #[tokio::test]
-async fn a_replaced_book_with_another_copy_survives_failed_rename_and_retry() {
-    retry_replacement_after_failed_rename("series-rename-replacement-with-copy", true).await;
+async fn a_replacement_takes_nothing_while_its_old_book_has_another_file_through_a_failed_rename() {
+    retry_replacement_after_failed_rename("series-rename-replacement-old-file", true).await;
 }
 
-async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
+async fn retry_replacement_after_failed_rename(name: &str, old_book_has_another_file: bool) {
     let mut shelf = Shelf::new(name, Kind::AndroidTree).await;
     let series = shelf.series_id(SERIES_01).await;
     let old = shelf.first_book(series).await;
@@ -1703,7 +1729,7 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
     assert!(matches!(saved, BookReading::Started { page: Some(_) }));
     let comics = shelf.comics();
     let replaced = comics.join(SERIES_01).join("v01.cbz");
-    if another_copy {
+    if old_book_has_another_file {
         fs::copy(&replaced, comics.join(SERIES_01).join("Extra.cbz")).unwrap();
         shelf.rescan(shelf.linked).await;
     }
@@ -1715,7 +1741,6 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
     let (pause, release) = PausedRead::on_open("Sample Series 02 Renamed/v01.cbz", 2);
     shelf.library =
         Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
-    let replacement;
     {
         let scanning = shelf.library.rescan_folder(shelf.linked);
         tokio::pin!(scanning);
@@ -1723,22 +1748,7 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
             paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
             finished = &mut scanning => panic!("rescan finished before revalidation: {finished:?}"),
         }
-        let old_file = shelf.library.book_file_name(old).await.unwrap();
-        assert_eq!(
-            old_file.as_ref().map(|file| file.name.as_str()),
-            another_copy.then_some("Extra.cbz")
-        );
-        let books = shelf
-            .library
-            .series_books(series, SeriesBookListing::default(), None)
-            .await
-            .unwrap()
-            .books;
-        replacement = books
-            .iter()
-            .find(|book| book.id != old && book.title == "v01")
-            .unwrap()
-            .id;
+        assert_eq!(shelf.first_book(series).await, old);
         write_book(&destination.join("v01.cbz"), 81);
         drop(release);
         assert!(scanning.await.is_err());
@@ -1752,14 +1762,24 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
         .await
         .unwrap()
         .books;
-    let updated = books.iter().find(|book| book.id == replacement).unwrap();
-    assert_eq!(updated.reading, saved);
+    let replacement = books
+        .iter()
+        .find(|book| book.id != old && book.title == "v01")
+        .unwrap();
+    assert_eq!(
+        replacement.reading,
+        if old_book_has_another_file {
+            BookReading::NotStarted
+        } else {
+            saved
+        }
+    );
     assert_eq!(
         books
             .iter()
             .find(|book| book.id == old)
             .map(|book| book.reading),
-        another_copy.then_some(saved),
+        old_book_has_another_file.then_some(saved),
     );
 }
 
@@ -2273,6 +2293,36 @@ async fn legacy_unverified_file_must_match_before_reading_or_disposing() {
     assert_ne!(shelf.series_id(SERIES_02).await, old_series);
 }
 
+const HIDE_THE_SERIES_OF_MISSING_FOLDERS: &str =
+    include_str!("../../omnileaf-db/migrations/0029_hide_the_series_of_missing_folders.sql");
+
+/// Puts back the triggers from before a series was marked as shown while missing.
+fn leave_series_unmarked_while_missing(connection: &rusqlite::Connection) {
+    connection
+        .execute_batch(
+            "DROP TRIGGER library_root_reach_while_missing;
+         DROP TRIGGER library_root_reach_after_return;
+         DROP TRIGGER book_file_reach_after_insert;
+         DROP TRIGGER book_file_reach_after_delete;
+         DROP TRIGGER book_file_reach_after_move;
+         DROP TRIGGER book_reach_after_move;
+         DROP TRIGGER book_reach_before_delete;
+         DROP TRIGGER library_root_reach_before_delete;
+         DROP VIEW series_file_reach;
+         DROP VIEW library_root_reach;
+         DROP INDEX series_shown_while_missing;
+         ALTER TABLE series DROP COLUMN is_shown_while_missing;",
+        )
+        .unwrap();
+    let (_, reach) = HIDE_THE_SERIES_OF_MISSING_FOLDERS
+        .split_once("CREATE VIEW series_file_reach")
+        .unwrap();
+    let (reach, _) = reach.split_once("CREATE INDEX").unwrap();
+    connection
+        .execute_batch(&format!("CREATE VIEW series_file_reach{reach}"))
+        .unwrap();
+}
+
 fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) {
     let connection = rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE)).unwrap();
     let root: i64 = shelf.linked.to_string().parse().unwrap();
@@ -2314,8 +2364,26 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .unwrap();
     connection
         .execute_batch(
-            "DROP TRIGGER book_pages_kept_after_delete;
+            "DROP TRIGGER series_findable_by_chapter_title_after_insert;
+         DROP TRIGGER series_findable_by_chapter_title_again_after_retitle;
+         DROP TRIGGER series_findable_by_chapter_title_again_after_file_retitle;
+         DROP TRIGGER series_unfindable_by_chapter_title_before_delete;
+         DROP TRIGGER book_unfindable_by_chapter_title_before_delete;
+         DROP TRIGGER series_takes_its_chapter_titles_along_before_delete;
+         DROP TRIGGER book_leaves_its_chapter_title_before_move;
+         DROP TRIGGER book_brings_its_chapter_title_after_move;
+         DROP TRIGGER chapter_title_becomes_findable;
+         DROP TRIGGER chapter_title_stops_being_findable;
+         DROP TABLE series_chapter_title_fts;
+         DROP TABLE series_chapter_title_lines;
+         DROP TABLE series_chapter_title_held;
+         DROP VIEW series_chapter_title_words;
+         DROP VIEW series_chapter_title;
+         DROP TRIGGER book_ever_held_after_insert;
+         DROP TABLE book_ever_held;
+         DROP TRIGGER book_pages_kept_after_delete;
          DROP TABLE kept_book_pages;
+         DROP TABLE book_bookmark_note;
          DROP INDEX book_by_digested_content;
          ALTER TABLE book DROP COLUMN pages_digest;
          ALTER TABLE book_file DROP COLUMN pages_digest;
@@ -2348,6 +2416,7 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
          PRAGMA user_version = 79;",
         )
         .unwrap();
+    leave_series_unmarked_while_missing(&connection);
 }
 
 #[tokio::test]
@@ -3002,4 +3071,27 @@ async fn an_unreadable_original_copy_does_not_disprove_an_identical_regrant() {
     shelf.rescan(shelf.linked).await;
 
     assert_eq!(shelf.kept().await, before);
+}
+
+#[tokio::test]
+async fn keeps_a_bookmark_note_when_its_folder_is_removed_and_linked_again() {
+    let shelf = Shelf::new("bookmark-note-relinked", Kind::Disk).await;
+    let original = shelf.first_book(shelf.series_id(SERIES_02).await).await;
+    shelf
+        .library
+        .set_bookmark_note(original, PAGE_BOOKMARKED, "Example".to_owned())
+        .await
+        .unwrap();
+
+    shelf.library.remove_folder(shelf.linked).await.unwrap();
+    shelf.add(FOLDER).await;
+    let relinked = shelf.first_book(shelf.series_id(SERIES_02).await).await;
+
+    assert_eq!(relinked, original);
+    let notes = shelf.library.bookmark_notes(relinked).await.unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(
+        (notes[0].0, notes[0].1.as_str()),
+        (PAGE_BOOKMARKED, "Example")
+    );
 }

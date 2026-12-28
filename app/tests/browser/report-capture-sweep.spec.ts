@@ -253,6 +253,29 @@ test.describe(
       await expectPicturedWithNothingOwn(page, "a typed search", NAMES);
     });
 
+    test("a search is pictured without the words an input method is still composing, or the ones before them", async ({
+      page,
+    }) => {
+      await startCapturingThenOpen(page, "/search");
+      const field = page.getByRole("searchbox").first();
+      await field.fill(TYPED_PROBE);
+      await expect(page.getByText(TYPED_PROBE).first()).toBeAttached();
+      await field.evaluate((input: HTMLInputElement) => {
+        input.dispatchEvent(
+          new CompositionEvent("compositionstart", { bubbles: true }),
+        );
+        input.value = `${input.value} more`;
+        input.dispatchEvent(
+          new InputEvent("input", { bubbles: true, isComposing: true }),
+        );
+      });
+      await expect(
+        page.getByText(`${TYPED_PROBE} more`).first(),
+      ).toBeAttached();
+
+      await expectPicturedWithNothingOwn(page, "a composed search", NAMES);
+    });
+
     const OVERLAYS: readonly (readonly [
       string,
       string,

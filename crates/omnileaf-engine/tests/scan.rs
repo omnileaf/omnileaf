@@ -25,7 +25,7 @@ use details::stored_details;
 use omnileaf_db::rusqlite::types::Value;
 use omnileaf_engine::{
     FileChanges, FolderBeingAdded, FolderScan, FolderScanState, Library, LibraryError,
-    RescanOutcome, ScanCount, ScanTask,
+    LibraryListing, RescanOutcome, ScanCount, ScanTask,
 };
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
@@ -161,12 +161,13 @@ async fn scans_each_series_folder_into_a_series_of_its_books() {
     assert_eq!(
         scan,
         FolderScan {
+            folder: Some(scanned.id),
             name: SAMPLE_LIBRARY_NAME.to_owned(),
-            series: 3,
-            books: 7,
-            unreadable_books: 0,
-            unsupported_books: 0,
-            unreadable_folders: 0,
+            series: Some(3),
+            books: Some(7),
+            unreadable_books: Some(0),
+            unsupported_books: Some(0),
+            unreadable_folders: Some(0),
             skipped_types: Vec::new(),
         }
     );
@@ -233,7 +234,7 @@ async fn names_the_folder_it_adds_before_finding_its_books() {
     );
     assert_eq!(
         counts_once_named(&told).first(),
-        Some(&ScanCount::Finding { found: 0 })
+        Some(&ScanCount::Finding { found: Some(0) })
     );
 }
 
@@ -249,15 +250,15 @@ async fn reports_finding_the_books_then_reading_each_one_found() {
     assert_eq!(
         reading.first(),
         Some(&ScanCount::Reading {
-            scanned: 0,
-            total: 7
+            scanned: Some(0),
+            total: Some(7)
         })
     );
     assert_eq!(
         reading.last(),
         Some(&ScanCount::Reading {
-            scanned: 7,
-            total: 7
+            scanned: Some(7),
+            total: Some(7)
         })
     );
     assert!(reading.is_sorted_by_key(|step| match step {
@@ -300,7 +301,7 @@ fn finding_steps(counts: &[ScanCount]) -> Vec<u32> {
     counts
         .iter()
         .map_while(|count| match count {
-            ScanCount::Finding { found } => Some(*found),
+            ScanCount::Finding { found } => *found,
             ScanCount::Reading { .. } => None,
         })
         .collect()
@@ -376,7 +377,7 @@ async fn keeps_same_name_series_folders_under_two_writers_apart() {
         scanned.series(),
         owned(&[("Sample Series 02", 1), ("Sample Series 02", 1)])
     );
-    assert_eq!(scan.series, 2);
+    assert_eq!(scan.series, Some(2));
 }
 
 #[tokio::test]
@@ -397,6 +398,27 @@ async fn keeps_the_same_series_folder_in_two_linked_folders_apart() {
         scanned.series(),
         owned(&[("Sample Series 02", 1), ("Sample Series 02", 1)])
     );
+}
+
+#[tokio::test]
+async fn files_the_same_series_folder_in_two_linked_folders_of_one_name_in_one_series() {
+    let places = ["scan-first-of-one-name", "scan-second-of-one-name"].map(ScratchFolder::new);
+    let [first, second] = places.each_ref().map(|place| place.path().join("Comics"));
+    write_book(&first.join("Sample Series 02/v01.cbz"), 1);
+    write_book(&second.join("Sample Series 02/v01.cbz"), 2);
+    let (scanned, _, _) = Scanned::folder("scan-two-folders-of-one-name", &first).await;
+
+    scanned.library.add_folder(second).await.unwrap();
+
+    let listed = scanned
+        .library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series;
+    let ids: Vec<String> = listed.iter().map(|series| series.id.to_string()).collect();
+    assert_eq!(ids, ["a628e688-6224-87e6-8325-ec35e2974987"]);
+    assert_eq!(scanned.series(), owned(&[("Sample Series 02", 2)]));
 }
 
 #[tokio::test]
@@ -581,7 +603,7 @@ async fn leaves_out_macos_resource_folders_and_hidden_files() {
     let (scanned, scan, _) = Scanned::folder("scan-clutter", comics.path()).await;
 
     assert_eq!(scanned.series(), owned(&[("Sample Series 01", 1)]));
-    assert_eq!(scan.books, 1);
+    assert_eq!(scan.books, Some(1));
 }
 
 #[tokio::test]
@@ -593,7 +615,7 @@ async fn counts_the_books_it_cannot_read_and_carries_on() {
     let (scanned, scan, _) = Scanned::folder("scan-damaged", comics.path()).await;
 
     assert_eq!(scanned.series(), owned(&[("Sample Series 01", 1)]));
-    assert_eq!((scan.books, scan.unreadable_books), (1, 1));
+    assert_eq!((scan.books, scan.unreadable_books), (Some(1), Some(1)));
 }
 
 #[cfg(not(feature = "rar"))]
@@ -612,7 +634,7 @@ async fn counts_the_rar_books_it_cannot_open_yet_apart_from_damaged_ones() {
 
     assert_eq!(
         (scan.books, scan.unreadable_books, scan.unsupported_books),
-        (1, 1, 1)
+        (Some(1), Some(1), Some(1))
     );
 }
 
@@ -654,7 +676,7 @@ async fn scans_a_cbr_and_a_rar_as_books_of_their_series() {
             scan.unsupported_books,
             scan.skipped_types
         ),
-        (3, 0, 0, Vec::new())
+        (Some(3), Some(0), Some(0), Vec::new())
     );
     assert_eq!(scanned.series(), owned(&[("Sample Series 01", 3)]));
 }
@@ -675,7 +697,7 @@ async fn counts_a_cbr_of_a_rar_version_it_cannot_open_as_unreadable() {
             scan.unsupported_books,
             scan.skipped_types
         ),
-        (1, 1, 0, Vec::new())
+        (Some(1), Some(1), Some(0), Vec::new())
     );
 }
 
@@ -692,7 +714,7 @@ async fn lists_a_file_it_skips_for_a_type_the_app_does_not_read() {
         scan.skipped_types,
         [SkippedType {
             file_type: cbr_type(),
-            files: 1,
+            files: Some(1),
             first_locations: vec![location_in_series("v02.cbr")],
         }]
     );
@@ -710,14 +732,42 @@ async fn lists_a_plain_rar_file_among_the_files_it_skips() {
     assert_eq!(
         (scan.unsupported_books, scan.skipped_types),
         (
-            1,
+            Some(1),
             vec![SkippedType {
                 file_type: FileType::try_from("rar".to_owned()).unwrap(),
-                files: 1,
+                files: Some(1),
                 first_locations: vec![location_in_series("v02.rar")],
             }]
         )
     );
+}
+
+#[tokio::test]
+async fn takes_no_backup_kept_among_the_books_for_a_book_or_a_file_it_skips() {
+    let comics = ScratchFolder::new("scan-backups");
+    write_book(&comics.path().join("Sample Series 01/v01.cbz"), 1);
+    for folder in ["", "Backups/", "Sample Series 01/"] {
+        for name in [
+            "omnileaf-2026-01-01-0900.omnileaf-backup",
+            "omnileaf-before-restore-2026-01-01-0900.omnileaf-backup",
+            "omnileaf-2026-01-02-0900.omnileaf-backup.partial",
+        ] {
+            comics.write(&format!("{folder}{name}"), b"OMNILEAF-BACKUP\0\x02");
+        }
+    }
+
+    let (scanned, scan, _) = Scanned::folder("scan-backups", comics.path()).await;
+
+    assert_eq!(
+        (
+            scan.books,
+            scan.unreadable_books,
+            scan.unsupported_books,
+            scan.skipped_types
+        ),
+        (Some(1), Some(0), Some(0), Vec::new())
+    );
+    assert_eq!(scanned.series(), owned(&[("Sample Series 01", 1)]));
 }
 
 #[tokio::test]
@@ -734,7 +784,7 @@ async fn counts_a_file_of_a_type_it_reads_holding_an_archive_it_cannot_as_unread
             scan.unsupported_books,
             scan.skipped_types
         ),
-        (2, 0, Vec::new())
+        (Some(2), Some(0), Vec::new())
     );
 }
 
@@ -750,7 +800,7 @@ async fn counts_as_unsupported_exactly_the_files_it_lists_as_skipped() {
 
     let (_, scan, _) = Scanned::folder("scan-skipped-all-listed", comics.path()).await;
 
-    let listed: u32 = scan.skipped_types.iter().map(|skipped| skipped.files).sum();
+    let listed: Option<u32> = scan.skipped_types.iter().map(|skipped| skipped.files).sum();
     assert_eq!(scan.unsupported_books, listed);
 }
 
@@ -768,7 +818,7 @@ async fn counts_a_damaged_cbr_as_unreadable_without_listing_it() {
             scan.unsupported_books,
             scan.skipped_types
         ),
-        (1, 0, Vec::new())
+        (Some(1), Some(0), Vec::new())
     );
 }
 
@@ -787,7 +837,7 @@ async fn lists_only_the_first_files_of_a_type_it_skips_with_how_many_it_skipped(
         scan.skipped_types,
         [SkippedType {
             file_type: cbr_type(),
-            files: 25,
+            files: Some(25),
             first_locations: names[..LOCATIONS_LISTED_PER_TYPE]
                 .iter()
                 .map(|name| location_in_series(name))
@@ -812,7 +862,7 @@ async fn scans_a_cb7_as_a_book_of_its_series() {
     let (scanned, scan, _) = Scanned::folder("scan-cb7", comics.path()).await;
 
     assert_eq!(scanned.books_in("Sample Series 01"), ["v01", "v02"]);
-    assert_eq!((scan.books, scan.unreadable_books), (2, 0));
+    assert_eq!((scan.books, scan.unreadable_books), (Some(2), Some(0)));
 }
 
 #[tokio::test]
@@ -915,7 +965,7 @@ async fn scans_a_book_whose_comic_info_cannot_be_read_with_no_details() {
 
     let (scanned, scan, _) = Scanned::folder("scan-broken-details", comics.path()).await;
 
-    assert_eq!((scan.books, scan.unreadable_books), (1, 0));
+    assert_eq!((scan.books, scan.unreadable_books), (Some(1), Some(0)));
     assert_eq!(
         stored_details(&scanned.connection()),
         [vec![Value::Null; 11]]
@@ -948,7 +998,7 @@ async fn leaves_out_a_cover_image_beside_the_books_of_a_series() {
     let (scanned, scan, _) = Scanned::folder("scan-series-cover", comics.path()).await;
 
     assert_eq!(scanned.books_in("Sample Series 01"), ["v01"]);
-    assert_eq!(scan.books, 1);
+    assert_eq!(scan.books, Some(1));
 }
 
 #[tokio::test]
@@ -961,8 +1011,8 @@ async fn counts_the_catalog_books_and_series_when_files_are_copies() {
     let (scanned, scan, _) = Scanned::folder("scan-duplicate-book", comics.path()).await;
 
     assert_eq!(scanned.series(), owned(&[("Sample Series 01", 1)]));
-    assert_eq!(scan.series, 1);
-    assert_eq!(scan.books, 1);
+    assert_eq!(scan.series, Some(1));
+    assert_eq!(scan.books, Some(1));
 }
 
 #[tokio::test]
@@ -981,7 +1031,7 @@ async fn counts_the_same_pages_once_across_batches_and_keeps_every_file() {
 
     let (scanned, scan, _) = Scanned::folder("scan-duplicate-pages", comics.path()).await;
 
-    assert_eq!(scan.books, 2);
+    assert_eq!(scan.books, Some(2));
     assert_eq!(
         scanned.library.folder_book_count(scanned.id).await.unwrap(),
         2
@@ -1038,7 +1088,7 @@ async fn does_not_follow_symbolic_links() {
 
     let (_, scan, _) = Scanned::folder("scan-with-link", comics.path()).await;
 
-    assert_eq!(scan.books, 0);
+    assert_eq!(scan.books, Some(0));
 }
 
 #[cfg(unix)]
@@ -1054,7 +1104,7 @@ async fn counts_the_folders_it_cannot_read_and_carries_on() {
     let (_, scan, _) = Scanned::folder("scan-locked", comics.path()).await;
 
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!((scan.books, scan.unreadable_folders), (1, 1));
+    assert_eq!((scan.books, scan.unreadable_folders), (Some(1), Some(1)));
 }
 
 #[tokio::test]

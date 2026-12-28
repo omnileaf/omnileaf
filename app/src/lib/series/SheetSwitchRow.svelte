@@ -28,14 +28,14 @@
 
 <div class={SHEET_SWITCH_ROW}>
   <span class={SHEET_SWITCH_WORDS}>
-    <span id="{id}-label" class={SHEET_ROW_TITLE}>{label}</span>
+    <span class={SHEET_ROW_TITLE}>{label}</span>
     <span id="{id}-description" class={ROW_SUBTITLE_MUTED_TYPE}>
       {description}
     </span>
   </span>
   <Switch
     bind:checked={() => isOn, onToggle}
-    aria-labelledby="{id}-label"
+    aria-label={label}
     aria-describedby="{id}-description"
     class={["native-target shrink-0 rounded-full", ROW_FOCUS_RING]}
   />

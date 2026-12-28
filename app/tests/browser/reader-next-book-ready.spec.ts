@@ -27,26 +27,26 @@ const NEXT_PAGE_HEIGHT = 1130;
 const NEXT_PAGE_PATH = new RegExp(`/page/v1/${NEXT_BOOK.id}/1/0(?:\\?|$)`);
 
 interface CoreAsked {
-  readied: [string, string][];
+  readied: [string, string, string][];
   generations: string[];
   dropped: string[];
 }
 
 let asked: CoreAsked = { readied: [], generations: [], dropped: [] };
 let readiesTheNextBook = true;
-let releaseTheNextBook = (): void => undefined;
+let unreadyNextBook = Promise.withResolvers<undefined>();
 
 test.beforeEach(() => {
   asked = { readied: [], generations: [], dropped: [] };
   readiesTheNextBook = true;
-  releaseTheNextBook = () => undefined;
+  unreadyNextBook = Promise.withResolvers<undefined>();
 });
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    readyBook: (id, crop, generation) => {
-      asked.readied.push([id, crop]);
+    readyBook: (id, crop, cause, generation) => {
+      asked.readied.push([id, crop, cause]);
       asked.generations.push(generation);
       return null;
     },
@@ -58,9 +58,7 @@ test.use({
         id === NEXT_BOOK.id &&
         !(readiesTheNextBook && asked.readied.some(([book]) => book === id));
       if (isUnreadyNextBook) {
-        await new Promise<void>((released) => {
-          releaseTheNextBook = released;
-        });
+        await unreadyNextBook.promise;
       }
       const original = readerBook(NOT_STARTED);
       if (id !== NEXT_BOOK.id) {
@@ -168,7 +166,9 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
     await page.keyboard.press("ArrowRight");
 
-    await expect.poll(() => asked.readied).toEqual([[NEXT_BOOK.id, "whole"]]);
+    await expect
+      .poll(() => asked.readied)
+      .toEqual([[NEXT_BOOK.id, "whole", "upNext"]]);
     expect(readiedOnTheFirstPage).toBe(0);
   });
 
@@ -195,7 +195,9 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await openTheBook(page);
     await page.keyboard.press("End");
     await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
-    await expect.poll(() => asked.readied).toEqual([[NEXT_BOOK.id, "whole"]]);
+    await expect
+      .poll(() => asked.readied)
+      .toEqual([[NEXT_BOOK.id, "whole", "upNext"]]);
 
     await page
       .getByRole("button", { name: "Show the controls", exact: true })
@@ -210,8 +212,8 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await expect
       .poll(() => asked.readied)
       .toEqual([
-        [NEXT_BOOK.id, "whole"],
-        [NEXT_BOOK.id, "borders"],
+        [NEXT_BOOK.id, "whole", "upNext"],
+        [NEXT_BOOK.id, "borders", "upNext"],
       ]);
     expect(new Set(asked.generations).size).toBe(2);
     await expect
@@ -246,7 +248,7 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await expect(
       page.locator(BOOK_LOADING).getByText("Loading page 1", { exact: true }),
     ).toBeVisible();
-    releaseTheNextBook();
+    unreadyNextBook.resolve(undefined);
     await expect(page).toHaveURL(NEXT_BOOK_PAGE);
     await expectNextFirstPage(page);
   });
@@ -256,6 +258,7 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     platform,
   }) => {
     const image = Promise.withResolvers<undefined>();
+    await page.clock.install();
     await openTheBook(page, () => image.promise);
     await turnToUpNext(page);
     await pauseTheClock(page);

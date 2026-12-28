@@ -2,7 +2,7 @@
   import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
-  import { leavingTheApp, leavingToShow } from "#lib/page/own-excursions.ts";
+  import { leavingToShow } from "#lib/page/own-excursions.ts";
 
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -19,6 +19,7 @@
     type LibraryFolder,
     type LibraryGrouping,
     type LibraryListing,
+    type LibrarySection,
     type LibrarySeries,
     type LibraryTab as KeptTab,
     type LibraryTabId,
@@ -27,10 +28,13 @@
     type MissingFolder,
     type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
+  import { Presses } from "#lib/page/presses.svelte.ts";
+  import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import ActiveFilters from "#lib/library/ActiveFilters.svelte";
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
+  import { relocateMissingFolder } from "#lib/library/relocate-missing-folder.ts";
   import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
@@ -47,6 +51,8 @@
   import LibraryMore from "#lib/library/LibraryMore.svelte";
   import { ADULT_CONTENT_UNREAD } from "#lib/library/adult-content.ts";
   import FilterPanel from "#lib/library/FilterPanel.svelte";
+  import LibraryReadingOrderOffer from "#lib/library/LibraryReadingOrderOffer.svelte";
+  import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import {
     CORE_FOLDER_SCANS,
@@ -65,6 +71,8 @@
     narrowsLibrary,
   } from "#lib/library/empty-cause.ts";
   import EmptyTab from "#lib/library/EmptyTab.svelte";
+  import { LibraryPlace, setLibraryPlace } from "#lib/library/library-place.ts";
+  import { isSameValue } from "#lib/library/same-value.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     getLibraryReturn,
@@ -98,7 +106,10 @@
     NEW_LIBRARY_LISTING,
     NO_FILTER_CHOICES,
   } from "#lib/library/library-listing.ts";
-  import type { ListSeries } from "#lib/library/library-series.svelte.ts";
+  import type {
+    ListSeries,
+    ReadFirstSeries,
+  } from "#lib/library/library-series.svelte.ts";
   import {
     ALL_SERIES,
     LibraryTab,
@@ -111,9 +122,14 @@
     showsTabs,
     tabKey,
   } from "#lib/library/library-tabs.ts";
-  import { countOf, type TabPage } from "#lib/library/tab-page.svelte.ts";
+  import {
+    countOf,
+    sectionOf,
+    type TabPage,
+  } from "#lib/library/tab-page.svelte.ts";
   import { TabPages } from "#lib/library/tab-pages.svelte.ts";
   import { PagerPlace } from "#lib/library/pager-place.svelte.ts";
+  import { WholeTabPicking } from "#lib/library/whole-tab-picking.ts";
   import { UnfilteredCounts } from "#lib/library/unfiltered-counts.svelte.ts";
   import FastScroll from "#lib/library/FastScroll.svelte";
   import NoMatches from "#lib/library/NoMatches.svelte";
@@ -130,8 +146,8 @@
   import IosLabelSeriesSheet from "#lib/library/IosLabelSeriesSheet.svelte";
   import IosSelectionActions from "#lib/library/IosSelectionActions.svelte";
   import LibrarySelectionActions from "#lib/library/LibrarySelectionActions.svelte";
+  import { selectionReveal } from "#lib/library/selection-reveal.ts";
   import LibrarySelectionHeader from "#lib/library/LibrarySelectionHeader.svelte";
-  import { isNotConnected } from "#lib/library/not-connected.ts";
   import { selectionActions } from "#lib/library/selection-actions.ts";
   import {
     type LabelsFrom,
@@ -144,6 +160,7 @@
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import { holdScrollTop } from "#lib/navigation/hold-scroll.ts";
   import { itemsDrawnIn } from "#lib/virtual-grid/drawn-items.ts";
+  import { jumpToTop } from "#lib/virtual-grid/go-to-top.ts";
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
@@ -166,6 +183,7 @@
   } from "#lib/page/top-bar.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
+  import { NewestRead } from "#lib/page/newest-read.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import NeedsAttentionBarButton from "#lib/problems/NeedsAttentionBarButton.svelte";
   import NeedsAttentionDot from "#lib/problems/NeedsAttentionDot.svelte";
@@ -173,6 +191,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { isCoreFailure } from "#lib/errors/core-failure.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
   import {
     EXPANDED_QUERY,
@@ -194,6 +213,7 @@
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
+  import { shortcut } from "#lib/shortcut.ts";
 
   import UpdateBanner from "#lib/updates/UpdateBanner.svelte";
   import {
@@ -250,6 +270,8 @@
   const keptSections = new KeptSections(returnedTo);
   const continueReading = new ContinueBooks(keptSections.takeContinueRow());
   const pagerPlace = new PagerPlace();
+  const place = new LibraryPlace(returnedTo?.place);
+  setLibraryPlace(place);
   const needsAttention = getNeedsAttention();
   const showsAttentionDot = $derived(
     !isPointer(data.appInfo.platform) && needsAttention.problems.length > 0,
@@ -340,12 +362,15 @@
   onDestroy(() => {
     countFailures.stop();
   });
+  const presses = new Presses();
+  const untilCoversMayMove = (): Promise<void> => presses.over();
   const pages = new TabPages(
     listedBy,
     (error, listShown) => {
       countFailures.hold(error, listShown);
     },
     returnedTo?.pages,
+    untilCoversMayMove,
   );
   const chosenPage = $derived(pages.of(chosenTab ?? ALL_TAB));
   const pagerSlots = $derived.by(() => {
@@ -364,6 +389,8 @@
   let missingFolders = $state<readonly MissingFolder[]>(
     returnedTo?.missingFolders ?? [],
   );
+  let hasAskedForFolders = $state(returnedTo !== undefined);
+  let folderAsksOpen = $state(0);
   let stillFailing = $state<readonly string[]>([]);
   const cardedFolders = $derived(
     folderCardsPhone.isOn
@@ -448,23 +475,20 @@
     () => folderCardsPhone.isOn,
   );
 
-  const folderFinder = new FolderFinder(
-    leavingTheApp(({ folder }) => commands.relocateLibraryFolder(folder.id)),
-    {
-      onError: (error) => {
-        noticeFolderFindFailure(notices, error);
-      },
-      onShareStillUnreachable: (missing) => {
-        folderNotices.stillFailing(missing);
-        stillFailing = [...stillFailing, missing.folder.id];
-      },
-      onShareBack: (missing) => {
-        folderNotices.back(missing, screenshotMode.isOn);
-        stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
-      },
-      onSettled: loadMissingFolders,
+  const folderFinder = new FolderFinder(relocateMissingFolder, {
+    onError: (error) => {
+      noticeFolderFindFailure(notices, error);
     },
-  );
+    onShareStillUnreachable: (missing) => {
+      folderNotices.stillFailing(missing);
+      stillFailing = [...stillFailing, missing.folder.id];
+    },
+    onShareBack: (missing) => {
+      folderNotices.back(missing, screenshotMode.isOn);
+      stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
+    },
+    onSettled: () => needsAttention.refresh(),
+  });
 
   function returnFocusFromSharePicker(event: Event): void {
     const opener = sharePickerOpener;
@@ -526,23 +550,59 @@
     )?.dataset.folderNoticeId;
   }
 
+  const folderReads = new NewestRead();
+  const hiddenReads = new NewestRead();
+
   async function loadMissingFolders(): Promise<void> {
-    const [missing, hidden] = await Promise.all([
-      commands.missingLibraryFolders(),
-      commands.libraryHiddenSeriesCount(),
-    ]);
-    if (missing.status === "ok") {
-      const focusedId = focusedFolderNoticeId();
-      if (
-        focusedId !== undefined &&
-        !missing.data.some(({ folder }) => folder.id === focusedId)
-      ) {
-        focusPageHeading({ preventScroll: true });
-      }
-      missingFolders = missing.data;
-      folderNotices.show(missing.data);
+    folderAsksOpen += 1;
+    try {
+      await readMissingFolders();
+    } finally {
+      hasAskedForFolders = true;
+      folderAsksOpen -= 1;
     }
-    hiddenSeries = hidden.status === "ok" ? (hidden.data ?? 0) : 0;
+  }
+
+  async function readMissingFolders(): Promise<void> {
+    const takesFolders = folderReads.begin();
+    const takesHidden = hiddenReads.begin();
+    const wasFolderAway = await Promise.all([
+      askMissingFolders().then(async (missing) => {
+        await untilCoversMayMove();
+        const wasAway = isFolderAway;
+        if (takesFolders(missing) && missing.status === "ok") {
+          showMissing(missing.data);
+        }
+        return wasAway;
+      }),
+      commands.libraryHiddenSeriesCount().then((hidden) => {
+        const wasAway = isFolderAway;
+        if (takesHidden(hidden) && hidden.status === "ok") {
+          hiddenSeries = hidden.data ?? 0;
+        }
+        return wasAway;
+      }),
+    ]);
+    await listOnceNoneIsAway(wasFolderAway.includes(true));
+  }
+
+  function showMissing(missing: readonly MissingFolder[]): void {
+    const focusedId = focusedFolderNoticeId();
+    if (
+      focusedId !== undefined &&
+      !missing.some(({ folder }) => folder.id === focusedId)
+    ) {
+      focusPageHeading({ preventScroll: true });
+    }
+    missingFolders = missing;
+    folderNotices.show(missing);
+  }
+
+  /** Reads the series of a folder that came back before anything calls the library empty. */
+  async function listOnceNoneIsAway(wasFolderAway: boolean): Promise<void> {
+    if (wasFolderAway && isEmpty && !isFolderAway) {
+      await library.load();
+    }
   }
 
   const showSeries = leavingToShow(commands.showSeriesInFolder, folderShown);
@@ -590,6 +650,9 @@
     await loadMissingFolders();
   }
   const selection = new Selection<SeriesId>();
+  const revealSelectionActions = $derived(
+    selection.isSelecting ? selectionReveal() : undefined,
+  );
   endsOnBack(
     () => selection.isSelecting,
     () => {
@@ -622,7 +685,9 @@
     labelsFrom = from;
     isLabelling = true;
   }
-  const adding = new FolderAdding(addFolderKeepingResult, () => notices);
+  const adding = new FolderAdding(addFolderKeepingResult, () => notices, {
+    orders: folderOrderOffers(),
+  });
   onMount(() => followFolderScans(CORE_FOLDER_SCANS, [adding]));
 
   let isCountWanted = $state(false);
@@ -688,7 +753,7 @@
 
   function closeFilterPanel(): void {
     isFilterOpen = false;
-    filterButton?.focus();
+    filterButton?.focus({ preventScroll: true });
   }
 
   const chosenListing = $derived(
@@ -797,6 +862,17 @@
   }
 
   const isEmpty = $derived(emptyCause?.kind === "library");
+  const isFolderAway = $derived(
+    cardedFolders.length > 0 || folderNotices.isShowing || hiddenSeries > 0,
+  );
+  let saysEmpty = $state(false);
+  $effect.pre(() => {
+    if (!isEmpty || isFolderAway) {
+      saysEmpty = false;
+    } else if (folderAsksOpen === 0) {
+      saysEmpty = true;
+    }
+  });
   const libraryView = $derived(
     view.reading.kind === "read" ? view.reading.value : undefined,
   );
@@ -890,6 +966,13 @@
       chosenPage === previewedLoading &&
       library.list.kind === "loading",
   );
+  const showsFolderCards = $derived(
+    isEmpty ||
+      !(
+        (library.list.kind === "loading" && !keepsLoadingPager) ||
+        library.list.kind === "failed"
+      ),
+  );
   const isLoadingOnPhone = $derived(
     keepsLoadingPager ||
       (androidPhone.isOn &&
@@ -920,7 +1003,8 @@
     library.list.kind !== "failed" && !isEmpty,
   );
   const showsItemCounts = $derived(
-    hasLibraryChrome &&
+    (hasLibraryChrome ||
+      (isEmpty && isFolderAway && cardedFolders.length === 0)) &&
       (loaded?.view ?? libraryView ?? defaultLibraryView(data.appInfo.platform))
         .showsItemCounts,
   );
@@ -960,9 +1044,65 @@
     return shownListing(chosenListing, screenshotMode.isOn);
   }
 
+  /** A new order starts from the top, and a filter leaves the reader where they were. */
   function chooseListing(chosen: LibraryListing): void {
+    if (
+      chosenListing !== undefined &&
+      isSameValue(chosen.sort, chosenListing.sort)
+    ) {
+      stopHoldingScroll?.();
+      place.hold("filter");
+      listing.choose(chosen);
+      return;
+    }
+    listFromTop(chosen);
+  }
+
+  $effect(() => {
+    if (groups.length > 0) {
+      place.reorder();
+    }
+  });
+
+  let wasDocked = untrack(() => isDocked);
+
+  $effect.pre(() => {
+    const docks = isDocked;
+    untrack(() => {
+      if (docks !== wasDocked) {
+        place.hold("view");
+      }
+      wasDocked = docks;
+    });
+  });
+
+  function readFirstOfTab(): ReadFirstSeries | undefined {
+    const section = sectionOf(chosenTab ?? ALL_TAB);
+    return section === undefined
+      ? undefined
+      : place.readFirst({ section, listedBy });
+  }
+
+  function listFromTop(chosen: LibraryListing): void {
+    place.forget();
     listing.choose(chosen);
-    document.querySelector("main")?.scrollTo({ top: 0 });
+    const main = document.querySelector("main");
+    if (main !== null) {
+      jumpToTop(main);
+    }
+  }
+
+  function chooseView(chosen: LibraryView): void {
+    if (isSameValue(chosen, libraryView)) {
+      return;
+    }
+    if (chosen.groupBy === groupBy) {
+      stopHoldingScroll?.();
+      place.hold("view");
+    } else {
+      place.forget();
+    }
+    view.choose(chosen);
   }
 
   let describedList: ListState<LibrarySeries> | undefined;
@@ -1008,7 +1148,7 @@
       reach: pagesBesideChosen,
     };
     untrack(() => {
-      pages.show(showing);
+      pages.show({ ...showing, readFirst: readFirstOfTab() });
     });
   });
 
@@ -1037,6 +1177,7 @@
     readonly name: string;
     readonly creator?: string;
     readonly pointer?: string;
+    readonly section: LibrarySection;
     readonly listSeries: ListSeries;
     readonly countSeries: () => ReturnType<typeof commands.librarySeriesCount>;
   }
@@ -1049,6 +1190,7 @@
         return folders.map((folder) => ({
           key: folder.id,
           name: screenshotMode.isOn ? folderStandIn(folder.name) : folder.name,
+          section: { kind: "folder", id: folder.id },
           listSeries: (after) =>
             commands.folderSeries(folder.id, after, listedBy()),
           countSeries: () =>
@@ -1069,6 +1211,7 @@
     return {
       key: id,
       name,
+      section: { kind: "category", id },
       listSeries: (after) => commands.categorySeries(id, after, listedBy()),
       countSeries: () => commands.categorySeriesCount(id, listedBy().filter),
     };
@@ -1077,6 +1220,7 @@
   const CATEGORYLESS_GROUP: Group = {
     key: "categoryless",
     name: m.library_group_no_category(),
+    section: { kind: "categoryless" },
     listSeries: (after) => commands.categorylessSeries(after, listedBy()),
     countSeries: () => commands.categorylessSeriesCount(listedBy().filter),
   };
@@ -1087,6 +1231,7 @@
       ...(screenshotMode.isOn
         ? { name: writerStandIn(name) }
         : { name, creator: name }),
+      section: { kind: "writer", name },
       listSeries: (after) => commands.writerSeries(name, after, listedBy()),
       countSeries: () => commands.writerSeriesCount(name, listedBy().filter),
     };
@@ -1095,6 +1240,7 @@
   const WRITERLESS_GROUP: Group = {
     key: "writerless",
     name: m.library_group_no_creator(),
+    section: { kind: "writerless" },
     get pointer() {
       return androidPhone.isOn
         ? m.library_group_no_creator_hint_short()
@@ -1191,11 +1337,14 @@
   });
 
   function chooseTab(chosen: string): void {
+    place.forget();
     const main = document.querySelector("main");
     stopHoldingScroll?.();
     if (main === null || pagesBesideChosen === 0) {
       tab.choose(chosen);
-      main?.scrollTo({ top: 0 });
+      if (main !== null) {
+        jumpToTop(main);
+      }
       return;
     }
     if (pagerPlace.track !== null) {
@@ -1258,15 +1407,12 @@
     });
   });
 
-  function pickableSeries(): SeriesId[] {
-    return (loaded?.series.items ?? [])
-      .filter((one) => !isNotConnected(one, data.appInfo.platform))
-      .map(({ id }) => id);
-  }
-
-  function selectEverySeries(): void {
-    selection.pickAll(pickableSeries());
-  }
+  const wholeTab = new WholeTabPicking(selection, {
+    read: () => chosenPage.seriesIds(),
+    onFailure: (error) => {
+      noticeFailureOf(notices, error, m.library_series_failed(), MAY_LAPSE);
+    },
+  });
 
   let removing = $state<RemovalTarget[] | undefined>();
   const isAnotherSheetOpen = $derived(
@@ -1286,11 +1432,17 @@
       return;
     }
     const targets = removing;
+    const respond = touchResponse();
     isRemoving = true;
+    if (androidPhone.isOn) {
+      place.hold("removal");
+    }
+    const listedBefore = loaded?.series.items;
     const removed = await commands.removeFromLibrary(targets, deleteFiles);
     isRemoving = false;
     removing = undefined;
     if (removed.status !== "ok") {
+      place.withdraw("removal");
       noticeFailureOf(
         notices,
         removed.error,
@@ -1298,6 +1450,20 @@
         MAY_LAPSE,
       );
       return;
+    }
+    const listedNow = loaded?.series.items ?? [];
+    if (
+      androidPhone.isOn &&
+      listedNow !== listedBefore &&
+      targets.some(({ id }) => listedNow.some((one) => one.id === id))
+    ) {
+      place.hold("removal");
+    }
+    if (
+      androidPhone.isOn &&
+      removed.data.files.every(({ outcome }) => outcome.kind !== "failed")
+    ) {
+      respond("confirm");
     }
     selection.end();
     void noteRemoval(notices, removed.data, screenshotMode.isOn);
@@ -1335,17 +1501,13 @@
     });
   }
 
-  function keyWhileSelecting(event: KeyboardEvent): void {
-    if (!selection.isSelecting || event.defaultPrevented) {
-      return;
-    }
-    if (event.key === "Escape") {
+  function endOnEscape(event: KeyboardEvent): void {
+    if (
+      selection.isSelecting &&
+      !event.defaultPrevented &&
+      event.key === "Escape"
+    ) {
       selection.end();
-      return;
-    }
-    if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      selectEverySeries();
     }
   }
 
@@ -1380,7 +1542,7 @@
     if (tag === undefined || chosenListing === undefined) {
       return;
     }
-    chooseListing({
+    listFromTop({
       ...chosenListing,
       filter: {
         ...withoutFilters(chosenListing, adultSeen).filter,
@@ -1407,6 +1569,11 @@
     ) {
       return undefined;
     }
+    const keptGroups = groupKeepers.kept();
+    const isReplaced = [
+      ...tabPages.pages.map(({ page }) => page.series),
+      ...keptGroups.map(({ group }) => group.series),
+    ].some((series) => series.isReplaced === true);
     return {
       listing: chosenListing,
       view: libraryView,
@@ -1422,21 +1589,26 @@
       keepsDetailEdits,
       pages: tabPages,
       unfilteredCounts: unfilteredCounts.kept(),
-      groups: groupKeepers.kept(),
+      groups: keptGroups,
       continueRow: continueReading.kept(),
       usesStandIns: screenshotMode.isOn,
+      place: isReplaced ? place.leave() : undefined,
     };
   }
 
-  beforeNavigate(() => {
-    libraryReturn.keep(screenNow());
+  beforeNavigate(({ from, to }) => {
+    if (from?.route.id === "/(app)" && to?.route.id !== "/(app)") {
+      libraryReturn.keep(screenNow());
+    }
   });
 
   $effect(() => skeleton.wait());
 
+  $effect(() => presses.follow(window));
+
   onMount(() => {
     if (returnedTo !== undefined) {
-      pages.readHeldAgain();
+      pages.readHeldAgain(readFirstOfTab());
     }
     void chooseTagFromLink();
     void view.load();
@@ -1464,15 +1636,19 @@
       void unfilteredCounts.refresh();
       pages.refreshBeside();
     }, reportFailure);
+    const stopRefreshingAlong = needsAttention.refreshAlong(loadMissingFolders);
     return () => {
       stopListening();
+      stopRefreshingAlong();
+      folderReads.end();
+      hiddenReads.end();
       stopRestoringFolderNotices();
       folderNotices.withdrawAll();
     };
   });
 
   function returnFocusFromNotice(): void {
-    if (isEmpty) {
+    if (saysEmpty) {
       emptyAddFolder?.focus();
     } else {
       focusPageHeading();
@@ -1482,7 +1658,10 @@
   let offeredEmptyAction: EmptyActionKind | undefined;
 
   function keepFocusOnPageOnceEmptyActionChanges(): void {
-    const offered = actionOffered(emptyCause, offeredEmptyAction);
+    const offered = actionOffered(
+      isEmpty && !saysEmpty ? undefined : emptyCause,
+      offeredEmptyAction,
+    );
     if (
       offeredEmptyAction !== undefined &&
       offered !== offeredEmptyAction &&
@@ -1495,6 +1674,42 @@
 
   $effect(keepFocusOnPageOnceEmptyActionChanges);
 </script>
+
+{#snippet folderCards()}
+  {#each cardedFolders as card (card.folder.id)}
+    <div
+      class="mbs-sm ios:mbs-none"
+      data-folder-notice-id={card.folder.id}
+      hidden={androidPhone.isOn &&
+        folderFinder.isChoosingFolder(card.folder.id)}
+    >
+      <MissingFolderCard
+        missing={card}
+        isStillFailing={stillFailing.includes(card.folder.id)}
+        handlers={folderHandlers}
+        onDismiss={({ folder }: MissingFolder) => {
+          if (focusedFolderNoticeId() === folder.id) {
+            focusPageHeading({ preventScroll: true });
+          }
+          dismissForThisVisit(folder.id);
+          missingFolders = [...missingFolders];
+        }}
+      />
+    </div>
+  {/each}
+{/snippet}
+
+{#snippet androidAttention()}
+  {#if showsAttentionDot && androidPhone.isOn}
+    <NeedsAttentionDot
+      count={needsAttention.problems.length}
+      isOpen={needsAttention.isShown}
+      onOpen={() => {
+        needsAttention.show();
+      }}
+    />
+  {/if}
+{/snippet}
 
 {#snippet pageCovers(page: TabPage, props: CoversLook)}
   {#if page.series.list.kind === "loaded"}
@@ -1581,10 +1796,12 @@
 {/snippet}
 
 {#snippet pickedCount()}
-  {m.library_selected_of({
-    count: selection.count,
-    total: seriesCount.count ?? selection.count,
-  })}
+  <p aria-live="polite" class="truncate">
+    {m.library_selected_of({
+      count: selection.count,
+      total: seriesCount.count ?? selection.count,
+    })}
+  </p>
 {/snippet}
 
 {#snippet activeFilters()}
@@ -1607,7 +1824,23 @@
   <SeriesCount count={seriesCount.count} {...countLine} />
 {/snippet}
 
-<svelte:window onkeydown={keyWhileSelecting} onclick={clearOnEmptySpace} />
+<svelte:window
+  {@attach shortcut(
+    ...(selection.isSelecting && !isAnotherSheetOpen
+      ? [
+          {
+            key: "a",
+            command: data.appInfo.platform,
+            run: () => {
+              void wholeTab.selectAll();
+            },
+          },
+        ]
+      : []),
+  )}
+  onkeydown={endOnEscape}
+  onclick={clearOnEmptySpace}
+/>
 
 <RemoveFromLibraryDialog
   targets={removing}
@@ -1677,9 +1910,11 @@
   <LibrarySelectionHeader
     platform={data.appInfo.platform}
     count={selection.count}
-    onSelectAll={selectEverySeries}
+    onSelectAll={() => {
+      void wholeTab.selectAll();
+    }}
     onInvert={() => {
-      selection.invert(pickableSeries());
+      void wholeTab.invert();
     }}
     onCancel={() => {
       selection.end();
@@ -1702,29 +1937,23 @@
       ? pickedCount
       : showsItemCounts &&
           (seriesCount.count !== undefined ||
-            (androidPhone.isOn && seriesCount.reading.kind === "counting"))
+            ((androidPhone.isOn || isIosPhone) &&
+              seriesCount.reading.kind === "counting"))
         ? shownCount
         : undefined}
   >
     {#snippet actions()}
-      {#if isMac && selection.isSelecting && selection.count > 0}
+      {#if isMac && selection.isSelecting}
         <MacSelectionActions
           actions={actionsOnPicked}
+          hasSelection={selection.count > 0}
           onDelete={() => {
             removing = seriesTargets(selection.picked);
           }}
         />
       {/if}
       {#if showsLibraryTools && libraryView !== undefined && chosenListing !== undefined}
-        {#if showsAttentionDot && androidPhone.isOn}
-          <NeedsAttentionDot
-            count={needsAttention.problems.length}
-            isOpen={needsAttention.isShown}
-            onOpen={() => {
-              needsAttention.show();
-            }}
-          />
-        {/if}
+        {@render androidAttention()}
         {#if !isMac}
           <LibrarySearchEntry platform={data.appInfo.platform} />
         {/if}
@@ -1750,9 +1979,7 @@
           {coversDrawn}
           {mostThatFit}
           hasCategories={showsCategoryTabs(categories)}
-          onChoose={(chosen: LibraryView) => {
-            view.choose(chosen);
-          }}
+          onChoose={chooseView}
           bind:isOpen={isViewOpen}
           showsButton={!foldsIntoMore}
           returnFocusTo={moreTrigger}
@@ -1780,6 +2007,7 @@
           }}
         />
       {:else if (isEmpty || library.list.kind === "failed") && androidPhone.isOn}
+        {@render androidAttention()}
         <LibrarySearchEntry platform={data.appInfo.platform} />
         <LibraryMore
           bind:trigger={moreTrigger}
@@ -1854,7 +2082,28 @@
       isGridBesidePanel && "pe-page-end pbe-page-bottom min-inline-none",
     ]}
   >
-    {#if isEmpty}
+    <LibraryReadingOrderOffer
+      {adding}
+      usesStandIns={screenshotMode.isOn}
+      returnsBeforeCovers={libraryReturn.wasLeft && returnedTo === undefined}
+      focusAfter={returnFocusFromNotice}
+    />
+    {#if showsFolderCards}
+      {@render folderCards()}
+    {/if}
+    {#if isEmpty && !saysEmpty}
+      <FolderNotice
+        class="mbs-sm"
+        {adding}
+        usesStandIns={screenshotMode.isOn}
+        onDismissed={returnFocusFromNotice}
+      />
+      {#if !hasAskedForFolders}
+        <div class={COVERS_GAP}>
+          {@render loadingCovers()}
+        </div>
+      {/if}
+    {:else if isEmpty}
       <EmptyState
         icon={FolderOpen}
         title={m.library_empty()}
@@ -1913,27 +2162,6 @@
         </Button>
       </EmptyState>
     {:else}
-      {#each cardedFolders as card (card.folder.id)}
-        <div
-          class="mbs-sm ios:mbs-none"
-          data-folder-notice-id={card.folder.id}
-          hidden={androidPhone.isOn &&
-            folderFinder.isChoosingFolder(card.folder.id)}
-        >
-          <MissingFolderCard
-            missing={card}
-            isStillFailing={stillFailing.includes(card.folder.id)}
-            handlers={folderHandlers}
-            onDismiss={({ folder }: MissingFolder) => {
-              if (focusedFolderNoticeId() === folder.id) {
-                focusPageHeading({ preventScroll: true });
-              }
-              dismissForThisVisit(folder.id);
-              missingFolders = [...missingFolders];
-            }}
-          />
-        </div>
-      {/each}
       <FolderNotice
         class="mbs-sm"
         {adding}
@@ -1956,6 +2184,7 @@
         >
           <div
             bind:this={pagerPlace.track}
+            {@attach place.follow}
             {@attach isPaging && pagerPlace.follow}
             class={[
               "relative flex-1",
@@ -2033,14 +2262,18 @@
               >
                 {#each groups as group (group.key)}
                   <SeriesGroup
+                    groupKey={group.key}
                     name={group.name}
                     followsContinueRow={tabsWithContinue.includes(chosenTabKey)}
                     creator={group.creator}
                     pointer={group.pointer}
+                    section={group.section}
+                    {listedBy}
                     listSeries={group.listSeries}
                     countSeries={group.countSeries}
                     {listed}
                     {libraryChanges}
+                    untilMovable={untilCoversMayMove}
                     {covers}
                     kept={keptSections.takeGroup(group.key)}
                     keeps={(keep: KeepGroup) =>
@@ -2060,6 +2293,7 @@
           {#if isIos}
             <IosSelectionActions
               {keepsLabels}
+              reveal={revealSelectionActions}
               isSpread={isIosPhone}
               onLabels={labelPicked}
               onMarkRead={markPickedRead}
@@ -2070,6 +2304,7 @@
           {:else}
             <LibrarySelectionActions
               count={selection.count}
+              reveal={revealSelectionActions}
               isPill={docksFilter}
               {keepsLabels}
               onLabels={labelPicked}

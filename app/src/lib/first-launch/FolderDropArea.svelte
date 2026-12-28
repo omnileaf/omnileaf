@@ -14,11 +14,18 @@
     adding,
     dragged,
     hint,
+    onAddButton,
   }: {
     adding: FolderAdding;
     dragged: readonly string[];
     hint: Snippet;
+    onAddButton: (element: HTMLElement | null) => void;
   } = $props();
+
+  let addButton: HTMLElement | null = $state(null);
+  $effect(() => {
+    onAddButton(addButton);
+  });
 
   const isOver = $derived(dragged.length > 0);
   const title = $derived.by(() => {
@@ -66,5 +73,5 @@
   >
     {@render hint()}
   </p>
-  <AddFolderButton {adding} placement="drop-area" />
+  <AddFolderButton bind:element={addButton} {adding} placement="drop-area" />
 </div>

@@ -1,6 +1,6 @@
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
-use omnileaf_db::catalog::{AndroidTree, share_host_and_path, share_server};
+use omnileaf_db::catalog::{AndroidTree, RootLocator, share_host_and_path, share_server};
 use serde::Serialize;
 use specta::Type;
 use tokio::task::spawn_blocking;
@@ -108,14 +108,44 @@ pub(crate) async fn unreachable_share_of(
     })
 }
 
-pub(crate) fn share_of_tree(tree: &AndroidTree) -> Option<NetworkShare> {
-    let authority = tree
-        .uri()
+/// A cloud app may fetch a whole file as soon as it is opened, and Files on iOS offers cloud folders too.
+pub(crate) fn may_be_in_a_cloud(root: &RootLocator) -> bool {
+    match root {
+        RootLocator::Path(_) => false,
+        RootLocator::AppleBookmark { .. } => true,
+        RootLocator::AndroidTree(tree) => !provider_of(tree).is_some_and(is_on_device),
+    }
+}
+
+/// The app that answers every read of the files in a folder of its own, which may fall silent, unlike the device.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct CloudApp(Arc<str>);
+
+impl CloudApp {
+    pub(crate) fn behind(root: &RootLocator) -> Option<Self> {
+        match root {
+            RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => None,
+            RootLocator::AndroidTree(tree) => provider_of(tree)
+                .filter(|provider| !is_on_device(provider))
+                .map(|provider| Self(provider.into())),
+        }
+    }
+}
+
+fn provider_of(tree: &AndroidTree) -> Option<&str> {
+    tree.uri()
         .as_str()
         .strip_prefix(CONTENT_SCHEME)?
         .split(SHARE_SEPARATOR)
-        .next()?;
-    if ANDROID_DEVICE_PROVIDERS.contains(&authority) {
+        .next()
+}
+
+fn is_on_device(provider: &str) -> bool {
+    ANDROID_DEVICE_PROVIDERS.contains(&provider)
+}
+
+pub(crate) fn share_of_tree(tree: &AndroidTree) -> Option<NetworkShare> {
+    if is_on_device(provider_of(tree)?) {
         return None;
     }
     Some(match tree.place() {
@@ -129,7 +159,49 @@ pub(crate) fn share_of_tree(tree: &AndroidTree) -> Option<NetworkShare> {
 
 #[cfg(test)]
 mod tests {
+    use omnileaf_db::catalog::{AppleBookmark, TreeUri};
+
     use super::*;
+
+    fn tree_from(provider: &str) -> RootLocator {
+        let uri = TreeUri::parse(format!("content://{provider}/tree/primary%3AComics"));
+        let tree = AndroidTree::new(uri.unwrap(), "Comics".to_owned(), String::new());
+        RootLocator::AndroidTree(tree.unwrap())
+    }
+
+    #[test]
+    fn tells_one_cloud_app_from_another_and_from_the_device() {
+        for provider in ANDROID_DEVICE_PROVIDERS {
+            assert_eq!(CloudApp::behind(&tree_from(provider)), None, "{provider}");
+        }
+        assert_eq!(
+            CloudApp::behind(&RootLocator::Path("/mnt/nas".into())),
+            None
+        );
+        let app = CloudApp::behind(&tree_from("com.example.cloud.documents"));
+        assert!(app.is_some());
+        assert_eq!(
+            app,
+            CloudApp::behind(&tree_from("com.example.cloud.documents"))
+        );
+        assert_ne!(
+            app,
+            CloudApp::behind(&tree_from("com.example.drive.documents"))
+        );
+    }
+
+    #[test]
+    fn takes_only_the_devices_own_providers_and_plain_paths_to_be_outside_a_cloud() {
+        for provider in ANDROID_DEVICE_PROVIDERS {
+            assert!(!may_be_in_a_cloud(&tree_from(provider)), "{provider}");
+        }
+        assert!(!may_be_in_a_cloud(&RootLocator::Path("/mnt/nas".into())));
+        assert!(may_be_in_a_cloud(&tree_from("com.example.cloud.documents")));
+        assert!(may_be_in_a_cloud(&RootLocator::AppleBookmark {
+            path: "/private/var/mobile/Comics".into(),
+            bookmark: AppleBookmark::new(b"bookmark".to_vec()),
+        }));
+    }
 
     fn named(source: &str) -> (String, String) {
         let share = NetworkShare::from_mount_source(source);

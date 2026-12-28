@@ -235,6 +235,23 @@ test("exposes type tokens under Tailwind's text, leading, weight and tracking na
   );
 });
 
+test("exposes delays under the name the app's animations read them by", () => {
+  const check = {
+    name: "ready-check",
+    kind: "delay",
+    value: { default: "300ms", android: "300ms" },
+  };
+
+  const files = render(check);
+
+  expect(files.get("index.css")).toContain(
+    "  --delay-ready-check: var(--native-delay-ready-check);\n",
+  );
+  expect(files.get("tokens-android.css")).toContain(
+    "  --native-delay-ready-check: 300ms;\n",
+  );
+});
+
 test("exposes shadows under Tailwind's shadow name", () => {
   const knob = {
     name: "knob",

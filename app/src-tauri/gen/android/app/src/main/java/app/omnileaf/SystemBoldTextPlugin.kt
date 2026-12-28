@@ -24,7 +24,7 @@ class SystemBoldTextPlugin(
     }
 
     override fun onDestroy(activity: AppCompatActivity) {
-        changes = null
+        if (activity.isLastShown()) changes = null
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

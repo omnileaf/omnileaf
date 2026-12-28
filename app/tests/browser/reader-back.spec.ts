@@ -5,14 +5,26 @@ import {
   sampleBookId,
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
-import { NOTHING_BENEATH_MS } from "../../src/lib/reader/nothing-beneath.ts";
 import {
+  appPageShown,
   expect,
+  framesPassed,
   selectByLongPress,
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { clickLinkTo, followInApp } from "./follow-in-app.ts";
+import {
+  countHistoryBacks,
+  countPressesLeftToTheWebview,
+} from "./history-backs.ts";
+import {
+  pressMouseBack,
+  READER_MORE,
+  waitForTheBook,
+  waitForTheOpeningScreen,
+} from "./reader-book.ts";
 import {
   freshSampleLibraryOn,
   sampleLibraryOn,
@@ -31,6 +43,7 @@ const VOLUME_SERIES_PAGE = `/series/${sampleSeriesId(21)}`;
 const VOLUME_PAGE = `${VOLUME_SERIES_PAGE}/volume/2`;
 const SETTINGS = "/settings";
 const APPEARANCE = "/settings/appearance";
+const ABOUT = "/settings/about";
 
 const BOOK_THAT_CANNOT_BE_READ = sampleBookId(4, 3);
 const SEARCH_WITH_QUERY = "/search?q=Sample";
@@ -50,21 +63,7 @@ async function pressLink(
   await link.dispatchEvent("click");
 }
 
-async function countHistoryBacks(
-  page: Page,
-): Promise<JSHandle<{ count: number }>> {
-  return page.evaluateHandle(() => {
-    const backs = { count: 0 };
-    const goBack = history.back.bind(history);
-    history.back = () => {
-      backs.count += 1;
-      goBack();
-    };
-    return backs;
-  });
-}
-
-async function openFrom(
+async function askForBookFrom(
   page: Page,
   platform: Platform | undefined,
   origin: string,
@@ -78,6 +77,15 @@ async function openFrom(
   await expect(page).toHaveURL(READER);
 }
 
+async function openFrom(
+  page: Page,
+  platform: Platform | undefined,
+  origin: string,
+): Promise<void> {
+  await askForBookFrom(page, platform, origin);
+  await waitForTheBook(page);
+}
+
 function openFromHistory(
   page: Page,
   platform: Platform | undefined,
@@ -85,19 +93,19 @@ function openFromHistory(
   return openFrom(page, platform, HISTORY);
 }
 
-async function clickLinkTo(page: Page, path: string): Promise<void> {
-  await page.evaluate((href) => {
-    const link = document.createElement("a");
-    link.href = href;
-    document.body.append(link);
-    link.click();
-    link.remove();
-  }, path);
+/** Lets the timers already due run, as one started later with no delay ends after them. */
+async function startedTimersEnd(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      }),
+  );
 }
 
-async function followInApp(page: Page, path: string): Promise<void> {
-  await clickLinkTo(page, path);
-  await expect(page).toHaveURL(path);
+async function followToBook(page: Page, path: string): Promise<void> {
+  await followInApp(page, path);
+  await waitForTheBook(page);
 }
 
 async function holdHistoryBacks(page: Page): Promise<JSHandle<() => void>> {
@@ -139,6 +147,7 @@ async function openFromQuickOpen(page: Page): Promise<void> {
     .first()
     .click();
   await expect(page).toHaveURL(ANY_READER);
+  await waitForTheBook(page);
 }
 
 async function openFromSeriesPage(page: Page): Promise<void> {
@@ -150,6 +159,7 @@ async function openFromSeriesPage(page: Page): Promise<void> {
     .first()
     .click();
   await expect(page).toHaveURL(READER);
+  await waitForTheBook(page);
 }
 
 async function expectBackAndGestureAgree(
@@ -164,8 +174,38 @@ async function expectBackAndGestureAgree(
   await expect(page).toHaveURL(origin);
   await page.goForward();
   await expect(page).toHaveURL(shown);
+  await waitForTheBook(page);
   await page.goBack();
   await expect(page).toHaveURL(origin);
+}
+
+/** A narrow window's sheet lists it as a link and every other menu as one of its items. */
+function libraryInTheBooksMenu(page: Page): Locator {
+  const name = "Back to the library";
+  return page
+    .getByRole("menuitem", { name })
+    .or(page.getByRole("link", { name }));
+}
+
+async function openTheBooksMenu(page: Page): Promise<void> {
+  await page.getByRole("button", { name: READER_MORE }).click();
+  await expect(libraryInTheBooksMenu(page)).toBeVisible();
+}
+
+/** Makes both in one task, so the tap's own move has yet to arrive when Back is made. */
+async function tapLibraryThenBack(page: Page): Promise<void> {
+  await libraryInTheBooksMenu(page).evaluate((link: HTMLElement) => {
+    link.click();
+    history.back();
+  });
+}
+
+/** Outlives the frame a link's own move could still be waiting for. */
+async function expectToStayOn(page: Page, url: string): Promise<void> {
+  await expect(page).toHaveURL(url);
+  await appPageShown(page);
+  await framesPassed(page);
+  await expect(page).toHaveURL(url);
 }
 
 async function tapPageBack(page: Page): Promise<void> {
@@ -248,7 +288,7 @@ test.describe(
       page,
     }) => {
       await openLibrary(page);
-      await followInApp(page, READER);
+      await followToBook(page, READER);
 
       await expectBackAndGestureAgree(page, LIBRARY, "Back to the library");
     });
@@ -262,6 +302,7 @@ test.describe(
         .first()
         .click();
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
 
       await expectBackAndGestureAgree(page, HISTORY, "Back to History");
     });
@@ -277,9 +318,11 @@ test.describe(
         .first()
         .click();
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
       await followInApp(page, SERIES_PAGE);
       await page.goBack();
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
 
       await expectBackAndGestureAgree(page, HISTORY, "Back to History");
     });
@@ -294,6 +337,7 @@ test.describe(
         .locator(`a[href="${NEXT_READER}"]`)
         .click();
       await expect(page).toHaveURL(NEXT_READER);
+      await waitForTheBook(page);
 
       await expectBackAndGestureAgree(page, HISTORY, "Back to History");
     });
@@ -327,6 +371,7 @@ test.describe(
       await openFromSeriesPage(page);
       await page.getByRole("link", { name: /^Next chapter/ }).click();
       await expect(page).toHaveURL(NEXT_READER);
+      await waitForTheBook(page);
 
       await expectBackAndGestureAgree(
         page,
@@ -339,6 +384,7 @@ test.describe(
       page,
     }) => {
       await page.goto(READER);
+      await waitForTheBook(page);
       await page
         .getByRole("link", { name: `Back to ${SERIES_TITLE}`, exact: true })
         .click();
@@ -354,7 +400,7 @@ test.describe(
     }) => {
       await selectASeries(page);
 
-      await followInApp(page, READER);
+      await followToBook(page, READER);
       await page.goBack();
       await expect(page).toHaveURL(LIBRARY);
       await page.goBack();
@@ -380,6 +426,7 @@ test.describe(
         release();
       });
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
       await page.goBack();
       await expect(page).toHaveURL(LIBRARY);
       await page.goBack();
@@ -469,6 +516,7 @@ test.describe(
         platform,
       );
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
       await expect(
         page.getByRole("link", { name: `Back to ${SERIES_TITLE}` }),
       ).toBeVisible();
@@ -476,6 +524,7 @@ test.describe(
       await expect(page).toHaveURL(SERIES_PAGE);
       await page.goBack();
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
 
       const back = page.getByRole("link", { name: "Back to History" });
       await expect(back).toHaveAttribute("href", HISTORY);
@@ -499,6 +548,34 @@ test.describe(
 
       await expect(page).toHaveURL(HISTORY);
       expect(await backs.evaluate(({ count }) => count)).toBe(1);
+    });
+
+    test("goes back to History when Back follows a tap on Back to the library at once", async ({
+      page,
+      platform,
+    }) => {
+      await openFromHistory(page, platform);
+      await openTheBooksMenu(page);
+
+      await tapLibraryThenBack(page);
+
+      await expectToStayOn(page, HISTORY);
+    });
+
+    test("returns to the book from the library opened in it", async ({
+      page,
+      platform,
+    }) => {
+      await openFromHistory(page, platform);
+      await openTheBooksMenu(page);
+      await libraryInTheBooksMenu(page).click();
+      await expect(page).toHaveURL(LIBRARY);
+      await appPageShown(page);
+
+      await page.goBack();
+
+      await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
     });
 
     test("goes back one page when Escape is pressed twice in a row", async ({
@@ -550,7 +627,7 @@ test.describe(
       await expect(
         page.getByRole("heading", { level: 1, name: "Search" }),
       ).toBeAttached();
-      await followInApp(page, READER);
+      await followToBook(page, READER);
 
       const backs = await countHistoryBacks(page);
       await pressLink(
@@ -567,7 +644,7 @@ test.describe(
       platform,
     }) => {
       await openFromHistory(page, platform);
-      await followInApp(page, NEXT_READER);
+      await followToBook(page, NEXT_READER);
 
       const back = page.getByRole("link", { name: "Back", exact: true });
       await expect(back).toHaveAttribute("href", READER);
@@ -580,7 +657,6 @@ test.describe(
       page,
       platform,
     }) => {
-      await page.clock.install();
       await openFromHistory(page, platform);
       await page.evaluate(() => {
         const goBack = history.back.bind(history);
@@ -592,7 +668,7 @@ test.describe(
       });
       const back = page.getByRole("link", { name: "Back to History" });
       await pressLink(back, platform);
-      await page.clock.runFor(1);
+      await startedTimersEnd(page);
 
       await pressLink(back, platform);
 
@@ -603,7 +679,6 @@ test.describe(
       page,
       platform,
     }) => {
-      await page.clock.install();
       await openFromHistory(page, platform);
       await page.evaluate(() => {
         history.back = () => undefined;
@@ -613,7 +688,6 @@ test.describe(
         page.getByRole("link", { name: "Back to History" }),
         platform,
       );
-      await page.clock.runFor(NOTHING_BENEATH_MS);
 
       await expect(page).toHaveURL(SERIES_PAGE);
     });
@@ -632,6 +706,78 @@ test.describe(
     });
   },
 );
+
+test.describe("going back from a book while another page is on its way", () => {
+  let overview: Promise<void> | undefined;
+  let whatsNew: Promise<void> | undefined;
+  let isAboutAsked = false;
+  test.use({
+    backend: {
+      ...onLinux.backend,
+      seriesOverview: async (id) => {
+        await overview;
+        return onLinux.backend.seriesOverview(id);
+      },
+      whatsNew: async () => {
+        isAboutAsked = whatsNew !== undefined;
+        await whatsNew;
+        return onLinux.backend.whatsNew();
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    overview = undefined;
+    whatsNew = undefined;
+    isAboutAsked = false;
+  });
+
+  test("goes back one page when Back is activated twice", async ({ page }) => {
+    await serveSampleArt(page);
+    await openLibrary(page);
+    await followInApp(page, SERIES_PAGE);
+    await page
+      .locator(`a[href="${READER}"]`)
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(page).toHaveURL(READER);
+    await waitForTheBook(page);
+    const backs = await countHistoryBacks(page);
+    const seriesAnswers = Promise.withResolvers<undefined>();
+    overview = seriesAnswers.promise;
+    whatsNew = new Promise(() => undefined);
+    await clickLinkTo(page, ABOUT);
+    await expect.poll(() => isAboutAsked).toBe(true);
+
+    await page.evaluate(async (title) => {
+      const taskEnds = (): Promise<void> =>
+        new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      const pressBack = (): void => {
+        [...document.querySelectorAll<HTMLElement>("main a[href]")]
+          .find((link) => link.ariaLabel?.startsWith(`Back to ${title}`))
+          ?.click();
+      };
+      const arrived = new Promise((resolve) => {
+        addEventListener("popstate", resolve, { once: true });
+      });
+      pressBack();
+      await arrived;
+      await taskEnds();
+      await taskEnds();
+      pressBack();
+    }, SERIES_TITLE);
+    seriesAnswers.resolve(undefined);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(SERIES_PAGE);
+    expect(await backs.evaluate(({ count }) => count)).toBe(1);
+  });
+});
 
 test.describe(
   "going back from the reader on an iPad",
@@ -697,6 +843,10 @@ function refusing(failure: CommandFailure): FakeBackend {
   };
 }
 
+function problemHeading(page: Page, name: string): Locator {
+  return page.getByRole("heading", { level: 1, name });
+}
+
 test.describe(
   "going back from a book that cannot be opened",
   { tag: "@native" },
@@ -713,7 +863,10 @@ test.describe(
 
       test("goes back to History", async ({ page, platform }) => {
         await serveSampleArt(page);
-        await openFromHistory(page, platform);
+        await askForBookFrom(page, platform, HISTORY);
+        await expect(
+          problemHeading(page, "Omnileaf can’t open this file"),
+        ).toBeVisible();
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }),
@@ -736,7 +889,10 @@ test.describe(
 
       test("goes back to History from the bar", async ({ page, platform }) => {
         await serveSampleArt(page);
-        await openFromHistory(page, platform);
+        await askForBookFrom(page, platform, HISTORY);
+        await expect(
+          problemHeading(page, "This book isn’t in your library"),
+        ).toBeVisible();
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }).first(),
@@ -751,7 +907,10 @@ test.describe(
         platform,
       }) => {
         await serveSampleArt(page);
-        await openFromHistory(page, platform);
+        await askForBookFrom(page, platform, HISTORY);
+        await expect(
+          problemHeading(page, "This book isn’t in your library"),
+        ).toBeVisible();
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }).last(),
@@ -763,3 +922,86 @@ test.describe(
     });
   },
 );
+
+const BOOK_ASKED_FOR = sampleBookId(4, 3);
+
+const WAYS_BACK_WHILE_OPENING: readonly {
+  readonly look: Platform;
+  readonly shortcut: string;
+}[] = [
+  { look: "linux", shortcut: "Alt+ArrowLeft" },
+  { look: "windows", shortcut: "Alt+ArrowLeft" },
+  { look: "macos", shortcut: "Meta+BracketLeft" },
+];
+
+for (const { look, shortcut } of WAYS_BACK_WHILE_OPENING) {
+  test.describe(`going back while a book is still opening on ${look}`, () => {
+    const shown = sampleLibraryOn(look);
+    let opening = Promise.withResolvers<undefined>();
+    let asked: string[] = [];
+    let closed: string[] = [];
+
+    test.use({
+      backend: {
+        ...shown,
+        openBook: async (id, undecodable) => {
+          asked.push(id);
+          await opening.promise;
+          return shown.openBook(id, undecodable);
+        },
+        closeBook: (id) => {
+          closed.push(id);
+          return null;
+        },
+      },
+    });
+
+    test.beforeEach(async ({ page }) => {
+      opening = Promise.withResolvers<undefined>();
+      asked = [];
+      closed = [];
+      await serveSampleArt(page);
+    });
+
+    test.afterEach(() => {
+      opening.resolve(undefined);
+    });
+
+    const ways: readonly {
+      readonly name: string;
+      readonly goBack: (page: Page) => Promise<void>;
+    }[] = [
+      { name: "Escape", goBack: (page) => page.keyboard.press("Escape") },
+      { name: shortcut, goBack: (page) => page.keyboard.press(shortcut) },
+      { name: "the mouse's back button", goBack: pressMouseBack },
+    ];
+
+    for (const { name, goBack } of ways) {
+      test(`cancels the opening and goes back once with ${name}`, async ({
+        page,
+        platform,
+      }) => {
+        await askForBookFrom(page, platform, HISTORY);
+        await waitForTheOpeningScreen(page);
+        await expect.poll(() => asked).toEqual([BOOK_ASKED_FOR]);
+        const backs = await countHistoryBacks(page);
+        const leftToTheWebview = await countPressesLeftToTheWebview(page);
+
+        await goBack(page);
+
+        await expect(page).toHaveURL(HISTORY);
+        await expect(
+          page.getByRole("heading", { level: 1, name: "History" }),
+        ).toBeFocused();
+
+        opening.resolve(undefined);
+
+        await expect.poll(() => closed).toEqual([BOOK_ASKED_FOR]);
+        await expect(page).toHaveURL(HISTORY);
+        expect(await backs.evaluate(({ count }) => count)).toBe(1);
+        expect(await leftToTheWebview.evaluate(({ count }) => count)).toBe(0);
+        expect(asked).toEqual([BOOK_ASKED_FOR]);
+      });
+    }
+  });
+}

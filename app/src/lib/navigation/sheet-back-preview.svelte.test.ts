@@ -16,7 +16,7 @@ const COMPUTED_ROUNDING = 0.0001;
 const mounted: HTMLElement[] = [];
 
 function at(progress: number): BackGestureAt {
-  return { progress, edge: "left", touchY: 0.5, cornerPx: 32 };
+  return { progress, edge: "left", touchY: 0.5 };
 }
 
 const started: BackGestureStep = { kind: "started", at: at(0) };

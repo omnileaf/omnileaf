@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import type { TestProject } from "vitest/node";
 
+import { keepActivitiesAgain } from "./always-finish.ts";
 import { ANDROID_TEST_APK, stageTestApk } from "./android-apk.ts";
 import {
   ALLOWED_PHYSICAL_SERIAL,
@@ -107,6 +108,9 @@ export async function setup(
     const device = await chosenDevice();
     await prepareDevice(device, staged.path);
     process.env.ANDROID_SERIAL = device.serial;
+    if (device.kind === "emulator") {
+      await keepActivitiesAgain();
+    }
     await clearDeviceLog();
     if (await needsWebViewProxy(adbOutput, device)) {
       webViewProxy = await startWebViewProxy(adbOutput, device.serial);
@@ -121,6 +125,7 @@ export async function setup(
         ...appCapabilities(device, staged.path),
         "appium:autoWebview": true,
         "appium:autoWebviewTimeout": WEBVIEW_TIMEOUT_MS,
+        "appium:showChromedriverLog": true,
         ...webViewProxy?.capabilities,
       },
     });

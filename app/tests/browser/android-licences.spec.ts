@@ -40,6 +40,17 @@ test.describe(
       await expect(row.locator("svg:visible")).toHaveCount(0);
     });
 
+    test("spaces a package's name like every row's title", async ({ page }) => {
+      await page.goto("/settings/about/licences");
+      const name = page
+        .locator('main a[href^="/settings/about/licences/"] bdi')
+        .first();
+
+      await expect(name).toHaveCSS("letter-spacing", "0.5px");
+      await expect(name).toHaveCSS("font-size", "16px");
+      await expect(name).toHaveCSS("line-height", "24px");
+    });
+
     test("heads the first licence right under the intro and sets each package as a 56px row, 24px short of the end", async ({
       page,
     }) => {

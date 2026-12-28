@@ -14,7 +14,7 @@ import { followCorePlatform } from "./platform";
 import { foldingBarLook, NATIVE_TOP_BAR } from "./top-bar";
 
 const SERIES_BAR_PROPS = {
-  title: "Dune",
+  title: "Cove",
   onMarkAll: undefined,
   onLabel: undefined,
   onEditDetails: undefined,
@@ -51,7 +51,7 @@ function seriesBar(): HTMLElement {
 }
 
 function inlineTitle(): HTMLElement {
-  return asElement(page.getByText("Dune", { exact: true }).element());
+  return asElement(page.getByText("Cove", { exact: true }).element());
 }
 
 beforeEach(async () => {

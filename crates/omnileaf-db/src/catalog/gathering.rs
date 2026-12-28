@@ -213,13 +213,13 @@ macro_rules! sorted_directions {
                     candidates: $candidates,
                     conditions: $conditions,
                     seek: "",
-                    order: concat!($key, ", id"),
+                    order: $crate::catalog::series_order::ordered_by!(ascending, $key),
                 },
                 next_page_query: $crate::catalog::gathering::sorted_page! {
                     candidates: $candidates,
                     conditions: $conditions,
-                    seek: concat!(" AND (series.", $key, ", series.id) > (:after_key, :after_id)"),
-                    order: concat!($key, ", id"),
+                    seek: concat!(" AND ", $crate::catalog::series_order::after_cursor!(ascending, $key)),
+                    order: $crate::catalog::series_order::ordered_by!(ascending, $key),
                 },
                 sort_position: $position,
             },
@@ -228,13 +228,13 @@ macro_rules! sorted_directions {
                     candidates: $candidates,
                     conditions: $conditions,
                     seek: "",
-                    order: concat!($key, " DESC, id DESC"),
+                    order: $crate::catalog::series_order::ordered_by!(descending, $key),
                 },
                 next_page_query: $crate::catalog::gathering::sorted_page! {
                     candidates: $candidates,
                     conditions: $conditions,
-                    seek: concat!(" AND (series.", $key, ", series.id) < (:after_key, :after_id)"),
-                    order: concat!($key, " DESC, id DESC"),
+                    seek: concat!(" AND ", $crate::catalog::series_order::after_cursor!(descending, $key)),
+                    order: $crate::catalog::series_order::ordered_by!(descending, $key),
                 },
                 sort_position: $position,
             },
@@ -486,7 +486,7 @@ mod tests {
     use super::*;
     use crate::{
         Database, catalog::staged_rows::plans::times_planned_again_on_reuse,
-        letter_case::add_fold_case, scratch::ScratchLibrary,
+        scratch::ScratchLibrary, sql_functions::add_sql_functions,
     };
 
     const READ_AT_MS: i64 = 1;
@@ -512,7 +512,7 @@ mod tests {
             let scratch = ScratchLibrary::new(name);
             drop(Database::open(&scratch.config).unwrap());
             let connection = Connection::open(&scratch.config.path).unwrap();
-            add_fold_case(&connection).unwrap();
+            add_sql_functions(&connection).unwrap();
             connection
                 .execute(
                     "WITH RECURSIVE number (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < ?1)
@@ -956,7 +956,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_manga_by_stage (reading_stage=?)"
+                "SEARCH series USING COVERING INDEX series_manga_by_stage (reading_stage=?)"
             )
         );
     }
@@ -970,7 +970,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_bookmarked_by_stage (reading_stage=?)"
+                "SEARCH series USING COVERING INDEX series_bookmarked_by_stage (reading_stage=?)"
             )
         );
     }
@@ -984,7 +984,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_rated_adult_by_stage (reading_stage=?)"
+                "SEARCH series USING COVERING INDEX series_rated_adult_by_stage (reading_stage=?)"
             )
         );
     }
@@ -1000,7 +1000,7 @@ mod tests {
             [
                 "SCAN CONSTANT ROW",
                 "SCALAR SUBQUERY 1",
-                "SEARCH series USING INDEX series_by_stage_and_last_read (reading_stage=? AND last_read_at_ms>? AND last_read_at_ms<?)",
+                "SEARCH series USING COVERING INDEX series_by_stage_and_last_read (reading_stage=? AND last_read_at_ms>? AND last_read_at_ms<?)",
             ]
         );
     }
@@ -1016,7 +1016,7 @@ mod tests {
             [
                 "SCAN CONSTANT ROW",
                 "SCALAR SUBQUERY 1",
-                "SEARCH series USING INDEX series_with_duplicates_by_stage (reading_stage=?)",
+                "SEARCH series USING COVERING INDEX series_with_duplicates_by_stage (reading_stage=?)",
             ]
         );
     }
@@ -1032,7 +1032,7 @@ mod tests {
             [
                 "SCAN CONSTANT ROW",
                 "SCALAR SUBQUERY 1",
-                "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)",
+                "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)",
             ]
         );
     }
@@ -1046,7 +1046,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)"
+                "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)"
             )
         );
     }
@@ -1060,7 +1060,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_by_stage_and_last_read (reading_stage=? AND last_read_at_ms>? AND last_read_at_ms<?)"
+                "SEARCH series USING COVERING INDEX series_by_stage_and_last_read (reading_stage=? AND last_read_at_ms>? AND last_read_at_ms<?)"
             )
         );
     }
@@ -1074,7 +1074,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_with_duplicates_by_stage (reading_stage=?)"
+                "SEARCH series USING COVERING INDEX series_with_duplicates_by_stage (reading_stage=?)"
             )
         );
     }

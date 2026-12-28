@@ -7,7 +7,11 @@ import android.app.job.JobService
 class BackupJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread({
-            finishing({ BackgroundBackups(this).backUpIfDue() }) { jobFinished(params, false) }
+            val backups = BackgroundBackups(this)
+            finishing({ backups.backUpInJob() }) {
+                jobFinished(params, false)
+                backups.jobEnded()
+            }
         }, "automatic-backup-job").start()
         return true
     }

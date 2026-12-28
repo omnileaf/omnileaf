@@ -10,7 +10,7 @@
   import { resolve } from "$app/paths";
   import { events, type Platform } from "#lib/ipc/bindings.ts";
   import { countCommandsIn } from "#lib/ipc/ipc-activity.ts";
-  import { navigateByItself } from "#lib/navigation/navigate-to.ts";
+  import { navigateByItself, tapBehind } from "#lib/navigation/navigate-to.ts";
   import { ownExcursions } from "#lib/page/own-excursions.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -87,6 +87,10 @@
   });
 
   beforeNavigate((navigation) => {
+    const tap = tapBehind(navigation);
+    if (tap !== undefined) {
+      capture.leavingBy(tap);
+    }
     if (
       navigation.type === "popstate" &&
       !capture.isHistoryMovedByApp &&
@@ -109,6 +113,9 @@
 </script>
 
 <svelte:document
+  onclickcapture={(event: MouseEvent) => {
+    capture.tapped(event);
+  }}
   onvisibilitychange={() => {
     if (document.hidden) {
       void capture.leaveForBackground(ownExcursions.isOpen);

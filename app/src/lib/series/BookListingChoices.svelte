@@ -132,9 +132,10 @@
     },
   );
 
-  const phone = $derived(
-    phonePlatform === undefined ? undefined : PHONE_TOOLS[phonePlatform],
-  );
+  const phone =
+    platform === "ios" || platform === "android"
+      ? PHONE_TOOLS[platform]
+      : undefined;
 
   const order = $derived(orderLabels(phonePlatform)[listing.direction]());
   const orders = $derived(ordersOn(phonePlatform));
@@ -233,7 +234,7 @@
 
 {#snippet sortMenu()}
   <DropdownMenu>
-    {#if phone !== undefined}
+    {#if phonePlatform !== undefined && phone !== undefined}
       <DropdownMenuTrigger>
         {#snippet child({ props })}
           <Button
@@ -330,7 +331,7 @@
   </DropdownMenu>
 {/snippet}
 
-{#if head !== undefined && phone !== undefined}
+{#if head !== undefined && phonePlatform !== undefined && phone !== undefined}
   <div class="flex flex-col gap-md">
     <div class="flex items-center gap-sm min-block-native-target">
       {@render head()}
@@ -369,7 +370,7 @@
         />
       </InputGroup>
     {/if}
-    {#if phone !== undefined}
+    {#if phonePlatform !== undefined && phone !== undefined}
       {#if !isShownReplaced && hasShownChoices}
         {@render phoneShown(phone)}
       {/if}

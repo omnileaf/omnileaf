@@ -1,7 +1,7 @@
 import { BookOpen, CircleCheck, TriangleAlert } from "@lucide/svelte";
 import { flushSync } from "svelte";
 import { toast } from "svelte-sonner";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { type Locator, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -67,6 +67,12 @@ const START_OVER: NoticeAction = {
 
 const placed: HTMLElement[] = [];
 
+const lastMouse = { x: 0, y: 0 };
+
+window.addEventListener("pointermove", ({ clientX, clientY }) => {
+  Object.assign(lastMouse, { x: clientX, y: clientY });
+});
+
 afterEach(async () => {
   await page.viewport(PHONE.width, PHONE.height);
   for (const element of placed.splice(0)) {
@@ -112,6 +118,28 @@ async function renderToasts(platform: Platform = "linux") {
 async function renderToastsOn(platform: Platform) {
   document.documentElement.dataset.platform = platform;
   return renderToasts(platform);
+}
+
+/** Says what a browser says of a mouse that has not moved once something slides in under it. */
+function reportMouseAtRestOver(toast: Locator): void {
+  const place = {
+    pointerType: "mouse",
+    bubbles: true,
+    clientX: lastMouse.x,
+    clientY: lastMouse.y,
+  };
+  const target = cardOf(toast);
+  for (
+    let entered: Element | null = target;
+    entered !== null;
+    entered = entered.parentElement
+  ) {
+    entered.dispatchEvent(
+      new PointerEvent("pointerenter", { ...place, bubbles: false }),
+    );
+  }
+  target.dispatchEvent(new PointerEvent("pointermove", place));
+  flushSync();
 }
 
 function middleOf(element: Element): number {
@@ -316,6 +344,60 @@ test("returns focus to the page heading once an action runs, if where it came fr
   expect(document.activeElement).toBe(heading);
 });
 
+interface ScrolledAway {
+  readonly scroller: HTMLElement;
+  readonly origin: HTMLButtonElement;
+}
+
+function placeOriginScrolledAway(): ScrolledAway {
+  const scroller = placeOnPage("main");
+  scroller.style.cssText = "position: fixed; inset: 0; overflow-y: auto";
+  const origin = document.createElement("button");
+  const filler = document.createElement("div");
+  filler.style.blockSize = "3000px";
+  scroller.append(origin, filler);
+  return { scroller, origin };
+}
+
+const SCROLLED_PX = 900;
+
+for (const { closing, platform, close, place } of [
+  {
+    closing: "a pressed close leaves an Android phone's page where it is",
+    platform: "android",
+    close: (dismiss: Locator) => dismiss.click(),
+    place: SCROLLED_PX,
+  },
+  {
+    closing: "a close made with a key scrolls an Android phone's page",
+    platform: "android",
+    close: () => userEvent.keyboard("{Enter}"),
+    place: 0,
+  },
+  {
+    closing: "a pressed close scrolls the page off Android phones",
+    platform: "linux",
+    close: (dismiss: Locator) => dismiss.click(),
+    place: 0,
+  },
+] as const) {
+  test(`${closing} as focus goes back to where it came from`, async () => {
+    const { scroller, origin } = placeOriginScrolledAway();
+    const notices = await renderToastsOn(platform);
+    notices.show(UNAVAILABLE);
+    const dismiss = page.getByRole("button", { name: "Dismiss" });
+    await expect.element(dismiss).toBeVisible();
+    origin.focus();
+    dismiss.element().focus();
+    scroller.scrollTop = SCROLLED_PX;
+
+    await close(dismiss);
+
+    expect(document.activeElement).toBe(origin);
+    expect(scroller.scrollTop).toBe(place);
+  });
+}
+
 test("withdraws a notice still on screen and keeps the others", async () => {
   const notices = await renderToasts();
   notices.show(UNAVAILABLE);
@@ -379,6 +461,37 @@ test("on Android lets a warning that may lapse go after the Undo time", async ()
     .element(toastSaying(LAPSING.title))
     .toHaveAttribute("data-removed", "true");
 });
+
+test.each([true, false])(
+  "an Undo offer that waits while hidden (%s) keeps its whole time for when the page is seen",
+  async (waitsWhileHidden) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const notices = await renderToastsOn("android");
+    const title = "Library restored";
+    setPageHidden(true);
+    try {
+      notices.offerUndo({ title, undo: () => undefined, waitsWhileHidden });
+      await expect.element(toastSaying(title)).toBeInTheDocument();
+      vi.advanceTimersByTime(UNDO_WINDOW_MS);
+      await expect
+        .element(toastSaying(title))
+        .toHaveAttribute("data-removed", String(!waitsWhileHidden));
+    } finally {
+      setPageHidden(false);
+    }
+    if (!waitsWhileHidden) {
+      return;
+    }
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+    await expect
+      .element(toastSaying(title))
+      .toHaveAttribute("data-removed", "false");
+    vi.advanceTimersByTime(1);
+    await expect
+      .element(toastSaying(title))
+      .toHaveAttribute("data-removed", "true");
+  },
+);
 
 test("on Android keeps a warning that says a change didn't happen until it's dismissed", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -527,6 +640,42 @@ test("holds every toast while the pointer is over the stack", async () => {
   await expect
     .element(toastSaying("Second"))
     .toHaveAttribute("data-removed", "false");
+});
+
+test("lets a toast that comes up under a mouse at rest lapse", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToasts();
+  const before = titled("Before");
+  notices.show(before);
+  await userEvent.hover(toastSaying("Before"));
+  notices.withdraw(before);
+  await expect.element(toastSaying("Before")).not.toBeInTheDocument();
+  notices.show(READY);
+  await expect.element(toastSaying(READY.title)).toBeVisible();
+  reportMouseAtRestOver(toastSaying(READY.title));
+
+  vi.advanceTimersByTime(NOTICE_WINDOW_MS);
+
+  expect(notices.onScreen).toEqual([]);
+});
+
+test("does not start a notice's time again when another page takes it over", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = new Notices();
+  const left = await render(Toasts, {
+    notices,
+    platform: "linux",
+    theme: "light",
+  });
+  notices.show(READY);
+  vi.advanceTimersByTime(NOTICE_WINDOW_MS - 1);
+  await left.unmount();
+  await render(Toasts, { notices, platform: "linux", theme: "light" });
+  flushSync();
+
+  vi.advanceTimersByTime(1);
+
+  expect(notices.onScreen).toEqual([]);
 });
 
 test("holds every toast while focus is in the stack", async () => {
@@ -1307,3 +1456,76 @@ test("drops a waiting notice that is withdrawn before its turn", async () => {
 
   await expect.poll(() => page.getByRole("listitem").elements().length).toBe(0);
 });
+
+for (const { how, isScreenReaderOn, politeness } of [
+  {
+    how: "unspoken to a screen reader that heard it before",
+    isScreenReaderOn: true,
+    politeness: "off",
+  },
+  {
+    how: "to be read out where no screen reader was on to hear it",
+    isScreenReaderOn: false,
+    politeness: "assertive",
+  },
+]) {
+  test(`brings a warning back after an offer closed on an Android phone, ${how}`, async () => {
+    const notices = await madeWayOnAndroid(isScreenReaderOn);
+    const committed = vi.fn();
+    const offer = toastSaying("Letters deleted");
+    notices.offerUndo({
+      title: "Letters deleted",
+      undo: () => undefined,
+      commit: committed,
+    });
+    vi.advanceTimersByTime(UNDO_WINDOW_MS);
+    await expect.element(offer).toBeVisible();
+    expect(committed).not.toHaveBeenCalled();
+
+    await offer.getByRole("button", { name: "Dismiss" }).click();
+
+    await expect.poll(() => politenessOf(UNAVAILABLE)).toBe(politeness);
+    expect(committed).toHaveBeenCalledOnce();
+  });
+}
+
+test("reads a warning out again that its owner took away while it was aside and shows anew", async () => {
+  const notices = await madeWayOnAndroid(true);
+  notices.offerUndo({ title: "Letters deleted", undo: () => undefined });
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  await expect.element(toastSaying("Letters deleted")).toBeVisible();
+  notices.withdraw(UNAVAILABLE);
+  notices.undo();
+
+  notices.show(UNAVAILABLE);
+
+  await expect.poll(() => politenessOf(UNAVAILABLE)).toBe("assertive");
+});
+
+function politenessOf(notice: Notice): string | null | undefined {
+  return [
+    ...document.querySelectorAll("[data-sonner-toast][data-removed='false']"),
+  ]
+    .find(({ textContent }) => textContent.includes(notice.title))
+    ?.getAttribute("aria-live");
+}
+
+/** Shows a warning that makes way for the next offer though a screen reader may be on, as the reader asked for. */
+async function madeWayOnAndroid(isScreenReaderOn: boolean) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.platform = "android";
+  const notices = new Notices(
+    () => ({ ...NEW_UNDO_RULES, waitsForScreenReader: false }),
+    undefined,
+    undefined,
+    () => Promise.resolve(isScreenReaderOn),
+  );
+  await render(Toasts, { notices, platform: "android", theme: "light" });
+  notices.show(UNAVAILABLE);
+  await expect.poll(() => politenessOf(UNAVAILABLE)).toBe("assertive");
+  return notices;
+}

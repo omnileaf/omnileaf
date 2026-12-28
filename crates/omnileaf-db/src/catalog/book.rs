@@ -1,6 +1,7 @@
 use omnileaf_sync_proto::{BookId, Fingerprint, FingerprintKind, SeriesId};
 use rusqlite::{
-    Connection, OptionalExtension, Statement, Transaction, params_from_iter, types::Value,
+    CachedStatement, Connection, OptionalExtension, Statement, Transaction, params_from_iter,
+    types::Value,
 };
 
 use crate::{
@@ -114,11 +115,11 @@ pub(crate) enum Filing {
 
 pub(crate) struct BookFiler<'t> {
     filing: Filing,
-    add: Statement<'t>,
-    move_to_series: Statement<'t>,
-    series_exists: Statement<'t>,
-    fill_name_language: Statement<'t>,
-    page_count: Statement<'t>,
+    add: CachedStatement<'t>,
+    move_to_series: CachedStatement<'t>,
+    series_exists: CachedStatement<'t>,
+    fill_name_language: CachedStatement<'t>,
+    page_count: CachedStatement<'t>,
 }
 
 #[derive(Clone, Debug)]
@@ -141,7 +142,8 @@ impl NewBook {
 
 #[tracing::instrument(skip_all, fields(book = %book.id(), series = %book.series))]
 pub fn add_book(transaction: &Transaction<'_>, book: &NewBook) -> Result<(), Error> {
-    if insert(&mut transaction.prepare(ADD_BOOK)?, book)? == 0 {
+    let mut add = transaction.prepare_cached(ADD_BOOK)?;
+    if insert(&mut add, book)? == 0 {
         return Err(Error::UnknownSeries { id: book.series });
     }
     Ok(())
@@ -162,11 +164,11 @@ impl<'t> BookFiler<'t> {
         };
         Ok(Self {
             filing,
-            add: transaction.prepare(add)?,
-            move_to_series: transaction.prepare(move_to_series)?,
-            series_exists: transaction.prepare(SERIES_EXISTS)?,
-            fill_name_language: transaction.prepare(FILL_NAME_LANGUAGE)?,
-            page_count: transaction.prepare(RECORD_PAGE_COUNT)?,
+            add: transaction.prepare_cached(add)?,
+            move_to_series: transaction.prepare_cached(move_to_series)?,
+            series_exists: transaction.prepare_cached(SERIES_EXISTS)?,
+            fill_name_language: transaction.prepare_cached(FILL_NAME_LANGUAGE)?,
+            page_count: transaction.prepare_cached(RECORD_PAGE_COUNT)?,
         })
     }
 
@@ -310,13 +312,16 @@ mod tests {
     use rusqlite::Connection;
 
     use super::*;
-    use crate::{Database, catalog::RootId, scratch::ScratchLibrary};
+    use crate::{
+        Database, catalog::RootId, scratch::ScratchLibrary, sql_functions::add_sql_functions,
+    };
 
     #[test]
     fn refuses_a_book_whose_series_is_missing_from_the_catalog() {
         let scratch = ScratchLibrary::new("book-unknown-series");
         drop(Database::open(&scratch.config).unwrap());
         let mut connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
         let transaction = connection.transaction().unwrap();
         let book = NewBook {
             fingerprint: Fingerprint::pmf1([ImageEntry { crc32: 1, size: 1 }]).unwrap(),

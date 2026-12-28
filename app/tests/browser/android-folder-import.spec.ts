@@ -13,11 +13,13 @@ import {
   test,
 } from "./fixtures.ts";
 import { folderRow, goToStep, openFolderGuide } from "./first-launch-steps.ts";
+import { expectNoticeUp } from "./notice-shown.ts";
 
 const FIRST = { name: "Comics", location: "Internal storage › Comics" };
 const SECOND = { name: "Manga", location: "SD card › Manga" };
 const SCAN_CHANGED = "folder-scan-changed";
 const UNDO_WINDOW_MS = 10_000;
+const PAUSED_AHEAD_MS = 10_000;
 
 type WireScan = Awaited<ReturnType<FakeBackend["libraryFolderScans"]>>[number];
 
@@ -35,6 +37,11 @@ function importState(scan: number, folder: typeof FIRST): WireScan {
           : { kind: "queued" },
     },
   };
+}
+
+async function stopTheClock(page: Page): Promise<void> {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + PAUSED_AHEAD_MS);
 }
 
 for (const entry of ["first launch", "Settings Library"] as const) {
@@ -113,9 +120,12 @@ for (const entry of ["first launch", "Settings Library"] as const) {
         await page.goBack();
       } else {
         await page.getByRole("link", { name: "Back to Settings" }).click();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Settings" }),
+        ).toBeFocused();
         await page
+          .getByRole("main")
           .getByRole("link", { name: /^Library/ })
-          .first()
           .click();
       }
       await expect(first.getByText(/Counting/)).toBeVisible();
@@ -129,6 +139,7 @@ for (const entry of ["first launch", "Settings Library"] as const) {
       expect(cancelled).toEqual([]);
 
       await removeFirst.click();
+      await expectNoticeUp(page, `${FIRST.name} removed`);
       await page.clock.runFor(UNDO_WINDOW_MS);
       await expect.poll(() => cancelled).toEqual([1]);
       await emitFakeEvent(page, SCAN_CHANGED, importState(1, FIRST));
@@ -152,6 +163,7 @@ for (const entry of ["first launch", "Settings Library"] as const) {
       await expect(removeSecond).toBeEnabled();
 
       await removeSecond.click();
+      await expectNoticeUp(page, `${SECOND.name} removed`);
       await page.clock.runFor(UNDO_WINDOW_MS);
       await expect.poll(() => cancelled).toEqual([1, 2]);
       await expect(second).toHaveCount(0);
@@ -189,6 +201,7 @@ test.describe("the sample's folders being imported", { tag: "@native" }, () => {
     const counting = folderRow(page, "Sample Weekly");
     const waiting = folderRow(page, "Sample Monthly");
     await expect(waiting.getByText(/Waiting to count/)).toBeVisible();
+    await stopTheClock(page);
 
     await counting
       .getByRole("button", { name: "Remove Sample Weekly" })

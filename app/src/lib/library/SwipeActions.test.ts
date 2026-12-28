@@ -1,11 +1,27 @@
 import { flushSync } from "svelte";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 import { ACT_PAST_OPEN_PX } from "#lib/series/row-swipe.svelte.ts";
-import { swipeAcross } from "../../../tests/components/row-swipe-finger";
+import {
+  easingToken,
+  forgetMotionStates,
+  holdStill,
+  OTHER_THAN_ANDROID_PHONES,
+  PHONE,
+  reduceMotionInTheMediaQuery,
+  removeAnimationsOnThePhone,
+  transitionsOn,
+} from "../../../tests/components/motion-states";
+import {
+  swipeAcross,
+  touchedAt,
+} from "../../../tests/components/row-swipe-finger";
 import type { SwipeSide } from "#lib/series/swipe.ts";
 
 import type { SwipeAction } from "./SwipeActions.svelte";
@@ -128,3 +144,165 @@ test("runs the full swipe when an open row is swiped on past the margin", async 
 
   expect(shown.ran).toEqual(["full swipe"]);
 });
+
+function actionNamed(name: string): HTMLElement {
+  const action = page.getByRole("button", { name }).element();
+  if (!(action instanceof HTMLElement)) {
+    throw new Error(`no ${name} action`);
+  }
+  return action;
+}
+
+for (const { dir, toward } of [
+  { dir: "ltr", toward: -1 },
+  { dir: "rtl", toward: 1 },
+] as const) {
+  test(`takes a press on an action from the moment the row opens, while it still slides off it, in ${dir} text`, async () => {
+    const shown = await renderRow({ dir });
+
+    swipeAcross(shown.row, toward * shown.widthPx * SHORT_SWIPE);
+    flushSync();
+
+    const rename = actionNamed("rename Seinen");
+    expect(transitionsOn(shown.row)).toHaveLength(1);
+    expect(rename.contains(touchedAt(rename))).toBe(true);
+  });
+}
+
+test("takes no press on an action from the moment the row closes, while it still slides back over it", async () => {
+  const shown = await renderRow();
+  swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
+  flushSync();
+  await Promise.all(shown.row.getAnimations().map((each) => each.finished));
+
+  shown.row.click();
+  flushSync();
+
+  const remove = actionNamed("delete Seinen");
+  expect(transitionsOn(shown.row)).toHaveLength(1);
+  expect(remove.contains(touchedAt(remove))).toBe(false);
+});
+
+test("closes an open row pressed beside its actions, and runs nothing", async () => {
+  const shown = await renderRow();
+  swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
+  flushSync();
+  await Promise.all(shown.row.getAnimations().map((each) => each.finished));
+
+  await page
+    .getByRole("listitem")
+    .click({ position: { x: JUST_PAST_ACTIONS_PX, y: JUST_PAST_ACTIONS_PX } });
+  flushSync();
+
+  expect(Number.parseFloat(shown.row.style.translate)).toBe(0);
+  expect(shown.ran).toEqual([]);
+});
+
+test("runs the full swipe when a finger on an open row beside its actions swipes on past the margin", async () => {
+  const shown = await renderRow();
+  swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
+  flushSync();
+  const { left, top } = shown.row.parentElement?.getBoundingClientRect() ?? {
+    left: 0,
+    top: 0,
+  };
+  const beside = document.elementFromPoint(
+    left + JUST_PAST_ACTIONS_PX,
+    top + JUST_PAST_ACTIONS_PX,
+  );
+
+  swipeAcross(beside ?? document.body, -PAST_MARGIN_PX);
+
+  expect(shown.ran).toEqual(["full swipe"]);
+});
+
+afterEach(async () => {
+  await forgetMotionStates();
+});
+
+interface Settling {
+  readonly row: readonly { readonly ms: number; readonly easing: string }[];
+  readonly actions: readonly { readonly ms: number; readonly easing: string }[];
+}
+
+async function openedOn(
+  platform: Platform,
+  screen: { width: number; height: number } = PHONE,
+): Promise<Settling> {
+  followCorePlatform(platform);
+  await page.viewport(screen.width, screen.height);
+  const shown = await renderRow();
+  const strip = shown.row.nextElementSibling;
+  if (strip === null) {
+    throw new Error("the row has no actions");
+  }
+
+  swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
+  flushSync();
+
+  const timing = ({ ms, easing }: { ms: number; easing: string }) => ({
+    ms,
+    easing,
+  });
+  return {
+    row: transitionsOn(shown.row).map(timing),
+    actions: transitionsOn(strip).map(timing),
+  };
+}
+
+test("settles an Android phone row on the spatial spring as its actions fade in on effects", async () => {
+  expect(await openedOn("android")).toEqual({
+    row: [{ ms: 450, easing: easingToken("spatial") }],
+    actions: [{ ms: 233, easing: easingToken("effects") }],
+  });
+});
+
+for (const [state, enter] of [
+  ["under reduced motion", reduceMotionInTheMediaQuery],
+  ["once the phone removes animations", removeAnimationsOnThePhone],
+  [
+    "with Sheets and menus off",
+    () => {
+      holdStill("sheets");
+    },
+  ],
+] as const) {
+  test(`puts an Android phone row and its actions in place at once ${state}`, async () => {
+    await enter();
+
+    expect(await openedOn("android")).toEqual({ row: [], actions: [] });
+  });
+}
+
+for (const { where, platform, screen } of OTHER_THAN_ANDROID_PHONES) {
+  for (const [state, enter] of [
+    ["", () => undefined],
+    [
+      " with Sheets and menus off",
+      () => {
+        holdStill("sheets");
+      },
+    ],
+    [
+      " with Navigation off",
+      () => {
+        holdStill("navigation");
+      },
+    ],
+  ] as const) {
+    test(`keeps ${where}'s row settling over the slide on the plain ease${state}`, async () => {
+      enter();
+
+      expect(await openedOn(platform, screen)).toEqual({
+        row: [{ ms: 350, easing: "ease" }],
+        actions: [{ ms: 350, easing: "ease" }],
+      });
+    });
+  }
+
+  test(`puts ${where}'s row in place at once under reduced motion`, async () => {
+    await reduceMotionInTheMediaQuery();
+
+    expect(await openedOn(platform, screen)).toEqual({ row: [], actions: [] });
+  });
+}

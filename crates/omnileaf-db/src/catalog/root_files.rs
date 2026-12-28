@@ -8,7 +8,7 @@ use crate::{
     adult_content::{AdultHiding, in_hidden_adult_series},
     catalog::{
         DETAILS_READER_VERSION, RootId,
-        emptied_series_place::{RemovedFile, remember_emptied_places},
+        emptied_series_place::{RemovedFile, RemovedFiles, remember_emptied_places},
         folder_joins::forget_emptied_folders,
         native_path,
         stored_id::stored_id,
@@ -84,26 +84,28 @@ pub fn remove_book_files(
 ) -> Result<Vec<BookId>, Error> {
     let removed = delete_book_files_leaving_no_place(connection, root, locations)?;
     remember_emptied_places(connection, root, &removed)?;
-    Ok(removed.into_iter().map(|file| file.book).collect())
+    Ok(removed.files.into_iter().map(|file| file.book).collect())
 }
 
 pub(crate) fn delete_book_files_leaving_no_place<'a>(
     connection: &Connection,
     root: RootId,
     locations: &'a [PathBuf],
-) -> Result<Vec<RemovedFile<'a>>, Error> {
+) -> Result<RemovedFiles<'a>, Error> {
     let mut remove = connection.prepare(REMOVE_FILE)?;
-    let mut removed = Vec::with_capacity(locations.len());
+    let mut files = Vec::with_capacity(locations.len());
     for location in locations {
         let book: Option<BookId> = remove
             .query_row((root.0, native_path::to_bytes(location)), |row| {
                 stored_id(row, "book_id")
             })
             .optional()?;
-        removed.extend(book.map(|book| RemovedFile { book, location }));
+        files.extend(book.map(|book| RemovedFile { book, location }));
     }
-    forget_emptied_folders(connection, root, locations)?;
-    Ok(removed)
+    Ok(RemovedFiles {
+        files,
+        left_series: forget_emptied_folders(connection, root, locations)?,
+    })
 }
 
 fn stored_file(row: &Row<'_>) -> rusqlite::Result<StoredFile> {

@@ -1,3 +1,4 @@
+import { flushSync } from "svelte";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -6,6 +7,11 @@ import "../../app.css";
 
 import type { SeriesBook } from "#lib/ipc/bindings.ts";
 import { followCorePlatform, type PhonePlatform } from "#lib/page/platform.ts";
+
+import {
+  swipeAcross,
+  touchedAt,
+} from "../../../tests/components/row-swipe-finger";
 
 import { book } from "./book-fixture.ts";
 import BookListHarness from "./BookListHarness.svelte";
@@ -75,6 +81,26 @@ test("keeps an iPhone's book row titles as they were", async () => {
     rowHeight: 72,
   });
 });
+
+const SHORT_SWIPE_PX = 90;
+
+for (const platform of ["ios", "android"] as const) {
+  test(`takes a press on a book's swipe action from the moment the row opens, while it still slides off it, on ${platform}`, async () => {
+    await rowsOn(platform);
+    const row = document.querySelector("[data-swiped]");
+    if (row === null) {
+      throw new Error("no book row to swipe");
+    }
+
+    swipeAcross(row, SHORT_SWIPE_PX);
+    flushSync();
+
+    const action = document.querySelector("[data-swipe-action]");
+    expect(row.getAnimations()).toHaveLength(1);
+    expect(touchedAt(row)?.closest("a")).toBe(null);
+    expect(action?.contains(touchedAt(action))).toBe(true);
+  });
+}
 
 const AWAY_BOOKS = [
   { ...book(1, { state: "read" }), file: { kind: "notConnected" } },

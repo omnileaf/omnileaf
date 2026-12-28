@@ -10,8 +10,12 @@
     Trash,
   } from "@lucide/svelte";
   import { ContextMenu } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
 
+  import {
+    getAnimationsSetting,
+    hasAnimationsSetting,
+  } from "#lib/appearance/animations.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
@@ -36,16 +40,21 @@
   import { m } from "#lib/paraglide/messages.js";
   import {
     columnsOf,
+    type GridRows,
     movedTo,
     type Reveal,
   } from "#lib/virtual-grid/grid-keys.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { AndroidMotion, fadeIn } from "#lib/page/android-motion.svelte.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { showFolderLabel } from "#lib/page/show-file.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
+  import { areaOf, isIn } from "#lib/virtual-grid/held-row.ts";
+  import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
+  import { CoverMoves, VIEW_FADE } from "./cover-moves.ts";
   import { coverTileName } from "./cover-tile-name.ts";
   import CoverBadges from "./CoverBadges.svelte";
   import ContinueDisc from "./ContinueDisc.svelte";
@@ -58,6 +67,12 @@
   import { listRowLook } from "./list-row-look.ts";
   import { type MacTableRowLook, macTableRowLook } from "./mac-table-row.ts";
   import DragBox from "./DragBox.svelte";
+  import {
+    type KeptPlace,
+    type LayoutChange,
+    libraryPlace,
+    nearestTo,
+  } from "./library-place.ts";
   import { DragSelect } from "./drag-select.svelte";
   import ListCover from "./ListCover.svelte";
   import { isNotConnected } from "./not-connected";
@@ -93,6 +108,7 @@
     menu,
     adultTreatment = "blur",
     isInactive = false,
+    group,
   }: {
     series: readonly LibrarySeries[];
     isComplete: boolean;
@@ -106,6 +122,7 @@
     menu?: SeriesMenuActions;
     adultTreatment?: AdultTreatment;
     isInactive?: boolean;
+    group?: string | undefined;
   } = $props();
 
   interface DisplayLayout {
@@ -195,6 +212,12 @@
 
   const revealed = new SvelteSet<SeriesId>();
 
+  function travelsFrom(one: LibrarySeries): "tile" | undefined {
+    return isAway(one) || (one.isAdult && adultTreatment !== "show")
+      ? undefined
+      : "tile";
+  }
+
   function isVeiled(one: LibrarySeries): boolean {
     return adultTreatment !== "show" && one.isAdult && !revealed.has(one.id);
   }
@@ -272,9 +295,171 @@
     if (next === index) {
       return;
     }
-    const shown = await reveal?.(next);
-    shown?.querySelector<HTMLElement>("[data-pickable-link]")?.focus();
+    await focusAt(next);
     selectAt(next, event.shiftKey);
+  }
+
+  async function focusAt(index: number): Promise<void> {
+    const shown = await reveal?.(index);
+    shown?.querySelector<HTMLElement>("[data-pickable-link]")?.focus();
+  }
+
+  let host: HTMLDivElement | undefined = $state();
+  let rows: GridRows | undefined;
+  const place = libraryPlace();
+  const animations = hasAnimationsSetting()
+    ? getAnimationsSetting()
+    : undefined;
+  const canMoveCovers = $derived(
+    !usesStandIns && animations?.moves("navigation") === true,
+  );
+  const moves = new CoverMoves();
+  const viewMotion = new AndroidMotion("navigation");
+  let viewFade: Animation | undefined;
+  let drawnSeries = untrack(() => series);
+  let drawnView = untrack(() => view);
+  let settledChange: LayoutChange | undefined = place?.settledChange;
+
+  $effect(() => {
+    if (place === undefined || host === undefined || isInactive) {
+      return;
+    }
+    const grid = host;
+    return untrack(() =>
+      rows === undefined
+        ? undefined
+        : place.join({
+            host: grid,
+            group,
+            get drawn() {
+              return drawnSeries;
+            },
+            get series() {
+              return series;
+            },
+            rows,
+          }),
+    );
+  });
+
+  $effect.pre(() => {
+    if (!canMoveCovers) {
+      moves.stop();
+    }
+  });
+
+  $effect.pre(() => {
+    const drawing = { series, view };
+    untrack(() => {
+      const isReplaced = drawing.series !== drawnSeries;
+      const isRestyled = drawing.view !== drawnView;
+      if ((isReplaced || isRestyled) && !isInactive) {
+        void keepPlace(isReplaced);
+      }
+      drawnSeries = drawing.series;
+      drawnView = drawing.view;
+    });
+  });
+
+  function isAwaited(isReplaced: boolean): boolean {
+    const change = place?.change;
+    return (
+      change !== undefined &&
+      change !== settledChange &&
+      (change.kind === "view" || isReplaced)
+    );
+  }
+
+  async function keepPlace(isReplaced: boolean): Promise<void> {
+    if (place === undefined || host === undefined) {
+      return;
+    }
+    if (!isAwaited(isReplaced)) {
+      const focused = focusedInView(host);
+      await place.holdOn();
+      await keepFocus(focused);
+      return;
+    }
+    const change = place.change;
+    settledChange = change;
+    const grid = host;
+    const focused = grid.contains(document.activeElement)
+      ? document.activeElement?.closest<HTMLElement>("[data-series-id]")
+          ?.dataset.seriesId
+      : undefined;
+    const wasMoving = moves.stop();
+    viewFade?.cancel();
+    const isSwitched =
+      (view.display === "list") !== (drawnView.display === "list");
+    const from =
+      change?.moves === true &&
+      !place.isScrolling &&
+      canMoveCovers &&
+      !wasMoving &&
+      view.display === drawnView.display
+        ? moves.places(
+            grid,
+            series.filter((one) => travelsFrom(one) !== undefined),
+          )
+        : undefined;
+    const landing = await place.settle();
+    if (settledChange !== change || !grid.isConnected) {
+      return;
+    }
+    if (focused !== undefined && document.activeElement === document.body) {
+      (linkOf(grid, focused) ?? linkOf(grid, landing?.id))?.focus({
+        preventScroll: true,
+      });
+    }
+    if (from !== undefined && canMoveCovers) {
+      moves.play(grid, from);
+    }
+    if (isSwitched) {
+      viewFade = fadeIn(grid, VIEW_FADE, viewMotion.allowed);
+    }
+  }
+
+  function focusedInView(
+    grid: HTMLElement,
+  ): Pick<KeptPlace, "order" | "index"> | undefined {
+    const cell = grid.contains(document.activeElement)
+      ? document.activeElement?.closest<HTMLElement>("[data-series-id]")
+      : undefined;
+    if (
+      cell == null ||
+      !isIn(areaOf(scrollerOf(grid)), cell.getBoundingClientRect())
+    ) {
+      return undefined;
+    }
+    const order = drawnSeries;
+    const index = order.findIndex(({ id }) => id === cell.dataset.seriesId);
+    return index === -1 ? undefined : { order, index };
+  }
+
+  /** A cover that a new list leaves out, or moves far from the rows drawn, takes the focus along with it. */
+  async function keepFocus(
+    focused: Pick<KeptPlace, "order" | "index"> | undefined,
+  ): Promise<void> {
+    await tick();
+    if (focused === undefined || document.activeElement !== document.body) {
+      return;
+    }
+    const kept = nearestTo(focused, (id) => rows?.has(id) === true);
+    const index = series.findIndex(({ id }) => id === kept);
+    if (index !== -1) {
+      await focusAt(index);
+    }
+  }
+
+  function linkOf(
+    grid: HTMLElement,
+    id: string | undefined,
+  ): HTMLElement | null {
+    return id === undefined
+      ? null
+      : grid.querySelector<HTMLElement>(
+          `[data-series-id="${CSS.escape(id)}"] [data-pickable-link]`,
+        );
   }
 
   function selectAt(index: number, isExtending: boolean): void {
@@ -442,6 +627,10 @@
       : undefined;
   }
 
+  /** What a row's height turns on besides its series and the room it has. */
+  const drawnAs = $derived(
+    JSON.stringify([view, usesStandIns, isSelecting, blendsWithWindow]),
+  );
   const coversPerRow = $derived(
     SCREEN_SIZES.map(
       (size) => `--${size}-covers-per-row: ${String(view.coversPerRow[size])}`,
@@ -494,7 +683,7 @@
             aria-hidden={tileName !== undefined || undefined}
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
-              VEIL_HOST,
+              veiled && VEIL_HOST,
               tile.cover,
               pickedRing(one),
             ]}
@@ -504,6 +693,7 @@
                 cover={shown.cover}
                 {coverUrl}
                 isBlurred={veiled}
+                travelCover={travelsFrom(one)}
                 {artwork}
               />
               {#if veiled}
@@ -511,9 +701,12 @@
                   onPointer={canHover.current}
                   showsHint={showsRevealHint}
                 />
-              {:else}
-                <CoverBadges series={one} onCovers={view.onCovers} />
               {/if}
+              {#snippet badges()}
+                {#if !veiled}
+                  <CoverBadges series={one} onCovers={view.onCovers} />
+                {/if}
+              {/snippet}
             </NotConnectedDim>
             {#if away}
               <NotConnectedMark class={tile.notConnected?.place ?? ""} />
@@ -632,7 +825,7 @@
         aria-hidden={tileName !== undefined || undefined}
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
-          VEIL_HOST,
+          veiled && VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}
@@ -642,13 +835,17 @@
             cover={shown.cover}
             {coverUrl}
             isBlurred={veiled}
+            travelCover={travelsFrom(one)}
             {artwork}
           />
           {#if veiled}
             <AdultVeil onPointer={canHover.current} showsHint={false} />
-          {:else}
-            <CoverBadges series={one} onCovers={view.onCovers} />
           {/if}
+          {#snippet badges()}
+            {#if !veiled}
+              <CoverBadges series={one} onCovers={view.onCovers} />
+            {/if}
+          {/snippet}
         </NotConnectedDim>
         {#if marksPicks && !away}
           <SelectionMark
@@ -740,21 +937,29 @@
         title={shown.title}
         class={[
           "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
-          VEIL_HOST,
+          veiled && VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}
       >
         <NotConnectedDim isOn={away}>
-          <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
+          <CoverImage
+            cover={shown.cover}
+            {coverUrl}
+            isBlurred={veiled}
+            travelCover={travelsFrom(one)}
+          />
           {#if veiled}
             <AdultVeil
               onPointer={canHover.current}
               showsHint={showsRevealHint}
             />
-          {:else}
-            <CoverBadges series={one} onCovers={view.onCovers} />
           {/if}
+          {#snippet badges()}
+            {#if !veiled}
+              <CoverBadges series={one} onCovers={view.onCovers} />
+            {/if}
+          {/snippet}
         </NotConnectedDim>
         {#if away}
           <NotConnectedMark class={tile.notConnected?.place ?? ""} />
@@ -808,6 +1013,7 @@
           cover={shown.cover}
           {coverUrl}
           isBlurred={isVeiled(one)}
+          travelCover={travelsFrom(one)}
           class="rounded-list-cover inline-list-cover"
         />
         <span data-slot="item-title" class="truncate">{shown.title}</span>
@@ -873,6 +1079,7 @@
             cover={shown.cover}
             {coverUrl}
             isBlurred={veiled}
+            travelCover={travelsFrom(one)}
             class={[rowLook.cover, dimmed(one)]}
           />
           {#if !isIosPhone && !androidPhone.isOn && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}
@@ -980,7 +1187,7 @@
     oncontextmenu={noteMenuSeries}
     onkeydown={onCoverKeys}
   >
-    <div class="relative" {@attach dragSelect?.attach}>
+    <div bind:this={host} class="relative" {@attach dragSelect?.attach}>
       {#if isMacTable}
         <div
           aria-hidden="true"
@@ -1005,8 +1212,13 @@
         class={layout.list}
         style={coversPerRow}
         cell={layout.cell}
+        {drawnAs}
+        isHeld={() => place?.isHolding === true}
         onRevealReady={(ready: Reveal) => {
           reveal = ready;
+        }}
+        onRowsReady={(ready: GridRows) => {
+          rows = ready;
         }}
       />
       {#if dragSelect?.box !== undefined}

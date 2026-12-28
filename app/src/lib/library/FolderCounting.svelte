@@ -3,10 +3,11 @@
   import Spinner from "#lib/components/ui/spinner/spinner.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
   import type { CountingLook } from "./counting-look";
   import type { FolderOutcome } from "./followed-add.svelte";
   import type { RescanStatus } from "./rescans.svelte";
-  import { scanFill } from "./scan-count.svelte";
+  import { readSoFar, scanFill } from "./scan-count.svelte";
   import type { ScanStep } from "./scan-step";
 
   const SMALL_SPINNER_SIZE = 12;
@@ -15,16 +16,19 @@
 
   let {
     outcome,
+    folder,
     look = "words",
     inList = false,
     place,
   }: {
     outcome: FolderOutcome | RescanStatus | { readonly kind: "queued" };
+    folder: string;
     look?: CountingLook;
     inList?: boolean;
     place?: string | undefined;
   } = $props();
 
+  const android = new AndroidPhone();
   const step = $derived(
     outcome.kind === "finding" || outcome.kind === "reading"
       ? outcome
@@ -35,26 +39,32 @@
     if (outcome.kind === "queued") {
       return m.library_folder_waiting_to_count();
     }
-    if (step.kind === "reading") {
-      return m.library_scan_progress({
-        scanned: step.scanned,
-        total: step.total,
-      });
+    const read = readSoFar(step);
+    if (read !== undefined) {
+      return m.library_scan_progress(read);
     }
-    return step.found > 0
+    return step.kind === "finding" && step.found !== null && step.found > 0
       ? m.library_folder_counting_so_far({ found: step.found })
       : m.library_folder_counting();
   });
 </script>
 
 {#snippet spinner()}
-  <Spinner
-    size={inList ? LIST_SPINNER_SIZE : SMALL_SPINNER_SIZE}
+  <span
+    role={android.isOn ? "progressbar" : undefined}
+    aria-label={android.isOn
+      ? m.library_folder_counting_name({ name: folder })
+      : undefined}
     class={[
-      "shrink-0",
+      android.isOn ? "flex shrink-0" : "contents",
       look === "words-and-bar" && "android:max-medium:hidden",
     ]}
-  />
+  >
+    <Spinner
+      size={inList ? LIST_SPINNER_SIZE : SMALL_SPINNER_SIZE}
+      class="shrink-0"
+    />
+  </span>
 {/snippet}
 
 <span

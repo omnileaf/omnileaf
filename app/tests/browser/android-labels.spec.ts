@@ -25,6 +25,7 @@ import { overlaps, textClippedUnmarked } from "./text-fit.ts";
 
 const HELD_MS = 800;
 const CHIP_GAP_PX = 8;
+const CHECK_FROM_SHEET_END = 35;
 const NARROW_PHONE_WIDTHS = [360, 320];
 const PHONE_HEIGHT = 800;
 const SERIES_PICKED = 3;
@@ -239,7 +240,7 @@ test.describe(
       expect((await boxOf(title)).x - sheetBox.x).toBeCloseTo(16, 0);
       expect(
         sheetBox.x + sheetBox.width - (boxBox.x + boxBox.width),
-      ).toBeLessThanOrEqual(32);
+      ).toBeCloseTo(CHECK_FROM_SHEET_END, 0);
       expect(boxBox.x).toBeGreaterThan(sheetBox.x + sheetBox.width / 2);
       await expect(box.locator("xpath=../..")).toHaveCSS(
         "border-top-width",
@@ -602,6 +603,7 @@ async function addUnbrokenTag(sheet: Locator): Promise<void> {
   await sheet.getByRole("button", { name: `Add ${UNBROKEN_TAG}` }).click();
 }
 
+/** WebKit can report the scale a chip's confirmation started from after drawing it at full size, so the chip is measured once it is still. */
 async function expectUnbrokenTagInside(
   page: Page,
   sheet: Locator,
@@ -612,6 +614,7 @@ async function expectUnbrokenTagInside(
     .getByRole("listitem")
     .filter({ has: page.getByRole("button", removeName) });
   await expect(remove).toBeVisible();
+  await settle(chip);
   const sheetBox = await boxOf(sheet);
   const removeBox = await boxOf(remove);
 

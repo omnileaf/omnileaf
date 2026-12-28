@@ -6,10 +6,12 @@
     RotateCcwClock,
     Search,
   } from "@lucide/svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
-  import { goto } from "$app/navigation";
+  import { beforeNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { navigating, page } from "$app/state";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
@@ -18,7 +20,8 @@
   import { dateLocale } from "#lib/general/date-locale.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import type { HistoryEntryActions } from "#lib/history/history-entry-actions.ts";
-  import HistoryEntryRow from "#lib/history/HistoryEntryRow.svelte";
+  import HistorySeriesRow from "#lib/history/HistorySeriesRow.svelte";
+  import { historySeries } from "#lib/history/history-series.ts";
   import HistorySearchField from "#lib/history/HistorySearchField.svelte";
   import {
     groupSeconds,
@@ -33,6 +36,13 @@
   } from "#lib/history/history-entry-look.ts";
   import { historyList } from "#lib/history/history-list.svelte.ts";
   import {
+    heldInPlace,
+    historyPlaces,
+    type HistoryPlaces,
+    historyReadTo,
+  } from "#lib/history/held-history.ts";
+  import { getOpenGroupsMemory } from "#lib/history/open-groups.ts";
+  import {
     deviceLocale,
     firstDayOfWeek,
     localDayOf,
@@ -41,6 +51,12 @@
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import {
+    depth,
+    followsHistoryForBack,
+  } from "#lib/navigation/android-back.ts";
+  import { pinRows } from "#lib/navigation/pinned-rows.ts";
+  import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
@@ -48,13 +64,18 @@
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
+  import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { whenInView } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
+  import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
+  import { numberedNames } from "#lib/series-sections/book-number-words.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
   import type { PageProps } from "./$types";
@@ -88,12 +109,40 @@
       : OUTLINED_GO_TO_LIBRARY,
   );
   const width = new WindowWidth();
+  const textScale = new TextScale();
+  const isTextEnlarged = $derived(textScale.shown > 1);
   const entryLook = $derived(historyEntryLook(platform, width.current));
   const headingId = $props.id();
   const android = new AndroidPhone();
 
-  let matching = $state("");
-  let isSearching = $state(false);
+  const openGroupsMemory = getOpenGroupsMemory();
+  const shownAtDepth = depth.level;
+  const openGroups = new SvelteSet(
+    untrack(() =>
+      openGroupsMemory.placeToRestore(
+        navigating.type ?? "enter",
+        shownAtDepth,
+        page.url,
+      ),
+    ),
+  );
+  const historyReturn = getReaderReturns().history;
+  const returned = untrack(() =>
+    historyReturn.take(navigating.type, page.url.pathname),
+  );
+  const returnedTo = returned?.screen;
+  beforeNavigate(({ from, to }) => {
+    if (from === null) {
+      return;
+    }
+    openGroupsMemory.leave(shownAtDepth, from.url, [...openGroups]);
+    if (to?.route.id === READER_ROUTE_ID) {
+      keepForTheWayBack(from.url.pathname);
+    }
+  });
+
+  let matching = $state(returnedTo?.matching ?? "");
+  let isSearching = $state(returnedTo?.isSearching ?? false);
   let wasCleared = $state(false);
   let wideField = $state<HTMLInputElement | null>(null);
   let narrowField = $state<HTMLInputElement | null>(null);
@@ -102,14 +151,39 @@
     today,
     weekStart: weekStartOf(today, firstDayOfWeek(deviceLocale())),
   });
-  const history = historyList(() => ({ kind: "books", matching }));
+  const history = historyList(
+    () => ({
+      kind: "books",
+      matching,
+      ...(screenshotMode.isOn ? {} : { names: numberedNames() }),
+    }),
+    returned === undefined
+      ? undefined
+      : {
+          ...returned.screen.pages,
+          items: historyReadTo(returned.screen.pages.items, returned.booksLeft),
+        },
+  );
+  /** Where the books stay while this visit goes on, until another list is asked for. */
+  let places: HistoryPlaces | undefined = $state.raw(returnedTo?.places);
   const listed = $derived(
     history.list.kind === "loaded"
-      ? { items: history.list.items, isComplete: history.list.isComplete }
+      ? {
+          items:
+            places === undefined
+              ? history.list.items
+              : heldInPlace(history.list.items, places),
+          isComplete: history.list.isComplete,
+        }
       : undefined,
   );
   const groups = $derived(
-    listed === undefined ? [] : historyGroups(listed.items, calendar),
+    listed === undefined
+      ? []
+      : historyGroups(listed.items, calendar).map((group) => ({
+          ...group,
+          series: historySeries(group.entries),
+        })),
   );
 
   const actions: HistoryEntryActions = {
@@ -120,11 +194,15 @@
       void goto(resolve("/(app)/series/[id]", { id: entry.series }));
     },
     remove: (entry) => {
-      void remove(entry);
+      void remove(entry, nextBookInSeries(entry.book));
     },
   };
 
-  async function remove(entry: HistoryEntry): Promise<void> {
+  async function remove(
+    entry: HistoryEntry,
+    nextFocus?: HTMLElement,
+  ): Promise<void> {
+    const origin = document.activeElement;
     const removed = await commands.removeFromHistory(entry.book);
     if (removed.status === "error") {
       noticeFailureOf(
@@ -136,6 +214,9 @@
       return;
     }
     await history.load();
+    if (nextFocus !== undefined) {
+      await restoreRemovalFocus({ previous: nextFocus, origin });
+    }
     notices.offerUndo({
       title: m.history_removed(),
       ...(android.isOn && !undo.rules.isOffered
@@ -174,7 +255,31 @@
 
   function find(text: string): void {
     matching = text;
-    void history.start();
+    void startAfresh();
+  }
+
+  async function startAfresh(): Promise<void> {
+    await history.start();
+    places = undefined;
+  }
+
+  /** Where Back closes the search first, a search still open would make it take a step more, so it is read afresh without one. */
+  function keepForTheWayBack(path: string): void {
+    const pages =
+      history.list.kind === "loaded"
+        ? history.pagesThroughShown(history.list.items.length)
+        : undefined;
+    if (
+      pages !== undefined &&
+      !(isSearching && followsHistoryForBack(platform))
+    ) {
+      historyReturn.keep(path, {
+        matching,
+        isSearching,
+        pages,
+        places: historyPlaces(pages.items, places),
+      });
+    }
   }
 
   async function startSearching(): Promise<void> {
@@ -188,28 +293,103 @@
     find("");
   }
 
+  let rowsArea = $state<HTMLElement | null>(null);
+  $effect.pre(() => {
+    if (listed === undefined || places === undefined) {
+      return;
+    }
+    const area = untrack(() => rowsArea);
+    if (area !== null) {
+      void tick().then(
+        pinRows(area, "[data-history-book], [data-history-series]"),
+      );
+    }
+  });
+
+  const HISTORY_FOCUS_TARGETS = "[data-history-series], [data-history-book]";
+
+  let focusBeforeRefresh: HTMLElement | undefined;
+  $effect.pre(() => {
+    const active = document.activeElement;
+    focusBeforeRefresh =
+      listed !== undefined &&
+      active instanceof HTMLElement &&
+      active.matches(HISTORY_FOCUS_TARGETS)
+        ? active
+        : undefined;
+  });
+
+  function visibleBooks(): HTMLAnchorElement[] {
+    return [
+      ...document.querySelectorAll<HTMLAnchorElement>("[data-history-book]"),
+    ].filter((link) => link.closest("[inert]") === null);
+  }
+
+  function nextBookInSeries(
+    book: HistoryEntry["book"],
+  ): HTMLElement | undefined {
+    const row = visibleBooks()
+      .find((link) => link.dataset.historyBook === book)
+      ?.closest("li");
+    return (
+      (
+        row?.nextElementSibling ?? row?.previousElementSibling
+      )?.querySelector<HTMLElement>("[data-history-book]") ?? undefined
+    );
+  }
+
+  async function restoreRemovalFocus({
+    previous,
+    origin,
+  }: {
+    readonly previous: HTMLElement;
+    readonly origin: Element | null;
+  }): Promise<void> {
+    await tick();
+    const chosen = focusBeforeRefresh;
+    const preferred =
+      chosen?.isConnected && !chosen.closest("[inert]") ? chosen : previous;
+    const book = preferred.dataset.historyBook;
+    const target =
+      book === undefined
+        ? document.getElementById(preferred.id)
+        : visibleBooks().find((link) => link.dataset.historyBook === book);
+    const active = document.activeElement;
+    if (
+      target &&
+      (active === document.body || active === origin || active === target)
+    ) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+
   function moveThroughEntries(event: KeyboardEvent): void {
     const from = event.target;
-    if (!(from instanceof HTMLAnchorElement) || !from.dataset.historyBook) {
+    if (
+      !(from instanceof HTMLElement) ||
+      !from.matches(HISTORY_FOCUS_TARGETS)
+    ) {
       return;
     }
     const links = [
-      ...document.querySelectorAll<HTMLAnchorElement>("[data-history-book]"),
-    ];
+      ...document.querySelectorAll<HTMLElement>(HISTORY_FOCUS_TARGETS),
+    ].filter((link) => link.closest("[inert]") === null);
     const at = links.indexOf(from);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       links[at + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
       return;
     }
-    if (event.key === "Delete") {
+    if (event.key === "Delete" && from.dataset.historyBook !== undefined) {
       event.preventDefault();
       const entry = listed?.items.find(
         ({ book }) => book === from.dataset.historyBook,
       );
       if (entry !== undefined) {
-        (links[at + 1] ?? links[at - 1])?.focus();
-        actions.remove(entry);
+        const next = links[at + 1] ?? links[at - 1];
+        next?.focus();
+        void remove(entry, next);
       }
     }
   }
@@ -221,8 +401,14 @@
 
   endsOnBack(() => isSearching, stopSearching);
 
+  /** The books closed on the way back may not be saved yet, and would be listed as they were before. */
+  async function catchUp(): Promise<void> {
+    await readingReportsFor(document).settled;
+    await history.load();
+  }
+
   onMount(() => {
-    void history.start();
+    void (returned === undefined ? history.start() : catchUp());
     return listenForLibraryChanges(readAgain, reportFailure);
   });
 </script>
@@ -315,9 +501,13 @@
           onclick={stopSearching}
         >
           {#if platform === "android"}
-            <Icon name="arrow-left" />
+            <Icon name="arrow-left" class="rtl:-scale-x-100" />
           {:else}
-            <ArrowLeft size={ICON_SIZE} aria-hidden="true" />
+            <ArrowLeft
+              size={ICON_SIZE}
+              aria-hidden="true"
+              class="rtl:-scale-x-100"
+            />
           {/if}
         </Button>
       {/snippet}
@@ -385,7 +575,11 @@
       title={wasCleared ? m.history_cleared_title() : m.history_empty_title()}
       body={wasCleared ? m.history_cleared_body() : m.history_empty_body()}
     >
-      <a href={resolve("/(app)")} class={[EMPTY_ACTION_GAP, goToLibraryLook]}>
+      <a
+        {@attach keepsRound}
+        href={resolve("/(app)")}
+        class={[EMPTY_ACTION_GAP, goToLibraryLook]}
+      >
         {#if platform === "android"}
           <Icon
             name="library"
@@ -400,7 +594,10 @@
   {/if}
 {:else}
   <div
+    bind:this={rowsArea}
     role="presentation"
+    data-place-rows
+    style:overflow-anchor={places === undefined ? undefined : "none"}
     class="mbs-md flex flex-col gap-md large:mbs-lg android:max-medium:mbs-none android:max-medium:gap-none"
     onkeydown={moveThroughEntries}
   >
@@ -425,12 +622,23 @@
           aria-labelledby={`${headingId}-${String(index)}`}
           class="flex flex-col large:divide-y large:divide-border"
         >
-          {#each group.entries as entry (entry.book)}
-            <HistoryEntryRow
-              {entry}
+          {#each group.series as series (series.key)}
+            <HistorySeriesRow
+              {series}
+              bind:expanded={
+                () => openGroups.has(series.key),
+                (isOpen: boolean) => {
+                  if (isOpen) {
+                    openGroups.add(series.key);
+                  } else {
+                    openGroups.delete(series.key);
+                  }
+                }
+              }
               group={group.name}
               {formats}
               usesStandIns={screenshotMode.isOn}
+              {isTextEnlarged}
               {actions}
               look={entryLook}
             />

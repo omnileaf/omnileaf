@@ -2,16 +2,12 @@ import type { Page } from "@playwright/test";
 
 import {
   accessibilityViolations,
-  boxOf,
   DEFAULT_BACKEND,
   expect,
   settle,
   test,
 } from "./fixtures.ts";
 import { openLongStrip, tallStripBackend } from "./reader-book.ts";
-
-const ROW_START = 16;
-const TWO_LINE_ROW_PX = 72;
 
 test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
@@ -27,44 +23,32 @@ test.describe(
   { tag: "@native" },
   () => {
     test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's list rows");
+      test.skip(platform !== "android", "Android's rows");
     });
 
-    test("sets Reading mode as a flush two-line row that opens a choice dialog", async ({
+    test("offers every reading mode in a menu under its row", async ({
       page,
     }) => {
       await openStripSettings(page);
       const sheet = page.getByRole("dialog", { name: "Reading settings" });
-      const row = sheet.getByRole("button", { name: /^Reading mode/ });
+      const mode = sheet.getByRole("combobox", { name: "Reading mode" });
 
-      await expect(row).toHaveAttribute("aria-haspopup", "dialog");
-      await expect(row).toContainText("Automatic (long strip)");
-      await expect(sheet.getByRole("combobox")).toHaveCount(0);
-      await settle(sheet);
-      expect((await boxOf(row)).height).toBeGreaterThanOrEqual(TWO_LINE_ROW_PX);
-      expect((await boxOf(row)).x).toBe((await boxOf(sheet)).x);
-      expect((await boxOf(row.getByText("Reading mode"))).x).toBe(
-        (await boxOf(sheet)).x + ROW_START,
-      );
-
-      await row.click();
-      await page
-        .getByRole("dialog", { name: "Reading mode" })
-        .getByRole("radio", { name: "Long strip", exact: true })
-        .click();
-      await expect(row).toContainText("Long strip");
+      await expect(mode).toHaveText("Automatic (long strip)");
+      await mode.tap();
+      await page.getByRole("option", { name: "Long strip", exact: true }).tap();
+      await expect(mode).toHaveText("Long strip");
     });
 
     for (const colorScheme of ["light", "dark"] as const) {
-      test(`has no accessibility violations with its mode dialog open in the ${colorScheme} theme`, async ({
+      test(`has no accessibility violations with its mode menu open in the ${colorScheme} theme`, async ({
         page,
       }) => {
         await page.emulateMedia({ colorScheme });
         await openStripSettings(page);
-        await page.getByRole("button", { name: /^Reading mode/ }).click();
-        await expect(
-          page.getByRole("dialog", { name: "Reading mode" }),
-        ).toBeVisible();
+        await page.getByRole("combobox", { name: "Reading mode" }).tap();
+        const menu = page.getByRole("listbox", { name: "Reading mode" });
+        await expect(menu).toBeVisible();
+        await settle(menu);
 
         expect(await accessibilityViolations(page)).toEqual([]);
       });

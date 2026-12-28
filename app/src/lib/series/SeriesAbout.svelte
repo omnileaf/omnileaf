@@ -61,6 +61,7 @@
   import SeriesDetailsList from "./SeriesDetailsList.svelte";
   import SeriesFolderLine from "./SeriesFolderLine.svelte";
   import SeriesSummary from "./SeriesSummary.svelte";
+  import { SeriesView } from "./series-view.svelte.ts";
   import {
     ABOUT_COLUMN,
     ABOUT_DETAILS_CARD,
@@ -68,6 +69,7 @@
     ABOUT_HEAD_AND_CONTINUE,
     ABOUT_LINES,
     ABOUT_META,
+    NOT_CONNECTED_META,
     ABOUT_SUMMARY_AND_DETAILS,
     ABOUT_TAG,
     ABOUT_TAG_LINK,
@@ -129,6 +131,7 @@
     onLabel,
     editing,
     underHead,
+    view = new SeriesView(),
     heading = $bindable(null),
   }: {
     overview: SeriesOverview;
@@ -142,6 +145,7 @@
     onLabel?: (() => void) | undefined;
     editing: DetailEditing;
     underHead?: Snippet | undefined;
+    view?: SeriesView;
     heading?: HTMLHeadingElement | null;
   } = $props();
 
@@ -161,7 +165,6 @@
       : undefined,
   );
 
-  let areDetailsOpen = $state(false);
   let details: HTMLElement | undefined = $state();
 
   const isAndroidPhone = $derived(
@@ -179,7 +182,7 @@
   );
 
   async function showAllCreators(): Promise<void> {
-    areDetailsOpen = true;
+    view.areDetailsOpen = true;
     await tick();
     details?.scrollIntoView({ block: "nearest" });
     details?.focus({ preventScroll: true });
@@ -193,6 +196,7 @@
       {cover}
       {coverUrl}
       isDimmed={isNotConnected}
+      travelCover={usesStandIns || isNotConnected ? undefined : "heading"}
     />
     <div class={ABOUT_LINES}>
       <h1 bind:this={heading} tabindex="-1" class={ABOUT_TITLE}>
@@ -206,7 +210,7 @@
           void showAllCreators();
         }}
       />
-      <p class={ABOUT_META}>
+      <p class={[ABOUT_META, isNotConnected && NOT_CONNECTED_META]}>
         {#if overview.bookCount === 0}
           {m.series_no_books_count()}
         {:else if overview.format === null}
@@ -215,7 +219,9 @@
           {m.series_format_books({ format: overview.format, books })}
         {/if}
         {#if isNotConnected}
-          <NotConnectedTag class="ms-xs align-middle" />
+          <NotConnectedTag
+            class="ms-xs align-middle android:max-medium:ms-none android:max-medium:mbe-2xs"
+          />
         {/if}
       </p>
       {#if folderLine !== undefined}
@@ -240,7 +246,7 @@
   {#if overview.bookCount > 0}
     <div class={ABOUT_SUMMARY_AND_DETAILS}>
       {#if overview.summary !== null}
-        <SeriesSummary summary={overview.summary} />
+        <SeriesSummary summary={overview.summary} {view} />
       {/if}
       {#if overview.tags.length > 0}
         <ul
@@ -320,7 +326,10 @@
           </CardContent>
         </Card>
       {:else}
-        <Collapsible bind:open={areDetailsOpen} class="flex flex-col gap-md">
+        <Collapsible
+          bind:open={view.areDetailsOpen}
+          class="flex flex-col gap-md"
+        >
           {#if detailsRow === undefined}
             <CollapsibleTrigger
               class={cn(SERIES_CONTROL, "justify-between text-foreground")}
@@ -329,7 +338,7 @@
                 <Info size={ICON_SIZE} aria-hidden="true" />
                 {m.series_details()}
               </span>
-              {#if areDetailsOpen}
+              {#if view.areDetailsOpen}
                 <ChevronUp size={ICON_SIZE} aria-hidden="true" />
               {:else}
                 <ChevronDown size={ICON_SIZE} aria-hidden="true" />
@@ -347,7 +356,7 @@
                       <ItemTitle>{m.series_details()}</ItemTitle>
                     </ItemContent>
                     <Icon
-                      name={areDetailsOpen
+                      name={view.areDetailsOpen
                         ? detailsRow.open
                         : detailsRow.closed}
                       class={["shrink-0", detailsRow.chevron]}

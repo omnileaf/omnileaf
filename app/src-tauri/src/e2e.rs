@@ -1,16 +1,34 @@
 use std::{env, path::PathBuf};
 
-use tauri::{AppHandle, Manager};
+use tauri::{
+    AppHandle, Manager, Wry,
+    plugin::{self, TauriPlugin},
+};
 #[cfg(windows)]
-use tauri::{WebviewWindow, Wry, ipc::Invoke};
+use tauri::{WebviewWindow, ipc::Invoke};
 
 const PICKED_FOLDER_VARIABLE: &str = "OMNILEAF_E2E_PICKED_FOLDER";
 const CRASH_REPORT_FOLDER_VARIABLE: &str = "OMNILEAF_E2E_CRASH_REPORTS";
 const SINGLE_INSTANCE_VARIABLE: &str = "OMNILEAF_E2E_SINGLE_INSTANCE";
+const HIDE_DRIVER_ERRORS: &str = r#"
+window.addEventListener("error", (event) => {
+  if (event.error?.message === "stale element reference") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
+"#;
 
 /// Test builds run one app per test beside each other, so the single-instance check applies only where a test asks for it.
 pub(crate) fn wants_single_instance() -> bool {
     env::var_os(SINGLE_INSTANCE_VARIABLE).is_some()
+}
+
+/// A `WebKit` page hears what the test driver's scripts throw when an element is gone, which the app would take for a crash of its own.
+pub(crate) fn hiding_driver_errors() -> TauriPlugin<Wry> {
+    plugin::Builder::new("e2e-driver-errors")
+        .js_init_script(HIDE_DRIVER_ERRORS)
+        .build()
 }
 
 /// Answers the platform's folder picker in test builds, since it is a system dialog the tests can't drive.

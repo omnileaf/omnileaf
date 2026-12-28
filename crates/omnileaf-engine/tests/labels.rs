@@ -6,8 +6,8 @@
 mod support;
 
 use omnileaf_engine::{
-    CategoryId, CategoryRename, LabelChanges, Library, LibraryCategory, LibraryListing, LibraryTab,
-    LibraryTabId, LibraryTag, SeriesId,
+    CategoryId, CategoryRename, Inclusion, LabelChanges, Library, LibraryCategory, LibraryFilter,
+    LibraryListing, LibrarySection, LibraryTab, LibraryTabId, LibraryTag, SeriesId,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
@@ -687,4 +687,96 @@ async fn keeps_a_deleted_tag_empty_when_its_name_is_used_again() {
     labelled.label(0, tagging("storms")).await;
 
     assert_eq!(labelled.tag("storms").await.series_count, 0);
+}
+
+#[tokio::test]
+async fn places_a_series_among_those_of_a_category_whether_or_not_a_filter_lets_it_through() {
+    let labelled = Labelled::open("labels-place").await;
+    labelled.label(3, creating("Shelf")).await;
+    let id = labelled.category("Shelf").await.id;
+    let shelf = LibrarySection::Category { id };
+    let started = LibraryListing {
+        filter: LibraryFilter {
+            started: Inclusion::Only,
+            ..LibraryListing::default().filter
+        },
+        ..LibraryListing::default()
+    };
+    let listed = labelled
+        .library
+        .section_through(shelf.clone(), 2, LibraryListing::default())
+        .await
+        .unwrap();
+    let last = labelled
+        .library
+        .section_through(shelf.clone(), 3, LibraryListing::default())
+        .await
+        .unwrap()
+        .series
+        .pop()
+        .unwrap();
+
+    let place = |section: LibrarySection, listing: LibraryListing| {
+        labelled.library.place_in_section(section, last.id, listing)
+    };
+
+    assert_eq!((listed.series.len(), listed.next.is_some()), (2, true));
+    assert_eq!(
+        place(shelf.clone(), LibraryListing::default())
+            .await
+            .unwrap(),
+        Some(2)
+    );
+    assert_eq!(place(shelf, started).await.unwrap(), Some(0));
+}
+
+#[tokio::test]
+async fn has_no_place_and_no_series_in_a_category_it_does_not_know() {
+    let labelled = Labelled::open("labels-place-unknown").await;
+    let unknown = CategoryId::from("not an id".to_owned());
+    let section = LibrarySection::Category { id: unknown };
+    let [series, ..] = labelled.ids(1)[..] else {
+        panic!("the library holds no series");
+    };
+
+    let place = labelled
+        .library
+        .place_in_section(section.clone(), series, LibraryListing::default())
+        .await
+        .unwrap();
+    let page = labelled
+        .library
+        .section_through(section.clone(), 5, LibraryListing::default())
+        .await
+        .unwrap();
+    let ids = labelled
+        .library
+        .section_series_ids(section, LibraryListing::default().filter)
+        .await
+        .unwrap();
+
+    assert_eq!((place, page.series.len(), ids.len()), (None, 0, 0));
+}
+
+fn sorted(ids: Vec<SeriesId>) -> Vec<String> {
+    let mut sorted: Vec<String> = ids.into_iter().map(String::from).collect();
+    sorted.sort_unstable();
+    sorted
+}
+
+#[tokio::test]
+async fn reads_the_ids_of_every_series_in_a_category() {
+    let labelled = Labelled::open("labels-ids").await;
+    labelled.label(3, creating("Sample Shelf")).await;
+    let shelf = LibrarySection::Category {
+        id: labelled.category("Sample Shelf").await.id,
+    };
+
+    let ids = labelled
+        .library
+        .section_series_ids(shelf, LibraryListing::default().filter)
+        .await
+        .unwrap();
+
+    assert_eq!(sorted(ids), sorted(labelled.ids(3)));
 }

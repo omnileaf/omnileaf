@@ -50,8 +50,8 @@ import {
 import { devToolsFinger, type Finger } from "./touch-finger.ts";
 
 const PAGE_TURN_HELP =
-  "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.";
-const LINUX_PAGE_TURN_HELP = "Slide follows your finger.";
+  "Animated turns follow your finger. With reduced motion a drag still follows it, then settles at once.";
+const LINUX_PAGE_TURN_HELP = "Animated turns follow your finger.";
 const LOOK_KEY = "omnileaf.readerSettings.all";
 const GUIDES_SEEN = [
   "omnileaf.readerGuide.leftToRight",
@@ -137,6 +137,15 @@ async function openBookWith(
     page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
   ).toBeAttached();
   await expect(shownPage(page, 14)).toBeVisible();
+}
+
+async function openBookOnAPausedClock(
+  ...opening: Parameters<typeof openBookWith>
+): Promise<void> {
+  const [page] = opening;
+  await page.clock.install();
+  await openBookWith(...opening);
+  await pauseTheClock(page);
 }
 
 function shownPage(page: Page, number: number): Locator {
@@ -307,6 +316,40 @@ async function slowSlides(page: Page): Promise<void> {
   await page.addStyleTag({
     content: `:root, :root * { --native-duration-slide: ${String(SLOW_SLIDE_MS)}ms !important; }`,
   });
+}
+
+function slidesUnderWay(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect instanceof KeyframeEffect &&
+            animation.effect
+              .getKeyframes()
+              .some((frame) => "translate" in frame),
+        ).length,
+  );
+}
+
+/** WebKit counts a slide from its last frame, so on a slow machine a slide at the reader's own speed can end before the test sees it. */
+async function turnSlowly(
+  page: Page,
+  turn: () => Promise<void>,
+): Promise<void> {
+  await slowSlides(page);
+  await turn();
+  await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+}
+
+async function framesOfASlowTurn(
+  page: Page,
+  turn: () => Promise<void>,
+  numbers: readonly number[],
+): Promise<TurnFrames> {
+  await turnSlowly(page, turn);
+  return framesOfTheTurn(page, numbers);
 }
 
 async function finishSlides(page: Page): Promise<void> {
@@ -527,8 +570,11 @@ test.describe("a book read right to left", () => {
     await expect(upNext(page)).toBeVisible();
     await finishSlides(page);
 
-    await page.keyboard.press("ArrowRight");
-    const { moving, frames } = await framesOfTheTurn(page, [PAGE_COUNT]);
+    const { moving, frames } = await framesOfASlowTurn(
+      page,
+      () => page.keyboard.press("ArrowRight"),
+      [PAGE_COUNT],
+    );
 
     expect(moving).toBeGreaterThan(0);
     expectNear(frames[0]?.[0]?.x, start + width);
@@ -545,8 +591,11 @@ test("carries both pages on together after a drag past the turn, with no frame l
   const width = await pageAreaWidth(page);
   await dragBy(page, -DRAG_PX);
 
-  await page.mouse.up();
-  const { moving, frames } = await framesOfTheTurn(page, [14, 15]);
+  const { moving, frames } = await framesOfASlowTurn(
+    page,
+    () => page.mouse.up(),
+    [14, 15],
+  );
 
   expect(moving).toBeGreaterThan(0);
   expectNear(frames[0]?.[0]?.x, start - DRAG_PX);
@@ -566,8 +615,11 @@ test("springs both pages back together after a drag short of the turn", async ({
   const width = await pageAreaWidth(page);
   await dragBy(page, -SHORT_DRAG_PX);
 
-  await page.mouse.up();
-  const { frames } = await framesOfTheTurn(page, [14, 15]);
+  const { frames } = await framesOfASlowTurn(
+    page,
+    () => page.mouse.up(),
+    [14, 15],
+  );
 
   expectNear(frames[0]?.[0]?.x, start - SHORT_DRAG_PX);
   for (const frame of frames) {
@@ -598,8 +650,11 @@ for (const { way, turn } of TAP_TURNS) {
     const start = await leftOf(shownPage(page, 14));
     const width = await pageAreaWidth(page);
 
-    await turn(page);
-    const { moving, frames } = await framesOfTheTurn(page, [14, 15]);
+    const { moving, frames } = await framesOfASlowTurn(
+      page,
+      () => turn(page),
+      [14, 15],
+    );
 
     expect(moving).toBeGreaterThan(0);
     expectNear(frames[0]?.[1]?.x, start + width);
@@ -661,8 +716,11 @@ test("slides the last page back in from the left on turning back from Up next", 
   await expect(upNext(page)).toBeVisible();
   await finishSlides(page);
 
-  await page.keyboard.press("ArrowLeft");
-  const { moving, frames } = await framesOfTheTurn(page, [PAGE_COUNT]);
+  const { moving, frames } = await framesOfASlowTurn(
+    page,
+    () => page.keyboard.press("ArrowLeft"),
+    [PAGE_COUNT],
+  );
 
   expect(moving).toBeGreaterThan(0);
   expectNear(frames[0]?.[0]?.x, start - width);
@@ -681,8 +739,11 @@ test("brings the last page back from the left with a drag back from Up next", as
   await expect(upNext(page)).toBeVisible();
   await finishSlides(page);
 
-  await dragUnderneath(page, DRAG_PX);
-  const { frames } = await framesOfTheTurn(page, [PAGE_COUNT]);
+  const { frames } = await framesOfASlowTurn(
+    page,
+    () => dragUnderneath(page, DRAG_PX),
+    [PAGE_COUNT],
+  );
 
   expectNear(frames[0]?.[0]?.x, start - width + DRAG_PX);
   expectNear(frames.at(-1)?.[0]?.x, start);
@@ -864,8 +925,11 @@ test.describe("the first book of a series", () => {
     await dragBy(page, DRAG_PX);
     const dragged = await cellsOfTheTurn(page, AT_REST);
     expectNear(await leftOf(shownPage(page, 1)), start + DRAG_PX);
-    await page.mouse.up();
-    const { frames } = await framesOfTheTurn(page, [1]);
+    const { frames } = await framesOfASlowTurn(
+      page,
+      () => page.mouse.up(),
+      [1],
+    );
 
     expect(dragged.map(({ offScreen }) => offScreen)).toEqual([0]);
     expectNear(frames[0]?.[0]?.x, start + DRAG_PX);
@@ -1342,7 +1406,7 @@ for (const { direction, next } of DIRECTIONS) {
         page,
       }) => {
         const neverArriving = new Set<number>(missing);
-        await openBookWith(
+        await openBookOnAPausedClock(
           page,
           { layout },
           {
@@ -1352,7 +1416,6 @@ for (const { direction, next } of DIRECTIONS) {
                 : Promise.resolve(),
           },
         );
-        await pauseTheClock(page);
         const labels = loadingSaid(page);
 
         await page.keyboard.press(next);
@@ -1392,8 +1455,7 @@ function loadingSaid(page: Page): Locator {
 test("lets go of the page kept up a moment after the first turn onto a page on its way, however steadily the turns go on", async ({
   page,
 }) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+  await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
 
   await page.keyboard.press("ArrowRight");
   await expectOnPage(page, 15);
@@ -1410,8 +1472,7 @@ test("lets go of the page kept up a moment after the first turn onto a page on i
 test("says a page is on its way as soon as the page kept up is let go, though the turns come quicker than the spinner's delay", async ({
   page,
 }) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+  await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
 
   for (let turn = 0; turn < QUICK_TURNS; turn += 1) {
     await page.keyboard.press("ArrowRight");
@@ -1447,8 +1508,7 @@ async function dragSliderOnePageAtATime(
 test("keeps the open page through a drag of the slider, then says the page let go on is on its way, not the page before", async ({
   page,
 }) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+  await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
 
   await dragSliderOnePageAtATime(page, SLIDER_STEP_MS);
   await page.clock.runFor(LONGEST_DECODE_WAIT_MS);
@@ -1467,8 +1527,7 @@ test("keeps the open page through a drag of the slider, then says the page let g
 test("lets go of the page kept up as soon as the layout changes", async ({
   page,
 }) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+  await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
   for (let turn = 0; turn < TURNS_BEFORE_THE_LAYOUT_CHANGES; turn += 1) {
     await page.keyboard.press("ArrowRight");
   }
@@ -1485,12 +1544,11 @@ test("lets go of the page kept up a moment after it was kept, though a drag move
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openBookWith(
+  await openBookOnAPausedClock(
     page,
     { pageTurn: "slide" },
     { pageArrives: neverFrom(15) },
   );
-  await pauseTheClock(page);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await expectOnPage(page, 16);
@@ -1506,6 +1564,7 @@ test("lets go of the page kept up a moment after it was kept, though a drag move
 test("says at once that the page after a failed one is on its way, keeping no failed page up", async ({
   page,
 }) => {
+  await page.clock.install();
   await openBookWith(
     page,
     {},
@@ -1751,7 +1810,7 @@ test("keeps sliding when a scrollbar takes room from the page area", async ({
   expect(moving).toBeGreaterThan(0);
 });
 
-test("chooses Slide under Pages in Reading settings, which says Slide follows your finger whichever is chosen", async ({
+test("chooses Fast in the Page turn menu and saves the selection", async ({
   page,
 }) => {
   await openBookWith(page, {});
@@ -1765,15 +1824,30 @@ test("chooses Slide under Pages in Reading settings, which says Slide follows yo
   await settle(settings);
 
   const pages = page.getByRole("region", { name: "Pages" });
-  await expect(pages.getByRole("group", { name: "Tap zones" })).toBeVisible();
-  const pageTurn = pages.getByRole("group", { name: "Page turn" });
+  await expect(
+    pages.getByRole("combobox", { name: "Tap zones" }),
+  ).toBeVisible();
+  const pageTurn = pages.getByRole("combobox", { name: "Page turn" });
   const help =
     (await page.locator("html").getAttribute("data-platform")) === "linux"
       ? LINUX_PAGE_TURN_HELP
       : PAGE_TURN_HELP;
   await expect(pages.getByText(help, { exact: true })).toBeVisible();
   await expect(pageTurn).toHaveAccessibleDescription(help);
-  await pageTurn.getByRole("radio", { name: "Slide" }).click();
+  await expect(pageTurn).toHaveText("Instant");
+  await pageTurn.click();
+  const speeds = page.getByRole("listbox", { name: "Page turn" });
+  await expect(speeds.getByRole("option")).toHaveText([
+    "Instant",
+    "Fast · 220 ms",
+    "Normal · 350 ms",
+    "Slow · 500 ms",
+  ]);
+  await expect(speeds.getByRole("option", { selected: true })).toHaveText(
+    "Instant",
+  );
+  await speeds.getByRole("option", { name: "Fast · 220 ms" }).click();
+  await expect(pageTurn).toHaveText("Fast · 220 ms");
   await expect(pages.getByText(help, { exact: true })).toBeVisible();
   await expect(pageTurn).toHaveAccessibleDescription(help);
 
@@ -1785,7 +1859,7 @@ test("chooses Slide under Pages in Reading settings, which says Slide follows yo
             "{}",
         ) as unknown,
     )
-    .toMatchObject({ pageTurn: "slide" });
+    .toMatchObject({ pageTurn: "fast" });
   await expect(
     page
       .getByRole("region", { name: "Screen" })
@@ -1996,7 +2070,7 @@ test.describe("turning between books", () => {
     const margin = (await placeOf(page, LAST_PAGE)).x - area.x;
     await dragBy(page, -DRAG_PX);
 
-    await page.mouse.up();
+    await turnSlowly(page, () => page.mouse.up());
     const { moving, frames } = await placesThroughTheTurn(page, [
       LAST_PAGE,
       UP_NEXT,
@@ -2020,7 +2094,7 @@ test.describe("turning between books", () => {
     await onTheLastPage(page, { pageTurn: "slide" });
     const area = await pageArea(page);
 
-    await page.keyboard.press("ArrowRight");
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
     const { moving, frames } = await placesThroughTheTurn(page, [UP_NEXT]);
 
     expect(moving).toBeGreaterThan(0);
@@ -2109,7 +2183,7 @@ test.describe("turning between books", () => {
     await onTheFirstPage(page, { pageTurn: "slide" });
     const area = await pageArea(page);
 
-    await page.keyboard.press("ArrowLeft");
+    await turnSlowly(page, () => page.keyboard.press("ArrowLeft"));
     const { moving, frames } = await placesThroughTheTurn(page, [
       FIRST_PAGE,
       BOOK_LOADING,
@@ -2129,7 +2203,7 @@ test.describe("turning between books", () => {
     await onUpNext(page, { pageTurn: "slide" });
     const area = await pageArea(page);
 
-    await page.keyboard.press("ArrowRight");
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
     const { moving, frames } = await placesThroughTheTurn(page, [
       UP_NEXT,
       BOOK_LOADING,
@@ -2379,7 +2453,7 @@ test.describe("turning between books", () => {
       await onTheFirstPage(page, { pageTurn: "slide" });
       const area = await pageArea(page);
 
-      await page.keyboard.press("ArrowRight");
+      await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
       const { frames } = await placesThroughTheTurn(page, [BOOK_LOADING]);
 
       expectNear(frames[0]?.[0]?.x, area.x + area.width);
@@ -2605,8 +2679,7 @@ test.describe(
     test("keeps a slow page's cell until it has said it is loading for 250 ms, then leaves it on the ground", async ({
       page,
     }) => {
-      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-      await pauseTheClock(page);
+      await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
       await turnOntoSaidSlowPage(page, "ArrowRight");
 
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 1);
@@ -2620,12 +2693,11 @@ test.describe(
       test(`keeps a slow page's words and loading indicator readable on the ${background} background before and after it leaves the cell`, async ({
         page,
       }) => {
-        await openBookWith(
+        await openBookOnAPausedClock(
           page,
           { background },
           { pageArrives: neverFrom(15) },
         );
-        await pauseTheClock(page);
         await turnOntoSaidSlowPage(page, "ArrowRight");
         const words = loadingSaid(page);
         const indicator = loadingIndicator(page);
@@ -2651,12 +2723,11 @@ test.describe(
     test("draws a held page's cell light on the white background, in the light surface's ink", async ({
       page,
     }) => {
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         { background: "white" },
         { pageArrives: neverFrom(15) },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       expect(await hasPageCell(page, 15)).toBe(true);
       const words = loadingSaid(page);
@@ -2684,8 +2755,7 @@ test.describe(
     test("draws a slow page's loading indicator 48px square with its words 16px under it", async ({
       page,
     }) => {
-      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-      await pauseTheClock(page);
+      await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
       await turnOntoSaidSlowPage(page, "ArrowRight");
 
       const drawn = await loadingIndicator(page).evaluate(
@@ -2709,7 +2779,7 @@ test.describe(
       page,
     }) => {
       const fifteen = held();
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         {},
         {
@@ -2717,7 +2787,6 @@ test.describe(
             index + 1 === 15 ? fifteen.arrives : Promise.resolve(),
         },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await expect(loadingIndicator(page)).toHaveCount(1);
       const whileSlow = await indicatorAnimations(page);
@@ -2733,7 +2802,7 @@ test.describe(
       page,
     }) => {
       const fifteen = held();
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         {},
         {
@@ -2741,7 +2810,6 @@ test.describe(
             index + 1 === 15 ? fifteen.arrives : Promise.resolve(),
         },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 50);
 
@@ -2755,8 +2823,7 @@ test.describe(
     test("forgets a slow page's moment once the reader turns on from it", async ({
       page,
     }) => {
-      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-      await pauseTheClock(page);
+      await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 50);
 
@@ -2770,7 +2837,7 @@ test.describe(
     test("leaves no page without its cell through four quick turns back", async ({
       page,
     }) => {
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         {},
         {
@@ -2780,7 +2847,6 @@ test.describe(
               : Promise.resolve(),
         },
       );
-      await pauseTheClock(page);
       const cellless: string[] = [];
 
       for (let turn = 1; turn <= 4; turn += 1) {
@@ -2803,7 +2869,7 @@ test.describe(
       page,
     }) => {
       const sixteen = held();
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         { layout: "two" },
         {
@@ -2815,7 +2881,6 @@ test.describe(
                 : Promise.resolve(),
         },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
       expect(await isOnGround(page, 17)).toBe(true);
@@ -2832,7 +2897,7 @@ test.describe(
       page,
     }) => {
       let asks = 0;
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         {},
         {
@@ -2846,7 +2911,6 @@ test.describe(
           },
         },
       );
-      await pauseTheClock(page);
       await page.keyboard.press("ArrowRight");
       await expect(
         page.getByText("This page couldn’t be shown."),
@@ -2867,8 +2931,7 @@ test.describe(
     test("lets a page on the ground slide away as it stood", async ({
       page,
     }) => {
-      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-      await pauseTheClock(page);
+      await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
       expect(await isOnGround(page, 15)).toBe(true);
@@ -2883,12 +2946,11 @@ test.describe(
       test(`keeps the words on a page left on the ${background} background readable while a finger holds it mid-drag`, async ({
         page,
       }) => {
-        await openBookWith(
+        await openBookOnAPausedClock(
           page,
           { background, pageTurn: "slide" },
           { pageArrives: neverFrom(15) },
         );
-        await pauseTheClock(page);
         await slideOntoPageOnGround(page);
         expect(await isOnGround(page, 15)).toBe(true);
 
@@ -2906,12 +2968,11 @@ test.describe(
       test(`keeps the words on a page left on the ${background} background readable as it slides back in`, async ({
         page,
       }) => {
-        await openBookWith(
+        await openBookOnAPausedClock(
           page,
           { background, pageTurn: "slide" },
           { pageArrives: neverFrom(15) },
         );
-        await pauseTheClock(page);
         await slideOntoPageOnGround(page);
         await page.keyboard.press("ArrowLeft");
         await expectOnPage(page, 14);
@@ -2933,12 +2994,11 @@ test.describe(
     test("moves both pages of a pair off their cells in the same frame", async ({
       page,
     }) => {
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         { layout: "two" },
         { pageArrives: neverFrom(16) },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 1);
       await page.evaluate(() => {

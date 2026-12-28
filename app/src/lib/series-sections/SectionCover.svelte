@@ -9,14 +9,19 @@
   import type { ShownCover } from "#lib/library/series-look.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
+  import { bookAcknowledgement } from "#lib/series/book-acknowledgement.svelte.ts";
+  import {
+    bookSummary,
+    justReadWords,
+    progressWords,
+  } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
   import NewBookBadge from "#lib/series/NewBookBadge.svelte";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
-  import { standInBook } from "#lib/series/series-stand-ins.ts";
+  import { shownBookName, standInBook } from "#lib/series/series-stand-ins.ts";
 
-  import { bookWords, volumeWords } from "./book-number-words";
+  import { volumeWords } from "./book-number-words";
   import type { SectionTileLook } from "./section-tile";
   import type { PickKey } from "./section-tiles";
 
@@ -27,6 +32,7 @@
     selection,
     marksPicks,
     showsNew,
+    showsPages = false,
     isJustRead = false,
     isStandIn = false,
     onNotConnected,
@@ -38,16 +44,21 @@
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
     showsNew: boolean;
+    showsPages?: boolean;
     isJustRead?: boolean;
     isStandIn?: boolean;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     order: () => readonly PickKey[];
   } = $props();
 
-  const name = $derived(isStandIn ? standInBook(book).title : bookWords(book));
+  const name = $derived(shownBookName(book, isStandIn));
 
+  const acknowledgement = bookAcknowledgement();
   const meta = $derived(
-    [volumeWords(book), progressWords(book)]
+    [
+      isStandIn ? undefined : volumeWords(book),
+      showsPages ? bookSummary(book) : progressWords(book),
+    ]
       .filter((words) => words !== undefined)
       .join(" · "),
   );
@@ -57,7 +68,7 @@
   const isAway = $derived(onNotConnected !== undefined);
 
   function sayWhyAway(): void {
-    onNotConnected?.({ ...book, title: name });
+    onNotConnected?.(isStandIn ? standInBook(book) : book);
   }
 </script>
 
@@ -72,7 +83,8 @@
     onActivate={isAway ? sayWhyAway : undefined}
     class={[
       look.link,
-      showsFinish && "bg-native-row-current text-native-on-row-current",
+      showsFinish &&
+        "-m-xs bg-native-row-current p-xs text-native-on-row-current",
     ]}
   >
     <span
@@ -84,7 +96,12 @@
           <SelectionMark isOn={isPicked} />
         {/if}
       {:else if book.reading.state === "read"}
-        <span data-read-mark aria-hidden="true" class={look.readMark}>
+        <span
+          {@attach acknowledgement?.words(book.id)}
+          data-read-mark
+          aria-hidden="true"
+          class={look.readMark}
+        >
           <Icon name="check" size={look.readCheckSize} />
         </span>
       {/if}
@@ -92,10 +109,14 @@
         <NewBookBadge placement="cover" />
       {/if}
     </span>
-    <span aria-hidden="true" class={look.progressRow}>
+    <span
+      {@attach acknowledgement?.words(book.id)}
+      aria-hidden="true"
+      class={look.progressRow}
+    >
       <BookProgress {book} class="inline-full" />
     </span>
-    <span class={[look.caption, showsFinish && "items-start p-xs"]}>
+    <span class={[look.caption, showsFinish && "items-start"]}>
       <span
         class={[
           look.title,
@@ -108,18 +129,30 @@
       {#if showsNew}
         <span class="sr-only">{m.series_book_new()}</span>
       {/if}
+      {#if book.isBookmarked}
+        <span
+          class="hidden android:max-medium:sr-only android:max-medium:block"
+        >
+          {m.series_book_bookmarked()}
+        </span>
+      {/if}
       {#if showsFinish}
         <JustReadBadge />
         <span
+          {@attach acknowledgement?.words(book.id)}
           class="text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta wrap-anywhere"
         >
           {justReadWords(book.pageCount)}
         </span>
       {:else if isAway}
-        <span class={look.meta}>{meta}</span>
+        <span {@attach acknowledgement?.words(book.id)} class={look.meta}>
+          {meta}
+        </span>
         <NotConnectedTag class={look.awayTag} />
       {:else}
-        <span class={look.meta}>{meta}</span>
+        <span {@attach acknowledgement?.words(book.id)} class={look.meta}>
+          {meta}
+        </span>
       {/if}
     </span>
   </PickableLink>

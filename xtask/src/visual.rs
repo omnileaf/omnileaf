@@ -44,15 +44,57 @@ const MEMORY_UNITS: [(&str, u128); 6] = [
 const RUNS_VARIABLE: &str = "OMNILEAF_VISUAL_RUNS";
 const CONFIG_PROJECTS_SEPARATOR: char = ':';
 const PROJECTS_SEPARATOR: &str = ",";
-const INSTALL: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && echo \"Node $(node --version)\" && pnpm install --frozen-lockfile";
+/// Node 26 in the Playwright image no longer includes Corepack.
+const WITH_PINNED_PNPM: &str = include_str!("visual-pnpm.sh");
+const INSTALL: &str = r#"echo "Node $(node --version)" && pnpm install --frozen-lockfile --store-dir node_modules/.pnpm-store"#;
 const RUN_EACH_CONFIG: &str = "status=0 && for run in $OMNILEAF_VISUAL_RUNS; do config=${run%%:*}; projects=; if [ \"$config\" != \"$run\" ]; then projects=$(printf -- '--project=%s ' $(printf '%s' \"${run#*:}\" | tr , ' ')); fi; pnpm --dir app exec playwright test --config \"$config\" $projects \"$@\" || status=$?; done; exit $status";
 const SCRIPT_NAME: &str = "visual";
-const CONTAINER_ENVIRONMENT: [(&str, &str); 4] = [
-    ("HOME", CONTAINER_HOME),
-    ("COREPACK_ENABLE_DOWNLOAD_PROMPT", "0"),
-    ("npm_config_update_notifier", "false"),
-    ("npm_config_store_dir", "/omnileaf/node_modules/.pnpm-store"),
-];
+
+struct PinnedPnpm {
+    version: String,
+    integrity: String,
+}
+
+impl PinnedPnpm {
+    fn parse(manifest: &str, lockfile: &str) -> anyhow::Result<Self> {
+        let manifest: serde_json::Value =
+            serde_json::from_str(manifest).context("parse package.json")?;
+        let version = manifest
+            .get("packageManager")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|manager| manager.strip_prefix("pnpm@"))
+            .filter(|version| {
+                version.split('.').count() == 3
+                    && version.split('.').all(|part| {
+                        !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())
+                    })
+            })
+            .context("package.json must pin an exact pnpm version")?;
+        let package = format!("  '@pnpm/exe.linux-x64@{version}':");
+        let integrity = lockfile
+            .lines()
+            .skip_while(|line| *line != "packages:")
+            .skip(1)
+            .take_while(|line| line.is_empty() || line.starts_with(' '))
+            .skip_while(|line| *line != package)
+            .nth(1)
+            .and_then(|line| line.strip_prefix("    resolution: {integrity: sha512-"))
+            .and_then(|line| line.strip_suffix("==}"))
+            .filter(|digest| {
+                digest.len() == 86
+                    && digest
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"+/".contains(&byte))
+            })
+            .with_context(|| {
+                format!("pnpm-lock.yaml must pin the SHA-512 of {}", package.trim())
+            })?;
+        Ok(Self {
+            version: version.to_owned(),
+            integrity: format!("sha512-{integrity}=="),
+        })
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PinnedImage {
@@ -454,7 +496,7 @@ impl Mount {
 }
 
 impl Run<'_> {
-    pub(crate) fn args(&self) -> Vec<OsString> {
+    fn args(&self, pnpm: &PinnedPnpm) -> Vec<OsString> {
         let mut args: Vec<OsString> = [
             "run",
             "--rm",
@@ -473,10 +515,9 @@ impl Run<'_> {
             args.extend([OsString::from("--mount"), mount.arg()]);
         }
         args.extend(["--workdir", CONTAINER_ROOT].map(OsString::from));
-        for (name, value) in CONTAINER_ENVIRONMENT {
-            args.extend([OsString::from("--env"), format!("{name}={value}").into()]);
-        }
         args.extend([
+            OsString::from("--env"),
+            format!("HOME={CONTAINER_HOME}").into(),
             OsString::from("--env"),
             format!(
                 "{RUNS_VARIABLE}={}",
@@ -491,6 +532,10 @@ impl Run<'_> {
             [
                 "sh",
                 "-c",
+                WITH_PINNED_PNPM,
+                SCRIPT_NAME,
+                &pnpm.version,
+                &pnpm.integrity,
                 &format!("{INSTALL} && {RUN_EACH_CONFIG}"),
                 SCRIPT_NAME,
             ]
@@ -559,6 +604,10 @@ pub(crate) fn pinned_image(root: &Path) -> anyhow::Result<PinnedImage> {
 pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
     let root = fs::canonicalize(root).context("find the checkout")?;
     let image = pinned_image(&root)?;
+    let pnpm = PinnedPnpm::parse(
+        &read(&root, "package.json")?,
+        &read(&root, "pnpm-lock.yaml")?,
+    )?;
     let packages = workspace_packages(&read(&root, WORKSPACE_FILE)?);
     let engine = Engine::choose(
         std::env::var(ENGINE_VARIABLE).ok().as_deref(),
@@ -583,7 +632,7 @@ pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
         fs::create_dir_all(&folder).with_context(|| format!("create {}", folder.display()))?;
     }
     let status = command_for(engine.program())
-        .args(run.args())
+        .args(run.args(&pnpm))
         .status()
         .with_context(|| format!("start {}", engine.program()))?;
     status
@@ -688,6 +737,22 @@ mod tests {
     }
 
     fn args_passing(playwright_args: &[String], change: impl FnOnce(&mut Run<'_>)) -> Vec<String> {
+        args_with_pnpm(playwright_args, &workspace_pnpm(), change)
+    }
+
+    fn workspace_pnpm() -> PinnedPnpm {
+        PinnedPnpm::parse(
+            include_str!("../../package.json"),
+            include_str!("../../pnpm-lock.yaml"),
+        )
+        .unwrap()
+    }
+
+    fn args_with_pnpm(
+        playwright_args: &[String],
+        pnpm: &PinnedPnpm,
+        change: impl FnOnce(&mut Run<'_>),
+    ) -> Vec<String> {
         let image = PinnedImage::parse(IMAGE).unwrap();
         let packages = ["app".to_owned(), "branding".to_owned()];
         let limits = Limits::resolve(None, None, no_variables).unwrap();
@@ -702,7 +767,7 @@ mod tests {
             playwright_args,
         };
         change(&mut run);
-        texts(&run.args())
+        texts(&run.args(pnpm))
     }
 
     fn command_after_image(args: &[String]) -> Vec<String> {
@@ -928,7 +993,7 @@ mod tests {
 
         let folders = run.host_folders();
 
-        let mounts = value_after(&texts(&run.args()), "--mount");
+        let mounts = value_after(&texts(&run.args(&workspace_pnpm())), "--mount");
         assert_eq!(mounts.len(), 5);
         for mount in mounts {
             let (source, point) = mount
@@ -1055,6 +1120,166 @@ mod tests {
         assert!(output.status.success());
     }
 
+    #[cfg(unix)]
+    fn write_executable(scratch: &omnileaf_testkit::ScratchFolder, name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+
+        let file = scratch.write(name, body.as_bytes());
+        fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn verified_pnpm_fixture(scratch: &omnileaf_testkit::ScratchFolder) -> PinnedPnpm {
+        use std::process::Command;
+
+        write_executable(
+            scratch,
+            "package/pnpm",
+            r#"#!/bin/sh
+printf '<%s>\n' "$@"
+if [ "${7:-}" = "playwright.visual-kit.config.ts" ]; then
+    exit 37
+fi
+"#,
+        );
+        write_executable(
+            scratch,
+            "curl",
+            r#"#!/bin/sh
+set -eu
+while [ "$1" != "--output" ]; do shift; done
+[ "$3" = 'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.34.56.tgz' ]
+cp "$PNPM_FIXTURE_ARCHIVE" "$2"
+"#,
+        );
+        write_executable(scratch, "node", "#!/bin/sh\nprintf 'v26.0.0\\n'\n");
+        let archived = Command::new("tar")
+            .args(["-czf", "pnpm.tgz", "package/pnpm"])
+            .current_dir(scratch.path())
+            .status()
+            .unwrap();
+        assert!(archived.success());
+        let digest = Command::new("sh")
+            .args([
+                "-c",
+                "openssl dgst -sha512 -binary pnpm.tgz | openssl base64 -A",
+            ])
+            .current_dir(scratch.path())
+            .output()
+            .unwrap();
+        assert!(digest.status.success());
+        let digest = String::from_utf8(digest.stdout).unwrap();
+        PinnedPnpm::parse(
+            r#"{"packageManager":"pnpm@12.34.56"}"#,
+            &format!(
+                "packages:\n  '@pnpm/exe.linux-x64@12.34.56':\n    resolution: {{integrity: sha512-{digest}}}\n"
+            ),
+        )
+        .unwrap()
+    }
+
+    #[cfg(unix)]
+    fn run_with_pnpm_fixture(
+        scratch: &omnileaf_testkit::ScratchFolder,
+        pnpm: &PinnedPnpm,
+        surfaces: &'static [Surface],
+    ) -> std::process::Output {
+        let passed = ["--grep".to_owned(), "a heading with spaces".to_owned()];
+        let args = args_with_pnpm(&passed, pnpm, |run| run.surfaces = surfaces);
+        let runs = value_after(&args, "--env");
+        let runs = runs
+            .iter()
+            .find_map(|entry| entry.strip_prefix(&format!("{RUNS_VARIABLE}=")))
+            .unwrap();
+        let command = command_after_image(&args);
+        let path = std::env::var_os("PATH").unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(scratch.path().to_path_buf()).chain(std::env::split_paths(&path)),
+        )
+        .unwrap();
+        std::process::Command::new(&command[0])
+            .args(&command[1..])
+            .current_dir(scratch.path())
+            .env("PATH", path)
+            .env(RUNS_VARIABLE, runs)
+            .env("HOME", scratch.path())
+            .env("PNPM_FIXTURE_ARCHIVE", scratch.path().join("pnpm.tgz"))
+            .output()
+            .unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runs_both_install_and_playwright_from_the_verified_archive() {
+        let scratch = omnileaf_testkit::ScratchFolder::new("verified pnpm");
+        let pnpm = verified_pnpm_fixture(&scratch);
+
+        let output = run_with_pnpm_fixture(&scratch, &pnpm, &[Surface::Routes]);
+
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let arguments = String::from_utf8(output.stdout).unwrap();
+        assert!(arguments.contains("<install>\n<--frozen-lockfile>\n"));
+        assert!(arguments.contains("<playwright>\n<test>\n"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reuses_the_verified_archive_when_the_registry_is_offline() {
+        let scratch = omnileaf_testkit::ScratchFolder::new("offline pnpm");
+        let pnpm = verified_pnpm_fixture(&scratch);
+        let run = || run_with_pnpm_fixture(&scratch, &pnpm, &[Surface::Routes]);
+        assert!(run().status.success());
+        write_executable(&scratch, "curl", "#!/bin/sh\nexit 7\n");
+
+        assert!(run().status.success());
+        fs::write(scratch.path().join("pnpm-12.34.56.tgz"), "tampered").unwrap();
+        assert!(!run().status.success());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runs_the_verified_pnpm_with_playwright_arguments_and_keeps_the_failure_status() {
+        let scratch = omnileaf_testkit::ScratchFolder::new("visual pnpm");
+        let pnpm = verified_pnpm_fixture(&scratch);
+
+        let output = run_with_pnpm_fixture(&scratch, &pnpm, &Surface::ALL);
+
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            "Node v26.0.0\n<install>\n<--frozen-lockfile>\n<--store-dir>\n<node_modules/.pnpm-store>\n\
+             <--dir>\n<app>\n<exec>\n<playwright>\n<test>\n<--config>\n<playwright.visual-kit.config.ts>\n\
+             <--workers=4>\n<--grep>\n<a heading with spaces>\n\
+             <--dir>\n<app>\n<exec>\n<playwright>\n<test>\n<--config>\n<playwright.visual-routes.config.ts>\n\
+             <--workers=4>\n<--grep>\n<a heading with spaces>\n"
+        );
+        assert_eq!(output.status.code(), Some(37), "{:?}", output.stderr);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_extract_a_pnpm_archive_whose_integrity_changed() {
+        use std::io::Write;
+
+        let scratch = omnileaf_testkit::ScratchFolder::new("tampered pnpm");
+        let pnpm = verified_pnpm_fixture(&scratch);
+        fs::OpenOptions::new()
+            .append(true)
+            .open(scratch.path().join("pnpm.tgz"))
+            .unwrap()
+            .write_all(b"tampered")
+            .unwrap();
+        write_executable(&scratch, "tar", "#!/bin/sh\necho 'archive extracted'\n");
+
+        let output = run_with_pnpm_fixture(&scratch, &pnpm, &Surface::ALL);
+
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            "The downloaded pnpm 12.34.56 does not match pnpm-lock.yaml\n"
+        );
+    }
+
     #[test]
     fn prints_the_node_the_checks_run_on() {
         let args = args_of(|_| {});
@@ -1142,11 +1367,7 @@ mod tests {
         let args = args_of(|_| {});
 
         assert_eq!(
-            command_after_image(&args)
-                .iter()
-                .skip_while(|arg| *arg != SCRIPT_NAME)
-                .nth(1)
-                .map(String::as_str),
+            command_after_image(&args).last().map(String::as_str),
             Some("--workers=4")
         );
     }

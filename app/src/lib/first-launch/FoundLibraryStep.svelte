@@ -68,17 +68,13 @@
               detail: dates.format(found.lastBackupAtMs),
             },
           ];
-    return [
-      {
-        term: m.first_launch_found_series(),
-        detail: numbers.format(found.series),
-      },
-      {
-        term: m.first_launch_found_books(),
-        detail: numbers.format(found.books),
-      },
-      ...lastBackup,
-    ];
+    const counts = [
+      { term: m.first_launch_found_series(), count: found.series },
+      { term: m.first_launch_found_books(), count: found.books },
+    ].flatMap(({ term, count }) =>
+      count === null ? [] : [{ term, detail: numbers.format(count) }],
+    );
+    return [...counts, ...lastBackup];
   });
 </script>
 

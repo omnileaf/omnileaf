@@ -55,6 +55,15 @@ impl Listings {
         }
     }
 
+    /// Puts what `document` says now in place of what the folder's listing says of it.
+    pub(crate) fn replace(&mut self, folder: &Path, document: Document) {
+        if let Some((_, documents)) = self.by_folder.get_mut(folder)
+            && let Some(kept) = documents.iter_mut().find(|kept| kept.id == document.id)
+        {
+            *kept = document;
+        }
+    }
+
     pub(crate) fn remove(&mut self, folder: &Path) {
         if let Some((used, documents)) = self.by_folder.remove(folder) {
             self.by_use.remove(&used);

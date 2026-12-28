@@ -5,6 +5,8 @@ import {
 } from "#lib/page/display-modes.ts";
 
 import { SAMPLE_ART_BASE } from "./sample-art.ts";
+import { answeringForSections } from "#lib/ipc/section-reads.ts";
+
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { contentFor } from "./sample-content.ts";
 
@@ -64,5 +66,7 @@ export function installSampleLibrary(target: Window): void {
       }
     },
   });
-  installed.push(installFakeIpc(target, backend, SAMPLE_ART_BASE));
+  installed.push(
+    installFakeIpc(target, answeringForSections(backend), SAMPLE_ART_BASE),
+  );
 }

@@ -4,12 +4,14 @@ mod app_info;
 mod app_language;
 mod background_lane;
 mod book_details;
+mod book_names;
 mod book_numbering;
 mod book_numbers;
 mod book_reader;
 mod bookmark_access;
 mod books_removal;
 mod byte_budget;
+mod catalog_turns;
 mod chapter_volumes;
 mod clock;
 mod content_digests;
@@ -47,6 +49,7 @@ mod library_layout;
 mod library_listing;
 mod library_removal;
 mod library_search;
+mod library_section;
 mod library_series;
 mod library_tabs;
 mod library_undo;
@@ -63,11 +66,15 @@ mod open_books;
 mod opened_book;
 mod opened_file;
 mod overlapped_reads;
+mod own_places;
 mod page_lane;
+mod page_panels;
 mod page_path;
 mod page_sizes;
 mod page_thumbnail_path;
 mod pages;
+mod panel_file_name;
+mod per_app;
 mod placement;
 mod problem_report;
 mod project_link;
@@ -89,6 +96,7 @@ mod resource_router;
 mod saturating_u32;
 mod saved_report;
 mod scan;
+mod scan_counts;
 mod scan_target;
 mod series_details;
 mod series_naming;
@@ -100,6 +108,8 @@ mod side_borders;
 mod skipped_types;
 mod stand_ins;
 mod storage_use;
+mod tree_standing;
+mod unfinished_scans;
 mod unread_books;
 mod unreadable_book;
 mod utc_offset;
@@ -125,7 +135,7 @@ pub use crash_report::{
 pub use dropped_files::{
     DropError, DropMode, DropOutcome, DropSummary, RefusalReason, RefusedDrop,
 };
-pub use error_chain::describe_error;
+pub use error_chain::{describe_error, has_timed_out};
 pub use external_storage::{storage_by_device, storage_in_mountinfo, storage_of_windows_path};
 pub use file_disposal::{Disposal, DisposalFailure, FileDisposal, FileFate, NoDisposal};
 pub use file_type::FileType;
@@ -134,7 +144,7 @@ pub use folder_scans::{
     ScanFailure, ScanId, ScanStep, ScanTask, StartedBy,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub use folder_watch::{AppFiles, FolderWatch, FolderWatchSwitch};
+pub use folder_watch::{FolderWatch, FolderWatchSwitch};
 pub use found_library::{FoundLibrary, found_library_in};
 pub use history::{
     BookSessions, HistoryCursor, HistoryEntry, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
@@ -151,8 +161,8 @@ pub use library::{
 pub use library_backup::{
     BackupFolder, BackupFolderKind, BackupHeader, BackupHolds, BackupMaking, BackupPassword,
     BackupRefusal, BackupSaveFailure, BackupSnapshot, BackupTurn, ExportedBackup, HistoryLeftOut,
-    LibraryBackup, LibraryBackupPreview, RestorePreview, RestoreRefused, Restored,
-    read_backup_snapshot, read_home_tree, restores_begun, take_backup_turn,
+    LibraryBackup, LibraryBackupPreview, RecordCounts, RestoreId, RestorePreview, RestoreRefused,
+    Restored, SafetyCopy, read_backup_snapshot, read_home_tree, restores_begun, take_backup_turn,
     take_backup_turn_blocking, try_take_backup_turn,
 };
 pub use library_book::{
@@ -185,6 +195,7 @@ pub use library_search::{
     FoundDetail, FoundSeries, FoundSeriesPage, LibrarySearch, ListedTitles, ReadingPlace,
     SeriesMatch, SpellingSuggestion,
 };
+pub use library_section::LibrarySection;
 pub use library_series::{LibrarySeries, SeriesCursor, SeriesId, SeriesPage};
 pub use library_tabs::{LibraryTab, LibraryTabId};
 pub use library_undo::{LibraryUndoId, LibraryUndoOutcome};
@@ -199,20 +210,27 @@ pub use log_stand_ins::{CleanedLog, LogStandIns};
 pub use missing_folder::{FolderProblem, MissingFolder};
 pub use network_share::{NetworkShare, ShareAddress, ShareLookup, ShareSignIn, UnreachableShare};
 pub use omnileaf_db::catalog::{AndroidTree, AppleBookmark, RootLocator, TreeUri};
-pub use omnileaf_db::store::{Changed, Clock};
+pub use omnileaf_db::store::{BookmarkNote, Changed, Clock};
+pub use omnileaf_imaging::{CropTurn, PanelCrop, PanelCropError, PanelRect, Size as PanelCropSize};
 pub use opened_book::{
     BookDamage, BookFile, BookPage, BookPlace, DamageCause, OpenedBook, PageDimensions,
     ProbedFormat, ReadingDirection, SeriesNeighbour,
 };
 pub use opened_file::{FileToRead, OpenFileError};
+pub use own_places::OwnPlaces;
+pub use page_panels::{
+    PagePanelCropError, PagePanelCropRequest, PagePanelRect, PagePanels, PagePanelsError,
+    PagePanelsRequest,
+};
 pub use page_path::{MalformedPagePath, PageCrop, PagePath};
 pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;
+pub use panel_file_name::PLAIN_PANEL_FILE_NAME;
 pub use problem_report::{ProblemReport, ProblemReportPreview};
 pub use project_link::ProjectLink;
 pub use reading_progress::{ReadingArrival, ReadingSaved};
 pub use reading_session::READING_SAVE_DELAY;
-pub use ready_book::ReadyBookRequest;
+pub use ready_book::{ReadyBookRequest, ReadyCause};
 pub use recent_log::RecentLog;
 pub use release_notes::{
     ChangeEntry, ChangeKind, LastSeen, ReleaseNotes, ReleaseNotesError, VersionNotes, WhatsNew,
@@ -241,6 +259,7 @@ pub use series_volume::SeriesVolume;
 pub use skipped_types::SkippedType;
 pub use stand_ins::{NumberedName, StandInKind, StandInsAsked, StandInsFound};
 pub use storage_use::{CacheSizes, LOW_SPACE_BYTES, StorageUse, VolumeSpace, database_bytes};
+pub use tree_standing::{AskTreeStanding, TreeStanding};
 pub use utc_offset::{UtcOffset, UtcOffsetOutOfRange};
 pub use value_source::ValueSource;
 pub use version_details::{BuildProfile, VersionDetails};

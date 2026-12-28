@@ -7,8 +7,10 @@ use std::{
 
 #[cfg(target_os = "android")]
 pub(crate) use android::{ask, back_up_if_due, opened, plugin};
-use omnileaf_backup_job::{AutomaticBackups, BackupStatus};
+use omnileaf_backup_job::{BackupSettingsChange, BackupStatus};
 use omnileaf_engine::Library;
+use serde::Serialize;
+use specta::Type;
 use tauri::{AppHandle, Runtime};
 
 use crate::ipc_error::IpcError;
@@ -33,13 +35,31 @@ pub(crate) async fn status(
     })
 }
 
-/// Saves the choices and, on Android, schedules or cancels the job to match them.
+/// How asking for a folder for backups alone ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum BackupsFolderPick {
+    Cancelled,
+    /// Backups go there from now on, and one is already on its way.
+    Chosen,
+    /// Android lets the app only read the folder, so backups go where they went.
+    ReadOnly,
+}
+
+static CHANGE_SETTINGS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Saves the choices, which a backup under way leaves for the next, and on Android schedules or cancels the job to match them.
 pub(crate) async fn change<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
     database_folder: PathBuf,
-    settings: AutomaticBackups,
+    settings: BackupSettingsChange,
 ) -> Result<BackupStatus, IpcError> {
+    let _change = CHANGE_SETTINGS.lock().await;
     let folder = database_folder.clone();
     tauri::async_runtime::spawn_blocking(move || settings.save(&folder))
         .await

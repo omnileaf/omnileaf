@@ -11,6 +11,11 @@ use tokio::sync::{
     watch,
 };
 
+use crate::{
+    library_backup::work::{BackupWorkList, BackupWorks},
+    page_events::PageEvents,
+};
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Type, Event)]
 pub(crate) struct LibraryChanged;
 
@@ -24,6 +29,21 @@ pub(crate) struct FolderScanChanged(FolderScanState);
 #[derive(Clone, Debug, Serialize, Type, Event)]
 #[serde(transparent)]
 pub(crate) struct FolderScansReplaced(Vec<FolderScanState>);
+
+#[derive(Clone, Debug, Serialize, Type, Event)]
+#[serde(transparent)]
+pub(crate) struct BackupWorkChanged(BackupWorkList);
+
+/// A folder was picked after the app had stopped waiting for one, so nothing came of it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Type, Event)]
+pub(crate) struct FolderPickedTooLate;
+
+#[cfg(target_os = "android")]
+pub(crate) fn tell_folder_picked_too_late(app: &AppHandle) {
+    if let Err(error) = FolderPickedTooLate.emit(app) {
+        tracing::warn!(%error, "tell the interface a folder was picked too late");
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum ScansTold {
@@ -41,29 +61,40 @@ pub(crate) struct LibraryChangesForwarding {
     _changes: JoinHandle<()>,
     _saves: JoinHandle<()>,
     _scans: JoinHandle<()>,
+    _scan_replacements: JoinHandle<()>,
     _count_visibility: JoinHandle<()>,
+    _backup_work: JoinHandle<()>,
 }
 
 impl LibraryChangesForwarding {
-    pub(crate) fn start(app: AppHandle, library: &Library) -> Self {
+    pub(crate) fn start(app: AppHandle, library: &Library, works: &BackupWorks) -> Self {
         let changes = library.changes();
         let saves = library.reading_saved();
         let scans = library.folder_scans().clone();
         let visibility = library.subscribe();
         let profiles = library.subscribe_to_profile_changes();
+        let page = PageEvents::to(app);
         Self {
-            _changes: tauri::async_runtime::spawn(forward(app.clone(), changes)),
-            _saves: tauri::async_runtime::spawn(forward_saves(app.clone(), saves)),
-            _scans: tauri::async_runtime::spawn(forward_scans(app.clone(), scans)),
+            _changes: tauri::async_runtime::spawn(forward(page.clone(), changes)),
+            _saves: tauri::async_runtime::spawn(forward_saves(page.clone(), saves)),
+            _scans: tauri::async_runtime::spawn(forward_scans(page.clone(), scans.clone())),
+            _scan_replacements: tauri::async_runtime::spawn(forward_scan_replacements(
+                page.clone(),
+                scans,
+            )),
+            _backup_work: tauri::async_runtime::spawn(forward_backup_work(
+                page.clone(),
+                works.subscribe(),
+            )),
             _count_visibility: tauri::async_runtime::spawn(forward_count_visibility(
-                app, visibility, profiles,
+                page, visibility, profiles,
             )),
         }
     }
 }
 
 async fn forward_count_visibility(
-    app: AppHandle,
+    page: PageEvents,
     mut updates: broadcast::Receiver<Changed>,
     mut profiles: watch::Receiver<()>,
 ) {
@@ -82,37 +113,41 @@ async fn forward_count_visibility(
             }
         };
         if should_refresh {
-            tell_folder_count_visibility(&app);
+            log_untold_visibility(page.tell(FolderCountVisibilityChanged).await);
         }
     }
 }
 
 pub(crate) fn tell_folder_count_visibility(app: &AppHandle) {
-    if let Err(error) = FolderCountVisibilityChanged.emit(app) {
+    log_untold_visibility(FolderCountVisibilityChanged.emit(app));
+}
+
+fn log_untold_visibility(told: tauri::Result<()>) {
+    if let Err(error) = told {
         tracing::warn!(%error, "tell the interface which folder books are visible");
     }
 }
 
-async fn forward(app: AppHandle, mut changes: LibraryChanges) {
+async fn forward(page: PageEvents, mut changes: LibraryChanges) {
     while changes.next().await.is_some() {
-        if let Err(error) = LibraryChanged.emit(&app) {
+        if let Err(error) = page.tell(LibraryChanged).await {
             tracing::warn!(%error, "tell the interface the library changed");
         }
     }
 }
 
 async fn forward_saves(
-    app: AppHandle,
+    page: PageEvents,
     mut saves: broadcast::Receiver<omnileaf_engine::ReadingSaved>,
 ) {
     loop {
         let emitted = match saves.recv().await {
             Ok(omnileaf_engine::ReadingSaved { book, series }) => {
-                ReadingSaved { book, series }.emit(&app)
+                page.tell(ReadingSaved { book, series }).await
             }
             Err(RecvError::Lagged(missed)) => {
                 tracing::debug!(missed, "fell behind the pages reading saved");
-                LibraryChanged.emit(&app)
+                page.tell(LibraryChanged).await
             }
             Err(RecvError::Closed) => return,
         };
@@ -122,16 +157,44 @@ async fn forward_saves(
     }
 }
 
-async fn forward_scans(app: AppHandle, scans: FolderScans) {
+async fn forward_backup_work(page: PageEvents, mut works: watch::Receiver<BackupWorkList>) {
+    while works.changed().await.is_ok() {
+        let list = works.borrow_and_update().clone();
+        if let Err(error) = page.tell(BackupWorkChanged(list)).await {
+            tracing::warn!(%error, "tell the interface how the backup work is going");
+        }
+    }
+}
+
+async fn forward_scans(page: PageEvents, scans: FolderScans) {
     let mut told = scans.subscribe();
     while let Some(next) = scans_told(told.recv().await, &scans) {
         let emitted = match next {
-            ScansTold::One(state) => FolderScanChanged(state).emit(&app),
-            ScansTold::All(states) => FolderScansReplaced(states).emit(&app),
+            ScansTold::One(state) => page.tell(FolderScanChanged(state)).await,
+            ScansTold::All(states) => page.tell(FolderScansReplaced(states)).await,
         };
         if let Err(error) = emitted {
             tracing::warn!(%error, "tell the interface how the folders' scans are going");
         }
+    }
+}
+
+async fn forward_scan_replacements(page: PageEvents, scans: FolderScans) {
+    let mut replaced = scans.subscribe_replaced();
+    while let Some(states) = scans_replaced(&replaced.recv().await, &scans) {
+        if let Err(error) = page.tell(FolderScansReplaced(states)).await {
+            tracing::warn!(%error, "tell the interface every folder scan again");
+        }
+    }
+}
+
+fn scans_replaced(
+    received: &Result<(), RecvError>,
+    scans: &FolderScans,
+) -> Option<Vec<FolderScanState>> {
+    match received {
+        Ok(()) | Err(RecvError::Lagged(_)) => Some(scans.current()),
+        Err(RecvError::Closed) => None,
     }
 }
 
@@ -140,7 +203,7 @@ fn scans_told(
     scans: &FolderScans,
 ) -> Option<ScansTold> {
     match received {
-        Ok(state) => Some(ScansTold::One(state)),
+        Ok(state) => Some(ScansTold::One(scans.state_told(state))),
         Err(RecvError::Lagged(missed)) => {
             tracing::debug!(missed, "fell behind the folder scans");
             Some(ScansTold::All(scans.current()))
@@ -151,10 +214,47 @@ fn scans_told(
 
 #[cfg(test)]
 mod tests {
-    use omnileaf_engine::FolderScans;
+    use omnileaf_engine::{FolderScans, Library, ScanStep, ScanTask};
+    use omnileaf_testkit::{ScratchFolder, write_sample_library};
     use tokio::sync::broadcast::error::RecvError;
 
-    use super::{ScansTold, scans_told};
+    use super::{ScansTold, scans_replaced, scans_told};
+
+    #[tokio::test]
+    async fn drops_the_count_from_an_event_queued_before_screenshot_mode() {
+        let home = ScratchFolder::new("queued-scan-home");
+        let books = ScratchFolder::new("queued-scan-books");
+        write_sample_library(books.path()).unwrap();
+        let library = Library::open(home.path().to_path_buf(), omnileaf_engine::SystemClock)
+            .await
+            .unwrap();
+        let scans = library.folder_scans();
+        let mut updates = scans.subscribe();
+        library
+            .add_folder(books.path().to_path_buf())
+            .await
+            .unwrap();
+        library.set_screenshot_mode(true);
+        let event = std::iter::from_fn(|| updates.try_recv().ok())
+            .find(|event| {
+                matches!(
+                    event.task,
+                    ScanTask::Adding {
+                        step: ScanStep::Finished { .. },
+                        ..
+                    }
+                )
+            })
+            .unwrap();
+
+        let told = scans_told(Ok(event), scans);
+
+        assert!(matches!(
+            told,
+            Some(ScansTold::One(state))
+                if matches!(&state.task, ScanTask::Adding { step: ScanStep::Finished { result }, .. } if result.books.is_none())
+        ));
+    }
 
     #[test]
     fn tells_every_current_scan_at_once_after_falling_behind() {
@@ -172,5 +272,22 @@ mod tests {
         let told = scans_told(Err(RecvError::Closed), &scans);
 
         assert_eq!(told, None);
+    }
+
+    #[test]
+    fn tells_every_current_scan_once_they_are_replaced_or_missed() {
+        let scans = FolderScans::default();
+
+        let told =
+            [Ok(()), Err(RecvError::Lagged(1))].map(|received| scans_replaced(&received, &scans));
+
+        assert_eq!(told, [Some(Vec::new()), Some(Vec::new())]);
+    }
+
+    #[test]
+    fn stops_telling_replacements_once_the_scans_are_gone() {
+        let scans = FolderScans::default();
+
+        assert_eq!(scans_replaced(&Err(RecvError::Closed), &scans), None);
     }
 }

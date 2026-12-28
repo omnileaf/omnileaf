@@ -14,6 +14,7 @@
     ANDROID_PHONE_BACK_PRESS,
     ANDROID_PINNED_BAR,
     NATIVE_TOP_BAR,
+    TOP_BAR_FADE,
     UNDER_ANDROID_TOP_APP_BAR,
   } from "./top-bar";
 
@@ -93,7 +94,8 @@
     <span
       aria-hidden="true"
       class={[
-        "pointer-events-none flex-1 truncate ps-xs pe-sm min-inline-none motion-safe:transition-opacity motion-safe:duration-fade",
+        "pointer-events-none flex-1 truncate ps-xs pe-sm min-inline-none",
+        TOP_BAR_FADE.opacity,
         NATIVE_TOP_BAR.barTitle,
         isTitleUnderBar ? "opacity-100" : "opacity-0",
       ]}

@@ -23,7 +23,7 @@
   import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { LIBRARY_STATES } from "./places";
-  import { standInHistoryEntry } from "#lib/series/series-stand-ins.ts";
+  import { shownHistoryEntry } from "#lib/series/shown-names.ts";
 
   import {
     type Choice,
@@ -82,16 +82,17 @@
           detail: choice.place.within?.() ?? "",
         };
       case "continue": {
-        const entry = usesStandIns
-          ? standInHistoryEntry(choice.entry)
-          : choice.entry;
+        const entry = shownHistoryEntry(choice.entry, usesStandIns);
         return {
-          cover: lookOf({
-            id: entry.series,
-            localNumber: entry.seriesNumber,
-            title: entry.seriesTitle,
-            cover: entry.cover,
-          }).cover,
+          cover: lookOf(
+            {
+              id: entry.series,
+              localNumber: entry.seriesNumber,
+              title: entry.seriesTitle,
+              cover: entry.cover,
+            },
+            `book:${entry.book}`,
+          ).cover,
           label: entry.seriesTitle,
           detail: resumed(entry),
         };

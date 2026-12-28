@@ -1,12 +1,10 @@
 <script lang="ts">
   import { cn } from "#lib/components/cn.ts";
-  import { coverUrl } from "#lib/library/cover-url.ts";
-  import type { ShownCover } from "#lib/library/series-look.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
   import { seriesBandLook } from "./series-band-look.ts";
 
-  let { cover }: { cover: ShownCover } = $props();
+  let { source }: { source: string | undefined } = $props();
 
   const look = seriesBandLook(currentPlatform());
 </script>
@@ -19,9 +17,9 @@
     look.band,
   )}
 >
-  {#if cover.kind === "picture"}
+  {#if source !== undefined}
     <img
-      src={coverUrl(cover.path)}
+      src={source}
       alt=""
       decoding="async"
       class={cn(

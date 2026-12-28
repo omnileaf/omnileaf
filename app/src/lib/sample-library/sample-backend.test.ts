@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
 import {
@@ -6,12 +6,14 @@ import {
   type DetailField,
   type LibraryFilter,
   type LibraryListing,
+  type PanelTurn,
 } from "#lib/ipc/bindings.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import {
   LONG_TITLE,
+  OWN_TITLE,
   STRIP_CHAPTER_PAGES,
   STRIP_CHAPTERS,
   STRIP_SERIES_NUMBER,
@@ -475,7 +477,7 @@ test("names the file types a rescan skipped when asked to", async () => {
 test("adds a folder holding only files of types it skips when asked to", async () => {
   const { backend } = backendFor("skipped=types");
 
-  await backend.addLibraryFolder("untilForgotten");
+  await backend.addLibraryFolder("untilForgotten", null);
   const scan = finishedAddOf(await backend.libraryFolderScans());
 
   expect(scan).toMatchObject({ books: 0, unsupportedBooks: 4 });
@@ -868,8 +870,173 @@ test("lists only the series with a bookmarked page once Bookmarked is the only o
   );
 
   expect(page.series.map((series) => series.title)).toEqual([
+    "Sample Series 04",
     "Sample Series 06",
+    "Sample Series 11",
   ]);
+});
+
+test("keeps note text local to its bookmark and hides it in Screenshot mode", async () => {
+  const { backend, emitted } = backendFor();
+  const book = sampleBookId(1, 1);
+  const other = sampleBookId(1, 2);
+
+  await backend.setBookmarkNote(book, 3, " Example 🌱 ");
+  expect(await backend.bookmarkNote(book, 3)).toBe("Example 🌱");
+  expect(await backend.bookmarkNote(other, 3)).toBeNull();
+  expect(await backend.bookmarkNote(book, 4)).toBeNull();
+  await backend.setBookmarkNote(book, 3, "Edited");
+  await backend.setBookmarkNote(book, 3, "");
+  expect(emitted).toEqual(["library-changed"]);
+  await backend.setBookmarkNote(book, 3, "Example 🌱");
+  await backend.setScreenshotMode(true);
+  expect(() => backend.bookmarkNote(book, 3)).toThrow(CommandFailure);
+  expect(() => backend.setBookmarkNote(book, 3, "Hidden")).toThrow(
+    CommandFailure,
+  );
+  await backend.setScreenshotMode(false);
+  expect(await backend.bookmarkNote(book, 3)).toBe("Example 🌱");
+});
+
+test("uses opaque receipts that restore a note once and respect newer bookmarks", async () => {
+  const { backend } = backendFor();
+  const book = sampleBookId(1, 1);
+  const other = sampleBookId(1, 2);
+
+  await backend.setBookmarkNote(book, 3, "Example");
+  await backend.bookmarkPages(book, [1], true);
+  await backend.setBookmarkNote(other, 3, "Other title");
+
+  const { cleared, undo } = await backend.clearBookmarksUndoable([book, book]);
+  expect(cleared).toEqual([{ book, pages: [1, 3] }]);
+  expect(undo).not.toBeNull();
+  if (undo === null) {
+    throw new Error("no receipt for the cleared bookmarks");
+  }
+  expect(await backend.bookmarkNote(book, 3)).toBeNull();
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+  expect(await backend.bookmarkNote(book, 3)).toBe("Example");
+  expect(await backend.bookmarkNote(other, 3)).toBe("Other title");
+
+  const { cleared: removed, undo: stale } =
+    await backend.removeBookmarksUndoable(book, [4, 3, 3]);
+  expect(removed).toEqual([{ book, pages: [3] }]);
+  if (stale === null) {
+    throw new Error("no receipt for the removed bookmark");
+  }
+  expect(await backend.removeBookmarksUndoable(book, [4, 3])).toEqual({
+    cleared: [],
+    undo: null,
+  });
+  await backend.setBookmarkNote(book, 3, "Newer");
+  expect(await backend.undoLibraryChange(stale)).toBe("unavailable");
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+  expect(await backend.bookmarkNote(book, 3)).toBe("Newer");
+});
+
+test("rejects invalid pages and notes without creating a bookmark", async () => {
+  const { backend } = backendFor();
+  const book = sampleBookId(1, 1);
+
+  for (const page of [-1, 1.25, 0x1_0000_0000, Number.NaN]) {
+    expect(() => backend.setBookmarkNote(book, page, "Example")).toThrow(
+      CommandFailure,
+    );
+  }
+  expect(() => backend.setBookmarkNote(book, 3, "🌱".repeat(501))).toThrow(
+    CommandFailure,
+  );
+  expect(() => backend.setBookmarkNote(book, 3, "Example\0")).toThrow(
+    CommandFailure,
+  );
+  expect(() => backend.setBookmarkNote(book, 1_000_000, "Example")).toThrow(
+    CommandFailure,
+  );
+  await backend.setBookmarkNote(book, 1_000_000, " ");
+  expect(await backend.clearBookmarks([book])).toEqual([]);
+
+  await backend.setBookmarkNote(book, 3, "🌱".repeat(500));
+  expect((await backend.bookmarkNote(book, 3))?.length).toBe(1_000);
+  await backend.setBookmarkNote(book, 3, " \n\t ");
+  expect(await backend.bookmarkNote(book, 3)).toBeNull();
+  expect(await backend.clearBookmarks([book])).toEqual([{ book, pages: [3] }]);
+});
+
+test("uses seeded page bookmarks consistently and emits only null bookmark changes", async () => {
+  const events: unknown[][] = [];
+  const backend = sampleBackend(scenarioFrom(new URLSearchParams()), {
+    emit: (...event) => events.push(event),
+  });
+  const book = sampleBookId(4, 2);
+
+  expect((await backend.openBook(book, [])).bookmarkedPages).toEqual([0]);
+  await backend.setBookmarkNote(book, 0, "Example");
+  expect(events.filter(([event]) => event === "library-changed")).toEqual([]);
+
+  const { cleared, undo } = await backend.clearBookmarksUndoable([book]);
+  expect(cleared).toEqual([{ book, pages: [0] }]);
+  expect((await backend.openBook(book, [])).bookmarkedPages).toEqual([]);
+  if (undo === null) {
+    throw new Error("no receipt for the seeded bookmark");
+  }
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+  expect(await backend.bookmarkNote(book, 0)).toBe("Example");
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+  expect(events.filter(([event]) => event === "library-changed")).toEqual([
+    ["library-changed", null],
+    ["library-changed", null],
+  ]);
+});
+
+test("reports only pages that an addition receipt still owns", async () => {
+  const { backend, emitted } = backendFor();
+  const book = sampleBookId(1, 1);
+  await backend.bookmarkPages(book, [0], true);
+  const added = await backend.addBookmarksUndoable([
+    { book, pages: [0, 1, 2, 3] },
+  ]);
+  expect(added.added).toEqual([{ book, pages: [1, 2, 3] }]);
+  if (added.undo === null) {
+    throw new Error("no receipt for the added bookmarks");
+  }
+  expect(
+    await backend.addBookmarksUndoable([{ book, pages: [0, 1, 2, 3] }]),
+  ).toEqual({
+    added: [],
+    undo: null,
+  });
+  await backend.setBookmarkNote(book, 1, "New note");
+  const { undo: later } = await backend.removeBookmarksUndoable(book, [2]);
+  if (later === null) {
+    throw new Error("no receipt for the removed bookmark");
+  }
+  expect(await backend.undoBookmarkAddition(later)).toEqual({ removed: [] });
+  expect(await backend.undoLibraryChange(later)).toBe("restored");
+  expect(await backend.undoBookmarkAddition(added.undo)).toEqual({
+    removed: [{ book, pages: [3] }],
+  });
+  expect(await backend.undoBookmarkAddition(added.undo)).toEqual({
+    removed: [],
+  });
+  expect(await backend.bookmarkNote(book, 1)).toBe("New note");
+  expect(emitted).toEqual(Array<string>(5).fill("library-changed"));
+});
+
+test("expires old addition receipts without changing their bookmarks", async () => {
+  const { backend } = backendFor();
+  const book = sampleBookId(1, 1);
+  const oldest = await backend.addBookmarksUndoable([{ book, pages: [1] }]);
+  if (oldest.undo === null) {
+    throw new Error("no receipt for the first bookmark");
+  }
+  for (let page = 2; page <= 33; page++) {
+    await backend.addBookmarksUndoable([{ book, pages: [page] }]);
+  }
+
+  expect(await backend.undoBookmarkAddition(oldest.undo)).toEqual({
+    removed: [],
+  });
+  expect((await backend.clearBookmarks([book]))[0]?.pages).toContain(1);
 });
 
 const STRIP_LAST_CHAPTER = STRIP_CHAPTERS;
@@ -2593,6 +2760,32 @@ test("lists each book read once in History, newest first, found by title", async
   ]).toEqual([all.entries.length, started, true, true]);
 });
 
+test("gives each book read its own History row at every hour of the day", async () => {
+  vi.useFakeTimers();
+  try {
+    const { backend } = backendFor();
+    const folded: number[] = [];
+    for (let hour = 0; hour < 24; hour += 1) {
+      vi.setSystemTime(new Date(2026, 11, 9, hour, 30));
+      const { entries } = await backend.readingHistory(null, {
+        kind: "books",
+        matching: "",
+      });
+      expect(entries.length).toBeGreaterThan(1);
+      const rows = new Set(
+        entries.map(({ day, series }) => `${String(day.day)}:${series}`),
+      );
+      if (rows.size !== entries.length) {
+        folded.push(hour);
+      }
+    }
+
+    expect(folded).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("removes a book from History and puts it back on Undo", async () => {
   const { backend } = backendFor();
   const books = { kind: "books", matching: "" } as const;
@@ -2951,6 +3144,7 @@ test("lists the chapters filed in one volume of the sample series that files cha
     second.books.map((book) => book.title),
     overview?.bookCount,
     overview?.readCount,
+    overview?.firstPosition,
     absent,
   ]).toEqual([
     [
@@ -2961,6 +3155,7 @@ test("lists the chapters filed in one volume of the sample series that files cha
     ],
     4,
     1,
+    second.books[0]?.position,
     null,
   ]);
 });
@@ -3053,7 +3248,7 @@ test("keeps the new page and refuses Undo once reading supersedes a mark", async
     throw new Error("expected an Undo receipt");
   }
   await backend.pageShown(book, 13, 0);
-  await backend.closeBook(book);
+  await backend.closeBook(book, 0);
 
   const reopened = await backend.openBook(book, []);
   expect(reopened.startPage).toBe(13);
@@ -3241,7 +3436,7 @@ test("previews a series again after its folder is added back", async () => {
   const { backend } = backendFor();
   const targets: RemovalTarget[] = [{ kind: "series", id: sampleSeriesId(8) }];
   await backend.removeFromLibrary(targets, false);
-  await backend.addLibraryFolder("never");
+  await backend.addLibraryFolder("never", null);
 
   const preview = await backend.previewRemoval(targets);
 
@@ -3394,7 +3589,7 @@ test("brings removed books back with their reading when the folder is added agai
     false,
   );
 
-  await backend.addLibraryFolder("untilForgotten");
+  await backend.addLibraryFolder("untilForgotten", null);
   const scan = finishedAddOf(await backend.libraryFolderScans());
 
   const eight = await backend.seriesBooks(
@@ -3516,7 +3711,9 @@ test("keeps the reading and bookmarks of the books after a removed one", async (
   });
   expect((await backend.openBook(third, [])).bookmarkedPages).toEqual([4]);
   expect(bookmarked.series.map(({ title }) => title)).toEqual([
+    "Sample Series 04",
     "Sample Series 08",
+    "Sample Series 11",
   ]);
 });
 
@@ -3533,7 +3730,10 @@ test("drops the bookmark of a removed book from the series", async () => {
     null,
     filtered({ bookmarked: "only" }),
   );
-  expect(bookmarked.series).toEqual([]);
+  expect(bookmarked.series.map(({ title }) => title)).toEqual([
+    "Sample Series 04",
+    "Sample Series 11",
+  ]);
 });
 
 test("wakes library changes when a removal is undone by adding the folder", async () => {
@@ -3544,7 +3744,7 @@ test("wakes library changes when a removal is undone by adding the folder", asyn
   );
   emitted.length = 0;
 
-  await backend.addLibraryFolder("never");
+  await backend.addLibraryFolder("never", null);
 
   expect(emitted.filter((event) => event === "library-changed")).toEqual([
     "library-changed",
@@ -3641,14 +3841,66 @@ test("finds a chapter by its file name, naming its series, book and position wit
   });
 });
 
-test("reports every hit as found by file name, the sample books holding no ComicInfo title", async () => {
+test("tells a chapter found by its own title from those found by file name", async () => {
   const { backend } = backendFor();
 
-  const hits = await everyChapterHit(backend, "chapter");
+  const byFileName = await everyChapterHit(backend, "chapter");
+  const byOwnTitle = await everyChapterHit(backend, "breakwater station");
 
-  expect(new Set(hits.map((hit) => hit.matchedIn))).toEqual(
+  expect(new Set(byFileName.map((hit) => hit.matchedIn))).toEqual(
     new Set(["fileName"]),
   );
+  expect(
+    byOwnTitle.map(({ title, book, matchedIn }) => [title, book, matchedIn]),
+  ).toEqual([[OWN_TITLE, sampleBookId(8, 2), "comicInfo"]]);
+});
+
+test("finds a series by the title of a chapter its file names, and says which", async () => {
+  const { backend } = backendFor();
+  const search = chapterSearch("breakwater station");
+
+  const found = await backend.librarySearch(null, search, "reasons");
+
+  expect(
+    found.series.map(({ series, matched }) => [series.id, matched]),
+  ).toEqual([
+    [sampleSeriesId(8), [{ field: "chapterTitle", title: OWN_TITLE }]],
+  ]);
+  expect(await backend.librarySearchCount(search)).toBe(1);
+});
+
+test("finds a series by a chapter's title typed after a number, and by no little word alone", async () => {
+  const { backend } = backendFor();
+  const seriesFor = async (text: string) => {
+    const page = await backend.librarySearch(
+      null,
+      chapterSearch(text),
+      "reasons",
+    );
+    return page.series.map(({ series }) => series.id);
+  };
+
+  expect(await seriesFor(`Chapter 12: ${OWN_TITLE}`)).toEqual([
+    sampleSeriesId(8),
+  ]);
+  expect(await seriesFor("last")).toEqual([sampleSeriesId(8)]);
+  expect(await seriesFor("chapter 12: to the")).toEqual([]);
+});
+
+test("leaves a series only its chapter's title names out of a list of titles alone", async () => {
+  const { backend } = backendFor();
+  const titlesFor = async (text: string) => {
+    const page = await backend.librarySearch(
+      null,
+      chapterSearch(text),
+      "titlesOnly",
+    );
+    return page.series.map(({ series }) => series.id);
+  };
+
+  expect(await titlesFor("breakwater station")).toEqual([]);
+  expect(await titlesFor("series 08")).toEqual([sampleSeriesId(8)]);
+  expect(await titlesFor("")).toContain(sampleSeriesId(8));
 });
 
 async function chapterFileStatesOfSeries(backend: FakeBackend, number: number) {
@@ -3801,7 +4053,10 @@ test("narrows the hits to the series with a bookmarked page when Bookmarked is t
     bookmarked: "only",
   });
 
-  expect(hits.map((hit) => hit.book)).toEqual([sampleBookId(6, 2)]);
+  expect(hits.map((hit) => hit.book)).toEqual([
+    sampleBookId(4, 2),
+    sampleBookId(6, 2),
+  ]);
 });
 
 test("narrows the hits to the series that are quick reads", async () => {
@@ -4106,4 +4361,250 @@ test("starts the folder waiting its turn once Remove cancels the one counting, a
       { kind: "running", count: { stage: "finding", found: 0 } },
     ],
   ]);
+});
+
+const ADULT_SERIES = 17;
+
+test("reports books added, updated and removed by a rescan when asked to", async () => {
+  const { backend } = backendFor("rescan=changes");
+
+  await backend.rescanLibraryFolder(LIBRARY_FOLDER, "untilForgotten");
+
+  expect(
+    finishedRescanOf(await backend.libraryFolderScans()).outcome,
+  ).toMatchObject({ added: 2, updated: 1, moved: 0, removed: 1 });
+});
+
+test("tells a rescan and an add without counts while 18+ series are hidden", async () => {
+  const { backend } = backendFor("rescan=changes");
+  await backend.setLibraryAdultContent({
+    treatment: "hide",
+    countsAgeRatings: true,
+  });
+
+  await backend.rescanLibraryFolder(LIBRARY_FOLDER, "untilForgotten");
+  const rescanned = finishedRescanOf(await backend.libraryFolderScans());
+  await backend.removeFromLibrary(
+    [{ kind: "series", id: sampleSeriesId(ADULT_SERIES) }],
+    false,
+  );
+  await backend.addLibraryFolder("untilForgotten", null);
+  const added = finishedAddOf(
+    (await backend.libraryFolderScans()).filter(
+      (state) => state.task.kind === "adding",
+    ),
+  );
+
+  expect(rescanned.outcome).toMatchObject({
+    added: null,
+    updated: null,
+    moved: 0,
+    removed: null,
+  });
+  expect([added.series, added.books]).toEqual([null, null]);
+});
+
+test("tells a kept scan's counts again once Screenshot mode is turned off", async () => {
+  const { backend } = backendFor("rescan=changes&skipped=types");
+  await backend.rescanLibraryFolder(LIBRARY_FOLDER, "untilForgotten");
+
+  await backend.setScreenshotMode(true);
+  const inScreenshotMode = finishedRescanOf(await backend.libraryFolderScans());
+  await backend.setScreenshotMode(false);
+  const afterwards = finishedRescanOf(await backend.libraryFolderScans());
+
+  expect(inScreenshotMode.outcome).toMatchObject({ added: null });
+  expect(inScreenshotMode.skippedTypes).toEqual([
+    { fileType: "cbr", files: null, firstLocations: [] },
+    { fileType: "rar", files: null, firstLocations: [] },
+  ]);
+  expect(afterwards.outcome).toMatchObject({ added: 2 });
+  expect(
+    afterwards.skippedTypes?.map(({ files, firstLocations }) => [
+      files,
+      firstLocations.length,
+    ]),
+  ).toEqual([
+    [3, 3],
+    [1, 1],
+  ]);
+});
+
+test("counts a found library and copied files only while 18+ series are shown", async () => {
+  const { backend } = backendFor("launch=first&home=library");
+  const shown = await backend.foundLibrary();
+  const copied = await backend.dropFiles(["/x/One.cbz"], "copy");
+  await backend.setLibraryAdultContent({
+    treatment: "hide",
+    countsAgeRatings: false,
+  });
+
+  expect([shown?.series, copied]).toEqual([
+    expect.any(Number),
+    { kind: "copied", files: 1 },
+  ]);
+  expect(await backend.foundLibrary()).toMatchObject({
+    series: null,
+    books: null,
+  });
+  expect(await backend.dropFiles(["/x/One.cbz"], "copy")).toEqual({
+    kind: "copied",
+    files: null,
+  });
+});
+
+test("returns whole-page panel metadata only for paths in the open sample book", async () => {
+  const { backend } = backendFor();
+  const book = await backend.openBook(sampleBookId(4, 1), []);
+  const [page] = book.pages;
+  if (page === undefined) {
+    throw new Error("the sample book has no pages");
+  }
+
+  const request = { path: page.path, direction: "rightToLeft" } as const;
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  expect(
+    await backend.pagePanels({ ...request, path: `${page.path}/cropped` }),
+  ).toBeNull();
+
+  await backend.closeBook(sampleBookId(4, 2), 0);
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  const reopened = await backend.openBook(book.id, []);
+  await backend.closeBook(book.id, book.generation ?? 0);
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  await backend.closeBook(reopened.id, reopened.generation ?? 0);
+  expect(await backend.pagePanels(request)).toBeNull();
+  await backend.openBook(sampleBookId(4, 1), []);
+  await backend.openBook(sampleBookId(4, 2), []);
+  expect(await backend.pagePanels(request)).toBeNull();
+});
+
+type ShownAt = (x: number, y: number) => readonly [number, number];
+
+test("turns the selected sample pixels with the page", async () => {
+  const { backend } = backendFor();
+  const opened = await backend.openBook(sampleBookId(4, 1), []);
+  const [page] = opened.pages;
+  if (page?.size == null || opened.generation == null) {
+    throw new Error("the sample book has no open page");
+  }
+  const { width, height } = page.size;
+  const { path } = page;
+  const { generation } = opened;
+
+  const pixelsTurned = async (turn: PanelTurn): Promise<ImageData> => {
+    const preview = await backend.previewPanelExport({
+      path,
+      generation,
+      x: 0,
+      y: 0,
+      width,
+      height,
+      pageWidth: width,
+      pageHeight: height,
+      turn,
+    });
+    if (preview.kind !== "ready") {
+      throw new Error("the sample crop could not be rendered");
+    }
+    const image = new Image();
+    image.src = `data:image/png;base64,${preview.pngBase64}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("the crop cannot be read");
+    }
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, canvas.width, canvas.height);
+  };
+  /** How far each colour of the turned picture is, on average, from the upright pixel it should show. */
+  const differenceFrom = (
+    upright: ImageData,
+    turned: ImageData,
+    shownAt: ShownAt,
+  ): number => {
+    let difference = 0;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const [across, down] = shownAt(x, y);
+        const from = 4 * (y * width + x);
+        const to = 4 * (down * turned.width + across);
+        difference += Math.abs(
+          (upright.data[from] ?? 0) - (turned.data[to] ?? 0),
+        );
+      }
+    }
+    return difference / (width * height);
+  };
+  const upright = await pixelsTurned("upright");
+  const turns: readonly (readonly [PanelTurn, ShownAt])[] = [
+    ["quarter", (x, y) => [height - 1 - y, x]],
+    ["half", (x, y) => [width - 1 - x, height - 1 - y]],
+    ["threeQuarters", (x, y) => [y, width - 1 - x]],
+  ];
+  expect(
+    differenceFrom(upright, upright, (x, y) => [width - 1 - x, y]),
+  ).toBeGreaterThan(1);
+
+  for (const [turn, shownAt] of turns) {
+    const turned = await pixelsTurned(turn);
+
+    expect(turned.width).toBe(turn === "half" ? width : height);
+    expect(turned.height).toBe(turn === "half" ? height : width);
+    expect(differenceFrom(upright, turned, shownAt)).toBeLessThan(1);
+  }
+});
+
+test("previews the selected sample pixels and expires the token in Screenshot mode", async () => {
+  const { backend } = backendFor();
+  const opened = await backend.openBook(sampleBookId(4, 1), []);
+  const [page] = opened.pages;
+  if (page?.size == null || opened.generation == null) {
+    throw new Error("the sample book has no open page");
+  }
+  const request = {
+    path: page.path,
+    generation: opened.generation,
+    x: 1,
+    y: 2,
+    width: 3,
+    height: 5,
+    pageWidth: page.size.width,
+    pageHeight: page.size.height,
+    turn: "upright",
+  } as const;
+
+  const preview = await backend.previewPanelExport(request);
+  if (preview.kind !== "ready") {
+    throw new Error("the sample crop could not be rendered");
+  }
+  const image = new Image();
+  image.src = `data:image/png;base64,${preview.pngBase64}`;
+  await image.decode();
+
+  expect([image.naturalWidth, image.naturalHeight]).toEqual([3, 5]);
+  await backend.setScreenshotMode(true);
+  expect(await backend.previewPanelExport(request)).toEqual({
+    kind: "expired",
+  });
+  const onWriting = { send: () => Promise.resolve() };
+  expect(await backend.savePanelExport(preview.token, onWriting)).toBe(
+    "expired",
+  );
+
+  await backend.setScreenshotMode(false);
+  await backend.openBook(opened.id, []);
+  expect(await backend.previewPanelExport(request)).toEqual({
+    kind: "expired",
+  });
 });

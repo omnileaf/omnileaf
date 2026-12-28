@@ -1,10 +1,10 @@
 use std::{io, path::Path, sync::Arc};
 
 use crate::{
-    BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePath, PageThumbnailPath, ProbedFormat,
-    ReadyBookRequest, Resource,
+    BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePanels, PagePanelsError,
+    PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat, ReadyBookRequest, Resource,
     cover_path::THUMBNAIL_VERSION,
-    cover_thumbnails::{CoverThumbnails, ThumbnailError},
+    cover_thumbnails::{CoverThumbnails, Thumbnail, ThumbnailError},
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
     describe_error,
     pages::{OpenBookError, PAGE_CACHE_VERSION, Pages},
@@ -86,9 +86,49 @@ impl ResourceRouter {
         self.pages.open_book(library, book, undecodable).await
     }
 
+    pub async fn close_book(
+        &self,
+        library: &Library,
+        book: BookId,
+    ) -> Result<(), crate::LibraryError> {
+        library.close_book(book).await
+    }
+
+    /// Analyze an open book's whole page on demand, or return no result if its path is no longer readable.
+    pub async fn page_panels(
+        &self,
+        library: &Library,
+        request: PagePanelsRequest,
+    ) -> Result<Option<PagePanels>, PagePanelsError> {
+        self.pages.page_panels(library, request).await
+    }
+
+    /// Recheck a crop that already passed source verification against the currently open reader.
+    pub async fn panel_crop_is_current(
+        &self,
+        library: &Library,
+        request: crate::PagePanelCropRequest,
+    ) -> Result<bool, PagePanelsError> {
+        self.pages.panel_crop_is_current(library, request).await
+    }
+
+    /// Export a whole-page selection from the requested successful open generation, if it is still authorized.
+    pub async fn crop_panel(
+        &self,
+        library: &Library,
+        request: crate::PagePanelCropRequest,
+    ) -> Result<Option<Vec<u8>>, crate::PagePanelCropError> {
+        self.pages.crop_panel(library, request).await
+    }
+
     #[tracing::instrument(skip_all, fields(book = %request.book, crop = ?request.crop))]
     pub async fn ready_book(&self, library: &Library, request: ReadyBookRequest) {
         self.pages.ready_book(library, request).await;
+    }
+
+    #[tracing::instrument(skip_all, fields(%book))]
+    pub async fn list_folder_of(&self, library: &Library, book: BookId) {
+        self.pages.list_folder_of(library, book).await;
     }
 
     pub fn drop_ready_book(&self, generation: u64) {
@@ -112,8 +152,17 @@ impl ResourceRouter {
         thumbnail_resource(self.thumbnails.thumbnail(library, cover.0).await)
     }
 
+    /// Whether the page was last left unserved because its file didn't come, so asking again later may work.
+    pub fn page_came_too_late(&self, page: PagePath) -> bool {
+        self.pages.came_too_late(page)
+    }
+
     async fn page(&self, library: &Library, page: PagePath) -> Resource {
         match self.pages.page(library, page).await {
+            Ok(Some(served)) if served.mutable => Resource::Volatile {
+                content_type: served.content_type,
+                body: served.bytes.clone(),
+            },
             Ok(Some(served)) => Resource::Immutable {
                 content_type: served.content_type,
                 body: served.bytes.clone(),
@@ -131,9 +180,13 @@ impl ResourceRouter {
     }
 }
 
-fn thumbnail_resource(made: Result<Option<Vec<u8>>, ThumbnailError>) -> Resource {
+fn thumbnail_resource(made: Result<Option<Thumbnail>, ThumbnailError>) -> Resource {
     match made {
-        Ok(Some(body)) => Resource::Immutable {
+        Ok(Some(Thumbnail::Kept(body))) => Resource::Immutable {
+            content_type: JPEG,
+            body,
+        },
+        Ok(Some(Thumbnail::ForNow(body))) => Resource::Volatile {
             content_type: JPEG,
             body,
         },

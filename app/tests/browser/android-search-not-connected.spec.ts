@@ -499,7 +499,64 @@ test.describe(
           },
         });
 
-        test("keeps earlier rows inactive if a folder refresh supersedes the new search", async ({
+        test("returns focus to Search when the new query's answer drops the focused series", async ({
+          page,
+        }) => {
+          await search(page);
+          const field = searchField(page);
+          await field.press("ArrowDown");
+          await expect(
+            seriesResults(page).first().getByRole("link"),
+          ).toBeFocused();
+
+          await field.evaluate((input: HTMLInputElement, word) => {
+            input.value = word;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          }, nextWord);
+
+          await expect.poll(() => reads).toBe(1);
+          await expect(
+            seriesResults(page).first().getByRole("link"),
+          ).toBeFocused();
+          first.resolve(nextCatalog);
+          await expect(seriesResults(page)).toHaveCount(nextCatalog.length);
+          await expect(field).toBeFocused();
+        });
+
+        test("keeps deliberately moved focus when a new query replaces the results", async ({
+          page,
+        }) => {
+          await search(page);
+          const field = searchField(page);
+          await field.press("ArrowDown");
+          await expect(
+            seriesResults(page).first().getByRole("link"),
+          ).toBeFocused();
+          const scope = page
+            .getByRole("group", { name: "Search in" })
+            .getByRole("button")
+            .first();
+
+          await scope.evaluate((button, word) => {
+            const input = document.querySelector('input[type="search"]');
+            if (
+              input instanceof HTMLInputElement &&
+              button instanceof HTMLElement
+            ) {
+              input.value = word;
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              button.focus();
+            }
+          }, nextWord);
+
+          await expect.poll(() => reads).toBe(1);
+          await expect(seriesResults(page)).toHaveCount(CATALOG.length);
+          first.resolve(nextCatalog);
+          await expect(seriesResults(page)).toHaveCount(nextCatalog.length);
+          await expect(scope).toBeFocused();
+        });
+
+        test("keeps the keys off the earlier rows if a folder refresh supersedes the new search", async ({
           page,
         }) => {
           await search(page);
@@ -517,7 +574,8 @@ test.describe(
             .toBe(1);
           await field.press("ArrowDown");
           await expect(field).toBeFocused();
-          await seriesResults(page).first().getByRole("link").press("Enter");
+          await expect(seriesResults(page)).toHaveCount(CATALOG.length);
+          await page.keyboard.press("Enter");
           await expect(page).toHaveURL("/search");
 
           refreshed.resolve(undefined);
@@ -531,7 +589,7 @@ test.describe(
           await expect(page).toHaveURL(`/series/${nextCatalog[0]?.id ?? ""}`);
         });
 
-        test("ignores Enter on the old folder action while the new search is pending", async ({
+        test("keeps the old results but ignores Enter while the new search is pending", async ({
           page,
         }) => {
           missingFolder = SHARE_FOLDER;
@@ -539,7 +597,10 @@ test.describe(
           await searchField(page).fill(nextWord);
           await expect.poll(() => reads).toBe(1);
 
-          await seriesFind(page).press("Enter");
+          await expect(seriesResults(page)).toHaveCount(CATALOG.length);
+          await expect(searchField(page)).toBeFocused();
+          await page.keyboard.press("Enter");
+          await expect(page).toHaveURL("/search");
           first.resolve(nextCatalog);
 
           await expect(
@@ -547,6 +608,7 @@ test.describe(
               name: new RegExp(nextCatalog[0]?.title ?? ""),
             }),
           ).toBeVisible();
+          await expect(seriesFind(page)).toHaveCount(0);
           await expect(page.getByRole("dialog")).toHaveCount(0);
           expect(asked).toEqual([]);
         });
@@ -926,14 +988,17 @@ test.describe(
       });
 
       for (const refreshFirst of [true, false]) {
-        test(`enables only the current chapter action when the ${refreshFirst ? "refresh" : "original request"} answers first`, async ({
+        test(`replaces the kept chapter action with the current one when the ${refreshFirst ? "refresh" : "original request"} answers first`, async ({
           page,
         }) => {
           await search(page);
           const oldFind = chapterFind(page);
           await expect(oldFind).toBeVisible();
-          await searchField(page).fill(word);
+          const field = searchField(page);
+          await field.fill(word);
           await expect.poll(() => reads).toBe(1);
+          await expect(oldFind).toBeVisible();
+          await expect(field).toBeFocused();
           await emitFakeEvent(page, "library-changed");
           await expect.poll(() => reads).toBe(2);
 
@@ -944,7 +1009,10 @@ test.describe(
             await expect
               .poll(async () => (await commandsAsked(page)).unanswered)
               .toBe(1);
-            await oldFind.press("Enter");
+            await expect(oldFind).toBeVisible();
+            await expect(field).toBeFocused();
+            await page.keyboard.press("Enter");
+            await expect(page).toHaveURL("/search");
             expect(asked).toEqual([]);
             refresh.resolve(undefined);
           }
@@ -953,6 +1021,7 @@ test.describe(
             exact: true,
           });
           await expect(find).toBeVisible();
+          await expect(oldFind).toHaveCount(0);
           await find.press("Enter");
           await expect
             .poll(() => asked)

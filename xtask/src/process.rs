@@ -6,6 +6,8 @@ use std::{
     process::{Command, Stdio},
 };
 
+use anyhow::Context;
+
 use crate::{
     check::{self, Program, Runner, Step},
     workspace,
@@ -13,6 +15,12 @@ use crate::{
 
 pub(crate) trait Machine {
     fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String>;
+
+    /// Runs the program as `stdout_of` does, with what it printed as the error when it fails.
+    fn output_of(&self, program: &OsStr, args: &[&str]) -> anyhow::Result<String> {
+        self.stdout_of(program, args)
+            .with_context(|| format!("{} failed", program.display()))
+    }
 }
 
 pub(crate) struct Process {
@@ -84,6 +92,23 @@ impl Machine for Process {
             .ok()
             .filter(|output| output.status.success())?;
         Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    fn output_of(&self, program: &OsStr, args: &[&str]) -> anyhow::Result<String> {
+        let output = command_for(program)
+            .args(args)
+            .current_dir(&self.root)
+            .output()
+            .with_context(|| format!("run {}", program.display()))?;
+        let printed = String::from_utf8_lossy(&output.stdout);
+        anyhow::ensure!(
+            output.status.success(),
+            "{}",
+            [printed, String::from_utf8_lossy(&output.stderr)]
+                .concat()
+                .trim()
+        );
+        Ok(printed.into_owned())
     }
 }
 
@@ -192,6 +217,16 @@ mod tests {
 
         fs::remove_dir_all(&directory).unwrap();
         assert_eq!(found, None);
+    }
+
+    #[test]
+    fn says_what_a_failed_program_printed() {
+        let process = Process::at(env::temp_dir());
+
+        let failure = process.output_of(OsStr::new("cargo"), &["no-such-command"]);
+
+        let failure = failure.unwrap_err().to_string();
+        assert!(failure.contains("no-such-command"), "{failure}");
     }
 
     #[test]

@@ -58,6 +58,17 @@ impl BackupPassword {
         Ok(Self(composed))
     }
 
+    /// # Errors
+    ///
+    /// Also refuses white-space-only passwords when creating a new copy.
+    pub fn for_save(typed: String) -> Result<Self, Error> {
+        let password = Self::new(typed)?;
+        if password.0.chars().all(char::is_whitespace) {
+            return Err(Error::BackupPasswordEmpty);
+        }
+        Ok(password)
+    }
+
     fn as_bytes(&self) -> &[u8] {
         self.0.as_bytes()
     }
@@ -658,6 +669,13 @@ mod tests {
             BackupPassword::new(String::new()),
             Err(Error::BackupPasswordEmpty)
         ));
+        for empty in ["", "   ", "\u{a0}\t\u{3000}"] {
+            assert!(matches!(
+                BackupPassword::for_save(empty.into()),
+                Err(Error::BackupPasswordEmpty)
+            ));
+        }
+        assert!(BackupPassword::for_save(" a ".into()).is_ok());
         assert_eq!(format!("{composed:?}"), "BackupPassword(..)");
     }
 

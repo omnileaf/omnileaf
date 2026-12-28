@@ -18,7 +18,7 @@ import {
 
 const TOUCH_TARGET = 48;
 const FIRST_LAUNCH_NOTE =
-  "Tap the folder to choose another. Android’s picker opens in Documents.";
+  "Tap the folder to choose where to keep books and backups. Android’s picker opens in Documents.";
 
 test.use({ backend: pickingAHome() });
 
@@ -150,7 +150,7 @@ test.describe(
       await expect(
         page.getByRole("heading", {
           level: 1,
-          name: "Where your library lives",
+          name: "Where Omnileaf saves your data",
         }),
       ).toBeVisible();
     });

@@ -8,7 +8,7 @@
 
   let {
     platform,
-    currentTitle = "Volume 2",
+    currentTitle,
     bookCount = 3,
   }: {
     platform: Platform;
@@ -27,6 +27,7 @@
       id: `0190a3e4-0000-8000-8000-${String(position).padStart(12, "0")}` as SeriesBook["id"],
       position,
       title: `Volume ${String(position)}`,
+      ownTitle: null,
       cover: null,
       addedAtMs: 0,
       reading,
@@ -44,7 +45,7 @@
 
   const started = {
     ...bookWith(2, { state: "started", page: 14 }, false),
-    title: untrack(() => currentTitle),
+    ownTitle: untrack(() => currentTitle ?? null),
   };
   const books = [
     bookWith(1, { state: "read" }, true),

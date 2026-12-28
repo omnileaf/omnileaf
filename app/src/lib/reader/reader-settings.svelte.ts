@@ -5,13 +5,20 @@ import {
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 
+import {
+  RIGHT_HAND_ZONES,
+  type TapZoneMapping,
+  tapZoneMappingIn,
+} from "./tap-zone-mapping.ts";
+
 export type PageLayout = "automatic" | "one" | "two";
-export type PageFit = "screen" | "width" | "height";
+export type PageFit = (typeof PAGE_FITS)[number];
+export type PageFilter = (typeof PAGE_FILTERS)[number];
 export type ReaderBackground = "black" | "grey" | "white";
 export type ReaderControlsLook = "dark" | "matchApp";
 export type SettingsScope = "series" | "all";
-export type TapZones = "edges" | "lShape" | "off";
-export type PageTurnStyle = "instant" | "slide";
+export type TapZones = (typeof TAP_ZONES)[number];
+export type PageTurnStyle = (typeof PAGE_TURN_STYLES)[number];
 export type TapToScroll = "topAndBottom" | "off";
 export type AutoScrollChoice = "myPace" | "set";
 
@@ -24,13 +31,16 @@ export interface ReaderLight {
 export interface ReaderLook {
   readonly layout: PageLayout;
   readonly fit: PageFit;
+  readonly pageFilter: PageFilter;
   readonly background: ReaderBackground;
   readonly controls: ReaderControlsLook;
   readonly light: ReaderLight;
   readonly keepsScreenOn: boolean;
   readonly cropsBorders: boolean;
+  readonly showsPageCount: boolean;
   readonly turnsPagesWithVolumeKeys: boolean;
   readonly tapZones: TapZones;
+  readonly customTapZones: TapZoneMapping;
   readonly pageTurn: PageTurnStyle;
   readonly tapToScroll: TapToScroll;
   readonly autoScrollSpeed: AutoScrollChoice;
@@ -40,15 +50,59 @@ export interface ReaderLook {
 
 type ScopedLookKey = Exclude<keyof ReaderLook, "screensPerMinute">;
 
+/** Which settings a reading preset carries, so a setting added to the reader has to say here whether it is one of them. */
+const IN_PRESETS = {
+  layout: true,
+  fit: true,
+  pageFilter: true,
+  background: true,
+  controls: false,
+  light: false,
+  keepsScreenOn: false,
+  cropsBorders: false,
+  showsPageCount: false,
+  turnsPagesWithVolumeKeys: false,
+  tapZones: false,
+  customTapZones: false,
+  pageTurn: false,
+  tapToScroll: false,
+  autoScrollSpeed: false,
+  screensPerMinute: false,
+  pausesAtEnd: false,
+} as const satisfies Record<keyof ReaderLook, boolean>;
+
+export type PresetLook = {
+  readonly [
+    Key in keyof ReaderLook as (typeof IN_PRESETS)[Key] extends true
+      ? Key
+      : never
+  ]?: ReaderLook[Key];
+};
+
 export const PAGE_LAYOUTS: readonly PageLayout[] = ["automatic", "one", "two"];
-export const PAGE_FITS: readonly PageFit[] = ["screen", "width", "height"];
+export const PAGE_FILTERS = [
+  "original",
+  "paper",
+  "sepia",
+  "greyscale",
+  "highContrast",
+] as const;
+export const PAGE_FITS = ["screen", "width", "height", "original"] as const;
 export const READER_BACKGROUNDS: readonly ReaderBackground[] = [
   "black",
   "grey",
   "white",
 ];
-export const TAP_ZONES: readonly TapZones[] = ["edges", "lShape", "off"];
-export const PAGE_TURN_STYLES: readonly PageTurnStyle[] = ["instant", "slide"];
+export const TAP_ZONES = [
+  "edges",
+  "lShape",
+  "leftHand",
+  "rightHand",
+  "custom",
+  "off",
+] as const;
+export const PAGE_TURN_SPEEDS = ["instant", "fast", "normal", "slow"] as const;
+const PAGE_TURN_STYLES = [...PAGE_TURN_SPEEDS, "slide"] as const;
 export const TAP_TO_SCROLL: readonly TapToScroll[] = ["topAndBottom", "off"];
 export const AUTO_SCROLL_CHOICES: readonly AutoScrollChoice[] = [
   "myPace",
@@ -62,14 +116,17 @@ export const CONTROLS_LOOKS: readonly ReaderControlsLook[] = [
 export const DEFAULT_LOOK: ReaderLook = {
   layout: "automatic",
   fit: "screen",
+  pageFilter: "original",
   background: "black",
   controls: "dark",
   light: { isOn: false, brightness: 80, warmth: 20 },
   keepsScreenOn: true,
   cropsBorders: false,
+  showsPageCount: true,
   turnsPagesWithVolumeKeys: false,
   tapZones: "edges",
-  pageTurn: "instant",
+  customTapZones: RIGHT_HAND_ZONES,
+  pageTurn: "normal",
   tapToScroll: "topAndBottom",
   autoScrollSpeed: "myPace",
   screensPerMinute: 3,
@@ -123,6 +180,34 @@ function flag(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
 
+const LOOK_READERS: {
+  readonly [Key in keyof ReaderLook]: (
+    value: unknown,
+  ) => ReaderLook[Key] | undefined;
+} = {
+  layout: (value) => oneOf(PAGE_LAYOUTS, value),
+  fit: (value) => oneOf(PAGE_FITS, value),
+  pageFilter: (value) => oneOf(PAGE_FILTERS, value),
+  background: (value) => oneOf(READER_BACKGROUNDS, value),
+  controls: (value) => oneOf(CONTROLS_LOOKS, value),
+  light: lightIn,
+  keepsScreenOn: flag,
+  cropsBorders: flag,
+  showsPageCount: flag,
+  turnsPagesWithVolumeKeys: flag,
+  tapZones: (value) => oneOf(TAP_ZONES, value),
+  customTapZones: tapZoneMappingIn,
+  pageTurn: (value) => oneOf(PAGE_TURN_STYLES, value),
+  tapToScroll: (value) => oneOf(TAP_TO_SCROLL, value),
+  autoScrollSpeed: (value) => oneOf(AUTO_SCROLL_CHOICES, value),
+  screensPerMinute,
+  pausesAtEnd: flag,
+};
+
+function isLookKey(key: string): key is keyof ReaderLook {
+  return Object.hasOwn(LOOK_READERS, key);
+}
+
 /** Keeps only what it understands, so a stored look from another version reads as no change. */
 function lookIn(text: string | null): Partial<ReaderLook> {
   let parsed: unknown;
@@ -134,26 +219,98 @@ function lookIn(text: string | null): Partial<ReaderLook> {
   if (typeof parsed !== "object" || parsed === null) {
     return {};
   }
-  const stored = parsed as Record<string, unknown>;
-  const read: Partial<Record<keyof ReaderLook, unknown>> = {
-    layout: oneOf(PAGE_LAYOUTS, stored.layout),
-    fit: oneOf(PAGE_FITS, stored.fit),
-    background: oneOf(READER_BACKGROUNDS, stored.background),
-    controls: oneOf(CONTROLS_LOOKS, stored.controls),
-    light: lightIn(stored.light),
-    keepsScreenOn: flag(stored.keepsScreenOn),
-    cropsBorders: flag(stored.cropsBorders),
-    turnsPagesWithVolumeKeys: flag(stored.turnsPagesWithVolumeKeys),
-    tapZones: oneOf(TAP_ZONES, stored.tapZones),
-    pageTurn: oneOf(PAGE_TURN_STYLES, stored.pageTurn),
-    tapToScroll: oneOf(TAP_TO_SCROLL, stored.tapToScroll),
-    autoScrollSpeed: oneOf(AUTO_SCROLL_CHOICES, stored.autoScrollSpeed),
-    screensPerMinute: screensPerMinute(stored.screensPerMinute),
-    pausesAtEnd: flag(stored.pausesAtEnd),
-  };
   return Object.fromEntries(
-    Object.entries(read).filter(([, value]) => value !== undefined),
+    Object.entries(parsed).flatMap(([key, stored]) => {
+      const value = isLookKey(key) ? LOOK_READERS[key](stored) : undefined;
+      return value === undefined ? [] : [[key, value]];
+    }),
   );
+}
+
+/** Reads the settings a preset stored, undefined once one of them is a setting or a value this version doesn't know, so that no preset is ever applied in part. */
+export function presetLookIn(
+  stored: Readonly<Record<string, unknown>>,
+): PresetLook | undefined {
+  const look: Partial<Record<keyof ReaderLook, unknown>> = {};
+  for (const [key, value] of Object.entries(stored)) {
+    if (!isLookKey(key) || !IN_PRESETS[key]) {
+      return undefined;
+    }
+    look[key] = LOOK_READERS[key](value);
+    if (look[key] === undefined) {
+      return undefined;
+    }
+  }
+  return look as PresetLook;
+}
+
+/** The settings of `look` that a preset carries. */
+export function presetLookOf(look: ReaderLook): PresetLook {
+  return Object.fromEntries(
+    Object.entries(look).filter(([key]) => isLookKey(key) && IN_PRESETS[key]),
+  );
+}
+
+type ReaderPreferenceStore = PreferenceStore &
+  Partial<Pick<Storage, "key" | "length">>;
+
+const READER_HISTORY_PREFIXES = [
+  "omnileaf.readerSettings.",
+  "omnileaf.readerGuide.",
+  "omnileaf.readerHints.",
+  "omnileaf.readingDirection.",
+];
+
+function hasReaderHistory(
+  store: ReaderPreferenceStore | undefined,
+  knownEntries: readonly (string | null)[],
+): boolean {
+  if (knownEntries.some((entry) => entry !== null)) {
+    return true;
+  }
+  try {
+    for (let index = 0; index < (store?.length ?? 0); index += 1) {
+      const key = store?.key?.(index);
+      if (
+        key === "omnileaf.readingMode.newSeries" ||
+        READER_HISTORY_PREFIXES.some((prefix) => key?.startsWith(prefix))
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function sharedLookIn(
+  stored: StoredPreference,
+  store: ReaderPreferenceStore | undefined,
+  knownEntries: readonly (string | null)[] = [],
+): ReaderLook {
+  const text = stored.read();
+  const look = lookIn(text);
+  const pageTurn =
+    look.pageTurn ??
+    (text !== null || hasReaderHistory(store, knownEntries)
+      ? "instant"
+      : DEFAULT_LOOK.pageTurn);
+  return { ...DEFAULT_LOOK, ...look, pageTurn };
+}
+
+function keepNewReaderPageTurn(stored: StoredPreference): void {
+  stored.writeIfPossible(JSON.stringify({ pageTurn: DEFAULT_LOOK.pageTurn }));
+}
+
+export function rememberPageTurnBeforeReaderHistory(
+  store: ReaderPreferenceStore | undefined,
+  knownEntries: readonly (string | null)[],
+): void {
+  const stored = new StoredPreference(store, ALL_KEY);
+  if (stored.read() === null && !hasReaderHistory(store, knownEntries)) {
+    keepNewReaderPageTurn(stored);
+  }
 }
 
 function scopeIn(stored: string | null): SettingsScope | undefined {
@@ -167,6 +324,8 @@ export class ReaderSettings {
 
   #shared: ReaderLook = $state(DEFAULT_LOOK);
   #own: Partial<ReaderLook> = $state({});
+  #pageFilterPreview: PageFilter | undefined = $state();
+  #triedPreset: PresetLook | undefined = $state.raw();
   readonly #sharedStored: StoredPreference;
   readonly #ownStored: StoredPreference;
   readonly #scopeStored: StoredPreference;
@@ -174,7 +333,7 @@ export class ReaderSettings {
   #isScopeChosen = false;
 
   constructor(
-    store: PreferenceStore | undefined,
+    store: ReaderPreferenceStore | undefined,
     series: string,
     startingScope: SettingsScope = "all",
   ) {
@@ -191,35 +350,110 @@ export class ReaderSettings {
       store,
       `${SPEED_SAVED_FOR_KEY_PREFIX}${series}`,
     );
-    this.#shared = { ...DEFAULT_LOOK, ...lookIn(this.#sharedStored.read()) };
-    this.#own = lookIn(this.#ownStored.read());
-    const chosenScope = scopeIn(this.#scopeStored.read());
+    const own = this.#ownStored.read();
+    const scope = this.#scopeStored.read();
+    const speedSavedFor = this.#speedSavedForStored.read();
+    this.#shared = sharedLookIn(this.#sharedStored, store, [
+      own,
+      scope,
+      speedSavedFor,
+    ]);
+    this.#own = lookIn(own);
+    const chosenScope = scopeIn(scope);
     this.#isScopeChosen = chosenScope !== undefined;
     this.scope = chosenScope ?? startingScope;
-    this.speedSavedFor =
-      this.#speedSavedForStored.read() === "all" ? "all" : "series";
+    this.speedSavedFor = speedSavedFor === "all" ? "all" : "series";
   }
 
+  /** What the reader shows, which is the preset being tried until it's applied or left. */
   get look(): ReaderLook {
-    const look =
-      this.scope === "series"
-        ? { ...this.#shared, ...this.#own }
-        : this.#shared;
-    return { ...look, screensPerMinute: this.speed };
+    return {
+      ...this.#keptLook,
+      screensPerMinute: this.speed,
+      ...this.#triedPreset,
+    };
+  }
+
+  get #keptLook(): ReaderLook {
+    return this.scope === "series"
+      ? { ...this.#shared, ...this.#own }
+      : this.#shared;
+  }
+
+  /** The layout pages are read in once a preset being tried is left. */
+  get keptLayout(): PageLayout {
+    return this.#keptLook.layout;
+  }
+
+  get visiblePageFilter(): PageFilter {
+    return (
+      this.#triedPreset?.pageFilter ??
+      this.#pageFilterPreview ??
+      this.look.pageFilter
+    );
+  }
+
+  get isTryingPreset(): boolean {
+    return this.#triedPreset !== undefined;
+  }
+
+  tryPreset(look: PresetLook): void {
+    this.#triedPreset = look;
+  }
+
+  leavePreset(): void {
+    this.#triedPreset = undefined;
+  }
+
+  applyPreset(look: PresetLook): void {
+    this.leavePreset();
+    if (look.pageFilter !== undefined) {
+      this.cancelPageFilter();
+    }
+    this.#keep(look);
+  }
+
+  get hasPageFilterPreview(): boolean {
+    return this.#pageFilterPreview !== undefined;
+  }
+
+  previewPageFilter(filter: PageFilter): void {
+    this.#pageFilterPreview =
+      filter === this.look.pageFilter ? undefined : filter;
+  }
+
+  applyPageFilter(): void {
+    const filter = this.#pageFilterPreview;
+    if (filter !== undefined) {
+      this.cancelPageFilter();
+      this.change("pageFilter", filter);
+    }
+  }
+
+  cancelPageFilter(): void {
+    this.#pageFilterPreview = undefined;
   }
 
   change<Key extends ScopedLookKey>(key: Key, value: ReaderLook[Key]): void {
+    this.#keep({ [key]: value });
+  }
+
+  #keep(changes: Partial<Pick<ReaderLook, ScopedLookKey>>): void {
     if (!this.#isScopeChosen) {
       this.applyTo(this.scope);
     }
     if (this.scope === "series") {
-      this.#keepOwn({ ...this.#own, [key]: value });
+      this.#keepOwn({ ...this.#own, ...changes });
     } else {
-      this.#keepShared({ ...this.#shared, [key]: value });
+      this.#keepShared({ ...this.#shared, ...changes });
     }
   }
 
   applyTo(scope: SettingsScope): void {
+    if (this.scope !== scope) {
+      this.cancelPageFilter();
+    }
+    this.rememberDefaultPageTurn();
     this.scope = scope;
     this.#isScopeChosen = true;
     this.#scopeStored.writeIfPossible(scope);
@@ -234,6 +468,7 @@ export class ReaderSettings {
   }
 
   saveSpeedFor(scope: SettingsScope): void {
+    this.rememberDefaultPageTurn();
     this.speedSavedFor = scope;
     this.#speedSavedForStored.writeIfPossible(scope);
     this.changeSpeed(this.speed);
@@ -257,7 +492,17 @@ export class ReaderSettings {
     this.#keepOwn(own);
   }
 
+  rememberDefaultPageTurn(): void {
+    if (
+      this.#shared.pageTurn === "normal" &&
+      this.#sharedStored.read() === null
+    ) {
+      keepNewReaderPageTurn(this.#sharedStored);
+    }
+  }
+
   #keepOwn(own: Partial<ReaderLook>): void {
+    this.rememberDefaultPageTurn();
     this.#own = own;
     this.#ownStored.writeIfPossible(JSON.stringify(own));
   }
@@ -273,9 +518,9 @@ export class ReaderDefaults {
   #look: ReaderLook = $state(DEFAULT_LOOK);
   readonly #stored: StoredPreference;
 
-  constructor(store: PreferenceStore | undefined) {
+  constructor(store: ReaderPreferenceStore | undefined) {
     this.#stored = new StoredPreference(store, ALL_KEY);
-    this.#look = { ...DEFAULT_LOOK, ...lookIn(this.#stored.read()) };
+    this.#look = sharedLookIn(this.#stored, store);
   }
 
   get look(): ReaderLook {

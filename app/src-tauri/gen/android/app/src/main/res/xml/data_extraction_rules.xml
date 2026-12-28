@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="crash-report.json" />
+        <exclude domain="root" path="app_webview/pref_store" />
+        <exclude domain="root" path="app_webview/variations_seed" />
+        <exclude domain="root" path="app_webview/variations_seed_new" />
+        <exclude domain="root" path="app_webview/variations_stamp" />
+        <exclude domain="root" path="app_webview/webview_data.lock" />
+        <exclude domain="root" path="app_webview/last-exit-info" />
+        <exclude domain="file" path="profileInstalled" />
+        <exclude domain="sharedpref" path="app_lock.xml" />
+        <exclude domain="sharedpref" path="update_check.xml" />
+        <exclude domain="sharedpref" path="PluginPermStates.xml" />
+        <exclude domain="sharedpref" path="WebViewChromiumPrefs.xml" />
+        <exclude domain="sharedpref" path="AwOriginVisitLoggerPrefs.xml" />
+    </device-transfer>
+    <cross-platform-transfer platform="ios">
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cross-platform-transfer>
+</data-extraction-rules>

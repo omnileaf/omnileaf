@@ -1,20 +1,12 @@
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from "node:http";
-import type { AddressInfo } from "node:net";
+import { expect, test } from "vitest";
 
-import { expect, onTestFinished, test } from "vitest";
-
+import { ELEMENT_KEY, reply, serve, serverShowing } from "./fake-webdriver.ts";
 import {
   describeNativeScreen,
   describePage,
   Session,
   xpath,
 } from "./webdriver.ts";
-
-const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
 
 const BLANK_PAGE: Readonly<Record<string, unknown>> = {
   "POST /session": { sessionId: "blank" },
@@ -41,67 +33,6 @@ const PAGE_WITH_A_HIDDEN_DUPLICATE: Readonly<Record<string, unknown>> = {
     height: 144,
   },
 };
-
-function reply(response: ServerResponse, status: number, value: unknown) {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify({ value }));
-}
-
-type Handler = (route: string, response: ServerResponse, body: string) => void;
-
-const SESSION_TIMEOUTS = /^POST \/session\/[^/]+\/timeouts$/;
-
-async function bodyOf(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString();
-}
-
-async function serve(
-  handle: Handler,
-  timeoutsSet: unknown[] = [],
-): Promise<URL> {
-  const server = createServer((request: IncomingMessage, response) => {
-    const route = `${request.method ?? ""} ${request.url ?? ""}`;
-    void bodyOf(request).then((body) => {
-      if (SESSION_TIMEOUTS.test(route)) {
-        timeoutsSet.push(JSON.parse(body));
-        reply(response, 200, null);
-      } else {
-        handle(route, response, body);
-      }
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  onTestFinished(
-    () =>
-      new Promise((resolve) =>
-        server.close(() => {
-          resolve();
-        }),
-      ),
-  );
-  const { port } = server.address() as AddressInfo;
-  return new URL(`http://127.0.0.1:${String(port)}/`);
-}
-
-function serverShowing(
-  page: Readonly<Record<string, unknown>>,
-  failures: Readonly<Record<string, string>> = {},
-): Promise<URL> {
-  return serve((route, response) => {
-    const failure = failures[route];
-    if (failure !== undefined) {
-      reply(response, 404, { error: failure, message: "" });
-    } else if (route in page) {
-      reply(response, 200, page[route]);
-    } else {
-      reply(response, 404, { error: "no such element", message: "" });
-    }
-  });
-}
 
 test("says what the page shows when an element never appears", async () => {
   const session = await Session.start(await serverShowing(BLANK_PAGE), {});
@@ -261,6 +192,59 @@ test("says what it waited for when the page never answers a script", async () =>
   );
 });
 
+const WINDOW_REPLACED = {
+  status: 500,
+  value: {
+    error: "unknown error",
+    message:
+      "unknown error: cannot determine loading status\nfrom no such window",
+  },
+};
+
+async function sessionWhoseScriptsAnswer(
+  answers: readonly { readonly status: number; readonly value: unknown }[],
+): Promise<Session> {
+  let asked = 0;
+  const server = await serve((route, response) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "opening" });
+    } else if (route === "POST /session/opening/execute/sync") {
+      const answer = answers[Math.min(asked, answers.length - 1)];
+      asked += 1;
+      reply(response, answer?.status ?? 404, answer?.value);
+    } else {
+      reply(response, 404, { error: "no such element", message: "" });
+    }
+  });
+  return Session.start(server, {});
+}
+
+test("waits for the app's page while it replaces the blank one the web view opened with", async () => {
+  const session = await sessionWhoseScriptsAnswer([
+    { status: 200, value: false },
+    WINDOW_REPLACED,
+    { status: 200, value: true },
+  ]);
+
+  await expect(session.waitForAppPage()).resolves.toBeUndefined();
+});
+
+test("says the app's page never came when its window stays gone", async () => {
+  const session = await sessionWhoseScriptsAnswer([WINDOW_REPLACED]);
+
+  await expect(session.waitForAppPage(50)).rejects.toThrow(
+    "the app's page was not ready within 50 ms",
+  );
+});
+
+test("fails at once on any other error while it waits for the app's page", async () => {
+  const session = await sessionWhoseScriptsAnswer([
+    { status: 500, value: { error: "invalid session id", message: "" } },
+  ]);
+
+  await expect(session.waitForAppPage()).rejects.toThrow("invalid session id");
+});
+
 function reloadServer(answers: {
   reload: () => { status: number; value: unknown };
   stalePageChecks: number;
@@ -390,16 +374,24 @@ test("passes over a match that is removed while it is checked", async () => {
 interface ReplacingServerOptions {
   readonly requests?: string[];
   readonly replacements?: readonly string[];
+  readonly bodies?: unknown[];
 }
 
 function serverReplacingItsElementOnce(
   staleRoute: string,
   answers: Readonly<Record<string, unknown>>,
-  { requests = [], replacements = ["new"] }: ReplacingServerOptions = {},
+  {
+    requests = [],
+    replacements = ["new"],
+    bodies = [],
+  }: ReplacingServerOptions = {},
 ): Promise<URL> {
   let lookups = 0;
-  return serve((route, response) => {
+  return serve((route, response, body) => {
     requests.push(route);
+    if (route in answers && body !== "") {
+      bodies.push(JSON.parse(body));
+    }
     if (route === "POST /session") {
       reply(response, 200, { sessionId: "replaced" });
     } else if (route === "POST /session/replaced/elements") {
@@ -452,6 +444,23 @@ test("clicks the match that replaced one removed after it was found", async () =
   await element.click();
 
   expect(requests).toContain("POST /session/replaced/element/new/click");
+});
+
+test("presses Return on the match that replaced one removed after it was found", async () => {
+  const bodies: unknown[] = [];
+  const session = await Session.start(
+    await serverReplacingItsElementOnce(
+      "POST /session/replaced/element/old/value",
+      { "POST /session/replaced/element/new/value": null },
+      { bodies },
+    ),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  await element.pressReturn();
+
+  expect(bodies).toEqual([{ text: "\uE007" }]);
 });
 
 test("gives up a click on a match the page removed as it moved on", async () => {
@@ -734,31 +743,33 @@ test("comes back to the page's context through the older route when a native dri
   expect(switchedTo).toEqual([{ name: "NATIVE_APP" }, { name: "WEBVIEW_1" }]);
 });
 
-test("relaunches the app the way it is given and goes on in the web view of the new launch, not the old one", async () => {
+test("goes on in the web view of the relaunched app once its page has loaded, not in the old one or a blank one", async () => {
+  const oldPage = { id: "WEBVIEW_1", title: "Omnileaf" };
+  const answers = [
+    [{ id: "NATIVE_APP" }, oldPage],
+    [{ id: "NATIVE_APP" }],
+    [{ id: "NATIVE_APP" }, oldPage, { id: "WEBVIEW_2", title: "" }],
+    [{ id: "NATIVE_APP" }, { id: "WEBVIEW_2", title: "" }],
+    [{ id: "NATIVE_APP" }, { id: "WEBVIEW_2", title: "Omnileaf" }],
+  ];
   const switchedTo: unknown[] = [];
-  const driverScripts: unknown[] = [];
   let relaunches = 0;
-  let contextsAsked = 0;
+  let asked = 0;
   const server = await serve((route, response, body) => {
     if (route === "POST /session") {
       reply(response, 200, { sessionId: "relaunch" });
     } else if (route === "GET /session/relaunch/appium/context") {
       reply(response, 200, "WEBVIEW_1");
-    } else if (route === "GET /session/relaunch/contexts") {
-      contextsAsked += 1;
-      reply(
-        response,
-        200,
-        contextsAsked < 3
-          ? ["NATIVE_APP", "WEBVIEW_1"]
-          : ["NATIVE_APP", "WEBVIEW_1", "WEBVIEW_2"],
-      );
     } else if (route === "POST /session/relaunch/appium/context") {
-      switchedTo.push(JSON.parse(body));
+      switchedTo.push({ asked, ...(JSON.parse(body) as object) });
       reply(response, 200, null);
     } else if (route === "POST /session/relaunch/execute/sync") {
-      driverScripts.push(JSON.parse(body));
-      reply(response, 200, null);
+      expect(JSON.parse(body)).toEqual({
+        script: "mobile: getContexts",
+        args: [{}],
+      });
+      reply(response, 200, answers[asked]);
+      asked += 1;
     } else {
       reply(response, 404, { error: "no such element", message: "" });
     }
@@ -771,8 +782,7 @@ test("relaunches the app the way it is given and goes on in the web view of the 
   });
 
   expect(relaunches).toBe(1);
-  expect(driverScripts).toEqual([]);
-  expect(switchedTo).toEqual([{ name: "WEBVIEW_2" }]);
+  expect(switchedTo).toEqual([{ asked: answers.length, name: "WEBVIEW_2" }]);
 });
 
 test("reports a failed native step, not the failed return from it", async () => {

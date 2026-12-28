@@ -10,11 +10,13 @@
     coverUrl,
     class: look,
     isBlurred = false,
+    travelCover,
   }: {
     cover: ShownCover;
     coverUrl: CoverUrl;
     class: ClassValue;
     isBlurred?: boolean;
+    travelCover?: "tile" | undefined;
   } = $props();
 </script>
 
@@ -25,5 +27,5 @@
     look,
   ]}
 >
-  <CoverImage {cover} {coverUrl} {isBlurred} />
+  <CoverImage {cover} {coverUrl} {isBlurred} {travelCover} />
 </span>

@@ -1,12 +1,12 @@
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
-    path::Path,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
-use rusqlite::{Connection, OpenFlags, Row, types::ValueRef};
+use rusqlite::{Connection, OpenFlags, Row, TransactionBehavior, types::ValueRef};
 
-use crate::{Error, letter_case::add_fold_case};
+use crate::{Config, Error, connection, sql_functions::add_sql_functions};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const CHECK_PASSED: &str = "ok";
@@ -55,6 +55,28 @@ pub fn is_copy_of(copy: &Path, original: &Path) -> Result<bool, Error> {
     holds(copy, &expected)
 }
 
+/// Opens the library in `file` as the app would, making an empty one where there is none, and leaves what it holds as it was.
+#[tracing::instrument(skip_all, fields(file = %file.display()))]
+pub fn try_library(file: &Path) -> Result<(), Error> {
+    let config = Config {
+        path: file.to_owned(),
+        backup_dir: PathBuf::new(),
+        mmap_size_bytes: 0,
+    };
+    let mut writer = connection::open_writer(&config)?;
+    use_write_ahead_log(&mut writer).map_err(|source| Error::Open {
+        path: file.to_owned(),
+        source,
+    })
+}
+
+/// SQLite says a database is in write-ahead logging before it shares any memory for it, which it first does in the next transaction.
+fn use_write_ahead_log(writer: &mut Connection) -> rusqlite::Result<()> {
+    writer
+        .transaction_with_behavior(TransactionBehavior::Immediate)?
+        .commit()
+}
+
 fn holds(copy: &Path, expected: &Fingerprint) -> Result<bool, Error> {
     let copy = opened(copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let check: String = copy.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
@@ -67,7 +89,7 @@ fn opened(path: &Path, flags: OpenFlags) -> Result<Connection, Error> {
         source,
     })?;
     connection.busy_timeout(BUSY_TIMEOUT)?;
-    add_fold_case(&connection)?;
+    add_sql_functions(&connection)?;
     Ok(connection)
 }
 
@@ -159,6 +181,80 @@ mod tests {
         copy_library(&original.config.path, &target.config.path).unwrap();
 
         assert!(is_copy_of(&target.config.path, &original.config.path).unwrap());
+    }
+
+    #[test]
+    fn a_library_it_tried_still_holds_what_it_did() {
+        let original = ScratchLibrary::new("try-original");
+        let target = ScratchLibrary::new("try-target");
+        library_finished_at(&original, FINISHED_AT_MS);
+        copy_library(&original.config.path, &target.config.path).unwrap();
+
+        try_library(&target.config.path).unwrap();
+
+        assert_eq!(names_beside(&target), ["library.sqlite"]);
+        assert!(is_copy_of(&target.config.path, &original.config.path).unwrap());
+    }
+
+    #[test]
+    fn makes_an_empty_library_to_try_where_there_is_none() {
+        let scratch = ScratchLibrary::new("try-none");
+
+        try_library(&scratch.config.path).unwrap();
+
+        assert_eq!(names_beside(&scratch), ["library.sqlite"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_drive_that_shares_no_memory_cannot_hold_a_library() {
+        let original = ScratchLibrary::new("try-unshared-original");
+        let target = ScratchLibrary::new("try-unshared-target");
+        library_finished_at(&original, FINISHED_AT_MS);
+        copy_library(&original.config.path, &target.config.path).unwrap();
+
+        for library in [
+            &target.config.path,
+            &target.config.path.with_file_name("new"),
+        ] {
+            let refused = try_library(&without_shared_memory(library)).unwrap_err();
+
+            assert!(refused.is_drive_unfit_for_a_library());
+        }
+    }
+
+    #[test]
+    fn a_library_must_share_its_memory_and_not_only_say_it_can() {
+        let scratch = ScratchLibrary::new("try-unshareable");
+        std::fs::create_dir(scratch.config.path.with_file_name("library.sqlite-shm")).unwrap();
+
+        assert!(try_library(&scratch.config.path).is_err());
+    }
+
+    #[test]
+    fn a_file_that_is_no_library_does_not_speak_against_its_drive() {
+        let scratch = ScratchLibrary::new("try-other-file");
+        std::fs::write(&scratch.config.path, [b'x'; 4096]).unwrap();
+
+        let refused = try_library(&scratch.config.path).unwrap_err();
+
+        assert!(!refused.is_drive_unfit_for_a_library());
+    }
+
+    /// SQLite's lock-file methods share no memory between connections, as the ones it picks for a Mac's network drives don't.
+    #[cfg(unix)]
+    fn without_shared_memory(library: &Path) -> PathBuf {
+        format!("file:{}?vfs=unix-dotfile", library.display()).into()
+    }
+
+    fn names_beside(library: &ScratchLibrary) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(library.config.path.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name != "backups")
+            .collect();
+        names.sort();
+        names
     }
 
     #[test]

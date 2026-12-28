@@ -77,17 +77,14 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
-    use crate::{LibraryFolders, folder_watch::AppFiles};
+    use crate::LibraryFolders;
 
     fn folder(id: &str) -> FolderId {
         id.parse().unwrap()
     }
 
     fn roots() -> Roots {
-        let roots = Roots::new(&AppFiles {
-            library: LibraryFolders::from(PathBuf::from("/data")),
-            folders: Vec::new(),
-        });
+        let roots = Roots::new(&LibraryFolders::from(PathBuf::from("/data")));
         roots.insert(folder("1"), &PathBuf::from("/books"));
         roots.insert(folder("2"), &PathBuf::from("/comics"));
         roots

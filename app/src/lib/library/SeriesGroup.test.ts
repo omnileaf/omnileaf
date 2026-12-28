@@ -6,6 +6,7 @@ import { DEFAULT_LIBRARY_VIEW, type LibrarySeries } from "#lib/ipc/bindings.ts";
 
 import type { CoverPath } from "./cover-url";
 import type { KeepGroup, KeptGroup } from "./library-return";
+import { NEW_LIBRARY_LISTING } from "./library-listing";
 import SeriesGroup from "./SeriesGroup.svelte";
 
 type CountResult = { status: "ok"; data: number };
@@ -77,7 +78,10 @@ function readSeries(reads: Reads) {
 
 function groupReading(reads: Reads) {
   return {
+    groupKey: "manga",
     name: "Manga",
+    section: { kind: "writer" as const, name: "Author A" },
+    listedBy: () => NEW_LIBRARY_LISTING,
     listSeries: readSeries(reads),
     countSeries: () => Promise.resolve({ status: "ok" as const, data: 1 }),
     listed: { listing: "all" },
@@ -172,6 +176,7 @@ test("keeps the count of the newest listing when an older count answers last", a
   const answers = [waitingAnswer(), waitingAnswer(), waitingAnswer()];
   let asked = 0;
   const props = {
+    groupKey: "manga",
     name: "Manga",
     listSeries: () =>
       Promise.resolve({
@@ -183,6 +188,8 @@ test("keeps the count of the newest listing when an older count answers last", a
       asked += 1;
       return answer?.answered ?? Promise.resolve({ status: "ok", data: 0 });
     },
+    section: { kind: "writer" as const, name: "Author A" },
+    listedBy: () => NEW_LIBRARY_LISTING,
     listed: { listing: "all" },
     libraryChanges: 0,
     covers: COVERS,
@@ -198,4 +205,101 @@ test("keeps the count of the newest listing when an older count answers last", a
 
   await expect.element(screen.getByText("4 series")).toBeVisible();
   await expect.element(screen.getByText("1 series")).not.toBeInTheDocument();
+});
+
+const A_PAGE = 50;
+
+function seriesNumbered(from: number, count: number): LibrarySeries[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...SERIES,
+    id: `0190a3e4-0000-8000-8000-${String(from + index).padStart(12, "0")}` as LibrarySeries["id"],
+  }));
+}
+
+function waitingPage() {
+  const { promise, resolve } =
+    Promise.withResolvers<Awaited<ReturnType<ReturnType<typeof readSeries>>>>();
+  return {
+    answered: promise,
+    answer: async (series: LibrarySeries[]) => {
+      resolve({ status: "ok", data: { series, next: null } });
+      await promise;
+      await tick();
+      await nextFrame();
+    },
+  };
+}
+
+function longGroup() {
+  return {
+    ...groupReading({ count: 0 }),
+    listSeries: (after: unknown) =>
+      after === null
+        ? Promise.resolve({
+            status: "ok" as const,
+            data: {
+              series: seriesNumbered(1, A_PAGE),
+              next: { title: "Sample Series 50", id: SERIES.id } as never,
+            },
+          })
+        : new Promise<never>(() => undefined),
+    countSeries: () => Promise.resolve({ status: "ok" as const, data: 200 }),
+  };
+}
+
+function setSizeShown(): string | null | undefined {
+  return document
+    .querySelector("li[aria-setsize]")
+    ?.getAttribute("aria-setsize");
+}
+
+test("keeps room for every series of a group before they have all been read", async () => {
+  await render(SeriesGroup, longGroup());
+
+  await expect.poll(setSizeShown).toBe("200");
+});
+
+test.each(["count", "series"] as const)(
+  "keeps no room for the series a filter leaves out, its %s coming first",
+  async (first) => {
+    const group = longGroup();
+    const screen = await render(SeriesGroup, group);
+    await expect.poll(setSizeShown).toBe("200");
+    const count = waitingAnswer();
+    const list = waitingPage();
+    const answers = {
+      count: () => count.answer(8),
+      series: () => list.answer(seriesNumbered(1, 8)),
+    };
+
+    await screen.rerender({
+      ...group,
+      listed: { listing: "unread" },
+      listSeries: () => list.answered,
+      countSeries: () => count.answered,
+    });
+    await answers[first]();
+    const halfway = setSizeShown();
+    await answers[first === "count" ? "series" : "count"]();
+
+    expect(halfway).toBe(first === "count" ? "200" : "8");
+    await expect.poll(setSizeShown).toBe("8");
+  },
+);
+
+test("goes by the series read while the number of a filtered group is still counted", async () => {
+  const group = longGroup();
+  const screen = await render(SeriesGroup, group);
+  await expect.poll(setSizeShown).toBe("200");
+  const count = waitingAnswer();
+
+  await screen.rerender({
+    ...group,
+    listed: { listing: "unread" },
+    countSeries: () => count.answered,
+  });
+  await expect.poll(setSizeShown).toBe("-1");
+  await count.answer(90);
+
+  await expect.poll(setSizeShown).toBe("90");
 });

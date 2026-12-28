@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
-import type { HistoryEntry } from "../../src/lib/ipc/bindings.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import type { WireEntry } from "./history-entries.ts";
 import { median } from "./median.ts";
 import {
   BOOK_ID,
@@ -26,10 +26,13 @@ declare global {
   }
 }
 
-const UNFINISHED = {
+const UNFINISHED: WireEntry = {
   book: BOOK_ID,
   bookTitle: BOOK_TITLE,
+  kind: null,
+  numbers: null,
   series: BOOK_SERIES_ID,
+  seriesNumber: 1,
   seriesTitle: BOOK_SERIES_TITLE,
   position: 1,
   cover: null,
@@ -39,7 +42,7 @@ const UNFINISHED = {
   readTo: { state: "page", page: 1, pageCount: PAGE_COUNT },
   reading: { state: "started", page: 1 },
   day: { day: Math.floor(READ_AT_MS / DAY_MS), readSeconds: 600 },
-} as HistoryEntry;
+};
 
 function timeTheFirstPage(): void {
   window.__omnileafBookClickedAt = undefined;

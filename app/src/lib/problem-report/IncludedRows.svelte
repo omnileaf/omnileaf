@@ -24,11 +24,19 @@
   const phone = new AndroidPhone();
   let isLogShown = $state(false);
 
+  const versionOnDevice = $derived(
+    report.device === null
+      ? report.version
+      : m.about_version_details_on_device({
+          details: report.version,
+          device: report.device,
+        }),
+  );
   const version = $derived(
     report.system === null
-      ? report.version
+      ? versionOnDevice
       : m.report_version_on_system({
-          version: report.version,
+          version: versionOnDevice,
           system: report.system,
         }),
   );

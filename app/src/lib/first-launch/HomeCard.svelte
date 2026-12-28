@@ -12,6 +12,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
   import { ICON_SIZE } from "#lib/library/icon-size.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
@@ -36,6 +37,7 @@
   const pathId = `${cardId}-path`;
   const isSetupPage = usesSetupPages(currentPlatform());
   const android = new AndroidPhone();
+  const places = $derived(location.split(PLACE_SEPARATOR));
 </script>
 
 {#if isSetupPage}
@@ -94,7 +96,11 @@
             id={pathId}
             class="font-mono text-native-row-subtitle wrap-anywhere whitespace-break-spaces text-muted"
           >
-            {location}
+            {#each places as place, at (at)}
+              {place}<span class="android:max-medium:whitespace-normal">
+                {at < places.length - 1 ? PLACE_SEPARATOR : ""}
+              </span>
+            {/each}
           </code>
           {@render counting?.()}
         </div>

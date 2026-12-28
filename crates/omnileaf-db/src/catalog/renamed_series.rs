@@ -9,7 +9,7 @@ use rusqlite::{OptionalExtension, Transaction};
 use crate::{
     Error,
     catalog::{
-        BookIdentities, NewSeries, RootId, ScannedPlacement,
+        BookIdentities, NewSeries, RootId, ScannedPlacement, SeriesMoves,
         folder_joins::FolderJoins,
         native_path, record_verified_placements,
         series::{SeriesAdder, SeriesKey},
@@ -267,7 +267,7 @@ pub fn record_renamed_folder(
     moved: &RenamedFolder,
     observed: &BTreeSet<PathBuf>,
     identities: &BookIdentities,
-) -> Result<(), Error> {
+) -> Result<SeriesMoves, Error> {
     let root = moved.root;
     let collation = TitleCollation::stored(transaction)?;
     let series = SeriesAdder::new(transaction)?;

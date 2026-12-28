@@ -218,6 +218,87 @@
       "key": "book.split.v1",
       "inputs": ["7ef95e5e7ed58a7fc1d62ac72229b0f5d3be957ac112be348ac5c53b090eb6bb", "b7f6fd6b404526df19583ac3828aae76cc70b8423d7b570a398869222ccd09f3"],
       "id": "14d67c04-af89-8c6b-9c6b-e46c8c18ffcf"
+    },
+    {
+      "key": "category.minted.v1",
+      "inputs": ["Sample Shelf", "000102030405060708090a0b0c0d0e0f", "115307288985600042"],
+      "id": "7a847302-3c20-869c-afb8-47016fe21da9"
+    },
+    {
+      "key": "category.minted.v1",
+      "inputs": ["  SAMPLE   shelf ", "000102030405060708090a0b0c0d0e0f", "115307288985600042"],
+      "id": "7a847302-3c20-869c-afb8-47016fe21da9"
+    },
+    {
+      "key": "category.minted.v1",
+      "inputs": ["Sample Shelf", "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0", "5"],
+      "id": "34d6719a-c171-8123-8b08-2439356545ef"
+    },
+    {
+      "key": "tag.minted.v1",
+      "inputs": ["Sample Tag", "000102030405060708090a0b0c0d0e0f", "115307288985600042"],
+      "id": "56c8b5a3-8fba-8596-aa53-2cc6386032e7"
+    },
+    {
+      "key": "tag.minted.v1",
+      "inputs": ["\uff33\uff41\uff4d\uff50\uff4c\uff45 \uff34\uff41\uff47", "000102030405060708090a0b0c0d0e0f", "115307288985600042"],
+      "id": "56c8b5a3-8fba-8596-aa53-2cc6386032e7"
+    },
+    {
+      "key": "tag.minted.v1",
+      "inputs": ["Sample Tag", "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0", "5"],
+      "id": "1e5d257b-280f-8994-8b50-6051d9f0a679"
+    },
+    {
+      "key": "series.folder.v1",
+      "inputs": ["Comics", "Sample Series 02"],
+      "id": "a628e688-6224-87e6-8325-ec35e2974987"
+    },
+    {
+      "key": "series.folder.v1",
+      "inputs": ["a628e688-6224-87e6-8325-ec35e2974987", "\u0000folder 0"],
+      "id": "674ba817-4622-8465-98a9-6cd722505769"
+    },
+    {
+      "key": "series.folder.v1",
+      "inputs": ["a628e688-6224-87e6-8325-ec35e2974987", "\u0000folder 1"],
+      "id": "d5a174b3-a833-8473-a16d-80621f831d5f"
+    },
+    {
+      "key": "series.folder.v1",
+      "inputs": ["a628e688-6224-87e6-8325-ec35e2974987", "\u0000replacement", "a9874d5a-1607-8103-9c82-2ffaf786c06c", "de95dbc0-b4a5-80c4-9a4a-8d81e4acbe58"],
+      "id": "6d9db338-d47a-8e95-9385-9b29658817d0"
+    },
+    {
+      "key": "series.folder.v1",
+      "inputs": ["a628e688-6224-87e6-8325-ec35e2974987", "\u0000replacement", "a9874d5a-1607-8103-9c82-2ffaf786c06c", "de95dbc0-b4a5-80c4-9a4a-8d81e4acbe58", "\u0000collision 0"],
+      "id": "8e796a08-473b-8c97-8b96-999ef4de42e1"
+    },
+    {
+      "key": "series.folder.v1",
+      "inputs": ["a628e688-6224-87e6-8325-ec35e2974987", "\u0000replacement", "a9874d5a-1607-8103-9c82-2ffaf786c06c", "de95dbc0-b4a5-80c4-9a4a-8d81e4acbe58", "\u0000collision 1"],
+      "id": "65e405d5-dfa2-8795-8ff9-f9b10adfe8e2"
+    },
+    {
+      "key": "series.folder.v1",
+      "inputs": ["a628e688-6224-87e6-8325-ec35e2974987", "\u0000folder 10"],
+      "id": "4a77166d-c006-86aa-84c1-fdaa57f4f3dd"
+    },
+    {
+      "key": "series.folder.v1",
+      "inputs": ["a628e688-6224-87e6-8325-ec35e2974987", "\u0000replacement", "a9874d5a-1607-8103-9c82-2ffaf786c06c", "de95dbc0-b4a5-80c4-9a4a-8d81e4acbe58", "\u0000collision 10"],
+      "id": "099223e6-7821-8757-93d5-ba36604d98ed"
     }
-  ]
+  ],
+  "parts": {
+    "series.local.v1": "the UTF-8 bytes of norm(input)",
+    "series.folder.v1": "one part for each input in order, the UTF-8 bytes of norm(input); the number that ends a \"\u0000folder \" or \"\u0000collision \" input is written in decimal",
+    "series.named.v1": "one part for each input in order, the UTF-8 bytes of norm(input)",
+    "category.v1": "the UTF-8 bytes of norm(input)",
+    "tag.v1": "the UTF-8 bytes of norm(input)",
+    "bookmark.v1": "two parts: the 16 raw bytes of the book ID, and the page given here in decimal as a little-endian u32",
+    "book.split.v1": "two parts: the 32 raw bytes of the fingerprint and the 32 raw bytes of the content digest, both given here in hex",
+    "category.minted.v1": "three parts: the UTF-8 bytes of norm(name), the 16 raw bytes of the node ID given here in hex, and the HLC stamp given here in decimal as a little-endian u64",
+    "tag.minted.v1": "three parts: the UTF-8 bytes of norm(name), the 16 raw bytes of the node ID given here in hex, and the HLC stamp given here in decimal as a little-endian u64"
+  }
 }

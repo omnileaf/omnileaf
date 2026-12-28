@@ -4,8 +4,10 @@ use std::{
     fs::{self, File},
     io,
     path::Path,
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
+
+use crate::StoredFile;
 
 pub trait Storage: fmt::Debug + Send + Sync {
     /// What is directly inside `folder`, without following links.
@@ -16,7 +18,23 @@ pub trait Storage: fmt::Debug + Send + Sync {
     fn file_version(&self, _path: &Path) -> io::Result<Option<FileVersion>> {
         Ok(None)
     }
-    fn open(&self, file: &Path) -> io::Result<File>;
+    /// What `details` would answer now, asked of `path` alone, or nothing when only listing a folder or opening a file could tell.
+    fn details_now(&self, _path: &Path) -> io::Result<Option<Details>> {
+        Ok(None)
+    }
+    fn open(&self, file: &Path) -> io::Result<StoredFile>;
+    /// Whether what holds `folder` still answers something small asked of it now, which tells one file that never comes from a storage that has fallen silent.
+    fn still_answers(&self, folder: &Path) -> bool {
+        self.details(folder).is_ok()
+    }
+    /// How long what the storage last asked of an app has gone unanswered, nothing while it waits for none.
+    fn silent_for(&self) -> Option<Duration> {
+        None
+    }
+    /// Whether it would answer a read with [`RefusedRead`](crate::RefusedRead) now, as long as an earlier one is unanswered.
+    fn refuses_reads(&self) -> bool {
+        false
+    }
     fn remove(&self, _file: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -139,12 +157,16 @@ impl Storage for LocalStorage {
         })
     }
 
+    fn details_now(&self, path: &Path) -> io::Result<Option<Details>> {
+        self.details(path).map(Some)
+    }
+
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
         Ok(FileVersion::of(&fs::metadata(path)?))
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
-        File::open(file)
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
+        File::open(file).map(StoredFile::from)
     }
 }
 

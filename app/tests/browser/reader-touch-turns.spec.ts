@@ -1,6 +1,12 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, test, viewportOf } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  settle,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
 import { fakeProtocolRoute } from "./fake-backend.ts";
 import {
   BOOK_ID,
@@ -23,6 +29,7 @@ import {
 } from "./reader-book.ts";
 import { recordBarePages, stopRecordingBarePages } from "./reader-paint.ts";
 import { overTheZone } from "./reader-zone-point.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const LOOK_KEY = "omnileaf.readerSettings.all";
 const GUIDES_SEEN = [
@@ -38,7 +45,6 @@ const CPU_SLOWDOWN = 4;
 const QUICK_TAPS = 4;
 const TAP_GAP_MS = 120;
 const FRAMES_TO_SETTLE = 7;
-const FRAMES_BETWEEN_DOUBLE_TAPS = 2;
 const FRAMES_FOR_A_SCROLL = 2;
 const COVER_SAMPLES = 20;
 const PAN_ACROSS_PX = -120;
@@ -66,9 +72,22 @@ const WAIT_PAST_DOUBLE_TAP_MS = 600;
 const DOUBLE_TAP_WINDOW_MS = 310;
 const DOUBLE_TAP_GAPS_MS = [45, 256];
 const LATE_SECOND_TAP_MS = 305;
-const AFTER_THE_WINDOW_MS = 500;
-const BEFORE_THE_WINDOW_ENDS_MS = 150;
+const JUST_PAST_THE_WINDOW_MS = 311;
+const JUST_BEFORE_THE_WINDOW_ENDS_MS = 309;
+const HOLD_AHEAD_MS = 500;
+const QUICK_DOUBLE_TAP_MS = 45;
+const TAPS_APART_MS = 150;
+const BUSY_MS = 400;
+const TOUCH_HANDOVER_MS = 10;
 const SHORT_DRAG_PX = -30;
+const BUSY_REQUEST = "/busy-until-answered";
+const EARLY_LANDINGS_MS = [0, 100, 300];
+const FINGER_HANDOVER_MS = 50;
+const FLICK_PX = -90;
+const BETWEEN_FLICKS_MS = 100;
+const SECOND_FINGER_AWAY = { x: 150, y: 20 };
+const PINCHED_PX = 40;
+const FINGER_SLOP_PX = 20;
 const AWAY_FROM_THE_TAP = { x: 60, y: 160 };
 const ARROW_RIGHT = {
   key: "ArrowRight",
@@ -230,6 +249,10 @@ function shownPage(page: Page, number: number): Locator {
     .getByRole("img", { name: `Page ${String(number)}`, exact: true });
 }
 
+function shownCell(page: Page): Locator {
+  return page.locator('[data-turns="0"]');
+}
+
 async function expectOnPage(page: Page, number: number): Promise<void> {
   await expect(page.getByRole("slider", { name: "Page" })).toHaveAttribute(
     "aria-valuetext",
@@ -290,6 +313,42 @@ async function tap(session: CDPSession, at: Point): Promise<void> {
   });
 }
 
+interface StampedTap {
+  readonly at: Point;
+  readonly fingerAtMs: number;
+}
+
+/** Stamps the touch with when the finger moved, which the page reads as the event's time however late it handles it. */
+async function tapStamped(
+  session: CDPSession,
+  { at, fingerAtMs }: StampedTap,
+): Promise<void> {
+  const timestamp = fingerAtMs / 1000;
+  await Promise.all([
+    session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [at],
+      timestamp,
+    }),
+    session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+      timestamp,
+    }),
+  ]);
+}
+
+async function doubleTap(session: CDPSession, at: Point): Promise<void> {
+  const fingerAtMs = Date.now();
+  await Promise.all([
+    tapStamped(session, { at, fingerAtMs }),
+    tapStamped(session, {
+      at,
+      fingerAtMs: fingerAtMs + QUICK_DOUBLE_TAP_MS,
+    }),
+  ]);
+}
+
 async function tapEvery(
   session: CDPSession,
   at: Point,
@@ -343,6 +402,7 @@ async function moveFinger(
   session: CDPSession,
   from: Point,
   to: Point,
+  afterEachMove: () => Promise<void> = async () => {},
 ): Promise<void> {
   for (let step = 1; step <= DRAG_STEPS; step += 1) {
     await session.send("Input.dispatchTouchEvent", {
@@ -354,7 +414,24 @@ async function moveFinger(
         },
       ],
     });
+    await afterEachMove();
   }
+}
+
+async function moveFingerAtOnce(session: CDPSession, to: Point): Promise<void> {
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [to],
+  });
+}
+
+/** Moves the finger once a frame, as a real one does, since Chromium leaves any scroller short of moves that bunch up in one frame. */
+async function panFinger(
+  page: Page,
+  session: CDPSession,
+  { from, to }: { readonly from: Point; readonly to: Point },
+): Promise<void> {
+  await moveFinger(session, from, to, () => waitFrames(page, 1));
 }
 
 function movedBy(from: Point, by: Point): Point {
@@ -486,9 +563,9 @@ async function watchPressesAndLifts(page: Page): Promise<void> {
     window.omnileafLifts = [];
     addEventListener(
       "pointerdown",
-      () => {
+      (event) => {
         window.omnileafPresses?.push({
-          at: performance.now(),
+          at: event.timeStamp,
           path: location.pathname,
         });
       },
@@ -496,8 +573,8 @@ async function watchPressesAndLifts(page: Page): Promise<void> {
     );
     addEventListener(
       "pointerup",
-      () => {
-        window.omnileafLifts?.push(performance.now());
+      (event) => {
+        window.omnileafLifts?.push(event.timeStamp);
       },
       { capture: true },
     );
@@ -547,6 +624,11 @@ async function waitPastDoubleTap(page: Page): Promise<void> {
   );
 }
 
+async function holdTheClock(page: Page): Promise<void> {
+  await page.clock.install();
+  await stopTheClock(page, HOLD_AHEAD_MS);
+}
+
 async function controlsWereShown(page: Page): Promise<boolean> {
   return page.evaluate(() => window.omnileafControlsShown ?? false);
 }
@@ -583,14 +665,15 @@ async function hideControls(page: Page, session: CDPSession): Promise<void> {
   await expect(page.locator("[data-reader-resting-count]")).toBeVisible();
 }
 
+/** Returns once the zoomed page is drawn, since Chromium holds a finger that lands sooner to the ways the fitted page could move. */
 async function doubleTapToZoom(page: Page, session: CDPSession): Promise<void> {
   const middle = await centreOf(
     page.getByRole("button", { name: "Show the controls" }),
   );
-  await tap(session, middle);
-  await waitFrames(page, FRAMES_BETWEEN_DOUBLE_TAPS);
-  await tap(session, middle);
+  await doubleTap(session, middle);
   await expect(page.getByText("200%", { exact: false })).toBeVisible();
+  await settle(shownCell(page));
+  await waitFrames(page, FRAMES_TO_SETTLE);
 }
 
 async function pageOffset(page: Page, number: number): Promise<Box> {
@@ -916,6 +999,7 @@ test(
     const middle = await centreOf(
       page.getByRole("button", { name: "Show the controls" }),
     );
+    await holdTheClock(page);
 
     for (const clickCount of [1, 2]) {
       for (const type of ["mousePressed", "mouseReleased"] as const) {
@@ -929,24 +1013,24 @@ test(
       }
     }
     await expect(page.getByText("200%", { exact: false })).toBeVisible();
-    await waitPastDoubleTap(page);
+    await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
 
     expect(await controlsWereShown(page)).toBe(false);
   },
 );
 
-interface ScriptedTaps {
+interface ScriptedTap {
   readonly pointerType: string;
-  readonly gapAfterLiftMs: number;
-  readonly isDoubleTap: boolean;
+  readonly tapsInARow?: 1 | 2;
+  readonly fingerAt?: number;
 }
 
-async function tapTheMiddleTwice(
+async function tapTheMiddleAs(
   page: Page,
-  { pointerType, gapAfterLiftMs, isDoubleTap }: ScriptedTaps,
-): Promise<void> {
-  await page.evaluate(
-    async ({ type, gap, isDouble }) => {
+  { pointerType, tapsInARow = 1, fingerAt }: ScriptedTap,
+): Promise<number> {
+  return page.evaluate(
+    ({ type, detail, stamp }) => {
       const middle = [
         ...document.querySelectorAll<HTMLElement>("[data-tap-zones] button"),
       ].find((zone) =>
@@ -955,6 +1039,7 @@ async function tapTheMiddleTwice(
       if (middle === undefined) {
         throw new Error("the middle of the page is not on screen");
       }
+      const fingerTime = stamp ?? performance.now();
       const box = middle.getBoundingClientRect();
       const at = {
         clientX: box.x + box.width / 2,
@@ -963,36 +1048,33 @@ async function tapTheMiddleTwice(
         cancelable: true,
         composed: true,
       };
-      const touch = { bubbles: true, cancelable: true, composed: true };
-      const tapOnce = (detail: number): void => {
-        middle.dispatchEvent(
-          new PointerEvent("pointerdown", {
-            ...at,
-            pointerType: type,
-            pointerId: 1,
-            isPrimary: true,
-          }),
-        );
-        middle.dispatchEvent(new TouchEvent("touchstart", touch));
-        middle.dispatchEvent(
-          new PointerEvent("pointerup", {
-            ...at,
-            pointerType: type,
-            pointerId: 1,
-            isPrimary: true,
-          }),
-        );
-        middle.dispatchEvent(new TouchEvent("touchend", touch));
-        middle.dispatchEvent(new MouseEvent("click", { ...at, detail }));
+      const send = (event: Event): void => {
+        Object.defineProperty(event, "timeStamp", { value: fingerTime });
+        middle.dispatchEvent(event);
       };
-      tapOnce(1);
-      await new Promise((due) => setTimeout(due, gap));
-      tapOnce(isDouble ? 2 : 1);
-      if (isDouble) {
-        middle.dispatchEvent(new MouseEvent("dblclick", { ...at, detail: 2 }));
+      const pointer = {
+        ...at,
+        pointerType: type,
+        pointerId: 1,
+        isPrimary: true,
+      };
+      const touch = { bubbles: true, cancelable: true, composed: true };
+      const isTouch = type !== "mouse";
+      send(new PointerEvent("pointerdown", pointer));
+      if (isTouch) {
+        send(new TouchEvent("touchstart", touch));
       }
+      send(new PointerEvent("pointerup", pointer));
+      if (isTouch) {
+        send(new TouchEvent("touchend", touch));
+      }
+      send(new MouseEvent("click", { ...at, detail }));
+      if (detail === 2) {
+        send(new MouseEvent("dblclick", { ...at, detail }));
+      }
+      return fingerTime;
     },
-    { type: pointerType, gap: gapAfterLiftMs, isDouble: isDoubleTap },
+    { type: pointerType, detail: tapsInARow, stamp: fingerAt },
   );
 }
 
@@ -1000,34 +1082,6 @@ async function areControlsShown(page: Page): Promise<boolean> {
   return page.evaluate(
     () => document.querySelector("[data-reader-resting-count]") === null,
   );
-}
-
-async function tapTheMiddleOnceAs(
-  page: Page,
-  pointerType: string,
-): Promise<void> {
-  await page.evaluate((type) => {
-    const middle = [
-      ...document.querySelectorAll<HTMLElement>("[data-tap-zones] button"),
-    ].find((zone) =>
-      /the controls$/.test(zone.getAttribute("aria-label") ?? ""),
-    );
-    if (middle === undefined) {
-      throw new Error("the middle of the page is not on screen");
-    }
-    const box = middle.getBoundingClientRect();
-    const at = {
-      clientX: box.x + box.width / 2,
-      clientY: box.y + box.height / 2,
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-    };
-    const pointer = { ...at, pointerType: type, pointerId: 1, isPrimary: true };
-    middle.dispatchEvent(new PointerEvent("pointerdown", pointer));
-    middle.dispatchEvent(new PointerEvent("pointerup", pointer));
-    middle.dispatchEvent(new MouseEvent("click", { ...at, detail: 1 }));
-  }, pointerType);
 }
 
 async function waitInPage(page: Page, ms: number): Promise<void> {
@@ -1058,13 +1112,12 @@ for (const { pointerType, gapAfterLiftMs } of DEVICE_DOUBLE_TAPS) {
       const session = await page.context().newCDPSession(page);
       await hideControls(page, session);
       await watchForControls(page);
+      await holdTheClock(page);
 
-      await tapTheMiddleTwice(page, {
-        pointerType,
-        gapAfterLiftMs,
-        isDoubleTap: true,
-      });
-      await waitPastDoubleTap(page);
+      await tapTheMiddleAs(page, { pointerType });
+      await page.clock.runFor(gapAfterLiftMs);
+      await tapTheMiddleAs(page, { pointerType, tapsInARow: 2 });
+      await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
 
       await expect(page.getByText("200%", { exact: false })).toBeVisible();
       expect(await controlsWereShown(page)).toBe(false);
@@ -1085,15 +1138,100 @@ for (const gapMs of DOUBLE_TAP_GAPS_MS) {
       const middle = await centreOf(
         page.getByRole("button", { name: "Show the controls" }),
       );
+      await holdTheClock(page);
 
-      await tapEvery(session, middle, { taps: 2, gapMs });
-      await waitPastDoubleTap(page);
+      await tap(session, middle);
+      await page.clock.runFor(gapMs);
+      await tap(session, middle);
+      await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
 
       await expect(page.getByText("200%", { exact: false })).toBeVisible();
       expect(await controlsWereShown(page)).toBe(false);
     },
   );
 }
+
+test(
+  "zooms on a double tap whose second tap a busy page hands over after its overdue timers",
+  { tag: "@native" },
+  async ({ page }) => {
+    await servePages(page);
+    await openBookWith(page, { pageTurn: "slide" });
+    const session = await page.context().newCDPSession(page);
+    await hideControls(page, session);
+    await watchForControls(page);
+    await holdTheClock(page);
+
+    const firstAt = await tapTheMiddleAs(page, { pointerType: "touch" });
+    await page.clock.fastForward(BUSY_MS);
+    await page.clock.runFor(TOUCH_HANDOVER_MS);
+    await tapTheMiddleAs(page, {
+      pointerType: "touch",
+      tapsInARow: 2,
+      fingerAt: firstAt + TAPS_APART_MS,
+    });
+    await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
+
+    await expect(page.getByText("200%", { exact: false })).toBeVisible();
+    expect(await controlsWereShown(page)).toBe(false);
+  },
+);
+
+test(
+  "zooms on a double tap when a busy page takes the first tap's click long after its lift",
+  { tag: "@native" },
+  async ({ page }) => {
+    await servePages(page);
+    await openBookWith(page, { pageTurn: "slide" });
+    const session = await page.context().newCDPSession(page);
+    await hideControls(page, session);
+    await watchForControls(page);
+    const middle = page.getByRole("button", { name: "Show the controls" });
+    const { x: clientX, y: clientY } = await centreOf(middle);
+    const finger = {
+      clientX,
+      clientY,
+      pointerType: "touch",
+      pointerId: 1,
+      isPrimary: true,
+    };
+    await holdTheClock(page);
+
+    const firstAt = await page.evaluate(() => performance.now());
+    await middle.dispatchEvent("pointerdown", finger);
+    await middle.dispatchEvent("pointerup", finger);
+    await page.clock.fastForward(BUSY_MS);
+    await middle.dispatchEvent("click", { clientX, clientY, detail: 1 });
+    await page.clock.runFor(TOUCH_HANDOVER_MS);
+    await tapTheMiddleAs(page, {
+      pointerType: "touch",
+      tapsInARow: 2,
+      fingerAt: firstAt + TAPS_APART_MS,
+    });
+    await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
+
+    await expect(page.getByText("200%", { exact: false })).toBeVisible();
+    expect(await controlsWereShown(page)).toBe(false);
+  },
+);
+
+test(
+  "shows the controls after a single tap on a page that was busy past the double tap's window",
+  { tag: "@native" },
+  async ({ page }) => {
+    await servePages(page);
+    await openBookWith(page, { pageTurn: "slide" });
+    const session = await page.context().newCDPSession(page);
+    await hideControls(page, session);
+    await holdTheClock(page);
+
+    await tapTheMiddleAs(page, { pointerType: "touch" });
+    await page.clock.fastForward(BUSY_MS);
+    await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
+
+    expect(await areControlsShown(page)).toBe(true);
+  },
+);
 
 test(
   "takes a second tap after the double tap's window as a tap of its own",
@@ -1103,12 +1241,13 @@ test(
     await openBookWith(page, { pageTurn: "slide" });
     const session = await page.context().newCDPSession(page);
     await hideControls(page, session);
+    await holdTheClock(page);
 
-    await tapTheMiddleOnceAs(page, "");
-    await waitInPage(page, AFTER_THE_WINDOW_MS);
+    await tapTheMiddleAs(page, { pointerType: "" });
+    await page.clock.runFor(JUST_PAST_THE_WINDOW_MS);
     const afterTheFirst = await areControlsShown(page);
-    await tapTheMiddleOnceAs(page, "");
-    await waitInPage(page, AFTER_THE_WINDOW_MS);
+    await tapTheMiddleAs(page, { pointerType: "" });
+    await page.clock.runFor(JUST_PAST_THE_WINDOW_MS);
 
     expect(afterTheFirst).toBe(true);
     expect(await areControlsShown(page)).toBe(false);
@@ -1124,11 +1263,14 @@ test(
     await openBookWith(page, { pageTurn: "slide" });
     const session = await page.context().newCDPSession(page);
     await hideControls(page, session);
+    await holdTheClock(page);
 
-    await tapTheMiddleOnceAs(page, "");
-    await waitInPage(page, BEFORE_THE_WINDOW_ENDS_MS);
+    await tapTheMiddleAs(page, { pointerType: "" });
+    await page.clock.runFor(JUST_BEFORE_THE_WINDOW_ENDS_MS);
     const early = await areControlsShown(page);
-    await waitInPage(page, AFTER_THE_WINDOW_MS);
+    await page.clock.runFor(
+      JUST_PAST_THE_WINDOW_MS - JUST_BEFORE_THE_WINDOW_ENDS_MS,
+    );
 
     expect(early).toBe(false);
     expect(await areControlsShown(page)).toBe(true);
@@ -1144,7 +1286,7 @@ test(
     const session = await page.context().newCDPSession(page);
     await hideControls(page, session);
 
-    await tapTheMiddleOnceAs(page, "mouse");
+    await tapTheMiddleAs(page, { pointerType: "mouse" });
     const afterTheClick = await areControlsShown(page);
     await page.getByRole("button", { name: "Hide the controls" }).focus();
     await page.keyboard.press("Enter");
@@ -1187,10 +1329,11 @@ test(
     const next = await centreOf(
       page.getByRole("button", { name: "Next page" }),
     );
+    await holdTheClock(page);
 
     await tap(session, middle);
     await tap(session, next);
-    await waitPastDoubleTap(page);
+    await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
 
     expect(await controlsWereShown(page)).toBe(false);
     await expectOnPage(page, 15);
@@ -1209,6 +1352,7 @@ test(
     const middle = await centreOf(
       page.getByRole("button", { name: "Show the controls" }),
     );
+    await holdTheClock(page);
 
     const dragStart = movedBy(middle, AWAY_FROM_THE_TAP);
     await tap(session, middle);
@@ -1219,7 +1363,7 @@ test(
       movedBy(dragStart, { x: SHORT_DRAG_PX, y: 0 }),
     );
     await liftFinger(session);
-    await waitPastDoubleTap(page);
+    await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
 
     expect(await controlsWereShown(page)).toBe(false);
     await expectOnPage(page, 14);
@@ -1321,10 +1465,13 @@ async function expectZoomedPagePans(page: Page): Promise<void> {
   const pan = { x: PAN_ACROSS_PX, y: PAN_DOWN_PX };
   const halfway = movedBy(middle, { x: pan.x / 2, y: pan.y / 2 });
   await fingerDown(session, middle);
-  await moveFinger(session, middle, halfway);
+  await panFinger(page, session, { from: middle, to: halfway });
   const before = await pageOffset(page, 14);
 
-  await moveFinger(session, halfway, movedBy(middle, pan));
+  await panFinger(page, session, {
+    from: halfway,
+    to: movedBy(middle, pan),
+  });
   const panned = await pageOffset(page, 14);
   await liftFinger(session);
   await fingerDown(session, middle);
@@ -1363,6 +1510,250 @@ test(
   { tag: "@native" },
   async ({ page }) => {
     await expectZoomedPagePans(page);
+  },
+);
+
+/** Holds the page busy from the second press until the returned call lets it go, on a request it waits for, so it uses no processor time. */
+async function holdBusyFromTheSecondPress(
+  page: Page,
+): Promise<{ isBusy: Promise<undefined>; letGo: () => void }> {
+  const busy = Promise.withResolvers<undefined>();
+  const held = Promise.withResolvers<undefined>();
+  await page.route(`**${BUSY_REQUEST}`, async (route) => {
+    busy.resolve(undefined);
+    await held.promise;
+    await route.fulfill({ body: "" });
+  });
+  await page.evaluate((url) => {
+    let presses = 0;
+    addEventListener(
+      "pointerdown",
+      () => {
+        presses += 1;
+        if (presses === 2) {
+          const request = new XMLHttpRequest();
+          request.open("GET", url, false);
+          request.send();
+        }
+      },
+      { capture: true },
+    );
+  }, BUSY_REQUEST);
+  return {
+    isBusy: busy.promise,
+    letGo: () => {
+      held.resolve(undefined);
+    },
+  };
+}
+
+interface EarlyFinger {
+  readonly landsAfterMs: number;
+  readonly gesture: (from: Point) => Promise<void>[];
+}
+
+/** Double taps the middle of a page that is then busy, and lets the page go once the finger has made its gesture. */
+async function doubleTapThenLandEarly(
+  page: Page,
+  session: CDPSession,
+  { landsAfterMs, gesture }: EarlyFinger,
+): Promise<Point> {
+  const middle = await centreOf(
+    page.getByRole("button", { name: "Show the controls" }),
+  );
+  const { isBusy, letGo } = await holdBusyFromTheSecondPress(page);
+  await tap(session, middle);
+  const pressed = fingerDown(session, middle);
+  await isBusy;
+  const lifted = liftFinger(session);
+  await new Promise((landed) => setTimeout(landed, landsAfterMs));
+  const moves = gesture(middle);
+  await new Promise((handedOver) => setTimeout(handedOver, FINGER_HANDOVER_MS));
+  letGo();
+  await Promise.all([pressed, lifted, ...moves]);
+  return middle;
+}
+
+test.describe(
+  "a finger back on the page before a busy page has zoomed it",
+  { tag: "@native" },
+  () => {
+    for (const landsAfterMs of EARLY_LANDINGS_MS) {
+      test(`keeps the zoom when the finger lands ${String(landsAfterMs)} ms after the double tap`, async ({
+        page,
+      }) => {
+        await servePages(page);
+        await openBookWith(page, { pageTurn: "slide" });
+        const session = await page.context().newCDPSession(page);
+        await hideControls(page, session);
+
+        await doubleTapThenLandEarly(page, session, {
+          landsAfterMs,
+          gesture: (at) => [fingerDown(session, at)],
+        });
+        await waitPastDoubleTap(page);
+        await liftFinger(session);
+
+        await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      });
+
+      test(`keeps the zoom and the page through a flick ${String(landsAfterMs)} ms after the double tap`, async ({
+        page,
+      }) => {
+        await servePages(page);
+        await openBookWith(page, { pageTurn: "slide" });
+        const session = await page.context().newCDPSession(page);
+        await hideControls(page, session);
+
+        await doubleTapThenLandEarly(page, session, {
+          landsAfterMs,
+          gesture: (from) => [
+            fingerDown(session, from),
+            moveFingerAtOnce(session, movedBy(from, { x: FLICK_PX, y: 0 })),
+            liftFinger(session),
+          ],
+        });
+        await waitPastDoubleTap(page);
+
+        await expect(page.getByText("200%", { exact: false })).toBeVisible();
+        await expectOnPage(page, 14);
+      });
+
+      test(`pans the zoomed page both ways under a finger that landed ${String(landsAfterMs)} ms after the double tap`, async ({
+        page,
+      }) => {
+        await servePages(page);
+        await openBookWith(page, { pageTurn: "slide" });
+        const session = await page.context().newCDPSession(page);
+        await hideControls(page, session);
+        const pan = { x: PAN_ACROSS_PX, y: PAN_DOWN_PX };
+        const halfway = { x: pan.x / 2, y: pan.y / 2 };
+
+        const from = await doubleTapThenLandEarly(page, session, {
+          landsAfterMs,
+          gesture: (at) => [fingerDown(session, at)],
+        });
+        await expect(page.getByText("200%", { exact: false })).toBeVisible();
+        await settle(shownCell(page));
+        await waitFrames(page, FRAMES_TO_SETTLE);
+        const zoomed = await pageOffset(page, 14);
+        await panFinger(page, session, { from, to: movedBy(from, halfway) });
+        const before = await pageOffset(page, 14);
+        await panFinger(page, session, {
+          from: movedBy(from, halfway),
+          to: movedBy(from, pan),
+        });
+        const panned = await pageOffset(page, 14);
+        await liftFinger(session);
+
+        expect(Math.abs(before.x - zoomed.x - halfway.x)).toBeLessThan(
+          FINGER_SLOP_PX,
+        );
+        expect(Math.abs(before.y - zoomed.y - halfway.y)).toBeLessThan(
+          FINGER_SLOP_PX,
+        );
+        expect(Math.abs(panned.x - before.x - halfway.x)).toBeLessThan(
+          CLOSE_PX,
+        );
+        expect(Math.abs(panned.y - before.y - halfway.y)).toBeLessThan(
+          CLOSE_PX,
+        );
+        await expectOnPage(page, 14);
+      });
+    }
+
+    test("keeps the zoom and the page when two fingers land to pinch", async ({
+      page,
+    }) => {
+      await servePages(page);
+      await openBookWith(page, { pageTurn: "slide" });
+      const session = await page.context().newCDPSession(page);
+      await hideControls(page, session);
+      const touch = async (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        touchPoints: (Point & { id: number })[],
+      ): Promise<void> => {
+        await session.send("Input.dispatchTouchEvent", { type, touchPoints });
+      };
+
+      const middle = await doubleTapThenLandEarly(page, session, {
+        landsAfterMs: BETWEEN_FLICKS_MS,
+        gesture: (at) => [
+          touch("touchStart", [{ id: 0, ...at }]),
+          touch("touchStart", [
+            { id: 0, ...at },
+            { id: 1, ...movedBy(at, SECOND_FINGER_AWAY) },
+          ]),
+        ],
+      });
+      const second = {
+        id: 1,
+        ...movedBy(middle, { x: SECOND_FINGER_AWAY.x - PINCHED_PX, y: 20 }),
+      };
+      await touch("touchMove", [
+        { id: 0, ...movedBy(middle, { x: PINCHED_PX, y: 0 }) },
+        second,
+      ]);
+      await touch("touchEnd", [second]);
+      await touch("touchEnd", []);
+      await waitPastDoubleTap(page);
+
+      await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      await expectOnPage(page, 14);
+    });
+
+    test("keeps the zoom and the page through two quick flicks", async ({
+      page,
+    }) => {
+      await servePages(page);
+      await openBookWith(page, { pageTurn: "slide" });
+      const session = await page.context().newCDPSession(page);
+      await hideControls(page, session);
+      const flick = (from: Point): Promise<void>[] => [
+        fingerDown(session, from),
+        moveFingerAtOnce(session, movedBy(from, { x: FLICK_PX, y: 0 })),
+        liftFinger(session),
+      ];
+
+      await doubleTapThenLandEarly(page, session, {
+        landsAfterMs: BETWEEN_FLICKS_MS,
+        gesture: (from) => [...flick(from), ...flick(from)],
+      });
+      await waitPastDoubleTap(page);
+
+      await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      await expectOnPage(page, 14);
+    });
+
+    test("zooms on the point tapped, however soon the finger is back", async ({
+      page,
+    }) => {
+      await servePages(page);
+      await openBookWith(page, { pageTurn: "slide" });
+      const session = await page.context().newCDPSession(page);
+      await hideControls(page, session);
+      const middle = await centreOf(
+        page.getByRole("button", { name: "Show the controls" }),
+      );
+      const fitted = await pageOffset(page, 14);
+      await holdTheClock(page);
+
+      await doubleTap(session, middle);
+      await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      await fingerDown(session, middle);
+      await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
+      await page.clock.resume();
+      await settle(shownCell(page));
+      const zoomed = await pageOffset(page, 14);
+      await liftFinger(session);
+
+      expect(Math.abs(zoomed.x - (2 * fitted.x - middle.x))).toBeLessThan(
+        CLOSE_PX,
+      );
+      expect(Math.abs(zoomed.y - (2 * fitted.y - middle.y))).toBeLessThan(
+        CLOSE_PX,
+      );
+    });
   },
 );
 
@@ -1625,9 +2016,7 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
         throw new Error("Up next leaves no room to tap its page");
       });
 
-      await tap(session, blank);
-      await waitFrames(page, FRAMES_BETWEEN_DOUBLE_TAPS);
-      await tap(session, blank);
+      await doubleTap(session, blank);
       await waitPastDoubleTap(page);
 
       await expect(page.getByText("200%", { exact: false })).toHaveCount(0);
@@ -1720,9 +2109,7 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
       const session = await openUpNext(page);
       const middle = await overTheZone(cardHeader(page), "middle");
 
-      await tap(session, middle);
-      await waitFrames(page, FRAMES_BETWEEN_DOUBLE_TAPS);
-      await tap(session, middle);
+      await doubleTap(session, middle);
       await waitPastDoubleTap(page);
 
       await expect(page.getByText("200%", { exact: false })).toHaveCount(0);
@@ -1813,9 +2200,13 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
           const session = await openUpNext(page);
           const forward = await overTheZone(cardHeader(page), "next");
 
-          await tap(session, forward);
+          const fingerAtMs = Date.now();
+          await tapStamped(session, { at: forward, fingerAtMs });
           await waitInPage(page, gapMs);
-          await tap(session, forward);
+          await tapStamped(session, {
+            at: forward,
+            fingerAtMs: fingerAtMs + gapMs,
+          });
           await expect(page).toHaveURL(NEXT_BOOK_PAGE);
           await expect(shownPage(page, 1)).toBeVisible();
           await waitPastDoubleTap(page);
@@ -1833,15 +2224,41 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
         const forward = await overTheZone(cardHeader(page), "next");
         await watchPressesAndLifts(page);
 
-        await tap(session, forward);
+        const fingerAtMs = Date.now();
+        await tapStamped(session, { at: forward, fingerAtMs });
         await waitForTheReaderOf(page, NEXT_BOOK.id);
-        await tap(session, forward);
+        await tapStamped(session, {
+          at: forward,
+          fingerAtMs: fingerAtMs + TAPS_APART_MS,
+        });
         await expect(shownPage(page, 1)).toBeVisible();
         await waitPastDoubleTap(page);
 
         const second = await secondPress(page);
         expect(second.path).toMatch(NEXT_BOOK_PAGE);
         expect(second.afterFirstLiftMs).toBeLessThan(DOUBLE_TAP_WINDOW_MS);
+        expect(await pageNumber(page)).toBe(1);
+      });
+
+      test("leaves the next book on its first page when a double tap's second tap is handled long after the finger", async ({
+        page,
+      }) => {
+        const session = await openUpNext(page, {
+          look: { pageTurn: "instant" },
+        });
+        const forward = await overTheZone(cardHeader(page), "next");
+
+        const fingerAtMs = Date.now();
+        await tapStamped(session, { at: forward, fingerAtMs });
+        await waitForTheReaderOf(page, NEXT_BOOK.id);
+        await expect(shownPage(page, 1)).toBeVisible();
+        await waitPastDoubleTap(page);
+        await tapStamped(session, {
+          at: forward,
+          fingerAtMs: fingerAtMs + TAPS_APART_MS,
+        });
+        await waitPastDoubleTap(page);
+
         expect(await pageNumber(page)).toBe(1);
       });
 
@@ -1969,9 +2386,13 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
         const forward = await overTheZone(hint(page), "scrollDown");
         await watchPressesAndLifts(page);
 
-        await tap(session, forward);
+        const fingerAtMs = Date.now();
+        await tapStamped(session, { at: forward, fingerAtMs });
         await waitForTheReaderOf(page, NEXT_BOOK.id);
-        await tap(session, forward);
+        await tapStamped(session, {
+          at: forward,
+          fingerAtMs: fingerAtMs + TAPS_APART_MS,
+        });
         await waitPastDoubleTap(page);
 
         const second = await secondPress(page);

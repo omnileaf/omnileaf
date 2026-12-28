@@ -25,6 +25,9 @@ export function fittedTo(page: Size, space: Size, fit: PageFit): Size {
   if (page.width <= 0 || page.height <= 0) {
     return NOTHING;
   }
+  if (fit === "original") {
+    return page;
+  }
   const scale =
     fit === "width" ? space.width / page.width : space.height / page.height;
   return scale <= 0

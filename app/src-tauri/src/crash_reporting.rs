@@ -17,7 +17,7 @@ use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Manager};
 
-use crate::ipc_error::IpcError;
+use crate::{ipc_error::IpcError, own_places::local_folder};
 
 const NO_MESSAGE: &str = "the panic carried no message";
 
@@ -105,7 +105,7 @@ fn report_folder(app: &AppHandle) -> tauri::Result<PathBuf> {
     if let Some(folder) = crate::e2e::crash_report_folder(app) {
         return Ok(folder);
     }
-    app.path().app_local_data_dir()
+    local_folder(app)
 }
 
 pub(crate) struct Reporter {

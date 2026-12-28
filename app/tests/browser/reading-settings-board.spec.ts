@@ -17,10 +17,16 @@ import {
   readerBackend,
   servePages,
 } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const PANEL_WIDTH = 368;
 const CONTROL_WIDTH = { wide: 208, narrow: 228 } as const;
-const ROW_GRID_GROUPS = ["Page layout", "Fit", "Background", "Controls"];
+const ROW_GRID_CONTROLS = [
+  ["group", "Page layout"],
+  ["combobox", "Fit page to"],
+  ["group", "Background"],
+  ["group", "Controls"],
+] as const;
 
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
@@ -107,10 +113,10 @@ test("lays the settings on one row grid, a hairline between rows and every contr
     return;
   }
   const rightEdge = Math.round(mode.x + mode.width);
-  for (const name of ROW_GRID_GROUPS) {
-    const group = await boxOf(panel.getByRole("group", { name }));
-    expect(Math.round(group.x + group.width), name).toBe(rightEdge);
-    expect(Math.round(group.width), name).toBe(CONTROL_WIDTH.wide);
+  for (const [role, name] of ROW_GRID_CONTROLS) {
+    const control = await boxOf(panel.getByRole(role, { name, exact: true }));
+    expect(Math.round(control.x + control.width), name).toBe(rightEdge);
+    expect(Math.round(control.width), name).toBe(CONTROL_WIDTH.wide);
   }
   const brightness = await boxOf(
     panel.getByRole("slider", { name: "Brightness" }).locator(".."),
@@ -129,10 +135,13 @@ test("puts each label of Pages and Light beside its control, on phones as on des
   );
   const rightEdge = Math.round(mode.x + mode.width);
 
-  for (const name of ["Tap zones", "Page turn"]) {
-    const group = panel.getByRole("group", { name });
-    await group.scrollIntoViewIfNeeded();
-    const control = await boxOf(group);
+  for (const [role, name] of [
+    ["combobox", "Tap zones"],
+    ["combobox", "Page turn"],
+  ] as const) {
+    const field = panel.getByRole(role, { name });
+    await field.scrollIntoViewIfNeeded();
+    const control = await boxOf(field);
     const label = await boxOf(panel.getByText(name, { exact: true }));
     expect(centreOf(label), name).toBeCloseTo(centreOf(control), 0);
     expect(Math.round(control.x + control.width), name).toBe(rightEdge);
@@ -146,6 +155,72 @@ test("puts each label of Pages and Light beside its control, on phones as on des
     expect(Math.round(control.x + control.width), name).toBe(rightEdge);
   }
 });
+
+test.describe("before the first book opens", () => {
+  test.use({ hasSeenReaderGuide: false });
+
+  for (const [profile, expectedSpeed] of [
+    ["fresh", "Normal · 350 ms"],
+    ["upgrading", "Instant"],
+  ] as const) {
+    test(`keeps the ${profile} reader's page turn when disabling the tap guide before opening a book`, async ({
+      page,
+    }) => {
+      if (profile === "upgrading") {
+        await page.addInitScript(() => {
+          const key = "omnileaf.readerHints.tapGuide";
+          if (localStorage.getItem(key) === null) {
+            localStorage.setItem(key, "on");
+          }
+        });
+      }
+      await page.goto("/settings/reading");
+      const guide = page.getByRole("switch", { name: "Tap guide" });
+      await guide.click();
+      await expect(guide).toHaveAttribute("aria-checked", "false");
+      await openBook(page);
+
+      const settings = await openSettings(page);
+      await expect(
+        settings.getByRole("combobox", { name: "Page turn" }),
+      ).toHaveText(expectedSpeed);
+    });
+  }
+});
+
+for (const layout of ["phone", "tablet"]) {
+  test(
+    `gives the Page turn trigger and every option a native touch target on a ${layout}`,
+    { tag: "@native" },
+    async ({ page, platform }) => {
+      test.skip(
+        platform !== "ios" && platform !== "android",
+        "native mobile touch targets",
+      );
+      const android = platform === "android";
+      if (layout === "tablet") {
+        await page.setViewportSize({ width: 820, height: 1180 });
+      }
+      await openBook(page);
+      const settings = await openSettings(page);
+      await showReadingSettingsTab(page, "Controls");
+      const trigger = settings.getByRole("combobox", { name: "Page turn" });
+      const target = android ? 48 : 44;
+
+      await expect(trigger).toBeVisible();
+      expect((await boxOf(trigger)).height).toBeGreaterThanOrEqual(target);
+      await trigger.click();
+
+      const menu = page.getByRole("listbox", { name: "Page turn" });
+      const items = menu.getByRole("option");
+      await expect(items).toHaveCount(4);
+      await settle(menu);
+      for (const option of await items.all()) {
+        expect((await boxOf(option)).height).toBeGreaterThanOrEqual(target);
+      }
+    },
+  );
+}
 
 test("names the layouts in full and says how to zoom, on phones", async ({
   page,
@@ -239,6 +314,7 @@ test("keeps the backgrounds' boxes still as the choice changes", async ({
     .getByRole("radio");
   const boxesOf = async () => Promise.all((await backgrounds.all()).map(boxOf));
 
+  await backgrounds.first().scrollIntoViewIfNeeded();
   const backgroundsBefore = await boxesOf();
   for (const background of await backgrounds.all()) {
     await background.click();
@@ -257,6 +333,7 @@ test("keeps the page layouts' boxes still as the choice changes", async ({
     .getByRole("radio");
   const boxesOf = async () => Promise.all((await layouts.all()).map(boxOf));
 
+  await layouts.first().scrollIntoViewIfNeeded();
   const layoutsBefore = await boxesOf();
   for (const layout of [layouts.nth(2), layouts.nth(1)]) {
     await layout.click();

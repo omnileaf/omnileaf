@@ -62,7 +62,7 @@
       {m.first_launch_choices_body()}
     {/snippet}
   </StepHeader>
-  <div class={isSetupPage ? "flex flex-col gap-xs" : "contents"}>
+  <div data-step-body class={isSetupPage ? "flex flex-col gap-xs" : "contents"}>
     <ThemeChoice
       title={m.first_launch_choices_appearance()}
       placement={isSetupPage ? "setup-row" : "first-launch"}

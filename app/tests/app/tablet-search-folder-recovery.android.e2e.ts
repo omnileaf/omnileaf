@@ -91,7 +91,7 @@ async function leaveAndReturn(session: Session): Promise<void> {
   await waitForAppState(session, IN_FOREGROUND);
 }
 
-/** Android's missing-access notice offers folder recovery without a visibility toggle. */
+/** The search page shows no notice of a missing folder, so this asks for its series the way the Library page's Show them anyway does. */
 async function showDisconnectedFixture(
   session: Session,
   name: string,

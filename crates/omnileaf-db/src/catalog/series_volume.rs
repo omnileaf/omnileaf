@@ -34,6 +34,9 @@ const VOLUME_OF_SERIES: &str = concat!(
             FROM book WHERE ",
     chapters_in_volume!(),
     ") AS page_count,
+        (SELECT count(*) + 1 FROM book
+            WHERE book.series_local_id = series.local_id
+                AND book.reading_order_key < :range_start) AS first_position,
         cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
         cover.location AS cover_location,
         (SELECT volume_source FROM book WHERE book.id = cover.book_id) AS volume_source
@@ -55,6 +58,8 @@ pub struct VolumeOverview {
     pub book_count: u32,
     pub read_count: u32,
     pub page_count: Option<u32>,
+    /// Where the volume's first chapter comes among all the series' books, counted from one; the rest follow it.
+    pub first_position: u32,
     pub up_next: Option<BookSummary>,
     /// The cover of the volume's first chapter that has a file.
     pub cover: Option<Cover>,
@@ -101,6 +106,7 @@ fn overview(row: &Row<'_>) -> rusqlite::Result<VolumeOverview> {
         book_count: row.get("book_count")?,
         read_count: row.get("read_count")?,
         page_count: row.get("page_count")?,
+        first_position: row.get("first_position")?,
         up_next: None,
         cover,
         cover_location,
@@ -126,10 +132,10 @@ mod tests {
             [
                 "SEARCH series USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
                 "SEARCH cover USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
-                "CORRELATED SCALAR SUBQUERY 7",
+                "CORRELATED SCALAR SUBQUERY 8",
                 CHAPTERS_BY_INDEX,
                 "SEARCH book_file EXISTS USING COVERING INDEX book_file_by_book (book_id=?)",
-                "CORRELATED SCALAR SUBQUERY 5",
+                "CORRELATED SCALAR SUBQUERY 6",
                 "SEARCH book_file USING COVERING INDEX book_file_by_book (book_id=?)",
                 "CORRELATED SCALAR SUBQUERY 1",
                 CHAPTERS_BY_INDEX,
@@ -139,6 +145,8 @@ mod tests {
                 "CORRELATED SCALAR SUBQUERY 3",
                 "SEARCH book USING INDEX book_by_series (series_local_id=? AND reading_order_key>? AND reading_order_key<?)",
                 "CORRELATED SCALAR SUBQUERY 4",
+                "SEARCH book USING COVERING INDEX book_by_series (series_local_id=? AND reading_order_key<?)",
+                "CORRELATED SCALAR SUBQUERY 5",
                 "SEARCH book USING PRIMARY KEY (id=?)",
             ]
         );

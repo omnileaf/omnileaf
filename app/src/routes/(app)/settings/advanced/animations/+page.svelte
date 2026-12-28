@@ -51,7 +51,9 @@
       label: m.animations_reader(),
       description: onPointer
         ? m.animations_reader_help_desktop()
-        : m.animations_reader_help(),
+        : phone.isOn
+          ? m.animations_reader_help_android_phone()
+          : m.animations_reader_help(),
     },
     {
       group: "loading",

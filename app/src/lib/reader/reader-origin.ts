@@ -76,6 +76,7 @@ export function moveWithinReader(
 ): Promise<void> {
   return navigateTo(href, {
     replace: true,
+    reset: state.readerPagedInto !== true,
     state: { ...state, readerOrigin: page.state.readerOrigin ?? null },
   }).catch(reportFailure);
 }
@@ -91,13 +92,20 @@ function isPlainClick(event: MouseEvent): boolean {
   );
 }
 
-export function movesWithinReader(
-  href: ResolvedPathname,
-): (event: MouseEvent) => void {
+/** Leaves a link opened in a new window or tab to the browser. */
+export function onPlainClick(run: () => void): (event: MouseEvent) => void {
   return (event: MouseEvent): void => {
     if (isPlainClick(event)) {
       event.preventDefault();
-      void moveWithinReader(href);
+      run();
     }
   };
+}
+
+export function movesWithinReader(
+  href: ResolvedPathname,
+): (event: MouseEvent) => void {
+  return onPlainClick(() => {
+    void moveWithinReader(href);
+  });
 }

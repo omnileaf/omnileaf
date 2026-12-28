@@ -4,7 +4,7 @@ use std::{
 };
 
 use omnileaf_sync_proto::{KeyError, SeriesId, SourceId, norm};
-use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
+use rusqlite::{CachedStatement, Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
@@ -41,6 +41,7 @@ macro_rules! title_is_better {
     };
 }
 
+const EDITED_TITLE: &str = "SELECT title FROM series_edit WHERE series_id = ?1";
 const ADD_SERIES: &str = insert_series!("");
 const ADD_OR_RENAME_SERIES: &str = insert_series!(concat!(
     " ON CONFLICT (id) DO UPDATE SET
@@ -60,6 +61,8 @@ const ADD_OR_RENAME_SERIES: &str = insert_series!(concat!(
     " ON CONFLICT DO NOTHING"
 ));
 const FOLDER_KEY_SEPARATOR: &str = "/";
+const AFTER_FOLDER_KEY_SEPARATOR: &str = "0";
+const AFTER_FOLDER_SUFFIX: &str = "\u{1}";
 const NAMED_KEY_SEPARATOR: &str = "\n";
 const SEPARATOR_WITHIN_A_FOLDER_NAME: &str = "\u{ff0f}";
 const FOLDER_KEY_HOLDER: &str = "SELECT id FROM series WHERE source_id = ?1 AND natural_key = ?2";
@@ -90,7 +93,7 @@ enum FolderAliases {
 
 pub(crate) struct SeriesAdder<'t> {
     transaction: &'t Transaction<'t>,
-    add: Statement<'t>,
+    add: CachedStatement<'t>,
 }
 
 #[derive(Clone, Debug)]
@@ -224,19 +227,15 @@ impl NamedSeries {
 #[tracing::instrument(skip_all, fields(series = %series.id))]
 pub fn add_series(transaction: &Transaction<'_>, series: &NewSeries) -> Result<(), Error> {
     let collation = TitleCollation::stored(transaction)?;
-    insert(
-        transaction,
-        &mut transaction.prepare(ADD_SERIES)?,
-        series,
-        &collation,
-    )
+    let mut add = transaction.prepare_cached(ADD_SERIES)?;
+    insert(transaction, &mut add, series, &collation)
 }
 
 impl<'t> SeriesAdder<'t> {
     pub(crate) fn new(transaction: &'t Transaction<'_>) -> Result<Self, Error> {
         Ok(Self {
             transaction,
-            add: transaction.prepare(ADD_OR_RENAME_SERIES)?,
+            add: transaction.prepare_cached(ADD_OR_RENAME_SERIES)?,
         })
     }
 
@@ -248,11 +247,12 @@ impl<'t> SeriesAdder<'t> {
         insert(self.transaction, &mut self.add, series, collation)
     }
 
+    /// The series of a folder, and whether the library had none by that id until now.
     pub(crate) fn add_folder(
         &mut self,
         found: &FoundIn<'_>,
         collation: &TitleCollation,
-    ) -> Result<SeriesId, Error> {
+    ) -> Result<(SeriesId, bool), Error> {
         let series = found.series;
         let key_holder = self.folder_key_holder(series)?;
         let can_use_default = match key_holder {
@@ -269,7 +269,7 @@ impl<'t> SeriesAdder<'t> {
         };
         if can_use_default {
             self.add_or_rename(series, collation)?;
-            return Ok(series.id);
+            return Ok((series.id, key_holder.is_none()));
         }
         let mut distinct = series.clone();
         let base = series.id.to_string();
@@ -278,7 +278,8 @@ impl<'t> SeriesAdder<'t> {
             let discriminator = format!("{DISTINCT_FOLDER_SUFFIX}{attempt}");
             distinct.id = SeriesId::folder(&base, &[&discriminator])?;
             distinct.natural_key = format!("{}{discriminator}", series.natural_key);
-            let can_use = match self.folder_key_holder(&distinct)? {
+            let key_holder = self.folder_key_holder(&distinct)?;
+            let can_use = match key_holder {
                 None => !self.folder_id_taken(distinct.id)?,
                 Some(id) if id == distinct.id => {
                     self.folder_aliases(id, found)? == FolderAliases::Observed
@@ -287,7 +288,7 @@ impl<'t> SeriesAdder<'t> {
             };
             if can_use {
                 self.add_or_rename(&distinct, collation)?;
-                return Ok(distinct.id);
+                return Ok((distinct.id, key_holder.is_none()));
             }
             attempt = attempt.saturating_add(1);
         }
@@ -391,6 +392,11 @@ impl<'t> SeriesAdder<'t> {
     }
 }
 
+/// Whether the key is that of a series kept through a rename of its folder, which leaves its id behind for the folder's old name.
+pub(crate) fn is_key_of_a_moved_folder(key: &str) -> bool {
+    key.contains(RESERVED_FOLDER_SUFFIX)
+}
+
 fn reserved_folder_key(key: &str, id: SeriesId) -> String {
     format!("{key}{RESERVED_FOLDER_SUFFIX}{id}")
 }
@@ -421,7 +427,7 @@ fn insert(
 
 fn edited_title(connection: &Connection, series: SeriesId) -> Result<Option<String>, Error> {
     Ok(connection
-        .prepare("SELECT title FROM series_edit WHERE series_id = ?1")?
+        .prepare_cached(EDITED_TITLE)?
         .query_row([series.as_bytes()], |row| row.get(0))
         .optional()?
         .flatten())
@@ -437,6 +443,25 @@ fn folder_key<P: AsRef<str>>(linked_folder: &str, location: &[P]) -> String {
         folder_key_part(linked_folder),
         location.join(FOLDER_KEY_SEPARATOR)
     )
+}
+
+/// The spans of keys, each up to but not including its end, that every series filed in `folder` or inside it has.
+pub(crate) fn folder_series_keys(linked_folder: &str, folder: &Path) -> Vec<(String, String)> {
+    let location: Vec<_> = folder.iter().map(OsStr::to_string_lossy).collect();
+    let key = folder_key(linked_folder, &location);
+    let inside = |folder: &str| {
+        (
+            format!("{folder}{FOLDER_KEY_SEPARATOR}"),
+            format!("{folder}{AFTER_FOLDER_KEY_SEPARATOR}"),
+        )
+    };
+    match key.strip_suffix(FOLDER_KEY_SEPARATOR) {
+        Some(whole_folder) => vec![inside(whole_folder)],
+        None => vec![
+            (key.clone(), format!("{key}{AFTER_FOLDER_SUFFIX}")),
+            inside(&key),
+        ],
+    }
 }
 
 fn folder_key_part(folder: &str) -> String {

@@ -37,6 +37,8 @@
     actions: HistoryEntryActions;
     buttonClass: string;
   } = $props();
+
+  let isOpen = $state(false);
 </script>
 
 {#snippet itemIcon(name: IconName, Glyph: typeof Play)}
@@ -47,7 +49,7 @@
   {/if}
 {/snippet}
 
-<DropdownMenu>
+<DropdownMenu bind:open={isOpen}>
   <Tooltip label={m.history_more_short()}>
     {#snippet child({ props: tip })}
       <DropdownMenuTrigger {...tip}>
@@ -78,6 +80,7 @@
     to="main"
     align="end"
     class="min-inline-book-menu"
+    inert={!isOpen}
     {...android.isOn ? { sideOffset: ANDROID_PHONE_OPENER_GAP } : {}}
   >
     <DropdownMenuItem

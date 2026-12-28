@@ -1,0 +1,231 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, framesPassed } from "./fixtures.ts";
+import { untilSettled } from "./library-frames.ts";
+
+const SLACK_PX = 2;
+const FRAMES_WATCHED = 10;
+const BOOK_ROWS = ":is(li, tr) a[href^='/read/']";
+const LOADING = "[role='status'][aria-label^='Loading']";
+
+interface ListFrame {
+  readonly rows: number;
+  readonly isLoading: boolean;
+  /** Where the row that was opened is on the screen, or nothing while it isn't drawn there. */
+  readonly top: number | null;
+}
+
+export interface OpenedRow {
+  readonly href: string;
+  readonly top: number;
+}
+
+declare global {
+  interface Window {
+    __omnileafListFrames?: ListFrame[];
+  }
+}
+
+/** Waits for the browser to draw the rows a list starts with, told by an observer that only a drawn frame reaches, as a cold browser can take seconds over the first one. */
+async function firstRowsDrawn(page: Page): Promise<void> {
+  await page
+    .getByRole("main")
+    .locator("li, tr")
+    .first()
+    .evaluate(
+      (row) =>
+        new Promise<void>((resolve) => {
+          new IntersectionObserver((_, observer) => {
+            observer.disconnect();
+            resolve();
+          }).observe(row);
+        }),
+    );
+}
+
+/** Scrolls until the list draws `row`, from the top again after the end, and tells the page of each scroll itself, as a busy browser can run a held clock's animation frames long before it reports the scroll. */
+export async function scrollUntilDrawn(
+  page: Page,
+  row: Locator,
+): Promise<void> {
+  await firstRowsDrawn(page);
+  await expect
+    .poll(
+      async () => {
+        if ((await row.count()) === 0) {
+          await page.getByRole("main").evaluate((scroller) => {
+            const { scrollTop, clientHeight, scrollHeight } = scroller;
+            const isAtEnd = scrollTop + clientHeight >= scrollHeight - 1;
+            scroller.scrollTop = isAtEnd ? 0 : scrollTop + clientHeight / 2;
+            scroller.dispatchEvent(new Event("scroll"));
+          });
+          await framesPassed(page);
+        }
+        return row.count();
+      },
+      { intervals: [0] },
+    )
+    .toBe(1);
+}
+
+/** Notes every frame drawn once the screen shown now has gone, each by an observer of its own, whose entries keep where everything was in that frame however late they are read. */
+export async function recordFrames(
+  page: Page,
+  { href }: Pick<OpenedRow, "href">,
+  listed: string = BOOK_ROWS,
+): Promise<void> {
+  await page.evaluate(
+    ([opened, rows, loading]) => {
+      /** The browser tells of a scroll at the start of the next frame it draws, whether or not the clock is held, and out of a shadow root the app never hears of it. */
+      const tellAtTheStartOfEachFrame = (told: () => void): void => {
+        const host = document.createElement("div");
+        host.style.cssText =
+          "position: fixed; inline-size: 9px; clip-path: inset(100%)";
+        const scroller = document.createElement("div");
+        scroller.style.cssText = "block-size: 1px; overflow-y: scroll";
+        const content = document.createElement("div");
+        content.style.blockSize = "9px";
+        scroller.append(content);
+        host.attachShadow({ mode: "open" }).append(scroller);
+        document.body.append(host);
+        const scrollAgain = (): void => {
+          scroller.scrollTop = scroller.scrollTop === 0 ? 4 : 0;
+        };
+        scroller.addEventListener("scroll", () => {
+          scrollAgain();
+          told();
+        });
+        scrollAgain();
+      };
+      const frames: ListFrame[] = [];
+      window.__omnileafListFrames = frames;
+      const left =
+        document.querySelector("main h1") ?? document.querySelector("main");
+      const listedRows = new WeakSet<Element>();
+      const openedId = opened.split("/").at(-1) ?? opened;
+      const note = (boxes: ReadonlyMap<Element, DOMRectReadOnly>): void => {
+        const shown = [...boxes].find(([one]) => one.matches("main"))?.[1];
+        const links = [...boxes].filter(
+          ([one, { height, top, bottom }]) =>
+            listedRows.has(one) &&
+            shown !== undefined &&
+            height > 0 &&
+            bottom > shown.top &&
+            top < shown.bottom,
+        );
+        frames.push({
+          rows: links.length,
+          isLoading: [...boxes].some(
+            ([one, { width }]) => one.matches(loading) && width > 0,
+          ),
+          top:
+            links.find(
+              ([link]) =>
+                link.getAttribute("href") === opened ||
+                link.id.endsWith(openedId),
+            )?.[1].top ?? null,
+        });
+      };
+      const readFrame: IntersectionObserverCallback = (seen, observer) => {
+        observer.disconnect();
+        if (frame === observer) {
+          frame = undefined;
+        }
+        const drawnAt = Math.min(...seen.map(({ time }) => time));
+        const boxes = new Map(
+          seen
+            .filter(({ time }) => time === drawnAt)
+            .map((one) => [one.target, one.boundingClientRect]),
+        );
+        const wasLeftDrawn =
+          left !== null && (boxes.get(left)?.height ?? 0) > 0;
+        if (left?.isConnected === false && !wasLeftDrawn) {
+          note(boxes);
+        }
+      };
+      let frame: IntersectionObserver | undefined;
+      const watchWhatIsThere = (): void => {
+        const screen = document.querySelector("main");
+        const listedNow = [...(screen?.querySelectorAll(rows) ?? [])];
+        for (const row of listedNow) {
+          listedRows.add(row);
+        }
+        for (const one of [
+          document.documentElement,
+          left,
+          screen,
+          ...(screen?.querySelectorAll(loading) ?? []),
+          ...listedNow,
+        ]) {
+          if (one !== null) {
+            frame?.observe(one);
+          }
+        }
+      };
+      new MutationObserver(watchWhatIsThere).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+      });
+      tellAtTheStartOfEachFrame(() => {
+        frame = new IntersectionObserver(readFrame);
+        watchWhatIsThere();
+      });
+    },
+    [href, listed, LOADING] as const,
+  );
+}
+
+export function framesNow(page: Page): Promise<ListFrame[]> {
+  return page.evaluate(() => window.__omnileafListFrames ?? []);
+}
+
+export async function severalFramesDrawn(page: Page): Promise<void> {
+  const before = (await framesNow(page)).length;
+  await expect
+    .poll(async () => (await framesNow(page)).length)
+    .toBeGreaterThan(before + FRAMES_WATCHED);
+}
+
+function distinct(frames: readonly ListFrame[]): ListFrame[] {
+  return frames.filter(
+    (frame, index) =>
+      JSON.stringify(frame) !== JSON.stringify(frames[index - 1]),
+  );
+}
+
+export async function expectEveryFrameWhereItWas(
+  page: Page,
+  { top }: Pick<OpenedRow, "top">,
+): Promise<void> {
+  await untilSettled(
+    page,
+    () => framesNow(page),
+    (frame, first) => frame.rows > 0 && frame.top === first.top,
+  );
+  const frames = distinct(await framesNow(page));
+  expect(
+    frames.filter(
+      (frame) =>
+        frame.isLoading ||
+        frame.top === null ||
+        Math.abs(frame.top - top) > SLACK_PX,
+    ),
+    `the row was left at ${String(top)}:\n${JSON.stringify(frames)}`,
+  ).toEqual([]);
+}
+
+export async function expectNothingKept(page: Page): Promise<void> {
+  expect(
+    distinct(await framesNow(page)).filter((frame) => frame.rows > 0),
+  ).toEqual([]);
+}
+
+export async function followLinkInApp(page: Page, path: string): Promise<void> {
+  await page.evaluate((href) => {
+    const link = document.createElement("a");
+    link.href = href;
+    document.body.append(link);
+    link.click();
+    link.remove();
+  }, path);
+}

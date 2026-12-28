@@ -1,4 +1,4 @@
-import { APP_PAGES, expect, test } from "./fixtures.ts";
+import { APP_PAGES, appPageShown, expect, test } from "./fixtures.ts";
 
 const UNMARKED_TEXT_SCRIPT = `(() => {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
@@ -29,6 +29,7 @@ for (const path of APP_PAGES) {
     page,
   }) => {
     await page.goto(path);
+    await appPageShown(page);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("⟦");
 
     const unmarked: unknown = await page.evaluate(UNMARKED_TEXT_SCRIPT);

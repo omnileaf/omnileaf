@@ -6,6 +6,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     choiceOf,
+    ChoiceSettling,
     MENU_ANCHOR_GAP_PX,
     type SelectChoice,
     SelectMenu,
@@ -17,7 +18,10 @@
 
   const ARROW_SIZE = 24;
 
+  const ownId = $props.id();
+
   let {
+    id = ownId,
     label,
     labelClass = "bg-background",
     class: className,
@@ -25,13 +29,13 @@
     value,
     placeholder,
     menuNote,
+    menuClass = "inline-(--bits-select-anchor-width)",
     makesRoom = false,
     onChoose,
+    onChoiceSettled,
     ...triggerProps
-  }: Omit<
-    HTMLButtonAttributes,
-    "id" | "class" | "children" | "value" | "type"
-  > & {
+  }: Omit<HTMLButtonAttributes, "class" | "children" | "value" | "type"> & {
+    id?: string;
     label: string;
     labelClass?: ClassValue;
     class?: ClassValue;
@@ -39,8 +43,10 @@
     value: Value;
     placeholder?: string | undefined;
     menuNote?: string | undefined;
+    menuClass?: ClassValue;
     makesRoom?: boolean;
     onChoose: (value: Value) => void;
+    onChoiceSettled?: () => void;
   } = $props();
 
   const platform = currentPlatform();
@@ -52,8 +58,8 @@
   let trigger = $state<HTMLButtonElement | null>(null);
   let room = $state(0);
 
-  const id = $props.id();
-  const labelId = `${id}-label`;
+  const labelId = $derived(`${id}-label`);
+  const settling = new ChoiceSettling(() => onChoiceSettled?.());
   const chosenLabel = $derived(choiceOf(choices, value)?.label ?? "");
 
   function tallestOf(panel: HTMLElement): number {
@@ -85,16 +91,25 @@
     room = spare < wanted ? 0 : wanted;
   }
 
-  function focusTriggerOnOpen(isOpen: boolean): void {
-    if (isOpen && trigger !== null && document.activeElement !== trigger) {
+  function takeOpening(isOpen: boolean): void {
+    if (!isOpen) {
+      return;
+    }
+    settling.menuOpened();
+    if (trigger !== null && document.activeElement !== trigger) {
       trigger.focus({ preventScroll: true });
     }
   }
 
   function choose(picked: string): void {
     const choice = choiceOf(choices, picked);
-    if (choice !== undefined) {
-      onChoose(choice.value);
+    if (choice === undefined) {
+      return;
+    }
+    const changed = choice.value !== value;
+    onChoose(choice.value);
+    if (changed) {
+      settling.choiceChanged();
     }
   }
 </script>
@@ -120,7 +135,12 @@
     type="single"
     {value}
     onValueChange={choose}
-    onOpenChange={focusTriggerOnOpen}
+    onOpenChange={takeOpening}
+    onOpenChangeComplete={(isOpen: boolean) => {
+      if (!isOpen) {
+        settling.menuClosed();
+      }
+    }}
     items={[...choices]}
   >
     <SelectPrimitive.Trigger
@@ -140,7 +160,7 @@
       note={menuNote}
       onNaturalHeight={makesRoom ? holdRoomFor : undefined}
       aria-labelledby={labelId}
-      class="inline-(--bits-select-anchor-width)"
+      class={menuClass}
     />
   </SelectPrimitive.Root>
   <Icon

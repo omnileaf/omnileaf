@@ -11,6 +11,7 @@ import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import LibrarySelectionHeader from "./LibrarySelectionHeader.svelte";
 
+const IOS_TOUCH_TARGET = 44;
 const PHONE = { width: 402, height: 874 };
 const CLEAR_LAYER = "rgba(0, 0, 0, 0) 0px 0px 0px 0px";
 const TABLET = { width: 820, height: 1180 };
@@ -36,6 +37,8 @@ beforeEach(async () => {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.still;
+  delete document.documentElement.dataset.systemMotion;
   document.body.replaceChildren();
 });
 
@@ -59,6 +62,14 @@ test("puts Select all on the left and Done on the right of the count on an iPhon
     getComputedStyle(selectAll.element()).backgroundColor,
   );
   expect(right.height).toBe(left.height);
+  expect(left.height).toBe(IOS_TOUCH_TARGET);
+  expect(left.width).toBeGreaterThanOrEqual(IOS_TOUCH_TARGET);
+  expect(right.width).toBeGreaterThanOrEqual(IOS_TOUCH_TARGET);
+  expect(right.top).toBe(left.top);
+  expect(middle.top + middle.height / 2).toBeCloseTo(
+    left.top + left.height / 2,
+    1,
+  );
 
   await selectAll.click();
   await done.click();
@@ -310,3 +321,24 @@ for (const { platform, screen, where } of [
       .not.toBeInTheDocument();
   });
 }
+
+test("reveals the selection header only when Navigation and system motion allow it", () => {
+  renderHeader("ios");
+  const toolbar = page
+    .getByRole("button", { name: "Done" })
+    .element()
+    .closest("[data-page-toolbar]");
+  if (toolbar === null) {
+    throw new Error("Missing selection toolbar");
+  }
+  const root = document.documentElement;
+
+  expect(getComputedStyle(toolbar).animationName).toBe(
+    "library-selection-reveal",
+  );
+  root.dataset.still = "navigation";
+  expect(getComputedStyle(toolbar).animationName).toBe("none");
+  delete root.dataset.still;
+  root.dataset.systemMotion = "removed";
+  expect(getComputedStyle(toolbar).animationName).toBe("none");
+});

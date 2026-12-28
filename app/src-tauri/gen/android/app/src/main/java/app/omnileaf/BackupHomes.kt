@@ -1,17 +1,19 @@
 package app.omnileaf
 
-import android.content.ContentResolver
-import android.net.Uri
+import android.content.Context
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import app.omnileaf.folderaccess.isTreeDeleted
+import java.io.InputStream
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val PUT = 0
 private const val NOT_PUT = -1
 private const val CANNOT_HOLD_BACKUPS = -2
-private const val RENAMED = 0
-private const val NOT_RENAMED = 1
-private const val RENAME_REFUSED = 2
+internal const val RENAMED = 0
+internal const val NOT_RENAMED = 1
+internal const val RENAME_REFUSED = 2
 
 /** Listing, renaming or deleting takes well under a second on a local folder, so a minute bounds a slow provider. */
 private val STEP_LIMIT: Duration = Duration.ofMinutes(1)
@@ -19,76 +21,161 @@ private val STEP_LIMIT: Duration = Duration.ofMinutes(1)
 /** A provider slower than this still gets the whole backup written before its write counts as failed. */
 private const val SLOWEST_WRITE_BYTES_PER_SECOND = 256L * 1024
 
-/** The Backups folder inside a home folder picked on Android, which the backup engine calls by these names through JNI. */
+/** Reaches each [BackupTree] for the backup engine, which calls these by name through JNI. */
 internal interface BackupHomes {
-    /** The names in the Backups folder, made when missing, or null when Android no longer lets the app reach the home folder. */
-    fun names(tree: String): Array<String>?
+    /** Each backup file as [listed], none without a Backups folder, or null when the tree can no longer be reached. */
+    fun files(
+        tree: String,
+        isChosen: Boolean,
+    ): Array<String>?
+
+    /** True only once the tree is known to be deleted, never while it merely fails to answer. */
+    fun noLongerExists(
+        tree: String,
+        isChosen: Boolean,
+    ): Boolean
 
     /** 0 once [bytes] are written, flushed and read back unchanged, -2 when the provider can't hold backups, else -1. */
     fun put(
         tree: String,
+        isChosen: Boolean,
         name: String,
         bytes: ByteArray,
     ): Int
 
+    /** The first [limit] bytes of a file, or all of them when it holds fewer, and null when they can't be read whole. */
+    fun read(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        limit: Long,
+    ): ByteArray?
+
     /** 0 once renamed, 2 when the folder's provider refuses renaming, or 1 when the rename failed otherwise. */
     fun rename(
         tree: String,
+        isChosen: Boolean,
         from: String,
         to: String,
     ): Int
 
     fun delete(
         tree: String,
+        isChosen: Boolean,
         name: String,
+    ): Boolean
+
+    /** True once the file holding exactly [bytes] is deleted; another saved over it since it was read stays. */
+    fun deleteIfHolds(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        bytes: ByteArray,
     ): Boolean
 }
 
 /** Each step has its own time limit, the write's sized for the backup, so a hung provider costs one step, never a later run. */
 internal class TreeBackupHomes(
-    private val resolver: ContentResolver,
+    private val context: Context,
     private val steps: TimedSteps = TimedSteps(),
 ) : BackupHomes {
+    private val resolver = context.contentResolver
     private val documents = BackupDocuments(resolver)
 
-    override fun names(tree: String): Array<String>? =
-        steps.run(STEP_LIMIT, { reached { documents.children(documents.backups(tree.toUri())).keys.toTypedArray() } })
+    private fun folder(
+        tree: String,
+        isChosen: Boolean,
+    ) = BackupTree(tree.toUri(), isChosen)
+
+    override fun files(
+        tree: String,
+        isChosen: Boolean,
+    ): Array<String>? =
+        steps.run(
+            STEP_LIMIT,
+            {
+                reached {
+                    val folder = documents.existing(folder(tree, isChosen))
+                    if (folder ==
+                        null
+                    ) {
+                        emptyArray()
+                    } else {
+                        documents.children(folder).map { (name, child) -> listed(child.size, name, child.isFolder) }.toTypedArray()
+                    }
+                }
+            },
+        )
+
+    override fun noLongerExists(
+        tree: String,
+        isChosen: Boolean,
+    ): Boolean = steps.run(STEP_LIMIT, { reached { isTreeDeleted(context, tree.toUri()) } }) == true
 
     override fun put(
         tree: String,
+        isChosen: Boolean,
         name: String,
         bytes: ByteArray,
     ): Int =
-        when (steps.run(transferLimit(bytes.size.toLong()), { reached { documents.put(tree.toUri(), name, bytes) } }, ::undo)) {
+        when (
+            steps.run(transferLimit(bytes.size.toLong()), {
+                reached { documents.put(folder(tree, isChosen), name, bytes) }
+            }, ::undo)
+        ) {
             is Put.Written -> PUT
             Put.Refused -> CANNOT_HOLD_BACKUPS
             Put.Failed, null -> NOT_PUT
         }
 
+    override fun read(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        limit: Long,
+    ): ByteArray? =
+        steps.run(transferLimit(limit), {
+            reached { documents.file(folder(tree, isChosen), name)?.let { documents.read(it, limit) } }
+        })
+
     override fun rename(
         tree: String,
+        isChosen: Boolean,
         from: String,
         to: String,
-    ): Int = steps.run(STEP_LIMIT, { reached { renamed(tree.toUri(), from, to) } }) ?: NOT_RENAMED
+    ): Int = steps.run(STEP_LIMIT, { reached { renamed(folder(tree, isChosen), from, to) } }) ?: NOT_RENAMED
 
     override fun delete(
         tree: String,
+        isChosen: Boolean,
         name: String,
     ): Boolean =
-        steps.run(STEP_LIMIT, { reached { documents.file(tree.toUri(), name)?.let { DocumentsContract.deleteDocument(resolver, it) } } }) ==
-            true
+        steps.deleteWhileAwaited(STEP_LIMIT, {
+            documents.file(folder(tree, isChosen), name)
+        }) { DocumentsContract.deleteDocument(resolver, it) }
+
+    override fun deleteIfHolds(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        bytes: ByteArray,
+    ): Boolean =
+        steps.deleteWhileAwaited(transferLimit(bytes.size.toLong()), {
+            findHolding(bytes, { documents.file(folder(tree, isChosen), name) }, resolver::openInputStream)
+        }) { DocumentsContract.deleteDocument(resolver, it) }
 
     private fun renamed(
-        tree: Uri,
+        tree: BackupTree,
         from: String,
         to: String,
     ): Int {
         val document = documents.file(tree, from) ?: return NOT_RENAMED
-        return try {
-            if (DocumentsContract.renameDocument(resolver, document, to) != null) RENAMED else NOT_RENAMED
-        } catch (_: UnsupportedOperationException) {
-            RENAME_REFUSED
-        }
+        return renameTo(
+            to,
+            { DocumentsContract.renameDocument(resolver, document, to) },
+            resolver::listedName,
+            { reached { DocumentsContract.deleteDocument(resolver, it) } },
+        )
     }
 
     /** A write that finished after its run gave up is deleted, so the engine never names a file it stopped waiting for. */
@@ -96,6 +183,50 @@ internal class TreeBackupHomes(
         if (put is Put.Written) reached { DocumentsContract.deleteDocument(resolver, put.document) }
     }
 }
+
+/** The document [find] answers, only while it holds exactly [bytes], so what is then deleted is the very document compared. */
+internal fun <T : Any> findHolding(
+    bytes: ByteArray,
+    find: () -> T?,
+    open: (T) -> InputStream?,
+): T? = find()?.takeIf { found -> open(found)?.use { sameStreams(bytes.inputStream(), it) } == true }
+
+/** A name looked up too late may by then be another file's, so what [find] answers is deleted only while the run still waits. */
+internal fun <T : Any> TimedSteps.deleteWhileAwaited(
+    limit: Duration,
+    find: () -> T?,
+    delete: (T) -> Boolean,
+): Boolean {
+    val isAwaited = AtomicBoolean(true)
+    val isDeleted = run(limit, { reached { find()?.takeIf { isAwaited.get() }?.let(delete) } })
+    isAwaited.set(false)
+    return isDeleted == true
+}
+
+/** Only the rename itself can refuse; a provider that then gives another name has not renamed the backup, and one that tells none has. */
+internal fun <T : Any> renameTo(
+    wanted: String,
+    rename: () -> T?,
+    nameOf: (T) -> String?,
+    undo: (T) -> Unit,
+): Int {
+    val renamed =
+        try {
+            rename()
+        } catch (_: UnsupportedOperationException) {
+            return RENAME_REFUSED
+        }
+    val given = renamed?.let { reached { nameOf(it) } ?: wanted }
+    if (renamed != null && given != wanted) undo(renamed)
+    return if (given == wanted) RENAMED else NOT_RENAMED
+}
+
+/** A file's size, empty when the provider tells none, or `folder`, a slash and the name, so a listing crosses as plain strings. */
+internal fun listed(
+    size: Long?,
+    name: String,
+    isFolder: Boolean = false,
+): String = "${if (isFolder) "folder" else size?.takeIf { it >= 0 } ?: ""}/$name"
 
 /** A minute for the step and a second for every 256 KiB moved, so a slow provider still finishes and a stalled one ends. */
 internal fun transferLimit(bytes: Long): Duration = STEP_LIMIT.plusSeconds(bytes / SLOWEST_WRITE_BYTES_PER_SECOND)

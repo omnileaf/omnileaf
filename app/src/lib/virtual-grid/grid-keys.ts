@@ -1,4 +1,12 @@
+import type { HeldRow } from "./held-row";
+
 export type Reveal = (index: number) => Promise<HTMLElement | undefined>;
+
+/** What a grid can do for the list around it: tell whether it holds an item, and keep an item's row in place while the grid changes. */
+export interface GridRows {
+  readonly has: (key: string) => boolean;
+  readonly keep: (row: HeldRow) => Promise<void>;
+}
 
 export function optionId(listId: string, key: string): string {
   return `${listId}-${key}`;

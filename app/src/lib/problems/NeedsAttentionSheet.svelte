@@ -17,6 +17,7 @@
   import type { NeedsAttention, Problem } from "./needs-attention.svelte";
   import NeedsAttentionList from "./NeedsAttentionList.svelte";
   import type { WordingContext } from "./problem-wording";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   const ICON_SIZE = 18;
@@ -92,6 +93,7 @@
           onFix(problem);
         }}
       />
+      <NoticeRoom />
     </div>
     {#if isWindows}
       <div

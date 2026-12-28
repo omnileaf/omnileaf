@@ -12,13 +12,15 @@ use std::{num::NonZeroUsize, path::PathBuf, time::Duration};
 use omnileaf_db::{
     Database,
     catalog::{
-        Cursor, Inclusion, NewRoot, PageRequest, PageSize, RootKind, RootLocator, SeriesFilter,
-        SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, add_root, category_series_count,
-        category_series_page, categoryless_series_count, categoryless_series_page,
-        hidden_series_count, library_roots, missing_roots, series_count, series_page,
+        Cursor, Inclusion, NewRoot, PageRequest, PageSize, RootId, RootKind, RootLocator,
+        SeriesFilter, SeriesFormat, SeriesListing, SeriesOrder, SeriesSection, SeriesSort,
+        add_root, category_series_count, category_series_page, categoryless_series_count,
+        categoryless_series_page, hidden_series_count, library_roots, mark_root_unavailable,
+        missing_roots, section_series_ids, section_series_page, series_count, series_page,
+        series_place, show_root_while_missing,
     },
 };
-use omnileaf_sync_proto::CategoryId;
+use omnileaf_sync_proto::{CategoryId, SeriesId};
 use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget};
 use rusqlite::Transaction;
 use speed::add_generated_series;
@@ -46,6 +48,7 @@ const SESSION_PAGE_COUNT: u32 = 24;
 const EVERY_HUNDREDTH_COPIED: u32 = 100;
 const COPIED_REMAINDER: u32 = 2;
 const COPIES_FOLDER: &str = "/media/Copies";
+const SHELF_FOLDER: &str = "/media/Shelf";
 const EVERY_HUNDREDTH_IN_A_RARE_LANGUAGE: u32 = 100;
 const RARE_LANGUAGE_REMAINDER: u32 = 3;
 const RARE_LANGUAGE: &str = "ja";
@@ -78,6 +81,8 @@ const MISSING_SINCE_MS: i64 = 1_790_000_000_000;
 const SAMPLES: usize = 40;
 const BUDGET: Duration = Duration::from_millis(2);
 const CROWDED_BUDGET: Duration = Duration::from_millis(4);
+const PLACE_BUDGET: Duration = Duration::from_millis(10);
+const WHOLE_LIBRARY_BUDGET: Duration = Duration::from_millis(100);
 const MISSING_FOLDER_COUNT_BUDGET: Duration = Duration::from_micros(500);
 /// A tag on a tenth or a fifth of the library is too common to sort only its series and too rare to stop soon in walking past the rest, so its page is the slowest a tag filter reads.
 const EVERY_TENTH_TAGGED_CROWDED: u32 = 10;
@@ -88,6 +93,21 @@ const SORTS: [SeriesSort; 4] = [
     SeriesSort::descending(SeriesOrder::Title),
     SeriesSort::ascending(SeriesOrder::DateAdded),
     SeriesSort::descending(SeriesOrder::DateAdded),
+];
+
+const EVERY_SORT: [SeriesSort; 12] = [
+    SeriesSort::ascending(SeriesOrder::Title),
+    SeriesSort::descending(SeriesOrder::Title),
+    SeriesSort::ascending(SeriesOrder::DateAdded),
+    SeriesSort::descending(SeriesOrder::DateAdded),
+    SeriesSort::ascending(SeriesOrder::LastRead),
+    SeriesSort::descending(SeriesOrder::LastRead),
+    SeriesSort::ascending(SeriesOrder::LastUpdated),
+    SeriesSort::descending(SeriesOrder::LastUpdated),
+    SeriesSort::ascending(SeriesOrder::UnreadCount),
+    SeriesSort::descending(SeriesOrder::UnreadCount),
+    SeriesSort::ascending(SeriesOrder::TimeLeft),
+    SeriesSort::descending(SeriesOrder::TimeLeft),
 ];
 
 fn crowded_tags() -> [SeriesFilter; 2] {
@@ -198,8 +218,44 @@ async fn reads_each_sorted_and_filtered_page_of_10_000_series_within_2_ms_at_p95
     reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
 )]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn reads_each_sorted_page_of_10_000_series_in_a_missing_folder_within_2_ms_at_p95() {
+async fn places_the_last_series_in_each_order_among_10_000_through_each_filter_within_10_ms_at_p95()
+{
+    let trial = trial_within("the place of the last of 10,000 series", PLACE_BUDGET);
+    let folder = ScratchFolder::new("series-place-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+
+    let mut over_budget = Vec::new();
+    for sort in EVERY_SORT {
+        let last = last_series(&database, sort).await;
+        for filter in filters() {
+            let listing = SeriesListing { sort, filter };
+            let outcome = trial
+                .run(
+                    async |_| (),
+                    async |()| place(&database, listing.clone(), last).await,
+                )
+                .await;
+            eprintln!("{listing:?}: {outcome}");
+            if !outcome.is_within_budget() {
+                over_budget.push(format!("{listing:?}: {outcome}"));
+            }
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn reads_each_sorted_page_and_the_ids_of_10_000_series_in_or_beside_a_missing_folder_within_2_ms_at_p95()
+ {
     let trial = trial_of("a sorted page of 100 from 10,000 series in a missing folder");
+    let ids_trial = trial_of("the ids of 10,000 series beside a missing folder");
     let folder = ScratchFolder::new("missing-folder-page-speed");
     let database = Database::open(&library_config(&folder)).unwrap();
     add_generated_library(&database).await;
@@ -234,7 +290,77 @@ async fn reads_each_sorted_page_of_10_000_series_in_a_missing_folder_within_2_ms
         }
     }
 
+    store_every_book(&database).await;
+    let copies = lose_copies_folder(&database).await;
+    for shows_while_missing in [false, true] {
+        database
+            .write(move |transaction| {
+                show_root_while_missing(transaction, copies, shows_while_missing)
+            })
+            .await
+            .unwrap();
+        let outcome = ids_trial
+            .run(
+                async |_| (),
+                async |()| read_ids(&database, SeriesSection::All, SeriesFilter::NONE).await,
+            )
+            .await;
+        eprintln!("ids shown while missing {shows_while_missing}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!(
+                "ids shown while missing {shows_while_missing}: {outcome}"
+            ));
+        }
+    }
+
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+/// Puts every book in one folder, since the generated library gives only its copied books a file and a series with no file is never in a missing folder.
+async fn store_every_book(database: &Database) {
+    database
+        .write(|transaction| {
+            add_root(
+                transaction,
+                &NewRoot {
+                    kind: RootKind::Linked,
+                    locator: RootLocator::Path(PathBuf::from(SHELF_FOLDER)),
+                    added_at_ms: 0,
+                },
+            )?;
+            transaction.execute(
+                "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                SELECT book.id, (SELECT max(id) FROM library_root),
+                    CAST(series.title || '/' || book.title AS BLOB), 1, 0
+                FROM book JOIN series ON series.local_id = book.series_local_id",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+async fn lose_copies_folder(database: &Database) -> RootId {
+    database
+        .write(|transaction| {
+            let lost = library_roots(
+                transaction,
+                &PageRequest {
+                    after: None,
+                    size: PageSize::try_from(PAGE_SIZE).unwrap(),
+                },
+            )?
+            .items
+            .into_iter()
+            .find(|root| root.locator == RootLocator::Path(PathBuf::from(COPIES_FOLDER)))
+            .unwrap()
+            .id;
+            mark_root_unavailable(transaction, lost, MISSING_SINCE_MS)?;
+            Ok(lost)
+        })
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
@@ -390,8 +516,9 @@ async fn counts_the_series_a_missing_folder_of_10_000_hides_within_500_us_at_p95
     reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
 )]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn counts_the_filtered_series_of_10_000_within_2_ms_at_p95() {
+async fn counts_and_reads_the_ids_of_the_filtered_series_of_10_000_within_2_ms_at_p95() {
     let trial = trial_of("a filtered count of 10,000 series");
+    let ids_trial = trial_of("the ids of the filtered series of 10,000");
     let folder = ScratchFolder::new("filtered-count-speed");
     let database = Database::open(&library_config(&folder)).unwrap();
     add_generated_library(&database).await;
@@ -408,6 +535,16 @@ async fn counts_the_filtered_series_of_10_000_within_2_ms_at_p95() {
         if !outcome.is_within_budget() {
             over_budget.push(format!("{filter:?}: {outcome}"));
         }
+        let outcome = ids_trial
+            .run(
+                async |_| (),
+                async |()| read_ids(&database, SeriesSection::All, filter.clone()).await,
+            )
+            .await;
+        eprintln!("ids {filter:?}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("ids {filter:?}: {outcome}"));
+        }
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
@@ -419,10 +556,14 @@ async fn counts_the_filtered_series_of_10_000_within_2_ms_at_p95() {
     reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
 )]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn reads_each_page_and_count_of_a_category_of_a_hundredth_or_a_tenth_of_10_000_series_within_4_ms_at_p95()
+async fn reads_each_page_count_and_ids_of_a_category_of_a_hundredth_or_a_tenth_of_10_000_series_within_4_ms_at_p95()
  {
     let trial = trial_within(
         "a page of 100 or a count of the series in a category of a hundredth or a tenth of 10,000 series",
+        CROWDED_BUDGET,
+    );
+    let ids_trial = trial_within(
+        "the ids of the series in a category of a hundredth or a tenth of 10,000 series",
         CROWDED_BUDGET,
     );
     let folder = ScratchFolder::new("category-speed");
@@ -471,9 +612,34 @@ async fn reads_each_page_and_count_of_a_category_of_a_hundredth_or_a_tenth_of_10
         if !outcome.is_within_budget() {
             over_budget.push(format!("{category} count: {outcome}"));
         }
+        for filter in [
+            SeriesFilter::NONE,
+            SeriesFilter::NONE.with_unread(Inclusion::Only),
+        ] {
+            let outcome = ids_trial
+                .run(
+                    async |_| (),
+                    async |()| {
+                        read_ids(&database, SeriesSection::Category(category), filter.clone())
+                            .await;
+                    },
+                )
+                .await;
+            eprintln!("{category} ids {filter:?}: {outcome}");
+            if !outcome.is_within_budget() {
+                over_budget.push(format!("{category} ids {filter:?}: {outcome}"));
+            }
+        }
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+async fn read_ids(database: &Database, section: SeriesSection, filter: SeriesFilter) {
+    database
+        .read(move |connection| section_series_ids(connection, &section, &filter))
+        .await
+        .unwrap();
 }
 
 const SHELF: &str = "Shelf";
@@ -1022,6 +1188,65 @@ async fn read_page(
         .await
         .unwrap()
         .next
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn reads_10_000_series_in_one_page_within_100_ms_at_p95() {
+    let trial = trial_within("one page of 10,000 series", WHOLE_LIBRARY_BUDGET);
+    let folder = ScratchFolder::new("whole-library-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+
+    let mut over_budget = Vec::new();
+    for sort in SORTS {
+        let outcome = trial
+            .run(
+                async |_| (),
+                async |()| {
+                    last_series(&database, sort).await;
+                },
+            )
+            .await;
+        eprintln!("{sort:?}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("{sort:?}: {outcome}"));
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+async fn last_series(database: &Database, sort: SeriesSort) -> SeriesId {
+    database
+        .read(move |connection| {
+            section_series_page(
+                connection,
+                &SeriesSection::All,
+                &SeriesListing::unfiltered(sort),
+                &PageRequest {
+                    after: None,
+                    size: PageSize::through(speed::SERIES_COUNT),
+                },
+            )
+        })
+        .await
+        .unwrap()
+        .items
+        .last()
+        .unwrap()
+        .id
+}
+
+async fn place(database: &Database, listing: SeriesListing, series: SeriesId) {
+    database
+        .read(move |connection| series_place(connection, &SeriesSection::All, &listing, series))
+        .await
+        .unwrap();
 }
 
 async fn count(database: &Database, filter: SeriesFilter) {

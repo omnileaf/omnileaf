@@ -23,12 +23,13 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
-  import { ANDROID_BAR_TITLE_INSET } from "#lib/page/top-bar.ts";
+  import { ANDROID_BAR_TITLE_INSET, TOP_BAR_FADE } from "#lib/page/top-bar.ts";
   import {
     MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
@@ -46,13 +47,14 @@
   import DiscardDetailsDialog from "#lib/series/DiscardDetailsDialog.svelte";
   import EditDetailsFields from "#lib/series/EditDetailsFields.svelte";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
+  import type { RemovedDetail } from "#lib/series/removed-detail.ts";
+  import RemovedDetailStatus from "#lib/series/RemovedDetailStatus.svelte";
   import { seriesIdIn } from "#lib/series/series-id.ts";
 
   import type { PageProps } from "./$types";
 
   const CLOSE_ICON_SIZE = 24;
-  const ANDROID_BAR =
-    "box-content min-block-android-full-screen-bar motion-safe:transition-colors motion-safe:duration-fade";
+  const ANDROID_BAR = `box-content min-block-android-full-screen-bar ${TOP_BAR_FADE.colors}`;
 
   let { data }: PageProps = $props();
 
@@ -69,6 +71,7 @@
 
   let series = $state<EditedSeries | undefined>();
   let editing = $state<DetailsBeingEdited | undefined>();
+  let removed = $state.raw<RemovedDetail | undefined>();
   let leaveAfterDiscard = $state<(() => Promise<void>) | undefined>();
   let holdsBackHistory = $state(true);
   let scroller = $state<HTMLElement | null>(null);
@@ -88,8 +91,6 @@
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
-
-  const snackbarRoom = $derived(notices.snackbarRoom.current);
 
   $effect(() => guardLeaving(() => changed.length > 0));
 
@@ -140,8 +141,16 @@
     }
     const { to } = navigation;
     if (to !== null) {
+      const target = resolvedPathOf(to.url);
       const options = optionsToCarry(navigation, navigationStartedTo(to.url));
-      askToDiscard(() => navigateTo(resolvedPathOf(to.url), options));
+      const leave = backGoesUp.isMoving
+        ? () => backGoesUp.followLinkTo(target)
+        : () => navigateTo(target, options);
+      if (restoringEditor === undefined) {
+        askToDiscard(leave);
+      } else {
+        restoringEditor = { ...restoringEditor, leave };
+      }
     }
   });
 
@@ -270,7 +279,9 @@
       <div
         class={[
           "flex flex-1 items-center gap-xs",
-          isAndroidPhone ? "ps-sm pe-md" : "p-sm min-block-row",
+          isAndroidPhone
+            ? "flex-wrap justify-end ps-sm pe-md"
+            : "p-sm min-block-row",
           isIosPhone && "gap-sm px-lg py-md",
         ]}
       >
@@ -325,12 +336,7 @@
       bind:this={scroller}
       class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
     >
-      <div
-        class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}
-        style:padding-block-end={isAndroidPhone && snackbarRoom > 0
-          ? `calc(var(--spacing-lg) + max(0px, ${String(snackbarRoom)}px - var(--spacing-safe-bottom)))`
-          : undefined}
-      >
+      <div class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}>
         <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
           <p
             class={[
@@ -354,10 +360,21 @@
               }}
               offerUndo={(offer: UndoOffer) => {
                 notices.offerUndo(offer);
+                removed = undefined;
+              }}
+              onRemoved={(name: string) => {
+                removed = { name };
               }}
             />
           {/if}
+          <RemovedDetailStatus
+            {removed}
+            onSaid={() => {
+              removed = undefined;
+            }}
+          />
         </div>
+        <NoticeRoom />
       </div>
     </div>
   </div>

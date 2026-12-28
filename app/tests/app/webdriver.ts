@@ -1,10 +1,12 @@
 import { isRecord, listOf } from "./json.ts";
 
 const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
+const RETURN_KEY = "\uE007";
 const STALE_ELEMENT = "stale element reference";
 const CLICK_INTERCEPTED = "element click intercepted";
 const UNKNOWN_COMMAND = "unknown command";
 const SCRIPT_TIMEOUT = "script timeout";
+const NO_SUCH_WINDOW = "no such window";
 const NATIVE_CONTEXT = "NATIVE_APP";
 const SHOWN_BUTTON =
   /<XCUIElementTypeButton\b[^>]*\bname="([^"]*)"[^>]*\bvisible="true"/g;
@@ -15,7 +17,7 @@ export const ELEMENT_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const SCRIPT_TIMEOUT_MS = 2_000;
 const SESSION_START_TIMEOUT_MS = 300_000;
-const POLL_INTERVAL_MS = 100;
+export const POLL_INTERVAL_MS = 100;
 const WHITESPACE_RUN = /\s+/g;
 const PAGE_TEXT_SHOWN = 200;
 const RELOADING_MARK = "data-e2e-reloading";
@@ -24,6 +26,9 @@ const MARK_RELOADING_SCRIPT =
 const RELOAD_SCRIPT = "setTimeout(() => location.reload()); return null;";
 const PAGE_TEXT_SCRIPT = "return document.body ? document.body.innerText : '';";
 const FRESH_PAGE_SCRIPT = `return !document.documentElement.hasAttribute("${RELOADING_MARK}");`;
+
+const APP_PAGE_SCRIPT =
+  'return location.href !== "about:blank" && document.readyState === "complete";';
 
 type Method = "GET" | "POST" | "DELETE";
 
@@ -39,6 +44,7 @@ export interface WebElement {
   text(): Promise<string>;
   click(timeoutMs?: number): Promise<void>;
   clickUnlessStale(): Promise<void>;
+  pressReturn(): Promise<void>;
   size(): Promise<ElementSize>;
   rect(): Promise<ElementRect>;
 }
@@ -125,6 +131,13 @@ function isStaleElement(error: unknown): boolean {
   return error instanceof WebDriverError && error.code === STALE_ELEMENT;
 }
 
+/** Chromedriver reports the window it lost inside an "unknown error" when it was still working out whether the page had loaded. */
+function isWindowGone(error: unknown): boolean {
+  return (
+    error instanceof WebDriverError && error.message.includes(NO_SUCH_WINDOW)
+  );
+}
+
 function property(value: unknown, key: string): unknown {
   return isRecord(value) ? value[key] : undefined;
 }
@@ -169,7 +182,7 @@ async function send(
 }
 
 /** WebView2 can leave a script unanswered past the script timeout while a cold app's page is busy, and a later attempt is answered. */
-async function untilScriptAnswers<T>(
+export async function untilScriptAnswers<T>(
   attempt: () => Promise<T | undefined>,
 ): Promise<T | undefined> {
   try {
@@ -182,7 +195,7 @@ async function untilScriptAnswers<T>(
   }
 }
 
-function delay(ms: number): Promise<void> {
+export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
@@ -202,6 +215,33 @@ export async function pollUntil<T>(
     if (performance.now() > deadline) {
       throw new NotReadyError(
         `${what} was not ready within ${String(timeoutMs)} ms`,
+      );
+    }
+    await delay(POLL_INTERVAL_MS);
+  }
+}
+
+/** Waits for work whose length depends on the machine: no longer than `standstillMs` without `progress` changing, however long the whole takes. */
+export async function pollWhileMoving<T>(
+  attempt: () => Promise<T | undefined>,
+  progress: () => Promise<number>,
+  standstillMs: number,
+  what: string,
+): Promise<T> {
+  let reached = await progress();
+  let deadline = performance.now() + standstillMs;
+  for (;;) {
+    const result = await attempt();
+    if (result !== undefined) {
+      return result;
+    }
+    const now = await progress();
+    if (now !== reached) {
+      reached = now;
+      deadline = performance.now() + standstillMs;
+    } else if (performance.now() > deadline) {
+      throw new NotReadyError(
+        `${what} stood still at ${String(reached)} for ${String(standstillMs)} ms`,
       );
     }
     await delay(POLL_INTERVAL_MS);
@@ -288,6 +328,26 @@ export class Session {
     );
   }
 
+  /** A driver can attach while the web view is still blank, and loses that window for a moment as the app's page replaces it. */
+  async waitForAppPage(timeoutMs = ELEMENT_TIMEOUT_MS): Promise<void> {
+    await this.pollOnPage(
+      () => this.isAppPageLoaded(),
+      timeoutMs,
+      "the app's page",
+    );
+  }
+
+  private async isAppPageLoaded(): Promise<true | undefined> {
+    try {
+      return (await this.run(APP_PAGE_SCRIPT)) === true ? true : undefined;
+    } catch (error) {
+      if (isWindowGone(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
   /** On Windows the reload can unload the page before WebView2 returns the script's answer, so the driver reports a script timeout for a reload that happened; the mark set beforehand stays on the page until it reloads, so a reload that never happened still fails. */
   async reload(): Promise<void> {
     await this.run(MARK_RELOADING_SCRIPT);
@@ -349,11 +409,16 @@ export class Session {
     const before = await this.currentContext();
     await relaunch();
     const webview = await pollUntil(
-      () => this.webviewContextOtherThan(before),
+      () => this.loadedWebviewOtherThan(before),
       RELAUNCH_TIMEOUT_MS,
-      "the web view of the relaunched app",
+      "the page of the relaunched app",
     );
     await this.switchToContext(webview);
+  }
+
+  /** Appium ends a session that gets no command for a minute and stops the app with it, whatever the app is still doing; this one reaches only Appium. */
+  async stayOpen(): Promise<void> {
+    await this.currentContext();
   }
 
   private async currentContext(): Promise<string> {
@@ -377,13 +442,19 @@ export class Session {
     }
   }
 
-  private async webviewContextOtherThan(
+  /** A page has a title only once it has loaded; the iOS driver waits minutes for an answer that never comes when it attaches to one that is still blank and about to be replaced. */
+  private async loadedWebviewOtherThan(
     old: string,
   ): Promise<string | undefined> {
-    const contexts = listOf(await send(`${this.endpoint}/contexts`, "GET")).map(
-      (context) => requireString(context, "context"),
-    );
-    return contexts.find(
+    const contexts = listOf(await this.runMobileCommand("getContexts", {}));
+    const loaded = contexts
+      .filter(
+        (context) =>
+          typeof property(context, "title") === "string" &&
+          property(context, "title") !== "",
+      )
+      .map((context) => requireString(property(context, "id"), "context"));
+    return loaded.find(
       (context) => context.startsWith(WEBVIEW_CONTEXT) && context !== old,
     );
   }
@@ -418,6 +489,16 @@ export class Session {
       throw new Error("WebDriver returned no screenshot");
     }
     return Buffer.from(encoded, "base64");
+  }
+
+  /** The driver's own log cuts a page source short, so this is the only full copy of what the screen held. */
+  async nativeSource(): Promise<string> {
+    return this.inNativeContext(async () =>
+      requireString(
+        await send(`${this.endpoint}/source`, "GET"),
+        "page source",
+      ),
+    );
   }
 
   async back(): Promise<void> {
@@ -458,21 +539,22 @@ export class Session {
     return send(`${this.endpoint}/execute/sync`, "POST", { script, args: [] });
   }
 
+  async page(): Promise<PageState> {
+    const [url, title, text] = await Promise.all([
+      send(`${this.endpoint}/url`, "GET"),
+      send(`${this.endpoint}/title`, "GET"),
+      this.run(PAGE_TEXT_SCRIPT),
+    ]);
+    return {
+      url: requireString(url, "page address"),
+      title: requireString(title, "page title"),
+      text: requireString(text, "page text"),
+    };
+  }
+
   private async describeCurrentPage(): Promise<string> {
     try {
-      const [url, title, text] = await Promise.all([
-        send(`${this.endpoint}/url`, "GET"),
-        send(`${this.endpoint}/title`, "GET"),
-        send(`${this.endpoint}/execute/sync`, "POST", {
-          script: PAGE_TEXT_SCRIPT,
-          args: [],
-        }),
-      ]);
-      return describePage({
-        url: requireString(url, "page address"),
-        title: requireString(title, "page title"),
-        text: requireString(text, "page text"),
-      });
+      return describePage(await this.page());
     } catch (error) {
       return this.describeNativeScreenInstead(error);
     }
@@ -519,6 +601,7 @@ export class Session {
       text: () => use((element) => this.textOf(element)),
       click: (timeoutMs) => use((element) => this.clickOn(element, timeoutMs)),
       clickUnlessStale: () => this.clickUnlessStale(id),
+      pressReturn: () => use((element) => this.pressReturnOn(element)),
       size: () => use((element) => this.sizeOf(element)),
       rect: () => use((element) => this.rectOf(element)),
     };
@@ -589,6 +672,12 @@ export class Session {
       }
       await delay(POLL_INTERVAL_MS);
     }
+  }
+
+  private async pressReturnOn(element: string): Promise<void> {
+    await send(`${this.endpoint}/element/${element}/value`, "POST", {
+      text: RETURN_KEY,
+    });
   }
 
   private async sizeOf(element: string): Promise<ElementSize> {

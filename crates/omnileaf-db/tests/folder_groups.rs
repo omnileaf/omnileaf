@@ -143,7 +143,7 @@ fn scanned_book(root: RootId, crc: u32, series_folder: &str) -> ScannedBook {
         title: format!("Volume {crc:02}"),
         added_at_ms: 0,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         numbering: None,
         name_language: None,
         file: BookFile {

@@ -19,6 +19,7 @@
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
 
   import {
@@ -37,7 +38,7 @@
     isWide,
     onFind,
     place = "pageOfPages",
-    usesStandIns = false,
+    isWaiting = false,
   }: {
     progress: ContinueProgress;
     words: ContinueWords;
@@ -46,7 +47,8 @@
     isWide: boolean;
     onFind: (book: SeriesBook) => void;
     place?: ContinuePlace;
-    usesStandIns?: boolean;
+    /** Whether the reading shown is from before a book was read, so the card only keeps its place until the new one comes. */
+    isWaiting?: boolean;
   } = $props();
 
   const NO_COVER_ICON_SIZE = 24;
@@ -83,7 +85,8 @@
     if (book === null) {
       return words.allReadBody();
     }
-    const { title, reading, pageCount } = book;
+    const { reading, pageCount } = book;
+    const title = bookWords(book);
     if (reading.state === "started") {
       if (place === "howFarIn") {
         return longStripWhere(title, reading.page, pageCount);
@@ -105,10 +108,24 @@
   }
 </script>
 
+{#snippet shownWords(text: string)}
+  {#if isWaiting}
+    <span
+      aria-hidden="true"
+      class="rounded-shadcn-control bg-chip box-decoration-clone android:max-medium:bg-background motion-loading:animate-pulse"
+    >
+      <span class="invisible">{text}</span>
+    </span>
+  {:else}
+    {text}
+  {/if}
+{/snippet}
+
 {#if isPhone(platform, width.current)}
   <Card
     role="region"
     aria-labelledby={titleId}
+    aria-busy={isWaiting || undefined}
     class="grid grid-cols-details items-center gap-x-lg gap-y-xs p-lg shadow-none android:max-medium:gap-y-md android:max-medium:border-0 android:max-medium:bg-chip!"
   >
     <span
@@ -127,31 +144,41 @@
       id={titleId}
       class="text-body max-medium:text-native-continue-title/native-continue-title max-medium:font-native-continue-title max-medium:tracking-native-continue-title"
     >
-      {heading(next)}
+      {#if isWaiting}
+        <span class="sr-only">{m.series_loading()}</span>
+      {/if}
+      {@render shownWords(heading(next))}
     </CardTitle>
     <CardDescription class="android:max-medium:tracking-native-row-subtitle">
-      {next === null ? where(next) : withTimeLeft(where(next))}
+      {@render shownWords(
+        next === null ? where(next) : withTimeLeft(where(next)),
+      )}
     </CardDescription>
     <Progress
       aria-labelledby={countId}
       max={progress.bookCount}
       value={progress.readCount}
-      class="android:max-medium:block-progress-thin"
+      class={[
+        "android:max-medium:block-progress-thin",
+        isWaiting && "invisible",
+      ]}
     />
     <p
       id={countId}
       class="text-small text-muted tabular-nums android:max-medium:tracking-native-row-subtitle"
     >
-      {words.readCount({
-        read: progress.readCount,
-        total: progress.bookCount,
-      })}
+      {@render shownWords(
+        words.readCount({
+          read: progress.readCount,
+          total: progress.bookCount,
+        }),
+      )}
     </p>
     {#if next !== null}
       <ContinueLink
         book={next}
         class="col-span-full mbs-sm android:max-medium:mbs-none"
-        isStandIn={usesStandIns}
+        {isWaiting}
         {onFind}
       />
     {/if}
@@ -160,6 +187,7 @@
   <Card
     role="region"
     aria-labelledby={titleId}
+    aria-busy={isWaiting || undefined}
     class={[
       "flex flex-col gap-lg py-series-card shadow-card-rest expanded:py-xl",
       WINDOWS_CARD_PLATE,
@@ -167,10 +195,15 @@
   >
     <CardHeader class="px-series-card expanded:px-xl">
       <CardTitle id={titleId} class="text-body expanded:text-title">
-        {heading(next)}
+        {#if isWaiting}
+          <span class="sr-only">{m.series_loading()}</span>
+        {/if}
+        {@render shownWords(heading(next))}
       </CardTitle>
       <CardDescription>
-        {next === null ? where(next) : withTimeLeft(where(next))}
+        {@render shownWords(
+          next === null ? where(next) : withTimeLeft(where(next)),
+        )}
       </CardDescription>
     </CardHeader>
     <CardContent
@@ -180,26 +213,26 @@
         aria-labelledby={countId}
         max={progress.bookCount}
         value={progress.readCount}
-        class="expanded:flex-1 expanded:basis-series-card-progress expanded:min-inline-series-card-progress"
+        class={[
+          "expanded:flex-1 expanded:basis-series-card-progress expanded:min-inline-series-card-progress",
+          isWaiting && "invisible",
+        ]}
       />
       <p id={countId} class="text-small text-nowrap text-muted tabular-nums">
-        {words.readCount({
-          read: progress.readCount,
-          total: progress.bookCount,
-        })}
+        {@render shownWords(
+          words.readCount({
+            read: progress.readCount,
+            total: progress.bookCount,
+          }),
+        )}
       </p>
       {#if next !== null && isWide}
-        <ContinueLink book={next} isStandIn={usesStandIns} {onFind} />
+        <ContinueLink book={next} {isWaiting} {onFind} />
       {/if}
     </CardContent>
     {#if next !== null && !isWide}
       <CardFooter class="px-series-card">
-        <ContinueLink
-          book={next}
-          class="flex-1"
-          isStandIn={usesStandIns}
-          {onFind}
-        />
+        <ContinueLink book={next} class="flex-1" {isWaiting} {onFind} />
       </CardFooter>
     {/if}
   </Card>

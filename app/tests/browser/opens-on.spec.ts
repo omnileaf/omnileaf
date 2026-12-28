@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 
-import type { HistoryEntry } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import type { WireEntry } from "./history-entries.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -13,10 +13,13 @@ import {
 
 const STARTED_AT_MS = 1_790_000_000_000;
 
-const LAST_BOOK = {
+const LAST_BOOK: WireEntry = {
   book: BOOK_ID,
   bookTitle: BOOK_TITLE,
+  kind: null,
+  numbers: null,
   series: "0190a3e4-0000-8000-8001-000000000001",
+  seriesNumber: 1,
   seriesTitle: "Sample Series 01",
   position: 1,
   cover: null,
@@ -26,9 +29,9 @@ const LAST_BOOK = {
   readTo: { state: "page", page: 14, pageCount: 30 },
   reading: { state: "started", page: 14 },
   day: { day: Math.floor(STARTED_AT_MS / 86_400_000), readSeconds: 600 },
-} as HistoryEntry;
+};
 
-function backendWith(unfinished: readonly HistoryEntry[]): FakeBackend {
+function backendWith(unfinished: readonly WireEntry[]): FakeBackend {
   return {
     ...DEFAULT_BACKEND,
     openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),

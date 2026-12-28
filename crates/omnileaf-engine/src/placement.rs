@@ -111,7 +111,7 @@ const fn from_folder_name<T>(value: T) -> Sourced<T> {
     }
 }
 
-fn book_name(name: &OsStr) -> Cow<'_, str> {
+pub(crate) fn book_name(name: &OsStr) -> Cow<'_, str> {
     let name = Path::new(name);
     let stem = name.file_stem().filter(|_| is_comic(name.as_os_str()));
     stem.unwrap_or(name.as_os_str()).to_string_lossy()

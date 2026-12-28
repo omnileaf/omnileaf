@@ -1,30 +1,38 @@
 <script lang="ts">
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { TriangleAlert } from "@lucide/svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
 
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
+  import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
+  import BackupPasswordDialog from "#lib/backups/BackupPasswordDialog.svelte";
+  import BackupsHereStep from "#lib/first-launch/BackupsHereStep.svelte";
   import ChoicesStep from "#lib/first-launch/ChoicesStep.svelte";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
+  import { FolderCauses } from "#lib/first-launch/folder-causes.svelte.ts";
   import FolderGuideStep from "#lib/first-launch/FolderGuideStep.svelte";
   import FoundLibraryStep from "#lib/first-launch/FoundLibraryStep.svelte";
   import { FIRST_LAUNCH_ROUTE } from "#lib/first-launch/gate.ts";
   import HomeStep from "#lib/first-launch/HomeStep.svelte";
   import { usesSetupPages } from "#lib/first-launch/setup-pages.ts";
   import LinkStep from "#lib/first-launch/LinkStep.svelte";
+  import { Presses } from "#lib/page/presses.svelte.ts";
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
+  import { Returning } from "#lib/first-launch/returning.svelte.ts";
+  import { StepBack } from "#lib/first-launch/step-back.ts";
   import { STEP_TOAST_ROOM } from "#lib/first-launch/StepFrame.svelte";
   import ReadyStep, {
     type FinishOutcome,
   } from "#lib/first-launch/ReadyStep.svelte";
-  import {
-    FIRST_LAUNCH_STEPS,
-    type FirstLaunchStep,
-    stepAfter,
-  } from "#lib/first-launch/steps.ts";
+  import { type FirstLaunchStep, stepAfter } from "#lib/first-launch/steps.ts";
+  import WelcomeBackStep from "#lib/first-launch/WelcomeBackStep.svelte";
   import WelcomeStep from "#lib/first-launch/WelcomeStep.svelte";
+  import YourBackupStep from "#lib/first-launch/YourBackupStep.svelte";
+  import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import {
     type AdultTreatment,
     commands,
@@ -33,8 +41,12 @@
     type LibrarySeries,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+  import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { addFolderOnce } from "#lib/library/add-folder.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { folderLocation } from "#lib/library/folder-location.ts";
+  import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import { folderTitle } from "#lib/library/folder-title.ts";
   import {
@@ -46,8 +58,10 @@
   import {
     CORE_FOLDER_SCANS,
     followFolderScans,
+    scansOnceMovable,
   } from "#lib/library/folder-scans.ts";
   import { readMovedHome } from "#lib/library/read-moved-home.ts";
+  import { SkeletonDelay } from "#lib/library/skeleton-delay.svelte.ts";
   import { rescanFolderOnce } from "#lib/library/rescan-folder.ts";
   import { Rescans } from "#lib/library/rescans.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
@@ -55,46 +69,116 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { PageProps } from "./$types";
   import { whatsNewSeenForApp } from "#lib/whats-new/whats-new-seen.ts";
+  import { giveBackOverlayEntries } from "#lib/navigation/overlay-back.ts";
   import { navigateTo } from "#lib/navigation/navigate-to.ts";
+
+  interface HomeBackups {
+    readonly madeOn: string;
+    readonly location: string;
+  }
 
   let { data }: PageProps = $props();
 
+  const STEP_CONTENT =
+    "[data-step-intro] > p, [data-step-body] > :not([data-step-intro], [data-step-body])";
+  const STEP_ENTERING = "data-step-entering";
+
+  const animations = getAnimationsSetting();
   const notices = getNotices();
   const screenshotMode = getScreenshotMode();
   const theme = getThemeSetting();
+  const timeFormat = getTimeFormatSetting();
+  const phone = new AndroidPhone();
 
   const device = $derived(deviceKindOf(data.appInfo.platform));
   const isSetupPage = $derived(usesSetupPages(data.appInfo.platform));
   const homeArrival = arrivalToTell();
   let isLeaving = $state(false);
   let resumingAt: FirstLaunchStep | undefined = $state(stepToResumeAt());
-  const step: FirstLaunchStep = $derived(
-    isLeaving
-      ? "ready"
-      : (resumingAt ?? page.state.firstLaunchStep ?? "welcome"),
+  const depth = $derived(page.state.firstLaunchDepth ?? 0);
+  const steppedTo: FirstLaunchStep = $derived(
+    resumingAt ?? page.state.firstLaunchStep ?? "welcome",
   );
-  const showsFolderGuide = $derived(page.state.folderGuide === true);
-  const view = $derived(showsFolderGuide ? "folder-guide" : step);
 
+  const presses = new Presses();
+  const untilMovable = (): Promise<void> => presses.over();
   const folders = new LibraryFolders(
-    commands.libraryFolders,
-    commands.removeLibraryFolder,
-    commands.libraryFolderVisibleBookCount,
+    presses.heldBack(commands.libraryFolders),
+    presses.heldBack(commands.removeLibraryFolder),
+    presses.heldBack(commands.libraryFolderVisibleBookCount),
   );
 
+  const causes = new FolderCauses(askMissingFolders);
+
+  $effect(() => {
+    if (
+      folders.list.kind === "loaded" &&
+      folders.list.linked.some((folder) => !folder.isAvailable)
+    ) {
+      void causes.load();
+    }
+  });
+
+  const backupWorks = getBackupWorks();
   const pickerQuestion = new PickerQuestion(
     () => data.appInfo.platform === "android",
   );
-  const adding = new FolderAdding(
-    addFolderOnce,
+  const returning = new Returning(
+    { ...commands, chooseBackup: leavingTheApp(commands.chooseBackup) },
     () => notices,
-    () => pickerQuestion.ask(),
+    {
+      step: () => steppedTo,
+      push: async (pushed) => {
+        await giveBackOverlayEntries();
+        await pushStep(pushed);
+      },
+      restart: async (steps) => {
+        await giveBackOverlayEntries();
+        await dropStepEntries(depth);
+        for (const [taken, ahead] of steps.entries()) {
+          await pushFirstLaunchState({
+            firstLaunchStep: ahead,
+            firstLaunchDepth: taken + 1,
+          });
+        }
+      },
+      back: async () => {
+        await giveBackOverlayEntries();
+        await dropStepEntries(1);
+      },
+    },
+    restoredBefore(),
+    backupWorks,
   );
+  $effect(() => {
+    if (returning.flow.toResume !== undefined) {
+      untrack(() => {
+        void returning.resume();
+      });
+    }
+  });
+  $effect(() => {
+    if (backupWorks.toldByApp?.outcome.kind === "restoreEnded") {
+      untrack(() => {
+        void returning.goOnIfRestored();
+      });
+    }
+  });
+  const step: FirstLaunchStep = $derived(
+    isLeaving ? "ready" : (returning.restoringAt ?? steppedTo),
+  );
+  const showsFolderGuide = $derived(page.state.folderGuide === true);
+  const adding = new FolderAdding(addFolder, () => notices, {
+    mayPick: () => pickerQuestion.ask(),
+    orders: folderOrderOffers(),
+    untilMovable,
+  });
 
   const rescans = new Rescans(
     rescanFolderOnce,
@@ -112,31 +196,166 @@
   );
   const foundLibrary = $derived(homeChange.found?.library ?? data.foundLibrary);
 
-  let adultTreatment: AdultTreatment = $state("blur");
+  const homeLocation = $derived(
+    folders.list.kind === "loaded" && folders.list.home !== undefined
+      ? folderLocation(
+          libraryFolderShown(folders.list.home, screenshotMode.isOn),
+          data.appInfo.platform,
+        )
+      : undefined,
+  );
+  const homeBackupMadeOn = $derived(
+    phone.isOn && (!returning.isRestored || returning.restoringAt === "home")
+      ? returning.homeBackupMadeOn
+      : undefined,
+  );
+  const homeBackups: HomeBackups | undefined = $derived(
+    homeBackupMadeOn !== undefined && homeLocation !== undefined
+      ? { madeOn: homeBackupMadeOn, location: homeLocation }
+      : undefined,
+  );
+  const isHomeAnswered = $derived(
+    !returning.isLooking &&
+      (homeBackupMadeOn === undefined || folders.list.kind !== "loading"),
+  );
+
+  const stepBack = new StepBack(() => {
+    window.history.back();
+  });
+  /** What the home folder step offers, which a late answer changes only while nothing is pressed there. */
+  let homeBackupsShown: HomeBackups | undefined = $state.raw();
+  /** The entry Continue was pressed on while it was still unknown whether the home folder holds backups. */
+  let continuingFrom: typeof page.state | undefined = $state.raw();
+  const continuingDelay = new SkeletonDelay();
+  /** A folder on a slow card or a cloud may take a minute to list, so Continue goes on without its answer after this long. */
+  const ANSWER_LIMIT_MS = 5000;
+  /** Continue is going on without the answer, so one that comes before the next step shows is too late. */
+  let goesOnUnanswered = false;
+  const isContinuingSlowly = $derived(
+    continuingFrom !== undefined && continuingDelay.isDue,
+  );
+
+  const showsHomeBackups = $derived(
+    step === "home" && foundLibrary === null && homeBackupsShown !== undefined,
+  );
+  const view = $derived(
+    showsFolderGuide
+      ? "folder-guide"
+      : showsHomeBackups
+        ? "home-backups"
+        : step,
+  );
+
+  let chosenTreatment: AdultTreatment | undefined = $state();
+  let heldTreatment: AdultTreatment | undefined = $state();
+  const adultTreatment = $derived(
+    chosenTreatment ?? treatmentToOffer(heldTreatment),
+  );
   let card: HTMLElement | undefined = $state();
   let shownView: typeof view | undefined;
+
+  onMount(() => presses.follow(window));
+
+  $effect(() => {
+    if (
+      step !== "home" ||
+      (!presses.isInProgress && continuingFrom === undefined)
+    ) {
+      homeBackupsShown = homeBackups;
+    }
+  });
+
+  $effect(() => {
+    if (continuingFrom === undefined) {
+      return undefined;
+    }
+    continuingDelay.isDue = false;
+    goesOnUnanswered = false;
+    const stopWaiting = continuingDelay.wait();
+    const limit = setTimeout(() => {
+      goesOnUnanswered = true;
+      void next();
+    }, ANSWER_LIMIT_MS);
+    return () => {
+      stopWaiting();
+      clearTimeout(limit);
+    };
+  });
+
+  $effect(() => {
+    if (continuingFrom === undefined) {
+      return;
+    }
+    if (page.state !== continuingFrom) {
+      continuingFrom = undefined;
+      return;
+    }
+    if (!isHomeAnswered || goesOnUnanswered) {
+      return;
+    }
+    if (homeBackups === undefined) {
+      continuingFrom = undefined;
+      untrack(() => {
+        void next();
+      });
+    } else if (!presses.isInProgress) {
+      continuingFrom = undefined;
+    }
+  });
+
+  let entryShown: typeof page.state | undefined;
+
+  $effect(() => {
+    if (page.state !== entryShown) {
+      entryShown = page.state;
+      stepBack.end();
+    }
+  });
 
   onMount(() => {
     if (resumingAt !== undefined) {
       void resumeAt(resumingAt);
     }
+    if (phone.isOn && !returning.isRestored) {
+      void returning.lookInHome();
+    }
+    void commands.libraryAdultContent().then((held) => {
+      if (held.status === "ok") {
+        heldTreatment = held.data.treatment;
+      }
+    });
     const loaded = folders.load();
     void loaded.then(showHomeArrival);
-    return followFolderScans(CORE_FOLDER_SCANS, [adding, rescans], {
-      ready: loaded,
-      onEnded: () => {
-        void folders.load();
+    const stopScans = followFolderScans(
+      scansOnceMovable(CORE_FOLDER_SCANS, untilMovable),
+      [adding, rescans],
+      {
+        ready: loaded,
+        onEnded: () => {
+          void folders.load();
+        },
       },
-    });
+    );
+    return () => {
+      stopScans();
+      returning.dispose();
+    };
   });
 
   function arrivalToTell(): HomeArrival | null {
     return takeHomeArrival(data.homeArrival);
   }
 
+  function restoredBefore(): boolean {
+    return data.isRestored;
+  }
+
+  /** Someone whose library was restored before the app closed goes on from the step after it. */
   function stepToResumeAt(): FirstLaunchStep | undefined {
     const isFreshLaunch = page.state.firstLaunchStep === undefined;
-    return isFreshLaunch && homeArrival === "moved" ? "home" : undefined;
+    return isFreshLaunch && (homeArrival === "moved" || restoredBefore())
+      ? "home"
+      : undefined;
   }
 
   function pushFirstLaunchState(state: typeof page.state): Promise<void> {
@@ -151,9 +370,19 @@
     });
   }
 
+  function pushStep(pushed: FirstLaunchStep): Promise<void> {
+    return pushFirstLaunchState({
+      firstLaunchStep: pushed,
+      firstLaunchDepth: depth + 1,
+    });
+  }
+
   async function resumeAt(resumed: FirstLaunchStep): Promise<void> {
     await replaceFirstLaunchState({ firstLaunchStep: "welcome" });
-    await pushFirstLaunchState({ firstLaunchStep: resumed });
+    await pushFirstLaunchState({
+      firstLaunchStep: resumed,
+      firstLaunchDepth: 1,
+    });
     resumingAt = undefined;
   }
 
@@ -169,7 +398,20 @@
     }
   }
 
+  async function addFolder(
+    ...linkedBefore: Parameters<typeof addFolderOnce>
+  ): ReturnType<typeof addFolderOnce> {
+    const added = await addFolderOnce(...linkedBefore);
+    if (returning.isRestored) {
+      void returning.readFolders();
+    }
+    return added;
+  }
+
   async function readMovedHomeBooks(moved: LibraryFolder["id"]): Promise<void> {
+    if (phone.isOn && !returning.isRestored) {
+      void returning.lookInHome();
+    }
     const unread = await readMovedHome(folders, rescans, moved);
     if (unread !== undefined) {
       notices.show({
@@ -197,20 +439,61 @@
   }
 
   $effect(() => {
-    if (shownView !== undefined && shownView !== view) {
-      card?.querySelector<HTMLHeadingElement>("h1")?.focus();
-    }
+    const moves = animations.moves("navigation");
+    const changedView = shownView !== undefined && shownView !== view;
     shownView = view;
+    if (!changedView || card === undefined) {
+      return;
+    }
+
+    card.querySelector<HTMLHeadingElement>("h1")?.focus();
+    if (!moves) {
+      return;
+    }
+
+    const entering = card.querySelectorAll(STEP_CONTENT);
+    for (const content of entering) {
+      content.setAttribute(STEP_ENTERING, "");
+    }
+    return () => {
+      for (const content of entering) {
+        content.removeAttribute(STEP_ENTERING);
+      }
+    };
+  });
+
+  let shownStep: FirstLaunchStep | undefined;
+
+  $effect(() => {
+    const left = shownStep;
+    shownStep = steppedTo;
+    if (left !== undefined && left !== steppedTo) {
+      untrack(() => {
+        returning.moved(left, steppedTo);
+      });
+    }
+  });
+
+  $effect(() => {
+    if (returning.isRestored && folders.list.kind === "loaded") {
+      untrack(() => {
+        void returning.readFolders();
+      });
+    }
   });
 
   async function showFolderGuide(): Promise<void> {
-    await pushFirstLaunchState({ firstLaunchStep: step, folderGuide: true });
+    await pushFirstLaunchState({
+      firstLaunchStep: step,
+      firstLaunchDepth: depth,
+      folderGuide: true,
+    });
   }
 
   async function next(): Promise<void> {
-    const after = stepAfter(step);
+    const after = stepAfter(step, returning.isRestored);
     if (after !== undefined) {
-      await pushFirstLaunchState({ firstLaunchStep: after });
+      await pushStep(after);
     }
   }
 
@@ -235,11 +518,20 @@
       : [];
   }
 
+  /** A new library shows 18+ covers until someone chooses, so only blurring or hiding them is known to be a choice, such as a restored backup's; any other library is offered Blur. */
+  function treatmentToOffer(held: AdultTreatment | undefined): AdultTreatment {
+    return held === undefined || held === "show" ? "blur" : held;
+  }
+
   async function keepAdultTreatment(): Promise<boolean> {
     const current = await commands.libraryAdultContent();
     const kept = await commands.setLibraryAdultContent({
       ...(current.status === "ok" ? current.data : NEW_ADULT_CONTENT),
-      treatment: adultTreatment,
+      treatment:
+        chosenTreatment ??
+        treatmentToOffer(
+          current.status === "ok" ? current.data.treatment : undefined,
+        ),
     });
     if (kept.status === "error") {
       choiceNotKept(notices, kept.error);
@@ -249,17 +541,55 @@
   }
 
   async function leaveChoices(): Promise<void> {
-    if (await keepAdultTreatment()) {
+    const entry = page.state;
+    if (
+      (await keepAdultTreatment()) &&
+      page.state === entry &&
+      !stepBack.isUnderway
+    ) {
       await next();
     }
   }
 
-  function back(): void {
-    window.history.back();
+  function continueFromHome(): void {
+    continuingFrom ??= page.state;
   }
 
-  function dropStepEntries(): Promise<void> {
-    const stepEntries = FIRST_LAUNCH_STEPS.indexOf(step);
+  function changeHome(): void {
+    if (continuingFrom === undefined) {
+      void homeChange.choose();
+    }
+  }
+
+  function back(): void {
+    continuingFrom = undefined;
+    stepBack.begin();
+  }
+
+  function refusePressOnStepLeft(event: MouseEvent): void {
+    if (!stepBack.takesPressBegunAt(presses.beganAt)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  const refusesPressesOnStepLeft: Attachment<HTMLElement> = (steps) => {
+    steps.addEventListener("click", refusePressOnStepLeft, { capture: true });
+    return () => {
+      steps.removeEventListener("click", refusePressOnStepLeft, {
+        capture: true,
+      });
+    };
+  };
+
+  function backUnlessRestoring(): void {
+    if (returning.restoringAt === undefined) {
+      back();
+    }
+  }
+
+  /** Goes back over step entries, done once history has arrived. */
+  function dropStepEntries(stepEntries: number): Promise<void> {
     if (stepEntries === 0) {
       return Promise.resolve();
     }
@@ -286,7 +616,7 @@
         reportError(error);
       });
     isLeaving = true;
-    await dropStepEntries();
+    await dropStepEntries(depth);
     await navigateTo(resolve(SECTION_ROUTE_IDS.library), {
       replace: true,
       refreshAll: true,
@@ -305,6 +635,7 @@
 >
   <div
     bind:this={card}
+    {@attach refusesPressesOnStepLeft}
     class={[
       "flex flex-1 min-inline-none",
       !isSetupPage &&
@@ -320,7 +651,39 @@
       {#if showsFolderGuide}
         <FolderGuideStep onBack={back} />
       {:else if step === "welcome"}
-        <WelcomeStep {device} onNext={next} />
+        <WelcomeStep
+          {device}
+          onNext={next}
+          onUsedBefore={phone.isOn && !returning.isRestored
+            ? () => {
+                void pushStep("welcome-back");
+              }
+            : undefined}
+        />
+      {:else if step === "your-backup" && returning.preview !== undefined}
+        <YourBackupStep
+          preview={returning.preview}
+          isRestoring={returning.restoringAt !== undefined}
+          isChoosing={returning.isChoosing}
+          hourCycle={timeFormat.hourCycle}
+          usesStandIns={screenshotMode.isOn}
+          onBack={backUnlessRestoring}
+          onRestore={() => {
+            void returning.restore();
+          }}
+          onChooseAnother={() => {
+            void returning.chooseFile();
+          }}
+        />
+      {:else if step === "welcome-back" || step === "your-backup"}
+        <WelcomeBackStep
+          isChoosing={returning.isChoosing}
+          onBack={back}
+          onRestoreFile={() => {
+            void returning.chooseFile();
+          }}
+          onStartFresh={next}
+        />
       {:else if step === "home" && foundLibrary !== null}
         <FoundLibraryStep
           usesStandIns={screenshotMode.isOn}
@@ -336,6 +699,25 @@
             void homeChange.choose();
           }}
         />
+      {:else if showsHomeBackups && homeBackupsShown !== undefined}
+        <BackupsHereStep
+          location={homeBackupsShown.location}
+          madeOn={homeBackupsShown.madeOn}
+          {presses}
+          isRestoring={returning.isRestoringNewest}
+          isChanging={homeChange.isBusy ||
+            rescans.isBusy ||
+            returning.isLooking ||
+            returning.isReadingFile}
+          onBack={backUnlessRestoring}
+          onRestoreNewest={() => {
+            void returning.restoreNewest();
+          }}
+          onStartNew={next}
+          onChange={() => {
+            void homeChange.choose();
+          }}
+        />
       {:else if step === "home"}
         <HomeStep
           usesStandIns={screenshotMode.isOn}
@@ -343,11 +725,12 @@
           folders={folders.list}
           scan={rescans.status}
           isChanging={homeChange.isBusy || rescans.isBusy}
+          isReadingFile={returning.isReadingFile}
+          isContinuing={isContinuingSlowly}
+          isCounted={!returning.isRestored}
           onBack={back}
-          onNext={next}
-          onChange={() => {
-            void homeChange.choose();
-          }}
+          onNext={continueFromHome}
+          onChange={changeHome}
         />
       {:else if step === "link"}
         <LinkStep
@@ -356,6 +739,8 @@
           {adding}
           {pickerQuestion}
           {notices}
+          fromBackup={returning.foldersToLink}
+          isCounted={!returning.isRestored}
           onBack={back}
           onNext={next}
           onShowFolderGuide={() => {
@@ -367,7 +752,7 @@
           {device}
           {adultTreatment}
           onChooseAdult={(treatment: AdultTreatment) => {
-            adultTreatment = treatment;
+            chosenTreatment = treatment;
           }}
           onBack={back}
           onNext={() => {
@@ -378,6 +763,7 @@
         <ReadyStep
           platform={data.appInfo.platform}
           {folders}
+          {causes}
           {adding}
           {notices}
           {countSeriesIn}
@@ -388,12 +774,29 @@
     </main>
   </div>
 </div>
+<BackupPasswordDialog
+  isOpen={returning.flow.step.kind === "password"}
+  problem={returning.flow.step.kind === "password"
+    ? returning.flow.step.problem
+    : undefined}
+  isOpening={returning.flow.step.kind === "password" &&
+    returning.flow.step.isOpening}
+  onOpen={(password: string) => {
+    void returning.open(password);
+  }}
+  onType={() => {
+    returning.flow.forgetPasswordProblem();
+  }}
+  onCancel={() => {
+    void returning.cancelPassword();
+  }}
+/>
 <div class="fixed inset-x-none inset-be-none z-notice">
   <Toasts
     {notices}
     platform={data.appInfo.platform}
     theme={theme.resolved}
     top="calc(var(--spacing-safe-top) + var(--spacing-sm))"
-    bottom="calc(var({STEP_TOAST_ROOM}, var(--spacing-safe-bottom)) + var(--spacing-md))"
+    bottom="calc(max(var({STEP_TOAST_ROOM}, 0px), var(--spacing-safe-bottom)) + var(--spacing-md))"
   />
 </div>

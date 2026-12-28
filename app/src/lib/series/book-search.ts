@@ -1,5 +1,6 @@
-export function booksMatching<Book extends { readonly title: string }>(
+export function booksMatching<Book>(
   books: readonly Book[],
+  namesOf: (book: Book) => readonly string[],
   search: string,
   locale: string,
 ): readonly Book[] {
@@ -7,7 +8,9 @@ export function booksMatching<Book extends { readonly title: string }>(
   if (wanted === "") {
     return books;
   }
-  return books.filter(({ title }) =>
-    title.toLocaleLowerCase(locale).includes(wanted),
+  return books.filter((book) =>
+    namesOf(book).some((name) =>
+      name.toLocaleLowerCase(locale).includes(wanted),
+    ),
   );
 }

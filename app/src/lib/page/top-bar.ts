@@ -61,10 +61,17 @@ export const ANDROID_PHONE_BACK_PRESS =
 export const ANDROID_TOP_APP_BAR =
   "box-content pbs-safe-top min-block-native-top-bar";
 
-export const ANDROID_PINNED_BAR = `sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ${ANDROID_TOP_APP_BAR} motion-safe:transition-colors motion-safe:duration-fade`;
+export const TOP_BAR_FADE = {
+  colors:
+    "not-android:motion-safe:transition-colors not-android:motion-safe:duration-fade android:medium:motion-safe:transition-colors android:medium:motion-safe:duration-fade android:max-medium:motion-navigation:transition-colors android:max-medium:motion-navigation:duration-fast-effects android:max-medium:motion-navigation:ease-effects",
+  opacity:
+    "not-android:motion-safe:transition-opacity not-android:motion-safe:duration-fade android:medium:motion-safe:transition-opacity android:medium:motion-safe:duration-fade android:max-medium:motion-navigation:transition-opacity android:max-medium:motion-navigation:duration-fast-effects android:max-medium:motion-navigation:ease-effects",
+};
+
+export const ANDROID_PINNED_BAR = `sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ${ANDROID_TOP_APP_BAR} ${TOP_BAR_FADE.colors}`;
 
 export const ANDROID_PINNED_HEAD = {
-  row: "sticky inset-bs-under-folding-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end motion-safe:transition-colors motion-safe:duration-fade",
+  row: `sticky inset-bs-under-folding-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end ${TOP_BAR_FADE.colors}`,
   folded: "bg-native-top-bar-scrolled",
   unfolded: "bg-background",
   clearedBelow: "**:scroll-mbs-(--pinned-head-bottom)",

@@ -157,6 +157,31 @@ test("makes a new category for the series picked", async ({ page }) => {
   expect(applied[0]?.changes.categoriesCreated).toEqual(["Holiday"]);
 });
 
+test("saves both unfinished names for every series picked", async ({
+  page,
+}) => {
+  await pickTwo(page);
+  const dialog = await openLabels(page, "Categories");
+  await dialog.getByRole("button", { name: "Add Letters" }).click();
+
+  await dialog.getByRole("textbox", { name: "New category" }).fill(" Holiday ");
+  await dialog.getByRole("textbox", { name: "Add a tag" }).fill(" letters ");
+  await done(page);
+
+  expect(applied).toEqual([
+    {
+      series: LIBRARY.slice(0, 2).map(({ id }) => id),
+      changes: {
+        categoriesAdded: [],
+        categoriesRemoved: [],
+        categoriesCreated: ["Holiday"],
+        tagsAdded: ["Letters"],
+        tagsRemoved: [],
+      },
+    },
+  ]);
+});
+
 test("adds a tag typed and one suggested, and takes one off every series", async ({
   page,
 }) => {

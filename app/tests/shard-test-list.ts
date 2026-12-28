@@ -62,6 +62,14 @@ export function testsOnScreens(
   return tests.filter((test) => isOnScreens(test.project, screens));
 }
 
+export function unlistedSpecs(
+  specs: readonly string[],
+  tests: readonly ListedTest[],
+): string[] {
+  const listed = new Set(tests.map((test) => `tests/browser/${test.file}`));
+  return specs.filter((spec) => !listed.has(spec));
+}
+
 export function testListSize(
   tests: readonly ListedTest[],
   timings: Timings,

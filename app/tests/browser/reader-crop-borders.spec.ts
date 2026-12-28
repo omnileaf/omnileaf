@@ -8,6 +8,7 @@ import {
   expect,
   framesPassed,
   test,
+  settle,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -21,6 +22,7 @@ import {
   readerBook,
   servePages,
   SIDES_CROPPED,
+  waitForTheBook,
   type WireOpening,
 } from "./reader-book.ts";
 
@@ -35,6 +37,7 @@ const NARROWER = 0.6;
 const UNEVENLY_CROPPED_PAGE = 2;
 const SHARE_CLOSE = 0.01;
 const HALF = 0.5;
+const NEAR_END = 0.9;
 const STRADDLING_PAGE = 13;
 const READ_PAGE = 14;
 const PARTWAY = 0.3;
@@ -104,7 +107,7 @@ async function openBook(
   );
   await servePages(page, beforeServing);
   await page.goto(`/read/${BOOK_ID}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+  await waitForTheBook(page);
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -621,6 +624,93 @@ test.describe("the long strip opened partway", () => {
     ).toBeLessThan(RATIO_CLOSE);
   });
 
+  test("keeps the rotated strip in place when the preceding crop arrives late", async ({
+    page,
+  }) => {
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await openBook(page, CROPS_BORDERS, async (_route, index) => {
+      if (index === STRADDLING_PAGE - 1) {
+        await released;
+      }
+    });
+    try {
+      const artwork = stripPage(page, READ_PAGE);
+      await hasLoaded(artwork);
+      await scrollPartwayInto(page, READ_PAGE, PARTWAY);
+      await framesPassed(page);
+      await openSettings(page);
+      const rotate = page.getByRole("button", { name: "Rotate", exact: true });
+      await rotate.press("Enter");
+      await expect(artwork).toHaveCSS("rotate", "90deg");
+      await rotate.press("Enter");
+      await expect(artwork).toHaveCSS("rotate", "180deg");
+      await framesPassed(page);
+      const share = await shareAboveStripTop(page, READ_PAGE);
+      expect(share).toBeGreaterThan(0.1);
+
+      release();
+      await hasLoaded(stripPage(page, STRADDLING_PAGE));
+      await expect
+        .poll(() => ratioOf(stripPage(page, STRADDLING_PAGE)))
+        .toBeCloseTo(SIDES_CROPPED.width / SIDES_CROPPED.height, 2);
+      await expect(artwork).toHaveCSS("rotate", "180deg");
+
+      await expect
+        .poll(() => shareAboveStripTop(page, READ_PAGE))
+        .toBeCloseTo(share);
+    } finally {
+      release();
+    }
+  });
+
+  test("keeps a jump target at its top when rotation clears and its crop arrives", async ({
+    page,
+  }) => {
+    const width = page.viewportSize()?.width ?? 900;
+    await page.setViewportSize({ width, height: 500 });
+    const target = READ_PAGE + 6;
+    const crop = Promise.withResolvers<undefined>();
+    await openBook(page, CROPS_BORDERS, async (_route, index) => {
+      if (index === target - 1) {
+        await crop.promise;
+      }
+    });
+    try {
+      await hasLoaded(stripPage(page, READ_PAGE));
+      await openSettings(page);
+      await page.getByRole("button", { name: "Rotate", exact: true }).click();
+      await expect(stripPage(page, READ_PAGE)).toHaveCSS("rotate", "90deg");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: /^More for/u }).click();
+      const jump = page
+        .getByRole("menuitem", { name: "Jump to page" })
+        .or(page.getByRole("button", { name: "Jump to page" }));
+      await jump.click();
+      const dialog = page.getByRole("dialog", { name: "Jump to page" });
+      await settle(dialog);
+      await dialog
+        .getByRole("textbox", { name: "Page number" })
+        .fill(String(target));
+      await dialog.getByRole("button", { name: "Jump", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(stripPage(page, READ_PAGE)).toHaveCSS("rotate", "none");
+
+      crop.resolve(undefined);
+      await hasLoaded(stripPage(page, target));
+      await expect
+        .poll(() => ratioOf(stripPage(page, target)))
+        .toBeCloseTo(SIDES_CROPPED.width / SIDES_CROPPED.height, 2);
+      await expect
+        .poll(() => offsetFromStripTop(page, target))
+        .toBeLessThan(CLOSE_PX);
+    } finally {
+      crop.resolve(undefined);
+    }
+  });
+
   test("keeps the same part of a page at the top while that page loads cropped across the top edge", async ({
     page,
   }) => {
@@ -651,6 +741,72 @@ test.describe("the long strip opened partway", () => {
     expect(
       Math.abs((await shareAboveStripTop(page, STRADDLING_PAGE)) - share),
     ).toBeLessThan(SHARE_CLOSE);
+  });
+
+  test("keeps an unlocked strip anchor through a late crop and resize", async ({
+    page,
+  }) => {
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await openBook(page, CROPS_BORDERS, async (_route, index) => {
+      if (index === STRADDLING_PAGE - 1) {
+        await released;
+      }
+    });
+    try {
+      await hasLoaded(stripPage(page, READ_PAGE));
+      await openSettings(page);
+      await scrollPartwayInto(page, STRADDLING_PAGE, NEAR_END);
+      const share = await shareAboveStripTop(page, STRADDLING_PAGE);
+      const lock = page.getByRole("switch", { name: "Lock progress" });
+      await lock.click();
+      await scrollPartwayInto(page, READ_PAGE, PARTWAY);
+      await lock.click();
+      await expect
+        .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
+        .toBeCloseTo(share, 2);
+
+      release();
+      const restoredPage = stripPage(page, STRADDLING_PAGE);
+      await hasLoaded(restoredPage);
+      const croppedRatio = SIDES_CROPPED.width / SIDES_CROPPED.height;
+      await expect
+        .poll(async () =>
+          Math.abs((await ratioOf(restoredPage)) - croppedRatio),
+        )
+        .toBeLessThan(RATIO_CLOSE);
+      await expect
+        .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
+        .toBeCloseTo(share, 2);
+      const viewport = page.viewportSize();
+      const previousWidth = await restoredPage.evaluate(
+        (image) => image.getBoundingClientRect().width,
+      );
+      await page.setViewportSize({
+        width: Math.min(560, Math.round((viewport?.width ?? 0) * NARROWER)),
+        height: viewport?.height ?? 0,
+      });
+      await expect
+        .poll(() =>
+          restoredPage.evaluate((image) => image.getBoundingClientRect().width),
+        )
+        .toBeLessThan(previousWidth);
+      await expect
+        .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
+        .toBeCloseTo(share, 2);
+      await cropSwitch(page).click();
+      await expect(stripPage(page, STRADDLING_PAGE)).toHaveAttribute(
+        "src",
+        /\/12$/,
+      );
+      await expect
+        .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
+        .toBeCloseTo(share, 2);
+    } finally {
+      release();
+    }
   });
 
   test("keeps the same part of the page being read at the top when the strip narrows with Crop white borders on", async ({
@@ -717,5 +873,56 @@ test.describe("the long strip opened partway", () => {
         Math.abs((await shareAboveStripTop(page, READ_PAGE)) - share),
       )
       .toBeLessThan(SHARE_AFTER_CROP_CLOSE);
+  });
+});
+
+test.describe("a short book read partway down its strip", () => {
+  const shortBookPages = 5;
+  let reports: string[];
+
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: () => readerBook(NOT_STARTED, shortBookPages),
+      readingRestored: (_id, index) => {
+        reports.push(`restored ${String(index + 1)}`);
+        return null;
+      },
+      pageShown: (_id, index) => {
+        reports.push(`shown ${String(index + 1)}`);
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    reports = [];
+  });
+
+  test("reads no other page when Crop white borders turns off and on", async ({
+    page,
+  }) => {
+    await openBook(page, {
+      ...CROPS_BORDERS,
+      [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
+    });
+    await hasLoaded(stripPage(page, 1));
+    await openSettings(page);
+    await scrollPartwayInto(page, 4, PARTWAY);
+    const read = ["restored 1", "shown 4"];
+    await expect.poll(() => reports).toEqual(read);
+    const share = await shareAboveStripTop(page, 4);
+
+    for (const source of [/\/3$/, /\/3\/sides-cropped$/]) {
+      await cropSwitch(page).press("Space");
+      await expect(stripPage(page, 4)).toHaveAttribute("src", source);
+      await hasLoaded(stripPage(page, 4));
+      await expect
+        .poll(async () => Math.abs((await shareAboveStripTop(page, 4)) - share))
+        .toBeLessThan(SHARE_AFTER_CROP_CLOSE);
+      await framesPassed(page);
+      await framesPassed(page);
+      expect(reports).toEqual(read);
+    }
   });
 });

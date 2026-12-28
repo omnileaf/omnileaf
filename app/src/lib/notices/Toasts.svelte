@@ -4,6 +4,7 @@
   import type { ToasterProps } from "svelte-sonner";
 
   import type { Theme } from "#lib/appearance/theme.ts";
+  import { cn } from "#lib/components/cn.ts";
   import { Toaster } from "#lib/components/ui/sonner/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
@@ -13,12 +14,13 @@
   import { NoticeRegion } from "./notice-region.svelte";
   import { MARKS_NOTICE_REGION, TAKES_TAPS_ABOVE_MODALS } from "./notice-taps";
   import type { Notices } from "./notices";
+  import { isMenuOpen } from "./open-overlays.svelte";
   import { untilToastsGone } from "./toast-exit";
   import {
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
-    setSnackbarRoom,
     SHEET_BAR_TOAST_ROOM,
+    isModalOverNotices,
     SHEET_FOOT_TOAST_ROOM,
   } from "./toast-room";
   import { setUndoShortcut, undoShortcutOn } from "./undo-shortcut";
@@ -54,14 +56,12 @@
     notices,
     platform,
     theme,
-    reservesSnackbarRoom = false,
     top,
     bottom,
   }: {
     notices: Notices;
     platform: Platform;
     theme: Theme;
-    reservesSnackbarRoom?: boolean;
     top?: string;
     bottom?: string;
   } = $props();
@@ -102,14 +102,18 @@
       : [PHONE_EDGE[platform]];
   });
 
-  setSnackbarRoom(() =>
-    reservesSnackbarRoom ? notices.snackbarRoom : undefined,
-  );
-
   const region = new NoticeRegion(
     untrack(() => notices),
     () => platform === "android" && !isWide.current,
   );
+
+  const waitsUnderMenu = $derived(
+    platform === "android" &&
+      !isWide.current &&
+      (isMenuOpen() || isModalOverNotices()),
+  );
+
+  $effect(() => (waitsUnderMenu ? notices.waitUnderMenu() : undefined));
 
   $effect(() =>
     notices.waitForExits(() =>
@@ -145,7 +149,6 @@
     onpointerdown={region.noteTap}
     onpointerupcapture={region.holdShortSwipe}
     onpointercancel={region.forgetPress}
-    onpointerenter={region.notePointerEntering}
     onpointerleave={region.notePointerLeaving}
   >
     <Toaster
@@ -158,9 +161,13 @@
       containerAriaLabel={m.notice_region()}
       class={isBannerFromTop
         ? "medium:toast-list-width!"
-        : "max-medium:absolute! medium:toast-list-width!"}
+        : "toast-list-clip-below max-medium:absolute! medium:toast-list-width!"}
       toastOptions={{
-        class: `max-medium:px-native-notice-inline ${TAKES_TAPS_ABOVE_MODALS}`,
+        class: cn(
+          "max-medium:px-native-notice-inline",
+          TAKES_TAPS_ABOVE_MODALS,
+          isBannerFromTop && "toast-lets-taps-past-while-sliding",
+        ),
       }}
     />
   </div>

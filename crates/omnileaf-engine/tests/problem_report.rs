@@ -27,6 +27,7 @@ fn details() -> VersionDetails {
         },
         build: BuildProfile::Release,
         architecture: "x86_64".to_owned(),
+        device: Some("Sample Laptop".to_owned()),
         system: Some("Fedora 43".to_owned()),
         webview: Some("2.50.1".to_owned()),
         runtime: "Tauri 2.12.0".to_owned(),
@@ -77,7 +78,7 @@ fn fields(url: &str) -> BTreeMap<String, String> {
 }
 
 #[test]
-fn shows_its_code_the_version_the_system_and_the_cleaned_log() {
+fn shows_its_code_the_version_the_device_the_system_and_the_cleaned_log() {
     let report = report_of(CODE, &logged());
 
     let preview = report.preview();
@@ -87,6 +88,7 @@ fn shows_its_code_the_version_the_system_and_the_cleaned_log() {
         ProblemReportPreview {
             code: ReportCode::from_random(CODE),
             version: "1.2.3".to_owned(),
+            device: Some("Sample Laptop".to_owned()),
             system: Some("Fedora 43".to_owned()),
             log: vec![
                 "INFO omnileaf_app: open the library".to_owned(),
@@ -107,6 +109,7 @@ fn writes_its_code_the_version_details_then_the_log_lines() {
         "Report code: R-Y6FN-0000\n\
          Omnileaf 1.2.3, release build\n\
          Platform: Linux on x86_64\n\
+         Device: Sample Laptop\n\
          System: Fedora 43\n\
          Webview: 2.50.1\n\
          Runtime: Tauri 2.12.0\n\

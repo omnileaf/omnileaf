@@ -3,6 +3,10 @@
   import { SvelteMap } from "svelte/reactivity";
 
   import type { Platform } from "#lib/ipc/bindings.ts";
+  import {
+    ScreenshotMode,
+    setScreenshotMode,
+  } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   import { ReaderChrome, setReaderChrome } from "./reader-chrome.svelte.ts";
   import { readerSettings } from "./reader-settings.svelte.ts";
@@ -14,15 +18,28 @@
   import ReadingSettings from "./ReadingSettings.svelte";
   import { SeriesReadingDirection } from "./reading-direction.svelte.ts";
 
+  const SAVED_PAGE = 47;
   const SERIES = "0190a3e4-0000-8000-8000-0000000000a1";
 
   let {
     platform,
     canUseMyPace = true,
-  }: { platform: Platform; canUseMyPace?: boolean } = $props();
+    isLocked,
+  }: {
+    platform: Platform;
+    canUseMyPace?: boolean;
+    isLocked?: boolean | undefined;
+  } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
   setSmartFeatures(new SmartFeatures(undefined));
+  setScreenshotMode(
+    new ScreenshotMode(
+      undefined,
+      { now: () => 0, at: () => () => undefined },
+      { setOn: () => Promise.resolve(), reportFailure: () => undefined },
+    ),
+  );
   setSkipUpNextSetting(new SkipUpNextSetting(undefined));
 
   const settings = untrack(() => readerSettings(SERIES));
@@ -39,16 +56,36 @@
     null,
   );
 
-  function nothing(): void {}
+  let isOpen = $state(true);
+  let holdsProgress = $state(untrack(() => isLocked));
+  const progressLock = $derived(
+    holdsProgress === undefined
+      ? undefined
+      : {
+          savedPage: holdsProgress ? SAVED_PAGE : undefined,
+          onToggle: (isOn: boolean) => {
+            holdsProgress = isOn;
+          },
+        },
+  );
+  let readerPage = $state<HTMLButtonElement>();
 </script>
 
 <main>
+  <button bind:this={readerPage} type="button">Page 1</button>
   <ReadingSettings
-    isOpen={true}
+    {isOpen}
     {settings}
     {reading}
     seriesTitle="Sample Series"
     {canUseMyPace}
-    onClose={nothing}
+    {progressLock}
+    onRotate={() => undefined}
+    onClose={() => {
+      isOpen = false;
+    }}
+    onReturnToPage={() => {
+      readerPage?.focus();
+    }}
   />
 </main>

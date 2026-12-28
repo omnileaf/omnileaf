@@ -1,0 +1,114 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, MEDIUM_MIN_WIDTH, viewportOf } from "./fixtures.ts";
+
+export type ReadingSettingsTab = "Page" | "Controls" | "Session" | "Notes";
+
+const PHONE_PLATFORMS = ["android", "ios"];
+
+export function readingSettingsTabs(page: Page): Locator {
+  return page.getByRole("tablist", { name: "Reading settings sections" });
+}
+
+export function readingSettingsTab(
+  page: Page,
+  name: ReadingSettingsTab,
+): Locator {
+  return readingSettingsTabs(page).getByRole("tab", { name, exact: true });
+}
+
+async function sortsIntoTabs(page: Page): Promise<boolean> {
+  const platform = await page.locator("html").getAttribute("data-platform");
+  return (
+    viewportOf(page).width < MEDIUM_MIN_WIDTH &&
+    PHONE_PLATFORMS.includes(platform ?? "")
+  );
+}
+
+/** Opens the tab that holds a row in a phone's Reading settings, which every wider window and other platform shows as one list without tabs. */
+export async function showReadingSettingsTab(
+  page: Page,
+  name: ReadingSettingsTab,
+): Promise<void> {
+  await expect(page.locator("[data-reader-settings]")).toBeVisible();
+  if (!(await sortsIntoTabs(page))) {
+    await expect(readingSettingsTabs(page)).toHaveCount(0);
+    return;
+  }
+  const tab = readingSettingsTab(page, name);
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** One of the reader's settings, which an Android phone's sheet draws as a drop-down and every other window as radio buttons. */
+export class ReaderChoice {
+  readonly control: Locator;
+  readonly #page: Page;
+  readonly #field: Locator;
+  readonly #group: Locator;
+
+  constructor(
+    scope: Locator,
+    { field, group = field }: { field: string; group?: string },
+  ) {
+    this.#page = scope.page();
+    this.#field = scope.getByRole("combobox", { name: field, exact: true });
+    this.#group = scope
+      .getByRole("radiogroup", { name: group, exact: true })
+      .or(scope.getByRole("group", { name: group, exact: true }));
+    this.control = this.#field.or(this.#group);
+  }
+
+  async choose(option: string): Promise<void> {
+    await expect(this.control).toBeVisible();
+    if (await this.#field.isVisible()) {
+      await this.#field.click();
+      await this.#page
+        .getByRole("option", { name: option, exact: true })
+        .click();
+      await expect(this.#page.getByRole("listbox")).toHaveCount(0);
+      return;
+    }
+    await this.#group.getByRole("radio", { name: option, exact: true }).click();
+  }
+
+  /** What has the focus of this setting while `option` is chosen, and nothing while another one is. */
+  showing(option: string): Locator {
+    return this.#field
+      .filter({ has: this.#page.getByText(option, { exact: true }) })
+      .or(
+        this.#group.getByRole("radio", {
+          name: option,
+          exact: true,
+          checked: true,
+        }),
+      );
+  }
+}
+
+function bookmarkNotesButton(page: Page): Locator {
+  return page.getByRole("button", { name: "Bookmark notes", exact: true });
+}
+
+/** The control that opens the bookmark notes: a phone's Notes tab, or the button above the list everywhere else. */
+export async function bookmarkNotesControl(page: Page): Promise<Locator> {
+  return (await sortsIntoTabs(page))
+    ? readingSettingsTab(page, "Notes")
+    : bookmarkNotesButton(page);
+}
+
+export async function openBookmarkNotes(page: Page): Promise<void> {
+  await (await bookmarkNotesControl(page)).click();
+}
+
+/** Leaves the bookmark notes for the rows of `name`, or for the whole list where there are no tabs. */
+export async function leaveBookmarkNotes(
+  page: Page,
+  name: Exclude<ReadingSettingsTab, "Notes"> = "Page",
+): Promise<void> {
+  if (await sortsIntoTabs(page)) {
+    await showReadingSettingsTab(page, name);
+  } else {
+    await bookmarkNotesButton(page).click();
+  }
+}

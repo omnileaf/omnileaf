@@ -17,6 +17,7 @@ import {
   type Platform,
   type Theme,
 } from "../../src/lib/ipc/bindings.ts";
+import { FROM_ITS_LISTS } from "../../src/lib/ipc/section-reads.ts";
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import { NEW_LIBRARY_TABS } from "../../src/lib/library/library-tabs.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
@@ -28,6 +29,7 @@ import type { ScreenSize } from "../../src/lib/library/library-view.ts";
 import {
   DEFAULT_AUTOMATIC_BACKUPS,
   automaticBackupsWith,
+  applyBackupSettings,
 } from "../../src/lib/sample-library/sample-backups.ts";
 import type { KeptReport } from "../../src/lib/problem-report/your-reports.svelte.ts";
 import {
@@ -38,6 +40,7 @@ import {
 import { CROP_SUFFIXES } from "./reader-book.ts";
 import { folderScans, rescanning, tellScansTo } from "./fake-folder-scans.ts";
 import { foundByTitle } from "./found-series.ts";
+import { watchForAStuckPage } from "./stuck-page.ts";
 
 export { sidewaysOverflow } from "./sideways-overflow.ts";
 export {
@@ -49,6 +52,7 @@ export {
 
 export const FAKE_APP_VERSION = "1.2.3";
 export const FAKE_SOURCE_CODE = "repo.example.org/omnileaf";
+export const FAKE_DEVICE = "Sample Phone";
 export const FAKE_SYSTEM = "Fedora 43";
 export const FAKE_REPORT_CODE = "R-8M4T";
 export const FAKE_STATUS_KEY = "fake-status-key";
@@ -112,6 +116,7 @@ function refuseUpdateCheck(): never {
 
 export const DEFAULT_BACKEND: FakeBackend = {
   appInfo: () => fakeAppInfo("linux"),
+  playTouchFeedback: () => undefined,
   whatsNew: () => ({ installed: null, earlier: [] }),
   whatsNewNotice: () => ({ kind: "nothing" }),
   libraryProblem: () => null,
@@ -130,6 +135,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     });
   },
   libraryFolders: () => ({ folders: [], next: null }),
+  ...FROM_ITS_LISTS,
   librarySeries: () => ({ series: [], next: null }),
   librarySeriesCount: () => 0,
   librarySearch: () => ({ series: foundByTitle([]), next: null }),
@@ -168,6 +174,12 @@ export const DEFAULT_BACKEND: FakeBackend = {
   markSeriesRead: () => [],
   bookmarkPages: () => null,
   clearBookmarks: () => [],
+  bookmarkNote: () => null,
+  setBookmarkNote: () => null,
+  addBookmarksUndoable: () => ({ added: [], undo: null }),
+  undoBookmarkAddition: () => ({ removed: [] }),
+  removeBookmarksUndoable: () => ({ cleared: [], undo: null }),
+  clearBookmarksUndoable: () => ({ cleared: [], undo: null }),
   bookPlace: () => null,
   hideFilesLike: () => "cbr",
   hideFileType: () => null,
@@ -220,6 +232,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   categorylessSeries: () => ({ series: [], next: null }),
   categorylessSeriesCount: () => 0,
   orientScreen: () => null,
+  screenOrientationSupported: () => false,
   changeFullScreen: () => false,
   openBook: () => {
     throw new CommandFailure({
@@ -228,6 +241,14 @@ export const DEFAULT_BACKEND: FakeBackend = {
     });
   },
   readyBook: () => null,
+  listBookFolder: () => null,
+  pagePanels: () => null,
+  pageCameTooLate: () => false,
+  panelExportCapabilities: () => ({ save: true, share: false }),
+  previewPanelExport: () => ({ kind: "expired" }),
+  discardPanelExport: () => undefined,
+  savePanelExport: () => "expired",
+  sharePanelExport: () => "unavailable",
   dropReadyBook: () => undefined,
   croppedPagePaths: (paths, crop) =>
     paths.map((path) => `${path}${CROP_SUFFIXES[crop]}`),
@@ -251,6 +272,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   libraryTabs: () => [...NEW_LIBRARY_TABS],
   librarySpellingSuggestion: () => null,
   missingLibraryFolders: () => [],
+  waitingLibraryFolders: () => [],
   seriesMissingFolder: () => null,
   bookMissingFolder: () => null,
   libraryHiddenSeriesCount: () => 0,
@@ -316,6 +338,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "the app lock isn't offered here",
     });
   },
+  appLockCovering: () => false,
   turnAppLockOn: () => "turnedOn",
   rememberAppLockWords: () => null,
   turnAppLockOff: () => null,
@@ -340,6 +363,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   problemReport: () => ({
     code: FAKE_REPORT_CODE,
     version: FAKE_APP_VERSION,
+    device: FAKE_DEVICE,
     system: FAKE_SYSTEM,
     log: [],
   }),
@@ -388,7 +412,13 @@ export const DEFAULT_BACKEND: FakeBackend = {
     isLow: false,
   }),
   automaticBackups: () => automaticBackupsWith(DEFAULT_AUTOMATIC_BACKUPS),
-  changeAutomaticBackups: (settings) => automaticBackupsWith(settings),
+  changeAutomaticBackups: (settings) =>
+    automaticBackupsWith(
+      applyBackupSettings(DEFAULT_AUTOMATIC_BACKUPS, settings),
+    ),
+  backupWork: () => ({ revision: 0, works: [] }),
+  takeBackupResult: () => true,
+  chooseBackupsFolder: () => "cancelled",
   backUpNow: () => ({ kind: "written", place: "homeBackups" }),
   saveBackupCopy: () => ({ kind: "cancelled" }),
   chooseBackup: () => ({ kind: "cancelled" }),
@@ -397,9 +427,17 @@ export const DEFAULT_BACKEND: FakeBackend = {
   discardChosenBackup: () => undefined,
   restoreBackup: () => ({ kind: "expired" }),
   undoRestore: () => "failed",
+  homeBackupMadeOn: () => null,
+  chooseHomeBackup: () => ({
+    file: null,
+    madeOn: null,
+    skippedNewer: false,
+    chosen: { kind: "refused", refusal: "unreadable" },
+  }),
   recentBackups: () => [],
-  foldersToLink: () => ({ folders: [], putOff: false }),
+  foldersToLink: () => ({ restored: false, folders: [], putOff: false }),
   putOffLinkingFolders: () => null,
+  giveUpLinkingFolder: () => null,
   clearCachedPages: () => null,
   clearCovers: () => null,
   showTrayMenu: () => null,
@@ -485,7 +523,7 @@ export async function zoomTextLikeAndroid(
 
 type BrowserName = PlaywrightWorkerOptions["browserName"];
 
-type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
+export type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
 
 export async function tokenColour(
   page: Page,
@@ -889,6 +927,7 @@ export const APP_PAGES = [
   "/settings/general",
   "/settings/general/language",
   "/settings/advanced",
+  "/settings/backups",
   "/settings/about",
   "/settings/about/licences",
   "/settings/about/report",
@@ -898,6 +937,12 @@ export const APP_PAGES = [
   "/series/0190a3e4-0000-8000-8000-00000000000f",
   "/read/0190a3e4-0000-8000-8000-00000000000f",
 ] as const;
+
+/** Waits for the page itself, as a book's address first shows a heading of its own while the book opens. */
+export async function appPageShown(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator("main[aria-busy=true]")).toHaveCount(0);
+}
 
 type Violations = Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"];
 
@@ -1044,14 +1089,20 @@ function withOwnStandIns(backend: FakeBackend): FakeBackend {
 export async function openFakeApp(
   context: BrowserContext,
   backend: FakeBackend,
+  { hasSeenReaderGuide = true }: { hasSeenReaderGuide?: boolean } = {},
 ): Promise<Page> {
   const page = await context.newPage();
   drawAfterEachResize(page);
-  await markReaderGuideSeen(page);
+  if (hasSeenReaderGuide) {
+    await markReaderGuideSeen(page);
+  }
   tellScansTo(page);
   await installFakeBackend(page, withOwnStandIns(backend));
   return page;
 }
+
+/** Its pages are timed, so nothing may be attached to them. */
+const SPEED_PROJECT = "speed";
 
 export const test = base.extend<{
   backend: FakeBackend;
@@ -1061,7 +1112,16 @@ export const test = base.extend<{
   backend: [DEFAULT_BACKEND, { option: true }],
   hasSeenReaderGuide: [true, { option: true }],
   platform: [undefined, { option: true }],
-  page: async ({ page, backend, hasSeenReaderGuide, platform }, use) => {
+  page: async (
+    { page, backend, hasSeenReaderGuide, platform, browserName },
+    use,
+    testInfo,
+  ) => {
+    const canWatch =
+      browserName === "chromium" && testInfo.project.name !== SPEED_PROJECT;
+    const explainStuckPage = canWatch
+      ? await watchForAStuckPage(page)
+      : undefined;
     drawAfterEachResize(page);
     if (hasSeenReaderGuide) {
       await markReaderGuideSeen(page);
@@ -1076,6 +1136,12 @@ export const test = base.extend<{
       ),
     );
     await use(page);
+    if (testInfo.status !== testInfo.expectedStatus) {
+      const stuck = await explainStuckPage?.();
+      if (stuck !== undefined) {
+        throw new Error(stuck);
+      }
+    }
   },
 });
 

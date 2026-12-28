@@ -62,7 +62,7 @@ impl Library {
             title: format!("Volume {volume:02}"),
             added_at_ms: ADDED_AT_MS,
             page_count: 1,
-            details,
+            details: Some(details),
             file: BookFile {
                 root: self.root,
                 location: PathBuf::from(format!("{series}/Volume {volume:02}.cbz")),

@@ -11,6 +11,7 @@ import type {
 } from "#lib/ipc/bindings.ts";
 import type { CoverPath } from "#lib/library/cover-url.ts";
 import { standInLook } from "#lib/library/series-look.ts";
+import { chapterBookLine } from "#lib/search/chapter-book-line.ts";
 import { bookIdIn } from "#lib/reader/opened-book.ts";
 import {
   folderStandIn,
@@ -22,6 +23,9 @@ import {
   keepStandIns,
 } from "../../../tests/components/kept-stand-ins";
 import {
+  bookRunStandIn,
+  missingBooksStandIn,
+  shownVolumeName,
   standInBook,
   standInBookPlace,
   standInChapterHit,
@@ -52,6 +56,8 @@ function readEntry(): HistoryEntry {
   return {
     book,
     bookTitle: "Hidden Story v04",
+    kind: null,
+    numbers: null,
     series: SERIES,
     seriesNumber: 1,
     seriesTitle: "Hidden Story",
@@ -75,6 +81,7 @@ function seriesBook(position: number): SeriesBook {
     id,
     position,
     title: `Hidden Story v0${String(position)}`,
+    ownTitle: null,
     addedAtMs: 1_790_000_000_000,
     reading: { state: "started", page: 14 },
     pageCount: 192,
@@ -221,6 +228,7 @@ test("shows no cover for the books either side of a book opened in Screenshot mo
     next: {
       id: next,
       title: "Hidden Story v05",
+      ownTitle: null,
       cover,
       reading: { state: "notStarted" },
       kind: null,
@@ -247,6 +255,7 @@ test("leaves no kind or number on a book opened in Screenshot mode or the books 
   const neighbour = (title: string, number: number): SeriesNeighbour => ({
     id,
     title,
+    ownTitle: null,
     cover: null,
     reading: { state: "notStarted" },
     kind: "volume",
@@ -295,6 +304,7 @@ test("hides a volume's folder, its cover and the chapter to go on with behind st
     cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000b3/1/1" as CoverPath,
     bookCount: 8,
     readCount: 2,
+    firstPosition: 5,
     pageCount: 186,
     upNext: seriesBook(9),
   };
@@ -317,6 +327,8 @@ test("names a book's place by its series' stand-in and an unnumbered book, since
   const place = {
     id: book,
     title: "Sample Series 01 v02",
+    kind: null,
+    numbers: null,
     series: SERIES,
     seriesNumber: 1,
     seriesTitle: "Sample Series 01",
@@ -347,6 +359,7 @@ function openedAt(position: number): OpenedBook {
   const neighbour = (title: string): SeriesNeighbour => ({
     id,
     title,
+    ownTitle: null,
     cover: null,
     reading: { state: "notStarted" },
     kind: "volume",
@@ -423,6 +436,8 @@ test("names a series the same in the library, History, search, its page, the rea
     standInBookPlace({
       id: book.id,
       title: book.title,
+      kind: null,
+      numbers: null,
       series: SERIES,
       seriesNumber: LIBRARY_NUMBER,
       seriesTitle: book.seriesTitle,
@@ -448,6 +463,14 @@ test("names the open book and the books either side by their place alone, as Jum
   ]).toEqual(["Book 4", "Book 3", "Book 5", "Book 4", "Book 4", "Book 4"]);
 });
 
+test("names a chapter a search found by its series alone, so no real volume number shows", () => {
+  const named = standInChapterHit({ ...chapterHit(), volume: 3 });
+
+  expect(chapterBookLine(named.seriesTitle, named.volume)).toBe(
+    named.seriesTitle,
+  );
+});
+
 const OUTSIDE_THE_LIBRARY = 0;
 
 test("names the series of a file opened from outside the library without a number", () => {
@@ -468,6 +491,8 @@ test("names an outside file's series without a number in the reader and on its p
   const place = standInBookPlace({
     id: book.id,
     title: book.title,
+    kind: null,
+    numbers: null,
     series: SERIES,
     seriesNumber: OUTSIDE_THE_LIBRARY,
     seriesTitle: book.seriesTitle,
@@ -479,4 +504,31 @@ test("names an outside file's series without a number in the reader and on its p
     "Series",
     "Series · Book",
   ]);
+});
+
+test("names a run of books by the numbers their covers show", () => {
+  expect([
+    bookRunStandIn({ first: 3, last: 14 }),
+    bookRunStandIn({ first: 3, last: 3 }),
+  ]).toEqual(["Books 3–14", "Book 3"]);
+});
+
+test("gives missing books the stand-in's word with no number, since theirs would repeat a cover's", () => {
+  expect([
+    missingBooksStandIn({ first: 3, last: 3 }),
+    missingBooksStandIn({ first: 5, last: 6 }),
+  ]).toEqual([
+    { title: "Book", label: "1 book is not in the folder" },
+    { title: "Books", label: "2 books are not in the folder" },
+  ]);
+});
+
+test("names a volume of chapters by its number, or by its chapters' places in Screenshot mode", () => {
+  const volume = { volume: 7, firstPosition: 3, bookCount: 12 };
+
+  expect([
+    shownVolumeName(volume, false),
+    shownVolumeName(volume, true),
+    shownVolumeName({ ...volume, bookCount: 1 }, true),
+  ]).toEqual(["Volume 7", "Books 3–14", "Book 3"]);
 });

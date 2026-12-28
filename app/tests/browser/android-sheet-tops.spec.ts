@@ -19,10 +19,8 @@ import {
   BOOK_ID,
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
-  openLongStrip,
   readerBackend,
   servePages,
-  tallStripBackend,
 } from "./reader-book.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import {
@@ -187,33 +185,6 @@ test.describe(
   },
 );
 
-test.describe(
-  "the reader's Reading settings sheet on an Android phone",
-  { tag: "@native" },
-  () => {
-    test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
-
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's large sheets");
-    });
-
-    test("leaves Reading settings fitted to its rows from the bottom, below the large sheets' top", async ({
-      page,
-    }) => {
-      await openLongStrip(page);
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
-
-      const sheet = await shown(page, "Reading settings");
-
-      const box = await boxOf(sheet);
-      expect(box.y).toBeGreaterThan(DRAWN_TOP);
-      expect(box.y + box.height).toBeCloseTo(viewportOf(page).height, 0);
-    });
-  },
-);
-
 const JUMP_TO_A_BOOK_TOP = 80;
 
 function bookAt(index: number): WireBook {
@@ -221,6 +192,7 @@ function bookAt(index: number): WireBook {
     id: `0190a3e4-0000-8000-8000-0000000000${(0xb0 + index).toString(16)}`,
     position: index + 1,
     title: `${BOOK_SERIES_TITLE} v${String(index + 1).padStart(2, "0")}`,
+    ownTitle: null,
     addedAtMs: 0,
     reading: { state: "notStarted" },
     pageCount: 30,

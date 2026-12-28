@@ -53,13 +53,12 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const phone = $derived.by(() => {
-    const other = phoneAction(platform, width.current, "other");
-    const layout = PHONE_LAYOUTS[platform];
-    return other === undefined || layout === undefined
+  const phoneLayout = PHONE_LAYOUTS[platform];
+  const phoneActionLook = phoneAction(platform, "compact", "other");
+  const phone =
+    phoneLayout === undefined || phoneActionLook === undefined
       ? undefined
-      : { ...layout, other: other.variant };
-  });
+      : { ...phoneLayout, other: phoneActionLook.variant };
   const isNativeButton = platform === "macos" || platform === "windows";
   const secondaryAction = isNativeButton
     ? { variant: "secondary" as const, class: "@series-split:flex-1" }
@@ -97,7 +96,7 @@
   {/if}
 {/snippet}
 
-{#if phone !== undefined}
+{#if phone !== undefined && width.current === "compact"}
   <div class={phone.row}>
     {#if onLabel !== undefined}
       <Button

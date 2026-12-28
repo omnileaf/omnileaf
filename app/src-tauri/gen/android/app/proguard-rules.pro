@@ -25,3 +25,9 @@
 }
 -keep interface app.omnileaf.BackupHomes { *; }
 -keep class * implements app.omnileaf.BackupHomes { public *; }
+# The approved panel previews are asked for by their JNI names.
+-keepclasseswithmembernames,includedescriptorclasses class app.omnileaf.NativePanelPreviews {
+    native <methods>;
+}
+# A scan's folder calls are handed over by their JNI name and answered by a method called by name.
+-keep class app.omnileaf.folderaccess.FolderCalls { *; }

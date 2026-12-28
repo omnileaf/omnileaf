@@ -11,9 +11,9 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 
-class MainActivity : TauriActivity() {
-    private var pageBackground: Int? = null
-    private var webView: WebView? = null
+class MainActivity : OneWindowActivity() {
+    private val remembered by lazy { RememberedTheme(this) }
+    private var pageBackdrop: PageBackdrop? = null
     internal val reportWebView: WebView?
         get() =
             webView?.takeIf { view ->
@@ -35,6 +35,7 @@ class MainActivity : TauriActivity() {
             current = { insetsController.isAppearanceLightStatusBars },
             draw = { insetsController.isAppearanceLightStatusBars = it },
         )
+    private val panelShareSheet by lazy { PanelShareSheet(applicationContext) }
     private val appLock by lazy {
         val coverCallbacks =
             AppLockCoverCallbacks(
@@ -43,21 +44,34 @@ class MainActivity : TauriActivity() {
                     backNavigation?.followCover(isCovered)
                     if (isCovered) {
                         reportScreenshots.clear()
+                        NativePanelPreviews.revoke()
+                        panelShareSheet.endShares()
                         webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
                         webView?.evaluateJavascript(REPORT_SCREENSHOTS_FORGOTTEN, null)
+                        webView?.evaluateJavascript(PANEL_EXPORT_REVOKED, null)
+                    } else {
+                        webView?.evaluateJavascript(LOCK_COVER_LIFTED, null)
                     }
                 },
             )
         AppLockGate(this, coverCallbacks)
     }
+    internal val recentsGuard by lazy {
+        RecentsGuard(this) {
+            val theme = surfaceTheme(remembered.theme())
+            val shell = { shellSurface(theme, remembered.colours().unresolved()).colour }
+            pageBackdrop?.coverColour(theme, shell) ?: shell()
+        }
+    }
 
     internal var backNavigation: BackNavigation? = null
+        private set
+    internal var touchFeedback: TouchFeedback? = null
         private set
 
     override val handleBackNavigation = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val remembered = RememberedTheme(this)
         val startingTheme = remembered.theme()
         val startingBackground = shellSurface(surfaceTheme(startingTheme), remembered.colours().unresolved())
         launchRequests.takeCreating(intent.launchIntent(), savedInstanceState?.savedScreen())
@@ -67,6 +81,7 @@ class MainActivity : TauriActivity() {
         showPageBackground(startingBackground)
         super.onCreate(savedInstanceState)
         appLock.watch()
+        recentsGuard.watch()
         lifecycle.addObserver(reportScreenshots)
     }
 
@@ -85,6 +100,7 @@ class MainActivity : TauriActivity() {
         turnScreen(newConfig)
         webView?.followFontScale(newConfig)
         appLock.followConfiguration(newConfig)
+        recentsGuard.refresh()
     }
 
     /** AndroidX's Activity Result API and startActivity still launch every screen through this deprecated override. */
@@ -102,25 +118,29 @@ class MainActivity : TauriActivity() {
         (!appLock.isCovering && volumeKeys.handle(event.toKeyPress())) || super.dispatchKeyEvent(event)
 
     override fun onWebViewCreate(webView: WebView) {
+        super.onWebViewCreate(webView)
         SystemInsets(webView).attach()
         webView.followFontScale(resources.configuration)
-        this.webView = webView
+        touchFeedback = TouchFeedback(webView) { hasWindowFocus() && !appLock.isCovering }
         backNavigation =
             BackNavigation(
                 WebViewHistory(webView),
-                ScreenShape(heightPx = { webView.rootView.height.toFloat() }, cornerDp = { webView.screenCornerDp() }),
+                screenHeightPx = { webView.rootView.height.toFloat() },
                 leaveTheApp = { finishAffinity() },
             ).also {
                 it.followCover(appLock.isCovering)
                 onBackPressedDispatcher.addCallback(this, it)
             }
-        pageBackground?.let(webView::setBackgroundColor)
+        pageBackdrop?.let { webView.setBackgroundColor(it.colour) }
     }
 
     internal fun showPageBackground(surface: PageSurface) {
-        pageBackground = surface.colour
+        pageBackdrop = PageBackdrop(surface.colour, surfaceTheme(remembered.theme()))
         window.setBackgroundDrawable(surface.colour.toDrawable())
-        webView?.setBackgroundColor(surface.colour)
+        webView?.let { page ->
+            page.setBackgroundColor(surface.colour)
+            recentsGuard.refresh()
+        }
         colourRecentsCard(surface) { style ->
             val recentsTheme = resources.newTheme().apply { setTo(theme) }
             onApplyThemeResource(recentsTheme, style, false)
@@ -128,18 +148,28 @@ class MainActivity : TauriActivity() {
     }
 
     fun orient(orientation: ScreenOrientation) {
+        if (!orientation.isManual) {
+            this.orientation = orientation
+        }
+        requestedOrientation = orientation.requestedOn(resources.configuration.smallestScreenWidthDp)
         this.orientation = orientation
-        turnScreen(resources.configuration)
     }
 
     private fun turnScreen(configuration: Configuration) {
-        requestedOrientation = orientation.requestedOn(configuration)
+        if (orientation.isManual && !supportsReaderOrientation()) {
+            orientation = ScreenOrientation.FollowDevice
+        }
+        requestedOrientation = orientation.requestedOn(configuration.smallestScreenWidthDp)
     }
 }
 
 /** Chromium draws an open select's options in a window of its own, above anything drawn over the page. */
 private const val BLUR_FOCUSED_FIELD = "document.activeElement?.blur()"
 private const val REPORT_SCREENSHOTS_FORGOTTEN = "dispatchEvent(new Event('omnileaf-report-screenshots-forgotten'))"
+
+private const val LOCK_COVER_LIFTED = "dispatchEvent(new Event('omnileaf-lock-cover-lifted'))"
+
+private const val PANEL_EXPORT_REVOKED = "dispatchEvent(new Event('omnileaf-panel-export-revoked'))"
 
 private const val OPEN_ROUTE_KEY = "app.omnileaf.OPEN_ROUTE"
 

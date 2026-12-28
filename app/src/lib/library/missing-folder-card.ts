@@ -29,9 +29,22 @@ interface CardAsk {
   readonly missing: MissingFolder;
   readonly shown: MissingFolder;
   readonly isStillFailing: boolean;
-  readonly handlers: MissingFolderActions;
+  /** The ways out that work where the card is shown, so it offers no other. */
+  readonly handlers: Partial<MissingFolderActions>;
   readonly platform: Platform;
   readonly isAndroidPhone: boolean;
+}
+
+function offeredWith<Handler>(
+  handler: Handler | undefined,
+  actionOf: (handler: Handler) => CardAction,
+): readonly CardAction[] {
+  return handler === undefined ? [] : [actionOf(handler)];
+}
+
+function openerOf(event: MouseEvent | undefined): HTMLElement | undefined {
+  const opener = event?.currentTarget;
+  return opener instanceof HTMLElement ? opener : undefined;
 }
 
 export function missingFolderCardOf({
@@ -44,18 +57,18 @@ export function missingFolderCardOf({
 }: CardAsk): MissingFolderCardContent {
   const remedy = remedyOf(missing);
   const wording = wordingOf(shown, isStillFailing, isAndroidPhone);
-  const find = {
+  const find = offeredWith(handlers.find, (run) => ({
     label: m.missing_find_folder(),
     run: () => {
-      handlers.find(missing);
+      run(missing);
     },
-  };
-  const hide = {
+  }));
+  const hide = offeredWith(handlers.hide, (run) => ({
     label: m.missing_hide_again(),
     run: () => {
-      handlers.hide(missing);
+      run(missing);
     },
-  };
+  }));
   switch (remedy) {
     case "showFolder":
       return looksEmptyCard({
@@ -69,67 +82,59 @@ export function missingFolderCardOf({
       return {
         ...wording,
         actions: [
-          {
+          ...offeredWith(handlers.find, (run) => ({
             label: m.missing_choose_again(),
             run: (event) => {
-              const opener = event?.currentTarget;
-              handlers.find(
-                missing,
-                opener instanceof HTMLElement ? opener : undefined,
-              );
+              run(missing, openerOf(event));
             },
-          },
-          {
+          })),
+          ...offeredWith(handlers.unlink, (run) => ({
             label: m.missing_unlink(),
             run: () => {
-              handlers.unlink(missing);
+              run(missing);
             },
-          },
+          })),
         ],
       };
     case "signIn":
       return {
         ...wording,
-        actions: [
-          {
-            label: isStillFailing
-              ? m.missing_sign_in_again()
-              : m.missing_sign_in(),
-            run: () => {
-              handlers.signIn(missing);
-            },
+        actions: offeredWith(handlers.signIn, (run) => ({
+          label: isStillFailing
+            ? m.missing_sign_in_again()
+            : m.missing_sign_in(),
+          run: () => {
+            run(missing);
           },
-        ],
+        })),
       };
     case "tryAgain":
       return {
         ...wording,
-        actions: [
-          {
-            label: m.missing_try_again(),
-            run: () => {
-              handlers.tryAgain(missing);
-            },
+        actions: offeredWith(handlers.tryAgain, (run) => ({
+          label: m.missing_try_again(),
+          run: () => {
+            run(missing);
           },
-        ],
+        })),
       };
     case "showOrFind":
       return missing.isShownAnyway
         ? {
             title: wording.title,
             body: shownBodyOf(missing),
-            actions: [find, hide],
+            actions: [...find, ...hide],
           }
         : {
             ...wording,
             actions: [
-              {
+              ...offeredWith(handlers.showAnyway, (run) => ({
                 label: m.missing_show_anyway(),
                 run: () => {
-                  handlers.showAnyway(missing);
+                  run(missing);
                 },
-              },
-              find,
+              })),
+              ...find,
             ],
           };
   }
@@ -139,7 +144,7 @@ interface LooksEmptyAsk {
   readonly missing: MissingFolder;
   readonly shown: MissingFolder;
   readonly wording: MissingFolderWording;
-  readonly handlers: MissingFolderActions;
+  readonly handlers: Partial<MissingFolderActions>;
   readonly platform: Platform;
 }
 
@@ -151,45 +156,39 @@ function looksEmptyCard({
   platform,
 }: LooksEmptyAsk): MissingFolderCardContent {
   const label = showFolderLabel(platform);
-  const showFolder: readonly CardAction[] = showsLibraryFolders(platform)
-    ? [
-        {
-          label,
-          name: m.library_show_folder_label({
-            action: label,
-            name: shown.folder.name,
-          }),
-          run: () => {
-            handlers.showFolder(missing);
-          },
+  const showFolder = showsLibraryFolders(platform)
+    ? offeredWith(handlers.showFolder, (run) => ({
+        label,
+        name: m.library_show_folder_label({
+          action: label,
+          name: shown.folder.name,
+        }),
+        run: () => {
+          run(missing);
         },
-      ]
+      }))
     : [];
-  const find: CardAction = {
+  const find = offeredWith(handlers.find, (run) => ({
     label: m.missing_find_folder(),
     run: (event) => {
-      const opener = event?.currentTarget;
-      handlers.find(
-        missing,
-        opener instanceof HTMLElement ? opener : undefined,
-      );
+      run(missing, openerOf(event));
     },
-  };
+  }));
   if (platform === "android") {
-    return { ...wording, actions: [...showFolder, find] };
+    return { ...wording, actions: [...showFolder, ...find] };
   }
   if (missing.isShownAnyway) {
     return {
       title: wording.title,
       body: shownBodyOf(missing),
       actions: [
-        find,
-        {
+        ...find,
+        ...offeredWith(handlers.hide, (run) => ({
           label: m.missing_hide_again(),
           run: () => {
-            handlers.hide(missing);
+            run(missing);
           },
-        },
+        })),
         ...showFolder,
       ],
     };
@@ -197,13 +196,13 @@ function looksEmptyCard({
   return {
     ...wording,
     actions: [
-      {
+      ...offeredWith(handlers.showAnyway, (run) => ({
         label: m.missing_show_anyway(),
         run: () => {
-          handlers.showAnyway(missing);
+          run(missing);
         },
-      },
-      find,
+      })),
+      ...find,
       ...showFolder,
     ],
   };

@@ -4,12 +4,16 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 
-import { FINISHED_SCAN_REPORT } from "./app-session.ts";
 import { type DesktopApp, launchDesktopApp } from "./desktop-app.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { pageShownScript } from "./page-shown.ts";
 import { removeFolder } from "./remove-folder.ts";
-import { sampleBookLink, showTheBooks } from "./sample-book.ts";
+import {
+  openFirstSeriesCover,
+  sampleBookLink,
+  sampleBookTitle,
+  showTheBooks,
+} from "./sample-book.ts";
 import { Session, xpath } from "./webdriver.ts";
 
 const RELAUNCHED_WEBDRIVER_PORT = 4446;
@@ -20,8 +24,9 @@ const PAGE_READ_TO = 3;
 
 const LIBRARY_LINK = xpath("//nav//a[normalize-space()='Library']");
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
-const FIRST_SERIES_COVER = xpath(
-  "//ul[@aria-label='Series']//a[.//*[normalize-space()='Sample Series 01']]",
+/** The Library asks for the reading order in place of the count where the progress was seen. */
+const ENDED_SCAN = xpath(
+  "//*[@data-sonner-toast or @data-info-bar]//p[starts-with(normalize-space(), 'Added ') or starts-with(normalize-space(), 'Reading order for ')]",
 );
 const SERIES_HEADING = xpath("//h1[normalize-space()='Sample Series 01']");
 const FIRST_BOOK_LINK = sampleBookLink(1);
@@ -59,7 +64,7 @@ async function launch(): Promise<void> {
 }
 
 async function openFirstSeries(): Promise<string> {
-  await (await current().waitFor(FIRST_SERIES_COVER)).click();
+  await openFirstSeriesCover(current());
   await current().waitFor(SERIES_HEADING);
   await showTheBooks(current());
   const series = new URL(await current().url()).pathname.split("/").at(-1);
@@ -96,7 +101,7 @@ test(
   "opens a book on the page it was on when the app was killed",
   async () => {
     await (await current().waitFor(ADD_FOLDER_BUTTON)).click();
-    await current().waitFor(FINISHED_SCAN_REPORT);
+    await current().waitFor(ENDED_SCAN);
     const series = await openFirstSeries();
     await openFirstBook();
     await current().waitUntil(pageShownScript(1), "the first page shown");
@@ -123,7 +128,7 @@ test(
       `page ${String(PAGE_READ_TO)} shown again`,
     );
     await current().waitFor(
-      xpath("//main//h1[normalize-space()='Sample Series 01 v01']"),
+      xpath(`//main//h1[normalize-space()='${sampleBookTitle(1)}']`),
     );
     const count = await current().waitFor(
       xpath(`//main//span[normalize-space()='${String(PAGE_READ_TO)} / 8']`),

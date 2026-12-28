@@ -1,10 +1,18 @@
 import { SvelteSet } from "svelte/reactivity";
 
+import { touchResponse } from "#lib/haptics/touch-response.ts";
+
 export class Selection<Id> {
   isSelecting = $state(false);
 
   readonly #picked = new SvelteSet<Id>();
   #anchor: Id | undefined;
+  #round = 0;
+
+  /** Changes each time what was picked is thrown away, so a late answer can tell it belongs to an earlier choice. */
+  get round(): number {
+    return this.#round;
+  }
 
   get count(): number {
     return this.#picked.size;
@@ -18,16 +26,23 @@ export class Selection<Id> {
     return listed.length > 0 && listed.every((item) => this.#picked.has(item));
   }
 
+  #enter(): void {
+    if (!this.isSelecting) {
+      this.isSelecting = true;
+      touchResponse()("selection");
+    }
+  }
+
   begin(item?: Id): void {
-    this.isSelecting = true;
+    this.#enter();
     if (item !== undefined) {
       this.toggle(item);
     }
   }
 
   chooseOnly(item: Id): void {
-    this.isSelecting = true;
-    this.#picked.clear();
+    this.#enter();
+    this.#throwAway();
     this.#picked.add(item);
     this.#anchor = item;
   }
@@ -67,7 +82,7 @@ export class Selection<Id> {
   }
 
   pickOnly(listed: readonly Id[], kept: readonly Id[] = []): void {
-    this.#picked.clear();
+    this.#throwAway();
     this.pickAll(kept);
     this.pickAll(listed);
   }
@@ -79,7 +94,12 @@ export class Selection<Id> {
 
   end(): void {
     this.isSelecting = false;
-    this.#picked.clear();
+    this.#throwAway();
     this.#anchor = undefined;
+  }
+
+  #throwAway(): void {
+    this.#picked.clear();
+    this.#round += 1;
   }
 }

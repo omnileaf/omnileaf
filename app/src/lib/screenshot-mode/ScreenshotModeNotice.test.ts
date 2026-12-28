@@ -66,6 +66,24 @@ test.each(["linux", "windows", "android"] as const)(
   },
 );
 
+test("brings a warning that waited on Android back once Screenshot mode turns off", async () => {
+  const screenshotMode = screenshotModeTurned("off");
+  const notices = new Notices(undefined, noticeSurfaceOn("android"), true);
+  await render(ScreenshotModeNoticeHarness, {
+    notices,
+    platform: "android",
+    screenshotMode,
+  });
+  notices.show(CATEGORY_WARNING);
+  notices.show(BOOK_WARNING);
+  screenshotMode.toggle();
+  await expect.element(page.getByText("Screenshot mode is on")).toBeVisible();
+
+  screenshotMode.toggle();
+
+  await expect.element(page.getByText(BOOK_WARNING.title)).toBeVisible();
+});
+
 test("keeps new notices when another Screenshot mode option changes", async () => {
   const screenshotMode = screenshotModeTurned("off");
   const notices = new Notices();
@@ -215,4 +233,19 @@ test("leaves an elapsed Undo offer settled if Screenshot mode turns on during it
   expect(undo).not.toHaveBeenCalled();
   expect(document.body.textContent).not.toContain(PRIVATE_UNDO);
   expect(document.body.textContent).not.toContain(PRIVATE_UNDO_BODY);
+});
+
+test("android hides the words of an Undo offer that waited out Screenshot mode turning on, and still lets the person undo it", async () => {
+  const { notices, enableMode } = await pendingUndo("android");
+  const undo = vi.fn();
+  notices.offerUndo({ title: `${PRIVATE_UNDO} again`, undo });
+
+  enableMode();
+
+  const waited = page.getByText("Undo is available", { exact: true });
+  await expect.element(waited).toBeVisible();
+  expect(document.body.textContent).not.toContain(PRIVATE_UNDO);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  expect(undo).toHaveBeenCalledOnce();
+  await expect.element(page.getByText("Screenshot mode is on")).toBeVisible();
 });

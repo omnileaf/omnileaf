@@ -4,13 +4,14 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
   import AutoScrollSpeedSetting from "./AutoScrollSpeedSetting.svelte";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import type { ReaderSettings } from "./reader-settings.svelte.ts";
-  import { readingSettingsContentLook } from "./reading-settings-content-look.ts";
-  import { readingSettingsSheetLook } from "./reading-settings-look.ts";
+  import { autoScrollSpeedLook } from "./reading-settings-content-look.ts";
+  import { autoScrollSpeedSheetLook } from "./reading-settings-look.ts";
 
   let {
     isOpen,
@@ -28,11 +29,9 @@
 
   const chrome = getReaderChrome();
   const sheet = $derived(
-    readingSettingsSheetLook(chrome.platform, chrome.width),
+    autoScrollSpeedSheetLook(chrome.platform, chrome.width),
   );
-  const content = $derived(
-    readingSettingsContentLook(chrome.platform, chrome.width),
-  );
+  const content = $derived(autoScrollSpeedLook(chrome.platform, chrome.width));
 
   $effect(() => {
     if (!isOpen) {
@@ -66,8 +65,9 @@
     </div>
     <div
       class={[
-        "overflow-y-auto pbe-sheet-bottom",
+        "overflow-y-auto",
         sheet.list,
+        sheet.end,
         content.group,
         sheet.body,
       ]}
@@ -79,6 +79,7 @@
         sliders={content.sliders}
         helper={content.helper}
       />
+      <NoticeRoom />
     </div>
   </DrawerContent>
 </Dialog.Root>

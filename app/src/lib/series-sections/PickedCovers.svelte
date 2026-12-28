@@ -4,7 +4,11 @@
 
   import { beforeNavigate } from "$app/navigation";
   import type { ResolvedPathname } from "$app/types";
-  import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
+  import type {
+    ReadMark,
+    SeriesBook,
+    SortDirection,
+  } from "#lib/ipc/bindings.ts";
   import DragBox from "#lib/library/DragBox.svelte";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { DragSelect } from "#lib/library/drag-select.svelte.ts";
@@ -13,6 +17,7 @@
   import { marksPicking } from "#lib/page/page-marks.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
+  import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -64,6 +69,7 @@
     onNearEnd: () => void;
     usesStandIns: boolean;
     volumePage: (volume: number) => ResolvedPathname;
+    orderedBy: SortDirection;
     onMark: (books: BookId[], mark: ReadMark) => Promise<boolean>;
     bookCommands: PickedBookCommands;
     onLoadAll: () => Promise<void>;
@@ -174,10 +180,14 @@
 
   async function pickAll(): Promise<void> {
     selection.begin();
+    const { round } = selection;
     isPickingAll = true;
     try {
       await onLoadAll();
       await tick();
+      if (round !== selection.round) {
+        return;
+      }
       selection.pickAll(pickKeysOf(tiles));
     } finally {
       isPickingAll = false;
@@ -196,11 +206,7 @@
   );
 
   beforeNavigate((navigation) => {
-    if (
-      navigation.type === "popstate" &&
-      navigation.delta < 0 &&
-      selection.isSelecting
-    ) {
+    if (isPersonsBack(navigation) && selection.isSelecting) {
       navigation.cancel();
       void end();
     }

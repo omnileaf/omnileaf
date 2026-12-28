@@ -22,6 +22,7 @@ pub struct ProblemReport {
 pub struct ProblemReportPreview {
     pub code: ReportCode,
     pub version: String,
+    pub device: Option<String>,
     pub system: Option<String>,
     pub log: Vec<String>,
 }
@@ -47,6 +48,7 @@ impl ProblemReport {
         ProblemReportPreview {
             code: self.code.clone(),
             version: self.details.app.version.clone(),
+            device: self.details.device.clone(),
             system: self.details.system.clone(),
             log: self.log.lines().to_vec(),
         }

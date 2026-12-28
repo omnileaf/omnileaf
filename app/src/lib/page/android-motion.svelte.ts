@@ -1,0 +1,83 @@
+import {
+  type AnimationGroup,
+  type AnimationsSetting,
+  getAnimationsSetting,
+  hasAnimationsSetting,
+} from "#lib/appearance/animations.svelte.ts";
+import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+import { durationMs } from "#lib/library/settle-row.ts";
+
+export type AndroidMotionAllowed = "moves" | "fades" | "still";
+
+export interface MotionTiming {
+  readonly duration: number;
+  readonly easing: string;
+}
+
+function timingOf(
+  element: Element,
+  duration: string,
+  easing: string,
+): MotionTiming {
+  const style = getComputedStyle(element);
+  return {
+    duration: durationMs(
+      style.getPropertyValue(`--native-duration-${duration}`),
+    ),
+    easing: style.getPropertyValue(`--native-ease-${easing}`).trim(),
+  };
+}
+
+/** How something on an Android phone moves or changes size: Material's fast spatial spring. */
+export function rearrangeTiming(element: Element): MotionTiming {
+  return timingOf(element, "fast-spatial", "fast-spatial");
+}
+
+/** How something on an Android phone fades: Material's effects spring, or a short plain fade under reduced motion, which lasts no time once animations are removed. */
+export function feedbackTiming(
+  element: Element,
+  allowed: Exclude<AndroidMotionAllowed, "still">,
+): MotionTiming {
+  return allowed === "moves"
+    ? timingOf(element, "effects", "effects")
+    : timingOf(element, "fade-reduced", "out");
+}
+
+/** What one group of animations may do on an Android phone, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
+export class AndroidMotion {
+  readonly #phone = new AndroidPhone();
+  readonly #animations: AnimationsSetting | undefined = hasAnimationsSetting()
+    ? getAnimationsSetting()
+    : undefined;
+  readonly #group: AnimationGroup;
+
+  constructor(group: AnimationGroup) {
+    this.#group = group;
+  }
+
+  get allowed(): AndroidMotionAllowed {
+    if (!this.#phone.isOn || this.#animations?.isOn(this.#group) !== true) {
+      return "still";
+    }
+    return this.#animations.isMotionReduced ? "fades" : "moves";
+  }
+}
+
+/** Fades an element in as one named animation, and says nothing played when the phone allows none. */
+export function fadeIn(
+  element: Element,
+  id: string,
+  allowed: AndroidMotionAllowed,
+): Animation | undefined {
+  if (allowed === "still") {
+    return undefined;
+  }
+  const { duration, easing } = feedbackTiming(element, allowed);
+  return duration === 0
+    ? undefined
+    : element.animate([{ opacity: 0 }, { opacity: 1 }], {
+        id,
+        duration,
+        easing,
+      });
+}

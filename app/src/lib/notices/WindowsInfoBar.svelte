@@ -35,7 +35,9 @@
     shortcut,
     children,
     actions,
+    titleLines,
     isDismissable = true,
+    dismissal,
     folderNoticeId,
     onDismiss,
   }: {
@@ -47,7 +49,9 @@
     shortcut?: { readonly label: string; readonly keys: string } | undefined;
     children?: Snippet | undefined;
     actions?: Snippet | undefined;
+    titleLines?: number | undefined;
     isDismissable?: boolean;
+    dismissal?: NoticeAction | undefined;
     folderNoticeId?: string | undefined;
     onDismiss: () => void;
   } = $props();
@@ -83,7 +87,14 @@
       hasActions && "group-data-stacked/bar:pbe-none",
     ]}
   >
-    <p class="font-semibold">
+    <p
+      class={[
+        "font-semibold",
+        titleLines !== undefined &&
+          "line-clamp-(--title-lines) wrap-anywhere whitespace-normal min-inline-none",
+      ]}
+      style:--title-lines={titleLines}
+    >
       {#if typeof title === "string"}
         {title}
       {:else}
@@ -110,6 +121,7 @@
               {...props}
               type="button"
               variant="secondary"
+              aria-label={shown.spokenLabel}
               aria-keyshortcuts={shortcut?.keys}
               onclick={() => {
                 onDismiss();
@@ -128,9 +140,9 @@
     <Button
       variant="plain"
       iconOnly
-      label={m.notice_dismiss()}
+      label={dismissal?.label ?? m.notice_dismiss()}
       class="absolute inset-e-native-info-bar-close-inset inset-bs-native-info-bar-close-inset block-native-info-bar-close inline-native-info-bar-close"
-      onclick={onDismiss}
+      onclick={dismissal?.run ?? onDismiss}
     >
       <X aria-hidden="true" size={CLOSE_ICON_SIZE} />
     </Button>

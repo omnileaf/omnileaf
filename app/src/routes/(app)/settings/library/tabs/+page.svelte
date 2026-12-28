@@ -5,6 +5,7 @@
 
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { touchResponse } from "#lib/haptics/touch-response.ts";
   import {
     commands,
     type LibraryCategory,
@@ -157,6 +158,7 @@
     if (isRenaming) {
       return;
     }
+    const respond = touchResponse();
     isRenaming = true;
     renameFailure = undefined;
     try {
@@ -180,6 +182,7 @@
       }
       switch (renamed.data.kind) {
         case "renamed": {
+          respond("confirm");
           const title = screenshotMode.isOn
             ? m.library_tabs_rename_kept({ tab: tabNameShown(tab, true) })
             : m.library_tabs_renamed({ tab: tab.name, name: to });
@@ -327,6 +330,7 @@
   }
 
   async function addCategory(name: string): Promise<void> {
+    const respond = touchResponse();
     isNaming = false;
     const added = await commands.labelSeries([], {
       categoriesAdded: [],
@@ -344,6 +348,7 @@
       );
       return;
     }
+    respond("confirm");
     await loadCategories();
   }
 

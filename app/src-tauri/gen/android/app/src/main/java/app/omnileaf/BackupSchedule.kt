@@ -64,3 +64,32 @@ internal class SystemBackupJobs(
 
     override fun cancel() = scheduler.cancel(BACKUP_JOB_ID)
 }
+
+/** Android stops a running job that is scheduled again or cancelled, so a sync asked for while the job runs waits until it has ended. */
+internal class SyncAfterJob {
+    private var isJobRunning = false
+    private var isOwed = false
+
+    @Synchronized
+    fun sync(step: () -> Unit) {
+        if (isJobRunning) {
+            isOwed = true
+        } else {
+            step()
+        }
+    }
+
+    @Synchronized
+    fun jobBegan() {
+        isJobRunning = true
+    }
+
+    @Synchronized
+    fun jobEnded(step: () -> Unit) {
+        isJobRunning = false
+        if (isOwed) {
+            isOwed = false
+            step()
+        }
+    }
+}

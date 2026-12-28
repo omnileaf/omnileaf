@@ -64,7 +64,7 @@ const ZONE_LABEL_TYPE = `${EDGELESS_ZONE_LABEL_TYPE} reader-zone-edge`;
 const ZONE_LABEL = `${ZONE_LABEL_TYPE} items-center`;
 
 const EDGE_LABEL =
-  "flex items-start justify-center px-lg pbs-reader-guide-edge-labels text-center text-body font-medium reader-zone-edge";
+  "flex items-start justify-center px-lg pbs-reader-guide-edge-labels text-center text-body font-medium reader-zone-divider";
 
 const EDGE_TINT = "bg-native-tab-pill/90 text-native-on-tab-pill";
 const CONTROLS_TINT = "bg-native-reader-guide-menu-zone text-foreground";
@@ -87,6 +87,23 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   doneButton: { variant: "plain" },
   done: "ms-auto",
 };
+
+const ANDROID_PHONE_STRIP_LOOK: ReaderGuideLook = {
+  ...ANDROID_PHONE_LOOK,
+  card: `${ANDROID_PHONE_LOOK.card} mx-auto max-block-reader-guide-limit max-inline-reader-guide-upright`,
+  header: `${ANDROID_PHONE_LOOK.header} overflow-y-auto min-block-none`,
+};
+
+/** A strip's guide keeps an Android phone's look on a phone on its side, where the wider look's card would run off the top. */
+export function stripGuideLook(
+  platform: Platform,
+  width: WidthClass,
+  isOnPhoneOnItsSide: boolean,
+): ReaderGuideLook {
+  return platform === "android" && isOnPhoneOnItsSide
+    ? ANDROID_PHONE_STRIP_LOOK
+    : readerGuideLook(platform, width);
+}
 
 export function readerGuideLook(
   platform: Platform,

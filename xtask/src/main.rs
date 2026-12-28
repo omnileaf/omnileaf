@@ -9,6 +9,7 @@ mod apple;
 mod changelog;
 mod changes;
 mod check;
+mod coverage;
 mod dev;
 mod device_choice;
 mod devices;
@@ -28,6 +29,7 @@ mod port_forward;
 mod pre_push;
 mod process;
 mod rar_fixtures;
+mod release_apk;
 mod sample;
 mod screenshot;
 mod test_device;
@@ -43,7 +45,7 @@ use std::{
 };
 
 use anyhow::Context;
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 
 use crate::{
     policy::RepositoryFile,
@@ -77,7 +79,7 @@ struct Narrowing {
     /// Leave out this check, by the name it prints; repeat it for more.
     #[arg(long, value_name = "NAME")]
     skip: Vec<String>,
-    /// Run only this nextest partition of the tests, such as `hash:1/3`.
+    /// Run only this part of the tests, such as `hash:1/3` of the Rust tests or `1/2` of the Android ones.
     #[arg(long)]
     partition: Option<String>,
 }
@@ -89,8 +91,11 @@ impl Narrowing {
     ) -> anyhow::Result<Vec<&'static check::Step>> {
         let steps = check::narrow(selected, &self.steps, &self.skip)?;
         anyhow::ensure!(
-            self.partition.is_none() || steps.iter().any(|step| step.name == check::TEST),
-            "--partition only applies when the test step runs"
+            self.partition.is_none()
+                || steps
+                    .iter()
+                    .any(|step| check::partition_option(step).is_some()),
+            "--partition only applies when the test or android tests step runs"
         );
         Ok(steps)
     }
@@ -132,6 +137,19 @@ impl Visual {
     }
 }
 
+#[derive(Args)]
+struct Coverage {
+    /// Each part's lcov file, as `cargo llvm-cov --lcov` writes it.
+    #[arg(required = true)]
+    parts: Vec<PathBuf>,
+    /// Leave out the files inside a folder of this name, at any depth; repeat it for more.
+    #[arg(long, value_name = "FOLDER")]
+    leave_out: Vec<String>,
+    /// Fail when less than this percentage of the lines ran.
+    #[arg(long, value_name = "PERCENT")]
+    fail_under_lines: Option<u64>,
+}
+
 #[derive(Subcommand)]
 enum Fragments {
     /// Check every fragment in `.changes`, every archive in `.changes/released` and that CHANGELOG.md holds each archive's section.
@@ -164,14 +182,26 @@ enum Fragments {
     Changelog,
 }
 
+#[derive(Args)]
+struct PullRequestArgs {
+    /// The branch a pull request asks to merge into; only one into `main` leaves jobs out.
+    #[arg(long)]
+    base_branch: Option<String>,
+    /// The pull request's labels as a JSON list of names.
+    #[arg(long)]
+    labels: Option<String>,
+}
+
 #[derive(Subcommand)]
 enum Command {
-    /// Print which areas a change touches since a commit, as `area=true` or `area=false` lines for CI to choose its jobs from; every area when no commit is given. Or work with the changelog fragments in `.changes`.
+    /// Print which areas a change touches since a commit, as `area=true` or `area=false` lines for CI to choose its jobs from, and what a pull request that changes only tests can leave out; every area when no commit is given or the diff cannot be read. Or work with the changelog fragments in `.changes`.
     #[command(args_conflicts_with_subcommands = true)]
     Changes {
         /// The commit the change starts from.
         #[arg(long)]
         base: Option<String>,
+        #[command(flatten)]
+        pull_request: PullRequestArgs,
         #[command(subcommand)]
         fragments: Option<Fragments>,
     },
@@ -197,6 +227,8 @@ enum Command {
     },
     /// Regenerate the interface's TypeScript bindings from the app's commands.
     Bindings,
+    /// Add up the line coverage measured in parts and print it by file.
+    Coverage(Coverage),
     /// Run the app on the desktop and phones at once, sharing one dev server.
     #[command(after_help = DEV_EXAMPLES)]
     Dev {
@@ -248,6 +280,17 @@ enum Command {
         #[arg(long)]
         rar4: PathBuf,
     },
+    /// Print a release APK's size for each ABI and fail over the 25 MB budget, then start it on an emulator if asked.
+    ReleaseApk {
+        /// The APK to check.
+        apk: PathBuf,
+        /// Also install it on an emulator, wait for the first screen, look for crashes in the log, and remove it again.
+        #[arg(long)]
+        start: bool,
+        /// The Android emulator `--start` uses, by name; it picks a running one, or boots one, when left out.
+        #[arg(long, requires = "start")]
+        android_device: Option<String>,
+    },
     /// Check that comments hold no plain notes, warning words or references, and that doc comments stay short and don't restate their item.
     LintComments,
     /// Check that only the write path writes synced state and the projections built from it.
@@ -298,8 +341,9 @@ fn main() -> anyhow::Result<()> {
         } => work_with_fragments(fragments)?,
         Command::Changes {
             base,
+            pull_request,
             fragments: None,
-        } => print_changed_areas(base.as_deref())?,
+        } => print_changed_areas(base.as_deref(), &pull_request),
         Command::Check {
             only,
             narrowing,
@@ -320,6 +364,7 @@ fn main() -> anyhow::Result<()> {
             check::run_all(steps, &process)?;
         }
         Command::Bindings => regenerate_bindings()?,
+        Command::Coverage(request) => report_coverage(&request)?,
         Command::Dev {
             platforms,
             ios_device,
@@ -335,25 +380,7 @@ fn main() -> anyhow::Result<()> {
             fresh.then(|| PhysicalDevices::from(allow_physical_device)),
         )?,
         Command::Devices => list_devices()?,
-        Command::Doctor => {
-            let os = std::env::consts::OS;
-            let android = android::Toolchain::locate(|key| std::env::var_os(key), os);
-            let pinned_ndk = android::pinned_ndk(&workspace::root())?;
-            let host = doctor::Host {
-                os,
-                android: android.as_ref(),
-                pinned_ndk: &pinned_ndk,
-            };
-            let report = doctor::render(doctor::REQUIREMENTS, &Process::in_workspace(), &host);
-            print_lines(&report.lines);
-            if report.missing_for_phones > 0 {
-                print_lines(&[format!(
-                    "{} phone tool(s) missing, which only Android and iOS work needs",
-                    report.missing_for_phones
-                )]);
-            }
-            anyhow::ensure!(report.missing == 0, "{} tool(s) missing", report.missing);
-        }
+        Command::Doctor => check_tools()?,
         Command::Fixtures { out } => {
             let out = workspace::root().join(out);
             let written = fixtures::generate(&out)?;
@@ -374,6 +401,11 @@ fn main() -> anyhow::Result<()> {
             licences::regenerate(&workspace::root(), mode)?;
         }
         Command::RarFixtures { rar5, rar4 } => write_rar_fixtures(rar5, rar4)?,
+        Command::ReleaseApk {
+            apk,
+            start,
+            android_device,
+        } => check_release_apk(&apk, start, android_device.as_deref())?,
         Command::LintComments => lint_comments()?,
         Command::LintSync => lint_sync()?,
         Command::Policy => enforce_policy()?,
@@ -387,6 +419,46 @@ fn main() -> anyhow::Result<()> {
             print_lines(&visual::pinned_image(&workspace::root())?.step_outputs());
         }
     }
+    Ok(())
+}
+
+fn report_coverage(request: &Coverage) -> anyhow::Result<()> {
+    let mut hits = coverage::LineHits::default();
+    for part in &request.parts {
+        let lcov = std::fs::read_to_string(part)
+            .with_context(|| format!("read the coverage in {}", part.display()))?;
+        hits.add_part(&lcov)
+            .with_context(|| format!("add up the coverage in {}", part.display()))?;
+    }
+    let root = workspace::root()
+        .canonicalize()
+        .context("find the checkout")?;
+    let hits = hits.within(&root).without_folders(&request.leave_out);
+    print_lines(&hits.report());
+    if let Some(floor) = request.fail_under_lines {
+        hits.total().hold_to_floor(floor)?;
+    }
+    Ok(())
+}
+
+fn check_tools() -> anyhow::Result<()> {
+    let os = std::env::consts::OS;
+    let android = android::Toolchain::locate(|key| std::env::var_os(key), os);
+    let pinned_ndk = android::pinned_ndk(&workspace::root())?;
+    let host = doctor::Host {
+        os,
+        android: android.as_ref(),
+        pinned_ndk: &pinned_ndk,
+    };
+    let report = doctor::render(doctor::REQUIREMENTS, &Process::in_workspace(), &host);
+    print_lines(&report.lines);
+    if report.missing_for_phones > 0 {
+        print_lines(&[format!(
+            "{} phone tool(s) missing, which only Android and iOS work needs",
+            report.missing_for_phones
+        )]);
+    }
+    anyhow::ensure!(report.missing == 0, "{} tool(s) missing", report.missing);
     Ok(())
 }
 
@@ -508,6 +580,28 @@ fn ready_for_android_tests(
         .with_step_env(android::LINT_AR, compilers.ar))
 }
 
+fn check_release_apk(apk: &Path, start: bool, chosen: Option<&str>) -> anyhow::Result<()> {
+    let apk_sizes = release_apk::sizes(apk)?;
+    let sizes = apk_sizes.for_each_abi();
+    print_lines(&sizes);
+    print_lines(apk_sizes.published().as_slice());
+    if start {
+        let toolchain =
+            android::Toolchain::locate(|key| std::env::var_os(key), std::env::consts::OS)
+                .context("find the Android SDK; cargo xtask doctor shows how to install it")?;
+        release_apk::start(
+            &Process::in_workspace(),
+            &toolchain,
+            &workspace::root(),
+            apk,
+            chosen,
+            release_apk::FIRST_SCREEN,
+        )?;
+        print_lines(&["the first screen was drawn, with no crash in the log"]);
+    }
+    release_apk::ensure_within_budget(&sizes)
+}
+
 fn take_screenshot(chosen: Option<&str>) -> anyhow::Result<()> {
     let os = std::env::consts::OS;
     let android = android::Toolchain::locate(|key| std::env::var_os(key), os);
@@ -604,10 +698,12 @@ fn check_push(remote: &str) -> anyhow::Result<()> {
     )
 }
 
-fn print_changed_areas(base: Option<&str>) -> anyhow::Result<()> {
-    let areas = changes::areas_since(&workspace::root(), base)?;
-    print_lines(&areas.outputs());
-    Ok(())
+fn print_changed_areas(base: Option<&str>, pull_request: &PullRequestArgs) {
+    let change = changes::change_since(&workspace::root(), base);
+    print_lines(&change.outputs(changes::PullRequest {
+        base_branch: pull_request.base_branch.as_deref(),
+        labels: pull_request.labels.as_deref(),
+    }));
 }
 
 fn work_with_fragments(fragments: Fragments) -> anyhow::Result<()> {
@@ -670,7 +766,7 @@ fn print_lines(lines: &[impl Display]) {
 mod tests {
     use clap::Parser;
 
-    use super::{Cli, Command, Fragments, process_for_check};
+    use super::{Cli, Command, Fragments, PullRequestArgs, process_for_check};
     use crate::changelog;
     use crate::check::Group;
     use crate::dev::Platform;
@@ -862,7 +958,8 @@ mod tests {
             areas.command,
             Command::Changes {
                 base: Some(_),
-                fragments: None
+                fragments: None,
+                ..
             }
         ));
         assert!(matches!(
@@ -881,6 +978,33 @@ mod tests {
                 }),
                 ..
             }
+        ));
+    }
+
+    #[test]
+    fn takes_the_pull_requests_base_branch_and_labels() {
+        let areas = Cli::try_parse_from([
+            "xtask",
+            "changes",
+            "--base",
+            "HEAD^1",
+            "--base-branch",
+            "main",
+            "--labels",
+            r#"["mobile"]"#,
+        ])
+        .unwrap();
+
+        assert!(matches!(
+            areas.command,
+            Command::Changes {
+                pull_request: PullRequestArgs {
+                    base_branch: Some(branch),
+                    labels: Some(labels),
+                },
+                fragments: None,
+                ..
+            } if branch == "main" && labels == r#"["mobile"]"#
         ));
     }
 

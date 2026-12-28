@@ -108,7 +108,7 @@ test.describe(
           page.getByRole("region", { name: "Continue" }),
         ).toContainText("about 2 h 36 min left in the series");
         await expect(
-          page.getByRole("link", { name: /^Volume 5 Unread/u }),
+          page.getByRole("link", { name: /^Volume 5 Bookmarked Unread/u }),
         ).toBeVisible();
       });
     });

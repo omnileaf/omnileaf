@@ -63,7 +63,7 @@
   <Switch
     bind:checked={() => choice.isOn, turnOn}
     disabled={choice.isOn}
-    aria-labelledby={headingId}
+    aria-label={m.first_launch_choices_open_files()}
     aria-describedby={choice.failed ? `${helpId} ${failedId}` : helpId}
     class={isSetupRow
       ? "col-start-3 row-span-2 row-start-1 justify-self-end"

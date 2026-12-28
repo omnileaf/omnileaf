@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
+  import { bookListWords } from "#lib/series-sections/book-number-words.ts";
 
   import { bookSummary } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
@@ -22,7 +23,7 @@
           : "text-foreground",
       ]}
     >
-      {book.title}
+      {bookListWords(book)}
     </span>
     <BookMarks {book} />
   </span>

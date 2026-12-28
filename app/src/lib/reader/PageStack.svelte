@@ -1,16 +1,29 @@
 <script lang="ts">
   import { onDestroy, type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-  import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
+  import type { BookPage, PageCrop, PagePanelRect } from "#lib/ipc/bindings.ts";
+  import { isSameValue } from "#lib/library/same-value.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
+  import {
+    getAnimationsSetting,
+    hasAnimationsSetting,
+  } from "#lib/appearance/animations.svelte.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import {
+    currentPlatform,
+    hasNativeLook,
+    phoneOf,
+  } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
 
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
+  import { framePanel, type GuidedPanel } from "#lib/reader/guided-panels.ts";
   import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
   import {
     BLANK_PAGE_LOOK,
@@ -19,6 +32,7 @@
   } from "#lib/reader/page-surface.ts";
   import type {
     PageFit,
+    PageTurnStyle,
     ReaderBackground,
   } from "#lib/reader/reader-settings.svelte.ts";
   import { spreadAt, type Spread } from "#lib/reader/spreads.ts";
@@ -43,16 +57,40 @@
     type PagesKept,
     pagesAround,
   } from "#lib/reader/page-window.ts";
+  import BuiltAfterTheTurn from "#lib/reader/BuiltAfterTheTurn.svelte";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import {
     showWhenSlow,
     SPINNER_DELAY_MS,
   } from "#lib/reader/show-when-slow.ts";
+  import {
+    PAGE_FILTER_LAYER,
+    PAGE_FILTER_MOTION,
+  } from "#lib/reader/page-filter.ts";
   import PageProblem from "#lib/reader/PageProblem.svelte";
+  import {
+    PageReframe,
+    type PageViews,
+    reframeTiming,
+    type TurnWay,
+  } from "#lib/reader/page-reframe.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
   import { pagesByUrgency } from "#lib/reader/page-requests.ts";
+  import {
+    onPinchedViewChange,
+    PinchedMiddle,
+    type PointOnPage,
+  } from "#lib/reader/pinched-middle.ts";
   import { ThumbRest } from "#lib/reader/thumb-rest.svelte.ts";
+  import {
+    type ArtworkPoint,
+    isSideways,
+    type PageRotation,
+    turnArtworkPoint,
+    turnedPageSize,
+    unturnedBox,
+  } from "#lib/reader/page-rotation.ts";
 
   /** Pages decoded on the side the reader is heading, enough that a turn rarely waits while the decoded pixels stay within a phone's means. */
   const PAGES_LEADING = 3;
@@ -66,11 +104,21 @@
   const LONGEST_SLIDE_SPREADS = 2;
   /** Asks again for a page that failed once, as the core may have dropped its request for newer ones. */
   const RETRIES = 1;
+  const KEYBOARD_PAN_STEP = 64;
+  const PAN_KEYS: ReadonlyMap<string, ScrollToOptions> = new Map([
+    ["ArrowLeft", { left: -KEYBOARD_PAN_STEP }],
+    ["ArrowRight", { left: KEYBOARD_PAN_STEP }],
+    ["ArrowUp", { top: -KEYBOARD_PAN_STEP }],
+    ["ArrowDown", { top: KEYBOARD_PAN_STEP }],
+  ]);
+  /** WebKit lets a sticky grid item go sideways with a page read from right to left, so what stays over the page sticks inside a plain box filling the page's cell. */
+  const OVER_THE_PAGE = "col-start-1 row-start-1";
 
   let {
     pages,
     crop,
     shown,
+    rotation = 0,
     spreads,
     stripAt,
     edges,
@@ -80,14 +128,20 @@
     overlay,
     background,
     pageLight,
+    guidedPanel,
     bookTitle,
     isBlank,
+    artworkFilter,
     slide,
     isSettling,
     settle,
+    pageTurn = "slide",
     startAt,
     showsLoadingAtOnce,
+    allowsKeyboardPan = true,
     isSliderHeld,
+    isPinched = false,
+    cameTooLate,
     onNextPage,
     onFocusLeft,
     onShownReady,
@@ -96,6 +150,7 @@
     pages: readonly BookPage[];
     crop: PageCrop;
     shown: number;
+    rotation?: PageRotation;
     spreads: readonly Spread[];
     stripAt: number;
     edges: readonly EdgePage[];
@@ -105,14 +160,21 @@
     overlay: Snippet;
     background: ReaderBackground;
     pageLight: Snippet | undefined;
+    guidedPanel?: GuidedPanel | undefined;
     bookTitle: string;
     isBlank: boolean;
+    artworkFilter?: string | undefined;
     slide: number;
     isSettling: boolean;
     settle: SlideSettle;
+    pageTurn?: PageTurnStyle;
     startAt: SpreadPlace | undefined;
+    allowsKeyboardPan?: boolean;
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
+    isPinched?: boolean;
+    /** Whether a page's file didn't come, which tells nothing of the page itself. */
+    cameTooLate: (path: BookPage["path"]) => Promise<boolean>;
     onNextPage: () => void;
     onFocusLeft: () => void;
     onShownReady: () => void;
@@ -133,23 +195,52 @@
     readonly y: number;
     readonly shareAcross: number;
     readonly shareDown: number;
+    readonly framedImage: HTMLImageElement | null | undefined;
+    readonly page: number;
+    readonly staysThroughResize: boolean;
+    readonly appliedZoom?: number;
   }
 
+  interface HeldMiddle extends PointOnPage {
+    readonly left: number;
+    readonly top: number;
+  }
+
+  interface Framing {
+    readonly shown: number;
+    readonly rotation: PageRotation;
+    readonly fit: PageFit;
+    readonly part: PagePanelRect | undefined;
+  }
+
+  interface TurnedSpread {
+    readonly spread: Spread;
+    readonly position: number;
+    readonly angle: PageRotation;
+  }
+
+  const panHintId = $props.id();
   let scroller: HTMLDivElement | undefined = $state();
 
   const decoded = new SvelteSet<number>();
+  const naturalSizes = new SvelteMap<number, Size>();
   const decodedInView = new SvelteSet<number>();
   const imagesInView = new WeakSet<HTMLImageElement>();
   const failed = new SvelteSet<number>();
+  const late = new SvelteSet<number>();
   const retrying = new SvelteSet<number>();
   const groundedPages = new SvelteSet<number>();
   const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
-  const croppedSizes = new SvelteMap<string, Size>();
+  const deliveredSizes = new SvelteMap<string, Size>();
+  const revealedAhead = new SvelteSet<number>();
   const asked = new AskedImages(pageLoads);
   const thumb = new ThumbRest();
   let spaceWidth = $state(0);
   let spaceHeight = $state(0);
+  /** The scroller with its scrollbars, as its room inside them changes with no report when only a scrollbar comes or goes. */
+  let outerWidth = $state(0);
+  let outerHeight = $state(0);
   let isSlow = $state(untrack(() => showsLoadingAtOnce));
   let startingPlace = untrack(() => startAt);
 
@@ -164,6 +255,28 @@
   let lastSpreads = untrack(() => spreads);
   let lastWidth = untrack(() => spaceWidth);
   let heldPoint: HeldPoint | undefined;
+  let parting: TurnedSpread | undefined = $state.raw();
+  let lastTurned = untrack(turnedNow);
+  let rotationAnchor:
+    | {
+        readonly image: HTMLImageElement;
+        readonly point: ArtworkPoint;
+        readonly angle: PageRotation;
+      }
+    | undefined;
+  let heldMiddle: HeldMiddle | undefined;
+  const motion = new AndroidMotion("reader");
+  const animations = hasAnimationsSetting()
+    ? getAnimationsSetting()
+    : undefined;
+  const reframe = new PageReframe();
+  let framed = untrack(framedNow);
+  let viewsBefore: PageViews | undefined;
+  let viewsCaught: PageViews | undefined;
+  let viewsZoomed: PageViews | undefined;
+  let lastZoom = untrack(() => zoom);
+  let way: TurnWay = "shorter";
+  let isRedrawn = false;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
   let drawn: Spread | undefined = $state.raw();
@@ -209,6 +322,67 @@
   );
 
   $effect.pre(() => {
+    const now = turnedNow();
+    untrack(() => {
+      if (now.position !== lastTurned.position) {
+        if (lastTurned.angle !== 0) {
+          parting = lastTurned;
+        } else if (
+          parting !== undefined &&
+          isSameSpread(parting.spread, now.spread)
+        ) {
+          parting = undefined;
+        }
+      }
+      lastTurned = now;
+    });
+  });
+
+  $effect(() => {
+    if (isAtRest && held === undefined) {
+      parting = undefined;
+    }
+  });
+
+  $effect.pre(() => {
+    const now = framedNow();
+    untrack(() => {
+      const was = framed;
+      framed = now;
+      if (isDrawnAlike(was, now)) {
+        return;
+      }
+      isRedrawn = true;
+      const cell = shownCell();
+      const caught = viewsCaught;
+      viewsCaught = undefined;
+      viewsBefore =
+        motion.allowed === "moves" &&
+        now.shown === was.shown &&
+        !isBlank &&
+        flight === undefined &&
+        slide === 0 &&
+        cell !== undefined
+          ? (caught ?? reframe.views(cell, was.rotation))
+          : undefined;
+      const couldScroll = was.fit !== "screen" || zoom !== RESTING_ZOOM;
+      if (isAndroidPhone && now.fit !== was.fit && couldScroll) {
+        holdRotationAnchor();
+        viewsCaught = undefined;
+      }
+    });
+  });
+
+  $effect.pre(() => {
+    if (zoom !== lastZoom) {
+      lastZoom = zoom;
+      if (viewsZoomed === undefined) {
+        reframe.stop();
+      }
+    }
+  });
+
+  $effect.pre(() => {
     const at = position;
     const across = slide;
     const settles = isSettling;
@@ -242,11 +416,33 @@
     };
   });
 
+  /** A new size is reported before the next frame, which starts this again, so a hold waits for one frame at most and is then used in the size there is. */
   $effect(() => {
     const scale = zoom;
-    untrack(() => {
-      keepHeldPoint(scale);
+    const page = shown;
+    const reported = { width: outerWidth, height: outerHeight };
+    if (untrack(() => heldPoint ?? viewsZoomed) === undefined) return;
+    let frame = requestAnimationFrame(() => {
+      const caught = catchReframe();
+      const before = viewsZoomed ?? caught;
+      viewsZoomed = undefined;
+      if (
+        scroller?.offsetWidth === reported.width &&
+        scroller.offsetHeight === reported.height
+      ) {
+        keepHeldPoint(scale, page);
+      } else {
+        frame = requestAnimationFrame(() => {
+          onSettledLayout(() => {
+            keepHeldPoint(scale, page);
+          });
+        });
+      }
+      reframeFrom(before);
     });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   });
 
   $effect(() => {
@@ -260,7 +456,52 @@
     asked.askFor(wanted);
   });
 
+  /** A page drawn off screen joins two frames after it comes next to the shown one, since Chromium may hold a turn's frame until a page newly shown off screen is drawn, and not before a page still moving to its size rests, as drawing it would slow the move. */
+  $effect(() => {
+    const near = drawsAheadWithinThreeCells
+      ? cells.flatMap((cell) =>
+          isNextToShown(cell) && cell.spread[0] !== undefined
+            ? [cell.spread[0]]
+            : [],
+        )
+      : [];
+    const entering = untrack(() => {
+      for (const key of revealedAhead) {
+        if (!near.includes(key)) {
+          revealedAhead.delete(key);
+        }
+      }
+      return near.filter((key) => !revealedAhead.has(key));
+    });
+    if (entering.length === 0) {
+      return;
+    }
+    let isNear = true;
+    async function revealAtRest(): Promise<void> {
+      if (reframe.isPlaying) {
+        await reframe.rested();
+      }
+      if (isNear) {
+        for (const key of entering) {
+          revealedAhead.add(key);
+        }
+      }
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        void revealAtRest();
+      });
+    });
+    return () => {
+      isNear = false;
+      cancelAnimationFrame(frame);
+    };
+  });
+
   onDestroy(stopFlying);
+  onDestroy(() => {
+    reframe.stop();
+  });
   onDestroy(() => {
     thumb.letGo();
   });
@@ -282,8 +523,67 @@
     isSlow && isAtRest && isOnAPage && held === undefined,
   );
   const width = new WindowWidth();
-  const saysProblemsOnGround = $derived(
+  const isAndroidPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
+  );
+  const saysProblemsOnGround = $derived(isAndroidPhone);
+  const canScroll = $derived(fit !== "screen" || zoom !== RESTING_ZOOM);
+  const canPanWithKeys = $derived(
+    allowsKeyboardPan &&
+      fit === "original" &&
+      isOnAPage &&
+      !isBlank &&
+      (canPanAcross() ||
+        (spaceHeight > 0 &&
+          spread.some(
+            (index) => sizeOf(index, spread, zoom).height > spaceHeight,
+          ))),
+  );
+
+  const panRegion = $derived(
+    canPanWithKeys
+      ? {
+          role: "region" as const,
+          tabindex: 0,
+          "aria-label": m.reader_page_pan(),
+          "aria-describedby": panHintId,
+        }
+      : {},
+  );
+  const uiDirection = $derived(
+    fit === "original" ? getTextDirection() : undefined,
+  );
+
+  const pansWhenFocused: Attachment<HTMLDivElement> = (element) =>
+    on(element, "keydown", (event) => {
+      if (
+        !canPanWithKeys ||
+        event.target !== element ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const offset = PAN_KEYS.get(event.key);
+      if (offset !== undefined) {
+        event.preventDefault();
+        element.scrollBy(offset);
+      }
+    });
+  const isOnePageAtATime = $derived(
+    spreads.every((pagesShown) => pagesShown.length === 1),
+  );
+  const drawsPagesAhead = $derived(
+    isAndroidPhone && !canScroll && isOnePageAtATime,
+  );
+  const drawsAheadWithinThreeCells = $derived(
+    drawsPagesAhead &&
+      held === undefined &&
+      onScreen.low >= -NEIGHBOUR_TURNS &&
+      onScreen.high <= NEIGHBOUR_TURNS,
   );
   const pageCell = $derived(pageCellOf(background, saysProblemsOnGround));
   const pagesSaidSlow = $derived(
@@ -308,6 +608,22 @@
     return held !== undefined && cell.offset === 0;
   }
 
+  function isNextToShown(cell: PageCell): boolean {
+    return drawsPagesAhead && Math.abs(cell.offset) <= NEIGHBOUR_TURNS;
+  }
+
+  /** Chromium decodes and rasters a hidden page only once it shows, so on a phone the next and the previous page are drawn off screen in their own layers, ready before a turn moves them in. */
+  function isDrawnOffScreen(cell: PageCell): boolean {
+    return (
+      drawsAheadWithinThreeCells &&
+      isNextToShown(cell) &&
+      cell.offset !== 0 &&
+      spaceWidth > 0 &&
+      revealedAhead.has(cell.spread[0] ?? -1) &&
+      cell.spread.every((index) => isBlank || decoded.has(index))
+    );
+  }
+
   function pagesWanted(): readonly number[] {
     if (!isSliderHeld) {
       return pagesByUrgency(cells, heading);
@@ -315,10 +631,55 @@
     return thumb.restingOn === shown ? spread : [];
   }
 
-  function ratioOf(index: number): number | undefined {
+  function sourceSizeOf(index: number): Size | null {
     const page = pages[index];
-    const size =
-      page === undefined ? null : sizeOfPage(page, croppedSizes.get(page.path));
+    if (page === undefined) {
+      return null;
+    }
+    const usesDeliveredSize =
+      fit === "original" || crop !== "whole" || page.size === null;
+    return sizeOfPage(
+      page,
+      usesDeliveredSize ? deliveredSizes.get(page.path) : undefined,
+    );
+  }
+
+  function framedNow(): Framing {
+    return { shown, rotation, fit, part: guidedPanel?.rect };
+  }
+
+  function isDrawnAlike(one: Framing, other: Framing): boolean {
+    return (
+      one.shown === other.shown &&
+      one.rotation === other.rotation &&
+      one.fit === other.fit &&
+      isSameValue(one.part, other.part)
+    );
+  }
+
+  function shownCell(): Element | undefined {
+    return scroller?.querySelector('[data-turns="0"]') ?? undefined;
+  }
+
+  function turnedNow(): TurnedSpread {
+    return { spread, position, angle: rotation };
+  }
+
+  /** The page being left keeps its rotation until it is out of sight, so it never flips back as it slides away. */
+  function rotationFor(pagesShown: Spread): PageRotation {
+    if (parting !== undefined && isSameSpread(parting.spread, pagesShown)) {
+      return parting.angle;
+    }
+    return isSameSpread(spread, pagesShown) ? rotation : 0;
+  }
+
+  function orientedSizeOf(index: number, angle: PageRotation): Size | null {
+    const size = sourceSizeOf(index);
+    return size === null ? null : turnedPageSize(size, angle);
+  }
+
+  function ratioOf(index: number, angle: PageRotation): number | undefined {
+    const size = orientedSizeOf(index, angle);
     return size === null || size.height <= 0
       ? undefined
       : size.width / size.height;
@@ -330,7 +691,7 @@
     }
     let width = 0;
     for (const index of pagesShown) {
-      const ratio = ratioOf(index);
+      const ratio = ratioOf(index, rotationFor(pagesShown));
       if (ratio === undefined) {
         return undefined;
       }
@@ -344,21 +705,22 @@
   }
 
   function sizeOf(index: number, pagesShown: Spread, scale: number): Size {
-    const ratio = ratioOf(index);
-    if (ratio === undefined) {
-      return scaled(
-        { width: spaceWidth / pagesShown.length, height: spaceHeight },
-        scale,
-      );
+    const space = {
+      width: spaceWidth / pagesShown.length,
+      height: spaceHeight,
+    };
+    const source = orientedSizeOf(index, rotationFor(pagesShown));
+    if (source === null || source.width <= 0 || source.height <= 0) {
+      return scaled(space, scale);
     }
+    if (fit === "original") {
+      return scaled(fittedTo(source, space, fit), scale);
+    }
+    const ratio = source.width / source.height;
     const spreadHeight = heightOfSpread(pagesShown);
     return scaled(
       spreadHeight === undefined
-        ? fittedTo(
-            { width: ratio, height: 1 },
-            { width: spaceWidth / pagesShown.length, height: spaceHeight },
-            fit,
-          )
+        ? fittedTo({ width: ratio, height: 1 }, space, fit)
         : { width: spreadHeight * ratio, height: spreadHeight },
       scale,
     );
@@ -447,7 +809,7 @@
         overshoot:
           scroller === undefined
             ? 0
-            : slideTiming(scroller, start, flightSettle).overshoot,
+            : slideTiming(scroller, { start, settle: flightSettle }).overshoot,
       };
     } else if (!settles && flight !== undefined) {
       stopFlying();
@@ -477,7 +839,7 @@
     if (leaving === undefined || scroller === undefined) {
       return;
     }
-    const timing = slideTiming(scroller, leaving.start, leaving.settle);
+    const timing = slideTiming(scroller, leaving, pageTurn);
     const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
     if (timing.duration <= 0 || painted.length === 0) {
       land();
@@ -531,6 +893,176 @@
     return { width: size.width * scale, height: size.height * scale };
   }
 
+  function viewportCentre(element: HTMLDivElement): ArtworkPoint {
+    const box = element.getBoundingClientRect();
+    return {
+      x:
+        box.left +
+        ((element.clientLeft + element.clientWidth / 2) * box.width) /
+          element.offsetWidth,
+      y:
+        box.top +
+        ((element.clientTop + element.clientHeight / 2) * box.height) /
+          element.offsetHeight,
+    };
+  }
+
+  function artworkBox(image: HTMLImageElement, angle: PageRotation): DOMRect {
+    const box = image.getBoundingClientRect();
+    const source = turnedPageSize(
+      { width: image.naturalWidth, height: image.naturalHeight },
+      angle,
+    );
+    const painted = fittedTo(source, box, "screen");
+    return new DOMRect(
+      box.left + (box.width - painted.width) / 2,
+      box.top + (box.height - painted.height) / 2,
+      painted.width,
+      painted.height,
+    );
+  }
+
+  function reframeFrom(before: PageViews | undefined): void {
+    const cell = shownCell();
+    if (before !== undefined && cell !== undefined && scroller !== undefined) {
+      reframe.play(
+        cell,
+        before,
+        rotation,
+        { held: viewportCentre(scroller), way },
+        reframeTiming(scroller, currentPlatform()),
+      );
+    }
+  }
+
+  /** Ends a move so the page can be measured where it is laid out, and says how it was drawn. */
+  function catchReframe(): PageViews | undefined {
+    const cell = shownCell();
+    const caught =
+      reframe.isPlaying && cell !== undefined
+        ? reframe.views(cell, rotation)
+        : undefined;
+    reframe.stop();
+    return caught;
+  }
+
+  /** Reads or sets the scroll place of the page as laid out, then lets a move go on from how the page was drawn. */
+  function onSettledLayout<Result>(run: () => Result): Result {
+    const caught = catchReframe();
+    const result = run();
+    reframeFrom(caught);
+    return result;
+  }
+
+  /** Has the page move to the zoom a double tap is about to give it, from how it is drawn now. */
+  export function readyToZoom(): void {
+    const cell = shownCell();
+    viewsZoomed =
+      hasNativeLook(currentPlatform()) &&
+      animations?.moves("reader") === true &&
+      !isBlank &&
+      cell !== undefined
+        ? reframe.views(cell, rotation)
+        : undefined;
+  }
+
+  /** Hands a page still on its way to its zoom to the finger that lands on it, the point drawn under the finger staying there as the page comes to rest. */
+  export function catchZoom(at: { x: number; y: number }): void {
+    if (!reframe.isPlaying || zoom <= RESTING_ZOOM || isHoldPending()) {
+      return;
+    }
+    const held = pointInArtwork(at, false);
+    onSettledLayout(() => {
+      heldPoint = held;
+      keepHeldPoint(zoom, shown);
+    });
+  }
+
+  /** Resolves once a zoom has carried the page to its place. */
+  export function zoomRested(): Promise<void> {
+    return reframe.rested();
+  }
+
+  /** Gets the page ready for a quarter turn on from the Rotate row, however many come before one is drawn. */
+  export function readyToTurn(): void {
+    holdRotationAnchor();
+    way = "clockwise";
+  }
+
+  function holdRotationAnchor(): void {
+    viewsCaught = catchReframe();
+    rotationAnchor = undefined;
+    heldPoint = undefined;
+    if (!canScroll || scroller === undefined) {
+      return;
+    }
+    const centre = viewportCentre(scroller);
+    const images = scroller.querySelectorAll<HTMLImageElement>(
+      '[data-turns="0"] img[data-page-artwork][data-decoded]',
+    );
+    let nearest = Number.POSITIVE_INFINITY;
+    for (const image of images) {
+      const box = artworkBox(image, rotation);
+      if (box.width === 0 || box.height === 0) {
+        continue;
+      }
+      const x = Math.max(0, Math.min(1, (centre.x - box.left) / box.width));
+      const y = Math.max(0, Math.min(1, (centre.y - box.top) / box.height));
+      const distance = Math.hypot(
+        centre.x - box.left - x * box.width,
+        centre.y - box.top - y * box.height,
+      );
+      if (distance < nearest) {
+        nearest = distance;
+        rotationAnchor = { image, point: { x, y }, angle: rotation };
+      }
+    }
+  }
+
+  function restoreRotationAnchor(angle: PageRotation): void {
+    const anchor = rotationAnchor;
+    rotationAnchor = undefined;
+    if (
+      scroller === undefined ||
+      anchor === undefined ||
+      !anchor.image.isConnected
+    ) {
+      return;
+    }
+    const box = artworkBox(anchor.image, angle);
+    const point = turnArtworkPoint(anchor.point, anchor.angle, angle);
+    scrollToMiddle(scroller, {
+      x: box.left + point.x * box.width,
+      y: box.top + point.y * box.height,
+    });
+  }
+
+  function scrollToMiddle(element: HTMLDivElement, point: ArtworkPoint): void {
+    const centre = viewportCentre(element);
+    const viewport = element.getBoundingClientRect();
+    element.scrollBy({
+      left: ((point.x - centre.x) * element.offsetWidth) / viewport.width,
+      top: ((point.y - centre.y) * element.offsetHeight) / viewport.height,
+      behavior: "instant",
+    });
+  }
+
+  $effect(() => {
+    const { rotation: angle } = framedNow();
+    untrack(() => {
+      if (!isRedrawn) {
+        return;
+      }
+      const before = viewsBefore;
+      isRedrawn = false;
+      viewsBefore = undefined;
+      reframe.stop();
+      restoreRotationAnchor(angle);
+      reframeFrom(before);
+      way = "shorter";
+    });
+  });
+
   function shownPagesBox(): DOMRect | undefined {
     const shownCell = scroller?.querySelector('[data-turns="0"]');
     const boxes = [...(shownCell?.children ?? [])].map((page) =>
@@ -546,30 +1078,123 @@
     return new DOMRect(left, top, right - left, bottom - top);
   }
 
-  export function holdPoint(point: { x: number; y: number }): void {
-    const box = shownPagesBox();
-    heldPoint =
-      box === undefined || box.width <= 0 || box.height <= 0
-        ? undefined
-        : {
-            ...point,
-            shareAcross: (point.x - box.left) / box.width,
-            shareDown: (point.y - box.top) / box.height,
-          };
+  function pointInArtwork(
+    point: { x: number; y: number },
+    staysThroughResize: boolean,
+  ): HeldPoint | undefined {
+    const framedImage = shownFramedImage();
+    const box = framedImage?.getBoundingClientRect() ?? shownPagesBox();
+    function sourceShare(value: number, start: number, size: number): number {
+      const share = (value - start) / size;
+      return framedImage ? Math.max(0, Math.min(1, share)) : share;
+    }
+    return box === undefined || box.width <= 0 || box.height <= 0
+      ? undefined
+      : {
+          ...point,
+          framedImage,
+          page: shown,
+          staysThroughResize,
+          shareAcross: sourceShare(point.x, box.left, box.width),
+          shareDown: sourceShare(point.y, box.top, box.height),
+        };
   }
 
-  function keepHeldPoint(scale: number): void {
+  function shownFramedImage(): HTMLImageElement | null | undefined {
+    return scroller?.querySelector<HTMLImageElement>(
+      '[data-turns="0"] img[data-guided-panel]',
+    );
+  }
+
+  export function captureZoomPoint(point: {
+    x: number;
+    y: number;
+  }): () => void {
+    const anchor = pointInArtwork(point, true);
+    return () => {
+      heldPoint = anchor;
+    };
+  }
+
+  export function holdPoint(
+    point: { x: number; y: number },
+    staysThroughResize: boolean,
+  ): void {
+    heldPoint = pointInArtwork(point, staysThroughResize);
+  }
+
+  /** A zoom still on its way to the point it holds keeps that point when a finger lands. */
+  function isHoldPending(): boolean {
+    return heldPoint !== undefined && heldPoint.appliedZoom === undefined;
+  }
+
+  /** Scrolls the zoomed page by whole pixels, the most WebKit takes, and returns how many of those asked for it used: none while the zoom has yet to come to rest on the point it holds. */
+  export function panBy(by: { x: number; y: number }): {
+    x: number;
+    y: number;
+  } {
+    if (isHoldPending()) {
+      return { x: 0, y: 0 };
+    }
+    heldPoint = undefined;
+    const whole = { x: Math.trunc(by.x), y: Math.trunc(by.y) };
+    scroller?.scrollBy({ left: whole.x, top: whole.y, behavior: "instant" });
+    return whole;
+  }
+
+  const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
+    const release = () => {
+      heldPoint = undefined;
+    };
+    const stopPointer = on(element, "pointerdown", () => {
+      if (!isHoldPending()) {
+        release();
+      }
+    });
+    const stopWheel = on(element, "wheel", release);
+    const stopKey = on(element, "keydown", release);
+    return () => {
+      stopPointer();
+      stopWheel();
+      stopKey();
+    };
+  };
+
+  function keepHeldPoint(scale: number, page: number): void {
     const held = heldPoint;
     heldPoint = undefined;
-    const box = shownPagesBox();
-    if (held === undefined || box === undefined || scale <= RESTING_ZOOM) {
+    if (
+      held === undefined ||
+      !canScroll ||
+      held.page !== page ||
+      (held.appliedZoom !== undefined && held.appliedZoom !== scale)
+    ) {
       return;
+    }
+    const box = held.framedImage?.isConnected
+      ? artworkBox(held.framedImage, rotation)
+      : shownPagesBox();
+    if (box === undefined) return;
+    if (held.staysThroughResize) {
+      heldPoint = { ...held, appliedZoom: scale };
     }
     scroller?.scrollBy({
       left: box.left + held.shareAcross * box.width - held.x,
       top: box.top + held.shareDown * box.height - held.y,
       behavior: "instant",
     });
+  }
+
+  export function canPanAcross(): boolean {
+    return (
+      isOnAPage &&
+      !isBlank &&
+      spaceWidth > 0 &&
+      spread.reduce(
+        (width, index) => width + sizeOf(index, spread, zoom).width,
+        0,
+      ) > spaceWidth
+    );
   }
 
   export function shiftInFlight(): number {
@@ -582,14 +1207,193 @@
     return Number.isNaN(shift) ? 0 : shift - restOf(Number(cell.dataset.turns));
   }
 
-  /** Starts each spread at its top, since a page fitted to the width scrolls down. */
-  function startAtTop(page: number): void {
-    scroller?.scrollTo({ top: 0, left: 0 });
-    scroller?.setAttribute("data-shown-page", String(page + 1));
-  }
+  let lastShown: number | undefined;
+  let couldScroll = false;
 
   $effect(() => {
-    startAtTop(shown);
+    const page = shown;
+    const scrolls = canScroll;
+    const wasScrollable = couldScroll;
+    couldScroll = scrolls;
+    if (scroller === undefined || page === lastShown) {
+      return;
+    }
+    lastShown = page;
+    if (scrolls || wasScrollable) {
+      scroller.scrollTo({ top: 0, left: 0 });
+    }
+    scroller.setAttribute("data-shown-page", String(page + 1));
+  });
+
+  function shownPageBox(page: number): DOMRect | undefined {
+    const box = scroller
+      ?.querySelector('[data-turns="0"]')
+      ?.children.item(spread.indexOf(page))
+      ?.getBoundingClientRect();
+    return box === undefined || box.width === 0 || box.height === 0
+      ? undefined
+      : new DOMRect(box.x - shiftInFlight(), box.y, box.width, box.height);
+  }
+
+  function pageUnder(at: ArtworkPoint): PointOnPage | undefined {
+    return reframe.asLaidOut(() => nearestPageTo(at));
+  }
+
+  function nearestPageTo(at: ArtworkPoint): PointOnPage | undefined {
+    let nearest = Number.POSITIVE_INFINITY;
+    let found: PointOnPage | undefined;
+    for (const page of spread) {
+      const box = shownPageBox(page);
+      if (box === undefined) {
+        continue;
+      }
+      const x = Math.max(0, Math.min(1, (at.x - box.left) / box.width));
+      const y = Math.max(0, Math.min(1, (at.y - box.top) / box.height));
+      const distance = Math.hypot(
+        at.x - box.left - x * box.width,
+        at.y - box.top - y * box.height,
+      );
+      if (distance < nearest) {
+        nearest = distance;
+        found = { page, point: { x, y } };
+      }
+    }
+    return found;
+  }
+
+  function placeOnScreen({
+    page,
+    point,
+  }: PointOnPage): ArtworkPoint | undefined {
+    const box = shownPageBox(page);
+    return box === undefined
+      ? undefined
+      : {
+          x: box.left + point.x * box.width,
+          y: box.top + point.y * box.height,
+        };
+  }
+
+  function isLaidOut(element: HTMLDivElement): boolean {
+    return (
+      element.offsetWidth === outerWidth && element.offsetHeight === outerHeight
+    );
+  }
+
+  const pinched = new PinchedMiddle({
+    pageUnder,
+    placeOf: placeOnScreen,
+    scrollBy: ({ x, y }) => {
+      if (canScroll) {
+        scroller?.scrollBy({ left: x, top: y, behavior: "instant" });
+      }
+    },
+    scrolled: () => ({
+      x: scroller?.scrollLeft ?? 0,
+      y: scroller?.scrollTop ?? 0,
+    }),
+  });
+
+  function holdMiddle(): void {
+    const middle =
+      scroller === undefined || zoom <= RESTING_ZOOM
+        ? undefined
+        : pageUnder(viewportCentre(scroller));
+    heldMiddle =
+      scroller === undefined || middle === undefined
+        ? undefined
+        : { ...middle, left: scroller.scrollLeft, top: scroller.scrollTop };
+  }
+
+  /** The browser also scrolls a page to keep it inside a window that changed size, which is no choice of the reader's, so only a scroll in the size already laid out moves the held point, and only along the way it went. */
+  function followMiddle(element: HTMLDivElement): void {
+    if (heldMiddle === undefined || !isLaidOut(element)) {
+      return;
+    }
+    const { scrollLeft: left, scrollTop: top } = element;
+    const wentAcross = Math.abs(left - heldMiddle.left) >= 1;
+    const wentDown = Math.abs(top - heldMiddle.top) >= 1;
+    if (!wentAcross && !wentDown) {
+      return;
+    }
+    const middle = pageUnder(viewportCentre(element));
+    if (middle === undefined) {
+      return;
+    }
+    const { page, point } = heldMiddle;
+    const isOnAnotherPage = middle.page !== page;
+    heldMiddle = {
+      page: middle.page,
+      point: {
+        x: wentAcross || isOnAnotherPage ? middle.point.x : point.x,
+        y: wentDown || isOnAnotherPage ? middle.point.y : point.y,
+      },
+      left,
+      top,
+    };
+  }
+
+  function returnToMiddle(): void {
+    if (scroller === undefined) {
+      return;
+    }
+    const middle =
+      heldMiddle === undefined ? undefined : placeOnScreen(heldMiddle);
+    if (
+      heldMiddle === undefined ||
+      middle === undefined ||
+      heldPoint !== undefined
+    ) {
+      holdMiddle();
+      return;
+    }
+    scrollToMiddle(scroller, middle);
+    heldMiddle = {
+      ...heldMiddle,
+      left: scroller.scrollLeft,
+      top: scroller.scrollTop,
+    };
+  }
+
+  const followsScrolling: Attachment<HTMLDivElement> = (element) =>
+    on(element, "scroll", () => {
+      followMiddle(element);
+      followPinch();
+    });
+
+  function followPinch(): void {
+    if (scroller !== undefined && isLaidOut(scroller)) {
+      pinched.follow();
+    }
+  }
+
+  $effect(() => onPinchedViewChange(followPinch));
+
+  $effect(() => {
+    const view = { zoom, shown, rotation, crop, fit };
+    untrack(() => {
+      if (view.zoom > RESTING_ZOOM || heldMiddle !== undefined) {
+        holdMiddle();
+      }
+      if (scroller !== undefined && isLaidOut(scroller)) {
+        pinched.take();
+      }
+    });
+  });
+
+  $effect(() => {
+    const room = { width: spaceWidth, height: spaceHeight };
+    untrack(() => {
+      if (room.width > 0 && room.height > 0) {
+        onSettledLayout(() => {
+          if (pinched.restore()) {
+            holdMiddle();
+          } else {
+            returnToMiddle();
+          }
+        });
+      }
+    });
   });
 
   function rangeDown(element: HTMLElement): number {
@@ -605,22 +1409,35 @@
   }
 
   export function place(): SpreadPlace | undefined {
-    return scroller === undefined
+    const surface = scroller;
+    return surface === undefined
       ? undefined
-      : {
+      : onSettledLayout(() => ({
           kind: "spread",
           page: shown,
-          shareDown: shareOf(scroller.scrollTop, rangeDown(scroller)),
-          shareAcross: shareOf(scroller.scrollLeft, rangeAcross(scroller)),
-        };
+          shareDown: shareOf(surface.scrollTop, rangeDown(surface)),
+          shareAcross: shareOf(surface.scrollLeft, rangeAcross(surface)),
+        }));
+  }
+
+  export function restorePlace(target: SpreadPlace): boolean {
+    if (!isSpreadSettled || target.page !== shown || scroller === undefined) {
+      return false;
+    }
+    const surface = scroller;
+    onSettledLayout(() => {
+      surface.scrollTop = target.shareDown * rangeDown(surface);
+      surface.scrollLeft = target.shareAcross * rangeAcross(surface);
+      holdMiddle();
+    });
+    return true;
   }
 
   function resumePlace(): void {
-    if (startingPlace?.page === shown && scroller !== undefined) {
-      scroller.scrollTop = startingPlace.shareDown * rangeDown(scroller);
-      scroller.scrollLeft = startingPlace.shareAcross * rangeAcross(scroller);
+    if (startingPlace !== undefined) {
+      restorePlace(startingPlace);
+      startingPlace = undefined;
     }
-    startingPlace = undefined;
   }
 
   /** Forgets how the page's last image fared, so an image mounted afresh shows only once it decodes and a failure clears once it loads, and a page counts as decoded only while its image is on the page. */
@@ -628,6 +1445,7 @@
     return () => {
       untrack(() => {
         decoded.delete(index);
+        naturalSizes.delete(index);
         failed.delete(index);
         retrying.delete(index);
         retries.delete(index);
@@ -636,6 +1454,8 @@
       return () => {
         untrack(() => {
           decoded.delete(index);
+          decodedInView.delete(index);
+          naturalSizes.delete(index);
         });
       };
     };
@@ -648,14 +1468,19 @@
     return retry === undefined ? url : `${url}?retry=${String(retry)}`;
   }
 
-  function markFailed(index: number): void {
+  function markFailed(index: number, isLate = false): void {
+    if (isLate) {
+      late.add(index);
+    } else {
+      late.delete(index);
+    }
     failed.add(index);
     retrying.delete(index);
   }
 
   function failsWhenStalled(index: number): () => void {
     return () => {
-      markFailed(index);
+      markFailed(index, true);
     };
   }
 
@@ -669,23 +1494,41 @@
     retries.set(index, (retries.get(index) ?? 0) + 1);
   }
 
-  function onFailure(index: number): void {
+  async function onFailure(
+    index: number,
+    page: BookPage,
+    image: HTMLImageElement,
+  ): Promise<void> {
     const tried = retries.get(index) ?? 0;
     if (tried < RETRIES) {
       asked.askAgain(index);
       retries.set(index, tried + 1);
-    } else {
-      markFailed(index);
+      return;
+    }
+    const source = image.getAttribute("src");
+    const isLate = await cameTooLate(page.path).catch(() => false);
+    if (!isOvertaken(image, source)) {
+      markFailed(index, isLate);
     }
   }
 
-  function learnImageSize(image: HTMLImageElement, page: BookPage): void {
-    if (crop !== "whole" || page.size === null) {
-      croppedSizes.set(page.path, {
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-      });
+  export function imageState(
+    path: BookPage["path"],
+  ): Size | "failed" | undefined {
+    if (pages[shown]?.path !== path) {
+      return undefined;
     }
+    if (failed.has(shown)) {
+      return "failed";
+    }
+    return decoded.has(shown) ? naturalSizes.get(shown) : undefined;
+  }
+
+  function learnImageSize(image: HTMLImageElement, page: BookPage): void {
+    deliveredSizes.set(page.path, {
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    });
   }
 
   function isLoaded(image: HTMLImageElement): boolean {
@@ -738,23 +1581,33 @@
     }
   }
 
-  /** Decodes the page again each time it comes into view, as a browser may drop the pixels of an image it has not painted lately. */
+  /** Decodes the page again each time it comes into view, as a browser may drop the pixels of an image it has not painted lately, except a page drawn off screen, which counts as drawn two frames later, once Chromium has painted it. */
   function decodeOnEntry(
     index: number,
-    isInView: boolean,
+    view: "hidden" | "ahead" | "entry",
   ): Attachment<HTMLImageElement> {
     return (image) => {
-      untrack(() => {
-        decodedInView.delete(index);
-      });
-      if (!isInView) {
+      if (view === "hidden") {
+        untrack(() => {
+          decodedInView.delete(index);
+        });
         return;
       }
       imagesInView.add(image);
-      if (isLoaded(image)) {
-        void decode(image, index);
+      let frame = 0;
+      if (!untrack(() => decodedInView.has(index))) {
+        if (view === "ahead") {
+          frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(() => {
+              decodedInView.add(index);
+            });
+          });
+        } else if (isLoaded(image)) {
+          void decode(image, index);
+        }
       }
       return () => {
+        cancelAnimationFrame(frame);
         imagesInView.delete(image);
       };
     };
@@ -851,55 +1704,93 @@
 
 <div class={["absolute inset-none contain-paint", READER_GROUNDS[background]]}>
   <div
+    {@attach pansWhenFocused}
+    {...panRegion}
+    style:direction={fit === "original"
+      ? isReversed
+        ? "rtl"
+        : "ltr"
+      : undefined}
     bind:this={scroller}
+    {@attach releasesZoomAnchor}
+    {@attach followsScrolling}
     bind:clientWidth={spaceWidth}
     bind:clientHeight={spaceHeight}
+    bind:offsetWidth={outerWidth}
+    bind:offsetHeight={outerHeight}
     class={[
       "absolute inset-none grid",
-      fit === "screen" && zoom === 1
-        ? "overflow-hidden"
-        : "overflow-auto overscroll-contain",
+      canScroll ? "overflow-auto" : "overflow-hidden",
+      canScroll && !isPinched && "overscroll-contain",
+      canPanWithKeys &&
+        "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
     ]}
   >
+    {#if canPanWithKeys}
+      <span id={panHintId} hidden>{m.reader_page_pan_hint()}</span>
+    {/if}
     {#each cells as cell (cell.spread[0])}
       {@const isNeighbour = cell.offset !== 0}
+      {@const isBoxedAlone = isNeighbour || drawsPagesAhead}
       {@const isOnScreen = isPainted(cell.offset)}
       {@const isHeldUp = isHeld(cell)}
-      {@const isInView = isOnScreen || !isNeighbour || isHeldUp}
+      {@const isDrawnAhead = isDrawnOffScreen(cell)}
+      {@const imageView =
+        isOnScreen || !isNeighbour || isHeldUp
+          ? "entry"
+          : isDrawnAhead
+            ? "ahead"
+            : "hidden"}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
+        style:direction={fit === "original" ? "ltr" : undefined}
         data-turns={isOnScreen ? cell.offset : undefined}
         class={[
           "flex",
-          isNeighbour
+          isBoxedAlone
             ? "fixed inset-s-none inset-bs-none overflow-hidden"
             : "col-start-1 row-start-1",
-          ((!isOnScreen && !isHeldUp) || isHiddenUnderHeld(cell)) &&
+          ((!isOnScreen && !isHeldUp && !isDrawnAhead) ||
+            isHiddenUnderHeld(cell)) &&
             "invisible",
+          isNextToShown(cell) && "will-change-transform",
           isReversed && "flex-row-reverse",
         ]}
         style:translate={placeOf(isHeldUp ? 0 : cell.offset)}
         style:min-width="{spaceWidth}px"
         style:min-height="{spaceHeight}px"
-        style:width={isNeighbour ? `${String(spaceWidth)}px` : "max-content"}
-        style:height={isNeighbour ? `${String(spaceHeight)}px` : undefined}
+        style:width={isBoxedAlone ? `${String(spaceWidth)}px` : "max-content"}
+        style:height={isBoxedAlone ? `${String(spaceHeight)}px` : "max-content"}
       >
         {#each cell.spread as index (index)}
+          {@const angle = rotationFor(cell.spread)}
           {@const page = pages[index]}
           {#if page !== undefined}
-            {@const size = sizeOf(
-              index,
-              cell.spread,
-              isNeighbour ? RESTING_ZOOM : zoom,
-            )}
+            {@const frame =
+              guidedPanel !== undefined &&
+              !isNeighbour &&
+              index === shown &&
+              !isBlank
+                ? framePanel(guidedPanel, {
+                    width: spaceWidth,
+                    height: spaceHeight,
+                  })
+                : undefined}
+            {@const frameBox =
+              frame === undefined ? undefined : unturnedBox(frame, angle)}
+            {@const size =
+              frame?.viewport ??
+              sizeOf(index, cell.spread, isNeighbour ? RESTING_ZOOM : zoom)}
             {@const isShown = spread.includes(index)}
             <div
               class={[
                 "relative my-auto shrink-0 reader-page-size",
+                frame !== undefined && "overflow-hidden",
                 isReversed
                   ? "first:me-auto last:ms-auto"
                   : "first:ms-auto last:me-auto",
                 !isLeftOnGround(index) && pageCell.ground,
+                frame === undefined && angle !== 0 && "overflow-clip",
               ]}
               data-on-ground={isLeftOnGround(index) ? "" : undefined}
               style:--page-inline="{size.width}px"
@@ -920,7 +1811,7 @@
                   </span>
                 </div>
               {:else}
-                {#if isInView && !isReady(index)}
+                {#if imageView !== "hidden" && !isReady(index)}
                   <div
                     data-page-loading
                     aria-hidden="true"
@@ -945,9 +1836,18 @@
                   </div>
                 {/if}
                 <img
+                  data-page-artwork=""
+                  data-page-rotation={angle === 0 ? undefined : ""}
+                  style:rotate={angle === 0 ? undefined : `${String(angle)}deg`}
+                  style:--turned-artwork-width={isSideways(angle)
+                    ? `${String(size.height)}px`
+                    : undefined}
+                  style:--turned-artwork-height={isSideways(angle)
+                    ? `${String(size.width)}px`
+                    : undefined}
                   {@attach freshImage(index)}
                   {@attach asked.freshImage(index)}
-                  {@attach decodeOnEntry(index, isInView)}
+                  {@attach decodeOnEntry(index, imageView)}
                   {@attach asked.loadWhenAsked(
                     index,
                     sourceOf(page, index),
@@ -956,21 +1856,49 @@
                   data-decoded={decodedInView.has(index) ? "" : undefined}
                   alt={m.reader_page({ page: index + 1 })}
                   aria-hidden={isShown ? undefined : "true"}
+                  data-guided-panel={frame === undefined ? undefined : ""}
+                  style:max-width={frame === undefined ? undefined : "none"}
+                  style:width={frameBox === undefined
+                    ? undefined
+                    : `${String(frameBox.width)}px`}
+                  style:height={frameBox === undefined
+                    ? undefined
+                    : `${String(frameBox.height)}px`}
+                  style:left={frameBox === undefined
+                    ? undefined
+                    : `${String(frameBox.left)}px`}
+                  style:top={frameBox === undefined
+                    ? undefined
+                    : `${String(frameBox.top)}px`}
                   decoding="async"
                   draggable="false"
+                  style:filter={artworkFilter}
                   class={[
-                    "relative object-contain select-none block-full inline-full",
+                    "select-none",
+                    PAGE_FILTER_MOTION,
+                    artworkFilter !== undefined && PAGE_FILTER_LAYER,
+                    frame === undefined
+                      ? "relative object-contain block-full inline-full"
+                      : "absolute",
                     !decoded.has(index) && "invisible",
                   ]}
                   onload={(event) => {
                     if (event.currentTarget instanceof HTMLImageElement) {
+                      naturalSizes.set(index, {
+                        width: event.currentTarget.naturalWidth,
+                        height: event.currentTarget.naturalHeight,
+                      });
                       learnImageSize(event.currentTarget, page);
                       void decode(event.currentTarget, index);
                     }
                   }}
                   onerror={(event) => {
-                    if (event.currentTarget.isConnected) {
-                      onFailure(index);
+                    const image = event.currentTarget;
+                    if (
+                      image instanceof HTMLImageElement &&
+                      image.isConnected
+                    ) {
+                      void onFailure(index, page, image);
                     }
                   }}
                 />
@@ -980,24 +1908,29 @@
         {/each}
       </div>
     {/each}
-    <div
-      class="sticky inset-s-none inset-bs-none col-start-1 row-start-1"
-      style:width="{spaceWidth}px"
-      style:height="{spaceHeight}px"
-    >
-      {@render overlay()}
-      <PageProblem
-        failedPage={failedInSpread}
-        retryingPage={retryingInSpread}
-        slowPage={isSlowSaid ? loadingInSpread : undefined}
-        surface={problemPage !== undefined && isLeftOnGround(problemPage)
-          ? background
-          : pageCell.surface}
-        {bookTitle}
-        onTryAgain={tryAgain}
-        {onNextPage}
-        {onFocusLeft}
-      />
+    <div class={OVER_THE_PAGE}>
+      <div
+        class="sticky inset-s-none inset-bs-none"
+        style:width="{spaceWidth}px"
+        style:height="{spaceHeight}px"
+      >
+        {@render overlay()}
+        <div dir={uiDirection} class="contents">
+          <PageProblem
+            failedPage={failedInSpread}
+            retryingPage={retryingInSpread}
+            slowPage={isSlowSaid ? loadingInSpread : undefined}
+            isLate={failedInSpread !== undefined && late.has(failedInSpread)}
+            surface={problemPage !== undefined && isLeftOnGround(problemPage)
+              ? background
+              : pageCell.surface}
+            {bookTitle}
+            onTryAgain={tryAgain}
+            {onNextPage}
+            {onFocusLeft}
+          />
+        </div>
+      </div>
     </div>
     {#if pageLight !== undefined}
       <div class="pointer-events-none fixed inset-none mix-blend-multiply">
@@ -1019,7 +1952,13 @@
         style:width="{spaceWidth}px"
         style:height="{spaceHeight}px"
       >
-        {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+        <div dir={uiDirection} class="contents">
+          <BuiltAfterTheTurn
+            isNeeded={!isNeighbour || (isOnScreen && flight === undefined)}
+          >
+            {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+          </BuiltAfterTheTurn>
+        </div>
       </div>
     {/each}
   </div>

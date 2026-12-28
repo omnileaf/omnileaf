@@ -15,7 +15,7 @@ import {
   refused,
 } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 
 const CATEGORIES = [
   { id: "reading", name: "Reading" },
@@ -129,6 +129,7 @@ async function renameTag(
     await rename.click();
   }
   const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+  await settle(dialog);
   await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
   await dialog.getByRole("button", { name: "Rename" }).click();
   return dialog;
@@ -283,6 +284,7 @@ test.describe("library tabs the core refuses to change", () => {
     await page.goto("/settings/library/tabs");
     await page.getByRole("button", { name: "New category" }).click();
     const dialog = page.getByRole("dialog", { name: "New category" });
+    await settle(dialog);
     await dialog.getByRole("textbox", { name: "Name" }).fill("Seinen");
 
     await dialog.getByRole("button", { name: "Add" }).click();
@@ -347,6 +349,7 @@ test.describe(
       await page.goto("/settings/library/tabs");
       await page.getByRole("button", { name: "New category" }).click();
       const dialog = page.getByRole("dialog", { name: "New category" });
+      await settle(dialog);
       await dialog.getByRole("textbox", { name: "Name" }).fill("Seinen");
 
       await dialog.getByRole("button", { name: "Add" }).click();

@@ -1,4 +1,5 @@
 import {
+  ArchiveArrowUp,
   BookOpen,
   HardDrive,
   Info,
@@ -20,6 +21,7 @@ export type SettingsRoute =
   | "/(app)/settings/appearance"
   | "/(app)/settings/reading"
   | "/(app)/settings/privacy"
+  | "/(app)/settings/backups"
   | "/(app)/settings/storage"
   | "/(app)/settings/general"
   | "/(app)/settings/advanced"
@@ -54,6 +56,7 @@ export interface ParentPage {
 export interface SectionSummary {
   readonly text: string;
   readonly lang?: Locale;
+  readonly isWarning?: boolean;
 }
 
 export type SectionChip = "grey" | "blue" | "green" | "orange";
@@ -66,6 +69,7 @@ export interface SettingsSection {
   /** The colour of the section's tile in the iOS Settings list. */
   readonly chip: SectionChip;
   readonly isAndroidOnly?: boolean;
+  readonly isAndroidPhoneOnly?: boolean;
 }
 
 export interface ComingSoonSection {
@@ -148,6 +152,15 @@ const PRIVACY: SettingsSection = {
   chip: "blue",
 };
 
+const BACKUPS: SettingsSection = {
+  route: "/(app)/settings/backups",
+  label: m.backups_title,
+  icon: ArchiveArrowUp,
+  iconName: "archive-restore",
+  chip: "grey",
+  isAndroidPhoneOnly: true,
+};
+
 const STORAGE: SettingsSection = {
   route: "/(app)/settings/storage",
   label: m.storage_title,
@@ -187,7 +200,10 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     sections: [LIBRARY, READING],
     comingSoon: [TRACKERS],
   },
-  { heading: m.settings_group_data, sections: [PRIVACY, STORAGE, ADVANCED] },
+  {
+    heading: m.settings_group_data,
+    sections: [PRIVACY, BACKUPS, STORAGE, ADVANCED],
+  },
   { androidHeading: m.about_title, sections: [ABOUT] },
 ];
 
@@ -197,8 +213,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] =
 export function sectionsShown(
   sections: readonly SettingsSection[],
   drawsAndroidLists: boolean,
+  isAndroidPhone: boolean,
 ): readonly SettingsSection[] {
-  return drawsAndroidLists
-    ? sections
-    : sections.filter(({ isAndroidOnly }) => isAndroidOnly !== true);
+  return sections.filter(
+    ({ isAndroidOnly, isAndroidPhoneOnly }) =>
+      (drawsAndroidLists || isAndroidOnly !== true) &&
+      (isAndroidPhone || isAndroidPhoneOnly !== true),
+  );
 }

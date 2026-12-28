@@ -175,3 +175,27 @@ test.each(
     expect(card.actions).not.toHaveLength(0);
   },
 );
+
+test.each([
+  ["missing", ["Find the folder"]],
+  ["lostAccess", ["Choose it again"]],
+  ["looksEmpty", ["Find the folder"]],
+] as const)(
+  "offers only the ways out it is given for a folder that is %s",
+  (kind, offered) => {
+    const find = vi.fn();
+    const missing = { ...OLD_COMICS, problem: { kind } };
+    const { actions } = missingFolderCardOf({
+      missing,
+      shown: missing,
+      isStillFailing: false,
+      handlers: { find },
+      platform: "linux",
+      isAndroidPhone: false,
+    });
+
+    expect(actions.map(({ label }) => label)).toEqual(offered);
+    actions[0]?.run();
+    expect(find).toHaveBeenCalledOnce();
+  },
+);

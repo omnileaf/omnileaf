@@ -83,7 +83,7 @@
     <Switch
       bind:checked={() => isOn, onToggle}
       {disabled}
-      aria-labelledby="{id}-label"
+      aria-label={label}
       aria-describedby={description === undefined
         ? undefined
         : `${id}-description`}
@@ -95,7 +95,7 @@
     data-setting-row
     bind:checked={() => isOn, onToggle}
     {disabled}
-    aria-labelledby="{id}-label"
+    aria-label={label}
     aria-describedby={description === undefined
       ? undefined
       : `${id}-description`}

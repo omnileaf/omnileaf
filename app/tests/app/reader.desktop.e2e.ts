@@ -4,14 +4,15 @@ import { useAppSession } from "./app-session.ts";
 import { pageShownScript } from "./page-shown.ts";
 import {
   BACK_TO_THE_SERIES,
-  FIRST_SERIES_COVER,
   goBackToTheLibrary,
   NEXT_PAGE,
+  openFirstSeriesCover,
   openSampleBook,
   openSampleSeries,
   pageCountOf,
   sampleBookEntry,
   sampleBookLink,
+  sampleBookTitle,
   showTheBooks,
   shownPageCount,
 } from "./sample-book.ts";
@@ -20,7 +21,7 @@ import { xpath } from "./webdriver.ts";
 const FIRST_BOOK_LINK = sampleBookLink(1);
 const SERIES_HEADING = xpath("//h1[normalize-space()='Sample Series 01']");
 const FIRST_BOOK_HEADING = xpath(
-  "//main//h1[normalize-space()='Sample Series 01 v01']",
+  `//main//h1[normalize-space()='${sampleBookTitle(1)}']`,
 );
 const PAGE_COUNT_SHOWN = pageCountOf(8);
 
@@ -67,7 +68,7 @@ test("shows on the series page the page reached once back from the book through 
   );
 
   await goBackToTheLibrary(appSession());
-  await (await appSession().waitFor(FIRST_SERIES_COVER)).click();
+  await openFirstSeriesCover(appSession());
 
   await appSession().waitFor(SERIES_HEADING);
   await showTheBooks(appSession());
@@ -78,7 +79,7 @@ test("shows on the series page the page reached once back from the book through 
   );
   const upNext = await appSession().waitFor(
     xpath(
-      `//main//a[@aria-label='Continue Sample Series 01 v01 at page ${String(reached)}']`,
+      `//main//a[@aria-label='Continue ${sampleBookTitle(1)} at page ${String(reached)}']`,
     ),
   );
   expect(await row.text()).toContain(`Page ${String(reached)}`);
@@ -118,7 +119,7 @@ test("shows on the series page the page reached in a book started before once it
   );
   const upNext = await appSession().waitFor(
     xpath(
-      `//main//a[@aria-label='Continue Sample Series 01 v01 at page ${String(reached)}']`,
+      `//main//a[@aria-label='Continue ${sampleBookTitle(1)} at page ${String(reached)}']`,
     ),
   );
   expect(await row.text()).toContain(`Page ${String(reached)}`);

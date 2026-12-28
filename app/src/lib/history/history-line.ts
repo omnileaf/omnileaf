@@ -44,6 +44,30 @@ const WHEN_BY_GROUP = {
   earlier: "date",
 } as const satisfies Record<HistoryGroupName, keyof WhenFormats>;
 
+export function historyWhen(
+  entry: Pick<HistoryEntry, "startedAtMs" | "utcOffsetMinutes">,
+  group: HistoryGroupName,
+  formats: WhenFormats,
+): string {
+  return formats[WHEN_BY_GROUP[group]].format(onThatClock(entry));
+}
+
+export const TITLE_END = " ·";
+
+/** Keeps the separator with the title's last word where the title can wrap. */
+export const JOINED_TITLE_END = "\u00A0·";
+
+export function leftOffWords(
+  entry: Pick<HistoryEntry, "readTo" | "startedAtMs" | "utcOffsetMinutes">,
+  group: HistoryGroupName,
+  formats: WhenFormats,
+): string {
+  return m.history_left_off({
+    where: whereLeft(entry),
+    when: historyWhen(entry, group, formats),
+  });
+}
+
 export function historyLine(
   entry: Pick<
     HistoryEntry,
@@ -55,6 +79,6 @@ export function historyLine(
   return m.history_entry_line({
     book: entry.bookTitle,
     where: whereLeft(entry),
-    when: formats[WHEN_BY_GROUP[group]].format(onThatClock(entry)),
+    when: historyWhen(entry, group, formats),
   });
 }

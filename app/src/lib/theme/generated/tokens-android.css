@@ -39,6 +39,14 @@
   --native-ease-effects: linear(0, 0.016 2%, 0.08 5%, 0.26, 0.45, 0.605, 0.726, 0.815 33%, 0.89, 0.935 47%, 0.972 58%, 0.996, 1);
   --native-ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
   --native-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --native-duration-pulse: 2s;
+  --native-ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);
+  --native-ease-in-out: ease-in-out;
+  --native-ease-steady: linear;
+  --native-delay-ready-check: 300ms;
+  --native-delay-ready-leaf: 600ms;
+  --native-delay-ready-shelf: 300ms;
+  --native-delay-ready-shelf-step: 60ms;
   --native-color-glass: var(--card);
   --native-blur-glass: 0px;
   --native-shadow-shadow-glass: none;
@@ -174,22 +182,22 @@
   --native-text-button-large: calc(1rem * var(--text-scale));
   --native-leading-button-large: 1.5;
   --native-tracking-button-large: calc(0.15px * var(--shown-text-scale));
-  --native-text-page-title: calc(1.5rem * var(--text-scale));
+  --native-text-page-title: calc(1.5rem * var(--title-scale) + var(--title-growth));
   --native-leading-page-title: calc(32 / 24);
   --native-weight-page-title: var(--font-weight-regular);
   --native-tracking-page-title: 0;
-  --native-text-large-title: calc(1.5rem * var(--text-scale));
+  --native-text-large-title: calc(1.5rem * var(--title-scale) + var(--title-growth));
   --native-leading-large-title: calc(32 / 24);
   --native-weight-large-title: var(--font-weight-regular);
   --native-tracking-large-title: 0;
-  --native-text-bar-title: calc(1.375rem * var(--text-scale));
+  --native-text-bar-title: calc(1.375rem * var(--title-scale) + var(--title-growth));
   --native-leading-bar-title: calc(28 / 22);
   --native-weight-bar-button: var(--font-weight-medium);
   --native-weight-bar-badge: var(--font-weight-semibold);
   --native-weight-tile-title: var(--font-weight-regular);
   --native-weight-bar-title: var(--font-weight-regular);
   --native-tracking-bar-title: 0;
-  --native-text-title-bar-title: calc(1.375rem * var(--text-scale));
+  --native-text-title-bar-title: calc(1.375rem * var(--title-scale) + var(--title-growth));
   --native-leading-title-bar-title: calc(28 / 22);
   --native-weight-title-bar-title: var(--font-weight-regular);
   --native-tracking-title-bar-title: 0;
@@ -252,6 +260,8 @@
   --native-leading-tab: calc(16 / 12);
   --native-weight-tab: var(--font-weight-medium);
   --native-tracking-tab: calc(0.5px * var(--shown-text-scale));
+  --native-text-tab-bar-label: calc(0.75rem * var(--tab-bar-label-growth) / var(--system-font-scale, 1));
+  --native-tracking-tab-bar-label: calc(0.5px * var(--tab-bar-label-growth));
   --native-text-search-field: calc(1rem * var(--text-scale));
   --native-leading-search-field: calc(24 / 16);
   --native-weight-search-field: var(--font-weight-regular);
@@ -259,6 +269,7 @@
   --native-radius-cover: 4px;
   --native-radius-picked-tile: 8px;
   --native-spacing-read-mark: 1.5rem;
+  --native-color-cover-shade: rgba(0, 0, 0, 0.88);
   --native-radius-cover-badge: var(--radius-label-badge);
   --native-spacing-cover-badge: 16px;
   --native-color-veil: color-mix(in oklch, color-mix(in oklch, oklch(0 0 0) 78%, var(--primary)) 68%, transparent);
@@ -364,6 +375,7 @@
   --native-spacing-search-field-gap: 12px;
   --native-shadow-notice-lift: 0px 1px 3px 0px rgba(0, 0, 0, 0.3), 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
   --native-shadow-toolbar-lift: 0px 1px 3px 0px rgba(0, 0, 0, 0.3), 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
+  --native-shadow-back-preview-lift: 0px 1px 3px 0px rgba(0, 0, 0, 0.3), 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
   --native-spacing-notice-inline: 16px;
   --native-spacing-notice-top: 0px;
   --native-color-info-bar: transparent;
@@ -391,7 +403,7 @@
   --native-spacing-info-bar-stacked-end: 0px;
   --native-spacing-info-bar-floating-top: 0px;
   --native-spacing-continue-cover: 64px;
-  --native-text-end-title: calc(1.75rem * var(--text-scale));
+  --native-text-end-title: calc(1.75rem * var(--title-scale) + var(--title-growth));
   --native-leading-end-title: calc(36 / 28);
   --native-tracking-end-title: 0px;
   --native-weight-end-title: var(--font-weight-regular);
@@ -399,11 +411,11 @@
   --native-leading-end-stat: calc(32 / 24);
   --native-tracking-end-stat: 0px;
   --native-weight-end-stat: var(--font-weight-regular);
-  --native-text-end-book: calc(1.375rem * var(--text-scale));
+  --native-text-end-book: calc(1.375rem * var(--title-scale) + var(--title-growth));
   --native-leading-end-book: calc(28 / 22);
   --native-tracking-end-book: 0px;
   --native-weight-end-book: var(--font-weight-regular);
-  --native-text-end-card-title: calc(1.375rem * var(--text-scale));
+  --native-text-end-card-title: calc(1.375rem * var(--title-scale) + var(--title-growth));
   --native-leading-end-card-title: calc(28 / 22);
   --native-tracking-end-card-title: 0px;
   --native-weight-end-card-title: var(--font-weight-regular);
@@ -533,7 +545,7 @@
   --native-shadow-field-rim: none;
   --native-spacing-text-field-block-tall: var(--spacing-sm);
   --native-spacing-text-field-tall: var(--spacing-textarea);
-  --native-text-first-launch-title: calc(1.75rem * var(--text-scale));
+  --native-text-first-launch-title: calc(1.75rem * var(--title-scale) + var(--title-growth));
   --native-leading-first-launch-title: calc(36 / 28);
   --native-weight-first-launch-title: var(--font-weight-regular);
   --native-tracking-first-launch-title: 0;
@@ -636,7 +648,6 @@
   --native-color-button-destructive-hover: #a8383614;
   --native-color-button-destructive-pressed: #a838361a;
   --native-color-reader-guide-menu-zone: #e2eae2e6;
-  --native-color-back-preview-scrim: rgba(0, 0, 0, 0.2);
   --native-color-on-top-bar: #2c352e;
   --native-color-top-bar-scrolled: #e9f0e8;
   --native-color-top-bar-scrolled-edge: transparent;
@@ -646,6 +657,7 @@
   --native-color-on-bar-badge: #fff7f6;
   --native-color-tab-bar: #e9f0e8;
   --native-color-tab-pill: #d0e8d7;
+  --native-color-slider-rest: #d0e8d7;
   --native-color-accent-soft: #d0e8d7;
   --native-color-jump-current: #d0e8d7;
   --native-color-on-jump-current: #415749;
@@ -739,7 +751,6 @@
   --native-color-button-destructive-hover: #fa746f14;
   --native-color-button-destructive-pressed: #fa746f1a;
   --native-color-reader-guide-menu-zone: #1a211ce6;
-  --native-color-back-preview-scrim: rgba(0, 0, 0, 0.8);
   --native-color-on-top-bar: #dee8df;
   --native-color-top-bar-scrolled: #141b17;
   --native-color-top-bar-scrolled-edge: transparent;
@@ -749,6 +760,7 @@
   --native-color-on-bar-badge: #490006;
   --native-color-tab-bar: #141b17;
   --native-color-tab-pill: #2b4033;
+  --native-color-slider-rest: #2b4033;
   --native-color-accent-soft: #2b4033;
   --native-color-jump-current: #2b4033;
   --native-color-on-jump-current: #adc5b4;
@@ -826,6 +838,7 @@
   --native-color-on-bar-button: #3c453e;
   --native-color-bar-badge: #811b1d;
   --native-color-on-bar-badge: #ffceca;
+  --native-color-slider-rest: #647a6b;
   --native-color-on-tab: #3c453e;
   --native-color-on-tab-current: #114c32;
   --native-color-on-tab-bar-current: #33473b;
@@ -886,6 +899,7 @@
   --native-color-on-bar-button: #b1bbb3;
   --native-color-bar-badge: #ff9f99;
   --native-color-on-bar-badge: #60000a;
+  --native-color-slider-rest: #647a6b;
   --native-color-on-tab: #b1bbb3;
   --native-color-on-tab-current: #a4d1b4;
   --native-color-on-tab-bar-current: #b4ccbb;
@@ -946,6 +960,7 @@
   --native-color-on-bar-button: #1d2620;
   --native-color-bar-badge: #510007;
   --native-color-on-bar-badge: #ffcfcb;
+  --native-color-slider-rest: #42574a;
   --native-color-on-tab: #1d2620;
   --native-color-on-tab-current: #002a18;
   --native-color-on-tab-bar-current: #14281d;
@@ -1006,6 +1021,7 @@
   --native-color-on-bar-button: #dee8df;
   --native-color-bar-badge: #ffdedb;
   --native-color-on-bar-badge: #60000a;
+  --native-color-slider-rest: #92a999;
   --native-color-on-tab: #dee8df;
   --native-color-on-tab-current: #c2f0d2;
   --native-color-on-tab-bar-current: #d3ebda;
@@ -1076,6 +1092,7 @@
   --native-color-on-bar-button: var(--android-wallpaper-light-on-surface-variant);
   --native-color-tab-bar: var(--android-wallpaper-light-surface-container);
   --native-color-tab-pill: var(--android-wallpaper-light-secondary-container);
+  --native-color-slider-rest: var(--android-wallpaper-light-secondary-container);
   --native-color-accent-soft: var(--android-wallpaper-light-secondary-container);
   --native-color-jump-current: var(--android-wallpaper-light-secondary-container);
   --native-color-on-jump-current: var(--android-wallpaper-light-on-secondary-container);
@@ -1157,6 +1174,7 @@
   --native-color-on-bar-button: var(--android-wallpaper-dark-on-surface-variant);
   --native-color-tab-bar: var(--android-wallpaper-dark-surface-container);
   --native-color-tab-pill: var(--android-wallpaper-dark-secondary-container);
+  --native-color-slider-rest: var(--android-wallpaper-dark-secondary-container);
   --native-color-accent-soft: var(--android-wallpaper-dark-secondary-container);
   --native-color-jump-current: var(--android-wallpaper-dark-secondary-container);
   --native-color-on-jump-current: var(--android-wallpaper-dark-on-secondary-container);

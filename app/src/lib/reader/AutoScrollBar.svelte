@@ -176,8 +176,9 @@
 {/snippet}
 
 <div class={cn(look.place, isTucked && look.tucked)}>
-  <section
+  <div
     bind:this={section}
+    role={look.role}
     aria-labelledby={titleId}
     class={look.bar}
     {...tuckEvents}
@@ -250,6 +251,6 @@
         />
       </button>
     </div>
-  </section>
+  </div>
 </div>
 <p class="sr-only" aria-live="polite">{announcement}</p>

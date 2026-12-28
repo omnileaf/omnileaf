@@ -11,19 +11,24 @@ import {
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
 import {
   APP_PAGES,
+  appPageShown,
   expect,
   onPlatform,
   LARGEST_TEXT_SCALE,
   NOTHING_READ_THIS_WEEK,
   setTextScale,
+  settle,
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
+  MEDIUM_MIN_WIDTH,
 } from "./fixtures.ts";
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { foundByTitle } from "./found-series.ts";
+import { goToReturningStep, RETURNING_STEPS } from "./first-launch-steps.ts";
+import { sampleLibraryOn } from "./screens.ts";
 
 const PAGES = [
   ...APP_PAGES,
@@ -36,6 +41,7 @@ const PAGES = [
   "/settings/privacy/screenshot-mode",
 ] as const;
 const PLATFORMS = ["ios", "android"] as const;
+const FIELD_BOX = '[data-slot="input-group"]';
 const GLYPH_OVERSHOOT = 4;
 const IPAD_LANDSCAPE = { width: 1180, height: 820 };
 const PHONE_WIDTHS = [390, 360];
@@ -84,6 +90,8 @@ function historyEntry(
   return {
     book: `0190a3e4-0000-8000-8000-00000000000${String(number)}`,
     bookTitle: `Sample Series 0${String(number)} v0${String(number)}`,
+    kind: null,
+    numbers: null,
     series: `0190a3e4-0000-8000-8001-00000000000${String(number)}`,
     seriesNumber: number,
     seriesTitle: `Sample Series 0${String(number)}`,
@@ -220,7 +228,7 @@ for (const platform of PLATFORMS) {
             window.localStorage.setItem("omnileaf.language", chosen);
           }, language);
           await page.goto(path);
-          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await appPageShown(page);
 
           await expectNothingSpills(page);
         });
@@ -231,7 +239,7 @@ for (const platform of PLATFORMS) {
       }) => {
         await page.setViewportSize(IPAD_LANDSCAPE);
         await page.goto(path);
-        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await appPageShown(page);
 
         await expectNothingSpills(page);
       });
@@ -325,10 +333,48 @@ for (const platform of PLATFORMS) {
         page.getByRole("button", { name: /^Remove the/ }),
       ).toHaveCount(3);
 
-      expect(await sidewaysOverflow(page, '[data-slot="input-group"]')).toEqual(
-        [],
-      );
+      expect(await sidewaysOverflow(page, FIELD_BOX)).toEqual([]);
       expect(await textSpillingDown(page)).toEqual([]);
+    });
+
+    test("keeps every filter in reach inside the search field as filters come and go", async ({
+      page,
+    }) => {
+      const field = page.getByLabel("Search your library", { exact: true });
+      const filters = page.getByRole("button", { name: /^Remove the/ });
+      const expectEveryFilterInReach = async (
+        names: readonly string[],
+        when: string,
+      ): Promise<void> => {
+        await expect(filters, when).toHaveCount(names.length);
+        await settle(page.getByRole("main"));
+        expect(await sidewaysOverflow(page, FIELD_BOX), when).toEqual([]);
+        expect(await textSpillingDown(page), when).toEqual([]);
+        for (const name of names) {
+          await page
+            .getByRole("button", { name: `Remove the ${name} filter` })
+            .click({ trial: true });
+        }
+      };
+      await page.goto("/search");
+      await field.pressSequentially("unread started finished harbour");
+      await expectEveryFilterInReach(
+        ["Unread", "Started", "Finished"],
+        "as typed",
+      );
+
+      await page
+        .getByRole("button", { name: "Remove the Unread filter" })
+        .tap();
+      await expectEveryFilterInReach(["Started", "Finished"], "one removed");
+
+      await field.press("Home");
+      await field.pressSequentially("unread ");
+      await expectEveryFilterInReach(
+        ["Started", "Finished", "Unread"],
+        "one added again",
+      );
+      await expect(field).toHaveValue("harbour");
     });
 
     test("keeps every tab inside the floating bar on a 360 point iPhone", async ({
@@ -529,5 +575,31 @@ for (const platform of PLATFORMS) {
         });
       }
     });
+
+    if (platform === "android") {
+      test.describe("on the first launch of someone coming back", () => {
+        test.use({
+          backend: sampleLibraryOn(platform, {
+            launch: "first",
+            home: "backups",
+          }),
+        });
+
+        for (const step of RETURNING_STEPS) {
+          test(`fits the ${step} step without spilling`, async ({
+            page,
+            viewport,
+          }) => {
+            test.skip(
+              (viewport?.width ?? 0) >= MEDIUM_MIN_WIDTH,
+              "only an Android phone shows it",
+            );
+            await goToReturningStep(page, step);
+
+            await expectNothingSpills(page);
+          });
+        }
+      });
+    }
   });
 }

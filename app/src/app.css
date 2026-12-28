@@ -289,7 +289,7 @@
   --text-dialog-title--line-height: 1.3;
   --text-sheet-title: calc(1.25rem * var(--text-scale));
   --text-sheet-title--line-height: 1.3;
-  --text-headline: calc(1.5rem * var(--text-scale));
+  --text-headline: calc(1.5rem * var(--title-scale) + var(--title-growth));
   --text-headline--line-height: 1.25;
   --text-display: calc(1.75rem * var(--text-scale));
   --text-display--line-height: 1.2;
@@ -322,13 +322,13 @@
 
   --text-search-wide: calc(1.0625rem * var(--text-scale));
   --text-search-wide--line-height: calc(1.5 / 1.0625);
-  --text-heading: calc(1.375rem * var(--text-scale));
+  --text-heading: calc(1.375rem * var(--title-scale) + var(--title-growth));
   --text-heading--line-height: calc(1.75 / 1.375);
   --text-quick-open: calc(1.125rem * var(--text-scale));
   --text-quick-open--line-height: calc(1.5 / 1.125);
   --text-overline: calc(0.6875rem * var(--text-scale));
   --text-overline--line-height: calc(1 / 0.6875);
-  --text-series-title: calc(1.5rem * var(--text-scale));
+  --text-series-title: calc(1.5rem * var(--title-scale) + var(--title-growth));
   --text-series-title--line-height: 1.15;
   --text-series-title-tablet: calc(1.75rem * var(--text-scale));
   --text-series-title-tablet--line-height: 1.15;
@@ -343,7 +343,7 @@
   --leading-setup-body: 1.25rem;
   --text-app-name: calc(1.5rem * var(--text-scale));
   --text-app-name--line-height: calc(2 / 1.5);
-  --text-page-title: calc(1.875rem * var(--text-scale));
+  --text-page-title: calc(1.875rem * var(--title-scale) + var(--title-growth));
   --text-page-title--line-height: 1.1;
   --text-crash-screen-title: calc(1.5rem * var(--text-scale));
   --text-crash-screen-title--line-height: 1.25;
@@ -383,12 +383,14 @@
   --spacing-icon-badge: 3rem;
   --spacing-dialog: 26.25rem;
   --spacing-choice-dialog: 19.5rem;
+  --spacing-reader-crop: 48dvh;
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
   --spacing-android-dialog-field: 15rem;
   --spacing-android-dialog-limit: calc(100% - 2 * var(--spacing-xl));
   --spacing-report-screenshot-check: 25.6875rem;
   --spacing-android-field: min(15rem, 100%);
+  --spacing-android-field-lines: calc(var(--spacing-lg) - 1px);
   --spacing-android-field-trail: 3.25rem;
   --spacing-android-full-screen-bar: 3.5rem;
   --spacing-android-summary-field: calc(4lh + 2 * var(--spacing-lg) - 2px);
@@ -588,6 +590,7 @@
   --spacing-pane-gap: 1.5rem;
   --spacing-radio: 1rem;
   --spacing-veil-disc: 2.5rem;
+  --spacing-change-words: 1.25rem;
   --spacing-veil-mark: 1.25rem;
   --spacing-medium-bar-title: 4.5rem;
   --spacing-medium-bar-title-alone: 3rem;
@@ -691,6 +694,7 @@
   --spacing-key: 1.25rem;
   --spacing-tooltip-block: 0.375rem;
   --spacing-tooltip-inline: 0.75rem;
+  --spacing-tooltip-limit: calc(100vw - 2 * var(--spacing-sm));
   --spacing-series-back: 2.75rem;
   --spacing-series-crumb: 2.125rem;
   --spacing-series-band: 15rem;
@@ -741,16 +745,45 @@
   --spacing-slider-track: 0.375rem;
   --spacing-reader-note: 15rem;
   --spacing-reader-edge: 0.75rem;
+  --spacing-reader-compact-settings: 50%;
   --spacing-reader-settings: 23rem;
+  --spacing-reader-settings-drawer: 60dvh;
   --spacing-reader-settings-top: 4.75rem;
-  --spacing-reader-settings-room: 24.5rem;
+  --spacing-reader-settings-top-wide: calc(
+    var(--spacing-safe-top) + var(--spacing-reader-settings-top)
+  );
+  --spacing-reader-settings-room: calc(var(--spacing-safe-end) + 24.5rem);
   --spacing-reader-sheet: 85dvh;
+  --spacing-reader-sheet-grip: 0.625rem;
+  --spacing-sheet-row: 3.75rem;
+  --spacing-sheet-choice: 8.25rem;
+  --spacing-sheet-choice-room: calc(
+    var(--spacing-sheet-choice) * var(--text-scale)
+  );
+  --spacing-sheet-first-row-rest: clamp(
+    0.75rem,
+    (11.5rem * var(--text-scale) + 5rem - 100vw) * 999,
+    1.5rem * var(--text-scale) + 0.5rem
+  );
+  --spacing-sheet-tile-stacks: calc((13rem * var(--text-scale) - 100%) * 999);
+  --spacing-sheet-slider: 13.25rem;
+  --spacing-sheet-slider-room: 10rem;
+  --spacing-sheet-note: calc(4.5rem * var(--text-scale) + 1.625rem);
+  --spacing-sheet-swatch: 1.4375rem;
+  --spacing-sheet-icon-inset: 0.875rem;
+  --spacing-speed-sheet-start: 0.875rem;
+  --spacing-speed-sheet-end: calc(var(--spacing-safe-bottom) + 1.75rem);
   --spacing-reader-light: 17.5rem;
   --spacing-reader-light-card: 18rem;
   --spacing-reader-menu: 17.5rem;
   --spacing-reader-guide: 11rem;
   --spacing-reader-guide-wide: 26rem;
   --spacing-reader-guide-labels: 10rem;
+  --spacing-reader-guide-limit: calc(
+    100dvh - var(--spacing-safe-top) - var(--spacing-lg) -
+      var(--spacing-native-reader-guide-card-end)
+  );
+  --spacing-reader-guide-upright: 22.375rem;
   --spacing-reader-guide-edge-labels: 12.5rem;
   --spacing-reader-jump-progress: 7.5rem;
   --spacing-reader-shortcuts: 24rem;
@@ -773,6 +806,23 @@
   --spacing-selected-edge: 0.1875rem;
   --spacing-selection-action: 3.375rem;
   --spacing-reader-bar-inline: 0.625rem;
+  --spacing-reader-bar-start: calc(
+    var(--spacing-safe-start) + var(--spacing-reader-bar-inline)
+  );
+  --spacing-reader-bar-end: calc(
+    var(--spacing-safe-end) + var(--spacing-reader-bar-inline)
+  );
+  --spacing-reader-span-start: calc(
+    var(--spacing-safe-start) + var(--spacing-xs)
+  );
+  --spacing-reader-span-end: calc(var(--spacing-safe-end) + var(--spacing-xs));
+  --spacing-reader-side-start: calc(
+    var(--spacing-safe-start) + var(--spacing-lg)
+  );
+  --spacing-reader-side-end: calc(var(--spacing-safe-end) + var(--spacing-lg));
+  --spacing-reader-dock-side: calc(
+    max(var(--spacing-safe-start), var(--spacing-safe-end)) + var(--spacing-lg)
+  );
   --spacing-reader-bar-top: calc(var(--spacing-safe-top) + 0.375rem);
   --spacing-reader-bar-top-wide: calc(
     var(--spacing-safe-top) + var(--spacing-md)
@@ -865,6 +915,12 @@
     var(--spacing-safe-start) + var(--spacing-sm)
   );
   --spacing-series-bar-end: calc(var(--spacing-safe-end) + var(--spacing-sm));
+  --spacing-sheet-start: calc(
+    var(--spacing-safe-start) + var(--spacing-sheet-inline)
+  );
+  --spacing-sheet-end: calc(
+    var(--spacing-safe-end) + var(--spacing-sheet-inline)
+  );
   --spacing-below-pinned-bar: calc(
     var(--spacing-safe-top) + var(--spacing-native-top-bar) + var(--spacing-sm)
   );
@@ -940,6 +996,7 @@
   --radius-search-kind-wide: 0.625rem;
   --radius-search-tile: 0.875rem;
   --radius-sheet-card: 1rem;
+  --radius-sheet-timer: 1.125rem;
   --radius-result-cover: 0.3125rem;
   --radius-quick-open-cover: 0.1875rem;
   --radius-series-cover: var(--radius-sm);
@@ -956,6 +1013,7 @@
   --radius-reader-thumbnail: 0.25rem;
 
   --aspect-cover: 2 / 3;
+  --aspect-note-picture: 4 / 5;
   --radius-tile: 0.625rem;
   --radius-settings-chip-ios: 0.4375rem;
   --radius-button: 0.625rem;
@@ -1015,6 +1073,11 @@
   --shadow-android-level-3:
     0 1px 3px 0 rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
 
+  --animate-library-selection-reveal: library-selection-reveal
+    var(--transition-duration-fade) var(--ease-out);
+  --animate-library-selection-reveal-android: library-selection-reveal
+    var(--transition-duration-fast-effects) var(--ease-effects);
+
   --animate-pill-grow: pill-grow var(--transition-duration-grow)
     var(--ease-emphasized);
   --animate-pill-spring: pill-grow var(--transition-duration-fast-spatial)
@@ -1027,24 +1090,41 @@
     var(--ease-out);
   --animate-gear-turn: gear-turn var(--transition-duration-move) var(--ease-out);
   --animate-clock-rewind: clock-rewind var(--transition-duration-move)
-    ease-in-out;
+    var(--ease-in-out);
+  --animate-bookmark-settle: bookmark-settle var(--transition-duration-fade)
+    var(--ease-out);
   --animate-book-pop: book-pop var(--transition-duration-move) var(--ease-out);
-  --animate-needle-sway: needle-sway var(--transition-duration-move) ease-in-out;
-  --animate-spin: spin var(--transition-duration-spin) linear infinite;
+  --animate-needle-sway: needle-sway var(--transition-duration-move)
+    var(--ease-in-out);
+  --animate-spin: spin var(--transition-duration-spin) var(--ease-steady)
+    infinite;
   --animate-indicator-turn: indicator-turn
-    var(--transition-duration-indicator-cycle) linear infinite;
-  --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    var(--transition-duration-indicator-cycle) var(--ease-steady) infinite;
+  --animate-pulse: pulse var(--transition-duration-pulse) var(--ease-pulse)
+    infinite;
   --animate-ready-grow: ready-grow var(--transition-duration-grow)
     var(--ease-emphasized) backwards;
+  --animate-ready-grow-spring: ready-grow
+    var(--transition-duration-fast-spatial) var(--ease-fast-spatial) backwards;
   --animate-ready-draw: ready-draw var(--transition-duration-move)
+    var(--ease-emphasized) var(--delay-ready-check) backwards;
+  --animate-ready-reveal: ready-reveal var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-check) backwards;
   --animate-ready-leaf: ready-leaf var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-leaf) backwards;
 
-  --delay-ready-check: 300ms;
-  --delay-ready-leaf: 600ms;
-  --delay-ready-shelf: 300ms;
-  --delay-ready-shelf-step: 60ms;
+  @keyframes library-selection-reveal {
+    from {
+      opacity: 0.65;
+    }
+  }
+
+  @keyframes lets-taps-past {
+    from,
+    to {
+      pointer-events: none;
+    }
+  }
 
   @keyframes pill-grow {
     from {
@@ -1095,6 +1175,15 @@
     }
     50% {
       rotate: -50deg;
+    }
+  }
+
+  @keyframes bookmark-settle {
+    from {
+      scale: 1.12;
+    }
+    to {
+      scale: 1;
     }
   }
 
@@ -1194,6 +1283,12 @@
   @keyframes ready-draw {
     from {
       stroke-dashoffset: 1;
+    }
+  }
+
+  @keyframes ready-reveal {
+    from {
+      clip-path: inset(0 100% 0 0);
     }
   }
 
@@ -1470,7 +1565,7 @@
     )
     backwards;
   --animate-indicator-shape: indicator-shape
-    var(--transition-duration-indicator-cycle) linear
+    var(--transition-duration-indicator-cycle) var(--ease-steady)
     calc(
       var(--transition-duration-indicator-cycle) *
         (var(--indicator-step, 0) - 8) / 7
@@ -1606,6 +1701,7 @@
     transparent
   );
   --color-warning-strong: var(--warning-strong);
+  --color-warning-text: var(--warning-text);
   --color-on-warning: var(--warning-foreground);
   --color-warning-icon: var(--warning-icon);
   --color-danger: var(--destructive);
@@ -1752,6 +1848,37 @@
   }
 }
 
+@keyframes first-launch-step-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-step-entering] {
+  @variant motion-navigation {
+    animation: first-launch-step-in var(--transition-duration-fade)
+      var(--ease-out);
+  }
+
+  @variant android {
+    @variant max-medium {
+      @variant motion-navigation {
+        animation-duration: var(--transition-duration-fast-effects);
+        animation-timing-function: var(--ease-effects);
+      }
+    }
+  }
+}
+
+@utility divide-through {
+  :where(& > *) {
+    border-block-end: 1px solid var(--border);
+  }
+}
+
 @utility transition-paint {
   transition-property: fill, stroke;
   transition-timing-function: var(--tw-ease, ease);
@@ -1786,6 +1913,12 @@
   transition-property: color, background-color;
   transition-timing-function: var(--ease-out);
   transition-duration: var(--transition-duration-fade);
+}
+
+@utility trailing-space {
+  &::after {
+    content: "\00A0";
+  }
 }
 
 @utility focus-ring {
@@ -2011,6 +2144,28 @@
   --width: var(--container-toast);
 }
 
+@utility toast-lets-taps-past-while-sliding {
+  &[data-mounted="false"] {
+    pointer-events: none;
+  }
+
+  &[data-mounted="true"] {
+    animation: lets-taps-past var(--transition-duration-spatial);
+  }
+}
+
+@utility toast-list-clip-below {
+  --toast-room-below: var(--spacing-md);
+
+  :root[data-platform="android"] & {
+    @variant max-medium {
+      --toast-room-below: var(--spacing-lg);
+    }
+  }
+
+  clip-path: inset(-100vh -100vw calc(-1 * var(--toast-room-below)));
+}
+
 @utility macos-books-table {
   --macos-row-stripe: color-mix(
     in srgb,
@@ -2125,6 +2280,12 @@
   &[data-label]::after {
     content: attr(data-label) / "";
     white-space: nowrap;
+  }
+}
+
+@utility measured-lines {
+  &[data-label]::after {
+    content: attr(data-label) / "";
   }
 }
 
@@ -2378,8 +2539,61 @@
   grid-template-columns: var(--spacing-setup-term) minmax(0, 1fr);
 }
 
-@utility grid-cols-stats {
-  grid-template-columns: repeat(3, minmax(0, auto));
+/* Holds a time beside its short figures while its longest word leaves them room, and over them once it doesn't. */
+@utility stats-row {
+  display: flex;
+  flex-wrap: wrap;
+
+  > * {
+    flex: 9999 1 min-content;
+    min-inline-size: 0;
+    max-inline-size: fit-content;
+  }
+
+  > :last-child {
+    flex: 1 1 max-content;
+    max-inline-size: none;
+  }
+}
+
+/* Spreads the short figures beside the time, and gives each a line of its own once they fill the width of the card. */
+@utility stats-short {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+
+  &::before {
+    content: "";
+  }
+
+  > * {
+    min-inline-size: min(100%, (100% - 100cqi + 1px) * 9999);
+  }
+}
+
+/* Gives a time and its two short figures a third of the card each, and a line each once a word would need more. */
+@utility stats-thirds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+
+  > * {
+    flex: 1 1 0;
+    max-inline-size: 100%;
+  }
+
+  > :last-child {
+    display: flex;
+    flex: 2 1 var(--spacing-sm);
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    min-inline-size: fit-content;
+  }
+
+  > :last-child > * {
+    flex: 1 1 max(0px, (100% - 100cqi + 1px) * 9999);
+    max-inline-size: 100%;
+  }
 }
 
 @utility series-band-fade-across {
@@ -2457,6 +2671,10 @@
   box-sizing: border-box;
   block-size: var(--rows-size);
   padding-block-start: var(--rows-before);
+
+  > ul {
+    overflow-anchor: none;
+  }
 }
 
 @utility covers-gap-* {
@@ -2589,8 +2807,8 @@
 @utility mbs-medium-title-slack {
   margin-block-start: max(
     0px,
-    var(--spacing-xs) - var(--text-native-large-title) *
-      var(--leading-native-large-title) * (1 - 1 / var(--text-scale))
+    var(--spacing-xs) - var(--leading-native-large-title) *
+      var(--title-growth) * var(--system-font-scale, 1)
   );
 }
 
@@ -2611,7 +2829,7 @@
       var(--spacing-2xs) var(--spacing-2xs) var(--spacing-sm)
   );
 
-  &:where([dir="rtl"], [dir="rtl"] *) {
+  &:where([data-direction="rtl"] *) {
     clip-path: inset(
       0 0 0 calc(100% - var(--handle) + var(--spacing-sm)) round
         var(--spacing-2xs) var(--spacing-sm) var(--spacing-sm)
@@ -2639,7 +2857,7 @@
     );
   }
 
-  &:where([dir="rtl"], [dir="rtl"] *)::before {
+  &:where([data-direction="rtl"] *)::before {
     --dot-at: calc(var(--spacing-xs) + var(--spacing-2xs)) 50%;
     clip-path: inset(
       0 calc(var(--handle) + var(--spacing-sm)) 0 0 round var(--spacing-sm)
@@ -2682,6 +2900,28 @@
   }
 }
 
+@utility change-line {
+  position: relative;
+  padding-inline-start: var(--spacing-change-words);
+
+  &::before {
+    position: absolute;
+    inset-inline-start: var(--spacing-xs);
+    color: var(--color-muted);
+    content: "•" / "";
+  }
+}
+
+@utility shelf-line {
+  box-shadow: inset 0 -2px 0 var(--color-border);
+}
+
+@utility reader-zone-divider {
+  &:not(:first-child) {
+    box-shadow: inset 2px 0 0 var(--native-color-button-outline-edge);
+  }
+}
+
 @utility reader-zone-edge {
   box-shadow: inset 0 0 0 1px var(--native-color-button-outline-edge);
 }
@@ -2704,7 +2944,7 @@
     transition-duration: var(--transition-duration-slide);
     transition-timing-function: var(--ease-glass);
 
-    &:where([data-platform="macos"] *) {
+    @variant desktop {
       transition-duration: var(--transition-duration-fade);
     }
 
@@ -2952,6 +3192,25 @@
   }
 }
 
+/* Android's web view zooms every size by the phone's font size, so a title's own growth is divided by it. */
+:root {
+  @variant android {
+    @variant max-medium {
+      --title-scale: calc(
+        min(var(--shown-text-scale), 1) / var(--system-font-scale, 1)
+      );
+      --title-growth: calc(
+        var(--title-growth-step) * max(var(--shown-text-scale) - 1, 0) /
+          var(--system-font-scale, 1)
+      );
+      --tab-bar-label-growth: min(
+        var(--shown-text-scale),
+        var(--tab-bar-label-growth-limit)
+      );
+    }
+  }
+}
+
 :root,
 [data-theme] {
   @variant android {
@@ -2988,6 +3247,11 @@
   :root {
     --text-scale: 1;
     --shown-text-scale: calc(var(--text-scale) * var(--system-font-scale, 1));
+    --title-scale: var(--text-scale);
+    --title-growth: 0px;
+    --title-growth-step: 0.75rem;
+    --tab-bar-label-growth: var(--shown-text-scale);
+    --tab-bar-label-growth-limit: 1.5;
     color-scheme: light;
     touch-action: pan-x pan-y;
     -webkit-user-select: none;
@@ -3093,12 +3357,17 @@
 
 :root[data-still~="sheets"] [data-sonner-toaster] [data-sonner-toast] {
   transition: none;
+  animation: none;
 }
 
 :root[data-platform="android"]
   [data-sonner-toaster][data-y-position]
   [data-sonner-toast][data-y-position] {
   @variant max-medium {
+    &::after {
+      pointer-events: none;
+    }
+
     &[data-mounted="false"],
     &[data-removed="true"][data-front="true"] {
       --y: translateY(0);
@@ -3184,4 +3453,19 @@
 
 :root[data-platform="android"][data-bold-text] body {
   font-weight: var(--font-weight-regular);
+}
+
+img[data-sideways] {
+  --turned-artwork-width: 100cqh;
+  --turned-artwork-height: 100cqw;
+}
+
+img[data-page-rotation] {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  max-width: none;
+  width: var(--turned-artwork-width, 100%);
+  height: var(--turned-artwork-height, 100%);
+  direction: ltr;
 }

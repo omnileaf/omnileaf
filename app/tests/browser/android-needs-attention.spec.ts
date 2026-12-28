@@ -1,3 +1,4 @@
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -10,12 +11,22 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(6);
 
+type WireMissingFolders = Awaited<
+  ReturnType<FakeBackend["missingLibraryFolders"]>
+>;
+
+let missing: WireMissingFolders = [];
+
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     librarySeries: pagedSeries(() => LIBRARY),
     librarySeriesCount: () => LIBRARY.length,
-    missingLibraryFolders: () => [MISSING_COMICS],
+    missingLibraryFolders: () => missing,
+    relocateLibraryFolder: () => {
+      missing = [];
+      return null;
+    },
     libraryHiddenSeriesCount: () => MISSING_COMICS.hiddenSeries,
   },
 });
@@ -23,6 +34,7 @@ test.use({
 test.describe("Needs attention on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's top app bar");
+    missing = [MISSING_COMICS];
   });
 
   test("sits in the top app bar as a warning button with a red count, before Search", async ({
@@ -73,5 +85,39 @@ test.describe("Needs attention on an Android phone", { tag: "@native" }, () => {
       await tokenColour(page, "--native-color-accent-soft"),
     );
     await expect(sheet.locator("span.bg-chip")).toBeHidden();
+  });
+
+  test("says what became of the folder by now in its open sheet once the library changes", async ({
+    page,
+  }) => {
+    missing = [{ ...MISSING_COMICS, problem: { kind: "driveDisconnected" } }];
+    await page.goto("/");
+    await page.getByRole("button", { name: /need.*attention/i }).click();
+    const sheet = page.getByRole("dialog", { name: /Needs attention/i });
+    await expect(sheet).toContainText("Comics isn’t connected");
+
+    missing = [{ ...MISSING_COMICS, problem: { kind: "lostAccess" } }];
+    await emitFakeEvent(page, "library-changed");
+
+    await expect(sheet).toContainText("Omnileaf can’t open Comics");
+    await expect(
+      sheet.getByRole("button", { name: "Choose it again" }),
+    ).toBeVisible();
+  });
+
+  test("takes the folder's card off the library too once it was found from the sheet", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const card = page.getByRole("status").filter({ hasText: "Comics" });
+    await expect(card).toBeVisible();
+
+    await page.getByRole("button", { name: /need.*attention/i }).click();
+    await page
+      .getByRole("dialog", { name: /Needs attention/i })
+      .getByRole("button", { name: "Find it" })
+      .click();
+
+    await expect(card).toHaveCount(0);
   });
 });

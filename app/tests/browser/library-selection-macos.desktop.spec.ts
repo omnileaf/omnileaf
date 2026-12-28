@@ -8,7 +8,7 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
-import { sampleSeries } from "./series-catalog.ts";
+import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const WINDOW = { width: 1280, height: 800 };
 const LIBRARY = sampleSeries(12);
@@ -82,6 +82,29 @@ test("puts Categories, Tags, Mark as read and Delete in the toolbar, not at the 
     await expect(button).toBeVisible();
     expect((await boxOf(button)).y).toBeLessThan(TOOLBAR_BOTTOM_PX);
   }
+});
+
+test.describe("with more series than have loaded", () => {
+  const MANY = sampleSeries(120);
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: pagedSeries(() => MANY),
+      librarySeriesCount: () => MANY.length,
+    },
+  });
+
+  test("selects all of them with Command A", async ({ page }) => {
+    await page.goto("/");
+    await covers(page)
+      .getByRole("link")
+      .first()
+      .click({ modifiers: ["Meta"] });
+
+    await page.keyboard.press("Meta+A");
+
+    await expect(page.getByText("120 of 120 selected")).toBeVisible();
+  });
 });
 
 test("clears the selection with Escape", async ({ page }) => {

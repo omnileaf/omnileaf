@@ -1,11 +1,4 @@
-use std::{
-    collections::HashMap,
-    future,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::{collections::HashMap, future, sync::Arc};
 
 use omnileaf_db::store::portable_backup::PortableBackup;
 use omnileaf_db::{
@@ -76,7 +69,7 @@ enum Report {
     },
     RestoreBackup {
         backup: Box<PortableBackup>,
-        committed: Arc<AtomicBool>,
+        committed: Box<dyn FnOnce() + Send>,
         saved: Saved,
     },
     IsReading {
@@ -172,15 +165,15 @@ impl ReadingProgress {
         self.ask(|saved| Report::SaveNow { saved }).await
     }
 
-    /// Restores `backup`, setting `committed` the moment its transaction commits, so a caller can tell a replaced library apart whatever is reported afterwards.
+    /// Restores `backup` and calls `committed` once its transaction commits.
     pub(crate) async fn restore_backup(
         &self,
         backup: PortableBackup,
-        committed: Arc<AtomicBool>,
+        committed: impl FnOnce() + Send + 'static,
     ) -> Result<(), LibraryError> {
         self.ask(|saved| Report::RestoreBackup {
             backup: Box::new(backup),
-            committed,
+            committed: Box::new(committed),
             saved,
         })
         .await
@@ -332,15 +325,13 @@ impl Keeper {
     async fn restore_backup(
         &mut self,
         backup: PortableBackup,
-        committed: Arc<AtomicBool>,
+        committed: Box<dyn FnOnce() + Send>,
     ) -> Result<(), Error> {
         if self.session.is_some() {
             return Err(Error::PortableBackupReaderOpen);
         }
         self.save().await?;
-        self.store
-            .restore_backup_noting(backup, move || committed.store(true, Ordering::SeqCst))
-            .await
+        self.store.restore_backup_noting(backup, committed).await
     }
 
     fn unsaved_in(&self, book: BookId) -> Option<ReachedPage> {
@@ -831,7 +822,8 @@ mod tests {
         });
 
         {
-            let mut attempt = pin!(undo.restore(store, &progress, id));
+            let mut attempt =
+                pin!(undo.restore(store, &progress, (id, undo_bookmarks_lock().await)));
             poll_fn(|cx| {
                 assert!(attempt.as_mut().poll(cx).is_pending());
                 Poll::Ready(())
@@ -843,9 +835,15 @@ mod tests {
         store.database().write(|_| Ok(())).await.unwrap();
 
         assert_eq!(
-            undo.restore(store, &progress, id).await.unwrap(),
+            undo.restore(store, &progress, (id, undo_bookmarks_lock().await))
+                .await
+                .unwrap(),
             LibraryUndoOutcome::Restored
         );
+    }
+
+    async fn undo_bookmarks_lock() -> tokio::sync::OwnedMutexGuard<()> {
+        Arc::new(tokio::sync::Mutex::new(())).lock_owned().await
     }
 
     #[tokio::test]
@@ -887,7 +885,8 @@ mod tests {
             });
 
             {
-                let mut call = pin!(undo.restore(&store, &progress, id));
+                let mut call =
+                    pin!(undo.restore(&store, &progress, (id, undo_bookmarks_lock().await)));
                 poll_fn(|cx| {
                     assert!(call.as_mut().poll(cx).is_pending());
                     Poll::Ready(())
@@ -915,7 +914,12 @@ mod tests {
             } else {
                 LibraryUndoOutcome::Restored
             };
-            assert_eq!(undo.restore(&store, &progress, id).await.unwrap(), expected);
+            assert_eq!(
+                undo.restore(&store, &progress, (id, undo_bookmarks_lock().await))
+                    .await
+                    .unwrap(),
+                expected
+            );
             assert_eq!(position(&keeper, book).await, saved_before);
             let is_read = store
                 .write(move |writer| writer.is_read(book.0))

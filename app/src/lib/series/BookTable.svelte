@@ -11,16 +11,26 @@
     TableHeader,
     TableRow,
   } from "#lib/components/ui/table/index.ts";
-  import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
+  import type {
+    ReadMark,
+    SeriesBook,
+    SortDirection,
+  } from "#lib/ipc/bindings.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import {
+    bookListWords,
+    bookWords,
+  } from "#lib/series-sections/book-number-words.ts";
+  import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
   import VirtualTable from "#lib/virtual-grid/VirtualTable.svelte";
 
   import BookContextMenu from "./BookContextMenu.svelte";
   import BookMenu from "./BookMenu.svelte";
+  import { foundBookReturn } from "./found-book.ts";
   import { progressWords } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
@@ -46,6 +56,7 @@
     onNotConnected,
     hasContextMenu = false,
     selectAllBox = $bindable(null),
+    orderedBy,
   }: {
     books: readonly SeriesBook[];
     dates: Intl.DateTimeFormat;
@@ -62,9 +73,12 @@
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     hasContextMenu?: boolean;
     selectAllBox?: HTMLElement | null;
+    orderedBy?: SortDirection | undefined;
   } = $props();
 
   const marksNotConnected = marksBooksNotConnected(currentPlatform());
+
+  const foundBook = foundBookReturn();
 
   let menuBook: SeriesBook | undefined = $state();
 
@@ -123,6 +137,10 @@
         columns={COLUMNS}
         {isComplete}
         {onNearEnd}
+        {orderedBy}
+        onRowsReady={(rows: GridRows) => {
+          foundBook?.rowsReady(rows);
+        }}
         class="table-fixed select-none macos:macos-books-table"
       >
         {#snippet head()}
@@ -196,7 +214,7 @@
               {/if}
               <Checkbox
                 checked={isPicked}
-                aria-label={m.series_select_book({ title: book.title })}
+                aria-label={m.series_select_book({ title: bookWords(book) })}
                 onCheckedChange={() => {
                   selection.toggle(book.id);
                 }}
@@ -219,7 +237,7 @@
                       isPicked && "macos:text-inherit",
                     ]}
                   >
-                    {book.title}
+                    {bookListWords(book)}
                   </a>
                 {:else}
                   <button
@@ -229,7 +247,7 @@
                       whyAway(book);
                     }}
                   >
-                    <span class="truncate">{book.title}</span>
+                    <span class="truncate">{bookListWords(book)}</span>
                     <NotConnectedTag />
                   </button>
                 {/if}

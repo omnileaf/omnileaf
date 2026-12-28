@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -8,13 +9,21 @@ import {
 } from "vitest";
 
 import type { AppUnderTest } from "./app-under-test.ts";
+import {
+  type FinishedTest,
+  hasFailed,
+  saveFailedScreen,
+  savingFailedScreen,
+} from "./failed-screen.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
+import { keepTaps } from "./last-taps.ts";
 import { followSimulatorWindow } from "./simulator-window.ts";
 import {
   type Capabilities,
+  delay,
   ELEMENT_TIMEOUT_MS,
   type Locator,
-  pollUntil,
+  POLL_INTERVAL_MS,
   Session,
   xpath,
 } from "./webdriver.ts";
@@ -38,6 +47,18 @@ export async function clickWhenShown(
   await (await session.waitFor(target)).click();
 }
 
+/** Scrolls a row to the middle of its page before it clicks it, since the least scroll that shows a row leaves it at the foot, where a notice lies. */
+export async function clickRowOfPage(
+  session: Session,
+  row: Locator,
+): Promise<void> {
+  await session.waitFor(row);
+  await session.run(
+    `document.evaluate(${JSON.stringify(row.value)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE).singleNodeValue?.scrollIntoView({ block: "center", behavior: "instant" });`,
+  );
+  await clickWhenShown(session, row);
+}
+
 export async function shownPage(
   session: Session,
   title: string,
@@ -53,7 +74,7 @@ export async function openSettingsPage(
   row: string,
 ): Promise<void> {
   await clickWhenShown(session, SETTINGS_LINK);
-  await clickWhenShown(session, settingsRow(row));
+  await clickRowOfPage(session, settingsRow(row));
   await shownPage(session, row);
 }
 
@@ -70,34 +91,44 @@ const LIBRARY_LINK = mainNavigationLink("Library");
 const BACK_LINK = xpath("//a[@data-back-link]");
 const SETTINGS_LINK = mainNavigationLink("Settings");
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
-const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
+export const ADD_FOLDER_BUTTON = xpath(
+  "//button[normalize-space()='Add a folder']",
+);
 export const FINISHED_SCAN_REPORT = xpath(
   "//*[@data-sonner-toast or @data-info-bar]//p[starts-with(normalize-space(), 'Added ')]",
 );
-const ON_LIBRARY_PAGE = "return location.pathname === '/';";
+const LIBRARY_PATH = "/";
 export const SHOWN_PATH = "return location.pathname;";
 
-async function stepTowardsTheLibrary(
-  session: Session,
-): Promise<true | undefined> {
-  if ((await session.run(ON_LIBRARY_PAGE)) === true) {
-    return true;
-  }
+async function stepTowardsTheLibrary(session: Session): Promise<void> {
   const back = await session.findWithin(BACK_LINK, 0);
   if (back === undefined) {
     await (await session.waitFor(LIBRARY_LINK)).click();
   } else {
     await back.clickUnlessStale();
   }
-  return undefined;
 }
 
+/** Counts its limit from the last page not shown before on the way, so a slow device has time for every step while a stuck page, or two that lead to each other, still runs out. */
 export async function openLibraryPage(session: Session): Promise<void> {
-  await pollUntil(
-    () => stepTowardsTheLibrary(session),
-    ELEMENT_TIMEOUT_MS,
-    "the library page",
-  );
+  const passed = new Set<unknown>();
+  let cameNearerAt = performance.now();
+  for (;;) {
+    const path = await session.run(SHOWN_PATH);
+    if (path === LIBRARY_PATH) {
+      return;
+    }
+    if (!passed.has(path)) {
+      passed.add(path);
+      cameNearerAt = performance.now();
+    } else if (performance.now() - cameNearerAt > ELEMENT_TIMEOUT_MS) {
+      throw new Error(
+        `the library page was not ready within ${String(ELEMENT_TIMEOUT_MS)} ms of reaching ${String(path)}`,
+      );
+    }
+    await stepTowardsTheLibrary(session);
+    await delay(POLL_INTERVAL_MS);
+  }
 }
 
 async function sessionCapabilities(app: AppUnderTest): Promise<Capabilities> {
@@ -107,29 +138,59 @@ async function sessionCapabilities(app: AppUnderTest): Promise<Capabilities> {
   return followSimulatorWindow(app.capabilities, app.simulatorWindowApp);
 }
 
-export async function addSampleLibrary(session: Session): Promise<void> {
+export async function openLibrarySettings(session: Session): Promise<void> {
   await openLibraryPage(session);
-  await (await session.waitFor(SETTINGS_LINK)).click();
-  await (await session.waitFor(LIBRARY_SETTINGS_LINK)).click();
+  await clickWhenShown(session, SETTINGS_LINK);
+  await clickWhenShown(session, LIBRARY_SETTINGS_LINK);
+}
+
+export async function addSampleLibrary(session: Session): Promise<void> {
+  await openLibrarySettings(session);
   await (await session.waitFor(ADD_FOLDER_BUTTON)).click();
   await session.waitFor(FINISHED_SCAN_REPORT);
   await openLibraryPage(session);
 }
 
-export function useAppSession(): () => Session {
+function hasNativeScreen(app: AppUnderTest): boolean {
+  return app.capabilities.platformName !== undefined;
+}
+
+type LeaveTest = (session: Session, test: FinishedTest) => Promise<void>;
+
+/** Vitest runs a spec's own `afterEach` before the one here, so a spec that changes the screen after a test passes that step in, to run once a failed screen is saved. */
+export function useAppSession(leaveTest?: LeaveTest): () => Session {
   let session: Session | undefined;
 
   beforeAll(async () => {
     const app = inject("appUnderTest");
-    session = await Session.start(
+    const started = await Session.start(
       new URL(app.server),
       await sessionCapabilities(app),
     );
-    await finishFirstLaunchIfShown(session);
+    session = started;
+    const finishFirstLaunch = async () => {
+      await started.waitForAppPage();
+      await finishFirstLaunchIfShown(started);
+    };
+    await (hasNativeScreen(app)
+      ? savingFailedScreen(
+          started,
+          { name: "setup", file: { name: expect.getState().testPath ?? "" } },
+          finishFirstLaunch,
+        )
+      : finishFirstLaunch());
   });
 
   beforeEach(async () => {
     await openLibraryPage(appSession());
+    await keepTaps(appSession());
+  });
+
+  afterEach(async ({ task }) => {
+    if (hasFailed(task) && hasNativeScreen(inject("appUnderTest"))) {
+      await saveFailedScreen(appSession(), task);
+    }
+    await leaveTest?.(appSession(), task);
   });
 
   afterAll(async () => {
@@ -153,8 +214,9 @@ export function onPhysicalDevice(): boolean {
 export function describeOnEmulator(
   name: string,
   body: (appSession: () => Session) => void,
+  leaveTest?: LeaveTest,
 ): void {
   describe.skipIf(onPhysicalDevice())(name, () => {
-    body(useAppSession());
+    body(useAppSession(leaveTest));
   });
 }

@@ -111,6 +111,7 @@ const ANDROID_PHONE_LOOK: CategoryTabsLook = {
       "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-balance wrap-anywhere",
     list: "flex flex-col overflow-auto pbe-sm min-block-none row-rules",
     option: `${ITEM_LOOKS.row} aria-checked:bg-native-row-current aria-checked:text-native-on-row-current`,
+    check: "flex",
     foot: "flex flex-wrap gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom",
     footButton:
       "basis-[calc(50%-var(--spacing-sm)/2)] whitespace-nowrap min-inline-max",

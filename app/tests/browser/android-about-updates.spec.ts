@@ -98,7 +98,7 @@ test.describe("Check for updates on About in an Android build with the check", (
     const banner = await boxOf(
       page.getByRole("status", { name: "Omnileaf 0.2.0 is available" }),
     );
-    const icon = await boxOf(page.getByRole("main").locator("img").first());
+    const icon = await boxOf(page.locator("[data-slot=app-mark]"));
 
     expect(banner.y - (title.y + title.height)).toBeCloseTo(8, 0);
     expect(icon.y - (banner.y + banner.height)).toBeCloseTo(24, 0);

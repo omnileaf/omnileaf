@@ -44,6 +44,7 @@
     : {
         id: NEXT,
         title: nextTitle,
+        ownTitle: null,
         cover: null,
         kind: null,
         numbers: null,

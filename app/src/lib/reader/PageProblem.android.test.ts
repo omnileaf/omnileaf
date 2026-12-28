@@ -30,7 +30,11 @@ afterEach(() => {
 });
 
 async function showProblem(
-  { failedPage, slowPage }: { failedPage?: number; slowPage?: number },
+  {
+    failedPage,
+    slowPage,
+    isLate = false,
+  }: { failedPage?: number; slowPage?: number; isLate?: boolean },
   platform: Platform = "android",
   size = PHONE,
 ) {
@@ -42,6 +46,7 @@ async function showProblem(
     failedPage,
     retryingPage: undefined,
     slowPage,
+    isLate,
     surface: "black",
     bookTitle: "Volume 3",
     onTryAgain: () => undefined,
@@ -120,6 +125,13 @@ test("lets a page that can't be shown's words run 320px wide", async () => {
   const words = screen.getByText(/^Page 15 may be damaged/).element();
 
   expect(boxOf(words.parentElement).width).toBe(320);
+});
+
+test("asks to try later for a page that came too late, never calling it damaged", async () => {
+  const screen = await showProblem({ failedPage: FAILED_PAGE, isLate: true });
+
+  await expect.element(screen.getByText("Try again later.")).toBeVisible();
+  expect(screen.getByText(/may be damaged/).query()).toBeNull();
 });
 
 test("spaces a page that can't be shown's icon, title, words and actions 16px apart", async () => {
@@ -229,6 +241,7 @@ async function showOnThePage(
       failedPage: state.failedPage,
       retryingPage: undefined,
       slowPage: state.slowPage,
+      isLate: false,
       surface: background,
       bookTitle: "Volume 3",
       onTryAgain: () => undefined,
@@ -427,6 +440,7 @@ async function showRetry(
     failedPage: FAILED_PAGE,
     retryingPage: undefined,
     slowPage: undefined,
+    isLate: false,
     surface: "black",
     bookTitle: "Volume 3",
     onTryAgain: () => undefined,

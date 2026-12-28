@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
 use crate::{
-    BookId, BookReading, CoverPath, SeriesId, UtcOffset, UtcOffsetOutOfRange,
-    ipc_brand::branded_string, reading_session::is_last_page,
+    BookId, BookKind, BookReading, CoverPath, NumberRange, SeriesId, UtcOffset,
+    UtcOffsetOutOfRange, ipc_brand::branded_string, library_book::kind_and_numbers,
+    reading_session::is_last_page,
 };
 
 const MS_PER_SECOND: i64 = 1_000;
@@ -19,6 +20,9 @@ const MS_PER_SECOND: i64 = 1_000;
 pub struct HistoryEntry {
     pub book: BookId,
     pub book_title: String,
+    /// Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again.
+    pub kind: Option<BookKind>,
+    pub numbers: Option<NumberRange>,
     pub series: SeriesId,
     pub series_number: u32,
     pub series_title: String,
@@ -73,10 +77,41 @@ pub enum HistoryOf {
     },
     /// The latest session of each book started and not finished, for the library's Continue reading row.
     Unfinished,
-    /// The latest session of each book read since History was cleared or the book removed from it, whose series or book title holds `matching` when it isn't empty.
+    /// The latest session of each book read since History was cleared or the book removed from it, whose series title, book title or name by number holds `matching` when it isn't empty.
     Books {
         matching: String,
+        /// Absent while the interface shows no book by its number.
+        #[serde(default)]
+        #[specta(optional)]
+        names: Option<NumberedNames>,
     },
+}
+
+/// How the interface names a book by its numbers, `{first}` and `{last}` standing for them.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NumberedNames {
+    pub volume: String,
+    pub volumes: String,
+    pub chapter: String,
+    pub chapters: String,
+    /// What the interface writes between a number's whole part and its fraction.
+    pub decimal_mark: String,
+    /// What the interface writes between a large number's groups of digits.
+    pub group_mark: String,
+}
+
+impl From<NumberedNames> for history::NumberedNames {
+    fn from(names: NumberedNames) -> Self {
+        Self {
+            volume: names.volume,
+            volumes: names.volumes,
+            chapter: names.chapter,
+            chapters: names.chapters,
+            decimal_mark: names.decimal_mark,
+            group_mark: names.group_mark,
+        }
+    }
 }
 
 impl From<HistoryOf> for history::HistoryOf {
@@ -86,7 +121,10 @@ impl From<HistoryOf> for history::HistoryOf {
             HistoryOf::Series { series } => Self::Series(series.0),
             HistoryOf::Book { book } => Self::Book(book.0),
             HistoryOf::Unfinished => Self::Unfinished,
-            HistoryOf::Books { matching } => Self::Books { matching },
+            HistoryOf::Books { matching, names } => Self::Books {
+                matching,
+                names: names.map(Into::into).unwrap_or_default(),
+            },
         }
     }
 }
@@ -229,9 +267,12 @@ impl HistoryEntry {
         let day_read_ms = *read_ms_by_day
             .get(&entry.local_day)
             .ok_or(Unlisted::DayNotAddedUp)?;
+        let (kind, numbers) = kind_and_numbers(entry.numbering);
         Ok(Self {
             book: BookId(entry.book),
             book_title: entry.book_title,
+            kind,
+            numbers,
             series: SeriesId(entry.series),
             series_number: entry.series_number,
             series_title: entry.series_title,
@@ -296,6 +337,7 @@ mod tests {
         history::HistoryEntry {
             book: sample_book_id(1).0,
             book_title: "Sample Series 01 v01".to_owned(),
+            numbering: None,
             series: omnileaf_sync_proto::SeriesId::local("Sample Series 01").unwrap(),
             series_number: 1,
             series_title: "Sample Series 01".to_owned(),
@@ -364,6 +406,8 @@ mod tests {
             [HistoryEntry {
                 book: sample_book_id(1),
                 book_title: "Sample Series 01 v01".to_owned(),
+                kind: None,
+                numbers: None,
                 series: SeriesId(omnileaf_sync_proto::SeriesId::local("Sample Series 01").unwrap()),
                 series_number: 1,
                 series_title: "Sample Series 01".to_owned(),

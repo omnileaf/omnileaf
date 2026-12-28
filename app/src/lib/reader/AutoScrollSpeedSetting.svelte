@@ -36,7 +36,10 @@
 </script>
 
 <div class={look.row}>
-  <p id="{id}-rate" class="text-small font-medium">
+  <p
+    id="{id}-rate"
+    class={sliders === "atRowEnd" ? look.label : "text-small font-medium"}
+  >
     {m.reader_auto_scroll_rate_value({ count: settings.speed })}
   </p>
   <SettingSlider

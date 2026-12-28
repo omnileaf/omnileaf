@@ -4,11 +4,13 @@ mod book_bookmarks;
 mod book_details;
 mod book_files_to_remove;
 mod book_identity;
+mod book_names;
 mod book_to_read;
 mod category_series;
 mod categoryless_series;
 mod chapter_positions;
 mod chapter_search;
+mod chapter_title_lines;
 mod chapter_volumes;
 mod closest_chapter_title_words;
 mod closest_title_words;
@@ -22,13 +24,17 @@ pub(crate) mod folder_groups;
 mod folder_joins;
 mod folder_series;
 mod fts_terms;
+mod gathered_ids;
 pub(crate) mod gathering;
+mod hand_over;
 mod hidden_series;
 mod home_root;
+mod index_matches;
 mod labels;
 mod library_roots;
 pub(crate) mod native_path;
-mod numbering;
+pub(crate) mod numbering;
+mod own_files;
 mod page;
 mod page_dimensions;
 mod person_series;
@@ -45,6 +51,7 @@ mod root_share;
 mod scanned_book;
 mod search_findings;
 mod search_text;
+mod section_series_ids;
 mod sections_read;
 mod series;
 pub(crate) mod series_books;
@@ -52,8 +59,11 @@ mod series_connection;
 mod series_count;
 mod series_file_details;
 mod series_listing;
+mod series_moves;
+mod series_order;
 mod series_overview;
 mod series_page;
+mod series_place;
 mod series_search;
 mod series_titles;
 mod series_volume;
@@ -76,10 +86,15 @@ pub use book::{NewBook, add_book, books_of_series, record_page_count, remove_boo
 pub use book_bookmarks::book_bookmarks;
 pub use book_details::{
     AgeRating, BookDetails, BookPerson, DETAILS_READER_VERSION, PersonRole, ReadingDirection,
+    written_reading_direction,
 };
 pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books};
 pub use book_identity::{
     BookIdentities, DigestFailure, FileToIdentify, UnsettledFile, identify_books, unsettled_files,
+};
+pub use book_names::{
+    BookWithFiles, HeldFile, LocalSeries, NameFromFile, NamedBooks, SeriesFolders,
+    each_book_with_files, name_books_after_files, series_folders,
 };
 pub use book_to_read::{BookCopyCursor, BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
@@ -88,6 +103,7 @@ pub use chapter_search::{
     CHAPTER_CANDIDATES_PER_CALL, ChapterHit, ChapterTitleSource, search_chapters,
     search_chapters_count,
 };
+pub(crate) use chapter_title_lines::add_holds_chapter_title;
 pub use chapter_volumes::{ChapterVolume, series_chapter_volumes};
 pub use closest_chapter_title_words::{ChapterSuggestion, closest_chapter_title};
 pub use closest_title_words::closest_title_words;
@@ -102,6 +118,11 @@ pub use folder_joins::{
     ReplacementFolderAliases, replacement_folder_aliases, resolve_replacement_folders,
 };
 pub use folder_series::{folder_series_count, folder_series_page};
+pub(crate) use gathered_ids::add_gathered_ids;
+pub use hand_over::{
+    ReplacedFile, UnreadFile, UnreadFiles, books_never_held, replacements_to_hold_back,
+};
+pub(crate) use hand_over::{hand_overs_before_recording, has_a_file};
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};
 pub use labels::{
@@ -110,11 +131,12 @@ pub use labels::{
 };
 pub(crate) use labels::{metadata_tags_of_series, personal_labels_of_series};
 pub use library_roots::{
-    BookmarkedRoot, bookmarked_roots, library_root, library_roots, missing_roots,
+    BookmarkedRoot, bookmarked_roots, every_root, library_root, library_roots, missing_roots,
 };
 pub use numbering::{
     BookKind, BookNumber, BookSection, NumberRange, Numbering, Sourced, ValueSource,
 };
+pub use own_files::forget_own_files;
 pub use page::{Page, PageRequest, PageSize};
 pub use page_dimensions::{PageDimensions, page_dimensions, store_page_dimensions};
 pub use person_series::{PersonSeries, person_series};
@@ -130,7 +152,7 @@ pub use removed_books::{RemovedBook, remove_marked_books, removed_among};
 pub use renamed_series::{FolderRenameProof, SeriesFolderScan, record_renamed_folder};
 pub use root::{
     AndroidTree, AppleBookmark, LibraryRoot, NewRoot, RootId, RootKind, RootLocator, TreeUri,
-    add_root, relocate_root, remove_root, root_at_tree, root_trees,
+    add_root, relocate_root, remove_root, root_at_locator, root_at_tree, root_trees,
 };
 pub(crate) use root::{stored_root, stored_root_columns};
 pub use root_availability::{
@@ -147,14 +169,15 @@ pub use root_names::{
 pub use root_share::{remember_root_share, root_share};
 pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
-    BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_identified_books,
-    record_moved_books, record_scanned_books, record_verified_move_details,
-    record_verified_placements,
+    BookFile, FiledBooks, RefiledBook, RenumberedBook, RescanBatch, ScannedBook, ScannedPlacement,
+    record_identified_books, record_moved_books, record_scanned_books,
+    record_verified_move_details, record_verified_placements,
 };
 pub use search_findings::{
     MATCHED_FIELDS_NAMED, MatchedField, ReadingPlace, SeriesFindings, in_one_read, search_findings,
 };
 pub use search_text::SearchText;
+pub use section_series_ids::section_series_ids;
 pub use sections_read::{SectionRead, series_sections_read};
 pub use series::{NamedSeries, NewSeries, SeriesFolder, SeriesNaming, add_series};
 pub use series_books::{
@@ -168,12 +191,17 @@ pub use series_file_details::{
 pub use series_listing::{
     Inclusion, SeriesFilter, SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, SortDirection,
 };
+#[cfg(test)]
+pub(crate) use series_moves::HAS_BOOKS;
+pub use series_moves::{MovesSoFar, SeriesMoves, UnfinishedMoves};
+pub(crate) use series_moves::{has_books, has_books_outside, series_joined_instead_of};
 pub use series_overview::{
     SeriesOverview, series_numberings, series_overview, series_volumes_read,
 };
 pub use series_page::{SeriesSummary, series_page};
+pub use series_place::{SeriesSection, section_series_page, series_place};
 pub(crate) use series_search::keep_search_matches;
-pub use series_search::{SeriesSearch, search_count, search_page};
+pub use series_search::{SeriesSearch, search_count, search_page, search_page_by_name};
 pub use series_titles::{SeriesTitle, series_titles};
 pub use series_volume::{VolumeOverview, series_volume};
 pub use share_address::{share_host_and_path, share_server};

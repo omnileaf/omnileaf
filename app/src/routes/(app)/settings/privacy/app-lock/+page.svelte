@@ -13,6 +13,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import DependentSettings from "#lib/settings/DependentSettings.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingRadios from "#lib/settings/SettingRadios.svelte";
   import {
@@ -65,19 +66,29 @@
     data-settings-end={phone.isOn ? "" : undefined}
     class={android.isOn ? ANDROID_SWITCH_CARD : SWITCH_CARD}
   >
-    <SettingSwitch
-      class={android.isOn ? ANDROID_CARD_SWITCH : CARD_SWITCH}
-      label={m.app_lock_switch()}
-      isOn={lock.isOn}
-      disabled={setting.isAsking}
-      onToggle={() => {
-        void (lock.isOn
-          ? setting.turnOff()
-          : setting.turnOn(m.app_lock_confirm_title()));
-      }}
-    />
+    <div
+      role={android.isOn ? "list" : undefined}
+      class={android.isOn ? "flex flex-col" : "contents"}
+    >
+      <div
+        role={android.isOn ? "listitem" : undefined}
+        class={android.isOn ? "flex flex-col" : "contents"}
+      >
+        <SettingSwitch
+          class={android.isOn ? ANDROID_CARD_SWITCH : CARD_SWITCH}
+          label={m.app_lock_switch()}
+          isOn={lock.isOn}
+          disabled={setting.isAsking}
+          onToggle={() => {
+            void (lock.isOn
+              ? setting.turnOff()
+              : setting.turnOn(m.app_lock_confirm_title()));
+          }}
+        />
+      </div>
+    </div>
   </section>
-  {#if lock.isOn}
+  <DependentSettings isShown={lock.isOn}>
     <div
       data-settings-group={phone.isOn ? "" : undefined}
       class={[android.isOn && "pbs-md"]}
@@ -97,5 +108,5 @@
         }}
       />
     </div>
-  {/if}
+  </DependentSettings>
 </div>

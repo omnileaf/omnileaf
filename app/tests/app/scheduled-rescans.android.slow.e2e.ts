@@ -5,7 +5,6 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import {
   clickWhenShown,
   mainNavigationLink,
@@ -13,13 +12,13 @@ import {
   settingsRow,
   describeOnEmulator,
 } from "./app-session.ts";
+import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { createSampleLibrary } from "./sample-library.ts";
 import { type Locator, xpath } from "./webdriver.ts";
 
 const ADDED_SERIES = "Series Added While Saving Power";
 const ADDED_BOOK = "Chapter 01";
 const SAMPLE_PAGE = join("Sample Series 03", "Chapter 01", "001.png");
-const PUSHED_PAGE = "/data/local/tmp/omnileaf-e2e-page.png";
 const SCHEDULE_CHECK_EVERY_MS = 60_000;
 const RESCAN_EVERY_MS = 5 * 60_000;
 const CHECK_MARGIN_MS = 15_000;
@@ -39,6 +38,13 @@ const LIBRARY_PAGE = xpath("//main");
 const run = promisify(execFile);
 
 describeOnEmulator("scheduled rescans", (appSession) => {
+  let library = "";
+
+  useSampleLibraryFromFiles(appSession, (path) => {
+    library = path;
+    return Promise.resolve();
+  });
+
   async function adbShell(command: string): Promise<void> {
     await run("adb", ["shell", command], { timeout: ADB_TIMEOUT_MS });
   }
@@ -84,18 +90,15 @@ describeOnEmulator("scheduled rescans", (appSession) => {
     await openLibraryPage(appSession());
   }
 
-  async function removeAddedSeries(): Promise<void> {
-    await adbShell(`run-as ${ANDROID_TEST_APP_ID} rm -rf "${ADDED_SERIES}"`);
-  }
-
-  /** The home folder is the app's own data folder, which only `run-as` can reach. */
   async function addOnePageBook(sample: string): Promise<void> {
-    await run("adb", ["push", join(sample, SAMPLE_PAGE), PUSHED_PAGE], {
-      timeout: ADB_TIMEOUT_MS,
-    });
-    const book = `${ADDED_SERIES}/${ADDED_BOOK}`;
-    await adbShell(
-      `run-as ${ANDROID_TEST_APP_ID} sh -c 'mkdir -p "${book}" && cat > "${book}/001.png"' < ${PUSHED_PAGE}`,
+    await run(
+      "adb",
+      [
+        "push",
+        join(sample, SAMPLE_PAGE),
+        `${library}/${ADDED_SERIES}/${ADDED_BOOK}/001.png`,
+      ],
+      { timeout: ADB_TIMEOUT_MS },
     );
   }
 
@@ -126,7 +129,6 @@ describeOnEmulator("scheduled rescans", (appSession) => {
     await adbShell("svc power stayon true");
     await adbShell("dumpsys battery unplug");
     await setBatterySaver(false);
-    await removeAddedSeries();
     await appSession().reload();
     await openLibraryPage(appSession());
   });
@@ -139,8 +141,6 @@ describeOnEmulator("scheduled rescans", (appSession) => {
         adbShell(
           `settings put global ${STAY_AWAKE_SETTING} ${stayAwakeBefore}`,
         ),
-      () => adbShell(`rm -f ${PUSHED_PAGE}`),
-      removeAddedSeries,
       () => turnScheduledChecks(false),
     ];
     const failures: unknown[] = [];

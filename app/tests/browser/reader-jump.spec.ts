@@ -45,6 +45,7 @@ function bookAt(index: number, change: Partial<WireBook> = {}): WireBook {
     id,
     position: index + 1,
     title: `${BOOK_SERIES_TITLE} v${String(index + 1).padStart(2, "0")}`,
+    ownTitle: null,
     addedAtMs: 0,
     reading: index === 0 ? { state: "read" } : { state: "notStarted" },
     pageCount: PAGES,
@@ -387,6 +388,42 @@ test.describe("after picking a book", { tag: "@native" }, () => {
       .getByRole("listitem")
       .filter({ hasText: opening });
   }
+
+  test("opens the book list without a passive page count and keeps its links", async ({
+    page,
+    platform,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ showsPageCount: false }),
+      );
+    });
+    await openBook(page);
+    const slider = page.getByRole("slider", { name: "Page" });
+    const title = jumpTrigger(page);
+
+    if (platform === "android" || platform === "ios") {
+      await expect(title).toHaveAccessibleName(
+        `${BOOK_SERIES_TITLE} ${BOOK_TITLE}, Jump to a book`,
+      );
+    }
+    const list = await openJumpList(page);
+    const current = list.getByRole("link", { name: new RegExp(BOOK_TITLE) });
+
+    await expect(current).toHaveAttribute("aria-current", "true");
+    await expect(current).toContainText("Started");
+    await expect(current).not.toContainText("Page 1 of 30");
+    const picked = list.getByRole("link", { name: new RegExp(PICKED.title) });
+    await expect(picked).toContainText("30 pages");
+    await page.keyboard.press("Escape");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Page 1 of 30");
+
+    await openJumpList(page);
+    await picked.click();
+    await expect(page).toHaveURL(new RegExp(`/read/${PICKED.id}$`));
+    await expect(slider).toHaveAttribute("aria-valuetext", "Page 14 of 30");
+  });
 
   test("says it's back on the book's saved page, naming the book, with Start over", async ({
     page,

@@ -61,6 +61,7 @@
   onValueCommit={onCommit}
   class={cn(look.root, className)}
   style={`--progress: ${String(progress)}`}
+  data-direction={dir}
   data-dragging={isDragged ? "" : undefined}
   onpointerdown={onPointerDown}
 >

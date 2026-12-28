@@ -8,6 +8,7 @@ import {
   type DetailField,
   type FileOutcome,
   type FolderProblem,
+  type HistoryOf,
   type Inclusion,
   type IpcErrorCode,
   type LabelTagSources,
@@ -15,6 +16,7 @@ import {
   type LibraryListing,
   type LibrarySortBy,
   type LibraryView,
+  type PageDimensions,
   type Platform,
   type ReadTo,
   type RemovalFailure,
@@ -30,7 +32,9 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
+import { FakeBackupWork } from "#lib/ipc/fake-backup-work.ts";
 import { FakeFolderScans } from "#lib/ipc/fake-folder-scans.ts";
+import { FROM_ITS_LISTS } from "#lib/ipc/section-reads.ts";
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
@@ -43,6 +47,7 @@ import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
 import { matchedFields } from "./sample-search-match.ts";
 import { isShownBy } from "#lib/series/books-shown.ts";
 import { cleanDetailText } from "#lib/series/detail-text.ts";
+import { bookWords } from "#lib/series-sections/book-number-words.ts";
 import {
   bookNumberingOf,
   chapterCountOf,
@@ -51,6 +56,7 @@ import {
   lastVolume,
   missingVolumes,
   numberingSummary,
+  ownTitleOf,
   sectionsOf,
   volumeCountOf,
   volumesReadOf,
@@ -74,6 +80,7 @@ import {
   type SampleContent,
   contentFor,
 } from "./sample-content.ts";
+import { samplePanelPng } from "./sample-panel-export.ts";
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import {
@@ -84,13 +91,16 @@ import {
   COPY_OUTCOMES,
   type CopyScenario,
   DEFAULT_AUTOMATIC_BACKUPS,
+  FOLDER_PICKS,
+  type FolderPick,
   RESTORE_OUTCOMES,
   type RestoreScenario,
+  applyBackupSettings,
   sampleBackupCommands,
-  sampleBackupStatus,
   UNDO_OUTCOMES,
   type UndoScenario,
 } from "./sample-backups.ts";
+import { SampleBookmarks, validateBookmarkPage } from "./sample-bookmarks.ts";
 import { standInScreenshot } from "./sample-screenshot.ts";
 import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
 import {
@@ -131,6 +141,7 @@ import {
 type LibraryState = (typeof LIBRARY_STATES)[number];
 type SeriesState = "ready" | "loading" | "failed" | "empty";
 type SkippedKind = (typeof SKIPPED_KINDS)[number];
+type RescanKind = (typeof RESCAN_KINDS)[number];
 type HiddenKind = (typeof HIDDEN_KINDS)[number];
 type RemovalKind = (typeof REMOVAL_KINDS)[number];
 
@@ -147,6 +158,7 @@ export interface SampleScenario {
   readonly homeRead: HomeRead;
   readonly space: SpaceKind;
   readonly skipped: SkippedKind;
+  readonly rescan: RescanKind;
   readonly hidden: HiddenKind;
   readonly removal: RemovalKind;
   readonly backdrop: WindowBackdrop;
@@ -166,6 +178,7 @@ export interface SampleScenario {
   readonly restore: RestoreScenario;
   readonly undo: UndoScenario;
   readonly backUpNow: BackUpNowScenario;
+  readonly backupsFolder: FolderPick;
   readonly copy: CopyScenario;
 }
 
@@ -189,6 +202,8 @@ interface RemovedBook {
 }
 
 type RemovalTarget = Parameters<FakeBackend["removeFromLibrary"]>[0][number];
+
+const RECENT_UNDO_LIMIT = 32;
 
 const PLATFORMS = ["android", "ios", "macos", "windows", "linux"] as const;
 const LIBRARY_STATES = [
@@ -229,6 +244,8 @@ const FILE_FAILURES = [
   "other",
 ] as const satisfies readonly RemovalFailure[];
 const SKIPPED_KINDS = ["none", "types"] as const;
+const RESCAN_KINDS = ["unchanged", "changes"] as const;
+const RESCAN_CHANGES = { added: 2, updated: 1, moved: 0, removed: 1 } as const;
 const HIDDEN_KINDS = ["none", "types"] as const;
 const SKIPPED_TYPES = [
   {
@@ -291,6 +308,7 @@ const SAMPLE_SYSTEMS = {
   windows: "Windows 11",
   linux: "Fedora 43",
 } as const satisfies Record<Platform, string>;
+const SAMPLE_PHONE = "Pixel 8";
 const LOGGED_SERIES = 4;
 
 function numberedWord(word: string, number: number | undefined): string {
@@ -332,7 +350,7 @@ const SAMPLE_DOWNLOADS = {
 const LAUNCH_KINDS = ["returning", "first"] as const;
 
 type LaunchKind = (typeof LAUNCH_KINDS)[number];
-const HOME_KINDS = ["empty", "library"] as const;
+const HOME_KINDS = ["empty", "library", "backups"] as const;
 
 type HomeKind = (typeof HOME_KINDS)[number];
 const HOME_READS = ["done", "counting"] as const;
@@ -423,6 +441,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     homeRead: oneOf(HOME_READS, search.get("homeread"), "done"),
     space: oneOf(SPACE_KINDS, search.get("space"), "plenty"),
     skipped: oneOf(SKIPPED_KINDS, search.get("skipped"), "none"),
+    rescan: oneOf(RESCAN_KINDS, search.get("rescan"), "unchanged"),
     hidden: oneOf(HIDDEN_KINDS, search.get("hidden"), "none"),
     removal: oneOf(REMOVAL_KINDS, search.get("removal"), "clean"),
     backdrop: oneOf(WINDOW_BACKDROPS, search.get("backdrop"), "none"),
@@ -450,6 +469,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     restore: oneOf(RESTORE_OUTCOMES, search.get("restore"), "succeeds"),
     undo: oneOf(UNDO_OUTCOMES, search.get("undo"), "succeeds"),
     backUpNow: oneOf(BACK_UP_NOW_OUTCOMES, search.get("backupnow"), "written"),
+    backupsFolder: oneOf(FOLDER_PICKS, search.get("backupsfolder"), "chosen"),
     copy: oneOf(COPY_OUTCOMES, search.get("copy"), "saved"),
   };
 }
@@ -487,8 +507,9 @@ const FOLDER_GROUPS = [
 const NEWEST_ADDED_MS = Date.UTC(2026, 9, 14, 9);
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+const PANEL_PREVIEW_LIFETIME_MS = 300_000;
 const MINUTE_MS = 60_000;
-const HOURS_AGO_READ = [2, 14, 26, 31, 75, 99];
+const HOURS_AGO_READ = [2, 27, 28, 31, 75, 99];
 
 /** The moment a designed History entry names: that clock time, that many days before the day of `now`. */
 function placedAt(
@@ -509,6 +530,20 @@ function holdsPhrases(title: string, phrases: readonly string[]): boolean {
   return (
     phrases.length > 0 && phrases.every((phrase) => folded.includes(phrase))
   );
+}
+
+function titlesOf(book: SampleBook): string[] {
+  return book.ownTitle === undefined
+    ? [book.title]
+    : [book.title, book.ownTitle];
+}
+
+/** The title a search finds a book by, its own before its file's name, as the engine lists a book both titles match once. */
+function titleHolding(
+  book: SampleBook,
+  phrases: readonly string[],
+): string | undefined {
+  return titlesOf(book).findLast((title) => holdsPhrases(title, phrases));
 }
 
 function shelfFor(
@@ -982,6 +1017,9 @@ export function sampleBackend(
     hasOwnFolders
       ? linkedFolders.find((folder) => folder.series.has(series.number))
       : undefined;
+  let openPanelBook: string | undefined;
+  let openingGeneration = 0;
+  let openPageSizes = new Map<string, PageDimensions>();
   let listing: LibraryListing = {
     ...NEW_LIBRARY_LISTING,
     sort: { by: "dateAdded", direction: "descending" },
@@ -993,17 +1031,61 @@ export function sampleBackend(
   let homeLocation: string =
     content.homeLocations[scenario.platform] ??
     HOME_FOLDER_LOCATIONS[scenario.platform];
-  const bookmarks = new Map<string, Set<number>>();
+  const bookmarks = new SampleBookmarks();
+  for (const series of library) {
+    for (const [index, book] of series.books.entries()) {
+      if (book.isBookmarked) {
+        bookmarks.setPages(bookIdIn(series, index), [0], true);
+      }
+    }
+  }
   const progress = new SampleReadingProgress();
   const markVersions = new Map<string, number>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
-  const undo = new Map<number, () => UndoOutcome>();
+  type RestoreAddition = NonNullable<
+    ReturnType<SampleBookmarks["add"]>["restore"]
+  >;
+  type UndoEntry =
+    | { kind: "change"; restore: () => UndoOutcome }
+    | { kind: "bookmarkAddition"; restore: RestoreAddition };
+  const undo = new Map<number, UndoEntry>();
   let undoId = 0;
 
-  function keepUndo(restore: () => UndoOutcome): number {
+  function keepReceipt(entry: UndoEntry): number {
+    if (undo.size >= RECENT_UNDO_LIMIT) {
+      const oldest = undo.keys().next().value;
+      if (oldest !== undefined) {
+        undo.delete(oldest);
+      }
+    }
     undoId += 1;
-    undo.set(undoId, restore);
+    undo.set(undoId, entry);
     return undoId;
+  }
+  function keepUndo(restore: () => UndoOutcome): number {
+    return keepReceipt({ kind: "change", restore });
+  }
+  function undoAddition(restore: RestoreAddition) {
+    const removed = restore();
+    if (removed.length > 0) {
+      events.emit("library-changed", null);
+    }
+    return removed;
+  }
+  function keepBookmarkUndo(
+    restore: (() => UndoOutcome) | null,
+  ): number | null {
+    if (restore === null) {
+      return null;
+    }
+    events.emit("library-changed", null);
+    return keepUndo(() => {
+      const result = restore();
+      if (result === "restored") {
+        events.emit("library-changed", null);
+      }
+      return result;
+    });
   }
   const hiddenTypes = new Set<string>(
     scenario.hidden === "types" ? FILE_TYPES_NOT_READ_YET : [],
@@ -1429,7 +1511,7 @@ export function sampleBackend(
 
   const isBookmarked = (series: SampleSeries): boolean =>
     series.books.some(
-      (_, index) => (bookmarks.get(bookIdIn(series, index))?.size ?? 0) > 0,
+      (_, index) => bookmarks.pages(bookIdIn(series, index)).length > 0,
     );
   let adultContent: AdultContent = {
     ...NEW_ADULT_CONTENT,
@@ -1443,6 +1525,15 @@ export function sampleBackend(
     detailEdits.get(series)?.isMarkedAdult === true;
   const isAdult = (series: SampleSeries): boolean =>
     isAdultNumbered(series.number);
+  let panelPreviewId = 0;
+  let panelPreview:
+    { token: string; expires: number; pngBase64: string } | undefined;
+  const currentPanel = (token: string) => {
+    if (panelPreview !== undefined && panelPreview.expires <= Date.now()) {
+      panelPreview = undefined;
+    }
+    return !screenshotMode && panelPreview?.token === token;
+  };
   let screenshotMode = false;
   /** Only Android takes a report's screenshot, and the sample only when asked to hand over its stand-in. */
   const capturesStandIn =
@@ -1457,11 +1548,30 @@ export function sampleBackend(
     library.filter((series) => !isHiddenAdult(series));
   const countUnlessHidingAdult = (count: number): number | null =>
     hidesAdult() ? null : count;
+  scans.leaveCountsOutWhile(hidesAdult);
   const storage = {
     cachedPagesBytes: SAMPLE_STORAGE.cachedPagesBytes,
     coversBytes: SAMPLE_STORAGE.coversBytes,
   };
   let automaticBackups = DEFAULT_AUTOMATIC_BACKUPS;
+  const backupWork = new FakeBackupWork((list) => {
+    events.emit("backup-work-changed", list);
+  });
+  const sampleBackups = sampleBackupCommands({
+    state: scenario.backups,
+    restore: scenario.restore,
+    undo: scenario.undo,
+    backUpNow: scenario.backUpNow,
+    folder: scenario.backupsFolder,
+    copy: scenario.copy,
+    hidesAdult,
+    leftInHome: scenario.home === "backups",
+    isFirstLaunch: () => !hasFinishedFirstLaunch,
+    settings: () => automaticBackups,
+    restoreCommitted: () => {
+      undo.clear();
+    },
+  });
   const missingFolder = {
     isFound: scenario.missing === "none",
     isShownAnyway: scenario.shownMissing === "anyway",
@@ -1525,11 +1635,23 @@ export function sampleBackend(
         title: titleOf(series),
         tags: tagsOf(series),
         people: peopleOf(series),
+        chapterTitles: booksOf(series).flatMap(
+          ({ ownTitle }) => ownTitle ?? [],
+        ),
       },
       text,
     );
   const namesMatching = (series: SampleSeries, text: string): boolean =>
     fieldsMatching(series, text) !== null;
+  /** Whether a list of titles alone holds the series, which one found only by a chapter's title could not say why. */
+  const isNamedBy = (series: SampleSeries, text: string): boolean => {
+    const matched = fieldsMatching(series, text);
+    return (
+      matched !== null &&
+      (matched.length === 0 ||
+        matched.some(({ field }) => field !== "chapterTitle"))
+    );
+  };
   const passesTextSearch = (
     series: SampleSeries,
     filter: LibraryFilter,
@@ -1563,6 +1685,15 @@ export function sampleBackend(
       problem: { kind: "looksEmpty" } as const,
       hiddenSeries: countUnlessHidingAdult(EMPTIED_FOLDER_SERIES.size),
       isShownAnyway: emptiedFolder.isShownAnyway,
+    };
+  }
+
+  function unreadableFolderEntry() {
+    return {
+      folder: troubledFolder(),
+      problem: { kind: "lostAccess" } as const,
+      hiddenSeries: countUnlessHidingAdult(0),
+      isShownAnyway: false,
     };
   }
 
@@ -1768,6 +1899,7 @@ export function sampleBackend(
         return {
           id,
           title: book.title,
+          ...kindAndNumbersOf(book),
           series: sampleSeriesId(series.number),
           seriesNumber: series.number,
           seriesTitle: titleOf(series),
@@ -1935,32 +2067,42 @@ export function sampleBackend(
     if (book === undefined) {
       throw failure("bookNotFound", "that book isn't in the library");
     }
-    const kept = bookmarks.get(bookIdIn(series, index));
+    const id = bookIdIn(series, index);
+    const kept = bookmarks.pages(id);
     return {
-      id: bookIdIn(series, index),
+      id,
       position: index + 1,
       title: book.title,
+      ownTitle: ownTitleOf(book),
       cover: foundCoverOf(series, book, index),
       addedAtMs: addedAt(series) - (series.books.length - index) * DAY_MS,
       reading: wireReading(book.reading),
       pageCount: book.pageCount,
-      isBookmarked: kept === undefined ? book.isBookmarked : kept.size > 0,
-      isFirstPageBookmarked: kept?.has(0) ?? book.isBookmarked,
+      isBookmarked: kept.length > 0,
+      isFirstPageBookmarked: kept.includes(0),
       isNew: book.isNew,
       file: wireFileState(series, book),
       ...bookNumberingOf(book),
     };
   }
 
-  function chapterHit(series: SampleSeries, book: SampleBook, index: number) {
+  function chapterHit(
+    series: SampleSeries,
+    book: SampleBook,
+    index: number,
+    title: string,
+  ) {
     return {
       series: sampleSeriesId(series.number),
       seriesNumber: series.number,
       seriesTitle: titleOf(series),
       book: bookIdIn(series, index),
       position: index + 1,
-      title: book.title,
-      matchedIn: "fileName" as const,
+      title,
+      matchedIn:
+        title === book.ownTitle
+          ? ("comicInfo" as const)
+          : ("fileName" as const),
       volume: bookNumberingOf(book).volume,
       file: wireFileState(series, book),
       cover: coverOf(series),
@@ -1980,6 +2122,7 @@ export function sampleBackend(
       : {
           id: bookIdIn(series, index),
           title: book.title,
+          ownTitle: ownTitleOf(book),
           cover: foundCoverOf(series, book, index),
           reading: wireReading(book.reading),
           ...kindAndNumbersOf(book),
@@ -2009,6 +2152,7 @@ export function sampleBackend(
           {
             book: bookIdIn(series, index),
             bookTitle: book.title,
+            ...kindAndNumbersOf(book),
             series: sampleSeriesId(series.number),
             seriesNumber: series.number,
             seriesTitle,
@@ -2076,7 +2220,10 @@ export function sampleBackend(
     );
   }
 
-  function booksRead(matching: string) {
+  function booksRead({
+    matching,
+    names,
+  }: Extract<HistoryOf, { kind: "books" }>) {
     const now = Date.now();
     const typed = matching.trim().toLocaleLowerCase();
     const started = new Set(historyEntries().map(({ series }) => series));
@@ -2116,7 +2263,12 @@ export function sampleBackend(
           entry.startedAtMs > (hiddenFromHistory.get(entry.book) ?? -1) &&
           (typed === "" ||
             entry.seriesTitle.toLocaleLowerCase().includes(typed) ||
-            entry.bookTitle.toLocaleLowerCase().includes(typed)),
+            entry.bookTitle.toLocaleLowerCase().includes(typed) ||
+            (names !== undefined &&
+              names !== null &&
+              bookWords({ ...entry, title: entry.bookTitle })
+                .toLocaleLowerCase()
+                .includes(typed))),
       );
   }
 
@@ -2155,11 +2307,13 @@ export function sampleBackend(
       windowBackdrop: scenario.backdrop,
       checksForUpdates: updates.checks,
     }),
+    playTouchFeedback: () => undefined,
     whatsNew: updates.whatsNew,
     whatsNewNotice: updates.whatsNewNotice,
     libraryProblem: () => null,
     homeArrival: () => null,
-    addLibraryFolder: (kept) => {
+    addLibraryFolder: (kept, linkedBefore) => {
+      const isFolderLinked = sampleBackups.linkFolder(linkedBefore);
       const restored = restoreRemovedBooks();
       const skipped =
         scenario.skipped === "types"
@@ -2173,12 +2327,14 @@ export function sampleBackend(
               skippedTypes: skippedTypes(),
             }
           : null;
+      if (isFolderLinked || restored.books > 0) {
+        events.emit("library-changed", null);
+      }
       if (restored.books === 0) {
         return skipped === null
           ? null
           : scans.add(kept, () => Promise.resolve(skipped));
       }
-      events.emit("library-changed", null);
       return scans.add(kept, () =>
         Promise.resolve({
           name: content.libraryFolder.name,
@@ -2228,6 +2384,7 @@ export function sampleBackend(
       }
       return appLock;
     },
+    appLockCovering: () => false,
     turnAppLockOn: () => {
       appLock = { ...appLock, isOn: true };
       return "turnedOn";
@@ -2300,20 +2457,14 @@ export function sampleBackend(
       ],
       next: null,
     }),
-    automaticBackups: () =>
-      sampleBackupStatus(scenario.backups, automaticBackups, hidesAdult()),
+    automaticBackups: () => sampleBackups.status(automaticBackups),
     changeAutomaticBackups: (settings) => {
-      automaticBackups = settings;
-      return sampleBackupStatus(scenario.backups, settings, hidesAdult());
+      automaticBackups = applyBackupSettings(automaticBackups, settings);
+      return sampleBackups.status(automaticBackups);
     },
-    ...sampleBackupCommands({
-      state: scenario.backups,
-      restore: scenario.restore,
-      undo: scenario.undo,
-      backUpNow: scenario.backUpNow,
-      copy: scenario.copy,
-      hidesAdult,
-    }),
+    ...sampleBackups.commands,
+    ...backupWork.tracking(sampleBackups.commands),
+    ...backupWork.commands,
     checkStorage: () => {
       const freeBytes =
         SAMPLE_STORAGE.freeBytes[scenario.space] +
@@ -2341,6 +2492,7 @@ export function sampleBackend(
       storage.coversBytes = 0;
       return null;
     },
+    waitingLibraryFolders: () => [],
     missingLibraryFolders: () => [
       ...(scenario.missing === "none" || missingFolder.isFound
         ? []
@@ -2349,6 +2501,7 @@ export function sampleBackend(
       troubledScans !== undefined
         ? [emptiedFolderEntry()]
         : []),
+      ...(scenario.folders === "unreadable" ? [unreadableFolderEntry()] : []),
     ],
     seriesMissingFolder: (id) => missingFolderHolding(locateSeries(id)),
     bookMissingFolder: (id) => {
@@ -2414,6 +2567,7 @@ export function sampleBackend(
         },
       };
     },
+    ...FROM_ITS_LISTS,
     librarySeries: async (after, chosen) => {
       await libraryReady();
       const page = pageOf(sorted(chosen), after);
@@ -3002,13 +3156,13 @@ export function sampleBackend(
     librarySearch: async (after, search, detail) => {
       await libraryReady();
       const text = search.text.trim().toLocaleLowerCase();
+      const finds = detail === "reasons" ? namesMatching : isNamedBy;
       const found = sorted({
         ...listing,
         filter: { ...search.filter, formats: [] },
       }).filter(
         (series) =>
-          holdsFormats(search.filter.formats, series) &&
-          namesMatching(series, text),
+          holdsFormats(search.filter.formats, series) && finds(series, text),
       );
       const page = pageOf(found, after);
       return {
@@ -3036,8 +3190,8 @@ export function sampleBackend(
         passesTextSearch(series, search.filter),
       );
       const holdsChapter = (series: SampleSeries, words: string) =>
-        booksOf(series).some((book) =>
-          holdsPhrases(book.title, phrasesOf(words) ?? []),
+        booksOf(series).some(
+          (book) => titleHolding(book, phrasesOf(words) ?? []) !== undefined,
         );
       if (
         listed.some(
@@ -3063,10 +3217,12 @@ export function sampleBackend(
       const chapterWords = closestTitle(
         typed,
         listed.flatMap((series) =>
-          booksOf(series).map((book) => ({
-            title: book.title,
-            chapterOf: screenshotMode ? null : titleOf(series),
-          })),
+          booksOf(series)
+            .flatMap(titlesOf)
+            .map((title) => ({
+              title,
+              chapterOf: screenshotMode ? null : titleOf(series),
+            })),
         ),
       );
       return chapterWords !== null &&
@@ -3083,11 +3239,12 @@ export function sampleBackend(
       const found = shownLibrary()
         .filter((series) => passesTextSearch(series, search.filter))
         .flatMap((series) =>
-          booksOf(series).flatMap((book, index) =>
-            holdsPhrases(book.title, phrases)
-              ? [chapterHit(series, book, index)]
-              : [],
-          ),
+          booksOf(series).flatMap((book, index) => {
+            const title = titleHolding(book, phrases);
+            return title === undefined
+              ? []
+              : [chapterHit(series, book, index, title)];
+          }),
         );
       const page = pageOf(found, after, CHAPTERS_PER_PAGE);
       return { hits: page.items, next: page.next, count: found.length };
@@ -3205,6 +3362,7 @@ export function sampleBackend(
         readCount: chapters.filter((book) => book.reading.state === "read")
           .length,
         pageCount: pageCountOf(chapters),
+        firstPosition: first.position,
         upNext:
           chapters.find((book) => book.reading.state === "started") ??
           chapters.find((book) => book.reading.state !== "read") ??
@@ -3260,7 +3418,7 @@ export function sampleBackend(
         ? { kind: "reading", book: sampleBookId(1, 1), isInLibrary: false }
         : mode === "add"
           ? { kind: "added", folders: [] }
-          : { kind: "copied", files: 1 },
+          : { kind: "copied", files: countUnlessHidingAdult(1) },
     markBooks: (books, mark) => {
       for (const id of books) {
         if (mark === "read") {
@@ -3310,9 +3468,20 @@ export function sampleBackend(
       });
     },
     undoLibraryChange: (id) => {
-      const restored = undo.get(id)?.() ?? "unavailable";
+      const entry = undo.get(id);
+      if (entry === undefined) {
+        return "unavailable";
+      }
+      const restored =
+        entry.kind === "change"
+          ? entry.restore()
+          : undoAddition(entry.restore).length > 0
+            ? "restored"
+            : "unavailable";
       if (restored === "restored") {
-        undo.set(id, () => "restored");
+        undo.set(id, { kind: "change", restore: () => "restored" });
+      } else if (restored === "unavailable") {
+        undo.delete(id);
       }
       return restored;
     },
@@ -3336,11 +3505,13 @@ export function sampleBackend(
       return marked;
     },
     orientScreen: () => null,
+    screenOrientationSupported: () => false,
     changeFullScreen: (change) => {
       isFullScreen = change === "toggle" ? !isFullScreen : false;
       return isFullScreen;
     },
     readyBook: () => null,
+    listBookFolder: () => null,
     dropReadyBook: () => undefined,
     openBook: (id) => {
       const { series, index } = bookWith(id);
@@ -3370,30 +3541,37 @@ export function sampleBackend(
       const readablePages = isDamaged
         ? book.pageCount - DAMAGED_PAGES_LOST
         : book.pageCount;
+      const pages = Array.from({ length: readablePages }, (_, page) => {
+        const kind = series.isStrip ? "strips" : "pages";
+        const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+        const fault = page === startPage ? scenario.reader : "fine";
+        const path =
+          fault === "page-held"
+            ? `${kind}/${HELD_PAGE_PREFIX}${named}`
+            : fault === "page-fails"
+              ? `${kind}/${FAILING_PAGE_PREFIX}${named}`
+              : `${kind}/${named}`;
+        return {
+          path,
+          thumbnail: `thumbnails/${kind}/${named}`,
+          size: series.isStrip
+            ? { width: STRIP_WIDTH, height: STRIP_HEIGHT }
+            : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+        };
+      });
+      panelPreview = undefined;
+      panelPreviewId++;
+      openPanelBook = id;
+      openingGeneration++;
+      openPageSizes = new Map(pages.map(({ path, size }) => [path, size]));
       return {
         id,
+        generation: openingGeneration,
         title: book.title,
         series: sampleSeriesId(series.number),
         seriesNumber: series.number,
         seriesTitle: titleOf(series),
-        pages: Array.from({ length: readablePages }, (_, page) => {
-          const kind = series.isStrip ? "strips" : "pages";
-          const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
-          const fault = page === startPage ? scenario.reader : "fine";
-          const path =
-            fault === "page-held"
-              ? `${kind}/${HELD_PAGE_PREFIX}${named}`
-              : fault === "page-fails"
-                ? `${kind}/${FAILING_PAGE_PREFIX}${named}`
-                : `${kind}/${named}`;
-          return {
-            path,
-            thumbnail: `thumbnails/${kind}/${named}`,
-            size: series.isStrip
-              ? { width: STRIP_WIDTH, height: STRIP_HEIGHT }
-              : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
-          };
-        }),
+        pages,
         startPage,
         reading: wireReading(book.reading),
         ...kindAndNumbersOf(book),
@@ -3404,12 +3582,68 @@ export function sampleBackend(
         damage: isDamaged
           ? { promisedPages: book.pageCount, cause: "archiveEndsEarly" }
           : null,
-        bookmarkedPages: [...(bookmarks.get(id) ?? [])].toSorted(
-          (one, other) => one - other,
-        ),
+        bookmarkedPages: bookmarks.pages(id),
         secondsPerPage: SAMPLE_LEARNED_SECONDS_PER_PAGE,
         isInLibrary: true,
       };
+    },
+    pagePanels: ({ path }) => {
+      const size = openPageSizes.get(path);
+      return size === undefined ? null : { kind: "wholePage", size };
+    },
+    pageCameTooLate: () => false,
+    panelExportCapabilities: () => ({
+      save: scenario.platform !== "ios",
+      share: scenario.platform === "android",
+    }),
+    previewPanelExport: async (request) => {
+      panelPreview = undefined;
+      const id = ++panelPreviewId;
+      const isCurrent = () =>
+        !screenshotMode &&
+        request.generation === openingGeneration &&
+        panelPreviewId === id;
+      const size = openPageSizes.get(request.path);
+      if (!isCurrent() || size === undefined) {
+        return { kind: "expired" };
+      }
+      const pngBase64 = await samplePanelPng(request, size);
+      if (pngBase64 === null || !isCurrent()) {
+        return { kind: "expired" };
+      }
+      const token = `sample-panel-${String(id)}`;
+      panelPreview = {
+        token,
+        pngBase64,
+        expires: Date.now() + PANEL_PREVIEW_LIFETIME_MS,
+      };
+      return { kind: "ready", token, pngBase64 };
+    },
+    discardPanelExport: (token) => {
+      if (panelPreview?.token === token) {
+        panelPreview = undefined;
+      }
+    },
+    savePanelExport: (token) => {
+      if (!currentPanel(token) || panelPreview === undefined) {
+        return "expired";
+      }
+      const link = document.createElement("a");
+      link.href = `data:image/png;base64,${panelPreview.pngBase64}`;
+      link.download = "Omnileaf panel.png";
+      link.click();
+      panelPreview = undefined;
+      return "saved";
+    },
+    sharePanelExport: (token) => {
+      if (scenario.platform !== "android") {
+        return "unavailable";
+      }
+      if (!currentPanel(token)) {
+        return "expired";
+      }
+      panelPreview = undefined;
+      return "shared";
     },
     bookPlace: placeOf,
     bookFile: (id) => {
@@ -3435,25 +3669,72 @@ export function sampleBackend(
     },
     hiddenFileTypes: () => [...hiddenTypes].toSorted(),
     bookmarkPages: (id, pages, isBookmarked) => {
-      const kept = bookmarks.get(id) ?? new Set<number>();
-      for (const page of pages) {
-        if (isBookmarked) {
-          kept.add(page);
-        } else {
-          kept.delete(page);
-        }
+      bookmarks.setPages(id, pages, isBookmarked);
+      if (pages.length > 0) {
+        events.emit("library-changed", null);
       }
-      bookmarks.set(id, kept);
       return null;
     },
-    clearBookmarks: (ids) =>
-      [...new Set(ids)].flatMap((id) => {
-        const pages = [...(bookmarks.get(id) ?? [])].toSorted(
-          (one, other) => one - other,
+    clearBookmarks: (ids) => {
+      const cleared = bookmarks.gather(ids);
+      for (const { book, pages } of cleared) {
+        bookmarks.setPages(book, pages, false);
+      }
+      if (cleared.length > 0) {
+        events.emit("library-changed", null);
+      }
+      return cleared;
+    },
+    bookmarkNote: (book, page) => {
+      validateBookmarkPage(page);
+      if (screenshotMode) {
+        throw failure(
+          "bookmarkNotesUnavailable",
+          "bookmark notes are hidden in Screenshot mode",
         );
-        bookmarks.delete(id);
-        return pages.length === 0 ? [] : [{ book: id, pages }];
-      }),
+      }
+      return bookmarks.note(book, page);
+    },
+    setBookmarkNote: (book, page, text) => {
+      validateBookmarkPage(page);
+      if (screenshotMode) {
+        throw failure(
+          "bookmarkNotesUnavailable",
+          "bookmark notes are hidden in Screenshot mode",
+        );
+      }
+      if (bookmarks.setNote(book, page, text)) {
+        events.emit("library-changed", null);
+      }
+      return null;
+    },
+    addBookmarksUndoable: (targets) => {
+      const { added, restore } = bookmarks.add(targets);
+      if (restore === null) {
+        return { added, undo: null };
+      }
+      events.emit("library-changed", null);
+      return {
+        added,
+        undo: keepReceipt({ kind: "bookmarkAddition", restore }),
+      };
+    },
+    undoBookmarkAddition: (id) => {
+      const entry = undo.get(id);
+      if (entry?.kind !== "bookmarkAddition") {
+        return { removed: [] };
+      }
+      undo.delete(id);
+      return { removed: undoAddition(entry.restore) };
+    },
+    removeBookmarksUndoable: (book, pages) => {
+      const { cleared, restore } = bookmarks.remove([{ book, pages }]);
+      return { cleared, undo: keepBookmarkUndo(restore) };
+    },
+    clearBookmarksUndoable: (ids) => {
+      const { cleared, restore } = bookmarks.remove(bookmarks.gather(ids));
+      return { cleared, undo: keepBookmarkUndo(restore) };
+    },
     croppedPagePaths: (paths) => paths,
     readingRestored: (id, page, _utcOffset, arrival) => {
       const book = sampleBookOf(id);
@@ -3468,14 +3749,26 @@ export function sampleBackend(
       keepReading(id, progress.turnedPastEnd(id, sampleBookOf(id).pageCount));
       return null;
     },
-    closeBook: (id) => {
+    closeBook: (id, generation) => {
+      if (
+        generation !== 0 &&
+        (openPanelBook !== id || openingGeneration !== generation)
+      ) {
+        return null;
+      }
+      if (openPanelBook === id) {
+        panelPreview = undefined;
+        panelPreviewId++;
+        openPanelBook = undefined;
+        openPageSizes.clear();
+      }
       progress.closed(id);
       return null;
     },
     readingHistory: async (after, of) => {
       await libraryReady();
       const page = pageOf(
-        of.kind === "books" ? booksRead(of.matching) : historyEntries(),
+        of.kind === "books" ? booksRead(of) : historyEntries(),
         after,
       );
       return { entries: page.items, next: page.next };
@@ -3554,10 +3847,16 @@ export function sampleBackend(
       const changed =
         chosen.treatment !== adultContent.treatment ||
         chosen.countsAgeRatings !== adultContent.countsAgeRatings;
+      const hidBefore = hidesAdult();
       adultContent = chosen;
       events.emit("folder-count-visibility-changed", null);
       if (changed) {
         events.emit("library-changed", null);
+      }
+      if (hidesAdult() !== hidBefore) {
+        void scans.retell().then(() => {
+          events.emit("folder-scans-replaced", scans.list());
+        });
       }
       return null;
     },
@@ -3655,10 +3954,9 @@ export function sampleBackend(
                   : content.libraryFolder.name,
               outcome: {
                 kind: "rescanned",
-                added: 0,
-                updated: 0,
-                moved: 0,
-                removed: 0,
+                ...(scenario.rescan === "changes"
+                  ? RESCAN_CHANGES
+                  : { added: 0, updated: 0, moved: 0, removed: 0 }),
                 unreadableBooks: 0,
                 unsupportedBooks:
                   scenario.skipped === "types" ? SKIPPED_FILES : 0,
@@ -3682,8 +3980,8 @@ export function sampleBackend(
     foundLibrary: () =>
       scenario.home === "library"
         ? {
-            series: library.length,
-            books: bookCount(library),
+            series: countUnlessHidingAdult(library.length),
+            books: countUnlessHidingAdult(bookCount(library)),
             lastBackupAtMs: LAST_BACKUP_MS,
           }
         : null,
@@ -3728,8 +4026,18 @@ export function sampleBackend(
     setLearnsReadingSpeed: () => undefined,
     setScreenshotMode: (on) => {
       if (screenshotMode !== on) {
+        const hidBefore = hidesAdult();
         screenshotMode = on;
+        if (on) {
+          panelPreview = undefined;
+          panelPreviewId++;
+        }
         events.emit("library-changed", null);
+        if (hidesAdult() !== hidBefore) {
+          void scans.retell().then(() => {
+            events.emit("folder-scans-replaced", scans.list());
+          });
+        }
       }
       return undefined;
     },
@@ -3746,6 +4054,7 @@ export function sampleBackend(
     problemReport: () => ({
       code: SAMPLE_REPORT_CODE,
       version: "0.1.0",
+      device: scenario.platform === "android" ? SAMPLE_PHONE : null,
       system: SAMPLE_SYSTEMS[scenario.platform],
       log: [
         ...(content.reportLog ??

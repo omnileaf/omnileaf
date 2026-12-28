@@ -1,11 +1,16 @@
 <script lang="ts">
   import {
+    Columns2,
     Ellipsis,
     Eye,
     FolderOpen,
+    Images,
     Library,
+    List,
+    Maximize,
     type LucideProps,
     RotateCcw,
+    Scan,
   } from "@lucide/svelte";
   import { Dialog, DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
   import type { Component } from "svelte";
@@ -85,20 +90,32 @@
     seriesTitle,
     pageNumber,
     pageCount,
+    showsPageCount = true,
     platform,
+    onPageJump,
     onMarkRead,
     onStartOver,
     onShowFile,
+    onGuidedPanels,
+    onSplitSpread,
+    onFullPage,
+    onSavePanel,
     onOpenChange,
   }: {
     title: string;
     seriesTitle: string;
     pageNumber: number;
     pageCount: number;
+    showsPageCount?: boolean;
     platform: Platform;
+    onPageJump?: () => void;
     onMarkRead: () => void;
     onStartOver: () => void;
     onShowFile: (() => void) | undefined;
+    onGuidedPanels?: (() => void) | undefined;
+    onSplitSpread?: (() => void) | undefined;
+    onSavePanel?: (() => void) | undefined;
+    onFullPage?: (() => void) | undefined;
     onOpenChange: (isOpen: boolean) => void;
   } = $props();
 
@@ -111,10 +128,29 @@
   const heading = $derived(moreHeading(title, seriesTitle));
   const headingId = $props.id();
   const itemRole = $derived(sheet.isMenu ? "menuitem" : undefined);
+  let trigger: HTMLButtonElement | null = $state(null);
+
+  export function focusTrigger(): void {
+    trigger?.focus({ preventScroll: true });
+  }
+
   let isSheetOpen = $state(false);
+  let actionsHeight = $state(0);
+  let actionsViewportHeight = $state(0);
+  const scrollsActions = $derived(actionsHeight > actionsViewportHeight);
   let isMenuOpen = $state(false);
   const showFile = $derived(showFileLabel(platform));
   const moreActions: readonly MoreAction[] = $derived([
+    ...(onPageJump === undefined
+      ? []
+      : [
+          {
+            icon: "list",
+            fallback: List,
+            label: m.reader_jump_to_page(),
+            act: onPageJump,
+          } satisfies MoreAction,
+        ]),
     {
       icon: "eye",
       fallback: Eye,
@@ -127,6 +163,46 @@
       label: m.reader_start_over(),
       act: onStartOver,
     },
+    ...(onFullPage === undefined
+      ? []
+      : [
+          {
+            icon: "maximize",
+            fallback: Maximize,
+            label: m.reader_full_page(),
+            act: onFullPage,
+          } satisfies MoreAction,
+        ]),
+    ...(onGuidedPanels === undefined
+      ? []
+      : [
+          {
+            icon: "scan",
+            fallback: Scan,
+            label: m.reader_guided_panels(),
+            act: onGuidedPanels,
+          } satisfies MoreAction,
+        ]),
+    ...(onSplitSpread === undefined
+      ? []
+      : [
+          {
+            icon: "columns-2",
+            fallback: Columns2,
+            label: m.reader_split_spread(),
+            act: onSplitSpread,
+          } satisfies MoreAction,
+        ]),
+    ...(onSavePanel === undefined
+      ? []
+      : [
+          {
+            icon: "images",
+            fallback: Images,
+            label: m.reader_save_panel(),
+            act: onSavePanel,
+          } satisfies MoreAction,
+        ]),
     ...(onShowFile === undefined
       ? []
       : [
@@ -177,6 +253,7 @@
       {#snippet child({ props })}
         <Button
           {...props}
+          bind:ref={trigger}
           {@attach closesWhenGone}
           look="icon"
           aria-label={m.series_book_more({ title })}
@@ -202,9 +279,11 @@
           aria-hidden="true"
           class="flex flex-col px-native-menu-item-inline py-xs text-footnote text-muted min-inline-none"
         >
-          <span class="text-native-on-menu tabular-nums">
-            {m.reader_page_of({ page: pageNumber, count: pageCount })}
-          </span>
+          {#if showsPageCount}
+            <span class="text-native-on-menu tabular-nums">
+              {m.reader_page_of({ page: pageNumber, count: pageCount })}
+            </span>
+          {/if}
           <span class="flex gap-2xs min-inline-none">
             <span class="truncate">{heading.lead}</span>
             {#if heading.tail !== ""}
@@ -241,6 +320,7 @@
   </DropdownMenu>
 {:else}
   <Button
+    bind:ref={trigger}
     {@attach closesWhenGone}
     type="button"
     look="icon"
@@ -273,71 +353,90 @@
         <DialogTitle id={headingId} class={sheet.heading}>{title}</DialogTitle>
         {#if isOnPhone}
           <p class="text-small text-muted">
-            {m.reader_book_at_page({
-              title: seriesTitle,
-              page: pageNumber,
-              count: pageCount,
-            })}
+            {showsPageCount
+              ? m.reader_book_at_page({
+                  title: seriesTitle,
+                  page: pageNumber,
+                  count: pageCount,
+                })
+              : seriesTitle}
           </p>
         {/if}
       </div>
       <div
         {@attach marksActionRow}
-        {@attach sheet.isMenu && paneArrowKeys}
-        {@attach sheet.isMenu && rovingTabStop}
-        role={sheet.isMenu ? "menu" : undefined}
-        aria-labelledby={sheet.isMenu ? headingId : undefined}
-        class={sheet.list}
+        role="presentation"
+        class={[
+          "overflow-y-auto overscroll-contain min-block-none",
+          scrollsActions ? "touch-pan-y" : "touch-none",
+        ]}
+        bind:clientHeight={actionsViewportHeight}
+        onpointerdown={(event) => {
+          if (scrollsActions) {
+            event.stopPropagation();
+          }
+        }}
       >
-        {#each moreActions as action (action.icon)}
+        <div
+          {@attach sheet.isMenu && paneArrowKeys}
+          {@attach sheet.isMenu && rovingTabStop}
+          role={sheet.isMenu ? "menu" : undefined}
+          aria-labelledby={sheet.isMenu ? headingId : undefined}
+          class={sheet.list}
+          bind:clientHeight={actionsHeight}
+        >
+          {#each moreActions as action (action.icon)}
+            <Item
+              look={sheet.row}
+              role={itemRole}
+              class={[sheet.shape, sheet.focus]}
+            >
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  type="button"
+                  look="row"
+                  onclick={() => {
+                    closeSheet();
+                    action.act();
+                  }}
+                >
+                  <ReaderIcon
+                    name={action.icon}
+                    fallback={action.fallback}
+                    isKit={isOnPhone}
+                    size={READER_ICON_SIZE}
+                    kitSize={sheet.iconSize}
+                    class={sheet.icon}
+                  />
+                  <ItemTitle class={sheet.title}>{action.label}</ItemTitle>
+                </Button>
+              {/snippet}
+            </Item>
+          {/each}
+          <hr class={sheet.rule} />
           <Item
             look={sheet.row}
             role={itemRole}
             class={[sheet.shape, sheet.focus]}
           >
             {#snippet child({ props })}
-              <Button
-                {...props}
-                type="button"
-                look="row"
-                onclick={() => {
-                  closeSheet();
-                  action.act();
-                }}
-              >
+              <a {...props} href={resolve("/(app)")}>
                 <ReaderIcon
-                  name={action.icon}
-                  fallback={action.fallback}
+                  name="library"
+                  fallback={Library}
                   isKit={isOnPhone}
                   size={READER_ICON_SIZE}
                   kitSize={sheet.iconSize}
                   class={sheet.icon}
                 />
-                <ItemTitle class={sheet.title}>{action.label}</ItemTitle>
-              </Button>
+                <ItemTitle class={sheet.title}>
+                  {m.reader_back_label()}
+                </ItemTitle>
+              </a>
             {/snippet}
           </Item>
-        {/each}
-        <hr class={sheet.rule} />
-        <Item
-          look={sheet.row}
-          role={itemRole}
-          class={[sheet.shape, sheet.focus]}
-        >
-          {#snippet child({ props })}
-            <a {...props} href={resolve("/(app)")}>
-              <ReaderIcon
-                name="library"
-                fallback={Library}
-                isKit={isOnPhone}
-                size={READER_ICON_SIZE}
-                kitSize={sheet.iconSize}
-                class={sheet.icon}
-              />
-              <ItemTitle class={sheet.title}>{m.reader_back_label()}</ItemTitle>
-            </a>
-          {/snippet}
-        </Item>
+        </div>
       </div>
     </DrawerContent>
   </Dialog.Root>

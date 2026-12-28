@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   bar,
-  holdClockStill,
   scrollTopOf,
   startAutoScroll,
   TOOLBAR_TUCKS_MS,
@@ -12,6 +11,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  lengthOf,
   test,
 } from "./fixtures.ts";
 import { openLongStrip, tallStripBackend } from "./reader-book.ts";
@@ -20,6 +20,9 @@ const LOOK_KEY = "omnileaf.readerSettings.all";
 const FEW_SECONDS_MS = 2000;
 const FIRST_FRAMES_MS = 100;
 const USE_DEFAULT_GAP = 20;
+const TITLE_START = 48;
+const FIRST_LINE_START = 100;
+const ROOM_UNDER_LAST_BUTTON = 28;
 
 test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
@@ -97,11 +100,49 @@ test.describe(
         .toBe(USE_DEFAULT_GAP);
     });
 
+    test("starts the title 48px and the speed's line 100px down, with 28px and the system bar under Use the default", async ({
+      page,
+    }) => {
+      await startAutoScrollAtASetSpeed(page);
+
+      await readout(page, 3).click();
+      const sheet = speedSheet(page);
+      const title = sheet.getByRole("heading", { name: "Auto scroll speed" });
+      const line = sheet.getByText("Screens a minute: 3", { exact: true });
+      const useDefault = sheet.getByRole("button", {
+        name: "Use the default (3)",
+      });
+      await expect(useDefault).toBeVisible();
+      const systemBar = await lengthOf(page, "--spacing-safe-bottom");
+
+      await expect
+        .poll(async () => {
+          const [sheetBox, titleBox, lineBox, buttonBox] = await Promise.all([
+            boxOf(sheet),
+            boxOf(title),
+            boxOf(line),
+            boxOf(useDefault),
+          ]);
+          const sheetEnd = sheetBox.y + sheetBox.height;
+          return {
+            title: Math.round(titleBox.y - sheetBox.y),
+            line: Math.round(lineBox.y - sheetBox.y),
+            under: Math.round(
+              sheetEnd - (buttonBox.y + buttonBox.height) - systemBar,
+            ),
+          };
+        })
+        .toEqual({
+          title: TITLE_START,
+          line: FIRST_LINE_START,
+          under: ROOM_UNDER_LAST_BUTTON,
+        });
+    });
+
     test("pauses while the sheet is open, picks up after Back and still tucks the toolbar away after a tap", async ({
       page,
     }) => {
       await startAutoScrollAtASetSpeed(page);
-      await holdClockStill(page);
       await readout(page, 3).click();
       await expect(speedSheet(page)).toBeVisible();
       const opened = await scrollTopOf(page);
@@ -124,6 +165,7 @@ test.describe(
       await readout(page, 3).focus();
       await page.keyboard.press("Enter");
       await expect(speedSheet(page)).toBeVisible();
+      await page.clock.resume();
 
       await page.goBack();
 
@@ -135,7 +177,6 @@ test.describe(
       page,
     }) => {
       await startAutoScrollAtASetSpeed(page);
-      await holdClockStill(page);
       await readout(page, 3).focus();
       await page.keyboard.press("Enter");
       await expect(speedSheet(page)).toBeVisible();
@@ -152,7 +193,6 @@ test.describe(
     }) => {
       await startAutoScrollAtASetSpeed(page);
       await bar(page).getByRole("button", { name: "Pause" }).click();
-      await holdClockStill(page);
       const paused = await scrollTopOf(page);
       await readout(page, 3).click();
       await expect(speedSheet(page)).toBeVisible();
@@ -176,6 +216,7 @@ test.describe(
 
         await readout(page, 3).click();
         await expect(speedSheet(page)).toBeVisible();
+        await page.clock.resume();
 
         expect(await accessibilityViolations(page)).toEqual([]);
       });

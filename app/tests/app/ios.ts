@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -8,8 +8,10 @@ import type { TestProject } from "vitest/node";
 
 import { APPIUM_URL, startAppium } from "./appium.ts";
 import { withAttempts } from "./attempts.ts";
+import { TEST_RESULTS } from "./failed-screen.ts";
 import { isRecord, listOf } from "./json.ts";
 import { launchOnceRegistered } from "./simulator-launch.ts";
+import { saveSimulatorLog } from "./simulator-log.ts";
 import { selectedXcode, simulatorWindowApp } from "./simulator-window.ts";
 import { waitUntilReady } from "./webdriver.ts";
 
@@ -19,15 +21,11 @@ const APP_BUNDLE = fileURLToPath(
     import.meta.url,
   ),
 );
-const TEST_RESULTS = fileURLToPath(
-  new URL("../../test-results/", import.meta.url),
-);
 const APP_STDOUT = join(TEST_RESULTS, "ios-app.stdout.log");
 const APP_STDERR = join(TEST_RESULTS, "ios-app.stderr.log");
 const LAUNCH_HANG_LOGS = join(TEST_RESULTS, "ios-launch-hang.log");
 const LAUNCH_HANG_LOG_PROCESSES =
   'process == "SpringBoard" OR process == "Omnileaf" OR process == "installcoordinationd"';
-const SIMULATOR_LOG_BYTES = 64 * 1024 * 1024;
 const IOS_RUNTIME = /\.iOS-(\d+(?:-\d+)*)$/;
 const WEBDRIVERAGENT_LAUNCH_TIMEOUT_MS = 240_000;
 const WEBVIEW_PROCESS = "process-Omnileaf";
@@ -120,24 +118,14 @@ async function launchWebDriverAgent(
 }
 
 async function saveLaunchLogs(simulator: Simulator): Promise<string> {
-  const { stdout } = await run(
-    "xcrun",
-    [
-      "simctl",
-      "spawn",
-      simulator.udid,
-      "log",
-      "show",
-      "--last",
-      LAUNCH_HANG_LOG_WINDOW,
-      "--style",
-      "compact",
-      "--predicate",
-      LAUNCH_HANG_LOG_PROCESSES,
-    ],
-    { timeout: SIMCTL_TIMEOUT_MS, maxBuffer: SIMULATOR_LOG_BYTES },
+  await saveSimulatorLog(
+    {
+      udid: simulator.udid,
+      last: LAUNCH_HANG_LOG_WINDOW,
+      predicate: LAUNCH_HANG_LOG_PROCESSES,
+    },
+    LAUNCH_HANG_LOGS,
   );
-  await writeFile(LAUNCH_HANG_LOGS, stdout);
   return LAUNCH_HANG_LOGS;
 }
 

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use omnileaf_edge_swipe::{BackSwipe, SwipeEdge};
 #[cfg(debug_assertions)]
@@ -12,17 +12,19 @@ use omnileaf_engine::{
     FolderRescan, FolderScan, FolderScanState, FolderShown, FoundDetail, FoundLibrary,
     FoundSeriesPage, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
     HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory, LibraryError,
-    LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab, LibraryTag,
-    LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay, MissingFolder,
-    OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
-    ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest, ReleaseNotes, RemovalPreview,
-    RemovalReport, RemovalTarget, ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator,
-    SavedProblemReport, ScanEnded, ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor,
-    SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
-    ShownOnDisk, SpellingSuggestion, StandInsAsked, StandInsFound, StorageUse,
-    UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
+    LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibrarySection, LibraryTab,
+    LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay,
+    MissingFolder, OpenedBook, PageCrop, PagePanels, PagePanelsRequest, PagePath, ProbedFormat,
+    ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
+    ReadyBookRequest, ReadyCause, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget,
+    ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded,
+    ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
+    SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
+    StandInsAsked, StandInsFound, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
+    WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
+use omnileaf_panel_export::{Opening, PanelPreviews};
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
@@ -34,6 +36,7 @@ use crate::{
     android_setting,
     app_lock::{self, AppLock, AppLockTurning, LockAfter, LockWords},
     app_updates::{self, CheckedForUpdates, UpdateStatus},
+    automatic_backups::BackupsFolderPick,
     back_navigation, back_swipe,
     crash_reporting::{CrashReportOffer, CrashReporting},
     default_viewer::{self, DefaultViewer},
@@ -47,8 +50,8 @@ use crate::{
     icon_actions::{self, IconActionsMenu},
     ipc_error::IpcError,
     library_events::{
-        FolderCountVisibilityChanged, FolderScanChanged, FolderScansReplaced, LibraryChanged,
-        ReadingSaved, tell_folder_count_visibility,
+        BackupWorkChanged, FolderCountVisibilityChanged, FolderPickedTooLate, FolderScanChanged,
+        FolderScansReplaced, LibraryChanged, ReadingSaved, tell_folder_count_visibility,
     },
     library_problem::{LibraryAtLaunch, LibraryProblem},
     open_with,
@@ -78,6 +81,7 @@ macro_rules! app_commands {
     ($($development_only:ident),*) => {
         collect_commands![
             app_info,
+            crate::touch_feedback::play_touch_feedback,
             whats_new,
             whats_new_notice,
             library_problem,
@@ -98,6 +102,7 @@ macro_rules! app_commands {
             opening_page_shown,
             system_clock,
             app_lock,
+            app_lock_covering,
             turn_app_lock_on,
             turn_app_lock_off,
             remember_app_lock_words,
@@ -123,6 +128,9 @@ macro_rules! app_commands {
             library_folders,
             library_series,
             library_series_count,
+            library_series_place,
+            library_series_through,
+            library_series_ids,
             library_categories,
             library_filter_choices,
             series_labels,
@@ -165,6 +173,12 @@ macro_rules! app_commands {
             creator_series,
             bookmark_pages,
             clear_bookmarks,
+            bookmark_note,
+            set_bookmark_note,
+            add_bookmarks_undoable,
+            undo_bookmark_addition,
+            remove_bookmarks_undoable,
+            clear_bookmarks_undoable,
             book_place,
             hide_files_like,
             hide_file_type,
@@ -178,6 +192,14 @@ macro_rules! app_commands {
             mark_series_read,
             open_book,
             ready_book,
+            list_book_folder,
+            page_panels,
+            page_came_too_late,
+            crate::panel_export::panel_export_capabilities,
+            crate::panel_export::preview_panel_export::<tauri::Wry>,
+            crate::panel_export::discard_panel_export,
+            crate::panel_export::save_panel_export::<tauri::Wry>,
+            crate::panel_export::share_panel_export::<tauri::Wry>,
             drop_ready_book,
             file_to_open,
             queue_document_to_open,
@@ -201,6 +223,7 @@ macro_rules! app_commands {
             book_read_time,
             reading_summary,
             orient_screen,
+            screen_orientation_supported,
             change_full_screen,
             library_listing,
             set_library_listing,
@@ -212,6 +235,7 @@ macro_rules! app_commands {
             set_library_tabs,
             library_spelling_suggestion,
             missing_library_folders,
+            waiting_library_folders,
             series_missing_folder,
             book_missing_folder,
             library_hidden_series_count,
@@ -241,7 +265,7 @@ macro_rules! app_commands {
             set_scheduled_rescans,
             set_book_open,
             set_learns_reading_speed,
-            set_screenshot_mode,
+            set_screenshot_mode::<tauri::Wry>,
             get_screenshot_mode,
             stand_in_numbers,
             copy_version_details,
@@ -266,6 +290,9 @@ macro_rules! app_commands {
             check_storage,
             automatic_backups,
             change_automatic_backups,
+            choose_backups_folder,
+            crate::library_backup::backup_work,
+            crate::library_backup::take_backup_result,
             crate::library_backup::back_up_now,
             crate::library_backup::save_backup_copy,
             crate::library_backup::choose_backup,
@@ -274,9 +301,12 @@ macro_rules! app_commands {
             crate::library_backup::discard_chosen_backup,
             crate::library_backup::restore_backup,
             crate::library_backup::undo_restore,
+            crate::library_backup::home_backup_made_on,
+            crate::library_backup::choose_home_backup,
             crate::library_backup::recent_backups,
             crate::library_backup::folders_to_link,
             crate::library_backup::put_off_linking_folders,
+            crate::library_backup::give_up_linking_folder,
             clear_cached_pages,
             clear_covers,
             show_tray_menu,
@@ -297,8 +327,10 @@ pub(crate) fn builder() -> Builder<Wry> {
     Builder::new()
         .commands(registered_commands())
         .events(collect_events![
+            BackupWorkChanged,
             FileOpenRequested,
             FolderCountVisibilityChanged,
+            FolderPickedTooLate,
             FolderScanChanged,
             FolderScansReplaced,
             LibraryChanged,
@@ -357,22 +389,21 @@ fn whats_new_notice(
 
 #[tauri::command]
 #[specta::specta]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Tauri hands command arguments over by value"
-)]
-fn library_problem(launch: State<'_, LibraryAtLaunch>) -> Option<LibraryProblem> {
-    launch.problem
+async fn library_problem(app: AppHandle) -> Option<LibraryProblem> {
+    let launch = app.state::<LibraryAtLaunch>();
+    let problem = launch
+        .problem_for_a_page(|| crate::open_again(app.clone()))
+        .await;
+    if problem.is_none() {
+        crate::open_missing_covers(app.clone()).await;
+    }
+    problem
 }
 
 #[tauri::command]
 #[specta::specta]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Tauri hands command arguments over by value"
-)]
-fn home_arrival(launch: State<'_, LibraryAtLaunch>) -> Option<HomeArrival> {
-    launch.home_arrival
+async fn home_arrival(app: AppHandle) -> Option<HomeArrival> {
+    app.state::<LibraryAtLaunch>().home_arrival().await
 }
 
 #[derive(serde::Serialize, specta::Type)]
@@ -399,15 +430,17 @@ async fn add_library_folder(
     window: Window,
     library: State<'_, Library>,
     kept: ResultKept,
+    linked_before: Option<omnileaf_backup_job::FolderToLink>,
 ) -> Result<Option<AddedFolder>, IpcError> {
     #[cfg(target_os = "android")]
     {
         let _ = (library, kept);
-        let picked = crate::android_folder_import::add(window.app_handle()).await?;
+        let picked = crate::android_folder_import::add(window.app_handle(), linked_before).await?;
         Ok(picked.map(|scan| AddedFolder::ImportStarted { scan }))
     }
     #[cfg(not(target_os = "android"))]
     {
+        drop(linked_before);
         let picked = off_the_runtime(move || pick_folder(&window)).await?;
         let Some(folder) = picked else {
             return Ok(None);
@@ -539,6 +572,13 @@ async fn missing_library_folders(
     library: State<'_, Library>,
 ) -> Result<Vec<MissingFolder>, IpcError> {
     Ok(library.missing_folders(&SystemShares).await?)
+}
+
+/// Names each folder left out of the missing ones because it only waits to be read again, once, for the app to rescan.
+#[tauri::command]
+#[specta::specta]
+async fn waiting_library_folders(library: State<'_, Library>) -> Result<Vec<FolderId>, IpcError> {
+    Ok(library.waiting_folders().await?)
 }
 
 #[tauri::command]
@@ -691,6 +731,13 @@ async fn system_clock(app: AppHandle) -> Result<SystemClock, IpcError> {
 #[specta::specta]
 async fn app_lock(app: AppHandle) -> Result<AppLock, IpcError> {
     app_lock::read(&app).await
+}
+
+/// Whether the lock screen hides the page, which the page cannot tell by itself.
+#[tauri::command]
+#[specta::specta]
+async fn app_lock_covering(app: AppHandle) -> Result<bool, IpcError> {
+    app_lock::is_covering(&app).await
 }
 
 #[tauri::command]
@@ -857,6 +904,38 @@ async fn library_series(
     listing: LibraryListing,
 ) -> Result<SeriesPage, IpcError> {
     Ok(library.series(listing, after).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn library_series_place(
+    library: State<'_, Library>,
+    section: LibrarySection,
+    series: SeriesId,
+    listing: LibraryListing,
+) -> Result<Option<u32>, IpcError> {
+    Ok(library.place_in_section(section, series, listing).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn library_series_through(
+    library: State<'_, Library>,
+    section: LibrarySection,
+    rows: u32,
+    listing: LibraryListing,
+) -> Result<SeriesPage, IpcError> {
+    Ok(library.section_through(section, rows, listing).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn library_series_ids(
+    library: State<'_, Library>,
+    section: LibrarySection,
+    filter: LibraryFilter,
+) -> Result<Vec<SeriesId>, IpcError> {
+    Ok(library.section_series_ids(section, filter).await?)
 }
 
 #[tauri::command]
@@ -1277,6 +1356,89 @@ async fn clear_bookmarks(
 
 #[tauri::command]
 #[specta::specta]
+async fn bookmark_note(
+    library: State<'_, Library>,
+    book: BookId,
+    page: u32,
+) -> Result<Option<String>, IpcError> {
+    Ok(library
+        .bookmark_note(book, page)
+        .await?
+        .map(|note| note.as_str().to_owned()))
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn set_bookmark_note(
+    library: State<'_, Library>,
+    book: BookId,
+    page: u32,
+    text: String,
+) -> Result<(), IpcError> {
+    Ok(library.set_bookmark_note(book, page, text).await?)
+}
+
+#[derive(serde::Serialize, specta::Type)]
+struct AddedBookmarksUndo {
+    added: Vec<ClearedBookmarks>,
+    undo: Option<LibraryUndoId>,
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn add_bookmarks_undoable(
+    library: State<'_, Library>,
+    bookmarks: Vec<ClearedBookmarks>,
+) -> Result<AddedBookmarksUndo, IpcError> {
+    let (added, undo) = library.add_bookmarks_undoable(bookmarks).await?;
+    Ok(AddedBookmarksUndo { added, undo })
+}
+
+#[derive(serde::Serialize, specta::Type)]
+struct UndoneBookmarkAddition {
+    removed: Vec<ClearedBookmarks>,
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn undo_bookmark_addition(
+    library: State<'_, Library>,
+    id: LibraryUndoId,
+) -> Result<UndoneBookmarkAddition, IpcError> {
+    Ok(UndoneBookmarkAddition {
+        removed: library.undo_bookmark_addition(id).await?,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn remove_bookmarks_undoable(
+    library: State<'_, Library>,
+    book: BookId,
+    pages: Vec<u32>,
+) -> Result<ClearedBookmarksUndo, IpcError> {
+    let (cleared, undo) = library.remove_bookmarks_undoable(book, pages).await?;
+    Ok(ClearedBookmarksUndo { cleared, undo })
+}
+
+#[derive(serde::Serialize, specta::Type)]
+struct ClearedBookmarksUndo {
+    cleared: Vec<ClearedBookmarks>,
+    undo: Option<LibraryUndoId>,
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn clear_bookmarks_undoable(
+    library: State<'_, Library>,
+    books: Vec<BookId>,
+) -> Result<ClearedBookmarksUndo, IpcError> {
+    let (cleared, undo) = library.clear_bookmarks_undoable(books).await?;
+    Ok(ClearedBookmarksUndo { cleared, undo })
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn book_place(
     library: State<'_, Library>,
     book: BookId,
@@ -1367,13 +1529,38 @@ async fn mark_series_read(
 
 #[tauri::command]
 #[specta::specta]
-async fn open_book(
+pub(crate) async fn open_book(
+    previews: State<'_, Arc<PanelPreviews>>,
     library: State<'_, Library>,
     router: State<'_, ResourceRouter>,
     id: BookId,
     undecodable: Vec<ProbedFormat>,
 ) -> Result<OpenedBook, IpcError> {
+    previews.revoke();
     Ok(router.open_book(&library, id, undecodable).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn page_panels(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    request: PagePanelsRequest,
+) -> Result<Option<PagePanels>, IpcError> {
+    router
+        .page_panels(&library, request)
+        .await
+        .map_err(|error| IpcError::internal(&error))
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn page_came_too_late(router: State<'_, ResourceRouter>, path: PagePath) -> bool {
+    router.page_came_too_late(path)
 }
 
 #[tauri::command]
@@ -1383,6 +1570,7 @@ async fn ready_book(
     router: State<'_, ResourceRouter>,
     id: BookId,
     crop: PageCrop,
+    cause: ReadyCause,
     generation: String,
 ) -> Result<(), IpcError> {
     let generation = generation
@@ -1394,10 +1582,22 @@ async fn ready_book(
             ReadyBookRequest {
                 book: id,
                 crop,
+                cause,
                 generation,
             },
         )
         .await;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn list_book_folder(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    id: BookId,
+) -> Result<(), IpcError> {
+    router.list_folder_of(&library, id).await;
     Ok(())
 }
 
@@ -1501,8 +1701,20 @@ async fn page_shown(
 
 #[tauri::command]
 #[specta::specta]
-async fn close_book(library: State<'_, Library>, id: BookId) -> Result<(), IpcError> {
-    Ok(library.close_book(id).await?)
+pub(crate) async fn close_book(
+    previews: State<'_, Arc<PanelPreviews>>,
+    library: State<'_, Library>,
+    id: BookId,
+    generation: u32,
+) -> Result<(), IpcError> {
+    let opening = Opening {
+        book: id,
+        generation,
+    };
+    previews.closed(opening);
+    let closed = library.close_book_opening(id, generation).await;
+    previews.closed(opening);
+    Ok(closed?)
 }
 
 #[tauri::command]
@@ -1605,6 +1817,12 @@ async fn orient_screen(app: AppHandle, orientation: ScreenOrientation) -> Result
     screen_orientation::orient(&app, orientation).await
 }
 
+#[tauri::command]
+#[specta::specta]
+async fn screen_orientation_supported(app: AppHandle) -> Result<bool, IpcError> {
+    screen_orientation::supported(&app).await
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 #[expect(
@@ -1694,11 +1912,13 @@ async fn remove_library_folder(
     )]
     app: AppHandle,
     library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
     id: FolderId,
 ) -> Result<(), IpcError> {
     #[cfg(target_os = "android")]
     let tree = library.folder_tree(id).await?;
-    library.remove_folder(id).await?;
+    crate::library_backup::removing_a_linked_folder(&library, &places, library.remove_folder(id))
+        .await?;
     #[cfg(target_os = "android")]
     if let Some(tree) = tree {
         crate::android_folder_import::release_if_unused(&app, tree);
@@ -1797,7 +2017,7 @@ async fn choose_home_folder(
     .await?;
     match (picked, setting) {
         (Some(RootLocator::Path(folder)), Some(setting)) => {
-            let choice = setting.choose(&folder).await?;
+            let choice = library.home_choice_told(setting.choose(&folder).await?);
             let chosen = ChosenHomeFolder::new(&folder, choice);
             app.state::<ChosenHome>().remember(folder);
             Ok(Some(chosen))
@@ -1927,8 +2147,18 @@ fn set_learns_reading_speed(library: State<'_, Library>, is_on: bool) {
     clippy::needless_pass_by_value,
     reason = "Tauri hands command arguments over by value"
 )]
-fn set_screenshot_mode(library: State<'_, Library>, on: bool) {
-    library.set_screenshot_mode(on);
+pub(crate) fn set_screenshot_mode<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    library: State<'_, Library>,
+    previews: State<'_, Arc<PanelPreviews>>,
+    on: bool,
+) {
+    if on {
+        previews.hide_while(|| library.set_screenshot_mode(on));
+        crate::panel_export::end_shares(&app);
+    } else {
+        library.set_screenshot_mode(on);
+    }
 }
 
 #[tauri::command]
@@ -2027,6 +2257,8 @@ async fn capture_problem_report_screenshot(app: AppHandle, id: String) -> Result
         {
             return Err(problem_reporting::screenshot_unavailable());
         }
+        let previews = app.state::<Arc<PanelPreviews>>();
+        let _capture = previews.begin_capture();
         let report = problem_reporting::shown_or_gathered(&app).await?;
         crate::report_downloads::capture(&app, &id, &report.code().to_string())
             .await
@@ -2439,9 +2671,27 @@ async fn change_automatic_backups(
     app: AppHandle,
     library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
-    settings: omnileaf_backup_job::AutomaticBackups,
+    settings: omnileaf_backup_job::BackupSettingsChange,
 ) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
     crate::automatic_backups::change(&app, &library, places.database_folder.clone(), settings).await
+}
+
+/// Asks for a folder for backups alone, keeps it and backs up into it at once.
+#[tauri::command]
+#[specta::specta]
+async fn choose_backups_folder(
+    app: AppHandle,
+    places: State<'_, StoragePlaces>,
+) -> Result<BackupsFolderPick, IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        crate::android_folder_import::choose_backups_folder(&app, &places.database_folder).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, places);
+        Err(IpcError::backups_unavailable())
+    }
 }
 
 #[tauri::command]
@@ -2496,6 +2746,175 @@ mod tests {
         let bindings = fs::read_to_string(&path).unwrap();
         fs::remove_file(&path).unwrap();
         bindings
+    }
+
+    #[tokio::test]
+    async fn bookmark_note_ipc_validates_the_page_and_masks_reads() {
+        use omnileaf_testkit::ScratchFolder;
+        use serde_json::{Value, json};
+        use tauri::{
+            Manager, WebviewUrl, WebviewWindowBuilder,
+            http::HeaderMap,
+            ipc::{CallbackFn, InvokeBody},
+            test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets},
+            webview::InvokeRequest,
+        };
+
+        use super::{
+            Library, add_bookmarks_undoable, bookmark_note, clear_bookmarks_undoable,
+            remove_bookmarks_undoable, set_bookmark_note, undo_bookmark_addition,
+            undo_library_change,
+        };
+        let folder = ScratchFolder::new("bookmark-note-ipc");
+        let library = Library::open(folder.path().to_path_buf(), omnileaf_engine::SystemClock)
+            .await
+            .unwrap();
+        let app = mock_builder()
+            .manage(library)
+            .invoke_handler(tauri::generate_handler![
+                bookmark_note,
+                set_bookmark_note,
+                add_bookmarks_undoable,
+                undo_bookmark_addition,
+                remove_bookmarks_undoable,
+                clear_bookmarks_undoable,
+                undo_library_change
+            ])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let invoke = |command: &str, args: Value| {
+            get_ipc_response(
+                &webview,
+                InvokeRequest {
+                    cmd: command.to_owned(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: if cfg!(any(windows, target_os = "android")) {
+                        "http://tauri.localhost"
+                    } else {
+                        "tauri://localhost"
+                    }
+                    .parse()
+                    .unwrap(),
+                    body: InvokeBody::Json(args),
+                    headers: HeaderMap::new(),
+                    invoke_key: INVOKE_KEY.to_owned(),
+                },
+            )
+        };
+        let book = "0190a3e4-0000-8000-8000-000000000001";
+        let position = json!({ "book": book, "page": 2 });
+        for page in [json!(-1), json!(2.5), json!(4_294_967_296_u64)] {
+            assert!(
+                invoke(
+                    "set_bookmark_note",
+                    json!({ "book": book, "page": page, "text": "Example" })
+                )
+                .is_err()
+            );
+        }
+        let invalid = invoke(
+            "set_bookmark_note",
+            json!({ "book": book, "page": 2, "text": "Invalid\0" }),
+        )
+        .unwrap_err();
+        assert_eq!(invalid["code"], "bookmarkNoteContainsNul");
+        invoke(
+            "set_bookmark_note",
+            json!({ "book": book, "page": 2, "text": " Example " }),
+        )
+        .unwrap();
+        assert_eq!(
+            invoke("bookmark_note", position.clone())
+                .unwrap()
+                .deserialize::<Value>()
+                .unwrap(),
+            "Example"
+        );
+
+        check_bookmark_receipts(book, |command, args| {
+            invoke(command, args)
+                .unwrap()
+                .deserialize::<Value>()
+                .unwrap()
+        });
+
+        app.state::<Library>().set_screenshot_mode(true);
+
+        let refused = invoke("bookmark_note", position).unwrap_err();
+        assert_eq!(refused["code"], "bookmarkNotesUnavailable");
+    }
+
+    fn check_bookmark_receipts(
+        book: &str,
+        invoke: impl Fn(&str, serde_json::Value) -> serde_json::Value,
+    ) {
+        use serde_json::{Value, json};
+
+        let position = json!({ "book": book, "page": 2 });
+        let removed = invoke(
+            "remove_bookmarks_undoable",
+            json!({ "book": book, "pages": [4, 2, 2] }),
+        );
+        assert_eq!(removed["cleared"], json!([{ "book": book, "pages": [2] }]));
+        assert!(removed["undo"].is_u64());
+        assert_eq!(invoke("bookmark_note", position.clone()), Value::Null);
+        assert_eq!(
+            invoke(
+                "remove_bookmarks_undoable",
+                json!({ "book": book, "pages": [4, 2] })
+            ),
+            json!({ "cleared": [], "undo": null })
+        );
+        assert_eq!(
+            invoke("undo_library_change", json!({ "id": removed["undo"] })),
+            "restored"
+        );
+        assert_eq!(invoke("bookmark_note", position.clone()), "Example");
+
+        let cleared = invoke("clear_bookmarks_undoable", json!({ "books": [book] }));
+        assert_eq!(cleared["cleared"], json!([{ "book": book, "pages": [2] }]));
+        assert!(cleared["undo"].is_u64());
+        assert_eq!(invoke("bookmark_note", position.clone()), Value::Null);
+        assert_eq!(
+            invoke("undo_library_change", json!({ "id": cleared["undo"] })),
+            "restored"
+        );
+        assert_eq!(invoke("bookmark_note", position), "Example");
+        check_addition_receipt(book, invoke);
+    }
+
+    fn check_addition_receipt(
+        book: &str,
+        invoke: impl Fn(&str, serde_json::Value) -> serde_json::Value,
+    ) {
+        use serde_json::json;
+
+        let added = invoke(
+            "add_bookmarks_undoable",
+            json!({ "bookmarks": [{ "book": book, "pages": [2, 3, 4] }] }),
+        );
+        assert_eq!(added["added"], json!([{ "book": book, "pages": [3, 4] }]));
+        assert!(added["undo"].is_u64());
+        invoke(
+            "set_bookmark_note",
+            json!({ "book": book, "page": 3, "text": "New note" }),
+        );
+        assert_eq!(
+            invoke("undo_bookmark_addition", json!({ "id": added["undo"] })),
+            json!({ "removed": [{ "book": book, "pages": [4] }] }),
+        );
+        assert_eq!(
+            invoke("bookmark_note", json!({ "book": book, "page": 3 })),
+            "New note"
+        );
+        assert_eq!(
+            invoke("undo_bookmark_addition", json!({ "id": added["undo"] })),
+            json!({ "removed": [] })
+        );
     }
 
     #[test]

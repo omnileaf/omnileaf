@@ -1,5 +1,7 @@
 import type { IpcError } from "#lib/ipc/bindings.ts";
 
+import { shownOverOld } from "./shown-over-old.ts";
+
 export interface ListPage<Item, Cursor> {
   readonly items: readonly Item[];
   readonly next: Cursor | null;
@@ -13,9 +15,31 @@ export type ReadPage<Item, Cursor> = (
   after: Cursor | null,
 ) => Promise<PageResult<Item, Cursor>>;
 
+/** Reads the first page of a new list, however much of it that takes in, or gives up once another read has overtaken it. */
+export type ReadFirst<Item, Cursor> = (
+  isOvertaken: () => boolean,
+) => Promise<PageResult<Item, Cursor> | undefined>;
+
+/** How a list longer than a page is read from its start through as many rows as asked, all in one request. */
+export interface LongRead<Item, Cursor> {
+  readonly beyondRows: number;
+  readonly readThrough: (rows: number) => Promise<PageResult<Item, Cursor>>;
+}
+
+/** What a list knows of its items and its core, for when it is read again. */
+export interface HowReadAgain<Item, Cursor> {
+  /** Tells items apart, so each page shows as it arrives over the rest of the old ones. */
+  readonly keyOf?: ((item: Item) => unknown) | undefined;
+  readonly longRead?: LongRead<Item, Cursor> | undefined;
+  /** Waits until the items shown may move, before those read again take their place. */
+  readonly untilMovable?: (() => Promise<void>) | undefined;
+}
+
 export interface KeptPages<Item, Cursor> {
   readonly items: readonly Item[];
   readonly next: Cursor | null;
+  /** Whether another list was on its way to replace these pages when they were kept. */
+  readonly isReplaced?: boolean;
 }
 
 export type ListState<Item> =
@@ -41,20 +65,29 @@ type Read<Item, Cursor> =
   | { readonly kind: "failed" }
   | { readonly kind: "superseded" };
 
+/** A read of the list from its start, and the one to follow it for every change that came meanwhile. */
+interface Reading {
+  readonly done: Promise<void>;
+  again?: Promise<void>;
+}
+
 export class PagedList<Item, Cursor> {
-  list: ListState<Item> = $state({ kind: "loading" });
+  list: ListState<Item> = $state.raw({ kind: "loading" });
 
   #latestLoad = 0;
+  #reading: Reading | undefined;
   #listsBegun = 0;
   #next: Cursor | null = null;
   #pageEnds: readonly PageEnd<Cursor>[] = [];
   #isStarting = false;
+  #readFirst: ReadFirst<Item, Cursor> | undefined;
   #loadingMore:
     { readonly list: number; readonly read: Promise<void> } | undefined;
 
   constructor(
     private readonly readPage: ReadPage<Item, Cursor>,
     kept?: KeptPages<Item, Cursor>,
+    private readonly howReadAgain: HowReadAgain<Item, Cursor> = {},
   ) {
     if (kept !== undefined) {
       this.#show({
@@ -62,12 +95,18 @@ export class PagedList<Item, Cursor> {
         items: kept.items,
         pageEnds: [{ end: kept.items.length, next: kept.next }],
       });
+      this.#isStarting = kept.isReplaced === true;
     }
   }
 
   pagesThroughShown(itemsShown: number): KeptPages<Item, Cursor> | undefined {
-    if (this.list.kind !== "loaded" || this.#isStarting) {
+    if (this.list.kind !== "loaded") {
       return undefined;
+    }
+    if (this.#isStarting) {
+      return this.#readFirst === undefined
+        ? undefined
+        : { items: this.list.items, next: null, isReplaced: true };
     }
     const ending =
       this.#pageEnds.find(({ end }) => end >= itemsShown) ??
@@ -77,17 +116,24 @@ export class PagedList<Item, Cursor> {
       : { items: this.list.items.slice(0, ending.end), next: ending.next };
   }
 
-  /** Reads from the start as many items as the list shows, at least a page, and only the most recently started load shows its list. */
-  async load(): Promise<void> {
-    const shown = this.list.kind === "loaded" ? this.list.items.length : 0;
-    await this.#loadAtLeast(shown);
+  /** Reads from the start as many items as the list shows, or as far as a list still starting was told to, once the read on its way has shown its list. */
+  load(): Promise<void> {
+    const reading = this.#reading;
+    if (reading === undefined) {
+      return this.#begin();
+    }
+    const readAgain = (): Promise<void> | undefined =>
+      this.#reading === reading ? this.#begin() : this.#reading?.done;
+    reading.again ??= reading.done.then(readAgain, readAgain);
+    return reading.again;
   }
 
-  async start(): Promise<void> {
+  async start(readFirst?: ReadFirst<Item, Cursor>): Promise<void> {
     this.#listsBegun += 1;
     this.#next = null;
     this.#isStarting = true;
-    await this.#loadAtLeast(0);
+    this.#readFirst = readFirst;
+    await this.#begin();
   }
 
   /** Reads the page after the last one shown, once at a time, until the list is complete, and drops it if another list was begun meanwhile. */
@@ -119,11 +165,11 @@ export class PagedList<Item, Cursor> {
       return;
     }
     const shownList = this.#listsBegun;
-    const shown = this.list.items;
     const page = await this.readPage(after);
     if (shownList !== this.#listsBegun) {
       return;
     }
+    const shown = this.list.items;
     if (page.status === "error") {
       this.#show({ kind: "failed" });
       return;
@@ -139,25 +185,56 @@ export class PagedList<Item, Cursor> {
     });
   }
 
-  async #loadAtLeast(count: number): Promise<void> {
-    const load = ++this.#latestLoad;
-    const read = await this.#readFromStart(load, count);
-    if (read.kind !== "superseded") {
-      this.#isStarting = false;
-      this.#show(read);
-    }
+  #begin(): Promise<void> {
+    const reading: Reading = {
+      done: this.#loadShown().finally(() => {
+        if (this.#reading === reading && reading.again === undefined) {
+          this.#reading = undefined;
+        }
+      }),
+    };
+    this.#reading = reading;
+    return reading.done;
   }
 
-  async #readFromStart(
-    load: number,
-    atLeast: number,
-  ): Promise<Read<Item, Cursor>> {
+  async #loadShown(): Promise<void> {
+    const load = ++this.#latestLoad;
+    const isRepeated = !this.#isStarting;
+    const read = await this.#readFromStart(load);
+    const isFollowed = this.#reading?.again !== undefined;
+    if (read.kind === "superseded" || (read.kind === "failed" && isFollowed)) {
+      return;
+    }
+    this.#isStarting = false;
+    if (isRepeated || !isFollowed) {
+      this.#readFirst = undefined;
+    }
+    this.#show(read);
+  }
+
+  /** How many rows a read from the start must reach, which grows as the reader pages on while it is on its way. */
+  #rowsToReach(): number {
+    return this.list.kind === "loaded" && !this.#isStarting
+      ? (this.#pageEnds.at(-1)?.end ?? 0)
+      : 0;
+  }
+
+  async #readFromStart(load: number): Promise<Read<Item, Cursor>> {
     const items: Item[] = [];
     const pageEnds: PageEnd<Cursor>[] = [];
+    const atLeast = this.#rowsToReach();
     let after: Cursor | null = null;
+    let isPartial: boolean;
+    const isOvertaken = (): boolean => load !== this.#latestLoad;
     do {
-      const page: PageResult<Item, Cursor> = await this.readPage(after);
-      if (load !== this.#latestLoad) {
+      const page: PageResult<Item, Cursor> | undefined =
+        after === null && this.#readFirst !== undefined
+          ? await this.#readFirst(isOvertaken)
+          : await this.#readRows(after);
+      if (this.list.kind === "loaded" && !this.#isStarting) {
+        await this.howReadAgain.untilMovable?.();
+      }
+      if (page === undefined || isOvertaken()) {
         return { kind: "superseded" };
       }
       if (page.status === "error") {
@@ -166,8 +243,42 @@ export class PagedList<Item, Cursor> {
       items.push(...page.data.items);
       after = page.data.next;
       pageEnds.push({ end: items.length, next: after });
-    } while (after !== null && items.length < atLeast);
+      isPartial =
+        after !== null && items.length < Math.max(atLeast, this.#rowsToReach());
+      if (isPartial) {
+        this.#showOverOld(items);
+      }
+    } while (isPartial);
     return { kind: "read", items, pageEnds };
+  }
+
+  #readRows(after: Cursor | null): Promise<PageResult<Item, Cursor>> {
+    const rows = this.#rowsToReach();
+    const { longRead } = this.howReadAgain;
+    if (
+      after !== null ||
+      longRead === undefined ||
+      rows <= longRead.beyondRows
+    ) {
+      return this.readPage(after);
+    }
+    const { beyondRows, readThrough } = longRead;
+    return readThrough(Math.ceil(rows / beyondRows) * beyondRows);
+  }
+
+  #showOverOld(fresh: readonly Item[]): void {
+    const { keyOf } = this.howReadAgain;
+    if (
+      keyOf === undefined ||
+      this.list.kind !== "loaded" ||
+      this.#isStarting
+    ) {
+      return;
+    }
+    this.list = {
+      ...this.list,
+      items: shownOverOld(fresh, this.list.items, keyOf),
+    };
   }
 
   #show(read: Exclude<Read<Item, Cursor>, { kind: "superseded" }>): void {

@@ -1,15 +1,13 @@
 use std::{
-    fs::File,
     io::{self, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry};
 use zip::{CompressionMethod, read::read_zipfile_from_stream, result::ZipError};
 
 use crate::{
-    FormatError, Limits, Page,
+    FormatError, Limits, Page, StoredFile,
     block_reader::BlockReader,
     book::in_reading_order,
     entries::is_contained_page,
@@ -27,8 +25,8 @@ pub(crate) const LOCAL_HEADER_LENGTH: usize = 30;
 #[derive(Debug)]
 pub struct SalvagedZipBook {
     path: PathBuf,
-    file: Arc<File>,
-    reader: BlockReader<Arc<File>>,
+    file: StoredFile,
+    reader: BlockReader<StoredFile>,
     pages: Vec<Page>,
     headers: Vec<u64>,
     comic_info: Option<u64>,
@@ -50,12 +48,11 @@ struct Survivor {
 
 impl SalvagedZipBook {
     pub(crate) fn salvaged_from(
-        file: File,
+        file: StoredFile,
         path: &Path,
         limits: &Limits,
     ) -> Result<Option<Self>, FormatError> {
-        let file = Arc::new(file);
-        let mut reader = BlockReader::new(Arc::clone(&file)).map_err(read_failed(path))?;
+        let mut reader = BlockReader::new(file.clone()).map_err(read_failed(path))?;
         let survivors = survivors(&mut reader, path, limits)?;
         let mut found = Vec::new();
         let mut total: u64 = 0;
@@ -103,13 +100,17 @@ impl SalvagedZipBook {
         &self.pages
     }
 
+    pub(crate) fn file(&self) -> &StoredFile {
+        &self.file
+    }
+
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 
     pub(crate) fn fingerprint(&mut self) -> Result<Fingerprint, FormatError> {
         if self.images.is_empty() {
-            return raw_fingerprint(&self.path, &*self.file);
+            return raw_fingerprint(&self.path, &mut self.file);
         }
         Fingerprint::pmf1(self.images.iter().map(|image| ImageEntry {
             crc32: image.crc32,
@@ -120,7 +121,7 @@ impl SalvagedZipBook {
 
     pub(crate) fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
         if self.images.is_empty() {
-            return file_digest(&self.path, &mut &*self.file);
+            return file_digest(&self.path, &mut self.file);
         }
         let length = self
             .reader
@@ -136,7 +137,7 @@ impl SalvagedZipBook {
                     ));
                 }
                 let start = image.end - image.compressed_size;
-                sample_by_range(&mut &*self.file, start, image.size, length)
+                sample_by_range(&mut self.file, start, image.size, length)
                     .map_err(|source| corrupt(&self.path, ZipError::Io(source)))?
             } else {
                 let page = Page {
@@ -210,7 +211,7 @@ impl SalvagedZipBook {
 }
 
 fn survivors(
-    reader: &mut BlockReader<Arc<File>>,
+    reader: &mut BlockReader<StoredFile>,
     path: &Path,
     limits: &Limits,
 ) -> Result<Vec<Survivor>, FormatError> {
@@ -231,7 +232,7 @@ fn survivors(
     Ok(survivors)
 }
 
-fn survivor_at(reader: &mut BlockReader<Arc<File>>, header: u64, length: u64) -> Option<Survivor> {
+fn survivor_at(reader: &mut BlockReader<StoredFile>, header: u64, length: u64) -> Option<Survivor> {
     reader.seek(SeekFrom::Start(header)).ok()?;
     let mut fixed = [0; LOCAL_HEADER_LENGTH];
     reader.read_exact(&mut fixed).ok()?;

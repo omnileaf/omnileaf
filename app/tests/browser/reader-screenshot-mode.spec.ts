@@ -36,6 +36,8 @@ const REAL_NAMES = [
 const PLACE = {
   id: BOOK_ID,
   title: BOOK_TITLE,
+  kind: null,
+  numbers: null,
   series: BOOK_SERIES_ID,
   seriesNumber: 1,
   seriesTitle: BOOK_SERIES_TITLE,
@@ -56,6 +58,7 @@ function shelfBook(index: number, title: string, id: string): WireBook {
     id,
     position: index + 1,
     title,
+    ownTitle: null,
     addedAtMs: 0,
     reading: { state: "notStarted" },
     pageCount: PAGE_COUNT,
@@ -356,7 +359,12 @@ test.describe(
         await turnOn(page, { activity: { kind: "on" } });
         await page.goto(`/read/${BOOK_ID}`);
 
-        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: /^Part of .* is damaged$/u,
+          }),
+        ).toBeFocused();
         await expectNoRealName(page);
       });
     });
@@ -368,7 +376,12 @@ test.describe(
         await turnOn(page, { activity: { kind: "on" } });
         await page.goto(`/read/${BOOK_ID}`);
 
-        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "Omnileaf can’t open this file",
+          }),
+        ).toBeFocused();
         await expect(page.getByText(/^File 01 is a CBR file/u)).toBeVisible();
         await expectNoRealName(page);
       });
@@ -381,7 +394,12 @@ test.describe(
         await turnOn(page, { activity: { kind: "on" } });
         await page.goto(`/read/${BOOK_ID}`);
 
-        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "This book couldn’t be opened",
+          }),
+        ).toBeFocused();
         await expectNoRealName(page);
       });
     });
@@ -393,7 +411,12 @@ test.describe(
         await turnOn(page, { activity: { kind: "on" } });
         await page.goto(`/read/${BOOK_ID}`);
 
-        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "This book isn’t in your library",
+          }),
+        ).toBeFocused();
         await expectNoRealName(page);
       });
     });

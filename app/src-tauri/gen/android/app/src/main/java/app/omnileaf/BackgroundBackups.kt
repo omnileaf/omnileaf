@@ -3,7 +3,6 @@ package app.omnileaf
 import android.content.Context
 import android.os.Build
 import org.json.JSONObject
-import java.io.File
 import java.time.ZonedDateTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -13,6 +12,9 @@ private const val CRASHED_REPLY = "{\"kind\":\"crashed\"}"
 
 /** Runs every automatic backup the app asks for on one thread of its own, never the main thread. */
 private val BACKUP_RUNS: ExecutorService = Executors.newSingleThreadExecutor { run -> Thread(run, "automatic-backup") }
+
+/** Shared by every trigger in the process, the job and the page among them. */
+private val SYNC_AFTER_JOB = SyncAfterJob()
 
 /** The one path every trigger takes: the job, the app being opened and the app being put away. */
 internal class BackgroundBackups(
@@ -26,7 +28,7 @@ internal class BackgroundBackups(
         guarded(APP_LOG, { noteFailure(now) }) {
             NativeBackup.backUpIfDue(
                 dataFolder,
-                TreeBackupHomes(context.contentResolver),
+                TreeBackupHomes(context),
                 now.toInstant().toEpochMilli(),
                 now.offset.totalSeconds / SECONDS_PER_MINUTE,
                 Build.MODEL,
@@ -34,7 +36,7 @@ internal class BackgroundBackups(
         }
 
     private fun noteFailure(now: ZonedDateTime) {
-        guarded(APP_LOG, {}) { BackupCrashNote(File(dataFolder)).failedAt(now.toInstant().toEpochMilli()) }
+        guarded(APP_LOG, {}) { BackupCrashNote(context.noBackupFilesDir).failedAt(now.toInstant().toEpochMilli()) }
     }
 
     /** Answers a request about the backup folders on the calling thread, or a crash when the engine could not run. */
@@ -49,14 +51,24 @@ internal class BackgroundBackups(
                     .put("utcOffsetMinutes", now.offset.totalSeconds / SECONDS_PER_MINUTE)
                     .put("device", Build.MODEL)
                     .put("request", JSONObject(request))
-            NativeBackup.answer(dataFolder, TreeBackupHomes(context.contentResolver), asked.toString())
+            NativeBackup.answer(dataFolder, TreeBackupHomes(context), asked.toString())
         } ?: CRASHED_REPLY
 
     fun backUpSoon() {
         BACKUP_RUNS.execute { backUpIfDue() }
     }
 
-    fun syncJob() {
+    /** Backs up as the job does, leaving the job's schedule alone until [jobEnded]. */
+    fun backUpInJob() {
+        SYNC_AFTER_JOB.jobBegan()
+        backUpIfDue()
+    }
+
+    fun jobEnded() = SYNC_AFTER_JOB.jobEnded(::syncNow)
+
+    fun syncJob() = SYNC_AFTER_JOB.sync(::syncNow)
+
+    private fun syncNow() {
         guarded(APP_LOG, { noteFailure(ZonedDateTime.now()) }) {
             BackupSchedule(SystemBackupJobs(context)).sync(NativeBackup.periodMs(dataFolder))
         }

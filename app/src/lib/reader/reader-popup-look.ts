@@ -18,6 +18,7 @@ export interface ReaderPopupLook {
   readonly isPressedWhileOpen: boolean;
   readonly choice: string;
   readonly choiceIconSize: number;
+  readonly otherChoiceIcon: string;
 }
 
 const TODAYS_LOOK: ReaderPopupLook = {
@@ -33,6 +34,7 @@ const TODAYS_LOOK: ReaderPopupLook = {
   isPressedWhileOpen: false,
   choice: "flex items-center gap-sm",
   choiceIconSize: 16,
+  otherChoiceIcon: "",
 };
 
 const ANDROID_PHONE_LOOK: ReaderPopupLook = {
@@ -51,6 +53,7 @@ const ANDROID_PHONE_LOOK: ReaderPopupLook = {
   isPressedWhileOpen: true,
   choice: "flex items-center gap-md",
   choiceIconSize: 20,
+  otherChoiceIcon: "text-muted",
 };
 
 export function readerPopupLook(

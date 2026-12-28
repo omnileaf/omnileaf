@@ -22,7 +22,9 @@
   import { phoneAction } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
+  import { stepIntoView } from "#lib/page/step-into-view.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import CategoryGlyph from "./CategoryGlyph.svelte";
@@ -152,16 +154,6 @@
     const shown = within.getBoundingClientRect();
     const box = tab.getBoundingClientRect();
     return box.left + box.width / 2 - (shown.left + shown.width / 2);
-  }
-
-  /** Browsers snap a scroll offset to whole pixels, so the step rounds outward to leave no fraction of the tab past the edge. */
-  function stepIntoView(within: HTMLElement, tab: HTMLElement): number {
-    const shown = within.getBoundingClientRect();
-    const box = tab.getBoundingClientRect();
-    if (box.left < shown.left) {
-      return Math.floor(box.left - shown.left);
-    }
-    return Math.max(0, Math.ceil(box.right - shown.right));
   }
 
   function moveWithArrows(event: KeyboardEvent): void {
@@ -345,6 +337,7 @@
               {/if}
             </button>
           {/each}
+          <NoticeRoom />
         </div>
         <div class={look.sheet.foot} {@attach marksActionRow}>
           {#if !look.sheet.isBarred}

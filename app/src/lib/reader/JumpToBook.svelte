@@ -36,12 +36,14 @@
     book,
     seriesTitle,
     currentPage,
+    showsPageCount,
     onClose,
   }: {
     isOpen: boolean;
     book: OpenedBook;
     seriesTitle: string;
     currentPage: number;
+    showsPageCount: boolean;
     onClose: () => void;
   } = $props();
 
@@ -57,10 +59,15 @@
   );
 
   const subtitle = $derived(
-    books === undefined
-      ? seriesTitle
-      : m.reader_jump_subtitle({ series: seriesTitle, count: books.length }),
+    books === undefined ? seriesTitle : countedSubtitle(books),
   );
+
+  function countedSubtitle(rows: readonly SeriesBook[]): string {
+    const counted = { series: seriesTitle, count: rows.length };
+    return rows.length > 0 && rows.every(({ kind }) => kind === "chapter")
+      ? m.reader_jump_subtitle_chapters(counted)
+      : m.reader_jump_subtitle(counted);
+  }
 
   $effect(() => {
     if (!isOpen) {
@@ -95,7 +102,7 @@
       aria-labelledby={titleId}
       class={cn(
         chrome.isCommandBar ? WINDOWS_FLYOUT : READER_GLASS,
-        "absolute inset-e-reader-edge inset-bs-reader-settings-top inset-be-reader-edge flex flex-col inline-reader-settings",
+        "absolute inset-e-reader-edge inset-bs-reader-settings-top inset-be-reader-edge me-safe-end flex flex-col inline-reader-settings android:inset-bs-reader-settings-top-wide",
       )}
     >
       <div class="flex items-center gap-sm px-lg pbs-md pbe-sm">
@@ -128,6 +135,7 @@
           books={shownBooks}
           current={book.id}
           {currentPage}
+          {showsPageCount}
           {onClose}
         />
       </div>
@@ -191,6 +199,7 @@
           books={shownBooks}
           current={book.id}
           {currentPage}
+          {showsPageCount}
           {onClose}
         />
       </div>

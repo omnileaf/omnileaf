@@ -7,20 +7,20 @@ import {
   goBackToTheLibrary,
   NEXT_PAGE,
   openSampleBook,
+  sampleBookTitle,
   shownPageCount,
 } from "./sample-book.ts";
 import { xpath } from "./webdriver.ts";
 
 const PAGE_READ_TO = 3;
 const LIBRARY_HEADING = xpath("//h1[normalize-space()='Library']");
-const LATEST_SESSION = xpath(
-  `//main//section[1]//li[1][.//a[contains(normalize-space(), 'Sample Series 01 v03')]][.//*[@aria-label='Page ${String(PAGE_READ_TO)} of 8']]`,
+const LATEST_SERIES = "//main//section[1]/ul/li[1]";
+const EXPAND_SERIES = xpath(
+  `${LATEST_SERIES}//button[@data-history-series][@aria-expanded='false']`,
 );
-
-const CONTINUE_LATEST_SESSION = `const link = [...document.querySelectorAll("main section li a")].find((shown) => shown.offsetParent !== null);
-if (link === undefined) { return false; }
-link.click();
-return true;`;
+const LATEST_BOOK = xpath(
+  `${LATEST_SERIES}//ul/li[1]/a[contains(normalize-space(), '${sampleBookTitle(3)}')][.//*[@aria-label='Page ${String(PAGE_READ_TO)} of 8']]`,
+);
 
 const appSession = useAppSession();
 
@@ -46,18 +46,17 @@ test("continues the book read last from History on the page it was left on", asy
   await (await appSession().waitFor(BACK_TO_THE_SERIES)).click();
 
   await (await appSession().waitFor(mainNavigationLink("History"))).click();
-  await appSession().waitFor(LATEST_SESSION);
-  await appSession().waitUntil(
-    CONTINUE_LATEST_SESSION,
-    "the latest session's continue link clicked",
-  );
+  await appSession().waitFor(xpath(LATEST_SERIES));
+  const disclosure = await appSession().findWithin(EXPAND_SERIES, 0);
+  await disclosure?.click();
+  await (await appSession().waitFor(LATEST_BOOK)).click();
 
   await appSession().waitUntil(
     pageShownScript(PAGE_READ_TO),
     `page ${String(PAGE_READ_TO)} shown again`,
   );
   await appSession().waitFor(
-    xpath("//main//h1[normalize-space()='Sample Series 01 v03']"),
+    xpath(`//main//h1[normalize-space()='${sampleBookTitle(3)}']`),
   );
   const count = await appSession().waitFor(shownPageCount(PAGE_READ_TO, 8));
   expect(await count.text()).toBe("3 / 8");

@@ -9,6 +9,7 @@ import {
   EXPANDED_MIN_WIDTH,
   expect,
   FAKE_APP_VERSION,
+  FAKE_DEVICE,
   FAKE_REPORT_CODE,
   FAKE_STATUS_KEY,
   FAKE_SYSTEM,
@@ -92,6 +93,7 @@ test.describe("with a few lines logged", () => {
       problemReport: () => ({
         code: FAKE_REPORT_CODE,
         version: FAKE_APP_VERSION,
+        device: FAKE_DEVICE,
         system: FAKE_SYSTEM,
         log: LOGGED,
       }),
@@ -118,7 +120,7 @@ test.describe("with a few lines logged", () => {
       ),
     ).toBeVisible();
     await expect(included(page)).toContainText(
-      `Version and device ${FAKE_APP_VERSION} · ${FAKE_SYSTEM}`,
+      `Version and device ${FAKE_APP_VERSION} · ${FAKE_DEVICE} · ${FAKE_SYSTEM}`,
     );
     await expect(included(page)).toContainText(
       "Log The last 2 lines, names replaced",
@@ -824,6 +826,7 @@ test.describe("with nothing logged", () => {
       problemReport: () => ({
         code: FAKE_REPORT_CODE,
         version: FAKE_APP_VERSION,
+        device: null,
         system: null,
         log: [],
       }),
@@ -880,6 +883,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
           problemReport: () => ({
             code: FAKE_REPORT_CODE,
             version: FAKE_APP_VERSION,
+            device: FAKE_DEVICE,
             system: FAKE_SYSTEM,
             log: LOGGED,
           }),

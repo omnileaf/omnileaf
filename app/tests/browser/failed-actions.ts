@@ -8,8 +8,10 @@ import {
   framesPassed,
   isUncovered,
 } from "./fixtures.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const UNDO_WINDOW_MS = 10_000;
+const SLIDES_OUT_MS = 500;
 
 export const WRITE_REFUSED = new CommandFailure({
   code: "internal",
@@ -78,7 +80,8 @@ export async function expectTheNoticeToLapse(
   const notice = notices(page).filter({ hasText: failure });
   await expect(notice).toHaveCount(1);
   await page.mouse.move(0, 0);
-  await page.clock.runFor(UNDO_WINDOW_MS / 2);
+  await stopTheClock(page, UNDO_WINDOW_MS / 2);
+  await page.clock.runFor(SLIDES_OUT_MS);
   await expect(notice).toHaveCount(1);
   await page.clock.runFor(UNDO_WINDOW_MS);
   await expect(notice).toHaveCount(0);

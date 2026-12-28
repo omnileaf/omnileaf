@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use omnileaf_sync_proto::{
     BookId, BookmarkId, CategoryId, ProfileId, SeriesId, TagId, Value, norm,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, Params};
 
 use crate::catalog::stored_id::stored_id;
 use crate::{
@@ -36,6 +36,11 @@ const REMOVE_BOOKMARK: &str = "DELETE FROM book_bookmark WHERE book_id = ?1 AND 
 
 const PROJECT_REMOVED: &str = "INSERT OR IGNORE INTO book_removed (book_id) VALUES (?1)";
 const REMOVE_REMOVED: &str = "DELETE FROM book_removed WHERE book_id = ?1";
+pub(crate) const ERASE_BOOK: [&str; 3] = [
+    "DELETE FROM book_state WHERE book_id = ?1",
+    "DELETE FROM book_bookmark WHERE book_id = ?1",
+    REMOVE_REMOVED,
+];
 
 const NAMED_REGISTERS: &str = "SELECT field, value FROM sync_register
     WHERE entity = ?1 AND id = ?2 AND profile IN (?3, ?4)";
@@ -248,6 +253,15 @@ impl LabelProjection {
     }
 }
 
+/// Runs a statement kept ready between rows, since one that sets off triggers takes far longer to prepare than to run.
+fn execute_kept(
+    connection: &Connection,
+    statement: &str,
+    params: impl Params,
+) -> Result<usize, Error> {
+    Ok(connection.prepare_cached(statement)?.execute(params)?)
+}
+
 fn set_membership(
     connection: &Connection,
     is_member: bool,
@@ -255,7 +269,7 @@ fn set_membership(
     (series, label): (&[u8; 16], &[u8; 16]),
 ) -> Result<(), Error> {
     let statement = if is_member { add } else { remove };
-    connection.execute(statement, (series, label))?;
+    execute_kept(connection, statement, (series, label))?;
     Ok(())
 }
 
@@ -513,13 +527,13 @@ impl Projection {
         }
         match *self {
             Self::Position { book, page } => {
-                Ok(connection.execute(PROJECT_POSITION, (book.as_bytes(), page))?)
+                execute_kept(connection, PROJECT_POSITION, (book.as_bytes(), page))
             }
             Self::Furthest { book, page } => {
-                Ok(connection.execute(PROJECT_FURTHEST, (book.as_bytes(), page))?)
+                execute_kept(connection, PROJECT_FURTHEST, (book.as_bytes(), page))
             }
             Self::Read { book, is_read } => {
-                Ok(connection.execute(PROJECT_READ, (book.as_bytes(), is_read))?)
+                execute_kept(connection, PROJECT_READ, (book.as_bytes(), is_read))
             }
             Self::Bookmark {
                 id,
@@ -528,11 +542,11 @@ impl Projection {
             Self::Removal {
                 book,
                 is_removed: true,
-            } => Ok(connection.execute(PROJECT_REMOVED, [book.as_bytes()])?),
+            } => execute_kept(connection, PROJECT_REMOVED, [book.as_bytes()]),
             Self::Removal {
                 book,
                 is_removed: false,
-            } => Ok(connection.execute(REMOVE_REMOVED, [book.as_bytes()])?),
+            } => execute_kept(connection, REMOVE_REMOVED, [book.as_bytes()]),
             Self::Bookmark { .. } | Self::Label(_) | Self::SeriesEdit(_) => Ok(0),
         }
     }
@@ -683,6 +697,14 @@ pub(crate) fn project(connection: &Connection, key: Key, value: &Value) -> Resul
         found: value.clone(),
     })?;
     projection.apply(connection)?;
+    Ok(())
+}
+
+/// Removes what is projected of `book`, whose registers have to be erased in the same transaction, so a rebuild finds nothing to bring back.
+pub(crate) fn erase_book(connection: &Connection, book: BookId) -> Result<(), Error> {
+    for erase in ERASE_BOOK {
+        connection.execute(erase, [book.as_bytes()])?;
+    }
     Ok(())
 }
 

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { RIGHT_HAND_ZONES, swapTapZone } from "./tap-zone-mapping.ts";
 import { lShapeBottomFor, type TapZone, tapZonesFor } from "./tap-zones.ts";
 
 const LEFT_TO_RIGHT = { left: "previous", right: "next" } as const;
@@ -55,4 +56,32 @@ test("leaves only the controls with zones off", () => {
   expect(tapZonesFor("off", LEFT_TO_RIGHT, "underTheMiddle")).toEqual([
     { kind: "controls" },
   ]);
+});
+
+test.each([
+  ["leftHand", ["next", "controls", "previous"]],
+  ["rightHand", ["previous", "controls", "next"]],
+] as const)(
+  "keeps the %s preset in physical order in either reading direction",
+  (preset, actions) => {
+    for (const sides of [LEFT_TO_RIGHT, RIGHT_TO_LEFT]) {
+      expect(
+        tapZonesFor(preset, sides, "acrossTheWidth").map((zone) =>
+          zone.kind === "turn" ? zone.turn : zone.kind,
+        ),
+      ).toEqual(actions);
+    }
+  },
+);
+
+test("swaps the two affected actions, leaving the third in place", () => {
+  const swapped = swapTapZone(RIGHT_HAND_ZONES, "left", "controls");
+
+  expect(swapped).toEqual({
+    left: "controls",
+    middle: "previous",
+    right: "next",
+  });
+  expect(swapTapZone(swapped, "left", "controls")).toBe(swapped);
+  expect(swapTapZone(swapped, "middle", "controls")).toEqual(RIGHT_HAND_ZONES);
 });

@@ -142,7 +142,7 @@
           <div
             class="flex flex-col items-start gap-dialog-gap px-crash-screen-inset pbs-crash-screen-top pbe-xl"
           >
-            <div class="flex items-center gap-md">
+            <div class="flex flex-wrap items-center gap-md self-stretch">
               <span
                 aria-hidden="true"
                 data-prompt-badge
@@ -154,7 +154,7 @@
                 level={1}
                 tabindex={-1}
                 data-prompt-title
-                class="text-crash-screen-title font-bold tracking-tight"
+                class="grow text-crash-screen-title font-bold tracking-tight wrap-break-word inline-min max-inline-full"
               >
                 {m.crash_report_title_now()}
               </DialogTitle>

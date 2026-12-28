@@ -28,7 +28,7 @@ const NOT_NOW = xpath(
 const CONTINUE = xpath(
   "//*[@role='alertdialog']//button[normalize-space()='Continue']",
 );
-const SKIP = xpath("//main//button[starts-with(normalize-space(), 'Skip')]");
+const SKIP = xpath("//main//button[starts-with(normalize-space(), 'Skip, ')]");
 const NEXT_STEP = xpath("//h1[normalize-space()='A few choices']");
 const SHEET_CLOSED =
   "return document.querySelector('[role=alertdialog]') === null;";

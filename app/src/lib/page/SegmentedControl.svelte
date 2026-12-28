@@ -70,8 +70,9 @@
     segment:
       "rounded-native-segment min-block-native-segment first-of-type:rounded-s-native-segment-end last-of-type:rounded-e-native-segment-end",
     face: "gap-sm px-native-segment-inline text-native-segment leading-native-segment tracking-native-segment",
+    chosenCorner: "rounded-native-segment-selected",
     chosen:
-      "rounded-native-segment-selected bg-native-segment-selected font-native-segment-selected text-native-on-segment-selected shadow-native-segment-lift macos:inactive:bg-native-control-fill-pressed macos:inactive:text-foreground",
+      "bg-native-segment-selected font-native-segment-selected text-native-on-segment-selected shadow-native-segment-lift macos:inactive:bg-native-control-fill-pressed macos:inactive:text-foreground",
     unchosen:
       "bg-native-segment-fill font-native-segment text-native-on-segment",
   };
@@ -107,7 +108,8 @@
     segment: "rounded-full",
   };
 
-  const ANDROID_PILL_ROW = "rounded-[calc(var(--spacing-touch-target)/2)]";
+  const ANDROID_WRAPPED_CORNER =
+    "rounded-[calc(var(--spacing-touch-target)/2)]";
 
   const ANDROID_PHONE_SMALL_FACE =
     "max-medium:gap-sm max-medium:px-lg max-medium:text-native-segment max-medium:leading-native-segment max-medium:tracking-native-segment";
@@ -358,7 +360,9 @@
         isMacos && chosen !== option && "hover:bg-native-control-fill-hover",
         usesNativeTokens
           ? [
-              isPillRows ? "min-block-native-segment" : NATIVE_LOOK.segment,
+              isPillRows || (isAndroid && !isOneRow && chosen === option)
+                ? "min-block-native-segment"
+                : NATIVE_LOOK.segment,
               isMacosSmall && MACOS_SMALL.segment,
             ]
           : isWindows
@@ -370,7 +374,12 @@
           : "min-inline-none touch:min-block-touch-target",
         usesNativeTokens
           ? chosen === option
-            ? NATIVE_LOOK.chosen
+            ? [
+                isAndroid && !isOneRow
+                  ? ANDROID_WRAPPED_CORNER
+                  : NATIVE_LOOK.chosenCorner,
+                NATIVE_LOOK.chosen,
+              ]
             : NATIVE_LOOK.unchosen
           : isWindows
             ? chosen === option
@@ -384,7 +393,7 @@
           (chosen === option
             ? ANDROID_SEGMENT.chosenLayer
             : ANDROID_SEGMENT.unchosenLayer),
-        isPillRows && (isAndroid ? ANDROID_PILL_ROW : PILL_ROWS.segment),
+        isPillRows && (isAndroid ? ANDROID_WRAPPED_CORNER : PILL_ROWS.segment),
         segmentClass,
       ]}
     >

@@ -292,9 +292,14 @@ test.describe(
   { tag: "@native" },
   () => {
     const shelf = PARTLY.backend();
+    let booksReleased: Promise<void> = Promise.resolve();
     test.use({
       backend: {
         ...shelf,
+        seriesBooks: async (id, listing, after) => {
+          await booksReleased;
+          return shelf.seriesBooks(id, listing, after);
+        },
         seriesOverview: async (id) => ({
           ...(await shelf.seriesOverview(id)),
           connection: { kind: "partlyConnected", booksNotConnected: 2 },
@@ -313,6 +318,7 @@ test.describe(
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's Not connected look");
       asked = [];
+      booksReleased = Promise.resolve();
     });
 
     function partlyCard(page: Page): Locator {
@@ -349,6 +355,28 @@ test.describe(
       await expect(
         page.getByRole("link", { name: new RegExp(PARTLY.titleOf(1)) }).first(),
       ).toBeVisible();
+    });
+
+    test("isn't announced, as its words change once the books are there", async ({
+      page,
+    }) => {
+      let release: () => void = () => undefined;
+      booksReleased = new Promise((resolve) => {
+        release = resolve;
+      });
+      const announced = page
+        .getByRole("status")
+        .filter({ hasText: "2 of 4 books aren’t connected" });
+      await page.goto(`/series/${SERIES_ID}`);
+      await expect(partlyCard(page)).toContainText("They’re on a drive");
+      await expect(announced).toHaveCount(0);
+
+      release();
+
+      await expect(partlyCard(page)).toContainText(
+        `${PARTLY.titleOf(2)} and ${PARTLY.titleOf(3)} are on a drive`,
+      );
+      await expect(announced).toHaveCount(0);
     });
 
     test("leaves the cover and count line as they are", async ({ page }) => {

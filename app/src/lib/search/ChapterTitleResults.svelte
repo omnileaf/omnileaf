@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -28,6 +30,7 @@
     isComplete,
     hasFailed,
     isCurrent = true,
+    startsExpanded = false,
     onShowAll,
     onNotConnected,
     onFind,
@@ -41,6 +44,7 @@
     isComplete: boolean;
     hasFailed: boolean;
     isCurrent?: boolean;
+    startsExpanded?: boolean;
     onShowAll: () => void;
     onNotConnected: (hit: ChapterHit) => void;
     onFind: (hit: ChapterHit, opener: HTMLButtonElement) => void;
@@ -56,12 +60,12 @@
   );
   const rowLook = $derived([
     "flex flex-1 items-center rounded-control min-inline-none hover:bg-hover focus-visible:focus-ring",
-    android.isOn ? "gap-lg px-lg py-sm" : "px-sm py-xs",
+    android.isOn ? "gap-lg ps-lg pe-xl py-sm" : "px-sm py-xs",
   ]);
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const headingId = $props.id();
   const numbers = new Intl.NumberFormat(getLocale());
-  let isExpanded = $state(false);
+  let isExpanded = $state(untrack(() => startsExpanded));
   const shown = $derived(isExpanded ? hits : hits.slice(0, PREVIEW));
   const hasMore = $derived(
     hasFailed || (!isExpanded && (hits.length > PREVIEW || !isComplete)),
@@ -71,12 +75,15 @@
 {#snippet chapter(hit: ChapterHit, away: typeof look.notConnected)}
   {#if android.isOn}
     <ListCover
-      cover={lookOf({
-        id: hit.series,
-        localNumber: hit.seriesNumber,
-        title: hit.seriesTitle,
-        cover: hit.cover,
-      }).cover}
+      cover={lookOf(
+        {
+          id: hit.series,
+          localNumber: hit.seriesNumber,
+          title: hit.seriesTitle,
+          cover: hit.cover,
+        },
+        `book:${hit.book}`,
+      ).cover}
       {coverUrl}
       isBlurred={adultTreatment !== "show" && hit.isAdult}
       class={[look.cover, away?.cover]}
@@ -135,25 +142,15 @@
         hit.file.kind === "notConnected" ? look.notConnected : undefined}
       <li class={["flex items-center", away?.chapterItem]}>
         {#if away === undefined}
-          <a
-            href={resolve("/read/[book]", { book: hit.book })}
-            class={rowLook}
-            onclick={(event) => {
-              if (!isCurrent) {
-                event.preventDefault();
-              }
-            }}
-          >
+          <a href={resolve("/read/[book]", { book: hit.book })} class={rowLook}>
             {@render chapter(hit, away)}
           </a>
         {:else}
           <button
             type="button"
-            class={[rowLook, "text-start", away.chapterOpens]}
+            class={[rowLook, "text-start"]}
             onclick={() => {
-              if (isCurrent) {
-                onNotConnected(hit);
-              }
+              onNotConnected(hit);
             }}
           >
             {@render chapter(hit, away)}
@@ -165,9 +162,7 @@
             onclick={(
               event: MouseEvent & { currentTarget: HTMLButtonElement },
             ) => {
-              if (isCurrent) {
-                onFind(hit, event.currentTarget);
-              }
+              onFind(hit, event.currentTarget);
             }}
           >
             <Icon name="folder-search" />

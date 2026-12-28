@@ -1,7 +1,7 @@
 package app.omnileaf
 
-import android.app.Activity
 import android.app.UiModeManager
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.ColorRes
@@ -39,8 +39,8 @@ internal fun StartingTheme.applicationNightMode(): Int =
     }
 
 /** The system keeps an app's own night mode across cold starts and updates, and draws the splash screen in it. */
-fun Activity.keepStartingTheme(theme: StartingTheme) {
-    getSystemService(UiModeManager::class.java).setApplicationNightMode(theme.applicationNightMode())
+fun Context.keepStartingTheme(theme: StartingTheme) {
+    applicationContext.getSystemService(UiModeManager::class.java).setApplicationNightMode(theme.applicationNightMode())
 }
 
 @StyleRes

@@ -4,6 +4,7 @@ import {
   standInBookPlace,
   standInOpenedBook,
 } from "#lib/series/series-stand-ins.ts";
+import { bookPlaceByNumber, shownOpenedBook } from "#lib/series/shown-names.ts";
 
 import type { BookShown } from "./opened-book.ts";
 
@@ -31,4 +32,14 @@ export function standInShown(shown: BookShown): BookShown {
     case "notConnected":
       return { kind: shown.kind, place: placeStandIn(shown.place) };
   }
+}
+
+function numberedPlace(place: BookPlace | null): BookPlace | null {
+  return place === null ? null : bookPlaceByNumber(place);
+}
+
+export function shownByNumber(shown: BookShown): BookShown {
+  return shown.kind === "found"
+    ? { kind: "found", book: shownOpenedBook(shown.book, false) }
+    : { ...shown, place: numberedPlace(shown.place) };
 }

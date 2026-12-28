@@ -1,10 +1,9 @@
 use std::{
-    fs::File,
     io::{self, Read},
     path::Path,
 };
 
-use crate::{Details, FormatError, Storage, UnsupportedArchive, error::read_failed};
+use crate::{Details, FormatError, Storage, StoredFile, UnsupportedArchive, error::read_failed};
 
 const SIGNATURE_LENGTH: u64 = 8;
 const ZIP_SIGNATURES: [&[u8]; 2] = [b"PK\x03\x04", b"PK\x05\x06"];
@@ -14,13 +13,23 @@ const SEVEN_ZIP_SIGNATURE: &[u8] = b"7z\xbc\xaf\x27\x1c";
 #[derive(Debug)]
 pub(crate) enum Container {
     Folder,
-    Zip(File),
-    SevenZip(File),
+    Zip(StoredFile),
+    SevenZip(StoredFile),
     #[cfg(feature = "rar")]
-    Rar(File),
+    Rar(StoredFile),
 }
 
 impl Container {
+    /// The one file it is, none for a folder.
+    pub(crate) fn file(&self) -> Option<&StoredFile> {
+        match self {
+            Self::Folder => None,
+            Self::Zip(file) | Self::SevenZip(file) => Some(file),
+            #[cfg(feature = "rar")]
+            Self::Rar(file) => Some(file),
+        }
+    }
+
     pub(crate) fn of(storage: &dyn Storage, path: &Path) -> Result<Self, FormatError> {
         let details = storage.details(path).map_err(read_failed(path))?;
         Self::by_magic_bytes(storage, path, details)
@@ -61,7 +70,7 @@ impl Container {
     }
 }
 
-fn first_bytes(file: &mut File) -> io::Result<Vec<u8>> {
+fn first_bytes(file: &mut StoredFile) -> io::Result<Vec<u8>> {
     let mut start = Vec::new();
     file.by_ref()
         .take(SIGNATURE_LENGTH)

@@ -15,13 +15,16 @@ mod support;
 )]
 mod told_scans;
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use books::write_book;
 use omnileaf_db::rusqlite::{Connection, OpenFlags};
 use omnileaf_engine::{
-    DropError, DropMode, DropOutcome, FileFate, Library, LibraryListing, RefusalReason,
-    RefusedDrop, RemovalTarget,
+    DropError, DropMode, DropOutcome, FileFate, Library, LibraryFolders, LibraryListing, OwnPlaces,
+    RefusalReason, RefusedDrop, RemovalTarget,
 };
 use support::{FixedClock, ScratchFolder};
 use told_scans::{Ended, scans_ended};
@@ -34,10 +37,20 @@ struct Dropping {
 
 impl Dropping {
     async fn new(name: &str) -> Self {
+        Self::with_own_places(name, |_| OwnPlaces::default()).await
+    }
+
+    async fn beside_a_folder_of_the_app(name: &str, folder: &str) -> Self {
+        Self::with_own_places(name, |home| {
+            OwnPlaces::new(vec![home.join(folder)], Vec::new())
+        })
+        .await
+    }
+
+    async fn with_own_places(name: &str, own: impl FnOnce(&Path) -> OwnPlaces) -> Self {
         let home = ScratchFolder::new(&format!("{name}-home"));
-        let library = Library::open(home.path().to_path_buf(), FixedClock)
-            .await
-            .unwrap();
+        let folders = LibraryFolders::from(home.path().to_path_buf()).with_own(own(home.path()));
+        let library = Library::open(folders, FixedClock).await.unwrap();
         Self {
             library,
             outside: ScratchFolder::new(&format!("{name}-outside")),
@@ -243,10 +256,43 @@ async fn adds_the_folder_of_each_file_dropped_once() {
         panic!("expected folders added");
     };
     assert_eq!(
-        (folders.len(), folders[0].books),
-        (1, 2),
+        (folders.len(), folders[0].books, folders[0].folder),
+        (1, Some(2), None),
         "{:?}",
         dropping.series_titles().await
+    );
+}
+
+#[tokio::test]
+async fn offers_reading_order_for_each_new_dropped_folder_once() {
+    let dropping = Dropping::new("drop-folder-orders").await;
+    dropping.comic("First Shelf", "One.cbz", 1);
+    dropping.comic("Second Shelf", "Two.cbz", 2);
+    let paths = vec![
+        dropping.outside.path().join("First Shelf"),
+        dropping.outside.path().join("Second Shelf"),
+    ];
+
+    let added = dropping
+        .library
+        .drop_files(paths.clone(), DropMode::Add)
+        .await
+        .unwrap();
+    let repeated = dropping
+        .library
+        .drop_files(paths, DropMode::Add)
+        .await
+        .unwrap();
+
+    let DropOutcome::Added { folders } = added else {
+        panic!("expected folders added");
+    };
+    assert_eq!(folders.len(), 2);
+    assert!(folders[0].folder.is_some());
+    assert!(folders[1].folder.is_some());
+    assert_ne!(folders[0].folder, folders[1].folder);
+    assert!(
+        matches!(repeated, DropOutcome::Added { folders } if folders.iter().all(|scan| scan.folder.is_none()))
     );
 }
 
@@ -393,7 +439,7 @@ async fn copies_what_is_dropped_into_the_home_folder_and_lists_it() {
         .await
         .unwrap();
 
-    assert!(matches!(outcome, DropOutcome::Copied { files: 1 }));
+    assert!(matches!(outcome, DropOutcome::Copied { files: Some(1) }));
     assert_eq!(
         (
             fs::read(dropping.home.path().join("One.cbz")).unwrap(),
@@ -402,6 +448,22 @@ async fn copies_what_is_dropped_into_the_home_folder_and_lists_it() {
         ),
         (b"already here".to_vec(), true, 1)
     );
+}
+
+#[tokio::test]
+async fn lists_a_dropped_folder_named_like_a_private_one_of_the_app() {
+    let dropping = Dropping::beside_a_folder_of_the_app("drop-copy-own-name", "cache").await;
+    dropping.comic("cache", "One.cbz", 1);
+    let folder = dropping.outside.path().join("cache");
+
+    dropping
+        .library
+        .drop_files(vec![folder], DropMode::Copy)
+        .await
+        .unwrap();
+
+    assert_eq!(dropping.series_titles().await.len(), 1);
+    assert!(dropping.home.path().join("cache (2)/One.cbz").is_file());
 }
 
 #[tokio::test]
@@ -449,7 +511,7 @@ async fn copies_the_files_of_a_folder_but_follows_none_of_its_links() {
         .await
         .unwrap();
 
-    assert!(matches!(outcome, DropOutcome::Copied { files: 1 }));
+    assert!(matches!(outcome, DropOutcome::Copied { files: Some(1) }));
     assert!(dropping.home.path().join("Shelf").join("One.cbz").is_file());
     assert!(!dropping.home.path().join("Shelf").join("loop").exists());
 }

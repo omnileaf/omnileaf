@@ -17,9 +17,8 @@ use std::{fs, time::Duration};
 
 use books::write_book;
 use omnileaf_engine::{
-    AppFiles, FolderId, FolderScanState, FolderWatch, FolderWatchSwitch,
-    LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanged, LibraryFolders, LibraryListing,
-    ScanStep, ScanTask,
+    FolderId, FolderScanState, FolderWatch, FolderWatchSwitch, LIBRARY_CHANGES_GATHERED_FOR,
+    Library, LibraryChanged, LibraryFolders, LibraryListing, ScanStep, ScanTask,
 };
 use scanned::Scanned;
 use support::ScratchFolder;
@@ -96,11 +95,8 @@ fn switched_on() -> FolderWatchSwitch {
     switch
 }
 
-fn app_files(scanned: &Scanned) -> AppFiles {
-    AppFiles {
-        library: LibraryFolders::from(scanned.home.path().to_path_buf()),
-        folders: Vec::new(),
-    }
+fn app_folders(scanned: &Scanned) -> LibraryFolders {
+    LibraryFolders::from(scanned.home.path().to_path_buf())
 }
 
 async fn linked(name: &str) -> (Scanned, ScratchFolder) {
@@ -116,7 +112,7 @@ async fn lists_a_book_added_to_a_watched_folder_within_three_seconds() {
     let (scanned, comics) = linked("watch-added").await;
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switched_on())
+        .watch_folders(&app_folders(&scanned), &switched_on())
         .await;
 
     write_book(&comics.path().join(SERIES_03).join("v01.cbz"), 3);
@@ -138,7 +134,7 @@ async fn tells_of_a_watched_folder_being_rescanned_when_its_books_change() {
     let mut told = scanned.library.folder_scans().subscribe();
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switched_on())
+        .watch_folders(&app_folders(&scanned), &switched_on())
         .await;
 
     let ended = while_watching(watch, async {
@@ -156,7 +152,7 @@ async fn tells_of_one_library_change_for_the_books_added_to_a_watched_folder() {
     let mut changes = scanned.library.changes();
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switched_on())
+        .watch_folders(&app_folders(&scanned), &switched_on())
         .await;
 
     let told = while_watching(watch, async {
@@ -177,7 +173,7 @@ async fn tells_of_no_library_change_when_a_watched_folder_holds_nothing_new() {
     let mut changes = scanned.library.changes();
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switched_on())
+        .watch_folders(&app_folders(&scanned), &switched_on())
         .await;
 
     let told = while_watching(watch, async {
@@ -198,7 +194,7 @@ async fn stops_listing_a_book_removed_from_a_watched_folder_within_three_seconds
     let (scanned, comics) = linked("watch-removed").await;
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switched_on())
+        .watch_folders(&app_folders(&scanned), &switched_on())
         .await;
 
     fs::remove_dir_all(comics.path().join(SERIES_02)).unwrap();
@@ -212,7 +208,7 @@ async fn watches_a_folder_added_while_watching() {
     let added = ScratchFolder::new("watch-following-added");
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switched_on())
+        .watch_folders(&app_folders(&scanned), &switched_on())
         .await;
     let watching = async {
         scanned
@@ -245,7 +241,7 @@ async fn stops_listing_a_series_folder_moved_out_with_a_dot_in_its_name() {
     let (scanned, _, _) = Scanned::folder("watch-moved-out", comics.path()).await;
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switched_on())
+        .watch_folders(&app_folders(&scanned), &switched_on())
         .await;
 
     fs::rename(
@@ -265,7 +261,7 @@ async fn watches_a_folder_missing_at_first_once_it_is_back() {
     fs::rename(comics.path(), &parked_at).unwrap();
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switched_on())
+        .watch_folders(&app_folders(&scanned), &switched_on())
         .await;
 
     fs::rename(&parked_at, comics.path()).unwrap();
@@ -288,7 +284,7 @@ async fn leaves_a_book_added_while_watching_is_off_unlisted() {
     let switch = switched_on();
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switch)
+        .watch_folders(&app_folders(&scanned), &switch)
         .await;
 
     let listed = while_watching(watch, async {
@@ -312,7 +308,7 @@ async fn lists_a_book_added_while_watching_was_off_once_it_is_on_again() {
     let switch = switched_on();
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switch)
+        .watch_folders(&app_folders(&scanned), &switch)
         .await;
     let all = [SERIES_01, SERIES_02, SERIES_03];
 
@@ -335,7 +331,7 @@ async fn lists_a_book_added_before_watching_is_first_switched_on_once_it_is() {
     let switch = FolderWatchSwitch::off();
     let watch = scanned
         .library
-        .watch_folders(&app_files(&scanned), &switch)
+        .watch_folders(&app_folders(&scanned), &switch)
         .await;
     let all = [SERIES_01, SERIES_02, SERIES_03];
 

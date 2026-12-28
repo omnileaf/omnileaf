@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Tag, Trash } from "@lucide/svelte";
+  import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -7,6 +8,7 @@
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { DOCKED_BAR, DOCKED_ROW } from "#lib/navigation/tab-bar.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import {
     DOCKED_BAR_TOAST_ROOM,
     makesToastRoom,
@@ -22,8 +24,10 @@
     type SelectionAction,
     selectionActions,
   } from "./selection-actions.ts";
+  import { SELECTION_REVEAL_LOOK } from "./selection-reveal.ts";
   import type { LabelsFrom } from "./series-selection";
 
+  const COUNT_ROOM = 999_999;
   const ICON_SIZE = 18;
   const PILL_ICON_SIZE = 16;
   const ANDROID_ICON_SIZE = 24;
@@ -32,6 +36,7 @@
 
   let {
     count,
+    reveal,
     isPill,
     keepsLabels,
     onLabels,
@@ -40,6 +45,7 @@
     onCancel,
   }: {
     count: number;
+    reveal?: Attachment | undefined;
     isPill: boolean;
     keepsLabels: boolean;
     onLabels: (from: LabelsFrom) => void;
@@ -90,12 +96,14 @@
 </script>
 
 {#if android.isOn}
+  <NoticeRoom isAboveDockedBar />
   <div
     role="group"
     aria-label={m.library_selection_toolbar()}
     {@attach marksPickingBar}
+    {@attach reveal}
     {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
-    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end -mbe-xl shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR}"
+    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end -mbe-xl shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR} {SELECTION_REVEAL_LOOK}"
   >
     <ul class="flex items-center px-lg {rowSpacing} {DOCKED_ROW}">
       {#each androidActions as { name, iconName, label, act } (name)}
@@ -121,6 +129,9 @@
   <SelectionToolbar
     label={m.library_selection_toolbar()}
     count={m.library_selected_series({ count })}
+    countRoom={m.library_selected_series({ count: COUNT_ROOM })}
+    class={SELECTION_REVEAL_LOOK}
+    {@attach reveal}
   >
     {#each actions as { name, icon: Icon, label, act } (name)}
       <Button
@@ -152,7 +163,8 @@
   <Card
     role="group"
     aria-label={m.library_selection_toolbar()}
-    class="sticky inset-be-lg flex gap-2xs p-xs shadow-popover ios:max-medium:inset-be-none"
+    class="sticky inset-be-lg flex gap-2xs p-xs shadow-popover ios:max-medium:inset-be-none {SELECTION_REVEAL_LOOK}"
+    {@attach reveal}
   >
     {#each actions as { name, icon: Icon, label, act } (name)}
       <Button

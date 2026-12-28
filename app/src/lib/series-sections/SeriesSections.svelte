@@ -21,6 +21,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import BookSearchBar from "#lib/series/BookSearchBar.svelte";
+  import { SeriesView } from "#lib/series/series-view.svelte.ts";
   import type { PickedBookCommands } from "#lib/series/picked-books.svelte.ts";
   import {
     type BooksControls,
@@ -57,6 +58,7 @@
     chapterVolumes,
     listing,
     onListing,
+    shownDirection,
     books,
     justRead,
     usesStandIns,
@@ -64,6 +66,7 @@
     bookCommands,
     onNotConnected,
     onPickedCount,
+    view: pageView = new SeriesView(),
     children,
   }: {
     sections: readonly SeriesSection[];
@@ -74,6 +77,7 @@
     chapterVolumes: ChapterVolumes;
     listing: SeriesBookListing;
     onListing: (change: ListingChange) => void;
+    shownDirection: SortDirection | undefined;
     books: ListedBooks | undefined;
     justRead?: SeriesBook["id"] | undefined;
     usesStandIns: boolean;
@@ -81,6 +85,7 @@
     bookCommands: PickedBookCommands;
     onNotConnected: (book: SeriesBook) => void;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
+    view?: SeriesView;
     children: Snippet<[BooksControls]>;
   } = $props();
 
@@ -94,10 +99,11 @@
   const hasHeading = $derived(hasSectionHeading(kinds, screen));
   const headingId = $props.id();
   const findFieldId = `${headingId}-find`;
+  const namedLastVolume = $derived(usesStandIns ? null : lastVolume);
   const headed = $derived({
     sections,
     missingVolumes,
-    lastVolume,
+    lastVolume: namedLastVolume,
     volumesRead,
     readCount,
   });
@@ -106,12 +112,12 @@
   );
   const section = $derived(shownSection(listing, kinds));
   const view = $derived(sectionView(listing, kinds, screen));
-  let search = $state("");
   let panelArea = $state<HTMLElement | null>(null);
-  let heldPanel = $state<number | undefined>();
   let heldTabsHeight = $state<number | undefined>();
   const heldPanelSize = $derived(
-    heldPanel === undefined ? undefined : `${String(heldPanel)}px`,
+    pageView.heldBooksHeight === undefined
+      ? undefined
+      : `${String(pageView.heldBooksHeight)}px`,
   );
   let tabsArea = $state<HTMLElement | null>(null);
   let releaseScrollPlace: (() => void) | undefined;
@@ -120,14 +126,13 @@
       ? undefined
       : `min-block-size: ${String(heldTabsHeight)}px`,
   );
-  let isFinding = $state(false);
   let isSorting = $state(false);
   let findField = $state<HTMLInputElement | null>(null);
   let findButton = $state<HTMLButtonElement | null>(null);
   const headedSection = $derived(
     sections.find((shown) => shown.section === section),
   );
-  let staleList = $state<ListState<SeriesBook>>();
+  let staleList = $state.raw<ListState<SeriesBook>>();
   let readFor: string | undefined;
 
   function readKey(shown: BookSection | undefined, shownView: SectionView) {
@@ -174,10 +179,10 @@
     onDirection: (direction: SortDirection) => {
       onListing({ direction });
     },
-    search,
+    search: pageView.bookSearch,
     onSearch: (typed: string) => {
       holdPanelWhileSearching(typed);
-      search = typed;
+      pageView.bookSearch = typed;
       if (books?.list.kind === "loaded" && !books.list.isComplete) {
         void books.loadAll();
       }
@@ -185,7 +190,12 @@
   });
   const booksControls = $derived<BooksControls>(
     hasHeading
-      ? { kind: "above", headingId, search, onSearch: choices.onSearch }
+      ? {
+          kind: "above",
+          headingId,
+          search: pageView.bookSearch,
+          onSearch: choices.onSearch,
+        }
       : OWN_CONTROLS,
   );
 
@@ -209,11 +219,11 @@
         ? section
         : undefined,
     view,
-    series: { sections: kinds, missingVolumes, lastVolume },
+    series: { sections: kinds, missingVolumes, lastVolume: namedLastVolume },
     chapterVolumes,
-    direction: listing.direction,
+    direction: shownDirection ?? listing.direction,
     shown: listing.shown,
-    search,
+    search: pageView.bookSearch,
     books: books?.list === staleList ? undefined : books,
     justRead,
     usesStandIns,
@@ -224,8 +234,8 @@
     children: booksWithControls,
     phone: phoneOf(screen.platform, screen.width),
     onClearSearch: () => {
-      search = "";
-      heldPanel = undefined;
+      pageView.bookSearch = "";
+      pageView.heldBooksHeight = undefined;
     },
     onShowAll: () => {
       onListing({ shown: "all" });
@@ -233,16 +243,19 @@
   });
 
   function closeFinding(): void {
-    isFinding = false;
-    search = "";
-    heldPanel = undefined;
+    pageView.isFindingBooks = false;
+    pageView.bookSearch = "";
+    pageView.heldBooksHeight = undefined;
   }
 
   function holdPanelWhileSearching(typed: string): void {
     if (typed === "" || !hasHeading) {
-      heldPanel = undefined;
-    } else if (search === "" && panelArea !== null) {
-      heldPanel = Math.min(panelArea.offsetHeight, window.innerHeight);
+      pageView.heldBooksHeight = undefined;
+    } else if (pageView.bookSearch === "" && panelArea !== null) {
+      pageView.heldBooksHeight = Math.min(
+        panelArea.offsetHeight,
+        window.innerHeight,
+      );
     }
   }
 
@@ -253,11 +266,11 @@
   }
 
   async function toggleFinding(): Promise<void> {
-    if (isFinding) {
+    if (pageView.isFindingBooks) {
       closeFinding();
       return;
     }
-    isFinding = true;
+    pageView.isFindingBooks = true;
     await tick();
     findField?.focus();
   }
@@ -294,7 +307,7 @@
     id={headingId}
     fieldId={findFieldId}
     heading={sectionHeading(shown.section, headed)}
-    {isFinding}
+    isFinding={pageView.isFindingBooks}
     {isSorting}
     onFind={() => {
       void toggleFinding();
@@ -327,8 +340,9 @@
     onValueChange={(chosen: string) => {
       if (isTab(chosen)) {
         holdTabsThroughTabChange();
-        search = "";
-        heldPanel = undefined;
+        pageView.bookSearch = "";
+        pageView.isFindingBooks &&= hasHeading;
+        pageView.heldBooksHeight = undefined;
         const chosenView = sectionView(
           { ...listing, section: chosen },
           kinds,
@@ -359,7 +373,7 @@
       </TabsList>
       {#if tabsLook.controls === "choicesAfter" && view === "covers"}
         <SectionListingChoices {...choices} />
-      {:else if hasHeading && isFinding}
+      {:else if hasHeading && pageView.isFindingBooks}
         {@render findingField()}
       {/if}
     </div>
@@ -382,7 +396,7 @@
   >
     <div class={tabsLook.row}>
       {@render headingRow(headedSection)}
-      {#if isFinding}
+      {#if pageView.isFindingBooks}
         {@render findingField()}
       {/if}
     </div>

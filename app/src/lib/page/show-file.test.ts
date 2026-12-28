@@ -226,7 +226,7 @@ async function folderRescannedOnReturn(
   await show();
   await new Promise((settled) => setTimeout(settled, 0));
   ownExcursions.hidden();
-  return [...(ownExcursions.returned()?.folders ?? [])];
+  return [...(ownExcursions.returned()?.folders.keys() ?? [])];
 }
 
 test("marks the folder a series' Show the folder opened for a rescan on the way back", async () => {

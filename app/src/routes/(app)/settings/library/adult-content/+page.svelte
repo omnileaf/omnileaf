@@ -71,20 +71,29 @@
           }}
         />
       </div>
-      <div data-settings-group class={android.isOn ? FLUSH_LIST : undefined}>
-        <SettingSwitch
-          label={m.adult_content_age_ratings()}
-          description={m.adult_content_age_ratings_help()}
-          isOn={chosen.countsAgeRatings}
-          onToggle={() => {
-            content.choose({
-              ...chosen,
-              countsAgeRatings: !chosen.countsAgeRatings,
-            });
-          }}
-          grouped={isMacos}
-          class={plate}
-        />
+      <div
+        data-settings-group
+        role={android.isOn ? "list" : undefined}
+        class={android.isOn ? FLUSH_LIST : undefined}
+      >
+        <div
+          role={android.isOn ? "listitem" : undefined}
+          class={android.isOn ? "flex flex-col" : "contents"}
+        >
+          <SettingSwitch
+            label={m.adult_content_age_ratings()}
+            description={m.adult_content_age_ratings_help()}
+            isOn={chosen.countsAgeRatings}
+            onToggle={() => {
+              content.choose({
+                ...chosen,
+                countsAgeRatings: !chosen.countsAgeRatings,
+              });
+            }}
+            grouped={isMacos}
+            class={plate}
+          />
+        </div>
       </div>
     </div>
   {/if}

@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { invalidate } from "$app/navigation";
+  import { afterNavigate, beforeNavigate, invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { navigating } from "$app/state";
   import {
     commands,
     type ReadMark,
@@ -17,6 +18,7 @@
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
+  import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneOf } from "#lib/page/platform.ts";
@@ -26,6 +28,7 @@
     showFolderLabel,
   } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
   import { volumeBooksHeading } from "#lib/series/books-heading.ts";
@@ -34,12 +37,30 @@
     VOLUME_CONTINUE_WORDS,
   } from "#lib/series/continue-card.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
-  import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
+  import {
+    keptBooksReadTo,
+    listedSeriesBooks,
+  } from "#lib/series/listed-series-books.svelte.ts";
   import { VOLUME_MARK_ALL_WORDS } from "#lib/series/mark-all-words.ts";
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
+  import { type LeftReading, leftReading } from "#lib/reader/left-reading.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
+  import { readingReportsFor } from "#lib/reader/reading-report.ts";
+  import {
+    FoundBookReturn,
+    setFoundBookReturn,
+  } from "#lib/series/found-book.ts";
+  import { SeriesView } from "#lib/series/series-view.svelte.ts";
+  import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
+  import {
+    BookAcknowledgement,
+    setBookAcknowledgement,
+  } from "#lib/series/book-acknowledgement.svelte.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import { SERIES_OVERVIEW } from "#lib/series/series-overview.ts";
+  import { volumeKey } from "#lib/series/series-return.ts";
   import {
+    shownVolumeName,
     standInBook,
     standInOverview,
     standInVolume,
@@ -59,11 +80,20 @@
   const screenshotMode = getScreenshotMode();
   const seriesId = $derived(data.overview.id);
   const volumeNumber = $derived(data.volume.volume);
-  const volumeKey = $derived(`${seriesId}:${String(volumeNumber)}`);
-  let chosen: { volume: string; change: ListingChange } | undefined = $state();
-  const chosenHere = $derived(
-    chosen?.volume === volumeKey ? chosen.change : {},
+  const shownKey = $derived(volumeKey(seriesId, volumeNumber));
+  const volumeReturn = getReaderReturns().volume;
+  const returned = untrack(() => volumeReturn.take(navigating.type, shownKey));
+  setFoundBookReturn(new FoundBookReturn(returned?.screen.foundBook));
+  const view = returned?.screen.view ?? new SeriesView();
+  let chosen: { volume: string; change: ListingChange } | undefined = $state(
+    returned === undefined
+      ? undefined
+      : untrack(() => ({
+          volume: shownKey,
+          change: returned.screen.chosen,
+        })),
   );
+  const chosenHere = $derived(chosen?.volume === shownKey ? chosen.change : {});
   const everyChapter: SeriesBookListing = $derived({
     ...EVERY_BOOK_IN_ORDER,
     volume: volumeNumber,
@@ -76,13 +106,32 @@
   const listedBooks = listedSeriesBooks(
     () => seriesId,
     () => listing,
+    returned === undefined
+      ? undefined
+      : keptBooksReadTo(returned.screen.books, returned.booksLeft),
+    readingReportsFor(document).settled,
   );
+  beforeNavigate(({ to }) => {
+    const kept = listedBooks.kept();
+    if (to?.route.id === READER_ROUTE_ID && kept !== undefined) {
+      volumeReturn.keep(shownKey, {
+        overview: data.overview,
+        volume: data.volume,
+        books: kept,
+        chosen: chosenHere,
+        ...view.onTheWayBack(data.appInfo.platform, to),
+      });
+    }
+  });
   const books = $derived(listedBooks.pages);
   const overview = $derived(
     screenshotMode.isOn ? standInOverview(data.overview) : data.overview,
   );
   const volume = $derived(
     screenshotMode.isOn ? standInVolume(data.volume) : data.volume,
+  );
+  const volumeName = $derived(
+    shownVolumeName(data.volume, screenshotMode.isOn),
   );
   const progress: ContinueProgress = $derived({ ...volume, secondsLeft: null });
   const isWide = new MediaQuery(EXPANDED_QUERY);
@@ -91,35 +140,85 @@
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
   const cover = $derived(
-    (screenshotMode.isOn ? standInLook : realLook)({
-      ...data.overview,
-      cover: data.volume.cover,
-    }).cover,
+    (screenshotMode.isOn ? standInLook : realLook)(
+      {
+        ...data.overview,
+        cover: data.volume.cover,
+      },
+      `volume:${seriesId}:${String(data.volume.volume)}`,
+    ).cover,
   );
+  let isUpNextStale = $state(untrack(() => data.isKept));
   let barHeight = $state(0);
   let isTitleUnderBar = $state(false);
 
-  async function readAgainOrLeave(): Promise<void> {
+  async function leaveIfGone(): Promise<boolean> {
     const left = await commands.seriesVolume(seriesId, volumeNumber);
-    if (left.status === "ok" && left.data === null) {
+    const isGone = left.status === "ok" && left.data === null;
+    if (isGone) {
       await backGoesUp.followLinkTo(
         resolve("/(app)/series/[id]", { id: seriesId }),
       );
-      return;
     }
-    void invalidate(SERIES_OVERVIEW);
-    void books?.load();
+    return isGone;
+  }
+
+  async function readAgainOrLeave(): Promise<void> {
+    if (!(await leaveIfGone())) {
+      void invalidate(SERIES_OVERVIEW);
+      void books?.load();
+    }
+  }
+
+  /** The chapter just closed may not be saved yet, and the volume would still name it as the next one. */
+  async function catchUp(): Promise<void> {
+    await readingReportsFor(document).settled;
+    if (!(await leaveIfGone())) {
+      await invalidate(SERIES_OVERVIEW);
+      isUpNextStale = false;
+    }
   }
 
   function readAgain(): void {
     void readAgainOrLeave();
   }
 
+  const acknowledgement = new BookAcknowledgement(() => books?.list);
+  setBookAcknowledgement(acknowledgement);
+  let left = $state.raw<LeftReading>();
+  afterNavigate(({ complete, shallow }) => {
+    if (!shallow) {
+      left = leftReading.get(complete);
+      leftReading.delete(complete);
+    }
+  });
+
+  $effect(() => {
+    const reading = left;
+    if (reading === undefined || !isAndroidPhone) {
+      return;
+    }
+    let isHere = true;
+    void reading.reported.then((saved) => {
+      if (isHere && saved) {
+        acknowledgement.onceReturned(reading);
+        readAgain();
+      }
+    });
+    return () => {
+      isHere = false;
+    };
+  });
+
   const bookCommands = seriesBookCommands({
+    bookmarks: getReaderBookmarks(),
     listName: () => `volume ${String(volumeNumber)} of series ${seriesId}`,
     listed: () => books?.list,
     notices,
     readAgain,
+    onMarked: (picked) => {
+      acknowledgement.onceMarked(picked);
+    },
   });
 
   const folderFinder = noticingFolderFinder(
@@ -136,7 +235,7 @@
   }
 
   function sayBookNotConnected(book: SeriesBook): void {
-    noticeNotConnected(notices, book.title, () => {
+    noticeNotConnected(notices, bookWords(book), () => {
       findBookFolder(book);
     });
   }
@@ -164,7 +263,7 @@
   }
 
   function choose(change: ListingChange): void {
-    chosen = { volume: volumeKey, change: { ...chosenHere, ...change } };
+    chosen = { volume: shownKey, change: { ...chosenHere, ...change } };
     listedBooks.startAgain();
   }
 
@@ -177,11 +276,14 @@
     });
   });
 
-  onMount(() =>
-    listenForLibraryChanges(readAgain, (error: unknown) => {
+  onMount(() => {
+    if (isUpNextStale) {
+      void catchUp();
+    }
+    return listenForLibraryChanges(readAgain, (error: unknown) => {
       reportError(error);
-    }),
-  );
+    });
+  });
 </script>
 
 <div
@@ -189,7 +291,7 @@
   class="@container relative isolate -me-page-end -mbs-page-top flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground"
 >
   <SeriesBar
-    title={m.series_volume({ number: volumeNumber })}
+    title={volumeName}
     {isTitleUnderBar}
     bind:height={barHeight}
     onMarkAll={isAndroidPhone ? markAll : undefined}
@@ -216,10 +318,11 @@
         {coverUrl}
         isWide={isWide.current}
         onFind={findBookFolder}
-        usesStandIns={screenshotMode.isOn}
+        isWaiting={isUpNextStale}
       />
     {/snippet}
     <VolumeAbout
+      title={volumeName}
       series={overview}
       {volume}
       {cover}
@@ -232,34 +335,36 @@
     {#if books?.list.kind === "failed"}
       <p class="text-body text-muted">{m.series_books_failed()}</p>
     {:else if books?.list.kind === "loaded"}
-      <SeriesBooks
-        books={screenshotMode.isOn
-          ? books.list.items.map(standInBook)
-          : books.list.items}
-        sections={[]}
-        seriesTitle={overview.title}
-        heading={volumeBooksHeading(data.volume)}
-        hasShownChoices={false}
-        {listing}
-        onListing={choose}
-        isComplete={books.list.isComplete}
-        onNearEnd={() => {
-          void books.loadMore();
-        }}
-        onLoadAll={() => books.loadAll()}
-        onMark={bookCommands.mark}
-        onMarkWithUndo={bookCommands.markWithUndo}
-        onBookmark={bookCommands.bookmark}
-        onUndoBookmark={bookCommands.undoBookmark}
-        onRemoveBookmarks={bookCommands.removeBookmarks}
-        onRestoreBookmarks={bookCommands.restoreBookmarks}
-        onRemove={bookCommands.remove}
-        onShowInFolder={bookCommands.showFile}
-        onNotConnected={sayBookNotConnected}
-        onFindFolder={findBookFolder}
-        platform={data.appInfo.platform}
-        usesStandIns={screenshotMode.isOn}
-      />
+      <div class="contents" data-place-rows>
+        <SeriesBooks
+          books={screenshotMode.isOn
+            ? books.list.items.map(standInBook)
+            : books.list.items}
+          sections={[]}
+          seriesTitle={overview.title}
+          heading={volumeBooksHeading(data.volume)}
+          hasShownChoices={false}
+          {listing}
+          onListing={choose}
+          orderedBy={listedBooks.shownDirection}
+          isComplete={books.list.isComplete}
+          onNearEnd={() => {
+            void books.loadMore();
+          }}
+          onLoadAll={() => books.loadAll()}
+          onMark={bookCommands.mark}
+          onMarkWithUndo={bookCommands.markWithUndo}
+          onBookmark={bookCommands.bookmark}
+          onRemoveBookmarks={bookCommands.removeBookmarks}
+          onRemove={bookCommands.remove}
+          onShowInFolder={bookCommands.showFile}
+          onNotConnected={sayBookNotConnected}
+          onFindFolder={findBookFolder}
+          platform={data.appInfo.platform}
+          usesStandIns={screenshotMode.isOn}
+          {view}
+        />
+      </div>
     {/if}
   </div>
 </div>

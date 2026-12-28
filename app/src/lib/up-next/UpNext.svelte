@@ -7,7 +7,7 @@
     Library,
     Play,
   } from "@lucide/svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
 
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -54,10 +54,14 @@
     READER_ICON_SIZE,
     readerButton,
   } from "#lib/reader/reader-bar.ts";
+  import { onPlainClick } from "#lib/reader/reader-origin.ts";
   import ReaderBackArrow from "#lib/reader/ReaderBackArrow.svelte";
   import type { ReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
-  import { bookWords } from "#lib/series-sections/book-number-words.ts";
+  import {
+    bookListWords,
+    bookWords,
+  } from "#lib/series-sections/book-number-words.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import ReadingStats from "./ReadingStats.svelte";
@@ -69,10 +73,11 @@
   const BUTTON_ICON_SIZE = 16;
   const ANDROID_BUTTON_ICON_SIZE = 20;
   const TODAYS_NAV =
-    "flex items-center gap-xs self-start px-reader-bar-inline pbs-reader-bar-top min-inline-none expanded:px-lg expanded:pbs-md";
+    "flex items-center gap-xs self-start ps-reader-bar-start pe-reader-bar-end pbs-reader-bar-top min-inline-none expanded:ps-reader-side-start expanded:pe-reader-side-end expanded:pbs-md android:expanded:pbs-reader-bar-top-wide";
   const ANDROID_TOP_BAR =
-    "box-content flex items-center self-start px-xs pbs-safe-top min-block-native-top-bar";
-  const TODAYS_ROOM = "px-lg py-xl windows:px-xl";
+    "box-content flex items-center self-start ps-reader-span-start pe-reader-span-end pbs-safe-top min-block-native-top-bar";
+  const TODAYS_ROOM =
+    "ps-reader-side-start pe-reader-side-end py-xl windows:px-xl";
   const ANDROID_ROOM = "ps-page-start pe-page-end pbs-sm pbe-safe-bottom";
   const ANDROID_CARD = {
     card: cn("flex flex-col gap-lg py-series-card", ANDROID_FILLED_CARD),
@@ -130,10 +135,13 @@
     backHref,
     backLabel,
     onBack,
+    goesBackToSeries = false,
     next,
     nextHref,
     direction,
     isShown,
+    isProgressLocked = false,
+    returnToPage,
   }: {
     book: BookId;
     title: string;
@@ -142,12 +150,19 @@
     backHref: ResolvedPathname;
     backLabel: string;
     onBack: () => void;
+    /** Whether going back lands on the series, so the links naming it go back too. */
+    goesBackToSeries?: boolean;
     next: SeriesNeighbour | null;
     nextHref: ResolvedPathname | undefined;
     direction: ReadingDirection;
     isShown: boolean;
+    isProgressLocked?: boolean;
+    returnToPage?: Snippet;
   } = $props();
 
+  const goToSeries = $derived(
+    goesBackToSeries ? onPlainClick(onBack) : undefined,
+  );
   const skipUpNext = getSkipUpNextSetting();
   const platform = currentPlatform();
   const isWindows = platform === "windows";
@@ -202,6 +217,7 @@
   }
 
   const nextWords = $derived(next === null ? "" : bookWords(next));
+  const nextTitle = $derived(next === null ? "" : bookListWords(next));
   const nextTitleId = `${id}-next-title`;
 
   function nextDetails(next: SeriesNeighbour): string {
@@ -238,10 +254,11 @@
 </script>
 
 {#snippet buttonIcon(name: IconName, Fallback: typeof ArrowLeft)}
+  {@const look = cn("shrink-0", name === "arrow-left" && "rtl:-scale-x-100")}
   {#if isOnAndroidPhone}
-    <Icon {name} size={ANDROID_BUTTON_ICON_SIZE} class="shrink-0" />
+    <Icon {name} size={ANDROID_BUTTON_ICON_SIZE} class={look} />
   {:else}
-    <Fallback size={BUTTON_ICON_SIZE} aria-hidden="true" class="shrink-0" />
+    <Fallback size={BUTTON_ICON_SIZE} aria-hidden="true" class={look} />
   {/if}
 {/snippet}
 
@@ -271,13 +288,18 @@
       {#if isOnAndroidPhone}
         <ReaderBackArrow {platform} {isOnPhone} />
       {:else}
-        <ChevronLeft size={READER_ICON_SIZE} aria-hidden="true" />
+        <ChevronLeft
+          size={READER_ICON_SIZE}
+          aria-hidden="true"
+          class="rtl:-scale-x-100"
+        />
       {/if}
     </a>
     <Breadcrumb class="hidden text-small expanded:block">
       <BreadcrumbItem class="min-inline-none">
         <a
           href={seriesHref}
+          onclick={goToSeries}
           class="block truncate text-muted transition-control max-inline-reader-crumb-series hover:text-foreground"
         >
           {seriesTitle}
@@ -313,7 +335,9 @@
               ]
             : "flex items-start gap-md"}
         >
-          {#if centresHead}
+          {#if isProgressLocked}
+            <Icon name="lock" />
+          {:else if centresHead}
             <Icon
               name="circle-check"
               class="text-native-on-button-plain block-up-next-check inline-up-next-check"
@@ -341,26 +365,35 @@
                 ? "text-native-end-title/native-end-title font-native-end-title tracking-native-end-title text-balance"
                 : "text-title font-semibold text-pretty"}
             >
-              {m.reader_finished({ title })}
+              {isProgressLocked
+                ? m.reader_locked_end({ title })
+                : m.reader_finished({ title })}
             </h2>
-            <p
-              class={[
-                isOnPhone ? ROW_SUBTITLE_TYPE : "text-small",
-                "text-muted expanded:hidden",
-              ]}
-            >
-              {time === undefined
-                ? m.reader_marked_read_in({ series: seriesTitle })
-                : m.reader_marked_read_in_after({ series: seriesTitle, time })}
-            </p>
-            <p class="hidden text-small text-muted expanded:block">
-              {time === undefined
-                ? m.reader_marked_read()
-                : m.reader_marked_read_after({ time })}
-            </p>
+            {#if isProgressLocked}
+              <p class="text-small text-muted">{m.reader_progress_locked()}</p>
+            {:else}
+              <p
+                class={[
+                  isOnPhone ? ROW_SUBTITLE_TYPE : "text-small",
+                  "text-muted expanded:hidden",
+                ]}
+              >
+                {time === undefined
+                  ? m.reader_marked_read_in({ series: seriesTitle })
+                  : m.reader_marked_read_in_after({
+                      series: seriesTitle,
+                      time,
+                    })}
+              </p>
+              <p class="hidden text-small text-muted expanded:block">
+                {time === undefined
+                  ? m.reader_marked_read()
+                  : m.reader_marked_read_after({ time })}
+              </p>
+            {/if}
           </div>
         </div>
-        {#if stats !== undefined}
+        {#if !isProgressLocked && stats !== undefined}
           <ReadingStats {title} {...stats} {isOnPhone} />
         {/if}
         <Card class={cn(cardLook.card, WINDOWS_CARD_PLATE)}>
@@ -415,7 +448,7 @@
                       : "text-group-title font-semibold expanded:text-body",
                   ]}
                 >
-                  {next.title}
+                  {nextTitle}
                 </span>
                 <span
                   class={[
@@ -432,7 +465,7 @@
                 href={nextHref}
                 replaceState
                 class={actions.main}
-                describedBy={nextWords === next.title ? undefined : nextTitleId}
+                describedBy={nextWords === nextTitle ? undefined : nextTitleId}
                 hint={{
                   label: m.reader_read_next({ title: nextWords }),
                   keys: [nextKey],
@@ -455,6 +488,7 @@
               </UpNextLink>
               <UpNextLink
                 href={seriesHref}
+                onclick={goToSeries}
                 class={actions.other}
                 hint={{
                   label: m.reader_back_to_the_series(),
@@ -475,24 +509,26 @@
               </UpNextLink>
             </CardFooter>
           {:else}
-            <CardHeader
-              class={cn(cardLook.inset, isOnAndroidPhone && "gap-lg")}
-            >
-              <CardTitle
-                class={isOnPhone
-                  ? "text-native-end-card-title/native-end-card-title font-native-end-card-title tracking-native-end-card-title wrap-anywhere"
-                  : "text-body expanded:text-title"}
+            {#if !isProgressLocked}
+              <CardHeader
+                class={cn(cardLook.inset, isOnAndroidPhone && "gap-lg")}
               >
-                {m.reader_series_finished()}
-              </CardTitle>
-              <CardDescription
-                class={isOnPhone ? ROW_SUBTITLE_TYPE : "text-small"}
-              >
-                {m.reader_series_finished_body()}
-              </CardDescription>
-            </CardHeader>
+                <CardTitle
+                  class={isOnPhone
+                    ? "text-native-end-card-title/native-end-card-title font-native-end-card-title tracking-native-end-card-title wrap-anywhere"
+                    : "text-body expanded:text-title"}
+                >
+                  {m.reader_series_finished()}
+                </CardTitle>
+                <CardDescription
+                  class={isOnPhone ? ROW_SUBTITLE_TYPE : "text-small"}
+                >
+                  {m.reader_series_finished_body()}
+                </CardDescription>
+              </CardHeader>
+            {/if}
             <CardFooter class={cn(actions.group, cardLook.inset)}>
-              <a href={seriesHref} class={actions.main}>
+              <a href={seriesHref} onclick={goToSeries} class={actions.main}>
                 {@render buttonIcon("arrow-left", ArrowLeft)}
                 <span class={actionLabel}>{m.reader_back_to_the_series()}</span>
               </a>
@@ -503,6 +539,9 @@
             </CardFooter>
           {/if}
         </Card>
+        {#if isShown}
+          {@render returnToPage?.()}
+        {/if}
         {#if next !== null && isOnAndroidPhone}
           <SettingSwitch
             label={m.reader_skip_this_screen()}
@@ -538,7 +577,7 @@
                 skipUpNext.turn(isOn);
               }
             }
-            aria-labelledby="{id}-skip"
+            aria-label={m.reader_skip_this_screen()}
             aria-describedby="{id}-skip-help"
             class={[
               "flex items-start gap-md text-start",
@@ -546,10 +585,7 @@
             ]}
           >
             <span class="flex flex-1 flex-col gap-2xs">
-              <span
-                id="{id}-skip"
-                class="text-body font-medium expanded:text-small"
-              >
+              <span class="text-body font-medium expanded:text-small">
                 {m.reader_skip_this_screen()}
               </span>
               <span id="{id}-skip-help" class="text-small text-muted">

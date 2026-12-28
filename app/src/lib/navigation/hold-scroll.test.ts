@@ -1,6 +1,12 @@
 import { afterEach, expect, test } from "vitest";
 
-import { holdScrollPlace, holdScrollTop, placeOf } from "./hold-scroll";
+import {
+  holdScrollPlace,
+  holdScrollTop,
+  letGoOfScroll,
+  placeAmongRows,
+  placeOf,
+} from "./hold-scroll";
 
 const SERIES = "/series/x";
 const SCREEN_HEIGHT_PX = 300;
@@ -200,4 +206,79 @@ test("reaches the current target when content becomes tall enough to scroll agai
   upperGap.style.height = `${String(GAP_PX)}px`;
 
   await expect.poll(() => screen.scrollTop).toBe(SCROLLED_ELSEWHERE_TO);
+});
+
+function screenWithNextBookAbove(): {
+  screen: HTMLElement;
+  nextBook: HTMLAnchorElement;
+  row: HTMLAnchorElement;
+  rows: HTMLElement;
+} {
+  const screen = document.createElement("main");
+  const nextBook = linkTo("whichever is next");
+  const row = linkTo("the book");
+  const rows = document.createElement("div");
+  screen.style.height = `${String(SCREEN_HEIGHT_PX)}px`;
+  screen.style.overflowY = "scroll";
+  rows.dataset.placeRows = "";
+  rows.append(row, gap());
+  screen.append(nextBook, rows);
+  document.body.append(screen);
+  return { screen, nextBook, row, rows };
+}
+
+test("holds a book's row where it was left once the link to the next book above it goes", async () => {
+  const { screen, nextBook, row } = screenWithNextBookAbove();
+  const left = placeAmongRows(screen, new URL(row.href));
+  screen.scrollTop = 0;
+  const wasAt = linkTopWithin(screen, row);
+  screen.prepend(gap());
+  screen.scrollTop = GAP_PX;
+  const place = placeAmongRows(screen, new URL(row.href));
+  stops.push(holdScrollPlace(screen, place));
+
+  nextBook.remove();
+  await framesDrawn();
+
+  expect(left.anchor?.isRow).toBe(true);
+  expect(linkTopWithin(screen, row)).toBe(wasAt);
+});
+
+test("goes by the scroll position alone when no row was in view", () => {
+  const { screen, rows } = screenWithNextBookAbove();
+  rows.removeAttribute("data-place-rows");
+
+  expect(placeAmongRows(screen, undefined)).toEqual({
+    top: 0,
+    anchor: undefined,
+  });
+});
+
+test("moves a screen no more once something else takes its scroll position", async () => {
+  const { screen, lower, upperGap } = screenShowingSeriesTwice();
+  screen.scrollTop = SHOWN_LOWER_LINK_AT;
+  const place = placeOf(screen, new URL(lower.href), lower);
+  stops.push(holdScrollPlace(screen, place));
+  await framesDrawn();
+
+  letGoOfScroll(screen);
+  screen.scrollTop = SCROLLED_ELSEWHERE_TO;
+  upperGap.style.height = `${String(GAP_PX * 2)}px`;
+  await framesDrawn();
+
+  expect(screen.scrollTop).toBe(SCROLLED_ELSEWHERE_TO);
+});
+
+test("keeps the link where it was left as soon as a list above it is given another size", async () => {
+  const { screen, lower, upperGap } = screenShowingSeriesTwice();
+  upperGap.className = "virtual-rows";
+  screen.scrollTop = SHOWN_LOWER_LINK_AT;
+  const place = placeOf(screen, new URL(lower.href));
+  stops.push(holdScrollPlace(screen, place));
+  await framesDrawn();
+
+  upperGap.style.height = `${String(GAP_PX + LINK_HEIGHT_PX)}px`;
+  await Promise.resolve();
+
+  expect(linkTopWithin(screen, lower)).toBe(place.anchor?.offset);
 });

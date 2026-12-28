@@ -24,7 +24,9 @@ test.use({
       shelf.backend().seriesBooks(id, listing, after),
     bookmarkPages: (book, pages, isBookmarked) =>
       shelf.backend().bookmarkPages(book, pages, isBookmarked),
-    clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
+    undoLibraryChange: (id) => shelf.backend().undoLibraryChange(id),
+    clearBookmarksUndoable: (books) =>
+      shelf.backend().clearBookmarksUndoable(books),
   },
 });
 
@@ -132,6 +134,8 @@ test.describe(
       page,
     }) => {
       shelf.bookmarkPagesOf(BOOKMARKED_BOOK, BOOKMARKED_PAGES);
+      const book = shelf.idOf(BOOKMARKED_BOOK);
+      shelf.noteOn(book, 4, "Remember this panel 🌱");
       await removeBookmarkOf(page, BOOKMARKED_BOOK);
       await expect(
         notice(page, `Bookmark removed from ${shelf.titleOf(BOOKMARKED_BOOK)}`),
@@ -143,6 +147,9 @@ test.describe(
       await expect
         .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
         .toEqual(BOOKMARKED_PAGES);
+      expect(await shelf.backend().bookmarkNote(book, 4)).toBe(
+        "Remember this panel 🌱",
+      );
     });
 
     test("says it removed the bookmark without Undo once Undo is turned off", async ({

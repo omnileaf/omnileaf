@@ -48,19 +48,24 @@ Every platform value lives in `app/src/lib/theme/tokens.json`:
 
 Each token becomes a variable named `--native-<kind>-<name>` and a Tailwind utility under its kind:
 
-| Kind | Utility example |
-|---|---|
-| `color` | `bg-native-button-primary`, `text-native-on-button-primary` |
-| `radius` | `rounded-native-button` |
-| `spacing` | `min-block-native-button`, `px-native-button-inline` |
-| `text` | `text-native-button` |
-| `leading` | `leading-native-button` |
-| `weight` | `font-native-button` |
-| `tracking` | `tracking-native-button` |
-| `duration` | `duration-move` |
-| `ease` | `ease-glass` |
+| Kind       | Utility example                                             |
+| ---------- | ----------------------------------------------------------- |
+| `color`    | `bg-native-button-primary`, `text-native-on-button-primary` |
+| `radius`   | `rounded-native-button`                                     |
+| `spacing`  | `min-block-native-button`, `px-native-button-inline`        |
+| `text`     | `text-native-button`                                        |
+| `leading`  | `leading-native-button`                                     |
+| `weight`   | `font-native-button`                                        |
+| `tracking` | `tracking-native-button`                                    |
+| `duration` | `duration-move`                                             |
+| `ease`     | `ease-glass`                                                |
+| `delay`    | `var(--delay-ready-check)` inside an `--animate-*` value    |
+
+A page or series title multiplies its size by `--title-scale` and adds `--title-growth`: `calc(1.5rem * var(--title-scale) + var(--title-growth))`. With large text on an Android phone, titles then grow less than other text. Everywhere else they follow `--text-scale`.
 
 Durations and eases keep the app's existing motion names, so every `duration-*` and `ease-*` class already in use follows the platform. Under reduced motion, `move` and `slide` drop to no movement at all, wherever they are used.
+
+Motion comes only from these tokens. `pnpm --dir app lint` fails on a raw duration or easing in the app's styles, components and scripts: a number of `ms` or `s` in a transition or animation, a `cubic-bezier()`, `linear()`, `steps()` or named easing, a number given as an animation's duration, or a Tailwind duration or easing class that names no token. The few places that must hold a number, each with its reason, are listed in `app/scripts/raw-motion.ts`.
 
 When you add a utility name to `tokens.json`, add it to `TOKEN_THEME` in `app/src/lib/components/cn.ts` as well, so the class merge treats it as the size or spacing it is. A test fails until you do.
 

@@ -94,3 +94,18 @@ test("follows no drag before it starts or once it ends", () => {
 
   expect([before, after]).toEqual([undefined, undefined]);
 });
+
+test("ignores the moves and the lift of a finger that didn't start it", () => {
+  const swiped = startedAt([300, 400]);
+  const other = (type: string, clientX: number): PointerEvent =>
+    new PointerEvent(type, { pointerId: 7, clientX, clientY: 400 });
+
+  const strayed = [
+    swiped.moved(other("pointermove", 100)),
+    swiped.ended(other("pointerup", 100)),
+  ];
+  const own = swiped.ended(pointer("pointerup", [200, 400]));
+
+  expect(strayed).toEqual([undefined, undefined]);
+  expect(own).toBe("next");
+});

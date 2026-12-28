@@ -1,3 +1,4 @@
+use omnileaf_sync_proto::BookId;
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, Transaction};
 
 use crate::Error;
@@ -7,6 +8,13 @@ const THE_CHOICE: i64 = 1;
 const STORED_CHOICE: &str = "SELECT treatment, counts_age_ratings
     FROM adult_content
     WHERE id = ?1";
+
+const BOOK_RATING: &str =
+    "SELECT series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
+        series.marked_adult = 1 AS is_marked_adult
+    FROM book
+    JOIN series ON series.local_id = book.series_local_id
+    WHERE book.id = ?1";
 
 const SET_CHOICE: &str = "INSERT INTO adult_content (id, treatment, counts_age_ratings)
     VALUES (?1, ?2, ?3)
@@ -31,6 +39,13 @@ pub struct StoredAdultContent {
 pub struct AdultHiding {
     pub leaves_out_adult: bool,
     pub counts_age_ratings: bool,
+}
+
+/// Why the series of one book may count as 18+.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BookRating {
+    pub is_rated_adult: bool,
+    pub is_marked_adult: bool,
 }
 
 impl AdultHiding {
@@ -70,6 +85,20 @@ pub fn adult_content(connection: &Connection) -> Result<Option<StoredAdultConten
         .query_row([THE_CHOICE], ChoiceRow::read)
         .optional()?;
     row.map(StoredAdultContent::try_from).transpose()
+}
+
+/// A book outside the catalog has no rating.
+pub fn book_rating(connection: &Connection, book: BookId) -> Result<BookRating, Error> {
+    let rating = connection
+        .prepare(BOOK_RATING)?
+        .query_row([book.as_bytes()], |row| {
+            Ok(BookRating {
+                is_rated_adult: row.get("is_rated_adult")?,
+                is_marked_adult: row.get("is_marked_adult")?,
+            })
+        })
+        .optional()?;
+    Ok(rating.unwrap_or_default())
 }
 
 pub fn set_adult_content(
@@ -140,6 +169,21 @@ mod tests {
         assert_eq!(
             plan,
             ["SEARCH adult_content USING INTEGER PRIMARY KEY (rowid=?)"]
+        );
+    }
+
+    #[test]
+    fn finds_a_books_rating_by_its_keys() {
+        let scratch = ScratchLibrary::new("book-rating-plan");
+
+        let plan = scratch.query_plan(BOOK_RATING);
+
+        assert_eq!(
+            plan,
+            [
+                "SEARCH book USING PRIMARY KEY (id=?)",
+                "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)"
+            ]
         );
     }
 

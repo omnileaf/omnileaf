@@ -8,7 +8,7 @@ import { serveSampleArt } from "./screens.ts";
 const SERIES_WITH_EVERYTHING = 4;
 const QUIET_MS = 1_000;
 
-/** Watches every piece of text on every frame and notes each stand-in whose number changed, or that lost its number, once shown. */
+/** Watches every piece of text at every change to the page, drawn or not, as a slow browser may draw no frames for seconds, and notes each stand-in whose number changed, or that lost its number. */
 async function watchStandIns(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const standIn =
@@ -47,10 +47,14 @@ async function watchStandIns(page: Page): Promise<void> {
         numbered.push(...now.filter((token) => /\d/u.test(token)));
         shown.set(text, now);
       }
-      requestAnimationFrame(look);
     };
     document.addEventListener("DOMContentLoaded", () => {
-      requestAnimationFrame(look);
+      look();
+      new MutationObserver(look).observe(document.body, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
     });
   });
 }

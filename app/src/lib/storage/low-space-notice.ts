@@ -23,5 +23,6 @@ export function lowSpaceNotice(
     title: m.attention_low_space_title(),
     body: SPACE_LEFT[device]({ size: formatBytes(freeBytes) }),
     action: { label: m.attention_free_up_space(), run: freeUpSpace },
+    isInNeedsAttention: true,
   };
 }

@@ -28,6 +28,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (adjustmentBefore !== undefined) {
+    await fontWeightAdjustment.put(NO_ADJUSTMENT);
     await fontWeightAdjustment.restore(adjustmentBefore);
   }
 });
@@ -44,4 +45,7 @@ test("bolds the open page in place when Android's Bold text turns on", async () 
   await appSession().waitUntil(IS_BOLD, "the page to turn bold");
 
   await expectStillOn(appSession(), windowsBefore, "Accessibility");
+
+  await fontWeightAdjustment.put(NO_ADJUSTMENT);
+  await appSession().waitUntil(IS_PLAIN, "the page to turn plain again");
 });

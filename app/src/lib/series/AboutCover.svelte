@@ -18,11 +18,13 @@
     cover,
     coverUrl,
     isDimmed = false,
+    travelCover,
   }: {
     title: string;
     cover: ShownCover;
     coverUrl: CoverUrl;
     isDimmed?: boolean;
+    travelCover?: "heading" | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -48,5 +50,5 @@
   {:else if cover.kind === "none"}
     <BookImage size={NO_COVER_ICON_SIZE} aria-hidden="true" />
   {/if}
-  <CoverImage {cover} {coverUrl} />
+  <CoverImage {cover} {coverUrl} {travelCover} />
 </div>

@@ -10,7 +10,18 @@ import {
   test,
 } from "./fixtures.ts";
 import { CommandFailure, commandsAsked } from "./fake-backend.ts";
-import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  NOT_STARTED,
+  pauseTheClock,
+  readerBook,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
+import {
+  ReaderChoice,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 const reports: {
   readonly theme: Theme;
@@ -105,6 +116,7 @@ test("asks for light bar icons over the dark reader while a book is open, whatev
   await expect.poll(lastReportedTheme).toBe("light");
 
   await page.goto(`/read/${BOOK_ID}`);
+  await waitForTheBook(page);
   await expect.poll(lastReportedTheme).toBe("dark");
   await page.keyboard.press("Escape");
 
@@ -118,7 +130,12 @@ test("draws the bars dark over a book that couldn't be opened, as the reader's o
   await page.emulateMedia({ colorScheme: "light" });
 
   await page.goto("/read/not-a-book");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "This book isn’t in your library",
+    }),
+  ).toBeVisible();
 
   await expect.poll(lastReportedTheme).toBe("dark");
 });
@@ -229,20 +246,29 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       await page
         .getByRole("button", { name: "Reading settings", exact: true })
         .click();
+      await showReadingSettingsTab(page, "Controls");
 
-      const controls = page.getByRole("radiogroup", {
-        name: "Controls",
-        exact: true,
-      });
-      await controls
-        .getByRole("radio", { name: "Match the app", exact: true })
-        .click();
+      const controls = new ReaderChoice(
+        page.getByRole("dialog", { name: "Reading settings" }),
+        { field: "Controls" },
+      );
+      await controls.choose("Match the app");
 
+      await expect(controls.showing("Match the app")).toBeVisible();
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Show the controls" }).tap();
       await expect.poll(lastReportedStatusTheme).toBe("light");
       expect(lastReportedTheme()).toBe("dark");
 
-      await controls.getByRole("radio", { name: "Dark", exact: true }).click();
-
+      await page
+        .getByRole("button", { name: "Reading settings", exact: true })
+        .click();
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await showReadingSettingsTab(page, "Controls");
+      await controls.choose("Dark");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Show the controls" }).tap();
       await expect.poll(lastReportedStatusTheme).toBe("dark");
     });
   }
@@ -520,6 +546,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     }) => {
       await page.emulateMedia({ colorScheme: "light" });
       await page.goto(`/read/${BOOK_ID}`);
+      await waitForTheBook(page);
       await expect.poll(lastReportedStatusTheme).toBe("dark");
       const handoff = androidStatusHandoff(page);
       await expect(handoff).toHaveCount(0);
@@ -568,11 +595,13 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     const latestReply = Promise.withResolvers<null>();
     const replies = [firstReply, latestReply];
     delaySystemBars = () => replies.shift()?.promise ?? Promise.resolve(null);
+    await pauseTheClock(page);
 
     try {
       await page
         .getByRole("button", { name: "Hide the controls", exact: true })
         .click();
+      await page.clock.resume();
       await expect.poll(lastReportedStatusTheme).toBe("dark");
       await page
         .getByRole("button", { name: "Show the controls", exact: true })

@@ -74,7 +74,9 @@ test("sets its cards 24px apart, the first 8px under the intro", async ({
 }) => {
   await page.goto("/settings/reading");
   const intro = await boxOf(
-    page.getByText("For every series, unless changed in the reader."),
+    page.getByText(
+      "For every series, unless its book, its folder or the reader says otherwise.",
+    ),
   );
   const boxes = await Promise.all(cards(page).map((card) => boxOf(card)));
 
@@ -114,9 +116,7 @@ test("sets Smart features in the same type as the cards above it", async ({
 test("stretches the tap zones across their card", async ({ page }) => {
   await page.goto("/settings/reading");
   const card = await boxOf(page.getByRole("region", { name: "Tap zones" }));
-  const zones = await boxOf(
-    page.getByRole("radiogroup", { name: "Tap zones" }),
-  );
+  const zones = await boxOf(page.getByRole("combobox", { name: "Tap zones" }));
 
   expect(zones.width).toBeGreaterThan(card.width * 0.9);
 });

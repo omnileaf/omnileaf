@@ -9,12 +9,15 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesPassed,
+  isUncovered,
   LARGEST_TEXT_SCALE,
+  screenSizeOf,
   setTextScale,
   test,
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { followInApp } from "./follow-in-app.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import {
   devToolsFinger,
@@ -90,11 +93,11 @@ test.use({
       }
       return shelf.backend().bookmarkPages(book, pages, isBookmarked);
     },
-    clearBookmarks: (books) => {
+    clearBookmarksUndoable: (books) => {
       if (refusesBookmarks) {
         throw BOOKMARKS_REFUSED;
       }
-      return shelf.backend().clearBookmarks(books);
+      return shelf.backend().clearBookmarksUndoable(books);
     },
     watchBackSwipes: backSwipes.watch,
     allowBackSwipe: () => null,
@@ -273,6 +276,15 @@ async function touchAt(
     touchPoints: [],
   });
   await session.detach();
+}
+
+/** Playwright scrolls a control it is retrying to the window's far edge, which can leave the next row behind the docked toolbar. */
+async function scrollClearOfBars(target: Locator): Promise<void> {
+  await target.evaluate((element) => {
+    element.scrollIntoView({ block: "center" });
+  });
+  await framesPassed(target.page());
+  expect(await isUncovered(target)).toBe(true);
 }
 
 async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
@@ -562,7 +574,9 @@ test.describe(
       test.skip(platform !== "android", "Android's picking by touch");
       await openSeries(page);
       await startPickingFrom(page, 1);
-      const holder = await boxOf(bookCheckbox(page, 2).locator("xpath=.."));
+      const checkTarget = bookCheckbox(page, 2).locator("xpath=..");
+      await scrollClearOfBars(checkTarget);
+      const holder = await boxOf(checkTarget);
 
       await touchAt(page, { x: holder.x + 2, y: holder.y + 2 });
 
@@ -1687,3 +1701,23 @@ test.describe(
     });
   },
 );
+
+test("opens Library from the sidebar at the first click while books are being picked", async ({
+  page,
+}) => {
+  test.skip(screenSizeOf(page) !== "desktop", "a sidebar beside the picking");
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeVisible();
+  await followInApp(page, `/series/${SERIES_ID}`);
+  await bookCheckbox(page, 1).click();
+  await expect(bookCheckbox(page, 1)).toBeChecked();
+
+  await navigation(page).getByRole("link", { name: "Library" }).click();
+
+  await expect(page).toHaveURL("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeVisible();
+});

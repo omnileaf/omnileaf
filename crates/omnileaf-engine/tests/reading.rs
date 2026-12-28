@@ -460,6 +460,71 @@ async fn saves_nothing_the_reader_shows_before_it_restores_the_book() {
     assert_eq!(shelf.reading(0).await, BookReading::NotStarted);
 }
 
+#[tokio::test]
+async fn opens_a_new_series_with_the_same_folder_identity_after_linking_again() {
+    let shelf = Shelf::with_two_books("reading-order-folder").await;
+    let first = shelf.open(0).await;
+    shelf.close(&first).await;
+
+    let linked_again = shelf
+        .library
+        .add_folder(shelf.comics.path().join(FOLDER))
+        .await
+        .unwrap();
+    let second = shelf.open(1).await;
+
+    assert!(linked_again.folder.is_some());
+    assert_eq!(first.new_series_folder, linked_again.folder);
+    assert_eq!(second.new_series_folder, linked_again.folder);
+}
+
+#[tokio::test(start_paused = true)]
+async fn omits_the_folder_default_for_a_series_with_restored_progress() {
+    assert_no_folder_default_after_restore("reading-order-progress", Some(2)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn omits_the_folder_default_for_a_series_with_only_a_restored_session() {
+    assert_no_folder_default_after_restore("reading-order-session", None).await;
+}
+
+async fn assert_no_folder_default_after_restore(name: &str, page: Option<u32>) {
+    use omnileaf_engine::LibraryBackup;
+
+    let source = Shelf::with_two_books(name).await;
+    let first = source.restore(0).await;
+    source.show(&first, page.unwrap_or_default()).await;
+    tokio::time::advance(Duration::from_secs(30)).await;
+    source.close(&first).await;
+    assert_eq!(source.sessions_recorded().len(), 1);
+    assert_eq!(
+        source.reading(0).await,
+        page.map_or(BookReading::NotStarted, |index| started_on(index + 1))
+    );
+    let second = source.book(1).await;
+    let bytes = source
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let (_source_home, comics, cache) = source.closed();
+    let destination = ScratchFolder::new(&format!("{name}-restored"));
+    let fresh = Library::open(destination.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap();
+    fresh
+        .restore_backup(LibraryBackup::parse(&bytes).unwrap())
+        .await
+        .unwrap();
+    fresh.add_folder(comics.path().join(FOLDER)).await.unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
+
+    let opened = router.open_book(&fresh, second, Vec::new()).await.unwrap();
+
+    assert_eq!(opened.new_series_folder, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn saves_the_page_shown_once_the_save_delay_has_passed_with_the_book_still_open() {
     let shelf = Shelf::with_two_books("delayed").await;
@@ -1510,6 +1575,12 @@ async fn a_restore_keeps_a_safety_copy_that_undoes_it_table_by_table() {
         .unwrap()
         .out;
     read_and_label(&shelf).await;
+    let book = shelf.book(0).await;
+    shelf
+        .library
+        .set_bookmark_note(book, 2, "Example".to_owned())
+        .await
+        .unwrap();
     shelf.library.put_away().await.unwrap();
     let before_restore = library_tables(shelf.home.path());
 
@@ -1518,12 +1589,13 @@ async fn a_restore_keeps_a_safety_copy_that_undoes_it_table_by_table() {
         .restore_backup_keeping(
             LibraryBackup::parse(&earlier).unwrap(),
             backup_making(),
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap();
     assert!(shelf.library.categories().await.unwrap().is_empty());
     assert_ne!(library_tables(shelf.home.path()), before_restore);
+    assert!(shelf.library.bookmark_notes(book).await.unwrap().is_empty());
 
     shelf
         .library
@@ -1560,7 +1632,7 @@ async fn a_restore_that_fails_changes_nothing_and_hands_back_its_safety_copy() {
         .restore_backup_keeping(
             LibraryBackup::parse(&earlier).unwrap(),
             backup_making(),
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap_err();
@@ -1570,6 +1642,78 @@ async fn a_restore_that_fails_changes_nothing_and_hands_back_its_safety_copy() {
     };
     assert!(LibraryBackup::parse(&kept).is_ok());
     assert_eq!(library_tables(shelf.home.path()), before_restore);
+}
+
+/// Makes every write from now on fail right after its commit, once the library holds what it wrote.
+#[expect(
+    clippy::panic,
+    reason = "the panic is the failure these tests are about"
+)]
+fn fail_after_each_commit(library: &Library) {
+    library.watch_for_veil(|| panic!("the write fails once it has committed"), || ());
+}
+
+#[tokio::test]
+async fn a_restore_that_fails_after_its_commit_is_told_as_restored_with_its_copy_kept() {
+    use omnileaf_engine::{LibraryBackup, RestoreId};
+
+    let mark = RestoreId::from_bytes([7; 16]);
+    let shelf = Shelf::with_two_books("backup-failed-after-commit").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+
+    let restored = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap().marked_as(mark),
+            backup_making(),
+            |copy| async {
+                fail_after_each_commit(&shelf.library);
+                Ok::<_, ()>(copy.bytes)
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(LibraryBackup::parse(&restored.kept).is_ok());
+    assert_eq!(
+        shelf.library.last_marked_restore().await.unwrap(),
+        Some(mark)
+    );
+}
+
+#[tokio::test]
+async fn an_undo_that_fails_after_its_commit_is_told_as_undone() {
+    use omnileaf_engine::{LibraryBackup, RestoreId};
+
+    let mark = RestoreId::from_bytes([8; 16]);
+    let shelf = Shelf::with_two_books("undo-failed-after-commit").await;
+    let copy = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+    fail_after_each_commit(&shelf.library);
+
+    let undone = shelf
+        .library
+        .restore_backup(LibraryBackup::parse(&copy).unwrap().marked_as(mark))
+        .await;
+
+    assert!(undone.is_ok());
+    assert_eq!(
+        shelf.library.last_marked_restore().await.unwrap(),
+        Some(mark)
+    );
 }
 
 #[tokio::test]
@@ -1626,7 +1770,7 @@ async fn a_restore_keeping_a_safety_copy_is_refused_while_a_book_is_open() {
             backup_making(),
             |copy| {
                 asked_to_keep = true;
-                async move { Ok::<_, ()>(copy) }
+                async move { Ok::<_, ()>(copy.bytes) }
             },
         )
         .await
@@ -1765,6 +1909,42 @@ async fn names_the_linked_folders_of_a_backup_this_library_does_not_have() {
 }
 
 #[tokio::test]
+async fn linking_one_folder_consumes_only_one_identical_backup_hint() {
+    use omnileaf_engine::{BackupFolder, BackupFolderKind};
+
+    let shelf = Shelf::with_two_books("backup-duplicate-folder-hints").await;
+    let folder = BackupFolder {
+        kind: BackupFolderKind::Linked,
+        name: FOLDER.into(),
+        place: String::new(),
+    };
+    let named = [folder.clone(), folder.clone()];
+
+    assert_eq!(
+        shelf.library.folders_to_link(&named).await.unwrap(),
+        [folder]
+    );
+
+    let relink = ScratchFolder::new("backup-duplicate-folder-relink");
+    let series = relink.path().join(FOLDER).join(SERIES);
+    write_book(&series.join(format!("{FIRST_BOOK}.cbz")), SEED);
+    shelf
+        .library
+        .add_folder(relink.path().join(FOLDER))
+        .await
+        .unwrap();
+
+    assert!(
+        shelf
+            .library
+            .folders_to_link(&named)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn a_copy_to_keep_reads_back_whole_with_its_password_or_without_one() {
     use omnileaf_engine::{BackupPassword, LibraryBackup};
 
@@ -1810,7 +1990,7 @@ async fn a_restore_says_whether_its_safety_copy_left_history_out() {
         .restore_backup_keeping(
             LibraryBackup::parse(&earlier).unwrap(),
             backup_making(),
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap();
@@ -1852,7 +2032,7 @@ async fn a_restore_says_how_much_history_its_safety_copy_left_out() {
         .restore_backup_keeping(
             LibraryBackup::parse(&earlier).unwrap(),
             backup_making(),
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap();
@@ -1860,4 +2040,64 @@ async fn a_restore_says_how_much_history_its_safety_copy_left_out() {
     let left_out = restored.history_left_out.unwrap();
     assert_eq!(left_out.sessions, ADDED + 1 - MOST_SESSIONS);
     assert!(left_out.kept_from_ms.is_some());
+}
+
+#[tokio::test]
+async fn refuses_a_bookmark_edit_queued_while_a_restore_keeps_its_safety_copy() {
+    use omnileaf_engine::LibraryBackup;
+    use std::{
+        future::{Future, poll_fn},
+        pin::pin,
+        task::Poll,
+    };
+
+    let shelf = Shelf::with_two_books("backup-pending-bookmark-edit").await;
+    let library = &shelf.library;
+    let book = shelf.book(0).await;
+    let incoming = library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    library
+        .set_bookmark_note(book, 2, "Before".to_owned())
+        .await
+        .unwrap();
+    let mut edit = pin!(library.set_bookmark_note(book, 2, "Queued".to_owned()));
+
+    let waiting = &mut edit;
+    let restored = library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&incoming).unwrap(),
+            backup_making(),
+            |copy| async move {
+                assert!(
+                    poll_fn(|cx| Poll::Ready(waiting.as_mut().poll(cx)))
+                        .await
+                        .is_pending()
+                );
+                Ok::<_, ()>(copy.bytes)
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        edit.await,
+        Err(omnileaf_engine::LibraryError::BookmarkChangeUnavailable)
+    ));
+    assert!(library.bookmark_note(book, 2).await.unwrap().is_none());
+    library
+        .restore_backup(LibraryBackup::parse(&restored.kept).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        library
+            .bookmark_note(book, 2)
+            .await
+            .unwrap()
+            .unwrap()
+            .as_str(),
+        "Before"
+    );
 }

@@ -18,7 +18,7 @@ use std::{
 };
 
 use omnileaf_engine::{AndroidTree, OpenTree, RootLocator, TreeUri};
-use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage};
+use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage, StoredFile};
 use omnileaf_testkit::{
     Deadline, GENERATED_LIBRARY_NAME, GeneratedLibrary, InFlight, SAMPLE_LIBRARY_NAME,
     write_generated_library, write_sample_library,
@@ -41,8 +41,9 @@ pub(crate) struct TreeOfFolder {
     open: InFlight,
     open_costs: OpenCosts,
     is_lost: AtomicBool,
+    without_details: Mutex<Option<PathBuf>>,
     held_open: Mutex<Option<HeldOpen>>,
-    observe_open: Mutex<Option<oneshot::Sender<File>>>,
+    observe_open: Mutex<Option<oneshot::Sender<StoredFile>>>,
     trees_made: AtomicU64,
     kept: Mutex<Vec<Weak<KeptTree>>>,
 }
@@ -194,6 +195,7 @@ impl TreeOfFolder {
             open: InFlight::new(),
             open_costs: OpenCosts::default(),
             is_lost: AtomicBool::new(false),
+            without_details: Mutex::new(None),
             held_open: Mutex::new(None),
             observe_open: Mutex::new(None),
             trees_made: AtomicU64::new(0),
@@ -230,7 +232,7 @@ impl TreeOfFolder {
         }
     }
 
-    pub(crate) fn observe_the_next_open(&self) -> oneshot::Receiver<File> {
+    pub(crate) fn observe_the_next_open(&self) -> oneshot::Receiver<StoredFile> {
         let (opened, file) = oneshot::channel();
         *self.observe_open.lock().unwrap() = Some(opened);
         file
@@ -242,6 +244,11 @@ impl TreeOfFolder {
 
     pub(crate) fn regain_access(&self) {
         self.is_lost.store(false, Ordering::SeqCst);
+    }
+
+    /// Fails every request for the details of one file, or of none, as a share does that stops answering for it.
+    pub(crate) fn give_no_details_of(&self, file: Option<PathBuf>) {
+        *self.without_details.lock().unwrap() = file;
     }
 
     pub(crate) fn change_every_archive(&self, modified: SystemTime) {
@@ -351,6 +358,9 @@ impl Storage for TreeOfFolder {
     }
 
     fn details(&self, path: &Path) -> io::Result<Details> {
+        if self.without_details.lock().unwrap().as_deref() == Some(path) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         LocalStorage.details(&self.on_device(path)?)
     }
 
@@ -358,7 +368,7 @@ impl Storage for TreeOfFolder {
         LocalStorage.file_version(&self.on_device(path)?)
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.opened.lock().unwrap().push(file.to_path_buf());
         let _open = self.open.enter();
         let waiting = Instant::now();
@@ -368,7 +378,7 @@ impl Storage for TreeOfFolder {
             .and_then(|()| self.on_device(file))
             .and_then(|on_device| LocalStorage.open(&on_device))?;
         if let Some(observe) = self.observe_open.lock().unwrap().take() {
-            observe.send(opened.try_clone()?).unwrap();
+            observe.send(opened.clone()).unwrap();
         }
         Ok(opened)
     }
@@ -393,7 +403,7 @@ impl Storage for KeptTree {
         self.0.file_version(path)
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.0.open(file)
     }
 }

@@ -11,11 +11,11 @@ mod books;
 mod support;
 
 use books::write_book_with;
-use omnileaf_db::{Config, Database, store::Store};
+use omnileaf_db::{Config, Database, limits::MAX_NAME_BYTES, store::Store};
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CreatorSeries, CreditRole, DetailEdits, Inclusion, LabelChanges,
-    Library, LibraryError, LibraryFilter, LibraryListing, LibrarySeries, RelatedReason,
-    SeriesBookListing, SeriesCreator, SeriesFormat, SeriesId, SeriesPerson,
+    Library, LibraryError, LibraryFilter, LibraryListing, LibrarySection, LibrarySeries,
+    RelatedReason, SeriesBookListing, SeriesCreator, SeriesFormat, SeriesId, SeriesPerson,
 };
 use omnileaf_sync_proto::ProfileId;
 use support::{FixedClock, ScratchFolder};
@@ -109,6 +109,108 @@ impl Scanned {
             .unwrap()
             .series
     }
+}
+
+#[tokio::test]
+async fn gives_a_book_its_own_title_only_where_its_details_name_more_than_its_file() {
+    let scanned = Scanned::with(
+        "own-titles",
+        &[
+            (
+                SERIES_01,
+                "<ComicInfo><Title> A Winter Letter </Title></ComicInfo>",
+            ),
+            (
+                SERIES_01,
+                "<ComicInfo><Writer>Sample Author</Writer></ComicInfo>",
+            ),
+            (SERIES_01, "<ComicInfo><Title>  </Title></ComicInfo>"),
+            (SERIES_01, "<ComicInfo><Title>V04</Title></ComicInfo>"),
+            (SERIES_01, "<ComicInfo><Title>v05.cbz</Title></ComicInfo>"),
+        ],
+    )
+    .await;
+    let series = scanned.series_named(SERIES_01).await;
+
+    let listed = scanned
+        .library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap();
+
+    let own_titles: Vec<_> = listed
+        .books
+        .iter()
+        .map(|book| (book.title.as_str(), book.own_title.as_deref()))
+        .collect();
+    assert_eq!(
+        own_titles,
+        [
+            ("v01", Some("A Winter Letter")),
+            ("v02", None),
+            ("v03", None),
+            ("v04", None),
+            ("v05", None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn leaves_a_books_own_number_out_of_the_title_its_details_give() {
+    let scanned = Scanned::with(
+        "own-titles-past-numbers",
+        &[
+            (
+                SERIES_01,
+                "<ComicInfo><Title>Volume 1: A Winter Letter</Title></ComicInfo>",
+            ),
+            (
+                SERIES_01,
+                "<ComicInfo><Title>Volume 7: A Winter Letter</Title></ComicInfo>",
+            ),
+            (SERIES_01, "<ComicInfo><Title>Volume 3:</Title></ComicInfo>"),
+        ],
+    )
+    .await;
+    let series = scanned.series_named(SERIES_01).await;
+
+    let listed = scanned
+        .library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap();
+
+    let own_titles: Vec<_> = listed
+        .books
+        .iter()
+        .map(|book| book.own_title.as_deref())
+        .collect();
+    assert_eq!(
+        own_titles,
+        [
+            Some("A Winter Letter"),
+            Some("Volume 7: A Winter Letter"),
+            None
+        ]
+    );
+}
+
+#[tokio::test]
+async fn cuts_a_title_longer_than_a_name_can_be_between_two_letters() {
+    let long = "é".repeat(MAX_NAME_BYTES);
+    let details = format!("<ComicInfo><Title>a{long}</Title></ComicInfo>");
+    let scanned = Scanned::with("long-title", &[(SERIES_01, &details)]).await;
+    let series = scanned.series_named(SERIES_01).await;
+
+    let listed = scanned
+        .library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap();
+
+    let own_title = listed.books[0].own_title.as_deref().unwrap();
+    assert_eq!(own_title.len(), MAX_NAME_BYTES - 1);
+    assert!(long.starts_with(own_title.trim_start_matches('a')));
 }
 
 #[tokio::test]
@@ -1083,6 +1185,37 @@ async fn leaves_18_plus_series_out_of_the_related_series_while_they_are_hidden()
         .map(|related| related.title.as_str())
         .collect();
     assert_eq!(titles, ["Sample Series 03"]);
+}
+
+#[tokio::test]
+async fn leaves_the_ids_of_18_plus_series_out_while_they_are_hidden() {
+    let scanned = Scanned::with(
+        "adult-ids-hidden",
+        &[
+            ("Sample Series 01", EVERYONE_IN_ENGLISH),
+            ("Sample Series 02", ADULT_IN_JAPANESE),
+        ],
+    )
+    .await;
+    let read_ids = || {
+        scanned
+            .library
+            .section_series_ids(LibrarySection::All, LibraryListing::default().filter)
+    };
+    let shown = read_ids().await.unwrap();
+    scanned
+        .library
+        .set_adult_content(AdultContent {
+            treatment: AdultTreatment::Hide,
+            ..AdultContent::default()
+        })
+        .await
+        .unwrap();
+
+    let hidden = read_ids().await.unwrap();
+
+    assert_eq!(shown.len(), 2);
+    assert_eq!(hidden, [scanned.series_named("Sample Series 01").await]);
 }
 
 fn filtered(filter: LibraryFilter) -> LibraryListing {

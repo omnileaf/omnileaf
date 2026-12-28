@@ -68,6 +68,28 @@ test("is off at first", () => {
   expect(mode.isOn).toBe(false);
 });
 
+test("turns the engine off when its time ran out while no page was open", async () => {
+  const store = memoryStore();
+  const clock = manualClock();
+  new ScreenshotMode(store, clock, quietEngine()).toggle();
+  clock.sleepFor(AUTO_OFF_DELAY_MS);
+  const engine = recordingEngine();
+
+  const next = new ScreenshotMode(store, clock, engine);
+  await next.engineReady;
+
+  expect(next.isOn).toBe(false);
+  expect(engine.told).toEqual([false]);
+});
+
+test("tells the engine nothing at a start that finds it off", async () => {
+  const engine = recordingEngine();
+
+  await new ScreenshotMode(memoryStore(), manualClock(), engine).engineReady;
+
+  expect(engine.told).toEqual([]);
+});
+
 test("is still on the next time the app starts", () => {
   const store = memoryStore();
   const clock = manualClock();

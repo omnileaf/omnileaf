@@ -1,6 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  settle,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
 import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -93,6 +100,27 @@ test.describe(
 
       expect(box.y - (bar.y + bar.height)).toBeCloseTo(BELOW_THE_BAR, 0);
       expect(box.x).toBeCloseTo(FROM_THE_EDGE, 0);
+    });
+
+    test("goes away when the phone turns, leaving the page as wide as the screen", async ({
+      page,
+    }) => {
+      const { width, height } = viewportOf(page);
+      await page.setViewportSize({ width: height, height: width });
+      const back = await openReader(page);
+      const tooltip = page.getByText(BACK_LABEL, { exact: true });
+      await back.dispatchEvent("pointerdown", {
+        pointerType: "touch",
+        isPrimary: true,
+      });
+      await expect(tooltip).toBeVisible();
+
+      await page.setViewportSize({ width, height });
+
+      await expect(tooltip).toHaveCount(0);
+      await expect
+        .poll(() => page.evaluate(() => window.innerWidth))
+        .toBe(width);
     });
 
     for (const { ending, input } of [

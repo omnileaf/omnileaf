@@ -21,7 +21,7 @@
   const OMNILEAF_SWATCH =
     "conic-gradient(var(--native-color-colours-omnileaf-primary) 0 50%, var(--native-color-colours-omnileaf-container) 0 75%, var(--native-color-colours-omnileaf-surface) 0)";
   const WALLPAPER_SWATCH =
-    "conic-gradient(var(--swatch-primary) 0 50%, var(--swatch-container) 0 75%, var(--swatch-surface) 0)";
+    "conic-gradient(var(--swatch-primary) 0 50%, var(--swatch-card) 0 75%, var(--swatch-surface) 0)";
 
   let { class: className }: { class?: string } = $props();
 
@@ -64,8 +64,8 @@
           aria-hidden="true"
           data-colours-swatch={choice}
           style:--swatch-primary={shown?.primary}
-          style:--swatch-container={shown?.secondaryContainer}
-          style:--swatch-surface={shown?.surfaceContainerLow}
+          style:--swatch-card={shown?.surfaceContainerLow}
+          style:--swatch-surface={shown?.surface}
           style:background={choice === "wallpaper"
             ? WALLPAPER_SWATCH
             : OMNILEAF_SWATCH}

@@ -36,6 +36,8 @@ macro_rules! in_no_category_candidates {
     };
 }
 
+pub(crate) use in_no_category_candidates;
+
 const BY_TITLE: Directions<TitlePlace> = directions! {
     with: "",
     condition: concat!(" AND ", kept_categories_of_series!(), " = 0"),
@@ -248,6 +250,7 @@ mod tests {
         },
         migration::{self, MIGRATIONS},
         scratch::ScratchLibrary,
+        sql_functions::add_sql_functions,
         store::projector::{set_category_kept, set_category_membership},
     };
 
@@ -363,6 +366,7 @@ mod tests {
 
     fn migrated() -> Connection {
         let mut connection = Connection::open_in_memory().unwrap();
+        add_sql_functions(&connection).unwrap();
         migration::apply(&mut connection, Path::new(":memory:"), MIGRATIONS).unwrap();
         connection
     }

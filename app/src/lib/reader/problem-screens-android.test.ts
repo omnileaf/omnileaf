@@ -27,6 +27,7 @@ afterEach(() => {
   document.documentElement.style.removeProperty("--system-inset-bottom");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.documentElement.removeAttribute("dir");
   document.body.replaceChildren();
 });
 
@@ -37,6 +38,8 @@ function place(): BookPlace {
   return {
     id: BOOK,
     title: "Volume 6",
+    kind: null,
+    numbers: null,
     series: SERIES,
     seriesNumber: 1,
     seriesTitle: "Sample Series 04",
@@ -704,4 +707,14 @@ test("fills an unsupported file's card with the highest surface container and no
     resolvedColour("--android-container-highest", "backgroundColor"),
     "0px",
   ]);
+});
+
+test("the way back to the series points the way back goes right to left", async () => {
+  await onAndroid();
+  document.documentElement.dir = "rtl";
+  const screen = await bookProblem("missing");
+  const back = screen.getByRole("link", { name: "Back to the series" });
+  const arrow = back.element().querySelector("svg, [data-icon]");
+
+  expect(getComputedStyle(drawn(arrow)).scale).toBe("-1 1");
 });

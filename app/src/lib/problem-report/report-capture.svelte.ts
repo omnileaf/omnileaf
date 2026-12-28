@@ -70,6 +70,7 @@ export class ReportCapture {
   #shownPath = $state("");
   #lastOutsideSettings: string | undefined;
   #historyModel: HistoryModel | undefined;
+  #tapOnTheWay: Event | undefined;
 
   constructor(
     backend: ScreenshotBackend,
@@ -127,6 +128,18 @@ export class ReportCapture {
       this.phase = "choosing";
     } else if (this.phase === "returning" && isReport(path) && by !== "app") {
       this.phase = "off";
+    }
+  }
+
+  /** Remembers a tap made on the way back, since the report can still land between a link's tap and the move it makes. */
+  tapped(tap: Event): void {
+    this.#tapOnTheWay = this.phase === "returning" ? tap : undefined;
+  }
+
+  /** Holds the draft again when the report is left by a tap made before it was shown. */
+  leavingBy(tap: Event): void {
+    if (this.phase === "off" && tap === this.#tapOnTheWay) {
+      this.phase = "returning";
     }
   }
 

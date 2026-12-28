@@ -27,6 +27,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
   import { moreHeading } from "#lib/reader/more-heading.ts";
 
   import { bookActions } from "./book-actions";
@@ -71,7 +72,7 @@
     isContext
       ? {
           "aria-label": m.series_book_context_menu({
-            book: book.title,
+            book: bookWords(book),
             reading: bookSummary(book),
           }),
         }
@@ -105,7 +106,7 @@
           {...props}
           variant="plain"
           iconOnly
-          label={m.series_book_more({ title: book.title })}
+          label={m.series_book_more({ title: bookWords(book) })}
           class="me-xs shrink-0"
         >
           <Icon name="ellipsis" />
@@ -120,7 +121,7 @@
             <Button
               {...props}
               look="row-action"
-              aria-label={m.series_book_more({ title: book.title })}
+              aria-label={m.series_book_more({ title: bookWords(book) })}
               class="block-pointer-target inline-pointer-target before:block-pointer-target before:inline-pointer-target macos:block-book-menu-macos macos:inline-book-menu-macos macos:before:block-book-menu-macos macos:before:inline-book-menu-macos"
             >
               <Ellipsis size={ICON_SIZE} aria-hidden="true" />
@@ -138,7 +139,7 @@
     class="min-inline-book-menu"
   >
     {#if phone !== undefined && !isContext}
-      {@const heading = moreHeading(book.title, phone.seriesTitle)}
+      {@const heading = moreHeading(bookWords(book), phone.seriesTitle)}
       <p
         id={headingId}
         class="flex flex-col px-native-menu-item-inline pbs-xs pbe-2xs text-footnote text-muted contain-inline-size"

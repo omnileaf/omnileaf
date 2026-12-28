@@ -11,7 +11,8 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { foregroundBackLook } from "./reader-bar.ts";
-  import type { ReaderWayBack } from "./reader-way-back.ts";
+  import { onPlainClick } from "./reader-origin.ts";
+  import { leadsBackToSeries, type ReaderWayBack } from "./reader-way-back.ts";
   import ReaderBackArrow from "./ReaderBackArrow.svelte";
 
   const SERIES_NAME = "truncate text-small text-muted expanded:hidden";
@@ -30,6 +31,13 @@
     onBack: () => Promise<void>;
   } = $props();
 
+  const goToSeries = $derived(
+    leadsBackToSeries(wayBack)
+      ? onPlainClick(() => {
+          void onBack();
+        })
+      : undefined,
+  );
   const width = new WindowWidth();
   const isOnPhone = $derived(isPhone(platform, width.current));
   const isOnAndroidPhone = $derived(isOnPhone && platform === "android");
@@ -45,10 +53,10 @@
 <nav
   aria-label={m.reader_breadcrumb()}
   class={[
-    "flex items-center gap-xs self-start min-inline-none expanded:px-lg expanded:pbs-md",
+    "flex items-center gap-xs self-start max-inline-full min-inline-none expanded:ps-reader-side-start expanded:pe-reader-side-end expanded:pbs-md android:expanded:pbs-reader-bar-top-wide",
     isOnAndroidPhone
-      ? "px-sm pbs-safe-top"
-      : "px-reader-bar-inline pbs-reader-bar-top",
+      ? "ps-series-bar-start pe-series-bar-end pbs-safe-top"
+      : "ps-reader-bar-start pe-reader-bar-end pbs-reader-bar-top",
   ]}
 >
   <a
@@ -65,6 +73,7 @@
   {#if inLibraryPlace !== null && namesSeries}
     <a
       href={wayBack.fallbackHref}
+      onclick={goToSeries}
       aria-hidden="true"
       tabindex="-1"
       class={seriesName}
@@ -75,6 +84,7 @@
       <BreadcrumbItem class="min-inline-none">
         <a
           href={wayBack.fallbackHref}
+          onclick={goToSeries}
           class="block truncate text-muted transition-control max-inline-reader-crumb-series hover:text-foreground"
         >
           {inLibraryPlace.seriesTitle}

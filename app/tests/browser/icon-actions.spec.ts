@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test";
 
 import type {
-  HistoryEntry,
   IconAction,
   IconActionsMenu,
   Platform,
@@ -14,6 +13,7 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
+import type { WireEntry } from "./history-entries.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -26,10 +26,13 @@ const TURNED_ON_AT = new Date("2026-10-03T21:14:00Z");
 const BACK_AFTER_ITS_HOUR = new Date("2026-10-03T22:19:00Z");
 const STARTED_AT_MS = 1_790_000_000_000;
 
-const LAST_BOOK = {
+const LAST_BOOK: WireEntry = {
   book: BOOK_ID,
   bookTitle: BOOK_TITLE,
+  kind: null,
+  numbers: null,
   series: "0190a3e4-0000-8000-8001-000000000001",
+  seriesNumber: 1,
   seriesTitle: "Sample Series 01",
   position: 1,
   cover: null,
@@ -39,7 +42,7 @@ const LAST_BOOK = {
   readTo: { state: "page", page: 14, pageCount: 30 },
   reading: { state: "started", page: 14 },
   day: { day: Math.floor(STARTED_AT_MS / 86_400_000), readSeconds: 600 },
-} as HistoryEntry;
+};
 
 const shownMenus: IconActionsMenu[] = [];
 const watching: FakeChannel<IconAction>[] = [];

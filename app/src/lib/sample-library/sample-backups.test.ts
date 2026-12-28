@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { BACKUP_STATES, SAMPLE_BACKUP_PASSWORD } from "./sample-backups.ts";
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
+import { sampleBookId } from "./sample-library.ts";
 
 function backendFor(search = "") {
   return sampleBackend(scenarioFrom(new URLSearchParams(search)), {
@@ -17,7 +18,7 @@ test("loads every state of backups with a status and a Recent list", async () =>
     const recent = await backend.recentBackups();
 
     expect(status.settings.on).toBe(state !== "off");
-    expect(status.late).toBe(state === "late");
+    expect(status.late).toBe(state === "late" || state === "failing");
     expect(recent.length > 0).toBe(state !== "none");
   }
 });
@@ -68,19 +69,161 @@ test("restores the chosen backup once, keeping a safety copy Recent lists and Un
   expect(restored.kind).toBe("restored");
   expect(again.kind).toBe("expired");
   expect(recent[0]?.kind).toBe("beforeRestoring");
-  expect(restored.kind === "restored" && restored.safetyCopy).toEqual(
+  expect(restored.kind === "restored" && restored.safetyCopy?.id).toEqual(
     recent[0]?.id,
   );
   expect(folders).toEqual({
-    folders: [{ name: "Comics", place: "Internal storage" }],
+    restored: true,
+    folders: [
+      { name: "Comics", place: "Internal storage" },
+      { name: "Manga", place: "SD card" },
+    ],
     putOff: false,
   });
   expect(putOff.putOff).toBe(true);
-  if (restored.kind === "restored") {
-    expect(await backend.undoRestore(restored.safetyCopy)).toBe("undone");
+  if (restored.kind !== "restored" || restored.safetyCopy === null) {
+    throw new Error("the restored sample must offer Undo");
   }
+  expect(await backend.undoRestore(restored.safetyCopy)).toBe("undone");
   expect((await backend.foldersToLink()).folders).toEqual([]);
 });
+
+test("keeps no safety copy of the empty library a first launch restores over", async () => {
+  const backend = backendFor("launch=first");
+  const before = await backend.foldersToLink();
+
+  const restored = await backend.restoreBackup(await previewedHandle(backend));
+  const after = await backend.foldersToLink();
+
+  expect(before.restored).toBe(false);
+  expect(restored.kind === "restored" && restored.safetyCopy).toBeNull();
+  expect(await backend.recentBackups()).toEqual([]);
+  expect(after.restored).toBe(true);
+});
+
+test("finds a backup an earlier install left in the home folder only when asked to", async () => {
+  const left = backendFor("launch=first&home=backups");
+  const nothing = backendFor("launch=first");
+
+  expect(await left.homeBackupMadeOn()).toBe("2026-10-12");
+  const chosen = await left.chooseHomeBackup([]);
+  expect([chosen.madeOn, chosen.chosen.kind]).toEqual([
+    "2026-10-12",
+    "preview",
+  ]);
+  expect(await nothing.homeBackupMadeOn()).toBeNull();
+  const none = {
+    file: null,
+    madeOn: null,
+    skippedNewer: false,
+    chosen: { kind: "refused", refusal: "unreadable" },
+  };
+  expect(await nothing.chooseHomeBackup([])).toEqual(none);
+  expect(await left.chooseHomeBackup([chosen.file ?? ""])).toEqual(none);
+});
+
+const BOOKMARKED_BOOK = sampleBookId(4, 1);
+const BOOKMARKED_PAGE = 2;
+
+async function bookmarkReceipt(backend: ReturnType<typeof backendFor>) {
+  const added = await backend.addBookmarksUndoable([
+    { book: BOOKMARKED_BOOK, pages: [BOOKMARKED_PAGE] },
+  ]);
+  if (added.undo === null) {
+    throw new Error("the new bookmark should have an Undo receipt");
+  }
+  return added.undo;
+}
+
+async function previewedHandle(backend: ReturnType<typeof backendFor>) {
+  const chosen = await backend.chooseBackup();
+  if (chosen.kind !== "preview") {
+    throw new Error("the sample should preview a backup");
+  }
+  return chosen.handle;
+}
+
+test("expires bookmark receipts when Restore replaces the library", async () => {
+  const backend = backendFor("backups=recent");
+  const receipt = await bookmarkReceipt(backend);
+
+  const restored = await backend.restoreBackup(await previewedHandle(backend));
+
+  expect(restored.kind).toBe("restored");
+  expect(await backend.undoBookmarkAddition(receipt)).toEqual({ removed: [] });
+  expect(
+    (await backend.openBook(BOOKMARKED_BOOK, [])).bookmarkedPages,
+  ).toContain(BOOKMARKED_PAGE);
+});
+
+test("expires bookmark receipts created after Restore when Undo Restore succeeds", async () => {
+  const backend = backendFor("backups=recent");
+  const restored = await backend.restoreBackup(await previewedHandle(backend));
+  if (restored.kind !== "restored" || restored.safetyCopy === null) {
+    throw new Error("the sample should return a safety copy");
+  }
+  const receipt = await bookmarkReceipt(backend);
+
+  expect(await backend.undoRestore(restored.safetyCopy)).toBe("undone");
+  expect(await backend.undoBookmarkAddition(receipt)).toEqual({ removed: [] });
+  expect(
+    (await backend.openBook(BOOKMARKED_BOOK, [])).bookmarkedPages,
+  ).toContain(BOOKMARKED_PAGE);
+});
+
+test.each([
+  ["fails", "failed"],
+  ["bookopen", "bookOpen"],
+  ["notkept", "safetyCopyNotKept"],
+] as const)(
+  "keeps bookmark receipts when Restore %s",
+  async (scenario, kind) => {
+    const backend = backendFor(`restore=${scenario}`);
+    const receipt = await bookmarkReceipt(backend);
+
+    expect(
+      (await backend.restoreBackup(await previewedHandle(backend))).kind,
+    ).toBe(kind);
+    expect(await backend.undoBookmarkAddition(receipt)).toEqual({
+      removed: [{ book: BOOKMARKED_BOOK, pages: [BOOKMARKED_PAGE] }],
+    });
+  },
+);
+
+test("keeps bookmark receipts when the chosen restore is cancelled", async () => {
+  const backend = backendFor();
+  const receipt = await bookmarkReceipt(backend);
+  const handle = await previewedHandle(backend);
+
+  await backend.discardChosenBackup(handle);
+
+  expect((await backend.restoreBackup(handle)).kind).toBe("expired");
+  expect(await backend.undoBookmarkAddition(receipt)).toEqual({
+    removed: [{ book: BOOKMARKED_BOOK, pages: [BOOKMARKED_PAGE] }],
+  });
+});
+
+test.each([
+  ["fails", "failed"],
+  ["bookopen", "bookOpen"],
+] as const)(
+  "keeps bookmark receipts when Undo Restore %s",
+  async (scenario, kind) => {
+    const backend = backendFor(`undo=${scenario}`);
+    const restored = await backend.restoreBackup(
+      await previewedHandle(backend),
+    );
+    if (restored.kind !== "restored" || restored.safetyCopy === null) {
+      throw new Error("the sample should return a safety copy");
+    }
+    const receipt = await bookmarkReceipt(backend);
+
+    expect(await backend.undoRestore(restored.safetyCopy)).toBe(kind);
+    expect(await backend.undoBookmarkAddition(receipt)).toEqual({
+      removed: [{ book: BOOKMARKED_BOOK, pages: [BOOKMARKED_PAGE] }],
+    });
+  },
+);
 
 test("asks for the password of a sealed backup and tells each wrong one apart", async () => {
   const backend = backendFor("restore=password");
@@ -116,9 +259,15 @@ test("refuses a backup from a newer app or a damaged one, and fails a restore or
   expect(
     chosen.kind === "preview" && (await failing.restoreBackup(chosen.handle)),
   ).toEqual({ kind: "failed" });
-  expect(
-    await undoFails.undoRestore({ place: "homeBackups", file: "copy" }),
-  ).toBe("failed");
+  const toUndo = await undoFails.chooseBackup();
+  if (toUndo.kind !== "preview") {
+    throw new Error("the sample must preview a backup");
+  }
+  const restored = await undoFails.restoreBackup(toUndo.handle);
+  if (restored.kind !== "restored" || restored.safetyCopy === null) {
+    throw new Error("the restored sample must offer Undo");
+  }
+  expect(await undoFails.undoRestore(restored.safetyCopy)).toBe("failed");
 });
 
 test("backs up now into the folder backups go to and saves a copy", async () => {
@@ -145,6 +294,9 @@ test("fails Back up now and Save a copy, or cancels the copy, when asked", async
   expect(await backendFor("backupnow=fails").backUpNow()).toEqual({
     kind: "failed",
     failure: "unwritable",
+  });
+  expect(await backendFor("backupnow=stopped").backUpNow()).toEqual({
+    kind: "stopped",
   });
   expect(await backendFor("backupnow=full").backUpNow()).toEqual({
     kind: "failed",
@@ -206,12 +358,17 @@ test("tells a restore whose safety copy left history out, with no count under Sc
 });
 
 test("says Undo can't run while a book is open", async () => {
-  expect(
-    await backendFor("undo=bookopen").undoRestore({
-      place: "homeBackups",
-      file: "copy",
-    }),
-  ).toBe("bookOpen");
+  const backend = backendFor("undo=bookopen");
+  const chosen = await backend.chooseBackup();
+  if (chosen.kind !== "preview") {
+    throw new Error("the sample must preview a backup");
+  }
+  const restored = await backend.restoreBackup(chosen.handle);
+  if (restored.kind !== "restored" || restored.safetyCopy === null) {
+    throw new Error("the restored sample must offer Undo");
+  }
+
+  expect(await backend.undoRestore(restored.safetyCopy)).toBe("bookOpen");
 });
 
 test("ignores an unknown backups, restore or undo scenario", () => {
@@ -228,4 +385,69 @@ test("ignores an unknown backups, restore or undo scenario", () => {
     scenario.backUpNow,
     scenario.copy,
   ]).toEqual(["none", "succeeds", "succeeds", "written", "saved"]);
+});
+
+test("drops each folder a restore named once a folder is added, as linking it does", async () => {
+  const backend = backendFor();
+  const chosen = await backend.chooseBackup();
+  if (chosen.kind === "preview") {
+    await backend.restoreBackup(chosen.handle);
+  }
+
+  await backend.addLibraryFolder("untilForgotten", null);
+
+  expect((await backend.foldersToLink()).folders).toEqual([
+    { name: "Manga", place: "SD card" },
+  ]);
+});
+
+test("backs up at once into the folder chosen for backups, listing only what it holds", async () => {
+  const backend = backendFor("backups=unreachable");
+
+  const picked = await backend.chooseBackupsFolder();
+  const chosen = await backend.automaticBackups();
+  const first = await backend.recentBackups();
+  const written = await backend.backUpNow();
+  const after = await backend.recentBackups();
+
+  expect(picked).toBe("chosen");
+  expect(chosen).toMatchObject({
+    destination: "chosenFolder",
+    chosenFolder: "Internal storage › Documents › Backups",
+    folderProblem: null,
+    stoppedSinceMs: null,
+  });
+  expect(chosen.lastBackup).toMatchObject({
+    place: "chosenFolder",
+    location: chosen.chosenFolder,
+  });
+  expect(first.map(({ id }) => id.place)).toEqual(["chosenFolder"]);
+  expect(written).toEqual({ kind: "written", place: "chosenFolder" });
+  expect(after.map(({ id }) => id.place)).toEqual([
+    "chosenFolder",
+    "chosenFolder",
+  ]);
+});
+
+test("leaves backups where they go when no folder is chosen or it can only be read", async () => {
+  const left = backendFor("backups=recent&backupsfolder=cancelled");
+  const readOnly = backendFor("backups=recent&backupsfolder=readonly");
+
+  expect(await left.chooseBackupsFolder()).toBe("cancelled");
+  expect(await readOnly.chooseBackupsFolder()).toBe("readOnly");
+  for (const backend of [left, readOnly]) {
+    expect((await backend.automaticBackups()).chosenFolder).toBeNull();
+    expect((await backend.backupWork()).works).toEqual([]);
+  }
+});
+
+test("names the folder chosen for backups while it takes them and once it cannot be reached", async () => {
+  const taken = await backendFor("backups=chosen").automaticBackups();
+  const lost = await backendFor("backups=chosenlost").automaticBackups();
+
+  expect(taken.lastBackup?.place).toBe("chosenFolder");
+  expect(taken.folderProblem).toBeNull();
+  expect(lost.lastBackup?.place).toBe("insideApp");
+  expect(lost.folderProblem?.kind).toBe("unreachable");
+  expect(lost.chosenFolder).toBe(taken.chosenFolder);
 });

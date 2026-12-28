@@ -174,14 +174,17 @@ test.describe("the bottom bar", { tag: "@native" }, () => {
     await expect(navigation(page)).toBeVisible();
   }
 
+  /** Reads the moves only once the new pill is fully shown, since Android starts them two frames after the tab becomes current and the browser may report the pill's grow another frame after its fade. */
   async function openHistoryFromTheLibrary(page: Page): Promise<Played[]> {
+    const history = navigation(page).getByRole("link", { name: "History" });
+    const pill = history.locator('[data-slot="navigation-pill"]');
     await settle(navigation(page));
+    await expect(pill).toHaveCSS("opacity", "0");
     await forgetPlayed(page);
 
-    await navigation(page).getByRole("link", { name: "History" }).click();
-    await expect(
-      navigation(page).getByRole("link", { name: "History" }),
-    ).toHaveAttribute("aria-current", "page");
+    await history.click();
+    await expect(history).toHaveAttribute("aria-current", "page");
+    await expect(pill).toHaveCSS("opacity", "1");
     await nextFrames(page);
     return (await played(page)).filter(
       ({ slot }) => slot === "navigation-pill" || slot === "navigation-icon",
@@ -438,6 +441,30 @@ test.describe("the reader", { tag: "@native" }, () => {
     expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
   });
 
+  for (const [speed, milliseconds] of [
+    ["fast", 220],
+    ["normal", 350],
+    ["slow", 500],
+  ] as const) {
+    test(`settles a ${speed} page turn in ${String(milliseconds)} ms with Reader controls off`, async ({
+      page,
+    }) => {
+      await openBook(page, { pageTurn: speed }, "reader");
+
+      const turn = await turnWithArrow(page);
+
+      expect(turn.ms).toEqual([milliseconds]);
+      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+    });
+  }
+
+  test("turns a Slow page at once under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openBook(page, { pageTurn: "slow" });
+
+    expect((await turnWithArrow(page)).moving).toBe(0);
+  });
+
   test("keeps sliding pages with Reader controls off, as Page turn is its own setting", async ({
     page,
   }) => {
@@ -472,6 +499,17 @@ test.describe("the reader", { tag: "@native" }, () => {
       page,
     }) => {
       await openBook(page, { pageTurn: "slide" });
+
+      const turn = await turnWithArrow(page);
+
+      expect(turn.ms).toEqual([SLIDE_MS]);
+      expect(turn.easings).toEqual([await easingToken(page, "emphasized")]);
+    });
+
+    test("keeps Normal page turns independent of Reader controls", async ({
+      page,
+    }) => {
+      await openBook(page, { pageTurn: "normal" }, "reader");
 
       const turn = await turnWithArrow(page);
 

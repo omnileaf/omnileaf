@@ -6,10 +6,12 @@ import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
+  PAGE_COUNT,
   pinchTo,
   readerBook,
-  servePages,
   READER_MORE,
+  servePages,
+  waitForTheBook,
 } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -31,6 +33,7 @@ const shelf = new FakeShelf([UNREAD, UNREAD, UNREAD]);
 const backSwipes = new BackSwipes();
 const allowedEdges: (SwipeEdge | null)[] = [];
 let whileSeriesLoads: (() => Promise<void>) | undefined;
+let bookOpening: PromiseWithResolvers<undefined> | undefined;
 let booksOpened = 0;
 
 const BACKEND = {
@@ -41,8 +44,9 @@ const BACKEND = {
   },
   seriesBooks: (id, listing, after) =>
     shelf.backend().seriesBooks(id, listing, after),
-  openBook: (id) => {
+  openBook: async (id) => {
     booksOpened += 1;
+    await bookOpening?.promise;
     return {
       ...readerBook(NOT_STARTED),
       id,
@@ -63,6 +67,11 @@ test.beforeEach(() => {
   backSwipes.forget();
   allowedEdges.length = 0;
   whileSeriesLoads = undefined;
+  bookOpening = undefined;
+});
+
+test.afterEach(() => {
+  bookOpening?.resolve(undefined);
 });
 
 function readerScreen(page: Page) {
@@ -91,7 +100,7 @@ function dimming(page: Page) {
   return page.locator("[data-previous-screen] > div").last();
 }
 
-async function openBookFromItsSeries(
+async function askForBookFromItsSeries(
   page: Page,
   direction: "ltr" | "rtl" = "ltr",
 ): Promise<void> {
@@ -107,7 +116,41 @@ async function openBookFromItsSeries(
   }, direction);
   await firstBook.click();
   await expect(page).toHaveURL(READER_URL);
+}
+
+async function expectBookOpen(page: Page): Promise<void> {
+  await waitForTheBook(page);
   await expect(readerScreen(page)).toBeVisible();
+}
+
+async function expectBookDrawn(page: Page): Promise<void> {
+  await expectBookOpen(page);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await nextFrame(page);
+  await nextFrame(page);
+}
+
+async function openBookFromItsSeries(
+  page: Page,
+  direction: "ltr" | "rtl" = "ltr",
+): Promise<void> {
+  await askForBookFromItsSeries(page, direction);
+  await expectBookOpen(page);
+}
+
+async function askForBookThatOpensSlowly(
+  page: Page,
+): Promise<PromiseWithResolvers<undefined>> {
+  const opening = Promise.withResolvers<undefined>();
+  bookOpening = opening;
+  await askForBookFromItsSeries(page);
+  await expect(openingHeading(page)).toBeVisible();
+  await expect.poll(() => allowedEdges.at(-1)).toBe("left");
+  return opening;
+}
+
+function openingHeading(page: Page) {
+  return page.getByRole("heading", { name: "Opening this book" });
 }
 
 test.describe("swiping back from the reader", { tag: "@native" }, () => {
@@ -161,6 +204,48 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     await swipe({ kind: "moved", progress: HALFWAY });
 
     await expect(previousScreen(page)).toContainText(SERIES_TITLE);
+  });
+
+  test("goes back to the series with a swipe while the book is still opening", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the edge swipe is the iPhone's");
+    await askForBookThatOpensSlowly(page);
+    const start = await boxOf(openingHeading(page));
+
+    await swipe({ kind: "moved", progress: PAST_HALFWAY });
+
+    await expect(previousScreen(page)).toContainText(SERIES_TITLE);
+    await expect
+      .poll(async () => (await boxOf(openingHeading(page))).x)
+      .toBeGreaterThan(start.x);
+
+    await swipe({ kind: "released", progress: PAST_HALFWAY, velocity: 0 });
+
+    await expect(page).toHaveURL(SERIES_URL);
+    await expect(page.locator("[data-previous-screen]")).toHaveCount(0);
+  });
+
+  test("keeps the series behind a swipe while the book finishes opening under the finger", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the edge swipe is the iPhone's");
+    const opening = await askForBookThatOpensSlowly(page);
+    await swipe({ kind: "moved", progress: PAST_HALFWAY });
+    await expect(previousScreen(page)).toContainText(SERIES_TITLE);
+
+    opening.resolve(undefined);
+
+    await expectBookOpen(page);
+    await expect(previousScreen(page)).toContainText(SERIES_TITLE);
+    expect((await boxOf(readerScreen(page))).x).toBeGreaterThan(0);
+    await expectBookDrawn(page);
+
+    await swipe({ kind: "released", progress: PAST_HALFWAY, velocity: 0 });
+
+    await expect(page).toHaveURL(SERIES_URL);
   });
 
   test("brings in the search page the book was opened from, whatever it searched for", async ({
@@ -252,6 +337,38 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     await page.keyboard.press("Meta+0");
 
     await expect.poll(() => allowedEdges.at(-1)).toBe("left");
+  });
+
+  test("restores the iPhone edge swipe on Up next after a wide original-size page", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the edge swipe is the iPhone's");
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ fit: "original", pageTurn: "instant" }),
+      );
+    });
+    await openBookFromItsSeries(page);
+    await page.keyboard.press("End");
+    await expect(
+      page.getByRole("img", {
+        name: `Page ${String(PAGE_COUNT)}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect.poll(() => allowedEdges.at(-1)).toBeNull();
+
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("[data-up-next]")).toBeVisible();
+
+    await expect.poll(() => allowedEdges.at(-1)).toBe("left");
+    await swipe(
+      { kind: "moved", progress: PAST_HALFWAY },
+      { kind: "released", progress: PAST_HALFWAY, velocity: 0 },
+    );
+    await expect(page).toHaveURL(SERIES_URL);
   });
 
   test("shows the zoom badge exactly while a pinched page holds the swipe", async ({
@@ -368,6 +485,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     const shownWhileSwiping = await page
       .locator("[data-previous-screen] .contents > div")
       .evaluate((copy) => copy.scrollTop);
+    await expectBookDrawn(page);
     await swipe({ kind: "released", progress: PAST_HALFWAY, velocity: 0 });
 
     await expect(page).toHaveURL(SERIES_URL);
@@ -474,8 +592,8 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     test.use({
       backend: {
         ...BACKEND,
-        openBook: (id) => ({
-          ...BACKEND.openBook(id),
+        openBook: async (id) => ({
+          ...(await BACKEND.openBook(id)),
           readingDirection: "rightToLeft",
         }),
       },

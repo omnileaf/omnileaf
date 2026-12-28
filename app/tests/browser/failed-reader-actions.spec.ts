@@ -1,9 +1,11 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
   expectTheNoticeToLapse,
+  expectTheNoticeToStay,
+  notices,
   refused,
 } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
@@ -22,6 +24,7 @@ import {
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
   NOT_STARTED,
+  pauseTheClock,
   readerBackend,
   readerBook,
   servePages,
@@ -29,6 +32,7 @@ import {
 } from "./reader-book.ts";
 
 const reports = new ErrorReports();
+const BOOKMARK_FAILURE = "Couldn’t change the bookmark on page 1";
 
 function isWide(page: Page): boolean {
   return viewportOf(page).width >= EXPANDED_MIN_WIDTH;
@@ -51,24 +55,34 @@ const REFUSING_WRITES: FakeBackend = {
   openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
   markBooksUndoable: refused,
   bookmarkPages: refused,
+  addBookmarksUndoable: refused,
   offerInterfaceErrorReport: reports.offer,
 };
 
-async function markReadFromMore(page: Page): Promise<void> {
+async function openMore(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: READER_MORE }).click();
   const more = isWide(page) ? page.getByRole("menu") : page.getByRole("dialog");
   await settle(more);
+  return more;
+}
+
+async function markReadIn(more: Locator): Promise<void> {
   await more
     .getByRole("menuitem", { name: "Mark read" })
     .or(more.getByRole("button", { name: "Mark read" }))
     .click();
 }
 
-async function bookmarkThisPage(page: Page): Promise<void> {
-  await page
+function bookmarkThisPage(page: Page): Locator {
+  return page
     .locator("main > header")
-    .getByRole("button", { name: "Bookmark this page" })
-    .click();
+    .getByRole("button", { name: "Bookmark this page" });
+}
+
+function bookmarkRetry(page: Page): Locator {
+  return notices(page)
+    .filter({ hasText: BOOKMARK_FAILURE })
+    .getByRole("button", { name: "Try again" });
 }
 
 test.describe("a book in a library that refuses writes", () => {
@@ -79,7 +93,7 @@ test.describe("a book in a library that refuses writes", () => {
   }) => {
     await openBook(page);
 
-    await markReadFromMore(page);
+    await markReadIn(await openMore(page));
 
     await expectOnlyTheFailureNotice(
       page,
@@ -93,13 +107,14 @@ test.describe("a book in a library that refuses writes", () => {
   }) => {
     await openBook(page);
 
-    await bookmarkThisPage(page);
+    await bookmarkThisPage(page).click();
 
-    await expectOnlyTheFailureNotice(
-      page,
-      "Couldn’t keep the bookmark",
-      reports,
+    await expectOnlyTheFailureNotice(page, BOOKMARK_FAILURE, reports);
+    await expect(bookmarkThisPage(page)).toHaveAttribute(
+      "aria-pressed",
+      "false",
     );
+    await expect(bookmarkRetry(page)).toBeVisible();
   });
 });
 
@@ -109,17 +124,18 @@ test.describe(
   () => {
     test.use({ backend: REFUSING_WRITES });
 
-    test.beforeEach(async ({ page, platform }) => {
+    test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android shows one notice at a time");
-      await page.clock.install();
     });
 
     test("lets the warning that Mark read failed go by itself", async ({
       page,
     }) => {
       await openBook(page);
+      const more = await openMore(page);
+      await page.clock.install();
 
-      await markReadFromMore(page);
+      await markReadIn(more);
 
       await expectTheNoticeToLapse(
         page,
@@ -127,14 +143,32 @@ test.describe(
       );
     });
 
-    test("lets the warning that the bookmark wasn't kept go by itself", async ({
+    test("keeps bookmark Retry while the app is hidden and lets it lapse after returning", async ({
       page,
     }) => {
+      await page.clock.install();
       await openBook(page);
+      await pauseTheClock(page);
 
-      await bookmarkThisPage(page);
+      await bookmarkThisPage(page).click();
 
-      await expectTheNoticeToLapse(page, "Couldn’t keep the bookmark");
+      await expect(bookmarkRetry(page)).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value: "hidden",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await expectTheNoticeToStay(page, BOOKMARK_FAILURE);
+      await page.evaluate(() => {
+        Reflect.deleteProperty(document, "visibilityState");
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      await expectTheNoticeToLapse(page, BOOKMARK_FAILURE);
+      await expect(bookmarkRetry(page)).toHaveCount(0);
     });
   },
 );
@@ -153,6 +187,8 @@ const UNSUPPORTED: FakeBackend = {
   bookPlace: () => ({
     id: BOOK_ID,
     title: BOOK_TITLE,
+    kind: null,
+    numbers: null,
     series: BOOK_SERIES_ID,
     seriesNumber: 1,
     seriesTitle: BOOK_SERIES_TITLE,

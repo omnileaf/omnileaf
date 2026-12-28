@@ -1,13 +1,21 @@
 <script lang="ts">
-  import { Trash } from "@lucide/svelte";
+  import { ArrowDownUp, Trash } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
   import { assertNever } from "#lib/assert-never.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import FoldersToLinkRows from "#lib/backups/FoldersToLinkRows.svelte";
+  import {
+    type PutOffCommands,
+    PutOffFolders,
+  } from "#lib/backups/put-off-folders.svelte.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
   import ChangeHomeRow from "#lib/first-launch/ChangeHomeRow.svelte";
   import type {
     FolderScanState,
+    FolderToLink,
     LibraryFolder,
     Platform,
   } from "#lib/ipc/bindings.ts";
@@ -25,8 +33,12 @@
   import type { AddFolder } from "./add-folder";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
+  import FolderReadingOrderDialog from "./FolderReadingOrderDialog.svelte";
+  import { FOLDER_ACTION } from "./folder-action-look";
   import { folderLocation } from "./folder-location";
+  import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "./folder-adding.svelte";
+  import { folderRemovals } from "./folder-removals.ts";
   import { type FolderScanSource, followFolderScans } from "./folder-scans";
   import { folderTitle } from "./folder-title";
   import HomeFolder from "./HomeFolder.svelte";
@@ -40,6 +52,9 @@
     type ListFolders,
     type RemoveFolder,
   } from "./library-folders.svelte";
+  import { ACTION_ICON_SIZE } from "./icon-size";
+  import RowActionButton from "./RowActionButton.svelte";
+  import { listenForLibraryChanges } from "./library-changes.ts";
   import LinkedFolders from "./LinkedFolders.svelte";
   import NativeEmptiedFolderCard from "./NativeEmptiedFolderCard.svelte";
   import RemoveBooksDialog from "./RemoveBooksDialog.svelte";
@@ -68,6 +83,7 @@
     removeFolderBooks,
     folderScans,
     homeCommands,
+    putOffCommands,
     notices,
     usesStandIns,
     platform,
@@ -81,6 +97,7 @@
     removeFolderBooks: RemoveFolderBooks;
     folderScans: FolderScanSource;
     homeCommands: HomeCommands;
+    putOffCommands?: PutOffCommands | undefined;
     notices: Notices;
     usesStandIns: boolean;
     platform: Platform;
@@ -113,9 +130,45 @@
   });
 
   const adding = new FolderAdding(
-    () => addFolder(),
+    async (linkedBefore) => {
+      const result = await addFolder(linkedBefore);
+      void putOffFolders?.load();
+      return result;
+    },
     () => notices,
+    { orders: folderOrderOffers() },
   );
+  const removals = folderRemovals();
+  const putOff = untrack(() => putOffCommands);
+  const putOffFolders =
+    putOff === undefined
+      ? undefined
+      : new PutOffFolders(putOff, () => notices, removals);
+  const toLink = $derived.by(() => {
+    const beingLinked = new Set(
+      adding.pendingImports.map(({ beingAdded }) => beingAdded.location),
+    );
+    return (putOffFolders?.shown ?? []).filter(
+      ({ name, place }) => !beingLinked.has(`${place} › ${name}`),
+    );
+  });
+
+  onMount(() => {
+    if (putOffFolders === undefined) {
+      return;
+    }
+    const load = (): Promise<void> => putOffFolders.load();
+    void load();
+    const stopRereading = removals.rereadWhenRemoved(load);
+    const stopListening = listenForLibraryChanges(() => {
+      void load();
+    }, reportFailure);
+    return () => {
+      stopRereading();
+      stopListening();
+    };
+  });
+
   const rescans = new Rescans(
     (id) => rescanFolder(id),
     (id) => removeFolderBooks(id),
@@ -216,8 +269,19 @@
     changeHomeButton?.focus();
   }
 
-  let linkedFolders: { focusRow: (folder: LibraryFolder) => void } | undefined =
-    $state();
+  let linkedFolders:
+    | {
+        focusRow: (folder: LibraryFolder) => void;
+        focusHeading: () => void;
+      }
+    | undefined = $state();
+  let editingReadingOrder: LibraryFolder | undefined = $state();
+  let readingOrderAsker: HTMLButtonElement | undefined;
+
+  function closeReadingOrder(): void {
+    editingReadingOrder = undefined;
+  }
+
   let askingToRemoveBooks: LibraryFolder | undefined = $state();
   let booksToRemove: number | undefined = $state();
   let booksRemovalAsker: HTMLButtonElement | undefined;
@@ -381,6 +445,55 @@
   <RescanButton {folder} {rescans} {usesStandIns} />
 {/snippet}
 
+{#snippet foldersFromBackup()}
+  <FoldersToLinkRows
+    folders={toLink}
+    {usesStandIns}
+    isLinking={adding.isPickDisabled}
+    label={m.first_launch_from_backup()}
+    onLink={(folder: FolderToLink) => {
+      void adding.add(folder);
+    }}
+    onGiveUp={(folder: FolderToLink) => {
+      putOffFolders?.giveUp(folder, usesStandIns);
+      linkedFolders?.focusHeading();
+    }}
+  />
+{/snippet}
+
+{#snippet linkedActions(folder: LibraryFolder)}
+  {@const shown = libraryFolderShown(folder, usesStandIns)}
+  <RowActionButton
+    label={m.folder_order_action({ name: folderTitle(shown) })}
+    tooltip={m.folder_order_title()}
+    class={["ios:max-medium:text-accent", FOLDER_ACTION]}
+    onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+      readingOrderAsker = event.currentTarget;
+      editingReadingOrder = folder;
+    }}
+  >
+    {#if android.isOn}
+      <Icon name="arrow-down-up" />
+    {:else}
+      <ArrowDownUp size={ACTION_ICON_SIZE} aria-hidden="true" />
+    {/if}
+  </RowActionButton>
+  {@render rescanButton(folder)}
+{/snippet}
+
+{#if editingReadingOrder !== undefined}
+  <FolderReadingOrderDialog
+    folder={editingReadingOrder.id}
+    name={folderTitle(libraryFolderShown(editingReadingOrder, usesStandIns))}
+    onClose={closeReadingOrder}
+    onSave={closeReadingOrder}
+    onCloseAutoFocus={(event: Event) => {
+      event.preventDefault();
+      readingOrderAsker?.focus();
+    }}
+  />
+{/if}
+
 <div
   class="mbs-pane-gap flex flex-col gap-pane-gap android:mbs-none android:gap-none two-pane:max-inline-section"
 >
@@ -413,12 +526,13 @@
     {adding}
     {notices}
     {usesStandIns}
-    rowAction={rescanButton}
+    rowAction={linkedActions}
     bookCount={(folder: LibraryFolder) => counts.of(folder, countSource)}
     rowNotice={warnsAboveFolders ? undefined : emptiedNotice}
     listNotice={warnsAboveFolders ? emptiedNotices : undefined}
     isFoundEmpty={(folder: LibraryFolder) =>
       rescans.emptied(folder) !== undefined}
+    aboveAdd={toLink.length > 0 ? foldersFromBackup : undefined}
   >
     {#snippet status()}
       <RescanStatus status={rescans.status} {usesStandIns} kind="linked" />

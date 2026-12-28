@@ -12,6 +12,7 @@ import {
   testPath,
   testsOnScreens,
   type Timings,
+  unlistedSpecs,
 } from "../shard-test-list.ts";
 
 const REPORT = {
@@ -168,6 +169,24 @@ function shardsRunning(
     runs(lines, listedTest) ? [index] : [],
   );
 }
+
+test("names the specs that no listed test belongs to, counting one whose tests a helper declares", () => {
+  const specs = [
+    "tests/browser/about.spec.ts",
+    "tests/browser/screens.spec.ts",
+    "tests/browser/none.spec.ts",
+  ];
+
+  expect(unlistedSpecs(specs, listedTests(REPORT))).toEqual([
+    "tests/browser/none.spec.ts",
+  ]);
+});
+
+test("names every spec when nothing is listed", () => {
+  expect(unlistedSpecs(["tests/browser/about.spec.ts"], [])).toEqual([
+    "tests/browser/about.spec.ts",
+  ]);
+});
 
 test("names a test by its spec file and titles", () => {
   expect(testPath(listed("webkit-phone", "settings", "opens"))).toBe(

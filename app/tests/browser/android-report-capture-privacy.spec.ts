@@ -1,10 +1,12 @@
 import type { Page } from "@playwright/test";
 
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
+import { notices } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { foundByTitle } from "./found-series.ts";
+import { waitForTheBook } from "./reader-book.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { REAL_NAMES } from "./screenshot-mode-names.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -167,6 +169,7 @@ test.describe(
             await openASeries(page);
             await page.locator('main a[href^="/read/"]').first().click();
             await expect(page).toHaveURL(/\/read\//u);
+            await waitForTheBook(page);
           },
         ],
       ];
@@ -219,8 +222,14 @@ test.describe(
           .locator("main > header")
           .getByRole("button", { name: "Bookmark this page" })
           .click();
-        const notice = page.getByText("Couldn’t keep the bookmark");
+        const failure = /^Couldn’t change the bookmark on page \d+$/u;
+        const notice = page.getByText(failure);
         await expect(notice).toBeVisible();
+        await expect(
+          notices(page)
+            .filter({ has: notice })
+            .getByRole("button", { name: "Try again" }),
+        ).toBeVisible();
 
         await capture(page);
 

@@ -22,12 +22,12 @@ const TURNS = [
   {
     viewport: { width: 700, height: 360 },
     sort: "Sort: In order",
-    first: "chapter 01",
+    first: /Chapter 1\b/u,
   },
   {
     viewport: ANDROID_PHONE.viewport,
     sort: "Sort: Newest first",
-    first: "chapter 30",
+    first: /Chapter 30\b/u,
   },
 ] as const;
 const UNNUMBERED_CHAPTER = "Sample Series 04 Extra.cbz";
@@ -127,7 +127,7 @@ test.describe(
       await openSeries(page);
 
       await expect(sort(page)).toHaveAccessibleName("Sort: Newest first");
-      await expect(bookLinks(page).first()).toContainText("chapter 30");
+      await expect(bookLinks(page).first()).toContainText(/Chapter 30\b/u);
     });
 
     test("keeps In order and the Show choice after leaving the series and opening it again", async ({
@@ -155,7 +155,7 @@ test.describe(
       await expect(
         showChoices(page).getByRole("radio", { name: "Unread" }),
       ).toBeChecked();
-      await expect(bookLinks(page).first()).toContainText("chapter 01");
+      await expect(bookLinks(page).first()).toContainText(/Chapter 1\b/u);
     });
 
     test("keeps In order after the app opens the series afresh", async ({
@@ -170,7 +170,7 @@ test.describe(
       await openSeries(page);
 
       await expect(sort(page)).toHaveAccessibleName("Sort: In order");
-      await expect(bookLinks(page).first()).toContainText("chapter 01");
+      await expect(bookLinks(page).first()).toContainText(/Chapter 1\b/u);
     });
 
     test("lets the app open afresh straight after a menu item is chosen, however slowly it loads", async ({
@@ -199,7 +199,7 @@ test.describe(
       await showChoices(page).getByRole("radio", { name: "Unread" }).click();
 
       await expect(sort(page)).toHaveAccessibleName("Sort: In order");
-      await expect(bookLinks(page).first()).toContainText("chapter 01");
+      await expect(bookLinks(page).first()).toContainText(/Chapter 1\b/u);
     });
 
     test("lists the rows in the order Sort names as the phone turns past the compact width and back", async ({
@@ -267,7 +267,7 @@ test.describe(
         }
       } while (await scrollBy(page, SCROLL_STEP_PX));
 
-      await expect(bookLinks(page).last()).toContainText("chapter 01");
+      await expect(bookLinks(page).last()).toContainText(/Chapter 1\b/u);
       expect([...seen]).toEqual([
         "Chapters 25–30",
         "Chapters 13–24",
@@ -281,7 +281,7 @@ test.describe(
       await page.clock.install();
       await openSeries(page);
 
-      await hold(page, bookList(page).getByText("chapter 30"));
+      await hold(page, bookList(page).getByText("Chapter 30", { exact: true }));
 
       await expect(
         bookList(page).getByRole("checkbox", { checked: true }),
@@ -325,7 +325,7 @@ test.describe(
       await page.getByRole("button", { name: "Clear the search" }).click();
       await expect(showChoices(page)).toBeVisible();
       await expect(searchField(page)).toBeHidden();
-      await expect(bookLinks(page).first()).toContainText("chapter 30");
+      await expect(bookLinks(page).first()).toContainText(/Chapter 30\b/u);
     });
   },
 );
@@ -346,7 +346,7 @@ test.describe(
       page,
     }) => {
       await openSeries(page);
-      await expect(bookLinks(page).first()).toContainText("chapter 03");
+      await expect(bookLinks(page).first()).toContainText(/Chapter 3\b/u);
 
       await page.getByRole("main").evaluate((main) => {
         main.scrollTo({ top: main.scrollHeight });
@@ -434,7 +434,7 @@ test.describe(
       await openSeries(page);
 
       await expect(sort(page)).toHaveAccessibleName("Sort: In order");
-      await expect(bookLinks(page).first()).toContainText("chapter 01");
+      await expect(bookLinks(page).first()).toContainText(/Chapter 1\b/u);
       await expect(runHeadings(page)).toHaveCount(0);
     });
 

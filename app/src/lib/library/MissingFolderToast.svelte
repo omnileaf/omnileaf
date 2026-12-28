@@ -7,7 +7,6 @@
   import { toastLook } from "#lib/notices/toast-look.ts";
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
@@ -44,24 +43,23 @@
       ? ({ variant: "secondary" } as const)
       : ({ look: "tinted", class: [SECONDARY, look.action] } as const);
 
-  const remedy = $derived(remedyOf(missing));
   const shown = $derived(
     screenshotMode.isOn ? standInMissingFolder(missing) : missing,
   );
-  const looksEmpty = $derived(
-    remedy === "showFolder"
-      ? missingFolderCardOf({
-          missing,
-          shown,
-          isStillFailing,
-          handlers,
-          platform,
-          isAndroidPhone: android.isOn,
-        })
-      : undefined,
+  const card = $derived(
+    missingFolderCardOf({
+      missing,
+      shown,
+      isStillFailing,
+      handlers,
+      platform,
+      isAndroidPhone: android.isOn,
+    }),
   );
   const wording = $derived(
-    looksEmpty ?? wordingOf(shown, isStillFailing, android.isOn),
+    remedyOf(missing) === "showFolder"
+      ? card
+      : wordingOf(shown, isStillFailing, android.isOn),
   );
 </script>
 
@@ -76,75 +74,15 @@
     <TriangleAlert size={TOAST_ICON_SIZE} class="text-warning-strong" />
   {/snippet}
   {#snippet actions()}
-    {#if remedy === "chooseAgain"}
+    {#each card.actions as action, index (index)}
       <Button
         type="button"
-        {...mainAction}
-        onclick={() => {
-          handlers.find(missing);
-        }}
+        {...index === 0 ? mainAction : otherAction}
+        aria-label={action.name}
+        onclick={action.run}
       >
-        {m.missing_choose_again()}
+        {action.label}
       </Button>
-      <Button
-        type="button"
-        {...otherAction}
-        onclick={() => {
-          handlers.unlink(missing);
-        }}
-      >
-        {m.missing_unlink()}
-      </Button>
-    {:else if remedy === "signIn"}
-      <Button
-        type="button"
-        {...mainAction}
-        onclick={() => {
-          handlers.signIn(missing);
-        }}
-      >
-        {isStillFailing ? m.missing_sign_in_again() : m.missing_sign_in()}
-      </Button>
-    {:else if looksEmpty !== undefined}
-      {#each looksEmpty.actions as action, index (index)}
-        <Button
-          type="button"
-          {...index === 0 ? mainAction : otherAction}
-          aria-label={action.name}
-          onclick={action.run}
-        >
-          {action.label}
-        </Button>
-      {/each}
-    {:else if remedy === "tryAgain"}
-      <Button
-        type="button"
-        {...mainAction}
-        onclick={() => {
-          handlers.tryAgain(missing);
-        }}
-      >
-        {m.missing_try_again()}
-      </Button>
-    {:else}
-      <Button
-        type="button"
-        {...mainAction}
-        onclick={() => {
-          handlers.showAnyway(missing);
-        }}
-      >
-        {m.missing_show_anyway()}
-      </Button>
-      <Button
-        type="button"
-        {...otherAction}
-        onclick={() => {
-          handlers.find(missing);
-        }}
-      >
-        {m.missing_find_folder()}
-      </Button>
-    {/if}
+    {/each}
   {/snippet}
 </ToastCard>

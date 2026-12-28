@@ -449,7 +449,7 @@ test("leaves the folder being counted out of the linked ones, where it is alread
   ).toEqual(["Omnileaf", "Comics", "Books"]);
 });
 
-test("links a folder that cannot be read and starts no scan when asked for an unreadable folder", async () => {
+test("links a folder that cannot be read, says why and starts no scan when asked for an unreadable folder", async () => {
   const backend = backendFor("?content=designs&folders=unreadable");
   const { folders } = await backend.libraryFolders(null);
 
@@ -461,7 +461,13 @@ test("links a folder that cannot be read and starts no scan when asked for an un
     ["Old comics", false],
   ]);
   expect(await backend.libraryFolderScans()).toEqual([]);
-  expect(await backend.missingLibraryFolders()).toEqual([]);
+  expect(await backend.missingLibraryFolders()).toMatchObject([
+    {
+      folder: { name: "Old comics" },
+      problem: { kind: "lostAccess" },
+      hiddenSeries: 0,
+    },
+  ]);
   expect(await backend.libraryHiddenSeriesCount()).toBe(0);
 });
 

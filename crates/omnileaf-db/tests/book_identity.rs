@@ -18,6 +18,10 @@ use omnileaf_db::catalog::{
     BookIdentities, DigestFailure, RescanBatch, SeriesFolderScan, UnsettledFile,
     record_renamed_folder, record_verified_move_details,
 };
+use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry};
+
+const RENUMBERED: u32 = 1_000;
+const FILES_IN_A_BATCH: usize = 32;
 
 #[tokio::test]
 async fn files_a_book_nobody_else_holds_under_its_fingerprint_without_digesting_it() {
@@ -249,27 +253,26 @@ async fn resolves_a_file_whose_content_changed_again() {
 }
 
 #[tokio::test]
-async fn an_unreadable_newcomer_is_filed_provisionally_and_tried_again_on_its_next_read() {
-    let library = Library::open("identity-unreadable").await;
-    let disk = Disk::holding(&[
-        (HOLDER, Ok(pages(HOLDER_PAGES))),
-        (NEWCOMER, Err(DigestFailure::Unreadable)),
-    ]);
-    library.scan(&[library.holder()], &disk).await;
+async fn a_newcomer_unreadable_or_replaced_meanwhile_is_filed_provisionally_and_tried_again() {
+    for failure in [DigestFailure::Unreadable, DigestFailure::HoldsAnotherBook] {
+        let library = Library::open("identity-unreadable").await;
+        let disk = Disk::holding(&[(HOLDER, Ok(pages(HOLDER_PAGES))), (NEWCOMER, Err(failure))]);
+        library.scan(&[library.holder()], &disk).await;
 
-    let first = library.scan(&[library.newcomer()], &disk).await;
-    let second = library.scan(&[library.newcomer()], &disk).await;
+        let first = library.scan(&[library.newcomer()], &disk).await;
+        let second = library.scan(&[library.newcomer()], &disk).await;
 
-    assert_eq!((first, second, disk.reads()), (vec![v1()], vec![v1()], 3));
-    assert_eq!(library.file_digest(NEWCOMER).await, (None, false));
-    assert_eq!(
-        library.file_digest(HOLDER).await,
-        (Some(pages(HOLDER_PAGES).as_bytes().to_vec()), true)
-    );
-    assert_eq!(
-        library.book_digest(v1()).await,
-        Some(pages(HOLDER_PAGES).as_bytes().to_vec())
-    );
+        assert_eq!((first, second, disk.reads()), (vec![v1()], vec![v1()], 3));
+        assert_eq!(library.file_digest(NEWCOMER).await, (None, false));
+        assert_eq!(
+            library.file_digest(HOLDER).await,
+            (Some(pages(HOLDER_PAGES).as_bytes().to_vec()), true)
+        );
+        assert_eq!(
+            library.book_digest(v1()).await,
+            Some(pages(HOLDER_PAGES).as_bytes().to_vec())
+        );
+    }
 }
 
 #[tokio::test]
@@ -680,6 +683,101 @@ async fn hashes_no_newcomer_while_the_holder_is_remembered_as_damaged() {
 
     assert_eq!((reads, again, disk.reads() - reads), (1, vec![v1()], 0));
     assert_eq!(library.file_digest(HOLDER).await, (None, true));
+}
+
+#[tokio::test]
+async fn invariant_a_file_that_now_holds_another_book_marks_nothing_and_holds_nothing() {
+    let library = Library::open("identity-holder-overwritten").await;
+    let disk = Disk::holding(&[
+        (HOLDER, Err(DigestFailure::HoldsAnotherBook)),
+        (NEWCOMER, Ok(pages(OTHER_PAGES))),
+    ]);
+    library.scan(&[library.holder()], &disk).await;
+
+    let newcomer = library.scan(&[library.newcomer()], &disk).await;
+
+    assert_eq!((newcomer, disk.reads()), (vec![v1()], 1));
+    assert_eq!(library.book_digest(v1()).await, None);
+    assert_eq!(library.file_digest(HOLDER).await, (None, false));
+    assert_eq!(library.file_digest(NEWCOMER).await, (None, false));
+    assert!(library.unsettled().await.is_empty());
+}
+
+#[tokio::test]
+async fn invariant_a_second_file_still_holding_the_book_is_compared_once_the_first_is_passed_over()
+{
+    for (newcomer_pages, expected) in [(HOLDER_PAGES, v1()), (OTHER_PAGES, split(OTHER_PAGES))] {
+        let library = Library::open("identity-second-holder").await;
+        let unplugged = Disk::default();
+        library.scan(&[library.holder()], &unplugged).await;
+        library.scan(&[library.third()], &unplugged).await;
+        let disk = Disk::holding(&[
+            (HOLDER, Err(DigestFailure::HoldsAnotherBook)),
+            (THIRD, Ok(pages(HOLDER_PAGES))),
+            (NEWCOMER, Ok(pages(newcomer_pages))),
+        ]);
+
+        let newcomer = library.scan(&[library.newcomer()], &disk).await;
+
+        assert_eq!(newcomer, [expected]);
+        assert_eq!(
+            library.book_digest(v1()).await,
+            Some(pages(HOLDER_PAGES).as_bytes().to_vec())
+        );
+    }
+}
+
+#[tokio::test]
+async fn moves_content_out_of_a_shared_id_marked_with_another_book_s_to_an_id_of_its_own() {
+    let library = Library::open("identity-wrongly-marked").await;
+    let disk = holding_two_contents();
+    library.scan(&[library.holder()], &disk).await;
+    library.mark(v1(), THIRD_PAGES).await;
+
+    let again = library.scan(&[library.newcomer()], &disk).await;
+    let changed = library.book(FIRST_SERIES, HOLDER, CHANGED_AT_MS);
+    let holder = library.scan(&[changed], &disk).await;
+
+    assert_eq!(again, [split(OTHER_PAGES)]);
+    assert_eq!(holder, [split(HOLDER_PAGES)]);
+}
+
+#[tokio::test]
+async fn invariant_renumbering_a_thousand_files_looks_into_one_file_a_batch() {
+    let library = Library::open("identity-renumbered-cost").await;
+    let volume = |place: u32, content: u32, modified_at_ms| {
+        let mut book = library.book(
+            FIRST_SERIES,
+            &format!("{FIRST_SERIES}/v{place:04}.cbz"),
+            modified_at_ms,
+        );
+        book.fingerprint = Fingerprint::pmf1([ImageEntry {
+            crc32: content,
+            size: 1,
+        }])
+        .unwrap();
+        book
+    };
+    let first: Vec<_> = (0..=RENUMBERED)
+        .map(|number| volume(number, number, MODIFIED_AT_MS))
+        .collect();
+    library.scan(&first, &Disk::default()).await;
+    let on_disk = Disk::holding(&[]).answering(DigestFailure::HoldsAnotherBook);
+    let renumbered: Vec<_> = (0..RENUMBERED)
+        .map(|number| volume(number, number + 1, CHANGED_AT_MS))
+        .collect();
+
+    let mut filed = Vec::new();
+    for batch in renumbered.chunks(FILES_IN_A_BATCH) {
+        filed.extend(library.scan(batch, &on_disk).await);
+    }
+
+    let kept: Vec<_> = renumbered
+        .iter()
+        .map(|book| BookId::local(&book.fingerprint))
+        .collect();
+    assert_eq!(filed, kept);
+    assert_eq!(on_disk.reads(), renumbered.len().div_ceil(FILES_IN_A_BATCH));
 }
 
 #[tokio::test]

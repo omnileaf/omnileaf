@@ -6,12 +6,23 @@
   import ListCover from "#lib/library/ListCover.svelte";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { standInHistoryEntry } from "#lib/series/series-stand-ins.ts";
+  import { shownHistoryEntry } from "#lib/series/shown-names.ts";
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
-  import { ENTRY_WORDS, type HistoryEntryLook } from "./history-entry-look.ts";
+  import {
+    ENTRY_LINK,
+    ENTRY_WORDS,
+    type HistoryEntryLook,
+    historySeriesLook,
+  } from "./history-entry-look.ts";
   import type { HistoryGroupName } from "./history-groups.ts";
-  import { historyLine, type WhenFormats } from "./history-line.ts";
+  import {
+    historyLine,
+    JOINED_TITLE_END,
+    leftOffWords,
+    TITLE_END,
+    type WhenFormats,
+  } from "./history-line.ts";
   import HistoryEntryMenu from "./HistoryEntryMenu.svelte";
   import HistoryEntrySheet from "./HistoryEntrySheet.svelte";
 
@@ -20,25 +31,24 @@
     group,
     formats,
     usesStandIns,
+    isTextEnlarged,
     actions,
     look,
+    withinSeries = false,
   }: {
     entry: HistoryEntry;
     group: HistoryGroupName;
     formats: WhenFormats;
     usesStandIns: boolean;
+    isTextEnlarged: boolean;
     actions: HistoryEntryActions;
     look: HistoryEntryLook;
+    withinSeries?: boolean;
   } = $props();
 
-  const entry = $derived(usesStandIns ? standInHistoryEntry(listed) : listed);
+  const entry = $derived(shownHistoryEntry(listed, usesStandIns));
   const cover = $derived(
-    (usesStandIns ? standInLook : realLook)({
-      id: listed.series,
-      localNumber: listed.seriesNumber,
-      title: listed.seriesTitle,
-      cover: listed.cover,
-    }).cover,
+    historySeriesLook(listed, usesStandIns ? standInLook : realLook).cover,
   );
   const line = $derived(historyLine(entry, group, formats));
   const reached = $derived(
@@ -61,18 +71,30 @@
     data-history-book={listed.book}
     aria-label={m.history_entry_name({ series: entry.seriesTitle, line })}
     class={[
-      "flex flex-1 items-center rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none",
+      ENTRY_LINK,
+      withinSeries &&
+        "min-block-touch-target focus-visible:-outline-offset-2 desktop:min-block-pointer-target",
       look.coverGap,
       look.link,
     ]}
   >
-    <ListCover {cover} {coverUrl} class={["shrink-0", look.cover]} />
+    {#if !withinSeries}
+      <ListCover {cover} {coverUrl} class={["shrink-0", look.cover]} />
+    {/if}
     <span class={[ENTRY_WORDS, look.words]}>
-      <span class={look.title}>
-        {entry.seriesTitle}
-      </span>
-      <span class={look.line}>
-        {line}
+      {#if !withinSeries}
+        <span class={look.title}>{entry.seriesTitle}</span>
+      {/if}
+      <span class={["flex flex-wrap", look.line]}>
+        <span
+          class={[
+            "trailing-space min-inline-none",
+            isTextEnlarged ? "line-clamp-2" : "line-clamp-1",
+          ]}
+        >
+          {entry.bookTitle}{isTextEnlarged ? JOINED_TITLE_END : TITLE_END}
+        </span>
+        <span>{leftOffWords(entry, group, formats)}</span>
       </span>
       {#if entry.readTo.state === "page" || look.showsFinishedBar}
         <Progress

@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import { ErrorReports, notices, refused } from "./failed-actions.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, settle, test } from "./fixtures.ts";
 import {
   backendOn,
   expectNothingReal,
@@ -13,6 +13,7 @@ import {
 } from "./screenshot-mode-names.ts";
 import { serveSampleArt, settleOnceAnswered } from "./screens.ts";
 
+const NOTICE_WINDOW_MS = 5_000;
 const RENAME = /^Rename/;
 const SAMPLE_TAG = "Letters";
 const SAMPLE_CATEGORY = "Sample Category reading";
@@ -91,6 +92,7 @@ function walkOn(platform: Platform): void {
     test("offers Undo under a stand-in if the deletion finishes in Screenshot mode", async ({
       page,
     }) => {
+      await page.clock.install();
       await openTags(page);
       await page
         .getByRole("button", { name: `Delete ${SAMPLE_TAG}`, exact: true })
@@ -99,8 +101,12 @@ function walkOn(platform: Platform): void {
       expect(await reached.promise).toBe(SAMPLE_TAG);
 
       await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+      await expect(
+        page.getByText("Screenshot mode is on", { exact: true }),
+      ).toBeAttached();
       deleted.resolve([]);
       await settleOnceAnswered(page);
+      await page.clock.fastForward(NOTICE_WINDOW_MS);
 
       await expect(page.getByText(/^Tag \d+ deleted$/)).toBeVisible();
       await expect(
@@ -139,6 +145,7 @@ function walkOn(platform: Platform): void {
       test(`offers Undo with stand-ins when a ${kind} rename finishes in Screenshot mode`, async ({
         page,
       }) => {
+        await page.clock.install();
         if (kind === "category") {
           await openTabs(page);
           await categoryMenu(page, SAMPLE_CATEGORY).click();
@@ -151,6 +158,7 @@ function walkOn(platform: Platform): void {
             .click();
         }
         const dialog = page.getByRole("dialog");
+        await settle(dialog);
         await dialog
           .getByRole("textbox", { name: kind === "tag" ? "Tag" : "Name" })
           .fill(chosenName);
@@ -164,6 +172,7 @@ function walkOn(platform: Platform): void {
           page.getByText("Screenshot mode is on", { exact: true }),
         ).toBeAttached();
         delivered.resolve(undefined);
+        await page.clock.fastForward(NOTICE_WINDOW_MS);
 
         const offer = notices(page).filter({
           has: page.getByRole("button", { name: "Undo" }),
@@ -233,6 +242,7 @@ function walkOn(platform: Platform): void {
         if (action === "rename") {
           await page.getByRole("menuitem", { name: RENAME }).click();
           const dialog = page.getByRole("dialog", { name: "Rename category" });
+          await settle(dialog);
           await dialog.getByRole("textbox", { name: "Name" }).fill(chosenName);
           await dialog
             .getByRole("button", { name: "Rename", exact: true })
@@ -281,6 +291,7 @@ function walkOn(platform: Platform): void {
           const dialog = page.getByRole("dialog", {
             name: `Rename ${SAMPLE_TAG}`,
           });
+          await settle(dialog);
           await dialog.getByRole("textbox", { name: "Tag" }).fill(chosenName);
           await dialog
             .getByRole("button", { name: "Rename", exact: true })

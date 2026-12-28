@@ -84,7 +84,7 @@ test("leaves the Android readout plain at my pace", async () => {
   await openBar({ platform: "android", speed: MY_PACE });
 
   await expect
-    .element(page.getByRole("region", { name: "Auto scroll" }))
+    .element(page.getByRole("toolbar", { name: "Auto scroll" }))
     .toBeVisible();
   expect(
     page.getByRole("button", { name: /^Auto scroll speed/ }).elements(),
@@ -168,7 +168,7 @@ test.each([
     const { title, status, speed } = readoutLines();
     if (family !== null) {
       page
-        .getByRole("region", { name: "Auto scroll" })
+        .getByRole("toolbar", { name: "Auto scroll" })
         .element()
         .setAttribute("style", `font-family: ${family}`);
     }
@@ -325,7 +325,7 @@ test("draws Android's Pause button as a 48px circle", async () => {
 test("ends Android's bar 8px after Stop, as it starts 8px before Pause", async () => {
   await openBar({ platform: "android", speed: THREE_SCREENS });
   const bar = page
-    .getByRole("region", { name: "Auto scroll" })
+    .getByRole("toolbar", { name: "Auto scroll" })
     .element()
     .getBoundingClientRect();
 

@@ -25,7 +25,7 @@ export type ReaderAction =
 
 const ARROWS: ReadonlySet<string> = new Set(["ArrowLeft", "ArrowRight"]);
 
-type ReaderKey = Pick<Shortcut, "key" | "shift" | "alt"> & {
+type ReaderKey = Pick<Shortcut, "key" | "shift"> & {
   readonly action: ReaderAction;
   readonly isCommand?: boolean;
 };
@@ -59,14 +59,21 @@ function isPageTurn(action: ReaderAction): action is "next" | "previous" {
   return action === "next" || action === "previous";
 }
 
-/** The reader's keys, with the arrows turning the way the book reads. */
-/** Back to the series the way the platform's own apps go back: ⌘ [ on Apple's, Alt ← elsewhere. */
-function backKey(platform: Platform): ReaderKey {
+/** Back the way the platform's own apps go back: ⌘ [ on Apple's, Alt ← elsewhere. */
+export function backShortcut(
+  platform: Platform,
+  run: Shortcut["run"],
+): Shortcut {
   return usesCommandKey(platform)
-    ? { key: "[", isCommand: true, action: "back" }
-    : { key: "ArrowLeft", alt: true, action: "back" };
+    ? { key: "[", command: platform, run }
+    : { key: "ArrowLeft", alt: true, run };
 }
 
+function pressOf(event: KeyboardEvent): KeyPress {
+  return event.repeat ? "held" : "pressed";
+}
+
+/** The reader's keys, with the arrows turning the way the book reads. */
 export function readerShortcuts(
   act: (action: ReaderAction, press: KeyPress) => void,
   direction: () => ReadingDirection,
@@ -75,25 +82,29 @@ export function readerShortcuts(
   isAutoScrolling: boolean,
 ): Shortcut[] {
   const isStrip = mode === "longStrip";
+  const actionKeys = [...READER_KEYS, ...(isStrip ? STRIP_KEYS : [])].map(
+    ({ action, isCommand = false, ...keys }): Shortcut => ({
+      ...keys,
+      ...(isCommand ? { command: platform } : {}),
+      run: (event: KeyboardEvent) => {
+        const press = pressOf(event);
+        if (isAutoScrolling && keys.key === " " && keys.shift === false) {
+          act("toggleAutoScroll", press);
+          return;
+        }
+        act(
+          !isStrip && ARROWS.has(keys.key) && isPageTurn(action)
+            ? inReadingOrder(action, direction())
+            : action,
+          press,
+        );
+      },
+    }),
+  );
   return [
-    ...READER_KEYS,
-    ...(isStrip ? STRIP_KEYS : []),
-    backKey(platform),
-  ].map(({ action, isCommand = false, ...keys }) => ({
-    ...keys,
-    ...(isCommand ? { command: platform } : {}),
-    run: (event: KeyboardEvent) => {
-      const press = event.repeat ? "held" : "pressed";
-      if (isAutoScrolling && keys.key === " " && keys.shift === false) {
-        act("toggleAutoScroll", press);
-        return;
-      }
-      act(
-        !isStrip && ARROWS.has(keys.key) && isPageTurn(action)
-          ? inReadingOrder(action, direction())
-          : action,
-        press,
-      );
-    },
-  }));
+    ...actionKeys,
+    backShortcut(platform, (event) => {
+      act("back", pressOf(event));
+    }),
+  ];
 }

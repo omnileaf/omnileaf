@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, fmt, path::Path};
 
-use omnileaf_formats::FormatError;
+use omnileaf_formats::{COMIC_FILE_TYPES, FormatError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -37,7 +37,7 @@ impl FileType {
     }
 
     pub(crate) fn is_book(&self) -> bool {
-        self.is_read() || self.is_rar_book()
+        COMIC_FILE_TYPES.contains(&self.0.as_str())
     }
 
     fn is_rar_book(&self) -> bool {

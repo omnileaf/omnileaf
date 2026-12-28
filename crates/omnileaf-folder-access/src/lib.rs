@@ -2,7 +2,14 @@
 mod android;
 #[cfg(unix)]
 mod descriptor;
+#[cfg(target_os = "android")]
+mod direct_calls;
 mod document_tree;
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android answers folder calls directly")
+)]
+mod folder_reply;
 mod grants;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod handed_document;
@@ -12,14 +19,16 @@ mod handed_document;
 )]
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod handed_messages;
+#[cfg(any(target_os = "android", target_os = "linux"))]
+mod helper_reads;
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+#[path = "no_helper_reads.rs"]
+mod helper_reads;
 #[cfg(target_os = "ios")]
 mod ios;
 mod listings;
-#[cfg_attr(
-    not(any(target_os = "android", test)),
-    expect(dead_code, reason = "only Android's folders have a place to work out")
-)]
 mod place;
+mod questions;
 mod reply;
 mod streamed_copy;
 #[cfg_attr(
@@ -37,3 +46,4 @@ pub use handed_document::{DocumentUri, HandedDocument};
 #[cfg(target_os = "ios")]
 pub use ios::{FolderAccess, init};
 pub use reply::{PickedFolder, ReopenedFolder};
+pub use tree_messages::{FolderToWrite, LinkedBefore};

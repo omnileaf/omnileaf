@@ -9,6 +9,11 @@
   import type { FilterCondition } from "#lib/library/library-listing.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import {
+    keepSearchInputFocus,
+    returnSearchInputFocus,
+  } from "./condition-focus";
+  import { followConditionReflow } from "./condition-reflow.svelte";
   import { CONDITION_LABELS } from "./condition-labels";
 
   type Look = "row" | "field" | "material";
@@ -40,17 +45,27 @@
   let {
     conditions,
     onRemove,
+    input = null,
     look,
     class: className,
   }: {
     conditions: readonly FilterCondition[];
     onRemove: (condition: FilterCondition) => void;
+    input?: HTMLInputElement | null;
     look: Look;
     class?: ClassValue;
   } = $props();
+  let row = $state<HTMLUListElement | null>(null);
+
+  followConditionReflow(() => ({
+    root: look === "row" ? row : null,
+    conditions,
+    isComposing: false,
+  }));
 </script>
 
 <ul
+  bind:this={row}
   aria-label={m.search_conditions()}
   class={["flex gap-xs", LOOKS[look].list, className]}
 >
@@ -60,13 +75,17 @@
     })}
     <Badge look="condition" class={LOOKS[look].chip}>
       {#snippet child({ props })}
-        <li {...props}>
+        <li {...props} data-condition-reflow="condition">
           {CONDITION_LABELS[condition]()}
           <Tooltip
             label={removeLabel}
             type="button"
             aria-label={removeLabel}
-            onclick={() => {
+            onpointerdown={(event: PointerEvent) => {
+              keepSearchInputFocus(event, input);
+            }}
+            onclick={(event: MouseEvent) => {
+              returnSearchInputFocus(event, input);
               onRemove(condition);
             }}
           >

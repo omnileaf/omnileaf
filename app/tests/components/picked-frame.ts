@@ -1,11 +1,8 @@
-/** How far a chosen Android tile's frame reaches past the tile at its sides and top. */
-export const FRAME_BESIDE_TILE = 2;
-
-/** How far a chosen Android tile's frame reaches below the tile. */
-export const FRAME_BELOW_TILE = 4;
-
 /** How far a chosen Android cover sits inside its tile at its sides and top. */
 export const COVER_INSIDE_TILE = 2;
+
+/** How far the words of a chosen Android tile rise with its smaller cover. */
+const PICKED_LIFT = 4;
 
 /** The box a chosen tile's frame fills, read from the tile's `::before`. */
 export function frameOf(tile: Element): DOMRect {
@@ -30,4 +27,18 @@ export function boxesUnder(root: Element): Map<Element, readonly number[]> {
       ] as const;
     }),
   );
+}
+
+/** Whether a part stands where it did, or higher by the lift when its tile is the chosen one. */
+export function isWhereItBelongs(
+  isChosen: boolean,
+  was: readonly number[] | undefined,
+  now: readonly number[],
+): boolean {
+  if (was === undefined) {
+    return false;
+  }
+  const [left, top, width, height] = was;
+  const lift = isChosen ? PICKED_LIFT : 0;
+  return [left, (top ?? 0) - lift, width, height].join() === now.join();
 }

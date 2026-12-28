@@ -49,7 +49,7 @@ async fn rescans_one_renamed_series_among_990_books_whose_metadata_needs_refresh
                     .await
                     .unwrap();
                 let scan = library.add_folder(root.clone()).await.unwrap();
-                assert_eq!(scan.books, BOOKS);
+                assert_eq!(scan.books, Some(BOOKS));
                 let folder = library
                     .folders(None)
                     .await
@@ -79,8 +79,8 @@ async fn rescans_one_renamed_series_among_990_books_whose_metadata_needs_refresh
                 assert_eq!(
                     rescan.outcome,
                     RescanOutcome::Rescanned(FileChanges {
-                        moved: u32::from(ONE_PAGE_LIBRARY.books_per_series),
-                        updated: BOOKS - u32::from(ONE_PAGE_LIBRARY.books_per_series),
+                        moved: Some(u32::from(ONE_PAGE_LIBRARY.books_per_series)),
+                        updated: Some(BOOKS - u32::from(ONE_PAGE_LIBRARY.books_per_series)),
                         ..FileChanges::default()
                     })
                 );
@@ -138,7 +138,7 @@ async fn compares_rescanning_a_large_folder_rename_a_split_and_ordinary_file_mov
                         .await
                         .unwrap();
                     let scan = library.add_folder(root.clone()).await.unwrap();
-                    assert_eq!(scan.books, BOOKS);
+                    assert_eq!(scan.books, Some(BOOKS));
                     let folder = library
                         .folders(None)
                         .await
@@ -184,7 +184,7 @@ async fn compares_rescanning_a_large_folder_rename_a_split_and_ordinary_file_mov
                     assert_eq!(
                         rescan.outcome,
                         RescanOutcome::Rescanned(FileChanges {
-                            moved: BOOKS,
+                            moved: Some(BOOKS),
                             ..FileChanges::default()
                         })
                     );

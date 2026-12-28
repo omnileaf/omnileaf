@@ -169,11 +169,11 @@ fn scanned_book(root: RootId, sample: SampleBook<'_>) -> ScannedBook {
         title: sample.title,
         added_at_ms: ADDED_AT_MS,
         page_count: PAGES_PER_BOOK,
-        details: BookDetails {
+        details: Some(BookDetails {
             title: sample.comic_info_title.map(str::to_owned),
             age_rating: sample.age_rating,
             ..BookDetails::default()
-        },
+        }),
         file: BookFile {
             root,
             location: format!("{}/{}.cbz", sample.series, sample.number).into(),

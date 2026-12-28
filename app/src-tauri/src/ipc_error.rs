@@ -2,7 +2,7 @@ use std::error::Error;
 
 use omnileaf_engine::{
     CrashReportError, DropError, HomeFolderError, LibraryError, NameLimit, OpenBookError,
-    OpenFileError, describe_error,
+    OpenFileError, describe_error, has_timed_out,
 };
 use serde::Serialize;
 use specta::Type;
@@ -26,6 +26,7 @@ pub(crate) enum IpcErrorCode {
     FolderNotFound,
     FolderAlreadyInLibrary,
     HomeFolderKept,
+    HomeFolderDriveUnfit,
     ClipboardUnavailable,
     BrowserUnavailable,
     FileManagerUnavailable,
@@ -48,6 +49,7 @@ pub(crate) enum IpcErrorCode {
     TextTooLong,
     BookNotFound,
     BookUnreadable,
+    BookTookTooLong,
     BookNotConnected,
     BookTypeUnsupported,
     FileTypeRead,
@@ -81,6 +83,10 @@ pub(crate) enum IpcErrorCode {
     /// The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached.
     BackupsUnavailable,
     Internal,
+    BookmarkNoteContainsNul,
+    BookmarkNotesUnavailable,
+    BookmarkNotePageOutOfRange,
+    BookmarkChangeUnavailable,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Type)]
@@ -88,6 +94,11 @@ pub(crate) struct IpcError {
     code: IpcErrorCode,
     message: &'static str,
 }
+
+const TOOK_TOO_LONG: (IpcErrorCode, &str) = (
+    IpcErrorCode::BookTookTooLong,
+    "the book's file took too long to come",
+);
 
 impl IpcError {
     #[cfg(any(target_os = "linux", test))]
@@ -99,12 +110,17 @@ impl IpcError {
     }
 
     #[cfg(any(target_os = "android", test))]
-    pub(crate) fn document_unreadable(error: &dyn Error) -> Self {
+    pub(crate) fn document_unreadable(error: &(dyn Error + 'static)) -> Self {
         tracing::warn!(error = %describe_error(error), "read a document handed to the app");
-        Self {
-            code: IpcErrorCode::BookUnreadable,
-            message: "the document could not be read",
-        }
+        let (code, message) = if has_timed_out(error) {
+            TOOK_TOO_LONG
+        } else {
+            (
+                IpcErrorCode::BookUnreadable,
+                "the document could not be read",
+            )
+        };
+        Self { code, message }
     }
 
     pub(crate) fn clipboard_unavailable(error: &dyn Error) -> Self {
@@ -246,7 +262,9 @@ impl From<LibraryError> for IpcError {
             return Self::name_limit(limit);
         }
         let (code, message) = match error {
-            LibraryError::FolderUnreadable { .. } => (
+            LibraryError::FolderUnreadable { .. }
+            | LibraryError::FolderFellSilent { .. }
+            | LibraryError::FolderReadsRefused { .. } => (
                 IpcErrorCode::FolderUnreadable,
                 "the folder could not be read",
             ),
@@ -274,6 +292,22 @@ impl From<LibraryError> for IpcError {
             LibraryError::TagsChanged { .. } => (
                 IpcErrorCode::TagsChanged,
                 "the series' tags changed since they were read",
+            ),
+            LibraryError::BookmarkNoteContainsNul => (
+                IpcErrorCode::BookmarkNoteContainsNul,
+                "a bookmark note cannot contain NUL characters",
+            ),
+            LibraryError::BookmarkNotePageOutOfRange => (
+                IpcErrorCode::BookmarkNotePageOutOfRange,
+                "that page is outside the range for bookmark notes",
+            ),
+            LibraryError::BookmarkChangeUnavailable => (
+                IpcErrorCode::BookmarkChangeUnavailable,
+                "that bookmark change is no longer available",
+            ),
+            LibraryError::BookmarkNotesUnavailable => (
+                IpcErrorCode::BookmarkNotesUnavailable,
+                "bookmark notes are hidden in Screenshot mode",
             ),
             LibraryError::BookNotFound { .. } => {
                 (IpcErrorCode::BookNotFound, "that book isn't in the library")
@@ -306,6 +340,13 @@ impl From<HomeFolderError> for IpcError {
     fn from(error: HomeFolderError) -> Self {
         match error {
             HomeFolderError::Library(error) => error.into(),
+            HomeFolderError::DriveUnfit { .. } => {
+                tracing::warn!(error = %describe_error(&error), "refuse a home folder");
+                Self {
+                    code: IpcErrorCode::HomeFolderDriveUnfit,
+                    message: "no library opens on that folder's drive",
+                }
+            }
             HomeFolderError::Unreadable { .. }
             | HomeFolderError::Malformed { .. }
             | HomeFolderError::Unsaved { .. }
@@ -350,6 +391,9 @@ impl From<DropError> for IpcError {
 impl From<OpenFileError> for IpcError {
     fn from(error: OpenFileError) -> Self {
         let (code, message) = match error {
+            OpenFileError::Unreadable { ref source, .. } if has_timed_out(source.as_ref()) => {
+                TOOK_TOO_LONG
+            }
             OpenFileError::Unreadable { .. } => (
                 IpcErrorCode::BookUnreadable,
                 "the file could not be read as a book",
@@ -375,6 +419,7 @@ impl From<OpenBookError> for IpcError {
                 IpcErrorCode::BookNotConnected,
                 "the book's folder or drive isn't there",
             ),
+            OpenBookError::Unreadable { ref source, .. } if has_timed_out(source) => TOOK_TOO_LONG,
             OpenBookError::Unreadable { .. } | OpenBookError::FolderClosed { .. } => (
                 IpcErrorCode::BookUnreadable,
                 "the book's file could not be read",
@@ -493,6 +538,27 @@ mod tests {
     }
 
     #[test]
+    fn exposes_safe_bookmark_note_errors() {
+        let outcomes = [
+            code_for(omnileaf_db::Error::BookmarkNoteTooLong.into()),
+            code_for(omnileaf_db::Error::BookmarkNoteContainsNul.into()),
+            code_for(LibraryError::BookmarkNotesUnavailable),
+            code_for(omnileaf_db::Error::BookmarkNotePageOutOfRange.into()),
+            code_for(LibraryError::BookmarkChangeUnavailable),
+        ];
+        assert_eq!(
+            outcomes,
+            [
+                IpcErrorCode::TextTooLong,
+                IpcErrorCode::BookmarkNoteContainsNul,
+                IpcErrorCode::BookmarkNotesUnavailable,
+                IpcErrorCode::BookmarkNotePageOutOfRange,
+                IpcErrorCode::BookmarkChangeUnavailable,
+            ]
+        );
+    }
+
+    #[test]
     fn tells_the_interface_a_chosen_home_folder_could_not_be_read() {
         let chosen = PathBuf::from("/media/Sample Library");
         let unreadable = LibraryError::FolderUnreadable {
@@ -509,6 +575,23 @@ mod tests {
         assert_eq!(
             codes,
             [IpcErrorCode::FolderUnreadable, IpcErrorCode::Internal]
+        );
+    }
+
+    #[test]
+    fn tells_the_interface_a_drive_cannot_hold_the_home_folder() {
+        let chosen = PathBuf::from("/Volumes/Sample Share");
+        let unfit = HomeFolderError::DriveUnfit {
+            path: chosen.clone(),
+            source: Box::new(omnileaf_db::Error::NoWriteAheadLog {
+                path: chosen,
+                mode: "delete".to_owned(),
+            }),
+        };
+
+        assert_eq!(
+            IpcError::from(unfit).code,
+            IpcErrorCode::HomeFolderDriveUnfit
         );
     }
 
@@ -593,6 +676,27 @@ mod tests {
         let error = IpcError::document_unreadable(&refused);
 
         assert_eq!(error.code, IpcErrorCode::BookUnreadable);
+    }
+
+    #[test]
+    fn tells_the_interface_a_book_took_too_long_to_come() {
+        let id = BookId::try_from("0190a3e4-0000-8000-8000-000000000002".to_owned()).unwrap();
+        let path = PathBuf::from("/media/Sample Library/Sample Series 01 v01.cbz");
+        let too_slow = || io::Error::from(io::ErrorKind::TimedOut);
+
+        let codes = [
+            IpcError::document_unreadable(&too_slow()),
+            IpcError::from(OpenBookError::Unreadable {
+                id,
+                source: FormatError::Read {
+                    path,
+                    source: too_slow(),
+                },
+            }),
+        ]
+        .map(|error| error.code);
+
+        assert_eq!(codes, [IpcErrorCode::BookTookTooLong; 2]);
     }
 
     #[test]

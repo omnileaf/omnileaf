@@ -12,6 +12,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { NOT_STARTED, readerBook, waitForTheBook } from "./reader-book.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -137,6 +138,7 @@ test.describe("a page inside a section on an iPad", () => {
       seriesOverview: (id) => shelf.backend().seriesOverview(id),
       seriesBooks: (id, listing, after) =>
         shelf.backend().seriesBooks(id, listing, after),
+      openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
     },
   });
   test.beforeEach(({ page }) => {
@@ -230,7 +232,7 @@ test.describe("a page inside a section on an iPad", () => {
   test("leaves the tab bar off the reader", async ({ page }) => {
     await page.goto(`/read/${shelf.idOf(0)}`);
 
-    await expect(page.getByRole("main")).toBeVisible();
+    await waitForTheBook(page);
     await expect(mainBar(page)).toHaveCount(0);
   });
 });

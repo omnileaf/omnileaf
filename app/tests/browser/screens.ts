@@ -46,7 +46,15 @@ import { goToStep } from "./first-launch-steps.ts";
 import { arriveToCapture, takeReportPicture } from "./report-picture.ts";
 import { LONG_FOLDER_NAME, longFoldersOn } from "./long-folders.ts";
 import {
+  cropDialog,
+  croppingBackend,
+  openCrop,
+  openReview,
+  reviewDialog,
+} from "./panel-export.ts";
+import {
   BOOK_ID,
+  BOOK_TITLE,
   NOT_STARTED,
   readerBackend,
   readerBook,
@@ -66,6 +74,8 @@ export interface Screen {
   readonly shows: readonly Shown[];
   readonly excusedIcons?: (platform: Platform) => string | undefined;
   readonly hides?: string;
+  /** A screen only an Android phone shows, which every other platform and width sends away. */
+  readonly isAndroidPhoneOnly?: boolean;
 }
 
 type WireEntry = Awaited<
@@ -315,6 +325,8 @@ function historyEntryOf(series: WireSeries, position: number): WireEntry {
   return {
     book: bookIdOf(position),
     bookTitle: `${series.title} Volume ${String(position)}`,
+    kind: null,
+    numbers: null,
     series: series.id,
     seriesNumber: series.localNumber,
     seriesTitle: series.title,
@@ -607,6 +619,25 @@ function readerScreen(
   };
 }
 
+function croppingScreen(
+  name: string,
+  openDialog: (page: Page) => Promise<Locator>,
+  shown: (page: Page) => Locator,
+): Screen {
+  return {
+    ...readerScreen(
+      name,
+      (platform) => croppingBackend(onPlatform(platform).backend),
+      BOOK_TITLE,
+    ),
+    open: async (page) => {
+      await page.goto(`/read/${BOOK_ID}`);
+      await openDialog(page);
+    },
+    shows: [shown],
+  };
+}
+
 function withMenuOpen(
   name: string,
   path: string,
@@ -705,6 +736,50 @@ function firstLaunchStep(
     open: (page) => goToStep(page, step),
     shows: [heading(title)],
   };
+}
+
+const RESTORE_A_FILE = new RegExp(`^${english.first_launch_back_restore}`, "u");
+
+async function goToWelcomeBack(page: Page): Promise<void> {
+  await page.goto("/first-launch");
+  await page
+    .getByRole("button", { name: english.first_launch_used_before })
+    .click();
+}
+
+async function goToYourBackup(page: Page): Promise<void> {
+  await goToWelcomeBack(page);
+  await page.getByRole("button", { name: RESTORE_A_FILE }).click();
+}
+
+function returningStep(
+  name: string,
+  asked: Readonly<Record<string, string>>,
+  open: Screen["open"],
+  shows: Screen["shows"],
+): Screen {
+  return {
+    name,
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ launch: "first", ...asked }),
+    prepare: serveSampleArt,
+    open,
+    shows,
+  };
+}
+
+async function restoreWithFoldersToLink(page: Page): Promise<void> {
+  await page.goto("/settings/backups");
+  await page.getByRole("button", { name: english.backups_restore }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: english.backups_restore_confirm })
+    .click();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: english.backups_restored })
+    .getByRole("button", { name: english.notice_dismiss })
+    .click();
 }
 
 export const SCREENS: readonly Screen[] = [
@@ -808,6 +883,8 @@ export const SCREENS: readonly Screen[] = [
     ),
     shows: [pageSlider, backOnPageToast],
   },
+  croppingScreen("reader cropping a panel", openCrop, cropDialog),
+  croppingScreen("reader reviewing a crop", openReview, reviewDialog),
   readerScreen(
     "reader with a long series and book title",
     longTitledBookOn,
@@ -906,6 +983,89 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("animation settings", "/settings/advanced/animations", [
     heading(english.animations_title),
   ]),
+  {
+    ...sampleScreen("backups settings", "/settings/backups", [
+      heading(english.backups_title),
+    ]),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "late" }),
+  },
+  {
+    ...sampleScreen("backups after a restore", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "inside" }),
+    open: restoreWithFoldersToLink,
+    shows: [
+      (page) => page.getByRole("region", { name: english.backups_link_title }),
+    ],
+  },
+  {
+    ...sampleScreen(
+      "library settings with folders to link",
+      "/settings/library",
+      [],
+    ),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "inside" }),
+    open: async (page) => {
+      await restoreWithFoldersToLink(page);
+      await page.getByRole("button", { name: english.backups_not_now }).click();
+      await page.goto("/settings/library");
+    },
+    shows: [
+      heading(english.library_title),
+      (page) =>
+        page.getByRole("list", { name: english.first_launch_from_backup }),
+    ],
+  },
+  {
+    ...sampleScreen("backups restore preview", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "recent" }),
+    open: async (page) => {
+      await page.goto("/settings/backups");
+      await page.getByRole("button", { name: english.backups_restore }).click();
+    },
+    shows: [
+      (page) =>
+        page.getByRole("alertdialog", { name: english.backups_preview_title }),
+    ],
+  },
+  {
+    ...sampleScreen("backups password", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "recent", restore: "password" }),
+    open: async (page) => {
+      await page.goto("/settings/backups");
+      await page.getByRole("button", { name: english.backups_restore }).click();
+      const asked = page.getByRole("dialog", {
+        name: english.backups_password_title,
+      });
+      await settle(asked);
+      await asked.getByLabel(english.backups_password).fill("harbour-gate");
+      await asked.getByRole("button", { name: english.backups_open }).click();
+    },
+    shows: [(page) => page.getByText(english.backups_wrong_password)],
+  },
+  {
+    ...sampleScreen("backups save a copy", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "recent" }),
+    open: async (page) => {
+      await page.goto("/settings/backups");
+      await page
+        .getByRole("button", { name: english.backups_save_copy })
+        .click();
+      const sheet = page.getByRole("dialog", {
+        name: english.backups_copy_title,
+      });
+      await sheet
+        .getByLabel(english.backups_copy_password)
+        .fill("harbour-gate");
+      await sheet.getByLabel(english.backups_copy_confirm).fill("harbor-gate");
+    },
+    shows: [(page) => page.getByText(english.backups_copy_mismatch)],
+  },
   sampleScreen("storage settings", "/settings/storage", [
     heading(english.storage_title),
   ]),
@@ -944,7 +1104,10 @@ export const SCREENS: readonly Screen[] = [
   capturingScreen(
     "the reader while capturing a report's picture",
     ['main a[href^="/series/"]', 'main a[href^="/read/"]'],
-    (page) => page.locator("[data-reader], main").first(),
+    (page, platform) =>
+      platform === "android"
+        ? page.locator("[data-shown-page]")
+        : heading(english.library_title)(page, platform),
   ),
   sampleScreen("your reports", "/settings/about/reports", [
     heading(english.your_reports_title),
@@ -1085,6 +1248,51 @@ export const SCREENS: readonly Screen[] = [
     ),
     backend: libraryFoundOn,
   },
+  returningStep("first launch welcome back", {}, goToWelcomeBack, [
+    heading(english.first_launch_back_title),
+  ]),
+  returningStep(
+    "first launch backup password",
+    { restore: "password" },
+    goToYourBackup,
+    [
+      (page) =>
+        page.getByRole("dialog", { name: english.backups_password_title }),
+    ],
+  ),
+  returningStep("first launch your backup", {}, goToYourBackup, [
+    heading(english.first_launch_backup_title),
+  ]),
+  returningStep(
+    "first launch with backups in the home folder",
+    { home: "backups" },
+    async (page) => {
+      await page.goto("/first-launch");
+      await page
+        .getByRole("button", { name: english.first_launch_get_started })
+        .click();
+    },
+    [heading(english.first_launch_backups_here_title)],
+  ),
+  returningStep(
+    "first launch folders from a backup",
+    {},
+    async (page) => {
+      await goToYourBackup(page);
+      await page
+        .getByRole("button", { name: english.backups_restore_confirm })
+        .click();
+      await page
+        .getByRole("listitem")
+        .filter({ hasText: english.backups_restored })
+        .getByRole("button", { name: english.notice_dismiss })
+        .click();
+      await page
+        .getByRole("button", { name: english.first_launch_continue })
+        .click();
+    },
+    [heading(english.first_launch_link_title), text("Manga")],
+  ),
 ];
 
 export async function visit(

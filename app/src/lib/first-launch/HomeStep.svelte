@@ -24,6 +24,9 @@
     usesStandIns,
     scan,
     isChanging,
+    isReadingFile,
+    isContinuing,
+    isCounted,
     onBack,
     onNext,
     onChange,
@@ -33,39 +36,23 @@
     usesStandIns: boolean;
     scan: RescanStatus;
     isChanging: boolean;
+    /** A backup file chosen from this step is being picked or read. */
+    isReadingFile: boolean;
+    /** Continue waits to know whether the home folder holds backups. */
+    isContinuing: boolean;
+    isCounted: boolean;
     onBack: () => void;
     onNext: () => void;
     onChange: () => void;
   } = $props();
 
-  const IN_A_FOLDER: readonly HomeFact[] = [
-    {
-      term: m.first_launch_home_keeps(),
-      detail: m.first_launch_home_keeps_detail(),
-    },
-    {
-      term: m.first_launch_home_also_holds(),
-      detail: m.first_launch_home_also_holds_detail(),
-    },
-    {
-      term: m.first_launch_home_your_comics(),
-      detail: m.first_launch_home_your_comics_detail(),
-    },
-  ];
-  const IN_FILES: readonly HomeFact[] = [
-    {
-      term: m.first_launch_home_keeps(),
-      detail: m.first_launch_home_keeps_detail_ios(),
-    },
-    {
-      term: m.first_launch_home_in_the_app(),
-      detail: m.first_launch_home_in_the_app_detail(),
-    },
-    {
-      term: m.first_launch_home_your_comics(),
-      detail: m.first_launch_home_your_comics_detail(),
-    },
-  ];
+  const KEEPS = {
+    android: m.first_launch_home_keeps_detail_android,
+    ios: m.first_launch_home_keeps_detail_ios,
+    linux: m.first_launch_home_keeps_detail,
+    macos: m.first_launch_home_keeps_detail,
+    windows: m.first_launch_home_keeps_detail,
+  } satisfies Record<Platform, () => string>;
 
   const LEADS = {
     android: m.first_launch_home_body_android,
@@ -83,6 +70,23 @@
   } satisfies Record<Platform, (() => string) | undefined>;
 
   const isInFiles = $derived(platform === "ios");
+  const storesDataInApp = $derived(platform === "android" || isInFiles);
+  const facts: readonly HomeFact[] = $derived([
+    { term: m.first_launch_home_keeps(), detail: KEEPS[platform]() },
+    storesDataInApp
+      ? {
+          term: m.first_launch_home_in_the_app(),
+          detail: m.first_launch_home_in_the_app_detail(),
+        }
+      : {
+          term: m.first_launch_home_also_holds(),
+          detail: m.first_launch_home_also_holds_detail(),
+        },
+    {
+      term: m.first_launch_home_linked_books(),
+      detail: m.first_launch_home_linked_books_detail(),
+    },
+  ]);
   const note = $derived(NOTES[platform]);
   const isCounting = $derived(
     platform === "android" &&
@@ -90,7 +94,7 @@
   );
 </script>
 
-<StepFrame step="home" {onBack}>
+<StepFrame step="home" {isCounted} {onBack}>
   <StepHeader>
     {#snippet badge()}
       <StepBadge icon={House} androidIcon="house" />
@@ -101,20 +105,18 @@
     {/snippet}
   </StepHeader>
   {#if folders.kind === "loaded" && folders.home !== undefined}
+    {@const home = libraryFolderShown(folders.home, usesStandIns)}
     <HomeCard
       title={isInFiles
         ? m.first_launch_home_in_files()
         : m.library_settings_home_folder()}
-      location={folderLocation(
-        libraryFolderShown(folders.home, usesStandIns),
-        platform,
-      )}
-      facts={isInFiles ? IN_FILES : IN_A_FOLDER}
+      location={folderLocation(home, platform)}
+      {facts}
     >
       {#snippet counting()}
         {#if isCounting}
           <div class="text-native-row-subtitle text-muted">
-            <FolderCounting outcome={scan} inList />
+            <FolderCounting outcome={scan} folder={home.name} inList />
           </div>
         {/if}
       {/snippet}
@@ -125,7 +127,7 @@
           <ChangeHomeRow
             {titleId}
             {pathId}
-            isBusy={isChanging}
+            isBusy={isChanging || isReadingFile || isContinuing}
             onclick={onChange}
           />
         {/if}
@@ -143,7 +145,11 @@
     <p class="px-xs">{m.library_folders_failed()}</p>
   {/if}
   {#snippet actions()}
-    <StepButton kind="primary" onclick={onNext}>
+    <StepButton
+      kind="primary"
+      isWorking={isReadingFile || isContinuing}
+      onclick={onNext}
+    >
       {m.first_launch_continue()}
     </StepButton>
   {/snippet}

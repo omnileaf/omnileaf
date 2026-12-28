@@ -76,6 +76,41 @@ test.describe("on a desktop", () => {
     expect(isAtEnd).toBe(true);
   });
 
+  test("reads the last page once the rail is pressed on it, though a new size had already brought it up", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 300 });
+    await openLongStrip(page);
+    const strip = page.locator("[data-strip]");
+    const position = page.getByRole("slider", { name: "Page", exact: true });
+    await strip.evaluate((element) => {
+      const last = [...element.querySelectorAll("img")].at(-1)?.parentElement;
+      element.scrollTop = (last?.offsetTop ?? 0) - element.clientHeight * 0.6;
+    });
+    await expect(position).toHaveValue("29");
+    await page.setViewportSize({ width: 760, height: 1100 });
+    await strip.evaluate((element) => {
+      element.style.width = "300px";
+    });
+    await expect
+      .poll(() =>
+        strip.evaluate(
+          (element) =>
+            element.scrollHeight - element.clientHeight - element.scrollTop,
+        ),
+      )
+      .toBeLessThan(1);
+    await expect(position).toHaveValue("29");
+
+    const track = await boxOf(rail(page));
+    const x = track.x + track.width / 2;
+    await page.mouse.move(x, track.y + track.height - 1);
+    await page.mouse.down();
+    await page.mouse.up();
+
+    await expect(position).toHaveValue("30");
+  });
+
   test("marks a bookmarked page on the rail", async ({ page }) => {
     await openLongStrip(page);
 

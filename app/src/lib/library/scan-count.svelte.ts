@@ -9,11 +9,21 @@ const SHARE_OF_GAP_PER_STEP = 3;
 export function scanCount(step: () => ScanStep): {
   readonly label: string | undefined;
 } {
+  const isUncounted = $derived.by(() => {
+    const current = step();
+    return current.kind === "finding" && current.found === null;
+  });
   const foundSoFar = $derived.by(() => {
     const current = step();
-    return current.kind === "finding" ? current.found : 0;
+    return current.kind === "finding" ? (current.found ?? 0) : 0;
   });
   let foundShown = $state(0);
+
+  $effect(() => {
+    if (isUncounted) {
+      foundShown = 0;
+    }
+  });
 
   const easing = useRamp({
     increment: () => {
@@ -39,12 +49,10 @@ export function scanCount(step: () => ScanStep): {
   const label = $derived.by(() => {
     const current = step();
     if (current.kind === "reading") {
-      return m.library_scan_progress({
-        scanned: current.scanned,
-        total: current.total,
-      });
+      const read = readSoFar(current);
+      return read === undefined ? undefined : m.library_scan_progress(read);
     }
-    return foundShown > 0
+    return !isUncounted && foundShown > 0
       ? m.library_scan_found_so_far({ found: foundShown })
       : undefined;
   });
@@ -56,10 +64,19 @@ export function scanCount(step: () => ScanStep): {
   };
 }
 
+export function readSoFar(
+  step: ScanStep,
+): { scanned: number; total: number } | undefined {
+  return step.kind === "reading" && step.scanned !== null && step.total !== null
+    ? { scanned: step.scanned, total: step.total }
+    : undefined;
+}
+
 export function scanFill(
   step: ScanStep,
 ): { value: number; max: number } | { value: null } {
-  return step.kind === "reading"
-    ? { value: step.scanned, max: step.total }
-    : { value: null };
+  const read = readSoFar(step);
+  return read === undefined
+    ? { value: null }
+    : { value: read.scanned, max: read.total };
 }

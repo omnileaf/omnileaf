@@ -14,18 +14,25 @@ import {
 } from "./overlay-back";
 
 function pageHistory() {
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(landing: Event) => void>();
   const entries = { pushed: 0, backed: 0, steps: [] as number[] };
-  const page = { isOnOverlayEntry: true };
+  const page = { isOnOverlayEntry: true, level: 0, isStepping: false };
   const history: PageHistory = {
     push: () => {
       entries.pushed += 1;
-      return () => page.isOnOverlayEntry;
+      page.level += 1;
+      const { level } = page;
+      return {
+        isOnPage: () => page.isOnOverlayEntry,
+        isReached: () => page.level >= level,
+        returnToPage: () => undefined,
+      };
     },
     back: (steps) => {
       entries.backed += steps;
       entries.steps.push(steps);
     },
+    isStepping: () => page.isStepping,
     onBack: (listener) => {
       listeners.add(listener);
       return () => {
@@ -40,10 +47,16 @@ function pageHistory() {
       page.isOnOverlayEntry = false;
     },
     listening: () => listeners.size,
+    steps: (isStepping: boolean) => {
+      page.isStepping = isStepping;
+    },
     goBack: () => {
+      const landing = new Event("popstate");
+      page.level -= 1;
       for (const listener of listeners) {
-        listener();
+        listener(landing);
       }
+      return landing;
     },
   };
 }
@@ -251,11 +264,11 @@ test("holds a new entry only once its own step back for the last overlay has lan
   let closed = 0;
   const releaseSheet = overlays.hold(() => undefined);
   releaseSheet();
+  await Promise.resolve();
 
   overlays.hold(() => {
     closed += 1;
   });
-  await Promise.resolve();
   const pushedWhileStepping = page.entries.pushed;
   page.goBack();
   const pushedOnceLanded = page.entries.pushed;
@@ -269,6 +282,7 @@ test("settles a give-back once its last step back lands, never pushing the overl
   const { overlays, page } = overlayBack();
   const releaseSheet = overlays.hold(() => undefined);
   releaseSheet();
+  await Promise.resolve();
   overlays.hold(() => undefined);
   const settled = { isDone: false };
 
@@ -325,7 +339,7 @@ test("never will take back when the page does not follow history for back", () =
 
 const STARTED: BackGestureStep = {
   kind: "started",
-  at: { progress: 0, edge: "left", touchY: 0.5, cornerPx: 32 },
+  at: { progress: 0, edge: "left", touchY: 0.5 },
 };
 const MOVED: BackGestureStep = { ...STARTED, kind: "moved" };
 const ENDED: BackGestureStep = { kind: "ended" };
@@ -621,12 +635,12 @@ async function settle(): Promise<void> {
   }
 }
 
-function openedOverlay() {
+function openedOverlay(closesOnEscape = true) {
   const { overlays, page } = overlayBack();
   const element = document.createElement("div");
   element.dataset["state"] = "open";
   element.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && closesOnEscape) {
       element.dataset["state"] = "closed";
     }
   });
@@ -685,6 +699,15 @@ test("gives no entry back when the page going back is what closes an overlay", a
   expect(page.entries.steps).toEqual([]);
 });
 
+test("holds a new entry at once for an overlay that stays open when the page goes back, so Back again stays on the page", () => {
+  const { overlays, page } = openedOverlay(false);
+
+  page.goBack();
+
+  expect(page.entries.pushed).toBe(2);
+  expect(overlays.willTakeBack()).toBe(true);
+});
+
 test("takes a new entry for an overlay reopened while it was still closing, once the old one is given back", async () => {
   const { overlays, page, startClosing, reopen } = openedOverlay();
 
@@ -729,3 +752,623 @@ test("must leave before a navigation the moment an overlay starts closing, and s
   expect(mustLeave).toBe(true);
   expect(page.entries.steps).toEqual([1]);
 });
+
+interface Entry {
+  readonly url: string;
+  readonly step: number;
+}
+
+type Engine = "chromium" | "webkit";
+
+/** A browser that lands each step back in a task of its own, at the entry it was asked for from, or as WebKit does with the newest step in place of one still on its way, and SvelteKit asking before each change of page. */
+function browser(engine: Engine = "chromium") {
+  const library: Entry = { url: "/", step: 0 };
+  const settings: Entry = { url: "/settings", step: 1 };
+  const backups: Entry = { url: "/settings/backups", step: 2 };
+  const listeners = new Set<(landing: Event) => void>();
+  let entries: readonly Entry[] = [library, settings, backups];
+  let at = 2;
+  let pageAt = backups;
+  let queued: readonly number[] = [];
+  const here = (): Entry => entries[at] ?? library;
+  let stepsAsked: readonly number[] = [];
+  const headed = (): number =>
+    engine === "webkit" ? at : (queued.at(-1) ?? at);
+  const step = (by: number): void => {
+    stepsAsked = [...stepsAsked, by];
+    const target = headed() + by;
+    if (target >= 0 && target < entries.length) {
+      queued = engine === "webkit" ? [target] : [...queued, target];
+    }
+  };
+  const history: PageHistory = {
+    push: () => {
+      const entry = here();
+      entries = [...entries.slice(0, at + 1), entry];
+      at += 1;
+      const level = at;
+      return {
+        isOnPage: () => here() === entry,
+        isReached: () => at >= level,
+        returnToPage: () => {
+          step(level - 1 - at);
+        },
+      };
+    },
+    back: (steps) => {
+      step(-steps);
+    },
+    isStepping: () => queued.length > 0,
+    onBack: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  const delays = fakeDelays();
+  const overlays = new OverlayBack(
+    history,
+    () => undefined,
+    () => true,
+    delays.after,
+  );
+  const land = (asksBeforeLeaving: boolean): boolean => {
+    const [target, ...rest] = queued;
+    if (target === undefined) {
+      return false;
+    }
+    queued = rest;
+    at = target;
+    const landing = new Event("popstate");
+    if (here() !== pageAt) {
+      if (asksBeforeLeaving && overlays.keepsPageFrom(landing)) {
+        step(pageAt.step - here().step);
+      } else {
+        pageAt = here();
+      }
+    }
+    for (const listener of listeners) {
+      listener(landing);
+    }
+    delays.pass(0);
+    return true;
+  };
+  return {
+    overlays,
+    delays,
+    pressBack: (times = 1) => {
+      const stepBack = (): void => {
+        step(-1);
+      };
+      for (let press = 0; press < times; press += 1) {
+        if (!overlays.makesBackWait(stepBack)) {
+          stepBack();
+        }
+      }
+    },
+    loseSteps: () => {
+      queued = [];
+    },
+    stepsAsked: () => stepsAsked,
+    landNext: async () => {
+      land(true);
+      await settle();
+    },
+    settle: async (asksBeforeLeaving = true) => {
+      do {
+        await settle();
+      } while (land(asksBeforeLeaving));
+      await settle();
+    },
+    page: () => pageAt.url,
+    entry: () => here().url,
+    overlayEntries: () => at - pageAt.step,
+  };
+}
+
+function openIn(
+  overlays: OverlayBack,
+  { staysOpenFor = 0 }: { readonly staysOpenFor?: number } = {},
+) {
+  const element = document.createElement("div");
+  element.dataset["state"] = "open";
+  let backs = 0;
+  const close = (): void => {
+    element.dataset["state"] = "closed";
+  };
+  element.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      backs += 1;
+      if (backs > staysOpenFor) {
+        close();
+      }
+    }
+  });
+  closesOnBackIn(overlays)(element);
+  return {
+    close,
+    backs: () => backs,
+    isOpen: () => element.dataset["state"] === "open",
+  };
+}
+
+const BUSY = { staysOpenFor: Infinity };
+
+for (const presses of [2, 3, 4]) {
+  test(`keeps a busy overlay and its page through ${String(presses)} Backs asked for before the page handles the first`, async () => {
+    const at = browser();
+    const dialog = openIn(at.overlays, BUSY);
+
+    at.pressBack(presses);
+    await at.settle();
+
+    expect(dialog.isOpen()).toBe(true);
+    expect([at.page(), at.entry(), at.overlayEntries()]).toEqual([
+      "/settings/backups",
+      "/settings/backups",
+      1,
+    ]);
+    expect(at.overlays.willTakeBack()).toBe(true);
+  });
+}
+
+test("gives back exactly the entries a busy overlay took once it ends, so one Back then leaves", async () => {
+  const at = browser();
+  const dialog = openIn(at.overlays, BUSY);
+  at.pressBack(2);
+  await at.settle();
+
+  dialog.close();
+  await at.settle();
+  const entriesLeft = at.overlayEntries();
+  at.pressBack();
+  await at.settle();
+
+  expect([entriesLeft, at.page()]).toEqual([0, "/settings"]);
+});
+
+test("keeps the page when an overlay that stayed open for the first of two quick Backs closes for the second", async () => {
+  const at = browser();
+  const search = openIn(at.overlays, { staysOpenFor: 1 });
+
+  at.pressBack(2);
+  await at.settle();
+
+  expect([search.isOpen(), search.backs()]).toEqual([false, 2]);
+  expect([at.page(), at.entry(), at.overlayEntries()]).toEqual([
+    "/settings/backups",
+    "/settings/backups",
+    0,
+  ]);
+});
+
+test("closes an overlay for the first of two quick Backs and leaves the page for the second", async () => {
+  const at = browser();
+  const dialog = openIn(at.overlays);
+
+  at.pressBack(2);
+  await at.settle();
+
+  expect([dialog.isOpen(), at.page()]).toEqual([false, "/settings"]);
+});
+
+test("keeps an entry for a sheet under a busy dialog after quick Backs", async () => {
+  const at = browser();
+  const sheet = openIn(at.overlays);
+  const dialog = openIn(at.overlays, BUSY);
+
+  at.pressBack(2);
+  await at.settle();
+  const entriesWhileBusy = at.overlayEntries();
+  dialog.close();
+  await at.settle();
+  at.pressBack();
+  await at.settle();
+
+  expect(entriesWhileBusy).toBe(2);
+  expect([sheet.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+    false,
+    "/settings/backups",
+    0,
+  ]);
+});
+
+test("returns to the page itself when a quick Back lands on a change of state SvelteKit starts no navigation for", async () => {
+  const at = browser();
+  const dialog = openIn(at.overlays, BUSY);
+
+  at.pressBack(2);
+  await at.settle(false);
+
+  expect([dialog.isOpen(), at.entry(), at.overlayEntries()]).toEqual([
+    true,
+    "/settings/backups",
+    1,
+  ]);
+});
+
+test("gives back the entry a busy overlay takes again before a navigation that starts while its page is returned to", async () => {
+  const at = browser();
+  openIn(at.overlays, BUSY);
+  at.pressBack(2);
+  await at.landNext();
+  await at.landNext();
+  const landedOn = at.entry();
+
+  const mustGiveBack = at.overlays.mustGiveBackBeforeLeaving();
+  const left = at.overlays
+    .giveBack()
+    .then(() => [at.entry(), at.overlayEntries()]);
+  await at.settle();
+
+  expect([landedOn, mustGiveBack]).toEqual(["/settings", true]);
+  expect(await left).toEqual(["/settings/backups", 0]);
+});
+
+test("takes Back again when the step that returns to the page never lands", () => {
+  const delays = fakeDelays();
+  const { overlays, page } = overlayBack(true, delays.after);
+  const release = overlays.hold(
+    () => undefined,
+    undefined,
+    () => true,
+  );
+  page.navigateAway();
+
+  const isKept = overlays.keepsPageFrom(page.goBack());
+  const whileReturning = overlays.mustGiveBackBeforeLeaving();
+  release();
+  const listeningWhileReturning = page.listening();
+  delays.pass(GIVE_BACK_SETTLES_MS);
+
+  expect([isKept, whileReturning]).toEqual([true, true]);
+  expect(overlays.mustGiveBackBeforeLeaving()).toBe(false);
+  expect([listeningWhileReturning, page.listening()]).toEqual([1, 0]);
+});
+
+test("hands the entry of an overlay that closes to one that opens at the same moment, with no step through history", async () => {
+  const { overlays, page } = overlayBack();
+  let closed = 0;
+  const releaseMenu = overlays.hold(() => undefined);
+
+  releaseMenu();
+  overlays.hold(() => {
+    closed += 1;
+  });
+  await settle();
+  const entries = { ...page.entries };
+  page.goBack();
+
+  expect(entries).toMatchObject({ pushed: 1, backed: 0 });
+  expect(closed).toBe(1);
+});
+
+test("gives back the entries of two overlays that close as one opens, and then holds one of its own", async () => {
+  const at = browser();
+  const releaseSheet = at.overlays.hold(() => undefined);
+  const releaseMenu = at.overlays.hold(() => undefined);
+
+  releaseMenu();
+  releaseSheet();
+  const dialog = openIn(at.overlays);
+  await at.settle();
+  const entriesHeld = at.overlayEntries();
+  at.pressBack();
+  await at.settle();
+
+  expect(entriesHeld).toBe(1);
+  expect([dialog.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+    false,
+    "/settings/backups",
+    0,
+  ]);
+});
+
+test("will take back as soon as an overlay is open, though it waits for its entry", async () => {
+  const { overlays } = overlayBack();
+  const waiting = follower();
+  const releaseMenu = overlays.hold(() => undefined);
+  releaseMenu();
+  await settle();
+  const whileClosing = overlays.willTakeBack();
+
+  overlays.hold(() => undefined, waiting);
+  overlays.followBack(STARTED);
+
+  expect([whileClosing, overlays.willTakeBack()]).toEqual([false, true]);
+  expect(waiting.steps).toEqual([STARTED]);
+});
+
+async function closeMenu(at: ReturnType<typeof browser>): Promise<void> {
+  openIn(at.overlays).close();
+  await settle();
+}
+
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`closes what opened after a menu for one Back pressed while the menu's step is on its way in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays);
+
+    at.pressBack();
+    await at.settle();
+
+    expect(dialog.backs()).toBe(1);
+    expect([dialog.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+      false,
+      "/settings/backups",
+      0,
+    ]);
+    expect(at.stepsAsked()).toEqual([-1, -1]);
+  });
+
+  test(`closes what opened after a menu for a Back pressed before it opened in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+
+    at.pressBack();
+    const dialog = openIn(at.overlays);
+    await at.settle();
+
+    expect([dialog.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+      false,
+      "/settings/backups",
+      0,
+    ]);
+  });
+
+  test(`closes what opened after a menu and then leaves for two Backs pressed while the menu's step is on its way in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays);
+
+    at.pressBack(2);
+    await at.settle();
+
+    expect([dialog.isOpen(), at.page(), at.entry()]).toEqual([
+      false,
+      "/settings",
+      "/settings",
+    ]);
+  });
+
+  test(`leaves for a second Back pressed while the one that waited is on its way in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays);
+    at.pressBack();
+    await at.landNext();
+
+    at.pressBack();
+    await at.settle();
+
+    expect([dialog.isOpen(), at.page()]).toEqual([false, "/settings"]);
+  });
+
+  test(`leaves the page once for one Back pressed while a menu's step is on its way and nothing opened in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+
+    at.pressBack();
+    await at.settle();
+
+    expect([at.page(), at.entry()]).toEqual(["/settings", "/settings"]);
+    expect(at.stepsAsked()).toEqual([-1, -1]);
+  });
+
+  test(`keeps a busy overlay and its page through two Backs that waited in ${engine}`, async () => {
+    const at = browser(engine);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays, BUSY);
+
+    at.pressBack(2);
+    await at.settle();
+
+    expect([dialog.isOpen(), dialog.backs()]).toEqual([true, 2]);
+    expect([at.page(), at.entry(), at.overlayEntries()]).toEqual([
+      "/settings/backups",
+      "/settings/backups",
+      1,
+    ]);
+  });
+}
+
+test("lets a Back through at once while nothing is closing", async () => {
+  const at = browser();
+  const waits = [at.overlays.makesBackWait(() => undefined)];
+  await closeMenu(at);
+  await at.settle();
+  openIn(at.overlays);
+
+  waits.push(at.overlays.makesBackWait(() => undefined));
+
+  expect(waits).toEqual([false, false]);
+});
+
+test("makes a Back that waited once the step it waited for is given up", async () => {
+  const at = browser();
+  await closeMenu(at);
+  at.pressBack();
+  at.loseSteps();
+  await at.settle();
+  const whileWaiting = at.stepsAsked();
+
+  at.delays.pass(GIVE_BACK_SETTLES_MS);
+  await at.settle();
+
+  expect([whileWaiting, at.stepsAsked()]).toEqual([[-1], [-1, -1]]);
+});
+
+test("makes the next Back that waited when the one before it never lands, and then lets Backs through again", async () => {
+  const at = browser();
+  await closeMenu(at);
+  at.pressBack(2);
+  await at.landNext();
+  at.loseSteps();
+  await at.settle();
+
+  at.delays.pass(GIVE_BACK_SETTLES_MS);
+  await at.settle();
+
+  expect(at.page()).toBe("/settings");
+  expect(at.stepsAsked()).toEqual([-1, -1, -1]);
+  expect(at.overlays.makesBackWait(() => undefined)).toBe(false);
+});
+
+test("counts an overlay that waits for its entry as an entry to come, and each Back that waits as one taken", async () => {
+  const at = browser();
+  const toCome = [at.overlays.entriesToCome()];
+  await closeMenu(at);
+  toCome.push(at.overlays.entriesToCome());
+
+  const dialog = openIn(at.overlays);
+  toCome.push(at.overlays.entriesToCome());
+  at.pressBack();
+  toCome.push(at.overlays.entriesToCome());
+  at.pressBack();
+  toCome.push(at.overlays.entriesToCome());
+  await at.settle();
+  toCome.push(at.overlays.entriesToCome());
+
+  expect(toCome).toEqual([0, 0, 1, 0, -1, 0]);
+  expect(dialog.isOpen()).toBe(false);
+});
+
+test("counts no entry to come for an overlay that has its own, was handed one or is being left", async () => {
+  const { overlays } = overlayBack();
+  const release = overlays.hold(() => undefined);
+  const whileOpen = overlays.entriesToCome();
+  release();
+  overlays.hold(() => undefined);
+  await settle();
+  const onceHandedOver = overlays.entriesToCome();
+  void overlays.giveBack();
+  overlays.hold(() => undefined);
+  const openedWhileLeaving = overlays.entriesToCome();
+  void overlays.giveBack();
+
+  expect([whileOpen, onceHandedOver, openedWhileLeaving]).toEqual([0, 0, 1]);
+  expect(overlays.entriesToCome()).toBe(0);
+});
+
+for (const { when, landsFirst } of [
+  { when: "its entry was given back", landsFirst: true },
+  { when: "the step back is still on its way", landsFirst: false },
+]) {
+  test(`has Back close an overlay again that was left for a page called off once ${when}`, async () => {
+    const at = browser();
+    const search = openIn(at.overlays);
+    void at.overlays.giveBack();
+    if (landsFirst) {
+      await at.settle();
+    }
+
+    at.overlays.holdAgain();
+    await at.settle();
+    const entriesHeld = at.overlayEntries();
+    at.pressBack();
+    await at.settle();
+
+    expect(entriesHeld).toBe(1);
+    expect(search.isOpen()).toBe(false);
+    expect([at.page(), at.overlayEntries()]).toEqual(["/settings/backups", 0]);
+  });
+}
+
+/** What a closing menu leaves on its way, with a Back pressed over it that counts how often it was made. */
+async function backOverAClosingMenu(presses: number) {
+  const delays = fakeDelays();
+  const { overlays, page } = overlayBack(true, delays.after);
+  const release = overlays.hold(() => undefined);
+  release();
+  await settle();
+  const made = { backs: 0 };
+  for (let press = 0; press < presses; press += 1) {
+    overlays.makesBackWait(() => {
+      made.backs += 1;
+    });
+  }
+  return { overlays, page, delays, made };
+}
+
+test("has a Back that waited wait again for what closes just as its turn comes", async () => {
+  const { overlays, page, delays, made } = await backOverAClosingMenu(1);
+  const release = overlays.hold(() => undefined);
+  page.goBack();
+  release();
+  await settle();
+
+  delays.pass(0);
+  const whileClosing = made.backs;
+  page.goBack();
+  delays.pass(0);
+
+  expect(page.entries.steps).toEqual([1, 1]);
+  expect([whileClosing, made.backs]).toEqual([0, 1]);
+});
+
+test("has a Back that waited wait for the page to come back to itself from the Back before it", async () => {
+  const { page, delays, made } = await backOverAClosingMenu(2);
+  page.goBack();
+  delays.pass(0);
+  const first = made.backs;
+  page.goBack();
+  page.steps(true);
+  delays.pass(0);
+  const whileReturning = made.backs;
+
+  page.steps(false);
+  page.goBack();
+  delays.pass(0);
+
+  expect([first, whileReturning, made.backs]).toEqual([1, 1, 2]);
+});
+
+test("makes a Back that waited for a step that never lands", async () => {
+  const { page, delays, made } = await backOverAClosingMenu(1);
+  page.goBack();
+  page.steps(true);
+  delays.pass(0);
+  page.steps(false);
+
+  delays.pass(GIVE_BACK_SETTLES_MS);
+  delays.pass(0);
+
+  expect(made.backs).toBe(1);
+});
+
+test("lets the Back after two that waited through at once, though the first closed all there was and SvelteKit starts no navigation for the second", async () => {
+  const at = browser();
+  await closeMenu(at);
+  const dialog = openIn(at.overlays);
+
+  at.pressBack(2);
+  await at.settle(false);
+
+  expect([dialog.isOpen(), at.page()]).toEqual([false, "/settings"]);
+  expect(at.overlays.makesBackWait(() => undefined)).toBe(false);
+});
+
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`hands a sheet's entry over while the menu on it is still giving its own back in ${engine}`, async () => {
+    const at = browser(engine);
+    const sheet = openIn(at.overlays);
+    await closeMenu(at);
+    const dialog = openIn(at.overlays);
+    sheet.close();
+    await at.settle();
+    const entriesHeld = at.overlayEntries();
+
+    at.pressBack();
+    await at.settle();
+
+    expect(at.stepsAsked()).toEqual([-1, -1]);
+    expect(entriesHeld).toBe(1);
+    expect([dialog.isOpen(), at.page(), at.overlayEntries()]).toEqual([
+      false,
+      "/settings/backups",
+      0,
+    ]);
+  });
+}

@@ -21,11 +21,12 @@ export interface AutoScrollLook {
   readonly speedButton: string;
   readonly stopButton: string;
   readonly hasKitIcons: boolean;
+  readonly role: "region" | "toolbar";
 }
 
 const GLASS_LOOK: AutoScrollLook = {
   place:
-    "absolute inset-x-reader-bar-inline inset-be-reader-bar-bottom expanded:inset-x-lg expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-auto-bar",
+    "absolute inset-s-reader-bar-start inset-e-reader-bar-end inset-be-reader-bar-bottom expanded:inset-x-reader-dock-side expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-auto-bar",
   tucked: null,
   bar: cn(
     READER_GLASS,
@@ -43,11 +44,12 @@ const GLASS_LOOK: AutoScrollLook = {
   speedButton: READER_BUTTON,
   stopButton: READER_BUTTON,
   hasKitIcons: false,
+  role: "region",
 };
 
 const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
   place:
-    "absolute inset-x-lg inset-be-reader-auto-bar-bottom motion-reader:transition-[opacity,translate,visibility] motion-reader:duration-fade motion-reader:ease-out",
+    "absolute inset-s-reader-side-start inset-e-reader-side-end inset-be-reader-auto-bar-bottom motion-reader:transition-[opacity,translate,visibility] motion-reader:duration-fade motion-reader:ease-out",
   tucked: "pointer-events-none invisible translate-y-md opacity-0",
   bar: "flex items-center gap-md rounded-full bg-native-top-bar-scrolled p-sm text-foreground shadow-native-toolbar-lift",
   leadsWithToggle: true,
@@ -68,6 +70,7 @@ const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
     "rounded-full text-foreground block-native-target inline-native-target",
   ),
   hasKitIcons: true,
+  role: "toolbar",
 };
 
 const PHONE_LOOKS = {

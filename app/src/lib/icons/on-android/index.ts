@@ -1,5 +1,6 @@
 import type * as Lucide from "@lucide/svelte/icons";
 import AppWindowOnAndroid from "./AppWindow.svelte";
+import ArchiveArrowUpOnAndroid from "./ArchiveArrowUp.svelte";
 import ArrowDownOnAndroid from "./ArrowDown.svelte";
 import ArrowDownUpOnAndroid from "./ArrowDownUp.svelte";
 import ArrowLeftOnAndroid from "./ArrowLeft.svelte";
@@ -117,6 +118,7 @@ import ZoomOutOnAndroid from "./ZoomOut.svelte";
 export * from "@lucide/svelte/icons";
 
 export const AppWindow: typeof Lucide.AppWindow = AppWindowOnAndroid;
+export const ArchiveArrowUp: typeof Lucide.ArchiveArrowUp = ArchiveArrowUpOnAndroid;
 export const ArrowDown: typeof Lucide.ArrowDown = ArrowDownOnAndroid;
 export const ArrowDownUp: typeof Lucide.ArrowDownUp = ArrowDownUpOnAndroid;
 export const ArrowLeft: typeof Lucide.ArrowLeft = ArrowLeftOnAndroid;

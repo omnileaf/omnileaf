@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    BackupPlace, BackupRun, FailureKind, KeptBackup, Making, RecentBackup, SharedTurn, back_up_now,
-    drop_before_restore, folder::HomeFolders, keep_before_restore, recent,
+    BackupPlace, BackupRun, FailureKind, KeptBackup, LeftInHome, Making, RecentBackup, SharedTurn,
+    back_up_now, drop_before_restore, folder::HomeFolders, keep_before_restore, left_in_home,
+    recent, travelled::adopt_travelled,
 };
 
 /// What the app asks of the backup folders, which it reaches through the Android side since only that side can reach a folder picked on Android.
@@ -21,6 +22,8 @@ pub enum FolderRequest {
         copy: KeptBackup,
     },
     Recent,
+    /// Finds the newest backups an earlier install left in the home folder.
+    LeftInHome,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +42,9 @@ pub enum FolderReply {
     Recent {
         backups: Vec<RecentBackup>,
     },
+    LeftInHome {
+        backups: Vec<LeftInHome>,
+    },
     /// The Android side or the engine stopped on an error of its own before answering.
     Crashed,
 }
@@ -52,6 +58,8 @@ pub enum BackUpNow {
     },
     /// The library holds nothing a restore would bring back beyond its home folder's name and its preferences.
     NothingToBackUp,
+    /// A restore replaced the library while the backup of it was being written.
+    Stopped,
     Failed {
         failure: FailureKind,
     },
@@ -62,6 +70,7 @@ impl From<BackupRun> for BackUpNow {
         match run {
             BackupRun::Written(place) => Self::Written { place },
             BackupRun::NothingToBackUp => Self::NothingToBackUp,
+            BackupRun::Overtaken => Self::Stopped,
             BackupRun::Failed(failure) => Self::Failed { failure },
             BackupRun::Off
             | BackupRun::NotDue
@@ -69,8 +78,7 @@ impl From<BackupRun> for BackUpNow {
             | BackupRun::WaitsForUpgrade
             | BackupRun::NoLibrary
             | BackupRun::FromNewerApp
-            | BackupRun::Unchanged
-            | BackupRun::Overtaken => Self::Failed {
+            | BackupRun::Unchanged => Self::Failed {
                 failure: FailureKind::Unwritable,
             },
         }
@@ -104,8 +112,16 @@ pub fn answer(
             drop_before_restore(data_folder, homes, folder_steps, &copy);
             FolderReply::Dropped
         }
-        FolderRequest::Recent => FolderReply::Recent {
-            backups: recent(data_folder, homes, &making.device),
+        FolderRequest::Recent => {
+            if let Ok(_folder_steps) = folder_steps.try_lock() {
+                adopt_travelled(data_folder);
+            }
+            FolderReply::Recent {
+                backups: recent(data_folder, homes, &making.device),
+            }
+        }
+        FolderRequest::LeftInHome => FolderReply::LeftInHome {
+            backups: left_in_home(data_folder, homes),
         },
     }
 }

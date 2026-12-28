@@ -69,7 +69,7 @@ for (const { system, loading, turn } of MOTION_CASES) {
 
 const ARC_SHARE = 28;
 const TRACK_GAP = 6;
-const RING = 2;
+const RING = 1.6;
 
 function androidPhone(theme: "light" | "dark" = "light"): void {
   document.documentElement.dataset.theme = theme;
@@ -102,7 +102,7 @@ afterEach(() => {
 });
 
 test.each(["light", "dark"] as const)(
-  "draws Material's circular indicator on an Android phone, %s: a short accent arc on a 2px ring, with no track",
+  "draws Material's circular indicator on an Android phone, %s: a short accent arc on a 1.6px ring, with no track",
   async (theme) => {
     await page.viewport(390, 800);
     androidPhone(theme);

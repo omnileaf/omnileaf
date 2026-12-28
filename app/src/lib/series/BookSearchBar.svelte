@@ -64,7 +64,7 @@
     aria-label={m.series_find_book()}
     placeholder={m.series_find_book()}
     value={search}
-    class="no-search-cancel text-native-search-field/native-search-field font-native-search-field tracking-native-search-field text-foreground"
+    class="no-search-cancel text-native-search-field/native-search-field font-native-search-field tracking-native-search-field text-foreground android:max-medium:tracking-native-row-title"
     oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
       onSearch(event.currentTarget.value);
     }}

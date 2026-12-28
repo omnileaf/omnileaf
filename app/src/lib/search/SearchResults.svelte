@@ -39,6 +39,7 @@
     listId,
     activeKey,
     onRevealReady,
+    onActiveOptionChange,
     onOpen,
     onSelect,
     onFind,
@@ -55,6 +56,7 @@
     usesStandIns: boolean;
     listId: string;
     activeKey: string | undefined;
+    onActiveOptionChange?: ((id: string | undefined) => void) | undefined;
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     onOpen: (series: LibrarySeries) => void;
     onSelect: (series: LibrarySeries) => void;
@@ -189,7 +191,13 @@
           look.line,
         ]}
       >
-        {@render marked(why, away)}
+        {#each why as { parts, isName }, index (index)}
+          {#if isName}
+            <bdi>{@render marked(parts, away)}</bdi>
+          {:else}
+            {@render marked(parts, away)}
+          {/if}
+        {/each}
       </svelte:element>
     {/if}
     <svelte:element
@@ -269,6 +277,7 @@
   </h2>
   <VirtualGrid
     {onRevealReady}
+    {onActiveOptionChange}
     id={listId}
     items={found}
     key={(one: FoundSeries) => one.series.id}

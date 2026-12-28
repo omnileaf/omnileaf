@@ -13,6 +13,7 @@
     foldingBarLook,
     hasLargeTitle as hasLargeTitleOn,
     NATIVE_TOP_BAR,
+    TOP_BAR_FADE,
   } from "#lib/page/top-bar.ts";
 
   import ScreenshotModeLabel from "./ScreenshotModeLabel.svelte";
@@ -142,7 +143,8 @@
     bind:offsetHeight={folding.height}
     data-title-bar
     class={cn(
-      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex shrink-0 items-center pe-page-end pbs-page-top pbe-xs motion-safe:transition-colors motion-safe:duration-fade",
+      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex shrink-0 items-center pe-page-end pbs-page-top pbe-xs",
+      TOP_BAR_FADE.colors,
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
@@ -158,7 +160,8 @@
     <span
       aria-hidden="true"
       class={[
-        "pointer-events-none truncate min-inline-none motion-safe:transition-opacity motion-safe:duration-fade",
+        "pointer-events-none truncate min-inline-none",
+        TOP_BAR_FADE.opacity,
         leading === undefined && "flex-1",
         foldingBar.title,
         NATIVE_TOP_BAR.barTitle,

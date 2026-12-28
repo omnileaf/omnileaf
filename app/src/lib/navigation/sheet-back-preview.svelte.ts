@@ -6,7 +6,8 @@ import {
   type PreviewScheduler,
 } from "./android-back-preview.svelte";
 import { easedBackProgress } from "./back-progress";
-import { ANDROID_BACK_SPRING, type BackGestureStep } from "./back-preview";
+import { ANDROID_BACK_SPRING } from "./android-system-motion";
+import type { BackGestureStep } from "./back-preview";
 import {
   type SheetBackShape,
   type SheetBackSize,
