@@ -956,7 +956,7 @@
     },
     {
       "name": "field-offset",
-      "version": "0.3.6",
+      "version": "0.3.8",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         41
