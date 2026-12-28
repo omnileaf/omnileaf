@@ -178,6 +178,13 @@ async function openBookFrom(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
+/** Focuses the button first: the controls go a few seconds after the book opens, and focus brings and keeps them. */
+async function openTheMenu(page: Page): Promise<void> {
+  const more = page.getByRole("button", { name: READER_MORE });
+  await more.focus();
+  await more.click();
+}
+
 async function expectReaderAtRest(page: Page): Promise<void> {
   await expect(readerScreen(page)).toHaveCSS("transform", "none");
   await expect(readerScreen(page)).toHaveCSS("border-top-left-radius", "0px");
@@ -423,7 +430,7 @@ test("keeps the reader still while a back swipe belongs to a menu open in it", a
   await keepSettings(page, {});
   await openSeriesScrolledDown(page);
   await openBookFrom(page);
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await openTheMenu(page);
   const menu = page.getByRole("menu").or(page.getByRole("dialog")).first();
   await expect(menu).toBeVisible();
 
