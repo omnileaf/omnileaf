@@ -446,6 +446,7 @@ pub(crate) mod tests {
         }
 
         /// Answers for that file only after so long, each time it is asked for it.
+        #[cfg(target_os = "linux")]
         pub(crate) fn answer_late_for(&self, file: &File, after: Duration) {
             let inode = file.metadata().unwrap().ino();
             self.order(|orders| orders.answers_after = Some((inode, after)));
