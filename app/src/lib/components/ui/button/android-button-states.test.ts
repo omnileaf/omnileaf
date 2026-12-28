@@ -293,10 +293,10 @@ test("holds a pressed Android button's corners still when navigation animations 
   expect(durations.at(-1)).toBe("0s");
 });
 
-const SPINNER_SIZE = 18;
+const SPINNER_SIZE = { small: 20, regular: 20, large: 24 } as const;
 
-for (const size of Object.keys(RESTING_RADIUS)) {
-  test(`keeps a busy ${size} Android button's spinner at its own size`, async () => {
+for (const [size, spinnerSize] of Object.entries(SPINNER_SIZE)) {
+  test(`gives a busy ${size} Android button a ${String(spinnerSize)}px spinner, as large as its icon`, async () => {
     const button = await renderButton("android", "light", {
       variant: "primary",
       size,
@@ -307,7 +307,7 @@ for (const size of Object.keys(RESTING_RADIUS)) {
     await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
     const spinner = button.querySelector("[data-slot=spinner]");
 
-    expect(spinner?.getBoundingClientRect().width).toBe(SPINNER_SIZE);
+    expect(spinner?.getBoundingClientRect().width).toBe(spinnerSize);
   });
 }
 

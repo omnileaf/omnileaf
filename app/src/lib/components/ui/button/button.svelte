@@ -50,10 +50,25 @@
 
   const BUSY_ICON_SIZE = 18;
   const MACOS_BUSY_ICON_SIZE = 13;
+  const ANDROID_BUSY_ICON_SIZES = {
+    small: 20,
+    regular: 20,
+    large: 24,
+  } as const satisfies Record<ButtonSize, number>;
 
   const platform = currentPlatform();
-  const busyIconSize =
-    platform === "macos" ? MACOS_BUSY_ICON_SIZE : BUSY_ICON_SIZE;
+  const busyIconSize = $derived.by(() => {
+    switch (platform) {
+      case "android":
+        return ANDROID_BUSY_ICON_SIZES[size];
+      case "macos":
+        return MACOS_BUSY_ICON_SIZE;
+      case "ios":
+      case "linux":
+      case "windows":
+        return BUSY_ICON_SIZE;
+    }
+  });
   const width = new WindowWidth();
   const classes = $derived(
     look === undefined
