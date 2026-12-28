@@ -1,19 +1,29 @@
 <script lang="ts">
   import { Check } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
+  import type { Snippet } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { CONTENT_DIALOG_PAGE } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import {
+    ROW_SUBTITLE_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import {
     RadioGroup,
     RadioGroupItem,
   } from "#lib/components/ui/radio-group/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import type { LibraryFolder } from "#lib/ipc/bindings.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
+  import DialogPageBar from "#lib/page/DialogPageBar.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
   import {
     folderReadingOrder,
     type FolderReadingOrder,
@@ -56,7 +66,16 @@
     leftToRight: m.folder_order_comics_hint,
     longStrip: m.folder_order_vertical_hint,
   };
+  const icons = {
+    global: "settings",
+    automatic: "sparkles",
+    rightToLeft: "arrow-left",
+    leftToRight: "arrow-right",
+    longStrip: "arrow-down",
+  } as const satisfies Record<FolderReadingOrder, IconName>;
   const CHECK_SIZE = 18;
+  const CHOICE_ICON_SIZE = 24;
+  const android = new AndroidPhone();
   let choice: FolderReadingOrder = $derived(
     folderReadingOrder(folder) ?? "global",
   );
@@ -77,62 +96,123 @@
 >
   <ModalContent
     wideClass="inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card p-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
-    phoneClass="gap-lg rounded-ss-confirm-sheet rounded-se-confirm-sheet px-sheet-inline pbe-page-bottom max-block-dialog-limit"
+    phoneLook={android.isOn ? "dialog" : "drawer"}
+    phoneClass={android.isOn
+      ? CONTENT_DIALOG_PAGE
+      : "gap-lg rounded-ss-confirm-sheet rounded-se-confirm-sheet px-sheet-inline pbe-page-bottom max-block-dialog-limit"}
     onDismiss={onClose}
     {onCloseAutoFocus}
   >
-    <DialogTitle
-      class="text-dialog-title font-bold max-medium:text-sheet-title"
-    >
-      {m.folder_order_title()}
-    </DialogTitle>
-    <div class="overflow-auto min-block-none">
-      <div class="flex flex-col gap-md">
+    {#if android.isOn}
+      <DialogPageBar title={m.folder_order_title()} onBack={onClose} />
+      <div
+        class="flex flex-1 flex-col gap-md overflow-auto px-lg pbs-sm min-block-none"
+      >
         <FolderWell title={name} />
         <Dialog.Description class="text-dialog-body text-muted">
           {m.folder_order_intro()}
         </Dialog.Description>
-        <RadioGroup
-          options={choices}
-          chosen={choice}
-          onChoose={(value: FolderReadingOrder) => {
-            choice = value;
-          }}
-          aria-label={m.folder_order_title()}
-          class="flex flex-col gap-xs p-xs"
-        >
-          {#each choices as option (option)}
-            <RadioGroupItem
-              value={option}
-              class="flex items-center justify-between gap-sm rounded-control border border-border px-md py-xs text-start min-block-touch-target aria-checked:border-accent aria-checked:bg-well"
-            >
-              <span class="flex flex-col">
-                <span class="text-body font-semibold">{title[option]()}</span>
-                <span class="text-footnote text-muted">{detail[option]()}</span>
-              </span>
-              {#if choice === option}
-                <Check
-                  size={CHECK_SIZE}
-                  aria-hidden="true"
-                  class="shrink-0 text-accent"
-                />
-              {/if}
-            </RadioGroupItem>
-          {/each}
-        </RadioGroup>
+        {@render choiceList("flex flex-col gap-xs", rowChoice)}
+        <NoticeRoom />
       </div>
-      <NoticeRoom />
-    </div>
-    <div
-      {@attach marksAndroidPhoneActionRow}
-      class="flex flex-wrap justify-end gap-sm"
-    >
-      <Button look="dialog-secondary" onclick={onClose}>
-        {m.library_cancel()}
-      </Button>
-      <Button look="dialog-primary" onclick={save}>
-        {m.folder_order_save()}
-      </Button>
-    </div>
+      <div
+        {@attach marksAndroidPhoneActionRow}
+        class="flex flex-none flex-col px-lg pbs-lg pbe-sheet-bottom"
+      >
+        <Button variant="primary" size="large" onclick={save}>
+          {m.folder_order_done()}
+        </Button>
+      </div>
+    {:else}
+      <DialogTitle
+        class="text-dialog-title font-bold max-medium:text-sheet-title"
+      >
+        {m.folder_order_title()}
+      </DialogTitle>
+      <div class="overflow-auto min-block-none">
+        <div class="flex flex-col gap-md">
+          <FolderWell title={name} />
+          <Dialog.Description class="text-dialog-body text-muted">
+            {m.folder_order_intro()}
+          </Dialog.Description>
+          {@render choiceList("flex flex-col gap-xs p-xs", outlinedChoice)}
+        </div>
+        <NoticeRoom />
+      </div>
+      <div
+        {@attach marksAndroidPhoneActionRow}
+        class="flex flex-wrap justify-end gap-sm"
+      >
+        <Button look="dialog-secondary" onclick={onClose}>
+          {m.library_cancel()}
+        </Button>
+        <Button look="dialog-primary" onclick={save}>
+          {m.folder_order_save()}
+        </Button>
+      </div>
+    {/if}
   </ModalContent>
 </Dialog.Root>
+
+{#snippet choiceList(
+  className: string,
+  row: Snippet<[option: FolderReadingOrder]>,
+)}
+  <RadioGroup
+    options={choices}
+    chosen={choice}
+    onChoose={(value: FolderReadingOrder) => {
+      choice = value;
+    }}
+    aria-label={m.folder_order_title()}
+    class={className}
+  >
+    {#each choices as option (option)}
+      {@render row(option)}
+    {/each}
+  </RadioGroup>
+{/snippet}
+
+{#snippet outlinedChoice(option: FolderReadingOrder)}
+  <RadioGroupItem
+    value={option}
+    class="flex items-center justify-between gap-sm rounded-control border border-border px-md py-xs text-start min-block-touch-target aria-checked:border-accent aria-checked:bg-well"
+  >
+    <span class="flex flex-col">
+      <span class="text-body font-semibold">{title[option]()}</span>
+      <span class="text-footnote text-muted">{detail[option]()}</span>
+    </span>
+    {#if choice === option}
+      <Check
+        size={CHECK_SIZE}
+        aria-hidden="true"
+        class="shrink-0 text-accent"
+      />
+    {/if}
+  </RadioGroupItem>
+{/snippet}
+
+{#snippet rowChoice(option: FolderReadingOrder)}
+  <RadioGroupItem
+    value={option}
+    class="flex items-center gap-lg rounded-android-md p-md text-start text-foreground min-block-touch-target aria-checked:bg-accent-soft aria-checked:text-on-accent-soft"
+  >
+    <Icon name={icons[option]} size={CHOICE_ICON_SIZE} class="shrink-0" />
+    <span class="flex flex-1 flex-col min-inline-none">
+      <span class={ROW_TITLE_TYPE}>{title[option]()}</span>
+      <span class={[ROW_SUBTITLE_TYPE, choice !== option && "text-muted"]}>
+        {detail[option]()}
+      </span>
+    </span>
+    {#if choice === option}
+      <Icon name="circle-check" size={CHOICE_ICON_SIZE} class="shrink-0" />
+    {:else}
+      <span
+        aria-hidden="true"
+        class="flex shrink-0 p-2xs block-xl inline-xl *:flex-1 *:rounded-full *:border-2 *:border-accent"
+      >
+        <span></span>
+      </span>
+    {/if}
+  </RadioGroupItem>
+{/snippet}

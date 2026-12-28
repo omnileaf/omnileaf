@@ -12,6 +12,7 @@ import {
   expectOnlyTheFailureNotice,
   refused,
 } from "./failed-actions.ts";
+import { saveButton } from "./folder-order-dialog.ts";
 import {
   CommandFailure,
   emitFakeEvent,
@@ -464,7 +465,7 @@ for (const masked of [false, true]) {
         const dialog = page.getByRole("dialog", { name: "Reading order" });
         await expect(dialog).toBeVisible();
         await dialog.getByRole("radio", { name: /^Manga/ }).click();
-        await dialog.getByRole("button", { name: "Save" }).click();
+        await saveButton(dialog).click();
         await expect(offers).toHaveCount(folders.length - 1);
         if (masked) {
           await expect(offers).not.toHaveAccessibleName(first ?? "");

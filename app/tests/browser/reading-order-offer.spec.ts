@@ -2,6 +2,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import { idOf, scrollToTop } from "./deep-library.ts";
+import { saveButton } from "./folder-order-dialog.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
@@ -399,7 +400,7 @@ test("chooses the reading order from the notice and forgets the offer", async ({
   const dialog = page.getByRole("dialog", { name: "Reading order" });
   await expect(dialog).toContainText(SHELF.name);
   await dialog.getByRole("radio", { name: /^Manga/ }).click();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await saveButton(dialog).click();
 
   await expect(dialog).toHaveCount(0);
   await expect(
