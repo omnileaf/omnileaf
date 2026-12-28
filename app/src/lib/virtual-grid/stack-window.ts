@@ -1,3 +1,4 @@
+import type { Lead } from "./lead";
 import type { Seen } from "./row-window";
 
 export interface Strides {
@@ -170,10 +171,14 @@ interface Placement {
 export function stackWindow(
   heights: RowHeights,
   seen: Seen,
-  extraRows: number,
+  extraRows: Lead | number,
   { shift = 0, keepsNearest = false }: Placement = {},
 ): StackWindow {
   const { count } = heights;
+  const { above, below } =
+    typeof extraRows === "number"
+      ? { above: extraRows, below: extraRows }
+      : extraRows;
   const reached = rowsAround(heights, {
     top: seen.top - shift,
     bottom: seen.bottom - shift,
@@ -182,8 +187,8 @@ export function stackWindow(
     ? { top: Math.min(reached.top, count), bottom: Math.max(reached.bottom, 0) }
     : reached;
   const lowest = shift < 0 ? firstRowInside(heights, shift) : 0;
-  const start = Math.min(Math.max(around.top - extraRows, lowest), count);
-  const end = Math.min(Math.max(around.bottom + extraRows, start), count);
+  const start = Math.min(Math.max(around.top - above, lowest), count);
+  const end = Math.min(Math.max(around.bottom + below, start), count);
   return {
     start,
     end,

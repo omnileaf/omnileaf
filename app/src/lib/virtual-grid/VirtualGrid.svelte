@@ -14,6 +14,7 @@
   import { beforeGliding, giveUpTheTop, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
   import { areaOf, HeldFocus, type HeldRow, holdRow } from "./held-row";
+  import { type Lead, LEAD_AT_REST, leadFor } from "./lead";
   import { type DrawnRow, listReorder } from "./list-reorder";
   import {
     type Anchor,
@@ -93,7 +94,6 @@
   } = $props();
 
   const ITEMS_BEFORE_MEASURING = 24;
-  const EXTRA_ROWS = 2;
   const NEAR_END_ROWS = 2;
   const UNKNOWN_SIZE = -1;
   const MOST_LOOKS_IN_A_FRAME = 4;
@@ -155,6 +155,7 @@
   let list = $state<HTMLUListElement | null>(null);
   let measure: Measure | undefined = $state.raw();
   let seen: Seen = $state({ top: 0, bottom: 0 });
+  let lead: Lead = $state.raw(LEAD_AT_REST);
   let timesMeasured = $state(0);
   /** How far the empty space above the rows has shrunk or grown for rows there that turned out another height than expected, so the ones on the screen stay put. */
   let shift = $state(0);
@@ -224,7 +225,7 @@
     const { start, end, before, size } = stackWindow(
       rows,
       drawnAround,
-      EXTRA_ROWS,
+      keeping === undefined ? lead : LEAD_AT_REST,
       { shift, keepsNearest: columns === 1 },
     );
     return {
@@ -392,7 +393,32 @@
 
   function seeNow(shownFrame: HTMLDivElement, scale: number): void {
     const top = -shownFrame.getBoundingClientRect().top / scale;
-    seen = { top, bottom: top + window.innerHeight / scale };
+    const now = { top, bottom: top + window.innerHeight / scale };
+    lead = leadTo(now);
+    seen = now;
+  }
+
+  function leadTo(now: Seen): Lead {
+    if (
+      heights === undefined ||
+      measure === undefined ||
+      lastShown === undefined
+    ) {
+      return LEAD_AT_REST;
+    }
+    if (now.top === seen.top) {
+      return lead;
+    }
+    const { first, end } = rowsShown({ heights, shift }, now);
+    return leadFor({
+      from: seen,
+      to: now,
+      drawnPast: {
+        above: first - drawn.start / measure.columns,
+        below: Math.ceil(drawn.end / measure.columns) - end,
+      },
+      rowSize: heights.expected,
+    });
   }
 
   function hasLeftPage(shownFrame: HTMLDivElement): boolean {
@@ -443,7 +469,7 @@
       return true;
     }
     const placed = { heights, shift };
-    const due = shiftDue(placed, seen, EXTRA_ROWS);
+    const due = shiftDue(placed, seen, LEAD_AT_REST.above);
     if (due === "none") {
       return false;
     }

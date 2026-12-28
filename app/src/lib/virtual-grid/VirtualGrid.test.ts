@@ -1798,6 +1798,56 @@ test("lays out none of its rows, several items to each, while they are far off t
     .toBe(0);
 });
 
+/** Scrolls a step a frame, and tells the least room below the rows on each step before they are drawn again, as on a page that scrolls on by itself. */
+async function emptyAsItScrollsOn(
+  list: Element,
+  step: number,
+  steps: number,
+): Promise<readonly number[]> {
+  const empty: number[] = [];
+  for (let taken = 0; taken < steps; taken += 1) {
+    window.scrollBy(0, step);
+    const { top, bottom } = list.getBoundingClientRect();
+    empty.push(Math.max(top, window.innerHeight - bottom, 0));
+    await nextFrame();
+    await nextFrame();
+  }
+  return empty;
+}
+
+test("has the rows a fast scroll comes to drawn before it gets there, both ways", async () => {
+  const { list, frame } = await renderCovers();
+  await jumpToRow(frame, MIDDLE_ROW);
+  const step = Math.round(window.innerHeight * 0.45);
+
+  const down = await emptyAsItScrollsOn(list.element(), step, 12);
+  const up = await emptyAsItScrollsOn(list.element(), -step, 12);
+
+  const none = Array.from({ length: 9 }, () => 0);
+  expect({ down: down.slice(3), up: up.slice(3) }).toEqual({
+    down: none,
+    up: none,
+  });
+});
+
+test("draws no more than a screen of rows ahead however fast it scrolls", async () => {
+  const { list, gap } = await renderCovers();
+  const most: number[] = [];
+
+  for (const screens of [0.2, 0.5, 1, 1.9, 5]) {
+    for (let taken = 0; taken < 4; taken += 1) {
+      window.scrollBy(0, window.innerHeight * screens);
+      await nextFrame();
+      await nextFrame();
+      most.push(list.element().childElementCount / COVER_COLUMNS);
+    }
+  }
+
+  const onScreen = Math.ceil(window.innerHeight / (SHORT_ROW + gap)) + 1;
+  const behind = 2;
+  expect(Math.max(...most)).toBeLessThanOrEqual(2 * onScreen + behind);
+});
+
 test("keeps the last rows of a list of single rows laid out while it is far above the screen", async () => {
   const { list } = await renderCovers({ columns: 1, rows: 20 });
   addSpace("after", 9000);
