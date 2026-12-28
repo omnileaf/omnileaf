@@ -2276,6 +2276,19 @@
   }
 }
 
+@utility room-for-one-line {
+  display: flex;
+  flex-direction: column;
+
+  &[data-label]::after {
+    content: attr(data-label) / "";
+    block-size: 0;
+    overflow: hidden;
+    visibility: hidden;
+    white-space: nowrap;
+  }
+}
+
 @utility measured-label {
   &[data-label]::after {
     content: attr(data-label) / "";

@@ -10,6 +10,8 @@
     previousLabel,
     nextLabel,
     status,
+    isCount,
+    position,
     onExit,
     onTurn,
     exit = $bindable(null),
@@ -19,6 +21,8 @@
     previousLabel: string;
     nextLabel: string;
     status: string;
+    isCount: boolean;
+    position: string | undefined;
     onExit: () => void;
     onTurn: (step: -1 | 1) => void;
     exit?: HTMLButtonElement | null;
@@ -37,18 +41,18 @@
 <div
   role="group"
   aria-label={label}
-  class="flex flex-wrap items-center justify-center gap-xs rounded-shadcn-control bg-card px-sm py-xs text-foreground shadow-raised max-inline-full"
+  class="flex flex-wrap items-center justify-center gap-xs rounded-shadcn-control bg-card p-xs text-foreground shadow-raised max-inline-full"
 >
   <Button
     bind:ref={exit}
     type="button"
     onkeydown={exitOnEscape}
-    class="min-block-touch-target"
+    class="px-md min-block-touch-target"
     onclick={onExit}
   >
     {m.reader_full_page()}
   </Button>
-  <div class="flex flex-1 items-center justify-center gap-xs">
+  <div class="flex flex-1 items-center justify-center gap-xs max-inline-full">
     <Button
       type="button"
       onkeydown={exitOnEscape}
@@ -61,9 +65,23 @@
     >
       <Previous aria-hidden="true" />
     </Button>
-    <span class="text-center text-small" role="status">
-      {status}
-    </span>
+    <div
+      data-label={isCount ? status : undefined}
+      class="room-for-one-line text-center text-small min-inline-none"
+    >
+      <div class="flex flex-wrap justify-center gap-x-xs overflow-clip">
+        <span role="status">{status}</span>
+        {#if position !== undefined}
+          <span
+            aria-hidden="true"
+            data-page-position
+            class="tabular-nums block-none"
+          >
+            {m.reader_page_after_book({ page: position })}
+          </span>
+        {/if}
+      </div>
+    </div>
     <Button
       type="button"
       onkeydown={exitOnEscape}
