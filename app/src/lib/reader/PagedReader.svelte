@@ -567,6 +567,8 @@
   const previewingSettings = $derived(
     chrome.usesSettingsDrawer && (isSettingsOpen || sheetHeight > 0),
   );
+  /** Grows the page back by itself once the drawer closes, as the drawer leaves faster and faster and would hand it the last tenth of its size in one frame. */
+  const growsBack = $derived(chrome.usesSettingsDrawer && !isSettingsOpen);
   const showsBars = $derived(controls.isShown && !previewingSettings);
   let areShortcutsOpen = $state(false);
   let isJumpOpen = $state(false);
@@ -3001,11 +3003,16 @@
       data-reader-preview
       style:transform={previewTransform(
         readerHeight,
-        sheetHeight,
+        growsBack ? 0 : sheetHeight,
         previewsOverPane ? commandBarHeight : safeTop,
       )}
       inert={coversPage || isTryingPreset}
-      class={["absolute inset-none", isPanelOpen && panelRoom]}
+      class={[
+        "absolute inset-none",
+        isPanelOpen && panelRoom,
+        growsBack &&
+          "motion-reader:transition-transform motion-reader:duration-sheet-in motion-reader:ease-emphasized",
+      ]}
       style:bottom={!showsModeBar
         ? undefined
         : `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`}
