@@ -19,6 +19,16 @@ const FRAMES_AHEAD = 2;
 
 export const LEAD_AT_REST: Lead = { above: REST_ROWS, below: REST_ROWS };
 
+export function isRestingLead({ above, below }: Lead): boolean {
+  return above === REST_ROWS && below === REST_ROWS;
+}
+
+/** Whether a list `size` px tall is further off the screen than any lead goes. */
+export function isOutOfReach({ top, bottom }: Seen, size: number): boolean {
+  const screen = bottom - top;
+  return bottom + screen < 0 || top - screen > size;
+}
+
 /** Draws as far ahead as the page may get before the next rows are drawn, going by how far it came since the last ones, since the browser scrolls on by itself meanwhile. */
 export function leadFor({ from, to, drawnPast, rowSize }: Moved): Lead {
   const moved = to.top - from.top;

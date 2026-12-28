@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { LEAD_AT_REST, leadFor } from "./lead";
+import { isOutOfReach, LEAD_AT_REST, leadFor } from "./lead";
 
 const SCREEN = 800;
 const ROW = 200;
@@ -38,3 +38,15 @@ test("keeps the rows drawn ahead as the page slows down", () => {
 test("draws nothing further ahead of a jump", () => {
   expect(moved(20_000)).toEqual(LEAD_AT_REST);
 });
+
+test.each([
+  { where: "more than a screen above it", top: -1601, isOut: true },
+  { where: "a screen above it", top: -1600, isOut: false },
+  { where: "a screen below it", top: 3800, isOut: false },
+  { where: "more than a screen below it", top: 3801, isOut: true },
+])(
+  "tells whether a list of 3000 px is out of reach from $where",
+  ({ top, isOut }) => {
+    expect(isOutOfReach({ top, bottom: top + SCREEN }, 3000)).toBe(isOut);
+  },
+);

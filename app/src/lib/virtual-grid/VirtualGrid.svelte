@@ -9,12 +9,18 @@
   } from "#lib/page/shown-scale.ts";
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
-  import { followScrolling } from "./after-scrolling";
+  import { afterScrolling, followScrolling } from "./after-scrolling";
   import { followFingers } from "./fingers";
   import { beforeGliding, giveUpTheTop, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
   import { areaOf, HeldFocus, type HeldRow, holdRow } from "./held-row";
-  import { type Lead, LEAD_AT_REST, leadFor } from "./lead";
+  import {
+    isOutOfReach,
+    isRestingLead,
+    type Lead,
+    LEAD_AT_REST,
+    leadFor,
+  } from "./lead";
   import { type DrawnRow, listReorder } from "./list-reorder";
   import {
     type Anchor,
@@ -174,6 +180,7 @@
   /** The rows the page itself has now, before any others chosen since are drawn. */
   let itemsOnPage: readonly Item[] | undefined;
   let stopWaitingForRest: (() => void) | undefined;
+  let stopWaitingToDropLead: (() => void) | undefined;
   let keeping: { readonly row: HeldRow; readonly scale: number } | undefined =
     $state.raw();
   let keepingDone: Promise<void> | undefined;
@@ -400,11 +407,21 @@
     const next = leadTo(now);
     if (next.above !== lead.above || next.below !== lead.below) {
       lead = next;
+      dropLeadAtRest();
     }
     seen = now;
     if (isMovingDown) {
       askScreensAhead(now);
     }
+  }
+
+  function dropLeadAtRest(): void {
+    stopWaitingToDropLead?.();
+    stopWaitingToDropLead = isRestingLead(lead)
+      ? undefined
+      : afterScrolling(() => {
+          lead = LEAD_AT_REST;
+        });
   }
 
   /** Asks for more items as the page moves on past the start of the list, and not before, so a list at rest reads no more than it shows. */
@@ -423,7 +440,8 @@
     if (
       heights === undefined ||
       measure === undefined ||
-      lastShown === undefined
+      lastShown === undefined ||
+      isOutOfReach(now, heights.offsetOf(heights.count))
     ) {
       return LEAD_AT_REST;
     }
@@ -1035,6 +1053,7 @@
       stopLayingOutPlainly();
       stopWaitingToLook?.();
       stopWaitingForRest?.();
+      stopWaitingToDropLead?.();
       reorder.stop();
       notifyActiveOption?.(undefined);
       resized.disconnect();

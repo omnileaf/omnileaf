@@ -1876,6 +1876,26 @@ test("draws no more rows ahead in the many lists far off the screen during a fas
   expect(most).toBeLessThanOrEqual(atFirst + 2 * screenOfRows);
 });
 
+test("draws only the rows nearest the screen again once a fast scroll has come to rest", async () => {
+  const { list, frame } = await renderCovers({ heightOf: () => SHORT_ROW });
+  await jumpToRow(frame, MIDDLE_ROW);
+  await untilRested();
+  const atRest = list.element().childElementCount;
+  const step = Math.round(window.innerHeight * 0.45);
+
+  for (let taken = 0; taken < 6; taken += 1) {
+    window.scrollBy(0, step);
+    await nextFrame();
+    await nextFrame();
+  }
+  const scrolling = list.element().childElementCount;
+
+  expect(scrolling).toBeGreaterThan(atRest + COVER_COLUMNS);
+  await expect
+    .poll(() => list.element().childElementCount)
+    .toBeLessThanOrEqual(atRest + COVER_COLUMNS);
+});
+
 test("asks for more items while the last to have come are still screens away", async () => {
   const onNearEnd = vi.fn();
   const { gap } = await renderCovers({
