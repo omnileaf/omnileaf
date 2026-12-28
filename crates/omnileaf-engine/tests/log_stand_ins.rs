@@ -52,9 +52,9 @@ fn names_a_folder_by_the_stand_in_screenshot_mode_gives_it() {
 
 #[test]
 fn replaces_the_longest_name_that_fits() {
-    let stand_ins = LogStandIns::new([series("Saga Deluxe")], [folder("Saga")]);
+    let stand_ins = LogStandIns::new([series("Reef Deluxe")], [folder("Reef")]);
 
-    let cleaned = stand_ins.clean("INFO scan: Saga Deluxe holds Saga");
+    let cleaned = stand_ins.clean("INFO scan: Reef Deluxe holds Reef");
 
     assert_eq!(
         cleaned,
@@ -64,11 +64,11 @@ fn replaces_the_longest_name_that_fits() {
 
 #[test]
 fn leaves_a_name_inside_a_longer_word_alone() {
-    let stand_ins = LogStandIns::new([series("Saga")], no_folders());
+    let stand_ins = LogStandIns::new([series("Reef")], no_folders());
 
-    let cleaned = stand_ins.clean("INFO scan: Sagas and Megasaga");
+    let cleaned = stand_ins.clean("INFO scan: Reefs and Megareef");
 
-    assert_eq!(cleaned, "INFO scan: Sagas and Megasaga");
+    assert_eq!(cleaned, "INFO scan: Reefs and Megareef");
 }
 
 #[test]

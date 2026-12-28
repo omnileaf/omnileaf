@@ -44,6 +44,7 @@ const DOWN = { px: 300, count: 40 };
 const UP = { px: -300, count: 40 };
 const PARTWAY = 0.5;
 const WITHIN_REACH_OF_THE_START = 0.25;
+const PAGE_READ_MS = 100;
 
 const library = new UnevenLibrary({ series: LIBRARY, written: WRITTEN });
 
@@ -293,6 +294,36 @@ for (const platform of ["android", "ios", "linux"] as const) {
         (group) => group.getBoundingClientRect().top,
       );
       expect(after - before).toBeCloseTo(2000, 0);
+    });
+
+    test("draws the end of a creator's series in place as it comes", async ({
+      page,
+    }) => {
+      library.view = { ...DEFAULT_LIBRARY_VIEW, groupBy: "creator" };
+      await openLibrary(page);
+      library.readsTakeMs = PAGE_READ_MS;
+      const second = page.locator(
+        '[data-library-cover-group="writer:Author B"]',
+      );
+      const frames = await recordFrames(page);
+
+      await second.evaluate((group) => {
+        const main = group.closest("main");
+        main?.scrollBy({
+          top: group.getBoundingClientRect().top - main.clientHeight / 2,
+          behavior: "instant",
+        });
+      });
+
+      const last = page.locator(
+        '[data-library-cover-group="writer:Author A"] li[aria-posinset="180"] [data-series-id]',
+      );
+      await expect(last).toBeInViewport();
+      await framesPassed(page);
+      const seen = await frames();
+      const id = (await last.getAttribute("data-series-id")) ?? "";
+      expect(seen.at(-1)?.covers).toHaveProperty([id]);
+      expect(straysAmong(seen)).toEqual([]);
     });
   });
 }

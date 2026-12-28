@@ -1,7 +1,7 @@
 import { type ComponentProps, createRawSnippet } from "svelte";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-svelte";
+import { cleanup, render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
@@ -56,6 +56,7 @@ async function hasLoaded(): Promise<void> {
 }
 
 afterEach(() => {
+  cleanup();
   Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
 });
 
@@ -82,6 +83,7 @@ test("sizes a page turned one at a time by its own image once another page takes
     startAt: undefined,
     showsLoadingAtOnce: false,
     isSliderHeld: false,
+    cameTooLate: () => Promise.resolve(false),
     onNextPage: () => {},
     onFocusLeft: () => {},
     onShownReady: () => {},

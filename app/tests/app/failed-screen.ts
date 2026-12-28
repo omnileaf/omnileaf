@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { lastTaps } from "./last-taps.ts";
 import type { Session } from "./webdriver.ts";
 
 export const TEST_RESULTS = fileURLToPath(
@@ -52,6 +53,7 @@ async function saveScreen(
     const { url, title, text } = await session.page();
     return `${url}\n${title}\n\n${text}\n`;
   });
+  await save(`${file}.taps.txt`, () => lastTaps(session));
 }
 
 /** Never throws, so the test still fails for its own reason when its screen can't be saved. */

@@ -847,11 +847,16 @@
     });
   });
 
+  /** Looks before the next frame is drawn, or it would show items that have just come where their rows were only expected to be. */
+  function lookAtNewItems(): void {
+    if (measure !== undefined && itemsMeasured !== items) {
+      void look();
+    }
+  }
+
   $effect(() => {
     itemsOnPage = drawnItems;
-    if (rowHeld !== undefined) {
-      void untrack(() => look());
-    }
+    untrack(lookAtNewItems);
   });
 
   /** Keeps what is on the screen in place as the list becomes another, with other rows above it. */

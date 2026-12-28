@@ -23,6 +23,7 @@
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { guardLeaving } from "#lib/navigation/leave-guard.ts";
 
   import type { Glyph } from "./glyph";
   import HeaderBadge from "./HeaderBadge.svelte";
@@ -95,6 +96,8 @@
     cancel: null,
     confirm: null,
   });
+
+  $effect(() => guardLeaving(() => isOpen && isBusy));
 
   function focusDefaultButton(event: Event): void {
     event.preventDefault();

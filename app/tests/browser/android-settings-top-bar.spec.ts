@@ -146,7 +146,7 @@ test.describe(
 
       const heading = await boxOf(title);
 
-      await expect(title).toHaveCSS("line-height", "41.6px");
+      await expect(title).toHaveCSS("line-height", "36.8px");
       expect(heading.y).toBe(STATUS_BAR + TOP_APP_BAR);
     });
 

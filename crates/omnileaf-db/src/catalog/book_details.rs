@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use omnileaf_sync_proto::BookId;
-use rusqlite::{CachedStatement, Statement, Transaction};
+use rusqlite::{CachedStatement, Connection, OptionalExtension, Statement, Transaction};
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, title_key::TitleCollation};
@@ -31,6 +31,9 @@ const RECORD_DETAILS: &str = "INSERT INTO book_details (
         IS NOT (excluded.series, excluded.number, excluded.title, excluded.volume,
             excluded.summary, excluded.publisher, excluded.format, excluded.language,
             excluded.reading_direction, excluded.age_rating, excluded.year, excluded.is_manga)";
+const READING_DIRECTION: &str = "SELECT reading_direction FROM book_details WHERE book_id = ?1";
+pub(crate) const READ_BOOK_AGAIN: &str =
+    "UPDATE book_details SET reader_version = 0 WHERE book_id = ?1";
 const MARK_DETAILS_READ: &str =
     "UPDATE book_details SET reader_version = ?2 WHERE book_id = ?1 AND reader_version != ?2";
 
@@ -117,9 +120,24 @@ pub enum AgeRating {
     X18,
 }
 
+/// The direction the book's details gave when they were last read.
+pub fn written_reading_direction(
+    connection: &Connection,
+    book: BookId,
+) -> Result<Option<ReadingDirection>, Error> {
+    let stored: Option<Option<String>> = connection
+        .prepare_cached(READING_DIRECTION)?
+        .query_row([book.as_bytes()], |row| row.get(0))
+        .optional()?;
+    Ok(stored
+        .flatten()
+        .and_then(|stored| ReadingDirection::from_stored(&stored)))
+}
+
 pub(crate) struct DetailsRecorder<'t> {
     details: CachedStatement<'t>,
     read: CachedStatement<'t>,
+    read_again: CachedStatement<'t>,
     people: NamedStatements<'t>,
     tags: NamedStatements<'t>,
 }
@@ -135,9 +153,16 @@ impl<'t> DetailsRecorder<'t> {
         Ok(Self {
             details: transaction.prepare_cached(RECORD_DETAILS)?,
             read: transaction.prepare_cached(MARK_DETAILS_READ)?,
+            read_again: transaction.prepare_cached(READ_BOOK_AGAIN)?,
             people: PEOPLE.prepare(transaction)?,
             tags: TAGS.prepare(transaction)?,
         })
+    }
+
+    /// Keeps what was read of the book before and has the next rescan read it again.
+    pub(crate) fn keep_unread(&mut self, book: BookId) -> Result<(), Error> {
+        self.read_again.execute([book.as_bytes()])?;
+        Ok(())
     }
 
     pub(crate) fn record(
@@ -258,6 +283,12 @@ impl PersonRole {
 }
 
 impl ReadingDirection {
+    fn from_stored(stored: &str) -> Option<Self> {
+        [Self::LeftToRight, Self::RightToLeft]
+            .into_iter()
+            .find(|direction| direction.as_stored() == stored)
+    }
+
     const fn as_stored(self) -> &'static str {
         match self {
             Self::LeftToRight => "left_to_right",

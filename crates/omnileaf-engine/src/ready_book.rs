@@ -13,11 +13,11 @@ use specta::Type;
 use tokio::sync::watch;
 
 use crate::{
-    BookId, PageCrop, PagePath, ReadingDirection,
+    BookId, PageCrop, PagePath,
     lane::{Job, JobQueue},
     open_books::OpenBook,
     page_sizes::{PageSizes, SizeWindow},
-    pages::PreparedPage,
+    pages::{PreparedPage, WrittenDirection},
 };
 
 #[derive(Default)]
@@ -36,7 +36,7 @@ pub(crate) struct PreparedBook {
     pub(crate) opened: OpenBook,
     pub(crate) sizes: PageSizes,
     pub(crate) probed: Option<SizeWindow>,
-    pub(crate) direction: Option<ReadingDirection>,
+    pub(crate) direction: WrittenDirection,
     pub(crate) first_page: PagePath,
     pub(crate) first_served: Option<PreparedPage>,
 }

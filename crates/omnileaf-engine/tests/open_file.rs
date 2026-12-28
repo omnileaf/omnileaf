@@ -27,7 +27,7 @@ use books::write_book;
 use omnileaf_engine::{
     BookReading, FileToRead, Library, LibraryListing, OpenFileError, ResourceRouter,
 };
-use omnileaf_formats::{Details, Entry, Storage};
+use omnileaf_formats::{Details, Entry, Storage, StoredFile};
 use support::{FixedClock, ScratchFolder};
 use told_scans::{Ended, scans_ended};
 
@@ -70,8 +70,8 @@ impl Storage for OneDocument {
         })
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
-        File::open(self.stored(file)?)
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
+        File::open(self.stored(file)?).map(StoredFile::from)
     }
 }
 

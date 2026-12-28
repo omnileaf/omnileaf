@@ -21,6 +21,10 @@ function textSizes(page: Page): Locator {
     .getByRole("radiogroup", { name: "Interface text size" });
 }
 
+function settingName(page: Page): Locator {
+  return page.getByText("Interface text size", { exact: true });
+}
+
 function fontSizeOf(text: Locator): Promise<number> {
   return text.evaluate((element) =>
     Number.parseFloat(getComputedStyle(element).fontSize),
@@ -71,18 +75,18 @@ for (const { name, viewport } of ANDROID_SCREENS) {
           page,
         }) => {
           await openAccessibility(page);
-          const atSystemSize = await fontSizeOf(pageTitle(page));
+          const atSystemSize = await fontSizeOf(settingName(page));
 
           await textSizes(page).getByRole("radio", { name }).click();
           await expect
-            .poll(() => fontSizeOf(pageTitle(page)))
+            .poll(() => fontSizeOf(settingName(page)))
             .toBeCloseTo(atSystemSize * scale);
           await page.reload();
 
           await expect(
             textSizes(page).getByRole("radio", { name }),
           ).toBeChecked();
-          expect(await fontSizeOf(pageTitle(page))).toBeCloseTo(
+          expect(await fontSizeOf(settingName(page))).toBeCloseTo(
             atSystemSize * scale,
           );
         });
@@ -92,13 +96,13 @@ for (const { name, viewport } of ANDROID_SCREENS) {
         page,
       }) => {
         await openAccessibility(page);
-        const atSystemSize = await fontSizeOf(pageTitle(page));
+        const atSystemSize = await fontSizeOf(settingName(page));
         await textSizes(page).getByRole("radio", { name: "Largest" }).click();
 
         await textSizes(page).getByRole("radio", { name: "System" }).click();
 
         await expect
-          .poll(() => fontSizeOf(pageTitle(page)))
+          .poll(() => fontSizeOf(settingName(page)))
           .toBeCloseTo(atSystemSize);
       });
     },

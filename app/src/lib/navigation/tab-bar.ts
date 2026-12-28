@@ -30,7 +30,7 @@ const TODAYS_LOOK: TabBarLook = {
 };
 
 const NATIVE_TAB =
-  "max-medium:flex-1 max-medium:min-inline-none max-medium:justify-center max-medium:text-native-tab max-medium:leading-native-tab max-medium:font-native-tab max-medium:tracking-native-tab";
+  "max-medium:flex-1 max-medium:min-inline-none max-medium:justify-center max-medium:text-native-tab-bar-label max-medium:leading-native-tab max-medium:font-native-tab max-medium:tracking-native-tab-bar-label";
 
 const NATIVE_TABS = {
   cell: "max-medium:flex max-medium:flex-initial max-medium:inline-native-tab-cell",

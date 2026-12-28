@@ -221,6 +221,7 @@ test("routes chromedriver's adb through the WebView proxy when the phone's WebVi
         capabilities: {
           "appium:chromedriverArgs": [`--adb-port=${String(relayPort)}`],
           "appium:autoWebview": true,
+          "appium:showChromedriverLog": true,
         },
       },
     ]);

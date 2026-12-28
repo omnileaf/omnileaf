@@ -7,8 +7,8 @@ use std::{
     sync::Arc,
 };
 
-use crate::{streamed_copy::StreamedCopies, tree_messages::one_name};
-use omnileaf_formats::{Details, Entry, Storage};
+use crate::{helper_reads::ProviderFiles, streamed_copy::StreamedCopies, tree_messages::one_name};
+use omnileaf_formats::{Details, Entry, Storage, StoredFile};
 
 const CONTENT_SCHEME: &str = "content://";
 const UNNAMED_DOCUMENT: &str = "Comic";
@@ -53,12 +53,17 @@ impl DocumentUri {
 
 impl HandedDocument {
     /// Copies the document into `copies`, since the provider may stream it and the grant ends with the request.
-    pub fn copied(name: Option<&str>, document: File, copies: PathBuf) -> io::Result<Self> {
+    pub fn copied(
+        uri: &DocumentUri,
+        name: Option<&str>,
+        document: File,
+        copies: PathBuf,
+    ) -> io::Result<Self> {
         let name = match name {
             Some(name) if !name.is_empty() => one_name(name),
             Some(_) | None => UNNAMED_DOCUMENT.to_owned(),
         };
-        let copy = StreamedCopies::new(copies).copy(document)?;
+        let copy = StreamedCopies::new(ProviderFiles::of(uri.as_str()), copies).copy(document)?;
         Ok(Self { name, copy })
     }
 
@@ -99,9 +104,9 @@ impl Storage for HandedDocumentStorage {
     }
 
     /// An unlinked file reopens through `/proc/self/fd` on Linux and Android with a position of its own, where `try_clone` would share one.
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.is_the_document(file)?;
-        File::open(format!("/proc/self/fd/{}", self.copy.as_raw_fd()))
+        File::open(format!("/proc/self/fd/{}", self.copy.as_raw_fd())).map(StoredFile::from)
     }
 }
 
@@ -125,7 +130,7 @@ mod tests {
         let folder = ScratchFolder::new("handed");
         let document = File::open(folder.write("source", BOOK)).unwrap();
         let copies = folder.path().join("copies");
-        let (storage, path) = HandedDocument::copied(name, document, copies)
+        let (storage, path) = HandedDocument::copied(&uri(), name, document, copies)
             .unwrap()
             .into_storage();
         Handed {
@@ -135,7 +140,11 @@ mod tests {
         }
     }
 
-    fn read_all(mut file: File) -> Vec<u8> {
+    fn uri() -> DocumentUri {
+        DocumentUri::parse("content://documents.test/document/42".to_owned()).unwrap()
+    }
+
+    fn read_all(mut file: StoredFile) -> Vec<u8> {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).unwrap();
         bytes
@@ -208,7 +217,8 @@ mod tests {
         let document = File::open(folder.write("source", BOOK)).unwrap();
         let copies = folder.path().join("copies");
 
-        let _kept = HandedDocument::copied(Some("a.cbz"), document, copies.clone()).unwrap();
+        let _kept =
+            HandedDocument::copied(&uri(), Some("a.cbz"), document, copies.clone()).unwrap();
 
         assert_eq!(std::fs::read_dir(copies).unwrap().count(), 0);
     }

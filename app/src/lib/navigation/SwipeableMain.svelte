@@ -39,7 +39,7 @@
     placeOf,
     type ScrollPlace,
   } from "./hold-scroll";
-  import { isMadeByApp } from "./navigate-to";
+  import { isMadeByApp, isStaying } from "./navigate-to";
   import { followBackOutOfPage } from "./page-back-preview";
   import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import { getScrollMemory } from "./scroll-memory";
@@ -329,12 +329,14 @@
         : coverFlight.returnsToOrigin(navigation)
           ? scrollMemory.take(to.url)
           : scrollMemory.placeToRestore(type, depth.level, to.url);
-    if (isArrival(type) && !hasFocusMovedOnPage(navigation)) {
-      focusArrival({
-        preventScroll: landedOn !== undefined || restored !== undefined,
-      });
+    if (to === null || !isStaying(to.url)) {
+      if (isArrival(type) && !hasFocusMovedOnPage(navigation)) {
+        focusArrival({
+          preventScroll: landedOn !== undefined || restored !== undefined,
+        });
+      }
+      placeScroll(navigation, landedOn, restored);
     }
-    placeScroll(navigation, landedOn, restored);
     shownDepth = depth.level;
     swiped.arrived();
     androidBack.navigationArrived(swiped.element);

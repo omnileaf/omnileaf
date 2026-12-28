@@ -16,6 +16,7 @@ import {
   savingFailedScreen,
 } from "./failed-screen.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
+import { keepTaps } from "./last-taps.ts";
 import { followSimulatorWindow } from "./simulator-window.ts";
 import {
   type Capabilities,
@@ -182,6 +183,7 @@ export function useAppSession(leaveTest?: LeaveTest): () => Session {
 
   beforeEach(async () => {
     await openLibraryPage(appSession());
+    await keepTaps(appSession());
   });
 
   afterEach(async ({ task }) => {

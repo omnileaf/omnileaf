@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use omnileaf_sync_proto::SeriesId;
@@ -43,6 +44,19 @@ pub struct SeriesMoves {
 enum Found {
     WithBooks,
     Empty(LeftBehind),
+}
+
+type MovesByFolder = Arc<Mutex<BTreeMap<Option<RootId>, SeriesMoves>>>;
+
+/// Where the books of each series went in the scans of each folder since one last came to its end, since what was set on a series goes along only once all its books left it.
+#[derive(Debug, Default)]
+pub struct UnfinishedMoves(MovesByFolder);
+
+/// Where the books of each series went in a scan so far, which each write adds to itself once the catalog took it in, so that nothing is missing when nobody waits for the write any more.
+#[derive(Clone, Debug, Default)]
+pub struct MovesSoFar {
+    folders: MovesByFolder,
+    folder: Option<RootId>,
 }
 
 /// The folders whose files name another series than the folder does, by the series each would have by its own name and the one its books are filed in.
@@ -127,6 +141,13 @@ impl SeriesMoves {
         self.first_seen.extend(later.first_seen);
     }
 
+    fn forget_series_of(&mut self, other: &Self) {
+        for series in other.found.keys() {
+            self.found.remove(series);
+            self.destinations.remove(series);
+        }
+    }
+
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (SeriesId, SeriesId)> + '_ {
         self.destinations
             .iter()
@@ -146,6 +167,49 @@ impl SeriesMoves {
             .is_some_and(|all| all.len() == 1 && all.contains(&to));
         Ok(is_only_destination && !has_books(connection, from)?)
     }
+}
+
+impl UnfinishedMoves {
+    /// What a scan of the folder goes on from and adds to.
+    #[must_use]
+    pub fn of(&self, folder: RootId) -> MovesSoFar {
+        MovesSoFar {
+            folders: Arc::clone(&self.0),
+            folder: Some(folder),
+        }
+    }
+
+    pub fn forget(&self, folder: RootId) {
+        lock(&self.0).remove(&Some(folder));
+    }
+}
+
+impl MovesSoFar {
+    #[must_use]
+    pub fn noted(&self) -> SeriesMoves {
+        lock(&self.folders)
+            .get(&self.folder)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Adds what a write moved, and leaves the series it came to out of what the scans of other folders noted, as those may hold other books now.
+    pub(crate) fn add(&self, moved: &SeriesMoves) {
+        let mut folders = lock(&self.folders);
+        for (folder, moves) in folders.iter_mut() {
+            if *folder != self.folder {
+                moves.forget_series_of(moved);
+            }
+        }
+        folders
+            .entry(self.folder)
+            .or_default()
+            .extend(moved.clone());
+    }
+}
+
+fn lock(folders: &MovesByFolder) -> MutexGuard<'_, BTreeMap<Option<RootId>, SeriesMoves>> {
+    folders.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub(crate) fn has_books(connection: &Connection, series: SeriesId) -> Result<bool, Error> {

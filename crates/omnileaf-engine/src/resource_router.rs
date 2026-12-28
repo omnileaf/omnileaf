@@ -4,7 +4,7 @@ use crate::{
     BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePanels, PagePanelsError,
     PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat, ReadyBookRequest, Resource,
     cover_path::THUMBNAIL_VERSION,
-    cover_thumbnails::{CoverThumbnails, ThumbnailError},
+    cover_thumbnails::{CoverThumbnails, Thumbnail, ThumbnailError},
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
     describe_error,
     pages::{OpenBookError, PAGE_CACHE_VERSION, Pages},
@@ -152,6 +152,11 @@ impl ResourceRouter {
         thumbnail_resource(self.thumbnails.thumbnail(library, cover.0).await)
     }
 
+    /// Whether the page was last left unserved because its file didn't come, so asking again later may work.
+    pub fn page_came_too_late(&self, page: PagePath) -> bool {
+        self.pages.came_too_late(page)
+    }
+
     async fn page(&self, library: &Library, page: PagePath) -> Resource {
         match self.pages.page(library, page).await {
             Ok(Some(served)) if served.mutable => Resource::Volatile {
@@ -175,9 +180,13 @@ impl ResourceRouter {
     }
 }
 
-fn thumbnail_resource(made: Result<Option<Vec<u8>>, ThumbnailError>) -> Resource {
+fn thumbnail_resource(made: Result<Option<Thumbnail>, ThumbnailError>) -> Resource {
     match made {
-        Ok(Some(body)) => Resource::Immutable {
+        Ok(Some(Thumbnail::Kept(body))) => Resource::Immutable {
+            content_type: JPEG,
+            body,
+        },
+        Ok(Some(Thumbnail::ForNow(body))) => Resource::Volatile {
             content_type: JPEG,
             body,
         },

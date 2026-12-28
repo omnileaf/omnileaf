@@ -319,14 +319,14 @@ fn scanned_book(root: RootId, seed: &Seed<'_>) -> ScannedBook {
         title: format!("Volume {:02}", seed.crc),
         added_at_ms: 0,
         page_count: 1,
-        details: BookDetails {
+        details: Some(BookDetails {
             age_rating: seed.age_rating,
             people,
             tags: seed.tags.iter().map(|tag| (*tag).to_owned()).collect(),
             language: Some(seed.language.to_owned()),
             is_manga: Some(seed.is_manga),
             ..BookDetails::default()
-        },
+        }),
         numbering: None,
         name_language: None,
         file: BookFile {

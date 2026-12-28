@@ -33,6 +33,7 @@ unicode-segmentation.workspace = true
 notify.workspace = true
 
 [dev-dependencies]
+omnileaf-formats = { workspace = true, features = ["worn-out-files"] }
 omnileaf-testkit = { workspace = true, features = ["log-capture"] }
 proptest.workspace = true
 rusqlite.workspace = true

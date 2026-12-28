@@ -30,7 +30,7 @@ use omnileaf_engine::{
     RemovalTarget, RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing,
     SeriesId, TreeUri,
 };
-use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage};
+use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage, StoredFile};
 use support::{FixedClock, ScratchFolder};
 use tokio::sync::Notify;
 
@@ -119,7 +119,7 @@ impl Storage for GrantedTree {
         LocalStorage.file_version(&self.on_device(path)?)
     }
 
-    fn open(&self, file: &Path) -> io::Result<fs::File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         if file.ends_with("Other copy/v01.cbz") && self.documents.join(".transient-error").exists()
         {
             return Err(io::ErrorKind::PermissionDenied.into());

@@ -66,7 +66,8 @@ public class FolderAccessPlugin
         private val handedDocuments = HandedDocuments(activity)
 
         init {
-            FolderCalls(trees, TreeStandings(activity.applicationContext, grants), scope).serve()
+            val helpers = DocumentHelpers(scope) { IsolatedHelper(activity.applicationContext).start() }
+            FolderCalls(trees, TreeStandings(activity.applicationContext, grants), helpers, scope).serve()
         }
 
         @Command

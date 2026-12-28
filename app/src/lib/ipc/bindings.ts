@@ -158,6 +158,7 @@ export const commands = {
 	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, cause: ReadyCause, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, cause, generation })),
 	listBookFolder: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("list_book_folder", { id })),
 	pagePanels: (request: PagePanelsRequest) => typedError<{ kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] } | null, IpcError>(__TAURI_INVOKE("page_panels", { request })),
+	pageCameTooLate: (path: string & { readonly __brand: "PagePath" }) => __TAURI_INVOKE<boolean>("page_came_too_late", { path }),
 	panelExportCapabilities: () => __TAURI_INVOKE<PanelExportCapabilities>("panel_export_capabilities"),
 	previewPanelExport: (request: PanelPreviewRequest) => typedError<PanelPreview, IpcError>(__TAURI_INVOKE("preview_panel_export", { request })),
 	discardPanelExport: (token: string) => __TAURI_INVOKE<void>("discard_panel_export", { token }),

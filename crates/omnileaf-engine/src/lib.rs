@@ -11,6 +11,7 @@ mod book_reader;
 mod bookmark_access;
 mod books_removal;
 mod byte_budget;
+mod catalog_turns;
 mod chapter_volumes;
 mod clock;
 mod content_digests;
@@ -73,6 +74,7 @@ mod page_sizes;
 mod page_thumbnail_path;
 mod pages;
 mod panel_file_name;
+mod per_app;
 mod placement;
 mod problem_report;
 mod project_link;
@@ -107,6 +109,7 @@ mod skipped_types;
 mod stand_ins;
 mod storage_use;
 mod tree_standing;
+mod unfinished_scans;
 mod unread_books;
 mod unreadable_book;
 mod utc_offset;
@@ -132,7 +135,7 @@ pub use crash_report::{
 pub use dropped_files::{
     DropError, DropMode, DropOutcome, DropSummary, RefusalReason, RefusedDrop,
 };
-pub use error_chain::describe_error;
+pub use error_chain::{describe_error, has_timed_out};
 pub use external_storage::{storage_by_device, storage_in_mountinfo, storage_of_windows_path};
 pub use file_disposal::{Disposal, DisposalFailure, FileDisposal, FileFate, NoDisposal};
 pub use file_type::FileType;

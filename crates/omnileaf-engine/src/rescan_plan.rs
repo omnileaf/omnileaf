@@ -4,8 +4,8 @@ use std::{
 };
 
 use omnileaf_db::catalog::{
-    BookIdentities, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch, ScannedBook,
-    ScannedPlacement, SeriesMoves, StoredFile, UnreadFile, UnreadFiles,
+    BookIdentities, MovesSoFar, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch,
+    ScannedBook, ScannedPlacement, StoredFile, UnreadFile, UnreadFiles,
 };
 use omnileaf_sync_proto::BookId;
 
@@ -74,8 +74,7 @@ pub(crate) struct Plan {
     first_found_now: BTreeSet<BookId>,
     arrived: BTreeSet<BookId>,
     unread_over: Vec<(BookId, UnreadFile)>,
-    /// Where the books of each series went in this rescan so far.
-    pub(crate) moves: SeriesMoves,
+    pub(crate) moves: MovesSoFar,
 }
 
 pub(crate) struct ReadBook {
@@ -371,7 +370,7 @@ impl Plan {
             scope_named_joins: self.observe_unchanged,
             unread: self.unread_files.clone(),
             refiled: self.take_books_to_refile(),
-            moves: std::mem::take(&mut self.moves),
+            moves: self.moves.clone(),
             ..RescanBatch::default()
         };
         recording.replaced = self.replaced_files(&read, removed, &identities);
@@ -390,6 +389,9 @@ impl Plan {
             let id = identities.of(&book.fingerprint, &book.file);
             if removed.contains(&id) {
                 self.leave_out(known);
+                continue;
+            }
+            if book.details.is_none() && known.keeps(id) {
                 continue;
             }
             match known {
@@ -570,6 +572,11 @@ impl Known {
                 Some(file.book)
             }
         }
+    }
+
+    /// Whether the file still holds the book its row names, which then keeps all it has until its details can be read.
+    fn keeps(&self, book: BookId) -> bool {
+        matches!(self, Self::Changed(file) | Self::DetailsUnread(file) if file.book == book)
     }
 
     pub(crate) const fn settling(book: BookId, location: PathBuf) -> Self {
@@ -948,7 +955,7 @@ mod tests {
             title: "Volume 01".to_owned(),
             added_at_ms: 0,
             page_count: 1,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root,
                 location: PathBuf::from(location),

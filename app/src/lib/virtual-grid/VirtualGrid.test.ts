@@ -1336,6 +1336,9 @@ interface Covers {
   readonly baseElement?: HTMLElement;
   readonly drawnAs?: string;
   readonly trailingGap?: "kept" | "dropped";
+  readonly items?: readonly Sample[];
+  readonly total?: number;
+  readonly isComplete?: boolean;
 }
 
 async function renderCovers({
@@ -1711,6 +1714,35 @@ test("keeps the row at the top in place from the first frame with a new item abo
   }
 
   expect(movedBy).toEqual(Array.from({ length: FRAMES_TO_SETTLE }, () => 0));
+});
+
+test("draws rows that arrive while the end of the list is on the screen in place from their first frame", async () => {
+  const all = samples(COVER_ROWS * COVER_COLUMNS);
+  const { screen, list, frame } = await renderCovers({
+    items: all.slice(0, ROWS_TALL_FROM * COVER_COLUMNS),
+    total: all.length,
+    isComplete: false,
+  });
+  addSpace("after", window.innerHeight);
+  window.scrollTo(
+    0,
+    window.scrollY +
+      frame.getBoundingClientRect().bottom -
+      window.innerHeight / 2,
+  );
+  await settled();
+  expect(topsOnScreen(list.element()).size).toBe(0);
+
+  await screen.rerender({ items: all, isComplete: true });
+  const drawn: ReadonlyMap<string, number>[] = [];
+  for (let frames = 0; frames < FRAMES_TO_SETTLE; frames += 1) {
+    await nextFrame();
+    drawn.push(topsOnScreen(list.element()));
+  }
+
+  const [first = new Map<string, number>(), ...later] = drawn;
+  expect(first.size).toBeGreaterThan(0);
+  expect(later.flatMap((tops) => leftOver(first, tops, 0))).toEqual([]);
 });
 
 test("measures none of its rows on a frame that draws no other ones", async () => {

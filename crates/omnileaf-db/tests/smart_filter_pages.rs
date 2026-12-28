@@ -321,7 +321,7 @@ fn scanned(root: RootId, number: u32) -> ScannedBook {
         title: "Volume 01".to_owned(),
         added_at_ms: i64::from(number),
         page_count: PAGE_COUNT,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         numbering: None,
         name_language: None,
         file: BookFile {

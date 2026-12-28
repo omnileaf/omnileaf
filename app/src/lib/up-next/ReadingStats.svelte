@@ -9,8 +9,6 @@
 
   import { ANDROID_FILLED_CARD } from "./up-next-look.ts";
 
-  const PHONE_GRID = "grid grid-cols-stats justify-between gap-x-lg";
-
   let {
     title,
     readSeconds,
@@ -29,8 +27,11 @@
     isOnPhone && currentPlatform() === "android",
   );
   const pages = $derived(new Intl.NumberFormat(getLocale()).format(pageCount));
-  const stats = $derived([
-    { value: readingTime(readSeconds), label: m.reader_stat_reading() },
+  const time = $derived({
+    value: readingTime(readSeconds),
+    label: m.reader_stat_reading(),
+  });
+  const short = $derived([
     { value: pages, label: m.reader_stat_pages({ count: pageCount }) },
     {
       value: m.reader_stat_seconds({ seconds: secondsPerPage }),
@@ -39,42 +40,49 @@
   ]);
 </script>
 
+{#snippet figure({ value, label }: { value: string; label: string })}
+  <div class={["flex flex-col", isOnAndroidPhone && "gap-xs"]}>
+    <p
+      class={[
+        isOnPhone
+          ? "text-native-end-stat/native-end-stat font-native-end-stat tracking-native-end-stat"
+          : "text-title font-semibold",
+        "tabular-nums",
+      ]}
+    >
+      {value}
+    </p>
+    <p
+      class={[
+        isOnPhone
+          ? "text-native-end-stat-label/native-end-stat-label font-native-end-stat-label tracking-native-end-stat-label"
+          : "text-caption",
+        "text-muted",
+      ]}
+    >
+      {label}
+    </p>
+  </div>
+{/snippet}
+
 <Card
   role="group"
   aria-label={m.reader_stats_label({ title })}
   class={cn(
     isOnAndroidPhone
-      ? [PHONE_GRID, "px-series-card py-lg", ANDROID_FILLED_CARD]
+      ? ["@container px-series-card py-lg", ANDROID_FILLED_CARD]
       : isOnPhone
-        ? [PHONE_GRID, "p-lg"]
-        : "grid grid-cols-3 gap-sm p-lg expanded:px-xl",
+        ? "@container p-lg"
+        : "@container p-lg expanded:px-xl",
     WINDOWS_CARD_PLATE,
   )}
 >
-  {#each stats as { value, label } (label)}
-    <div
-      class={["flex flex-col min-inline-none", isOnAndroidPhone && "gap-xs"]}
-    >
-      <p
-        class={[
-          isOnPhone
-            ? "text-native-end-stat/native-end-stat font-native-end-stat tracking-native-end-stat"
-            : "text-title font-semibold",
-          "tabular-nums",
-        ]}
-      >
-        {value}
-      </p>
-      <p
-        class={[
-          isOnPhone
-            ? "text-native-end-stat-label/native-end-stat-label font-native-end-stat-label tracking-native-end-stat-label"
-            : "text-caption",
-          "text-muted",
-        ]}
-      >
-        {label}
-      </p>
+  <div class={isOnPhone ? "stats-row" : "stats-thirds"}>
+    {@render figure(time)}
+    <div class={isOnPhone ? "stats-short gap-lg" : undefined}>
+      {#each short as stat (stat.label)}
+        {@render figure(stat)}
+      {/each}
     </div>
-  {/each}
+  </div>
 </Card>

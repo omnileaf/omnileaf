@@ -1114,7 +1114,7 @@ mod tests {
             title: "Volume 01".to_owned(),
             added_at_ms: MODIFIED_AT_MS,
             page_count: 1,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root,
                 location: PathBuf::from(format!("{series}/Volume 01.cbz")),
@@ -1184,7 +1184,7 @@ mod tests {
             title: "Volume 01".to_owned(),
             added_at_ms: MODIFIED_AT_MS,
             page_count: 1,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root,
                 location: PathBuf::from(format!("{series}/Volume 01.cbz")),

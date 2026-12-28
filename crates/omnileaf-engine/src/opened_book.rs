@@ -187,6 +187,15 @@ impl ProbedFormat {
     }
 }
 
+impl From<catalog::ReadingDirection> for ReadingDirection {
+    fn from(direction: catalog::ReadingDirection) -> Self {
+        match direction {
+            catalog::ReadingDirection::LeftToRight => Self::LeftToRight,
+            catalog::ReadingDirection::RightToLeft => Self::RightToLeft,
+        }
+    }
+}
+
 impl From<omnileaf_formats::ReadingDirection> for ReadingDirection {
     fn from(direction: omnileaf_formats::ReadingDirection) -> Self {
         match direction {

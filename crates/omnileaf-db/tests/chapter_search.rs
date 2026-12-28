@@ -368,13 +368,13 @@ fn scanned_book(root: RootId, chapter: &Chapter<'_>) -> ScannedBook {
         title: chapter.title.to_owned(),
         added_at_ms: ADDED_AT_MS,
         page_count: PAGES_PER_BOOK,
-        details: BookDetails {
+        details: Some(BookDetails {
             title: chapter.comic_info_title.map(str::to_owned),
             tags: chapter.tags.clone(),
             age_rating: chapter.age_rating,
             is_manga: chapter.is_manga,
             ..BookDetails::default()
-        },
+        }),
         file: BookFile {
             root,
             location: format!("{}/{}.cbz", chapter.series, chapter.number).into(),

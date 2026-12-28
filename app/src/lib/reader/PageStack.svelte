@@ -141,6 +141,7 @@
     allowsKeyboardPan = true,
     isSliderHeld,
     isPinched = false,
+    cameTooLate,
     onNextPage,
     onFocusLeft,
     onShownReady,
@@ -172,6 +173,8 @@
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
     isPinched?: boolean;
+    /** Whether a page's file didn't come, which tells nothing of the page itself. */
+    cameTooLate: (path: BookPage["path"]) => Promise<boolean>;
     onNextPage: () => void;
     onFocusLeft: () => void;
     onShownReady: () => void;
@@ -224,6 +227,7 @@
   const decodedInView = new SvelteSet<number>();
   const imagesInView = new WeakSet<HTMLImageElement>();
   const failed = new SvelteSet<number>();
+  const late = new SvelteSet<number>();
   const retrying = new SvelteSet<number>();
   const groundedPages = new SvelteSet<number>();
   const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
@@ -1464,14 +1468,19 @@
     return retry === undefined ? url : `${url}?retry=${String(retry)}`;
   }
 
-  function markFailed(index: number): void {
+  function markFailed(index: number, isLate = false): void {
+    if (isLate) {
+      late.add(index);
+    } else {
+      late.delete(index);
+    }
     failed.add(index);
     retrying.delete(index);
   }
 
   function failsWhenStalled(index: number): () => void {
     return () => {
-      markFailed(index);
+      markFailed(index, true);
     };
   }
 
@@ -1485,13 +1494,21 @@
     retries.set(index, (retries.get(index) ?? 0) + 1);
   }
 
-  function onFailure(index: number): void {
+  async function onFailure(
+    index: number,
+    page: BookPage,
+    image: HTMLImageElement,
+  ): Promise<void> {
     const tried = retries.get(index) ?? 0;
     if (tried < RETRIES) {
       asked.askAgain(index);
       retries.set(index, tried + 1);
-    } else {
-      markFailed(index);
+      return;
+    }
+    const source = image.getAttribute("src");
+    const isLate = await cameTooLate(page.path).catch(() => false);
+    if (!isOvertaken(image, source)) {
+      markFailed(index, isLate);
     }
   }
 
@@ -1876,8 +1893,12 @@
                     }
                   }}
                   onerror={(event) => {
-                    if (event.currentTarget.isConnected) {
-                      onFailure(index);
+                    const image = event.currentTarget;
+                    if (
+                      image instanceof HTMLImageElement &&
+                      image.isConnected
+                    ) {
+                      void onFailure(index, page, image);
                     }
                   }}
                 />
@@ -1899,6 +1920,7 @@
             failedPage={failedInSpread}
             retryingPage={retryingInSpread}
             slowPage={isSlowSaid ? loadingInSpread : undefined}
+            isLate={failedInSpread !== undefined && late.has(failedInSpread)}
             surface={problemPage !== undefined && isLeftOnGround(problemPage)
               ? background
               : pageCell.surface}

@@ -15,7 +15,7 @@ use crate::{
     BookId, Library, LibraryError, PageCrop, PageDimensions, PagePath, ReadingDirection,
     decode_permits::DecodePermits,
     lane::LaneStopped,
-    open_books::{LiveArchive, OpenBook, PageAt},
+    open_books::{BookFileAt, LiveArchive, OpenBook, PageAt},
     pages::PAGE_PIXEL_BUDGET,
 };
 
@@ -238,6 +238,33 @@ impl PanelSessions {
             return true;
         }
         false
+    }
+
+    pub(crate) fn open_copy_of(&self, file: BookFileAt) -> Option<OpenBook> {
+        let state = self.state();
+        let session = state.active.as_ref()?;
+        (session.opened.file == file)
+            .then(|| session.opened.upgrading())
+            .flatten()
+    }
+
+    /// Goes on with a copy of the open book that was opened afresh, leaving what the reader holds of the session as it is.
+    pub(crate) fn follow(&self, opened: &OpenBook) {
+        let mut state = self.state();
+        let Some(before) = state
+            .active
+            .take_if(|session| session.opened.file == opened.file)
+        else {
+            return;
+        };
+        before.closed.store(true, Ordering::Release);
+        state.active = Some(Arc::new(PanelSession {
+            opened: opened.downgrade(),
+            owner: Arc::clone(&before.owner),
+            generation: before.generation,
+            closed: AtomicBool::new(false),
+            copy: before.copy,
+        }));
     }
 
     pub(crate) fn close(&self, book: BookId, generation: Option<u32>) -> bool {

@@ -12,12 +12,19 @@ interface AskedStep {
   readonly forget: () => void;
 }
 
+/** A Back the person pressed that can be asked for only later, known by when it was pressed. */
+export interface WaitingBack {
+  readonly number: number;
+}
+
 /** The steps through history the page has asked for and the browser has yet to take. */
 export class HistorySteps {
   readonly #level: () => number;
   readonly #after: AfterDelay;
   #asked: readonly AskedStep[] = [];
   #backs = 0;
+  #waitingBacks: readonly WaitingBack[] = [];
+  #stopLimit: (() => void) | undefined;
   #waiting: readonly (() => void)[] = [];
 
   constructor(level: () => number, after: AfterDelay) {
@@ -30,9 +37,9 @@ export class HistorySteps {
     return this.#backs;
   }
 
-  /** Counts the steps under way as taken, since a step asked for now starts from where they land. */
-  get canStepBack(): boolean {
-    return this.#landing > 0;
+  /** Counts the steps under way as taken, since a step asked for now starts from where they land, and the entries history is about to be given on top of that. */
+  canStepBack(entriesToCome: number): boolean {
+    return this.#landing + entriesToCome > 0;
   }
 
   get #landing(): number {
@@ -43,27 +50,49 @@ export class HistorySteps {
     return this.#asked.length > 0;
   }
 
+  /** Whether the person's Backs or the app's steps have yet to end, those that wait to be asked for among them. */
+  get isAwaited(): boolean {
+    return this.isUnderWay || this.#waitingBacks.length > 0;
+  }
+
+  /** Counts a Back as it is pressed, for one that is asked for only later, so a tap made in between is known to be newer. */
+  countWaitingBack(): WaitingBack {
+    const waited = { number: this.#countBack() };
+    this.#waitingBacks = [...this.#waitingBacks, waited];
+    this.#limitWaiting();
+    return waited;
+  }
+
+  #countBack(): number {
+    this.#backs += 1;
+    return this.#backs;
+  }
+
   /** A step past the first entry leaves the app or does nothing, so none of its kind ever arrives. */
   ask(
     delta: number,
-    { isPersonsBack }: { readonly isPersonsBack: boolean },
+    {
+      isPersonsBack,
+      waited,
+    }: {
+      readonly isPersonsBack: boolean;
+      readonly waited?: WaitingBack | undefined;
+    },
   ): void {
+    this.#waitingBacks = this.#waitingBacks.filter((back) => back !== waited);
     const landsAt = this.#landing + delta;
-    if (delta === 0 || landsAt < 0) {
-      return;
+    if (delta !== 0 && landsAt >= 0) {
+      const step: AskedStep = {
+        landsAt,
+        back: isPersonsBack ? (waited?.number ?? this.#countBack()) : undefined,
+        forget: this.#after(STEP_SILENCE_MS, () => {
+          this.#asked = this.#asked.filter((asked) => asked !== step);
+          this.#hasMovedOn();
+        }),
+      };
+      this.#asked = [...this.#asked, step];
     }
-    if (isPersonsBack) {
-      this.#backs += 1;
-    }
-    const step: AskedStep = {
-      landsAt,
-      back: isPersonsBack ? this.#backs : undefined,
-      forget: this.#after(STEP_SILENCE_MS, () => {
-        this.#asked = this.#asked.filter((asked) => asked !== step);
-        this.#tellOnceArrived();
-      }),
-    };
-    this.#asked = [...this.#asked, step];
+    this.#hasMovedOn();
   }
 
   /** A browser may take several steps asked for in one task as a single one, so where it landed tells which of them have arrived. */
@@ -81,21 +110,38 @@ export class HistorySteps {
     for (const { forget } of arrived) {
       forget();
     }
-    this.#tellOnceArrived();
+    this.#hasMovedOn();
     return arrived.findLast(({ back }) => back !== undefined)?.back;
   }
 
-  /** Runs once no step is under way and everyone listening for the last has heard of it. */
+  /** Runs once nothing is awaited and everyone listening for the last step has heard of it. */
   onceArrived(run: () => void): void {
     this.#waiting = [...this.#waiting, run];
   }
 
+  #hasMovedOn(): void {
+    this.#limitWaiting();
+    this.#tellOnceArrived();
+  }
+
+  /** Gives up the Backs that wait once nothing has happened for as long as a step may stay silent, so none is awaited for good. */
+  #limitWaiting(): void {
+    this.#stopLimit?.();
+    this.#stopLimit = undefined;
+    if (this.#waitingBacks.length > 0 && !this.isUnderWay) {
+      this.#stopLimit = this.#after(STEP_SILENCE_MS, () => {
+        this.#waitingBacks = [];
+        this.#hasMovedOn();
+      });
+    }
+  }
+
   #tellOnceArrived(): void {
-    if (this.isUnderWay || this.#waiting.length === 0) {
+    if (this.isAwaited || this.#waiting.length === 0) {
       return;
     }
     this.#after(0, () => {
-      if (this.isUnderWay) {
+      if (this.isAwaited) {
         return;
       }
       const waiting = this.#waiting;

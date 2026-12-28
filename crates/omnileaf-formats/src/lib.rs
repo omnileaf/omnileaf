@@ -14,10 +14,13 @@ mod pages_digest;
 mod rar_book;
 #[cfg(feature = "rar")]
 mod rar_header;
+mod refused_read;
 mod salvaged_zip_book;
 mod sevenz_book;
 mod sevenz_header;
 mod storage;
+mod stored_file;
+mod unpacking_turns;
 mod zip_book;
 
 pub use book::{
@@ -41,5 +44,9 @@ pub use pages_digest::{pages_digest, pages_digest_in, pages_digest_with};
 pub use rar_book::RarBook;
 #[cfg(feature = "rar")]
 pub use rar_header::{RarEntry, RarFormat, RarListing};
+pub use refused_read::RefusedRead;
 pub use sevenz_book::SevenZipBook;
 pub use storage::{Details, Entry, EntryKind, FileVersion, LocalStorage, Storage};
+#[cfg(any(test, feature = "worn-out-files"))]
+pub use stored_file::Wear;
+pub use stored_file::{SERVED_READ_LIMIT, ServedFile, StoredFile};

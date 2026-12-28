@@ -20,9 +20,9 @@ use std::{
 use omnileaf_db::{
     Database,
     catalog::{
-        BookDetails, BookFile, BookIdentities, NamedSeries, NewRoot, NewSeries, RootId, RootKind,
-        RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming, Sourced, ValueSource,
-        add_root, record_identified_books,
+        BookDetails, BookFile, BookIdentities, MovesSoFar, NamedSeries, NewRoot, NewSeries, RootId,
+        RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming, Sourced,
+        ValueSource, add_root, record_identified_books,
     },
     store::{Clock, SeriesEdits, Store, series_edits},
 };
@@ -117,20 +117,25 @@ impl Shelf {
     }
 
     async fn file(&self, is_named: bool) -> SeriesMoves {
+        let moves = MovesSoFar::default();
+        self.filing(&moves, is_named).await.unwrap();
+        moves.noted()
+    }
+
+    /// Files a book in each folder, which goes on even when nobody waits for it.
+    fn filing(
+        &self,
+        moves: &MovesSoFar,
+        is_named: bool,
+    ) -> impl Future<Output = Result<(), omnileaf_db::Error>> + use<> {
         let books: Vec<_> = (0..)
             .zip(&self.folders)
             .map(|(seed, folder)| scanned(self.root, folder, seed, is_named))
             .collect();
-        let ((), moves) = self
-            .store
-            .file_books(SeriesMoves::default(), move |transaction| {
-                let filed =
-                    record_identified_books(transaction, &books, &BookIdentities::default())?;
-                Ok(((), filed.moves))
-            })
-            .await
-            .unwrap();
-        moves
+        self.store.file_books(moves, move |transaction| {
+            let filed = record_identified_books(transaction, &books, &BookIdentities::default())?;
+            Ok(((), filed.moves))
+        })
     }
 
     async fn edit(&self) {
@@ -202,7 +207,7 @@ fn scanned(root: RootId, folder: &str, seed: u32, is_named: bool) -> ScannedBook
         title: "v01".to_owned(),
         added_at_ms: 1,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         numbering: None,
         name_language: None,
         file: BookFile {
@@ -232,6 +237,41 @@ async fn writes_nothing_and_wakes_nobody_when_nothing_is_lacking() {
 
     assert_eq!(commits.load(Ordering::Relaxed), 0);
     assert_eq!(changes.try_recv(), Err(TryRecvError::Empty));
+}
+
+#[tokio::test]
+async fn notes_where_books_went_though_nobody_waits_for_the_write_any_more() {
+    let shelf = Shelf::edited("carry-nobody-waits", 1).await;
+    let moves = MovesSoFar::default();
+
+    drop(shelf.filing(&moves, true));
+    shelf.store.database().settle_volume_counts().await.unwrap();
+
+    let waited_for = Shelf::edited("carry-somebody-waits", 1).await;
+    assert_ne!(moves.noted(), SeriesMoves::default());
+    assert_eq!(moves.noted(), waited_for.file(true).await);
+}
+
+#[tokio::test]
+async fn notes_nothing_of_a_write_the_catalog_did_not_take_in() {
+    let shelf = Shelf::edited("carry-not-taken-in", 1).await;
+    let moves = MovesSoFar::default();
+    shelf
+        .store
+        .database()
+        .write(|transaction| {
+            Ok(transaction.execute_batch(
+                "CREATE TRIGGER takes_in_no_edit BEFORE INSERT ON sync_register
+                 BEGIN SELECT RAISE(ABORT, 'no room is left'); END",
+            )?)
+        })
+        .await
+        .unwrap();
+
+    let filed = shelf.filing(&moves, true).await;
+
+    assert!(filed.is_err());
+    assert_eq!(moves.noted(), SeriesMoves::default());
 }
 
 #[tokio::test]

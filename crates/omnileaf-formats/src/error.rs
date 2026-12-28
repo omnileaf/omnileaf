@@ -97,6 +97,20 @@ pub enum FormatError {
     },
 }
 
+impl FormatError {
+    /// Whether the book's file didn't come, which tells nothing of the book itself.
+    #[must_use]
+    pub fn has_timed_out(&self) -> bool {
+        matches!(self, Self::Read { source, .. } if source.kind() == io::ErrorKind::TimedOut)
+    }
+
+    /// Whether a read of the book's file failed, which tells nothing of what the file holds.
+    #[must_use]
+    pub fn is_failed_read(&self) -> bool {
+        matches!(self, Self::Read { .. })
+    }
+}
+
 pub(crate) fn read_failed(path: &Path) -> impl FnOnce(io::Error) -> FormatError {
     move |source| FormatError::Read {
         path: path.to_owned(),

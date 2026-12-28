@@ -7,9 +7,13 @@ use std::{
 use omnileaf_formats::{Book, FormatError, Limits, Storage, open_book_in};
 use omnileaf_sync_proto::{BookId, Fingerprint};
 
+use crate::network_share::CloudApp;
+
 pub(crate) struct FileInStorage {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) path: PathBuf,
+    /// The app whose reads the file waits for, none for one the device holds.
+    pub(crate) app: Option<CloudApp>,
 }
 
 pub(crate) enum CoverAccess {
@@ -50,6 +54,12 @@ impl FileInStorage {
         self.open(Some(book)).is_ok()
     }
 
+    /// Whether the file holds the book or didn't come, which leaves what it holds open.
+    pub(crate) fn may_hold(&self, book: BookId) -> bool {
+        self.open(Some(book))
+            .map_or_else(|error| error.has_timed_out(), |_| true)
+    }
+
     pub(crate) fn has_fingerprint(&self, fingerprint: Fingerprint) -> bool {
         open_book_in(Arc::clone(&self.storage), &self.path, &Limits::default())
             .and_then(|mut book| book.fingerprint())
@@ -79,16 +89,22 @@ fn is_the_book(book: &mut Book, expected: BookId) -> Result<bool, FormatError> {
     if BookId::local(&fingerprint) == expected {
         return Ok(true);
     }
-    Ok(book.pages_digest().is_ok_and(|content| {
-        BookId::split(&fingerprint, &content).is_ok_and(|split| split == expected)
-    }))
+    match book.pages_digest() {
+        Ok(content) => {
+            Ok(BookId::split(&fingerprint, &content).is_ok_and(|split| split == expected))
+        }
+        Err(error) if error.has_timed_out() => Err(error),
+        Err(_) => Ok(false),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{fs, path::Path, time::SystemTime};
 
-    use omnileaf_formats::{LocalStorage, fingerprint_book, pages_digest};
+    use omnileaf_formats::{
+        Details, Entry, LocalStorage, ServedFile, StoredFile, fingerprint_book, pages_digest,
+    };
     use omnileaf_testkit::{Compression, ScratchFolder, colliding_books};
 
     use super::*;
@@ -107,6 +123,7 @@ mod tests {
         let file = FileInStorage {
             storage: Arc::new(LocalStorage),
             path: paths[1].clone(),
+            app: None,
         };
 
         let held = [
@@ -117,5 +134,84 @@ mod tests {
         .map(|book| file.holds(book));
 
         assert_eq!(held, [true, true, false]);
+    }
+
+    const BOOK_READS_AT_MOST: usize = 1000;
+
+    /// Serves a book whose provider falls silent once `answered` reads are answered.
+    #[derive(Debug)]
+    struct SilentAfter {
+        book: Vec<u8>,
+        answered: usize,
+    }
+
+    #[derive(Debug)]
+    struct SilentStorage(SilentAfter);
+
+    impl ServedFile for SilentAfter {
+        fn provider(&self) -> &'static str {
+            "shelf.test"
+        }
+
+        fn size(&self) -> u64 {
+            self.book.len() as u64
+        }
+
+        fn modified(&self) -> Option<SystemTime> {
+            None
+        }
+
+        fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> io::Result<usize> {
+            self.answered = self
+                .answered
+                .checked_sub(1)
+                .ok_or(io::ErrorKind::TimedOut)?;
+            let start = usize::try_from(offset).unwrap().min(self.book.len());
+            io::Read::read(&mut self.book.get(start..).unwrap_or_default(), buffer)
+        }
+    }
+
+    impl Storage for SilentStorage {
+        fn entries(&self, _folder: &Path) -> io::Result<Vec<Entry>> {
+            Err(io::ErrorKind::NotADirectory.into())
+        }
+
+        fn details(&self, _path: &Path) -> io::Result<Details> {
+            Ok(Details::File {
+                size: self.0.size(),
+                modified: None,
+            })
+        }
+
+        fn open(&self, _file: &Path) -> io::Result<StoredFile> {
+            Ok(StoredFile::served(Box::new(SilentAfter {
+                book: self.0.book.clone(),
+                answered: self.0.answered,
+            })))
+        }
+    }
+
+    #[test]
+    fn leaves_open_what_a_file_holds_whose_provider_falls_silent() {
+        let [_, book] = colliding_books(Compression::Stored).unwrap();
+        let scratch = ScratchFolder::new("file-may-hold-split");
+        let path = scratch.write("v01.cbz", &book);
+        let fingerprint = fingerprint_book(&path).unwrap();
+        let split = BookId::split(&fingerprint, &pages_digest(&path).unwrap()).unwrap();
+        let silent_after = |answered| FileInStorage {
+            storage: Arc::new(SilentStorage(SilentAfter {
+                book: book.clone(),
+                answered,
+            })),
+            path: path.clone(),
+            app: None,
+        };
+
+        let every_read = (0..BOOK_READS_AT_MOST)
+            .find(|reads| silent_after(*reads).holds(split))
+            .unwrap();
+
+        assert!(every_read > 1);
+        assert!((0..every_read).all(|reads| silent_after(reads).may_hold(split)));
     }
 }

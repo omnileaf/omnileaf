@@ -18,7 +18,8 @@ impl UnreadBooks {
             UnreadableBook::Format(_)
             | UnreadableBook::Metadata(_)
             | UnreadableBook::SeriesName(_)
-            | UnreadableBook::OutsideFolder(_) => {
+            | UnreadableBook::OutsideFolder(_)
+            | UnreadableBook::NotReached => {
                 self.unreadable = self.unreadable.saturating_add(1);
             }
         }

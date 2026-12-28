@@ -1,7 +1,13 @@
 import { afterNavigate } from "$app/navigation";
 import { commands, type Platform } from "#lib/ipc/bindings.ts";
 
-import { type ArrivedBack, HistorySteps } from "./history-steps";
+import {
+  type ArrivedBack,
+  HistorySteps,
+  type WaitingBack,
+} from "./history-steps";
+import { isLeavingGuarded } from "./leave-guard";
+import { pageOpening } from "./page-opening";
 
 type AfterEachNavigation = (listener: () => void) => void;
 
@@ -107,14 +113,51 @@ export function onHistoryStep(run: (back: ArrivedBack) => void): () => void {
   };
 }
 
+/** What is open over the page, which may have history in the middle of a change when a Back is pressed. */
+export interface OpenOverPage {
+  /** Takes a Back to make later and answers true, or answers false for one to make at once. */
+  makesBackWait(back: () => void): boolean;
+  /** How many entries history is about to be given, less the Backs that wait to take one. */
+  entriesToCome(): number;
+  /** Whether Back closes something open rather than leaving the page. */
+  willTakeBack(): boolean;
+  /** Has Back close what was left for another page, which is still open when that page was called off. */
+  holdAgain(): void;
+}
+
+const NOTHING_OPEN: OpenOverPage = {
+  makesBackWait: () => false,
+  entriesToCome: () => 0,
+  willTakeBack: () => false,
+  holdAgain: () => undefined,
+};
+
+let openOverPage = NOTHING_OPEN;
+
+/** Lets what is open over the page make a Back wait until history stands where it can take it, until it is let go. */
+export function letBacksWaitFor(open: OpenOverPage): () => void {
+  openOverPage = open;
+  return () => {
+    openOverPage = NOTHING_OPEN;
+  };
+}
+
 /** Android's system Back is a `history.back()` in the page, while the app's own steps are each a `history.go()`. */
 function countStepsAsked(): void {
   const back = history.back.bind(history);
   const forward = history.forward.bind(history);
   const go = history.go.bind(history);
   history.back = () => {
-    historySteps.ask(-1, { isPersonsBack: true });
-    back();
+    let waited: WaitingBack | undefined;
+    const stepBack = (): void => {
+      historySteps.ask(-1, { isPersonsBack: true, waited });
+      back();
+    };
+    if (openOverPage.makesBackWait(stepBack)) {
+      waited = historySteps.countWaitingBack();
+    } else {
+      stepBack();
+    }
   };
   history.forward = () => {
     historySteps.ask(1, { isPersonsBack: false });
@@ -155,17 +198,36 @@ function countEntriesPushed(): void {
   });
 }
 
+/** Whether Android has to ask the page about a Back, which it closes the app for by itself otherwise. */
+export function takesBack(): boolean {
+  return depth.canGoBack || isLeavingGuarded() || pageOpening.isUnderWay;
+}
+
 /** Tauri's bridge exists only inside the app's own shell, so a page in a plain browser has no command to call. */
 export function tellAndroidHowFarBack(): void {
   if (SHELL_BRIDGE in window) {
-    void commands.followBackHistory(depth.canGoBack);
+    void commands.followBackHistory(takesBack());
   }
 }
 
-/** Answers Android's Back from the page's own count, since a busy page or screen can take any length of time over the step itself. */
+/** Back pressed while a page is on its way keeps the page it was asked for on, unless something opened over that one since. */
+function callsOffOpening(): boolean {
+  return (
+    !openOverPage.willTakeBack() &&
+    pageOpening.callOff(() => {
+      openOverPage.holdAgain();
+      tellAndroidHowFarBack();
+    })
+  );
+}
+
+/** Answers Android's Back from the page's own count, since a busy page or screen can take any length of time over the step itself. A Back too many is left at that while what is shown may stay open, as the app would close with it. */
 export function stepBack(): boolean {
-  if (!historySteps.canStepBack) {
-    return false;
+  if (callsOffOpening()) {
+    return true;
+  }
+  if (!historySteps.canStepBack(openOverPage.entriesToCome())) {
+    return isLeavingGuarded();
   }
   history.back();
   return true;
@@ -179,7 +241,7 @@ export function followHistoryForBack(
   platform: () => Platform,
   afterEachNavigation: AfterEachNavigation = afterNavigate,
   follow: () => Promise<unknown> = () =>
-    commands.followBackHistory(depth.canGoBack),
+    commands.followBackHistory(takesBack()),
 ): void {
   afterEachNavigation(() => {
     if (followsHistoryForBack(platform())) {

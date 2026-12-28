@@ -1,8 +1,8 @@
-use std::{error::Error, io, iter};
+use std::error::Error;
 
 use omnileaf_engine::{
     CrashReportError, DropError, HomeFolderError, LibraryError, NameLimit, OpenBookError,
-    OpenFileError, describe_error,
+    OpenFileError, describe_error, has_timed_out,
 };
 use serde::Serialize;
 use specta::Type;
@@ -100,12 +100,6 @@ const TOOK_TOO_LONG: (IpcErrorCode, &str) = (
     "the book's file took too long to come",
 );
 
-fn took_too_long(error: &(dyn Error + 'static)) -> bool {
-    iter::successors(Some(error), |&error| error.source())
-        .filter_map(|error| error.downcast_ref::<io::Error>())
-        .any(|error| error.kind() == io::ErrorKind::TimedOut)
-}
-
 impl IpcError {
     #[cfg(any(target_os = "linux", test))]
     pub(crate) fn folder_chooser_missing() -> Self {
@@ -118,7 +112,7 @@ impl IpcError {
     #[cfg(any(target_os = "android", test))]
     pub(crate) fn document_unreadable(error: &(dyn Error + 'static)) -> Self {
         tracing::warn!(error = %describe_error(error), "read a document handed to the app");
-        let (code, message) = if took_too_long(error) {
+        let (code, message) = if has_timed_out(error) {
             TOOK_TOO_LONG
         } else {
             (
@@ -268,7 +262,9 @@ impl From<LibraryError> for IpcError {
             return Self::name_limit(limit);
         }
         let (code, message) = match error {
-            LibraryError::FolderUnreadable { .. } => (
+            LibraryError::FolderUnreadable { .. }
+            | LibraryError::FolderFellSilent { .. }
+            | LibraryError::FolderReadsRefused { .. } => (
                 IpcErrorCode::FolderUnreadable,
                 "the folder could not be read",
             ),
@@ -395,7 +391,7 @@ impl From<DropError> for IpcError {
 impl From<OpenFileError> for IpcError {
     fn from(error: OpenFileError) -> Self {
         let (code, message) = match error {
-            OpenFileError::Unreadable { ref source, .. } if took_too_long(source.as_ref()) => {
+            OpenFileError::Unreadable { ref source, .. } if has_timed_out(source.as_ref()) => {
                 TOOK_TOO_LONG
             }
             OpenFileError::Unreadable { .. } => (
@@ -423,7 +419,7 @@ impl From<OpenBookError> for IpcError {
                 IpcErrorCode::BookNotConnected,
                 "the book's folder or drive isn't there",
             ),
-            OpenBookError::Unreadable { ref source, .. } if took_too_long(source) => TOOK_TOO_LONG,
+            OpenBookError::Unreadable { ref source, .. } if has_timed_out(source) => TOOK_TOO_LONG,
             OpenBookError::Unreadable { .. } | OpenBookError::FolderClosed { .. } => (
                 IpcErrorCode::BookUnreadable,
                 "the book's file could not be read",

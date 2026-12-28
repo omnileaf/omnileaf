@@ -15,7 +15,7 @@ use omnileaf_db::{
         NewBook, NewRoot, NewSeries, NumberRange, Numbering, PageRequest, PageSize, PersonRole,
         ReadingDirection, RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesNaming,
         Sourced, ValueSource, add_book, add_root, record_moved_books, record_page_count,
-        record_scanned_books, series_books,
+        record_scanned_books, root_files, series_books,
     },
     rusqlite::{Row, types::Value},
 };
@@ -71,7 +71,7 @@ impl Library {
             title: format!("Volume {page_crc:02}"),
             added_at_ms: ADDED_AT_MS,
             page_count: PAGE_COUNT,
-            details: BookDetails::default(),
+            details: Some(BookDetails::default()),
             file: BookFile {
                 root: self.root,
                 location: location.into(),
@@ -107,6 +107,17 @@ impl Library {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .await
+    }
+
+    /// Whether the details of the book in each file have been read, so that a rescan passes it over.
+    async fn with_details_read(&self) -> Vec<bool> {
+        let root = self.root;
+        let files = self
+            .database
+            .read(move |connection| root_files(connection, root))
+            .await
+            .unwrap();
+        files.into_iter().map(|file| file.has_details).collect()
     }
 
     async fn books(&self) -> Vec<String> {
@@ -579,7 +590,7 @@ async fn knows_no_page_count_for_a_book_added_without_one_until_it_is_recorded()
 async fn keeps_the_details_a_scan_read_from_a_book() {
     let library = Library::open("scanned-details").await;
     let found = ScannedBook {
-        details: sample_details(),
+        details: Some(sample_details()),
         ..library.found("Sample Series 01", "Sample Series 01/Volume 01.cbz", 1)
     };
 
@@ -629,7 +640,7 @@ async fn keeps_the_details_a_book_gives_when_scanned_again() {
     let location = "Sample Series 01/Volume 01.cbz";
     library
         .record(ScannedBook {
-            details: sample_details(),
+            details: Some(sample_details()),
             ..library.found("Sample Series 01", location, 1)
         })
         .await;
@@ -645,7 +656,7 @@ async fn keeps_the_details_a_book_gives_when_scanned_again() {
 
     library
         .record(ScannedBook {
-            details: edited,
+            details: Some(edited),
             ..library.found("Sample Series 01", location, 1)
         })
         .await;
@@ -665,7 +676,7 @@ async fn keeps_the_details_a_book_gives_when_scanned_again() {
 async fn writes_nothing_when_a_book_is_scanned_again_with_the_same_details() {
     let library = Library::open("scanned-details-unchanged").await;
     let found = ScannedBook {
-        details: sample_details(),
+        details: Some(sample_details()),
         ..library.found("Sample Series 01", "Sample Series 01/Volume 01.cbz", 1)
     };
     library.record(found.clone()).await;
@@ -673,6 +684,45 @@ async fn writes_nothing_when_a_book_is_scanned_again_with_the_same_details() {
     let changes = library.changes_recording(found).await;
 
     assert_eq!(changes, 0);
+}
+
+#[tokio::test]
+async fn keeps_what_was_read_of_a_book_found_elsewhere_until_its_details_are_read_again() {
+    let library = Library::open("scanned-details-unread").await;
+    let read = ScannedBook {
+        details: Some(sample_details()),
+        ..library.found("Sample Series 01", "Sample Series 01/Volume 01.cbz", 1)
+    };
+    let unread = ScannedBook {
+        title: "Another name".to_owned(),
+        details: None,
+        ..library.found("Sample Series 02", "Sample Series 02/another name.cbz", 1)
+    };
+    let filed_in = library.record(read.clone()).await;
+    let people = library.people().await;
+
+    assert_eq!(library.record(unread).await, filed_in);
+
+    assert_eq!(library.books().await, ["Volume 01"]);
+    assert_eq!(library.people().await, people);
+    assert_eq!(library.files().await.len(), 2);
+    assert_eq!(library.with_details_read().await, [false, false]);
+    library.record(read).await;
+    assert_eq!(library.with_details_read().await, [true, true]);
+}
+
+#[tokio::test]
+async fn adds_a_new_book_to_be_read_again_while_its_details_are_unread() {
+    let library = Library::open("scanned-details-never-read").await;
+    let unread = ScannedBook {
+        details: None,
+        ..library.found("Sample Series 01", "Sample Series 01/Volume 01.cbz", 1)
+    };
+
+    library.record(unread).await;
+
+    assert_eq!(library.books().await, ["Volume 01"]);
+    assert_eq!(library.with_details_read().await, [false]);
 }
 
 #[tokio::test]

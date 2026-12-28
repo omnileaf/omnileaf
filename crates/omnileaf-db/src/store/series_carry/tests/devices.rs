@@ -17,9 +17,9 @@ use rusqlite::{
 use crate::{
     Config, Database,
     catalog::{
-        BookDetails, BookFile, BookIdentities, NamedSeries, NewRoot, NewSeries, RescanBatch,
-        RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming,
-        Sourced, ValueSource, add_root, every_root, personal_labels_of_series,
+        BookDetails, BookFile, BookIdentities, MovesSoFar, NamedSeries, NewRoot, NewSeries,
+        RescanBatch, RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesMoves,
+        SeriesNaming, Sourced, ValueSource, add_root, every_root, personal_labels_of_series,
         record_identified_books, record_rescanned_books, remove_book_files,
         remove_books_without_files, remove_root,
     },
@@ -293,7 +293,7 @@ impl<'c> Device<'c> {
         let clock = self.tick();
         let at_ms = i64::try_from(clock.0).unwrap();
         let root = self.root(path);
-        let mut moves = SeriesMoves::default();
+        let moves = MovesSoFar::default();
         for folder in folders {
             let scanned: Vec<_> = (1..)
                 .take(BOOKS_IN_A_FOLDER)
@@ -315,12 +315,11 @@ impl<'c> Device<'c> {
                 let filed =
                     record_identified_books(&self.transaction, batch, &BookIdentities::default())
                         .unwrap();
-                let followed =
-                    follow_books(&self.transaction, &clock, (moves, &filed.moves), &[]).unwrap();
-                moves = followed.moves;
+                follow_books(&self.transaction, &clock, (&moves, &filed.moves), &[]).unwrap();
+                moves.add(&filed.moves);
             }
         }
-        self.fill_in(&moves);
+        self.fill_in(&moves.noted());
     }
 
     pub(super) fn fill_in(&self, moves: &SeriesMoves) {
@@ -366,8 +365,8 @@ impl<'c> Device<'c> {
             .unwrap();
         let observed = BTreeSet::from([PathBuf::from(to)]);
         let moves = record_rescanned_books(&self.transaction, &batch, &observed).unwrap();
-        let earlier = SeriesMoves::default();
-        follow_books(&self.transaction, &clock, (earlier, &moves), &[]).unwrap();
+        let earlier = MovesSoFar::default();
+        follow_books(&self.transaction, &clock, (&earlier, &moves), &[]).unwrap();
     }
 
     fn books_moved(
@@ -677,7 +676,7 @@ fn scanned(
         .unwrap(),
         added_at_ms: at_ms,
         page_count: 1,
-        details: BookDetails::default(),
+        details: Some(BookDetails::default()),
         file: BookFile {
             root,
             location: file_of(folder, volume),
