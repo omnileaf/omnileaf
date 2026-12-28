@@ -628,10 +628,21 @@
   }
 
   function pagesWanted(): readonly number[] {
-    if (!isSliderHeld) {
-      return pagesByUrgency(cells, heading);
+    if (isSliderHeld) {
+      return thumb.restingOn === shown ? spread : [];
     }
-    return thumb.restingOn === shown ? spread : [];
+    return isFarFromDrawnPages() ? spread : pagesByUrgency(cells, heading);
+  }
+
+  /** A jump lands where no page around is decoded yet, and pages read and decoded beside the one jumped to would hold it back. */
+  function isFarFromDrawnPages(): boolean {
+    return !cells.some(
+      (cell) =>
+        Math.abs(cell.offset) <= NEIGHBOUR_TURNS &&
+        cell.spread.every(
+          (index) => isBlank || decoded.has(index) || failed.has(index),
+        ),
+    );
   }
 
   function sourceSizeOf(index: number): Size | null {

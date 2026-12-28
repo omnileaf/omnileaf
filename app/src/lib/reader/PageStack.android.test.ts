@@ -517,6 +517,60 @@ test("keeps pages read ahead beyond the next one hidden on an Android phone", as
   expect(getComputedStyle(cellOf(4)).visibility).toBe("hidden");
 });
 
+function pagesAskedFor(): number[] {
+  return [...document.querySelectorAll("img[alt^='Page ']")]
+    .filter((image) => image.hasAttribute("src"))
+    .map((image) => Number(image.getAttribute("alt")?.slice("Page ".length)));
+}
+
+/** Keeps every page image from decoding until the test lets them go. */
+function heldDecodes(): () => void {
+  const decode = Promise.withResolvers<undefined>();
+  vi.spyOn(HTMLImageElement.prototype, "decode").mockReturnValue(
+    decode.promise,
+  );
+  return () => {
+    decode.resolve(undefined);
+  };
+}
+
+async function showLongBook(at: number) {
+  const shown = await showBook(at, LONG_BOOK);
+  await shown.rerender({ spreads: LONG_BOOK.map((_, index) => [index]) });
+  return shown;
+}
+
+test("asks for a page jumped to alone, and for the pages around it once it has decoded", async () => {
+  const shown = await showLongBook(0);
+  await settledOrFailed(3);
+  const letDecode = heldDecodes();
+
+  await shown.rerender({ shown: 6, stripAt: 6 });
+  await expect.poll(() => pagesAskedFor()).toContain(7);
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+
+  expect(pagesAskedFor().filter((number) => number > 5)).toEqual([7]);
+
+  letDecode();
+  await expect
+    .poll(() => pagesAskedFor())
+    .toEqual(expect.arrayContaining([6, 7, 8]));
+});
+
+test("asks for the page ahead while the page turned to still decodes", async () => {
+  const shown = await showLongBook(0);
+  await settledOrFailed(1);
+  await settledOrFailed(2);
+  await settledOrFailed(3);
+  await settledOrFailed(4);
+  heldDecodes();
+
+  await shown.rerender({ shown: 4, stripAt: 4 });
+
+  await expect.poll(() => pagesAskedFor()).toContain(6);
+});
+
 test("keeps the next page hidden while its image has not decoded", async () => {
   await showBook(0, [PAGE, UNREADABLE_PAGE, PAGE]);
   await expect
