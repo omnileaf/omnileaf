@@ -135,6 +135,8 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-edit-details-two-people",
     "designs-chapter-not-connected",
     "designs-file-named",
+    "designs-backups",
+    "designs-backups-hidden",
   ]);
   const unknown = backendFor("designs-sideways");
 

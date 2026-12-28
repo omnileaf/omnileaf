@@ -102,6 +102,13 @@ import {
   UNDO_OUTCOMES,
   type UndoScenario,
 } from "./sample-backups.ts";
+import {
+  BACKUP_WORK_STANDS,
+  type BackupWorkStand,
+  clockOf,
+  openOn,
+  standing,
+} from "./sample-backup-stands.ts";
 import { SampleBookmarks, validateBookmarkPage } from "./sample-bookmarks.ts";
 import { standInScreenshot } from "./sample-screenshot.ts";
 import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
@@ -181,6 +188,7 @@ export interface SampleScenario {
   readonly undo: UndoScenario;
   readonly backUpNow: BackUpNowScenario;
   readonly backupsFolder: FolderPick;
+  readonly backupWork: BackupWorkStand;
   readonly copy: CopyScenario;
 }
 
@@ -472,6 +480,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     undo: oneOf(UNDO_OUTCOMES, search.get("undo"), "succeeds"),
     backUpNow: oneOf(BACK_UP_NOW_OUTCOMES, search.get("backupnow"), "written"),
     backupsFolder: oneOf(FOLDER_PICKS, search.get("backupsfolder"), "chosen"),
+    backupWork: oneOf(BACKUP_WORK_STANDS, search.get("backupwork"), "moving"),
     copy: oneOf(COPY_OUTCOMES, search.get("copy"), "saved"),
   };
 }
@@ -1566,7 +1575,7 @@ export function sampleBackend(
   let automaticBackups = DEFAULT_AUTOMATIC_BACKUPS;
   const backupWork = new FakeBackupWork((list) => {
     events.emit("backup-work-changed", list);
-  });
+  }, clockOf(scenario.backupWork));
   const sampleBackups = sampleBackupCommands({
     state: scenario.backups,
     restore: scenario.restore,
@@ -1581,7 +1590,15 @@ export function sampleBackend(
     restoreCommitted: () => {
       undo.clear();
     },
+    made: content.backups?.made,
   });
+  const backupCommands = standing(
+    scenario.backupWork,
+    () => backupWork,
+    sampleBackups.commands,
+  );
+  const trackedBackups = backupWork.tracking(backupCommands);
+  openOn(scenario.backupWork, backupWork, trackedBackups.restoreBackup);
   const missingFolder = {
     isFound: scenario.missing === "none",
     isShownAnyway: scenario.shownMissing === "anyway",
@@ -2441,7 +2458,7 @@ export function sampleBackend(
         {
           id: HOME_FOLDER_ID,
           kind: "home",
-          name: "Omnileaf",
+          name: content.backups?.homeName ?? "Omnileaf",
           location: homeLocation,
           isAvailable: true,
         },
@@ -2472,8 +2489,8 @@ export function sampleBackend(
       automaticBackups = applyBackupSettings(automaticBackups, settings);
       return sampleBackups.status(automaticBackups);
     },
-    ...sampleBackups.commands,
-    ...backupWork.tracking(sampleBackups.commands),
+    ...backupCommands,
+    ...trackedBackups,
     ...backupWork.commands,
     checkStorage: () => {
       const freeBytes =

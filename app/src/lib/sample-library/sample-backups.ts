@@ -34,6 +34,7 @@ export const BACKUP_STATES = [
   "chosen",
   "chosenlost",
   "choicelost",
+  "full",
 ] as const;
 export const FOLDER_PICKS = ["chosen", "cancelled", "readonly"] as const;
 export const RESTORE_OUTCOMES = [
@@ -47,6 +48,7 @@ export const RESTORE_OUTCOMES = [
   "notkept",
   "trimmed",
   "slow",
+  "readsince",
 ] as const;
 export const UNDO_OUTCOMES = ["succeeds", "fails", "bookopen"] as const;
 export const BACK_UP_NOW_OUTCOMES = [
@@ -56,7 +58,13 @@ export const BACK_UP_NOW_OUTCOMES = [
   "full",
   "slow",
 ] as const;
-export const COPY_OUTCOMES = ["saved", "cancelled", "fails", "slow"] as const;
+export const COPY_OUTCOMES = [
+  "saved",
+  "unplaced",
+  "cancelled",
+  "fails",
+  "slow",
+] as const;
 
 export type BackupState = (typeof BACKUP_STATES)[number];
 export type RestoreScenario = (typeof RESTORE_OUTCOMES)[number];
@@ -79,10 +87,43 @@ export const LEFT_IN_HOME_ON = "2026-10-12";
 const LEFT_IN_HOME_FILE = `omnileaf-${LEFT_IN_HOME_ON}-0900.omnileaf-backup`;
 /** Where the folder chosen for backups alone is in the sample. */
 const SAMPLE_BACKUPS_FOLDER = "Internal storage › Documents › Backups";
-const SAMPLE_DEVICE = "Pixel 9 Pro";
+/** The backups a sample library has made, for the designs to name their own. */
+export interface SampleBackupsMade {
+  readonly device: string;
+  /** When each was made, the newest first, enough for a library whose last one is days old. */
+  readonly atMs: readonly number[];
+  /** How many Recent lists. */
+  readonly listed: number;
+  /** When Back up now writes one, and when the copy before a restore is kept. */
+  readonly nextAtMs: number;
+  readonly beforeRestoreAtMs: number;
+  /** Whether something was read on this device after the chosen backup was made. */
+  readonly readSince: boolean;
+  /** Whether a restore names folders to link even where this device has made the backups, whose folders are linked already. */
+  readonly alwaysNamesFolders: boolean;
+}
+
+const SAMPLE_BACKUPS_MADE: SampleBackupsMade = {
+  device: "Pixel 9 Pro",
+  atMs: Array.from(
+    { length: 7 },
+    (_, older) => LAST_BACKUP_MS - older * DAY_MS,
+  ),
+  listed: 3,
+  nextAtMs: LAST_BACKUP_MS + 2 * HOUR_MS,
+  beforeRestoreAtMs: LAST_BACKUP_MS + HOUR_MS,
+  readSince: true,
+  alwaysNamesFolders: true,
+};
 const LEFT_OUT_SESSIONS = 1_240;
 const LATE_DAYS = 4;
 const LATE_AFTER_DAYS = 3;
+/** How many days old the last backup is in the states where it is not today's. */
+const DAYS_SINCE_LAST: Partial<Record<BackupState, number>> = {
+  late: LATE_DAYS,
+  failing: LATE_DAYS,
+  full: 1,
+};
 
 export function applyBackupSettings(
   current: AutomaticBackups,
@@ -126,10 +167,13 @@ export function sampleBackupStatus(
   state: BackupState,
   settings: AutomaticBackups,
   hidesAdult: boolean,
+  { atMs }: Pick<SampleBackupsMade, "atMs"> = SAMPLE_BACKUPS_MADE,
 ): BackupStatus {
   const status = automaticBackupsWith(settings);
+  const madeAt = (daysOld: number): number =>
+    atMs[daysOld] ?? LAST_BACKUP_MS - daysOld * DAY_MS;
   const lastBackup = {
-    atMs: LAST_BACKUP_MS,
+    atMs: madeAt(0),
     place: "homeBackups",
     location: null,
   } as const;
@@ -146,7 +190,7 @@ export function sampleBackupStatus(
         ...status,
         lastBackup: {
           ...lastBackup,
-          atMs: LAST_BACKUP_MS - LATE_DAYS * DAY_MS,
+          atMs: madeAt(LATE_DAYS),
         },
         late: true,
         stoppedSinceMs: LAST_BACKUP_MS - (LATE_DAYS - LATE_AFTER_DAYS) * DAY_MS,
@@ -156,11 +200,17 @@ export function sampleBackupStatus(
         ...status,
         lastBackup: {
           ...lastBackup,
-          atMs: LAST_BACKUP_MS - LATE_DAYS * DAY_MS,
+          atMs: madeAt(LATE_DAYS),
         },
         failure: { atMs: LAST_BACKUP_MS - HOUR_MS, kind: "unwritable" },
         late: true,
         stoppedSinceMs: LAST_BACKUP_MS - LATE_AFTER_DAYS * DAY_MS,
+      };
+    case "full":
+      return {
+        ...status,
+        lastBackup: { ...lastBackup, atMs: madeAt(1) },
+        failure: { atMs: LAST_BACKUP_MS, kind: "outOfSpace" },
       };
     case "unreachable":
     case "refused":
@@ -191,12 +241,12 @@ export function sampleBackupStatus(
       };
     case "chosenlost":
       return {
-        ...sampleBackupStatus("unreachable", settings, hidesAdult),
+        ...sampleBackupStatus("unreachable", settings, hidesAdult, { atMs }),
         chosenFolder: SAMPLE_BACKUPS_FOLDER,
       };
     case "choicelost":
       return {
-        ...sampleBackupStatus("unreachable", settings, hidesAdult),
+        ...sampleBackupStatus("unreachable", settings, hidesAdult, { atMs }),
         folderProblem: {
           kind: "choiceLost",
           sinceMs: LAST_BACKUP_MS - DAY_MS,
@@ -218,6 +268,7 @@ export function sampleBackupStatus(
 export function sampleRecent(
   state: BackupState,
   beforeRestoring: readonly RecentBackup[],
+  made: SampleBackupsMade = SAMPLE_BACKUPS_MADE,
 ): RecentBackup[] {
   if (state === "none") {
     return [...beforeRestoring];
@@ -227,16 +278,15 @@ export function sampleRecent(
     DEFAULT_AUTOMATIC_BACKUPS,
     false,
   ).destination;
-  const newest = state === "late" || state === "failing" ? LATE_DAYS : 0;
-  const automatic = [0, 1, 2].map((older): RecentBackup => {
-    const atMs = LAST_BACKUP_MS - (newest + older) * DAY_MS;
-    return {
+  const newest = DAYS_SINCE_LAST[state] ?? 0;
+  const automatic = made.atMs
+    .slice(newest, newest + made.listed)
+    .map((atMs): RecentBackup => ({
       id: { place, file: sampleBackupName(atMs) },
       kind: "automatic",
       atMs,
-      device: SAMPLE_DEVICE,
-    };
-  });
+      device: made.device,
+    }));
   return [...beforeRestoring, ...automatic];
 }
 
@@ -259,6 +309,7 @@ interface SampleBackupsChoice {
   readonly isFirstLaunch?: () => boolean;
   readonly settings?: () => AutomaticBackups;
   readonly restoreCommitted: () => void;
+  readonly made?: SampleBackupsMade | undefined;
 }
 
 type BackupCommands = Pick<
@@ -311,6 +362,7 @@ export const SAMPLE_FOLDERS_TO_LINK = [
 export function sampleBackupCommands(
   choice: SampleBackupsChoice,
 ): SampleBackups {
+  const made = choice.made ?? SAMPLE_BACKUPS_MADE;
   let handle = 0;
   let chosen: {
     readonly handle: string;
@@ -325,6 +377,7 @@ export function sampleBackupCommands(
       choice.state,
       settings,
       choice.hidesAdult(),
+      made,
     );
     return hasPickedFolder ? inChosenFolder(status) : status;
   };
@@ -334,14 +387,14 @@ export function sampleBackupCommands(
     putOff: false,
   };
   const preview = (): RestorePreview => ({
-    madeAtMs: LAST_BACKUP_MS,
+    madeAtMs: made.atMs[0] ?? LAST_BACKUP_MS,
     utcOffsetMinutes: 0,
-    device: SAMPLE_DEVICE,
+    device: made.device,
     holds: choice.hidesAdult()
       ? null
       : { books: 1_204, bookmarks: 86, categories: 12, tags: 14 },
     newestHistoryAtMs: LAST_BACKUP_MS - HOUR_MS,
-    readSince: true,
+    readSince: made.readSince || choice.restore === "readsince",
   });
   const choose = (safety = false): ChosenBackup => {
     if (safety) {
@@ -362,6 +415,7 @@ export function sampleBackupCommands(
       case "bookopen":
       case "notkept":
       case "trimmed":
+      case "readsince":
       case "slow": {
         handle += 1;
         const sealed = choice.restore === "password";
@@ -375,12 +429,12 @@ export function sampleBackupCommands(
   const isHeld = (asked: string): boolean => chosen?.handle === asked;
   const written = (): BackUpNow => {
     const place = statusNow(DEFAULT_AUTOMATIC_BACKUPS).destination;
-    const atMs = LAST_BACKUP_MS + 2 * HOUR_MS + manual.length * 60_000;
+    const atMs = made.nextAtMs + manual.length * 60_000;
     manual.unshift({
       id: { place, file: sampleBackupName(atMs) },
       kind: "automatic",
       atMs,
-      device: SAMPLE_DEVICE,
+      device: made.device,
     });
     return { kind: "written", place };
   };
@@ -405,7 +459,10 @@ export function sampleBackupCommands(
     }
     foldersToLink = {
       restored: true,
-      folders: SAMPLE_FOLDERS_TO_LINK.map((folder) => ({ ...folder })),
+      folders:
+        made.alwaysNamesFolders || choice.state === "none"
+          ? SAMPLE_FOLDERS_TO_LINK.map((folder) => ({ ...folder }))
+          : [],
       putOff: false,
     };
     choice.restoreCommitted();
@@ -417,7 +474,7 @@ export function sampleBackupCommands(
         historyLeftOut: null,
       };
     }
-    const madeAt = LAST_BACKUP_MS + HOUR_MS;
+    const madeAt = made.beforeRestoreAtMs;
     const safetyCopy: RecentId = {
       place: "homeBackups",
       file: sampleBackupName(madeAt, "before-restore-"),
@@ -426,7 +483,7 @@ export function sampleBackupCommands(
       id: safetyCopy,
       kind: "beforeRestoring",
       atMs: madeAt,
-      device: SAMPLE_DEVICE,
+      device: made.device,
     });
     return {
       kind: "restored",
@@ -488,6 +545,8 @@ export function sampleBackupCommands(
           return { kind: "failed", failure: "unwritable" };
         case "saved":
           return SAVED;
+        case "unplaced":
+          return { ...SAVED, provider: null, folder: null };
         case "slow":
           return afterAWhile(SAVED);
       }
@@ -558,7 +617,11 @@ export function sampleBackupCommands(
     },
     recentBackups: () => [
       ...manual,
-      ...sampleRecent(hasPickedFolder ? "none" : choice.state, beforeRestoring),
+      ...sampleRecent(
+        hasPickedFolder ? "none" : choice.state,
+        beforeRestoring,
+        made,
+      ),
     ],
     foldersToLink: () => foldersToLink,
     putOffLinkingFolders: () => {

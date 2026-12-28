@@ -247,4 +247,5 @@ export const DESIGN_CONTENT: SampleContent = {
   pickedHome: "Internal storage › Documents › Omnileaf",
   searchChapters: null,
   libraryTabs: null,
+  backups: null,
 };

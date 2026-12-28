@@ -451,3 +451,83 @@ test("names the folder chosen for backups while it takes them and once it cannot
   expect(lost.folderProblem?.kind).toBe("unreachable");
   expect(lost.chosenFolder).toBe(taken.chosenFolder);
 });
+
+test("lists the backups the designs name under their own content", async () => {
+  const backend = backendFor("content=designs-backups&backups=recent");
+
+  const recent = await backend.recentBackups();
+  const status = await backend.automaticBackups();
+
+  expect(recent.map(({ device }) => device)).toEqual(
+    Array.from({ length: 7 }, () => "Galaxy S24"),
+  );
+  expect(recent.map(({ atMs }) => new Date(atMs).toISOString())).toEqual([
+    "2026-12-20T14:02:00.000Z",
+    "2026-12-19T14:05:00.000Z",
+    "2026-12-18T14:01:00.000Z",
+    "2026-12-17T14:03:00.000Z",
+    "2026-12-16T14:00:00.000Z",
+    "2026-12-15T14:02:00.000Z",
+    "2026-12-14T14:04:00.000Z",
+  ]);
+  expect(status.lastBackup?.atMs).toBe(recent[0]?.atMs);
+});
+
+test("a full phone keeps yesterday's backup and says why the last run failed", async () => {
+  const backend = backendFor("content=designs-backups&backups=full");
+
+  const status = await backend.automaticBackups();
+  const recent = await backend.recentBackups();
+
+  expect(status.failure?.kind).toBe("outOfSpace");
+  expect(status.lastBackup?.atMs).toBe(recent[0]?.atMs);
+  expect(recent).toHaveLength(7);
+});
+
+test.each([
+  ["getting", "gettingFile", { bytes: 22_020_096, listedBytes: 52_428_800 }],
+  ["unsized", "gettingFile", null],
+  ["checking", "checking", null],
+])("work standing at %s never ends", async (stand, stage, fetched) => {
+  const backend = backendFor(`backups=recent&backupwork=${stand}`);
+  let hasAnswered = false;
+
+  void Promise.resolve(backend.chooseBackup()).then(() => {
+    hasAnswered = true;
+  });
+  await Promise.resolve();
+  const { works } = await backend.backupWork();
+
+  expect(works).toMatchObject([{ stage, fetched, outcome: null }]);
+  expect(hasAnswered).toBe(false);
+});
+
+test("tells of a restore and of an Undo the app was closed in", async () => {
+  const kindsOf = async (stand: string) => {
+    const { works } = await backendFor(`backupwork=${stand}`).backupWork();
+    return works.map(({ kind, outcome }) => [kind.kind, outcome?.kind]);
+  };
+
+  expect(await kindsOf("restorecut")).toEqual([["restoring", "notFinished"]]);
+  expect(await kindsOf("undocut")).toEqual([["undoing", "notFinished"]]);
+});
+
+test("the designs' restore names folders to link only where no backup was made yet", async () => {
+  const foldersAfter = async (search: string): Promise<string[]> => {
+    const backend = backendFor(`content=designs-backups&${search}`);
+    await backend.restoreBackup(await previewedHandle(backend));
+    const { folders } = await backend.foldersToLink();
+    return folders.map(({ name }) => name);
+  };
+
+  expect(await foldersAfter("backups=recent")).toEqual([]);
+  expect(await foldersAfter("backups=none")).toEqual(["Comics", "Manga"]);
+});
+
+test("the designs' backups withhold their counts while 18+ series are hidden", async () => {
+  const chosen = await backendFor(
+    "content=designs-backups-hidden&backups=recent",
+  ).chooseBackup();
+
+  expect(chosen).toMatchObject({ preview: { holds: null } });
+});

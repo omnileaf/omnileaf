@@ -1,3 +1,4 @@
+import type { SampleBackupsMade } from "./sample-backups.ts";
 import type {
   HarbourChapters,
   LinkedFolder,
@@ -67,7 +68,27 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-edit-details-two-people",
   "designs-chapter-not-connected",
   "designs-file-named",
+  "designs-backups",
+  "designs-backups-hidden",
 ] as const;
+
+/** A backup the designs name: that many days before 20 December 2026, at that time. */
+const backedUp = (daysAgo: number, minute: number, hour = 14): number =>
+  Date.UTC(2026, 11, 20 - daysAgo, hour, minute);
+
+const DESIGN_BACKUPS: SampleBackupsMade = {
+  device: "Galaxy S24",
+  atMs: [2, 5, 1, 3, 0, 2, 4, 1].map((minute, daysAgo) =>
+    backedUp(daysAgo, minute),
+  ),
+  listed: 7,
+  nextAtMs: backedUp(0, 45, 16),
+  beforeRestoreAtMs: backedUp(0, 50, 16),
+  readSince: false,
+  alwaysNamesFolders: false,
+};
+
+const BACKED_UP = { made: DESIGN_BACKUPS, homeName: "Home" } as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
 type ShelfRewrite = (
@@ -1069,6 +1090,11 @@ export const DESIGN_VARIANTS = {
   ),
   "designs-file-named": derived((shelf) => [fileNamedSeries(), ...shelf], {
     history: [fileNamedReadLast, ...(DESIGN_CONTENT.history ?? [])],
+  }),
+  "designs-backups": derived((shelf) => shelf, { backups: BACKED_UP }),
+  "designs-backups-hidden": derived((shelf) => shelf, {
+    backups: BACKED_UP,
+    adultTreatment: "hide",
   }),
 } as const satisfies Record<
   (typeof DESIGN_VARIANT_KINDS)[number],
