@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { openLibraryPage } from "./app-session.ts";
-import { ELEMENT_TIMEOUT_MS, Session, type WebElement } from "./webdriver.ts";
+import {
+  ELEMENT_TIMEOUT_MS,
+  Session,
+  WebDriverError,
+  type WebElement,
+} from "./webdriver.ts";
 
 const BOOK_TO_LIBRARY = [
   "/read/1",
@@ -11,6 +16,7 @@ const BOOK_TO_LIBRARY = [
   "/",
 ];
 const SLOW_STEP_MS = ELEMENT_TIMEOUT_MS * 0.6;
+const SCRIPT_LIMIT_MS = 2_000;
 
 interface Walk {
   readonly session: Session;
@@ -37,6 +43,24 @@ function appLeadingBackThrough(
     findWithin: () => Promise.resolve(back as WebElement),
   });
   return { session, clicks: () => clicks };
+}
+
+/** An app whose page is too busy to answer some of the questions about where it is, counted from 0. */
+function leavingUnanswered(
+  { session, clicks }: Walk,
+  isLost: (question: number) => boolean,
+): Walk {
+  const answer = session.run.bind(session);
+  let question = 0;
+  const run: Session["run"] = async (script) => {
+    question += 1;
+    if (!isLost(question - 1)) {
+      return answer(script);
+    }
+    await new Promise((resolve) => setTimeout(resolve, SCRIPT_LIMIT_MS));
+    throw new WebDriverError("script timeout", "script timeout");
+  };
+  return { session: Object.assign(session, { run }), clicks };
 }
 
 async function outcomeOf(session: Session): Promise<{
@@ -122,3 +146,43 @@ test("counts the limit from the last page reached, not from the start", async ()
   expect(String(error)).toContain("of reaching /series/1");
   expect(tookMs).toBeGreaterThan(SLOW_STEP_MS + ELEMENT_TIMEOUT_MS);
 });
+
+test.each([
+  ["first", 0],
+  ["second", 1],
+])(
+  "asks again where the app is when the page is too busy to answer the %s time",
+  async (_, lost) => {
+    const { session, clicks } = leavingUnanswered(
+      appLeadingBackThrough(
+        (clicked) => (clicked === 0 ? "/settings" : "/"),
+        100,
+      ),
+      (question) => question === lost,
+    );
+
+    expect((await outcomeOf(session)).error).toBeUndefined();
+    expect(clicks()).toBe(1);
+  },
+);
+
+test.each([
+  ["at all", 0, "the start"],
+  ["any more", 1, "/settings"],
+])(
+  "fails one limit after the last page reached when the page does not answer %s",
+  async (_, answered, reached) => {
+    const { session } = leavingUnanswered(
+      appLeadingBackThrough(() => "/settings", 100),
+      (question) => question >= answered,
+    );
+
+    const { error, tookMs } = await outcomeOf(session);
+
+    expect(String(error)).toContain(
+      `the library page was not ready within ${String(ELEMENT_TIMEOUT_MS)} ms of reaching ${reached}`,
+    );
+    expect(tookMs).toBeGreaterThan(ELEMENT_TIMEOUT_MS);
+    expect(tookMs).toBeLessThan(ELEMENT_TIMEOUT_MS + SCRIPT_LIMIT_MS * 2);
+  },
+);
