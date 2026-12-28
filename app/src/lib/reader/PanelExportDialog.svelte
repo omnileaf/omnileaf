@@ -15,6 +15,7 @@
     type PanelExportOutcome,
     type PanelPreview,
   } from "#lib/ipc/bindings.ts";
+  import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -108,6 +109,8 @@
       ? stage.isPreparing
       : stage.delivering !== undefined,
   );
+
+  $effect(() => guardLeaving(() => isOpen && stage.kind === "review"));
 
   onDestroy(() => {
     isGone = true;

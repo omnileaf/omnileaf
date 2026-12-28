@@ -22,6 +22,7 @@
   } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import {
@@ -86,6 +87,8 @@
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
+
+  $effect(() => guardLeaving(() => series !== undefined && changed.length > 0));
 
   $effect(() => {
     const id = usesStandIns ? undefined : series?.id;

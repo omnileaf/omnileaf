@@ -1,4 +1,5 @@
 import { type BeforeNavigate, goto } from "$app/navigation";
+import { page } from "$app/state";
 
 import { resolvedPathOf } from "./app-path";
 import type { LinkTap } from "./link-taps";
@@ -14,6 +15,7 @@ export interface StartedNavigation {
   readonly isAcrossOverlays: boolean;
   readonly isMadeByApp: boolean;
   readonly isCarriedOn?: boolean;
+  readonly isStaying?: boolean;
 }
 
 const underway = new Map<string, StartedNavigation>();
@@ -23,7 +25,12 @@ function start(
   options: NavigationOptions | undefined,
   activation: Pick<
     StartedNavigation,
-    "isAcrossOverlays" | "isMadeByApp" | "isCarriedOn" | "activatedFrom" | "tap"
+    | "isAcrossOverlays"
+    | "isMadeByApp"
+    | "isCarriedOn"
+    | "isStaying"
+    | "activatedFrom"
+    | "tap"
   >,
 ): Promise<void> {
   const href = new URL(target, location.href).href;
@@ -64,6 +71,15 @@ export function navigateByItself(
   options?: NavigationOptions,
 ): Promise<void> {
   return start(target, options, { isAcrossOverlays: false, isMadeByApp: true });
+}
+
+/** Moves to the page shown as it stands, which SvelteKit drops a page it is still loading for. */
+export function stayOnPage(): Promise<void> {
+  return start(
+    resolvedPathOf(new URL(page.url.href)),
+    { replace: true, reset: false, state: page.state },
+    { isAcrossOverlays: false, isMadeByApp: true, isStaying: true },
+  );
 }
 
 export function navigateFrom(
@@ -110,6 +126,11 @@ export function carryOnTo(
 
 export function isCarriedOn(to: URL): boolean {
   return navigationStartedTo(to)?.isCarriedOn === true;
+}
+
+/** Whether a move only keeps the page shown, which leaves the reader's place and focus there alone. */
+export function isStaying(to: URL): boolean {
+  return navigationStartedTo(to)?.isStaying === true;
 }
 
 export function isMadeByApp(to: URL): boolean {

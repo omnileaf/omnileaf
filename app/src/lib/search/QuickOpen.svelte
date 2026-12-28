@@ -20,7 +20,7 @@
   } from "#lib/ipc/bindings.ts";
   import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
-  import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
+  import { openOnceOverlaysAreLeft } from "#lib/navigation/overlay-back.ts";
   import InlineProblem from "#lib/library/InlineProblem.svelte";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import {
@@ -323,7 +323,7 @@
   }
 
   function readBook(book: BookId): void {
-    leaveOverlaysThen(() => goto(resolve("/read/[book]", { book })));
+    openOnceOverlaysAreLeft(() => goto(resolve("/read/[book]", { book })));
   }
 
   function choose(choice: Choice | undefined): void {

@@ -21,6 +21,7 @@ import {
   SCREENSHOT_MODE_SHORTCUT,
   turnOnScreenshotMode,
 } from "./screenshot-mode-names.ts";
+import { pressBack } from "./shell-backs.ts";
 
 const NOTICE_WINDOW_MS = 5_000;
 const SAMPLE_NOW = new Date("2026-12-20T16:45:00Z");
@@ -793,6 +794,50 @@ test.describe(
         ).toBeVisible();
       });
 
+      test("keep the app open for every Back pressed at once while restoring, with nothing beneath the page", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog");
+        await preview.getByRole("button", { name: "Restore" }).tap();
+        await expect(
+          preview.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+
+        const stayed = await page.evaluate(() =>
+          Array.from({ length: 3 }, () => window.__omnileafStepBack?.()),
+        );
+
+        expect(stayed).toEqual([true, true, true]);
+        await expect(notice(page, "Library restored")).toBeVisible();
+        await expect(preview).toBeHidden();
+        await expect(page).toHaveURL(/\/settings\/backups$/u);
+        expect(await page.evaluate(() => window.__omnileafStepBack?.())).toBe(
+          false,
+        );
+      });
+
+      test("keep the app and the sheet open for every Back pressed at once while a copy is saved, with nothing beneath the page", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        const sheet = page.getByRole("dialog", { name: "Save a copy" });
+        await sheet.getByRole("button", { name: "Save…" }).tap();
+        await expect(
+          sheet.getByRole("button", { name: "Saving…" }),
+        ).toBeVisible();
+
+        const stayed = await pressBack(page, 3);
+
+        expect(stayed).toEqual([true, true, true]);
+        await expect(sheet).toBeVisible();
+        await expect(notice(page, "Saved to Drive › Backups")).toBeVisible();
+        await expect(sheet).toBeHidden();
+        await expect(page).toHaveURL(/\/settings\/backups$/u);
+      });
+
       for (const presses of [2, 3]) {
         test(`keep the dialog and its page through ${String(presses)} Backs pressed before the page handles the first, then one Back leaves`, async ({
           page,
@@ -1250,6 +1295,42 @@ test.describe(
         await page.getByRole("button", { name: "Restore…" }).tap();
         await asked.getByLabel("Password").fill("sample password");
         await asked.getByRole("button", { name: "Open" }).tap();
+        await expect(
+          page.getByRole("alertdialog", { name: "Restore this backup?" }),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("a password still being tried", () => {
+      let tried = Promise.withResolvers<undefined>();
+      sampleWith({ backups: "recent", restore: "password" }, (backend) => ({
+        ...backend,
+        openSealedBackup: async (...asked) => {
+          await tried.promise;
+          return backend.openSealedBackup(...asked);
+        },
+      }));
+      test.beforeEach(() => {
+        tried = Promise.withResolvers<undefined>();
+      });
+
+      test("keeps the app and the dialog open for every Back pressed at once, with nothing beneath the page", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const asked = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+        await settle(asked);
+        await asked.getByLabel("Password").fill("sample password");
+        await asked.getByRole("button", { name: "Open" }).tap();
+
+        const stayed = await pressBack(page, 3);
+
+        expect(stayed).toEqual([true, true, true]);
+        await expect(asked).toBeVisible();
+        tried.resolve(undefined);
         await expect(
           page.getByRole("alertdialog", { name: "Restore this backup?" }),
         ).toBeVisible();

@@ -16,6 +16,7 @@
     OUTLINED_FIELD_CONTROL,
     OutlinedField,
   } from "#lib/components/ui/outlined-field/index.ts";
+  import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -49,6 +50,8 @@
   const problemId = `${fieldId}-problem`;
 
   let typed = $state("");
+
+  $effect(() => guardLeaving(() => isOpen && isOpening));
 
   $effect(() => {
     if (!isOpen) {

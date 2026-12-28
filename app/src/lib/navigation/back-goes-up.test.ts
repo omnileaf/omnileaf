@@ -14,6 +14,7 @@ import {
   HistorySteps,
   STEP_SILENCE_MS,
 } from "./history-steps";
+import { PageOpening } from "./page-opening";
 
 type Registered<T> = (navigation: T) => void;
 
@@ -73,6 +74,11 @@ class FakeBrowser {
   tellsOfMovesLate = false;
   #told: URL | undefined;
   isSteppingBack = false;
+  readonly opening = new PageOpening({
+    loading: () => undefined,
+    stayHere: () => undefined,
+    stepBack: () => undefined,
+  });
   readonly overlays: Overlays = {
     holds: false,
     leave: () => Promise.resolve(),
@@ -115,9 +121,10 @@ class FakeBrowser {
     after: this.#delay,
     mustLeaveOverlays: () => this.overlays.holds,
     leaveOverlays: () => this.overlays.leave(),
+    holdOpening: (calledOff) => this.opening.hold(calledOff),
   };
 
-  #goBack(steps: number, by: { readonly isPersonsBack: boolean }): void {
+  #goBack(steps: number, by: Parameters<HistorySteps["ask"]>[1]): void {
     this.#steps.ask(-steps, by);
     this.#asked.push(steps);
     if (!this.holdsSteps) {
@@ -142,6 +149,14 @@ class FakeBrowser {
 
   personGoesBack(): void {
     this.#goBack(1, { isPersonsBack: true });
+  }
+
+  /** Has the person press Back while it has to wait, and answers with what asks for it once its turn comes. */
+  personsBackWaits(): (steps?: number) => void {
+    const waited = this.#steps.countWaitingBack();
+    return (steps = 1) => {
+      this.#goBack(steps, { isPersonsBack: true, waited });
+    };
   }
 
   /** Lets the first step back asked for arrive alone. */
@@ -265,11 +280,11 @@ class FakeBrowser {
     this.#loading = undefined;
     this.#told = undefined;
     const savedState = this.#entries[this.#at]?.state;
-    this.#at -= steps;
-    const landed = this.#entries[this.#at];
+    const landed = this.#entries[this.#at - steps];
     if (landed === undefined) {
       return;
     }
+    this.#at -= steps;
     const isIgnored = landed.state === savedState;
     const back = this.#steps.arrive();
     for (const run of this.#popstates) {
@@ -888,4 +903,184 @@ test("drops a page tapped just before the person's Back where every page is kept
   await ticks();
 
   expect(browser.history).toEqual(["/"]);
+});
+
+test("drops a page tapped over something open when Back calls it off before that is left", async () => {
+  const { browser } = guarded();
+  const left = Promise.withResolvers<undefined>();
+  browser.overlays.holds = true;
+  browser.overlays.leave = async () => {
+    await left.promise;
+    browser.overlays.holds = false;
+  };
+
+  browser.click("/series/1");
+  const answer = browser.opening.callOff(() => undefined);
+  left.resolve(undefined);
+  await ticks();
+
+  expect(answer).toBe(true);
+  expect(browser.gone).toEqual([]);
+  expect(browser.history).toEqual(["/"]);
+});
+
+test("counts a page tapped as waiting to open only until it is asked for", async () => {
+  const { browser } = guarded();
+  browser.overlays.holds = true;
+  browser.overlays.leave = () => {
+    browser.overlays.holds = false;
+    return Promise.resolve();
+  };
+
+  browser.click("/series/1");
+  const whileWaiting = browser.opening.isUnderWay;
+  await ticks();
+
+  expect([whileWaiting, browser.opening.isUnderWay]).toEqual([true, false]);
+  expect(browser.history).toEqual(["/", "/series/1"]);
+});
+
+test("leaves a tap on a section to the Back after it, since that page takes the place of the one shown", async () => {
+  const { browser } = guarded();
+  browser.open("/browse");
+  browser.overlays.holds = true;
+  browser.overlays.leave = () => new Promise(() => undefined);
+
+  browser.click("/history");
+  await ticks();
+
+  expect(browser.opening.isUnderWay).toBe(false);
+});
+
+test("follows a tap made after a Back that waits only once that Back has arrived", async () => {
+  const { browser } = guarded();
+  browser.open("/series/1");
+  const askForBack = browser.personsBackWaits();
+
+  browser.click("/history");
+  await ticks();
+  const whileItWaits = browser.history;
+  askForBack();
+  browser.pass(0);
+  await ticks();
+
+  expect(whileItWaits).toEqual(["/", "/series/1"]);
+  expect(browser.history).toEqual(["/", "/history"]);
+});
+
+test("follows a tap made after two Backs that wait only once both have arrived", async () => {
+  const { browser } = guarded();
+  browser.open("/series/1");
+  browser.copyEntry();
+  const asks = [browser.personsBackWaits(), browser.personsBackWaits()];
+
+  browser.click("/history");
+  const seen: (readonly string[])[] = [];
+  for (const askForBack of asks) {
+    askForBack();
+    browser.pass(0);
+    await ticks();
+    seen.push(browser.history);
+  }
+
+  expect(seen).toEqual([
+    ["/", "/series/1"],
+    ["/", "/history"],
+  ]);
+});
+
+/** Every way a Back that waits can end, each played out with the time it takes. */
+const WAYS_A_WAITING_BACK_ENDS: readonly {
+  readonly how: string;
+  readonly end: (
+    browser: FakeBrowser,
+    askForBack: (steps?: number) => void,
+  ) => void;
+}[] = [
+  {
+    how: "leaves the page",
+    end: (_, askForBack) => {
+      askForBack();
+    },
+  },
+  {
+    how: "closes something open on the page",
+    end: (browser, askForBack) => {
+      browser.copyEntry();
+      askForBack();
+    },
+  },
+  {
+    how: "meets a question about leaving, which keeps the page",
+    end: (browser, askForBack) => {
+      browser.copyEntry();
+      askForBack();
+      browser.copyEntry();
+    },
+  },
+  {
+    how: "is asked for but never lands",
+    end: (browser, askForBack) => {
+      browser.losesStepsBack = true;
+      askForBack();
+      browser.losesStepsBack = false;
+      browser.pass(STEP_SILENCE_MS);
+    },
+  },
+  {
+    how: "would go past the first page",
+    end: (_, askForBack) => {
+      askForBack(5);
+    },
+  },
+  {
+    how: "is never asked for, as what it waited for is gone",
+    end: (browser) => {
+      browser.pass(STEP_SILENCE_MS);
+    },
+  },
+];
+
+for (const { how, end } of WAYS_A_WAITING_BACK_ENDS) {
+  for (const taps of ["before it ends", "after it has ended"]) {
+    test(`follows a tap made ${taps} when a Back that waits ${how}`, async () => {
+      const { browser } = guarded();
+      browser.open("/series/1");
+      const askForBack = browser.personsBackWaits();
+      const tap = (): void => {
+        browser.click("/settings/about");
+      };
+
+      if (taps === "before it ends") {
+        tap();
+      }
+      end(browser, askForBack);
+      browser.pass(0);
+      await ticks();
+      if (taps === "after it has ended") {
+        tap();
+      }
+      await ticks();
+
+      expect(browser.history.at(-1)).toBe("/settings/about");
+      expect(browser.environment.steps.isAwaited).toBe(false);
+    });
+  }
+}
+
+test("follows a tap made after a second Back called off the one that waited for the first", async () => {
+  const { browser } = guarded();
+  browser.open("/series/1");
+  const askForBack = browser.personsBackWaits();
+  browser.click("/read/1");
+
+  const isCalledOff = browser.opening.callOff(() => undefined);
+  browser.click("/history");
+  askForBack();
+  browser.pass(0);
+  await ticks();
+
+  expect(isCalledOff).toBe(true);
+  expect(browser.gone).not.toContain("/read/1");
+  expect(browser.history).toEqual(["/", "/history"]);
 });
