@@ -308,6 +308,7 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
         page.getByRole("heading", { name: "Tap to scroll" }),
       ).toBeVisible();
       await done.click();
+      await page.getByRole("button", { name: "Show the controls" }).click();
       const chapters = page.getByRole("toolbar", { name: "Chapters" });
       const start = chapters.getByRole("button", { name: "Start auto scroll" });
       await expect(start).toBeVisible();
