@@ -65,19 +65,31 @@ function percentile(values: readonly number[], share: number): number {
 
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
-async function slidesOnScreen(): Promise<number> {
-  const sliding = document
-    .getAnimations()
-    .filter(
-      (animation) =>
-        animation.effect instanceof KeyframeEffect &&
-        animation.effect.getKeyframes().some((frame) => "translate" in frame),
-    );
+/** Counts what the turn slides once it has begun, as a slide waits for its page to decode, then ends it so the next turn starts from a page at rest. */
+async function slidesOfTheTurn(): Promise<number> {
+  const nextFrame = (): Promise<number> =>
+    new Promise((painted) => requestAnimationFrame(painted));
+  const isAtRest = (): boolean =>
+    document.querySelectorAll("[data-turns]").length === 1;
+  const slidesNow = (): Animation[] =>
+    document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.getKeyframes().some((frame) => "translate" in frame),
+      );
+  let sliding = slidesNow();
+  while (sliding.length === 0 && !isAtRest()) {
+    await nextFrame();
+    sliding = slidesNow();
+  }
   for (const animation of sliding) {
     animation.finish();
   }
-  await new Promise((painted) => requestAnimationFrame(painted));
-  await new Promise((painted) => requestAnimationFrame(painted));
+  while (!isAtRest()) {
+    await nextFrame();
+  }
   return sliding.length;
 }
 
@@ -119,7 +131,7 @@ test("turns to a page read ahead with Slide within a frame's budget, sliding onl
 
   for (let turn = 0; turn < TURNS; turn += 1) {
     timings.push(await turnTimed(page, turn + 2));
-    slides.push(await page.evaluate(slidesOnScreen));
+    slides.push(await page.evaluate(slidesOfTheTurn));
   }
 
   const p95 = percentile(timings, P95);
