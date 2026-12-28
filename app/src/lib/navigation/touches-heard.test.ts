@@ -4,6 +4,7 @@ import { CLICK_WAIT_MS, TouchesHeard } from "./touches-heard";
 
 const TOUCHED_AT = new Date("2026-12-28T12:00:00Z");
 const BUSY_MS = 5_000;
+const CLOCKS_APART_MS = 5;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: TOUCHED_AT });
@@ -13,8 +14,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function listening() {
-  const page = new EventTarget();
+function listening(page = new EventTarget()) {
   return { page, touches: new TouchesHeard(page) };
 }
 
@@ -25,7 +25,7 @@ function madeNow<Made extends Event>(event: Made): Made {
 }
 
 function click(): MouseEvent {
-  return madeNow(new MouseEvent("click"));
+  return madeNow(new MouseEvent("click", { bubbles: true }));
 }
 
 function lifted(pointerType = "touch"): PointerEvent {
@@ -48,6 +48,28 @@ test("has heard a touch once it clicks, and none made after that", () => {
     true,
     false,
   ]);
+});
+
+test("has heard a touch that Android times a few milliseconds later than the page", () => {
+  const { page, touches } = listening();
+
+  page.dispatchEvent(click());
+
+  expect(touches.has(TOUCHED_AT.getTime() + CLOCKS_APART_MS)).toBe(true);
+});
+
+test("has heard a touch whose click a control keeps to itself", () => {
+  const control = document.createElement("button");
+  control.addEventListener("click", (event) => {
+    event.stopPropagation();
+  });
+  const around = document.createElement("div");
+  around.append(control);
+  const { touches } = listening(around);
+
+  control.dispatchEvent(click());
+
+  expect(touches.has(TOUCHED_AT.getTime())).toBe(true);
 });
 
 test("waits for the click of a finger lifted, and no longer than one can take", () => {
