@@ -473,9 +473,9 @@
         <h2 id={recentId} class={FLUSH_LIST_HEADING}>{m.backups_recent()}</h2>
         <ul class="flex flex-col">
           {#each page.recent as backup (recentKey(backup.id))}
-            {@const key = recentKey(backup.id)}
-            {@const isBusy = isFetched(backup.id)}
-            {@const job = isBusy ? shownJob(fetching) : undefined}
+            {const key = $derived(recentKey(backup.id))}
+            {const isBusy = $derived(isFetched(backup.id))}
+            {const job = $derived(isBusy ? shownJob(fetching) : undefined)}
             <li data-backup-at={backup.atMs} class="flex flex-col">
               <SettingActionRow
                 bind:ref={recentRows[key]}
