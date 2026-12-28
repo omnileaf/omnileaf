@@ -120,6 +120,39 @@ async function openJumpList(page: Page): Promise<Locator> {
   return list;
 }
 
+for (const { name, upright, turned } of [
+  {
+    name: "a phone",
+    upright: { width: 412, height: 892 },
+    turned: { width: 892, height: 412 },
+  },
+  {
+    name: "a small phone",
+    upright: { width: 360, height: 700 },
+    turned: { width: 700, height: 360 },
+  },
+]) {
+  for (const scale of [1, LARGEST_TEXT_SCALE]) {
+    test(
+      `keeps the list open while ${name} turns on its side and back at ${String(scale * 100)}% text`,
+      { tag: "@native" },
+      async ({ page, isMobile }) => {
+        test.skip(!isMobile, "only a phone turns");
+        await page.setViewportSize(upright);
+        await setTextScale(page, scale);
+        await openBook(page);
+        await openJumpList(page);
+
+        for (const screen of [turned, upright]) {
+          await page.setViewportSize(screen);
+          await expect(jumpList(page)).toBeVisible();
+          await expect(jumpList(page).getByRole("link")).toHaveCount(7);
+        }
+      },
+    );
+  }
+}
+
 test("opens Jump to a book from the book's name, the book being read marked in the list", async ({
   page,
 }) => {

@@ -14,6 +14,7 @@
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import type { OpenedBook, SeriesBook } from "#lib/ipc/bindings.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInBook } from "#lib/series/series-stand-ins.ts";
@@ -49,6 +50,7 @@
 
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const chrome = getReaderChrome();
+  const isAside = $derived(isWide.current || chrome.isCommandBar);
   const isOnPhone = $derived(chrome.isOnPhone);
   const phoneLook = $derived(jumpListPhoneLook(chrome.platform, chrome.width));
   const titleId = $props.id();
@@ -68,6 +70,13 @@
       ? m.reader_jump_subtitle_chapters(counted)
       : m.reader_jump_subtitle(counted);
   }
+
+  endsOnBack(
+    () => isOpen && isAside,
+    () => {
+      onClose();
+    },
+  );
 
   $effect(() => {
     if (!isOpen) {
@@ -95,7 +104,7 @@
   });
 </script>
 
-{#if isWide.current || chrome.isCommandBar}
+{#if isAside}
   {#if isOpen}
     <aside
       {@attach chrome.isCommandBar ? holdsFocusFor("jump") : undefined}

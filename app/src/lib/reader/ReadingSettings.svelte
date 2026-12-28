@@ -20,6 +20,7 @@
   } from "#lib/notices/notices.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { Snippet } from "svelte";
@@ -125,6 +126,13 @@
   const layout = $derived(
     isAside ? "aside" : sheet.tabs === undefined ? "list" : "tabs",
   );
+  endsOnBack(
+    () => isOpen && isAside,
+    () => {
+      onClose();
+    },
+  );
+
   $effect(() => {
     if (isOpen) {
       orientation?.refresh();
