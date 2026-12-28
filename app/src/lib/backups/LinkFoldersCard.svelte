@@ -25,7 +25,7 @@
 <section
   data-link-folders
   aria-labelledby={titleId}
-  class="mx-lg my-sm flex flex-col rounded-card border border-native-button-outline-edge pbs-lg pbe-sm"
+  class="mx-lg my-sm flex flex-col rounded-card pbs-lg pbe-sm inset-ring inset-ring-border"
 >
   <h2
     id={titleId}

@@ -15,7 +15,7 @@ import {
   emitFakeEvent,
   type FakeBackend,
 } from "./fake-backend.ts";
-import { expect, settle, test } from "./fixtures.ts";
+import { boxOf, expect, settle, test } from "./fixtures.ts";
 import { pressControl } from "./reader-book.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import {
@@ -250,6 +250,25 @@ test.describe(
         await expect(notice(page, "Saved to Drive › Backups")).toBeVisible();
       });
 
+      test("leaves 24px between the last field's note and the buttons of Save a copy", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        const sheet = page.getByRole("dialog", { name: "Save a copy" });
+        await settle(sheet);
+        await sheet.getByLabel("Password (optional)").fill("harbour-gate");
+
+        const confirm = sheet.getByLabel("Confirm password");
+        await expect(confirm).toBeVisible();
+        await settle(sheet);
+        const noteId = (await confirm.getAttribute("aria-describedby")) ?? "";
+        const note = await boxOf(sheet.locator(`[id="${noteId}"]`));
+        const save = await boxOf(sheet.getByRole("button", { name: "Save…" }));
+
+        expect(save.y - (note.y + note.height)).toBeCloseTo(24, 0);
+      });
+
       test("restores a backup from Recent after the one confirmation, then undoes it", async ({
         page,
       }) => {
@@ -332,6 +351,56 @@ test.describe(
 
         await card.getByRole("button", { name: "Not now" }).tap();
         await expect(card).toBeHidden();
+      });
+
+      test("draws Link your folders with the thin line of an outlined card", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        const card = page.getByRole("region", {
+          name: "Link your folders to bring the books back",
+        });
+        await expect(card).toBeVisible();
+
+        await expect(card).toHaveCSS("border-top-width", "0px");
+        await expect(card).toHaveCSS("box-shadow", /0px 0px 0px 1px inset/);
+        const title = await boxOf(card.getByRole("heading"));
+        expect(title.y - (await boxOf(card)).y).toBeCloseTo(16, 0);
+      });
+
+      test("sets the parts of Restore this backup? 16px apart, its labels in label type", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page
+          .getByRole("button", { name: /^Today, 14:02/ })
+          .first()
+          .tap();
+        const preview = page.getByRole("alertdialog", {
+          name: "Restore this backup?",
+        });
+        await settle(preview);
+
+        const facts = await boxOf(preview.locator("dl"));
+        const replaces = await boxOf(
+          preview.getByText("This replaces your progress"),
+        );
+        const warning = await boxOf(
+          preview.getByRole("paragraph").filter({ hasText: "You’ve read" }),
+        );
+        expect(replaces.y - (facts.y + facts.height)).toBeCloseTo(16, 0);
+        expect(warning.y - (replaces.y + replaces.height)).toBeCloseTo(16, 0);
+        for (const label of ["Made", "Holds"]) {
+          await expect(preview.getByText(label, { exact: true })).toHaveCSS(
+            "letter-spacing",
+            "0.1px",
+          );
+        }
       });
 
       test("closes a dialog, then the sheet, then the page with Back", async ({
@@ -1525,6 +1594,27 @@ test.describe(
         await expect(
           sheet.getByRole("button", { name: "Choose the folder again" }),
         ).toBeVisible();
+      });
+
+      test("leaves 12px above and below Needs attention's words and the button under them", async ({
+        page,
+      }) => {
+        await page.clock.setFixedTime(THREE_DAYS_LATER);
+        await page.goto("/settings");
+        await page.getByRole("button", { name: /^Needs attention/ }).tap();
+        const sheet = page.getByRole("dialog", { name: "Needs attention" });
+        await settle(sheet);
+
+        const row = await boxOf(sheet.getByRole("listitem"));
+        const title = await boxOf(
+          sheet.getByText("Backups stopped", { exact: true }),
+        );
+        const fix = await boxOf(
+          sheet.getByRole("button", { name: "Choose the folder again" }),
+        );
+
+        expect(title.y - row.y).toBeCloseTo(12, 0);
+        expect(row.y + row.height - (fix.y + fix.height)).toBeCloseTo(12, 0);
       });
     });
 

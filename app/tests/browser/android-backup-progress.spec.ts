@@ -415,7 +415,11 @@ test.describe(
         const saving = bar(sheet, "Saving");
         await expect(saving).toBeVisible();
         const busy = button(sheet, "Saving…");
-        expect((await boxOf(saving)).y).toBeLessThan((await boxOf(busy)).y);
+        const line = await boxOf(saving);
+        expect((await boxOf(busy)).y - (line.y + line.height)).toBeCloseTo(
+          16,
+          0,
+        );
         await held.finish("saveBackupCopy");
         await expect(sheet).toBeHidden();
       });

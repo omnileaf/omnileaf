@@ -183,7 +183,13 @@
       {/if}
     </div>
     <LongJobProgress {job} line="none" />
-    <div class="flex flex-wrap justify-end gap-sm" {@attach marksActionRow}>
+    <div
+      class={[
+        "flex flex-wrap justify-end gap-sm",
+        job === undefined && "pbs-sm",
+      ]}
+      {@attach marksActionRow}
+    >
       <Button
         type="button"
         variant="plain"
