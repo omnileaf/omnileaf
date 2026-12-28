@@ -140,5 +140,5 @@ test("turns to a page read ahead with Slide within a frame's budget, sliding onl
     description: `p95 ${p95.toFixed(1)} ms of ${timings.map((ms) => `${ms.toFixed(1)} ms`).join(", ")}`,
   });
   expect(p95).toBeLessThanOrEqual(PRELOADED_TURN_BUDGET_MS);
-  expect(Math.max(...slides)).toBeLessThanOrEqual(PAGES_ON_SCREEN_IN_A_TURN);
+  expect(Math.max(...slides)).toBe(PAGES_ON_SCREEN_IN_A_TURN);
 });
