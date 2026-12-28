@@ -1709,3 +1709,40 @@ async fn another_folder_chosen_whose_books_came_late_is_read_to_its_end() {
     );
     background.abort();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_with_only_late_books_left_that_gives_way_twice_is_still_repeated() {
+    let scanned = Scanned::with_books_to_find("late-only").await;
+    let late = 1..=5 * READ_AT_ONCE;
+    scanned.write(late.clone());
+    scanned.write_naming(LAST_FOLDER, 100..100 + RECORDED_TOGETHER, NAMED);
+    for book in late {
+        scanned.shelf.is_late_with(book);
+    }
+    let background = scanned.runs_in_the_background();
+    scanned.rescans_for_the_page().await.await.unwrap();
+    scanned.meets_every_late_book().await;
+    scanned.shelf.late.lock().unwrap().clear();
+
+    let held = scanned.shelf.leave_unanswered(book_file(1));
+    scanned.shelf.answers_late();
+    is_asked_for(&held);
+    let held_again = scanned.shelf.leave_unanswered(book_file(1));
+    timeout(SOON, scanned.removes(DEVICE).await)
+        .await
+        .unwrap()
+        .unwrap();
+    is_asked_for(&held_again);
+    let held_after_a_batch = scanned.shelf.leaves_only_unanswered(book_file(HELD_BOOK));
+    is_asked_for(&held_after_a_batch);
+    let device = scanned.scratch.path().join(DEVICE);
+    let added = timeout(SOON, scanned.library.add_folder(device)).await;
+    added.unwrap().unwrap();
+    scanned.shelf.answers_again();
+
+    let changes = scanned.keeps_changes_in_time().await;
+
+    assert_eq!(changes.unreadable_books, Some(0));
+    assert_eq!(scanned.listed().await, 1 + 5 * READ_AT_ONCE);
+    background.abort();
+}

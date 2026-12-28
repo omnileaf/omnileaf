@@ -211,8 +211,8 @@ struct RescanRequest {
     removed_books: RemovedBooks,
     kept: ResultKept,
     series_renames: SeriesRenames,
-    /// How many books the scan it finishes had left, of which it must leave fewer to be finished by itself in turn.
-    left_before: Option<u32>,
+    /// What the scan it finishes had left, of which it must leave less to be finished by itself in turn.
+    left_before: Option<BooksLeft>,
     idle_repeats: u32,
     read_last: BTreeSet<PathBuf>,
 }
@@ -253,7 +253,7 @@ impl RescanRequest {
             removed_books: scan.removed_books,
             kept: scan.kept,
             series_renames: scan.series_renames,
-            left_before: Some(scan.left),
+            left_before: Some(BooksLeft::of(scan.left, &scan.late)),
             idle_repeats: scan.idle_repeats,
             read_last: scan.late,
         }
@@ -278,10 +278,10 @@ impl RescanRequest {
     }
 
     fn left_unfinished(&self, left: Left) -> Option<UnfinishedScan> {
-        let came_late = saturating_u32(left.late.difference(&self.read_last).count());
+        let left_now = BooksLeft::of(left.books, &left.late);
         let idle_repeats = match self.left_before {
-            Some(before) if left.books >= before => return None,
-            Some(before) if left.books.saturating_add(came_late) >= before => {
+            Some(before) if left_now >= before => return None,
+            Some(before) if left_now.in_all() >= before.in_all() => {
                 self.idle_repeats.saturating_add(1)
             }
             _ => 0,
@@ -292,9 +292,29 @@ impl RescanRequest {
             series_renames: self.series_renames,
             left: left.books,
             idle_repeats,
-            late: self.read_last.union(&left.late).cloned().collect(),
+            late: left.late,
             refused_by: left.refused_by,
         })
+    }
+}
+
+/// How many books a scan left, fewer once it leaves fewer of the others or as many of them and fewer late ones.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct BooksLeft {
+    others: u32,
+    late: u32,
+}
+
+impl BooksLeft {
+    fn of(others: u32, late: &BTreeSet<PathBuf>) -> Self {
+        Self {
+            others,
+            late: saturating_u32(late.len()),
+        }
+    }
+
+    const fn in_all(self) -> u32 {
+        self.others.saturating_add(self.late)
     }
 }
 
@@ -306,12 +326,14 @@ struct Left {
 }
 
 impl Left {
-    const UNLISTED: Self = Self::by_giving_way(u32::MAX);
+    const fn unlisted(late: BTreeSet<PathBuf>) -> Self {
+        Self::by_giving_way(u32::MAX, late)
+    }
 
-    const fn by_giving_way(books: u32) -> Self {
+    const fn by_giving_way(books: u32, late: BTreeSet<PathBuf>) -> Self {
         Self {
             books,
-            late: BTreeSet::new(),
+            late,
             refused_by: None,
         }
     }
@@ -3597,7 +3619,8 @@ impl Library {
             .unless_wanted_from_silent(&files.storage, walking)
             .await
         else {
-            self.leave_to_others(FolderId(root), how, Left::UNLISTED);
+            let left = Left::unlisted(how.read_last.clone());
+            self.leave_to_others(FolderId(root), how, left);
             return Ok(Rescan {
                 cut_short: Some(CutShort::BeforeListing),
                 ..RescanOutcome::Unreachable.into()
@@ -3659,7 +3682,7 @@ impl Library {
         };
         match unfinished {
             Some(Unfinished::GaveWay { left }) => {
-                self.leave_to_others(id, &how, Left::by_giving_way(left));
+                self.leave_to_others(id, &how, Left::by_giving_way(left, BTreeSet::new()));
             }
             Some(Unfinished::Refused(refusal)) => {
                 self.leave_until_answered(id, &how, refusal, storage);
@@ -3732,7 +3755,8 @@ impl Library {
             return rescanned;
         }
         self.store.database().settle_volume_counts().await?;
-        let left = Left::by_giving_way(unread.saturating_sub(late.count_left_to_last()));
+        let others = unread.saturating_sub(late.count_left_to_last());
+        let left = Left::by_giving_way(others, late.not_read());
         self.leave_to_others(id, how, left);
         Ok(Rescan {
             cut_short: Some(CutShort::AfterListing {
