@@ -72,7 +72,10 @@
   } from "#lib/settings/android-flush-look.ts";
   import { openSettingsOrWarn } from "#lib/settings/open-settings.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
-  import { DISABLED_ROW } from "#lib/settings/setting-row-look.ts";
+  import {
+    DISABLED_ICON,
+    DISABLED_ROW,
+  } from "#lib/settings/setting-row-look.ts";
   import SettingActionRow from "#lib/settings/SettingActionRow.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
@@ -526,7 +529,7 @@
       </section>
     {/if}
     <div class={FLUSH_LIST}>
-      <Item look="row" class={isRestoringUnseen ? DISABLED_ROW : ""}>
+      <Item look="row">
         {#snippet child({ props })}
           <button
             {...props}
@@ -538,8 +541,14 @@
               copy.open();
             }}
           >
-            <Icon name="save" class="shrink-0 text-muted" />
-            <ItemContent>
+            <Icon
+              name="save"
+              class={[
+                "shrink-0 text-muted",
+                isRestoringUnseen && DISABLED_ICON,
+              ]}
+            />
+            <ItemContent class={isRestoringUnseen ? DISABLED_ROW : ""}>
               <ItemTitle>{m.backups_save_copy()}</ItemTitle>
             </ItemContent>
           </button>

@@ -124,6 +124,37 @@ test.describe(
         choices.length = 0;
       });
 
+      test("greys Sync's icon at 38% and its words, each in its own colour, at 30%", async ({
+        page,
+      }) => {
+        await welcomeBack(page);
+        const sync = page.getByRole("button", { name: /^Sync/ });
+        const restore = page.getByRole("button", {
+          name: /^Restore a backup file/,
+        });
+        await expect(sync).toBeDisabled();
+
+        const looks = (row: Locator) =>
+          row.evaluate((element) => {
+            const icon = element.querySelector("[data-icon]");
+            const line = element.querySelector("[data-row-line]");
+            const title = line?.previousElementSibling;
+            const words = line?.parentElement;
+            const styleOf = (part: Element | null | undefined) =>
+              part == null ? undefined : getComputedStyle(part);
+            return {
+              fades: [styleOf(icon)?.opacity, styleOf(words)?.opacity],
+              colours: [icon, title, line].map((part) => styleOf(part)?.color),
+            };
+          });
+        const [off, on] = [await looks(sync), await looks(restore)];
+
+        expect(on.fades).toEqual(["1", "1"]);
+        expect(off.fades).toEqual(["0.38", "0.3"]);
+        expect(off.colours).toEqual(on.colours);
+        expect(new Set(on.colours).size).toBe(2);
+      });
+
       test("shows what the backup is, restores it, links its folders and opens the library without asking for choices", async ({
         page,
       }) => {
@@ -532,6 +563,12 @@ test.describe(
         await expect.poll(() => restores).toBe(2);
         await expect(button(page, "Try again")).toBeVisible();
 
+        const message = page.locator("[data-sonner-toast] > div");
+        await settle(message);
+        const card = await boxOf(message);
+        const restore = await boxOf(button(page, "Restore"));
+        expect(restore.y - (card.y + card.height)).toBeCloseTo(16, 0);
+
         await button(page, "Back").tap();
 
         await expect(heading(page, "Welcome back")).toBeFocused();
@@ -593,12 +630,6 @@ test.describe(
         await button(page, "Start fresh instead").tap();
         await button(page, "Restore the newest").tap();
         await expect(heading(page, LINK_TITLE)).toBeFocused();
-
-        const message = page.locator("[data-sonner-toast] > div");
-        await settle(message);
-        const card = await boxOf(message);
-        const restore = await boxOf(button(page, "Restore"));
-        expect(restore.y - (card.y + card.height)).toBeCloseTo(16, 0);
 
         await button(page, "Back").tap();
         await expect(heading(page, HOME_TITLE)).toBeFocused();
