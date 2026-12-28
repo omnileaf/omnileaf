@@ -8,6 +8,7 @@ import {
 } from "./history-steps";
 import { isLeavingGuarded } from "./leave-guard";
 import { pageOpening } from "./page-opening";
+import { TouchesHeard } from "./touches-heard";
 
 type AfterEachNavigation = (listener: () => void) => void;
 
@@ -90,6 +91,8 @@ export const depth = new BackDepth(history.state);
 declare global {
   interface Window {
     __omnileafStepBack?: () => boolean;
+    __omnileafTakesBack?: () => boolean;
+    __omnileafHasHeardTouch?: (touchedAt: number) => boolean;
   }
 }
 
@@ -236,6 +239,9 @@ export function stepBack(): boolean {
 countEntriesPushed();
 countStepsAsked();
 window.__omnileafStepBack = stepBack;
+window.__omnileafTakesBack = takesBack;
+const touchesHeard = new TouchesHeard();
+window.__omnileafHasHeardTouch = (touchedAt) => touchesHeard.has(touchedAt);
 
 export function followHistoryForBack(
   platform: () => Platform,

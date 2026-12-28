@@ -10,7 +10,7 @@ import {
   adbShell,
   androidSetting,
 } from "./android-settings.ts";
-import { bringAppBack } from "./app-in-background.ts";
+import { reopen } from "./app-in-background.ts";
 import {
   ADD_FOLDER_BUTTON,
   clickRowOfPage,
@@ -143,11 +143,6 @@ async function closeTheScreen(session: Session): Promise<void> {
   await session.waitFor(LIBRARY_HEADING);
   await press(session, BACK_KEY);
   await waitForNoScreen();
-}
-
-async function reopen(session: Session): Promise<void> {
-  await bringAppBack(session);
-  await showTheOnlyPage(session);
 }
 
 function asTheApp(command: string): Promise<string> {

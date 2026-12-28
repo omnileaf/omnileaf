@@ -1,5 +1,5 @@
 import { ANDROID_TEST_APP_ID, adbShell } from "./android-settings.ts";
-import { followRestartedApp } from "./restarted-app.ts";
+import { followRestartedApp, showTheOnlyPage } from "./restarted-app.ts";
 import { pollUntil, type Session } from "./webdriver.ts";
 
 const LEAVE_SCREEN_TIMEOUT_MS = 30_000;
@@ -42,4 +42,10 @@ export async function restartAppAsAndroidWould(
   );
   await bringAppBack(session);
   await followRestartedApp(session);
+}
+
+/** Opens the app again once Android has closed its screen, and turns to the page of the new one. */
+export async function reopen(session: Session): Promise<void> {
+  await bringAppBack(session);
+  await showTheOnlyPage(session);
 }

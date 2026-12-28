@@ -128,8 +128,10 @@ class MainActivity : OneWindowActivity() {
             BackNavigation(
                 WebViewHistory(webView),
                 screenHeightPx = { webView.rootView.height.toFloat() },
-                leaveTheApp = { finishAffinity() },
+                watchdog = ScreenWatchdog(webView),
+                handBackToAndroid = ::goBackAsAndroidDoes,
             ).also {
+                onTap = it::tapped
                 it.followCover(appLock.isCovering)
                 onBackPressedDispatcher.addCallback(this, it)
             }

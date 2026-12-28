@@ -3,10 +3,12 @@ package app.omnileaf
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
 import app.tauri.plugin.PluginManager
+import java.time.Instant
 
 /** The name wry gives the extra an activity reads the id of its window from. */
 private const val WINDOW_ID_KEY = "__wryActivityId"
@@ -26,6 +28,8 @@ abstract class OneWindowActivity : TauriActivity() {
     protected var webView: WebView? = null
         private set
     internal var onFrontChanged: (isInFront: Boolean) -> Unit = {}
+    protected var onTap: (touchedAt: Instant) -> Unit = {}
+    private val taps by lazy { tapDetector(this) { onTap(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         intent.showInTheSameWindow()
@@ -45,6 +49,16 @@ abstract class OneWindowActivity : TauriActivity() {
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         onFrontChanged(isTopResumedActivity)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        taps.onTouchEvent(event)
+        return super.dispatchTouchEvent(event)
+    }
+
+    /** Closes the screen or keeps it in the background, as Android would by itself, unless another screen has come over it. */
+    protected fun goBackAsAndroidDoes() {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onBackPressedDispatcher.onBackPressed()
     }
 
     override fun onWebViewCreate(webView: WebView) {

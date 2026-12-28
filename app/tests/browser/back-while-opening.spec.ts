@@ -101,6 +101,30 @@ function settingsRow(page: Page, name: string): Locator {
   return page.getByRole("main").getByRole("link", { name });
 }
 
+interface Answers {
+  readonly takesBack: boolean | undefined;
+  readonly hasHeardTap: boolean | undefined;
+}
+
+/** Asks as early as Android can, whose question is a task of its own and never comes in the middle of a tap's. */
+function answersInTheTaskAfter(tapped: Locator): Promise<Answers> {
+  return tapped.evaluate(
+    (element) =>
+      new Promise<Answers>((resolve) => {
+        const tappedAt = Date.now();
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => {
+          resolve({
+            takesBack: window.__omnileafTakesBack?.(),
+            hasHeardTap: window.__omnileafHasHeardTouch?.(tappedAt),
+          });
+        };
+        port2.postMessage(undefined);
+        (element as HTMLElement).click();
+      }),
+  );
+}
+
 async function expectPage(page: Page, name: string, url: RegExp) {
   await expect(page).toHaveURL(url);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
@@ -236,6 +260,47 @@ test.describe("Back while a page is opening", { tag: "@native" }, () => {
 
     expect(toldAndroid.at(-1)).toBe(false);
     await expectPage(page, "Settings", SETTINGS_URL);
+  });
+
+  test("answers Android from the task after a tap on that it takes Back, and not once the page is called off", async ({
+    page,
+  }) => {
+    skipBesideTheList(page);
+    await page.goto("/settings");
+    await expectPage(page, "Settings", SETTINGS_URL);
+    const takesBack = () =>
+      page.evaluate(() => window.__omnileafTakesBack?.() ?? null);
+    expect(await takesBack()).toBe(false);
+
+    const rightAfterTheTap = await answersInTheTaskAfter(
+      settingsRow(page, "About"),
+    );
+
+    expect(rightAfterTheTap).toEqual({ takesBack: true, hasHeardTap: true });
+    await expect.poll(() => isAboutAsked).toBe(true);
+    expect(await takesBack()).toBe(true);
+    expect(await pressBack(page)).toEqual([true]);
+    expect(await takesBack()).toBe(false);
+  });
+
+  test("tells Android it has yet to hear of a touch until the touch is over", async ({
+    page,
+    hasTouch,
+  }) => {
+    test.skip(!hasTouch, "only a touch can be overtaken by a question");
+    await openLibrary(page);
+    const hasHeardSince = (since: number) =>
+      page.evaluate(
+        (touchedAt) => window.__omnileafHasHeardTouch?.(touchedAt),
+        since,
+      );
+    const touchedAt = await page.evaluate(() => Date.now() + 1);
+    const before = await hasHeardSince(touchedAt + 1_000);
+
+    await page.getByRole("heading", { level: 1, name: "Library" }).tap();
+
+    await expect.poll(() => hasHeardSince(touchedAt)).toBe(true);
+    expect(before).toBe(false);
   });
 
   test("calls off a page that is slow to load, which never opens by itself after that", async ({
