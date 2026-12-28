@@ -10,6 +10,7 @@ const LAUNCHER = "android.intent.category.LAUNCHER";
 const ADB_TIMEOUT_MS = 30_000;
 
 export const NEW_TASK = 0x10000000;
+export const CLEAR_TASK = 0x00008000;
 
 const run = promisify(execFile);
 

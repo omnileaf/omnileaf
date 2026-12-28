@@ -4,7 +4,7 @@ import {
   adbShell,
 } from "./android-settings.ts";
 import { plainShare, type Screen, screenNow } from "./screen-pixels.ts";
-import { pollUntil } from "./webdriver.ts";
+import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const RECENTS_KEY = "APP_SWITCH";
 const SYSTEM_TIMEOUT_MS = 30_000;
@@ -12,6 +12,10 @@ const SYSTEM_TIMEOUT_MS = 30_000;
 const TAP_ANSWERED_MS = 5000;
 const FOCUSED_WINDOW = /mCurrentFocus=Window\{[^}]*\}/u;
 const LAUNCHER = /launcher/iu;
+/** The launcher lists its cards from the oldest to the newest. */
+const NEWEST_CARD = xpath(
+  "(//*[contains(@resource-id, ':id/snapshot')])[last()]",
+);
 const COVER_ID = "app:id/recents_cover";
 /** Lies inside the card of the app recent apps opens on, below its header and clear of its neighbours. */
 const MIDDLE_OF_THE_CARD = { left: 0.3, right: 0.7, top: 0.25, bottom: 0.6 };
@@ -77,18 +81,19 @@ export async function isPageCovered(): Promise<boolean> {
   return views.includes(COVER_ID);
 }
 
-/** Taps again when the app has not come, since Android drops a touch while the key that opened recent apps is still waiting for a window. */
-export async function tapTheCard(): Promise<void> {
-  const { width, height } = await screenNow();
-  const middle = [width / 2, height / 2].map((at) => String(Math.round(at)));
+/** Finds the card first, since Android's launcher can leave it half off a small screen, and taps again when the app has not come, since Android drops a touch while the key that opened recent apps is still waiting for a window. */
+export async function tapTheCardOnTheNativeScreen(
+  session: Session,
+  isOpen = isAppFocused,
+): Promise<void> {
   let tapAt = 0;
   await pollUntil(
     async () => {
-      if (await isAppFocused()) {
+      if (await isOpen()) {
         return true;
       }
       if (performance.now() >= tapAt) {
-        await adbShell("input", "tap", ...middle);
+        await (await session.findWithin(NEWEST_CARD, 0))?.click();
         tapAt = performance.now() + TAP_ANSWERED_MS;
       }
       return undefined;
@@ -96,4 +101,8 @@ export async function tapTheCard(): Promise<void> {
     SYSTEM_TIMEOUT_MS,
     "the app opened from its card",
   );
+}
+
+export async function tapTheCard(session: Session): Promise<void> {
+  await session.inNativeContext(() => tapTheCardOnTheNativeScreen(session));
 }

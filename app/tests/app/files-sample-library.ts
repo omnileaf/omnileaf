@@ -14,7 +14,11 @@ import {
   createDocumentsFixture,
   type DocumentsFixture,
 } from "./documents-fixture.ts";
-import { openFolderInPicker, tapInPicker } from "./documents-picker.ts";
+import {
+  openFolderInPicker,
+  tapInPicker,
+  viewInPicker,
+} from "./documents-picker.ts";
 import { createSampleLibrary, SAMPLE_LIBRARY } from "./sample-library.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
@@ -30,7 +34,7 @@ const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
 
 const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
 const SD_CARD_ROOT = xpath(
-  "//*[@resource-id='com.android.documentsui:id/roots_list']//*[@resource-id='android:id/title'][contains(@text, 'SD card')]",
+  `${viewInPicker("roots_list")}//*[@resource-id='android:id/title'][contains(@text, 'SD card')]`,
 );
 const DEVICE_STORAGE_CRUMB = xpath(
   "(//*[contains(@resource-id, ':id/breadcrumb_text')])[1]",

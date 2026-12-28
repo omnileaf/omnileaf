@@ -13,16 +13,28 @@ const PIN_ENTRY = xpath(
 const UNLOCK = xpath("//android.widget.Button[@text='Unlock']");
 const TURN_ON = `void window.__TAURI_INTERNALS__.invoke("turn_app_lock_on", { promptTitle: "Lock" }); return true;`;
 const TURN_OFF = `return window.__TAURI_INTERNALS__.invoke("turn_app_lock_off").then(() => true);`;
+const IS_LOCKED = `return window.__TAURI_INTERNALS__.invoke("app_lock_covering");`;
 const IS_ON = `return window.__TAURI_INTERNALS__.invoke("app_lock").then((lock) => lock.isOn);`;
 const chooses = (lockAfter: LockAfter): string =>
   `return window.__TAURI_INTERNALS__.invoke("choose_lock_after", { lockAfter: "${lockAfter}" }).then(() => true);`;
+
+async function typeThePin(): Promise<void> {
+  await adbShell("input", "text", PIN);
+  await adbShell("input", "keyevent", "ENTER");
+}
+
+export async function answerThePinOnTheNativeScreen(
+  session: Session,
+): Promise<void> {
+  await session.waitFor(PIN_ENTRY, SYSTEM_TIMEOUT_MS);
+  await typeThePin();
+}
 
 export async function answerThePin(session: Session): Promise<void> {
   await session.inNativeContext(() =>
     session.waitFor(PIN_ENTRY, SYSTEM_TIMEOUT_MS),
   );
-  await adbShell("input", "text", PIN);
-  await adbShell("input", "keyevent", "ENTER");
+  await typeThePin();
 }
 
 export async function unlockTheApp(session: Session): Promise<void> {
@@ -31,6 +43,10 @@ export async function unlockTheApp(session: Session): Promise<void> {
     await unlock?.click();
   });
   await answerThePin(session);
+}
+
+export async function isAppLocked(session: Session): Promise<boolean> {
+  return (await session.run(IS_LOCKED)) === true;
 }
 
 export async function chooseLockAfter(

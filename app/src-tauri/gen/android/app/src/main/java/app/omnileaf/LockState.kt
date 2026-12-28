@@ -24,6 +24,8 @@ internal class LockState(
     private var away: Away? = null
     private var hasStarted = false
     private var isOwnScreenOpening = false
+    private var hasSharedWithAnApp = false
+    private var endingTrip: Away? = null
 
     var isCovered = false
         private set
@@ -62,6 +64,7 @@ internal class LockState(
         val isDue = isBesideAnother || isDue(lockAfter)
         latest = screen
         isLatestShown = true
+        endingTrip = away?.takeIf { it.isOwnScreenTrip }
         away = null
         hasStarted = true
         isCovered = isOn && (isCovered || isDue)
@@ -73,14 +76,35 @@ internal class LockState(
     fun isLocked(
         isOn: Boolean,
         lockAfter: LockAfter,
-    ): Boolean = isOn && (isCovered || isAwayFor(lockAfter))
+    ): Boolean = isOn && (isCovered || away?.isOver(lockAfter, now()) == true)
 
     fun openedOwnScreen() {
         isOwnScreenOpening = true
+        hasSharedWithAnApp = false
+    }
+
+    /** An app chosen to share with keeps the trip going, since locking the page would take the picture back from it. */
+    fun sharedWithAnApp() {
+        hasSharedWithAnApp = true
+    }
+
+    /** Comes before [returned] for a new screen, after it for a kept one, and without it when Android has yet to say the app was left. */
+    @Synchronized
+    fun openedAnew(
+        isOn: Boolean,
+        lockAfter: LockAfter,
+    ): Boolean {
+        if (hasSharedWithAnApp) return false
+        away = away?.copy(isOwnScreenTrip = false)
+        val isDueUnseen = isOwnScreenOpening && lockAfter == LockAfter.IMMEDIATELY
+        val covers = isOn && !isCovered && (isDueUnseen || endingTrip?.hasLasted(lockAfter.delay, now()) == true)
+        isCovered = isCovered || covers
+        return covers
     }
 
     fun resumed() {
         isOwnScreenOpening = false
+        endingTrip = null
     }
 
     /** The prompt of a closing screen answers once its activity goes, which says nothing about the screen shown by then. */
@@ -100,19 +124,21 @@ internal class LockState(
         return outcome
     }
 
-    private fun isDue(lockAfter: LockAfter): Boolean = !hasStarted || away?.isClosed == true || isAwayFor(lockAfter)
-
-    private fun isAwayFor(lockAfter: LockAfter): Boolean {
-        val trip = away ?: return false
-        return (now() - trip.at).milliseconds >= trip.delayFor(lockAfter)
-    }
+    private fun isDue(lockAfter: LockAfter): Boolean = !hasStarted || away?.isClosed == true || away?.isOver(lockAfter, now()) == true
 
     private data class Away(
         val at: Long,
         val isOwnScreenTrip: Boolean,
         val isClosed: Boolean = false,
     ) {
-        fun delayFor(lockAfter: LockAfter): Duration =
-            if (isOwnScreenTrip) maxOf(lockAfter.delay, OWN_SCREEN_ALLOWANCE) else lockAfter.delay
+        fun isOver(
+            lockAfter: LockAfter,
+            now: Long,
+        ): Boolean = hasLasted(if (isOwnScreenTrip) maxOf(lockAfter.delay, OWN_SCREEN_ALLOWANCE) else lockAfter.delay, now)
+
+        fun hasLasted(
+            delay: Duration,
+            now: Long,
+        ): Boolean = (now - at).milliseconds >= delay
     }
 }
