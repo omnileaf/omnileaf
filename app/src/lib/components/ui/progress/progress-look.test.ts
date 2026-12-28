@@ -153,6 +153,25 @@ test("splits Android's loading band from the track on each side with a 4px gap w
   ]).toEqual([4, 4]);
 });
 
+test("rests Android's split loading band after a fifth of the track, at 36% of its length", async () => {
+  followCorePlatform("android");
+  const screen = await render(Progress, {
+    value: null,
+    track: "split",
+    "aria-label": "Finding books",
+  });
+  const [lead, fill] = screen
+    .getByRole("progressbar", { name: "Finding books" })
+    .element().children;
+  if (!(lead instanceof HTMLElement) || fill === undefined) {
+    throw new Error("the loading band drew no parts");
+  }
+  lead.style.animation = "none";
+
+  expect(getComputedStyle(lead).flexBasis).toBe("20%");
+  expect(getComputedStyle(fill).flexBasis).toBe("36%");
+});
+
 test.each([
   { theme: "light", accent: "rgb(47, 111, 79)" },
   { theme: "dark", accent: "rgb(127, 203, 157)" },

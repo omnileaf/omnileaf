@@ -3155,7 +3155,7 @@
 
 @utility progress-lead {
   flex: none;
-  flex-basis: calc(100% / 3);
+  flex-basis: 20%;
 
   @variant motion-loading {
     animation: progress-lead var(--transition-duration-band) var(--ease-out)
