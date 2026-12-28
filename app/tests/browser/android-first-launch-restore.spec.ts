@@ -563,12 +563,10 @@ test.describe(
         await expect(button(page, "Try again")).toBeVisible();
 
         const restore = await boxOf(button(page, "Restore"));
-        await expect
-          .poll(async () => {
-            const card = await boxOf(page.locator("[data-sonner-toast] > div"));
-            return Math.round(restore.y - (card.y + card.height));
-          })
-          .toBe(16);
+        await expect(async () => {
+          const card = await boxOf(page.locator("[data-sonner-toast] > div"));
+          expect(Math.round(restore.y - (card.y + card.height))).toBe(16);
+        }).toPass();
 
         await button(page, "Back").tap();
 
