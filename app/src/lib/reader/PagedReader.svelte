@@ -42,6 +42,7 @@
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import { leftReading } from "#lib/reader/left-reading.ts";
@@ -1157,6 +1158,8 @@
   $effect(() =>
     guidanceTakesBack ? takeBackWithinScreen(fullPage) : undefined,
   );
+
+  endsOnBack(() => guidanceTakesBack, fullPage);
 
   async function choosePageMode(
     mode: Exclude<PageMode, "full">,
