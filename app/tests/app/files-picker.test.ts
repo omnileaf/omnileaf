@@ -81,6 +81,8 @@ test(
 interface App {
   launchedAt: number;
   readonly pickerOpensAfterMs: number;
+  /** Which tap on Recents is the first the picker answers; Cancel is only there. */
+  readonly recentsAnswersTap?: number;
 }
 
 const WEB_ELEMENTS = [
@@ -97,8 +99,14 @@ function appWithPicker(app: App, clicks: string[]): Promise<URL> {
     if (web !== undefined) {
       return [web];
     }
-    const native = locator.includes("Cancel") ? "cancel" : "recents";
-    return performance.now() >= opensAt ? [native] : [];
+    if (performance.now() < opensAt) {
+      return [];
+    }
+    if (!locator.includes("Cancel")) {
+      return ["recents"];
+    }
+    const taps = clicks.filter((id) => id === "recents").length;
+    return taps >= (app.recentsAnswersTap ?? 1) ? ["cancel"] : [];
   };
   return serve((route, response, body) => {
     const clicked = /^POST .*\/element\/([\w-]+)\/click$/.exec(route)?.[1];
@@ -149,6 +157,27 @@ test("waits for a picker that opens late, then cancels it", async () => {
 
   expect(clicks).toEqual(OPENED_AND_CANCELLED);
 });
+
+test(
+  "taps Recents again when the first tap leaves Cancel off the screen",
+  { timeout: WALK_TEST_TIMEOUT_MS },
+  async () => {
+    const clicks: string[] = [];
+    const app = { launchedAt: 1, pickerOpensAfterMs: 0, recentsAnswersTap: 2 };
+    const session = await Session.start(await appWithPicker(app, clicks), {});
+
+    await warmUpFilesPicker(session, 3_000, await emptyMarker());
+
+    expect(clicks).toEqual([
+      "settings",
+      "library-settings",
+      "add-folder",
+      "recents",
+      "recents",
+      "cancel",
+    ]);
+  },
+);
 
 test("says the picker service did not start when no picker opens", async () => {
   const app = { launchedAt: 1, pickerOpensAfterMs: Number.POSITIVE_INFINITY };
