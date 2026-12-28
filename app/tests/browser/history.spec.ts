@@ -12,6 +12,7 @@ import {
   LARGE_MIN_WIDTH,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  screenSizeOf,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -25,6 +26,7 @@ import {
   THURSDAY_EVENING,
   type WireEntry,
 } from "./history-entries.ts";
+import { groupToggle } from "./history-group.ts";
 
 const ENTRIES_PER_PAGE = 50;
 const REMOVED_MARK = 1_790_000_000_000;
@@ -733,7 +735,12 @@ test.describe("with several books from a series", { tag: "@native" }, () => {
 
   test("discloses that day's books in reading order and resumes the chosen volume", async ({
     page,
+    platform,
   }) => {
+    test.skip(
+      platform === "android" && screenSizeOf(page) === "phone",
+      "an Android phone's row opens the latest book",
+    );
     await openHistory(page);
     const today = page.getByRole("region", { name: "Today" });
     const disclosure = today.getByRole("button", {
@@ -769,11 +776,9 @@ test.describe("with several books from a series", { tag: "@native" }, () => {
   }) => {
     await openHistory(page);
     const today = page.getByRole("region", { name: "Today" });
-    await today
-      .getByRole("button", { name: /^Sample Series 04 2 books/ })
-      .click();
-    const first = today.getByRole("link", { name: /Volume 4/ });
-    const second = today.getByRole("link", { name: /Volume 5/ });
+    await groupToggle(today, 4, 2).click();
+    const first = today.locator(`[data-history-book="${bookId(4)}"]`);
+    const second = today.locator(`[data-history-book="${bookId(5)}"]`);
     await first.focus();
 
     await page.keyboard.press("Delete");
@@ -781,9 +786,10 @@ test.describe("with several books from a series", { tag: "@native" }, () => {
     await expect(first).toHaveCount(0);
     await expect(second).toBeFocused();
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(
-      today.getByRole("button", { name: /^Sample Series 04 2 books/ }),
-    ).toHaveAttribute("aria-expanded", "true");
+    await expect(groupToggle(today, 4, 2)).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     await expect(first).toBeVisible();
   });
 

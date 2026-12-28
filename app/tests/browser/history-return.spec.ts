@@ -12,6 +12,7 @@ import {
   THURSDAY_EVENING,
   type WireEntry,
 } from "./history-entries.ts";
+import { groupToggle } from "./history-group.ts";
 import { waitForTheBook } from "./reader-book.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
@@ -51,9 +52,7 @@ const BOOKS: readonly WireEntry[] = [
 const OPENED = `a[href="/read/${sampleBookId(GROUPED, 2)}"]`;
 
 function group(page: Page, series: number): Locator {
-  return page.getByRole("button", {
-    name: new RegExp(`^${seriesTitle(series)} 2 books`),
-  });
+  return groupToggle(page, series, 2);
 }
 
 function historyOn(platform: Platform) {
@@ -149,7 +148,7 @@ test.describe("on an Android phone", { tag: "@native" }, () => {
         for (const button of document.querySelectorAll<HTMLElement>(
           "main [data-history-series]",
         )) {
-          if (button.textContent.trim().startsWith(name)) {
+          if (button.closest("li")?.textContent.trim().startsWith(name)) {
             const panel = document.getElementById(
               button.getAttribute("aria-controls") ?? "",
             );

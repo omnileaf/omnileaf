@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
 
+  import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import ListCover from "#lib/library/ListCover.svelte";
@@ -13,10 +14,12 @@
     ENTRY_WORDS,
     type HistoryEntryLook,
     historySeriesLook,
+    OTHER_BOOKS_BUTTON,
   } from "./history-entry-look.ts";
   import type { HistoryGroupName } from "./history-groups.ts";
   import { historyWhen, type WhenFormats } from "./history-line.ts";
   import type { HistorySeries } from "./history-series.ts";
+  import HistoryBookLink from "./HistoryBookLink.svelte";
   import HistoryEntryRow from "./HistoryEntryRow.svelte";
 
   let {
@@ -45,19 +48,23 @@
   const shown = $derived(
     historySeriesLook(series.latest, usesStandIns ? standInLook : realLook),
   );
+  const books = $derived(
+    m.library_series_books({ count: series.entries.length }),
+  );
   let hasOpened = $state(untrack(() => expanded));
 
-  function toggle(trigger: HTMLButtonElement): void {
+  function toggle(): void {
     if (
       expanded &&
       document.getElementById(panelId)?.contains(document.activeElement)
     ) {
-      trigger.focus({ preventScroll: true });
+      disclosure?.focus({ preventScroll: true });
     }
     expanded = !expanded;
     hasOpened ||= expanded;
   }
 
+  let head: HTMLDivElement | undefined = $state();
   let panel: HTMLDivElement | undefined = $state();
   let disclosure = $state<HTMLButtonElement | null>(null);
   /** What the row stood at with one book, held once another joins it, so the rows below stay under the finger. */
@@ -86,42 +93,83 @@
     ) {
       expanded = true;
       hasOpened = true;
-    } else if (!grouped && disclosure !== null && active === disclosure) {
+    } else if (!grouped && head?.contains(active)) {
       void focusSurvivingBook();
     }
   });
 </script>
 
-<li>
+<li
+  class={[
+    hasSeveral &&
+      look.opensLatest && [
+        "-mx-sm overflow-clip rounded-sheet px-sm motion-surface:transition-colors motion-surface:duration-fast-effects",
+        expanded && "bg-native-card",
+      ],
+  ]}
+>
   {#if hasSeveral}
-    <div class="flex py-xs android:-me-sm" style:min-block-size={heldHeight}>
-      <button
-        bind:this={disclosure}
-        type="button"
-        id={`${id}-toggle`}
-        data-history-series
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        class={[ENTRY_LINK, "pe-sm text-start", look.coverGap, look.link]}
-        onclick={(event) => {
-          toggle(event.currentTarget);
-        }}
-      >
-        <ListCover cover={shown.cover} {coverUrl} class={look.cover} />
-        <span class={[ENTRY_WORDS, look.words]}>
-          <span class={look.title}>{shown.title}</span>
-          <span class={[!isTextEnlarged && "line-clamp-2", look.line]}>
-            {m.history_series_line({
-              books: m.library_series_books({ count: series.entries.length }),
-              when: historyWhen(series.latest, group, formats),
-            })}
-          </span>
-        </span>
-        <Icon
-          name={expanded ? "chevron-up" : "chevron-down"}
-          class="shrink-0 text-muted"
+    <div
+      bind:this={head}
+      class={[
+        "flex py-xs android:-me-sm",
+        look.opensLatest && ["items-center", look.row],
+      ]}
+      style:min-block-size={heldHeight}
+    >
+      {#if look.opensLatest}
+        <HistoryBookLink
+          entry={series.latest}
+          {group}
+          {formats}
+          {usesStandIns}
+          {isTextEnlarged}
+          {look}
+          id="{id}-latest"
+          data-history-latest
         />
-      </button>
+        <Button
+          bind:ref={disclosure}
+          type="button"
+          variant="plain"
+          iconOnly
+          label={m.history_series_books({ books, series: shown.title })}
+          id="{id}-toggle"
+          data-history-series
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          class={OTHER_BOOKS_BUTTON}
+          onclick={toggle}
+        >
+          <Icon name={expanded ? "chevron-up" : "chevron-down"} />
+        </Button>
+      {:else}
+        <button
+          bind:this={disclosure}
+          type="button"
+          id={`${id}-toggle`}
+          data-history-series
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          class={[ENTRY_LINK, "pe-sm text-start", look.coverGap, look.link]}
+          onclick={toggle}
+        >
+          <ListCover cover={shown.cover} {coverUrl} class={look.cover} />
+          <span class={[ENTRY_WORDS, look.words]}>
+            <span class={look.title}>{shown.title}</span>
+            <span class={[!isTextEnlarged && "line-clamp-2", look.line]}>
+              {m.history_series_line({
+                books,
+                when: historyWhen(series.latest, group, formats),
+              })}
+            </span>
+          </span>
+          <Icon
+            name={expanded ? "chevron-up" : "chevron-down"}
+            class="shrink-0 text-muted"
+          />
+        </button>
+      {/if}
     </div>
   {/if}
   <div
@@ -140,7 +188,10 @@
         <ul
           role={hasSeveral ? undefined : "presentation"}
           class={[
-            hasSeveral && "ms-lg flex flex-col border-s border-border px-sm",
+            hasSeveral &&
+              (look.opensLatest
+                ? "flex flex-col"
+                : "ms-lg flex flex-col border-s border-border px-sm"),
           ]}
         >
           {#each series.entries as entry (entry.book)}

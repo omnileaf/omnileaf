@@ -45,6 +45,9 @@ export interface HistoryEntryLook {
   readonly cover: string;
   readonly coverSkeleton: string;
   readonly showsFinishedBar: boolean;
+  /** Whether a day's grouped series opens its latest book, with a button of its own for the others. */
+  readonly opensLatest: boolean;
+  readonly bookTitle: string;
 }
 
 const TODAYS_COVER = "rounded-history-cover inline-history-cover";
@@ -64,6 +67,8 @@ const TODAYS_LOOK: HistoryEntryLook = {
   cover: TODAYS_COVER,
   coverSkeleton: TODAYS_COVER_SKELETON,
   showsFinishedBar: true,
+  opensLatest: false,
+  bookTitle: "",
 };
 
 const ANDROID_LOOK: HistoryEntryLook = {
@@ -81,11 +86,17 @@ const ANDROID_LOOK: HistoryEntryLook = {
   cover: TODAYS_COVER,
   coverSkeleton: TODAYS_COVER_SKELETON,
   showsFinishedBar: false,
+  opensLatest: false,
+  bookTitle: "",
 };
+
+const ANDROID_PHONE_ROW_BUTTON = `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES}`;
 
 const ANDROID_PHONE_LOOK: HistoryEntryLook = {
   ...ANDROID_LOOK,
-  menuButton: `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES} ${ANDROID_PHONE_OPEN_MENU_BUTTON}`,
+  menuButton: `${ANDROID_PHONE_ROW_BUTTON} ${ANDROID_PHONE_OPEN_MENU_BUTTON}`,
+  opensLatest: true,
+  bookTitle: `line-clamp-2 ${ROW_SUBTITLE_TYPE}`,
   cover: ANDROID_LIST_COVER,
   coverSkeleton: `aspect-cover ${ANDROID_LIST_COVER}`,
 };
@@ -97,6 +108,8 @@ const HISTORY_ENTRY_LOOKS = {
   macos: TODAYS_LOOK,
   windows: TODAYS_LOOK,
 } satisfies Record<Platform, HistoryEntryLook>;
+
+export const OTHER_BOOKS_BUTTON = `${ANDROID_PHONE_ROW_BUTTON} shrink-0`;
 
 export function historyEntryLook(
   platform: Platform,

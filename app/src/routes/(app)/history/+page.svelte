@@ -306,7 +306,8 @@
     }
   });
 
-  const HISTORY_FOCUS_TARGETS = "[data-history-series], [data-history-book]";
+  const HISTORY_FOCUS_TARGETS =
+    "[data-history-latest], [data-history-series], [data-history-book]";
 
   let focusBeforeRefresh: HTMLElement | undefined;
   $effect.pre(() => {
