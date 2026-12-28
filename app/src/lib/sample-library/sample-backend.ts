@@ -1158,7 +1158,7 @@ export function sampleBackend(
   }
 
   const troubledScans = (() => {
-    if (library.length === 0) {
+    if (library.length === 0 && scenario.folders !== "importing-one") {
       return undefined;
     }
     const { counting } = content.troubledFolders;
