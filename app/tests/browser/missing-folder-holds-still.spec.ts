@@ -7,6 +7,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  framesPassed,
   test as base,
 } from "./fixtures.ts";
 import {
@@ -40,6 +41,7 @@ const COMICS_GONE = {
 
 const state = { listed: EVERY_SERIES, missing: [] as MissingFolder[] };
 const hiddenCounts: HeldReads = { isHolding: false, waiting: [] };
+const seriesCounts: HeldReads = { isHolding: false, waiting: [] };
 
 const test = base.extend({
   backend: async ({ platform }, use) => {
@@ -47,7 +49,10 @@ const test = base.extend({
       ...DEFAULT_BACKEND,
       appInfo: () => fakeAppInfo(platform ?? "linux"),
       librarySeries: pagedSeries(() => state.listed),
-      librarySeriesCount: () => state.listed.length,
+      librarySeriesCount: async () => {
+        await answerOnceReleased(seriesCounts);
+        return state.listed.length;
+      },
       missingLibraryFolders: () => [...state.missing],
       libraryHiddenSeriesCount: async () => {
         await answerOnceReleased(hiddenCounts);
@@ -125,6 +130,25 @@ test.describe("a missing folder on a phone", { tag: "@native" }, () => {
     state.listed = EVERY_SERIES;
     state.missing = [];
     releaseEvery(hiddenCounts);
+    releaseEvery(seriesCounts);
+  });
+
+  test("keeps its covers where they came when the number of series comes after them", async ({
+    page,
+  }) => {
+    seriesCounts.isHolding = true;
+    await watchTheFirstCover(page);
+
+    await page.goto("/");
+    await expect(coverOf(page, EVERY_SERIES[0]?.title ?? "")).toBeVisible();
+    releaseEvery(seriesCounts);
+    await expect(page.locator("[data-slot=series-count]")).toContainText(
+      `${String(EVERY_SERIES.length)} series`,
+    );
+    await framesPassed(page);
+
+    const tops = await page.evaluate(() => window.__coverTops ?? []);
+    expect(new Set(tops).size).toBe(1);
   });
 
   test("shows its notice with the first covers, which stay where they came", async ({
