@@ -7,15 +7,19 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
-import { openLongStrip, tallStripBackend } from "./reader-book.ts";
+import {
+  openLongStrip,
+  pressControl,
+  tallStripBackend,
+} from "./reader-book.ts";
 
 test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
 async function openStripSettings(page: Page): Promise<void> {
   await openLongStrip(page);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
 }
 
 test.describe(

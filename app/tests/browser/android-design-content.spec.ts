@@ -5,6 +5,7 @@ import {
   type LibraryView,
 } from "../../src/lib/ipc/bindings.ts";
 import { expect, test } from "./fixtures.ts";
+import { pressControl } from "./reader-book.ts";
 import {
   sampleBookId,
   sampleSeriesId,
@@ -249,7 +250,7 @@ test.describe(
       page,
     }) => {
       await page.goto(`/read/${sampleBookId(11, 147)}`);
-      await page.getByRole("button", { name: /Jump to a book/ }).click();
+      await pressControl(page.getByRole("button", { name: /Jump to a book/ }));
 
       const jump = page.getByRole("dialog", { name: "Jump to a book" });
 

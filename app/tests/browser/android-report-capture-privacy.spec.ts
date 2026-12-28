@@ -6,7 +6,7 @@ import type { FakeBackend } from "./fake-backend.ts";
 import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { foundByTitle } from "./found-series.ts";
-import { waitForTheBook } from "./reader-book.ts";
+import { pressControl, waitForTheBook } from "./reader-book.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { REAL_NAMES } from "./screenshot-mode-names.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -218,10 +218,11 @@ test.describe(
         await startCapturing(page);
         await openASeries(page);
         await page.locator('main a[href^="/read/"]').first().click();
-        await page
-          .locator("main > header")
-          .getByRole("button", { name: "Bookmark this page" })
-          .click();
+        await pressControl(
+          page
+            .locator("main > header")
+            .getByRole("button", { name: "Bookmark this page" }),
+        );
         const failure = /^Couldn’t change the bookmark on page \d+$/u;
         const notice = page.getByText(failure);
         await expect(notice).toBeVisible();

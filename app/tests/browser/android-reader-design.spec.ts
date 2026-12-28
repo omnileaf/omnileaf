@@ -6,6 +6,7 @@ import {
   LONG_STRIP,
   MANGA,
 } from "./android-design-screens.ts";
+import { pressControl } from "./reader-book.ts";
 
 const LIST_BELOW_TOOLS = 8;
 const LIST_ABOVE_SHEET_END = 24;
@@ -76,7 +77,7 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
           `${String(inset)}px`,
         );
       }, LIST_ABOVE_SHEET_END);
-      await page.getByRole("button", { name: /Jump to a book$/ }).click();
+      await pressControl(page.getByRole("button", { name: /Jump to a book$/ }));
       const sheet = page.getByRole("dialog");
       const list = sheet.getByRole("list");
       const tools = sheet.getByRole("button", { name: /^Sort/ });
@@ -111,7 +112,9 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
 
       test("counts chapters", async ({ page }) => {
         await continueReading(page, CHAPTERS);
-        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+        await pressControl(
+          page.getByRole("button", { name: /Jump to a book$/ }),
+        );
 
         await expect(
           page.getByRole("dialog").getByText(/ · 200 chapters$/),
@@ -128,7 +131,9 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
         page,
       }) => {
         await continueReading(page, MANGA);
-        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+        await pressControl(
+          page.getByRole("button", { name: /Jump to a book$/ }),
+        );
         const sheet = page.getByRole("dialog");
         await expect(sheet.getByText(/ · 8 books$/)).toBeVisible();
 
@@ -156,7 +161,9 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
         page,
       }) => {
         await continueReading(page, MANGA);
-        await page.getByRole("button", { name: /Jump to a book$/ }).click();
+        await pressControl(
+          page.getByRole("button", { name: /Jump to a book$/ }),
+        );
 
         const row = page
           .getByRole("dialog")
@@ -182,7 +189,7 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
 
     test("mutes the icons of the directions not chosen", async ({ page }) => {
       await continueReading(page, MANGA);
-      await page.getByRole("button", { name: /^Left to right/ }).click();
+      await pressControl(page.getByRole("button", { name: /^Left to right/ }));
       const choices = page.getByRole("menu").getByRole("menuitemradio");
       await expect(choices).toHaveCount(3);
 
@@ -204,7 +211,7 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
         sun.evaluate((icon) => getComputedStyle(icon).maskImage);
       const outline = await drawn();
 
-      await light.click();
+      await pressControl(light);
 
       await expect(light).toHaveAttribute("aria-pressed", "true");
       expect(await drawn()).not.toBe(outline);
@@ -304,7 +311,7 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
       const chapters = page.getByRole("toolbar", { name: "Chapters" });
       const start = chapters.getByRole("button", { name: "Start auto scroll" });
       await expect(start).toBeVisible();
-      await start.click();
+      await pressControl(start);
 
       await expect(
         page

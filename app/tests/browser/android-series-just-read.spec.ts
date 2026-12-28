@@ -11,7 +11,7 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
-import { readerBook, servePages } from "./reader-book.ts";
+import { pressControl, readerBook, servePages } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const PAGES = 3;
@@ -464,7 +464,7 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
   }) => {
     shelf.readTo(READING, PAGES);
     await openBook(page, READING, PAGES);
-    await page.getByRole("button", { name: /^More for / }).click();
+    await pressControl(page.getByRole("button", { name: /^More for / }));
     await page
       .getByRole("dialog")
       .getByRole("menuitem", { name: "Mark read", exact: true })

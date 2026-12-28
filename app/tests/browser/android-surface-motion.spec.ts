@@ -5,6 +5,7 @@ import type { FakeChannel } from "./fake-backend.ts";
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import {
   BOOK_ID,
+  pressControl,
   readerBackend,
   servePages,
   waitForTheBook,
@@ -749,9 +750,10 @@ test.describe(
 
       async function openReadingSettings(page: Page): Promise<Locator> {
         await openBook(page);
-        await page
-          .getByRole("button", { name: "Reading settings", exact: true })
-          .tap();
+        await pressControl(
+          page.getByRole("button", { name: "Reading settings", exact: true }),
+          "tap",
+        );
         const sheet = page.getByRole("dialog", { name: "Reading settings" });
         await expect(sheet).toBeVisible();
         return sheet;
@@ -759,7 +761,10 @@ test.describe(
 
       async function openJumpToBook(page: Page): Promise<Locator> {
         await openBook(page);
-        await page.getByRole("button", { name: /Jump to a book/u }).tap();
+        await pressControl(
+          page.getByRole("button", { name: /Jump to a book/u }),
+          "tap",
+        );
         const sheet = page.getByRole("dialog", { name: "Jump to a book" });
         await expect(sheet).toBeVisible();
         return sheet;
@@ -814,11 +819,12 @@ test.describe(
         await openBook(page);
         await slowReveals(page);
 
-        await page
-          .getByRole("group", { name: "Quick settings" })
-          .getByRole("button")
-          .first()
-          .click();
+        await pressControl(
+          page
+            .getByRole("group", { name: "Quick settings" })
+            .getByRole("button")
+            .first(),
+        );
 
         const menu = page.getByRole("menu", { name: "Reading direction" });
         await expect(menu).toHaveAttribute("data-side", "top");

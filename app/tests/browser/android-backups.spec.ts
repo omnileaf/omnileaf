@@ -16,6 +16,7 @@ import {
   type FakeBackend,
 } from "./fake-backend.ts";
 import { expect, settle, test } from "./fixtures.ts";
+import { pressControl } from "./reader-book.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import {
   SCREENSHOT_MODE_SHORTCUT,
@@ -1208,7 +1209,7 @@ test.describe(
 
         await finish();
         await expectEndedUntold(page);
-        await close.tap();
+        await pressControl(close, "tap");
 
         await expect(page).not.toHaveURL(/\/read\//);
         await expect(notice(page, "Backed up")).toBeVisible();

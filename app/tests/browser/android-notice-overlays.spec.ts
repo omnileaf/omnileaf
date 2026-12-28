@@ -28,6 +28,7 @@ import { entry, seriesTitle } from "./history-entries.ts";
 import { croppingBackend, GENERATION, PNG_BASE64 } from "./panel-export.ts";
 import {
   NOT_STARTED,
+  pressControl,
   readerBook,
   READER_MORE,
   servePages,
@@ -245,9 +246,9 @@ interface Overlay {
 }
 
 async function openReadingSettings(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await settle(page.getByRole("dialog", { name: "Reading settings" }));
 }
 
@@ -292,7 +293,9 @@ const READER_LIGHT: Overlay = {
   name: "the reader's Light pop-up",
   place: "reader",
   open: async (page) => {
-    await page.getByRole("button", { name: "Light", exact: true }).click();
+    await pressControl(
+      page.getByRole("button", { name: "Light", exact: true }),
+    );
   },
   shown: (page) => page.getByRole("dialog", { name: /^Light/ }),
 };
@@ -330,7 +333,7 @@ const OVERLAYS: readonly Overlay[] = [
     name: "the reader's book menu",
     place: "reader",
     open: async (page) => {
-      await page.getByRole("button", { name: READER_MORE }).click();
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
     },
     shown: (page) => page.getByRole("dialog"),
   },
@@ -338,7 +341,7 @@ const OVERLAYS: readonly Overlay[] = [
     name: "the reader's Jump to a book",
     place: "reader",
     open: async (page) => {
-      await page.getByRole("button", { name: /Jump to a book/ }).click();
+      await pressControl(page.getByRole("button", { name: /Jump to a book/ }));
     },
     shown: (page) => page.getByRole("dialog", { name: "Jump to a book" }),
   },
@@ -347,7 +350,7 @@ const OVERLAYS: readonly Overlay[] = [
     name: "the reader's Jump to page",
     place: "reader",
     open: async (page) => {
-      await page.getByRole("button", { name: READER_MORE }).click();
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
       await page.getByRole("menuitem", { name: "Jump to page" }).click();
     },
     shown: (page) => page.getByRole("dialog", { name: "Jump to page" }),
@@ -732,7 +735,9 @@ async function goTo(
   }
   await goToTheReader(page);
   if (timing === "while it is open") {
-    await page.getByRole("button", { name: "Bookmark this page" }).click();
+    await pressControl(
+      page.getByRole("button", { name: "Bookmark this page" }),
+    );
   }
 }
 

@@ -18,7 +18,7 @@ import {
   playedMotions,
   REDUCED_FADE_MS,
 } from "./played-motion.ts";
-import { readerBook, servePages } from "./reader-book.ts";
+import { pressControl, readerBook, servePages } from "./reader-book.ts";
 import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -383,9 +383,9 @@ test.describe(
       if (await reveal.isVisible()) {
         await page.keyboard.press("m");
       }
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings", exact: true }),
+      );
       await showReadingSettingsTab(page, "Session");
       await page
         .getByRole("dialog", { name: "Reading settings" })

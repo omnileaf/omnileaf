@@ -33,6 +33,7 @@ import {
   NOT_STARTED,
   PAGE_HEIGHT,
   PAGE_WIDTH,
+  pressControl,
   readerBook,
   READER_MORE,
   servePages,
@@ -170,7 +171,7 @@ async function holdReframeAt(page: Page, ms: number): Promise<void> {
 
 async function splitSpread(page: Page): Promise<void> {
   await showControls(page);
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
   await page.getByText("Split spread", { exact: true }).click();
   await expect(page.getByText("Half 1 of 2")).toBeVisible();
@@ -188,7 +189,7 @@ async function showControls(page: Page): Promise<void> {
 
 async function guide(page: Page): Promise<void> {
   await showControls(page);
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
   await page.getByText("Guided panels", { exact: true }).click();
   await expect(page.getByText("Panel 1 of 2")).toBeVisible();
@@ -196,9 +197,9 @@ async function guide(page: Page): Promise<void> {
 
 async function openSettings(page: Page): Promise<Locator> {
   await showControls(page);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const sheet = page.getByRole("dialog", { name: "Reading settings" });
   await settle(sheet);
   return sheet;

@@ -13,6 +13,7 @@ import {
 import {
   BOOK_ID,
   BOOK_TITLE,
+  pressControl,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
@@ -83,7 +84,7 @@ test.describe(
         (element) => getComputedStyle(element).backgroundColor,
       );
 
-      await direction.click();
+      await pressControl(direction);
       const menu = page.getByRole("menu", { name: "Reading direction" });
       await settle(menu);
       const box = await boxOf(menu);
@@ -107,7 +108,7 @@ test.describe(
         (element) => getComputedStyle(element).color,
       );
 
-      await direction.click();
+      await pressControl(direction);
       const menu = page.getByRole("menu", { name: "Reading direction" });
       await settle(menu);
       const choice = menu.getByRole("menuitemradio", { name: "Right to left" });
@@ -126,7 +127,7 @@ test.describe(
     }) => {
       await openBook(page);
 
-      await quickSettings(page).getByRole("button").first().click();
+      await pressControl(quickSettings(page).getByRole("button").first());
       const menu = page.getByRole("menu", { name: "Reading direction" });
       await settle(menu);
       const box = await boxOf(menu);
@@ -162,7 +163,7 @@ test.describe(
         (element) => getComputedStyle(element).color,
       );
 
-      await direction.click();
+      await pressControl(direction);
       await settle(page.getByRole("menu", { name: "Reading direction" }));
 
       await expect(direction.locator("[data-pill]")).toHaveCSS(
@@ -175,7 +176,9 @@ test.describe(
     test("sets Light's words 16px inside its panel", async ({ page }) => {
       await openBook(page);
 
-      await quickSettings(page).getByRole("button", { name: "Light" }).click();
+      await pressControl(
+        quickSettings(page).getByRole("button", { name: "Light" }),
+      );
       const panel = page.getByRole("dialog", {
         name: "Light, for this reader only",
       });
@@ -194,7 +197,9 @@ test.describe(
     }) => {
       await openBook(page);
 
-      await quickSettings(page).getByRole("button", { name: "Light" }).click();
+      await pressControl(
+        quickSettings(page).getByRole("button", { name: "Light" }),
+      );
       const panel = page.getByRole("dialog", {
         name: "Light, for this reader only",
       });

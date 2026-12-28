@@ -12,6 +12,7 @@ import {
 } from "./fixtures.ts";
 import {
   BOOK_ID,
+  pressControl,
   READER_MORE,
   readerBackend,
   servePages,
@@ -60,7 +61,7 @@ test.describe(
       await servePages(page);
       await page.goto(`/read/${BOOK_ID}`);
       await waitForTheBook(page);
-      await page.getByRole("button", { name: READER_MORE }).click();
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
       const sheet = page.getByRole("dialog");
       await settle(sheet);
       return sheet;
