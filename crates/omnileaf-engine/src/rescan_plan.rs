@@ -514,15 +514,7 @@ impl Plan {
                     None
                 }
             }
-            Err(error) if error.is_refused() => {
-                let known = known.map_or(Known::NotYet, |file| {
-                    Known::Changed(KnownFile {
-                        book: file.book,
-                        location,
-                    })
-                });
-                Some(ToRead::unstamped(found, known))
-            }
+            Err(error) if error.is_refused() => Some(self.told_by_reading(found, known, location)),
             Err(error) => {
                 warn_unreadable(&found, &error);
                 self.unread.count(&error);
@@ -530,6 +522,26 @@ impl Plan {
                 None
             }
         }
+    }
+
+    /// A file no look has told anything of, which hands nothing over when the folder may be another than before.
+    fn told_by_reading(
+        &self,
+        found: FoundBook,
+        stored: Option<StoredFile>,
+        location: PathBuf,
+    ) -> ToRead {
+        let Some(file) = stored else {
+            return ToRead::unstamped(found, Known::NotYet);
+        };
+        let former = KnownFile {
+            book: file.book,
+            location,
+        };
+        if self.replacing_root && !file.rename_eligible {
+            return ToRead::unstamped(found, Known::Unverified(former));
+        }
+        ToRead::unstamped(found, Known::Changed(former))
     }
 
     fn leave_out(&mut self, hidden: Known) {
