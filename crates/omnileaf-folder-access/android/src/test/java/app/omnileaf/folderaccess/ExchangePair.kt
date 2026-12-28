@@ -45,11 +45,14 @@ private class SocketExchange(
         }
     }
 
-    override fun stopAsking() = socket.shutdownOutput()
+    /** As often as it is asked to, like the sockets of Linux. */
+    override fun stopAsking() {
+        if (!socket.isOutputShutdown) socket.shutdownOutput()
+    }
 
     override fun hangUp() {
         socket.shutdownInput()
-        socket.shutdownOutput()
+        stopAsking()
     }
 
     override fun close() = socket.close()

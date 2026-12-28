@@ -27,6 +27,7 @@ private const val MODIFIED_SECONDS = 1_700_000_000L
 private const val WAIT_SECONDS = 10L
 private const val LARGE_MEGABYTES = 200
 private const val ENDINGS = 200
+private const val LETTING_GO_MS = 100L
 private const val LONGER_THAN_ANY_WAIT_MS = 60_000
 private const val SILENT_SHELF = "test.silent.documents"
 private const val OTHER_SHELF = "test.other.documents"
@@ -80,6 +81,16 @@ private class ServedBytes(
     @Volatile var readsFail = false
 
     @Volatile var isSizeSilent = false
+
+    /** What holds up the helper as it lets go of the document. */
+    @Volatile var holding: () -> Unit = {}
+
+    @Volatile var isLetGo = false
+
+    fun letGo() {
+        holding()
+        isLetGo = true
+    }
 
     override fun stat(): DocumentStat {
         if (isSizeSilent) {
@@ -198,6 +209,7 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
                 } catch (_: IOException) {
                     Unit
                 }
+                document.letGo()
             }
         }.apply { isDaemon = true }.start()
         return Full(ours, room, longest).also(exchanges::add)
@@ -381,6 +393,35 @@ class TransfersTest {
         assertThrows(IOException::class.java) { transfers.writeToReadBack(ServedBytes()).also { it.write(bytes) }.readBack() }
 
         assertEquals(List(2) { true } to 2, helper.exchanges.map { it.isClosed } to helper.rests)
+    }
+
+    @Test
+    fun `the helper has let go of a document once it is closed`() {
+        val uses =
+            listOf<(ServedBytes) -> Unit>(
+                { document -> transfers.read(document).close() },
+                { document -> transfers.read(document).use { it.readBytes() } },
+                { document -> transfers.write(document).use { it.write(bytes) } },
+                { document -> transfers.writeToReadBack(document).readBack().use { it.readBytes() } },
+            )
+        val documents = uses.map { ServedBytes(bytes).also { it.holding = { Thread.sleep(LETTING_GO_MS) } } }
+
+        val isLetGo = uses.zip(documents).map { (use, document) -> document.also(use).isLetGo }
+
+        assertEquals(List(uses.size) { true }, isLetGo)
+    }
+
+    @Test
+    fun `a document whose provider never lets go of it is given up on`() {
+        val silence = CountDownLatch(1)
+        val document = ServedBytes(bytes).also { it.holding = silence::await }
+
+        val read = reading(document).soon().getOrThrow()
+
+        assertArrayEquals(bytes, read)
+        failsSoon { transfers.read(ServedBytes(bytes)) }
+        silence.countDown()
+        assertArrayEquals(bytes, beside.submit<ByteArray> { readOnceAnswered() }.soon())
     }
 
     @Test
@@ -643,6 +684,27 @@ class TransfersTest {
         output.use { it.write(bytes) }
         assertArrayEquals(bytes, written.writing.taken.toByteArray())
         assertEquals(listOf(0), helper.ended)
+    }
+
+    @Test
+    fun `a read that waits for its document to be let go of is ended at once`() {
+        helper.patienceMs = LONGER_THAN_ANY_WAIT_MS
+        val isHeld = CountDownLatch(1)
+        val silence = CountDownLatch(1)
+        val document = ServedBytes(bytes)
+        document.holding = {
+            isHeld.countDown()
+            silence.await()
+        }
+        val ending = TransferEnding()
+        val read = reading(document, ending)
+        isHeld.await()
+
+        ending.endNow()
+
+        assertArrayEquals(bytes, read.soon().getOrThrow())
+        assertReads()
+        assertEquals(listOf(0, 1) to listOf(0), helper.served to helper.ended)
     }
 
     @Test

@@ -31,6 +31,15 @@ private class HeldDocument(
 }
 
 class DocumentReadsTest {
+    @Test
+    fun `closes the document before the socket that tells the app so`() {
+        val steps = mutableListOf<String>()
+
+        holding({ steps += "document closed" }, { steps += "socket closed" }) { steps += "answered" }
+
+        assertEquals(listOf("answered", "document closed", "socket closed"), steps)
+    }
+
     private val bytes = ByteArray(READ_AT_ONCE + 100) { it.toByte() }
 
     private fun question(

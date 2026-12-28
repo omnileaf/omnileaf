@@ -82,10 +82,15 @@ internal class Transfers<in D : Closeable>(
     private class Process(
         val number: Int,
     ) {
-        val waits = mutableSetOf<Any>()
+        val waits = mutableSetOf<Wait>()
         val stuck = mutableListOf<Exchange>()
         var open = 0
     }
+
+    private class Wait(
+        val process: Process,
+        val exchange: Exchange,
+    )
 
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
@@ -173,30 +178,33 @@ internal class Transfers<in D : Closeable>(
         }
 
         /** Ends the transfer when the answer fails, since one that came late would be taken for the next. */
-        fun <T> answered(ask: (Exchange) -> T): T {
-            val wait = Any()
-            val (process, exchange) =
-                lock.withLock {
-                    if (isOver) overAlready()
-                    isAsking = true
-                    checkNotNull(process).let {
-                        it.waits += wait
-                        it to checkNotNull(exchange)
-                    }
-                }
+        fun <T> answered(ask: (Exchange) -> T): T = heard(lock.withLock { asking() ?: overAlready() }, ask)
+
+        /** Nothing while another answer is waited for, which this one would be taken for. */
+        private fun asking(): Wait? {
+            val (process, exchange) = (process ?: return null) to (exchange ?: return null)
+            if (isOver || isAsking) return null
+            isAsking = true
+            return Wait(process, exchange).also(process.waits::add)
+        }
+
+        private fun <T> heard(
+            wait: Wait,
+            ask: (Exchange) -> T,
+        ): T {
             var isAnswered = false
             try {
-                return ask(exchange).also { isAnswered = true }
+                return ask(wait.exchange).also { isAnswered = true }
             } finally {
                 lock.withLock {
+                    wait.process.waits -= wait
+                    changed.signalAll()
                     isAsking = false
                     if (isOver) {
                         letGo()
                     } else if (!isAnswered) {
-                        giveUp(process, exchange)
+                        giveUp(wait.process, wait.exchange)
                     }
-                    process.waits -= wait
-                    changed.signalAll()
                 }
             }
         }
@@ -218,20 +226,30 @@ internal class Transfers<in D : Closeable>(
                 val isIdle = !isOver && !isAsking && exchange != null
                 val isLeftStuck = exchange in process?.stuck.orEmpty()
                 if (!isIdle && (!isOver || isLeftStuck)) process?.let(::retire)
-                close()
+                stop()
                 changed.signalAll()
             }
 
-        /** Leaves the closing to whoever waits for an answer, who would otherwise read from a socket that is no longer this one. */
+        /** Waits until the helper has let go of the document, which can then be renamed or opened again, unless an answer is waited for. */
         override fun close() {
-            lock.withLock {
-                if (isOver) return
-                isOver = true
-                if (isAsking) {
-                    exchange?.hangUp()
-                } else if (exchange != null) {
-                    letGo()
-                }
+            val wait = lock.withLock { asking() }
+            try {
+                wait?.let { heard(it, Exchange::end) }
+            } catch (_: IOException) {
+                return
+            } finally {
+                lock.withLock { stop() }
+            }
+        }
+
+        /** Leaves the closing to whoever waits for an answer, who would otherwise read from a socket that is no longer this one. */
+        private fun stop() {
+            if (isOver) return
+            isOver = true
+            if (isAsking) {
+                exchange?.hangUp()
+            } else if (exchange != null) {
+                letGo()
             }
         }
 
@@ -241,6 +259,12 @@ internal class Transfers<in D : Closeable>(
             process?.let(::leave)
         }
     }
+}
+
+/** The helper closes its end of the socket only once it has closed the document. */
+private fun Exchange.end() {
+    stopAsking()
+    if (answers.read() >= 0) throw IOException("the helper answered what it was not asked")
 }
 
 private fun Exchange.opening(): Long {

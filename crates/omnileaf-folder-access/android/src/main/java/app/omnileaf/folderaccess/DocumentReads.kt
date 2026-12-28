@@ -8,6 +8,7 @@ import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
+import java.io.Closeable
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.FileInputStream
@@ -145,17 +146,24 @@ private fun serve(
     socket: ParcelFileDescriptor,
     work: HelperWork,
 ) {
-    document.use {
-        socket.use {
-            try {
-                work.answer(document, FileInputStream(socket.fileDescriptor), FileOutputStream(socket.fileDescriptor))
-            } catch (_: IOException) {
-                FOLDER_ACCESS_LOG.warn(FolderAccessEvent.DOCUMENT_READS_ENDED, FolderAccessReason.NOBODY_READING)
-            } catch (_: ErrnoException) {
-                FOLDER_ACCESS_LOG.warn(FolderAccessEvent.DOCUMENT_READS_ENDED, FolderAccessReason.NO_DETAILS)
-            }
+    holding(document, socket) {
+        try {
+            work.answer(document, FileInputStream(socket.fileDescriptor), FileOutputStream(socket.fileDescriptor))
+        } catch (_: IOException) {
+            FOLDER_ACCESS_LOG.warn(FolderAccessEvent.DOCUMENT_READS_ENDED, FolderAccessReason.NOBODY_READING)
+        } catch (_: ErrnoException) {
+            FOLDER_ACCESS_LOG.warn(FolderAccessEvent.DOCUMENT_READS_ENDED, FolderAccessReason.NO_DETAILS)
         }
     }
+}
+
+/** Closes the socket last, since its end tells the app that the document is no longer open here. */
+internal inline fun holding(
+    document: Closeable,
+    socket: Closeable,
+    work: () -> Unit,
+) {
+    socket.use { document.use { work() } }
 }
 
 /** Answers each offset and length asked for with the count of bytes read and the bytes, after the document's size and time. */
