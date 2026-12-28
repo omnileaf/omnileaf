@@ -56,7 +56,11 @@ impl Shelf {
     }
 
     fn is_silent(&self) -> bool {
-        self.opens.load(Ordering::SeqCst) > self.silent_from.load(Ordering::SeqCst)
+        self.is_silent_at(self.opens.load(Ordering::SeqCst))
+    }
+
+    fn is_silent_at(&self, opening: usize) -> bool {
+        opening > self.silent_from.load(Ordering::SeqCst)
     }
 
     fn falls_silent_after(&self, opens: usize) {
@@ -75,9 +79,9 @@ impl Storage for ShelfStorage {
     }
 
     fn open(&self, file: &Path) -> io::Result<StoredFile> {
-        self.0.opens.fetch_add(1, Ordering::SeqCst);
+        let opening = self.0.opens.fetch_add(1, Ordering::SeqCst) + 1;
         let never_comes = self.0.never_come.lock().unwrap().contains(file);
-        if never_comes || self.0.is_silent() {
+        if never_comes || self.0.is_silent_at(opening) {
             return Err(io::ErrorKind::TimedOut.into());
         }
         LocalStorage.open(&self.0.on_device(file))
