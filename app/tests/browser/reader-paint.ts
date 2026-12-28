@@ -9,7 +9,8 @@ declare global {
     omnileafStaleDecodes?: Set<string>;
     omnileafPendingDecodes?: Set<string>;
     omnileafDecodedAt?: Record<string, number>;
-    omnileafMovedAt?: number | undefined;
+    omnileafHeldDecodes?: Set<string>;
+    omnileafHasSlid?: boolean;
     omnileafSpinnerFrames?: number;
     omnileafRecordingSpinners?: boolean;
   }
@@ -23,6 +24,7 @@ export async function letDecodesRunLate(page: Page): Promise<void> {
   await page.addInitScript(() => {
     window.omnileafLateDecodes = {};
     window.omnileafPendingDecodes = new Set();
+    window.omnileafHeldDecodes = new Set();
     window.omnileafDecodedAt = {};
     const { decode } = HTMLImageElement.prototype as {
       decode: (this: HTMLImageElement) => Promise<void>;
@@ -49,8 +51,12 @@ export async function letDecodesRunLate(page: Page): Promise<void> {
       window.omnileafPendingDecodes?.add(alt);
       try {
         await decode.call(this);
-        await new Promise((decoded) => setTimeout(decoded, lateMs));
+        await new Promise((decoded) => {
+          setTimeout(decoded, lateMs);
+          window.omnileafHeldDecodes?.add(alt);
+        });
       } finally {
+        window.omnileafHeldDecodes?.delete(alt);
         window.omnileafPendingDecodes?.delete(alt);
         if (window.omnileafDecodedAt !== undefined) {
           window.omnileafDecodedAt[alt] = performance.now();
@@ -93,6 +99,17 @@ export async function moveSourcesMidDecode(
   await page.addInitScript((alts) => {
     window.omnileafStaleDecodes = new Set(alts);
   }, numbers.map(pageAlt));
+}
+
+/** Whether the browser has decoded the page, which the app is yet to be told. */
+export async function isHeldDecoded(
+  page: Page,
+  number: number,
+): Promise<boolean> {
+  return page.evaluate(
+    (alt) => window.omnileafHeldDecodes?.has(alt) === true,
+    pageAlt(number),
+  );
 }
 
 export async function decodedAt(
@@ -189,31 +206,34 @@ export async function stopRecordingBarePages(page: Page): Promise<string[]> {
   });
 }
 
-export async function recordFirstMotion(page: Page): Promise<void> {
+/** Notes a slide as the app starts it, since a busy browser may draw no frame until it has ended. */
+export async function recordFirstSlide(page: Page): Promise<void> {
   await page.evaluate(() => {
-    window.omnileafMovedAt = undefined;
-    const watch = (): void => {
-      const isSliding = document
-        .getAnimations()
-        .some(
-          (animation) =>
-            animation.effect instanceof KeyframeEffect &&
-            animation.effect
-              .getKeyframes()
-              .some((frame) => "translate" in frame),
-        );
-      if (isSliding) {
-        window.omnileafMovedAt = performance.now();
-        return;
-      }
-      requestAnimationFrame(watch);
+    window.omnileafHasSlid = false;
+    const { animate } = Element.prototype as {
+      animate: (
+        this: Element,
+        ...motion: Parameters<Element["animate"]>
+      ) => Animation;
     };
-    requestAnimationFrame(watch);
+    Element.prototype.animate = function noted(
+      this: Element,
+      ...motion: Parameters<Element["animate"]>
+    ): Animation {
+      const animation = animate.apply(this, motion);
+      if (
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect.getKeyframes().some((frame) => "translate" in frame)
+      ) {
+        window.omnileafHasSlid = true;
+      }
+      return animation;
+    };
   });
 }
 
-export async function firstMotionAt(page: Page): Promise<number | undefined> {
-  return page.evaluate(() => window.omnileafMovedAt);
+export async function hasSlid(page: Page): Promise<boolean> {
+  return page.evaluate(() => window.omnileafHasSlid === true);
 }
 
 export async function recordSpinners(page: Page): Promise<void> {

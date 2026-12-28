@@ -36,12 +36,13 @@ import { fakeProtocolRoute } from "./fake-backend.ts";
 import {
   decodedAt,
   decodeLate,
-  firstMotionAt,
+  hasSlid,
+  isHeldDecoded,
   letDecodesRunLate,
   moveSourcesMidDecode,
   contrastUnder,
   recordBarePages,
-  recordFirstMotion,
+  recordFirstSlide,
   recordSpinners,
   refuseDecodes,
   stopRecordingBarePages,
@@ -963,19 +964,21 @@ test("waits for the page it slides to from rest to decode before sliding", async
   page,
 }) => {
   await letDecodesRunLate(page);
+  await page.clock.install();
   await openBookWith(page, { pageTurn: "slide" });
   await expectDecoded(page, 15);
+  await pauseTheClock(page);
   await decodeLate(page, [15], DECODE_WITHIN_THE_WAIT_MS);
-  await recordFirstMotion(page);
+  await recordFirstSlide(page);
 
   await page.keyboard.press("ArrowRight");
 
   await expectOnPage(page, 15);
-  await expect.poll(() => firstMotionAt(page)).toBeDefined();
-  await expect.poll(() => decodedAt(page, 15)).toBeDefined();
-  expect(await firstMotionAt(page)).toBeGreaterThanOrEqual(
-    (await decodedAt(page, 15)) ?? Number.POSITIVE_INFINITY,
-  );
+  await expect.poll(() => isHeldDecoded(page, 15)).toBe(true);
+  await page.clock.runFor(DECODE_WITHIN_THE_WAIT_MS - 1);
+  expect(await hasSlid(page)).toBe(false);
+  await page.clock.runFor(1);
+  await expect.poll(() => hasSlid(page)).toBe(true);
 });
 
 test("slides a page still decoding in on its loading fill, its spinner following", async ({
