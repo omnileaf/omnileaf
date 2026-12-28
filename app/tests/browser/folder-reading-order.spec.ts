@@ -10,6 +10,7 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import { leaveButton, saveButton } from "./folder-order-dialog.ts";
 import { goToStep } from "./first-launch-steps.ts";
 import {
   accessibilityViolations,
@@ -128,7 +129,7 @@ test.describe("folder presets in Library settings", { tag: "@native" }, () => {
     await expect(
       dialog.getByRole("radio", { name: /^Vertical scroll/ }),
     ).toBeChecked();
-    await dialog.getByRole("button", { name: "Save" }).click();
+    await saveButton(dialog).click();
 
     await expect(button).toBeFocused();
     await expect
@@ -146,7 +147,7 @@ test.describe("folder presets in Library settings", { tag: "@native" }, () => {
       dialog.getByRole("radio", { name: /^Vertical scroll/ }),
     ).toBeChecked();
     await dialog.getByRole("radio", { name: /^Automatic/ }).click();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await leaveButton(dialog).click();
     await expect(settingsButton(page, FOLDER.name)).toBeFocused();
     await expect
       .poll(() =>
@@ -200,7 +201,7 @@ test.describe("folder presets in setup", { tag: "@native" }, () => {
       .click();
     const dialog = page.getByRole("dialog", { name: "Reading order" });
     await dialog.getByRole("radio", { name: /^Automatic/ }).click();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await leaveButton(dialog).click();
     await offer
       .locator("..")
       .getByRole("button", { name: `Skip reading order for ${FOLDER.name}` })
@@ -238,7 +239,7 @@ test.describe("a linked series in the reader", { tag: "@native" }, () => {
     await settingsButton(page, FOLDER.name).click();
     const dialog = page.getByRole("dialog", { name: "Reading order" });
     await dialog.getByRole("radio", { name: /^Vertical scroll/ }).click();
-    await dialog.getByRole("button", { name: "Save" }).click();
+    await saveButton(dialog).click();
 
     await page.goto(`/read/${BOOK_ID}`);
     await expect(page.locator("[data-strip]")).toBeVisible();
@@ -350,7 +351,7 @@ test(
     await expect(dialog).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);
     await dialog.getByRole("radio", { name: /^Manga/ }).click();
-    await dialog.getByRole("button", { name: "Save" }).click();
+    await saveButton(dialog).click();
     await expect(addFolder).toBeFocused();
 
     await page.getByRole("button", { name: "Continue", exact: true }).click();
