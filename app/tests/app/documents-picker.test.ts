@@ -4,6 +4,7 @@ import { backOutOfThePicker, openFolderInPicker } from "./documents-picker.ts";
 import { ELEMENT_KEY, reply, serve } from "./fake-webdriver.ts";
 import { Session } from "./webdriver.ts";
 
+const SLOW_TO_GO_LOOKS = 4;
 const PICKER_TEST_TIMEOUT_MS = 15_000;
 const FOLDER = "Sample Folder";
 const SCREEN = { width: 320, height: 640 };
@@ -114,31 +115,43 @@ test.for<[string, PickerFixture, string[]]>([
   },
 );
 
+/** Goes a few looks after Back, as a picker does while the app behind it is still being drawn. */
+async function pickerSlowToGo(
+  picker: string,
+  presses: string[],
+): Promise<Session> {
+  let looksLeft = SLOW_TO_GO_LOOKS;
+  return Session.start(
+    await serve((route, response, body) => {
+      if (route === "POST /session") {
+        reply(response, 200, { sessionId: "app" });
+      } else if (route === "GET /session/app/appium/context") {
+        reply(response, 200, "WEBVIEW_1");
+      } else if (body.includes("mobile: getCurrentPackage")) {
+        if (presses.length > 0) {
+          looksLeft -= 1;
+        }
+        reply(response, 200, looksLeft > 0 ? picker : "app.omnileaf.e2e");
+      } else {
+        if (body.includes("mobile: pressKey")) {
+          presses.push("Back");
+        }
+        reply(response, 200, null);
+      }
+    }),
+    {},
+  );
+}
+
 test.for(["com.android.documentsui", "com.google.android.documentsui"])(
-  "leaves the picker Android calls %s with Back",
+  "leaves the picker Android calls %s with one Back, however slowly it goes",
   { timeout: PICKER_TEST_TIMEOUT_MS },
   async (picker) => {
-    let inFront = picker;
-    const session = await Session.start(
-      await serve((route, response, body) => {
-        if (route === "POST /session") {
-          reply(response, 200, { sessionId: "app" });
-        } else if (route === "GET /session/app/appium/context") {
-          reply(response, 200, "WEBVIEW_1");
-        } else if (body.includes("mobile: getCurrentPackage")) {
-          reply(response, 200, inFront);
-        } else {
-          if (body.includes("mobile: pressKey")) {
-            inFront = "app.omnileaf.e2e";
-          }
-          reply(response, 200, null);
-        }
-      }),
-      {},
-    );
+    const presses: string[] = [];
+    const session = await pickerSlowToGo(picker, presses);
 
     await backOutOfThePicker(session);
 
-    expect(inFront).toBe("app.omnileaf.e2e");
+    expect(presses).toEqual(["Back"]);
   },
 );

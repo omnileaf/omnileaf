@@ -4,6 +4,8 @@ import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const PICKER_TIMEOUT_MS = 30_000;
 const PICKER_SETTLES_MS = 5_000;
+/** Longer than a picker takes to go, since a second Back would reach the app behind it. */
+const BACK_ANSWERED_MS = 5_000;
 /** Google's Android images carry the picker under a name of their own. */
 const PICKERS: readonly unknown[] = [
   "com.android.documentsui",
@@ -122,22 +124,30 @@ export async function isPickerInFront(session: Session): Promise<boolean> {
   );
 }
 
-async function pickerClosed(session: Session): Promise<true | undefined> {
-  if (!(await isPickerInFront(session))) {
-    return true;
-  }
+async function pressBack(session: Session): Promise<void> {
   await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
-  return undefined;
+}
+
+async function pressBackUntilThePickerCloses(session: Session): Promise<void> {
+  let pressAt = 0;
+  await pollUntil(
+    async () => {
+      if (!(await isPickerInFront(session))) {
+        return true;
+      }
+      if (performance.now() >= pressAt) {
+        await pressBack(session);
+        pressAt = performance.now() + BACK_ANSWERED_MS;
+      }
+      return undefined;
+    },
+    PICKER_TIMEOUT_MS,
+    "the picker to close",
+  );
 }
 
 export async function closeThePickerIfOpen(session: Session): Promise<void> {
-  await session.inNativeContext(() =>
-    pollUntil(
-      () => pickerClosed(session),
-      PICKER_TIMEOUT_MS,
-      "the picker to close",
-    ),
-  );
+  await session.inNativeContext(() => pressBackUntilThePickerCloses(session));
 }
 
 async function pickerOpened(session: Session): Promise<void> {
@@ -157,11 +167,7 @@ export async function backOutOnTheNativeScreen(
   session: Session,
 ): Promise<void> {
   await pickerOpened(session);
-  await pollUntil(
-    () => pickerClosed(session),
-    PICKER_TIMEOUT_MS,
-    "the picker to close",
-  );
+  await pressBackUntilThePickerCloses(session);
 }
 
 export async function backOutOfThePicker(session: Session): Promise<void> {
@@ -170,5 +176,9 @@ export async function backOutOfThePicker(session: Session): Promise<void> {
 
 /** Presses Back once if a picker is open now. */
 export async function pressBackInAnOpenPicker(session: Session): Promise<void> {
-  await session.inNativeContext(() => pickerClosed(session));
+  await session.inNativeContext(async () => {
+    if (await isPickerInFront(session)) {
+      await pressBack(session);
+    }
+  });
 }
