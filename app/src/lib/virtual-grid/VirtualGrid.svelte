@@ -397,7 +397,10 @@
     const now = { top, bottom: top + window.innerHeight / scale };
     const isMovingDown =
       lastShown !== undefined && now.top > Math.max(seen.top, 0);
-    lead = leadTo(now);
+    const next = leadTo(now);
+    if (next.above !== lead.above || next.below !== lead.below) {
+      lead = next;
+    }
     seen = now;
     if (isMovingDown) {
       askScreensAhead(now);
