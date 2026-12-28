@@ -180,6 +180,17 @@ export async function waitForTheBook(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
 }
 
+/** Waits for the page behind a phone's settings drawer, which goes on growing back for a moment once the drawer has gone. */
+export async function pageGrownBack(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-reader-preview]")
+        .evaluate((preview) => preview.getAnimations().length),
+    )
+    .toBe(0);
+}
+
 /** Waits for the "Opening this book" screen, which stands in for a book until its opening is answered. */
 export async function waitForTheOpeningScreen(page: Page): Promise<void> {
   await expect(

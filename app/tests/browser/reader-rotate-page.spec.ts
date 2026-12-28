@@ -17,6 +17,7 @@ import {
   BOOK_TITLE,
   markStripSeen,
   NOT_STARTED,
+  pageGrownBack,
   pageIndexOf,
   readerBook,
   READER_MORE,
@@ -195,17 +196,10 @@ function rotateRow(page: Page): Locator {
   return page.getByRole("button", { name: "Rotate", exact: true });
 }
 
-/** The page behind a phone's drawer goes on growing back for a moment once the drawer has gone. */
 async function closeSettings(page: Page): Promise<void> {
   await page.keyboard.press("Escape");
   await expect(rotateRow(page)).toBeHidden();
-  await expect
-    .poll(() =>
-      page
-        .locator("[data-reader-preview]")
-        .evaluate((preview) => preview.getAnimations().length),
-    )
-    .toBe(0);
+  await pageGrownBack(page);
 }
 
 async function rotate(page: Page, quarterTurns: number): Promise<void> {
@@ -1235,6 +1229,7 @@ test.describe("reading progress", { tag: "@native" }, () => {
       .getByRole("button", { name: /^(Close reading settings|Done)$/ })
       .click();
     await expect(rotateRow(page)).toBeHidden();
+    await pageGrownBack(page);
     await expect(artwork(page, 3)).toHaveCSS("rotate", "90deg");
     const strip = page.locator("[data-strip]");
     const { y: before } = await boxOf(artwork(page, 3));
