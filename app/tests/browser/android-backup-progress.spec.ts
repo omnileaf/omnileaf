@@ -534,6 +534,59 @@ test.describe(
       });
     });
 
+    test.describe("after the app was closed during a restore", () => {
+      const held = sampleAtWork({ backups: "recent" });
+
+      for (const [kind, told] of [
+        [
+          { kind: "restoring", source: { kind: "file" }, previewed: null },
+          "The restore didn’t finish. Nothing changed.",
+        ],
+        [
+          { kind: "undoing", previewed: null },
+          "The undo didn’t finish. Nothing changed.",
+        ],
+      ] as const) {
+        test(`the Library says once: ${told}`, async ({ page }) => {
+          held.work.leave(kind, { kind: "notFinished" });
+          await page.goto("/");
+          const notice = page
+            .locator("[data-sonner-toast]")
+            .filter({ hasText: told });
+
+          await expect(notice).toBeVisible();
+
+          await page.goto("/settings");
+          await expect(heading(page, "Settings")).toBeVisible();
+          await expect(notice).toHaveCount(0);
+        });
+      }
+    });
+
+    test.describe("after the app was closed during a first launch's restore", () => {
+      const held = sampleAtWork({ launch: "first" });
+
+      test("setup opens on its first step and says why, over the buttons", async ({
+        page,
+      }) => {
+        held.work.leave(
+          { kind: "restoring", source: { kind: "file" }, previewed: null },
+          { kind: "notFinished" },
+        );
+        await page.goto("/first-launch");
+        const notice = page
+          .locator("[data-sonner-toast]")
+          .filter({ hasText: "The restore didn’t finish. Nothing changed." });
+
+        await expect(notice).toBeVisible();
+        await settle(notice);
+
+        const told = await boxOf(notice);
+        const start = await boxOf(button(page, "Get started"));
+        expect(told.y + told.height).toBeLessThanOrEqual(start.y);
+      });
+    });
+
     for (const [restore, ending] of [
       ["damaged", "none of them opens"],
       ["password", "it needs its password"],

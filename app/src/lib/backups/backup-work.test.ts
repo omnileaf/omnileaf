@@ -634,18 +634,28 @@ test("the first launch offers no Undo for a restore the app was closed in", asyn
   expect(at.offers).toEqual([]);
 });
 
-test("a restore the app was closed in that changed nothing is taken without a word", async () => {
-  const at = app();
-
-  at.work.leave(
+test.each([
+  [
     { kind: "restoring", source: { kind: "file" }, previewed: null },
-    { kind: "notFinished" },
-  );
-  await settled();
+    "The restore didn’t finish. Nothing changed.",
+  ],
+  [
+    { kind: "undoing", previewed: null },
+    "The undo didn’t finish. Nothing changed.",
+  ],
+] as const)(
+  "the app closed while %o says at the next launch that nothing changed",
+  async (kind, told) => {
+    const at = app();
 
-  expect(at.shown).toEqual([]);
-  expect(at.isListed().works).toEqual([]);
-});
+    at.work.leave(kind, { kind: "notFinished" });
+    await settled();
+
+    expect(titles(at.shown)).toEqual([told]);
+    expect(at.offers).toEqual([]);
+    expect(at.isListed().works).toEqual([]);
+  },
+);
 
 const SAFETY_COPY = {
   id: { place: "homeBackups", file: "copy.omnileaf-backup" },
@@ -712,6 +722,11 @@ test.each([
     { kind: "undoEnded", outcome: "failed" } as const,
     ["Couldn’t undo. Your earlier library is in Recent as Before restoring."],
   ],
+  [
+    "undoing",
+    { kind: "notFinished" } as const,
+    ["The undo didn’t finish. Nothing changed."],
+  ],
   ["backingUp", undefined, ["Couldn’t back up. Nothing was saved."]],
   ["savingCopy", undefined, ["Couldn’t save the copy."]],
 ] as const)(
@@ -732,21 +747,27 @@ test.each(["restoring", "undoing"] as const)(
   },
 );
 
-test.each([
-  { kind: "broke" },
-  { kind: "notFinished" },
-] as const satisfies BackupWorkOutcome[])(
-  "a restore that ended as %o once its page was left claims nothing",
-  async (outcome) => {
-    const at = await leftMidRestore();
+test("a restore that broke once its page was left claims nothing", async () => {
+  const at = await leftMidRestore();
 
-    at.work.stop("restoring", outcome);
-    await settled();
+  at.work.stop("restoring", { kind: "broke" });
+  await settled();
 
-    expect(at.shown).toEqual([]);
-    expect(at.isListed().works).toEqual([]);
-  },
-);
+  expect(at.shown).toEqual([]);
+  expect(at.isListed().works).toEqual([]);
+});
+
+test("a restore that did not finish once its page was left says that nothing changed", async () => {
+  const at = await leftMidRestore();
+
+  at.work.stop("restoring", { kind: "notFinished" });
+  await settled();
+
+  expect(titles(at.shown)).toEqual([
+    "The restore didn’t finish. Nothing changed.",
+  ]);
+  expect(at.isListed().works).toEqual([]);
+});
 
 test("a page waits for the restore it began while an earlier one's end is listed", async () => {
   const at = app();
@@ -817,7 +838,7 @@ test("an Undo from the app's notice waits for its own end while an earlier one's
   expect(endedEarly).toBe(false);
 });
 
-test("a restore whose command answers that it was not finished lets its page go without a claim", async () => {
+test("a restore whose command answers that it was not finished lets its page go and says so", async () => {
   const at = app();
   const flow = at.restoreFlow();
   await flow.choose({ kind: "file" });
@@ -827,7 +848,9 @@ test("a restore whose command answers that it was not finished lets its page go 
   await restoring;
 
   expect(flow.step.kind).toBe("idle");
-  expect(at.shown).toEqual([]);
+  expect(titles(at.shown)).toEqual([
+    "The restore didn’t finish. Nothing changed.",
+  ]);
 });
 
 test("Try again works once more after a try from the app's notice ended with no answer", async () => {

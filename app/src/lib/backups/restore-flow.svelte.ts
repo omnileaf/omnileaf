@@ -450,23 +450,20 @@ export class RestoreFlow {
       await this.#finish(step, outcome.outcome);
     } else {
       this.#letGo(step.handle);
-      this.#stopped(outcome);
+      this.#stopped(step.isSafetyCopy ? "undoing" : "restoring", outcome);
     }
   }
 
   /** Claims nothing of a restore or an Undo that broke, since nothing tells whether it happened. */
-  #stopped(outcome: BackupWorkOutcome): void {
+  #stopped(work: "restoring" | "undoing", outcome: BackupWorkOutcome): void {
     if (outcome.kind === "notFinished") {
-      this.tellNotFinished();
+      this.tellNotFinished(work);
     }
   }
 
   /** Says that a restore or an Undo stopped before its end and changed nothing. */
-  tellNotFinished(): void {
-    const title = unfinishedRestoreWords();
-    if (title !== undefined) {
-      this.notices().show({ tone: "plain", icon: CircleCheck, title });
-    }
+  tellNotFinished(work: "restoring" | "undoing"): void {
+    this.#warn(unfinishedRestoreWords(work));
   }
 
   /** The engine still holds a backup whose restore was refused before anything changed. */
@@ -555,7 +552,7 @@ export class RestoreFlow {
       if (outcome.kind === "undoEnded") {
         this.tellUndone(outcome.outcome);
       } else {
-        this.#stopped(outcome);
+        this.#stopped("undoing", outcome);
       }
     }
     if (this.#isActive()) {
