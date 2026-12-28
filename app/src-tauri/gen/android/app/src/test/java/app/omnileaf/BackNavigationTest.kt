@@ -524,6 +524,19 @@ class BackNavigationTest {
     }
 
     @Test
+    fun `hands back to Android once a swipe right after a tap has called off what the tap opened`() {
+        back.tapped(TOUCHED_AT)
+        back.handleOnBackStarted(swipedTo(0f))
+        back.handleOnBackPressed()
+        history.answers(hasStepped = true)
+
+        history.tells(takesBack = false)
+
+        assertFalse(back.isEnabled)
+        assertEquals(0, handedToAndroid)
+    }
+
+    @Test
     fun `keeps back until a swipe begun right after a tap has ended`() {
         back.tapped(TOUCHED_AT)
         back.handleOnBackStarted(swipedTo(0f))
