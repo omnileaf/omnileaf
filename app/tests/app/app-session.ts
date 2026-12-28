@@ -17,6 +17,7 @@ import {
 } from "./failed-screen.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { keepTaps } from "./last-taps.ts";
+import { scrollPage } from "./scroll-page.ts";
 import { followSimulatorWindow } from "./simulator-window.ts";
 import {
   type Capabilities,
@@ -53,9 +54,11 @@ export async function clickRowOfPage(
   row: Locator,
 ): Promise<void> {
   await session.waitFor(row);
-  await session.run(
-    `document.evaluate(${JSON.stringify(row.value)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE).singleNodeValue?.scrollIntoView({ block: "center", behavior: "instant" });`,
-  );
+  await scrollPage(session, {
+    element: `document.evaluate(${JSON.stringify(row.value)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE).singleNodeValue`,
+    block: "center",
+    what: `${row.value} in the middle of its page`,
+  });
   await clickWhenShown(session, row);
 }
 
