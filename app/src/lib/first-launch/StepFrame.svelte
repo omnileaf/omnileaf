@@ -1,7 +1,3 @@
-<script module lang="ts">
-  export const STEP_TOAST_ROOM = "--step-toast-room";
-</script>
-
 <script lang="ts">
   import { ArrowLeft, ChevronLeft } from "@lucide/svelte";
   import type { Snippet } from "svelte";
@@ -16,6 +12,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { usesSetupPages } from "./setup-pages.ts";
+  import { STEP_TOAST_ROOM } from "./step-notice-place.ts";
   import StepButton from "./StepButton.svelte";
   import StepProgress from "./StepProgress.svelte";
   import { type FirstLaunchStep, numberOf } from "./steps";

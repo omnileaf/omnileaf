@@ -7,7 +7,14 @@ import {
   emitFakeEvent,
   type FakeBackend,
 } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, rescanning, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  rescanning,
+  settle,
+  test,
+} from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
 
@@ -586,6 +593,12 @@ test.describe(
         await button(page, "Start fresh instead").tap();
         await button(page, "Restore the newest").tap();
         await expect(heading(page, LINK_TITLE)).toBeFocused();
+
+        const message = page.locator("[data-sonner-toast] > div");
+        await settle(message);
+        const card = await boxOf(message);
+        const restore = await boxOf(button(page, "Restore"));
+        expect(restore.y - (card.y + card.height)).toBeCloseTo(16, 0);
 
         await button(page, "Back").tap();
         await expect(heading(page, HOME_TITLE)).toBeFocused();
