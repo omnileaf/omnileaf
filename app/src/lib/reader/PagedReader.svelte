@@ -3573,6 +3573,10 @@
             previousLabel={turnLabel("previous")}
             nextLabel={turnLabel("next")}
             status={modeStatus}
+            isCount={partCount > 0}
+            position={look.showsPageCount
+              ? spreadPosition([turner.shown], pageCount)
+              : undefined}
             label={pageMode === "split"
               ? m.reader_split_spread()
               : m.reader_guided_panels()}
