@@ -1,4 +1,5 @@
 mod devices;
+mod earlier;
 mod sequences;
 mod titles;
 
@@ -295,7 +296,7 @@ fn leaves_an_edit_behind_when_its_series_got_its_books_back_before_it_was_filled
 }
 
 #[test]
-fn leaves_an_edit_behind_that_arrives_once_the_series_holds_books_of_another_folder() {
+fn fills_in_an_edit_that_arrives_beside_books_of_another_folder() {
     let base = Base::unedited("carry-arrives-beside-others", 1);
     let connections = base.open("one");
     let [device] = Device::all(&connections);
@@ -304,7 +305,50 @@ fn leaves_an_edit_behind_that_arrives_once_the_series_holds_books_of_another_fol
 
     device.rescan_unchanged();
 
+    assert_eq!(device.shown(named_series()), Shown::everything());
+}
+
+#[test]
+fn leaves_an_edit_behind_beside_books_of_another_folder_when_nothing_tells_how_they_joined() {
+    let base = Base::unedited("carry-joined-before-the-record", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.edit_everything(folder_series(FOLDER));
+    device.forget_how_series_joined();
+
+    device.rescan_unchanged();
+
     assert_eq!(device.shown(named_series()), Shown::default());
+}
+
+#[test]
+fn leaves_an_edit_behind_that_arrives_once_its_emptied_folder_was_refused() {
+    let base = Base::unedited("carry-arrives-refused", 1);
+    let connections = base.open("one");
+    let [device] = Device::all(&connections);
+    device.rescan(&[ANOTHER_FOLDER], Naming::Named);
+    device.delete_folder(FOLDER);
+    device.rescan(&[FOLDER], Naming::Named);
+    device.delete_folder(ANOTHER_FOLDER);
+    device.edit_everything(folder_series(FOLDER));
+
+    device.rescan_unchanged();
+
+    assert_eq!(device.shown(named_series()), Shown::default());
+}
+
+#[test]
+fn fills_in_what_a_backup_from_before_two_folders_were_joined_sets() {
+    let (_base, connections) = joined("carry-restored-two-folders");
+    let [device] = Device::all(&connections);
+    device.rescan(&[ANOTHER_FOLDER], Naming::Plain);
+    let backup = taken_of(&device.transaction).unwrap();
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+
+    device.restore(backup);
+
+    assert_eq!(device.shown(named_series()), Shown::everything());
 }
 
 #[test]
@@ -312,7 +356,9 @@ fn backs_up_what_an_emptied_folder_had_when_it_never_went_along() {
     let base = Base::unedited("carry-backed-up-apart", 1);
     let connections = base.open("one");
     let [device] = Device::all(&connections);
-    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.rescan(&[ANOTHER_FOLDER], Naming::Named);
+    device.delete_folder(FOLDER);
+    device.rescan(&[FOLDER], Naming::Named);
     device.edit_everything(folder_series(FOLDER));
     device.title(named_series(), Some(LATER));
     device.title(named_series(), None);
@@ -320,6 +366,24 @@ fn backs_up_what_an_emptied_folder_had_when_it_never_went_along() {
     device.restore(taken_of(&device.transaction).unwrap());
 
     assert_eq!(device.shown(folder_series(FOLDER)), Shown::everything());
+}
+
+#[test]
+fn leaves_out_of_a_backup_what_was_taken_off_a_series_that_holds_books_of_another_folder_too() {
+    let (_base, connections) = joined("carry-backed-up-beside-others");
+    let [device] = Device::all(&connections);
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Named);
+    device.title(named_series(), None);
+
+    device.restore(taken_of(&device.transaction).unwrap());
+
+    assert_eq!(
+        device.shown(named_series()),
+        Shown {
+            title: None,
+            ..Shown::everything()
+        }
+    );
 }
 
 #[test]
@@ -393,4 +457,20 @@ fn asks_nothing_more_of_folders_whose_files_name_no_series() {
     let run: Vec<_> = statements.try_iter().collect();
     assert!(!run.is_empty());
     assert!(!run.iter().any(|statement| statement == HAS_BOOKS));
+}
+
+#[test]
+fn asks_an_ordinary_scan_nothing_of_how_series_joined() {
+    let base = Base::unedited("carry-ordinary-scan-joins", 1);
+    let mut connections = base.open("one");
+    let statements = statements_of(&mut connections[0]);
+    let [device] = Device::all(&connections);
+
+    device.rescan(&[FOLDER, ANOTHER_FOLDER], Naming::Plain);
+
+    let run: Vec<_> = statements.try_iter().collect();
+    assert!(!run.is_empty());
+    assert!(!run.iter().any(|statement| {
+        statement.contains("series_earlier") || statement.contains("FROM series_emptied_place")
+    }));
 }

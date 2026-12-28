@@ -25,21 +25,21 @@ use omnileaf_db::{
         TreeUri, UnfinishedMoves, add_root, book_bookmarks, book_copy_after, book_file_root,
         book_to_read, bookmarked_roots, category_series_count, category_series_page,
         categoryless_series_count, categoryless_series_page, choose_root_again, cover_location,
-        emptied_series_place, filter_choices as stored_filter_choices, folder_group_series_count,
-        folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
-        hidden_series_count, home_root, in_one_read, library_root, library_roots,
-        mark_root_available, mark_root_unavailable, missing_root_of_book, missing_root_of_series,
-        missing_roots, note_root_looks_empty, number_library_stand_ins, number_stand_ins,
-        page_dimensions, person_series, place_in_series, prune_stand_ins_soon, record_page_count,
-        related_series, remember_root_share, remove_book_files, remove_books_without_files,
-        remove_root, root_at_locator, root_book_count, root_files, root_share, root_was_replaced,
-        section_series_ids, section_series_page, series_books, series_chapter_volumes,
-        series_count, series_file_details, series_numberings, series_overview, series_page,
-        series_people, series_place, series_sections_read, series_titles, series_volume,
-        series_volumes_read, show_root_while_missing, shown_root_names, stand_in_numbers,
-        store_page_dimensions, unread_books, up_next, visible_root_book_count, writer_series_count,
-        writer_series_page, writerless_series_count, writerless_series_page, writers,
-        written_reading_direction,
+        earlier_series, emptied_series_place, filter_choices as stored_filter_choices,
+        folder_group_series_count, folder_group_series_page, folder_groups, folder_series_count,
+        folder_series_page, hidden_series_count, home_root, in_one_read, library_root,
+        library_roots, mark_root_available, mark_root_unavailable, missing_root_of_book,
+        missing_root_of_series, missing_roots, note_root_looks_empty, number_library_stand_ins,
+        number_stand_ins, page_dimensions, person_series, place_in_series, prune_stand_ins_soon,
+        record_page_count, related_series, remember_root_share, remove_book_files,
+        remove_books_without_files, remove_root, root_at_locator, root_book_count, root_files,
+        root_share, root_was_replaced, section_series_ids, section_series_page, series_books,
+        series_chapter_volumes, series_count, series_file_details, series_numberings,
+        series_overview, series_page, series_people, series_place, series_sections_read,
+        series_titles, series_volume, series_volumes_read, show_root_while_missing,
+        shown_root_names, stand_in_numbers, store_page_dimensions, unread_books, up_next,
+        visible_root_book_count, writer_series_count, writer_series_page, writerless_series_count,
+        writerless_series_page, writers, written_reading_direction,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -466,6 +466,7 @@ struct LinkedRoot {
 pub(crate) struct BookToOpen {
     pub(crate) found: BookToRead,
     pub(crate) place: PlaceInSeries,
+    pub(crate) earlier_series: Vec<omnileaf_sync_proto::SeriesId>,
 }
 
 pub(crate) fn veils_book(
@@ -1762,11 +1763,12 @@ impl Library {
                     series_numberings(connection, series)?,
                     series_volumes_read(connection, series)?,
                     series_sections_read(connection, series)?,
+                    earlier_series(connection, series)?,
                     related_series(connection, series, related_wanted)?,
                 )))
             })
             .await?;
-        let (overview, up_next, details, sources, placed, read, sections_read, related) =
+        let (overview, up_next, details, sources, placed, read, sections_read, earlier, related) =
             found.ok_or(LibraryError::SeriesNotFound { id })?;
         let seconds_per_page = self.seconds_per_page().await?;
         let up_next = up_next.map(|book| SeriesBook::at(book, self.now_ms()));
@@ -1775,6 +1777,7 @@ impl Library {
             .numbered_by(&placed)
             .with_volumes_read(read)
             .with_sections_read(&sections_read)
+            .taken_over_from(earlier)
             .related_to(related, adult.setting()))
     }
 
@@ -2852,18 +2855,26 @@ impl Library {
 
     /// None for a book missing from the library.
     pub async fn book_place(&self, book: BookId) -> Result<Option<BookPlace>, LibraryError> {
-        Ok(self.book_to_read(book).await?.map(|found| {
-            let (kind, numbers) = kind_and_numbers(found.numbering);
-            BookPlace {
-                id: BookId(found.id),
-                title: found.title,
-                kind,
-                numbers,
-                series: SeriesId(found.series),
-                series_number: found.series_number,
-                series_title: found.series_title,
-                is_in_library: found.file != BookFileId::UNSTORED,
-            }
+        let Some(found) = self.book_to_read(book).await? else {
+            return Ok(None);
+        };
+        let series = found.series;
+        let earlier = self
+            .store
+            .database()
+            .read(move |connection| earlier_series(connection, series))
+            .await?;
+        let (kind, numbers) = kind_and_numbers(found.numbering);
+        Ok(Some(BookPlace {
+            id: BookId(found.id),
+            title: found.title,
+            kind,
+            numbers,
+            series: SeriesId(series),
+            earlier_series: earlier.into_iter().map(SeriesId).collect(),
+            series_number: found.series_number,
+            series_title: found.series_title,
+            is_in_library: found.file != BookFileId::UNSTORED,
         }))
     }
 
@@ -2894,17 +2905,22 @@ impl Library {
                 let Some(found) = book_to_read(connection, book.0)? else {
                     return Ok(None);
                 };
-                Ok(place_in_series(connection, book.0)?.map(|place| BookToOpen { found, place }))
+                let Some(place) = place_in_series(connection, book.0)? else {
+                    return Ok(None);
+                };
+                let earlier_series = earlier_series(connection, found.series)?;
+                Ok(Some(BookToOpen {
+                    found,
+                    place,
+                    earlier_series,
+                }))
             })
             .await?;
         let to_open = match to_open {
             Some(to_open) => self
                 .verify_book_copy(Some(to_open.found))
                 .await?
-                .map(|found| BookToOpen {
-                    found,
-                    place: to_open.place,
-                }),
+                .map(|found| BookToOpen { found, ..to_open }),
             None => None,
         };
         let to_open = match to_open {
@@ -2937,6 +2953,7 @@ impl Library {
             return Ok(Some(BookToOpen {
                 found,
                 place: previous.place.clone(),
+                earlier_series: previous.earlier_series.clone(),
             }));
         }
         Ok(self.external_book_to_open(book).await)
@@ -2955,6 +2972,7 @@ impl Library {
                     previous: None,
                     next: None,
                 },
+                earlier_series: Vec::new(),
             })
     }
 

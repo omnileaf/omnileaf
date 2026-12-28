@@ -1,6 +1,7 @@
 import type { BookSection } from "#lib/ipc/bindings.ts";
 import {
   type PreferenceStore,
+  type StoredEntry,
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 import { isBooksShown, isSortDirection } from "#lib/series/book-listing.ts";
@@ -62,8 +63,21 @@ export class ListingChoices {
   }
 
   keep(series: string, change: ListingChange): void {
+    this.#stored.writeIfPossible(this.#with(series, change));
+  }
+
+  /** The choices with those `earlier` has and `series` lacks, none when it lacks nothing. */
+  lacking(series: string, earlier: string): StoredEntry[] {
+    const own = this.of(series);
+    const filled = { ...this.of(earlier), ...own };
+    return Object.keys(filled).length > Object.keys(own).length
+      ? [[LISTING_CHOICES_KEY, this.#with(series, filled)]]
+      : [];
+  }
+
+  #with(series: string, change: ListingChange): string {
     const kept: StoredChoices = { ...this.#all(), [series]: change };
-    this.#stored.writeIfPossible(JSON.stringify(kept));
+    return JSON.stringify(kept);
   }
 
   #all(): StoredChoices {

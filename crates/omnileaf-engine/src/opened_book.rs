@@ -20,6 +20,9 @@ pub struct OpenedBook {
     pub generation: Option<u32>,
     pub title: String,
     pub series: SeriesId,
+    /// The series whose books this one took over, nearest first, whose settings kept outside the library it goes on with.
+    #[specta(optional)]
+    pub earlier_series: Vec<SeriesId>,
     #[specta(optional)]
     pub new_series_folder: Option<FolderId>,
     /// Zero for a file opened from outside the library.
@@ -96,6 +99,9 @@ pub struct BookPlace {
     pub kind: Option<BookKind>,
     pub numbers: Option<NumberRange>,
     pub series: SeriesId,
+    /// The series whose books this one took over, nearest first.
+    #[specta(optional)]
+    pub earlier_series: Vec<SeriesId>,
     /// Zero for a file opened from outside the library.
     pub series_number: u32,
     pub series_title: String,

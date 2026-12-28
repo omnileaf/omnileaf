@@ -37,7 +37,8 @@ use crate::{
     Database, Error, Language,
     catalog::{
         MovesSoFar, RescanBatch, SeriesMoves, hand_overs_before_recording, has_a_file,
-        record_rescanned_books, remove_books_without_files,
+        has_all_remembered, record_rescanned_books, remember_earlier_series,
+        remove_books_without_files,
     },
     title_key::{Resorted, sort_titles_for},
 };
@@ -216,10 +217,20 @@ impl Store {
     /// Fills in what the series their files name still lack of what was set on the series folders had before, some at a time, so that other writes are never held up for long and a rescan that stops leaves the rest to the next.
     #[tracing::instrument(skip_all)]
     pub async fn fill_in_joined_series(&self, rescanned: SeriesMoves) -> Result<(), Error> {
-        let mut lacking = self
+        let looked_up = rescanned.clone();
+        let (has_all_remembered, mut lacking) = self
             .database
-            .read(move |connection| series_still_lacking(connection, &rescanned))
+            .read(move |connection| {
+                Ok((
+                    has_all_remembered(connection, &looked_up)?,
+                    series_still_lacking(connection, &looked_up)?,
+                ))
+            })
             .await?;
+        if !has_all_remembered {
+            self.write(move |writer| writer.remember_joined_series(&rescanned))
+                .await?;
+        }
         while !lacking.is_empty() {
             let later = lacking
                 .keys()
@@ -304,6 +315,7 @@ fn follow_books(
     } else {
         let mut moves = so_far.noted();
         moves.extend(moved_now.clone());
+        remember_earlier_series(transaction, moved_now, &moves)?;
         copies_with_books(transaction, moved_now, &moves)?
     };
     if copies.is_empty() && replaced.is_empty() {

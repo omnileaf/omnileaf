@@ -122,6 +122,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0086_remember_every_book_ever_held"),
     migration!("0087_find_series_by_the_titles_of_their_chapters"),
     migration!("0088_mark_the_series_shown_while_missing"),
+    migration!("0089_remember_the_series_each_took_over_from"),
 ];
 
 pub(crate) fn pending(

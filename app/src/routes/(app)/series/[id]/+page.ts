@@ -1,4 +1,6 @@
 import { commands } from "#lib/ipc/bindings.ts";
+import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
+import { takeOverSettings } from "#lib/reader/earlier-series.ts";
 import { seriesIdIn } from "#lib/series/series-id.ts";
 import {
   SERIES_OVERVIEW,
@@ -25,6 +27,11 @@ async function shownOf(
   if (counted.status === "error") {
     reportError(counted.error);
   }
+  takeOverSettings(
+    browserPreferenceStore(),
+    read.data.id,
+    read.data.earlierSeries ?? [],
+  );
   return {
     kind: "found",
     overview: read.data,

@@ -20,6 +20,9 @@ use crate::{
 pub struct SeriesOverview {
     pub id: SeriesId,
     pub local_number: u32,
+    /// The series whose books this one took over, nearest first.
+    #[specta(optional)]
+    pub earlier_series: Vec<SeriesId>,
     pub title: String,
     pub year: Option<u16>,
     #[specta(optional)]
@@ -267,6 +270,7 @@ impl SeriesOverview {
         Self {
             id: SeriesId(overview.id),
             local_number: overview.local_number,
+            earlier_series: Vec::new(),
             title: overview.title,
             year: overview.year.map(|year| year.value),
             detail_sources: SeriesDetailSources::default(),
@@ -291,6 +295,13 @@ impl SeriesOverview {
             numbering: SeriesNumbering::default(),
             volumes_read: None,
             last_volume: None,
+        }
+    }
+
+    pub(crate) fn taken_over_from(self, earlier: Vec<omnileaf_sync_proto::SeriesId>) -> Self {
+        Self {
+            earlier_series: earlier.into_iter().map(SeriesId).collect(),
+            ..self
         }
     }
 

@@ -7,6 +7,9 @@ export interface ForgettingPreferenceStore extends PreferenceStore {
   removeItem(key: string): void;
 }
 
+/** A key and the text to keep under it. */
+export type StoredEntry = readonly [key: string, value: string];
+
 /** The web view's storage can refuse reads and writes, so a refusal reads as nothing stored. */
 export class StoredPreference<Store extends PreferenceStore = PreferenceStore> {
   constructor(

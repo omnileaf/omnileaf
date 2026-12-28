@@ -16,6 +16,7 @@ mod closest_chapter_title_words;
 mod closest_title_words;
 pub(crate) mod cover;
 pub(crate) mod cursor;
+mod earlier_series;
 mod emptied_series_place;
 mod filter_choices;
 mod findable_spelling;
@@ -109,6 +110,10 @@ pub use closest_chapter_title_words::{ChapterSuggestion, closest_chapter_title};
 pub use closest_title_words::closest_title_words;
 pub use cover::{BookFileId, Cover, CoverLocation, book_file_root, cover_file, cover_location};
 pub use cursor::Cursor;
+pub use earlier_series::earlier_series;
+pub(crate) use earlier_series::{
+    Joined, has_all_remembered, remember_earlier_series, remembered_join,
+};
 pub use emptied_series_place::{EmptiedPlace, emptied_series_place};
 pub use filter_choices::{FilterChoices, filter_choices};
 pub use findable_spelling::{Spelling, SpellingAsked, findable_spelling};

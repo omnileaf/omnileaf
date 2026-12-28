@@ -23,6 +23,7 @@ const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 900, height: 800 };
 
 afterEach(() => {
+  localStorage.clear();
   document.documentElement.style.removeProperty("--system-inset-top");
   document.documentElement.style.removeProperty("--system-inset-bottom");
   delete document.documentElement.dataset.platform;
@@ -111,8 +112,7 @@ function middleOf(first: Element, last: Element): number {
   return (boxOf(first).top + boxOf(last).bottom) / 2;
 }
 
-async function damaged(onShowFile?: () => void) {
-  const book = damagedBook();
+async function damaged(onShowFile?: () => void, book = damagedBook()) {
   if (book.damage === null) {
     throw new Error("the sample book is not damaged");
   }
@@ -127,9 +127,9 @@ async function damaged(onShowFile?: () => void) {
   });
 }
 
-async function unsupported() {
+async function unsupported(shown = place()) {
   return render(UnsupportedBook, {
-    place: place(),
+    place: shown,
     wayBack: seriesWayBackOf(place()),
     onBack: leavesNowhere,
     file: { name: "Volume 6.cbr", fileType: "cbr" },
@@ -150,6 +150,45 @@ function sizeOf(element: Element): readonly number[] {
   const box = element.getBoundingClientRect();
   return [box.width, box.height];
 }
+
+const JOINING = "0190a3e4-0000-8000-8000-0000000000a5";
+
+function joined() {
+  const earlierSeries = seriesIdIn(JOINING);
+  if (earlierSeries === undefined) {
+    throw new Error("the sample id has no id's shape");
+  }
+  localStorage.setItem(`omnileaf.readerSettings.scope.${JOINING}`, "series");
+  localStorage.setItem(
+    `omnileaf.readerSettings.series.${JOINING}`,
+    JSON.stringify({ controls: "matchApp" }),
+  );
+  return { earlierSeries: [earlierSeries] };
+}
+
+function controlsTheme(screen: Awaited<ReturnType<typeof unsupported>>) {
+  return screen.getByRole("main").element().getAttribute("data-theme");
+}
+
+test("shows a damaged book's problem in the look set for the series that joined its own", async () => {
+  await onAndroid();
+  const before = controlsTheme(await damaged());
+  document.body.replaceChildren();
+
+  const screen = await damaged(undefined, { ...damagedBook(), ...joined() });
+
+  expect([before, controlsTheme(screen)]).toEqual(["dark", null]);
+});
+
+test("shows an unsupported file in the look set for the series that joined its own", async () => {
+  await onAndroid();
+  const before = controlsTheme(await unsupported());
+  document.body.replaceChildren();
+
+  const screen = await unsupported({ ...place(), ...joined() });
+
+  expect([before, controlsTheme(screen)]).toEqual(["dark", null]);
+});
 
 test("sets a damaged book's title as Android's 24px regular headline", async () => {
   await onAndroid();

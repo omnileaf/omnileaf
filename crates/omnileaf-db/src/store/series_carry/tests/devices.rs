@@ -20,7 +20,8 @@ use crate::{
         BookDetails, BookFile, BookIdentities, MovesSoFar, NamedSeries, NewRoot, NewSeries,
         RescanBatch, RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesMoves,
         SeriesNaming, Sourced, ValueSource, add_root, every_root, personal_labels_of_series,
-        record_identified_books, record_rescanned_books, remove_root,
+        record_identified_books, record_rescanned_books, remove_book_files,
+        remove_books_without_files, remove_root,
     },
     connection::open_writer,
     scratch::ScratchLibrary,
@@ -318,7 +319,29 @@ impl<'c> Device<'c> {
                 moves.add(&filed.moves);
             }
         }
-        self.write(|writer| writer.fill_in_joined_series(&moves.noted()).unwrap());
+        self.fill_in(&moves.noted());
+    }
+
+    pub(super) fn fill_in(&self, moves: &SeriesMoves) {
+        self.write(|writer| writer.fill_in_joined_series(moves).unwrap());
+    }
+
+    /// Takes the books of a folder that was deleted while its library is linked out of the library, as a rescan does.
+    pub(super) fn delete_folder(&self, folder: &str) {
+        let files: Vec<_> = (1..)
+            .take(BOOKS_IN_A_FOLDER)
+            .map(|volume| file_of(folder, volume))
+            .collect();
+        let books = remove_book_files(&self.transaction, self.root(LINKED), &files).unwrap();
+        assert_eq!(books.len(), BOOKS_IN_A_FOLDER);
+        remove_books_without_files(&self.transaction, &books).unwrap();
+    }
+
+    /// Forgets what was decided when series joined, as a library does not know it of joins older than that record.
+    pub(super) fn forget_how_series_joined(&self) {
+        self.transaction
+            .execute("DELETE FROM series_earlier", [])
+            .unwrap();
     }
 
     /// Files the books of one folder in another of the second linked folder, where they are copies.
@@ -364,11 +387,7 @@ impl<'c> Device<'c> {
 
     /// Records no book, as a rescan that finds every file as it was, and only fills in what is lacking.
     pub(super) fn rescan_unchanged(&self) {
-        self.write(|writer| {
-            writer
-                .fill_in_joined_series(&SeriesMoves::default())
-                .unwrap();
-        });
+        self.fill_in(&SeriesMoves::default());
     }
 
     pub(super) fn keep_a_way_back(&self) {
@@ -624,6 +643,10 @@ pub(super) fn exchange(devices: &[Device<'_>], relay: &mut Relay) {
     }
 }
 
+fn file_of(folder: &str, volume: u32) -> PathBuf {
+    Path::new(folder).join(format!("v{volume:02}.cbz"))
+}
+
 fn scanned(
     root: RootId,
     (folder, volume): (&str, u32),
@@ -656,7 +679,7 @@ fn scanned(
         details: Some(BookDetails::default()),
         file: BookFile {
             root,
-            location: Path::new(folder).join(format!("{title}.cbz")),
+            location: file_of(folder, volume),
             size_bytes: 100,
             modified_at_ms: 0,
         },

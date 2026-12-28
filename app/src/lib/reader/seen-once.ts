@@ -6,6 +6,14 @@ import {
 
 const SEEN = "seen";
 
+export function stripFoundKey(series: string): string {
+  return `omnileaf.stripFound.${series}`;
+}
+
+export function directionFoundKey(series: string): string {
+  return `omnileaf.directionFound.${series}`;
+}
+
 /** Something shown only until it has been seen once, remembered in the webview's storage. */
 export class SeenOnce {
   readonly #stored: StoredPreference;
