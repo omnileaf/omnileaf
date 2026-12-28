@@ -167,6 +167,119 @@ class LockStateTest {
     }
 
     @Test
+    fun `locks once the app is opened anew during a trip through a screen Omnileaf opened itself`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(1)
+        val coversOnReturn = state.returned(screen, isOn = true, LockAfter.IMMEDIATELY)
+
+        val coversOnceOpenedAnew = state.openedAnew(isOn = true, LockAfter.IMMEDIATELY)
+
+        assertEquals(listOf(false, true), listOf(coversOnReturn, coversOnceOpenedAnew))
+        assertEquals(true, state.isCovered)
+    }
+
+    @Test
+    fun `counts the chosen delay from when the app was left once it is opened anew during a trip`() {
+        val covers =
+            listOf(MINUTE_MS - 1, MINUTE_MS).map { awayFor ->
+                val delayed = LockState { clock }
+                delayed.returned(screen, isOn = false, LockAfter.ONE_MINUTE)
+                delayed.openedOwnScreen()
+                delayed.left(screen, isStillInTheApp = false, isScreenOn = true)
+                clock += awayFor
+                delayed.returned(screen, isOn = true, LockAfter.ONE_MINUTE)
+                delayed.openedAnew(isOn = true, LockAfter.ONE_MINUTE)
+            }
+
+        assertEquals(listOf(false, true), covers)
+    }
+
+    @Test
+    fun `stays open when opened anew during a trip while the lock is off`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(MINUTE_MS)
+        state.returned(screen, isOn = false, LockAfter.IMMEDIATELY)
+
+        assertEquals(false, state.openedAnew(isOn = false, LockAfter.IMMEDIATELY))
+        assertEquals(false, state.isCovered)
+    }
+
+    @Test
+    fun `stays open when something opens the app after its trip is over`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(MINUTE_MS)
+        state.returned(screen, isOn = true, LockAfter.IMMEDIATELY)
+        state.resumed()
+
+        assertEquals(false, state.openedAnew(isOn = true, LockAfter.IMMEDIATELY))
+        assertEquals(false, state.isCovered)
+    }
+
+    @Test
+    fun `stays open when opened anew after an app was chosen to share with`() {
+        startedOpen()
+        state.openedOwnScreen()
+        state.sharedWithAnApp()
+        leaveFor(MINUTE_MS)
+        state.returned(screen, isOn = true, LockAfter.IMMEDIATELY)
+
+        assertEquals(false, state.openedAnew(isOn = true, LockAfter.IMMEDIATELY))
+        assertEquals(false, state.isCovered)
+    }
+
+    @Test
+    fun `stays open when the chosen app is reported only after Omnileaf was left`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(1)
+        state.sharedWithAnApp()
+        state.returned(screen, isOn = true, LockAfter.IMMEDIATELY)
+
+        assertEquals(false, state.openedAnew(isOn = true, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `locks when opened anew during the trip after one that shared with an app`() {
+        startedOpen()
+        state.openedOwnScreen()
+        state.sharedWithAnApp()
+        leaveFor(1)
+        state.returned(screen, isOn = true, LockAfter.IMMEDIATELY)
+        state.resumed()
+        state.openedOwnScreen()
+        leaveFor(1)
+        state.returned(screen, isOn = true, LockAfter.IMMEDIATELY)
+
+        assertEquals(true, state.openedAnew(isOn = true, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `locks a new screen opened anew during a trip before the last one says that it closed`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(1)
+        state.openedAnew(isOn = true, LockAfter.IMMEDIATELY)
+
+        val covers = state.returned(nextScreen, isOn = true, LockAfter.IMMEDIATELY)
+
+        assertEquals(true, covers)
+    }
+
+    @Test
+    fun `asks for no second check when opened anew while already covered`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(OWN_SCREEN_ALLOWANCE.inWholeMilliseconds)
+        state.returned(screen, isOn = true, LockAfter.IMMEDIATELY)
+
+        assertEquals(false, state.openedAnew(isOn = true, LockAfter.IMMEDIATELY))
+        assertEquals(true, state.isCovered)
+    }
+
+    @Test
     fun `stays covered after a refused check`() {
         state.returned(screen, isOn = true, LockAfter.ONE_MINUTE)
 

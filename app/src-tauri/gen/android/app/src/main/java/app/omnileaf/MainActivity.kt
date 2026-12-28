@@ -80,12 +80,14 @@ class MainActivity : OneWindowActivity() {
         turnScreen(resources.configuration)
         showPageBackground(startingBackground)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) appLock.openedAnew()
         appLock.watch()
         recentsGuard.watch()
         lifecycle.addObserver(reportScreenshots)
     }
 
     override fun onNewIntent(intent: Intent) {
+        appLock.openedAnew()
         super.onNewIntent(intent)
         launchRequests.take(intent.launchIntent())
     }

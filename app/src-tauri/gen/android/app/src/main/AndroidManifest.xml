@@ -115,6 +115,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".SharedWithAnApp"
+            android:exported="false" />
+
+        <receiver
             android:name=".PackageReplacedReceiver"
             android:exported="false">
             <intent-filter>

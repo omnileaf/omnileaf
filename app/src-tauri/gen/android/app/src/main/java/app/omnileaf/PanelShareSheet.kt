@@ -30,7 +30,7 @@ internal class PanelShareSheet(
                 .putExtra(Intent.EXTRA_STREAM, link)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         share.clipData = ClipData.newRawUri(null, link)
-        val sheet = Intent.createChooser(share, null)
+        val sheet = Intent.createChooser(share, null, context.toldOfTheChosenApp())
         if (AppLockChoices(context).isOn) sheet.addFlags(CLOSES_OUT_OF_SIGHT)
         return try {
             shownActivity.startActivity(sheet)

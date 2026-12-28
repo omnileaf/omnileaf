@@ -2,6 +2,8 @@
 
 Sharing a panel gives the chosen app a link to one picture. The link works for five minutes at most. It ends sooner when Omnileaf locks, when Screenshot mode turns on or when the book becomes blurred or hidden as 18+. An app that has already opened the picture keeps what it has read.
 
+With app lock on, Omnileaf stays unlocked for up to five minutes while the share sheet or the chosen app is open. Leaving the share sheet without choosing an app and then opening Omnileaf from its icon, a shortcut, a notification or a file ends those five minutes, so it locks after the chosen time, and the link ends with it. Once an app has been chosen, opening Omnileaf again leaves the link alone.
+
 ## Known limits
 
 In these cases the link keeps working for the rest of its five minutes:

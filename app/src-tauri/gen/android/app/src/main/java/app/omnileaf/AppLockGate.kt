@@ -67,13 +67,13 @@ internal class AppLockGate(
         state.openedOwnScreen()
     }
 
+    /** Whoever opens the app anew may not be who left it for its own picker or share sheet. */
+    fun openedAnew() {
+        if (state.openedAnew(choices.isOn, choices.lockAfter)) showCover()
+    }
+
     override fun onStart(owner: LifecycleOwner) {
-        if (state.returned(screen, choices.isOn, choices.lockAfter)) {
-            showCover()
-            prompt.waitForFocus()
-        } else {
-            hideCover()
-        }
+        if (state.returned(screen, choices.isOn, choices.lockAfter)) showCover() else hideCover()
     }
 
     override fun onResume(owner: LifecycleOwner) {
@@ -89,6 +89,7 @@ internal class AppLockGate(
     }
 
     private fun showCover() {
+        prompt.waitForFocus()
         if (cover.isShown) return
         cover.show(choices.wordsToShow())
         keepsBackOut =
