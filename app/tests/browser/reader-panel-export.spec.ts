@@ -23,6 +23,7 @@ import {
 import {
   cropDialog,
   croppingBackend,
+  deliveryButton,
   GENERATION,
   openCrop,
   openMore,
@@ -345,7 +346,7 @@ async function revoke(page: Page): Promise<void> {
 
 async function saveReviewed(page: Page): Promise<void> {
   const review = await openReview(page);
-  await review.getByRole("button", { name: "Save", exact: true }).click();
+  await deliveryButton(review, "Save").click();
 }
 
 test.describe("saving a panel", { tag: "@native" }, () => {
@@ -402,7 +403,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       expect(Math.abs(drawn - wanted)).toBeLessThanOrEqual(slack);
     }
 
-    await review.getByRole("button", { name: "Save", exact: true }).click();
+    await deliveryButton(review, "Save").click();
     await expect(savedNotice(page)).toBeVisible();
     expect(askedOf(asked, "savePanelExport")).toEqual([TOKEN]);
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -431,9 +432,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     const dialog = await openCrop(page, 2);
     await dialog.getByRole("button", { name: "Review crop" }).click();
 
-    await reviewDialog(page)
-      .getByRole("button", { name: "Save", exact: true })
-      .click();
+    await deliveryButton(reviewDialog(page), "Save").click();
 
     await expect(savedNotice(page)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -459,7 +458,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     const review = await openReview(page);
     await stopTheClock(page);
 
-    await review.getByRole("button", { name: "Save", exact: true }).click();
+    await deliveryButton(review, "Save").click();
     await expect
       .poll(async () => {
         await page.clock.runFor(FRAMES_MS);
@@ -608,7 +607,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     }
 
     const save = (review: Locator): Promise<void> =>
-      review.getByRole("button", { name: "Save", exact: true }).click();
+      deliveryButton(review, "Save").click();
 
     async function expectNoDialog(page: Page): Promise<void> {
       await expect
@@ -782,9 +781,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     }
     await page.keyboard.press("ArrowLeft");
     await dialog.getByRole("button", { name: "Review crop" }).press("Enter");
-    await reviewDialog(page)
-      .getByRole("button", { name: "Save", exact: true })
-      .press("Enter");
+    await deliveryButton(reviewDialog(page), "Save").press("Enter");
 
     await expect(savedNotice(page)).toBeVisible();
     expect(askedOf(asked, "previewPanelExport")).toEqual([
@@ -845,7 +842,9 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       await dialog.getByRole("button", { name: "Review crop" }).click();
       await expect(reviewDialog(page)).toBeVisible();
       await page.keyboard.press("Escape");
-      await cropDialog(page).getByRole("button", { name: "Cancel" }).click();
+      await cropDialog(page)
+        .getByRole("button", { name: /^(?:Cancel|Back)$/u })
+        .click();
 
       await expect(page.getByRole("dialog")).toHaveCount(0);
       expect(askedOf(asked, "previewPanelExport")).toEqual([FIRST_CROP]);
@@ -1258,7 +1257,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       savePanelExport: () => outcomes.shift() ?? "failed",
     })({ context, platform });
     const review = await openReview(page);
-    const save = review.getByRole("button", { name: "Save", exact: true });
+    const save = deliveryButton(review, "Save");
 
     await save.click();
     await expect(review.getByRole("status")).toHaveText(
@@ -1303,7 +1302,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       })({ context, platform });
       const review = await openReview(page);
 
-      await review.getByRole("button", { name: delivery, exact: true }).click();
+      await deliveryButton(review, delivery).click();
 
       await expect(review.getByRole("status")).toHaveText(message);
       await expect(savedNotice(page)).toHaveCount(0);
@@ -1378,12 +1377,10 @@ test.describe("saving a panel", { tag: "@native" }, () => {
           sharePanelExport: () => pending.promise,
         })({ context, platform });
         const review = await openReview(page);
-        await review
-          .getByRole("button", {
-            name: delivery === "save" ? "Save" : "Share",
-            exact: true,
-          })
-          .click();
+        await deliveryButton(
+          review,
+          delivery === "save" ? "Save" : "Share",
+        ).click();
         await expect
           .poll(() =>
             askedOf(
@@ -1446,7 +1443,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       savePanelExport: () => pending.promise,
     })({ context, platform });
     const review = await openReview(page);
-    await review.getByRole("button", { name: "Save", exact: true }).click();
+    await deliveryButton(review, "Save").click();
 
     await page.keyboard.press("Escape");
 
@@ -1479,7 +1476,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
         },
       })({ context, platform });
       const review = await openReview(page);
-      const save = review.getByRole("button", { name: "Save", exact: true });
+      const save = deliveryButton(review, "Save");
       await save.click();
       await told.promise;
 
@@ -1574,9 +1571,7 @@ for (const stage of ["crop", "review"] as const) {
       );
       await opened.getByRole("button", { name: "Review crop" }).click();
     }
-    await reviewDialog(page)
-      .getByRole("button", { name: "Save", exact: true })
-      .click();
+    await deliveryButton(reviewDialog(page), "Save").click();
     await expect(savedNotice(page)).toBeVisible();
     expect(askedOf(asked, "previewPanelExport")).toEqual([
       { ...FIRST_CROP, turn: "quarter" },

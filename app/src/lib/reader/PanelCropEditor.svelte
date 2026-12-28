@@ -4,6 +4,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { Size } from "./page-fit.ts";
+  import type { PanelExportLook } from "./panel-export-look.ts";
   import { isSideways, turnedPageSize } from "./page-rotation.ts";
   import {
     type Corner,
@@ -24,11 +25,13 @@
     page,
     size = $bindable(),
     selection = $bindable(),
+    look,
     onUnavailable,
   }: {
     page: CropPage;
     size: Size | undefined;
     selection: Selection | undefined;
+    look: PanelExportLook;
     onUnavailable: () => void;
   } = $props();
 
@@ -193,7 +196,7 @@
   ]}
   style:width={size === undefined
     ? undefined
-    : `min(calc(100% - var(--spacing-touch-target)), calc((var(--spacing-reader-crop) - var(--spacing-touch-target)) * ${String(size.width / size.height)}))`}
+    : `min(calc(100% - var(--spacing-touch-target)), calc((${look.pictureRoom} - var(--spacing-touch-target)) * ${String(size.width / size.height)}))`}
   style:aspect-ratio={size === undefined
     ? undefined
     : `${String(size.width)} / ${String(size.height)}`}
@@ -226,7 +229,7 @@
     {#if size !== undefined && selection !== undefined}
       <div
         data-panel-crop-selection
-        class="pointer-events-none absolute outline-2 outline-on-accent"
+        class={["pointer-events-none absolute outline-2", look.outline]}
         style:box-shadow="0 0 0 100vmax var(--color-scrim)"
         style:left={share(selection.left, size.width)}
         style:top={share(selection.top, size.height)}
@@ -254,9 +257,7 @@
           nudge(event, corner);
         }}
       >
-        <span
-          class="rounded-control border-2 border-foreground bg-background block-md inline-md"
-          aria-hidden="true"
+        <span class={["block-md inline-md", look.corner]} aria-hidden="true"
         ></span>
       </Button>
     {/each}

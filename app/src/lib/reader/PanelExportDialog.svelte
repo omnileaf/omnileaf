@@ -1,27 +1,30 @@
 <script lang="ts">
   import { Channel } from "@tauri-apps/api/core";
   import { Dialog } from "bits-ui";
-  import { onDestroy, tick, untrack } from "svelte";
+  import { type ComponentProps, onDestroy, tick, untrack } from "svelte";
 
   import { assertNever } from "#lib/assert-never.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { CONTENT_DIALOG_PANEL } from "#lib/components/ui/dialog/alert-look.ts";
   import {
     DialogContent,
     DialogTitle,
   } from "#lib/components/ui/dialog/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     commands,
     type PanelExportOutcome,
     type PanelPreview,
   } from "#lib/ipc/bindings.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
+  import DialogPageBar from "#lib/page/DialogPageBar.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { Size } from "./page-fit.ts";
   import PanelCropEditor from "./PanelCropEditor.svelte";
+  import { panelExportLook } from "./panel-export-look.ts";
   import {
     cropArea,
     type CropPage,
@@ -29,6 +32,10 @@
   } from "./panel-selection.ts";
 
   type Delivery = "save" | "share";
+  type ButtonStyle = Pick<
+    ComponentProps<typeof Button>,
+    "look" | "variant" | "size"
+  >;
 
   interface Shown {
     readonly token: string;
@@ -78,13 +85,21 @@
         commands.savePanelExport(token, new Channel(onWriting)),
       ),
       failed: m.reader_crop_save_failed,
+      label: m.reader_crop_save,
+      pageLabel: m.reader_crop_save_image,
+      icon: "download",
     },
     share: {
       deliver: leavingTheApp(commands.sharePanelExport),
       failed: m.reader_crop_share_failed,
+      label: m.reader_crop_share,
+      pageLabel: m.reader_crop_share_image,
+      icon: "share-2",
     },
-  };
+  } as const;
 
+  const phone = new AndroidPhone();
+  const look = $derived(panelExportLook(phone.isOn));
   let chosen = $state(untrack(() => current));
   const page = $derived(
     pages.find(({ index }) => index === chosen) ?? pages[0],
@@ -104,6 +119,9 @@
   /** Whether a save has gone past the picker, where taking its picture back could cost the file it replaces. */
   let isWriting = false;
   let isGone = false;
+  const title = $derived(
+    stage.kind === "editing" ? m.reader_save_panel() : m.reader_review_crop(),
+  );
   const isBusy = $derived(
     stage.kind === "editing"
       ? stage.isPreparing
@@ -371,7 +389,7 @@
 >
   <DialogContent
     data-report-capture-refuses="editing"
-    class={[CONTENT_DIALOG_PANEL, "overflow-y-auto"]}
+    class={look.surface}
     onOpenAutoFocus={(event: Event) => {
       event.preventDefault();
       void focusHeading();
@@ -381,115 +399,153 @@
       onReturnFocus();
     }}
   >
-    <DialogTitle
-      bind:ref={heading}
-      tabindex={-1}
-      class="text-dialog-title font-bold"
-    >
-      {stage.kind === "editing"
-        ? m.reader_save_panel()
-        : m.reader_review_crop()}
-    </DialogTitle>
-    {#if stage.kind === "editing" && pages.length > 1}
-      <div class="flex flex-wrap gap-sm">
-        {#each pages as option (option.path)}
+    {#if look.isPage}
+      <DialogPageBar bind:heading {title} onBack={goBack} />
+      <div class="flex-none px-lg pbe-md">{@render words()}</div>
+      {@render pageChoices("px-lg pbe-md")}
+      {@render picture()}
+      <div
+        {@attach marksActionRow}
+        class="flex flex-none flex-col gap-xs px-lg pbs-lg pbe-sheet-bottom"
+      >
+        {#if stage.kind === "editing"}
+          {@render reviewButton({ variant: "primary", size: "large" })}
+        {:else}
+          {#if canSave}
+            {@render deliverButton("save", {
+              variant: "primary",
+              size: "large",
+            })}
+          {/if}
+          {#if canShare}
+            {@render deliverButton("share", { variant: "plain" })}
+          {/if}
+        {/if}
+      </div>
+    {:else}
+      <DialogTitle
+        bind:ref={heading}
+        tabindex={-1}
+        class="text-dialog-title font-bold"
+      >
+        {title}
+      </DialogTitle>
+      {@render pageChoices()}
+      {@render picture()}
+      <div class="flex-none min-block-touch-target">{@render words()}</div>
+      <div
+        {@attach marksActionRow}
+        class="flex flex-none flex-wrap justify-end gap-sm"
+      >
+        {#if stage.kind === "editing"}
+          <Button type="button" look="confirm-cancel" onclick={close}>
+            {m.library_cancel()}
+          </Button>
+          {@render reviewButton({ look: "dialog-primary" })}
+        {:else}
           <Button
-            look="confirm-cancel"
             type="button"
-            aria-pressed={option.index === page?.index}
+            look="confirm-cancel"
             disabled={isBusy}
             onclick={() => {
-              choose(option.index);
+              edit();
             }}
           >
-            {m.reader_page({ page: option.index + 1 })}
+            {m.reader_crop_edit()}
           </Button>
-        {/each}
+          {#if canShare}
+            {@render deliverButton("share", { look: "confirm-cancel" })}
+          {/if}
+          {#if canSave}
+            {@render deliverButton("save", { look: "dialog-primary" })}
+          {/if}
+        {/if}
       </div>
     {/if}
-    <div
-      class="grid flex-none place-items-center overflow-hidden block-reader-crop"
-    >
-      {#if stage.kind !== "editing"}
-        <img
-          src={stage.shown.picture}
-          alt={m.reader_crop_preview_alt()}
-          class="object-contain max-block-full max-inline-full"
-        />
-      {:else if page !== undefined}
-        {#key page.path}
-          <PanelCropEditor
-            {page}
-            bind:size
-            bind:selection
-            onUnavailable={() => {
-              size = undefined;
-              message = m.reader_crop_unavailable();
-            }}
-          />
-        {/key}
-      {/if}
-    </div>
-    <div class="flex-none text-small text-muted min-block-touch-target">
-      {#if stage.kind === "editing" && message === ""}
-        <p>{m.reader_crop_instructions()}</p>
-      {/if}
-      <p role="status">{message}</p>
-    </div>
-    <div
-      {@attach marksActionRow}
-      class="flex flex-none flex-wrap justify-end gap-sm"
-    >
-      {#if stage.kind === "editing"}
-        <Button type="button" look="confirm-cancel" onclick={close}>
-          {m.library_cancel()}
-        </Button>
-        <Button
-          type="button"
-          look="dialog-primary"
-          disabled={selection === undefined || size === undefined || isBusy}
-          onclick={() => {
-            void review();
-          }}
-        >
-          {m.reader_review_crop()}
-        </Button>
-      {:else}
-        <Button
-          type="button"
-          look="confirm-cancel"
-          disabled={isBusy}
-          onclick={() => {
-            edit();
-          }}
-        >
-          {m.reader_crop_edit()}
-        </Button>
-        {#if canShare}
-          <Button
-            type="button"
-            look="confirm-cancel"
-            disabled={isBusy}
-            onclick={() => {
-              void deliver("share");
-            }}
-          >
-            {m.reader_crop_share()}
-          </Button>
-        {/if}
-        {#if canSave}
-          <Button
-            type="button"
-            look="dialog-primary"
-            disabled={isBusy}
-            onclick={() => {
-              void deliver("save");
-            }}
-          >
-            {m.reader_crop_save()}
-          </Button>
-        {/if}
-      {/if}
-    </div>
   </DialogContent>
 </Dialog.Root>
+
+{#snippet words()}
+  <div class="text-small text-muted">
+    {#if stage.kind === "editing" && message === ""}
+      <p>{m.reader_crop_instructions()}</p>
+    {/if}
+    <p role="status">{message}</p>
+  </div>
+{/snippet}
+
+{#snippet pageChoices(className?: string)}
+  {#if stage.kind === "editing" && pages.length > 1}
+    <div class={["flex flex-none flex-wrap gap-sm", className]}>
+      {#each pages as option (option.path)}
+        <Button
+          look="confirm-cancel"
+          type="button"
+          aria-pressed={option.index === page?.index}
+          disabled={isBusy}
+          onclick={() => {
+            choose(option.index);
+          }}
+        >
+          {m.reader_page({ page: option.index + 1 })}
+        </Button>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet picture()}
+  <div class={["grid place-items-center overflow-hidden", look.picture]}>
+    {#if stage.kind !== "editing"}
+      <img
+        src={stage.shown.picture}
+        alt={m.reader_crop_preview_alt()}
+        class="object-contain max-block-full max-inline-full"
+      />
+    {:else if page !== undefined}
+      {#key page.path}
+        <PanelCropEditor
+          {page}
+          {look}
+          bind:size
+          bind:selection
+          onUnavailable={() => {
+            size = undefined;
+            message = m.reader_crop_unavailable();
+          }}
+        />
+      {/key}
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet reviewButton(style: ButtonStyle)}
+  <Button
+    type="button"
+    {...style}
+    disabled={selection === undefined || size === undefined || isBusy}
+    onclick={() => {
+      void review();
+    }}
+  >
+    {m.reader_review_crop()}
+  </Button>
+{/snippet}
+
+{#snippet deliverButton(delivery: Delivery, style: ButtonStyle)}
+  <Button
+    type="button"
+    {...style}
+    disabled={isBusy}
+    onclick={() => {
+      void deliver(delivery);
+    }}
+  >
+    {#if look.isPage}
+      <Icon name={DELIVERIES[delivery].icon} />
+      {DELIVERIES[delivery].pageLabel()}
+    {:else}
+      {DELIVERIES[delivery].label()}
+    {/if}
+  </Button>
+{/snippet}

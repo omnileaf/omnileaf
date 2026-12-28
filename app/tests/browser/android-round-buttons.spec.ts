@@ -4,8 +4,9 @@ import { boxOf, expect, test } from "./fixtures.ts";
 import { SCREENS, type Screen, visit } from "./screens.ts";
 
 const CROPPING = "reader cropping a panel";
-const ONE_LINE_HEIGHT = 40;
-const PRESSED_CORNER = "8px";
+const LARGE_BUTTON_HEIGHT = 56;
+const TALL_BUTTON_HEIGHT = 80;
+const PRESSED_CORNER = "12px";
 const PROBE = "data-pressed-probe";
 
 function croppingScreen(): Screen {
@@ -22,7 +23,12 @@ test.use({ backend: cropping.backend("android") });
 
 async function openTallButton(page: Page): Promise<Locator> {
   await visit(page, cropping, "android");
-  return page.getByRole("button", { name: "Review crop", exact: true });
+  const button = page.getByRole("button", { name: "Review crop", exact: true });
+  expect((await boxOf(button)).height).toBe(LARGE_BUTTON_HEIGHT);
+  await button.evaluate((element, height) => {
+    element.style.blockSize = `${String(height)}px`;
+  }, TALL_BUTTON_HEIGHT);
+  return button;
 }
 
 async function press(page: Page, button: Locator): Promise<void> {
@@ -71,9 +77,7 @@ test.describe("a tall button on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     const button = await openTallButton(page);
-    const { height } = await boxOf(button);
-    expect(height).toBeGreaterThan(ONE_LINE_HEIGHT);
-    const round = `${String(height / 2)}px`;
+    const round = `${String(TALL_BUTTON_HEIGHT / 2)}px`;
     await expect(button).toHaveCSS("border-top-left-radius", round);
 
     await press(page, button);

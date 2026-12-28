@@ -69,3 +69,13 @@ export async function openReview(page: Page): Promise<Locator> {
   ).toBeVisible();
   return review;
 }
+
+/** The button that saves or shares the reviewed crop, which an Android phone's page names in full. */
+export function deliveryButton(
+  review: Locator,
+  delivery: "Save" | "Share",
+): Locator {
+  return review.getByRole("button", {
+    name: new RegExp(`^${delivery}(?: image)?$`, "u"),
+  });
+}
