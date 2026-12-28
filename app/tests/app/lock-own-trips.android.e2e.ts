@@ -164,7 +164,7 @@ describeOnEmulator("app lock and the folder picker", (appSession) => {
   );
 
   test(
-    "asks for the PIN when a notification opens the app over the picker",
+    "asks for the PIN when a notification's start opens the app over the picker",
     { timeout: TEST_TIMEOUT_MS },
     async () => {
       await openThePicker();
