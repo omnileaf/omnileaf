@@ -5,8 +5,13 @@ import {
   type LibraryDisplay,
   type LibraryView,
 } from "../../src/lib/ipc/bindings.ts";
-import { fakeProtocolRoute } from "./fake-backend.ts";
+import { fakeProtocolPath } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  drawnThumbnail,
+  serveCovers,
+  THUMBNAIL_SIZE,
+} from "./served-covers.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const TEN_THOUSAND = 10_000;
@@ -17,7 +22,11 @@ const DROPPED_FRAME_MS = FRAME_BUDGET_MS * 1.5;
 const MOST_DROPPED_FRAMES = 5;
 const TIMED_PASSES = 3;
 
-const COVER_IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><rect width="320" height="480" fill="#7fcb9d"/></svg>`;
+declare global {
+  interface Window {
+    __loadedCovers?: Set<string>;
+  }
+}
 
 const CATALOG = sampleSeries(TEN_THOUSAND).map((series, index) => ({
   ...series,
@@ -27,9 +36,21 @@ const CATALOG = sampleSeries(TEN_THOUSAND).map((series, index) => ({
 let storedView: LibraryView = DEFAULT_LIBRARY_VIEW;
 
 test.beforeEach(async ({ page }) => {
-  await page.route(fakeProtocolRoute("omni"), (route) =>
-    route.fulfill({ contentType: "image/svg+xml", body: COVER_IMAGE }),
-  );
+  await serveCovers(page, await drawnThumbnail(page));
+  await page.addInitScript((width) => {
+    document.addEventListener(
+      "load",
+      ({ target }) => {
+        if (
+          target instanceof HTMLImageElement &&
+          target.naturalWidth === width
+        ) {
+          window.__loadedCovers?.add(target.src);
+        }
+      },
+      { capture: true },
+    );
+  }, THUMBNAIL_SIZE.width);
 });
 
 test.use({
@@ -43,6 +64,53 @@ test.use({
 interface Scrolled {
   readonly framesPerSecond: number;
   readonly droppedFrames: number;
+  readonly withoutCover: readonly string[];
+}
+
+interface CoversSeen {
+  readonly loaded: readonly string[];
+  readonly onScreen: readonly {
+    readonly series: string | undefined;
+    readonly isDrawn: boolean;
+  }[];
+}
+
+function coversSeen(page: Page): Promise<CoversSeen> {
+  return page.evaluate(
+    (width) => ({
+      loaded: [...(window.__loadedCovers ?? [])],
+      onScreen: [
+        ...document.querySelectorAll<HTMLElement>("main [data-series-id]"),
+      ].flatMap((cell) => {
+        const image = cell.querySelector("img");
+        const { top, bottom } = (image ?? cell).getBoundingClientRect();
+        return bottom > 0 && top < innerHeight
+          ? [
+              {
+                series: cell.dataset.seriesId,
+                isDrawn:
+                  image !== null &&
+                  image.complete &&
+                  image.naturalWidth === width &&
+                  image.checkVisibility({ opacityProperty: true }),
+              },
+            ]
+          : [];
+      }),
+    }),
+    THUMBNAIL_SIZE.width,
+  );
+}
+
+/** The series a pass scrolled past without their cover having loaded during it. */
+async function passedWithoutCover(page: Page): Promise<readonly string[]> {
+  const { loaded, onScreen } = await coversSeen(page);
+  const passed = CATALOG.findIndex(({ id }) => id === onScreen[0]?.series);
+  expect(passed, "series scrolled past").toBeGreaterThan(0);
+  const covers = new Set(loaded.map((src) => fakeProtocolPath(src, "omni")));
+  return CATALOG.slice(0, passed)
+    .filter(({ cover }) => !covers.has(cover))
+    .map(({ title }) => title);
 }
 
 function scrollFrameByFrame(
@@ -75,7 +143,10 @@ function scrollFrameByFrame(
 }
 
 async function scrollOnce(page: Page): Promise<Scrolled> {
-  await page.evaluate(() => document.querySelector("main")?.scrollTo(0, 0));
+  await page.evaluate(() => {
+    window.__loadedCovers = new Set();
+    document.querySelector("main")?.scrollTo(0, 0);
+  });
   const intervals = await scrollFrameByFrame(page, FRAMES, SCROLL_PER_FRAME_PX);
 
   const elapsed = intervals.reduce((sum, interval) => sum + interval, 0);
@@ -83,6 +154,7 @@ async function scrollOnce(page: Page): Promise<Scrolled> {
     framesPerSecond: (intervals.length * 1000) / elapsed,
     droppedFrames: intervals.filter((interval) => interval > DROPPED_FRAME_MS)
       .length,
+    withoutCover: await passedWithoutCover(page),
   };
 }
 
@@ -108,6 +180,12 @@ async function scrollThrough(
   for (let pass = 0; pass < TIMED_PASSES; pass += 1) {
     passes.push(await scrollOnce(page));
   }
+  await expect
+    .poll(async () => {
+      const { onScreen } = await coversSeen(page);
+      return onScreen.length > 0 && onScreen.every(({ isDrawn }) => isDrawn);
+    }, "every cover on screen is drawn")
+    .toBe(true);
   return passes;
 }
 
@@ -120,6 +198,7 @@ for (const display of ["grid", "compact", "list"] as const) {
 
     const description = `fewest dropped of ${String(passes.length)} passes: ${scrolled.framesPerSecond.toFixed(1)} fps, ${String(scrolled.droppedFrames)} of ${String(FRAMES)} frames dropped; every pass dropped ${passes.map((pass) => String(pass.droppedFrames)).join(", ")}`;
     test.info().annotations.push({ type: "scrolling", description });
+    expect(passes.flatMap(({ withoutCover }) => withoutCover)).toEqual([]);
     expect(scrolled.droppedFrames, description).toBeLessThanOrEqual(
       MOST_DROPPED_FRAMES,
     );
