@@ -427,6 +427,21 @@ impl FolderScans {
         }
     }
 
+    pub(crate) fn step(&self, scan: ScanId, progress: &ScanProgress) {
+        self.change(scan, |task| task.counted(progress));
+    }
+
+    pub(crate) fn end_import(&self, scan: ScanId, result: &Result<FolderScan, LibraryError>) {
+        self.change(scan, |task| match (task, result) {
+            (ScanTask::Importing { step, .. }, Ok(scan)) => {
+                *step = ImportStep::Finished {
+                    result: scan.clone(),
+                };
+            }
+            (task, result) => task.failed(failure_of(result)),
+        });
+    }
+
     pub(crate) fn cancel_import(&self, scan: ScanId) {
         let mut log = self.log();
         if let Some(changed) = log.change(
@@ -508,7 +523,7 @@ impl ScanHandle {
     }
 
     pub(crate) fn step(&self, progress: &ScanProgress) {
-        self.scans.change(self.scan, |task| task.counted(progress));
+        self.scans.step(self.scan, progress);
     }
 
     pub(crate) fn linked(&self, id: FolderId) {
@@ -521,14 +536,12 @@ impl ScanHandle {
 
     pub(crate) fn imported(mut self, result: &Result<FolderScan, LibraryError>) {
         self.has_ended = true;
-        self.scans.change(self.scan, |task| match (task, result) {
-            (ScanTask::Importing { step, .. }, Ok(scan)) => {
-                *step = ImportStep::Finished {
-                    result: scan.clone(),
-                };
-            }
-            (task, result) => task.failed(failure_of(result)),
-        });
+        self.scans.end_import(self.scan, result);
+    }
+
+    /// Leaves an import running, whose end is told once another scan has read the rest of its folder.
+    pub(crate) fn goes_on(mut self) {
+        self.has_ended = true;
     }
 
     pub(crate) fn cancelled(mut self) {

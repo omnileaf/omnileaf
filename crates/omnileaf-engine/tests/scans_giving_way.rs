@@ -3,6 +3,7 @@
     reason = "each test opens its own library in a scratch folder, so a failed set-up should stop the test"
 )]
 
+mod adds_giving_way;
 mod support;
 
 use std::{
@@ -24,8 +25,8 @@ use omnileaf_db::rusqlite::Connection;
 use omnileaf_engine::{
     AndroidTree, DetailEdits, FileChanges, FileFate, FolderId, FolderRescan, FolderScan,
     FolderScanState, ImportStep, Library, LibraryError, LibraryListing, PowerMode, RemovalTarget,
-    RescanConditions, RescanOutcome, ResultKept, RootLocator, ScanId, ScanStep, ScanTask,
-    SeriesBookListing, Storage as StorageKind, TreeUri,
+    RescanConditions, RescanOutcome, ResultKept, RootLocator, ScanCount, ScanId, ScanStep,
+    ScanTask, SeriesBookListing, Storage as StorageKind, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, LocalStorage, RefusedRead, Storage, StoredFile};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, colliding_books, page_png};
@@ -68,6 +69,7 @@ struct Shelf {
     held: Mutex<BTreeSet<PathBuf>>,
     waiting: AtomicUsize,
     is_slow_only: AtomicBool,
+    has_fallen_silent: AtomicBool,
     reached: Mutex<Option<mpsc::Sender<()>>>,
     listings: AtomicUsize,
     opened: Mutex<BTreeSet<PathBuf>>,
@@ -98,6 +100,18 @@ impl Shelf {
     /// Answers for the book too late, and refuses every other read until it has.
     fn is_late_with(&self, book: usize) {
         self.late.lock().unwrap().insert(book_file(book));
+    }
+
+    /// Lets every question time out from now on.
+    fn falls_silent(&self) {
+        self.has_fallen_silent.store(true, Ordering::SeqCst);
+    }
+
+    fn answers_in_time(&self) -> io::Result<()> {
+        if self.has_fallen_silent.load(Ordering::SeqCst) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(())
     }
 
     fn answers_late(&self) {
@@ -133,6 +147,7 @@ impl Storage for ShelfStorage {
             self.0.listings.fetch_add(1, Ordering::SeqCst);
         }
         self.0.answer(folder);
+        self.0.answers_in_time()?;
         LocalStorage.entries(&self.0.device.join(folder))
     }
 
@@ -143,6 +158,7 @@ impl Storage for ShelfStorage {
     fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.0.opened.lock().unwrap().insert(file.to_path_buf());
         self.0.answer(file);
+        self.0.answers_in_time()?;
         if self.0.is_refusing() {
             return Err(RefusedRead::error("an earlier read is unanswered".into()));
         }
@@ -285,6 +301,7 @@ impl Scanned {
             held: Mutex::default(),
             waiting: AtomicUsize::new(0),
             is_slow_only: AtomicBool::new(false),
+            has_fallen_silent: AtomicBool::new(false),
             reached: Mutex::default(),
             listings: AtomicUsize::new(0),
             opened: Mutex::default(),
@@ -495,7 +512,11 @@ impl Scanned {
     }
 
     async fn imports(&self) -> (ScanId, JoinHandle<()>) {
-        let queued = self.library.queue_android_import(cloud_tree()).await;
+        self.imports_tree(cloud_tree()).await
+    }
+
+    async fn imports_tree(&self, tree: AndroidTree) -> (ScanId, JoinHandle<()>) {
+        let queued = self.library.queue_android_import(tree).await;
         let import = queued.unwrap();
         let (id, library) = (import.id(), Arc::clone(&self.library));
         let running =
@@ -985,35 +1006,6 @@ async fn a_rescan_that_gave_way_tells_no_result_until_it_was_repeated() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_folder_import_that_gave_way_tells_no_result_but_its_repeat_does() {
-    let scanned = Scanned::new("import-tells").await;
-    scanned.write(0..BOOKS);
-    let background = scanned.runs_in_the_background();
-    scanned.library.set_book_open(true);
-    let held = scanned.shelf.hold(HELD_BOOK);
-    let (_, import) = scanned.imports().await;
-    is_asked_for(&held);
-
-    scanned.gives_way_to_a_removal(import).await;
-
-    let left = scanned.library.folder_scans().current();
-    assert!(left.iter().all(|state| matches!(
-        state.task,
-        ScanTask::Importing {
-            step: ImportStep::Cancelled,
-            ..
-        }
-    )));
-    assert!(scanned.folder(CLOUD).await.is_some());
-    scanned.shelf.answers_again();
-    scanned.library.set_book_open(false);
-    let outcome = scanned.keeps_an_outcome_in_time().await;
-    assert!(matches!(outcome, RescanOutcome::Rescanned(_)));
-    assert_eq!(scanned.listed().await, BOOKS);
-    background.abort();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_scan_that_gives_way_a_second_time_tells_its_result() {
     let scanned = Scanned::with_books_to_find("second-tells").await;
     let background = scanned.runs_in_the_background();
@@ -1181,7 +1173,7 @@ async fn a_folder_import_whose_app_refuses_reads_is_finished_once_it_answers() {
     assert!(left.iter().all(|state| matches!(
         state.task,
         ScanTask::Importing {
-            step: ImportStep::Cancelled,
+            step: ImportStep::Finished { .. },
             ..
         }
     )));

@@ -938,10 +938,8 @@ impl Library {
         let linked = (kind == RootKind::Linked && offers_order).then_some(FolderId(root));
         let target = self.target(root, RootKind::Linked, files).await?;
         if replaced || !is_new {
-            let unfinished = self.unfinished_scans.take(FolderId(root));
-            let how = RescanRequest::bringing_all_back().taking_over(unfinished);
             let result = self
-                .rescan_unless_wanted(target, layout, &how, on_progress)
+                .rescan_folder_added_again(target, layout, on_progress)
                 .await?;
             let changes = match (result.cut_short, result.outcome) {
                 (Some(cut_short), _) => {
@@ -3242,7 +3240,21 @@ impl Library {
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn remove_folder(&self, id: FolderId) -> Result<(), LibraryError> {
+        let being_added = self.android_imports.begin_removing_untold(id);
         let _scanning = self.catalog_turns.take().await;
+        let being_added = being_added.or_else(|| self.android_imports.begin_removing_untold(id));
+        let removed = self.remove_folder_while_scanning(id).await;
+        if let Some((scan, import)) = being_added {
+            if removed.is_ok() {
+                self.end_removed_import(scan, &import);
+            } else {
+                self.keep_unremoved(id, &import).await;
+            }
+        }
+        removed
+    }
+
+    async fn remove_folder_while_scanning(&self, id: FolderId) -> Result<(), LibraryError> {
         let database = self.store.database();
         let root = database
             .read(move |connection| library_root(connection, id.0))
@@ -3506,8 +3518,12 @@ impl Library {
             .folder_scans
             .start(folder_scans::rescanning(id), how.kept);
         let scan_id = scan.id();
-        let rescanned =
-            Box::pin(self.rescan_root(id, turn, &how, |progress| scan.step(&progress))).await;
+        let rescanned = Box::pin(self.rescan_root(id, turn, &how, |progress| {
+            scan.step(&progress);
+            self.step_untold_import(id, &progress);
+        }))
+        .await;
+        self.end_untold_import(id).await;
         if rescanned.is_ok() && self.unfinished_scans.leaves_result_to_repeat(id) {
             scan.left_to_its_repeat();
         } else {
@@ -3538,6 +3554,7 @@ impl Library {
             tracing::warn!("keep the books of a folder this device can't open");
             RescanOutcome::Unreachable.into()
         };
+        self.note_unread(id, &rescan);
         self.let_reading_tree_go(&root.locator);
         let is_told = if let Some(cut_short) = &rescan.cut_short {
             self.note_cut_short(root.id, cut_short, root.unavailable_since_ms)
@@ -3651,6 +3668,27 @@ impl Library {
             None => {}
         }
         Ok(found)
+    }
+
+    async fn rescan_folder_added_again(
+        &self,
+        target: Target,
+        layout: Layout,
+        mut on_progress: impl FnMut(ScanProgress) + Send,
+    ) -> Result<Rescan, LibraryError> {
+        let id = FolderId(target.root);
+        let how = RescanRequest::bringing_all_back().taking_over(self.unfinished_scans.take(id));
+        let rescanned = self
+            .rescan_unless_wanted(target, layout, &how, |progress| {
+                self.step_untold_import(id, &progress);
+                on_progress(progress);
+            })
+            .await;
+        if let Ok(rescan) = &rescanned {
+            self.note_unread(id, rescan);
+        }
+        self.end_untold_import(id).await;
+        rescanned
     }
 
     /// Reads a folder again, going on from where the books of each series went in a scan of it that stopped before its end.

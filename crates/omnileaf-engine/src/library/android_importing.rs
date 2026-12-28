@@ -1,17 +1,19 @@
 use std::{collections::BTreeSet, io, sync::Arc};
 
 use omnileaf_db::catalog::{
-    AndroidTree, RootKind, RootLocator, TreeUri, library_root, remove_root, root_at_tree,
-    root_trees,
+    AndroidTree, RootKind, RootLocator, SeriesFilter, TreeUri, folder_series_count, library_root,
+    remove_root, root_at_tree, root_book_count, root_trees,
 };
 use tokio::sync::MutexGuard;
 
 use super::{Library, LibraryError, LinkedRoot};
 use crate::{
-    FolderId, FolderScan, ImportStep, ResultKept, ScanId, ScanProgress, ScanTask,
+    FolderId, FolderScan, ImportStep, RescanOutcome, ResultKept, ScanId, ScanProgress, ScanTask,
     android_imports::{AndroidImports, Import, ImportStatus},
+    describe_error,
     folder_scans::{FolderBeingAdded, ScanHandle},
     library_folder::root_folder,
+    rescan::{CutShort, Rescan},
     scan::walk_until,
 };
 
@@ -113,12 +115,13 @@ impl Library {
         scan.step(&ScanProgress::Finding { found: 0 });
         let mut linked = None;
         let result = self.read_android_import(import, &scan, &mut linked).await;
-        if let (Ok(_), Some(folder)) = (&result, linked)
+        if let (Ok(found), Some(folder)) = (&result, linked)
             && import.change(ImportStatus::Active, ImportStatus::Linked(folder))
         {
             self.android_imports.note_filed(import);
-            if self.unfinished_scans.holds(folder) {
-                scan.cancelled();
+            if self.unfinished_scans.gave_way(folder) {
+                *import.untold() = Some(found.clone());
+                scan.goes_on();
             } else {
                 scan.imported(&result);
             }
@@ -192,7 +195,7 @@ impl Library {
             .scan_unless_wanted(
                 target,
                 layout,
-                ResultKept::UntilForgotten,
+                ResultKept::Never,
                 move || reading.is_stopping(),
                 |progress| scan.step(&progress),
             )
@@ -273,13 +276,103 @@ impl Library {
     ) -> Result<(), LibraryError> {
         let _scanning = self.catalog_turns.take().await;
         if let Err(error) = self.unlink_import_folder(folder, import).await {
-            import.status.send_replace(ImportStatus::Linked(folder));
+            self.keep_unremoved(folder, import).await;
             return Err(error);
         }
+        self.end_removed_import(scan, import);
+        Ok(())
+    }
+
+    pub(super) fn end_removed_import(&self, scan: ScanId, import: &Import) {
         self.folder_scans.cancel_import(scan);
         import.status.send_replace(ImportStatus::Ended);
         self.android_imports.retire(scan);
-        Ok(())
+    }
+
+    /// The scan that read the rest may have ended while the folder was to go.
+    pub(super) async fn keep_unremoved(&self, folder: FolderId, import: &Import) {
+        import.status.send_replace(ImportStatus::Linked(folder));
+        self.end_untold_import(folder).await;
+    }
+
+    /// Counts on for an import that gave way while another scan reads the rest of its folder.
+    pub(super) fn step_untold_import(&self, folder: FolderId, progress: &ScanProgress) {
+        let Some((scan, import)) = self.android_imports.untold_in(folder) else {
+            return;
+        };
+        if let (ScanProgress::Reading { scanned, total }, Some(found)) =
+            (progress, import.untold().as_mut())
+        {
+            found.unreadable_books = Some(total.saturating_sub(*scanned));
+        }
+        self.folder_scans.step(scan, progress);
+    }
+
+    /// Takes over which books of the folder can't be read from a scan that got to know.
+    pub(super) fn note_unread(&self, folder: FolderId, rescan: &Rescan) {
+        let Some((_, import)) = self.android_imports.untold_in(folder) else {
+            return;
+        };
+        let mut untold = import.untold();
+        let Some(found) = untold.as_mut() else {
+            return;
+        };
+        match (&rescan.cut_short, &rescan.outcome) {
+            (Some(CutShort::AfterListing { unread, .. }), _) if *unread > 0 => {
+                found.unreadable_books = Some(*unread);
+            }
+            (None, RescanOutcome::Rescanned(changes)) => {
+                found.unreadable_books = changes.unreadable_books;
+                found.unsupported_books = changes.unsupported_books;
+                found.unreadable_folders = changes.unreadable_folders;
+                found.skipped_types.clone_from(&rescan.skipped_types);
+            }
+            (Some(CutShort::BeforeListing | CutShort::AfterListing { .. }), _)
+            | (None, RescanOutcome::Unreachable | RescanOutcome::FoundEmpty) => {}
+        }
+    }
+
+    /// Tells the end of an import that gave way, with all the library now holds of its folder, unless a scan is still to read the rest.
+    pub(super) async fn end_untold_import(&self, folder: FolderId) {
+        if self.unfinished_scans.gave_way(folder) {
+            return;
+        }
+        let Some((scan, import)) = self.android_imports.untold_in(folder) else {
+            return;
+        };
+        let counted = self
+            .store
+            .database()
+            .read(move |connection| {
+                library_root(connection, folder.0)?;
+                Ok((
+                    folder_series_count(connection, folder.0, &SeriesFilter::NONE)?,
+                    root_book_count(connection, folder.0)?,
+                ))
+            })
+            .await;
+        if *import.status.borrow() != ImportStatus::Linked(folder) {
+            return;
+        }
+        let Some(found) = import.untold().take() else {
+            return;
+        };
+        let found = match counted {
+            Ok((series, books)) => FolderScan {
+                series: Some(series),
+                books: Some(books),
+                ..found
+            },
+            Err(omnileaf_db::Error::UnknownRoot { .. }) => {
+                self.end_removed_import(scan, &import);
+                return;
+            }
+            Err(error) => {
+                tracing::warn!(%folder, error = %describe_error(&error), "count the books of a folder just added");
+                found
+            }
+        };
+        self.folder_scans.end_import(scan, &Ok(found));
     }
 
     async fn unlink_import_folder(

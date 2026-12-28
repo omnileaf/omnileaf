@@ -76,8 +76,10 @@ impl UnfinishedScans {
         });
     }
 
-    pub(crate) fn holds(&self, id: FolderId) -> bool {
-        self.0.borrow().contains_key(&id)
+    /// Whether a scan of the folder stopped for others, so that its repeat waits for no answer of the app.
+    pub(crate) fn gave_way(&self, id: FolderId) -> bool {
+        let scans = self.0.borrow();
+        scans.get(&id).is_some_and(|scan| scan.refused_by.is_none())
     }
 
     pub(crate) fn leaves_result_to_repeat(&self, id: FolderId) -> bool {
