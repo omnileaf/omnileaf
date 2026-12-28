@@ -66,7 +66,7 @@ omnileaf-windows-probes = { path = "crates/omnileaf-windows-probes" }
 os_info = { version = "3.15.0", default-features = false }
 png = "0.18.1"
 proptest = "1.11.0"
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 rayon = "1.12.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "http2"] }
 ring = { version = "0.17.14", default-features = false }
@@ -78,7 +78,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 tempfile = "3.27.0"
 sha2 = "0.11.1"
-sevenz-rust2 = { version = "0.28.0", default-features = false }
+sevenz-rust2 = { version = "0.30.0", default-features = false }
 specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 specta-typescript = "=0.0.12"
 tauri = "2.13.1"
@@ -105,7 +105,7 @@ windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Grap
 zbus = { version = "6.9.0", default-features = false, features = ["tokio"] }
 zeroize = { version = "1.9.1", default-features = false, features = ["alloc"] }
 zip = { version = "9.0.4", default-features = false, features = ["deflate-flate2"] }
-zstd = { version = "0.13.6", default-features = false }
+zstd = { version = "0.14.6", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

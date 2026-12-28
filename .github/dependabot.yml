@@ -7,6 +7,10 @@ updates:
     groups:
       cargo:
         update-types: [minor, patch]
+    ignore:
+      # Tauri, tao and wry still use 0.21, and the app must share their version to pass them its objects
+      - dependency-name: jni
+        versions: ["0.22.x"]
     commit-message:
       prefix: build
       include: scope
