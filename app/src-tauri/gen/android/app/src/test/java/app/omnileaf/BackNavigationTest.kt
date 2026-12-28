@@ -446,6 +446,18 @@ class BackNavigationTest {
     }
 
     @Test
+    fun `keeps back for a second one while the first still waits for its answer`() {
+        back.tapped(TOUCHED_AT)
+        time.pass(ASKING_PAUSE)
+        back.handleOnBackPressed()
+
+        history.tells(takesBack = false)
+
+        assertTrue(back.isEnabled)
+        assertEquals(0, handedToAndroid)
+    }
+
+    @Test
     fun `lets a newer tap win over a back still waiting`() {
         back.tapped(TOUCHED_AT)
         back.handleOnBackPressed()
