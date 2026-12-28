@@ -11,7 +11,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 
-const UPDATES_HELP = "For updates, backups and finished downloads.";
+const UPDATES_HELP = "For updates, backups and downloads.";
 
 let access: NotificationAccess = "notAsked";
 
@@ -70,7 +70,7 @@ test.describe("a build without the check", () => {
     await page.goto("/settings/privacy/permissions");
 
     await expect(notificationsRow(page)).toHaveText(
-      "Notifications For backups and finished downloads. Allowed",
+      "Notifications For backups and downloads. Allowed",
     );
   });
 });

@@ -177,7 +177,7 @@ test.describe("on Android", () => {
 
     await expect(rows(page)).toHaveText([
       "Folders 2 folders Allowed",
-      "Notifications For backups and finished downloads. Not asked yet",
+      "Notifications For backups and downloads. Not asked yet",
     ]);
     await expect(page.getByText("Comics", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Manga", { exact: true })).toHaveCount(0);
@@ -235,7 +235,7 @@ test.describe("on Android with update checks", () => {
 
     await expect(rows(page)).toHaveText([
       "Folders 2 folders Allowed",
-      "Notifications For updates, backups and finished downloads. Allowed",
+      "Notifications For updates, backups and downloads. Allowed",
     ]);
   });
 });

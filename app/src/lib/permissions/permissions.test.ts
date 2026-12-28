@@ -83,8 +83,8 @@ describe("the notifications row", () => {
   });
 
   test.each([
-    [true, "For updates, backups and finished downloads."],
-    [false, "For backups and finished downloads."],
+    [true, "For updates, backups and downloads."],
+    [false, "For backups and downloads."],
   ])(
     "says how Android stands and what they are for, with the update check %s",
     (checksForUpdates, description) => {
