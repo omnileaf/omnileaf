@@ -4,7 +4,7 @@ use std::{
 };
 
 use omnileaf_db::catalog::{
-    BookIdentities, MovesSoFar, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch,
+    BookFile, BookIdentities, MovesSoFar, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch,
     ScannedBook, ScannedPlacement, StoredFile, UnreadFile, UnreadFiles,
 };
 use omnileaf_sync_proto::BookId;
@@ -13,7 +13,8 @@ use crate::{
     FileChanges, SkippedType,
     book_reader::BOOKS_PER_BATCH,
     file_stamp::FileStamp,
-    library_layout::{FoundBook, Layout},
+    late_books::LateBooks,
+    library_layout::{BookForm, FoundBook, Layout},
     saturating_u32::saturating_u32,
     scan_target::Target,
     unread_books::UnreadBooks,
@@ -22,8 +23,10 @@ use crate::{
 
 pub(crate) struct ToRead {
     pub(crate) found: FoundBook,
-    pub(crate) size_bytes: u64,
+    pub(crate) unread: UnreadFile,
     pub(crate) known: Known,
+    /// What the library last knew of a file that no look has told changed from unchanged.
+    pub(crate) stamp_before: Option<FileStamp>,
 }
 
 pub(crate) enum Known {
@@ -59,6 +62,18 @@ struct FiledForNow {
     is_uncounted: bool,
 }
 
+impl ToRead {
+    /// A book whose size and date only reading it can tell.
+    const fn unstamped(found: FoundBook, known: Known) -> Self {
+        Self {
+            unread: found.form.unread(),
+            found,
+            known,
+            stamp_before: None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Plan {
     changes: FileChanges,
@@ -76,6 +91,7 @@ pub(crate) struct Plan {
     arrived: BTreeSet<BookId>,
     unread_over: Vec<(BookId, UnreadFile)>,
     pub(crate) moves: MovesSoFar,
+    pub(crate) late: LateBooks,
 }
 
 pub(crate) struct ReadBook {
@@ -94,6 +110,7 @@ impl Plan {
         layout: Layout,
         stored: Vec<StoredFile>,
         root_was_replaced: bool,
+        late: LateBooks,
     ) -> (Self, Vec<ToRead>) {
         let replacing_root = root_was_replaced && stored.iter().any(|file| !file.rename_eligible);
         let mut stored: BTreeMap<PathBuf, StoredFile> = stored
@@ -108,6 +125,7 @@ impl Plan {
             },
             replacing_root,
             observe_unchanged: root_was_replaced,
+            late,
             ..Self::default()
         };
         let mut still_held = BTreeSet::new();
@@ -476,6 +494,10 @@ impl Plan {
             }
         };
         let known = stored.remove(&location);
+        let is_asked_for_last = known.is_none() || self.late.is_left_to_last(&found.path);
+        if is_asked_for_last && can_only_be_opened(target, &found) {
+            return Some(self.told_by_reading(found, known, location));
+        }
         match FileStamp::read(&target.storage, &found.path) {
             Ok(stamp) => {
                 let unchanged = if self.observe_unchanged {
@@ -488,8 +510,9 @@ impl Plan {
                 if let Some(known) = Known::of(known, location, stamp, self.replacing_root) {
                     Some(ToRead {
                         found,
-                        size_bytes: stamp.size_bytes,
+                        unread: UnreadFile::OfSize(stamp.size_bytes),
                         known,
+                        stamp_before: None,
                     })
                 } else {
                     if let Some(file) = unchanged {
@@ -498,12 +521,40 @@ impl Plan {
                     None
                 }
             }
+            Err(error) if error.is_refused() => Some(self.told_by_reading(found, known, location)),
+            Err(error) if error.has_timed_out() => {
+                self.late.leave_to_last([found.path.clone()]);
+                Some(self.told_by_reading(found, known, location))
+            }
             Err(error) => {
                 warn_unreadable(&found, &error);
                 self.unread.count(&error);
                 self.note_unread(found.form.unread());
                 None
             }
+        }
+    }
+
+    /// A file no look has told anything of, which hands nothing over when the folder may be another than before.
+    fn told_by_reading(
+        &self,
+        found: FoundBook,
+        stored: Option<StoredFile>,
+        location: PathBuf,
+    ) -> ToRead {
+        let Some(file) = stored else {
+            return ToRead::unstamped(found, Known::NotYet);
+        };
+        let former = KnownFile {
+            book: file.book,
+            location,
+        };
+        if self.replacing_root && !file.rename_eligible {
+            return ToRead::unstamped(found, Known::Unverified(former));
+        }
+        ToRead {
+            stamp_before: Some(FileStamp::from(&file)),
+            ..ToRead::unstamped(found, Known::Changed(former))
         }
     }
 
@@ -581,6 +632,20 @@ impl Known {
         matches!(self, Self::Changed(file) | Self::DetailsUnread(file) if file.book == book)
     }
 
+    /// Tells an unchanged file by what reading it told, when no look at it did.
+    pub(crate) fn compared_once_read(
+        self,
+        stamp_before: Option<FileStamp>,
+        read: &Result<ScannedBook, UnreadableBook>,
+    ) -> Self {
+        match (self, read) {
+            (Self::Changed(file), Ok(book)) if stamp_before == Some((&book.file).into()) => {
+                Self::DetailsUnread(file)
+            }
+            (known, _) => known,
+        }
+    }
+
     pub(crate) const fn settling(book: BookId, location: PathBuf) -> Self {
         Self::Changed(KnownFile { book, location })
     }
@@ -608,6 +673,15 @@ impl Known {
     }
 }
 
+impl From<&BookFile> for FileStamp {
+    fn from(file: &BookFile) -> Self {
+        Self {
+            size_bytes: file.size_bytes,
+            modified_at_ms: file.modified_at_ms,
+        }
+    }
+}
+
 impl From<&StoredFile> for FileStamp {
     fn from(file: &StoredFile) -> Self {
         Self {
@@ -615,6 +689,12 @@ impl From<&StoredFile> for FileStamp {
             modified_at_ms: file.modified_at_ms,
         }
     }
+}
+
+/// Whether nothing but opening the file tells its size or date, which a slow app may take long over.
+fn can_only_be_opened(target: &Target, found: &FoundBook) -> bool {
+    (found.form == BookForm::FileOfUnlistedSize || !target.storage.tells_details(&found.path))
+        && matches!(target.storage.details_now(&found.path), Ok(None))
 }
 
 fn relative_to(folder: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {

@@ -23,6 +23,8 @@ pub(crate) struct UnfinishedScan {
     pub(crate) kept: ResultKept,
     pub(crate) series_renames: SeriesRenames,
     pub(crate) left: u32,
+    /// How many repeats in a row, up to the scan that left it, read nothing.
+    pub(crate) idle_repeats: u32,
     pub(crate) late: BTreeSet<PathBuf>,
     pub(crate) refused_by: Option<Arc<dyn Storage>>,
 }

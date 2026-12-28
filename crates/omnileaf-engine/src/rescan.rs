@@ -9,7 +9,7 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, BookIdentities, FolderRenameProof, MovesSoFar, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, StoredFile, UnreadFile, books_never_held, books_without_files,
+        SeriesFolderScan, StoredFile, books_never_held, books_without_files,
         has_protected_named_series, prior_replacement_files, protected_series,
         record_renamed_folder, record_verified_move_details, record_verified_placements,
         remember_replacement_series, remove_book_files, remove_books_without_files,
@@ -28,6 +28,7 @@ use crate::{
     book_names::name_books_after_their_files,
     book_reader::{BOOKS_PER_BATCH, BookReader},
     content_digests::DigestPlaces,
+    late_books::LateBooks,
     library_layout::{BookForm, FoundBook, Layout, folder_name},
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
@@ -130,7 +131,7 @@ pub(crate) enum SeriesRenames {
 pub(crate) struct RescanWork<'a> {
     pub(crate) removed_books: &'a RemovedBooks,
     pub(crate) series_renames: SeriesRenames,
-    pub(crate) read_last: &'a BTreeSet<PathBuf>,
+    pub(crate) late: LateBooks,
     /// Where the books of each series went in the scans this one finishes, to which it adds.
     pub(crate) moves: MovesSoFar,
 }
@@ -194,7 +195,7 @@ pub(crate) async fn rescan(
         };
         let mut observed = std::mem::take(&mut layout.folders);
         observed.extend(std::mem::take(&mut layout.loose_books));
-        let (mut plan, to_read) = Plan::new(&planning, layout, stored, replaced);
+        let (mut plan, to_read) = Plan::new(&planning, layout, stored, replaced, work.late);
         if let Some(replacement) = &mut replacement {
             replacement.observe_unchanged(std::mem::take(&mut plan.unchanged));
         }
@@ -207,7 +208,7 @@ pub(crate) async fn rescan(
     })
     .await??;
     plan.moves = work.moves;
-    to_read.sort_by_key(|book| work.read_last.contains(&book.found.path));
+    put_last(&mut to_read, &plan.late);
     let removed = Box::pin(record_changed(
         store,
         &target,
@@ -252,6 +253,16 @@ pub(crate) async fn rescan(
         skipped_types: finished.skipped_types,
         cut_short: None,
     })
+}
+
+/// Moves the late books behind the others, and forgets those there are no more to read.
+fn put_last(to_read: &mut [ToRead], late: &LateBooks) {
+    to_read.sort_by_cached_key(|book| late.is_left_to_last(&book.found.path));
+    let still_to_read = to_read
+        .iter()
+        .map(|book| &book.found.path)
+        .filter(|path| late.is_left_to_last(path));
+    late.keep_only(still_to_read.cloned().collect());
 }
 
 fn rename_evidence(
@@ -373,7 +384,7 @@ async fn record_batches(
     let total = saturating_u32(to_read.len());
     let mut scanned: u32 = 0;
     on_progress(ScanProgress::Reading { scanned, total });
-    let reader = BookReader::new(target.clone());
+    let reader = BookReader::new(target.clone()).reading_last(plan.late.clone());
     let mut to_read = to_read.into_iter();
     let ScanEvidence {
         observed,
@@ -811,25 +822,29 @@ async fn read_batch(
     plan: &mut Plan,
     batch: Vec<ToRead>,
 ) -> Result<Vec<ReadBook>, LibraryError> {
-    let sizes: Vec<_> = batch
+    let forms: Vec<_> = batch
         .iter()
-        .map(|file| (file.size_bytes, file.found.form))
+        .map(|file| (file.unread, file.found.form))
         .collect();
+    let stamps_before: Vec<_> = batch.iter().map(|file| file.stamp_before).collect();
     let (found, known): (Vec<_>, Vec<_>) = batch
         .into_iter()
         .map(|to_read| (to_read.found, to_read.known))
         .unzip();
     let read = reader.read(found).await?;
-    for ((read, known), (size, form)) in read.iter().zip(&known).zip(sizes) {
+    for ((read, known), (unread, form)) in read.iter().zip(&known).zip(forms) {
         if read.is_err() {
-            plan.note_unread(UnreadFile::OfSize(size));
+            plan.note_unread(unread);
             plan.note_unread_over(known, form.unread_of_unknown_size());
         }
     }
     Ok(read
         .into_iter()
-        .zip(known)
-        .map(|(book, known)| ReadBook { book, known })
+        .zip(known.into_iter().zip(stamps_before))
+        .map(|(book, (known, stamp_before))| ReadBook {
+            known: known.compared_once_read(stamp_before, &book),
+            book,
+        })
         .collect())
 }
 

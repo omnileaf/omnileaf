@@ -18,7 +18,9 @@ use std::{
 };
 
 use omnileaf_engine::{AndroidTree, OpenTree, RootLocator, TreeUri};
-use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage, StoredFile};
+use omnileaf_formats::{
+    Details, Entry, FileVersion, LocalStorage, RefusedRead, Storage, StoredFile,
+};
 use omnileaf_testkit::{
     Deadline, GENERATED_LIBRARY_NAME, GeneratedLibrary, InFlight, SAMPLE_LIBRARY_NAME,
     write_generated_library, write_sample_library,
@@ -42,6 +44,7 @@ pub(crate) struct TreeOfFolder {
     open_costs: OpenCosts,
     is_lost: AtomicBool,
     without_details: Mutex<Option<PathBuf>>,
+    refuses_details_once: Mutex<Option<PathBuf>>,
     held_open: Mutex<Option<HeldOpen>>,
     observe_open: Mutex<Option<oneshot::Sender<StoredFile>>>,
     trees_made: AtomicU64,
@@ -196,6 +199,7 @@ impl TreeOfFolder {
             open_costs: OpenCosts::default(),
             is_lost: AtomicBool::new(false),
             without_details: Mutex::new(None),
+            refuses_details_once: Mutex::new(None),
             held_open: Mutex::new(None),
             observe_open: Mutex::new(None),
             trees_made: AtomicU64::new(0),
@@ -249,6 +253,15 @@ impl TreeOfFolder {
     /// Fails every request for the details of one file, or of none, as a share does that stops answering for it.
     pub(crate) fn give_no_details_of(&self, file: Option<PathBuf>) {
         *self.without_details.lock().unwrap() = file;
+    }
+
+    /// Refuses the next request for the details of the file, as an app does while an earlier read is unanswered.
+    pub(crate) fn refuse_details_once(&self, file: PathBuf) {
+        *self.refuses_details_once.lock().unwrap() = Some(file);
+    }
+
+    pub(crate) fn has_refused_details(&self) -> bool {
+        self.refuses_details_once.lock().unwrap().is_none()
     }
 
     pub(crate) fn change_every_archive(&self, modified: SystemTime) {
@@ -360,6 +373,10 @@ impl Storage for TreeOfFolder {
     fn details(&self, path: &Path) -> io::Result<Details> {
         if self.without_details.lock().unwrap().as_deref() == Some(path) {
             return Err(io::ErrorKind::TimedOut.into());
+        }
+        let refuses_once = &mut *self.refuses_details_once.lock().unwrap();
+        if refuses_once.take_if(|refused| refused == path).is_some() {
+            return Err(RefusedRead::error("an earlier read is unanswered".into()));
         }
         LocalStorage.details(&self.on_device(path)?)
     }

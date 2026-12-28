@@ -1,9 +1,8 @@
 use std::{
-    collections::BTreeSet,
     num::NonZeroUsize,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc,
         atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
     },
 };
@@ -21,6 +20,7 @@ use crate::{
     decode_permits::DecodePermits,
     device_class::{IS_MOBILE, MEBIBYTE},
     file_stamp::{FileStamp, page_bytes},
+    late_books::LateBooks,
     library_layout::{FoundBook, folder_name},
     overlapped_reads::{Company, Overlap, Overlapped, read_at_most},
     placement::{Placement, place_book},
@@ -62,6 +62,7 @@ pub(crate) struct BookReader {
     has_timed_out: Arc<AtomicBool>,
     silence: Arc<Silence>,
     refusals: Arc<Refusals>,
+    late: LateBooks,
 }
 
 /// The books a storage turned down because it still waits for an earlier read, which it answers once that read has ended.
@@ -69,13 +70,6 @@ pub(crate) struct BookReader {
 struct Refusals {
     has_refused: AtomicBool,
     not_reached: AtomicU32,
-    late: Mutex<BTreeSet<PathBuf>>,
-}
-
-impl Refusals {
-    fn late(&self) -> MutexGuard<'_, BTreeSet<PathBuf>> {
-        self.late.lock().unwrap_or_else(PoisonError::into_inner)
-    }
 }
 
 /// Tells a storage that has fallen silent from one with a few files that never come.
@@ -123,7 +117,13 @@ impl BookReader {
             has_timed_out: Arc::new(AtomicBool::new(false)),
             silence: Arc::default(),
             refusals: Arc::default(),
+            late: LateBooks::default(),
         }
+    }
+
+    /// Counts books that came late before, which are read after all others, as unreadable rather than left once they are refused.
+    pub(crate) fn reading_last(self, late: LateBooks) -> Self {
+        Self { late, ..self }
     }
 
     /// Reads as many of the books as the folder answers for, after which [`Self::check_silence`] tells whether it fell silent.
@@ -143,13 +143,15 @@ impl BookReader {
             });
         }
         let not_reached = self.refusals.not_reached.load(Ordering::Relaxed);
-        let left = unread.saturating_add(not_reached);
+        let left = unread
+            .saturating_sub(self.late.count_left_to_last())
+            .saturating_add(not_reached);
         if self.has_refused() && left > 0 {
             return Err(LibraryError::FolderReadsRefused {
                 path: self.target.folder.clone(),
                 unread,
                 left,
-                late: self.refusals.late().clone(),
+                late: self.late.not_read(),
             });
         }
         Ok(())
@@ -204,8 +206,8 @@ impl BookReader {
             {
                 warn_unreadable(found, error);
             }
-            if is_timed_out(book) {
-                self.refusals.late().insert(found.path.clone());
+            if !is_not_reached(book) {
+                self.late.note_read(&found.path, is_timed_out(book));
             }
         }
         if self.silence.has_fallen() {
@@ -215,7 +217,13 @@ impl BookReader {
         if self.has_refused() {
             tracing::warn!(folder = %self.target.folder.display(), "stop reading a folder until an earlier read is answered");
             read.resize_with(batch.len(), || Err(UnreadableBook::NotReached));
-            let not_reached = read.iter().filter(|book| is_not_reached(book)).count();
+            let not_reached = batch
+                .iter()
+                .zip(&read)
+                .filter(|(found, book)| {
+                    is_not_reached(book) && !self.late.is_left_to_last(&found.path)
+                })
+                .count();
             self.refusals
                 .not_reached
                 .fetch_add(saturating_u32(not_reached), Ordering::Relaxed);

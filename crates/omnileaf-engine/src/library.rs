@@ -86,6 +86,7 @@ use crate::{
     file_type::HiddenFileTypes,
     folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId, ScanStarter},
     history::whole_seconds,
+    late_books::LateBooks,
     library_book::kind_and_numbers,
     library_changes::CatalogWritten,
     library_folder::{FolderShown, folder_location, root_folder},
@@ -210,10 +211,14 @@ struct RescanRequest {
     removed_books: RemovedBooks,
     kept: ResultKept,
     series_renames: SeriesRenames,
-    /// How many books the scan it finishes had left, of which it must leave fewer to be finished by itself in turn.
-    left_before: Option<u32>,
+    /// What the scan it finishes had left, of which it must leave less to be finished by itself in turn.
+    left_before: Option<BooksLeft>,
+    idle_repeats: u32,
     read_last: BTreeSet<PathBuf>,
 }
+
+/// Each asks a slow app for books not asked for yet and waits up to a minute for them, so a scan asks for no longer than ten minutes with nothing read.
+const MOST_IDLE_REPEATS: u32 = 10;
 
 impl RescanRequest {
     const UNASKED: Self = Self {
@@ -221,6 +226,7 @@ impl RescanRequest {
         kept: ResultKept::Never,
         series_renames: SeriesRenames::Detect,
         left_before: None,
+        idle_repeats: 0,
         read_last: BTreeSet::new(),
     };
 
@@ -247,7 +253,8 @@ impl RescanRequest {
             removed_books: scan.removed_books,
             kept: scan.kept,
             series_renames: scan.series_renames,
-            left_before: Some(scan.left),
+            left_before: Some(BooksLeft::of(scan.left, &scan.late)),
+            idle_repeats: scan.idle_repeats,
             read_last: scan.late,
         }
     }
@@ -265,20 +272,49 @@ impl RescanRequest {
                 _ => SeriesRenames::Skip,
             },
             left_before: self.left_before,
+            idle_repeats: self.idle_repeats,
             read_last: scan.late,
         }
     }
 
     fn left_unfinished(&self, left: Left) -> Option<UnfinishedScan> {
-        let got_on = self.left_before.is_none_or(|before| left.books < before);
-        got_on.then(|| UnfinishedScan {
+        let left_now = BooksLeft::of(left.books, &left.late);
+        let idle_repeats = match self.left_before {
+            Some(before) if left_now >= before => return None,
+            Some(before) if left_now.in_all() >= before.in_all() => {
+                self.idle_repeats.saturating_add(1)
+            }
+            _ => 0,
+        };
+        (idle_repeats < MOST_IDLE_REPEATS).then(|| UnfinishedScan {
             removed_books: self.removed_books.clone(),
             kept: self.kept,
             series_renames: self.series_renames,
             left: left.books,
-            late: self.read_last.union(&left.late).cloned().collect(),
+            idle_repeats,
+            late: left.late,
             refused_by: left.refused_by,
         })
+    }
+}
+
+/// How many books a scan left, fewer once it leaves fewer of the others or as many of them and fewer late ones.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct BooksLeft {
+    others: u32,
+    late: u32,
+}
+
+impl BooksLeft {
+    fn of(others: u32, late: &BTreeSet<PathBuf>) -> Self {
+        Self {
+            others,
+            late: saturating_u32(late.len()),
+        }
+    }
+
+    const fn in_all(self) -> u32 {
+        self.others.saturating_add(self.late)
     }
 }
 
@@ -290,12 +326,14 @@ struct Left {
 }
 
 impl Left {
-    const UNLISTED: Self = Self::by_giving_way(u32::MAX);
+    const fn unlisted(late: BTreeSet<PathBuf>) -> Self {
+        Self::by_giving_way(u32::MAX, late)
+    }
 
-    const fn by_giving_way(books: u32) -> Self {
+    const fn by_giving_way(books: u32, late: BTreeSet<PathBuf>) -> Self {
         Self {
             books,
-            late: BTreeSet::new(),
+            late,
             refused_by: None,
         }
     }
@@ -3581,7 +3619,8 @@ impl Library {
             .unless_wanted_from_silent(&files.storage, walking)
             .await
         else {
-            self.leave_to_others(FolderId(root), how, Left::UNLISTED);
+            let left = Left::unlisted(how.read_last.clone());
+            self.leave_to_others(FolderId(root), how, left);
             return Ok(Rescan {
                 cut_short: Some(CutShort::BeforeListing),
                 ..RescanOutcome::Unreachable.into()
@@ -3643,7 +3682,7 @@ impl Library {
         };
         match unfinished {
             Some(Unfinished::GaveWay { left }) => {
-                self.leave_to_others(id, &how, Left::by_giving_way(left));
+                self.leave_to_others(id, &how, Left::by_giving_way(left, BTreeSet::new()));
             }
             Some(Unfinished::Refused(refusal)) => {
                 self.leave_until_answered(id, &how, refusal, storage);
@@ -3681,6 +3720,7 @@ impl Library {
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<Rescan, LibraryError> {
         let (id, storage) = (FolderId(target.root), Arc::clone(&target.storage));
+        let late = LateBooks::met_before(how.read_last.clone());
         let mut unread = 0;
         let mut on_progress = self.noting_writes(on_progress);
         let rescanning = Box::pin(rescan(
@@ -3690,7 +3730,7 @@ impl Library {
             RescanWork {
                 removed_books: &how.removed_books,
                 series_renames: how.series_renames,
-                read_last: &how.read_last,
+                late: late.clone(),
                 moves,
             },
             |progress| {
@@ -3715,7 +3755,9 @@ impl Library {
             return rescanned;
         }
         self.store.database().settle_volume_counts().await?;
-        self.leave_to_others(id, how, Left::by_giving_way(unread));
+        let others = unread.saturating_sub(late.count_left_to_last());
+        let left = Left::by_giving_way(others, late.not_read());
+        self.leave_to_others(id, how, left);
         Ok(Rescan {
             cut_short: Some(CutShort::AfterListing {
                 unread,
@@ -4475,6 +4517,54 @@ fn file_to_show(book: &BookToRead) -> Option<PathBuf> {
         RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => {
             Some(root_folder(&book.root).join(&book.location))
         }
+    }
+}
+
+#[cfg(test)]
+mod repeat_tests {
+    use super::{Left, MOST_IDLE_REPEATS, PathBuf, RescanRequest};
+
+    const BOOKS: u32 = 100;
+
+    /// How many repeats in a row a folder gets when each scan leaves what `left_by` tells of the scans before it.
+    fn repeats(left_by: impl Fn(u32) -> Left) -> u32 {
+        let mut scan = RescanRequest::UNASKED;
+        let mut repeats = 0;
+        while let Some(unfinished) = scan.left_unfinished(left_by(repeats)) {
+            scan = RescanRequest::finishing(unfinished);
+            repeats += 1;
+        }
+        repeats
+    }
+
+    fn left_after(books_read: u32, late: u32) -> Left {
+        Left {
+            books: BOOKS.saturating_sub(books_read + late),
+            late: (0..late)
+                .map(|book| PathBuf::from(book.to_string()))
+                .collect(),
+            refused_by: None,
+        }
+    }
+
+    #[test]
+    fn a_folder_whose_every_book_comes_late_is_repeated_only_so_often() {
+        assert_eq!(repeats(|scan| left_after(0, scan + 1)), MOST_IDLE_REPEATS);
+    }
+
+    #[test]
+    fn a_folder_of_which_each_repeat_reads_a_book_is_repeated_until_none_is_left() {
+        let scans_until_none_is_left = BOOKS / 2 + 1;
+
+        assert_eq!(
+            repeats(|scan| left_after(scan, scan + 1)),
+            scans_until_none_is_left
+        );
+    }
+
+    #[test]
+    fn a_folder_that_leaves_as_many_books_as_before_is_not_repeated_again() {
+        assert_eq!(repeats(|_| left_after(0, 1)), 1);
     }
 }
 

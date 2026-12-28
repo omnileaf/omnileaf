@@ -36,6 +36,7 @@ mod home_folder_setting;
 mod home_move;
 mod ipc_brand;
 mod lane;
+mod late_books;
 mod library;
 mod library_backup;
 mod library_book;

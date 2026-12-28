@@ -20,7 +20,7 @@ use std::{
 };
 
 use numbered_shelf::{NumberedShelf, Reading, SERIES, TREE, volume};
-use omnileaf_engine::FileChanges;
+use omnileaf_engine::{AndroidTree, FileChanges, RootLocator, TreeUri};
 use omnileaf_formats::{fingerprint_book, pages_digest};
 use omnileaf_sync_proto::BookId;
 use omnileaf_testkit::{Compression, colliding_books};
@@ -541,6 +541,23 @@ async fn hands_reading_over_beside_a_folder_of_images_that_cannot_be_opened() {
 }
 
 #[tokio::test]
+async fn hands_reading_over_beside_an_empty_file() {
+    let shelf = NumberedShelf::new("replaced-beside-empty", 2).await;
+    shelf.read(1).await;
+    shelf.put_bytes(&shelf.path(&volume(3)), &[]);
+    shelf.put(&shelf.path(&volume(1)), NEW);
+
+    let changes = shelf.rescan().await;
+
+    assert_eq!(changes.unreadable_books, Some(1));
+    let read = Reading::of(shelf.book(1));
+    assert_eq!(
+        shelf.readings(),
+        BTreeMap::from([(shelf.book(1), read.clone()), (shelf.book(NEW), read)])
+    );
+}
+
+#[tokio::test]
 async fn hands_reading_over_beside_a_half_written_file_whose_book_was_found_nowhere_else() {
     let shelf = NumberedShelf::new("replaced-beside-half-written", 2).await;
     shelf.read(1).await;
@@ -963,6 +980,25 @@ async fn files_a_book_where_it_was_renamed_while_a_copy_of_it_is_touched() {
             ..FileChanges::default()
         }
     );
+}
+
+#[tokio::test]
+async fn invariant_a_refused_look_at_a_folder_chosen_again_gives_no_reading_away() {
+    let name = "replaced-chosen-again-refused";
+    let tree = TreeOfFolder::over(ScratchFolder::new(&format!("{name}-comics")), TREE);
+    let shelf = NumberedShelf::in_a_tree(name, 2, &tree).await;
+    shelf.read(1).await;
+    shelf.put(&shelf.path(&volume(1)), NEW);
+    tree.refuse_details_once(Path::new(TREE).join(volume(1)));
+    let elsewhere = TreeUri::parse("content://documents.test/tree/elsewhere".to_owned()).unwrap();
+    let elsewhere = AndroidTree::new(elsewhere, TREE.to_owned(), String::new()).unwrap();
+
+    let chosen = RootLocator::AndroidTree(elsewhere);
+    let rescan = shelf.library.relocate_folder(shelf.folders[0].id, chosen);
+    rescan.await.unwrap();
+
+    assert!(tree.has_refused_details());
+    shelf.assert_read_only(&[1]);
 }
 
 #[tokio::test]

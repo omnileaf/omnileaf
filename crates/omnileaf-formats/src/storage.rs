@@ -22,6 +22,10 @@ pub trait Storage: fmt::Debug + Send + Sync {
     fn details_now(&self, _path: &Path) -> io::Result<Option<Details>> {
         Ok(None)
     }
+    /// Whether `details` answers for `path` without opening the file.
+    fn tells_details(&self, _path: &Path) -> bool {
+        true
+    }
     fn open(&self, file: &Path) -> io::Result<StoredFile>;
     /// Whether what holds `folder` still answers something small asked of it now, which tells one file that never comes from a storage that has fallen silent.
     fn still_answers(&self, folder: &Path) -> bool {
