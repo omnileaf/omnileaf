@@ -7,7 +7,11 @@ import {
 } from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { pageShownScript } from "./page-shown.ts";
-import { FIRST_SERIES_COVER, ON_THE_BOOK } from "./sample-book.ts";
+import {
+  FIRST_SERIES_COVER,
+  ON_THE_BOOK,
+  showTheBooks,
+} from "./sample-book.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
 const BACK_KEY = 4;
@@ -47,6 +51,7 @@ const SETTINGS_CLOSED =
 const OUTSIDE_READER = "return !location.pathname.startsWith('/read/');";
 
 async function openBook(session: Session, volume: number): Promise<void> {
+  await showTheBooks(session);
   await clickWhenShown(
     session,
     xpath(

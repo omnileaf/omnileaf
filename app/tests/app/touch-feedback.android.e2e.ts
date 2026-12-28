@@ -6,7 +6,11 @@ import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { finger } from "./finger.ts";
 import { appVibrations } from "./haptics.ts";
 import { pageShownScript } from "./page-shown.ts";
-import { FIRST_SERIES_COVER, ON_THE_BOOK } from "./sample-book.ts";
+import {
+  FIRST_SERIES_COVER,
+  ON_THE_BOOK,
+  showTheBooks,
+} from "./sample-book.ts";
 import { type Locator, xpath } from "./webdriver.ts";
 
 const BACK_KEY = 4;
@@ -151,6 +155,7 @@ describeOnEmulator("touch feedback on a phone", (appSession) => {
 
   async function openVolume(volume: number): Promise<void> {
     await clickWhenShown(appSession(), FIRST_SERIES_COVER);
+    await showTheBooks(appSession());
     await clickWhenShown(
       appSession(),
       xpath(
