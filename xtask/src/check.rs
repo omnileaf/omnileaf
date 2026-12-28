@@ -31,6 +31,7 @@ pub(crate) struct Step {
 }
 
 pub(crate) const TEST: &str = "test";
+const ANDROID_TESTS: &str = "android tests";
 
 pub(crate) const STEPS: &[Step] = &[
     Step {
@@ -632,7 +633,7 @@ pub(crate) const STEPS: &[Step] = &[
         ],
     },
     Step {
-        name: "android tests",
+        name: ANDROID_TESTS,
         group: Group::Android,
         program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "test:android"],
@@ -755,10 +756,19 @@ pub(crate) fn narrow<'a>(
         .collect())
 }
 
+/// The option a step takes to run one part of its tests, if it can be split.
+pub(crate) fn partition_option(step: &Step) -> Option<&'static str> {
+    match step.name {
+        TEST => Some("--partition"),
+        ANDROID_TESTS => Some("--shard"),
+        _ => None,
+    }
+}
+
 pub(crate) fn args_with_partition<'a>(step: &'a Step, partition: Option<&'a str>) -> Vec<&'a str> {
     let mut args = step.args.to_vec();
-    if let Some(partition) = partition.filter(|_| step.name == TEST) {
-        args.extend(["--partition", partition]);
+    if let (Some(option), Some(partition)) = (partition_option(step), partition) {
+        args.extend([option, partition]);
     }
     args
 }
@@ -1236,6 +1246,13 @@ mod tests {
         let args = args_with_partition(step(Group::Rust, "test"), Some("hash:2/3"));
 
         assert_eq!(args.last_chunk(), Some(&["--partition", "hash:2/3"]));
+    }
+
+    #[test]
+    fn runs_only_its_partition_of_the_android_tests() {
+        let args = args_with_partition(step(Group::Android, "android tests"), Some("2/2"));
+
+        assert_eq!(args.last_chunk(), Some(&["--shard", "2/2"]));
     }
 
     #[test]

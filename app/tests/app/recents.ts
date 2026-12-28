@@ -8,6 +8,8 @@ import { pollUntil } from "./webdriver.ts";
 
 const RECENTS_KEY = "APP_SWITCH";
 const SYSTEM_TIMEOUT_MS = 30_000;
+/** Longer than the launcher takes to open an app from its card. */
+const TAP_ANSWERED_MS = 5000;
 const FOCUSED_WINDOW = /mCurrentFocus=Window\{[^}]*\}/u;
 const LAUNCHER = /launcher/iu;
 const COVER_ID = "app:id/recents_cover";
@@ -75,12 +77,23 @@ export async function isPageCovered(): Promise<boolean> {
   return views.includes(COVER_ID);
 }
 
+/** Taps again when the app has not come, since Android drops a touch while the key that opened recent apps is still waiting for a window. */
 export async function tapTheCard(): Promise<void> {
   const { width, height } = await screenNow();
-  await adbShell(
-    "input",
-    "tap",
-    String(Math.round(width / 2)),
-    String(Math.round(height / 2)),
+  const middle = [width / 2, height / 2].map((at) => String(Math.round(at)));
+  let tapAt = 0;
+  await pollUntil(
+    async () => {
+      if (await isAppFocused()) {
+        return true;
+      }
+      if (performance.now() >= tapAt) {
+        await adbShell("input", "tap", ...middle);
+        tapAt = performance.now() + TAP_ANSWERED_MS;
+      }
+      return undefined;
+    },
+    SYSTEM_TIMEOUT_MS,
+    "the app opened from its card",
   );
 }

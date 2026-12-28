@@ -25,10 +25,10 @@ mod atspi {
     const BUS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
     pub(super) async fn is_running() -> bool {
-        let bus = match connection::Builder::session() {
-            Ok(builder) => builder.method_timeout(BUS_TIMEOUT).build().await,
-            Err(error) => Err(error),
-        };
+        let bus = connection::Builder::session()
+            .method_timeout(BUS_TIMEOUT)
+            .build()
+            .await;
         screen_reader_enabled(bus, Some(STATUS_SERVICE)).await
     }
 
@@ -62,8 +62,8 @@ mod atspi {
                 &(STATUS_INTERFACE, SCREEN_READER_PROPERTY),
             )
             .await?;
-        let value: zbus::zvariant::OwnedValue = reply.body().deserialize()?;
-        Ok(bool::try_from(&*value)?)
+        let value: zbus::OwnedVariant = reply.body().deserialize()?;
+        bool::try_from(&*value)
     }
 
     #[cfg(test)]
@@ -86,11 +86,11 @@ mod atspi {
 
         fn asked_of_bus(status: Status) -> bool {
             let (service_end, app_end) = UnixStream::pair().expect("a socket pair");
-            let service = connection::Builder::async_io_unix_stream(service_end)
+            let service = connection::Builder::unix_stream(service_end)
                 .server(Guid::generate())
-                .and_then(|service| service.p2p().serve_at(STATUS_PATH, status))
-                .expect("a bus to serve");
-            let app = connection::Builder::async_io_unix_stream(app_end).p2p();
+                .p2p()
+                .serve_at(STATUS_PATH, status);
+            let app = connection::Builder::unix_stream(app_end).p2p();
 
             tauri::async_runtime::block_on(async move {
                 let service = tauri::async_runtime::spawn(service.build());
@@ -116,7 +116,7 @@ mod atspi {
         #[test]
         fn finds_no_screen_reader_on_a_bus_it_cannot_reach() {
             let unreachable = connection::Builder::address("unix:path=/nonexistent/omnileaf-bus");
-            let bus = tauri::async_runtime::block_on(async { unreachable?.build().await });
+            let bus = tauri::async_runtime::block_on(unreachable.build());
 
             let running =
                 tauri::async_runtime::block_on(screen_reader_enabled(bus, Some(STATUS_SERVICE)));

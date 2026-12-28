@@ -12,6 +12,7 @@ import {
 import { withoutKeptActivities } from "./always-finish.ts";
 import {
   ANDROID_MAIN_ACTIVITY,
+  ANDROID_TEST_APP_ID,
   ANDROID_TEST_MAIN_COMPONENT,
   adbShell,
   androidSetting,
@@ -58,6 +59,9 @@ const DRAWN = 0.9;
 const ANIMATED = "1";
 const SIDEWAYS = "1";
 const TURNED_BY_HAND = "0";
+const APP_DETAILS = "android.settings.APPLICATION_DETAILS_SETTINGS";
+const APP_PACKAGE = `package:${ANDROID_TEST_APP_ID}`;
+const SETTINGS_APP = "com.android.settings";
 const LEFT_THE_FRONT = "wm_on_top_resumed_lost_called";
 const LOCK_COVERS =
   'return window.__TAURI_INTERNALS__.invoke("app_lock_covering");';
@@ -104,12 +108,28 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     await adbShell("input", "keyevent", key);
   }
 
+  /** Asks more than once, and never waits on one start, since another app still opening can hold it up or take the front straight after. */
   async function comeBack(): Promise<void> {
     await adbShell("cmd", "statusbar", "collapse");
-    if (!(await isAppFocused())) {
-      await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
-      await waitForAppFocus(true);
-    }
+    await pollUntil(
+      async () => {
+        if (await isAppFocused()) {
+          return true;
+        }
+        await adbShell("am", "start", "-n", ANDROID_TEST_MAIN_COMPONENT);
+        return undefined;
+      },
+      SYSTEM_TIMEOUT_MS,
+      "the app in use",
+    );
+  }
+
+  /** Pressing Recents twice switches to this app, which opens anew in several steps since Android has stopped it. */
+  async function leaveAnotherAppInRecents(): Promise<void> {
+    await adbShell("am", "start", "-W", "-a", APP_DETAILS, "-d", APP_PACKAGE);
+    await waitForAppFocus(false);
+    await comeBack();
+    await adbShell("am", "force-stop", SETTINGS_APP);
   }
 
   /** Android's launcher can leave the card half off a small screen the first time recent apps opens after a start. */
@@ -192,16 +212,18 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     },
   );
 
-  test(
-    "gives the page back when Back or Recents closes recent apps",
+  test.each(["BACK", "APP_SWITCH"])(
+    "gives the page back when %s closes recent apps with another app in them",
     { timeout: TEST_TIMEOUT_MS },
-    async () => {
-      for (const key of ["BACK", "APP_SWITCH"]) {
-        expect(await openRecents()).toBe(PLAIN);
-        await press(key);
-        await comeBack();
-        await expectThePageShown();
-      }
+    async (key) => {
+      await leaveAnotherAppInRecents();
+      expect(await openRecents()).toBe(PLAIN);
+
+      await press(key);
+
+      await stillScreen();
+      await comeBack();
+      await expectThePageShown();
     },
   );
 

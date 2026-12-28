@@ -37,9 +37,9 @@ mod linux {
         tauri::async_runtime::block_on(bus_offers_file_chooser(connection::Builder::session()))
     }
 
-    async fn bus_offers_file_chooser(bus: zbus::Result<connection::Builder<'_>>) -> bool {
+    async fn bus_offers_file_chooser(bus: connection::Builder<'_>) -> bool {
         let answer = async {
-            let bus = bus?.method_timeout(PORTAL_ANSWER_TIMEOUT).build().await?;
+            let bus = bus.method_timeout(PORTAL_ANSWER_TIMEOUT).build().await?;
             bus.call_method(
                 Some(PORTAL),
                 PORTAL_PATH,
@@ -98,20 +98,19 @@ mod linux {
         }
 
         fn offered_by_portal(
-            serve: impl FnOnce(
-                connection::Builder<'static>,
-            ) -> zbus::Result<connection::Builder<'static>>,
+            serve: impl FnOnce(connection::Builder<'static>) -> connection::Builder<'static>,
         ) -> bool {
             let (portal_end, app_end) = UnixStream::pair().expect("a socket pair");
-            let portal = connection::Builder::async_io_unix_stream(portal_end)
-                .server(Guid::generate())
-                .and_then(|portal| serve(portal.p2p()))
-                .expect("a portal to serve");
-            let app = connection::Builder::async_io_unix_stream(app_end).p2p();
+            let portal = serve(
+                connection::Builder::unix_stream(portal_end)
+                    .server(Guid::generate())
+                    .p2p(),
+            );
+            let app = connection::Builder::unix_stream(app_end).p2p();
 
             tauri::async_runtime::block_on(async move {
                 let portal = tauri::async_runtime::spawn(portal.build());
-                let offered = bus_offers_file_chooser(Ok(app)).await;
+                let offered = bus_offers_file_chooser(app).await;
                 let _portal_connection = portal
                     .await
                     .expect("the portal task")
