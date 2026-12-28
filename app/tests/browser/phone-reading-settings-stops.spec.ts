@@ -36,6 +36,9 @@ const GENERIC = 0.6;
 const FIRST_ROW = 60;
 const TOUCH_TARGET = 48;
 const BACK_PROGRESS = 0.7;
+const RESTING_FRAMES = 10;
+const LAST_STEP_SHARE = 0.03;
+const SHARE_A_MS = 1 / 400;
 const backSwipes = new BackSwipes();
 const backend = { ...DEFAULT_BACKEND, watchBackSwipes: backSwipes.watch };
 
@@ -70,6 +73,53 @@ async function expectHeight(sheet: Locator, share: number): Promise<void> {
       return box.y + box.height;
     })
     .toBeCloseTo(height, 0);
+}
+
+async function closeSettings(
+  sheet: Locator,
+  platform: string | undefined,
+): Promise<void> {
+  await sheet
+    .getByRole("button", {
+      name: platform === "ios" ? "Done" : "Close reading settings",
+      exact: true,
+    })
+    .tap();
+}
+
+interface PreviewFrame {
+  readonly at: number;
+  readonly share: number;
+}
+
+/** Notes how much of its full width the page has, frame by frame, until it has stood at full size for a while. */
+function previewFrames(page: Page): Promise<PreviewFrame[]> {
+  return page.evaluate(
+    (restingFrames) =>
+      new Promise<PreviewFrame[]>((done) => {
+        const preview = document.querySelector<HTMLElement>(
+          "[data-reader-preview]",
+        );
+        if (preview === null) {
+          throw new Error("the reader shows no page");
+        }
+        const frames: PreviewFrame[] = [];
+        let resting = 0;
+        const note = (): void => {
+          const share =
+            preview.getBoundingClientRect().width / preview.offsetWidth;
+          frames.push({ at: Number(document.timeline.currentTime), share });
+          resting = share === 1 ? resting + 1 : 0;
+          if (resting < restingFrames) {
+            requestAnimationFrame(note);
+          } else {
+            done(frames);
+          }
+        };
+        requestAnimationFrame(note);
+      }),
+    RESTING_FRAMES,
+  );
 }
 
 function showControls(page: Page): Locator {
@@ -235,6 +285,44 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
         "aria-valuetext",
         /^Page 14 /,
       );
+    });
+
+    test("grows the page to its full size without a last step when closed", async ({
+      page,
+      platform,
+    }) => {
+      const sheet = await openSettings(page);
+      const watched = previewFrames(page);
+      await closeSettings(sheet, platform);
+      const frames = await watched;
+
+      const start = frames[0]?.share ?? 1;
+      const full = frames.findIndex(({ share }) => share === 1);
+      const before = frames[full - 1];
+      const at = frames[full]?.at ?? 0;
+      expect(start).toBeLessThan(1 - MEDIUM + LAST_STEP_SHARE);
+      expect(before?.share).toBeGreaterThan(start);
+      expect(1 - (before?.share ?? 0)).toBeLessThan(
+        LAST_STEP_SHARE + (at - (before?.at ?? 0)) * SHARE_A_MS,
+      );
+      const shares = frames.map(({ share }) => share);
+      expect(shares).toEqual(shares.toSorted((one, other) => one - other));
+      await expect(sheet).toBeHidden();
+    });
+
+    test("puts the page at its full size at once when closed with reduced motion", async ({
+      page,
+      platform,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const sheet = await openSettings(page);
+      const watched = previewFrames(page);
+      await closeSettings(sheet, platform);
+
+      const shares = (await watched).map(({ share }) => share);
+      expect(shares[0]).toBeLessThan(1 - MEDIUM + LAST_STEP_SHARE);
+      expect(new Set(shares).size).toBe(2);
+      await expect(sheet).toBeHidden();
     });
 
     test("keeps a zoomed page at the same pan position after resizing and closing", async ({
