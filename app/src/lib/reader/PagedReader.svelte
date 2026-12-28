@@ -1223,6 +1223,14 @@
   );
   const showsStripGuide = $derived(showsReaderGuide && isStrip);
 
+  $effect(() => {
+    if (showsReaderGuide) {
+      untrack(() => {
+        controls.hide();
+      });
+    }
+  });
+
   function closeReaderGuide(): void {
     settings.rememberDefaultPageTurn();
     seenOnce(guideKey).see();

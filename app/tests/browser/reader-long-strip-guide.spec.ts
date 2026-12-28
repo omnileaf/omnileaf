@@ -20,6 +20,8 @@ const STRIP_FOUND_KEY = `omnileaf.stripFound.${BOOK_SERIES_ID}`;
 const STRIP_GUIDE_KEY = "omnileaf.readerGuide.strip";
 
 const TALL_PAGES = tallStripBackend(DEFAULT_BACKEND);
+const ON_ITS_SIDE = { width: 952, height: 426 };
+const INSIDE_THE_TOP_BAR = 40;
 const CARD_LIFT = 16;
 const BAND_LABEL_INSET = 16;
 const CARD_PADDING = 16;
@@ -132,6 +134,38 @@ test(
     await page.keyboard.press("Escape");
     await expect(mode).toHaveCount(0);
     await expect(stripFound(page)).toBeVisible();
+  },
+);
+
+test(
+  "shows how to scroll with the controls away once settings beside the page are closed, and a tap at the top closes it",
+  { tag: "@native" },
+  async ({ page, isMobile }) => {
+    test.skip(!isMobile, "a phone or tablet on its side");
+    await page.setViewportSize(ON_ITS_SIDE);
+    await openStrip(page);
+    await stripFound(page).getByRole("button", { name: "Change" }).tap();
+    const settings = page.getByRole("complementary", {
+      name: "Reading settings",
+    });
+    await expect(settings).toBeVisible();
+
+    await settings.getByRole("button", { name: /^Close/u }).tap();
+
+    await expect(guide(page)).toBeVisible();
+    await framesPassed(page);
+    expect(
+      await page
+        .locator('[data-tap-zones] > button[aria-label="Show the controls"]')
+        .count(),
+    ).toBe(1);
+    await page.touchscreen.tap(ON_ITS_SIDE.width / 2, INSIDE_THE_TOP_BAR);
+    await expect(guide(page)).toHaveCount(0);
+    expect(
+      await page
+        .locator("[data-strip]")
+        .evaluate((element) => element.scrollTop),
+    ).toBe(0);
   },
 );
 
