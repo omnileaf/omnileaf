@@ -1,7 +1,9 @@
 import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
 import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
 
-export type SliderLayout = "panel" | "card" | "beside" | "above";
+import { SHEET_ROW, SHEET_ROW_LABEL } from "./sheet-row-look.ts";
+
+export type SliderLayout = "panel" | "card" | "beside" | "above" | "atRowEnd";
 
 export interface SliderLayoutLook {
   readonly list: string;
@@ -34,6 +36,12 @@ const SLIDER_LAYOUTS = {
     row: "flex flex-col gap-sm py-setting-grid-pad",
     control: undefined,
     label: FILTER_SETTING_LABEL_TYPE,
+  },
+  atRowEnd: {
+    list: "flex flex-col",
+    row: SHEET_ROW,
+    control: "ms-auto flex-1 basis-sheet-slider-room max-inline-sheet-slider",
+    label: SHEET_ROW_LABEL,
   },
 } as const satisfies Record<SliderLayout, SliderLayoutLook>;
 

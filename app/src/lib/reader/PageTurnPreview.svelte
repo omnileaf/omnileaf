@@ -1,18 +1,25 @@
 <script lang="ts">
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { canSlidePageTurn, slideTiming } from "./page-flight.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
+  import { SHEET_ROW, SHEET_ROW_LABEL } from "./sheet-row-look.ts";
   import type { PageTurnStyle } from "./reader-settings.svelte.ts";
   import type { ReadingDirection } from "./reading-direction.svelte.ts";
 
   let {
     speed,
     direction,
-  }: { speed: PageTurnStyle; direction: ReadingDirection } = $props();
+    isRow = false,
+  }: {
+    speed: PageTurnStyle;
+    direction: ReadingDirection;
+    isRow?: boolean;
+  } = $props();
 
   const chrome = getReaderChrome();
   const animations = getAnimationsSetting();
@@ -91,7 +98,7 @@
   </div>
 {/snippet}
 
-<div class="col-span-full flex flex-wrap items-center justify-end gap-sm">
+{#snippet preview()}
   <div
     aria-hidden="true"
     data-page-turn-preview
@@ -119,13 +126,28 @@
       {/if}
     </div>
   </div>
-  <Button
+{/snippet}
+
+{#if isRow}
+  <button
     type="button"
-    variant="outline"
-    size="small"
-    class="wrap-anywhere whitespace-normal max-inline-full min-inline-none touch:min-block-touch-target"
+    class={[SHEET_ROW, "text-start inline-full", ROW_FOCUS_RING]}
     onclick={replay}
   >
-    {m.reader_page_turn_replay()}
-  </Button>
-</div>
+    <span class={SHEET_ROW_LABEL}>{m.reader_page_turn_replay()}</span>
+    {@render preview()}
+  </button>
+{:else}
+  <div class="col-span-full flex flex-wrap items-center justify-end gap-sm">
+    {@render preview()}
+    <Button
+      type="button"
+      variant="outline"
+      size="small"
+      class="wrap-anywhere whitespace-normal max-inline-full min-inline-none touch:min-block-touch-target"
+      onclick={replay}
+    >
+      {m.reader_page_turn_replay()}
+    </Button>
+  </div>
+{/if}

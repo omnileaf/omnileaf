@@ -361,12 +361,14 @@ test(
       .getByRole("button", { name: pseudo.reader_settings, exact: true })
       .click();
     const fit = page.getByRole("combobox", {
-      name: pseudo.reader_fit,
+      name: pseudo.reader_fit_page_to,
       exact: true,
     });
 
     await fit.press("Enter");
-    const menu = page.getByRole("listbox", { name: pseudo.reader_fit });
+    const menu = page.getByRole("listbox", {
+      name: pseudo.reader_fit_page_to,
+    });
     const option = menu.getByRole("option", {
       name: pseudo.reader_fit_original,
       exact: true,
@@ -689,7 +691,9 @@ test("keeps rotation when fit, filter and background preferences change", async 
   await page.getByRole("button", { name: "Rotate", exact: true }).click();
   await expect(artwork).toHaveCSS("rotate", "90deg");
 
-  await page.getByRole("combobox", { name: "Fit", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Fit page to", exact: true })
+    .click();
   await page.getByRole("option", { name: "Width", exact: true }).click();
   await expect(artwork).toHaveCSS("rotate", "90deg");
 

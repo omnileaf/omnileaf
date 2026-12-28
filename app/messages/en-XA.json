@@ -2145,6 +2145,7 @@
     }
   ],
   "series_time_left": "⟦{where} · áƀöûţ {time} ļéƒţ íñ ţĥé šéŕíéš·················⟧",
+  "series_time_left_short": "⟦{where} · ļéšš ţĥáñ á ɱíñûţé ļéƒţ íñ ţĥé šéŕíéš···················⟧",
   "series_continue_how_far": "⟦{title}, {where}·······⟧",
   "series_strip_just_started": "⟦ĵûšţ šţáŕţéð·····⟧",
   "series_strip_quarter_in": "⟦á ǫûáŕţéŕ íñ·····⟧",
@@ -2971,6 +2972,7 @@
   "reader_settings_tab_notes": "⟦Ñöţéš··⟧",
   "reader_lock_progress": "⟦Ļöçķ þŕöĝŕéšš······⟧",
   "reader_lock_progress_help": "⟦Ɓŕöŵšé ŵíţĥöûţ šáṽíñĝ þŕöĝŕéšš. Ûñļöçķ ţö ŕéţûŕñ ţö ŵĥéŕé ýöû ŵéŕé.···························⟧",
+  "reader_lock_progress_saved": "⟦Šáṽéð áţ þáĝé {page}. Ɓŕöŵšé ƒŕééļý. Ûñļöçķ ţö ŕéţûŕñ.······················⟧",
   "reader_unlock_progress": "⟦Ûñļöçķ áñð ŕéţûŕñ·······⟧",
   "reader_locked_end": "⟦Éñð öƒ {title}······⟧",
   "reader_progress_locked": "⟦Þŕöĝŕéšš ļöçķéð······⟧",
@@ -2999,6 +3001,7 @@
   "reader_session_resume": "⟦Ŕéšûɱé···⟧",
   "reader_session_reset": "⟦Ŕéšéţ··⟧",
   "reader_session_finished": "⟦Ţíɱé’š ûþ. Ķééþ ŕéáðíñĝ öŕ ţáķé á ƀŕéáķ.················⟧",
+  "reader_session_stays_open": "⟦Ŵĥéñ ţíɱé íš ûþ, ýöûŕ ƀööķ šţáýš öþéñ.················⟧",
   "reader_back_on_page": [
     {
       "declarations": [
@@ -3041,7 +3044,9 @@
   "reader_page_turn_help_short": "⟦Áñíɱáţéð ţûŕñš ƒöļļöŵ ýöûŕ ƒíñĝéŕ.··············⟧",
   "reader_screen_title": "⟦Šçŕééñ···⟧",
   "reader_orientation": "⟦Öŕíéñţáţíöñ þŕéƒéŕéñçé·········⟧",
+  "reader_orientation_row": "⟦Öŕíéñţáţíöñ·····⟧",
   "reader_orientation_help": "⟦Ýöûŕ ðéṽíçé ɱáý öṽéŕŕíðé ţĥíš þŕéƒéŕéñçé.·················⟧",
+  "reader_orientation_until_left": "⟦Ûñţíļ ýöû ļéáṽé ţĥé ŕéáðéŕ. Ýöûŕ ðéṽíçé ɱáý öṽéŕŕíðé íţ.·······················⟧",
   "reader_orientation_unavailable": "⟦Öŕíéñţáţíöñ þŕéƒéŕéñçéš áŕé ûñáṽáíļáƀļé íñ ţĥíš ŵíñðöŵ.······················⟧",
   "reader_orientation_system": "⟦Šýšţéɱ···⟧",
   "reader_orientation_portrait": "⟦Þöŕţŕáíţ····⟧",
@@ -3171,6 +3176,7 @@
   "reader_tap_zone_right": "⟦Ŕíĝĥţ··⟧",
   "reader_tap_zone_menu": "⟦Ṁéñû··⟧",
   "reader_tap_zones_swap": "⟦Çĥööšé áñ áçţíöñ ţö šŵáþ íţ ŵíţĥ ţĥé áçţíöñ íñ áñöţĥéŕ žöñé.························⟧",
+  "reader_tap_zones_swap_short": "⟦Çĥööšé áñ áçţíöñ ţö šŵáþ íţš þöšíţíöñ.················⟧",
   "reader_tap_zones_preview": "⟦Ţáþ žöñé þŕéṽíéŵ·······⟧",
   "reader_guide_zone_mapping": "⟦Ļéƒţ: {left}. Ṁíððļé: {middle}. Ŕíĝĥţ: {right}.···················⟧",
   "reader_tap_zones_off": "⟦Öƒƒ··⟧",
@@ -3290,6 +3296,7 @@
   "reader_layout_one_page": "⟦Öñé þáĝé····⟧",
   "reader_layout_two_pages": "⟦Ţŵö þáĝéš····⟧",
   "reader_fit": "⟦Ƒíţ··⟧",
+  "reader_fit_page_to": "⟦Ƒíţ þáĝé ţö·····⟧",
   "reader_fit_screen": "⟦Šçŕééñ···⟧",
   "reader_fit_width": "⟦Ŵíðţĥ··⟧",
   "reader_fit_height_choice": "⟦Ĥéíĝĥţ···⟧",

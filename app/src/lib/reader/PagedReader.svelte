@@ -9,6 +9,7 @@
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
+  import { coalescedMoves } from "#lib/components/long-press.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
@@ -38,6 +39,7 @@
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
+  import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -55,6 +57,7 @@
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
   import { canSlidePageTurn } from "#lib/reader/page-flight.ts";
+  import { FingerSpeed, PageGlide } from "#lib/reader/page-glide.ts";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
@@ -1817,6 +1820,13 @@
     turner.goTo(index);
   }
 
+  function thumbnailOf(index: number): string | undefined {
+    const page = book.pages[index];
+    return page === undefined || blanksPages
+      ? undefined
+      : omniUrl(page.thumbnail);
+  }
+
   function toggleProgressLock(isLocked: boolean): void {
     if (isLocked) {
       if (lockedProgress === undefined) {
@@ -2015,6 +2025,9 @@
   let zoomsLanded = 0;
   let zoomExpectation: ReturnType<typeof setTimeout> | undefined;
   let fingerPan: FingerPan | undefined;
+  const fingerSpeed = new FingerSpeed();
+  const glide = new PageGlide();
+  let glideStopper: number | undefined;
   let isUntouchedSincePagedInto = untrack(() => isPagedInto);
   let isSecondTapOfTheTurnIn = false;
 
@@ -2038,7 +2051,7 @@
     const wasSecondTapOfTheTurnIn = isSecondTapOfTheTurnIn;
     isSecondTapOfTheTurnIn = false;
     if (
-      !swipe.isClickASwipe() &&
+      !swipe.isClickASwipe(pointerIdOf(event)) &&
       !wasSecondTapOfTheTurnIn &&
       action !== undefined
     ) {
@@ -2066,7 +2079,7 @@
     const isNamed = pointerIdOf(event) !== undefined;
     presses = isZoomTap && !isNamed ? [] : pressesDueAfter(event);
     dropWaitingTap();
-    if (swipe.isClickASwipe()) {
+    if (swipe.isClickASwipe(pointerIdOf(event))) {
       return;
     }
     if (isZoomTap) {
@@ -2200,6 +2213,21 @@
     }
   }
 
+  function noteFingerSpeed(event: PointerEvent): void {
+    const moves = coalescedMoves(event);
+    for (const move of moves.length === 0 ? [event] : moves) {
+      fingerSpeed.moved(tapPointOf(move));
+    }
+  }
+
+  function glideOn(event: PointerEvent): void {
+    if (zoom > 1 && animations.moves("reader")) {
+      glide.start(fingerSpeed.liftedAt(event.timeStamp), (by) =>
+        zoom > 1 ? paged?.panBy(by) : undefined,
+      );
+    }
+  }
+
   function zoomOnDoubleTap(event: MouseEvent): void {
     if (isOffPages) {
       return;
@@ -2219,6 +2247,7 @@
     applyMouseZoomPoint = undefined;
     if (zoom > 1) {
       endZoomLanding();
+      swipe.countsFrom(performance.now());
       zoomTo(1);
       return;
     }
@@ -2305,8 +2334,12 @@
     const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
     const isSecondTap = isInWindow && waitingTap !== undefined;
     const { pointerId, clientX: x, clientY: y } = event;
-    presses = [{ pointerId, isInWindow, isSecondTap }, ...presses];
+    glideStopper = glide.isStoppedBy(event) ? pointerId : undefined;
+    if (glideStopper === undefined) {
+      presses = [{ pointerId, isInWindow, isSecondTap }, ...presses];
+    }
     fingerPan = zoomLanding === undefined ? undefined : { pointerId, x, y };
+    fingerSpeed.landed(tapPointOf(event));
     if (zoomLanding === "moving") {
       paged?.catchZoom({ x, y });
     }
@@ -2334,6 +2367,7 @@
 
   function onSwipeMove(event: PointerEvent): void {
     if (isPannedHere(event)) {
+      noteFingerSpeed(event);
       panUnderFinger(event);
       return;
     }
@@ -2362,6 +2396,7 @@
       }
       swipe.cancelled();
       settleSlide();
+      glideOn(event);
       return;
     }
     const isSwiper = swipe.isMadeBy(event);
@@ -2391,8 +2426,20 @@
     );
   }
 
+  function isClickOfGlideStopper(event: MouseEvent): boolean {
+    return (
+      glideStopper !== undefined &&
+      isPointerClick(event) &&
+      (pointerIdOf(event) ?? glideStopper) === glideStopper
+    );
+  }
+
   function swallowClickOfASwipe(event: MouseEvent): void {
-    if (swipe.isClickASwipe()) {
+    if (
+      swipe.isClickASwipe(pointerIdOf(event)) ||
+      isClickOfGlideStopper(event)
+    ) {
+      glideStopper = undefined;
       event.preventDefault();
       event.stopPropagation();
     }
@@ -2636,6 +2683,7 @@
       pages={bookmarkSession.pages}
       page={turner.shown}
       {pageCount}
+      thumbnail={thumbnailOf}
       pending={(index: number) => bookmarkSession.isPending([index])}
       onJump={(index: number) => {
         if (index >= pageCount) return;
@@ -3399,7 +3447,7 @@
       seriesTitle={named.seriesTitle}
       {canUseMyPace}
       progressLock={{
-        isOn: lockedProgress !== undefined,
+        savedPage: lockedProgress?.shown,
         onToggle: toggleProgressLock,
       }}
       onClose={() => {

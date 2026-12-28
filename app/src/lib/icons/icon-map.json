@@ -580,6 +580,10 @@
     "lucide": "tags",
     "material": "sell"
   },
+  "timer": {
+    "lucide": "timer",
+    "material": "timer"
+  },
   "trash": {
     "framework7": "trash",
     "lucide": "trash",

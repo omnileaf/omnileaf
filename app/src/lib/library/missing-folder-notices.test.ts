@@ -169,3 +169,28 @@ test("lets a missing folder's warnings make way for an Undo offer, as Needs atte
   expect(present.mock.calls[0]?.[3]).toEqual({ isInNeedsAttention: true });
   expect(show.mock.calls[0]?.[0].isInNeedsAttention).toBe(true);
 });
+
+test("is showing from the first missing folder until its notice is put away", () => {
+  const folderNotices = new MissingFolderNotices(
+    new Notices(),
+    UNUSED_HANDLERS,
+  );
+
+  expect(folderNotices.isShowing).toBe(false);
+  folderNotices.show([MISSING_SHARE]);
+  expect(folderNotices.isShowing).toBe(true);
+  folderNotices.show([]);
+  expect(folderNotices.isShowing).toBe(false);
+});
+
+test("never counts as showing where the page shows the folder in place", () => {
+  const folderNotices = new MissingFolderNotices(
+    new Notices(),
+    UNUSED_HANDLERS,
+    () => true,
+  );
+
+  folderNotices.show([MISSING_SHARE]);
+
+  expect(folderNotices.isShowing).toBe(false);
+});

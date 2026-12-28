@@ -64,6 +64,7 @@
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
+  import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
@@ -574,7 +575,11 @@
       title={wasCleared ? m.history_cleared_title() : m.history_empty_title()}
       body={wasCleared ? m.history_cleared_body() : m.history_empty_body()}
     >
-      <a href={resolve("/(app)")} class={[EMPTY_ACTION_GAP, goToLibraryLook]}>
+      <a
+        {@attach keepsRound}
+        href={resolve("/(app)")}
+        class={[EMPTY_ACTION_GAP, goToLibraryLook]}
+      >
         {#if platform === "android"}
           <Icon
             name="library"

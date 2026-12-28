@@ -25,6 +25,7 @@ import { overlaps, textClippedUnmarked } from "./text-fit.ts";
 
 const HELD_MS = 800;
 const CHIP_GAP_PX = 8;
+const TOUCH_TARGET = 48;
 const CHECK_FROM_SHEET_END = 35;
 const NARROW_PHONE_WIDTHS = [360, 320];
 const PHONE_HEIGHT = 800;
@@ -283,6 +284,69 @@ test.describe(
 
       await expectLabelsRestInsideFields(page, sheet);
     });
+
+    for (const { field, first, second, added } of [
+      {
+        field: "Add a tag",
+        first: "Aurora",
+        second: "Borealis",
+        added: (sheet: Locator, name: string) =>
+          sheet.getByRole("button", { name: `Remove ${name}` }),
+      },
+      {
+        field: "New category",
+        first: "Winter",
+        second: "Autumn",
+        added: (sheet: Locator, name: string) =>
+          sheet.getByRole("checkbox", { name, checked: true }),
+      },
+    ]) {
+      test(`adds a typed name with the plus in ${field}, ready for the next`, async ({
+        page,
+      }) => {
+        const sheet = await openLabels(page);
+        const box = sheet.getByRole("textbox", { name: field });
+        const plus = (name: string) =>
+          sheet.getByRole("button", { name: `Add ${name}`, exact: true });
+
+        for (const name of [first, second]) {
+          await box.fill(name);
+          await plus(name).tap();
+          await expect(added(sheet, name)).toBeVisible();
+          await expect(box).toHaveValue("");
+          await expect(box).toBeFocused();
+          await expect(plus(name)).toHaveCount(0);
+        }
+      });
+
+      test(`shows no plus in ${field} for a name of spaces`, async ({
+        page,
+      }) => {
+        const sheet = await openLabels(page);
+        const box = sheet.getByRole("textbox", { name: field });
+        const plus = box.locator("..").getByRole("button");
+
+        await box.fill("   ");
+        await expect(plus).toHaveCount(0);
+        await box.fill(first);
+        await expect(plus).toHaveCount(1);
+        const { x, y, width, height } = await boxOf(plus);
+        const reach = TOUCH_TARGET / 2 - 1;
+        const reached = await plus.evaluate(
+          (button, points) =>
+            points.map(([left, top]) =>
+              button.contains(document.elementFromPoint(left, top)),
+            ),
+          [
+            [x + width / 2 - reach, y + height / 2],
+            [x + width / 2 + reach, y + height / 2],
+            [x + width / 2, y + height / 2 - reach],
+            [x + width / 2, y + height / 2 + reach],
+          ] as const,
+        );
+        expect(reached).toEqual([true, true, true, true]);
+      });
+    }
 
     test("draws each tag as a 32px chip with an 8px corner, the one on every series filled with the soft accent", async ({
       page,

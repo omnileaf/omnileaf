@@ -121,6 +121,10 @@ export class MissingFolderNotices {
     private readonly isInline: () => boolean = () => false,
   ) {}
 
+  get isShowing(): boolean {
+    return this.#shown.size > 0;
+  }
+
   show(missing: readonly MissingFolder[]): void {
     const canHideAgain = currentPlatform() !== "android";
     const wanted = missing.filter(

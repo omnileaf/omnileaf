@@ -5,6 +5,7 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -13,13 +14,18 @@
     BOOKMARK_NOTE_LIMIT,
     bookmarkNoteText,
   } from "./bookmark-note-drafts.svelte.ts";
+  import { AskedImages } from "./asked-images.svelte.ts";
+  import { bookmarkNotesLook } from "./bookmark-notes-look.ts";
+  import { thumbnailLoads } from "./image-loads.svelte.ts";
   import type { BookmarkNotes } from "./reader-bookmarks.svelte.ts";
+  import { getReaderChrome } from "./reader-chrome.svelte.ts";
 
   let {
     notes,
     pages,
     page,
     pageCount,
+    thumbnail,
     pending,
     onJump,
     onRemove,
@@ -28,12 +34,17 @@
     pages: ReadonlySet<number>;
     page: number;
     pageCount: number;
+    thumbnail: (page: number) => string | undefined;
     pending: (page: number) => boolean;
     onJump: (page: number) => void;
     onRemove: (page: number) => void;
   } = $props();
 
+  const LABEL_ICON_SIZE = 17;
   const id = $props.id();
+  const chrome = getReaderChrome();
+  const look = $derived(bookmarkNotesLook(chrome.platform, chrome.width));
+  const pictures = new AskedImages(thumbnailLoads);
   const saved = $derived([...pages].toSorted((a, b) => a - b));
   const formats = $derived(new Intl.NumberFormat(getLocale()));
   const pageLabel = (index: number): string => formats.format(index + 1);
@@ -120,6 +131,10 @@
     }
   });
 
+  $effect(() => {
+    pictures.askFor(look.showsPictures ? [...visible] : []);
+  });
+
   const draft = $derived(notes.draft(page));
   const savedNote = $derived(noteAt(page));
   const isKept = $derived(pages.has(page));
@@ -128,6 +143,9 @@
   );
   const trimmed = $derived(bookmarkNoteText(text));
   const length = $derived(Array.from(trimmed).length);
+  const showsLength = $derived(
+    length >= BOOKMARK_NOTE_LIMIT - look.countsLastLetters,
+  );
   const tooLong = $derived(length > BOOKMARK_NOTE_LIMIT);
   const saving = $derived(draft?.status === "saving");
   const canEdit = $derived(
@@ -150,15 +168,38 @@
   }
 </script>
 
-<section class="flex flex-col gap-lg" aria-labelledby="{id}-saved">
-  <form class="flex flex-col gap-sm min-inline-none" onsubmit={save}>
-    <label for="{id}-note" class="text-label font-semibold">
-      {m.reader_bookmark_note_label({ page: pageLabel(page) })}
+{#snippet picture(index: number)}
+  {@const url = thumbnail(index)}
+  {#if url !== undefined}
+    <img
+      {@attach pictures.freshImage(index)}
+      {@attach pictures.loadWhenAsked(index, url)}
+      alt=""
+      decoding="async"
+      draggable="false"
+      class="aspect-note-picture shrink-0 rounded-result-cover bg-reader-page object-cover inline-2xl"
+    />
+  {/if}
+{/snippet}
+
+<section class={look.pane} aria-labelledby="{id}-saved">
+  <form class={look.form} onsubmit={save}>
+    <label for="{id}-note" class={look.label}>
+      {#if look.isHeadedByPage}
+        <Icon name="bookmark" size={LABEL_ICON_SIZE} />
+        {m.reader_bookmark_note_page({ page: pageLabel(page) })}
+      {:else}
+        {m.reader_bookmark_note_label({ page: pageLabel(page) })}
+      {/if}
     </label>
     <Textarea
       id="{id}-note"
       dir="auto"
       rows={3}
+      class={look.field}
+      aria-label={look.isHeadedByPage
+        ? m.reader_bookmark_note_label({ page: pageLabel(page) })
+        : undefined}
       value={text}
       disabled={!canEdit || pending(page) || saving}
       aria-describedby="{id}-length"
@@ -171,7 +212,11 @@
     />
     <p
       id="{id}-length"
-      class={["text-caption", tooLong ? "text-danger" : "text-muted"]}
+      class={[
+        look.note,
+        tooLong ? "text-danger" : "text-muted",
+        !showsLength && "sr-only",
+      ]}
     >
       {m.reader_bookmark_note_limit({
         count: formats.format(length),
@@ -179,11 +224,11 @@
       })}
     </p>
     {#if draft?.status === "failed"}
-      <p role="alert" class="text-caption text-danger">
+      <p role="alert" class={[look.note, "text-danger"]}>
         {m.reader_bookmark_note_save_failed()}
       </p>
     {:else if !canEdit && savedNote?.kind === "failed"}
-      <p role="alert" class="text-caption text-danger">
+      <p role="alert" class={[look.note, "text-danger"]}>
         {m.reader_bookmark_note_read_failed()}
       </p>
       <Button
@@ -198,7 +243,12 @@
       </Button>
     {/if}
     <div class="flex flex-wrap gap-sm">
-      <Button type="submit" disabled={!canSave} class="min-block-native-target">
+      <Button
+        type="submit"
+        variant={look.saveVariant}
+        disabled={!canSave}
+        class={["min-block-native-target", look.save]}
+      >
         {#if saving}
           {m.reader_bookmark_note_saving()}
         {:else if isKept}
@@ -223,41 +273,49 @@
     </div>
   </form>
 
-  <h3 id="{id}-saved" class="text-label font-semibold">
+  <h3 id="{id}-saved" class={look.heading}>
     {m.reader_bookmark_note_saved()}
   </h3>
   {#if saved.length === 0}
-    <p class="text-caption text-muted">{m.reader_bookmark_note_empty()}</p>
+    <p class={[look.note, "text-muted"]}>{m.reader_bookmark_note_empty()}</p>
   {:else}
-    <ul class="divide-y divide-border">
+    <ul class={look.list}>
       {#each saved as index (index)}
         {@const note = noteAt(index)}
         {@const isUnavailable = index >= pageCount}
-        <li {@attach observeNote(index)} class="flex items-start gap-sm">
+        <li {@attach observeNote(index)} class={look.row}>
           <button
             type="button"
-            class="flex flex-1 flex-col justify-center rounded-control py-sm text-start min-block-native-target min-inline-none focus-visible:outline-2 focus-visible:outline-accent"
+            class="flex flex-1 items-center gap-sm rounded-control py-sm text-start min-block-native-target min-inline-none focus-visible:outline-2 focus-visible:outline-accent"
             disabled={isUnavailable}
             onclick={() => {
               onJump(index);
             }}
           >
-            <span class="font-medium">
-              {m.reader_bookmark_note_page({ page: pageLabel(index) })}
+            {#if look.showsPictures && !isUnavailable}
+              {@render picture(index)}
+            {/if}
+            <span class="flex flex-1 flex-col min-inline-none">
+              <span class={look.page}>
+                {m.reader_bookmark_note_page({ page: pageLabel(index) })}
+              </span>
+              {#if isUnavailable}
+                <span class={[look.note, "text-muted"]}>
+                  {m.reader_bookmark_note_page_unavailable()}
+                </span>
+              {/if}
+              {#if note?.kind === "read" && note.text !== null}
+                <span
+                  dir="auto"
+                  class={[
+                    look.note,
+                    "wrap-anywhere whitespace-pre-wrap text-muted max-inline-full",
+                  ]}
+                >
+                  {note.text}
+                </span>
+              {/if}
             </span>
-            {#if isUnavailable}
-              <span class="text-caption text-muted">
-                {m.reader_bookmark_note_page_unavailable()}
-              </span>
-            {/if}
-            {#if note?.kind === "read" && note.text !== null}
-              <span
-                dir="auto"
-                class="text-caption wrap-anywhere whitespace-pre-wrap text-muted max-inline-full"
-              >
-                {note.text}
-              </span>
-            {/if}
           </button>
           <Button
             type="button"

@@ -3330,7 +3330,10 @@ export function sampleBackend(
     },
     seriesBooks: async (id, chosen, after) => {
       await seriesReady();
-      const series = seriesWith(id);
+      const series = locateSeries(id);
+      if (series === undefined) {
+        return { books: [], next: null };
+      }
       const books = booksOf(series)
         .map((_, index) => wireBook(series, index))
         .filter(

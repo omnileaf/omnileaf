@@ -10,6 +10,7 @@ import {
   servePages,
   tallStripBook,
 } from "./reader-book.ts";
+import { ReaderChoice } from "./reading-settings-tabs.ts";
 
 const SHARED = "omnileaf.readerSettings.all";
 const SERIES = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
@@ -300,7 +301,9 @@ test.describe("page filters", { tag: "@native" }, () => {
     await expect(setting(page)).toBeFocused();
     expect(await savedLook(page)).toEqual(initial);
 
-    await page.getByRole("radio", { name: /^This series/u }).click();
+    await new ReaderChoice(page.locator("[data-reader-settings]"), {
+      field: "Apply to",
+    }).choose("This series");
     const beforeApply = await savedLook(page);
     await choose(page, "Greyscale");
     await clickPreviewAction(page, "Apply filter");

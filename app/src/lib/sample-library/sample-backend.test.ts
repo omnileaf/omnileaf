@@ -537,6 +537,18 @@ test("shows a series with its books gone when asked to", async () => {
   ]);
 });
 
+test("lists no books of a series the library doesn't have", async () => {
+  const { backend } = backendFor();
+
+  const page = await backend.seriesBooks(
+    sampleSeriesId(99),
+    { shown: "all", direction: "ascending" },
+    null,
+  );
+
+  expect(page).toEqual({ books: [], next: null });
+});
+
 test("numbers each book from its title, as a volume or a chapter", async () => {
   const { backend } = backendFor();
   const firstOf = async (series: number) =>

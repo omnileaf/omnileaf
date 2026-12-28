@@ -8,7 +8,8 @@ import { ANDROID_SHEET_INLINE } from "#lib/settings/android-flush-look.ts";
 const TAB_COLUMNS =
   "mx-lg grid grid-flow-col auto-cols-[minmax(max-content,1fr)] scrollbar-none touch-pan-x overflow-x-auto";
 
-const LIST_START = "pbs-lg";
+/** With the touch target the sheet already keeps in view, this shows the whole first row at the low stop. */
+const FIRST_ROW_REST = "pbs-sheet-first-row-rest";
 
 export interface ReadingSettingsTabsLook {
   readonly list: string;
@@ -48,8 +49,8 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     header: "flex items-center ps-lg pe-sm pbs-md",
     title: "flex-1 text-title font-semibold",
     body: ANDROID_SHEET_INLINE,
-    list: LIST_START,
-    listMinimum: LIST_START,
+    list: "",
+    listMinimum: FIRST_ROW_REST,
     height: "keyboard-shown:min-block-reader-sheet",
     surface: "shadow-android-level-1",
     tabs: {

@@ -9,6 +9,7 @@
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
 
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
+  import SheetChoiceRow from "./SheetChoiceRow.svelte";
 
   interface ChoiceOption<Value> {
     readonly value: Value;
@@ -61,93 +62,117 @@
   const labelType = $derived(
     isPills ? FILTER_SETTING_LABEL_TYPE : "text-small font-medium",
   );
+  const rowChoices = $derived(
+    choices.map(({ value, label, phoneLabel, disabled = false }) => ({
+      value,
+      label: phoneLabel ?? label,
+      disabled,
+    })),
+  );
   const disabledValues = $derived(
     choices.filter((choice) => choice.disabled).map((choice) => choice.value),
   );
 </script>
 
-<div
-  data-slot="setting-row"
-  class={[
-    "flex flex-col gap-sm py-setting-grid-pad",
-    !isPills &&
-      (hint !== undefined || isInline) &&
-      "grid grid-cols-setting-grid items-center gap-x-md min-block-setting-grid-row",
-    !isStacked &&
+{#snippet settingRow()}
+  <div
+    data-slot="setting-row"
+    class={[
+      "flex flex-col gap-sm py-setting-grid-pad",
       !isPills &&
-      "expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md expanded:min-block-setting-grid-row",
-    className,
-  ]}
->
-  {#if hint === undefined}
-    <p {id} class={labelType}>{label}</p>
-  {:else}
-    <div class="flex flex-col gap-2xs">
+        (hint !== undefined || isInline) &&
+        "grid grid-cols-setting-grid items-center gap-x-md min-block-setting-grid-row",
+      !isStacked &&
+        !isPills &&
+        "expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md expanded:min-block-setting-grid-row",
+      className,
+    ]}
+  >
+    {#if hint === undefined}
       <p {id} class={labelType}>{label}</p>
-      <p class="text-detail text-muted">{hint}</p>
-    </div>
-  {/if}
-  {#if isPills}
-    <SegmentedControl
-      options={values}
-      {labels}
-      {chosen}
-      disabledOptions={disabledValues}
-      labelledBy={id}
-      {describedBy}
-      isFullWidth
-      {onChoose}
-    />
-  {:else}
-    <ToggleGroup
-      aria-labelledby={id}
-      aria-describedby={describedBy}
-      class={[
-        hint === undefined && !isInline && "inline-full",
-        isInline && "inline-setting-control",
-        !isStacked && "expanded:inline-setting-control",
-      ]}
-      bind:value={
-        () => chosen,
-        (value: string) => {
-          const choice = choices.find((candidate) => candidate.value === value);
-          if (choice !== undefined) {
-            onChoose(choice.value);
+    {:else}
+      <div class="flex flex-col gap-2xs">
+        <p {id} class={labelType}>{label}</p>
+        <p class="text-detail text-muted">{hint}</p>
+      </div>
+    {/if}
+    {#if isPills}
+      <SegmentedControl
+        options={values}
+        {labels}
+        {chosen}
+        disabledOptions={disabledValues}
+        labelledBy={id}
+        {describedBy}
+        isFullWidth
+        {onChoose}
+      />
+    {:else}
+      <ToggleGroup
+        aria-labelledby={id}
+        aria-describedby={describedBy}
+        class={[
+          hint === undefined && !isInline && "inline-full",
+          isInline && "inline-setting-control",
+          !isStacked && "expanded:inline-setting-control",
+        ]}
+        bind:value={
+          () => chosen,
+          (value: string) => {
+            const choice = choices.find(
+              (candidate) => candidate.value === value,
+            );
+            if (choice !== undefined) {
+              onChoose(choice.value);
+            }
           }
         }
-      }
-    >
-      {#each choices as choice (choice.value)}
-        <ToggleGroupItem
-          value={choice.value}
-          disabled={choice.disabled}
-          data-label={choice.phoneLabel === undefined
-            ? choice.label
-            : undefined}
-          class="grow"
-        >
-          {#if choice.phoneLabel === undefined}
-            {choice.label}
-          {:else}
-            <span
-              data-label={choice.phoneLabel}
-              class="room-for-semibold-label items-center expanded:hidden"
-            >
-              {choice.phoneLabel}
-            </span>
-            <span
-              data-label={choice.label}
-              class="hidden items-center expanded:room-for-semibold-label"
-            >
+      >
+        {#each choices as choice (choice.value)}
+          <ToggleGroupItem
+            value={choice.value}
+            disabled={choice.disabled}
+            data-label={choice.phoneLabel === undefined
+              ? choice.label
+              : undefined}
+            class="grow"
+          >
+            {#if choice.phoneLabel === undefined}
               {choice.label}
-            </span>
-          {/if}
-        </ToggleGroupItem>
-      {/each}
-    </ToggleGroup>
-  {/if}
+            {:else}
+              <span
+                data-label={choice.phoneLabel}
+                class="room-for-semibold-label items-center expanded:hidden"
+              >
+                {choice.phoneLabel}
+              </span>
+              <span
+                data-label={choice.label}
+                class="hidden items-center expanded:room-for-semibold-label"
+              >
+                {choice.label}
+              </span>
+            {/if}
+          </ToggleGroupItem>
+        {/each}
+      </ToggleGroup>
+    {/if}
+    {@render children?.()}
+    {#if note !== undefined}
+      <p id={noteId} class={noteClass}>{note}</p>
+    {/if}
+  </div>
+{/snippet}
+
+{#if control === "rows"}
+  <SheetChoiceRow
+    {label}
+    {note}
+    choices={rowChoices}
+    value={chosen}
+    {onChoose}
+  />
   {@render children?.()}
-  {#if note !== undefined}
-    <p id={noteId} class={noteClass}>{note}</p>
-  {/if}
-</div>
+{:else}
+  {@render settingRow()}
+{/if}

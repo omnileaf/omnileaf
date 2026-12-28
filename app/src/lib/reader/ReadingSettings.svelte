@@ -3,7 +3,6 @@
   import { Dialog } from "bits-ui";
   import { onMount, tick } from "svelte";
   import { on } from "svelte/events";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -21,7 +20,6 @@
   } from "#lib/notices/notices.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
-  import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { Snippet } from "svelte";
@@ -34,6 +32,7 @@
     readerButton,
     readerIconSize,
   } from "./reader-bar.ts";
+  import type { ProgressLock } from "./progress-lock.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import type { ReaderSettings } from "./reader-settings.svelte.ts";
   import ReadingSettingsContent from "./ReadingSettingsContent.svelte";
@@ -70,9 +69,7 @@
     reading: SeriesReadingDirection;
     seriesTitle: string;
     canUseMyPace: boolean;
-    progressLock?:
-      | { readonly isOn: boolean; readonly onToggle: (isOn: boolean) => void }
-      | undefined;
+    progressLock?: ProgressLock | undefined;
     onClose: () => void;
     onReaderHeight?: ((height: number) => void) | undefined;
     onReturnToPage?: (() => void) | undefined;
@@ -119,10 +116,9 @@
         },
   );
 
-  const isWide = new MediaQuery(EXPANDED_QUERY);
   const titleId = $props.id();
   const chrome = getReaderChrome();
-  const isAside = $derived(isWide.current || chrome.isCommandBar);
+  const isAside = $derived(chrome.width === "expanded" || chrome.isCommandBar);
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
@@ -170,7 +166,7 @@
       );
       current
         ?.querySelector<HTMLElement>(
-          '[role="radio"][aria-checked="true"], [role="status"][tabindex="-1"]',
+          '[role="radio"][aria-checked="true"], [role="combobox"], [role="status"][tabindex="-1"]',
         )
         ?.focus({ preventScroll: true });
     });

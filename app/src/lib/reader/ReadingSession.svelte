@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
-  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -12,7 +12,8 @@
     type SessionDuration,
     type SessionTimer,
   } from "./session-timer.svelte.ts";
-  import { SHEET_SELECT } from "./sheet-select-look.ts";
+  import SheetChoiceRow from "./SheetChoiceRow.svelte";
+  import { SHEET_ROW_NOTE } from "./sheet-row-look.ts";
 
   let {
     timer,
@@ -25,6 +26,7 @@
   } = $props();
 
   const id = $props.id();
+  const TIMER_ICON_SIZE = 20;
   const SECONDS_PER_MINUTE = 60;
   const TARGET = "min-block-touch-target min-inline-touch-target";
   const number = new Intl.NumberFormat(getLocale());
@@ -71,14 +73,7 @@
   });
 </script>
 
-<section aria-labelledby="{id}-session" class="mbs-xl flex flex-col gap-sm">
-  <h3 id="{id}-session" class={heading}>{m.reader_session_title()}</h3>
-  <div class="flex flex-wrap items-baseline justify-between gap-x-md">
-    <span class="text-small">{m.reader_session_timer()}</span>
-    <span aria-hidden="true" class="text-body font-semibold tabular-nums">
-      {clock}
-    </span>
-  </div>
+{#snippet timeLeft()}
   <Progress
     aria-label={m.reader_session_remaining()}
     aria-valuetext={timeValue}
@@ -87,14 +82,64 @@
     track="continuous"
     class="*:transition-none!"
   />
-  {#if control === "pills"}
-    <OutlinedSelect
-      {...SHEET_SELECT}
-      {...select}
-      label={m.reader_session_duration()}
-      class={["my-sm", isRunning && "opacity-50"]}
-    />
-  {:else}
+{/snippet}
+
+{#if control === "rows"}
+  <section aria-labelledby="{id}-session" class="flex flex-col">
+    <h3 id="{id}-session" class={heading}>{m.reader_session_title()}</h3>
+    <div
+      class="mbs-xs mbe-sm flex flex-col gap-md rounded-sheet-timer border border-border p-lg"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-x-md">
+        <span class="flex items-center gap-sm text-body tracking-normal">
+          <Icon name="timer" size={TIMER_ICON_SIZE} />
+          {m.reader_session_timer()}
+        </span>
+        <span
+          aria-hidden="true"
+          class="text-headline font-medium tracking-normal tabular-nums"
+        >
+          {clock}
+        </span>
+      </div>
+      {@render timeLeft()}
+    </div>
+    <SheetChoiceRow {...select} label={m.reader_session_duration()} />
+    <div class="flex flex-wrap items-center gap-xs pbs-md">
+      <Button
+        type="button"
+        variant="primary"
+        class="flex-1 min-block-native-target"
+        onclick={() => {
+          timer.toggle();
+        }}
+      >
+        <Icon name={isRunning ? "pause" : "play"} />
+        {actions[timer.phase]()}
+      </Button>
+      <Button
+        type="button"
+        variant="plain"
+        class="min-block-native-target"
+        onclick={() => {
+          timer.reset();
+        }}
+      >
+        {m.reader_session_reset()}
+      </Button>
+    </div>
+    <p class={SHEET_ROW_NOTE}>{m.reader_session_stays_open()}</p>
+  </section>
+{:else}
+  <section aria-labelledby="{id}-session" class="mbs-xl flex flex-col gap-sm">
+    <h3 id="{id}-session" class={heading}>{m.reader_session_title()}</h3>
+    <div class="flex flex-wrap items-baseline justify-between gap-x-md">
+      <span class="text-small">{m.reader_session_timer()}</span>
+      <span aria-hidden="true" class="text-body font-semibold tabular-nums">
+        {clock}
+      </span>
+    </div>
+    {@render timeLeft()}
     <div class="flex flex-wrap items-center justify-between gap-sm">
       <label id="{id}-label" for={select.id} class="text-small font-medium">
         {m.reader_session_duration()}
@@ -108,27 +153,27 @@
         optionClass={TARGET}
       />
     </div>
-  {/if}
-  <div class="flex flex-wrap gap-sm">
-    <Button
-      type="button"
-      variant="primary"
-      class={TARGET}
-      onclick={() => {
-        timer.toggle();
-      }}
-    >
-      {actions[timer.phase]()}
-    </Button>
-    <Button
-      type="button"
-      variant="secondary"
-      class={TARGET}
-      onclick={() => {
-        timer.reset();
-      }}
-    >
-      {m.reader_session_reset()}
-    </Button>
-  </div>
-</section>
+    <div class="flex flex-wrap gap-sm">
+      <Button
+        type="button"
+        variant="primary"
+        class={TARGET}
+        onclick={() => {
+          timer.toggle();
+        }}
+      >
+        {actions[timer.phase]()}
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        class={TARGET}
+        onclick={() => {
+          timer.reset();
+        }}
+      >
+        {m.reader_session_reset()}
+      </Button>
+    </div>
+  </section>
+{/if}

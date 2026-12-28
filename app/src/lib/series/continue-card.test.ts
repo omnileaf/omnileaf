@@ -9,6 +9,7 @@ import {
   placeInChapter,
   SERIES_CONTINUE_WORDS,
   VOLUME_CONTINUE_WORDS,
+  withSeriesTimeLeft,
 } from "./continue-card.ts";
 
 function seriesOf(
@@ -149,4 +150,17 @@ test("says the page of a long strip's chapter whose pages aren't counted", () =>
 
 test("names only the chapter of a long strip when no page is known", () => {
   expect(longStripWhere("Chapter 138", null, 64)).toBe("Chapter 138");
+});
+
+test("says about how long the series has left, or less than a minute", () => {
+  const words = [2 * 3600 + 40 * 60, 60, 59, 0].map((seconds) =>
+    withSeriesTimeLeft("page 14 of 192", seconds),
+  );
+
+  expect(words).toEqual([
+    "page 14 of 192 · about 2 h 40 min left in the series",
+    "page 14 of 192 · about 1 min left in the series",
+    "page 14 of 192 · less than a minute left in the series",
+    "page 14 of 192 · less than a minute left in the series",
+  ]);
 });

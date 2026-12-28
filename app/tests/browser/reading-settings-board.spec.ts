@@ -23,7 +23,7 @@ const PANEL_WIDTH = 368;
 const CONTROL_WIDTH = { wide: 208, narrow: 228 } as const;
 const ROW_GRID_CONTROLS = [
   ["group", "Page layout"],
-  ["combobox", "Fit"],
+  ["combobox", "Fit page to"],
   ["group", "Background"],
   ["group", "Controls"],
 ] as const;

@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
@@ -48,6 +50,20 @@ const PAST_DOUBLE_TAP_MS = 400;
 const SIDEWAYS = { width: 844, height: 390 };
 const ZOOMS_WATCHED = 5;
 const BOUNCE_SHARE = 0.12;
+const TOUCH_EVERY_MS = 10;
+const TOUCHES_IN_A_FLICK = 8;
+const HELD_STILL_MS = 120;
+const DOWN_THE_SCREEN = { x: 0, y: 1_000 };
+const ON_ITS_SIDE = { width: 844, height: 390 };
+const UP_THE_SCREEN = { x: 0, y: -1_000 };
+const FAST_ASIDE = { x: -3_000, y: 0 };
+const FAST_DOWN = { x: 0, y: 4_000 };
+/** What the browser takes from a finger's way before it scrolls. */
+const TOUCH_SLOP_PX = 15;
+const GLIDE_TOLERANCE_SHARE = 0.15;
+const LEAST_GLIDE_PX = 100;
+const PART_OF_A_GLIDE_PX = 20;
+const STILL_FRAMES = 12;
 
 type Place = readonly [
   left: number,
@@ -902,7 +918,7 @@ test.describe("a double tap on a phone", { tag: "@native" }, () => {
     await holdMotionAt(page, PART_WAY_MS);
     const sheet = await openSettings(page);
 
-    const fit = sheet.getByRole("combobox", { name: "Fit" });
+    const fit = sheet.getByRole("combobox", { name: "Fit page to" });
     await fit.click();
     await page.getByRole("option", { name: "Width" }).click();
     await expect(fit).toHaveText(/Width/u);
@@ -1052,5 +1068,308 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     await expect(
       page.getByRole("button", { name: "Show the controls" }),
     ).toBeVisible();
+  });
+
+  /** Flicks at a set speed, whatever the machine does, since each touch says when it was made. */
+  async function flick(
+    page: Page,
+    from: Point,
+    speed: Point,
+    {
+      heldStillMs = 0,
+      onceDown,
+    }: {
+      readonly heldStillMs?: number;
+      readonly onceDown?: () => Promise<void>;
+    } = {},
+  ): Promise<void> {
+    const session = await page.context().newCDPSession(page);
+    let startedAt = Date.now();
+    const sent: Promise<unknown>[] = [];
+    const touch = async (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      afterMs: number,
+      movedMs = afterMs,
+    ): Promise<void> => {
+      await delay(Math.max(0, startedAt + afterMs - Date.now()));
+      sent.push(
+        session.send("Input.dispatchTouchEvent", {
+          type,
+          timestamp: (startedAt + afterMs) / 1_000,
+          touchPoints:
+            type === "touchEnd"
+              ? []
+              : [
+                  {
+                    x: from.x + (speed.x * movedMs) / 1_000,
+                    y: from.y + (speed.y * movedMs) / 1_000,
+                  },
+                ],
+        }),
+      );
+    };
+    await touch("touchStart", 0);
+    if (onceDown !== undefined) {
+      await Promise.all(sent);
+      await onceDown();
+      startedAt = Date.now();
+    }
+    for (let move = 1; move <= TOUCHES_IN_A_FLICK; move += 1) {
+      await touch("touchMove", move * TOUCH_EVERY_MS);
+    }
+    await touch(
+      "touchEnd",
+      TOUCHES_IN_A_FLICK * TOUCH_EVERY_MS + 1 + heldStillMs,
+    );
+    await Promise.all(sent);
+    await session.detach();
+  }
+
+  /** Waits until the page is drawn in one place for several frames, and says where. */
+  async function placeAtRest(page: Page): Promise<Place> {
+    await artwork(page, 1).evaluate(
+      (image, wanted) =>
+        new Promise<void>((rested) => {
+          let last = "";
+          let still = 0;
+          const look = (): void => {
+            const box = image.parentElement?.getBoundingClientRect();
+            const place = JSON.stringify(box);
+            still = place === last ? still + 1 : 0;
+            last = place;
+            if (still === wanted) {
+              rested();
+              return;
+            }
+            requestAnimationFrame(look);
+          };
+          look();
+        }),
+      STILL_FRAMES,
+    );
+    return placeOf(page);
+  }
+
+  /** Waits, frame by frame, until the zoom's own motion is over. */
+  async function motionOver(page: Page): Promise<void> {
+    await artwork(page, 1).evaluate(
+      () =>
+        new Promise<void>((over) => {
+          const look = (): void => {
+            if (document.getAnimations().length > 0) {
+              requestAnimationFrame(look);
+              return;
+            }
+            over();
+          };
+          look();
+        }),
+    );
+  }
+
+  /** Zooms in low on the page, which leaves it the most room to be moved down. */
+  async function zoomInLow(page: Page): Promise<Point> {
+    const at = await pointAt(page, 0.5, 0.8);
+    await doubleTap(page, at);
+    return at;
+  }
+
+  /** Lands a finger on a page still growing and flicks once it has grown, so that only the glide is left to move it. */
+  async function flickOnceGrown(page: Page): Promise<void> {
+    await openReader(page, { held: false });
+    await flick(page, await zoomInLow(page), DOWN_THE_SCREEN, {
+      onceDown: () => motionOver(page),
+    });
+  }
+
+  async function topAfterGliding(page: Page): Promise<number> {
+    await flickOnceGrown(page);
+    const [, top] = await placeAtRest(page);
+    return top;
+  }
+
+  for (const isSlow of [false, true]) {
+    test(`glides on after a flick made on the way to the zoom on ${isSlow ? "a slow phone" : "a phone"}, as far as once it rests`, async ({
+      page,
+    }) => {
+      const topAfterFlick = async (
+        made: "early" | "atRest",
+        heldStillMs = 0,
+      ): Promise<number> => {
+        await openReader(page, { held: false });
+        const session = isSlow ? await slowed(page) : undefined;
+        const at = await zoomInLow(page);
+        if (made === "atRest") {
+          await expect(zoomed(page)).toBeVisible();
+          await placeAtRest(page);
+          await waitPastDoubleTap(page);
+        }
+        await flick(page, at, DOWN_THE_SCREEN, { heldStillMs });
+        const [, top] = await placeAtRest(page);
+        await session?.detach();
+        return top;
+      };
+
+      const followed = await topAfterFlick("early", HELD_STILL_MS);
+      const early = await topAfterFlick("early");
+      const atRest = await topAfterFlick("atRest");
+
+      const glided = early - followed;
+      expect(glided).toBeGreaterThan(LEAST_GLIDE_PX);
+      expect(Math.abs(early - atRest)).toBeLessThan(
+        TOUCH_SLOP_PX + glided * GLIDE_TOLERANCE_SHARE,
+      );
+    });
+  }
+
+  for (const [edge, speed] of [
+    ["side", FAST_ASIDE],
+    ["top", FAST_DOWN],
+  ] as const) {
+    test(`stops a fast flick at the page's ${edge} and stays on the page`, async ({
+      page,
+    }) => {
+      await openReader(page, { held: false });
+      const at = await pointAt(page, 0.5, 0.5);
+      await doubleTap(page, at);
+
+      await flick(page, at, speed);
+
+      const [left, top, width] = await placeAtRest(page);
+      const screen = await boxOf(reader(page));
+      if (edge === "side") {
+        expect(left + width).toBeCloseTo(screen.x + screen.width, 0);
+      } else {
+        expect(top).toBeCloseTo(screen.y, 0);
+      }
+      await expect(zoomed(page)).toBeVisible();
+    });
+  }
+
+  test("stops a glide under the next touch, which does nothing else", async ({
+    page,
+  }) => {
+    const unstopped = await topAfterGliding(page);
+    await flickOnceGrown(page);
+
+    const side = await pointAt(page, 0.95, 0.5);
+    await page.touchscreen.tap(side.x, side.y);
+    const [, stoppedAt] = await placeOf(page);
+
+    expect(stoppedAt).toBeLessThan(unstopped - PART_OF_A_GLIDE_PX);
+    const [, top] = await placeAtRest(page);
+    expect(top).toBeCloseTo(stoppedAt, 0);
+    await waitPastDoubleTap(page);
+    await expect(zoomed(page)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Show the controls" }),
+    ).toBeVisible();
+  });
+
+  test("leaves the page where a flick ends once motion is reduced", async ({
+    page,
+  }) => {
+    await openReader(page, { held: false });
+    const at = await zoomInLow(page);
+    let before = 0;
+
+    await flick(page, at, DOWN_THE_SCREEN, {
+      onceDown: async () => {
+        await reduceMotion(page, "reduce");
+        await motionOver(page);
+        [, before] = await placeAtRest(page);
+      },
+    });
+
+    const [, top] = await placeAtRest(page);
+    const flicked =
+      (DOWN_THE_SCREEN.y * TOUCHES_IN_A_FLICK * TOUCH_EVERY_MS) / 1_000;
+    expect(Math.abs(top - before - flicked)).toBeLessThan(NEAR_PX);
+  });
+
+  test("ends a glide under a key that leaves the page shown", async ({
+    page,
+  }) => {
+    const unstopped = await topAfterGliding(page);
+    await flickOnceGrown(page);
+
+    await page.keyboard.press("m");
+    const [, stoppedAt] = await placeOf(page);
+
+    expect(stoppedAt).toBeLessThan(unstopped - PART_OF_A_GLIDE_PX);
+    const [, top] = await placeAtRest(page);
+    expect(top).toBeCloseTo(stoppedAt, 0);
+  });
+
+  test("starts a page turned to during a glide at its top", async ({
+    page,
+  }) => {
+    await page.setViewportSize(ON_ITS_SIDE);
+    await openReader(page, { look: { fit: "width" }, held: false });
+    await doubleTap(page, await pointAt(page, 0.5, 0.5));
+    await flick(page, await pointAt(page, 0.5, 0.9), UP_THE_SCREEN, {
+      onceDown: () => motionOver(page),
+    });
+
+    await page
+      .getByRole("button", { name: "Next page" })
+      .first()
+      .dispatchEvent("click");
+
+    await expect(artwork(page, 2)).toBeVisible();
+    await delay(HELD_STILL_MS);
+    const [, top] = await placeOf(page, 2);
+    expect(top).toBeCloseTo((await boxOf(reader(page))).y, 0);
+  });
+
+  test("ignores the click an iPhone sends for the touch that stops a glide", async ({
+    page,
+  }) => {
+    await flickOnceGrown(page);
+    const nextPage = page.getByRole("button", { name: "Next page" }).first();
+    const side = await pointAt(page, 0.95, 0.5);
+    await page.touchscreen.tap(side.x, side.y);
+
+    await nextPage.dispatchEvent("click", { detail: 1 });
+    await framesPassed(page);
+    await expect(zoomed(page)).toBeVisible();
+
+    await waitPastDoubleTap(page);
+    await page.touchscreen.tap(side.x, side.y);
+    await expect(artwork(page, 2)).toBeVisible();
+  });
+
+  test("follows a late click from a touch before the one that stops a glide", async ({
+    page,
+  }) => {
+    await flickOnceGrown(page);
+    const nextPage = page.getByRole("button", { name: "Next page" }).first();
+    const side = await pointAt(page, 0.95, 0.5);
+    await page.touchscreen.tap(side.x, side.y);
+
+    await nextPage.evaluate((zone) =>
+      zone.dispatchEvent(
+        new PointerEvent("click", { bubbles: true, detail: 1, pointerId: 0 }),
+      ),
+    );
+
+    await expect(artwork(page, 2)).toBeVisible();
+  });
+
+  test("lets a screen reader turn the page after a drag stopped a glide", async ({
+    page,
+  }) => {
+    await flickOnceGrown(page);
+    await flick(page, await pointAt(page, 0.5, 0.8), DOWN_THE_SCREEN, {
+      heldStillMs: HELD_STILL_MS,
+    });
+    await placeAtRest(page);
+
+    await page
+      .getByRole("button", { name: "Next page" })
+      .first()
+      .dispatchEvent("click");
+
+    await expect(artwork(page, 2)).toBeVisible();
   });
 });

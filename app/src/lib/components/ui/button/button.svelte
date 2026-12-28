@@ -7,6 +7,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
+  import { ROUND_CORNER } from "./android-button.ts";
   import {
     type ButtonLook,
     type ButtonSize,
@@ -14,6 +15,7 @@
     buttonClasses,
     variantClasses,
   } from "./looks.ts";
+  import { keepsRound } from "./round-button.ts";
 
   type ButtonElementProps = Extract<
     ButtonPrimitive.RootProps,
@@ -63,6 +65,8 @@
           width: width.current,
         }),
   );
+  const isRound = $derived(!iconOnly && classes.includes(ROUND_CORNER));
+  $effect(() => (isRound && ref !== null ? keepsRound(ref) : undefined));
   const tooltip = $derived(
     platform === "ios" || disabled === true ? undefined : label,
   );

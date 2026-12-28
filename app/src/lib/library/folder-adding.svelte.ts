@@ -25,10 +25,13 @@ import {
 export type MayPick = () => Promise<boolean>;
 
 const ALWAYS_PICK: MayPick = () => Promise.resolve(true);
+const MOVABLE_AT_ONCE = (): Promise<void> => Promise.resolve();
 
 interface AddingOptions {
   readonly mayPick?: MayPick;
   readonly orders?: FolderOrderOffers;
+  /** Resolves once what an answer shows may move the page. */
+  readonly untilMovable?: () => Promise<void>;
 }
 
 export class FolderAdding implements FolderScanFollower {
@@ -36,6 +39,7 @@ export class FolderAdding implements FolderScanFollower {
   readonly #imports = new FollowedImports();
   readonly #orders: FolderOrderOffers;
   readonly #mayPick: MayPick;
+  readonly #untilMovable: () => Promise<void>;
   #isAsking = false;
   #isPicking = $state(false);
   #awaited: ScanId | undefined = $state();
@@ -47,10 +51,12 @@ export class FolderAdding implements FolderScanFollower {
     {
       mayPick = ALWAYS_PICK,
       orders = new FolderOrderOffers(),
+      untilMovable = MOVABLE_AT_ONCE,
     }: AddingOptions = {},
   ) {
     this.#mayPick = mayPick;
     this.#orders = orders;
+    this.#untilMovable = untilMovable;
   }
 
   get outcome(): FolderOutcome {
@@ -192,9 +198,15 @@ export class FolderAdding implements FolderScanFollower {
     linkedBefore?: FolderToLink,
   ): Promise<void> {
     this.#isPicking = true;
-    const result = await this.#orders.add(addFolder).finally(() => {
-      this.#isPicking = false;
-    });
+    const result = await this.#orders
+      .add(async () => {
+        const added = await addFolder();
+        await this.#untilMovable();
+        return added;
+      })
+      .finally(() => {
+        this.#isPicking = false;
+      });
     if (result.status === "error") {
       this.#fail(result.error.code, linkedBefore);
       return;

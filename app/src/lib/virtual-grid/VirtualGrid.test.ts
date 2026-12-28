@@ -6,6 +6,7 @@ import "../../app.css";
 
 import { followFontScale, SYSTEM_FONT_SCALE } from "#lib/page/display-modes.ts";
 
+import DroppedGridHarness from "./DroppedGridHarness.svelte";
 import type { GridRows, Reveal } from "./grid-keys";
 import { drawnAt, scaledDown } from "./scaled-down";
 import VirtualGrid from "./VirtualGrid.svelte";
@@ -1791,3 +1792,26 @@ test("lays out the first rows of a list of single rows while it is far below the
     .element(list.getByText("Sample 1", { exact: true }))
     .toBeInTheDocument();
 });
+
+test.each([
+  { from: "its start", scrolledBy: 0 },
+  { from: "further down", scrolledBy: 5_000 },
+])(
+  "goes quietly when its page drops what it lists as its items change, seen from $from",
+  async ({ scrolledBy }) => {
+    const owner = { items: samples(TEN_THOUSAND) };
+    const screen = await render(DroppedGridHarness, { owner, hides: 0, cell });
+    await expect
+      .element(screen.getByRole("list", { name: LABEL }))
+      .toBeVisible();
+    window.scrollTo(0, scrolledBy);
+    await settled();
+
+    await screen.rerender({ owner: undefined, hides: COLUMNS });
+
+    await expect.element(screen.getByText("Gone")).toBeVisible();
+    await expect
+      .element(screen.getByRole("list", { name: LABEL }))
+      .not.toBeInTheDocument();
+  },
+);

@@ -5,6 +5,7 @@
   import { TabsContent } from "#lib/components/ui/tabs/index.ts";
 
   import { m } from "#lib/paraglide/messages.js";
+  import { getLocale } from "#lib/paraglide/runtime.js";
   import DependentSettings from "#lib/settings/DependentSettings.svelte";
 
   import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
@@ -15,6 +16,7 @@
   import KeepScreenOnSwitch from "./KeepScreenOnSwitch.svelte";
   import PageFitSelect from "./PageFitSelect.svelte";
   import LightSliders from "./LightSliders.svelte";
+  import type { ProgressLock } from "./progress-lock.ts";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
   import { readerIconSize } from "./reader-bar.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
@@ -40,6 +42,8 @@
     type TapToScroll,
   } from "./reader-settings.svelte.ts";
   import SettingChoice from "./SettingChoice.svelte";
+  import { SHEET_ROW_ICON_SIZE } from "./sheet-row-look.ts";
+  import SheetBackgroundRow from "./SheetBackgroundRow.svelte";
   import SheetSwitchRow from "./SheetSwitchRow.svelte";
   import ShowPageCountSwitch from "./ShowPageCountSwitch.svelte";
   import SkipUpNextSwitch from "./SkipUpNextSwitch.svelte";
@@ -75,9 +79,7 @@
     onRotate?: (() => void) | undefined;
     canUseMyPace: boolean;
     timer: SessionTimer;
-    progressLock?:
-      | { readonly isOn: boolean; readonly onToggle: (isOn: boolean) => void }
-      | undefined;
+    progressLock?: ProgressLock | undefined;
   } = $props();
 
   const autoScrollChoice = $derived(
@@ -99,6 +101,18 @@
   );
   const control = $derived(content.control);
   const switchRow = $derived(content.switchRow);
+  const pageNumber = new Intl.NumberFormat(getLocale());
+  const lockNote = $derived(
+    progressLock?.savedPage === undefined
+      ? m.reader_lock_progress_help()
+      : m.reader_lock_progress_saved({
+          page: pageNumber.format(progressLock.savedPage + 1),
+        }),
+  );
+
+  function changeBackground(background: ReaderBackground): void {
+    settings.change("background", background);
+  }
 
   function closeSavingPreset(): void {
     isSavingPreset = false;
@@ -110,7 +124,10 @@
   {#if onRotate !== undefined}
     <button
       type="button"
-      class={[switchRow.row, "touch:min-block-native-target"]}
+      class={[
+        switchRow.row,
+        control !== "rows" && "touch:min-block-native-target",
+      ]}
       onclick={onRotate}
     >
       <span class={[switchRow.words, switchRow.label, "wrap-anywhere"]}>
@@ -118,7 +135,9 @@
       </span>
       <RotateCcw
         class="shrink-0 -scale-x-100"
-        size={readerIconSize(chrome.platform)}
+        size={control === "rows"
+          ? SHEET_ROW_ICON_SIZE
+          : readerIconSize(chrome.platform)}
         aria-hidden="true"
       />
     </button>
@@ -144,7 +163,6 @@
     {presets}
     target={presetTarget}
     {control}
-    class={content.firstRow}
     onSave={() => {
       isSavingPreset = true;
     }}
@@ -152,20 +170,22 @@
 {/snippet}
 
 {#snippet presetForm()}
-  <SaveReadingPreset
-    {presets}
-    target={presetTarget}
-    onClose={closeSavingPreset}
-  />
+  <div class={content.form}>
+    <SaveReadingPreset
+      {presets}
+      target={presetTarget}
+      {control}
+      onClose={closeSavingPreset}
+    />
+  </div>
 {/snippet}
 
-{#snippet applyToRow(rowClass?: string)}
+{#snippet applyToRow()}
   <ApplyToChoice
     {settings}
     {seriesTitle}
     {control}
     helper={isStrip ? content.helper : content.pagedNote}
-    {rowClass}
   />
 {/snippet}
 
@@ -189,11 +209,43 @@
   <ShowPageCountSwitch {settings} look={switchRow} />
 {/snippet}
 
-{#snippet screenRows()}
+{#snippet orientationRow()}
   {#if orientation !== undefined}
-    <ReaderOrientationChoice {orientation} />
+    <ReaderOrientationChoice
+      {orientation}
+      control={control === "rows" ? "rows" : "pills"}
+    />
   {/if}
+{/snippet}
+
+{#snippet keepScreenOnRow()}
   <KeepScreenOnSwitch {settings} look={switchRow} />
+{/snippet}
+
+{#snippet screenRows()}
+  {@render orientationRow()}
+  {@render keepScreenOnRow()}
+{/snippet}
+
+{#snippet backgroundRow()}
+  {#if control === "rows"}
+    <SheetBackgroundRow
+      background={look.background}
+      onChoose={changeBackground}
+    />
+  {:else}
+    <SettingChoice
+      {control}
+      label={m.reader_background()}
+      choices={[
+        { value: "black", label: m.reader_background_black() },
+        { value: "grey", label: m.reader_background_grey() },
+        { value: "white", label: m.reader_background_white() },
+      ]}
+      chosen={look.background}
+      onChoose={changeBackground}
+    />
+  {/if}
 {/snippet}
 
 {#snippet pagedChoices()}
@@ -229,19 +281,7 @@
     }}
   />
   {@render filterRows()}
-  <SettingChoice
-    {control}
-    label={m.reader_background()}
-    choices={[
-      { value: "black", label: m.reader_background_black() },
-      { value: "grey", label: m.reader_background_grey() },
-      { value: "white", label: m.reader_background_white() },
-    ]}
-    chosen={look.background}
-    onChoose={(background: ReaderBackground) => {
-      settings.change("background", background);
-    }}
-  />
+  {@render backgroundRow()}
 {/snippet}
 
 {#snippet controlsLookRow()}
@@ -260,7 +300,7 @@
 {/snippet}
 
 {#snippet turningRows()}
-  <TapZoneSettings {settings} group="reader" isDivided />
+  <TapZoneSettings {settings} {control} group="reader" isDivided />
   <PageTurnSpeedSelect
     {settings}
     {control}
@@ -394,8 +434,9 @@
   {#if progressLock !== undefined}
     <SheetSwitchRow
       label={m.reader_lock_progress()}
-      line={m.reader_lock_progress_help()}
-      isOn={progressLock.isOn}
+      line={content.isOneRun ? undefined : m.reader_lock_progress_help()}
+      note={content.isOneRun ? lockNote : undefined}
+      isOn={progressLock.savedPage !== undefined}
       onToggle={progressLock.onToggle}
       look={switchRow}
     />
@@ -490,26 +531,49 @@
   {@render volumeKeysRow()}
 {/snippet}
 
+{#snippet pagedControlsInOneRun()}
+  {@render applyToRow()}
+  {@render orientationRow()}
+  {@render controlsLookRow()}
+  {@render pagedTurningRows()}
+  {@render keepScreenOnRow()}
+{/snippet}
+
+{#snippet controlsInSections()}
+  {@render applyToRow()}
+  {#if isStrip}
+    {@render tapToScrollRow()}
+    {@render section("auto", m.reader_auto_scroll(), autoScrollRows)}
+  {:else}
+    {@render controlsLookRow()}
+    {@render section("pages", m.reader_pages_title(), pagedTurningRows)}
+  {/if}
+  {@render section("screen", m.reader_screen_title(), screenRows)}
+{/snippet}
+
 {#snippet controlsRows()}
   <div class={content.group}>
-    {@render applyToRow(content.firstChoice)}
-    {#if isStrip}
-      {@render tapToScrollRow()}
-      {@render section("auto", m.reader_auto_scroll(), autoScrollRows)}
+    {#if content.isOneRun && !isStrip}
+      {@render pagedControlsInOneRun()}
     {:else}
-      {@render controlsLookRow()}
-      {@render section("pages", m.reader_pages_title(), pagedTurningRows)}
+      {@render controlsInSections()}
     {/if}
-    {@render section("screen", m.reader_screen_title(), screenRows)}
   </div>
 {/snippet}
 
 {#snippet sessionRows()}
+  {#if content.isOneRun}
+    <div class={content.group}>
+      {@render lockRow()}
+    </div>
+  {/if}
   <div class={content.firstSession}>
     <ReadingSession {timer} {control} heading="sr-only" />
   </div>
   <div class={content.group}>
-    {@render lockRow()}
+    {#if !content.isOneRun}
+      {@render lockRow()}
+    {/if}
     {@render section("end", m.reader_end_of_book(), endOfBookRows)}
   </div>
 {/snippet}

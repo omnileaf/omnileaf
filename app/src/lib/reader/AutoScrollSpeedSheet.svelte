@@ -10,7 +10,7 @@
   import AutoScrollSpeedSetting from "./AutoScrollSpeedSetting.svelte";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import type { ReaderSettings } from "./reader-settings.svelte.ts";
-  import { readingSettingsContentLook } from "./reading-settings-content-look.ts";
+  import { autoScrollSpeedLook } from "./reading-settings-content-look.ts";
   import { autoScrollSpeedSheetLook } from "./reading-settings-look.ts";
 
   let {
@@ -31,9 +31,7 @@
   const sheet = $derived(
     autoScrollSpeedSheetLook(chrome.platform, chrome.width),
   );
-  const content = $derived(
-    readingSettingsContentLook(chrome.platform, chrome.width),
-  );
+  const content = $derived(autoScrollSpeedLook(chrome.platform, chrome.width));
 
   $effect(() => {
     if (!isOpen) {

@@ -8,6 +8,7 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { alertLook } from "#lib/components/ui/dialog/alert-look.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
@@ -188,6 +189,18 @@
             tags: tagField,
           },
     );
+  }
+
+  function takeCategory(): void {
+    draft.addCategory(newCategory);
+    newCategory = "";
+    categoryField?.focus();
+  }
+
+  function takeTag(): void {
+    draft.addTag(newTag);
+    newTag = "";
+    tagField?.focus();
   }
 
   function focusSheet(event: Event): void {
@@ -395,6 +408,9 @@
               ]}
             >
               {@render categoryInput(OUTLINED_FIELD_CONTROL)}
+              {#snippet trailing()}
+                {@render addButton(newCategory, takeCategory)}
+              {/snippet}
             </OutlinedField>
           {:else if !screenshotMode.isOn}
             <InputGroup class={["mbs-sm", SHARED_FIELD]}>
@@ -423,6 +439,9 @@
               class={outlinedFieldClass(view === "wide")}
             >
               {@render tagInput(OUTLINED_FIELD_CONTROL)}
+              {#snippet trailing()}
+                {@render addButton(newTag, takeTag)}
+              {/snippet}
             </OutlinedField>
           {:else if !screenshotMode.isOn}
             <InputGroup class={SHARED_FIELD}>
@@ -608,8 +627,7 @@
     onkeydown={(event: KeyboardEvent) => {
       if (event.key === "Enter") {
         event.preventDefault();
-        draft.addCategory(newCategory);
-        newCategory = "";
+        takeCategory();
       }
     }}
   />
@@ -630,9 +648,27 @@
     onkeydown={(event: KeyboardEvent) => {
       if (event.key === "Enter") {
         event.preventDefault();
-        draft.addTag(newTag);
-        newTag = "";
+        takeTag();
       }
     }}
   />
+{/snippet}
+
+{#snippet addButton(typed: string, onAdd: () => void)}
+  {#if typed.trim() !== ""}
+    <Button
+      type="button"
+      variant="plain"
+      iconOnly
+      disabled={isSaving}
+      label={m.library_add_named_tag({ tag: typed.trim() })}
+      class="m-xs shrink-0 self-center text-accent"
+      onmousedown={(event: MouseEvent) => {
+        event.preventDefault();
+      }}
+      onclick={onAdd}
+    >
+      <Icon name="plus" />
+    </Button>
+  {/if}
 {/snippet}

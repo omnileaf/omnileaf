@@ -1,6 +1,11 @@
 /** How long after a finger lifts its click may still come before the press counts as over without one. */
 const CLICK_FOLLOWS_MS = 300;
 
+/** A mouse let go over a system menu or another window is never heard letting go. */
+function isMouseWithNothingPressed(event: PointerEvent): boolean {
+  return event.pointerType === "mouse" && event.buttons === 0;
+}
+
 /** The time on the clock events are stamped with. */
 export function eventClockNow(): number {
   return new Event("now").timeStamp;
@@ -26,6 +31,17 @@ export class Presses {
         this.#waiting.push(resolve);
       });
     }
+  }
+
+  /** Asks at once and gives the answer once no press is in progress, so what it shows moves nothing under one. */
+  heldBack<Asked extends unknown[], Answer>(
+    ask: (...asked: Asked) => Promise<Answer>,
+  ): (...asked: Asked) => Promise<Answer> {
+    return async (...asked) => {
+      const answer = await ask(...asked);
+      await this.over();
+      return answer;
+    };
   }
 
   follow(target: EventTarget): () => void {
@@ -65,6 +81,20 @@ export class Presses {
         this.#endIn(0);
       }
     });
+    listen("pointermove", (event) => {
+      if (this.isInProgress && isMouseWithNothingPressed(event)) {
+        this.#endIn(0);
+      }
+    });
+    target.addEventListener(
+      "blur",
+      (event) => {
+        if (event.target === target) {
+          this.#endIn(0);
+        }
+      },
+      options,
+    );
     listen("click", (event) => {
       if (this.#beganAt === undefined || this.#hasClicked) {
         this.#beganAt = event.timeStamp;

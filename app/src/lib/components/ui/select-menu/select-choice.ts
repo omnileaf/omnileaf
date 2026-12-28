@@ -3,6 +3,7 @@ export const MENU_ANCHOR_GAP_PX = 4;
 export interface SelectChoice<Value extends string> {
   readonly value: Value;
   readonly label: string;
+  readonly disabled?: boolean;
 }
 
 export function choiceOf<Value extends string>(

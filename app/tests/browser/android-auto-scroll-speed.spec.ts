@@ -12,7 +12,10 @@ import {
   openLongStrip,
   tallStripBackend,
 } from "./reader-book.ts";
-import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
+import {
+  ReaderChoice,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 const SHARED_KEY = "omnileaf.readerSettings.all";
 const SERIES_KEY = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
@@ -42,6 +45,10 @@ async function openSpeed(page: Page): Promise<Locator> {
   return page
     .getByRole("dialog", { name: "Reading settings" })
     .getByRole("region", { name: "Auto scroll" });
+}
+
+function savedFor(speed: Locator): ReaderChoice {
+  return new ReaderChoice(speed, { field: "Save the speed for" });
 }
 
 function speedIn(text: string | null): unknown {
@@ -80,9 +87,7 @@ test.describe(
       await openStrip(page, { shared: 3 });
       const speed = await openSpeed(page);
 
-      await expect(
-        speed.getByRole("radio", { name: "This series" }),
-      ).toHaveAttribute("aria-checked", "true");
+      await expect(savedFor(speed).showing("This series")).toBeVisible();
       await expect(speed).toContainText(
         `Saved for ${BOOK_SERIES_TITLE} only. 1 to 12 screens a minute.`,
       );
@@ -99,7 +104,7 @@ test.describe(
       await openStrip(page, { shared: 3, series: 5 });
       const speed = await openSpeed(page);
 
-      await speed.getByRole("radio", { name: "All series" }).click();
+      await savedFor(speed).choose("All series");
 
       await expect(speed).toContainText(
         "Saved for every series. 1 to 12 screens a minute.",
@@ -130,11 +135,7 @@ test.describe(
       page,
     }) => {
       await openStrip(page, { shared: 3, series: 5 });
-      await (
-        await openSpeed(page)
-      )
-        .getByRole("radio", { name: "All series" })
-        .click();
+      await savedFor(await openSpeed(page)).choose("All series");
       await page.keyboard.press("Escape");
       await expect(
         page.getByRole("dialog", { name: "Reading settings" }),
@@ -143,9 +144,7 @@ test.describe(
       await page.getByRole("button", { name: "Show the controls" }).tap();
       const speed = await openSpeed(page);
 
-      await expect(
-        speed.getByRole("radio", { name: "All series" }),
-      ).toHaveAttribute("aria-checked", "true");
+      await expect(savedFor(speed).showing("All series")).toBeVisible();
       await expect(speed).toContainText("Saved for every series.");
     });
 

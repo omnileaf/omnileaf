@@ -7,8 +7,21 @@
     ReaderOrientationChoice,
   } from "./reader-orientation.svelte.ts";
   import SettingChoice from "./SettingChoice.svelte";
+  import type { SettingChoiceControl } from "./setting-choice-control.ts";
+  import { SHEET_ROW_NOTE } from "./sheet-row-look.ts";
 
-  let { orientation }: { orientation: ReaderOrientation } = $props();
+  let {
+    orientation,
+    control = "pills",
+  }: {
+    orientation: ReaderOrientation;
+    control?: SettingChoiceControl;
+  } = $props();
+  const isRow = $derived(control === "rows");
+  const note = $derived(isRow ? SHEET_ROW_NOTE : "text-caption text-muted");
+  const alert = $derived(
+    isRow ? "pbe-sm text-detail text-danger" : "text-caption text-danger",
+  );
   let field: HTMLDivElement | undefined = $state();
 
   $effect.pre(() => {
@@ -24,7 +37,7 @@
         return;
       }
       const selector = supported
-        ? '[role="radio"][aria-checked="true"]'
+        ? '[role="radio"][aria-checked="true"], [role="combobox"]'
         : '[role="status"]';
       container
         .querySelector<HTMLElement>(selector)
@@ -36,10 +49,12 @@
 <div bind:this={field} data-reader-orientation>
   {#if orientation.isSupported}
     <SettingChoice
-      control="pills"
-      label={m.reader_orientation()}
-      note={m.reader_orientation_help()}
-      noteClass="text-caption text-muted"
+      {control}
+      label={isRow ? m.reader_orientation_row() : m.reader_orientation()}
+      note={isRow
+        ? m.reader_orientation_until_left()
+        : m.reader_orientation_help()}
+      noteClass={note}
       choices={[
         { value: "followDevice", label: m.reader_orientation_system() },
         { value: "portrait", label: m.reader_orientation_portrait() },
@@ -50,19 +65,19 @@
         orientation.choose(choice);
       }}
     >
-      <p role="status" class="text-caption text-muted empty:sr-only">
+      <p role="status" class={[note, "empty:sr-only"]}>
         {orientation.pending === undefined
           ? ""
           : m.reader_orientation_changing()}
       </p>
       {#if orientation.failed}
-        <p role="alert" class="text-caption text-danger">
+        <p role="alert" class={alert}>
           {m.reader_orientation_failed()}
         </p>
       {/if}
     </SettingChoice>
   {:else if orientation.becameUnavailable}
-    <p role="status" tabindex="-1" class="text-caption text-muted">
+    <p role="status" tabindex="-1" class={note}>
       {m.reader_orientation_unavailable()}
     </p>
   {/if}

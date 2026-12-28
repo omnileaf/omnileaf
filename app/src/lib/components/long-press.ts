@@ -31,7 +31,7 @@ function isLiftOfALongHold(event: PointerEvent, hold: Hold): boolean {
   return event.type === "pointerup" && event.timeStamp - hold.at >= hold.heldMs;
 }
 
-function coalescedMoves(event: {
+export function coalescedMoves(event: {
   getCoalescedEvents?(): PointerEvent[];
 }): readonly PointerEvent[] {
   return event.getCoalescedEvents?.() ?? [];

@@ -26,8 +26,11 @@ const SETTINGS_BUTTON = xpath(
 const CONTROLS_TAB = xpath(
   "//*[@data-reader-settings]/ancestor::*[@role='dialog']//button[@role='tab'][normalize-space()='Controls']",
 );
-const LANDSCAPE_PREFERENCE = xpath(
-  "//div[@data-reader-orientation]//button[@role='radio' and @data-value='landscape']",
+const ORIENTATION = xpath(
+  "//div[@data-reader-orientation]//button[@role='combobox']",
+);
+const LANDSCAPE_OPTION = xpath(
+  "//*[@role='option'][normalize-space()='Landscape']",
 );
 const CLOSE_WIDE_SETTINGS = xpath(
   "//aside[.//*[@data-reader-settings]]//button[@aria-label='Close reading settings']",
@@ -90,8 +93,8 @@ function isPoint(value: unknown): value is PagePoint {
   );
 }
 
-/** What the sheet keeps below its header at its lowest: the list's start and one control. */
-const LEAST_LIST_CSS_PX = 16 + 48;
+/** What the sheet keeps below its header at its lowest: the first row. */
+const LEAST_LIST_CSS_PX = 60;
 
 function isLayout(value: unknown): value is PageLayout {
   return (
@@ -230,7 +233,8 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
     const before = await pageNumber();
     expect(typeof before).toBe("string");
     await (await appSession().waitFor(CONTROLS_TAB)).click();
-    await (await appSession().waitFor(LANDSCAPE_PREFERENCE)).click();
+    await (await appSession().waitFor(ORIENTATION)).click();
+    await (await appSession().waitFor(LANDSCAPE_OPTION)).click();
     const settings = await appSession().pollOnPage(
       async () => {
         const active = await appSession().run(LANDSCAPE_SETTINGS);

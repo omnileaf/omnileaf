@@ -86,6 +86,27 @@ export const CORE_FOLDER_SCANS: FolderScanSource = {
   forget: (scans) => commands.forgetFolderScans(scans),
 };
 
+/** The same scans, each heard only once the page may move. */
+export function scansOnceMovable(
+  source: FolderScanSource,
+  untilMovable: () => Promise<void>,
+): FolderScanSource {
+  return {
+    read: async () => {
+      const states = await source.read();
+      await untilMovable();
+      return states;
+    },
+    listen: (onHeard) =>
+      source.listen((heard) => {
+        void untilMovable().then(() => {
+          onHeard(heard);
+        });
+      }),
+    forget: source.forget,
+  };
+}
+
 export function hasEnded(task: ScanTask): boolean {
   return task.step.kind !== "running" && task.step.kind !== "queued";
 }

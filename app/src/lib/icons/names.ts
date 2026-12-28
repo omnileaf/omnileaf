@@ -115,6 +115,7 @@ export const ICON_NAMES = [
   "sun",
   "tag",
   "tags",
+  "timer",
   "trash",
   "triangle-alert",
   "type",
