@@ -34,12 +34,15 @@ export interface JumpListLook {
 export type CrowdedShow = "menu" | "own-row";
 
 export interface JumpListPhoneLook extends JumpListLook {
+  readonly sheetList: string;
+}
+
+export interface JumpListPhoneTools {
   readonly sort: ButtonVariant;
   readonly sortTone: string;
-  readonly sheetList: string;
   readonly crowdedShow: CrowdedShow;
   readonly crowdedButton: ButtonVariant;
-  readonly crowdedTools: string;
+  readonly crowded: string;
   readonly isCrowdedAtLargeText: boolean;
 }
 
@@ -99,13 +102,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     ...PHONE_LOOK,
     list: cn(PHONE_LOOK.list, "mx-lg border", GROUP_PLATE),
     currentTitle: "text-native-on-jump-current",
-    sort: "secondary",
-    sortTone: "",
     sheetList: "flex-1 overflow-y-auto pbs-md pbe-sheet-bottom",
-    crowdedShow: "menu",
-    crowdedButton: "secondary",
-    crowdedTools: "flex-wrap",
-    isCrowdedAtLargeText: false,
   },
   android: {
     ...PHONE_LOOK,
@@ -130,15 +127,32 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     hasKitIcons: true,
     detailIcon: "shrink-0 block-lg inline-lg",
     progress: "mbs-icon-gap inline-reader-jump-progress",
-    sort: "plain",
-    sortTone: "text-muted",
     sheetList: "flex flex-1 flex-col pbs-sm pbe-safe-bottom min-block-none",
-    crowdedShow: "own-row",
-    crowdedButton: "outline",
-    crowdedTools: "grid grid-cols-2",
-    isCrowdedAtLargeText: true,
   },
 };
+
+const IOS_TOOLS: JumpListPhoneTools = {
+  sort: "secondary",
+  sortTone: "",
+  crowdedShow: "menu",
+  crowdedButton: "secondary",
+  crowded: "flex-wrap",
+  isCrowdedAtLargeText: false,
+};
+
+const ANDROID_TOOLS: JumpListPhoneTools = {
+  sort: "plain",
+  sortTone: "text-muted",
+  crowdedShow: "own-row",
+  crowdedButton: "outline",
+  crowded: "grid grid-cols-2",
+  isCrowdedAtLargeText: true,
+};
+
+/** Keeps to the platform alone, since a button on its way out still asks for its look once the screen has turned too wide for a phone's. */
+export function jumpListPhoneTools(platform: Platform): JumpListPhoneTools {
+  return platform === "android" ? ANDROID_TOOLS : IOS_TOOLS;
+}
 
 export function jumpListPhoneLook(
   platform: Platform,

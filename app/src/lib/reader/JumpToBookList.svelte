@@ -54,7 +54,11 @@
   import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
   import { isShownBy } from "#lib/series/books-shown.ts";
 
-  import { JUMP_LIST_LOOK, jumpListPhoneLook } from "./jump-list-look.ts";
+  import {
+    JUMP_LIST_LOOK,
+    jumpListPhoneLook,
+    jumpListPhoneTools,
+  } from "./jump-list-look.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import { moveWithinReader } from "./reader-origin.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
@@ -82,6 +86,7 @@
   const showLabelId = $props.id();
   const phoneLook = $derived(jumpListPhoneLook(chrome.platform, chrome.width));
   const look = $derived(phoneLook ?? JUMP_LIST_LOOK);
+  const phoneTools = jumpListPhoneTools(chrome.platform);
 
   let shown = $state<BooksShown>("all");
   let isWrapped = $state(false);
@@ -92,7 +97,9 @@
   const textScale = new TextScale();
   const isCrowded = $derived(
     isWrapped ||
-      (phoneLook?.isCrowdedAtLargeText === true && textScale.isLarge),
+      (phoneLook !== undefined &&
+        phoneTools.isCrowdedAtLargeText &&
+        textScale.isLarge),
   );
   const isSearchable = $derived((books?.length ?? 0) >= SEARCHABLE_FROM);
   const listed = $derived.by(() => {
@@ -167,16 +174,21 @@
       />
     </InputGroup>
   {/if}
-  <div class={cn(look.tools, isCrowded && phoneLook?.crowdedTools)}>
+  <div
+    class={cn(
+      look.tools,
+      isCrowded && phoneLook !== undefined && phoneTools.crowded,
+    )}
+  >
     {#if phoneLook !== undefined}
-      {#if isCrowded && phoneLook.crowdedShow === "menu"}
+      {#if isCrowded && phoneTools.crowdedShow === "menu"}
         <DropdownMenu>
           <DropdownMenuTrigger>
             {#snippet child({ props })}
               <Button
                 {...props}
                 type="button"
-                variant={phoneLook.crowdedButton}
+                variant={phoneTools.crowdedButton}
               >
                 {m.series_show_choice({ shown: SHOWN_LABELS[shown]() })}
                 <Icon name="chevrons-up-down" class="shrink-0" />
@@ -223,7 +235,7 @@
       {#if isCrowded}
         <Button
           type="button"
-          variant={phoneLook.crowdedButton}
+          variant={phoneTools.crowdedButton}
           aria-label={sortLabel}
           onclick={toggleDirection}
         >
@@ -233,8 +245,8 @@
       {:else}
         <Button
           type="button"
-          variant={phoneLook.sort}
-          class={phoneLook.sortTone}
+          variant={phoneTools.sort}
+          class={phoneTools.sortTone}
           iconOnly
           label={sortLabel}
           onclick={toggleDirection}
