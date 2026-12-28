@@ -153,15 +153,19 @@ export async function waitForThePicker(session: Session): Promise<void> {
 }
 
 /** Leaves the picker with Back, pressed until it has gone, since the Save picker's first Back only hides the keyboard on its file name. */
+export async function backOutOnTheNativeScreen(
+  session: Session,
+): Promise<void> {
+  await pickerOpened(session);
+  await pollUntil(
+    () => pickerClosed(session),
+    PICKER_TIMEOUT_MS,
+    "the picker to close",
+  );
+}
+
 export async function backOutOfThePicker(session: Session): Promise<void> {
-  await session.inNativeContext(async () => {
-    await pickerOpened(session);
-    await pollUntil(
-      () => pickerClosed(session),
-      PICKER_TIMEOUT_MS,
-      "the picker to close",
-    );
-  });
+  await session.inNativeContext(() => backOutOnTheNativeScreen(session));
 }
 
 /** Presses Back once if a picker is open now. */

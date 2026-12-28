@@ -14,6 +14,7 @@ import {
 import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
 import {
   backOutOfThePicker,
+  backOutOnTheNativeScreen,
   isPickerInFront,
   waitForThePicker,
 } from "./documents-picker.ts";
@@ -57,6 +58,9 @@ async function openAFile(): Promise<void> {
     "application/x-cbz",
   );
 }
+
+/** Starts the app as a tap on one of its notices does, since it has none to show on demand; Android gives a notice the start the icon uses. */
+const openFromANotice = openFromTheLauncher;
 
 describeOnEmulator("app lock and the folder picker", (appSession) => {
   let removeScreenLock: (() => Promise<void>) | undefined;
@@ -149,6 +153,39 @@ describeOnEmulator("app lock and the folder picker", (appSession) => {
           await openFromTheLauncher();
 
           await answerThePinOnTheNativeScreen(appSession());
+          await waitForAppFocus(true);
+          await waitForAnAppPage(appSession());
+        });
+        await showTheOnlyPage(appSession());
+      });
+
+      expect(await isAppLocked(appSession())).toBe(false);
+    },
+  );
+
+  test(
+    "asks for the PIN when a notification opens the app over the picker",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await openThePicker();
+
+      await openFromANotice();
+
+      await expectThePinAskedFor();
+    },
+  );
+
+  test(
+    "asks for no PIN after Back out of the picker to a screen Android closed behind it",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withoutKeptActivities(async () => {
+        await askForAFolder();
+        await appSession().inNativeContext(async () => {
+          await waitForTheApp(CLOSED_APP);
+
+          await backOutOnTheNativeScreen(appSession());
+
           await waitForAppFocus(true);
           await waitForAnAppPage(appSession());
         });
