@@ -95,6 +95,7 @@
 
   const ITEMS_BEFORE_MEASURING = 24;
   const NEAR_END_ROWS = 2;
+  const SCREENS_LOADED_AHEAD = 4;
   const UNKNOWN_SIZE = -1;
   const MOST_LOOKS_IN_A_FRAME = 4;
   const SAME_SIZE_PX = 0.1;
@@ -394,8 +395,25 @@
   function seeNow(shownFrame: HTMLDivElement, scale: number): void {
     const top = -shownFrame.getBoundingClientRect().top / scale;
     const now = { top, bottom: top + window.innerHeight / scale };
+    const isMovingDown =
+      lastShown !== undefined && now.top > Math.max(seen.top, 0);
     lead = leadTo(now);
     seen = now;
+    if (isMovingDown) {
+      askScreensAhead(now);
+    }
+  }
+
+  /** Asks for more items as the page moves on past the start of the list, and not before, so a list at rest reads no more than it shows. */
+  function askScreensAhead({ top, bottom }: Seen): void {
+    if (heights === undefined || measure === undefined || isComplete) {
+      return;
+    }
+    const ahead = bottom + SCREENS_LOADED_AHEAD * (bottom - top);
+    const { end } = rowsShown({ heights, shift }, { top, bottom: ahead });
+    if (end * measure.columns >= items.length) {
+      onNearEnd?.();
+    }
   }
 
   function leadTo(now: Seen): Lead {

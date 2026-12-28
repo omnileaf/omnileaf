@@ -1365,6 +1365,7 @@ interface Covers {
   readonly items?: readonly Sample[];
   readonly total?: number;
   readonly isComplete?: boolean;
+  readonly onNearEnd?: () => void;
 }
 
 async function renderCovers({
@@ -1846,6 +1847,43 @@ test("draws no more than a screen of rows ahead however fast it scrolls", async 
   const onScreen = Math.ceil(window.innerHeight / (SHORT_ROW + gap)) + 1;
   const behind = 2;
   expect(Math.max(...most)).toBeLessThanOrEqual(2 * onScreen + behind);
+});
+
+test("asks for more items while the last to have come are still screens away", async () => {
+  const onNearEnd = vi.fn();
+  const { gap } = await renderCovers({
+    items: samples(COVER_ROWS * COVER_COLUMNS),
+    heightOf: () => SHORT_ROW,
+    total: 4 * COVER_ROWS * COVER_COLUMNS,
+    isComplete: false,
+    onNearEnd,
+  });
+  const lastToHaveCome = COVER_ROWS * (SHORT_ROW + gap);
+  expect(onNearEnd).not.toHaveBeenCalled();
+
+  window.scrollTo(0, lastToHaveCome - 4 * window.innerHeight);
+
+  await expect.poll(() => onNearEnd.mock.calls.length).toBeGreaterThan(0);
+});
+
+test("asks for nothing more, though its items end within a few screens, until it is scrolled", async () => {
+  const onNearEnd = vi.fn();
+  const { gap } = await renderCovers({
+    items: samples(
+      COVER_COLUMNS * Math.ceil((3 * window.innerHeight) / SHORT_ROW),
+    ),
+    heightOf: () => SHORT_ROW,
+    total: COVER_ROWS * COVER_COLUMNS,
+    isComplete: false,
+    onNearEnd,
+  });
+  await untilRested();
+  const beforeScrolling = onNearEnd.mock.calls.length;
+
+  window.scrollTo(0, gap);
+
+  await expect.poll(() => onNearEnd.mock.calls.length).toBeGreaterThan(0);
+  expect(beforeScrolling).toBe(0);
 });
 
 test("keeps the last rows of a list of single rows laid out while it is far above the screen", async () => {
