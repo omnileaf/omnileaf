@@ -126,8 +126,9 @@ internal class RecentTap(
 
     private fun canSettle(): Boolean = isUnsettled && waiting == null && !isSwiping
 
+    /** The page may have told of another opening since it gave this answer. */
     private fun settleOn(takesBack: Boolean) {
         isUnsettled = false
-        outcomes.hasSettled(takesBack)
+        outcomes.hasSettled(takesBack || outcomes.canGoBack)
     }
 }

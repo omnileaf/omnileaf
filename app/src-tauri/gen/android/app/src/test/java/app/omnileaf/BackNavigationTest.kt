@@ -329,6 +329,32 @@ class BackNavigationTest {
     }
 
     @Test
+    fun `keeps back when the page tells of another opening before its earlier no arrives`() {
+        back.tapped(TOUCHED_AT)
+        time.pass(ASKING_PAUSE)
+        back.followHistory(canGoBack = true)
+
+        history.tells(takesBack = false)
+
+        assertTrue(back.isEnabled)
+    }
+
+    @Test
+    fun `keeps back when the page tells of another opening before its last word of an unheard tap arrives`() {
+        back.tapped(TOUCHED_AT)
+        repeat(MOST_UNHEARD) {
+            time.pass(ASKING_PAUSE)
+            history.tells(takesBack = null)
+        }
+        time.pass(ASKING_PAUSE)
+        back.followHistory(canGoBack = true)
+
+        history.tells(takesBack = null)
+
+        assertTrue(back.isEnabled)
+    }
+
+    @Test
     fun `asks nothing about a tap on a page with something to go back to`() {
         back.followHistory(canGoBack = true)
 
