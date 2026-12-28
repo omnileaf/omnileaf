@@ -76,6 +76,8 @@ pub(crate) struct Plan {
     arrived: BTreeSet<BookId>,
     unread_over: Vec<(BookId, UnreadFile)>,
     pub(crate) moves: MovesSoFar,
+    /// The books to read after all others, since they came late before.
+    pub(crate) read_last: BTreeSet<PathBuf>,
 }
 
 pub(crate) struct ReadBook {

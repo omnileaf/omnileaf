@@ -207,7 +207,7 @@ pub(crate) async fn rescan(
     })
     .await??;
     plan.moves = work.moves;
-    to_read.sort_by_key(|book| work.read_last.contains(&book.found.path));
+    plan.read_last = put_last(&mut to_read, work.read_last);
     let removed = Box::pin(record_changed(
         store,
         &target,
@@ -252,6 +252,17 @@ pub(crate) async fn rescan(
         skipped_types: finished.skipped_types,
         cut_short: None,
     })
+}
+
+/// Moves the late books behind the others, and returns those among them still to read.
+fn put_last(to_read: &mut [ToRead], late: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
+    to_read.sort_by_key(|book| late.contains(&book.found.path));
+    to_read
+        .iter()
+        .map(|book| &book.found.path)
+        .filter(|path| late.contains(*path))
+        .cloned()
+        .collect()
 }
 
 fn rename_evidence(
@@ -373,7 +384,7 @@ async fn record_batches(
     let total = saturating_u32(to_read.len());
     let mut scanned: u32 = 0;
     on_progress(ScanProgress::Reading { scanned, total });
-    let reader = BookReader::new(target.clone());
+    let reader = BookReader::new(target.clone()).reading_last(std::mem::take(&mut plan.read_last));
     let mut to_read = to_read.into_iter();
     let ScanEvidence {
         observed,

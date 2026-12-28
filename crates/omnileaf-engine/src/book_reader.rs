@@ -62,6 +62,7 @@ pub(crate) struct BookReader {
     has_timed_out: Arc<AtomicBool>,
     silence: Arc<Silence>,
     refusals: Arc<Refusals>,
+    read_last: Arc<BTreeSet<PathBuf>>,
 }
 
 /// The books a storage turned down because it still waits for an earlier read, which it answers once that read has ended.
@@ -123,6 +124,15 @@ impl BookReader {
             has_timed_out: Arc::new(AtomicBool::new(false)),
             silence: Arc::default(),
             refusals: Arc::default(),
+            read_last: Arc::default(),
+        }
+    }
+
+    /// Counts books that came late before, which are read after all others, as unreadable rather than left once they are refused.
+    pub(crate) fn reading_last(self, late: BTreeSet<PathBuf>) -> Self {
+        Self {
+            read_last: Arc::new(late),
+            ..self
         }
     }
 
@@ -143,7 +153,9 @@ impl BookReader {
             });
         }
         let not_reached = self.refusals.not_reached.load(Ordering::Relaxed);
-        let left = unread.saturating_add(not_reached);
+        let left = unread
+            .saturating_sub(saturating_u32(self.read_last.len()))
+            .saturating_add(not_reached);
         if self.has_refused() && left > 0 {
             return Err(LibraryError::FolderReadsRefused {
                 path: self.target.folder.clone(),
@@ -215,7 +227,13 @@ impl BookReader {
         if self.has_refused() {
             tracing::warn!(folder = %self.target.folder.display(), "stop reading a folder until an earlier read is answered");
             read.resize_with(batch.len(), || Err(UnreadableBook::NotReached));
-            let not_reached = read.iter().filter(|book| is_not_reached(book)).count();
+            let not_reached = batch
+                .iter()
+                .zip(&read)
+                .filter(|(found, book)| {
+                    is_not_reached(book) && !self.read_last.contains(&found.path)
+                })
+                .count();
             self.refusals
                 .not_reached
                 .fetch_add(saturating_u32(not_reached), Ordering::Relaxed);

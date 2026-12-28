@@ -54,6 +54,9 @@ const BOOKS: usize = 40;
 const RECORDED_TOGETHER: usize = 32;
 const LATE_BOOK: usize = 12;
 const READ_AT_ONCE: usize = 8;
+/// Lets the books asked for at once all come late, as those of an app that answers none in time do.
+const LATE_AFTER: Duration = Duration::from_millis(50);
+const LATE_IN_A_ROW: usize = 20;
 /// Past the books a scan reads and records together, so some are recorded before it.
 const HELD_BOOK: usize = 36;
 const LONG_SILENT: Duration = Duration::from_secs(6);
@@ -146,7 +149,9 @@ impl Storage for ShelfStorage {
         if self.0.is_refusing() {
             return Err(RefusedRead::error("an earlier read is unanswered".into()));
         }
-        if self.0.late.lock().unwrap().contains(file) {
+        let is_late = self.0.late.lock().unwrap().contains(file);
+        if is_late {
+            std::thread::sleep(LATE_AFTER);
             self.0.is_refusing.store(true, Ordering::SeqCst);
             return Err(io::ErrorKind::TimedOut.into());
         }
@@ -548,6 +553,17 @@ impl Scanned {
     fn runs_in_the_background(&self) -> JoinHandle<()> {
         let library = Arc::clone(&self.library);
         tokio::spawn(async move { library.rescan_on_schedule(&Conditions, || ready(())).await })
+    }
+
+    /// Answers each late read a moment after the scan has given up on it.
+    fn keeps_answering_late(&self) -> JoinHandle<()> {
+        let app = Arc::clone(&self.shelf);
+        tokio::spawn(async move {
+            loop {
+                sleep(MOMENT).await;
+                app.answers_late();
+            }
+        })
     }
 
     async fn listed(&self) -> usize {
@@ -1114,6 +1130,7 @@ async fn a_rescan_the_reader_asked_for_tells_its_result_when_the_app_refuses_for
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_repeat_refused_in_its_turn_leaves_the_reader_told() {
     let scanned = Scanned::with_books_to_find("refused-in-turn").await;
+    scanned.write(BOOKS..2 * BOOKS);
     let background = scanned.runs_in_the_background();
     scanned.shelf.is_late_with(LATE_BOOK);
     scanned.shelf.is_late_with(HELD_BOOK);
@@ -1151,19 +1168,34 @@ async fn one_book_that_always_comes_late_keeps_no_other_from_being_read() {
     let scanned = Scanned::with_books_to_find("always-late").await;
     let background = scanned.runs_in_the_background();
     scanned.shelf.is_late_with(1);
-    let shelf = Arc::clone(&scanned.shelf);
-    let answering = tokio::spawn(async move {
-        loop {
-            sleep(MOMENT).await;
-            shelf.answers_late();
-        }
-    });
+    let answering = scanned.keeps_answering_late();
 
     scanned.rescans_for_the_page().await.await.unwrap();
 
     let changes = scanned.keeps_changes_in_time().await;
     assert_eq!(changes.unreadable_books, Some(1));
     assert_eq!(scanned.listed().await, BOOKS - 1);
+    answering.abort();
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_long_stretch_of_books_that_come_late_keeps_no_other_from_being_read() {
+    let scanned = Scanned::with_books_to_find("late-stretch").await;
+    let background = scanned.runs_in_the_background();
+    for book in 1..=LATE_IN_A_ROW {
+        scanned.shelf.is_late_with(book);
+    }
+    let answering = scanned.keeps_answering_late();
+
+    scanned.rescans_for_the_page().await.await.unwrap();
+
+    let changes = scanned.keeps_changes_in_time().await;
+    assert_eq!(
+        changes.unreadable_books.map(usize::try_from),
+        Some(Ok(LATE_IN_A_ROW))
+    );
+    assert_eq!(scanned.listed().await, BOOKS - LATE_IN_A_ROW);
     answering.abort();
     background.abort();
 }
