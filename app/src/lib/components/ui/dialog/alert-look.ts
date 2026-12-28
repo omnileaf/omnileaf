@@ -42,6 +42,10 @@ export const ACCENT_CONFIRM_FILL =
 export const CONTENT_DIALOG_PANEL =
   "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-dialog px-sheet-inline py-sheet-inline text-foreground fade-motion dialog-drop shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
 
+/** A dialog that fills an Android phone's screen as a page of its own, under a `DialogPageBar`. */
+export const CONTENT_DIALOG_PAGE =
+  "inset-none flex flex-col overflow-y-auto bg-background ps-safe-start pe-safe-end text-foreground fade-motion block-dvh inline-full";
+
 export const TODAYS_ALERT_LOOK: AlertLook = {
   scrim: "",
   surface: "",
