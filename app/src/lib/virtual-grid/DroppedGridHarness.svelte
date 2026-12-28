@@ -5,6 +5,7 @@
 
   interface Item {
     readonly id: string;
+    readonly name: string;
   }
 
   interface Owner {
