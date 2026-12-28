@@ -134,7 +134,7 @@
       class="flex snap-x snap-mandatory gap-md overflow-x-auto scroll-smooth pbe-2xs large:scrollbar-none touch:max-medium:px-xs"
     >
       {#each entries as listed (listed.book)}
-        {@const entry = shownHistoryEntry(listed, usesStandIns)}
+        {const entry = $derived(shownHistoryEntry(listed, usesStandIns))}
         <li
           class="shrink-0 snap-start inline-continue-card medium:inline-continue-card-wide large:inline-continue-third"
         >

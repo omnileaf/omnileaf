@@ -54,7 +54,7 @@
 
 <ul aria-label={label} class={["flex flex-col", className]}>
   {#each rows as { folder, key } (key)}
-    {@const name = nameOf(folder)}
+    {const name = $derived(nameOf(folder))}
     <li
       class={[
         "flex items-center gap-lg py-sm ps-lg min-block-native-row-two",

@@ -187,7 +187,7 @@
     >
       {@render swapHelp()}
       {#each TAP_ZONE_POSITIONS as position (position)}
-        {@const select = {
+        {const select = $derived({
           id: `${id}-${position}`,
           "aria-describedby": `${id}-swap`,
           value: look.customTapZones[position],
@@ -195,7 +195,7 @@
           onChoose: (action: TapZoneAction) => {
             assign(position, action);
           },
-        }}
+        })}
         {#if isSheetRow}
           <SheetChoiceRow {...select} label={positionNames[position]()} />
         {:else}

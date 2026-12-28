@@ -187,12 +187,13 @@
           </TableHeader>
         {/snippet}
         {#snippet row(book: SeriesBook, rowIndex: number)}
-          {@const isPicked = selection.has(book.id)}
-          {@const added = dates.format(book.addedAtMs)}
-          {@const whyAway =
+          {const isPicked = $derived(selection.has(book.id))}
+          {const added = $derived(dates.format(book.addedAtMs))}
+          {const whyAway = $derived(
             marksNotConnected && book.file.kind === "notConnected"
               ? onNotConnected
-              : undefined}
+              : undefined,
+          )}
           <TableRow
             aria-rowindex={rowIndex}
             data-book-id={book.id}
@@ -323,7 +324,7 @@
     </Card>
   </ContextMenu.Trigger>
   {#if hasContextMenu && menuBook !== undefined}
-    {@const target = menuBook}
+    {const target = $derived(menuBook)}
     <BookContextMenu
       book={target}
       onMark={(mark: ReadMark) => {

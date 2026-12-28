@@ -61,7 +61,7 @@
 
 <div class={["flex flex-col", !android.isOn && "gap-xl"]}>
   {#each SETTINGS_GROUPS as group, index (index)}
-    {@const heading = headingOf(group)}
+    {const heading = $derived(headingOf(group))}
     <section
       data-settings-group
       class={["flex flex-col", !android.isOn && "gap-sm"]}
@@ -81,7 +81,7 @@
         class={android.isOn ? FLUSH_LIST : [TODAYS_LIST, GROUP_PLATE]}
       >
         {#each sectionsShown(group.sections, android.isOn, phone.isOn) as section (section.route)}
-          {@const summary = summaries[section.route]}
+          {const summary = $derived(summaries[section.route])}
           <li
             class="relative ios:not-last:after:absolute ios:not-last:after:inset-s-ios-separator ios:not-last:after:inset-e-none ios:not-last:after:inset-be-none ios:not-last:after:border-be ios:not-last:after:border-ios-separator"
           >

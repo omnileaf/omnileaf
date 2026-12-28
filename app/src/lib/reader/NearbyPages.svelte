@@ -94,7 +94,7 @@
   class={["flex items-end justify-center pbs-xs pbe-sm", look.list]}
 >
   {#each near as { index, page } (index)}
-    {@const isShown = index === shown}
+    {const isShown = $derived(index === shown)}
     <li
       aria-current={isShown ? "page" : undefined}
       class={[

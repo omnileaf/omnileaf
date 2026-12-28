@@ -383,10 +383,10 @@
 </script>
 
 {#snippet changeHome(titleId: string, pathId: string)}
-  {@const isChanging = homeChange.isBusy || rescans.isBusy}
-  {@const choose = () => {
+  {const isChanging = $derived(homeChange.isBusy || rescans.isBusy)}
+  {const choose = $derived(() => {
     void homeChange.choose();
-  }}
+  })}
   {#if platform === "android"}
     <ChangeHomeRow
       bind:ref={changeHomeButton}
@@ -406,9 +406,9 @@
 {/snippet}
 
 {#snippet emptiedNotice(folder: LibraryFolder)}
-  {@const emptied = rescans.emptied(folder)}
+  {const emptied = $derived(rescans.emptied(folder))}
   {#if emptied !== undefined}
-    {@const card = {
+    {const card = $derived({
       folder: libraryFolderShown(folder, usesStandIns),
       emptied,
       isBusy: rescans.isBusy,
@@ -418,7 +418,7 @@
       onRemove: (asker: HTMLButtonElement) => {
         removeEmptiedBooks(folder, emptied, asker);
       },
-    }}
+    })}
     {#if isNative}
       <NativeEmptiedFolderCard {...card} />
     {:else}
@@ -462,7 +462,7 @@
 {/snippet}
 
 {#snippet linkedActions(folder: LibraryFolder)}
-  {@const shown = libraryFolderShown(folder, usesStandIns)}
+  {const shown = $derived(libraryFolderShown(folder, usesStandIns))}
   <RowActionButton
     label={m.folder_order_action({ name: folderTitle(shown) })}
     tooltip={m.folder_order_title()}

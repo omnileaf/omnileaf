@@ -70,9 +70,11 @@
   class={["flex gap-xs", LOOKS[look].list, className]}
 >
   {#each conditions as condition (condition)}
-    {@const removeLabel = m.search_remove_condition({
-      condition: CONDITION_LABELS[condition](),
-    })}
+    {const removeLabel = $derived(
+      m.search_remove_condition({
+        condition: CONDITION_LABELS[condition](),
+      }),
+    )}
     <Badge look="condition" class={LOOKS[look].chip}>
       {#snippet child({ props })}
         <li {...props} data-condition-reflow="condition">

@@ -17,7 +17,7 @@
 
 <ul class="grid grid-cols-2 gap-3 tablet:grid-cols-5 tablet:gap-4">
   {#each STATUS_KINDS as kind (kind)}
-    {@const Icon = STATUS_ICONS[statusIcon(kind)]}
+    {const Icon = $derived(STATUS_ICONS[statusIcon(kind)])}
     <li class="last:col-span-2 tablet:last:col-span-1">
       <a
         href={resolve(`/reports${filterToQuery({ status: kind })}`)}

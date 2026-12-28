@@ -109,7 +109,7 @@
     onOpenAutoFocus={startAsking}
   >
     {#if shown.current !== undefined}
-      {@const offer = shown.current}
+      {const offer = $derived(shown.current)}
       {#if look === "phone"}
         <div
           class="flex flex-col ps-safe-start pe-safe-end pbs-safe-top pbe-safe-bottom min-block-full"

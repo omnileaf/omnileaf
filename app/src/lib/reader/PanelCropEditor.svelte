@@ -237,7 +237,7 @@
   </div>
   {#if size !== undefined && selection !== undefined}
     {#each CORNERS as corner (corner)}
-      {@const at = cornerPoint(selection, corner)}
+      {const at = $derived(cornerPoint(selection, corner))}
       <Button
         type="button"
         look="icon"

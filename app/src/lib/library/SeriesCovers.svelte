@@ -639,13 +639,13 @@
 </script>
 
 {#snippet gridCell(one: LibrarySeries)}
-  {@const shown = lookOf(one)}
-  {@const artwork = stackArtwork(one, shown.cover)}
-  {@const share = readShare(one)}
-  {@const continues = continuedBook(one)}
-  {@const veiled = isVeiled(one)}
-  {@const away = isAway(one)}
-  {@const tileName = tileNameOf(one, shown.title, share)}
+  {const shown = $derived(lookOf(one))}
+  {const artwork = $derived(stackArtwork(one, shown.cover))}
+  {const share = $derived(readShare(one))}
+  {const continues = $derived(continuedBook(one))}
+  {const veiled = $derived(isVeiled(one))}
+  {const away = $derived(isAway(one))}
+  {const tileName = $derived(tileNameOf(one, shown.title, share))}
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
@@ -788,13 +788,13 @@
 {/snippet}
 
 {#snippet compactCell(one: LibrarySeries)}
-  {@const shown = lookOf(one)}
-  {@const artwork = stackArtwork(one, shown.cover)}
-  {@const share = readShare(one)}
-  {@const continues = continuedBook(one)}
-  {@const veiled = isVeiled(one)}
-  {@const away = isAway(one)}
-  {@const tileName = tileNameOf(one, shown.title, share)}
+  {const shown = $derived(lookOf(one))}
+  {const artwork = $derived(stackArtwork(one, shown.cover))}
+  {const share = $derived(readShare(one))}
+  {const continues = $derived(continuedBook(one))}
+  {const veiled = $derived(isVeiled(one))}
+  {const away = $derived(isAway(one))}
+  {const tileName = $derived(tileNameOf(one, shown.title, share))}
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
@@ -914,10 +914,10 @@
 {/snippet}
 
 {#snippet coversCell(one: LibrarySeries)}
-  {@const shown = lookOf(one)}
-  {@const continues = continuedBook(one)}
-  {@const veiled = isVeiled(one)}
-  {@const away = isAway(one)}
+  {const shown = $derived(lookOf(one))}
+  {const continues = $derived(continuedBook(one))}
+  {const veiled = $derived(isVeiled(one))}
+  {const away = $derived(isAway(one))}
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
@@ -989,11 +989,11 @@
 {/snippet}
 
 {#snippet listRow(one: LibrarySeries)}
-  {@const shown = lookOf(one)}
-  {@const share = readShare(one)}
-  {@const continues = continuedBook(one)}
+  {const shown = $derived(lookOf(one))}
+  {const share = $derived(readShare(one))}
+  {const continues = $derived(continuedBook(one))}
   {#if isMacTable}
-    {@const tableRow = tableRowLook(one)}
+    {const tableRow = $derived(tableRowLook(one))}
     <div
       data-series-id={one.id}
       class={[
@@ -1052,11 +1052,11 @@
       {/if}
     </div>
   {:else}
-    {@const shown = lookOf(one)}
-    {@const share = readShare(one)}
-    {@const continues = continuedBook(one)}
-    {@const veiled = isVeiled(one)}
-    {@const away = isAway(one)}
+    {const shown = $derived(lookOf(one))}
+    {const share = $derived(readShare(one))}
+    {const continues = $derived(continuedBook(one))}
+    {const veiled = $derived(isVeiled(one))}
+    {const away = $derived(isAway(one))}
     <div class={rowLook.row} data-series-id={one.id}>
       <SeriesLink
         {...coverPress}
@@ -1227,14 +1227,14 @@
     </div>
   </ContextMenu.Trigger>
   {#if menu !== undefined && menuSeries !== undefined && pickedMenu === undefined}
-    {@const target = menuSeries}
+    {const target = $derived(menuSeries)}
     <ContextMenuContent
       to="main"
       aria-label={m.series_book_more({ title: lookOf(target).title })}
       class="min-inline-book-menu"
     >
       {#if target.continuesFrom !== null}
-        {@const book = target.continuesFrom}
+        {const book = $derived(target.continuesFrom)}
         <ContextMenuItem
           onSelect={() => {
             void goto(resolve("/read/[book]", { book }));
@@ -1302,7 +1302,7 @@
         {showInFolderLabel}
       </ContextMenuItem>
       {#if menu.onRemove !== undefined}
-        {@const remove = menu.onRemove}
+        {const remove = $derived(menu.onRemove)}
         <ContextMenuSeparator />
         <ContextMenuItem
           onSelect={() => {

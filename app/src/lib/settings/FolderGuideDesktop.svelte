@@ -108,7 +108,7 @@
       class="mbs-sm grid grid-cols-1 gap-x-xl gap-y-sm pbe-xs naming-rules-beside:grid-cols-2"
     >
       {#each NAMING_RULES as group (group.kind)}
-        {@const groupId = `${rulesId}-${group.kind}`}
+        {const groupId = $derived(`${rulesId}-${group.kind}`)}
         <div class="flex flex-col">
           <h3 id={groupId} class="mbe-xs text-caption font-medium text-muted">
             {group.heading()}

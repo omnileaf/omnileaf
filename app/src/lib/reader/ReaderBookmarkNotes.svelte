@@ -169,7 +169,7 @@
 </script>
 
 {#snippet picture(index: number)}
-  {@const url = thumbnail(index)}
+  {const url = $derived(thumbnail(index))}
   {#if url !== undefined}
     <img
       {@attach pictures.freshImage(index)}
@@ -281,8 +281,8 @@
   {:else}
     <ul class={look.list}>
       {#each saved as index (index)}
-        {@const note = noteAt(index)}
-        {@const isUnavailable = index >= pageCount}
+        {const note = $derived(noteAt(index))}
+        {const isUnavailable = $derived(index >= pageCount)}
         <li {@attach observeNote(index)} class={look.row}>
           <button
             type="button"

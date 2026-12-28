@@ -82,7 +82,7 @@
     <span aria-hidden="true" class="me-xs text-muted">{m.search_scope()}</span>
   {/if}
   {#each SEARCH_SCOPES as choice (choice)}
-    {@const isChosen = scope === choice}
+    {const isChosen = $derived(scope === choice)}
     <Toggle
       bind:pressed={
         () => isChosen,

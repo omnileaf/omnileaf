@@ -52,7 +52,7 @@
 
 <section data-settings-group aria-labelledby={headingId} class={className}>
   {#if folders.kind === "loaded" && folders.home !== undefined}
-    {@const home = folders.home}
+    {const home = $derived(folders.home)}
     <div
       class={[
         "flex flex-wrap items-center",

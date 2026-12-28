@@ -1730,17 +1730,18 @@
       <span id={panHintId} hidden>{m.reader_page_pan_hint()}</span>
     {/if}
     {#each cells as cell (cell.spread[0])}
-      {@const isNeighbour = cell.offset !== 0}
-      {@const isBoxedAlone = isNeighbour || drawsPagesAhead}
-      {@const isOnScreen = isPainted(cell.offset)}
-      {@const isHeldUp = isHeld(cell)}
-      {@const isDrawnAhead = isDrawnOffScreen(cell)}
-      {@const imageView =
+      {const isNeighbour = $derived(cell.offset !== 0)}
+      {const isBoxedAlone = $derived(isNeighbour || drawsPagesAhead)}
+      {const isOnScreen = $derived(isPainted(cell.offset))}
+      {const isHeldUp = $derived(isHeld(cell))}
+      {const isDrawnAhead = $derived(isDrawnOffScreen(cell))}
+      {const imageView = $derived(
         isOnScreen || !isNeighbour || isHeldUp
           ? "entry"
           : isDrawnAhead
             ? "ahead"
-            : "hidden"}
+            : "hidden",
+      )}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
         style:direction={fit === "original" ? "ltr" : undefined}
@@ -1763,25 +1764,28 @@
         style:height={isBoxedAlone ? `${String(spaceHeight)}px` : "max-content"}
       >
         {#each cell.spread as index (index)}
-          {@const angle = rotationFor(cell.spread)}
-          {@const page = pages[index]}
+          {const angle = $derived(rotationFor(cell.spread))}
+          {const page = $derived(pages[index])}
           {#if page !== undefined}
-            {@const frame =
+            {const frame = $derived(
               guidedPanel !== undefined &&
-              !isNeighbour &&
-              index === shown &&
-              !isBlank
+                !isNeighbour &&
+                index === shown &&
+                !isBlank
                 ? framePanel(guidedPanel, {
                     width: spaceWidth,
                     height: spaceHeight,
                   })
-                : undefined}
-            {@const frameBox =
-              frame === undefined ? undefined : unturnedBox(frame, angle)}
-            {@const size =
+                : undefined,
+            )}
+            {const frameBox = $derived(
+              frame === undefined ? undefined : unturnedBox(frame, angle),
+            )}
+            {const size = $derived(
               frame?.viewport ??
-              sizeOf(index, cell.spread, isNeighbour ? RESTING_ZOOM : zoom)}
-            {@const isShown = spread.includes(index)}
+                sizeOf(index, cell.spread, isNeighbour ? RESTING_ZOOM : zoom),
+            )}
+            {const isShown = $derived(spread.includes(index))}
             <div
               class={[
                 "relative my-auto shrink-0 reader-page-size",
@@ -1938,8 +1942,8 @@
       </div>
     {/if}
     {#each edgeCells as edge (edge.at)}
-      {@const isNeighbour = edge.offset !== 0}
-      {@const isOnScreen = isPainted(edge.offset)}
+      {const isNeighbour = $derived(edge.offset !== 0)}
+      {const isOnScreen = $derived(isPainted(edge.offset))}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
         inert={isNeighbour}

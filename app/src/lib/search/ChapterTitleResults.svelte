@@ -138,8 +138,9 @@
   {/if}
   <ul class={["flex flex-col", android.isOn && BLEED]}>
     {#each shown as hit (hit.book)}
-      {@const away =
-        hit.file.kind === "notConnected" ? look.notConnected : undefined}
+      {const away = $derived(
+        hit.file.kind === "notConnected" ? look.notConnected : undefined,
+      )}
       <li class={["flex items-center", away?.chapterItem]}>
         {#if away === undefined}
           <a href={resolve("/read/[book]", { book: hit.book })} class={rowLook}>

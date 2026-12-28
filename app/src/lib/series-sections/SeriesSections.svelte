@@ -361,7 +361,7 @@
       {/if}
       <TabsList aria-label={m.series_sections()} class={tabsLook.list}>
         {#each tabs as tab (tab.section)}
-          {@const words = tabWords(tab)}
+          {const words = $derived(tabWords(tab))}
           <TabsTrigger
             value={tab.section}
             data-label={words.text}

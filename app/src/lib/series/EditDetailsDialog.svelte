@@ -284,7 +284,9 @@
           </div>
           {@render undoNotice(true)}
         {:else}
-          {@const look = view === "wide" ? wideLook : PHONE_EDIT_DETAILS_LOOK}
+          {const look = $derived(
+            view === "wide" ? wideLook : PHONE_EDIT_DETAILS_LOOK,
+          )}
           <div class={look.header}>
             <div class="flex items-center gap-md">
               {#if look.hasBadge}

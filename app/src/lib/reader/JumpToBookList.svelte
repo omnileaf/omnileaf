@@ -289,8 +289,8 @@
   {/if}
   <ul bind:this={list} class={look.list}>
     {#each listed as listedBook (listedBook.id)}
-      {@const book = asRead(listedBook)}
-      {@const isCurrent = book.id === current}
+      {const book = $derived(asRead(listedBook))}
+      {const isCurrent = $derived(book.id === current)}
       <li>
         {#if book.file.kind === "missing"}
           <Item

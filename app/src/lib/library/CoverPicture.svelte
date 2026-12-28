@@ -128,8 +128,8 @@
   <EvenBlurEdges id={edgesId} />
 {/if}
 {#each layers as src (src)}
-  {@const isShown = src === displayedSource || src === fadingFrom}
-  {@const hasEvenEdges = blursEvenly && failedSource !== src}
+  {const isShown = $derived(src === displayedSource || src === fadingFrom)}
+  {const hasEvenEdges = $derived(blursEvenly && failedSource !== src)}
   <img
     loading={src === heldSource ? "eager" : "lazy"}
     decoding={src === heldSource ? "sync" : "async"}

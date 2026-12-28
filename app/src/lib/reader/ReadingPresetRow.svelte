@@ -152,7 +152,7 @@
 
 {#snippet presetActions()}
   {#if selected?.savedAs !== undefined}
-    {@const name = selected.savedAs}
+    {const name = $derived(selected.savedAs)}
     <Button
       type="button"
       look="icon"

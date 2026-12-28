@@ -195,7 +195,7 @@
     ]}
   >
     {#each tabs as tab (tab.id)}
-      {@const isChosen = tab.id === chosen}
+      {const isChosen = $derived(tab.id === chosen)}
       <button
         type="button"
         role="tab"
@@ -315,7 +315,7 @@
           class={look.sheet.list}
         >
           {#each tabs as tab (tab.id)}
-            {@const isChosen = tab.id === chosen}
+            {const isChosen = $derived(tab.id === chosen)}
             <button
               type="button"
               role="radio"

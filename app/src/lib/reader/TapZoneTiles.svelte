@@ -43,7 +43,7 @@
 >
   {#if actions !== undefined}
     {#each TAP_ZONE_POSITIONS as position (position)}
-      {@const action = actions[position]}
+      {const action = $derived(actions[position])}
       <li
         class={[
           "flex flex-1 basis-sheet-tile-stacks flex-wrap items-center justify-center gap-x-icon-gap rounded-card p-xs text-center text-detail tracking-normal max-inline-full min-block-native-target min-inline-none",

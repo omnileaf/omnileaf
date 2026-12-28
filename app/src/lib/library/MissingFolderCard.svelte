@@ -45,14 +45,16 @@
 {#if currentPlatform() === "ios"}
   <NativeMissingFolderCard {missing} {isStillFailing} {handlers} {onDismiss} />
 {:else}
-  {@const content = missingFolderCardOf({
-    missing,
-    shown,
-    isStillFailing,
-    handlers,
-    platform: currentPlatform(),
-    isAndroidPhone: android.isOn,
-  })}
+  {const content = $derived(
+    missingFolderCardOf({
+      missing,
+      shown,
+      isStillFailing,
+      handlers,
+      platform: currentPlatform(),
+      isAndroidPhone: android.isOn,
+    }),
+  )}
   <div role="status">
     <Alert
       tone="warning"

@@ -22,7 +22,7 @@
 </script>
 
 {#if cover.kind === "picture"}
-  {@const source = coverUrl(cover.path)}
+  {const source = $derived(coverUrl(cover.path))}
   {#key cover.owner ?? source}
     <CoverPicture
       {source}

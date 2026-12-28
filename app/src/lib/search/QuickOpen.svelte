@@ -470,7 +470,7 @@
       >
         <Command.Viewport class="flex flex-col gap-2xs">
           {#each groups as group (group.name)}
-            {@const headingId = `${id}-${group.name}`}
+            {const headingId = $derived(`${id}-${group.name}`)}
             <Command.Group value={group.name}>
               <Command.GroupHeading
                 id={headingId}

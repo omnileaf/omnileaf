@@ -104,7 +104,7 @@
 {:else if books?.list.kind === "failed"}
   <p class="text-body text-muted">{m.series_books_failed()}</p>
 {:else if books?.list.kind === "loaded" && section !== undefined}
-  {@const tiles = tilesOf(books.list.items, books.list.isComplete)}
+  {const tiles = $derived(tilesOf(books.list.items, books.list.isComplete))}
   {#if books.list.isComplete && tiles.length === 0 && (isSearching || shown !== "all")}
     <NoShownBooks
       {phone}

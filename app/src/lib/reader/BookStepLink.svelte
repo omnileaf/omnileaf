@@ -60,7 +60,7 @@
     {/snippet}
   </Tooltip>
 {:else}
-  {@const label = shape.label({ title: neighbour.title })}
+  {const label = $derived(shape.label({ title: neighbour.title }))}
   <Tooltip {label}>
     {#snippet child({ props })}
       <a

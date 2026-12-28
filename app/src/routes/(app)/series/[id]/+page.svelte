@@ -682,9 +682,11 @@
       onFind={findFolder}
     />
   {/if}
-  {@const counted = isAndroidPhone
-    ? countedByVolumes(overview)
-    : { progress: overview, words: SERIES_CONTINUE_WORDS }}
+  {const counted = $derived(
+    isAndroidPhone
+      ? countedByVolumes(overview)
+      : { progress: overview, words: SERIES_CONTINUE_WORDS },
+  )}
   <ContinueCard
     progress={counted.progress}
     words={counted.words}

@@ -1736,11 +1736,12 @@
 
 {#snippet loadingCovers()}
   {#if skeleton.isDue}
-    {@const onCovers = (
-      view.reading.kind === "read"
+    {const onCovers = $derived(
+      (view.reading.kind === "read"
         ? view.reading.value
         : defaultLibraryView(data.appInfo.platform)
-    ).onCovers}
+      ).onCovers,
+    )}
     <CoverSkeletons
       {...view.reading.kind === "read"
         ? { coversPerRow: view.reading.value.coversPerRow }
@@ -2193,16 +2194,18 @@
           >
             {#if isPaging}
               {#each pagerSlots as slot (slot.key)}
-                {@const isChosen = slot.offset === 0}
-                {@const cause = emptyCauseOn(slot.key)}
-                {@const landingTop = isChosen
-                  ? 0
-                  : pages.scroll.landing(slot.key, {
-                      top: pagerPlace.top,
-                      room: pagerPlace.room,
-                      pageHeight: pagerPlace.heightOf(slot.key),
-                      isEmpty: cause !== undefined,
-                    }).top}
+                {const isChosen = $derived(slot.offset === 0)}
+                {const cause = $derived(emptyCauseOn(slot.key))}
+                {const landingTop = $derived(
+                  isChosen
+                    ? 0
+                    : pages.scroll.landing(slot.key, {
+                        top: pagerPlace.top,
+                        room: pagerPlace.room,
+                        pageHeight: pagerPlace.heightOf(slot.key),
+                        isEmpty: cause !== undefined,
+                      }).top,
+                )}
                 <div
                   inert={!isChosen}
                   aria-hidden={isChosen ? undefined : "true"}
