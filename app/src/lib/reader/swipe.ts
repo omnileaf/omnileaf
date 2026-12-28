@@ -11,14 +11,14 @@ interface SwipeStart extends Point {
 
 export class Swipe {
   #start: SwipeStart | undefined;
-  #isClickSwallowed = false;
+  #swiper: number | undefined;
 
   constructor(private readonly minDistancePx: number) {}
 
   started(event: PointerEvent): void {
     const { pointerId, clientX: x, clientY: y } = event;
     this.#start = { pointerId, x, y };
-    this.#isClickSwallowed = false;
+    this.#swiper = undefined;
   }
 
   isMadeBy(event: PointerEvent): boolean {
@@ -49,18 +49,21 @@ export class Swipe {
     ) {
       return undefined;
     }
-    this.#isClickSwallowed = true;
+    this.#swiper = event.pointerId;
     return across < 0 ? "next" : "previous";
   }
 
   cancelled(): void {
     this.#start = undefined;
-    this.#isClickSwallowed = false;
+    this.#swiper = undefined;
   }
 
-  isClickASwipe(): boolean {
-    const isSwipe = this.#isClickSwallowed;
-    this.#isClickSwallowed = false;
+  /** Says yes once, to the click of the finger that swiped, since a busy page can get the click of an earlier tap after the swipe. */
+  isClickASwipe(clickedBy = this.#swiper): boolean {
+    const isSwipe = this.#swiper !== undefined && clickedBy === this.#swiper;
+    if (isSwipe) {
+      this.#swiper = undefined;
+    }
     return isSwipe;
   }
 }

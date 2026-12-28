@@ -2049,7 +2049,7 @@
     const wasSecondTapOfTheTurnIn = isSecondTapOfTheTurnIn;
     isSecondTapOfTheTurnIn = false;
     if (
-      !swipe.isClickASwipe() &&
+      !swipe.isClickASwipe(pointerIdOf(event)) &&
       !wasSecondTapOfTheTurnIn &&
       action !== undefined
     ) {
@@ -2077,7 +2077,7 @@
     const isNamed = pointerIdOf(event) !== undefined;
     presses = isZoomTap && !isNamed ? [] : pressesDueAfter(event);
     dropWaitingTap();
-    if (swipe.isClickASwipe()) {
+    if (swipe.isClickASwipe(pointerIdOf(event))) {
       return;
     }
     if (isZoomTap) {
@@ -2432,7 +2432,10 @@
   }
 
   function swallowClickOfASwipe(event: MouseEvent): void {
-    if (swipe.isClickASwipe() || isClickOfGlideStopper(event)) {
+    if (
+      swipe.isClickASwipe(pointerIdOf(event)) ||
+      isClickOfGlideStopper(event)
+    ) {
       glideStopper = undefined;
       event.preventDefault();
       event.stopPropagation();

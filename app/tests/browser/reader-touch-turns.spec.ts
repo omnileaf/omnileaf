@@ -1619,6 +1619,41 @@ test.describe(
         await expectOnPage(page, 14);
       });
 
+      test(`zooms back out though a flick lands ${String(landsAfterMs)} ms after the double tap`, async ({
+        page,
+      }) => {
+        await servePages(page);
+        await openBookWith(page, { pageTurn: "slide" });
+        const session = await page.context().newCDPSession(page);
+        await hideControls(page, session);
+        const fitted = await pageOffset(page, 14);
+        await doubleTap(
+          session,
+          await centreOf(
+            page.getByRole("button", { name: "Show the controls" }),
+          ),
+        );
+        const zoomLevel = page.getByText("200%", { exact: false });
+        await expect(zoomLevel).toBeVisible();
+        await settle(shownCell(page));
+        await waitPastDoubleTap(page);
+
+        await doubleTapThenLandEarly(page, session, {
+          landsAfterMs,
+          gesture: (from) => [
+            fingerDown(session, from),
+            moveFingerAtOnce(session, movedBy(from, { x: FLICK_PX, y: 0 })),
+            liftFinger(session),
+          ],
+        });
+        await waitPastDoubleTap(page);
+
+        await expect(zoomLevel).toBeHidden();
+        await expectOnPage(page, 14);
+        await settle(shownCell(page));
+        expect(await pageOffset(page, 14)).toEqual(fitted);
+      });
+
       test(`pans the zoomed page both ways under a finger that landed ${String(landsAfterMs)} ms after the double tap`, async ({
         page,
       }) => {

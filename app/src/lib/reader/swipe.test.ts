@@ -55,6 +55,19 @@ test("swallows the click a swipe ends with, and only that one", () => {
   expect(clicks).toEqual([true, false]);
 });
 
+test("lets the late click of an earlier finger through, and still swallows its own", () => {
+  const SWIPER = 7;
+  const swiped = new Swipe(MIN_DISTANCE_PX);
+  const swiper = (type: string, clientX: number): PointerEvent =>
+    new PointerEvent(type, { pointerId: SWIPER, clientX, clientY: 400 });
+  swiped.started(swiper("pointerdown", 300));
+  swiped.ended(swiper("pointerup", 100));
+
+  const clicks = [swiped.isClickASwipe(6), swiped.isClickASwipe(SWIPER)];
+
+  expect(clicks).toEqual([false, true]);
+});
+
 test("lets the click after a tap through", () => {
   const tapped = startedAt([300, 400]);
   tapped.ended(pointer("pointerup", [302, 401]));
