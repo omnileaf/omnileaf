@@ -58,6 +58,7 @@
     bind:ref
     type="button"
     look={kind}
+    size="large"
     {disabled}
     isBusy={isWorking}
     aria-disabled={isBusy || isWorking || undefined}
