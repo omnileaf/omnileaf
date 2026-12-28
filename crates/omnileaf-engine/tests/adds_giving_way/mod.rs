@@ -541,6 +541,87 @@ mod leaving {
     }
 }
 
+mod dropped {
+    use super::*;
+
+    async fn drops<T: std::fmt::Debug>(work: JoinHandle<T>) {
+        work.abort();
+        assert!(work.await.unwrap_err().is_cancelled());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dropped_rescan_ends_the_add_with_what_is_there() {
+        let mut add = WaitingAdd::new("add-rescan-dropped").await;
+        add.answers_again().await;
+        let held = add.scanned.shelf.hold(HELD_BOOK);
+        let rescan = add.scanned.rescans().await;
+        is_asked_for(&held);
+
+        drops(rescan).await;
+
+        assert!(!add.is_running());
+        assert_eq!(brought(&add.ends().await), (RECORDED_TOGETHER, LEFT_OVER));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dropped_adding_again_ends_the_add_with_what_is_there() {
+        let mut add = WaitingAdd::new("add-adding-dropped").await;
+        add.answers_again().await;
+        let held = add.scanned.shelf.hold(HELD_BOOK);
+        let adding = add.scanned.adds_the_cloud_folder();
+        is_asked_for(&held);
+
+        drops(adding).await;
+
+        assert!(!add.is_running());
+        assert_eq!(brought(&add.ends().await), (RECORDED_TOGETHER, LEFT_OVER));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_removal_dropped_before_its_turn_leaves_the_add_to_its_repeat() {
+        let mut add = WaitingAdd::new("add-removal-dropped").await;
+        add.is_repeated_slowly();
+        let removing = add.scanned.removes(CLOUD).await;
+        sleep(MOMENT).await;
+
+        drops(removing).await;
+        add.answers_again().await;
+
+        assert_eq!(brought(&add.ends().await), (BOOKS, 0));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_cancel_dropped_before_its_turn_leaves_the_add_to_its_repeat() {
+        let mut add = WaitingAdd::new("add-cancel-dropped").await;
+        add.is_repeated_slowly();
+        let (library, scan) = (Arc::clone(&add.scanned.library), add.scan);
+        let cancelling =
+            tokio::spawn(async move { library.cancel_android_import(scan).await.unwrap() });
+        sleep(MOMENT).await;
+
+        drops(cancelling).await;
+        add.answers_again().await;
+
+        assert_eq!(brought(&add.ends().await), (BOOKS, 0));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cancel_works_after_a_dropped_removal() {
+        let mut add = WaitingAdd::new("add-cancelled-after-drop").await;
+        add.is_repeated_slowly();
+        let removing = add.scanned.removes(CLOUD).await;
+        sleep(MOMENT).await;
+        drops(removing).await;
+        add.answers_again().await;
+
+        let cancelled = timeout(WAIT, add.scanned.library.cancel_android_import(add.scan)).await;
+
+        cancelled.unwrap().unwrap();
+        assert_eq!(add.ends().await.last(), Some(&ImportStep::Cancelled));
+        assert!(add.scanned.folder(CLOUD).await.is_none());
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_add_the_app_closed_on_leaves_its_folder_to_the_rescan_at_the_next_start() {
     let mut add = WaitingAdd::new("add-app-closed").await;

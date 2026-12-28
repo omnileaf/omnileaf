@@ -9,7 +9,7 @@ use tokio::sync::MutexGuard;
 use super::{Library, LibraryError, LinkedRoot};
 use crate::{
     FolderId, FolderScan, ImportStep, RescanOutcome, ResultKept, ScanId, ScanProgress, ScanTask,
-    android_imports::{AndroidImports, Import, ImportStatus},
+    android_imports::{AndroidImports, Import, ImportStatus, Untold},
     describe_error,
     folder_scans::{FolderBeingAdded, ScanHandle},
     library_folder::root_folder,
@@ -120,7 +120,10 @@ impl Library {
         {
             self.android_imports.note_filed(import);
             if self.unfinished_scans.gave_way(folder) {
-                *import.untold() = Some(found.clone());
+                *import.untold() = Some(Untold {
+                    found: found.clone(),
+                    has_ended: false,
+                });
                 scan.goes_on();
             } else {
                 scan.imported(&result);
@@ -260,7 +263,8 @@ impl Library {
                 }
                 ImportStatus::Linked(folder) => {
                     if import.change(status, ImportStatus::Removing(folder)) {
-                        return self.remove_finished_import(scan, folder, &import).await;
+                        let leaving = self.leaving(folder, (scan, import));
+                        return self.remove_finished_import(leaving).await;
                     }
                 }
                 ImportStatus::Ended => return Ok(()),
@@ -268,31 +272,36 @@ impl Library {
         }
     }
 
-    async fn remove_finished_import(
-        &self,
-        scan: ScanId,
-        folder: FolderId,
-        import: &Import,
-    ) -> Result<(), LibraryError> {
+    async fn remove_finished_import(&self, leaving: LeavingImport<'_>) -> Result<(), LibraryError> {
         let _scanning = self.catalog_turns.take().await;
-        if let Err(error) = self.unlink_import_folder(folder, import).await {
-            self.keep_unremoved(folder, import).await;
-            return Err(error);
-        }
-        self.end_removed_import(scan, import);
+        self.unlink_import_folder(leaving.folder, &leaving.import)
+            .await?;
+        leaving.has_left();
         Ok(())
     }
 
-    pub(super) fn end_removed_import(&self, scan: ScanId, import: &Import) {
+    fn end_removed_import(&self, scan: ScanId, import: &Import) {
         self.folder_scans.cancel_import(scan);
         import.status.send_replace(ImportStatus::Ended);
         self.android_imports.retire(scan);
     }
 
-    /// The scan that read the rest may have ended while the folder was to go.
-    pub(super) async fn keep_unremoved(&self, folder: FolderId, import: &Import) {
-        import.status.send_replace(ImportStatus::Linked(folder));
-        self.end_untold_import(folder).await;
+    pub(super) fn begin_removing_untold(&self, folder: FolderId) -> Option<LeavingImport<'_>> {
+        let untold = self.android_imports.begin_removing_untold(folder)?;
+        Some(self.leaving(folder, untold))
+    }
+
+    fn leaving(
+        &self,
+        folder: FolderId,
+        (scan, import): (ScanId, Arc<Import>),
+    ) -> LeavingImport<'_> {
+        LeavingImport {
+            library: self,
+            scan,
+            folder,
+            import,
+        }
     }
 
     /// Counts on for an import that gave way while another scan reads the rest of its folder.
@@ -300,7 +309,7 @@ impl Library {
         let Some((scan, import)) = self.android_imports.untold_in(folder) else {
             return;
         };
-        if let (ScanProgress::Reading { scanned, total }, Some(found)) =
+        if let (ScanProgress::Reading { scanned, total }, Some(Untold { found, .. })) =
             (progress, import.untold().as_mut())
         {
             found.unreadable_books = Some(total.saturating_sub(*scanned));
@@ -314,7 +323,7 @@ impl Library {
             return;
         };
         let mut untold = import.untold();
-        let Some(found) = untold.as_mut() else {
+        let Some(Untold { found, .. }) = untold.as_mut() else {
             return;
         };
         match (&rescan.cut_short, &rescan.outcome) {
@@ -333,7 +342,8 @@ impl Library {
     }
 
     /// Tells the end of an import that gave way, with all the library now holds of its folder, unless a scan is still to read the rest.
-    pub(super) async fn end_untold_import(&self, folder: FolderId) {
+    pub(super) async fn end_untold_import(&self, finishing: FinishingScan<'_>) {
+        let folder = finishing.1;
         if self.unfinished_scans.gave_way(folder) {
             return;
         }
@@ -351,28 +361,31 @@ impl Library {
                 ))
             })
             .await;
-        if *import.status.borrow() != ImportStatus::Linked(folder) {
-            return;
-        }
-        let Some(found) = import.untold().take() else {
-            return;
-        };
-        let found = match counted {
-            Ok((series, books)) => FolderScan {
-                series: Some(series),
-                books: Some(books),
-                ..found
-            },
+        match counted {
+            Ok((series, books)) => {
+                if let Some(Untold { found, .. }) = import.untold().as_mut() {
+                    (found.series, found.books) = (Some(series), Some(books));
+                }
+            }
             Err(omnileaf_db::Error::UnknownRoot { .. }) => {
-                self.end_removed_import(scan, &import);
-                return;
+                if *import.status.borrow() == ImportStatus::Linked(folder) {
+                    self.end_removed_import(scan, &import);
+                }
             }
             Err(error) => {
                 tracing::warn!(%folder, error = %describe_error(&error), "count the books of a folder just added");
-                found
             }
-        };
-        self.folder_scans.end_import(scan, &Ok(found));
+        }
+    }
+
+    /// Tells the end of an import once no scan goes on with its folder, unless that is being removed.
+    fn tell_if_ended(&self, scan: ScanId, import: &Import) {
+        let mut untold = import.untold();
+        if matches!(*import.status.borrow(), ImportStatus::Linked(_))
+            && let Some(Untold { found, .. }) = untold.take_if(|untold| untold.has_ended)
+        {
+            self.folder_scans.end_import(scan, &Ok(found));
+        }
     }
 
     async fn unlink_import_folder(
@@ -396,5 +409,48 @@ impl Library {
         self.unfinished_moves.forget(folder.0);
         self.note_catalog_written();
         Ok(())
+    }
+}
+
+/// A scan that reads the rest of a folder whose import gave way, which ends the import even when dropped midway.
+pub(super) struct FinishingScan<'a>(pub(super) &'a Library, pub(super) FolderId);
+
+impl Drop for FinishingScan<'_> {
+    fn drop(&mut self) {
+        let Self(library, folder) = *self;
+        if !library.unfinished_scans.gave_way(folder)
+            && let Some((scan, import)) = library.android_imports.untold_in(folder)
+        {
+            if let Some(untold) = import.untold().as_mut() {
+                untold.has_ended = true;
+            }
+            library.tell_if_ended(scan, &import);
+        }
+    }
+}
+
+/// An import whose folder is being removed, which stays when that fails or is dropped midway.
+pub(super) struct LeavingImport<'a> {
+    library: &'a Library,
+    scan: ScanId,
+    folder: FolderId,
+    import: Arc<Import>,
+}
+
+impl LeavingImport<'_> {
+    pub(super) fn has_left(self) {
+        self.library.end_removed_import(self.scan, &self.import);
+    }
+}
+
+impl Drop for LeavingImport<'_> {
+    fn drop(&mut self) {
+        let removing = ImportStatus::Removing(self.folder);
+        if self
+            .import
+            .change(removing, ImportStatus::Linked(self.folder))
+        {
+            self.library.tell_if_ended(self.scan, &self.import);
+        }
     }
 }
