@@ -305,7 +305,9 @@
       return;
     }
     followFingers();
-    scroller = scrollerOf(anchor);
+    const held = scrollerOf(anchor);
+    scroller = held;
+    held.setAttribute("data-fast-scroll", "");
     follow();
     const target = scroller === document.scrollingElement ? document : scroller;
     target.addEventListener("scroll", follow, { passive: true });
@@ -329,6 +331,7 @@
         ? undefined
         : followLengthOf(anchor.parentElement);
     return () => {
+      held.removeAttribute("data-fast-scroll");
       stopFollowingPlacement();
       stopFollowingLength?.();
       target.removeEventListener("scroll", follow);
