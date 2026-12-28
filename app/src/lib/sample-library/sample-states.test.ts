@@ -666,6 +666,24 @@ test("counts one folder Android is importing with nothing queued after it, when 
   expect(await backend.libraryFolderScans()).toEqual(scans);
 });
 
+test("counts the first folder of a library that is still empty, when asked for one import", async () => {
+  const backend = backendFor(
+    "?platform=android&content=designs-first-launch&library=empty&folders=importing-one",
+  );
+  const { folders } = await backend.libraryFolders(null);
+
+  expect(folders.map(({ kind }) => kind)).toEqual(["home"]);
+  expect(
+    (await backend.libraryFolderScans()).map(({ task }) => task),
+  ).toMatchObject([
+    {
+      kind: "importing",
+      beingAdded: { name: "Comics", location: "Internal storage › Comics" },
+      step: { kind: "running", count: { stage: "finding", found: 38 } },
+    },
+  ]);
+});
+
 test("counts the one import further on when asked for an import counted to 120", async () => {
   const scans = await backendFor(
     "?platform=android&content=designs-first-launch&folders=importing-further",

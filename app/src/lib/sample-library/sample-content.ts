@@ -5,6 +5,7 @@ import type {
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 
+import type { SampleBackupsMade } from "./sample-backups.ts";
 import { DESIGN_CONTENT } from "./sample-design-content.ts";
 import {
   DESIGN_VARIANT_KINDS,
@@ -92,6 +93,11 @@ export interface SampleContent {
   readonly searchChapters: HarbourChapters | null;
   /** The library's tabs in their kept order, or null for a new library's own. */
   readonly libraryTabs: readonly LibraryTab[] | null;
+  /** The backups a library has made and what its home folder is called, or null for the ordinary sample's own. */
+  readonly backups: {
+    readonly made: SampleBackupsMade;
+    readonly homeName: string;
+  } | null;
 }
 
 const SAMPLE_CONTENT: SampleContent = {
@@ -112,6 +118,7 @@ const SAMPLE_CONTENT: SampleContent = {
   pickedHome: null,
   searchChapters: null,
   libraryTabs: null,
+  backups: null,
 };
 
 export function contentFor(kind: ContentKind): SampleContent {
