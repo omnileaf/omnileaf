@@ -15,7 +15,7 @@ import {
   emitFakeEvent,
   type FakeBackend,
 } from "./fake-backend.ts";
-import { boxOf, expect, settle, test } from "./fixtures.ts";
+import { boxOf, expect, settle, test, tokenColour } from "./fixtures.ts";
 import { pressControl } from "./reader-book.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import {
@@ -352,6 +352,31 @@ test.describe(
         await card.getByRole("button", { name: "Not now" }).tap();
         await expect(card).toBeHidden();
       });
+
+      for (const colorScheme of ["light", "dark"] as const) {
+        test(`marks selected text in the soft accent, the text in its own colour, in the ${colorScheme} theme`, async ({
+          page,
+        }) => {
+          await page.emulateMedia({ colorScheme });
+          await backups(page);
+          await page.getByRole("button", { name: "Save a copy…" }).tap();
+          const field = page
+            .getByRole("dialog", { name: "Save a copy" })
+            .getByLabel("Password (optional)");
+          const soft = await tokenColour(page, "--native-color-accent-soft");
+
+          const marked = await field.evaluate((element) => {
+            const selection = getComputedStyle(element, "::selection");
+            return {
+              mark: selection.backgroundColor,
+              isInOwnColour:
+                selection.color === getComputedStyle(element).color,
+            };
+          });
+
+          expect(marked).toEqual({ mark: soft, isInOwnColour: true });
+        });
+      }
 
       test("draws Link your folders with the thin line of an outlined card", async ({
         page,

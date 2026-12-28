@@ -3306,6 +3306,10 @@
     }
   }
 
+  :root[data-platform="android"] ::selection {
+    background-color: var(--native-color-accent-soft);
+  }
+
   a,
   img {
     -webkit-touch-callout: none;

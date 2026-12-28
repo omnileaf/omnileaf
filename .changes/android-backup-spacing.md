@@ -4,4 +4,6 @@ area: platform
 credit: [kaiserbh]
 ---
 
-On Android, Save a copy, Restore this backup?, Needs attention and Link your folders have the spacing, type and lines of the rest of the app.
+On Android, the backup screens, their first launch steps and the bar of long work have the spacing, sizes and colours of the rest of the app.
+
+Text you select in a field is marked in the app's own colour.
