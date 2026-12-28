@@ -50,6 +50,7 @@ const SERIES_03: &str = "Sample Series 03";
 const CHANGED_AT: Duration = Duration::from_secs(1_800_000_001);
 const DATABASE_FILE: &str = "library.sqlite";
 const PAST_THE_LAST_PAGE: u32 = 2;
+const FILES_PAST_A_BATCH: u32 = 40;
 const COMIC_INFO: &str = "<ComicInfo><Summary>A sample summary.</Summary></ComicInfo>";
 const UNKNOWN_RAR_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x02\x00";
 
@@ -96,6 +97,14 @@ impl Rescanned {
 
     async fn changes(&self) -> RescanOutcome {
         self.rescan().await.0.outcome
+    }
+
+    async fn book_count(&self) -> u32 {
+        self.scanned
+            .library
+            .folder_book_count(self.scanned.id)
+            .await
+            .unwrap()
     }
 
     fn book_ids_in(&self, title: &str) -> Vec<BookId> {
@@ -555,13 +564,68 @@ async fn files_each_book_of_a_library_kept_by_series_name_by_its_folder_once_rea
 }
 
 #[tokio::test]
-async fn counts_a_copy_as_added_while_the_original_stays() {
+async fn adds_no_book_for_a_copy_while_the_original_stays() {
     let folder = Rescanned::new("rescan-copied").await;
     fs::copy(
         folder.path("Sample Series 01/v01.cbz"),
         folder.path("Sample Series 01/v01 copy.cbz"),
     )
     .unwrap();
+
+    let outcome = folder.changes().await;
+
+    assert_eq!(outcome, rescanned(FileChanges::default()));
+    assert_eq!(folder.scanned.books_in(SERIES_01), ["v01", "v02"]);
+}
+
+#[tokio::test]
+async fn adds_no_book_for_a_copy_of_one_in_another_folder() {
+    let folder = Rescanned::new("rescan-copied-from-another").await;
+    let other = ScratchFolder::new("rescan-copied-to-another");
+    write_book(&other.path().join(SERIES_03).join("v01.cbz"), 4);
+    let library = &folder.scanned.library;
+    let other_id = library
+        .add_folder(other.path().to_path_buf())
+        .await
+        .unwrap()
+        .folder
+        .unwrap();
+    write_book(&other.path().join(SERIES_03).join("v02.cbz"), 1);
+
+    let rescan = library.rescan_folder(other_id).await.unwrap();
+
+    assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
+}
+
+#[tokio::test]
+async fn adds_one_book_for_two_new_files_that_are_copies() {
+    let folder = Rescanned::new("rescan-added-twice").await;
+    write_book(&folder.path("Sample Series 03/v01.cbz"), 4);
+    write_book(&folder.path("Sample Series 03/v02.cbz"), 4);
+    write_book(&folder.path("Sample Series 03/v03.cbz"), 5);
+    let before = folder.book_count().await;
+
+    let outcome = folder.changes().await;
+
+    assert_eq!(folder.book_count().await - before, 2);
+    assert_eq!(
+        outcome,
+        rescanned(FileChanges {
+            added: Some(2),
+            ..FileChanges::default()
+        })
+    );
+}
+
+#[tokio::test]
+async fn adds_one_book_for_copies_read_in_different_batches() {
+    let folder = Rescanned::new("rescan-added-in-batches").await;
+    for number in 1..=FILES_PAST_A_BATCH {
+        write_book(
+            &folder.path(&format!("Sample Series 03/v{number:02}.cbz")),
+            4,
+        );
+    }
 
     let outcome = folder.changes().await;
 
@@ -572,7 +636,6 @@ async fn counts_a_copy_as_added_while_the_original_stays() {
             ..FileChanges::default()
         })
     );
-    assert_eq!(folder.scanned.books_in(SERIES_01), ["v01", "v02"]);
 }
 
 #[tokio::test]

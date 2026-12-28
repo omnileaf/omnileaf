@@ -669,7 +669,6 @@ async fn keeps_a_touched_book_in_its_series_when_a_copy_is_added_elsewhere() {
     assert_eq!(
         changes,
         FileChanges {
-            added: Some(1),
             updated: Some(1),
             ..FileChanges::default()
         }
@@ -740,7 +739,6 @@ async fn files_a_book_renumbered_and_copied_at_once_where_it_was_renumbered() {
     assert_eq!(
         changes,
         FileChanges {
-            added: Some(1),
             updated: Some(2),
             ..FileChanges::default()
         }
@@ -863,7 +861,6 @@ async fn keeps_a_book_s_name_when_its_copy_is_replaced_and_another_added() {
     assert_eq!(
         changes,
         FileChanges {
-            added: Some(1),
             updated: Some(1),
             ..FileChanges::default()
         }
@@ -872,7 +869,7 @@ async fn keeps_a_book_s_name_when_its_copy_is_replaced_and_another_added() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn counts_a_copy_as_added_while_the_folder_of_the_first_cannot_be_listed() {
+async fn adds_no_book_for_a_copy_while_the_folder_of_the_first_cannot_be_listed() {
     let shelf = NumberedShelf::new("filed-copy-unlisted", 2).await;
     let copy = shelf.path("Sample Series 03/v05.cbz");
     fs::create_dir_all(copy.parent().unwrap()).unwrap();
@@ -891,7 +888,6 @@ async fn counts_a_copy_as_added_while_the_folder_of_the_first_cannot_be_listed()
     assert_eq!(
         changes,
         FileChanges {
-            added: Some(1),
             updated: Some(1),
             unreadable_folders: Some(1),
             ..FileChanges::default()
