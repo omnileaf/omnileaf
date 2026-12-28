@@ -17,46 +17,53 @@ import java.io.OutputStream
 
 /** Where Android mounts the files whose reads and writes the app that opened them answers one by one. */
 private const val SERVED_UNDER = "/mnt/appfuse/"
-private const val HELPERS = "backups"
 private const val ANSWER_LIMIT_MS = 60_000L
 
 /**
- * The documents that providers answer piece by piece, moved in a process of their own, which can stay stuck when a
- * provider falls silent. It is not the one that reads books, so neither holds up the other.
+ * The documents that providers answer piece by piece, moved in a process of its own for each provider, named by its
+ * authority, which can stay stuck when that one falls silent. None of them reads books, so neither holds up the other.
  */
 public class ServedDocuments private constructor(
-    context: Context,
+    helpers: DocumentHelpers,
 ) {
-    private val transfers = Transfers(IsolatedTransfers(context.applicationContext))
+    private val transfers = AppTransfers { provider -> IsolatedTransfers(provider, helpers) }
 
     /** Tells from the descriptor's link alone, since asking the file itself anything would already wait for its provider. */
     public fun isServed(document: ParcelFileDescriptor): Boolean = Os.readlink("/proc/self/fd/${document.fd}").startsWith(SERVED_UNDER)
 
     /** Takes the document over, as each of these does; [ending] can end this read alone, even while it is being opened. */
     public fun read(
+        provider: String,
         document: ParcelFileDescriptor,
         ending: TransferEnding = TransferEnding(),
-    ): ServedInput = transfers.read(document, ending)
+    ): ServedInput = transfers.of(provider).read(document, ending)
 
-    public fun write(document: ParcelFileDescriptor): ServedOutput = transfers.write(document)
+    public fun write(
+        provider: String,
+        document: ParcelFileDescriptor,
+    ): ServedOutput = transfers.of(provider).write(document)
 
     /** Writes a document opened for reading too, which can then be read back. */
-    public fun writeToReadBack(document: ParcelFileDescriptor): ServedOutput = transfers.writeToReadBack(document)
+    public fun writeToReadBack(
+        provider: String,
+        document: ParcelFileDescriptor,
+    ): ServedOutput = transfers.of(provider).writeToReadBack(document)
 
     public companion object {
         @Volatile private var shared: ServedDocuments? = null
 
         /** One for the whole app, so a stuck transfer is still known of once whoever asked for it has gone. */
         public fun of(context: Context): ServedDocuments =
-            shared ?: synchronized(this) { shared ?: ServedDocuments(context).also { shared = it } }
+            shared ?: synchronized(this) { shared ?: ServedDocuments(helpersOf(context.applicationContext)).also { shared = it } }
     }
 }
 
-private class IsolatedTransfers(
-    context: Context,
-) : TransferHelper<ParcelFileDescriptor> {
-    private val helpers = DocumentHelpers(CoroutineScope(SupervisorJob() + Dispatchers.IO)) { IsolatedHelper(context).start() }
+private fun helpersOf(app: Context) = DocumentHelpers(CoroutineScope(SupervisorJob() + Dispatchers.IO)) { IsolatedHelper(app).start() }
 
+private class IsolatedTransfers(
+    private val provider: String,
+    private val helpers: DocumentHelpers,
+) : TransferHelper<ParcelFileDescriptor> {
     override fun serve(
         process: Int,
         document: ParcelFileDescriptor,
@@ -70,7 +77,7 @@ private class IsolatedTransfers(
 
     override fun end(process: Int) = helpers.end(name(process))
 
-    private fun name(process: Int) = "$HELPERS$process"
+    private fun name(process: Int) = "$provider $process"
 }
 
 private class SocketExchange(

@@ -13,6 +13,7 @@ import java.io.EOFException
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -24,6 +25,8 @@ private const val WAIT_SECONDS = 10L
 private const val LARGE_MEGABYTES = 200
 private const val ENDINGS = 200
 private const val LONGER_THAN_ANY_WAIT_MS = 60_000
+private const val SILENT_SHELF = "test.silent.documents"
+private const val OTHER_SHELF = "test.other.documents"
 
 /** A document whose provider answers nothing for as long as it is told to be silent. */
 private class ServedBytes(
@@ -178,6 +181,8 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
 class TransfersTest {
     private val helper = ThreadHelper()
     private val transfers = Transfers(helper)
+    private val helpers = ConcurrentHashMap<String, ThreadHelper>()
+    private val apart = AppTransfers { app -> ThreadHelper().also { helpers[app] = it } }
     private val bytes = ByteArray(READ_AT_ONCE * 2 + 100) { (it % 251).toByte() }
     private val beside = Executors.newCachedThreadPool()
 
@@ -393,6 +398,45 @@ class TransfersTest {
         second.close()
 
         assertEquals(1, helper.rests)
+    }
+
+    /** Writes to the other app and reads what it wrote, all while the silent one still says nothing. */
+    private fun assertOtherAppMoves() {
+        val moved =
+            beside.submit<ByteArray> {
+                val written = apart.of(OTHER_SHELF).writeToReadBack(ServedBytes()).also { it.write(bytes) }
+                written.readBack().use { it.readBytes() }
+            }
+        assertArrayEquals(bytes, moved.soon())
+        val read = beside.submit<ByteArray> { apart.of(OTHER_SHELF).read(ServedBytes(bytes)).use { it.readBytes() } }
+        assertArrayEquals(bytes, read.soon())
+    }
+
+    @Test
+    fun `an app given up on keeps no document of another app waiting`() {
+        val document = ServedBytes(bytes).also { it.silence = CountDownLatch(1) }
+        apart.of(SILENT_SHELF).read(document).use { opened -> failsSoon { opened.read() } }
+
+        assertOtherAppMoves()
+
+        failsSoon { apart.of(SILENT_SHELF).read(ServedBytes(bytes)) }
+        assertEquals(setOf(SILENT_SHELF, OTHER_SHELF), helpers.keys.toSet())
+    }
+
+    @Test
+    fun `an app still waited for keeps no document of another app waiting`() {
+        val document = ServedBytes(bytes).also { it.silence = CountDownLatch(1) }
+        val silent = apart.of(SILENT_SHELF)
+        helpers.getValue(SILENT_SHELF).patienceMs = LONGER_THAN_ANY_WAIT_MS
+        val opened = silent.read(document)
+        val reading = beside.submit<ByteArray> { opened.use { it.readBytes() } }
+        document.asked.await()
+
+        assertOtherAppMoves()
+
+        assertFalse(reading.isDone)
+        document.silence?.countDown()
+        assertArrayEquals(bytes, reading.soon())
     }
 
     private fun silent(isSizeSilent: Boolean = false) =

@@ -25,13 +25,13 @@ internal class DocumentFiles(
         ending: TransferEnding = TransferEnding(),
     ): InputStream? {
         val opened = resolver.openAssetFileDescriptor(document, "r") ?: return null
-        return if (isServed(opened)) served.read(opened.parcelFileDescriptor, ending) else opened.createInputStream()
+        return if (isServed(opened)) served.read(document.provider, opened.parcelFileDescriptor, ending) else opened.createInputStream()
     }
 
     /** The size of the regular file behind the document, or null for a pipe, which has none. */
     fun sizeOf(document: Uri): Long? {
         val opened = resolver.openFileDescriptor(document, "r") ?: return null
-        val size = if (served.isServed(opened)) served.read(opened).use { it.size } else opened.use { it.statSize }
+        val size = if (served.isServed(opened)) served.read(document.provider, opened).use { it.size } else opened.use { it.statSize }
         return size.takeIf { it >= 0 }
     }
 
@@ -40,7 +40,7 @@ internal class DocumentFiles(
         mode: String,
     ): OpenedDocument? {
         val opened = resolver.openAssetFileDescriptor(document, mode) ?: return null
-        return if (isServed(opened)) ServedDocument(served, opened.parcelFileDescriptor) else DescribedDocument(opened)
+        return if (isServed(opened)) ServedDocument(served, document.provider, opened.parcelFileDescriptor) else DescribedDocument(opened)
     }
 
     /** Whether a document holds [bytes] once they are written, synced and read back. */
@@ -50,7 +50,7 @@ internal class DocumentFiles(
     ): Boolean {
         val opened = resolver.openFileDescriptor(document, "rw") ?: return false
         if (!served.isServed(opened)) return opened.use { it.holdsOnceWritten(bytes) }
-        val readBack = served.writeToReadBack(opened).run { also { write(bytes) }.readBack() }
+        val readBack = served.writeToReadBack(document.provider, opened).run { also { write(bytes) }.readBack() }
         return readBack.use { sameStreams(bytes.inputStream(), it) }
     }
 
@@ -58,6 +58,9 @@ internal class DocumentFiles(
     private fun isServed(opened: AssetFileDescriptor) =
         opened.startOffset == 0L && opened.declaredLength < 0 && served.isServed(opened.parcelFileDescriptor)
 }
+
+private val Uri.provider: String
+    get() = authority.orEmpty()
 
 private fun ParcelFileDescriptor.holdsOnceWritten(bytes: ByteArray): Boolean {
     FileOutputStream(fileDescriptor).run {
@@ -73,13 +76,14 @@ private fun ParcelFileDescriptor.holdsOnceWritten(bytes: ByteArray): Boolean {
 /** A document its provider answers for piece by piece, which only the provider itself can empty. */
 private class ServedDocument(
     private val served: ServedDocuments,
+    private val provider: String,
     private val opened: ParcelFileDescriptor,
 ) : OpenedDocument {
     override val isRegularFile = true
 
     override fun empty(): Unit = throw IOException("only its provider can empty the document")
 
-    override fun output() = served.write(opened)
+    override fun output() = served.write(provider, opened)
 
     override fun close() = opened.close()
 }
