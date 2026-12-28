@@ -1991,7 +1991,7 @@
     },
     {
       "name": "lzma-rust2",
-      "version": "0.26.0",
+      "version": "0.27.0",
       "licence": "Apache-2.0",
       "texts": [
         11
@@ -2590,6 +2590,14 @@
       ]
     },
     {
+      "name": "quick-xml",
+      "version": "0.43.0",
+      "licence": "MIT",
+      "texts": [
+        141
+      ]
+    },
+    {
       "name": "quote",
       "version": "1.0.47",
       "licence": "MIT OR Apache-2.0",
@@ -2955,7 +2963,7 @@
     },
     {
       "name": "sevenz-rust2",
-      "version": "0.28.0",
+      "version": "0.30.0",
       "licence": "Apache-2.0",
       "texts": [
         11
@@ -3951,14 +3959,6 @@
     },
     {
       "name": "windows-sys",
-      "version": "0.52.0",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        7
-      ]
-    },
-    {
-      "name": "windows-sys",
       "version": "0.59.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
@@ -4287,7 +4287,7 @@
     },
     {
       "name": "zstd",
-      "version": "0.13.6",
+      "version": "0.14.6",
       "licence": "BSD-3-Clause",
       "texts": [
         44
@@ -4295,7 +4295,7 @@
     },
     {
       "name": "zstd-safe",
-      "version": "7.4.2",
+      "version": "8.5.0",
       "licence": "BSD-3-Clause",
       "texts": [
         44
@@ -4303,7 +4303,7 @@
     },
     {
       "name": "zstd-sys",
-      "version": "2.2.0+zstd.1.6.0",
+      "version": "2.2.1+zstd.1.6.0",
       "licence": "BSD-3-Clause AND BSD-2-Clause",
       "texts": [
         43,
