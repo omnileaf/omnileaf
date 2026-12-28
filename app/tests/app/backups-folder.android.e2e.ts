@@ -20,6 +20,7 @@ import {
   openLibraryPage,
   openSettingsPage,
 } from "./app-session.ts";
+import { clearTestApp } from "./cleared-app.ts";
 import {
   createDocumentsFixture,
   type DocumentsFixture,
@@ -206,7 +207,7 @@ describeOnEmulator("a folder chosen for backups alone", (appSession) => {
     for (const folder of folders) {
       await folder.remove();
     }
-    await adbShell("pm", "clear", ANDROID_TEST_APP_ID);
+    await clearTestApp();
   });
 
   test(

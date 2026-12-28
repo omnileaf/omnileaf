@@ -15,6 +15,7 @@ import {
   BOOK_SERIES_ID,
   markStripSeen,
   NOT_STARTED,
+  pageGrownBack,
   readerBook,
   READER_MORE,
   servePages,
@@ -162,6 +163,7 @@ async function rotateOnce(page: Page): Promise<void> {
   await row.press("Enter");
   await page.keyboard.press("Escape");
   await expect(row).toBeHidden();
+  await pageGrownBack(page);
   await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
 }
 

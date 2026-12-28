@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { adbShell } from "./android-settings.ts";
 import {
-  clickWhenShown,
+  clickRowOfPage,
   describeOnEmulator,
   openSettingsPage,
   shownPage,
@@ -56,7 +56,7 @@ describeOnEmulator("a linked folder that looks empty", (appSession) => {
         await sample.empty();
         await openSettingsPage(appSession(), "Library");
 
-        await clickWhenShown(
+        await clickRowOfPage(
           appSession(),
           xpath(`//main//button[@aria-label='Rescan ${sample.name}']`),
         );
@@ -64,7 +64,7 @@ describeOnEmulator("a linked folder that looks empty", (appSession) => {
           xpath(`//main//h3[normalize-space()='${sample.name} looks empty']`),
           SCAN_TIMEOUT_MS,
         );
-        await clickWhenShown(
+        await clickRowOfPage(
           appSession(),
           xpath(
             `//main//button[@aria-label='Show the folder, ${sample.name}']`,
