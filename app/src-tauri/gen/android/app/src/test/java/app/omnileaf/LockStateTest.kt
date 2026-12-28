@@ -280,6 +280,49 @@ class LockStateTest {
     }
 
     @Test
+    fun `locks at once when opened anew before Android says that the app was left for a screen Omnileaf opened itself`() {
+        startedOpen()
+        state.openedOwnScreen()
+
+        assertEquals(true, state.openedAnew(isOn = true, LockAfter.IMMEDIATELY))
+        assertEquals(true, state.isCovered)
+    }
+
+    @Test
+    fun `stays open when opened anew before Android says that the app was left and the chosen delay is longer`() {
+        startedOpen()
+        state.openedOwnScreen()
+
+        assertEquals(false, state.openedAnew(isOn = true, LockAfter.ONE_MINUTE))
+    }
+
+    @Test
+    fun `stays open when opened anew before Android says that the app was left for the one chosen to share with`() {
+        startedOpen()
+        state.openedOwnScreen()
+        state.sharedWithAnApp()
+
+        assertEquals(false, state.openedAnew(isOn = true, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `stays open when something opens the app before Android says that it was left while the lock is off`() {
+        startedOpen()
+        state.openedOwnScreen()
+
+        assertEquals(false, state.openedAnew(isOn = false, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `stays open when something opens the app after it came back from a screen that never took its place`() {
+        startedOpen()
+        state.openedOwnScreen()
+        state.resumed()
+
+        assertEquals(false, state.openedAnew(isOn = true, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
     fun `stays covered after a refused check`() {
         state.returned(screen, isOn = true, LockAfter.ONE_MINUTE)
 

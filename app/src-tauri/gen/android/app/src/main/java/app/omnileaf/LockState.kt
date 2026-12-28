@@ -88,7 +88,7 @@ internal class LockState(
         hasSharedWithAnApp = true
     }
 
-    /** Comes before [returned] for a new screen and right after it for a kept one, whose page it may still cover. */
+    /** Comes before [returned] for a new screen, after it for a kept one, and without it when Android has yet to say the app was left. */
     @Synchronized
     fun openedAnew(
         isOn: Boolean,
@@ -96,7 +96,8 @@ internal class LockState(
     ): Boolean {
         if (hasSharedWithAnApp) return false
         away = away?.copy(isOwnScreenTrip = false)
-        val covers = isOn && !isCovered && endingTrip?.hasLasted(lockAfter.delay, now()) == true
+        val isDueUnseen = isOwnScreenOpening && lockAfter == LockAfter.IMMEDIATELY
+        val covers = isOn && !isCovered && (isDueUnseen || endingTrip?.hasLasted(lockAfter.delay, now()) == true)
         isCovered = isCovered || covers
         return covers
     }
