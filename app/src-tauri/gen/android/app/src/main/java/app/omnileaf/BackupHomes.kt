@@ -74,7 +74,10 @@ internal interface BackupHomes {
     ): Boolean
 }
 
-/** Each step has its own time limit, the write's sized for the backup, so a hung provider costs one step, never a later run. */
+/**
+ * Each step has its own time limit, the write's sized for the backup, so a hung provider costs no more than that step.
+ * One that hung while it moved a document may stay refused in later runs until it answers or the app starts again.
+ */
 internal class TreeBackupHomes(
     private val context: Context,
     private val steps: TimedSteps = TimedSteps(),
