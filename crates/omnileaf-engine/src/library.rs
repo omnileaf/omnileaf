@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         self, Arc, PoisonError,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -3760,6 +3760,7 @@ impl Library {
         let late = LateBooks::met_before(how.read_last.clone());
         let mut unread = 0;
         let mut on_progress = self.noting_writes(on_progress);
+        let unreadable = Arc::<AtomicU32>::default();
         let rescanning = Box::pin(rescan(
             &self.store,
             target,
@@ -3769,6 +3770,7 @@ impl Library {
                 series_renames: how.series_renames,
                 late: late.clone(),
                 moves,
+                unreadable: Arc::clone(&unreadable),
             },
             |progress| {
                 if let ScanProgress::Reading { scanned, total } = progress {
@@ -3797,7 +3799,7 @@ impl Library {
         self.leave_to_others(id, how, left);
         Ok(Rescan {
             cut_short: Some(CutShort::AfterListing {
-                unread,
+                unread: unread.saturating_add(unreadable.load(Ordering::Relaxed)),
                 refusal: None,
             }),
             ..RescanOutcome::Unreachable.into()

@@ -319,6 +319,41 @@ mod totals {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn damaged_books_a_repeat_read_before_it_gave_way_count_as_unread() {
+        const MANY: usize = 80;
+        const HELD_LATER: usize = 75;
+        const DAMAGED: [usize; 3] = [40, 41, 42];
+        const LEFT: usize = MANY - 2 * RECORDED_TOGETHER;
+        let scanned = Scanned::new("add-damaged").await;
+        scanned.write(0..MANY);
+        for book in DAMAGED {
+            fs::write(scanned.shelf.device.join(book_file(book)), "no archive").unwrap();
+        }
+        let mut add = WaitingAdd::of(scanned).await;
+        let held_later = add.scanned.shelf.hold(HELD_LATER);
+        add.scanned
+            .shelf
+            .held
+            .lock()
+            .unwrap()
+            .remove(&book_file(HELD_BOOK));
+        add.closes_the_book();
+        is_asked_for(&held_later);
+        add.scanned.library.set_book_open(true);
+        let device = add.scanned.scratch.path().join(DEVICE);
+        let added = timeout(SOON, add.scanned.library.add_folder(device)).await;
+        added.unwrap().unwrap();
+        assert!(add.is_running());
+
+        add.scanned.shelf.falls_silent();
+        add.answers_again().await;
+        add.closes_the_book();
+
+        let unread = LEFT + DAMAGED.len();
+        assert_eq!(brought(&add.ends().await), (MANY - unread, unread));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn two_adds_that_wait_together_each_tell_their_own_books() {
         let scanned = Scanned::new("add-two").await;
         scanned.write(0..BOOKS);
