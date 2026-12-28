@@ -162,7 +162,7 @@ function rowNames(page: Page): Promise<string[]> {
     .getByRole("listitem")
     .evaluateAll((rows) =>
       rows.map(
-        (row) => row.querySelector("span > span")?.textContent.trim() ?? "",
+        (row) => row.querySelector("[data-tab-name]")?.textContent.trim() ?? "",
       ),
     );
 }

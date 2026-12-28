@@ -37,6 +37,7 @@
 
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
 
   import { AndroidPhone } from "./android-phone.svelte";
   import { IosPhone } from "./ios-phone.svelte.ts";
@@ -92,17 +93,20 @@
 
   const android = androidListLook();
   const androidPhone = new AndroidPhone();
+  const textScale = new TextScale();
   const ios = new IosPhone();
   const isDesktopLook = $derived(!android.isOn && !ios.isOn);
   const isMac = currentPlatform() === "macos";
   const asksFirst = isPointer(currentPlatform());
-  const rowLook = $derived(
+  const rowGap = $derived(android.isOn ? "gap-xs" : "gap-sm");
+  const rowLook = $derived([
+    rowGap,
     android.isOn
-      ? "gap-xs min-block-native-row-two"
+      ? "min-block-native-row-two"
       : ios.isOn
-        ? "gap-sm ps-lg pe-xs min-block-native-row"
-        : "gap-sm py-sm ps-xs pe-sm min-block-row",
-  );
+        ? "ps-lg pe-xs min-block-native-row"
+        : "py-sm ps-xs pe-sm min-block-row",
+  ]);
   const newCategoryLook = $derived(
     android.isOn
       ? "gap-xs ps-sm pe-md text-native-on-button-plain min-block-native-row"
@@ -113,8 +117,9 @@
       ? "native-target block-native-button inline-native-button"
       : "block-pointer-button inline-pointer-button touch:block-touch-target touch:inline-touch-target",
   );
+  const wrapsNames = $derived(android.isOn && textScale.isLarge);
   const nameLook = $derived([
-    "truncate",
+    !wrapsNames && "truncate",
     android.isOn && "text-body tracking-native-row-title",
     ios.isOn &&
       "text-native-row-title/native-row-title tracking-native-row-title",
@@ -410,41 +415,52 @@
         </button>
         <span
           class={[
-            "flex flex-1 flex-col min-inline-none",
-            android.isOn ? "ps-xs" : "gap-2xs",
+            "flex flex-1 items-center min-inline-none",
+            rowGap,
+            wrapsNames && "flex-wrap",
           ]}
         >
-          <span class={nameLook}>{tabNameShown(tab, usesStandIns)}</span>
           <span
             class={[
-              "text-muted",
-              android.isOn || ios.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
+              "flex flex-1 flex-col",
+              wrapsNames ? "max-inline-full" : "min-inline-none",
+              android.isOn ? "ps-xs" : "gap-2xs",
             ]}
           >
-            {detailOf(tab)}
+            <span data-tab-name class={nameLook}>
+              {tabNameShown(tab, usesStandIns)}
+            </span>
+            <span
+              class={[
+                "text-muted",
+                android.isOn || ios.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
+              ]}
+            >
+              {detailOf(tab)}
+            </span>
           </span>
+          {#if tab.isHidden}
+            <span
+              data-tab-badge
+              class={[
+                "ms-auto flex shrink-0 items-center text-muted",
+                android.isOn
+                  ? ANDROID_BADGE
+                  : [
+                      "gap-2xs text-detail",
+                      !ios.isOn && "rounded-full border border-border px-sm",
+                    ],
+              ]}
+            >
+              {#if android.isOn}
+                <Icon name="eye-off" size={ANDROID_BADGE_ICON_SIZE} />
+              {:else if !ios.isOn}
+                <EyeOff size={BADGE_ICON_SIZE} aria-hidden="true" />
+              {/if}
+              {m.library_tabs_hidden()}
+            </span>
+          {/if}
         </span>
-        {#if tab.isHidden}
-          <span
-            data-tab-badge
-            class={[
-              "flex shrink-0 items-center text-muted",
-              android.isOn
-                ? ANDROID_BADGE
-                : [
-                    "gap-2xs text-detail",
-                    !ios.isOn && "rounded-full border border-border px-sm",
-                  ],
-            ]}
-          >
-            {#if android.isOn}
-              <Icon name="eye-off" size={ANDROID_BADGE_ICON_SIZE} />
-            {:else if !ios.isOn}
-              <EyeOff size={BADGE_ICON_SIZE} aria-hidden="true" />
-            {/if}
-            {m.library_tabs_hidden()}
-          </span>
-        {/if}
         <DropdownMenu>
           <DropdownMenuTrigger>
             {#snippet child({ props: menuProps })}

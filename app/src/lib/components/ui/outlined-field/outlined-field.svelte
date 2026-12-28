@@ -39,6 +39,9 @@
 
   const textScale = new TextScale();
   let labelHeight = $state(0);
+  let restingRoom = $state(0);
+  let restingWidth = $state(0);
+  const canRest = $derived(!textScale.isLarge || restingWidth <= restingRoom);
   const isAbove = $derived(
     textScale.isLarge && labelHeight > TALLEST_LABEL_ON_THE_OUTLINE,
   );
@@ -46,7 +49,7 @@
 
 <div
   data-slot="outlined-field"
-  data-empty={isEmpty ? "" : undefined}
+  data-empty={isEmpty && canRest ? "" : undefined}
   style:margin-block-start={isAbove ? `${String(labelHeight)}px` : undefined}
   class={cn(
     OUTLINED_FIELD_BOX,
@@ -62,6 +65,17 @@
     bind:offsetHeight={labelHeight}
     class={[OUTLINED_FIELD_LABEL, "invisible measured-lines"]}
   ></span>
+  <span
+    aria-hidden="true"
+    bind:clientWidth={restingRoom}
+    class="invisible absolute inset-x-md overflow-hidden block-none"
+  >
+    <span
+      data-label={label}
+      bind:offsetWidth={restingWidth}
+      class="absolute px-xs text-body tracking-native-row-title whitespace-nowrap measured-lines"
+    ></span>
+  </span>
   <label
     for={labelFor}
     class={cn(

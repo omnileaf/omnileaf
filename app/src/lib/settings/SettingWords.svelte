@@ -13,7 +13,7 @@
       description: "text-muted text-detail",
     },
     android: {
-      words: "flex flex-1 flex-col min-inline-none",
+      words: "flex flex-1 flex-col max-inline-full",
       label: "tracking-native-row-title",
       description: `text-muted ${ROW_SUBTITLE_TYPE}`,
     },

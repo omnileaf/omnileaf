@@ -88,6 +88,6 @@
     onLineCount={phone.isOn ? countLines : undefined}
   />
   {#if isBusy}
-    <Spinner size={SPINNER_SIZE} class="shrink-0" />
+    <Spinner size={SPINNER_SIZE} class="ms-auto shrink-0" />
   {/if}
 </button>
