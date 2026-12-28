@@ -76,3 +76,19 @@ for (const theme of THEMES) {
     expect(step.opacity).toBe("1");
   });
 }
+
+test("draws a 24px spinner in a step at work, as large as the icon of a button this tall", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  followCorePlatform("android");
+  const screen = await render(StepButton, {
+    kind: "primary",
+    isWorking: true,
+    onclick: () => undefined,
+    children: label,
+  });
+
+  const step = screen.getByRole("button").element();
+  const spinner = step.querySelector("[data-slot=spinner]");
+  expect(step.getBoundingClientRect().height).toBe(56);
+  expect(spinner?.getBoundingClientRect().width).toBe(24);
+});
