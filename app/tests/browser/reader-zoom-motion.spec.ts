@@ -928,7 +928,9 @@ test.describe("a double tap on a phone", { tag: "@native" }, () => {
     await expect(sheet).toBeHidden();
 
     await expect(zoomed(page)).toBeVisible();
-    expect((await placeOf(page))[2]).toBeCloseTo(2 * width, 0);
+    await expect
+      .poll(async () => (await placeOf(page))[2])
+      .toBeCloseTo(2 * width, 0);
   });
 
   test("leaves the book from a page still growing", async ({ page }) => {
