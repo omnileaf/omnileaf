@@ -86,6 +86,7 @@ use crate::{
     file_type::HiddenFileTypes,
     folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId, ScanStarter},
     history::whole_seconds,
+    late_books::LateBooks,
     library_book::kind_and_numbers,
     library_changes::CatalogWritten,
     library_folder::{FolderShown, folder_location, root_folder},
@@ -3696,7 +3697,8 @@ impl Library {
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<Rescan, LibraryError> {
         let (id, storage) = (FolderId(target.root), Arc::clone(&target.storage));
-        let (mut unread, mut left_to_last) = (0, 0);
+        let late = LateBooks::met_before(how.read_last.clone());
+        let mut unread = 0;
         let mut on_progress = self.noting_writes(on_progress);
         let rescanning = Box::pin(rescan(
             &self.store,
@@ -3705,8 +3707,7 @@ impl Library {
             RescanWork {
                 removed_books: &how.removed_books,
                 series_renames: how.series_renames,
-                read_last: &how.read_last,
-                left_to_last: &mut left_to_last,
+                late: late.clone(),
                 moves,
             },
             |progress| {
@@ -3731,7 +3732,7 @@ impl Library {
             return rescanned;
         }
         self.store.database().settle_volume_counts().await?;
-        let left = Left::by_giving_way(unread.saturating_sub(left_to_last));
+        let left = Left::by_giving_way(unread.saturating_sub(late.count_left_to_last()));
         self.leave_to_others(id, how, left);
         Ok(Rescan {
             cut_short: Some(CutShort::AfterListing {

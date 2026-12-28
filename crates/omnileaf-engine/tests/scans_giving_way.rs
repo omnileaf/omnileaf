@@ -45,6 +45,8 @@ const DEVICE: &str = "Sample Device Library";
 const CLOUD_SERIES: &str = "Sample Series 01";
 const DEVICE_SERIES: &str = "Sample Series 02";
 const RENAMED_FOLDER: &str = "Sample Series 03";
+const FIRST_FOLDER: &str = "Sample Series 00";
+const SECOND_FOLDER: &str = "Sample Series 001";
 const LAST_FOLDER: &str = "Sample Series 04";
 const NAMED: &str = "Sample Series 07";
 const OTHER_NAMED: &str = "Sample Series 08";
@@ -233,6 +235,13 @@ fn book_file(book: usize) -> PathBuf {
         .join(format!("{CLOUD_SERIES} v{book:02}.cbz"))
 }
 
+/// A book in another folder of the cloud than the series.
+fn in_the_cloud(folder: &str, book: usize) -> PathBuf {
+    Path::new(CLOUD)
+        .join(folder)
+        .join(format!("v{book:02}.cbz"))
+}
+
 fn archive(seed: usize) -> Vec<u8> {
     let page = ArchiveEntry {
         name: "001.png".to_owned(),
@@ -260,6 +269,13 @@ fn cloud_tree() -> AndroidTree {
 
 fn cloud() -> RootLocator {
     RootLocator::AndroidTree(cloud_tree())
+}
+
+/// The same folder, chosen again by another address.
+fn cloud_chosen_again() -> RootLocator {
+    let tree = TreeUri::parse(OTHER_TREE.to_owned()).unwrap();
+    let app = "Sample Cloud".to_owned();
+    RootLocator::AndroidTree(AndroidTree::new(tree, CLOUD.to_owned(), app).unwrap())
 }
 
 fn other_cloud() -> RootLocator {
@@ -324,6 +340,14 @@ impl Scanned {
     fn write(&self, books: impl IntoIterator<Item = usize>) {
         for book in books {
             fs::write(self.shelf.device.join(book_file(book)), archive(book)).unwrap();
+        }
+    }
+
+    fn write_in(&self, folder: &str, books: impl IntoIterator<Item = usize>) {
+        fs::create_dir_all(self.shelf.device.join(CLOUD).join(folder)).unwrap();
+        for book in books {
+            let file = self.shelf.device.join(in_the_cloud(folder, book));
+            fs::write(file, archive(book)).unwrap();
         }
     }
 
@@ -575,6 +599,31 @@ impl Scanned {
                 app.answers_late();
             }
         })
+    }
+
+    /// Has two books come late, then answers for the first alone, the second coming late once that has been read.
+    async fn answers_for_one_of_two(&self, [first, second]: &[PathBuf; 2]) {
+        assert_eq!(
+            *self.shelf.came_late.lock().unwrap(),
+            [first.clone(), second.clone()].into()
+        );
+        self.shelf.late.lock().unwrap().remove(first);
+        let held = self.shelf.leave_unanswered(second.clone());
+        self.shelf.answers_late();
+        is_asked_for(&held);
+        sleep(MOMENT).await;
+        self.shelf.answers_again();
+        self.starts_to_refuse_in_time().await;
+        self.shelf.late.lock().unwrap().clear();
+    }
+
+    async fn starts_to_refuse_in_time(&self) {
+        let refusing = timeout(WAIT, async {
+            while !self.shelf.is_refusing() {
+                sleep(Duration::from_millis(20)).await;
+            }
+        });
+        refusing.await.unwrap();
     }
 
     /// Has the app answer each time it refuses, until each book that comes late has done so.
@@ -1088,11 +1137,7 @@ async fn a_scan_past_late_books_deleted_since_gives_way_and_is_still_repeated() 
     scanned.write(late.clone());
     let others = 100..100 + 2 * RECORDED_TOGETHER + 2;
     scanned.write_naming(LAST_FOLDER, others.clone(), NAMED);
-    let other = |book: usize| {
-        Path::new(CLOUD)
-            .join(LAST_FOLDER)
-            .join(format!("v{book}.cbz"))
-    };
+    let other = |book: usize| in_the_cloud(LAST_FOLDER, book);
     for book in late.clone() {
         scanned.shelf.is_late_with(book);
     }
@@ -1597,4 +1642,70 @@ async fn a_scan_whose_app_falls_silent_over_a_file_waiting_to_settle_keeps_the_e
         let given = titles.iter().filter(|series| **series == edited(GIVEN));
         assert_eq!(given.count(), 1, "{while_settling:?}: {titles:?}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_renamed_series_whose_books_came_late_is_moved_once_they_are_read() {
+    let scanned = Scanned::with_books_to_find("late-renamed").await;
+    let folder = scanned.shelf.device.join(CLOUD);
+    scanned.write_in(LAST_FOLDER, [201, 202]);
+    scanned.rescans().await.await.unwrap();
+    scanned.write(BOOKS..2 * BOOKS);
+    fs::rename(folder.join(LAST_FOLDER), folder.join(FIRST_FOLDER)).unwrap();
+    let late = [201, 202].map(|book| in_the_cloud(FIRST_FOLDER, book));
+    scanned.shelf.late.lock().unwrap().extend(late.clone());
+    scanned.rescans_for_the_page().await.await.unwrap();
+    let background = scanned.runs_in_the_background();
+
+    scanned.answers_for_one_of_two(&late).await;
+    scanned.shelf.answers_late();
+
+    let changes = scanned.keeps_changes_in_time().await;
+    let titles = scanned.titles().await.into_iter().map(|(title, ..)| title);
+    let titles: BTreeSet<_> = titles.collect();
+    assert_eq!(changes.unreadable_books, Some(0));
+    assert!(
+        titles.contains(FIRST_FOLDER) && !titles.contains(LAST_FOLDER),
+        "{titles:?}"
+    );
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_folder_chosen_whose_books_came_late_is_read_to_its_end() {
+    let scanned = Scanned::new("late-chosen-again").await;
+    scanned.write(0..2 * BOOKS);
+    scanned.write_in(FIRST_FOLDER, [201]);
+    scanned.write_in(SECOND_FOLDER, [202]);
+    scanned.library.add_folder(cloud()).await.unwrap();
+    scanned.edits(FIRST_FOLDER).await;
+    let replaced = in_the_cloud(FIRST_FOLDER, 201);
+    fs::write(scanned.shelf.device.join(&replaced), archive(301)).unwrap();
+    let late = [replaced, in_the_cloud(SECOND_FOLDER, 202)];
+    scanned.shelf.late.lock().unwrap().extend(late.clone());
+    let mut told = scanned.library.folder_scans().subscribe();
+    let id = scanned.id(CLOUD).await;
+    let chosen = scanned.library.relocate_folder(id, cloud_chosen_again());
+    assert_eq!(chosen.await.unwrap().outcome, RescanOutcome::Unreachable);
+    let background = scanned.runs_in_the_background();
+
+    scanned.answers_for_one_of_two(&late).await;
+    scanned.shelf.answers_late();
+
+    let read = timeout(WAIT, async {
+        while !outcomes_told(&mut told)
+            .iter()
+            .any(|outcome| matches!(outcome, RescanOutcome::Rescanned(_)))
+        {
+            sleep(Duration::from_millis(20)).await;
+        }
+    });
+    read.await.unwrap();
+    let titles = scanned.titles().await.into_iter().map(|(title, ..)| title);
+    let titles: BTreeSet<_> = titles.collect();
+    assert!(
+        titles.contains(FIRST_FOLDER) && !titles.contains(GIVEN),
+        "{titles:?}"
+    );
+    background.abort();
 }

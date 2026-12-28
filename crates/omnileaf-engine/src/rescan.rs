@@ -28,6 +28,7 @@ use crate::{
     book_names::name_books_after_their_files,
     book_reader::{BOOKS_PER_BATCH, BookReader},
     content_digests::DigestPlaces,
+    late_books::LateBooks,
     library_layout::{BookForm, FoundBook, Layout, folder_name},
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
@@ -130,9 +131,7 @@ pub(crate) enum SeriesRenames {
 pub(crate) struct RescanWork<'a> {
     pub(crate) removed_books: &'a RemovedBooks,
     pub(crate) series_renames: SeriesRenames,
-    pub(crate) read_last: &'a BTreeSet<PathBuf>,
-    /// Told how many of those books the rescan still has to read.
-    pub(crate) left_to_last: &'a mut u32,
+    pub(crate) late: LateBooks,
     /// Where the books of each series went in the scans this one finishes, to which it adds.
     pub(crate) moves: MovesSoFar,
 }
@@ -196,7 +195,7 @@ pub(crate) async fn rescan(
         };
         let mut observed = std::mem::take(&mut layout.folders);
         observed.extend(std::mem::take(&mut layout.loose_books));
-        let (mut plan, to_read) = Plan::new(&planning, layout, stored, replaced);
+        let (mut plan, to_read) = Plan::new(&planning, layout, stored, replaced, work.late);
         if let Some(replacement) = &mut replacement {
             replacement.observe_unchanged(std::mem::take(&mut plan.unchanged));
         }
@@ -209,8 +208,7 @@ pub(crate) async fn rescan(
     })
     .await??;
     plan.moves = work.moves;
-    plan.read_last = put_last(&mut to_read, work.read_last);
-    *work.left_to_last = saturating_u32(plan.read_last.len());
+    put_last(&mut to_read, &plan.late);
     let removed = Box::pin(record_changed(
         store,
         &target,
@@ -257,15 +255,14 @@ pub(crate) async fn rescan(
     })
 }
 
-/// Moves the late books behind the others, and returns those among them still to read.
-fn put_last(to_read: &mut [ToRead], late: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
-    to_read.sort_by_key(|book| late.contains(&book.found.path));
-    to_read
+/// Moves the late books behind the others, and forgets those there are no more to read.
+fn put_last(to_read: &mut [ToRead], late: &LateBooks) {
+    to_read.sort_by_cached_key(|book| late.is_left_to_last(&book.found.path));
+    let still_to_read = to_read
         .iter()
         .map(|book| &book.found.path)
-        .filter(|path| late.contains(*path))
-        .cloned()
-        .collect()
+        .filter(|path| late.is_left_to_last(path));
+    late.keep_only(still_to_read.cloned().collect());
 }
 
 fn rename_evidence(
@@ -387,7 +384,7 @@ async fn record_batches(
     let total = saturating_u32(to_read.len());
     let mut scanned: u32 = 0;
     on_progress(ScanProgress::Reading { scanned, total });
-    let reader = BookReader::new(target.clone()).reading_last(std::mem::take(&mut plan.read_last));
+    let reader = BookReader::new(target.clone()).reading_last(plan.late.clone());
     let mut to_read = to_read.into_iter();
     let ScanEvidence {
         observed,

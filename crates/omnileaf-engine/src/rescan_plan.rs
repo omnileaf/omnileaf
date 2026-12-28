@@ -13,6 +13,7 @@ use crate::{
     FileChanges, SkippedType,
     book_reader::BOOKS_PER_BATCH,
     file_stamp::FileStamp,
+    late_books::LateBooks,
     library_layout::{BookForm, FoundBook, Layout},
     saturating_u32::saturating_u32,
     scan_target::Target,
@@ -87,8 +88,7 @@ pub(crate) struct Plan {
     arrived: BTreeSet<BookId>,
     unread_over: Vec<(BookId, UnreadFile)>,
     pub(crate) moves: MovesSoFar,
-    /// The books to read after all others, since they came late before.
-    pub(crate) read_last: BTreeSet<PathBuf>,
+    pub(crate) late: LateBooks,
 }
 
 pub(crate) struct ReadBook {
@@ -107,6 +107,7 @@ impl Plan {
         layout: Layout,
         stored: Vec<StoredFile>,
         root_was_replaced: bool,
+        late: LateBooks,
     ) -> (Self, Vec<ToRead>) {
         let replacing_root = root_was_replaced && stored.iter().any(|file| !file.rename_eligible);
         let mut stored: BTreeMap<PathBuf, StoredFile> = stored
@@ -121,6 +122,7 @@ impl Plan {
             },
             replacing_root,
             observe_unchanged: root_was_replaced,
+            late,
             ..Self::default()
         };
         let mut still_held = BTreeSet::new();
