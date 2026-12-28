@@ -3075,7 +3075,7 @@
       {...isStripShown ? {} : swipeEvents}
     >
       {#each stacks as stack (stack.crop)}
-        {@const isWaiting = stack !== cropped}
+        {const isWaiting = $derived(stack !== cropped)}
         <div
           class={["absolute inset-none", READER_GROUNDS[look.background]]}
           inert={isWaiting}
