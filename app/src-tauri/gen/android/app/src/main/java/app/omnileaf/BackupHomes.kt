@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import app.omnileaf.folderaccess.isTreeDeleted
+import app.omnileaf.folderaccess.transferLimit
 import java.io.InputStream
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
@@ -15,11 +16,8 @@ internal const val RENAMED = 0
 internal const val NOT_RENAMED = 1
 internal const val RENAME_REFUSED = 2
 
-/** Listing, renaming or deleting takes well under a second on a local folder, so a minute bounds a slow provider. */
-private val STEP_LIMIT: Duration = Duration.ofMinutes(1)
-
-/** A provider slower than this still gets the whole backup written before its write counts as failed. */
-private const val SLOWEST_WRITE_BYTES_PER_SECOND = 256L * 1024
+/** What listing, renaming or deleting may take, which moves nothing. */
+private val STEP_LIMIT: Duration = transferLimit(0)
 
 /** Reaches each [BackupTree] for the backup engine, which calls these by name through JNI. */
 internal interface BackupHomes {
@@ -231,9 +229,6 @@ internal fun listed(
     name: String,
     isFolder: Boolean = false,
 ): String = "${if (isFolder) "folder" else size?.takeIf { it >= 0 } ?: ""}/$name"
-
-/** A minute for the step and a second for every 256 KiB moved, so a slow provider still finishes and a stalled one ends. */
-internal fun transferLimit(bytes: Long): Duration = STEP_LIMIT.plusSeconds(bytes / SLOWEST_WRITE_BYTES_PER_SECOND)
 
 /** A revoked grant, a moved folder and a vanished provider each throw differently; the engine needs only the failure. */
 @Suppress("TooGenericExceptionCaught")

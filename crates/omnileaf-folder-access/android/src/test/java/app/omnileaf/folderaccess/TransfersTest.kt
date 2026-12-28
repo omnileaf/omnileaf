@@ -9,9 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.FilterOutputStream
 import java.io.IOException
+import java.io.OutputStream
+import java.time.Duration
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -50,6 +53,8 @@ private class ServedBytes(
 
         @Volatile var syncFails = false
 
+        @Volatile var syncTakesMs = 0L
+
         override fun write(
             from: ByteArray,
             count: Int,
@@ -62,6 +67,7 @@ private class ServedBytes(
         }
 
         override fun sync() {
+            Thread.sleep(syncTakesMs)
             if (syncFails) throw IOException("the provider cannot sync")
         }
 
@@ -102,8 +108,18 @@ private class ServedBytes(
 private class Full(
     private val exchange: Exchange,
     private var room: Int,
+    private val longest: Duration,
 ) : Exchange by exchange {
     @Volatile var isClosed = false
+    val limits = mutableListOf<Duration>()
+
+    override fun <T> waitingUpTo(
+        limit: Duration,
+        step: () -> T,
+    ): T {
+        limits += limit
+        return exchange.waitingUpTo(minOf(limit, longest), step)
+    }
 
     override fun close() {
         isClosed = true
@@ -124,6 +140,18 @@ private class Full(
         }
 }
 
+/** Has the one answer a helper gives to a written document be [answer]. */
+private class LastAnswer(
+    answers: OutputStream,
+    private val answer: Int,
+) : FilterOutputStream(answers) {
+    override fun write(
+        bytes: ByteArray,
+        offset: Int,
+        length: Int,
+    ) = DataOutputStream(out).writeInt(answer)
+}
+
 /** Answers on threads of its own, as the helper process does. */
 private class ThreadHelper : TransferHelper<ServedBytes> {
     var rests = 0
@@ -139,6 +167,12 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
 
     /** How many bytes it takes before it is full. */
     var room = Int.MAX_VALUE
+
+    /** The longest wait there is, which a test that waits one out makes short. */
+    var longest: Duration = transferLimit(0)
+
+    /** What it says once a document is written. */
+    var lastAnswer = 0
 
     /** Ends as soon as it has the document, as a killed process does. */
     var isGone = false
@@ -158,7 +192,7 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
             theirs.use {
                 if (isGone) return@Thread
                 try {
-                    if (work != HelperWork.READ) takeWrites(document.writing, it.answers, it.questions)
+                    if (work != HelperWork.READ) takeWrites(document.writing, it.answers, LastAnswer(it.questions, lastAnswer))
                     val held = if (work == HelperWork.READ) document else ServedBytes(document.writing.taken.toByteArray())
                     if (work != HelperWork.WRITE) answerReads(held, it.answers, it.questions)
                 } catch (_: IOException) {
@@ -166,7 +200,7 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
                 }
             }
         }.apply { isDaemon = true }.start()
-        return Full(ours, room).also(exchanges::add)
+        return Full(ours, room, longest).also(exchanges::add)
     }
 
     override fun rest(process: Int) {
@@ -331,6 +365,25 @@ class TransfersTest {
     }
 
     @Test
+    fun `a sync may take as long as writing the document may`() {
+        val document = ServedBytes().also { it.writing.syncTakesMs = GIVEN_UP_AFTER_MS * 2L }
+
+        transfers.write(document).use { it.write(bytes) }
+
+        assertEquals(listOf(transferLimit(bytes.size.toLong())), helper.exchanges.single().limits)
+    }
+
+    @Test
+    fun `a document is written only when the helper says so`() {
+        helper.lastAnswer = 1
+
+        assertThrows(IOException::class.java) { transfers.write(ServedBytes()).use { it.write(bytes) } }
+        assertThrows(IOException::class.java) { transfers.writeToReadBack(ServedBytes()).also { it.write(bytes) }.readBack() }
+
+        assertEquals(List(2) { true } to 2, helper.exchanges.map { it.isClosed } to helper.rests)
+    }
+
+    @Test
     fun `reads a document back once it is written`() {
         val read =
             transfers
@@ -355,6 +408,7 @@ class TransfersTest {
     fun `nothing else is asked for until a write given up on is answered`() {
         val silence = CountDownLatch(1)
         val document = ServedBytes().also { it.silence = silence }
+        helper.longest = Duration.ofMillis(GIVEN_UP_AFTER_MS.toLong())
         failsSoon { transfers.write(document).use { it.write(bytes) } }
 
         failsSoon { transfers.read(ServedBytes(bytes)) }

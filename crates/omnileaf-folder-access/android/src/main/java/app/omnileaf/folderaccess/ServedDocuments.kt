@@ -14,10 +14,11 @@ import java.io.FileDescriptor
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.Duration
 
 /** Where Android mounts the files whose reads and writes the app that opened them answers one by one. */
 private const val SERVED_UNDER = "/mnt/appfuse/"
-private const val ANSWER_LIMIT_MS = 60_000L
+private val ANSWER_LIMIT = transferLimit(0)
 
 /**
  * The documents that providers answer piece by piece, moved in a process of its own for each provider, named by its
@@ -86,9 +87,7 @@ private class SocketExchange(
     private val end: FileDescriptor = socket.fileDescriptor
 
     init {
-        for (limit in intArrayOf(OsConstants.SO_RCVTIMEO, OsConstants.SO_SNDTIMEO)) {
-            Os.setsockoptTimeval(end, OsConstants.SOL_SOCKET, limit, StructTimeval.fromMillis(ANSWER_LIMIT_MS))
-        }
+        limitWaits(ANSWER_LIMIT)
     }
 
     override val questions: OutputStream = LimitedOutput(end)
@@ -101,6 +100,24 @@ private class SocketExchange(
                 events = OsConstants.POLLIN.toShort()
             }
         return Os.poll(arrayOf(heard), 0) > 0
+    }
+
+    override fun <T> waitingUpTo(
+        limit: Duration,
+        step: () -> T,
+    ): T {
+        limitWaits(limit)
+        return try {
+            step()
+        } finally {
+            limitWaits(ANSWER_LIMIT)
+        }
+    }
+
+    private fun limitWaits(limit: Duration) {
+        for (wait in intArrayOf(OsConstants.SO_RCVTIMEO, OsConstants.SO_SNDTIMEO)) {
+            Os.setsockoptTimeval(end, OsConstants.SOL_SOCKET, wait, StructTimeval.fromMillis(limit.toMillis()))
+        }
     }
 
     override fun stopAsking() = Os.shutdown(end, OsConstants.SHUT_WR)

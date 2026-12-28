@@ -5,6 +5,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.time.Duration
 
 internal const val GIVEN_UP_AFTER_MS = 300
 
@@ -26,6 +27,19 @@ private class SocketExchange(
             true
         } catch (_: SocketTimeoutException) {
             false
+        } finally {
+            socket.soTimeout = patience
+        }
+    }
+
+    override fun <T> waitingUpTo(
+        limit: Duration,
+        step: () -> T,
+    ): T {
+        val patience = socket.soTimeout
+        socket.soTimeout = Math.toIntExact(limit.toMillis())
+        return try {
+            step()
         } finally {
             socket.soTimeout = patience
         }

@@ -23,7 +23,7 @@ internal fun takeWrites(
     }
     document.sync()
     document.close()
-    DataOutputStream(answers).writeInt(0)
+    DataOutputStream(answers).writeInt(WRITTEN)
 }
 
 /** Has [write] take what is left from an offset on until nothing is, since it may take less than it is given. */

@@ -7,10 +7,14 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.Duration
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 private const val BYTE = 0xff
+
+/** What a helper answers once a document is written, synced and closed. */
+internal const val WRITTEN = 0
 
 /** The app's end of a socket whose other end is a helper, where a wait that lasts too long fails. */
 internal interface Exchange : Closeable {
@@ -19,6 +23,12 @@ internal interface Exchange : Closeable {
 
     /** Whether an answer is there to be read, or the helper is done with the document. */
     fun hasSpoken(): Boolean
+
+    /** Has every wait within [step] last up to [limit]. */
+    fun <T> waitingUpTo(
+        limit: Duration,
+        step: () -> T,
+    ): T
 
     /** Has the helper let go of the document once it can, while its end can still be heard. */
     fun stopAsking()
@@ -306,6 +316,7 @@ public class ServedOutput internal constructor(
 ) : OutputStream() {
     private val piece = ByteArray(READ_AT_ONCE)
     private var held = 0
+    private var sent = 0L
     private var isClosed = false
 
     override fun write(value: Int): Unit = write(byteArrayOf(value.toByte()), 0, 1)
@@ -328,6 +339,7 @@ public class ServedOutput internal constructor(
     override fun flush() {
         if (held == 0) return
         transfer.answered { it.send(piece, held) }
+        sent += held
         held = 0
     }
 
@@ -344,13 +356,17 @@ public class ServedOutput internal constructor(
         return ServedInput(transfer)
     }
 
-    /** Waits for the helper's only answer, which never comes when the document could not be written. */
+    /** Waits for the helper's only answer, which never comes when the document could not be written, for as long as writing it may take. */
     private fun finish() {
         flush()
-        transfer.answered {
-            it.send(piece, 0)
-            DataInputStream(it.answers).readInt()
-        }
+        val answer =
+            transfer.answered { exchange ->
+                exchange.send(piece, 0)
+                exchange.waitingUpTo(transferLimit(sent)) { DataInputStream(exchange.answers).readInt() }
+            }
+        if (answer == WRITTEN) return
+        transfer.close()
+        throw IOException("the helper answered that the document was not written")
     }
 }
 
