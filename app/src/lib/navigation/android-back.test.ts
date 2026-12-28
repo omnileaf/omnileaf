@@ -214,6 +214,29 @@ test("has Android ask the page about Back while what is shown may stay open on i
   expect([whileGuarded, takesBack()]).toEqual([true, false]);
 });
 
+test("answers Android's shell by the name it calls whether the page takes Back", () => {
+  history.replaceState(null, "");
+  const answers = [window.__omnileafTakesBack?.()];
+  const letGo = pageOpening.hold(() => undefined);
+
+  answers.push(window.__omnileafTakesBack?.());
+  letGo();
+  answers.push(window.__omnileafTakesBack?.());
+
+  expect(answers).toEqual([false, true, false]);
+});
+
+test("tells Android's shell by the name it calls which touches it has heard of", () => {
+  const touchedAt = Date.now();
+  const hasHeard = () => window.__omnileafHasHeardTouch?.(touchedAt + 1_000);
+  const before = hasHeard();
+
+  window.dispatchEvent(new MouseEvent("click"));
+
+  expect([before, hasHeard()]).toEqual([false, false]);
+  expect(window.__omnileafHasHeardTouch?.(touchedAt)).toBe(true);
+});
+
 test("gives Android's shell its step back by the name it calls", () => {
   expect(window.__omnileafStepBack).toBe(stepBack);
 });
