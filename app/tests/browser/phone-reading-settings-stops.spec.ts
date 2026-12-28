@@ -16,6 +16,7 @@ import {
 } from "./fixtures.ts";
 import {
   BOOK_ID,
+  holdControls,
   NOT_STARTED,
   openLongStrip,
   pressControl,
@@ -56,8 +57,9 @@ async function focusAndTap(button: Locator): Promise<void> {
   await pressControl(button, "tap");
 }
 
-/** Taps without focusing the button first, as a focused one shows its label and the next tap outside the sheet then closes only the label. */
-async function onlyTap(button: Locator): Promise<void> {
+/** Holds the controls by the page slider, as a sheet opened from a button focused as if from a keyboard shows its own first button's label, and the next tap outside then closes only that. */
+async function tapUnlabelled(button: Locator): Promise<void> {
+  await holdControls(button.page().getByRole("slider", { name: "Page" }));
   await button.tap();
 }
 
@@ -688,7 +690,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       const position = await strip.evaluate((node) => node.scrollTop);
       expect(position).toBeGreaterThan(0);
 
-      const sheet = await openSettings(page, onlyTap);
+      const sheet = await openSettings(page, tapUnlabelled);
       await expectHeight(sheet, MEDIUM);
       const upZone = page.locator(
         '[data-tap-zones] button[aria-label="Scroll up"]',
@@ -729,7 +731,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       });
       const position = await strip.evaluate((node) => node.scrollTop);
 
-      const sheet = await openSettings(page, onlyTap);
+      const sheet = await openSettings(page, tapUnlabelled);
       await expectHeight(sheet, MEDIUM);
       const zone = await boxOf(
         page.getByRole("button", {
