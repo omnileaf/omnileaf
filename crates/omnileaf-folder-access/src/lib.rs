@@ -19,6 +19,11 @@ mod handed_document;
 )]
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod handed_messages;
+#[cfg(any(target_os = "android", target_os = "linux"))]
+mod helper_reads;
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+#[path = "no_helper_reads.rs"]
+mod helper_reads;
 #[cfg(target_os = "ios")]
 mod ios;
 mod listings;

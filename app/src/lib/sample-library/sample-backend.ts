@@ -3591,6 +3591,7 @@ export function sampleBackend(
       const size = openPageSizes.get(path);
       return size === undefined ? null : { kind: "wholePage", size };
     },
+    pageCameTooLate: () => false,
     panelExportCapabilities: () => ({
       save: scenario.platform !== "ios",
       share: scenario.platform === "android",

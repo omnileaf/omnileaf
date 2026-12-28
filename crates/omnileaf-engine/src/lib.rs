@@ -132,7 +132,7 @@ pub use crash_report::{
 pub use dropped_files::{
     DropError, DropMode, DropOutcome, DropSummary, RefusalReason, RefusedDrop,
 };
-pub use error_chain::describe_error;
+pub use error_chain::{describe_error, has_timed_out};
 pub use external_storage::{storage_by_device, storage_in_mountinfo, storage_of_windows_path};
 pub use file_disposal::{Disposal, DisposalFailure, FileDisposal, FileFate, NoDisposal};
 pub use file_type::FileType;

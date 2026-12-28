@@ -3469,6 +3469,7 @@
   "reader_damaged_ends_early_body": "The file may not have finished copying. Copy it again to get every page. Nothing else in your library has changed.",
   "reader_read_pages_that_work": "Read the {count} pages that work",
   "reader_page_failed_body": "Page {page} may be damaged. The rest of {title} still opens.",
+  "reader_page_late_body": "Try again later.",
   "reader_try_again": "Try again",
   "reader_resuming": "Resuming {title}",
   "reader_starting": "Starting {title}",

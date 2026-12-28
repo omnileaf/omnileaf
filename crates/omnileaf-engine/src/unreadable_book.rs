@@ -1,6 +1,6 @@
 use std::{
     error::Error,
-    io, iter,
+    io,
     path::{Path, StripPrefixError},
 };
 
@@ -8,6 +8,7 @@ use omnileaf_formats::FormatError;
 use omnileaf_sync_proto::KeyError;
 
 use crate::{
+    error_chain::has_timed_out,
     file_type::{FileType, HiddenFileTypes},
     library_layout::FoundBook,
     skipped_types::SkippedFile,
@@ -58,11 +59,7 @@ impl UnreadableBook {
     }
 
     pub(crate) fn has_timed_out(&self) -> bool {
-        iter::successors(Some(self as &(dyn Error + 'static)), |&error| {
-            error.source()
-        })
-        .filter_map(|error| error.downcast_ref::<io::Error>())
-        .any(|error| error.kind() == io::ErrorKind::TimedOut)
+        has_timed_out(self)
     }
 }
 

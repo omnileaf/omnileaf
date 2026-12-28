@@ -188,7 +188,7 @@ fn is_comic_info(entry: &Entry) -> bool {
 /// Checks the limit again while reading because a file can grow after its size is read.
 fn read_file_within(storage: &dyn Storage, file: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     let opened = storage.open(file)?;
-    if opened.metadata()?.len() > limit {
+    if opened.size()? > limit {
         return Ok(None);
     }
     read_within(opened, limit)

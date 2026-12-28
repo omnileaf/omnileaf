@@ -7,7 +7,6 @@ mod support;
 
 use std::{
     ffi::OsString,
-    fs::File,
     io,
     path::{Path, PathBuf},
     sync::{
@@ -17,8 +16,8 @@ use std::{
 };
 
 use omnileaf_formats::{
-    Book, Details, Entry, EntryKind, FormatError, Limits, LocalStorage, Storage, open_book_in,
-    pages_digest, pages_digest_in, recognise_book_in,
+    Book, Details, Entry, EntryKind, FormatError, Limits, LocalStorage, Storage, StoredFile,
+    open_book_in, pages_digest, pages_digest_in, recognise_book_in,
 };
 use omnileaf_testkit::{Compression, PageShape, cbz, page_png};
 use support::{ScratchFolder, entry};
@@ -79,7 +78,7 @@ impl Storage for CountingStorage {
         LocalStorage.details(&self.root.join(path))
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.opens.fetch_add(1, Ordering::Relaxed);
         LocalStorage.open(&self.root.join(file))
     }
@@ -108,7 +107,7 @@ impl Storage for ListingAHugeComicInfo {
         LocalStorage.details(&self.root.join(path))
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         self.opened.lock().unwrap().push(file.to_owned());
         LocalStorage.open(&self.root.join(file))
     }
@@ -142,7 +141,7 @@ impl Storage for FolderWithAnUnreadableEntry {
         })
     }
 
-    fn open(&self, _file: &Path) -> io::Result<File> {
+    fn open(&self, _file: &Path) -> io::Result<StoredFile> {
         Err(io::ErrorKind::NotFound.into())
     }
 }

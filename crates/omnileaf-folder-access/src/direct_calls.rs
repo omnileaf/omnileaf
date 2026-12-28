@@ -1,4 +1,12 @@
-use std::{io, sync::OnceLock};
+use std::{
+    fs::File,
+    io,
+    os::{
+        fd::{AsRawFd, RawFd},
+        unix::net::UnixStream,
+    },
+    sync::OnceLock,
+};
 
 use jni::{
     JNIEnv, JavaVM,
@@ -6,11 +14,42 @@ use jni::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::folder_reply::FolderReply;
+use crate::{folder_reply::FolderReply, helper_reads::Helper};
 
 const ANSWER: &str = "answer";
 const TWO_TEXTS_TO_TEXT: &str = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
 const REFERENCES_PER_CALL: i32 = 8;
+
+#[derive(Serialize)]
+struct Served<'a> {
+    app: &'a str,
+    document: RawFd,
+    answers: RawFd,
+}
+
+#[derive(Serialize)]
+struct Dismissed<'a> {
+    app: &'a str,
+}
+
+/// The Android side keeps the processes that read for this one, and takes copies of the descriptors it is told of.
+#[derive(Debug)]
+pub(crate) struct HelperProcesses;
+
+impl Helper for HelperProcesses {
+    fn serve(&self, app: &str, document: &File, answers: &UnixStream) -> io::Result<()> {
+        let served = Served {
+            app,
+            document: document.as_raw_fd(),
+            answers: answers.as_raw_fd(),
+        };
+        ask("serveDocument", &served)
+    }
+
+    fn dismiss(&self, app: &str) {
+        drop(ask::<()>("dismissHelper", &Dismissed { app }));
+    }
+}
 
 static SERVING: OnceLock<Serving> = OnceLock::new();
 

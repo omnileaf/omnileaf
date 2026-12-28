@@ -82,6 +82,7 @@ test("sizes a page turned one at a time by its own image once another page takes
     startAt: undefined,
     showsLoadingAtOnce: false,
     isSliderHeld: false,
+    cameTooLate: () => Promise.resolve(false),
     onNextPage: () => {},
     onFocusLeft: () => {},
     onShownReady: () => {},

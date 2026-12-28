@@ -236,7 +236,7 @@ impl ParsedBook {
             fingerprint: book.fingerprint()?,
             page_count: saturating_u32(book.pages().len()),
             page_bytes: page_bytes(book),
-            details: read_details(book, path),
+            details: read_details(book, path)?,
         })
     }
 }
@@ -244,8 +244,7 @@ impl ParsedBook {
 #[cfg(test)]
 mod tests {
     use std::{
-        fs::{self, File},
-        io, mem,
+        fs, io, mem,
         path::PathBuf,
         sync::{
             Mutex,
@@ -257,7 +256,7 @@ mod tests {
     };
 
     use omnileaf_db::catalog::RootKind;
-    use omnileaf_formats::{Entry, LocalStorage, Storage};
+    use omnileaf_formats::{Entry, LocalStorage, Storage, StoredFile};
     use omnileaf_testkit::{
         Deadline, GENERATED_LIBRARY_NAME, GENEROUS_WAIT, GeneratedLibrary, InFlight, PageShape,
         ScratchFolder, page_png, wait_until, write_generated_library,
@@ -318,7 +317,7 @@ mod tests {
             LocalStorage.details(&self.0.join(path))
         }
 
-        fn open(&self, file: &Path) -> io::Result<File> {
+        fn open(&self, file: &Path) -> io::Result<StoredFile> {
             LocalStorage.open(&self.0.join(file))
         }
     }
@@ -442,7 +441,7 @@ mod tests {
             self.rooted.details(path)
         }
 
-        fn open(&self, file: &Path) -> io::Result<File> {
+        fn open(&self, file: &Path) -> io::Result<StoredFile> {
             let after_a_timeout = self.has_timed_out.load(Ordering::SeqCst);
             let entered = self.in_flight.enter();
             let position = self.opens_started.fetch_add(1, Ordering::SeqCst);
@@ -512,7 +511,7 @@ mod tests {
             )
         }
 
-        fn open(&self, file: &Path) -> io::Result<File> {
+        fn open(&self, file: &Path) -> io::Result<StoredFile> {
             self.rooted.open(file)
         }
     }

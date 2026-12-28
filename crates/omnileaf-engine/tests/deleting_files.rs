@@ -14,8 +14,7 @@ mod support;
 
 use std::{
     collections::HashSet,
-    fmt,
-    fs::{self, File},
+    fmt, fs,
     future::poll_fn,
     io,
     path::{Path, PathBuf},
@@ -38,7 +37,7 @@ use omnileaf_engine::{
     FileRemoval, Library, LibraryListing, OpenTree, RemovalFailure, RemovalReport, RemovalTarget,
     RootLocator, SeriesBookListing, SeriesId, TreeUri,
 };
-use omnileaf_formats::{Details, Entry, LocalStorage, Storage};
+use omnileaf_formats::{Details, Entry, LocalStorage, Storage, StoredFile};
 use scanned::{Scanned, owned};
 use support::{FixedClock, ScratchFolder};
 use tokio::{
@@ -1078,7 +1077,7 @@ impl Storage for Tree {
         details
     }
 
-    fn open(&self, file: &Path) -> io::Result<File> {
+    fn open(&self, file: &Path) -> io::Result<StoredFile> {
         LocalStorage.open(&self.on_device(file)?)
     }
 

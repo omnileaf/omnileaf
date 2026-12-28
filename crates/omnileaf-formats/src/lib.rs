@@ -18,6 +18,8 @@ mod salvaged_zip_book;
 mod sevenz_book;
 mod sevenz_header;
 mod storage;
+mod stored_file;
+mod unpacking_turns;
 mod zip_book;
 
 pub use book::{
@@ -43,3 +45,4 @@ pub use rar_book::RarBook;
 pub use rar_header::{RarEntry, RarFormat, RarListing};
 pub use sevenz_book::SevenZipBook;
 pub use storage::{Details, Entry, EntryKind, FileVersion, LocalStorage, Storage};
+pub use stored_file::{ServedFile, StoredFile};

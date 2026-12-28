@@ -3,7 +3,6 @@ use std::{
     io::{self, Read, Seek, SeekFrom},
     ops::Range,
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 use omnileaf_sync_proto::{
@@ -32,9 +31,8 @@ pub fn fingerprint_book_with(path: &Path, limits: &Limits) -> Result<Fingerprint
             folder_fingerprint(&LocalStorage, path, &entries)
         }
         Container::Zip(file) => {
-            let file = Arc::new(file);
-            let mut archive = archive_from(Arc::clone(&file), path, limits)?;
-            archive_fingerprint(path, &mut archive, &*file)
+            let mut archive = archive_from(file.clone(), path, limits)?;
+            archive_fingerprint(path, &mut archive, file)
         }
         Container::SevenZip(file) => sevenz_book::fingerprint(file, path, limits),
         #[cfg(feature = "rar")]

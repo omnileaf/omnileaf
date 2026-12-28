@@ -7,7 +7,7 @@ mod support;
 mod tree_of_folder;
 
 use std::{
-    fs::{self, File},
+    fs,
     future::{Future, poll_fn},
     io,
     path::{Path, PathBuf},
@@ -21,7 +21,7 @@ use omnileaf_engine::{
     AndroidTree, BookReading, FolderId, FolderKind, ImportStep, Library, LibraryError,
     LibraryListing, ReadMark, ScanCount, ScanFailure, ScanId, ScanTask, SeriesBookListing, TreeUri,
 };
-use omnileaf_formats::{Details, Entry, Storage};
+use omnileaf_formats::{Details, Entry, Storage, StoredFile};
 use omnileaf_testkit::{GENERATED_LIBRARY_NAME, GeneratedLibrary};
 use support::{FixedClock, ScratchFolder};
 use tokio::{sync::oneshot, task::JoinHandle};
@@ -83,7 +83,7 @@ impl Storage for InnerTree {
         self.outer.details(&on_outer(path))
     }
 
-    fn open(&self, path: &Path) -> io::Result<File> {
+    fn open(&self, path: &Path) -> io::Result<StoredFile> {
         assert!(path.starts_with(self.folder));
         self.outer.open(&on_outer(path))
     }
@@ -147,7 +147,7 @@ impl Storage for PausedTree {
         self.tree.details(path)
     }
 
-    fn open(&self, path: &Path) -> io::Result<File> {
+    fn open(&self, path: &Path) -> io::Result<StoredFile> {
         if matches!(self.at, PauseAt::Opening(book) if path.ends_with(book)) {
             self.pause();
         }

@@ -1,15 +1,13 @@
 use std::{
-    fs::File,
     io::{self, Read},
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 use omnileaf_sync_proto::{ContentDigest, Fingerprint};
 use zip::{ZipArchive, result::ZipError};
 
 use crate::{
-    FormatError, Limits, Page,
+    FormatError, Limits, Page, StoredFile,
     block_reader::BlockReader,
     book::in_reading_order,
     entries::is_contained_page,
@@ -22,17 +20,20 @@ use crate::{
 #[derive(Debug)]
 pub struct ZipBook {
     path: PathBuf,
-    file: Arc<File>,
-    archive: ZipArchive<BlockReader<Arc<File>>>,
+    file: StoredFile,
+    archive: ZipArchive<BlockReader<StoredFile>>,
     pages: Vec<Page>,
     entries: Vec<usize>,
     limits: Limits,
 }
 
 impl ZipBook {
-    pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
-        let file = Arc::new(file);
-        let mut archive = archive_from(Arc::clone(&file), path, limits)?;
+    pub(crate) fn from_file(
+        file: StoredFile,
+        path: &Path,
+        limits: &Limits,
+    ) -> Result<Self, FormatError> {
+        let mut archive = archive_from(file.clone(), path, limits)?;
         let mut found = Vec::new();
         let mut total: u64 = 0;
         for index in 0..archive.len() {
@@ -77,21 +78,20 @@ impl ZipBook {
         &self.pages
     }
 
+    pub(crate) fn file(&self) -> &StoredFile {
+        &self.file
+    }
+
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 
     pub(crate) fn fingerprint(&mut self) -> Result<Fingerprint, FormatError> {
-        archive_fingerprint(&self.path, &mut self.archive, &*self.file)
+        archive_fingerprint(&self.path, &mut self.archive, &mut self.file)
     }
 
     pub(crate) fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
-        archive_pages_digest(
-            &self.path,
-            &mut self.archive,
-            &mut &*self.file,
-            &self.limits,
-        )
+        archive_pages_digest(&self.path, &mut self.archive, &mut self.file, &self.limits)
     }
 
     pub(crate) fn read_comic_info(&mut self) -> Result<Option<Vec<u8>>, FormatError> {
@@ -173,10 +173,10 @@ impl ZipBook {
 }
 
 pub(crate) fn archive_from(
-    file: Arc<File>,
+    file: StoredFile,
     path: &Path,
     limits: &Limits,
-) -> Result<ZipArchive<BlockReader<Arc<File>>>, FormatError> {
+) -> Result<ZipArchive<BlockReader<StoredFile>>, FormatError> {
     let reader = BlockReader::new(file).map_err(read_failed(path))?;
     let archive = ZipArchive::new(reader).map_err(|source| corrupt(path, source))?;
     if archive.len() > limits.max_entries {

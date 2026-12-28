@@ -1,10 +1,9 @@
 use std::{
-    fs::File,
     io::{self, Read},
     path::Path,
 };
 
-use crate::{Details, FormatError, Storage, UnsupportedArchive, error::read_failed};
+use crate::{Details, FormatError, Storage, StoredFile, UnsupportedArchive, error::read_failed};
 
 const SIGNATURE_LENGTH: u64 = 8;
 const ZIP_SIGNATURES: [&[u8]; 2] = [b"PK\x03\x04", b"PK\x05\x06"];
@@ -14,10 +13,10 @@ const SEVEN_ZIP_SIGNATURE: &[u8] = b"7z\xbc\xaf\x27\x1c";
 #[derive(Debug)]
 pub(crate) enum Container {
     Folder,
-    Zip(File),
-    SevenZip(File),
+    Zip(StoredFile),
+    SevenZip(StoredFile),
     #[cfg(feature = "rar")]
-    Rar(File),
+    Rar(StoredFile),
 }
 
 impl Container {
@@ -61,7 +60,7 @@ impl Container {
     }
 }
 
-fn first_bytes(file: &mut File) -> io::Result<Vec<u8>> {
+fn first_bytes(file: &mut StoredFile) -> io::Result<Vec<u8>> {
     let mut start = Vec::new();
     file.by_ref()
         .take(SIGNATURE_LENGTH)

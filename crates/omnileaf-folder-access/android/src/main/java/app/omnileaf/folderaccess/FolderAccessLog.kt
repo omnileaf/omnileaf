@@ -8,6 +8,7 @@ internal enum class FolderAccessEvent(
     val id: String,
 ) {
     DOCUMENT_LISTED_INCOMPLETE("document_listed_incomplete"),
+    DOCUMENT_READS_ENDED("document_reads_ended"),
 }
 
 internal enum class FolderAccessReason(
@@ -15,6 +16,8 @@ internal enum class FolderAccessReason(
 ) {
     MISSING_ID("missing_id"),
     MISSING_NAME("missing_name"),
+    NO_DETAILS("no_details"),
+    NOBODY_READING("nobody_reading"),
     MISSING_ID_AND_NAME("missing_id_and_name"),
 }
 

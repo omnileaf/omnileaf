@@ -34,6 +34,7 @@ private val DELETING_BOUND = 20.seconds
 internal class FolderCalls(
     private val trees: DocumentTrees,
     private val standings: TreeStandings,
+    private val helpers: DocumentHelpers,
     private val scope: CoroutineScope,
 ) {
     /** Hands this to the Rust side, which finds the entry and `answer` by their names. */
@@ -57,6 +58,18 @@ internal class FolderCalls(
     }
 
     private suspend fun run(
+        command: String,
+        request: JSONObject,
+    ): JSObject? {
+        when (command) {
+            "serveDocument" -> helpers.serve(request.getString("app"), request.getInt("document"), request.getInt("answers"))
+            "dismissHelper" -> helpers.dismiss(request.getString("app"))
+            else -> return runInTree(command, request)
+        }
+        return null
+    }
+
+    private suspend fun runInTree(
         command: String,
         request: JSONObject,
     ): JSObject? {

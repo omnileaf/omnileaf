@@ -10,7 +10,8 @@ use std::{
 };
 
 use omnileaf_formats::{
-    Book, Damage, Details, FileVersion, FormatError, Limits, salvage_book_and_details_in,
+    Book, Damage, Details, FileVersion, FormatError, Limits, StoredFile,
+    salvage_book_and_details_in,
 };
 use omnileaf_imaging::BookSideBorders;
 use omnileaf_sync_proto::BookId;
@@ -44,6 +45,7 @@ type FolderPages = Mutex<HashMap<usize, Option<Weak<ServedPage>>>>;
 
 struct OpenArchive {
     source: FileSource,
+    file: Option<StoredFile>,
     book: Mutex<Book>,
     side_borders: Mutex<Option<BookSideBorders>>,
     size_scan: Option<SizeScanMode>,
@@ -101,6 +103,17 @@ pub(crate) struct LiveArchive {
     archive: Weak<OpenArchive>,
 }
 
+impl OpenArchive {
+    fn is_lost(&self) -> bool {
+        self.file.as_ref().is_some_and(StoredFile::is_lost)
+    }
+
+    /// Whether `newer` holds other bytes, taken as so unless this one was only opened again because a read of it failed.
+    fn is_replaced_by(&self, newer: &Self) -> bool {
+        !self.is_lost() || self.details != newer.details
+    }
+}
+
 impl LiveArchive {
     pub(crate) fn upgrading(&self) -> Option<OpenBook> {
         Some(OpenBook {
@@ -150,6 +163,7 @@ impl OpenBook {
             damage: book.damage(),
             archive: Arc::new(OpenArchive {
                 source: stored.source(),
+                file: book.file().cloned(),
                 size_scan: SizeScanMode::for_book(&book),
                 book: Mutex::new(book),
                 side_borders: Mutex::default(),
@@ -223,6 +237,17 @@ impl OpenBook {
             Ok(now) => now.is_none() || now == self.archive.details,
             Err(error) => error.kind() != io::ErrorKind::NotFound,
         }
+    }
+
+    /// Whether a read of the book's file failed, after which no page of it can be read until it is opened again.
+    fn is_lost(&self) -> bool {
+        self.archive.is_lost()
+    }
+
+    /// Whether this copy was opened afresh only because a read of `before` failed.
+    pub(crate) fn reopens(&self, before: &Self) -> bool {
+        !Arc::ptr_eq(&self.archive, &before.archive)
+            && !before.archive.is_replaced_by(&self.archive)
     }
 
     pub(crate) fn is_displaced(&self) -> bool {
@@ -441,7 +466,10 @@ impl OpenBooks {
     /// The book if it is still in the cache, which makes it the most recently used.
     pub(crate) fn get(&self, file: BookFileAt) -> Option<OpenBook> {
         let mut state = self.state();
-        let position = state.recent.iter().position(|book| book.file == file)?;
+        let position = state
+            .recent
+            .iter()
+            .position(|book| book.file == file && !book.is_lost())?;
         let book = state.recent.remove(position)?;
         state.recent.push_front(book.clone());
         Some(book)
@@ -513,7 +541,7 @@ impl OpenBooks {
             if !Arc::ptr_eq(&old.archive, &opened.archive) {
                 old.archive.active.store(false, Ordering::Release);
                 old.archive.displaced.store(true, Ordering::Release);
-                replaced = true;
+                replaced |= old.archive.is_replaced_by(&opened.archive);
             }
         }
         for old in state.live.iter().filter(|old| old.file == opened.file) {
@@ -522,7 +550,7 @@ impl OpenBooks {
                 && old.active.swap(false, Ordering::AcqRel)
             {
                 old.displaced.store(true, Ordering::Release);
-                replaced = true;
+                replaced |= old.is_replaced_by(&opened.archive);
             }
         }
         opened.archive.active.store(true, Ordering::Release);
@@ -552,6 +580,7 @@ impl OpenBookCache {
             .iter()
             .filter(|live| live.file == file)
             .filter_map(LiveArchive::upgrading)
+            .filter(|book| !book.is_lost())
             .find(|book| book.archive.active.load(Ordering::Acquire))
     }
 
@@ -565,6 +594,7 @@ impl OpenBookCache {
             .iter()
             .filter(|live| live.file == file)
             .filter_map(LiveArchive::upgrading)
+            .filter(|book| !book.is_lost())
             .find(|book| &book.archive.source == source && book.version() == Some(version))
     }
 

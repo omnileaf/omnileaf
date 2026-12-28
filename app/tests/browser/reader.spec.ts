@@ -38,6 +38,7 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import { LONGEST_IMAGE_LOAD_MS } from "../../src/lib/reader/page-requests.ts";
 import { colourUnder } from "./reader-paint.ts";
 
 const SWIPE_PX = 120;
@@ -861,6 +862,64 @@ test("says so when a page can't be shown, and that the rest of the book still op
       `Page 1 may be damaged. The rest of ${BOOK_TITLE} still opens.`,
     ),
   ).toBeVisible();
+});
+
+test.describe("a page whose file didn't come", () => {
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      pageCameTooLate: () => true,
+    },
+  });
+
+  test("asks to try again later, never calling the page damaged", async ({
+    page,
+  }) => {
+    await page.unrouteAll();
+    await page.route(fakeProtocolRoute("omni"), (route) => route.abort());
+    await openBook(page);
+
+    await expect(pageProblem(page)).toContainText(
+      "This page couldn’t be shown.",
+    );
+    await expect(pageProblem(page)).toContainText("Try again later.");
+    await expect(page.getByText(/may be damaged/)).toHaveCount(0);
+  });
+});
+
+test("asks to try again later for a page that is still on its way after a while", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.unrouteAll();
+  await servePages(page, () => new Promise(() => {}));
+  await openBook(page);
+  await expect(page.getByText("Loading page 1", { exact: true })).toBeVisible();
+
+  await page.clock.runFor(LONGEST_IMAGE_LOAD_MS);
+
+  await expect(pageProblem(page)).toContainText("Try again later.");
+});
+
+test("calls a page damaged that came at last and can't be shown", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.unrouteAll();
+  await servePages(page, () => new Promise(() => {}));
+  await openBook(page);
+  await expect(page.getByText("Loading page 1", { exact: true })).toBeVisible();
+  await page.clock.runFor(LONGEST_IMAGE_LOAD_MS);
+  await expect(pageProblem(page)).toContainText("Try again later.");
+  await page.unrouteAll();
+  await page.route(fakeProtocolRoute("omni"), (route) =>
+    route.fulfill({ contentType: "image/jpeg", body: "not a picture" }),
+  );
+
+  await page.getByRole("button", { name: "Try again" }).click();
+
+  await expect(pageProblem(page)).toContainText("Page 1 may be damaged.");
+  await expect(pageProblem(page)).not.toContainText("Try again later.");
 });
 
 test("keeps a page that can't be shown on its page cell off an Android phone", async ({

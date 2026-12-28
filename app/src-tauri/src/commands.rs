@@ -194,6 +194,7 @@ macro_rules! app_commands {
             ready_book,
             list_book_folder,
             page_panels,
+            page_came_too_late,
             crate::panel_export::panel_export_capabilities,
             crate::panel_export::preview_panel_export::<tauri::Wry>,
             crate::panel_export::discard_panel_export,
@@ -1550,6 +1551,16 @@ async fn page_panels(
         .page_panels(&library, request)
         .await
         .map_err(|error| IpcError::internal(&error))
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn page_came_too_late(router: State<'_, ResourceRouter>, path: PagePath) -> bool {
+    router.page_came_too_late(path)
 }
 
 #[tauri::command]

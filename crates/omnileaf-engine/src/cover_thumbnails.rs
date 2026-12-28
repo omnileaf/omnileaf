@@ -223,16 +223,19 @@ async fn open_cache(folder: PathBuf) -> Option<Arc<DiskCache>> {
 }
 
 /// The page the book shows as its cover, the first when its `ComicInfo` can't be read.
-fn cover_page(book: &mut Book, file: &Path) -> usize {
-    let comic_info = book.comic_info().unwrap_or_else(|error| {
+fn cover_page(book: &mut Book, file: &Path) -> Result<usize, FormatError> {
+    let comic_info = book.comic_info().or_else(|error| {
+        if error.has_timed_out() {
+            return Err(error);
+        }
         tracing::warn!(
             file = %file.display(),
             error = %describe_error(&error),
             "show the first page of a book whose ComicInfo can't be read"
         );
-        None
-    });
-    book.cover_page(comic_info.as_ref())
+        Ok(None)
+    })?;
+    Ok(book.cover_page(comic_info.as_ref()))
 }
 
 fn cache_key(cover: Cover) -> Result<CacheKey, CacheError> {
@@ -263,7 +266,7 @@ fn make_thumbnail(
     };
     let mut book = file.open(expected)?;
     let index = match pictured {
-        Pictured::Cover(_) => cover_page(&mut book, &file.path),
+        Pictured::Cover(_) => cover_page(&mut book, &file.path)?,
         Pictured::Page(index, _) => usize::try_from(index).unwrap_or(usize::MAX),
     };
     let page = book.read_page(index)?;

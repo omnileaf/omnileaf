@@ -86,6 +86,7 @@ pub use book::{NewBook, add_book, books_of_series, record_page_count, remove_boo
 pub use book_bookmarks::book_bookmarks;
 pub use book_details::{
     AgeRating, BookDetails, BookPerson, DETAILS_READER_VERSION, PersonRole, ReadingDirection,
+    written_reading_direction,
 };
 pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books};
 pub use book_identity::{

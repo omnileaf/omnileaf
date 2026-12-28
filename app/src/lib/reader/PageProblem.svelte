@@ -21,6 +21,7 @@
     failedPage,
     retryingPage,
     slowPage,
+    isLate,
     surface,
     bookTitle,
     onTryAgain,
@@ -30,6 +31,7 @@
     failedPage: number | undefined;
     retryingPage: number | undefined;
     slowPage: number | undefined;
+    isLate: boolean;
     surface: PageSurface;
     bookTitle: string;
     onTryAgain: (page: number) => void;
@@ -92,10 +94,12 @@
         {m.reader_page_failed()}
       </EmptyTitle>
       <EmptyDescription class="text-small">
-        {m.reader_page_failed_body({
-          page: failedPage + 1,
-          title: bookTitle,
-        })}
+        {isLate
+          ? m.reader_page_late_body()
+          : m.reader_page_failed_body({
+              page: failedPage + 1,
+              title: bookTitle,
+            })}
       </EmptyDescription>
     {:else if loadingPage !== undefined}
       <PageLoading
