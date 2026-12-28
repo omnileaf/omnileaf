@@ -394,6 +394,10 @@
     seen = { top, bottom: top + window.innerHeight / scale };
   }
 
+  function hasLeftPage(shownFrame: HTMLDivElement): boolean {
+    return !shownFrame.isConnected;
+  }
+
   async function lookOnce(scale: number, isAtRest: boolean): Promise<boolean> {
     if (frame === null || list === null) {
       return false;
@@ -403,10 +407,13 @@
     if (drawnItems !== itemsOnPage) {
       await tick();
     }
-    if (!shownFrame.isConnected || keeping !== undefined) {
+    if (hasLeftPage(shownFrame) || keeping !== undefined) {
       return false;
     }
     const isMeasured = await measureDrawn(shownFrame, list, scale);
+    if (hasLeftPage(shownFrame)) {
+      return false;
+    }
     const isSettled = await settleShift(shownFrame, isAtRest);
     noteShown();
     return isMeasured || isSettled;
@@ -847,10 +854,17 @@
     });
   });
 
+  /** Svelte draws the list again ahead of the page when an effect here writes state, so a page dropping the list in the same turn would have it read items that are gone. */
+  function lookAfterEffects(): void {
+    queueMicrotask(() => {
+      void look();
+    });
+  }
+
   /** Looks before the next frame is drawn, or it would show items that have just come where their rows were only expected to be. */
   function lookAtNewItems(): void {
     if (measure !== undefined && itemsMeasured !== items) {
-      void look();
+      lookAfterEffects();
     }
   }
 
@@ -891,7 +905,7 @@
 
   $effect(() => {
     if (drawnAs !== drawnAsMeasured && measure !== undefined) {
-      void untrack(() => look());
+      lookAfterEffects();
     }
   });
 
