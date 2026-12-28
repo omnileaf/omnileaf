@@ -61,6 +61,13 @@ impl Staged {
         &self.path
     }
 
+    #[cfg_attr(
+        not(any(target_os = "android", target_os = "linux")),
+        expect(
+            dead_code,
+            reason = "used on Android, and tested where a file can be held open"
+        )
+    )]
     pub(crate) async fn written(self, bytes: Vec<u8>) -> io::Result<Self> {
         off_the_runtime(move || fs::write(&self.path, bytes).map(|()| self)).await
     }
@@ -99,6 +106,13 @@ where
 }
 
 /// Copies `file`, which is the app's own, into `staged` unless the work is cancelled, answering whether it was copied whole.
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "linux")),
+    expect(
+        dead_code,
+        reason = "used on Android, and tested where a file can be held open"
+    )
+)]
 pub(crate) async fn copy_of(
     file: PathBuf,
     staged: Staged,
