@@ -4,6 +4,7 @@ import { commandsAsked, emitFakeEvent } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { foundByTitle } from "./found-series.ts";
 import { sampleSeries, SERIES_PER_PAGE } from "./series-catalog.ts";
+import { restingTop } from "./steady-scroll.ts";
 
 const FIRST_PAGE = sampleSeries(SERIES_PER_PAGE);
 const NEXT_PAGE = sampleSeries(1, SERIES_PER_PAGE + 1);
@@ -185,11 +186,38 @@ test("keeps selection dormant while the first page lacks the series", async ({
   await expect(chosen).toHaveAttribute("aria-selected", "true");
 });
 
-async function scrollResults(page: Page, edge: "start" | "end"): Promise<void> {
+async function resultsLaidOut(page: Page): Promise<void> {
   const grid = page.locator(
     '[data-search-results-pane] .virtual-rows[style*="--rows-size:"]',
   );
   await expect(grid).toBeAttached();
+}
+
+test("leaves the list at the chosen series after it has come to rest", async ({
+  page,
+  platform,
+}) => {
+  test.skip(platform === "android", "Android results use links");
+  const field = await openSearch(page);
+  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  await field.fill("initial");
+  await expect(chosen).toBeVisible();
+  await resultsLaidOut(page);
+  await field.press("ArrowDown");
+  await field.fill("partial");
+  await expect(chosen).toHaveCount(0);
+  await restingTop(page);
+
+  await field.fill("reranked");
+  await expect(chosen).toHaveAttribute("aria-posinset", "50");
+  expect(await restingTop(page)).toBeGreaterThan(0);
+
+  await expect(chosen).toBeInViewport();
+  await expect(chosen).toHaveAttribute("aria-selected", "true");
+});
+
+async function scrollResults(page: Page, edge: "start" | "end"): Promise<void> {
+  await resultsLaidOut(page);
   await page.getByRole("main").evaluate((main, to) => {
     main.scrollTop = to === "start" ? 0 : main.scrollHeight;
   }, edge);

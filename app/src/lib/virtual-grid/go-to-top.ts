@@ -20,9 +20,14 @@ export function isHeadedForTheTop(scroller: Element): boolean {
   return headedForTheTop.has(scroller);
 }
 
+/** Leaves the page where the app itself takes it next, as going on to the top later would undo that. */
+export function giveUpTheTop(scroller: Element): void {
+  headedForTheTop.get(scroller)?.();
+}
+
 /** Takes the page to the top, at once from where it comes to rest in a list that got shorter on the way, since the browser stops it at the new end. */
 function headForTheTop(scroller: Element, behavior: ScrollBehavior): void {
-  headedForTheTop.get(scroller)?.();
+  giveUpTheTop(scroller);
   const heightAtFirst = scroller.scrollHeight;
   let stopWaiting = onceScrollRests(() => {
     if (scroller.scrollTop > 0 && scroller.scrollHeight < heightAtFirst) {
