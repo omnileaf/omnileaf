@@ -354,7 +354,6 @@
   const look = $derived(settings.look);
   const artworkFilter = $derived(PAGE_FILTER_CSS[settings.visiblePageFilter]);
   const isStrip = $derived(reading.mode === "longStrip");
-  let stripProgress = $state(0);
   const crop = $derived(pageCrop(look.cropsBorders, isStrip));
   let cropped: CroppedPages | undefined = $state.raw(
     untrack(() =>
@@ -368,6 +367,18 @@
       : !isStrip,
   );
 
+  let nextCropped:
+    (CroppedPages & { readonly asked: CroppedPages["crop"] }) | undefined =
+    $state.raw();
+  /** The same pages cropped another way, drawn behind the ones on screen until they can be seen themselves. */
+  const waiting = $derived(
+    nextCropped?.asked === crop && isStripShown === isStrip
+      ? nextCropped
+      : undefined,
+  );
+  const stacks = $derived(
+    [waiting, cropped].filter((stack) => stack !== undefined),
+  );
   let startAt: StripPlace | SpreadPlace | undefined = $state.raw();
 
   const isTryingPreset = $derived(settings.isTryingPreset);
@@ -451,6 +462,7 @@
     if (
       isGone ||
       (crop === shownCrop &&
+        waiting === undefined &&
         (place.kind === "spread"
           ? paged?.restorePlace(place)
           : strip?.restorePlace(place)))
@@ -459,18 +471,57 @@
     }
   });
 
-  function show(next: CroppedPages): void {
-    if (next.crop !== cropped?.crop) {
+  function show(next: CroppedPages, asked: CroppedPages["crop"]): void {
+    const isSameCrop = next.crop === cropped?.crop;
+    if (!isSameCrop) {
       startAt = (isStripShown ? strip : paged)?.place();
     }
-    cropped = next;
+    if (cropped === undefined || isSameCrop || isStripShown !== isStrip) {
+      cropped = next;
+      nextCropped = undefined;
+    } else {
+      nextCropped = { ...next, asked };
+    }
   }
 
   function showWholePages(pages: CroppedPages["pages"]): void {
     if (cropped?.crop !== "whole" || cropped.pages !== pages) {
-      show({ pages, crop: "whole" });
+      show({ pages, crop: "whole" }, "whole");
     }
   }
+
+  /** Puts the stack behind at the place the reader has reached since it was started, which can bring in pages it has yet to draw. */
+  function takeUpPlace(behind: CroppedPages["crop"]): void {
+    if (isStripShown) {
+      const place = strip?.place();
+      if (place !== undefined) {
+        strips[behind]?.restorePlace(place);
+      }
+      return;
+    }
+    const place = paged?.place();
+    if (place !== undefined) {
+      pageds[behind]?.restorePlace(place);
+    }
+  }
+
+  $effect(() => {
+    if (waiting === undefined || isSettling || slide !== 0) {
+      return;
+    }
+    const { crop: behind } = waiting;
+    const stack = (isStripShown ? strips : pageds)[behind];
+    if (stack?.canBeSeen() !== true) {
+      return;
+    }
+    untrack(() => {
+      takeUpPlace(behind);
+      if (stack.canBeSeen()) {
+        cropped = waiting;
+        nextCropped = undefined;
+      }
+    });
+  });
 
   $effect(() => {
     const asked = crop;
@@ -486,7 +537,7 @@
     let isAsked = true;
     void croppedPages(pages, asked).then((answer) => {
       if (isAsked) {
-        show(answer);
+        show(answer, asked);
         shownCrop = asked;
       }
     });
@@ -501,42 +552,54 @@
     stripFound.see();
     isStripFoundSeen = true;
   }
-  let strip:
-    | {
-        isAtItsEnd: () => boolean;
-        scrollByScreen: (step: number) => boolean;
-        scrollByPixels: (pixels: number) => boolean;
-        shownPageHeight: () => number;
-        shownScreenHeight: () => number;
-        seekToPage: (index: number) => void;
-        place: () => StripPlace | undefined;
-        restorePlace: (target: StripPlace) => boolean;
-        restoreProgress: (target: StripPlace, shownPage: number) => void;
-        scrubTo: (along: number) => void;
-        pageAlong: (along: number) => number;
-      }
-    | undefined = $state();
-  let paged:
-    | {
-        captureZoomPoint: (point: { x: number; y: number }) => () => void;
-        place: () => SpreadPlace | undefined;
-        restorePlace: (target: SpreadPlace) => boolean;
-        shiftInFlight: () => number;
-        canPanAcross: () => boolean;
-        readyToTurn: () => void;
-        holdPoint: (
-          point: { x: number; y: number },
-          staysThroughResize: boolean,
-        ) => void;
-        panBy: (by: { x: number; y: number }) => { x: number; y: number };
-        readyToZoom: () => void;
-        catchZoom: (at: { x: number; y: number }) => void;
-        zoomRested: () => Promise<void>;
-        imageState: (
-          path: PagePanelsRequest["path"],
-        ) => Size | "failed" | undefined;
-      }
-    | undefined = $state();
+  interface StripControls {
+    canBeSeen: () => boolean;
+    isAtItsEnd: () => boolean;
+    scrollByScreen: (step: number) => boolean;
+    scrollByPixels: (pixels: number) => boolean;
+    shownPageHeight: () => number;
+    shownScreenHeight: () => number;
+    seekToPage: (index: number) => void;
+    place: () => StripPlace | undefined;
+    restorePlace: (target: StripPlace) => boolean;
+    restoreProgress: (target: StripPlace, shownPage: number) => void;
+    scrubTo: (along: number) => void;
+    pageAlong: (along: number) => number;
+  }
+  interface PagedControls {
+    canBeSeen: () => boolean;
+    captureZoomPoint: (point: { x: number; y: number }) => () => void;
+    place: () => SpreadPlace | undefined;
+    restorePlace: (target: SpreadPlace) => boolean;
+    shiftInFlight: () => number;
+    canPanAcross: () => boolean;
+    readyToTurn: () => void;
+    holdPoint: (
+      point: { x: number; y: number },
+      staysThroughResize: boolean,
+    ) => void;
+    panBy: (by: { x: number; y: number }) => { x: number; y: number };
+    readyToZoom: () => void;
+    catchZoom: (at: { x: number; y: number }) => void;
+    zoomRested: () => Promise<void>;
+    imageState: (
+      path: PagePanelsRequest["path"],
+    ) => Size | "failed" | undefined;
+  }
+  const strips: Partial<
+    Record<CroppedPages["crop"], StripControls | undefined>
+  > = $state({});
+  const pageds: Partial<
+    Record<CroppedPages["crop"], PagedControls | undefined>
+  > = $state({});
+  const stripsProgress: Partial<Record<CroppedPages["crop"], number>> = $state(
+    {},
+  );
+  const strip = $derived(cropped && strips[cropped.crop]);
+  const paged = $derived(cropped && pageds[cropped.crop]);
+  const stripProgress = $derived(
+    (cropped && stripsProgress[cropped.crop]) ?? 0,
+  );
   let autoScroll: "off" | "running" | "paused" = $state("off");
   let autoScrollBar: { focusReadout: () => void } | undefined = $state();
   let isSpeedOpen = $state(false);
@@ -3024,25 +3087,36 @@
         : `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`}
       {...isStripShown ? {} : swipeEvents}
     >
-      {#if cropped !== undefined}
-        {#key cropped.crop}
+      {#each stacks as stack (stack.crop)}
+        {const isWaiting = $derived(stack !== cropped)}
+        <div
+          class={["absolute inset-none", READER_GROUNDS[look.background]]}
+          inert={isWaiting}
+          aria-hidden={isWaiting ? "true" : undefined}
+        >
           {#if isStripShown}
             <StripStack
-              bind:this={strip}
+              bind:this={strips[stack.crop]}
               {isPinched}
+              {isWaiting}
               {artworkFilter}
               {rotation}
-              pages={cropped.pages}
-              crop={cropped.crop}
+              pages={stack.pages}
+              crop={stack.crop}
               shown={turner.shown}
               isBlank={blanksPages}
               marks={bookmarks === null ? [] : [...bookmarks]}
               overlay={stripZones}
               startAt={startAt?.kind === "spread" ? undefined : startAt}
               {isSliderHeld}
-              bind:progress={stripProgress}
+              bind:progress={
+                () => stripsProgress[stack.crop] ?? 0,
+                (along: number) => {
+                  stripsProgress[stack.crop] = along;
+                }
+              }
               onShown={(index: number) => {
-                if (!isTryingPreset) {
+                if (!isTryingPreset && !isWaiting) {
                   turner.goTo(index);
                 }
               }}
@@ -3057,16 +3131,17 @@
             />
           {:else}
             <PageStack
-              bind:this={paged}
+              bind:this={pageds[stack.crop]}
               {isPinched}
+              {isWaiting}
               {artworkFilter}
               {rotation}
-              pages={cropped.pages}
-              crop={cropped.crop}
+              pages={stack.pages}
+              crop={stack.crop}
               shown={turner.shown}
               {spreads}
               {stripAt}
-              {edges}
+              edges={isWaiting ? [] : edges}
               showsLoadingAtOnce={!isHandingOff && isPagedInto && opensAtEnd}
               allowsKeyboardPan={!coversPage &&
                 !showsReaderGuide &&
@@ -3079,7 +3154,7 @@
               isReversed={reading.direction === "rightToLeft"}
               overlay={turnZones}
               background={look.background}
-              pageLight={look.light.isOn ? light : undefined}
+              pageLight={look.light.isOn && !isWaiting ? light : undefined}
               bookTitle={named.title}
               isBlank={blanksPages}
               {slide}
@@ -3095,6 +3170,9 @@
                 heading?.focus({ preventScroll: true });
               }}
               onSettled={() => {
+                if (isWaiting) {
+                  return;
+                }
                 isSettling = false;
                 if (slide === 0) {
                   openBookLeftFor();
@@ -3110,8 +3188,8 @@
               }}
             />
           {/if}
-        {/key}
-      {/if}
+        </div>
+      {/each}
       {#if look.light.isOn && isStripShown}
         {@render light()}
       {/if}

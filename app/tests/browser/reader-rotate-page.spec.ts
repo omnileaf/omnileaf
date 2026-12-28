@@ -165,7 +165,7 @@ function image(page: Page, number: number): Locator {
 /** The page's own image even while the settings cover the reader and leave it out of the accessibility tree. */
 function artwork(page: Page, number: number): Locator {
   return page.locator(
-    `[data-reader-preview] img[alt="Page ${String(number)}"]`,
+    `[data-reader-preview] > :not([inert]) img[alt="Page ${String(number)}"]`,
   );
 }
 

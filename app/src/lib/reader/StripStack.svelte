@@ -73,6 +73,7 @@
     startAt,
     isSliderHeld,
     isPinched = false,
+    isWaiting = false,
     progress = $bindable(0),
     onShown,
     onShownReady,
@@ -88,6 +89,8 @@
     startAt: StripPlace | undefined;
     isSliderHeld: boolean;
     isPinched?: boolean;
+    /** Whether it is drawn behind the stack on screen until its own pages can be seen. */
+    isWaiting?: boolean;
     progress?: number;
     onShown: (index: number) => void;
     onShownReady: () => void;
@@ -106,6 +109,7 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a load sets its page's aspect ratio on the element itself, so the map only answers the template's next read and needs no reactivity
   const loadedSizes = new Map<string, Size>();
   const failedPictures = new SvelteSet<string>();
+  const decodedWhileWaiting = new SvelteSet<string>();
   let reported = -1;
   let isHoldingLastPage = false;
   let held: HeldPlace | undefined;
@@ -492,6 +496,26 @@
     }
   }
 
+  export function canBeSeen(): boolean {
+    return (
+      isBlank ||
+      pages
+        .slice(onScreen.first, onScreen.last + 1)
+        .every(
+          ({ path }) =>
+            decodedWhileWaiting.has(path) || failedPictures.has(path),
+        )
+    );
+  }
+
+  async function noteDecoded(
+    image: HTMLImageElement,
+    { path }: BookPage,
+  ): Promise<void> {
+    await image.decode().catch(() => undefined);
+    decodedWhileWaiting.add(path);
+  }
+
   /** Goes back to `target`, false while the strip isn't laid out yet. */
   export function restorePlace(target: StripPlace): boolean {
     if (scroller === null || pageElements.length === 0) {
@@ -674,7 +698,7 @@
   bind:this={scroller}
   bind:clientHeight={spaceHeight}
   bind:clientWidth={spaceWidth}
-  data-strip
+  data-strip={isWaiting ? undefined : ""}
   style:--strip-artwork-filter={artworkFilter}
   class={[
     "absolute inset-none grid overflow-y-auto scroll-anchor-none desktop:scrollbar-none",
@@ -718,6 +742,7 @@
             {@attach asked.freshImage(index)}
             {@attach asked.loadWhenAsked(index, omniUrl(page.path))}
             alt={m.reader_page({ page: index + 1 })}
+            aria-hidden={isWaiting ? "true" : undefined}
             decoding="async"
             draggable="false"
             data-page-rotation={angle === 0 ? undefined : ""}
@@ -731,6 +756,9 @@
             onload={(event) => {
               if (event.currentTarget instanceof HTMLImageElement) {
                 sizeToImage(event.currentTarget, page, index);
+                if (isWaiting) {
+                  void noteDecoded(event.currentTarget, page);
+                }
               }
             }}
             onerror={() => {
@@ -745,12 +773,14 @@
     class="sticky inset-bs-none col-start-1 row-start-1 inline-full"
     style:height="{spaceHeight}px"
   >
-    {@render overlay()}
+    {#if !isWaiting}
+      {@render overlay()}
+    {/if}
   </div>
 </div>
 <div
   bind:this={track}
-  data-strip-rail
+  data-strip-rail={isWaiting ? undefined : ""}
   aria-hidden="true"
   class="absolute inset-e-md inset-bs-strip-rail-inset inset-be-strip-rail-inset hidden cursor-pointer inline-strip-rail-width desktop:block"
   onpointerdown={(event) => {
