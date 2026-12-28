@@ -1,4 +1,5 @@
 import { addSampleLibrary } from "./app-session.ts";
+import { scrollPage } from "./scroll-page.ts";
 import { type Locator, type Session, xpath } from "./webdriver.ts";
 
 export const NEXT_PAGE = xpath("//button[@aria-label='Next page']");
@@ -51,7 +52,7 @@ books.scrollIntoView({ block: "start" });
 return true;`;
 
 export async function showTheBooks(session: Session): Promise<void> {
-  await session.waitUntil(SCROLL_TO_THE_BOOKS, "the series' books in view");
+  await scrollPage(session, SCROLL_TO_THE_BOOKS, "the series' books in view");
 }
 
 /** Opens the series from its cover, with Return on a Mac, where a click only selects it. */
