@@ -306,15 +306,17 @@ impl Library {
 
     /// Counts on for an import that gave way while another scan reads the rest of its folder.
     pub(super) fn step_untold_import(&self, folder: FolderId, progress: &ScanProgress) {
+        let ScanProgress::Reading { scanned, total } = *progress else {
+            return;
+        };
         let Some((scan, import)) = self.android_imports.untold_in(folder) else {
             return;
         };
-        if let (ScanProgress::Reading { scanned, total }, Some(Untold { found, .. })) =
-            (progress, import.untold().as_mut())
-        {
-            found.unreadable_books = Some(total.saturating_sub(*scanned));
+        let left = total.saturating_sub(scanned);
+        if let Some(Untold { found, .. }) = import.untold().as_mut() {
+            found.unreadable_books = Some(left);
         }
-        self.folder_scans.step(scan, progress);
+        self.folder_scans.count_on(scan, left, total);
     }
 
     /// Takes over which books of the folder can't be read from a scan that got to know.

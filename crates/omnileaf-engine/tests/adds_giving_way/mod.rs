@@ -76,8 +76,28 @@ impl WaitingAdd {
         is_asked_for(&held);
     }
 
+    /// The counts the add showed since the last look.
+    fn counts(&mut self) -> Vec<ScanCount> {
+        std::iter::from_fn(|| self.told.try_recv().ok())
+            .filter_map(|state| match state.task {
+                ScanTask::Importing {
+                    step: ImportStep::Running { count },
+                    ..
+                } if state.scan == self.scan => Some(count),
+                _ => None,
+            })
+            .collect()
+    }
+
     async fn ends(&mut self) -> Vec<ImportStep> {
         ends_told(&mut self.told, self.scan).await
+    }
+}
+
+fn count_of(scanned: usize, total: usize) -> ScanCount {
+    ScanCount::Reading {
+        scanned: u32::try_from(scanned).ok(),
+        total: u32::try_from(total).ok(),
     }
 }
 
@@ -176,27 +196,23 @@ mod ending {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn the_add_shows_how_far_its_repeat_is() {
-        let mut add = WaitingAdd::new("add-counts").await;
-        let steps_before = std::iter::from_fn(|| add.told.try_recv().ok()).count();
-        assert!(steps_before > 0);
+    async fn the_add_counts_on_from_where_its_first_scan_gave_way() {
+        let mut add = WaitingAdd::new("add-counts-on").await;
+        let before = add.counts().last().copied();
+        assert_eq!(before, Some(count_of(RECORDED_TOGETHER, BOOKS)));
 
         add.is_repeated_slowly();
+        let at_first = add.counts();
+        add.answers_again().await;
+        let still_running = timeout(WAIT, async {
+            while add.is_running() {
+                sleep(Duration::from_millis(5)).await;
+            }
+        });
+        still_running.await.unwrap();
 
-        let steps = std::iter::from_fn(|| add.told.try_recv().ok());
-        let totals: Vec<_> = steps
-            .filter_map(|state| match state.task {
-                ScanTask::Importing {
-                    step:
-                        ImportStep::Running {
-                            count: ScanCount::Reading { total, .. },
-                        },
-                    ..
-                } if state.scan == add.scan => total,
-                _ => None,
-            })
-            .collect();
-        assert_eq!(totals, [u32::try_from(LEFT_OVER).unwrap()]);
+        assert_eq!(at_first, [count_of(RECORDED_TOGETHER, BOOKS)]);
+        assert_eq!(add.counts(), [count_of(BOOKS, BOOKS)]);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

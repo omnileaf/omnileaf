@@ -427,7 +427,31 @@ impl FolderScans {
         }
     }
 
-    pub(crate) fn step(&self, scan: ScanId, progress: &ScanProgress) {
+    /// Counts on from what an import showed when another scan reads the rest of its folder, never back.
+    pub(crate) fn count_on(&self, scan: ScanId, left: u32, total: u32) {
+        self.change(scan, |task| {
+            let ScanTask::Importing {
+                step: ImportStep::Running { count },
+                ..
+            } = task
+            else {
+                return;
+            };
+            let (shown, all) = match *count {
+                ScanCount::Reading {
+                    scanned: Some(scanned),
+                    total: Some(before),
+                } => (scanned, before.max(total)),
+                ScanCount::Reading { .. } | ScanCount::Finding { .. } => (0, total),
+            };
+            *count = ScanCount::Reading {
+                scanned: Some(shown.max(all.saturating_sub(left))),
+                total: Some(all),
+            };
+        });
+    }
+
+    fn step(&self, scan: ScanId, progress: &ScanProgress) {
         self.change(scan, |task| task.counted(progress));
     }
 
@@ -762,6 +786,39 @@ mod tests {
                 ..
             } if name == "Sample Comics"
         ));
+    }
+
+    #[test]
+    fn never_counts_an_import_back_when_another_scan_reads_the_rest() {
+        let scans = FolderScans::default();
+        let being_added = FolderBeingAdded {
+            name: "Sample Comics".to_owned(),
+            location: "Sample Cloud".to_owned(),
+        };
+        let import = ScanTask::Importing {
+            being_added,
+            folder: None,
+            step: ImportStep::Queued,
+        };
+        let scan = scans.start(import, ResultKept::UntilForgotten);
+        scan.step(&reading(15));
+
+        let shown = [(5, 5), (8, 8), (3, 8), (24, 24), (2, 24)].map(|(left, total)| {
+            scans.count_on(scan.id(), left, total);
+            match scans.current().remove(0).task {
+                ScanTask::Importing {
+                    step:
+                        ImportStep::Running {
+                            count: ScanCount::Reading { scanned, total },
+                        },
+                    ..
+                } => scanned.zip(total),
+                _ => None,
+            }
+        });
+
+        let expected = [(15, 20), (15, 20), (17, 20), (17, 24), (22, 24)];
+        assert_eq!(shown, expected.map(Some));
     }
 
     #[test]
