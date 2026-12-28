@@ -61,8 +61,12 @@ const READING_SETTINGS = xpath(
 );
 const ROTATE = xpath("//button[normalize-space()='Rotate']");
 const REVIEW_CROP = xpath("//button[normalize-space()='Review crop']");
-const SAVE = xpath("//*[@role='dialog']//button[normalize-space()='Save']");
-const SHARE = xpath("//*[@role='dialog']//button[normalize-space()='Share']");
+const SAVE = xpath(
+  "//*[@role='dialog']//button[normalize-space()='Save image']",
+);
+const SHARE = xpath(
+  "//*[@role='dialog']//button[normalize-space()='Share image']",
+);
 const CROPPING = xpath(
   "//*[@role='dialog']//h2[normalize-space()='Save a panel']",
 );
