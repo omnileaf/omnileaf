@@ -51,17 +51,22 @@ afterEach(() => {
   }
 });
 
+function stayOnThePage(event: Event): void {
+  event.preventDefault();
+}
+
 function clickOnLink(attributes: Record<string, string>, inside = false) {
   const wrapper = document.createElement("div");
   const link = document.createElement("a");
   link.href = "/somewhere";
+  link.addEventListener("click", stayOnThePage);
   for (const [name, value] of Object.entries(attributes)) {
     (inside ? wrapper : link).setAttribute(name, value);
   }
   wrapper.append(link);
   document.body.append(wrapper);
   links.push(wrapper);
-  const event = new MouseEvent("click");
+  const event = new MouseEvent("click", { cancelable: true });
   link.dispatchEvent(event);
   return event;
 }
