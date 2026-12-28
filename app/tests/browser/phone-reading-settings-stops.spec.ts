@@ -18,10 +18,12 @@ import {
   BOOK_ID,
   NOT_STARTED,
   openLongStrip,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
   tallStripBackend,
+  tapForTheControls,
 } from "./reader-book.ts";
 import {
   ReaderChoice,
@@ -50,12 +52,21 @@ function settingsSheet(page: Page): Locator {
   return page.getByRole("dialog", { name: "Reading settings" });
 }
 
-async function openSettings(page: Page): Promise<Locator> {
+async function focusAndTap(button: Locator): Promise<void> {
+  await pressControl(button, "tap");
+}
+
+/** Taps without focusing the button first, as a focused one shows its label and the next tap outside the sheet then closes only the label. */
+async function onlyTap(button: Locator): Promise<void> {
+  await button.tap();
+}
+
+async function openSettings(page: Page, press = focusAndTap): Promise<Locator> {
   await page.evaluate(() => {
     document.documentElement.style.setProperty("--system-inset-top", "24px");
     document.documentElement.style.setProperty("--system-inset-bottom", "24px");
   });
-  await settingsButton(page).tap();
+  await press(settingsButton(page));
   const sheet = settingsSheet(page);
   await expect(sheet).toBeVisible();
   await settle(sheet);
@@ -338,7 +349,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       await expect
         .poll(async () => (await boxOf(art)).width)
         .toBeGreaterThan(fitted.width);
-      await showControls(page).tap();
+      await tapForTheControls(page);
       await expect(settingsButton(page)).toBeVisible();
       await area.evaluate((node) => {
         node.scrollLeft = 47;
@@ -347,7 +358,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
         .poll(() => area.evaluate((node) => node.scrollLeft))
         .toBe(47);
       const zoomed = await boxOf(art);
-      await settingsButton(page).tap();
+      await pressControl(settingsButton(page), "tap");
       const sheet = settingsSheet(page);
       await expectHeight(sheet, MEDIUM);
       await sheet.getByRole("button", { name: "Expand", exact: true }).tap();
@@ -480,7 +491,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
         const dismiss = await dragFrom(page, header, 160);
         await dismiss.release();
         await expect(sheet).toBeHidden();
-        await showControls(page).tap();
+        await tapForTheControls(page);
         await expectHeight(await openSettings(page), MEDIUM);
       });
 
@@ -492,7 +503,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
           const finger = await dragFrom(page, sheet.locator(selector), 330);
           await finger.release();
           await expect(sheet).toBeHidden();
-          await showControls(page).tap();
+          await tapForTheControls(page);
         }
         await expectHeight(await openSettings(page), MEDIUM);
       });
@@ -629,7 +640,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
           await expect(sheet).not.toHaveAttribute("data-back", "held");
           await page.keyboard.press("Escape");
           await expect(sheet).toBeHidden();
-          await showControls(page).tap();
+          await tapForTheControls(page);
         }
         expect(backSwipes.watchers).toBe(1);
       });
@@ -677,7 +688,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       const position = await strip.evaluate((node) => node.scrollTop);
       expect(position).toBeGreaterThan(0);
 
-      const sheet = await openSettings(page);
+      const sheet = await openSettings(page, onlyTap);
       await expectHeight(sheet, MEDIUM);
       const upZone = page.locator(
         '[data-tap-zones] button[aria-label="Scroll up"]',
@@ -718,7 +729,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       });
       const position = await strip.evaluate((node) => node.scrollTop);
 
-      const sheet = await openSettings(page);
+      const sheet = await openSettings(page, onlyTap);
       await expectHeight(sheet, MEDIUM);
       const zone = await boxOf(
         page.getByRole("button", {

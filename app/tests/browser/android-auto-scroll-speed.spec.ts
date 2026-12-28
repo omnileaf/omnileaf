@@ -10,7 +10,9 @@ import {
   BOOK_SERIES_ID,
   BOOK_SERIES_TITLE,
   openLongStrip,
+  pressControl,
   tallStripBackend,
+  tapForTheControls,
 } from "./reader-book.ts";
 import {
   ReaderChoice,
@@ -38,9 +40,9 @@ async function openStrip(page: Page, speeds: StoredSpeeds): Promise<void> {
 }
 
 async function openSpeed(page: Page): Promise<Locator> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await showReadingSettingsTab(page, "Controls");
   return page
     .getByRole("dialog", { name: "Reading settings" })
@@ -141,7 +143,7 @@ test.describe(
         page.getByRole("dialog", { name: "Reading settings" }),
       ).toBeHidden();
 
-      await page.getByRole("button", { name: "Show the controls" }).tap();
+      await tapForTheControls(page);
       const speed = await openSpeed(page);
 
       await expect(savedFor(speed).showing("All series")).toBeVisible();
@@ -154,7 +156,9 @@ test.describe(
       await page.setViewportSize(ANDROID_TABLET);
       await openStrip(page, { shared: 3 });
       await page.getByRole("button", { name: "Show the controls" }).click();
-      await page.getByRole("button", { name: "Start auto scroll" }).click();
+      await pressControl(
+        page.getByRole("button", { name: "Start auto scroll" }),
+      );
       const bar = page.getByRole("region", { name: "Auto scroll" });
 
       await bar.getByRole("button", { name: "Faster" }).click();
@@ -169,7 +173,9 @@ test.describe(
       await page.setViewportSize(ANDROID_TABLET);
       await openStrip(page, { shared: 3, series: 5 });
       await page.getByRole("button", { name: "Show the controls" }).click();
-      await page.getByRole("button", { name: "Start auto scroll" }).click();
+      await pressControl(
+        page.getByRole("button", { name: "Start auto scroll" }),
+      );
       const bar = page.getByRole("region", { name: "Auto scroll" });
 
       await bar.getByRole("button", { name: "Faster" }).click();
