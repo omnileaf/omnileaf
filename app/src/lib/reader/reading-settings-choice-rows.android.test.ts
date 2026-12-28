@@ -53,11 +53,13 @@ const STRIP_CHOICES = {
 async function openSheet({
   size = PHONE,
   scale = 1,
+  phoneScale = 1,
   savedPreset,
   ...pageProps
 }: Partial<HarnessProps> & {
   size?: { width: number; height: number };
   scale?: number;
+  phoneScale?: number;
   savedPreset?: string;
 } = {}): Promise<void> {
   const platform = pageProps.platform ?? "android";
@@ -72,6 +74,10 @@ async function openSheet({
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "dark";
   document.documentElement.style.setProperty("--text-scale", String(scale));
+  document.documentElement.style.setProperty(
+    "--system-font-scale",
+    String(phoneScale),
+  );
   await page.viewport(size.width, size.height);
   await render(SheetWithAppContext, {
     screenshotMode: screenshotModeTurned("off"),
@@ -131,6 +137,7 @@ function inDocumentOrder(elements: readonly Element[]): boolean {
 
 afterEach(() => {
   document.documentElement.style.removeProperty("--text-scale");
+  document.documentElement.style.removeProperty("--system-font-scale");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -286,6 +293,39 @@ test.each(LARGE_TEXT_SIZES)(
     }
   },
 );
+
+describe("with the phone's own text at twice its size", () => {
+  test("puts a choice on its own line under its label", async () => {
+    await openSheet({ phoneScale: 2 });
+
+    for (const name of ["Reading mode", "Page layout"]) {
+      const button = choice(name).getBoundingClientRect();
+
+      expect
+        .soft(button.top, name)
+        .toBeGreaterThanOrEqual(labelOf(name).getBoundingClientRect().bottom);
+      expect.soft(button.right, name).toBeCloseTo(sheet().right - EDGE, 0);
+    }
+  });
+
+  test("stands the tap zones one under the other", async () => {
+    await openSheet({ phoneScale: 2 });
+    await showReadingSettingsTab("Controls");
+    await choose("Tap zones", "Custom");
+    const tiles = page
+      .getByRole("list", { name: "Tap zone preview" })
+      .getByRole("listitem")
+      .elements()
+      .map((tile) => tile.getBoundingClientRect());
+
+    expect(tiles).toHaveLength(3);
+    for (const [index, tile] of tiles.slice(1).entries()) {
+      expect
+        .soft(tile.top)
+        .toBeGreaterThanOrEqual(tiles[index]?.bottom ?? Infinity);
+    }
+  });
+});
 
 test.each([1, 2])(
   "keeps a long preset's name on one line at %sx text while it is tried",

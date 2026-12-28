@@ -760,17 +760,19 @@
   --spacing-sheet-row: 3.75rem;
   --spacing-sheet-choice: 8.25rem;
   --spacing-sheet-choice-room: calc(
-    var(--spacing-sheet-choice) * var(--text-scale)
+    var(--spacing-sheet-choice) * var(--shown-text-scale)
   );
   --spacing-sheet-first-row-rest: clamp(
     0.75rem,
-    (11.5rem * var(--text-scale) + 5rem - 100vw) * 999,
-    1.5rem * var(--text-scale) + 0.5rem
+    (11.5rem * var(--shown-text-scale) + 5rem - 100vw) * 999,
+    1.5rem * var(--shown-text-scale) + 0.5rem
   );
-  --spacing-sheet-tile-stacks: calc((13rem * var(--text-scale) - 100%) * 999);
+  --spacing-sheet-tile-stacks: calc(
+    (13rem * var(--shown-text-scale) - 100%) * 999
+  );
   --spacing-sheet-slider: 13.25rem;
   --spacing-sheet-slider-room: 10rem;
-  --spacing-sheet-note: calc(4.5rem * var(--text-scale) + 1.625rem);
+  --spacing-sheet-note: calc(4.5rem * var(--shown-text-scale) + 1.625rem);
   --spacing-sheet-swatch: 1.4375rem;
   --spacing-sheet-icon-inset: 0.875rem;
   --spacing-speed-sheet-start: 0.875rem;
