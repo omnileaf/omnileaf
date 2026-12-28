@@ -26,7 +26,7 @@ import {
 } from "./icon-action-intent.ts";
 import {
   openRecents,
-  tapTheCard,
+  tapTheCardOnTheNativeScreen,
   waitForAppFocus,
   waitForLauncherFocus,
 } from "./recents.ts";
@@ -229,8 +229,14 @@ describeOnEmulator("app lock and the folder picker", (appSession) => {
       await openThePicker();
 
       await openRecents();
-      await tapTheCard(() => isPickerInFront(appSession()));
-      await backOutOfThePicker(appSession());
+      await appSession().inNativeContext(async () => {
+        await tapTheCardOnTheNativeScreen(appSession(), () =>
+          isPickerInFront(appSession()),
+        );
+        await backOutOnTheNativeScreen(appSession());
+        await waitForAppFocus(true);
+        await waitForAnAppPage(appSession());
+      });
 
       await expectNoPinAskedFor();
     },

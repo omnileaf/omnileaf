@@ -157,7 +157,7 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
 
       expect(await openRecents()).toBe(PLAIN);
 
-      await tapTheCard();
+      await tapTheCard(appSession());
       await expectThePageShown();
     },
   );
@@ -173,7 +173,7 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
 
       expect(await openRecents()).toBe(PLAIN);
 
-      await tapTheCard();
+      await tapTheCard(appSession());
       await expectThePageShown();
     },
   );
@@ -206,7 +206,7 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
 
       expect(await isPageCovered()).toBe(false);
       expect(await cardPlainness()).toBeLessThan(DRAWN);
-      await tapTheCard();
+      await tapTheCard(appSession());
       await expectThePageShown();
       expect(await openRecents()).toBeLessThan(DRAWN);
     },
