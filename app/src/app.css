@@ -2682,6 +2682,16 @@
   }
 }
 
+@property --rows-before {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --rows-size {
+  syntax: "*";
+  inherits: false;
+}
+
 @utility virtual-rows {
   box-sizing: border-box;
   block-size: var(--rows-size);
