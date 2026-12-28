@@ -9,6 +9,7 @@
   } from "#lib/page/shown-scale.ts";
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
+  import { followScrolling } from "./after-scrolling";
   import { followFingers } from "./fingers";
   import { beforeGliding, giveUpTheTop, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
@@ -959,6 +960,7 @@
 
   onMount(() => {
     followFingers();
+    followScrolling();
     const stopLayingOutPlainly = beforeGliding(layOutPlainly);
     const notifyActiveOption = onActiveOptionChange;
     onRevealReady?.(revealItem);
