@@ -382,7 +382,7 @@ class TransfersTest {
 
         transfers.write(document).use { it.write(bytes) }
 
-        assertEquals(listOf(transferLimit(bytes.size.toLong())), helper.exchanges.single().limits)
+        assertEquals(listOf(lastAnswerLimit(bytes.size.toLong())), helper.exchanges.single().limits)
     }
 
     @Test

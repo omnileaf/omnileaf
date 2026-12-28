@@ -380,13 +380,13 @@ public class ServedOutput internal constructor(
         return ServedInput(transfer)
     }
 
-    /** Waits for the helper's only answer, which never comes when the document could not be written, for as long as writing it may take. */
+    /** Waits for the helper's only answer, which never comes when the document could not be written, for almost as long as it may take. */
     private fun finish() {
         flush()
         val answer =
             transfer.answered { exchange ->
                 exchange.send(piece, 0)
-                exchange.waitingUpTo(transferLimit(sent)) { DataInputStream(exchange.answers).readInt() }
+                exchange.waitingUpTo(lastAnswerLimit(sent)) { DataInputStream(exchange.answers).readInt() }
             }
         if (answer == WRITTEN) return
         transfer.close()

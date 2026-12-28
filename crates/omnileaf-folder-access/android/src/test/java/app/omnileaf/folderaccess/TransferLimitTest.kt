@@ -10,4 +10,11 @@ class TransferLimitTest {
 
         assertEquals(listOf(60L, 61L, 188L), limits)
     }
+
+    @Test
+    fun `gives up on the last answer a few seconds before whoever waits for the whole transfer does`() {
+        val early = listOf(0L, 32L * 1024 * 1024).map { transferLimit(it) - lastAnswerLimit(it) }
+
+        assertEquals(List(2) { 5L }, early.map { it.seconds })
+    }
 }
