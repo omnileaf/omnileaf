@@ -147,8 +147,9 @@ private class ThreadHelper : TransferHelper<ServedBytes> {
     ): Exchange {
         refusal?.let { throw it }
         served += process
+        val start = starting
         isStarting.countDown()
-        starting?.await()
+        start?.await()
         val (ours, theirs) = exchangePair(patienceMs)
         Thread {
             theirs.use {
