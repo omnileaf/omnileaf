@@ -7,6 +7,10 @@ import { NOTHING_BENEATH_MS } from "./nothing-beneath";
 import { READER_ROUTE_ID } from "./reader-route";
 import type { ReaderWayBack } from "./reader-way-back";
 import { navigateTo } from "#lib/navigation/navigate-to.ts";
+import {
+  giveBackOverlayEntries,
+  mustLeaveOverlays,
+} from "#lib/navigation/overlay-back.ts";
 
 type Outcome = "arrived" | "failed" | "nothingBeneath";
 
@@ -104,6 +108,9 @@ export function readerLeaving(
 
   async function start(): Promise<Outcome> {
     const way = wayBack();
+    if (mustLeaveOverlays()) {
+      await giveBackOverlayEntries();
+    }
     if (way.kind === "replace") {
       return replaceWith(way.href);
     }

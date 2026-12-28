@@ -191,6 +191,20 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
 
   useSampleLibraryFromFiles(appSession);
 
+  async function turnOnItsSide(): Promise<"wide" | "sheet"> {
+    await (await appSession().waitFor(CONTROLS_TAB)).click();
+    await (await appSession().waitFor(ORIENTATION)).click();
+    await (await appSession().waitFor(LANDSCAPE_OPTION)).click();
+    return appSession().pollOnPage(
+      async () => {
+        const active = await appSession().run(LANDSCAPE_SETTINGS);
+        return active === "wide" || active === "sheet" ? active : undefined;
+      },
+      ORIENTATION_TIMEOUT_MS,
+      "landscape viewport with the preference selected in its active Reading settings",
+    );
+  }
+
   beforeAll(async () => {
     await appSession().run(SKIP_READER_GUIDES);
     const webView = await appSession().inNativeContext(async () =>
@@ -232,17 +246,7 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
     await openSettings();
     const before = await pageNumber();
     expect(typeof before).toBe("string");
-    await (await appSession().waitFor(CONTROLS_TAB)).click();
-    await (await appSession().waitFor(ORIENTATION)).click();
-    await (await appSession().waitFor(LANDSCAPE_OPTION)).click();
-    const settings = await appSession().pollOnPage(
-      async () => {
-        const active = await appSession().run(LANDSCAPE_SETTINGS);
-        return active === "wide" || active === "sheet" ? active : undefined;
-      },
-      ORIENTATION_TIMEOUT_MS,
-      "landscape viewport with the preference selected in its active Reading settings",
-    );
+    const settings = await turnOnItsSide();
 
     const close =
       settings === "wide" ? CLOSE_WIDE_SETTINGS : CLOSE_SHEET_SETTINGS;
@@ -348,5 +352,27 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
     await appSession().waitUntil(OUT_OF_THE_READER, "out of the reader");
 
     expect(stillReading).toBe(true);
+  });
+
+  test("closes on Back on a phone on its side and stays in the reader, then leaves it on Back again", async () => {
+    await openSettings();
+    await turnOnItsSide();
+
+    await pressBack();
+    await appSession().waitUntil(
+      WIDE_SETTINGS_GONE,
+      "wide Reading settings closed",
+    );
+    await appSession().waitUntil(SHEET_GONE, "Reading settings sheet closed");
+    const stillReading = await appSession().run(IN_THE_READER);
+    await pressBack();
+    await appSession().waitUntil(OUT_OF_THE_READER, "out of the reader");
+
+    expect(stillReading).toBe(true);
+    await appSession().waitUntil(
+      PHONE_PORTRAIT,
+      "phone portrait after leaving the reader",
+      ORIENTATION_TIMEOUT_MS,
+    );
   });
 });
