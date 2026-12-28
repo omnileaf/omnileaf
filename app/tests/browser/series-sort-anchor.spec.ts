@@ -212,7 +212,10 @@ async function expectOrder(
 async function still(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await Promise.allSettled(
-      document.getAnimations().map((motion) => motion.finished),
+      document
+        .getAnimations()
+        .filter((motion) => motion.timeline === document.timeline)
+        .map((motion) => motion.finished),
     );
   });
   await framesPassed(page);

@@ -80,7 +80,10 @@ async function finiteAnimationsLeft(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const left: string[] = [];
     for (const animation of document.getAnimations()) {
-      if (animation.effect?.getComputedTiming().endTime === Infinity) {
+      if (
+        animation.timeline !== document.timeline ||
+        animation.effect?.getComputedTiming().endTime === Infinity
+      ) {
         continue;
       }
       animation.finish();

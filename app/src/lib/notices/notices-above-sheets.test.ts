@@ -409,7 +409,13 @@ for (const kind of ["sheet", "dialog"] as const) {
       }
       const overlay = row.closest("[role=dialog], [role=alertdialog]");
       await expect
-        .poll(() => overlay?.getAnimations({ subtree: true }).length ?? 0)
+        .poll(
+          () =>
+            overlay
+              ?.getAnimations({ subtree: true })
+              .filter(({ timeline }) => timeline === document.timeline)
+              .length ?? 0,
+        )
         .toBe(0);
 
       expect(restingBoxOf(row).toJSON()).toEqual(

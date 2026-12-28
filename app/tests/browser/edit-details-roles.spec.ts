@@ -54,7 +54,11 @@ async function settled(page: Page): Promise<void> {
         () =>
           document
             .getAnimations()
-            .filter((animation) => animation.playState === "running").length,
+            .filter(
+              (animation) =>
+                animation.playState === "running" &&
+                animation.timeline === document.timeline,
+            ).length,
       ),
     )
     .toBe(0);
