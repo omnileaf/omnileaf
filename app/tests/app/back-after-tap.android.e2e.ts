@@ -62,6 +62,16 @@ addEventListener("pointerdown", () => {
 }, true);
 return true;`;
 
+const NOTE_TOUCHES_HEARD = `
+const hasHeardTouch = window.__omnileafHasHeardTouch;
+window.__touchesHeard = [];
+window.__omnileafHasHeardTouch = (touchedAt) => {
+  const isHeard = hasHeardTouch(touchedAt);
+  window.__touchesHeard.push(isHeard);
+  return isHeard;
+};
+return true;`;
+
 type Outcome = "stayed" | "left";
 
 /** Starts the app as a file manager does to open a book in it. */
@@ -98,7 +108,7 @@ describeOnEmulator("Back right after a tap on the first page", (appSession) => {
     return state === RUNNING_IN_FOREGROUND;
   }
 
-  async function touchThenBack(selector: string, backs = 1): Promise<void> {
+  async function placeOf(selector: string): Promise<string> {
     const session = appSession();
     await session.waitFor(LIBRARY_HEADING);
     const origin = await session.inNativeContext(async () =>
@@ -108,10 +118,14 @@ describeOnEmulator("Back right after a tap on the first page", (appSession) => {
       readonly x: number;
       readonly y: number;
     };
-    const at = [origin.x + middle.x, origin.y + middle.y]
+    return [origin.x + middle.x, origin.y + middle.y]
       .map((place) => String(Math.round(place)))
       .join(" ");
-    await session.run("window.__answers = [];");
+  }
+
+  async function touchThenBack(selector: string, backs = 1): Promise<void> {
+    const at = await placeOf(selector);
+    await appSession().run("window.__answers = [];");
     const keys = Array.from({ length: backs }, () => String(BACK_KEY));
     await adbShell(`input tap ${at}; input keyevent ${keys.join(" ")}`);
   }
@@ -218,6 +232,22 @@ describeOnEmulator("Back right after a tap on the first page", (appSession) => {
 
     expect(await outcome()).toBe("left");
     await reopen(appSession());
+  });
+
+  test("knows a touch by the time Android gives it, and leaves the app once that one has opened nothing", async () => {
+    const session = appSession();
+    await session.run(NOTE_TOUCHES_HEARD);
+
+    await adbShell(`input tap ${await placeOf(HEADING)}`);
+    await session.waitUntil(
+      "return window.__touchesHeard.includes(true);",
+      "the page to say it has heard of the touch",
+    );
+    await adbShell("input", "keyevent", String(BACK_KEY));
+
+    await waitUntilLeft();
+    expect(await isInFront()).toBe(false);
+    await reopen(session);
   });
 
   test("leaves the app after a touch the page never hears of", async () => {
