@@ -196,8 +196,7 @@ function rotateRow(page: Page): Locator {
 }
 
 /** The page behind a phone's drawer goes on growing back for a moment once the drawer has gone. */
-async function closeSettings(page: Page): Promise<void> {
-  await page.keyboard.press("Escape");
+async function pageGrownBack(page: Page): Promise<void> {
   await expect(rotateRow(page)).toBeHidden();
   await expect
     .poll(() =>
@@ -206,6 +205,11 @@ async function closeSettings(page: Page): Promise<void> {
         .evaluate((preview) => preview.getAnimations().length),
     )
     .toBe(0);
+}
+
+async function closeSettings(page: Page): Promise<void> {
+  await page.keyboard.press("Escape");
+  await pageGrownBack(page);
 }
 
 async function rotate(page: Page, quarterTurns: number): Promise<void> {
@@ -1234,7 +1238,7 @@ test.describe("reading progress", { tag: "@native" }, () => {
     await page
       .getByRole("button", { name: /^(Close reading settings|Done)$/ })
       .click();
-    await expect(rotateRow(page)).toBeHidden();
+    await pageGrownBack(page);
     await expect(artwork(page, 3)).toHaveCSS("rotate", "90deg");
     const strip = page.locator("[data-strip]");
     const { y: before } = await boxOf(artwork(page, 3));
