@@ -4,8 +4,23 @@
 mod android;
 #[cfg(any(target_os = "android", test))]
 mod chosen;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod held_file;
 #[cfg(any(target_os = "android", test))]
 mod noted;
+pub(crate) mod notice_words;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod noticed;
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "linux")),
+    expect(
+        dead_code,
+        reason = "used on Android, and tested where a file can be held open"
+    )
+)]
+mod own_files;
 #[cfg(any(target_os = "android", test))]
 mod transfers;
 pub(crate) mod work;

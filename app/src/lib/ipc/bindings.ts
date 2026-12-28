@@ -317,6 +317,11 @@ export const commands = {
 	takeBackupResult: (id: number) => typedError<boolean, IpcError>(__TAURI_INVOKE("take_backup_result", { id })),
 	/**  Stops getting a file somebody chose, answering whether it still could be; once the file is being checked it goes on. */
 	cancelBackupFetch: (id: number) => __TAURI_INVOKE<boolean>("cancel_backup_fetch", { id }),
+	/**  Keeps the words for Android's side, which cannot look them up and may need them while the app is closed. */
+	rememberBackupNoticeWords: (words: BackupNoticeWords) => typedError<null, IpcError>(__TAURI_INVOKE("remember_backup_notice_words", { words })),
+	notificationAccess: () => typedError<NotificationAccess, IpcError>(__TAURI_INVOKE("notification_access")),
+	/**  Opens the system's own prompt where it has not been answered, and says how that left things. */
+	askForNotifications: () => typedError<NotificationAccess, IpcError>(__TAURI_INVOKE("ask_for_notifications")),
 	backUpNow: () => typedError<BackUpNow, IpcError>(__TAURI_INVOKE("back_up_now")),
 	saveBackupCopy: (password: string | null) => typedError<SavedCopy, IpcError>(__TAURI_INVOKE("save_backup_copy", { password })),
 	chooseBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_backup")),
@@ -446,6 +451,28 @@ export type BackupHolds = {
 	bookmarks: number,
 	categories: number,
 	tags: number,
+};
+
+/**  Everything a notification of backup work can say, in the app's language. */
+export type BackupNoticeWords = {
+	progressChannel: string,
+	resultsChannel: string,
+	gettingFile: string,
+	restoring: string,
+	undoing: string,
+	backingUp: string,
+	savingCopy: string,
+	fileReady: string,
+	fileUnreadable: string,
+	restored: string,
+	notRestored: string,
+	undone: string,
+	notUndone: string,
+	backedUp: string,
+	notBackedUp: string,
+	copySaved: string,
+	copyNotSaved: string,
+	stopped: string,
 };
 
 export type BackupPlace = 
@@ -1928,7 +1955,6 @@ export type UpdateNoticeWords = {
 export type UpdateNotices = {
 	isOn: boolean,
 	canShow: boolean,
-	access: NotificationAccess,
 };
 
 export type UpdateStatus = {

@@ -796,6 +796,30 @@ fn the_status_tells_when_backups_began_to_fail_find_no_folder_or_run_late() {
 }
 
 #[test]
+fn backups_that_were_turned_off_do_not_count_as_failing() {
+    let data = ScratchFolder::new("job-failing-since");
+    let failed = BackupRecord {
+        last_failure: Some(crate::LastFailure {
+            at_ms: FIRST_RUN_MS,
+            kind: FailureKind::Unwritable,
+        }),
+        ..BackupRecord::default()
+    };
+    failed.save(data.path()).unwrap();
+
+    let failing_since = [true, false].map(|on| {
+        let settings = AutomaticBackups {
+            on,
+            ..AutomaticBackups::default()
+        };
+        settings.save(data.path()).unwrap();
+        crate::failing_since_ms(data.path(), FIRST_RUN_MS)
+    });
+
+    assert_eq!(failing_since, [Some(FIRST_RUN_MS), None]);
+}
+
+#[test]
 fn settings_default_to_daily_keeping_seven_and_save_what_is_chosen() {
     let data = ScratchFolder::new("job-settings");
     let chosen = AutomaticBackups {

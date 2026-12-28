@@ -50,7 +50,6 @@ const BUILD_WITH_THE_CHECK = {
   updateNotices: () => ({
     isOn: false,
     canShow: true,
-    access: "allowed" as const,
   }),
   rememberUpdateNoticeWords: () => null,
   checkForUpdatesIfDue: () => ({ outcome: null, status }),

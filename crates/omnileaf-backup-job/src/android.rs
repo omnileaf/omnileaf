@@ -3,28 +3,31 @@ use std::{
     io,
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use jni::{
-    JNIEnv,
+    JNIEnv, JavaVM,
     objects::{
-        AutoLocal, JByteArray, JClass, JObject, JObjectArray, JString, JValue, JValueGen,
-        JValueOwned,
+        AutoLocal, GlobalRef, JByteArray, JClass, JObject, JObjectArray, JString, JValue,
+        JValueGen, JValueOwned,
     },
-    sys::{jint, jlong, jstring},
+    sys::{jint, jlong, jsize, jstring},
 };
 
 use crate::{
     AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, FolderReply,
     FolderRequest, HomeFolders, ListedFile, Making, answer,
     automatic_runs::{back_up_if_due_telling, tell_follower},
-    record_crash,
+    failing_since_ms, record_crash,
 };
 
 const FILES: &str = "(Ljava/lang/String;Z)[Ljava/lang/String;";
 const PUT: &str = "(Ljava/lang/String;ZLjava/lang/String;[B)I";
 const READ: &str = "(Ljava/lang/String;ZLjava/lang/String;J)[B";
 const RENAME: &str = "(Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)I";
+const TOLD: &str = "(II[I)V";
+const REFERENCES_PER_TELLING: i32 = 4;
 const PUT_DONE: jint = 0;
 const CANNOT_HOLD_BACKUPS: jint = -2;
 const RENAMED: jint = 0;
@@ -162,6 +165,87 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_periodMs<'local>(
         }
     }))
     .unwrap_or(0)
+}
+
+/// When automatic backups that are on began to fail, or a negative number while they do not or it can't be read.
+#[expect(
+    unsafe_code,
+    reason = "the job calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativeBackup_failingSinceMs<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    data_folder: JString<'local>,
+    now_ms: jlong,
+) -> jlong {
+    let env = RefCell::new(env);
+    panic::catch_unwind(AssertUnwindSafe(|| {
+        let folder = text(&env, &data_folder)?;
+        failing_since_ms(Path::new(&folder), now_ms)
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(-1)
+}
+
+static WATCH: OnceLock<Watch> = OnceLock::new();
+static ONCE_FOLLOWED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+/// The Android side that follows the backup work, told on the thread that asks, which needs neither the main thread nor a screen.
+struct Watch {
+    vm: JavaVM,
+    watch: GlobalRef,
+}
+
+#[expect(
+    unsafe_code,
+    reason = "Android hands itself over through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativeBackup_followWork<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    watch: JObject<'local>,
+) {
+    if let (Ok(vm), Ok(watch)) = (env.get_java_vm(), env.new_global_ref(watch)) {
+        WATCH.get_or_init(|| Watch { vm, watch });
+        if let Some(followed) = ONCE_FOLLOWED.get() {
+            followed();
+        }
+    }
+}
+
+/// Has `followed` called when the Android side begins to follow the work, for the first to ask alone; one that asks later finds it following already.
+pub fn once_work_is_followed(followed: impl Fn() + Send + Sync + 'static) {
+    drop(ONCE_FOLLOWED.set(Box::new(followed)));
+}
+
+/// Tells the Android side which work runs, how far its bar is filled and which results wait to be told, each as the number it knows it by.
+pub fn tell_work(running: i32, bar: i32, results: &[i32]) -> io::Result<()> {
+    let watch = WATCH
+        .get()
+        .ok_or_else(|| io::Error::other("nothing on the Android side follows the backup work"))?;
+    let mut env = watch
+        .vm
+        .attach_current_thread_permanently()
+        .map_err(io::Error::other)?;
+    let told = env.with_local_frame(REFERENCES_PER_TELLING, |env| {
+        let numbers = env.new_int_array(jsize::try_from(results.len()).unwrap_or(jsize::MAX))?;
+        env.set_int_array_region(&numbers, 0, results)?;
+        env.call_method(
+            &watch.watch,
+            "told",
+            TOLD,
+            &[
+                JValue::Int(running),
+                JValue::Int(bar),
+                JValue::Object(&numbers),
+            ],
+        )?
+        .v()
+    });
+    cleared(&mut env, told)
 }
 
 /// The folders of backups Kotlin reaches through Android's documents providers, by the tree address Android gave for the folder picked.

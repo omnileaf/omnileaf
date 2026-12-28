@@ -7,7 +7,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { holdsWords, madeWords } from "./backup-words.ts";
-  import type { LongJob } from "./long-job.ts";
+  import { hasActions, type LongJob } from "./long-job.ts";
   import LongJobProgress from "./LongJobProgress.svelte";
 
   let {
@@ -75,7 +75,7 @@
     <LongJobProgress
       {job}
       line={usesSafetyCopy ? "none" : isKeepingCopy ? "words" : "space"}
-      class="-mbs-xs mbe-md"
+      class={["-mbs-xs", hasActions(job) ? "-mbe-xs" : "mbe-md"]}
     />
     <p>
       {usesSafetyCopy

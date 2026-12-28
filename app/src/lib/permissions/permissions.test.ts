@@ -71,27 +71,37 @@ describe("the way to the system's settings", () => {
 });
 
 describe("the notifications row", () => {
-  test("is for finished downloads and not asked in a build without the update check", () => {
-    expect(notificationsRow(false, "allowed")).toEqual({
+  const ACCESSES = ["allowed", "notAsked", "notAllowed"] as const;
+
+  test("is for finished downloads and not asked away from Android", () => {
+    expect(
+      notificationsRow({ platform: "ios", checksForUpdates: false }, "allowed"),
+    ).toEqual({
       description: "For finished downloads.",
       state: "notAsked",
     });
   });
 
-  test("mentions updates and shows how Android stands in a build with the check", () => {
-    const states = (["allowed", "notAsked", "notAllowed"] as const).map(
-      (access) => notificationsRow(true, access),
-    );
+  test.each([
+    [true, "For updates, backups and downloads."],
+    [false, "For backups and downloads."],
+  ])(
+    "says how Android stands and what they are for, with the update check %s",
+    (checksForUpdates, description) => {
+      const rows = ACCESSES.map((access) =>
+        notificationsRow({ platform: "android", checksForUpdates }, access),
+      );
 
-    expect(states).toEqual(
-      ["allowed", "notAsked", "notAllowed"].map((state) => ({
-        description: "For updates and finished downloads.",
-        state,
-      })),
-    );
-  });
+      expect(rows).toEqual(ACCESSES.map((state) => ({ description, state })));
+    },
+  );
 
   test("shows no state while Android hasn't answered", () => {
-    expect(notificationsRow(true, undefined).state).toBeUndefined();
+    const row = notificationsRow(
+      { platform: "android", checksForUpdates: true },
+      undefined,
+    );
+
+    expect(row.state).toBeUndefined();
   });
 });

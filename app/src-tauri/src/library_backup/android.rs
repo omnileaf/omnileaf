@@ -1,5 +1,5 @@
 use std::{
-    fs::{self, File},
+    fs::File,
     io,
     path::{Path, PathBuf},
     sync::Mutex,
@@ -7,13 +7,12 @@ use std::{
 };
 
 use omnileaf_backup_job::{
-    BackUpNow, BackupPlace, ChosenFolder, FailureKind, FolderReply, FolderRequest, KeptBackup,
-    LeftInHome, PRIVATE_FOLDER, RecentBackup, RecentId, RecentKind, RestoredFolders, backup_name,
-    recorded_safety_copy, recorded_with_kind,
+    BackUpNow, BackupPlace, FailureKind, FolderReply, FolderRequest, KeptBackup, LeftInHome,
+    PRIVATE_FOLDER, RecentBackup, RecentId, RecentKind, RestoredFolders, backup_name,
 };
 use omnileaf_engine::{
     BackupMaking, BackupPassword, BackupRefusal, Library, LibraryBackup, LibraryError,
-    RestorePreview, RestoreRefused, Restored, read_home_tree,
+    RestorePreview, RestoreRefused, Restored,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, ipc::Channel};
@@ -24,8 +23,9 @@ use super::{
     chosen::{Choice, Chosen, KEPT_FOR},
     copy_failure, holds_nothing, newest_that_opens, not_opened,
     noted::{self, Untold},
+    own_files::{self, PickerStart, off_the_runtime},
     refusal_of,
-    transfers::{Staged, Transfers, unless_cancelled},
+    transfers::{Staged, Transfers, copy_of, unless_cancelled},
     work::{
         BackupSource, BackupStage, BackupWorkKind, BackupWorkOutcome, BackupWorks, Fetched,
         Previewed, Progress, Working, lists_automatic_runs,
@@ -59,11 +59,15 @@ fn transfers_folder<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
     Ok(cache_folder(app, None)?.join(TRANSFERS))
 }
 
-fn stage<R: Runtime>(app: &AppHandle<R>) -> Result<Staged, IpcError> {
-    let folder = transfers_folder(app).map_err(|error| IpcError::internal(&error))?;
-    app.state::<Transfers>()
-        .stage(&folder, &new_handle()?)
-        .map_err(|error| IpcError::internal(&error))
+async fn stage<R: Runtime>(app: &AppHandle<R>) -> Result<Staged, IpcError> {
+    let app = app.clone();
+    off_the_runtime(move || {
+        let folder = transfers_folder(&app).map_err(|error| IpcError::internal(&error))?;
+        app.state::<Transfers>()
+            .stage(&folder, &new_handle()?)
+            .map_err(|error| IpcError::internal(&error))
+    })
+    .await
 }
 
 impl Staged {
@@ -346,10 +350,9 @@ async fn write_copy<R: Runtime>(
         Ok(bytes) => bytes,
         Err(error) => return failed(copy_failure(&error)),
     };
-    let staged = stage(app)?;
-    if fs::write(staged.path(), bytes).is_err() {
+    let Ok(staged) = stage(app).await?.written(bytes).await else {
         return failed(CopyFailure::Unwritable);
-    }
+    };
     let name = backup_name(making.made_at_ms, making.utc_offset_minutes);
     progress.reached(BackupStage::Picking);
     let picked = progress.clone();
@@ -411,15 +414,13 @@ async fn pick<R: Runtime>(
     database_folder: &Path,
     progress: &Progress,
 ) -> Result<ChosenBackup, IpcError> {
-    let staged = stage(app)?;
-    let chosen = ChosenFolder::read(database_folder).map(|chosen| chosen.tree);
-    let starts_in_chosen = chosen.is_some();
-    let start_tree = chosen.or_else(|| read_home_tree(database_folder).ok().flatten());
+    let staged = stage(app).await?;
+    let PickerStart { tree, is_chosen } = own_files::picker_start(database_folder).await;
     let request = ChooseRequest {
         path: staged.path().to_owned(),
         limit: LARGEST_BACKUP_BYTES,
-        start_tree,
-        starts_in_chosen,
+        start_tree: tree,
+        starts_in_chosen: is_chosen,
         progress: fetching(progress),
     };
     let (asked, picking) = (app.clone(), progress.clone());
@@ -456,7 +457,7 @@ async fn read_recent<R: Runtime>(
     database_folder: &Path,
     (id, progress): (&RecentId, &Progress),
 ) -> Result<ChosenBackup, IpcError> {
-    let Some((kept, kind)) = recorded_with_kind(database_folder, id) else {
+    let Some((kept, kind)) = own_files::recorded(database_folder, id).await else {
         return Ok(ChosenBackup::Refused {
             refusal: Refusal::Unreadable,
         });
@@ -494,7 +495,7 @@ async fn read_newest_at_home<R: Runtime>(
 ) -> Result<HomeBackupChosen, IpcError> {
     let left = left_in_home(app).await?;
     newest_that_opens(left, unreadable, |left, older_day| async move {
-        let staged = stage(app)?;
+        let staged = stage(app).await?;
         progress.reached(BackupStage::GettingFile);
         let place = (BackupPlace::HomeBackups, left.tree, left.file);
         let copy = copy_from_folder(app, place, staged, progress).await?;
@@ -529,21 +530,21 @@ async fn copy_recorded<R: Runtime>(
     kept: &KeptBackup,
     progress: &Progress,
 ) -> Result<CopiedFile, IpcError> {
-    let staged = stage(app)?;
+    let staged = stage(app).await?;
     if let Some(tree) = kept.folder.clone() {
         let place = (kept.place, tree, kept.file.clone());
         return copy_from_folder(app, place, staged, progress).await;
     }
     let file = database_folder.join(PRIVATE_FOLDER).join(&kept.file);
-    let path = staged.path().to_owned();
-    let copying = async move {
-        if fs::copy(file, path).is_ok() {
+    let copy = copy_of(file, staged, progress).await;
+    Ok(copy.map(|(is_copied, staged)| {
+        let reply = if is_copied {
             CopyReply::Copied
         } else {
             CopyReply::Failed
-        }
-    };
-    Ok(unless_cancelled(staged, progress, copying, || async {}).await)
+        };
+        (reply, staged)
+    }))
 }
 
 enum CopiedBackup {
@@ -950,8 +951,8 @@ async fn keep_safety_copy<R: Runtime>(
     app: &AppHandle<R>,
     copy: Vec<u8>,
 ) -> Result<KeptBackup, FailureKind> {
-    let staged = stage(app).map_err(|_| FailureKind::Unwritable)?;
-    fs::write(staged.path(), copy).map_err(|error| {
+    let staged = stage(app).await.map_err(|_| FailureKind::Unwritable)?;
+    let staged = staged.written(copy).await.map_err(|error| {
         if error.kind() == io::ErrorKind::StorageFull {
             FailureKind::OutOfSpace
         } else {
@@ -1000,8 +1001,7 @@ async fn read_and_undo<R: Runtime>(
     database_folder: &Path,
     (safety_copy, progress): (&SafetyCopyId, &Progress),
 ) -> UndoOutcome {
-    let Some(kept) = recorded_safety_copy(database_folder, &safety_copy.id, &safety_copy.digest)
-    else {
+    let Some(kept) = own_files::recorded_safety_copy(database_folder, safety_copy).await else {
         return UndoOutcome::Failed;
     };
     let Ok(Some((CopyReply::Copied, staged))) =

@@ -1,58 +1,43 @@
 package app.omnileaf
 
 import android.content.Context
-import android.os.Build
-import org.json.JSONObject
+import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-private const val SECONDS_PER_MINUTE = 60
 private const val CRASHED_REPLY = "{\"kind\":\"crashed\"}"
 
 /** Runs every automatic backup the app asks for on one thread of its own, never the main thread. */
 private val BACKUP_RUNS: ExecutorService = Executors.newSingleThreadExecutor { run -> Thread(run, "automatic-backup") }
+
+/** Settles for every trigger in the process, so two that end together never tell twice. */
+private val SETTLINGS: ExecutorService = Executors.newSingleThreadExecutor { run -> Thread(run, "stopped-backups") }
 
 /** Shared by every trigger in the process, the job and the page among them. */
 private val SYNC_AFTER_JOB = SyncAfterJob()
 
 /** The one path every trigger takes: the job, the app being opened and the app being put away. */
 internal class BackgroundBackups(
-    context: Context,
+    private val engine: BackupEngine,
+    private val schedule: (periodMs: Long) -> Unit,
+    private val noteFailure: (Instant) -> Unit,
+    private val stopped: StoppedBackups,
+    private val log: PrivateLog = APP_LOG,
 ) {
-    private val context = context.applicationContext
-    private val dataFolder: String = this.context.applicationInfo.dataDir
-
     /** Backs up on the calling thread when one is due, which the engine decides, or answers null when the engine could not run. */
     fun backUpIfDue(now: ZonedDateTime = ZonedDateTime.now()): Int? =
-        guarded(APP_LOG, { noteFailure(now) }) {
-            NativeBackup.backUpIfDue(
-                dataFolder,
-                TreeBackupHomes(context),
-                now.toInstant().toEpochMilli(),
-                now.offset.totalSeconds / SECONDS_PER_MINUTE,
-                Build.MODEL,
-            )
-        }
+        guarded(log, { failed(now) }) { engine.backUpIfDue(now) }.also { stopped.settle(now) }
 
-    private fun noteFailure(now: ZonedDateTime) {
-        guarded(APP_LOG, {}) { BackupCrashNote(context.noBackupFilesDir).failedAt(now.toInstant().toEpochMilli()) }
+    private fun failed(now: ZonedDateTime) {
+        guarded(log, {}) { noteFailure(now.toInstant()) }
     }
 
     /** Answers a request about the backup folders on the calling thread, or a crash when the engine could not run. */
     fun answer(
         request: String,
         now: ZonedDateTime = ZonedDateTime.now(),
-    ): String =
-        guarded(APP_LOG, {}) {
-            val asked =
-                JSONObject()
-                    .put("madeAtMs", now.toInstant().toEpochMilli())
-                    .put("utcOffsetMinutes", now.offset.totalSeconds / SECONDS_PER_MINUTE)
-                    .put("device", Build.MODEL)
-                    .put("request", JSONObject(request))
-            NativeBackup.answer(dataFolder, TreeBackupHomes(context), asked.toString())
-        } ?: CRASHED_REPLY
+    ): String = guarded(log, {}) { engine.answer(request, now) }.also { stopped.settle(now) } ?: CRASHED_REPLY
 
     fun backUpSoon() {
         BACKUP_RUNS.execute { backUpIfDue() }
@@ -69,8 +54,24 @@ internal class BackgroundBackups(
     fun syncJob() = SYNC_AFTER_JOB.sync(::syncNow)
 
     private fun syncNow() {
-        guarded(APP_LOG, { noteFailure(ZonedDateTime.now()) }) {
-            BackupSchedule(SystemBackupJobs(context)).sync(NativeBackup.periodMs(dataFolder))
+        val now = ZonedDateTime.now()
+        guarded(log, { failed(now) }) { schedule(engine.periodMs()) }
+        stopped.settleSoon(now)
+    }
+
+    companion object {
+        fun of(anyContext: Context): BackgroundBackups {
+            val context = anyContext.applicationContext
+            val engine = NativeBackupEngine(context)
+            return BackgroundBackups(
+                engine,
+                schedule = { periodMs -> BackupSchedule(SystemBackupJobs(context)).sync(periodMs) },
+                noteFailure = { at -> BackupCrashNote(context.noBackupFilesDir).failedAt(at.toEpochMilli()) },
+                StoppedBackups(SETTLINGS) { now ->
+                    StoppedBackupsNotice(BackupNoticeStore(context), BackupNotifications(context), ::isPageSeen)
+                        .settle(engine.failingSince(now), now)
+                },
+            )
         }
     }
 }
@@ -80,16 +81,17 @@ internal class BackgroundBackups(
 internal inline fun <T> guarded(
     log: PrivateLog,
     failed: () -> Unit,
+    event: LogEvent = LogEvent.BACKUP_FAILED,
     step: () -> T,
 ): T? =
     try {
         step()
     } catch (_: LinkageError) {
-        log.error(LogEvent.BACKUP_FAILED, LogReason.UNABLE_TO_PROCESS)
+        log.error(event, LogReason.UNABLE_TO_PROCESS)
         failed()
         null
     } catch (_: Throwable) {
-        log.error(LogEvent.BACKUP_FAILED, LogReason.UNKNOWN)
+        log.error(event, LogReason.UNKNOWN)
         failed()
         null
     }

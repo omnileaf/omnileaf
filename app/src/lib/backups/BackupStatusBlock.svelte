@@ -3,7 +3,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { StatusWords, Tone } from "./backup-words.ts";
-  import type { ShownJobs } from "./long-job.ts";
+  import { hasActions, type ShownJobs } from "./long-job.ts";
   import LongJobProgress from "./LongJobProgress.svelte";
 
   let {
@@ -33,7 +33,6 @@
 
   const headingId = $props.id();
   const firstPlace = $derived(jobs.findIndex((job) => job !== undefined));
-  const isCancellable = $derived(jobs.some((job) => job?.cancel !== undefined));
 </script>
 
 <section
@@ -41,7 +40,7 @@
   aria-labelledby={headingId}
   class={[
     "relative flex flex-col gap-2xs px-lg pbs-sm",
-    isCancellable ? "pbe-sm" : "pbe-lg",
+    jobs.some(hasActions) ? "pbe-sm" : "pbe-lg",
   ]}
 >
   <h2

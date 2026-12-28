@@ -64,6 +64,8 @@ pub(crate) struct LibraryChangesForwarding {
     _scan_replacements: JoinHandle<()>,
     _count_visibility: JoinHandle<()>,
     _backup_work: JoinHandle<()>,
+    #[cfg(target_os = "android")]
+    _backup_notices: JoinHandle<()>,
 }
 
 impl LibraryChangesForwarding {
@@ -86,6 +88,10 @@ impl LibraryChangesForwarding {
                 page.clone(),
                 works.subscribe(),
             )),
+            #[cfg(target_os = "android")]
+            _backup_notices: tauri::async_runtime::spawn(
+                crate::library_backup::noticed::tell_android(works.subscribe()),
+            ),
             _count_visibility: tauri::async_runtime::spawn(forward_count_visibility(
                 page, visibility, profiles,
             )),

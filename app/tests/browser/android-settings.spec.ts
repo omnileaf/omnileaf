@@ -411,7 +411,7 @@ test.describe("Permissions on an Android phone", { tag: "@native" }, () => {
       .getByRole("listitem")
       .filter({ hasText: "Notifications" });
     const name = row.getByText("Notifications", { exact: true });
-    const line = row.getByText(/^For finished downloads/);
+    const line = row.getByText(/^For backups and downloads/);
     const state = row.locator("[data-slot=state]");
 
     await expect(name).toHaveCSS("font-size", "16px");

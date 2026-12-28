@@ -7,7 +7,7 @@ private const val SKIP_KEY = "wordsSkip"
 private val WORD_KEYS = listOf(CHANNEL_KEY, TITLE_KEY, VIEW_RELEASE_KEY, SKIP_KEY)
 
 internal class RememberedNoticeWords(
-    private val store: UpdateStore,
+    private val store: TextStore,
 ) {
     fun remember(words: UpdateNoticeWords) {
         store.write(

@@ -26,6 +26,7 @@
   } from "#lib/backups/long-job.ts";
   import { LongWorks } from "#lib/backups/long-works.svelte.ts";
   import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
+  import { NotifyOffer } from "#lib/backups/notify-offer.svelte.ts";
   import { RestoreFlow } from "#lib/backups/restore-flow.svelte.ts";
   import RestorePreviewDialog from "#lib/backups/RestorePreviewDialog.svelte";
   import { SaveCopy } from "#lib/backups/save-copy.svelte.ts";
@@ -121,6 +122,7 @@
     works,
   );
   const longWorks = new LongWorks(works);
+  const notifyOffer = new NotifyOffer(commands);
   const automaticId = $props.id();
   const recentId = `${automaticId}-recent`;
 
@@ -175,6 +177,22 @@
       }
     });
   });
+
+  const broughtBack = $derived(
+    works.underWay.findLast(
+      ({ kind, stage }) =>
+        stage !== "picking" &&
+        (kind.kind === "gettingFile" ||
+          kind.kind === "restoring" ||
+          kind.kind === "undoing"),
+    ),
+  );
+  const broughtBackSinceMs = $derived(broughtBack?.beganAtMs);
+  $effect(() =>
+    broughtBackSinceMs === undefined
+      ? undefined
+      : notifyOffer.follow(broughtBackSinceMs),
+  );
 
   const toldBefore = works.toldByApp;
   $effect(() => {
@@ -235,9 +253,13 @@
   function shownJob(work: BackupWork | undefined): LongJob | undefined {
     return (
       work &&
-      longJob(work, (id) => {
-        works.cancel(id);
-      })
+      longJob(
+        work,
+        (id) => {
+          works.cancel(id);
+        },
+        work.id === broughtBack?.id ? notifyOffer : undefined,
+      )
     );
   }
 

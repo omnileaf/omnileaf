@@ -249,7 +249,6 @@ test("offers 0.2.0 over the installed 0.1.0 and holds it until it is snoozed or 
   expect(await backend.updateNotices()).toEqual({
     isOn: false,
     canShow: true,
-    access: "notAsked",
   });
   expect((await backend.snoozeUpdate("0.2.0")).release).toMatchObject({
     notice: "snoozed",
@@ -278,7 +277,6 @@ test("turns the automatic check and the notices on when asked for them, and lets
   expect(await backend.updateNotices()).toEqual({
     isOn: true,
     canShow: true,
-    access: "allowed",
   });
   expect((await backend.setAutomaticUpdateCheck(false)).isAutomatic).toBe(
     false,
@@ -604,13 +602,21 @@ test("offers no update check on a platform without the feature, whatever the add
 test("allows notices once a person turns them on", async () => {
   const backend = backendFor("?platform=android&updates=available");
 
-  expect((await backend.updateNotices()).access).toBe("notAsked");
+  expect(await backend.notificationAccess()).toBe("notAsked");
   expect(await backend.turnUpdateNoticesOn()).toBe("turnedOn");
   expect(await backend.updateNotices()).toEqual({
     isOn: true,
     canShow: true,
-    access: "allowed",
   });
+  expect(await backend.notificationAccess()).toBe("allowed");
+});
+
+test("allows notifications once a person is asked for them on their own", async () => {
+  const backend = backendFor("?platform=android");
+
+  expect(await backend.notificationAccess()).toBe("notAsked");
+  expect(await backend.askForNotifications()).toBe("allowed");
+  expect(await backend.notificationAccess()).toBe("allowed");
 });
 
 test("reports a development build unless asked for a shipped one", async () => {

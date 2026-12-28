@@ -199,3 +199,28 @@ test("withdraws a stale update notice once the app is updated", async () => {
     "android.intent.action.MY_PACKAGE_REPLACED",
   ]);
 });
+
+test("keeps backup work going in a service only the app can start, as a transfer of its own data", async () => {
+  expect(await elementAttributes("service", ".BackupWorkService")).toEqual({
+    name: ".BackupWorkService",
+    foregroundServiceType: "dataSync",
+    exported: "false",
+  });
+});
+
+test("asks Android for these permissions and no other", async () => {
+  const manifest = await readManifest();
+  const asked = attributeValues(
+    manifest,
+    /<uses-permission android:name="android\.permission\.([^"]*)"/g,
+  );
+
+  expect(asked.toSorted()).toEqual([
+    "FOREGROUND_SERVICE",
+    "FOREGROUND_SERVICE_DATA_SYNC",
+    "INTERNET",
+    "POST_NOTIFICATIONS",
+    "RECEIVE_BOOT_COMPLETED",
+    "WAKE_LOCK",
+  ]);
+});

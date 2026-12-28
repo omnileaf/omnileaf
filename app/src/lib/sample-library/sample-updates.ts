@@ -89,6 +89,8 @@ export interface SampleUpdates {
   readonly setAutomatic: (isOn: boolean) => UpdateStatus;
   readonly settle: (notice: "snoozed" | "skipped") => UpdateStatus;
   readonly notices: () => UpdateNotices;
+  readonly access: () => NotificationAccess;
+  readonly allow: () => NotificationAccess;
   readonly turnNoticesOn: () => UpdateNoticeTurning;
   readonly turnNoticesOff: () => null;
   readonly whatsNew: () => WhatsNew;
@@ -141,7 +143,12 @@ export function sampleUpdates(kind: UpdateKind): SampleUpdates {
       notice = settled;
       return status();
     },
-    notices: () => ({ isOn: areNoticesOn, canShow: true, access }),
+    notices: () => ({ isOn: areNoticesOn, canShow: true }),
+    access: () => access,
+    allow: () => {
+      access = "allowed";
+      return access;
+    },
     turnNoticesOn: () => {
       areNoticesOn = true;
       access = "allowed";

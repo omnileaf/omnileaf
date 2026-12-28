@@ -4,6 +4,7 @@
   import { longJob } from "./long-job.ts";
   import { LongWorks } from "./long-works.svelte.ts";
   import LongJobProgress from "./LongJobProgress.svelte";
+  import type { NotifyOffer } from "./notify-offer.svelte.ts";
 
   let {
     underWay,
@@ -11,12 +12,14 @@
     isStarterOff = false,
     hasOther = true,
     onCancel = () => undefined,
+    notify,
   }: {
     underWay: readonly BackupWork[];
     line?: "words" | "space" | "none";
     isStarterOff?: boolean;
     hasOther?: boolean;
     onCancel?: (id: number) => void;
+    notify?: NotifyOffer;
   } = $props();
 
   const long = new LongWorks({
@@ -34,7 +37,7 @@
   <button type="button">Other</button>
 {/if}
 <LongJobProgress
-  job={work && longJob(work, onCancel)}
+  job={work && longJob(work, onCancel, notify)}
   {line}
   startedFrom={starter}
 />

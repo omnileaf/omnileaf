@@ -7,7 +7,7 @@ private const val PREFERENCES = "update_check"
 
 internal class PreferencesUpdateStore(
     context: Context,
-) : UpdateStore {
+) : TextStore {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     override fun snapshot(): Map<String, String> =

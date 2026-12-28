@@ -20,6 +20,7 @@ use tokio::sync::Mutex;
 
 use super::{
     linked, linked_folders,
+    own_files::off_the_runtime,
     work::{BackupStage, Progress},
 };
 
@@ -44,12 +45,13 @@ where
 {
     let _noting = NOTING.lock().await;
     let marks = marks(library).await;
-    let note = RestoreNote::of_restore(
-        data_folder,
-        marks,
+    let (folder, folders) = (
+        data_folder.to_owned(),
         linked_folders(backup.folders().to_vec()),
-    )
-    .from_older_day(older_day);
+    );
+    let note = off_the_runtime(move || RestoreNote::of_restore(&folder, marks, folders))
+        .await
+        .from_older_day(older_day);
     save(data_folder, note.clone()).await;
     working.marked(note.mark);
     let mark = note.mark;
@@ -177,7 +179,8 @@ impl Untold {
 
 /// What this install's note and the library's own mark tell together; a missing or torn note, or a library neither knows, tells nothing.
 pub(super) async fn untold(library: &Library, data_folder: &Path) -> Option<(RestoreMark, Untold)> {
-    let note = RestoreNote::read(data_folder)?;
+    let folder = data_folder.to_owned();
+    let note = off_the_runtime(move || RestoreNote::read(&folder)).await?;
     let library_mark = match library.last_marked_restore().await {
         Ok(mark) => mark.map(|id| *id.as_bytes()),
         Err(error) => {
@@ -185,8 +188,10 @@ pub(super) async fn untold(library: &Library, data_folder: &Path) -> Option<(Res
             return None;
         }
     };
-    let own_copies = note.own_copies(data_folder);
-    let unused_copies = || [own_copies.clone(), note.begun_copies(data_folder)].concat();
+    let (folder, noted) = (data_folder.to_owned(), note.clone());
+    let (own_copies, begun_copies) =
+        off_the_runtime(move || (noted.own_copies(&folder), noted.begun_copies(&folder))).await;
+    let unused_copies = || [own_copies.clone(), begun_copies.clone()].concat();
     let untold = match (note.ending(library_mark)?, note.replacing.clone()) {
         (
             NotedEnding::Replaced,
@@ -680,5 +685,69 @@ mod tests {
         assert_eq!(unused_copies, recorded_copies(data.path()));
         assert!(undone.is_err());
         assert!(matches!(undo_told, Untold::UndoFailed), "{undo_told:?}");
+    }
+
+    #[cfg(target_os = "linux")]
+    mod while_storage_answers_late {
+        use super::{
+            super::super::held_file::{HeldFile, OneWorker},
+            *,
+        };
+
+        const RECORD: &str = "automatic-backup-record.json";
+        const NOTE: &str = "restore-note.json";
+
+        #[test]
+        fn a_restore_keeps_nothing_else_waiting() {
+            let data = ScratchFolder::new("restore-held");
+            let folder = data.path().to_owned();
+            let worker = OneWorker::new();
+            let (library, backup) = worker.block_on(async {
+                let library = open(&folder).await;
+                let backup = exported(&library).await;
+                (library, backup)
+            });
+            let record = HeldFile::at(folder.join(RECORD));
+
+            let restored = worker.run(async move {
+                let progress = working();
+                let keep = |_| async { Ok(None) };
+                restore(&library, &folder, &progress, (backup, making()), None, keep)
+                    .await
+                    .is_ok()
+            });
+            let reader = record.until_read();
+            let is_free = worker.is_free();
+            reader.answer(b"{}");
+
+            assert!(is_free);
+            assert_eq!(restored.wait(), Some(true));
+        }
+
+        #[test]
+        fn finding_how_a_restore_ended_keeps_nothing_else_waiting() {
+            for name in [NOTE, RECORD] {
+                let data = ScratchFolder::new("restore-untold-held");
+                let folder = data.path().to_owned();
+                let worker = OneWorker::new();
+                let library = worker.block_on(async {
+                    let library = open(&folder).await;
+                    restore_killed(&library, &folder, Killed::AfterTheCommit, Copy::Kept).await;
+                    library
+                });
+                let bytes = fs::read(folder.join(name)).unwrap();
+                fs::remove_file(folder.join(name)).unwrap();
+                let held = HeldFile::at(folder.join(name));
+
+                let told = worker.run(async move { untold(&library, &folder).await });
+                let reader = held.until_read();
+                let is_free = worker.is_free();
+                reader.answer(&bytes);
+
+                assert!(is_free, "{name}");
+                let (_, told) = told.wait().unwrap().unwrap();
+                assert!(matches!(told, Untold::Restored { .. }), "{name}: {told:?}");
+            }
+        }
     }
 }

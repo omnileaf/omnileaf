@@ -14,12 +14,6 @@ private const val CHECKED_AT = "checkedAt"
 private const val ATTEMPTED_AT = "attemptedAt"
 private const val LAST_OUTCOME = "lastOutcome"
 
-internal interface UpdateStore {
-    fun snapshot(): Map<String, String>
-
-    fun write(values: Map<String, String?>)
-}
-
 internal enum class UpdateOutcome {
     UP_TO_DATE,
     AVAILABLE,
@@ -29,7 +23,7 @@ internal enum class UpdateOutcome {
 }
 
 internal class UpdateState(
-    private val store: UpdateStore,
+    private val store: TextStore,
 ) {
     var isAutomatic: Boolean
         get() = store.snapshot()[AUTOMATIC].toBoolean()

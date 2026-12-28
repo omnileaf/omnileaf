@@ -11,7 +11,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 
-const UPDATES_HELP = "For updates and finished downloads.";
+const UPDATES_HELP = "For updates, backups and downloads.";
 
 let access: NotificationAccess = "notAsked";
 
@@ -23,7 +23,8 @@ const BUILD_WITH_THE_CHECK: FakeBackend = {
     outcome: null,
     status: { isAutomatic: false, release: { kind: "unchecked" } },
   }),
-  updateNotices: () => ({ isOn: false, canShow: access === "allowed", access }),
+  updateNotices: () => ({ isOn: false, canShow: access === "allowed" }),
+  notificationAccess: () => access,
   rememberUpdateNoticeWords: () => null,
 };
 
@@ -61,7 +62,7 @@ test.describe("a build without the check", () => {
     backend: { ...BUILD_WITH_THE_CHECK, appInfo: () => fakeAppInfo("android") },
   });
 
-  test("keeps notifications for finished downloads, not asked", async ({
+  test("says how Android stands too, and leaves updates out", async ({
     page,
   }) => {
     access = "allowed";
@@ -69,7 +70,7 @@ test.describe("a build without the check", () => {
     await page.goto("/settings/privacy/permissions");
 
     await expect(notificationsRow(page)).toHaveText(
-      "Notifications For finished downloads. Not asked yet",
+      "Notifications For backups and downloads. Allowed",
     );
   });
 });

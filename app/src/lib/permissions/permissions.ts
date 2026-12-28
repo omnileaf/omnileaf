@@ -1,4 +1,5 @@
 import {
+  type AppInfo,
   commands,
   type NotificationAccess,
   type Platform,
@@ -61,18 +62,24 @@ export function systemSettingsLabel(platform: Platform): string | undefined {
   return SYSTEM_SETTINGS_LABELS[platform]?.();
 }
 
+/** What the app shows notifications for on this platform, and how the system stands on them where it was asked. */
 export function notificationsRow(
-  checksForUpdates: boolean,
+  {
+    platform,
+    checksForUpdates,
+  }: Pick<AppInfo, "platform" | "checksForUpdates">,
   access: NotificationAccess | undefined,
 ): PermissionRowWords {
-  if (!checksForUpdates) {
+  if (platform !== "android") {
     return {
       description: m.permissions_notifications_help(),
       state: "notAsked",
     };
   }
   return {
-    description: m.permissions_notifications_updates_help(),
+    description: checksForUpdates
+      ? m.permissions_notifications_updates_help()
+      : m.permissions_notifications_backups_help(),
     state: access,
   };
 }

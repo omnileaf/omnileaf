@@ -119,6 +119,7 @@ test("every store the app's own Kotlin opens is decided for a phone-to-phone tra
     new Set([
       ...PREFERENCES_CARRIED_ON_TRANSFER,
       "app_lock.xml",
+      "backup_notices.xml",
       "update_check.xml",
     ]),
   );

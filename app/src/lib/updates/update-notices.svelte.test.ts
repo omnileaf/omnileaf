@@ -36,7 +36,7 @@ function asks(overrides: Partial<UpdateNoticeAsks> = {}): UpdateNoticeAsks {
     read: () =>
       Promise.resolve({
         status: "ok",
-        data: { isOn: false, canShow: true, access: "allowed" },
+        data: { isOn: false, canShow: true },
       }),
     turnOn: () => Promise.resolve({ status: "ok", data: "turnedOn" }),
     turnOff: done,
@@ -52,7 +52,7 @@ test("reads whether notices are on", async () => {
       read: () =>
         Promise.resolve({
           status: "ok",
-          data: { isOn: true, canShow: true, access: "allowed" },
+          data: { isOn: true, canShow: true },
         }),
     }),
   );
@@ -69,7 +69,7 @@ test("reads notices that are on but that Android won't show as blocked", async (
       read: () =>
         Promise.resolve({
           status: "ok",
-          data: { isOn: true, canShow: false, access: "notAllowed" },
+          data: { isOn: true, canShow: false },
         }),
     }),
   );
@@ -203,22 +203,4 @@ test("keeps Android's words for a notice in the app's language", async () => {
   await setting.keepWords(WORDS);
 
   expect([handed, onFailure.mock.calls]).toEqual([[WORDS], []]);
-});
-
-test("reads how Android stands on notifications", async () => {
-  const setting = new UpdateNoticeSetting(
-    quiet(),
-    asks({
-      read: () =>
-        Promise.resolve({
-          status: "ok",
-          data: { isOn: false, canShow: false, access: "notAsked" },
-        }),
-    }),
-  );
-  const before = setting.access;
-
-  await setting.load();
-
-  expect([before, setting.access]).toEqual([undefined, "notAsked"]);
 });

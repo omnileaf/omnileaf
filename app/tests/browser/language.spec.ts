@@ -1,5 +1,9 @@
 import type { Page } from "@playwright/test";
 
+import type {
+  BackupNoticeWords,
+  Platform,
+} from "../../src/lib/ipc/bindings.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -89,6 +93,62 @@ test.describe("on Android", () => {
     await expect(
       dialog.getByRole("radio", { name: /Use the system language/ }),
     ).toBeChecked();
+  });
+});
+
+test.describe("the words of backup notifications", () => {
+  const handed: string[] = [];
+  const hearing = (platform: Platform) => ({
+    backend: {
+      ...onPlatform(platform).backend,
+      rememberBackupNoticeWords: (words: BackupNoticeWords) => {
+        handed.push(words.restored);
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(async ({ page }) => {
+    handed.length = 0;
+    await page.addInitScript(() => {
+      if (window.sessionStorage.getItem("seeded") === null) {
+        window.sessionStorage.setItem("seeded", "yes");
+        window.localStorage.setItem("omnileaf.language", "en-XA");
+      }
+    });
+  });
+
+  test.describe("on Android", () => {
+    testOnlyInItsWebview("android");
+    test.use(hearing("android"));
+
+    test("are handed over in the app's language, and again once another is chosen", async ({
+      page,
+    }) => {
+      await page.goto("/settings/general");
+      await expect.poll(() => handed).toHaveLength(1);
+
+      await page.getByRole("button", { name: /^⟦Ļáñĝûáĝé/u }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("radio", { name: "English", exact: true })
+        .click();
+
+      await expect.poll(() => handed.at(-1)).toBe("Library restored");
+      expect(handed).toHaveLength(2);
+      expect(handed[0]).not.toBe("Library restored");
+    });
+  });
+
+  test.describe("on a desktop", () => {
+    test.use(hearing("linux"));
+
+    test("are not handed over", async ({ page }) => {
+      await page.goto("/settings/general");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+      expect(handed).toEqual([]);
+    });
   });
 });
 

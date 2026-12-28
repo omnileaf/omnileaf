@@ -37,6 +37,7 @@ mod library_backup;
 mod library_events;
 mod library_problem;
 mod main_window;
+mod notifications;
 mod omni_protocol;
 mod open_with;
 mod own_places;
@@ -221,6 +222,7 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         .plugin(open_with::plugin())
         .plugin(restored_route::plugin())
         .plugin(automatic_backups::plugin())
+        .plugin(notifications::plugin())
         .manage(library_backup::chosen_backups())
         .manage(library_backup::transfers());
     if cfg!(feature = "update-check") {
