@@ -1,5 +1,7 @@
 use std::{fmt, path::Path};
 
+use crate::vendor::is_vendored;
+
 pub(crate) struct RepositoryFile<'a> {
     pub(crate) path: &'a str,
     pub(crate) bytes: &'a [u8],
@@ -64,7 +66,6 @@ const RESERVED_SUFFIXES: &[&str] = &[
     ".example.org",
 ];
 const POLICY_DIRECTORY: &str = "policy/";
-const VENDORED_DIRECTORY: &str = concat!("vendor/libarchive-", libarchive_version!(), "/");
 const GENERATED_LICENCE_CATALOGUES: &[&str] = &[
     "app/src/lib/licences/rust.json",
     "app/src/lib/licences/javascript.json",
@@ -126,7 +127,7 @@ fn violations_in(file: &RepositoryFile<'_>, policy: &Policy) -> Vec<Violation> {
 
 fn holds_third_party_text(path: &str) -> bool {
     path.starts_with(POLICY_DIRECTORY)
-        || path.starts_with(VENDORED_DIRECTORY)
+        || is_vendored(path)
         || GENERATED_LICENCE_CATALOGUES.contains(&path)
 }
 
@@ -383,10 +384,14 @@ mod tests {
     #[test]
     fn skips_the_vendored_third_party_sources() {
         let content = ["sample phrase ", &links_to(&["unknown.site"])].concat();
-        let files = [RepositoryFile {
-            path: "vendor/libarchive-3.8.10/libarchive/archive_read.c",
+        let files = [
+            "vendor/libarchive-3.8.10/libarchive/archive_read.c",
+            "vendor/wry-0.58.2/src/lib.rs",
+        ]
+        .map(|path| RepositoryFile {
+            path,
             bytes: content.as_bytes(),
-        }];
+        });
         let policy = Policy {
             forbidden_phrases: vec!["sample phrase".to_owned()],
             ..Policy::default()

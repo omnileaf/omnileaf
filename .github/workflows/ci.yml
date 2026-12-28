@@ -320,7 +320,7 @@ jobs:
         run: |
           skip=()
           if [ "$SKIP_ADVISORIES" = true ]; then
-            skip=(--skip advisories)
+            skip=(--skip advisories --skip "advisory match")
           fi
           cargo xtask check --only portable "${skip[@]}"
 

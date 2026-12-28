@@ -4,6 +4,13 @@ macro_rules! libarchive_version {
     };
 }
 
+macro_rules! wry_version {
+    () => {
+        "0.58.2"
+    };
+}
+
+mod advisories;
 mod android;
 mod apple;
 mod changelog;
@@ -28,6 +35,7 @@ mod policy;
 mod port_forward;
 mod pre_push;
 mod process;
+mod published_release;
 mod rar_fixtures;
 mod release_apk;
 mod sample;
@@ -325,12 +333,14 @@ enum Command {
     Visual(Visual),
     /// Print the image the visual checks run in and its digest as GitHub step outputs, refusing one not pinned by a sha256 digest.
     VisualImage,
-    /// Check that the vendored libarchive files match their MANIFEST, offline unless asked to compare with upstream.
+    /// Check that the vendored files match their MANIFESTs, offline unless asked to compare with upstream.
     VendorCheck {
-        /// Also download the pinned upstream tarball and check the vendored files against it.
+        /// Also download the pinned upstream tarballs and check the vendored files against them.
         #[arg(long)]
         upstream: bool,
     },
+    /// Check every crate for open security advisories, the vendored copies of published crates included.
+    Advisories,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -414,6 +424,7 @@ fn main() -> anyhow::Result<()> {
         Command::Sample { platform, kit } => sample::serve(sample::page(kit), platform)?,
         Command::Screenshot { device } => take_screenshot(device.as_deref())?,
         Command::VendorCheck { upstream } => check_vendored(comparison_for(upstream))?,
+        Command::Advisories => advisories::check(&workspace::root())?,
         Command::Visual(visual) => run_visual_checks(&visual.into_request()?)?,
         Command::VisualImage => {
             print_lines(&visual::pinned_image(&workspace::root())?.step_outputs());

@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, fmt};
 
-use crate::policy::RepositoryFile;
+use crate::{policy::RepositoryFile, vendor::is_vendored};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Violation {
@@ -202,6 +202,7 @@ fn is_checked(path: &str) -> bool {
         && !GENERATED
             .iter()
             .any(|generated| path.starts_with(generated))
+        && !is_vendored(path)
 }
 
 fn violations_in(file: &RepositoryFile<'_>) -> Vec<Violation> {
@@ -707,6 +708,13 @@ mod tests {
         ];
 
         let violations = check(&files);
+
+        assert!(violations.is_empty(), "{violations:?}");
+    }
+
+    #[test]
+    fn skips_the_vendored_third_party_sources() {
+        let violations = checked("vendor/wry-0.58.2/src/lib.rs", "// TODO: a note\n");
 
         assert!(violations.is_empty(), "{violations:?}");
     }

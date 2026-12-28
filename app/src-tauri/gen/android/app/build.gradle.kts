@@ -102,6 +102,8 @@ androidComponents {
             variant.applicationId.set("app.omnileaf.e2e")
             variant.manifestPlaceholders.put("appLabel", "Omnileaf Test")
             variant.manifestPlaceholders.put("activityLabel", "Omnileaf Test")
+            variant.sources.manifests.addStaticManifestFile("src/appTest/AndroidManifest.xml")
+            variant.sources.kotlin?.addStaticSourceDirectory("src/appTest/java")
         }
     }
 
