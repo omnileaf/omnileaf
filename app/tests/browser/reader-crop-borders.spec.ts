@@ -467,11 +467,16 @@ test.describe("a two-page spread cropped by different amounts", () => {
     await openSettings(page);
     await scrollPagePartway(page);
 
+    const leftCropped = page.waitForResponse(/\/1\/cropped$/);
     await cropSwitch(page).click();
-    await expect(shownPage(page, 2)).toHaveAttribute("src", /\/1\/cropped$/);
-    await expect(shownPage(page, 2)).not.toHaveClass(/invisible/);
+    await leftCropped;
+    await framesPassed(page);
+    await expect(shownPage(page, 2)).toHaveAttribute("src", /\/1$/);
+    await expect(shownPage(page, 3)).toHaveAttribute("src", /\/2$/);
     release();
 
+    await expect(shownPage(page, 2)).toHaveAttribute("src", /\/1\/cropped$/);
+    await expect(shownPage(page, 2)).not.toHaveClass(/invisible/);
     await expect(shownPage(page, 3)).not.toHaveClass(/invisible/);
     await expect
       .poll(async () => (await pixelsFromPartway(page)).height)

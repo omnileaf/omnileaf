@@ -141,6 +141,7 @@
     allowsKeyboardPan = true,
     isSliderHeld,
     isPinched = false,
+    isWaiting = false,
     cameTooLate,
     onNextPage,
     onFocusLeft,
@@ -173,6 +174,8 @@
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
     isPinched?: boolean;
+    /** Whether it is drawn behind the stack on screen until its own pages can be seen. */
+    isWaiting?: boolean;
     /** Whether a page's file didn't come, which tells nothing of the page itself. */
     cameTooLate: (path: BookPage["path"]) => Promise<boolean>;
     onNextPage: () => void;
@@ -1222,7 +1225,12 @@
     if (scrolls || wasScrollable) {
       scroller.scrollTo({ top: 0, left: 0 });
     }
-    scroller.setAttribute("data-shown-page", String(page + 1));
+  });
+
+  $effect(() => {
+    if (!isWaiting) {
+      scroller?.setAttribute("data-shown-page", String(shown + 1));
+    }
   });
 
   function shownPageBox(page: number): DOMRect | undefined {
@@ -1418,6 +1426,10 @@
           shareDown: shareOf(surface.scrollTop, rangeDown(surface)),
           shareAcross: shareOf(surface.scrollLeft, rangeAcross(surface)),
         }));
+  }
+
+  export function canBeSeen(): boolean {
+    return isTargetReady;
   }
 
   export function restorePlace(target: SpreadPlace): boolean {
@@ -1855,7 +1867,7 @@
                   )}
                   data-decoded={decodedInView.has(index) ? "" : undefined}
                   alt={m.reader_page({ page: index + 1 })}
-                  aria-hidden={isShown ? undefined : "true"}
+                  aria-hidden={isShown && !isWaiting ? undefined : "true"}
                   data-guided-panel={frame === undefined ? undefined : ""}
                   style:max-width={frame === undefined ? undefined : "none"}
                   style:width={frameBox === undefined
@@ -1914,22 +1926,24 @@
         style:width="{spaceWidth}px"
         style:height="{spaceHeight}px"
       >
-        {@render overlay()}
-        <div dir={uiDirection} class="contents">
-          <PageProblem
-            failedPage={failedInSpread}
-            retryingPage={retryingInSpread}
-            slowPage={isSlowSaid ? loadingInSpread : undefined}
-            isLate={failedInSpread !== undefined && late.has(failedInSpread)}
-            surface={problemPage !== undefined && isLeftOnGround(problemPage)
-              ? background
-              : pageCell.surface}
-            {bookTitle}
-            onTryAgain={tryAgain}
-            {onNextPage}
-            {onFocusLeft}
-          />
-        </div>
+        {#if !isWaiting}
+          {@render overlay()}
+          <div dir={uiDirection} class="contents">
+            <PageProblem
+              failedPage={failedInSpread}
+              retryingPage={retryingInSpread}
+              slowPage={isSlowSaid ? loadingInSpread : undefined}
+              isLate={failedInSpread !== undefined && late.has(failedInSpread)}
+              surface={problemPage !== undefined && isLeftOnGround(problemPage)
+                ? background
+                : pageCell.surface}
+              {bookTitle}
+              onTryAgain={tryAgain}
+              {onNextPage}
+              {onFocusLeft}
+            />
+          </div>
+        {/if}
       </div>
     </div>
     {#if pageLight !== undefined}
