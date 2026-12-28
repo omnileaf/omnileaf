@@ -201,9 +201,10 @@
     isLeaving ? "ready" : (returning.restoringAt ?? steppedTo),
   );
   const showsFolderGuide = $derived(page.state.folderGuide === true);
+  const orders = folderOrderOffers();
   const adding = new FolderAdding(addFolder, () => notices, {
     mayPick: () => pickerQuestion.ask(),
-    orders: folderOrderOffers(),
+    orders,
     untilMovable,
   });
 
@@ -358,7 +359,10 @@
       [adding, rescans],
       {
         ready: loaded,
-        onEnded: () => {
+        onEnded: (states) => {
+          for (const { scan } of states) {
+            orders.untold.tell(scan);
+          }
           void folders.load();
         },
       },

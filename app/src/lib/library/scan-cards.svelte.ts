@@ -60,9 +60,22 @@ export class ScanCards implements FolderScanFollower {
   heardAll(states: readonly FolderScanState[]): void {
     for (const [scan, card] of this.#cards) {
       if (!states.some((state) => state.scan === scan)) {
-        card.outcome = CLOSED;
-        this.#cards.delete(scan);
+        this.#close(scan, card);
       }
     }
+  }
+
+  /** Closes the cards that would stand still once nothing follows their scans. */
+  closeUnfinished(): void {
+    for (const [scan, card] of this.#cards) {
+      if (card.outcome.kind !== "scanned") {
+        this.#close(scan, card);
+      }
+    }
+  }
+
+  #close(scan: ScanId, card: HeldCard): void {
+    card.outcome = CLOSED;
+    this.#cards.delete(scan);
   }
 }

@@ -41,12 +41,15 @@ export class FakeScanSource implements FolderScanSource {
   readonly read = (): Promise<readonly FolderScanState[]> =>
     Promise.resolve(this.scans.list().map(asSent));
 
-  readonly listen = (listener: Listener): Promise<() => void> => {
+  readonly listen = (listener: Listener): Promise<() => void> =>
+    this.listenTo(listener);
+
+  protected listenTo(listener: Listener): Promise<() => void> {
     this.#listeners.add(listener);
     return Promise.resolve(() => {
       this.#listeners.delete(listener);
     });
-  };
+  }
 
   readonly forget = (scans: ScanId[]): Promise<void> => {
     this.scans.forget(scans);
