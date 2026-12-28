@@ -256,29 +256,6 @@ async function drawInTheStandIn(page: Page, size: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** The words of a part that a line break runs through the middle of. */
-async function brokenWords(part: Locator): Promise<string[]> {
-  return part.evaluate((element) => {
-    const broken: string[] = [];
-    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode() !== null) {
-      const text = texts.currentNode;
-      for (const word of (text.textContent ?? "").matchAll(/\S+/g)) {
-        const range = document.createRange();
-        range.setStart(text, word.index);
-        range.setEnd(text, word.index + word[0].length);
-        const lines = new Set(
-          [...range.getClientRects()].map((line) => Math.round(line.top)),
-        );
-        if (lines.size > 1) {
-          broken.push(word[0]);
-        }
-      }
-    }
-    return broken;
-  });
-}
-
 /** The words of a part that a line break runs through the middle of or an edge cuts, leaving out paths, file names and code, which may break. */
 async function wordsNotWhole(part: Locator): Promise<string[]> {
   return part.evaluate((element, slack) => {
@@ -875,8 +852,7 @@ for (const { size, percent, inApp } of LARGE_TEXTS) {
         await waitForTheBook(page);
         await page.keyboard.press("End");
         await turnToUpNext(page);
-        await page.addStyleTag({ content: ANDROID_FONT_STAND_IN });
-        await page.evaluate(() => document.fonts.ready);
+        await drawInTheStandIn(page, TITLE_FONT_SIZE);
 
         for (const width of TITLE_WIDTHS) {
           await page.setViewportSize({ width, height: HEIGHT });
