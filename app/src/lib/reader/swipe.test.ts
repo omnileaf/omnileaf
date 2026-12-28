@@ -122,3 +122,28 @@ test("ignores the moves and the lift of a finger that didn't start it", () => {
   expect(strayed).toEqual([undefined, undefined]);
   expect(own).toBe("next");
 });
+
+test("turns no page for a finger that landed before swipes count, whenever a busy page tells of it", () => {
+  const down = pointer("pointerdown", [300, 400]);
+  const toldBefore = new Swipe(MIN_DISTANCE_PX);
+  toldBefore.started(down);
+  toldBefore.countsFrom(down.timeStamp + 1);
+  const toldAfter = new Swipe(MIN_DISTANCE_PX);
+  toldAfter.countsFrom(down.timeStamp + 1);
+  toldAfter.started(down);
+
+  const turns = [toldBefore, toldAfter].map((swiped) =>
+    swiped.ended(pointer("pointerup", [100, 400])),
+  );
+
+  expect(turns).toEqual([undefined, undefined]);
+});
+
+test("turns the page for a finger that landed once swipes count", () => {
+  const down = pointer("pointerdown", [300, 400]);
+  const swiped = new Swipe(MIN_DISTANCE_PX);
+  swiped.countsFrom(down.timeStamp);
+  swiped.started(down);
+
+  expect(swiped.ended(pointer("pointerup", [100, 400]))).toBe("next");
+});

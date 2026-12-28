@@ -12,12 +12,14 @@ interface SwipeStart extends Point {
 export class Swipe {
   #start: SwipeStart | undefined;
   #swiper: number | undefined;
+  #countsFrom = 0;
 
   constructor(private readonly minDistancePx: number) {}
 
   started(event: PointerEvent): void {
     const { pointerId, clientX: x, clientY: y } = event;
-    this.#start = { pointerId, x, y };
+    this.#start =
+      event.timeStamp < this.#countsFrom ? undefined : { pointerId, x, y };
     this.#swiper = undefined;
   }
 
@@ -51,6 +53,12 @@ export class Swipe {
     }
     this.#swiper = event.pointerId;
     return across < 0 ? "next" : "previous";
+  }
+
+  /** Leaves out every finger that landed before then, even one a busy page tells of only after it. */
+  countsFrom(time: number): void {
+    this.#start = undefined;
+    this.#countsFrom = time;
   }
 
   cancelled(): void {

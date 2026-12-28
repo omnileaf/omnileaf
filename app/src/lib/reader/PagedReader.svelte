@@ -2245,6 +2245,7 @@
     applyMouseZoomPoint = undefined;
     if (zoom > 1) {
       endZoomLanding();
+      swipe.countsFrom(performance.now());
       zoomTo(1);
       return;
     }
