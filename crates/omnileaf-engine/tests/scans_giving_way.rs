@@ -79,6 +79,7 @@ struct Shelf {
     late: Mutex<BTreeSet<PathBuf>>,
     came_late: Mutex<BTreeSet<PathBuf>>,
     is_refusing: AtomicBool,
+    is_undated: AtomicBool,
 }
 
 #[derive(Debug)]
@@ -122,6 +123,15 @@ impl Shelf {
         self.is_refusing.load(Ordering::SeqCst)
     }
 
+    /// Leaves out the dates of its files, which only opening each then tells.
+    fn leaves_dates_out(&self) {
+        self.is_undated.store(true, Ordering::SeqCst);
+    }
+
+    fn has_undated(&self, path: &Path) -> bool {
+        self.is_undated.load(Ordering::SeqCst) && self.device.join(path).is_file()
+    }
+
     fn is_held(&self, place: &Path) -> bool {
         self.held.lock().unwrap().contains(place)
     }
@@ -151,6 +161,9 @@ impl Storage for ShelfStorage {
     }
 
     fn details(&self, path: &Path) -> io::Result<Details> {
+        if self.0.has_undated(path) {
+            self.open(path)?;
+        }
         LocalStorage.details(&self.0.device.join(path))
     }
 
@@ -168,6 +181,10 @@ impl Storage for ShelfStorage {
             return Err(io::ErrorKind::TimedOut.into());
         }
         LocalStorage.open(&self.0.device.join(file))
+    }
+
+    fn tells_details(&self, path: &Path) -> bool {
+        !self.0.has_undated(path)
     }
 
     fn refuses_reads(&self) -> bool {
@@ -322,6 +339,7 @@ impl Scanned {
             late: Mutex::default(),
             came_late: Mutex::default(),
             is_refusing: AtomicBool::new(false),
+            is_undated: AtomicBool::new(false),
         });
         let library = opens(&shelf, &home).await;
         let scanned = Self {
@@ -1708,6 +1726,37 @@ async fn another_folder_chosen_whose_books_came_late_is_read_to_its_end() {
         "{titles:?}"
     );
     background.abort();
+}
+
+/// How many books are listed once the folder whose app leaves the dates out has been read as far as it can be, one coming late each time.
+async fn listed_beside_an_undated_book_that_comes_late(name: &str, late: usize) -> usize {
+    let scanned = Scanned::with_books_to_find(name).await;
+    scanned.shelf.leaves_dates_out();
+    scanned.shelf.is_late_with(late);
+    let background = scanned.runs_in_the_background();
+    let answering = scanned.keeps_answering_late();
+
+    scanned.rescans_for_the_page().await.await.unwrap();
+
+    let changes = scanned.keeps_changes_in_time().await;
+    assert_eq!(changes.unreadable_books, Some(1));
+    answering.abort();
+    background.abort();
+    scanned.listed().await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_undated_book_that_comes_late_keeps_no_other_from_being_read() {
+    let listed = listed_beside_an_undated_book_that_comes_late("late-undated-new", 1).await;
+
+    assert_eq!(listed, BOOKS - 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_known_undated_book_that_comes_late_keeps_no_other_from_being_read() {
+    let listed = listed_beside_an_undated_book_that_comes_late("late-undated-known", 0).await;
+
+    assert_eq!(listed, BOOKS);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

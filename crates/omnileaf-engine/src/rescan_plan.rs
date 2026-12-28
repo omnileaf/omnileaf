@@ -491,8 +491,9 @@ impl Plan {
             }
         };
         let known = stored.remove(&location);
-        if known.is_none() && can_only_be_opened(target, &found) {
-            return Some(ToRead::unstamped(found, Known::NotYet));
+        let is_asked_for_last = known.is_none() || self.late.is_left_to_last(&found.path);
+        if is_asked_for_last && can_only_be_opened(target, &found) {
+            return Some(self.told_by_reading(found, known, location));
         }
         match FileStamp::read(&target.storage, &found.path) {
             Ok(stamp) => {
@@ -517,6 +518,10 @@ impl Plan {
                 }
             }
             Err(error) if error.is_refused() => Some(self.told_by_reading(found, known, location)),
+            Err(error) if error.has_timed_out() => {
+                self.late.leave_to_last([found.path.clone()]);
+                Some(self.told_by_reading(found, known, location))
+            }
             Err(error) => {
                 warn_unreadable(&found, &error);
                 self.unread.count(&error);
@@ -656,9 +661,9 @@ impl From<&StoredFile> for FileStamp {
     }
 }
 
-/// Whether nothing but opening the file tells its size, which a slow app may take long over.
+/// Whether nothing but opening the file tells its size or date, which a slow app may take long over.
 fn can_only_be_opened(target: &Target, found: &FoundBook) -> bool {
-    found.form == BookForm::FileOfUnlistedSize
+    (found.form == BookForm::FileOfUnlistedSize || !target.storage.tells_details(&found.path))
         && matches!(target.storage.details_now(&found.path), Ok(None))
 }
 

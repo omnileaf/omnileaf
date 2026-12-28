@@ -422,6 +422,15 @@ impl<D: Documents> Storage for DocumentTree<D> {
         self.described_details(path)
     }
 
+    fn tells_details(&self, path: &Path) -> bool {
+        let Ok(Some((folder, name))) = self.inside(path).map(split) else {
+            return true;
+        };
+        !self
+            .find(folder, name)
+            .is_ok_and(|document| !document.is_folder && document.details().is_none())
+    }
+
     fn silent_for(&self) -> Option<Duration> {
         self.copies.questions().silent_for()
     }

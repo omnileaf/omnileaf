@@ -386,7 +386,7 @@ pub(crate) mod tests {
     use std::{
         collections::BTreeSet,
         io::{Seek, SeekFrom},
-        os::unix::fs::FileExt,
+        os::unix::fs::{FileExt, MetadataExt},
         path::Path,
         sync::Condvar,
         thread,
@@ -419,6 +419,7 @@ pub(crate) mod tests {
     #[derive(Debug, Default)]
     struct Orders {
         stalled: BTreeSet<String>,
+        answers_after: Option<(u64, Duration)>,
         answer: Answer,
         ends: bool,
         cannot_start: bool,
@@ -444,12 +445,22 @@ pub(crate) mod tests {
             });
         }
 
+        /// Answers for that file only after so long, each time it is asked for it.
+        pub(crate) fn answer_late_for(&self, file: &File, after: Duration) {
+            let inode = file.metadata().unwrap().ino();
+            self.order(|orders| orders.answers_after = Some((inode, after)));
+        }
+
         fn served(&self) -> usize {
             self.0.0.lock().unwrap().served
         }
 
         fn answer_reads(&self, app: &str, document: &File, mut answers: UnixStream) {
             let metadata = document.metadata().unwrap();
+            let late = self.0.0.lock().unwrap().answers_after;
+            if let Some((_, after)) = late.filter(|(inode, _)| *inode == metadata.ino()) {
+                thread::sleep(after);
+            }
             let mut opening = 0_i32.to_be_bytes().to_vec();
             opening.extend(metadata.len().to_be_bytes());
             opening.extend(7_u64.to_be_bytes());

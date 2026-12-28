@@ -24,19 +24,21 @@ const ATTIC: &str = "content://attic.test/tree/books";
 const CELLAR: &str = "content://cellar.test/tree/books";
 const BOOKS: u64 = 24;
 const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
+const ANSWERS_LATE_BY: Duration = Duration::from_millis(200);
 
 /// Shows a folder's files, whose ids are their paths.
 #[derive(Clone, Debug)]
 struct PlainDocuments {
     folder: PathBuf,
-    sizes: Sizes,
+    left_out: LeftOut,
 }
 
-/// Whether a provider tells how large its documents are.
+/// What a provider does not tell of its documents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sizes {
-    Listed,
-    LeftOut,
+enum LeftOut {
+    Nothing,
+    Sizes,
+    Dates,
 }
 
 struct Conditions;
@@ -61,8 +63,8 @@ impl PlainDocuments {
             id: DocumentId::new(path.to_string_lossy().into_owned()),
             name: path.file_name().unwrap().to_string_lossy().into_owned(),
             is_folder: metadata.is_dir(),
-            size: (self.sizes == Sizes::Listed).then_some(metadata.len()),
-            modified_ms: Some(0),
+            size: (self.left_out != LeftOut::Sizes).then_some(metadata.len()),
+            modified_ms: (self.left_out != LeftOut::Dates).then_some(0),
         })
     }
 }
@@ -134,10 +136,10 @@ fn tree_read_by(
 impl Cloud {
     /// A library whose cloud folder holds its first book, with the others written since.
     async fn with_books_to_find() -> Self {
-        Self::with_books_listed(Sizes::Listed).await
+        Self::with_books_listed(LeftOut::Nothing).await
     }
 
-    async fn with_books_listed(sizes: Sizes) -> Self {
+    async fn with_books_listed(left_out: LeftOut) -> Self {
         let folder = ScratchFolder::new("refused-scan");
         let [home, copies] = ["home", "copies"].map(ScratchFolder::new);
         let helper = ThreadHelper::default();
@@ -148,7 +150,7 @@ impl Cloud {
         library.set_scheduled_rescans(false);
         let documents = PlainDocuments {
             folder: folder.path().to_path_buf(),
-            sizes,
+            left_out,
         };
         let (read_by, copied_to) = (files.clone(), copies.path().to_path_buf());
         let library = library.reading_trees_with(Arc::new(move |tree: &AndroidTree| {
@@ -198,6 +200,14 @@ impl Cloud {
             .unwrap_err();
     }
 
+    /// Has the app answer for the book, each time, only once nobody waits for it any more.
+    fn answers_late_for(&self, book: u64) {
+        let name = format!("Sample Series/Sample Series v{book:02}.cbz");
+        let file = File::open(self.folder.path().join(name)).unwrap();
+        self.helper
+            .answer_late_for(&file, ANSWERS_WITHIN + ANSWERS_LATE_BY);
+    }
+
     async fn rescan(&self) -> RescanOutcome {
         let rescan = self.library.rescan_folder(self.id.unwrap()).await;
         rescan.unwrap().outcome
@@ -213,8 +223,12 @@ impl Cloud {
     }
 
     async fn lists_every_book_in_time(&self) -> bool {
+        self.lists_in_time(BOOKS).await
+    }
+
+    async fn lists_in_time(&self, books: u64) -> bool {
         let listing = async {
-            while self.listed().await < BOOKS {
+            while self.listed().await < books {
                 sleep(Duration::from_millis(20)).await;
             }
         };
@@ -242,7 +256,7 @@ async fn the_books_an_app_was_not_asked_for_are_read_once_it_has_answered() {
 
 #[tokio::test]
 async fn books_listed_without_a_size_are_read_once_the_app_has_answered() {
-    let cloud = Cloud::with_books_listed(Sizes::LeftOut).await;
+    let cloud = Cloud::with_books_listed(LeftOut::Sizes).await;
     cloud.is_stuck(PROVIDER);
 
     let outcome = cloud.rescan().await;
@@ -257,7 +271,7 @@ async fn books_listed_without_a_size_are_read_once_the_app_has_answered() {
 
 #[tokio::test]
 async fn known_books_listed_without_a_size_are_not_told_as_unreadable_while_the_app_is_stuck() {
-    let cloud = Cloud::with_books_listed(Sizes::LeftOut).await;
+    let cloud = Cloud::with_books_listed(LeftOut::Sizes).await;
     cloud.rescan().await;
     let listed = cloud.listed().await;
     cloud.is_stuck(PROVIDER);
@@ -265,6 +279,36 @@ async fn known_books_listed_without_a_size_are_not_told_as_unreadable_while_the_
     let outcome = cloud.rescan().await;
 
     assert_eq!((listed, outcome), (BOOKS, RescanOutcome::Unreachable));
+}
+
+#[tokio::test]
+async fn a_new_book_listed_without_a_date_that_comes_late_keeps_no_other_from_being_read() {
+    let cloud = Cloud::with_books_listed(LeftOut::Dates).await;
+    cloud.answers_late_for(1);
+
+    cloud.rescan().await;
+
+    assert!(cloud.lists_in_time(BOOKS - 1).await);
+}
+
+#[tokio::test]
+async fn a_known_book_listed_without_a_date_that_comes_late_keeps_no_other_from_being_read() {
+    let cloud = Cloud::with_books_listed(LeftOut::Dates).await;
+    cloud.answers_late_for(0);
+
+    cloud.rescan().await;
+
+    assert!(cloud.lists_every_book_in_time().await);
+}
+
+#[tokio::test]
+async fn a_known_book_listed_without_a_size_that_comes_late_keeps_no_other_from_being_read() {
+    let cloud = Cloud::with_books_listed(LeftOut::Sizes).await;
+    cloud.answers_late_for(0);
+
+    cloud.rescan().await;
+
+    assert!(cloud.lists_every_book_in_time().await);
 }
 
 #[tokio::test]
@@ -288,7 +332,7 @@ async fn a_folder_says_that_it_refuses_reads_until_its_app_has_answered() {
     let cloud = Cloud::with_books_to_find().await;
     let documents = PlainDocuments {
         folder: cloud.folder.path().to_path_buf(),
-        sizes: Sizes::Listed,
+        left_out: LeftOut::Nothing,
     };
     let folder = tree_read_by(&cloud.files, documents, &tree(), cloud.folder.path());
     let before = folder.refuses_reads();
