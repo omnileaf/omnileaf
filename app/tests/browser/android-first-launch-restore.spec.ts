@@ -12,7 +12,6 @@ import {
   DEFAULT_BACKEND,
   expect,
   rescanning,
-  settle,
   test,
 } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
@@ -563,11 +562,13 @@ test.describe(
         await expect.poll(() => restores).toBe(2);
         await expect(button(page, "Try again")).toBeVisible();
 
-        const message = page.locator("[data-sonner-toast] > div");
-        await settle(message);
-        const card = await boxOf(message);
         const restore = await boxOf(button(page, "Restore"));
-        expect(restore.y - (card.y + card.height)).toBeCloseTo(16, 0);
+        await expect
+          .poll(async () => {
+            const card = await boxOf(page.locator("[data-sonner-toast] > div"));
+            return Math.round(restore.y - (card.y + card.height));
+          })
+          .toBe(16);
 
         await button(page, "Back").tap();
 
