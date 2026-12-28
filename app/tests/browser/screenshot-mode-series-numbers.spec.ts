@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { LibraryListing } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { expect, test } from "./fixtures.ts";
+import { pressControl } from "./reader-book.ts";
 import { sampleLibraryOn } from "./screens.ts";
 
 const IN_PROGRESS = 4;
@@ -103,10 +104,9 @@ test.describe("a series' stand-in number", { tag: "@native" }, () => {
     const onItsPage = await standInIn(page.getByRole("heading", { level: 1 }));
 
     await page.goto(`/read/${book}`);
-    await page
-      .getByRole("button", { name: /Jump to a book$/ })
-      .first()
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: /Jump to a book$/ }).first(),
+    );
     const inTheReader = await standInIn(
       page.getByText(/ · \d+ books$/).first(),
     );

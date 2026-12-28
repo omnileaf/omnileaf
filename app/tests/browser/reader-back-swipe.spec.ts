@@ -8,8 +8,9 @@ import {
   NOT_STARTED,
   PAGE_COUNT,
   pinchTo,
-  readerBook,
+  pressControl,
   READER_MORE,
+  readerBook,
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
@@ -575,7 +576,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
   }) => {
     test.skip(platform !== "ios", "the edge swipe is the iPhone's");
     await openBookFromItsSeries(page);
-    await page.getByRole("button", { name: READER_MORE }).click();
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
     await expect(page.getByRole("menu")).toBeVisible();
     await page.setViewportSize(SMALL_PHONE_SIDEWAYS);
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -652,38 +653,35 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     {
       panel: "Jump to a book",
       open: (page: Page) =>
-        page
-          .getByRole("button", { name: /Jump to a book/ })
-          .first()
-          .click(),
+        pressControl(
+          page.getByRole("button", { name: /Jump to a book/ }).first(),
+        ),
     },
     {
       panel: "Reading settings",
       open: (page: Page) =>
-        page
-          .getByRole("button", { name: "Reading settings", exact: true })
-          .click(),
+        pressControl(
+          page.getByRole("button", { name: "Reading settings", exact: true }),
+        ),
     },
     {
       panel: "More",
       open: (page: Page) =>
-        page.getByRole("button", { name: READER_MORE }).click(),
+        pressControl(page.getByRole("button", { name: READER_MORE })),
     },
     {
       panel: "Light",
       open: (page: Page) =>
-        page
-          .getByRole("button", { name: "Light", exact: true })
-          .first()
-          .click(),
+        pressControl(
+          page.getByRole("button", { name: "Light", exact: true }).first(),
+        ),
     },
     {
       panel: "reading direction",
       open: (page: Page) =>
-        page
-          .getByRole("button", { name: /Left to right/ })
-          .first()
-          .click(),
+        pressControl(
+          page.getByRole("button", { name: /Left to right/ }).first(),
+        ),
     },
     {
       panel: "Keyboard shortcuts",

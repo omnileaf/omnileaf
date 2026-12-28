@@ -2,7 +2,12 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
 import { expect, settle } from "./fixtures.ts";
-import { NOT_STARTED, readerBook, READER_MORE } from "./reader-book.ts";
+import {
+  NOT_STARTED,
+  pressControl,
+  readerBook,
+  READER_MORE,
+} from "./reader-book.ts";
 
 export const PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1iAAAAAASUVORK5CYII=";
@@ -45,7 +50,7 @@ export async function openMore(page: Page, pageNumber = 1): Promise<void> {
   if (await reveal.isVisible()) {
     await page.keyboard.press("m");
   }
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   await settle(page.getByRole("dialog").or(page.getByRole("menu")).first());
 }
 

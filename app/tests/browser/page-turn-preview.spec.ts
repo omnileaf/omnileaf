@@ -1,7 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { DEFAULT_BACKEND, expect, settle, test as base } from "./fixtures.ts";
-import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  pressControl,
+  readerBackend,
+  servePages,
+} from "./reader-book.ts";
 import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const LOOK_KEY = "omnileaf.readerSettings.all";
@@ -30,9 +35,9 @@ const test = base.extend<{ replayContext: ReplayContext }>({
 });
 
 async function openSettings(page: Page): Promise<Locator> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await showReadingSettingsTab(page, "Controls");
   return page
     .getByRole("dialog", { name: "Reading settings" })

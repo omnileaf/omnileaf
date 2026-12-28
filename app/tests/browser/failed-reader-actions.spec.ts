@@ -25,6 +25,7 @@ import {
   BOOK_TITLE,
   NOT_STARTED,
   pauseTheClock,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -60,7 +61,7 @@ const REFUSING_WRITES: FakeBackend = {
 };
 
 async function openMore(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   const more = isWide(page) ? page.getByRole("menu") : page.getByRole("dialog");
   await settle(more);
   return more;
@@ -107,7 +108,7 @@ test.describe("a book in a library that refuses writes", () => {
   }) => {
     await openBook(page);
 
-    await bookmarkThisPage(page).click();
+    await pressControl(bookmarkThisPage(page));
 
     await expectOnlyTheFailureNotice(page, BOOKMARK_FAILURE, reports);
     await expect(bookmarkThisPage(page)).toHaveAttribute(

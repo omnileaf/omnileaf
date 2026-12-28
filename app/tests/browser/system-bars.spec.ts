@@ -14,6 +14,7 @@ import {
   BOOK_ID,
   NOT_STARTED,
   pauseTheClock,
+  pressControl,
   readerBook,
   servePages,
   waitForTheBook,
@@ -243,9 +244,9 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       }
       await page.goto(`/read/${BOOK_ID}`);
       await expect.poll(lastReportedStatusTheme).toBe("dark");
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings", exact: true }),
+      );
       await showReadingSettingsTab(page, "Controls");
 
       const controls = new ReaderChoice(
@@ -325,7 +326,9 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     await page.goto(`/read/${BOOK_ID}`);
     await expect.poll(lastReportedStatusTheme).toBe("light");
 
-    await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+    await pressControl(
+      page.getByRole("button", { name: "Keyboard shortcuts" }),
+    );
     const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
     await expect(sheet).toBeVisible();
     await expect.poll(lastReportedStatusTheme).toBe("dark");
