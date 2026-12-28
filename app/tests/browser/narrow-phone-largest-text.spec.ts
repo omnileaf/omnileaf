@@ -32,6 +32,7 @@ interface Edges {
 }
 
 const WIDTHS = [320, 360] as const;
+const TITLE_WIDTHS = [320, 360, 412] as const;
 const HEIGHT = 640;
 const ANDROID_LARGEST_PERCENT = 200;
 const SUBPIXEL = 0.5;
@@ -49,6 +50,21 @@ const FITTING_SCREENS = {
     "series with its sort menu open",
   ],
 } as const satisfies Record<Phone, readonly string[]>;
+const LARGE_TEXTS = [
+  { size: "Android's 180% text", percent: 180, inApp: "system" },
+  { size: "Android's 200% text", percent: 200, inApp: "system" },
+  { size: "the largest text", percent: 200, inApp: "largest" },
+] as const;
+const TITLED_SCREENS = [
+  "library",
+  "series",
+  "permissions",
+  "backups settings",
+  "history",
+] as const;
+/** Narrows DejaVu Sans, which a computer without Android's font falls back to, to a little over Roboto's width. */
+const ANDROID_FONT_STAND_IN =
+  '@font-face { font-family: Roboto; src: local("DejaVu Sans"); size-adjust: 95%; }';
 const HELD_CONTROLS = [
   { role: "link", name: /^Back to / },
   { role: "link", name: /^Next chapter/ },
@@ -64,14 +80,35 @@ function screenNamed(name: string): Screen {
   return found;
 }
 
-function atTheLargestSystemText(backend: FakeBackend): FakeBackend {
+function atTheLargestSystemText(
+  backend: FakeBackend,
+  percent = ANDROID_LARGEST_PERCENT,
+): FakeBackend {
   return {
     ...backend,
     watchSystemFontScale: async (channel) => {
-      await channel.send(ANDROID_LARGEST_PERCENT);
+      await channel.send(percent);
       return null;
     },
   };
+}
+
+async function growAndroidText(
+  page: Page,
+  percent: number,
+  inApp: string,
+): Promise<void> {
+  await page.addInitScript(
+    ([percent, inApp]) => {
+      localStorage.setItem("omnileaf.textSize", inApp);
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = `html { text-size-adjust: ${String(percent)}%; }`;
+        document.head.append(style);
+      });
+    },
+    [percent, inApp] as const,
+  );
 }
 
 /** The largest text a person can set: Android's own over the app's, which its web view draws as a zoom of the type alone, and the top of the range the app follows on an iPhone. */
@@ -80,14 +117,7 @@ async function growTextToTheLargest(page: Page, phone: Phone): Promise<void> {
     await setTextScale(page, LARGEST_TEXT_SCALE);
     return;
   }
-  await page.addInitScript((percent) => {
-    localStorage.setItem("omnileaf.textSize", "largest");
-    document.addEventListener("DOMContentLoaded", () => {
-      const style = document.createElement("style");
-      style.textContent = `html { text-size-adjust: ${String(percent)}%; }`;
-      document.head.append(style);
-    });
-  }, ANDROID_LARGEST_PERCENT);
+  await growAndroidText(page, ANDROID_LARGEST_PERCENT, "largest");
 }
 
 async function expectNothingPastTheWindow(
@@ -164,10 +194,18 @@ function expectBeside(inner: Edges, outer: Edges): void {
 }
 
 async function expectSaidInFull(button: Locator): Promise<void> {
-  await button.scrollIntoViewIfNeeded();
+  await button.evaluate((element) => {
+    element.scrollIntoView({ block: "center" });
+  });
   await expect(button).toBeInViewport({ ratio: 1 });
   expect(await brokenWords(button)).toEqual([]);
   expectBeside(await wordsOf(button), await edgesOf(button));
+}
+
+async function expectDrawnWhole(part: Locator, width: number): Promise<void> {
+  expect(await brokenWords(part)).toEqual([]);
+  expectBeside(await wordsOf(part), await edgesOf(part));
+  await expectWithinTheWindow(part, width);
 }
 
 function label(page: Page): Locator {
@@ -461,6 +499,46 @@ test.describe(
     }
   },
 );
+
+for (const { size, percent, inApp } of LARGE_TEXTS) {
+  test.describe(`with ${size} on an Android phone`, { tag: "@native" }, () => {
+    test.beforeEach(async ({ platform, page }) => {
+      test.skip(platform !== "android", "Android's own title sizes");
+      await growAndroidText(page, percent, inApp);
+    });
+
+    for (const name of TITLED_SCREENS) {
+      const screen = screenNamed(name);
+
+      test.describe(name, () => {
+        test.use({
+          backend: atTheLargestSystemText(screen.backend("android"), percent),
+        });
+
+        test("draws the title and the bottom bar's labels whole at every phone width", async ({
+          page,
+        }) => {
+          await visit(page, screen, "android");
+          await page.addStyleTag({ content: ANDROID_FONT_STAND_IN });
+          await page.evaluate(() => document.fonts.ready);
+          const title = page.getByRole("heading", { level: 1 });
+          const labels = page
+            .getByRole("navigation", { name: "Main" })
+            .getByRole("link");
+
+          for (const width of TITLE_WIDTHS) {
+            await page.setViewportSize({ width, height: HEIGHT });
+
+            await expectDrawnWhole(title, width);
+            for (const label of await labels.all()) {
+              await expectDrawnWhole(label, width);
+            }
+          }
+        });
+      });
+    }
+  });
+}
 
 for (const phone of PHONES) {
   for (const width of WIDTHS) {

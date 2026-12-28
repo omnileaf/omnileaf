@@ -269,6 +269,8 @@
   --native-leading-tab: calc(12 / 10);
   --native-weight-tab: 590;
   --native-tracking-tab: 0;
+  --native-text-tab-bar-label: 0.625rem;
+  --native-tracking-tab-bar-label: 0;
   --native-text-search-field: 1.0625rem;
   --native-leading-search-field: calc(22 / 17);
   --native-weight-search-field: 400;

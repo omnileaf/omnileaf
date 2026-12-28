@@ -37,7 +37,7 @@ const FILTERED_LISTING = {
 const FIRST_COVER_WITHOUT_TABS = 168;
 const LARGE_TEXT = 1.3;
 const LARGE_TITLE_TOP = 88;
-const LARGE_TABS_TOP = 171.6;
+const LARGE_TABS_TOP = 166.8;
 const COVERS_UNDER_TABS = 8;
 const ADD_FOLDER = { height: 40, inline: 16, glyph: 20 };
 
