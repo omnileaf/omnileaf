@@ -15,7 +15,12 @@ import {
   restartAppAsAndroidWould,
 } from "./app-in-background.ts";
 import { unlockTheApp, withAppLock } from "./app-lock.ts";
-import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
+import {
+  clickWhenShown,
+  describeOnEmulator,
+  openLibraryPage,
+  openSettingsPage,
+} from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { followRestartedApp } from "./restarted-app.ts";
 import {
@@ -42,6 +47,13 @@ const NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS";
 const IN_THE_FOREGROUND = /isForeground=true/u;
 const AS_A_DATA_TRANSFER = /isForeground=true.*types=(?:0x)?0*1\b/u;
 const IS_LOCKED = `return window.__TAURI_INTERNALS__.invoke("app_lock_covering");`;
+
+const PREVIEW = xpath(
+  "//*[@role='alertdialog'][.//*[normalize-space()='Restore this backup?']]",
+);
+const CANCEL_THE_PREVIEW = xpath(
+  "//*[@role='alertdialog']//button[normalize-space()='Cancel']",
+);
 
 const invoked = (command: string, args: object = {}): string =>
   `return window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)}).then((answer) => JSON.stringify(answer ?? null));`;
@@ -390,6 +402,35 @@ describeOnEmulator("backup work while the app is away", (appSession) => {
         ]);
         expect(answers).toEqual([true]);
       });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "says a file is ready when it arrives while the app is away, until the app shows what it holds",
+    async () => {
+      const session = appSession();
+      const { id } = await newestBackup(session);
+      await openSettingsPage(session, "Backups");
+      await putAppInTheBackground(session);
+      await holdingBackupWork(async (letGo) => {
+        await session.run(begun("choose_recent_backup", { id }));
+        await shown("Getting the backup…", HELD_BACK_MS);
+        await letGo();
+        const ready = await shown("Backup ready");
+        await untilLetGo();
+
+        expect(ready).toMatchObject({
+          channel: "backup_results",
+          isOngoing: false,
+          isPublic: true,
+        });
+      });
+
+      await bringAppBack(session);
+      await session.waitFor(PREVIEW, STEP_TIMEOUT_MS);
+      await untilNoneIsShown();
+      await clickWhenShown(session, CANCEL_THE_PREVIEW);
     },
     TEST_TIMEOUT_MS,
   );
