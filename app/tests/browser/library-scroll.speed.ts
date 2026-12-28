@@ -7,12 +7,8 @@ import {
 } from "../../src/lib/ipc/bindings.ts";
 import { fakeProtocolPath } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
-import {
-  drawnThumbnail,
-  serveCovers,
-  THUMBNAIL_SIZE,
-} from "./served-covers.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { COVER_WIDTH, serveCovers } from "./served-covers.ts";
 
 const TEN_THOUSAND = 10_000;
 const FRAMES = 300;
@@ -36,7 +32,7 @@ const CATALOG = sampleSeries(TEN_THOUSAND).map((series, index) => ({
 let storedView: LibraryView = DEFAULT_LIBRARY_VIEW;
 
 test.beforeEach(async ({ page }) => {
-  await serveCovers(page, await drawnThumbnail(page));
+  await serveCovers(page);
   await page.addInitScript((width) => {
     document.addEventListener(
       "load",
@@ -50,7 +46,7 @@ test.beforeEach(async ({ page }) => {
       },
       { capture: true },
     );
-  }, THUMBNAIL_SIZE.width);
+  }, COVER_WIDTH);
 });
 
 test.use({
@@ -98,7 +94,7 @@ function coversSeen(page: Page): Promise<CoversSeen> {
           : [];
       }),
     }),
-    THUMBNAIL_SIZE.width,
+    COVER_WIDTH,
   );
 }
 

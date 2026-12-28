@@ -8,12 +8,6 @@ import { choose, openViewOptions } from "./view-options.ts";
 const PHONE = { width: 426, height: 952 };
 const LEAST_FRAMES = 12;
 const COVERS = "main [data-pager-page='chosen'] [data-series-id] img";
-const COVER = {
-  contentType: "image/svg+xml",
-  body: Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><rect width="320" height="480" fill="#7fcb9d"/></svg>`,
-  ),
-};
 
 interface CoverSeen {
   readonly src: string;
@@ -123,7 +117,7 @@ test.describe("covers already shown", { tag: "@native" }, () => {
   test.beforeEach(async ({ page, platform }) => {
     test.skip(platform !== "android", "covers fade in on Android phones");
     await page.setViewportSize(PHONE);
-    await serveCovers(page, COVER);
+    await serveCovers(page);
     await page.goto("/");
     await expect(covers(page).first()).toBeVisible();
   });
