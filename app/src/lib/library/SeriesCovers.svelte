@@ -35,7 +35,6 @@
     ContextMenuItem,
     ContextMenuSeparator,
   } from "#lib/components/ui/context-menu/index.ts";
-  import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -83,6 +82,7 @@
   import PickedSeriesMenu from "./PickedSeriesMenu.svelte";
   import SelectionMark from "./SelectionMark.svelte";
   import TileCheck from "./TileCheck.svelte";
+  import TitleTooltip from "./TitleTooltip.svelte";
   import { seriesSelection } from "./series-selection";
   import SeriesLink from "./SeriesLink.svelte";
   import { crossesTabSwipeSlop } from "./tab-swipe.ts";
@@ -650,134 +650,126 @@
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
   >
-    {#snippet link(props: Record<string, unknown>)}
-      <SeriesLink
-        {...coverPress}
-        {...props}
-        {...revealing(one, shown.title)}
-        id={one.id}
-        isOpenable={!away}
-        title={shown.title}
-        order={seriesOrder}
-        focusRing={tile.focusRing}
-        class={[
-          "flex flex-col gap-cover-caption min-inline-none medium:gap-sm",
-          stack?.room,
-          tile.link,
-          tile.captionedLink,
-        ]}
-      >
-        <CoverSheets
-          look={stack}
-          bookCount={one.bookCount}
-          {artwork}
-          {blendsWithWindow}
-          isDimmed={away}
-        />
-        <div
-          aria-hidden={tileName !== undefined || undefined}
+    <TitleTooltip
+      isOn={canHover.current}
+      label={!isSelecting && cutOffTitles.has(one.id) ? shown.title : undefined}
+    >
+      {#snippet children(props)}
+        <SeriesLink
+          {...coverPress}
+          {...props}
+          {...revealing(one, shown.title)}
+          id={one.id}
+          isOpenable={!away}
+          title={shown.title}
+          order={seriesOrder}
+          focusRing={tile.focusRing}
           class={[
-            "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
-            veiled && VEIL_HOST,
-            tile.cover,
-            pickedRing(one),
+            "flex flex-col gap-cover-caption min-inline-none medium:gap-sm",
+            stack?.room,
+            tile.link,
+            tile.captionedLink,
           ]}
         >
-          <NotConnectedDim isOn={away}>
-            <CoverImage
-              cover={shown.cover}
-              {coverUrl}
-              isBlurred={veiled}
-              travelCover={travelsFrom(one)}
-              {artwork}
-            />
-            {#if veiled}
-              <AdultVeil
-                onPointer={canHover.current}
-                showsHint={showsRevealHint}
-              />
-            {/if}
-            {#snippet badges()}
-              {#if !veiled}
-                <CoverBadges series={one} onCovers={view.onCovers} />
-              {/if}
-            {/snippet}
-          </NotConnectedDim>
-          {#if away}
-            <NotConnectedMark class={tile.notConnected?.place ?? ""} />
-          {/if}
-          {#if marksPicks && !away}
-            <SelectionMark
-              isOn={selection?.has(one.id) === true}
-              class={tile.mark}
-              onClass={tile.markOn}
-              tickClass={tile.tick}
-              offClass={tile.markOff}
-            />
-          {/if}
-        </div>
-        {#if share !== undefined}
-          <Progress
-            aria-label={m.library_books_read({
-              read: one.bookCount - one.unreadCount,
-              count: one.bookCount,
-            })}
-            aria-hidden={tileName !== undefined || undefined}
-            value={share}
-            class={["block-xs", dimmed(one)]}
+          <CoverSheets
+            look={stack}
+            bookCount={one.bookCount}
+            {artwork}
+            {blendsWithWindow}
+            isDimmed={away}
           />
-        {:else if view.onCovers.showsReadingProgress}
-          <span
-            aria-hidden="true"
-            class={["hidden block-xs", tile.progressRoom]}
-          ></span>
-        {/if}
-        <div
-          aria-hidden={tileName !== undefined || undefined}
-          class="min-inline-none"
-        >
-          <p
-            {@attach notesCutOff(one.id)}
+          <div
+            aria-hidden={tileName !== undefined || undefined}
             class={[
-              "line-clamp-2 font-medium wrap-break-word",
-              look.title,
-              tile.title,
-              pickedTitle(one),
+              "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+              veiled && VEIL_HOST,
+              tile.cover,
+              pickedRing(one),
             ]}
           >
-            {shown.title}
-          </p>
-          {#if showsCountUnderCover(platform, view.onCovers)}
+            <NotConnectedDim isOn={away}>
+              <CoverImage
+                cover={shown.cover}
+                {coverUrl}
+                isBlurred={veiled}
+                travelCover={travelsFrom(one)}
+                {artwork}
+              />
+              {#if veiled}
+                <AdultVeil
+                  onPointer={canHover.current}
+                  showsHint={showsRevealHint}
+                />
+              {/if}
+              {#snippet badges()}
+                {#if !veiled}
+                  <CoverBadges series={one} onCovers={view.onCovers} />
+                {/if}
+              {/snippet}
+            </NotConnectedDim>
+            {#if away}
+              <NotConnectedMark class={tile.notConnected?.place ?? ""} />
+            {/if}
+            {#if marksPicks && !away}
+              <SelectionMark
+                isOn={selection?.has(one.id) === true}
+                class={tile.mark}
+                onClass={tile.markOn}
+                tickClass={tile.tick}
+                offClass={tile.markOff}
+              />
+            {/if}
+          </div>
+          {#if share !== undefined}
+            <Progress
+              aria-label={m.library_books_read({
+                read: one.bookCount - one.unreadCount,
+                count: one.bookCount,
+              })}
+              aria-hidden={tileName !== undefined || undefined}
+              value={share}
+              class={["block-xs", dimmed(one)]}
+            />
+          {:else if view.onCovers.showsReadingProgress}
+            <span
+              aria-hidden="true"
+              class={["hidden block-xs", tile.progressRoom]}
+            ></span>
+          {/if}
+          <div
+            aria-hidden={tileName !== undefined || undefined}
+            class="min-inline-none"
+          >
             <p
+              {@attach notesCutOff(one.id)}
               class={[
-                "truncate text-caption medium:mbs-2xs",
-                (away && tile.notConnected?.books) || "text-muted",
-                look.bookCount,
-                tile.meta,
+                "line-clamp-2 font-medium wrap-break-word",
+                look.title,
+                tile.title,
+                pickedTitle(one),
               ]}
             >
-              {seriesCountLine(one, platform)}
+              {shown.title}
             </p>
+            {#if showsCountUnderCover(platform, view.onCovers)}
+              <p
+                class={[
+                  "truncate text-caption medium:mbs-2xs",
+                  (away && tile.notConnected?.books) || "text-muted",
+                  look.bookCount,
+                  tile.meta,
+                ]}
+              >
+                {seriesCountLine(one, platform)}
+              </p>
+            {/if}
+          </div>
+          {#if tileName !== undefined}
+            <span class="sr-only">{tileName}</span>
           {/if}
-        </div>
-        {#if tileName !== undefined}
-          <span class="sr-only">{tileName}</span>
-        {/if}
-      </SeriesLink>
-    {/snippet}
-    {#if canHover.current}
-      <Tooltip
-        label={!isSelecting && cutOffTitles.has(one.id)
-          ? shown.title
-          : undefined}
-      >
-        {#snippet child({ props }: { props: Record<string, unknown> })}
-          {@render link(props)}
-        {/snippet}
-      </Tooltip>
-    {:else}
-      {@render link({})}
-    {/if}
+        </SeriesLink>
+      {/snippet}
+    </TitleTooltip>
     <TileCheck id={one.id} title={shown.title} isVeiled={veiled || away} />
     {#if continues !== undefined && !isSelecting && !veiled && !away}
       <ContinueDisc
