@@ -26,6 +26,7 @@ import {
   type Locator,
   POLL_INTERVAL_MS,
   Session,
+  untilScriptAnswers,
   xpath,
 } from "./webdriver.ts";
 
@@ -115,21 +116,25 @@ async function stepTowardsTheLibrary(session: Session): Promise<void> {
 /** Counts its limit from the last page not shown before on the way, so a slow device has time for every step while a stuck page, or two that lead to each other, still runs out. */
 export async function openLibraryPage(session: Session): Promise<void> {
   const passed = new Set<unknown>();
+  let reached: unknown = "the start";
   let cameNearerAt = performance.now();
   for (;;) {
-    const path = await session.run(SHOWN_PATH);
+    const path = await untilScriptAnswers(() => session.run(SHOWN_PATH));
     if (path === LIBRARY_PATH) {
       return;
     }
-    if (!passed.has(path)) {
+    reached = path ?? reached;
+    if (path !== undefined && !passed.has(path)) {
       passed.add(path);
       cameNearerAt = performance.now();
     } else if (performance.now() - cameNearerAt > ELEMENT_TIMEOUT_MS) {
       throw new Error(
-        `the library page was not ready within ${String(ELEMENT_TIMEOUT_MS)} ms of reaching ${String(path)}`,
+        `the library page was not ready within ${String(ELEMENT_TIMEOUT_MS)} ms of reaching ${String(reached)}`,
       );
     }
-    await stepTowardsTheLibrary(session);
+    if (path !== undefined) {
+      await stepTowardsTheLibrary(session);
+    }
     await delay(POLL_INTERVAL_MS);
   }
 }
