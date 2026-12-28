@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Two cloud apps for the device specs, hidden until a spec shows them, in a process that can fall silent while the app goes on. -->
+    <application>
+        <provider
+            android:name="app.omnileaf.testcloud.FirstCloud"
+            android:authorities="${applicationId}.cloud.first"
+            android:enabled="false"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS"
+            android:process=":cloud">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+        <provider
+            android:name="app.omnileaf.testcloud.SecondCloud"
+            android:authorities="${applicationId}.cloud.second"
+            android:enabled="false"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS"
+            android:process=":cloud">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+        <receiver
+            android:name="app.omnileaf.testcloud.CloudControl"
+            android:exported="true"
+            android:process=":cloud" />
+    </application>
+</manifest>
