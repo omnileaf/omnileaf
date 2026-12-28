@@ -1,13 +1,12 @@
 use std::{
-    panic::{self, AssertUnwindSafe},
-    ptr,
+    panic, ptr,
     sync::{Arc, OnceLock},
 };
 
 use jni::{
-    JNIEnv,
+    Env, EnvUnowned, Outcome,
     objects::{JByteArray, JObject, JString},
-    sys::{JNI_FALSE, JNI_TRUE, jboolean, jbyteArray},
+    sys::{jboolean, jbyteArray},
 };
 
 use crate::{PanelPreviews, Preview};
@@ -26,16 +25,16 @@ pub fn serve(previews: Arc<PanelPreviews>) {
 )]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_png<'local>(
-    mut env: JNIEnv<'local>,
+    mut env: EnvUnowned<'local>,
     _previews: JObject<'local>,
     token: JString<'local>,
 ) -> jbyteArray {
-    panic::catch_unwind(AssertUnwindSafe(|| {
-        let preview = live(&mut env, &token)?;
+    answered(&mut env, |env| {
+        let preview = live(env, &token)?;
         let made = env.byte_array_from_slice(&preview.png);
-        cleared(&mut env, made)
-    }))
-    .unwrap_or_default()
+        cleared(env, made)
+    })
+    .flatten()
     .map_or(ptr::null_mut(), JByteArray::into_raw)
 }
 
@@ -45,16 +44,11 @@ pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_png<'local>(
 )]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_isLive<'local>(
-    mut env: JNIEnv<'local>,
+    mut env: EnvUnowned<'local>,
     _previews: JObject<'local>,
     token: JString<'local>,
 ) -> jboolean {
-    let is_live = panic::catch_unwind(AssertUnwindSafe(|| live(&mut env, &token).is_some()));
-    if is_live.unwrap_or(false) {
-        JNI_TRUE
-    } else {
-        JNI_FALSE
-    }
+    answered(&mut env, |env| live(env, &token).is_some()).unwrap_or(false)
 }
 
 #[expect(
@@ -63,7 +57,7 @@ pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_isLive<'local>(
 )]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_revoke<'local>(
-    _env: JNIEnv<'local>,
+    _env: EnvUnowned<'local>,
     _previews: JObject<'local>,
 ) {
     drop(panic::catch_unwind(|| {
@@ -73,16 +67,30 @@ pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_revoke<'local>(
     }));
 }
 
-fn live(env: &mut JNIEnv<'_>, token: &JString<'_>) -> Option<Arc<Preview>> {
-    let read = env.get_string(token).map(String::from);
+/// What `asked` answers, or nothing once it panicked: jni's own error policies would throw into Java instead.
+fn answered<'local, T>(
+    env: &mut EnvUnowned<'local>,
+    asked: impl FnOnce(&mut Env<'local>) -> T,
+) -> Option<T> {
+    let outcome = env
+        .with_env(|env| jni::errors::Result::Ok(asked(env)))
+        .into_outcome();
+    match outcome {
+        Outcome::Ok(answer) => Some(answer),
+        Outcome::Err(_) | Outcome::Panic(_) => None,
+    }
+}
+
+fn live(env: &Env<'_>, token: &JString<'_>) -> Option<Arc<Preview>> {
+    let read = token.try_to_string(env);
     let token = cleared(env, read)?;
     PREVIEWS.get()?.live(&token)
 }
 
 /// Any JNI call that fails can leave a Java exception pending, which must be cleared before the next call or the calling thread dies on return.
-fn cleared<T>(env: &mut JNIEnv<'_>, called: jni::errors::Result<T>) -> Option<T> {
-    if called.is_err() && env.exception_check().unwrap_or(true) {
-        drop(env.exception_clear());
+fn cleared<T>(env: &Env<'_>, called: jni::errors::Result<T>) -> Option<T> {
+    if called.is_err() && env.exception_check() {
+        env.exception_clear();
     }
     called.ok()
 }

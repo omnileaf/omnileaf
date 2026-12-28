@@ -3599,7 +3599,7 @@ name = "omnileaf-backup-job"
 version = "0.0.0"
 dependencies = [
  "blake3",
- "jni 0.21.1",
+ "jni 0.22.4",
  "omnileaf-db",
  "omnileaf-engine",
  "omnileaf-testkit",
@@ -3687,7 +3687,7 @@ dependencies = [
 name = "omnileaf-folder-access"
 version = "0.0.0"
 dependencies = [
- "jni 0.21.1",
+ "jni 0.22.4",
  "omnileaf-engine",
  "omnileaf-formats",
  "omnileaf-testkit",
@@ -3761,7 +3761,7 @@ dependencies = [
 name = "omnileaf-panel-export"
 version = "0.0.0"
 dependencies = [
- "jni 0.21.1",
+ "jni 0.22.4",
  "omnileaf-engine",
 ]
 
