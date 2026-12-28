@@ -1149,9 +1149,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     });
     await servePages(page);
     await page.goto(`/read/${BOOK_ID}`);
-    await page
-      .locator("main [aria-haspopup=dialog][aria-pressed]:visible")
-      .click();
+    await pressControl(
+      page.locator("main [aria-haspopup=dialog][aria-pressed]:visible"),
+    );
     const sheet = page.getByRole("dialog");
     await settle(sheet);
 
