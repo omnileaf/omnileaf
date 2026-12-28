@@ -189,9 +189,11 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
     const link = await openSeries(page);
     const session = await pressSession(page);
     await keepTheNextTapHere(page);
-    await touch(page, session, "touchStart", link);
 
-    await touch(page, session, "touchEnd", link);
+    await Promise.all([
+      touch(page, session, "touchStart", link),
+      touch(page, session, "touchEnd", link),
+    ]);
 
     expect(await ripplesOn(link)).toEqual([
       `ripple-spread ${String(SPREAD_MS)}ms`,

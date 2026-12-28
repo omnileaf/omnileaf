@@ -66,6 +66,41 @@ function shelfBackend(shelf: FakeShelf): FakeBackend {
   return shelf.backend();
 }
 
+interface PressedLook {
+  readonly isTinted: boolean;
+  readonly corner: string;
+  readonly menus: number;
+  readonly url: string;
+}
+
+/** Notes how a control looks as the finger on it lifts, from inside the page, so that the finger can lift before Chromium's half a second for a long press is up, however slow the machine. */
+async function lookAtRelease(
+  control: Locator,
+): Promise<() => Promise<PressedLook | undefined>> {
+  const looks = await control.evaluateHandle((element) => {
+    const noted: PressedLook[] = [];
+    window.addEventListener(
+      "pointerup",
+      () => {
+        for (const transition of element.getAnimations()) {
+          transition.finish();
+        }
+        const { backgroundImage, borderTopLeftRadius } =
+          getComputedStyle(element);
+        noted.push({
+          isTinted: backgroundImage !== "none",
+          corner: borderTopLeftRadius,
+          menus: document.querySelectorAll("[role=menu]").length,
+          url: location.href,
+        });
+      },
+      { capture: true, once: true },
+    );
+    return noted;
+  });
+  return () => looks.evaluate(([look]) => look);
+}
+
 for (const scale of [100, 130] as const) {
   const percentage = `${String(scale)}%`;
   test.describe(
@@ -158,18 +193,14 @@ for (const scale of [100, 130] as const) {
             ).toBe(true);
 
             const session = await page.context().newCDPSession(page);
-            const hold = async (): Promise<void> => {
-              await session.send("Input.dispatchTouchEvent", {
-                type: "touchStart",
-                touchPoints: [touch],
-              });
-              await expect(control).not.toHaveCSS("background-image", "none");
-              await expect(control).toHaveCSS("border-top-left-radius", "8px");
-              await expect(menu).toHaveCount(0);
-              await expect(page).toHaveURL(seriesUrl);
-            };
-
-            await hold();
+            await session.send("Input.dispatchTouchEvent", {
+              type: "touchStart",
+              touchPoints: [touch],
+            });
+            await expect(control).not.toHaveCSS("background-image", "none");
+            await expect(control).toHaveCSS("border-top-left-radius", "8px");
+            await expect(menu).toHaveCount(0);
+            await expect(page).toHaveURL(seriesUrl);
             await session.send("Input.dispatchTouchEvent", {
               type: "touchCancel",
               touchPoints: [],
@@ -178,12 +209,24 @@ for (const scale of [100, 130] as const) {
             await expect(menu).toHaveCount(0);
             await expect(page).toHaveURL(seriesUrl);
 
-            await hold();
-            await session.send("Input.dispatchTouchEvent", {
-              type: "touchEnd",
-              touchPoints: [],
-            });
+            const atRelease = await lookAtRelease(control);
+            await Promise.all([
+              session.send("Input.dispatchTouchEvent", {
+                type: "touchStart",
+                touchPoints: [touch],
+              }),
+              session.send("Input.dispatchTouchEvent", {
+                type: "touchEnd",
+                touchPoints: [],
+              }),
+            ]);
             await expectActivated();
+            expect(await atRelease()).toEqual({
+              isTinted: true,
+              corner: "8px",
+              menus: 0,
+              url: seriesUrl,
+            });
             await session.detach();
 
             await openBar();
