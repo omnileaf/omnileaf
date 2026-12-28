@@ -36,6 +36,33 @@ function backups(page: Page): Promise<void> {
   });
 }
 
+const BUTTON_BAR = 48;
+
+/** Stands in for the room Android gives its system bar. */
+async function setSystemBar(page: Page, height: number): Promise<void> {
+  await page.evaluate((room) => {
+    document.documentElement.style.setProperty(
+      "--spacing-safe-bottom",
+      `${String(room)}px`,
+    );
+  }, height);
+}
+
+function windowHeight(page: Page): number {
+  return page.viewportSize()?.height ?? 0;
+}
+
+function selectedTextOf(field: Locator): Promise<string | undefined> {
+  return field.evaluate((element) =>
+    element instanceof HTMLInputElement
+      ? element.value.slice(
+          element.selectionStart ?? 0,
+          element.selectionEnd ?? 0,
+        )
+      : undefined,
+  );
+}
+
 const CHOSEN_FOLDER = "Internal storage › Documents › Backups";
 
 function statusBlock(page: Page): Locator {
@@ -269,6 +296,23 @@ test.describe(
         expect(save.y - (note.y + note.height)).toBeCloseTo(24, 0);
       });
 
+      test("keeps 16px between the buttons of Save a copy and the system bar", async ({
+        page,
+      }) => {
+        await backups(page);
+        await setSystemBar(page, BUTTON_BAR);
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        const sheet = page.getByRole("dialog", { name: "Save a copy" });
+        await settle(sheet);
+
+        const save = await boxOf(sheet.getByRole("button", { name: "Save…" }));
+
+        expect(windowHeight(page) - (save.y + save.height)).toBeCloseTo(
+          BUTTON_BAR + 16,
+          0,
+        );
+      });
+
       test("restores a backup from Recent after the one confirmation, then undoes it", async ({
         page,
       }) => {
@@ -396,6 +440,12 @@ test.describe(
         await expect(card).toHaveCSS("box-shadow", /0px 0px 0px 1px inset/);
         const title = await boxOf(card.getByRole("heading"));
         expect(title.y - (await boxOf(card)).y).toBeCloseTo(16, 0);
+        for (const action of [
+          card.getByRole("button", { name: /^Link / }).first(),
+          card.getByRole("button", { name: "Not now" }),
+        ]) {
+          await expect(action).toHaveCSS("padding-inline", "16px");
+        }
       });
 
       test("sets the parts of Restore this backup? 16px apart, its labels in label type", async ({
@@ -1384,6 +1434,9 @@ test.describe(
         ).toBeVisible();
         await expect(asked.getByLabel("Password")).toHaveValue("harbour-gate");
         await expect(asked.getByLabel("Password")).toBeFocused();
+        await expect
+          .poll(() => selectedTextOf(asked.getByLabel("Password")))
+          .toBe("harbour-gate");
 
         await page.goBack();
         await expect(asked).toBeHidden();
@@ -1567,9 +1620,14 @@ test.describe(
         await expect(
           page.getByRole("button", { name: "Folder Inside the app" }),
         ).toBeVisible();
-        await expect(page.getByText("Erased with the app.")).toBeVisible();
+        const warning = page.getByText("Erased with the app.");
+        await expect(warning).toBeVisible();
+        const mark = await boxOf(warning.locator("[data-icon]"));
+        expect([mark.width, mark.height]).toEqual([18, 18]);
 
-        await page.getByRole("button", { name: "Choose a folder" }).tap();
+        const choose = page.getByRole("button", { name: "Choose a folder" });
+        await expect(choose).toHaveCSS("padding-inline", "16px");
+        await choose.tap();
 
         await expect(folderRow(page, CHOSEN_FOLDER)).toBeVisible();
         await expect(

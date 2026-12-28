@@ -475,18 +475,13 @@
           <p
             class="flex items-center gap-sm text-native-row-subtitle text-warning-text"
           >
-            <Icon name="triangle-alert" class="shrink-0" />
+            <Icon name="triangle-alert" size={18} class="shrink-0" />
             {insideApp
               ? m.backups_erased_with_app()
               : m.backups_last_erased_with_app()}
           </p>
           {#if insideApp}
-            <Button
-              type="button"
-              variant="plain"
-              class="px-md"
-              onclick={chooseFolder}
-            >
+            <Button type="button" variant="plain" onclick={chooseFolder}>
               {m.backups_choose_folder()}
             </Button>
           {/if}

@@ -44,7 +44,7 @@
     class="mbs-sm"
   />
   <div class="flex justify-end px-md">
-    <Button type="button" variant="plain" class="px-md" onclick={onPutOff}>
+    <Button type="button" variant="plain" onclick={onPutOff}>
       {m.backups_not_now()}
     </Button>
   </div>

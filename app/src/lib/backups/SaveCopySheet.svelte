@@ -70,7 +70,7 @@
 >
   <ModalContent
     wideClass="inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-xl text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
-    phoneClass="gap-lg px-lg pbs-sheet-gap pbe-sheet-bottom"
+    phoneClass="gap-lg px-lg pbs-sheet-gap pbe-native-sheet-foot-bottom"
     onDismiss={() => {
       copy.close();
     }}
