@@ -33,7 +33,7 @@ const ANDROID_PHONE_LOOK: JumpTriggerLook = {
   button:
     "relative -ms-sm -me-xs flex flex-1 flex-col justify-center rounded-small-control px-sm text-start text-foreground transition-control min-block-touch-target min-inline-none focus-visible:focus-ring after:pointer-events-none after:absolute after:inset-none after:rounded-small-control after:bg-current after:opacity-0 after:transition-control hover:after:opacity-8 active:after:opacity-12",
   series:
-    "truncate text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
+    "truncate text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title max-inline-full",
   book: "relative flex items-center overflow-hidden text-native-tab leading-native-tab font-native-tab tracking-native-tab text-muted max-inline-full",
   named: "flex items-center gap-2xs min-inline-none",
   bookName: "truncate text-foreground",

@@ -69,6 +69,7 @@ const SHEET_SLIDE_MS = 500;
 const TAP_BESIDE_MS = 20;
 const LONG_BOOK_TITLE =
   "Volume 3 · Letters from Across the Northern Sea, Written Every Winter by the Lighthouse Keeper";
+const LONG_SERIES_TITLE = "The Lighthouse Keepers of the Northern Sea";
 const STRIP_PAGE_SIZE = { width: 800, height: 2400 };
 const SECONDS_PER_PAGE = 15;
 const NO_TINT = "none";
@@ -124,6 +125,13 @@ async function provideSystemBars(page: Page): Promise<void> {
     [STATUS_BAR_PX, GESTURE_BAR_PX] as const,
   );
   await settle(page.getByRole("main"));
+}
+
+/** Chromium stretched a button's contents to its width only after 113, which phones that never update their web view still run. */
+async function startButtonsAsOldWebViewsDo(button: Locator): Promise<void> {
+  await button.evaluate((element) => {
+    element.style.alignItems = "flex-start";
+  });
 }
 
 function readerActions(page: Page): Locator {
@@ -1683,6 +1691,77 @@ test.describe(
         expect(drawn.width).toBeGreaterThanOrEqual(drawn.floor);
         await expect(title).toHaveAccessibleName(new RegExp(FIRST_PAGE));
       });
+    }
+  },
+);
+
+test.describe(
+  "Android's top app bar for a long series name",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          seriesTitle: LONG_SERIES_TITLE,
+        }),
+      },
+    });
+
+    for (const width of [320, 360, 412]) {
+      for (const scale of [1, LARGEST_TEXT_SCALE]) {
+        test(`shortens it beside whole buttons on a ${String(width)} wide phone at ${String(scale * 100)}% text`, async ({
+          page,
+          platform,
+        }) => {
+          test.skip(platform !== "android", "the Android phone look");
+          await page.setViewportSize({ width, height: 800 });
+          await servePages(page);
+          await page.goto(`/read/${BOOK_ID}`);
+          await zoomTextLikeAndroid(page, scale);
+          const trigger = topBar(page).getByRole("button", {
+            name: /Jump to a book/,
+          });
+          const name = trigger.getByText(LONG_SERIES_TITLE, { exact: true });
+          await expect(name).toBeVisible();
+          await startButtonsAsOldWebViewsDo(trigger);
+
+          const [drawn, room] = await Promise.all([
+            boxOf(name),
+            boxOf(trigger),
+          ]);
+          const buttons = await topBar(page)
+            .getByRole("button")
+            .and(page.locator(":not([aria-label*='Jump to a book'])"))
+            .filter({ visible: true })
+            .evaluateAll((all) =>
+              all.map((button) => {
+                const {
+                  left,
+                  right,
+                  width: across,
+                } = button.getBoundingClientRect();
+                return { left, right, across };
+              }),
+            );
+
+          expect(drawn.x + drawn.width).toBeLessThanOrEqual(
+            room.x + room.width,
+          );
+          expect(
+            await name.evaluate(
+              (element) => element.scrollWidth > element.clientWidth,
+            ),
+          ).toBe(true);
+          expect(buttons.length).toBeGreaterThan(1);
+          for (const button of buttons) {
+            expect(button.left).toBeGreaterThanOrEqual(drawn.x + drawn.width);
+            expect(button.right).toBeLessThanOrEqual(width);
+            expect(button.across).toBeGreaterThanOrEqual(ANDROID_BUTTON_PX);
+          }
+        });
+      }
     }
   },
 );

@@ -744,6 +744,9 @@
   });
   let returnPage: number | undefined = $state();
   const isPanelOpen = $derived(isSettingsOpen || isJumpOpen);
+  const isOverlayOpen = $derived(
+    isPanelOpen || areShortcutsOpen || isPageJumpOpen,
+  );
   const panelRoom = $derived(
     chrome.isCommandBar
       ? "medium:inset-e-reader-settings-room"
@@ -1212,9 +1215,21 @@
     isStripShown ? turner.isPastEnd : isUpNextCurrent && !skipsUpNext,
   );
   const showsReaderGuide = $derived(
-    !isTryingPreset && !isStripFoundDue && isGuideDue && !isOffPages,
+    !isTryingPreset &&
+      !isStripFoundDue &&
+      isGuideDue &&
+      !isOffPages &&
+      !isOverlayOpen,
   );
   const showsStripGuide = $derived(showsReaderGuide && isStrip);
+
+  $effect(() => {
+    if (showsReaderGuide) {
+      untrack(() => {
+        controls.hide();
+      });
+    }
+  });
 
   function closeReaderGuide(): void {
     settings.rememberDefaultPageTurn();
@@ -1380,13 +1395,7 @@
   }
 
   function holdControls(isOpen: boolean): void {
-    if (
-      isOpen ||
-      isPanelOpen ||
-      areShortcutsOpen ||
-      isPageJumpOpen ||
-      isPanelExportOpen
-    ) {
+    if (isOpen || isOverlayOpen || isPanelExportOpen) {
       controls.hold();
     } else {
       controls.release();
@@ -1628,7 +1637,7 @@
   }
 
   $effect(() => {
-    if (!isPanelOpen && !areShortcutsOpen && !isPageJumpOpen) {
+    if (!isOverlayOpen) {
       return;
     }
     return takeBackWithinScreen(closeOpenPanel);
@@ -3517,7 +3526,7 @@
         }
       }}
     />
-    {#if isStripFoundDue}
+    {#if isStripFoundDue && !isOverlayOpen}
       <StripFoundCard
         onChange={() => {
           seeStripFound();
