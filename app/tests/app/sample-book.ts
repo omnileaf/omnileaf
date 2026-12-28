@@ -46,13 +46,13 @@ export function sampleBookLink(position: number): Locator {
   );
 }
 
-const SCROLL_TO_THE_BOOKS = `const books = document.querySelector(${JSON.stringify(SHOWN_BOOKS)});
-if (books === null) { return false; }
-books.scrollIntoView({ block: "start" });
-return true;`;
-
 export async function showTheBooks(session: Session): Promise<void> {
-  await scrollPage(session, SCROLL_TO_THE_BOOKS, "the series' books in view");
+  await scrollPage(session, {
+    element: `document.querySelector(${JSON.stringify(SHOWN_BOOKS)})`,
+    block: "start",
+    tapped: "a",
+    what: "the series' books in view",
+  });
 }
 
 /** Opens the series from its cover, with Return on a Mac, where a click only selects it. */

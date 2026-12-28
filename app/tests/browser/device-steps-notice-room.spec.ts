@@ -6,11 +6,13 @@ import { Session } from "../app/webdriver.ts";
 import {
   appPageShown,
   boxOf,
+  DEFAULT_BACKEND,
   expect,
   framesPassed,
   settle,
   test,
 } from "./fixtures.ts";
+import { emitFakeEvent } from "./fake-backend.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID } from "./series-shelf.ts";
 
@@ -24,11 +26,17 @@ const LOW: StorageUse = {
   totalBytes: 128_000_000_000,
   isLow: true,
 };
-const SCROLL_TO_THE_BOOKS = `const books = document.querySelector("ul[aria-label='Volumes']");
-if (books === null) { return false; }
-books.scrollIntoView({ block: "start" });
-return true;`;
-const LOOK_AT_THE_TOP = "return true;";
+const BOOKS = {
+  element: `document.querySelector("ul[aria-label='Volumes']")`,
+  block: "start",
+  tapped: "a[data-book-link]",
+  what: "the books in view",
+} as const;
+const TITLE = {
+  element: `document.querySelector("main h1")`,
+  block: "center",
+  what: "the page's title",
+} as const;
 
 /** A device test's session on this page, where the driver would run each script as the body of a function. */
 function sessionOn(page: Page): Session {
@@ -52,6 +60,25 @@ async function dismissTheNotice(page: Page): Promise<void> {
   await framesPassed(page);
 }
 
+const LAST_ROW = {
+  element: `[...document.querySelectorAll("main a")].at(-1) ?? null`,
+  block: "center",
+  what: "the last row",
+} as const;
+const SHELF = { name: "Shelf", location: "/media/Shelf" };
+const ADDED = {
+  name: SHELF.name,
+  series: 1,
+  books: 7,
+  unreadableBooks: 0,
+  unsupportedBooks: 0,
+  unreadableFolders: 0,
+};
+
+function middleOf({ y, height }: { y: number; height: number }): number {
+  return y + height / 2;
+}
+
 test.describe(
   "a device test scrolling a page under a notice",
   { tag: "@native" },
@@ -64,42 +91,78 @@ test.describe(
       },
     });
 
-    test.beforeEach(async ({ page, platform }) => {
+    test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's snackbar");
-      await page.goto(`/series/${SERIES_ID}`);
-      await appPageShown(page);
-      await expect(notice(page)).toBeVisible({ timeout: NOTICE_WAIT_MS });
-      await settle(notice(page));
     });
 
-    test("goes on to a volume only once it lies where it will stay", async ({
-      page,
-    }) => {
-      const volume = page.locator("a[data-book-link]").first();
-      const placeToClick = scrollPage(
-        sessionOn(page),
-        SCROLL_TO_THE_BOOKS,
-        "the books in view",
-      ).then(() => boxOf(volume));
-      await expect(volume).toBeInViewport();
+    /** Where a tap in the middle of something would land, and whether it still would once the notice has left. */
+    async function expectTapsToLandOn(
+      page: Page,
+      target: Locator,
+    ): Promise<void> {
       await framesPassed(page);
+      const tap = middleOf(await boxOf(target));
+      expect(tap).toBeLessThan((await boxOf(notice(page))).y);
 
       await dismissTheNotice(page);
 
-      expect(await placeToClick).toEqual(await boxOf(volume));
-    });
+      const { y, height } = await boxOf(target);
+      expect(tap).toBeGreaterThan(y);
+      expect(tap).toBeLessThan(y + height);
+    }
 
-    test("goes on at once where the notice moves nothing as it leaves", async ({
-      page,
-    }) => {
-      const title = page.getByRole("heading", { level: 1 });
+    for (const { name, part, find } of [
+      {
+        name: "a volume",
+        part: BOOKS,
+        find: (page: Page) => page.locator("a[data-book-link]").first(),
+      },
+      {
+        name: "the title",
+        part: TITLE,
+        find: (page: Page) => page.getByRole("heading", { level: 1 }),
+      },
+    ]) {
+      test(`puts ${name} where a tap lands on it, whether the notice stays or leaves`, async ({
+        page,
+      }) => {
+        await page.goto(`/series/${SERIES_ID}`);
+        await appPageShown(page);
+        await expect(notice(page)).toBeVisible({ timeout: NOTICE_WAIT_MS });
+        await settle(notice(page));
 
-      await scrollPage(sessionOn(page), LOOK_AT_THE_TOP, "the top of the page");
-      const placeToClick = await boxOf(title);
-      await expect(notice(page)).toBeVisible();
-      await dismissTheNotice(page);
+        await scrollPage(sessionOn(page), part);
 
-      expect(await boxOf(title)).toEqual(placeToClick);
+        await expectTapsToLandOn(page, find(page));
+      });
+    }
+
+    test.describe("on the page's last row", () => {
+      test.use({ backend: DEFAULT_BACKEND });
+
+      test("scrolls it clear of a notice of one line", async ({ page }) => {
+        await page.goto("/settings");
+        await appPageShown(page);
+        for (const [revision, step] of [
+          { kind: "queued" },
+          { kind: "finished", result: ADDED },
+        ].entries()) {
+          await emitFakeEvent(page, "folder-scan-changed", {
+            scan: 1,
+            revision,
+            task: { kind: "importing", beingAdded: SHELF, folder: null, step },
+          });
+        }
+        await notice(page).getByRole("button", { name: "Dismiss" }).focus();
+        await settle(notice(page));
+
+        await scrollPage(sessionOn(page), LAST_ROW);
+
+        await expectTapsToLandOn(
+          page,
+          page.getByRole("main").getByRole("link").last(),
+        );
+      });
     });
   },
 );

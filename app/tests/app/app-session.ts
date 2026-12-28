@@ -54,14 +54,11 @@ export async function clickRowOfPage(
   row: Locator,
 ): Promise<void> {
   await session.waitFor(row);
-  await scrollPage(
-    session,
-    `const row = document.evaluate(${JSON.stringify(row.value)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE).singleNodeValue;
-if (row === null) { return false; }
-row.scrollIntoView({ block: "center", behavior: "instant" });
-return true;`,
-    `${row.value} in the middle of its page`,
-  );
+  await scrollPage(session, {
+    element: `document.evaluate(${JSON.stringify(row.value)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE).singleNodeValue`,
+    block: "center",
+    what: `${row.value} in the middle of its page`,
+  });
   await clickWhenShown(session, row);
 }
 
