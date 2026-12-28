@@ -85,7 +85,9 @@ export function backupResultsTeller({
         copy.tell(outcome.outcome);
         return;
       case "notFinished":
-        restore.tellNotFinished();
+        restore.tellNotFinished(
+          kind.kind === "undoing" ? "undoing" : "restoring",
+        );
         return;
       case "broke":
         tellBroke(kind.kind);
