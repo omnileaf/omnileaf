@@ -11,7 +11,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
-import { jumpPartway, strayCovers } from "./steady-scroll.ts";
+import { jumpPartway, restingTop, strayCovers } from "./steady-scroll.ts";
 import { mainOf, tabOf } from "./tap-open-tab.ts";
 import { TWO_LINES, UnevenLibrary } from "./uneven-library.ts";
 
@@ -25,7 +25,6 @@ const HOLDS = {
   })),
 };
 const library = new UnevenLibrary(HOLDS);
-const RESTS_FOR_MS = 500;
 const FLUNG_FROM = 0.25;
 const NEAR_THE_END = 0.95;
 const WITHIN_A_SCREEN_PX = 600;
@@ -49,30 +48,6 @@ async function openLibrary(
 
 function firstCover(page: Page) {
   return mainOf(page).locator('li[aria-posinset="1"]');
-}
-
-/** Where the page comes to rest, once it has stood still for a while. */
-function restingTop(page: Page): Promise<number> {
-  return mainOf(page).evaluate(
-    (main, stillFor) =>
-      new Promise<number>((resolve) => {
-        let top = main.scrollTop;
-        let since = performance.now();
-        const look = (now: number): void => {
-          if (main.scrollTop !== top) {
-            top = main.scrollTop;
-            since = now;
-          }
-          if (now - since >= stillFor) {
-            resolve(top);
-          } else {
-            requestAnimationFrame(look);
-          }
-        };
-        requestAnimationFrame(look);
-      }),
-    RESTS_FOR_MS,
-  );
 }
 
 /** Starts from places partway down whose covers above were never all drawn. */

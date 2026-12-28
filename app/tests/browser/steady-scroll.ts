@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, framesPassed } from "./fixtures.ts";
 
 const SAME_PLACE_PX = 1;
+const RESTS_FOR_MS = 500;
 
 export interface Steps {
   readonly px: number;
@@ -108,4 +109,28 @@ export async function jumpPartway(page: Page, share: number): Promise<void> {
     })
     .toBe(true);
   await framesPassed(page);
+}
+
+/** Where the page comes to rest, once it has stood still for a while. */
+export function restingTop(page: Page): Promise<number> {
+  return page.getByRole("main").evaluate(
+    (main, stillFor) =>
+      new Promise<number>((resolve) => {
+        let top = main.scrollTop;
+        let since = performance.now();
+        const look = (now: number): void => {
+          if (main.scrollTop !== top) {
+            top = main.scrollTop;
+            since = now;
+          }
+          if (now - since >= stillFor) {
+            resolve(top);
+          } else {
+            requestAnimationFrame(look);
+          }
+        };
+        requestAnimationFrame(look);
+      }),
+    RESTS_FOR_MS,
+  );
 }

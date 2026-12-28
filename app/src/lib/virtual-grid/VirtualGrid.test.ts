@@ -7,8 +7,10 @@ import "../../app.css";
 import { followFontScale, SYSTEM_FONT_SCALE } from "#lib/page/display-modes.ts";
 
 import DroppedGridHarness from "./DroppedGridHarness.svelte";
+import { jumpToTop } from "./go-to-top";
 import type { GridRows, Reveal } from "./grid-keys";
 import { drawnAt, scaledDown } from "./scaled-down";
+import { onceScrollRests } from "./scroll-rest";
 import VirtualGrid from "./VirtualGrid.svelte";
 
 interface Sample {
@@ -644,6 +646,29 @@ test("brings a row far down into view when revealed", async () => {
   const box = revealed?.getBoundingClientRect();
   expect(box?.top).toBeGreaterThanOrEqual(view.top);
   expect(box?.bottom).toBeLessThanOrEqual(view.bottom);
+});
+
+test("stays at the row revealed when the page got shorter after a jump to its top", async () => {
+  const scroller = appendScroller();
+  let reveal: Reveal | undefined;
+  await renderRuns((ready) => {
+    reveal = ready;
+  }, scroller);
+  const below = document.createElement("div");
+  below.style.blockSize = `${String(ROW_HEIGHT)}px`;
+  scroller.append(below);
+
+  jumpToTop(scroller);
+  below.remove();
+  await reveal?.(3000);
+  const revealedAt = scroller.scrollTop;
+  await new Promise<void>((resolve) => {
+    onceScrollRests(resolve);
+  });
+  await settled();
+
+  expect(revealedAt).toBeGreaterThan(0);
+  expect(scroller.scrollTop).toBe(revealedAt);
 });
 
 const SHORT_ROW = 56;
