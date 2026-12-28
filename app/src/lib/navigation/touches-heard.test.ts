@@ -18,8 +18,18 @@ function listening() {
   return { page, touches: new TouchesHeard(page) };
 }
 
+/** Makes an event at the time the held clock shows, since a browser stamps it with the real one. */
+function madeNow<Made extends Event>(event: Made): Made {
+  Object.defineProperty(event, "timeStamp", { value: performance.now() });
+  return event;
+}
+
+function click(): MouseEvent {
+  return madeNow(new MouseEvent("click"));
+}
+
 function lifted(pointerType = "touch"): PointerEvent {
-  return new PointerEvent("pointerup", { pointerType });
+  return madeNow(new PointerEvent("pointerup", { pointerType }));
 }
 
 test("has not heard a touch the page was given nothing of", () => {
@@ -31,7 +41,7 @@ test("has not heard a touch the page was given nothing of", () => {
 test("has heard a touch once it clicks, and none made after that", () => {
   const { page, touches } = listening();
 
-  page.dispatchEvent(new MouseEvent("click"));
+  page.dispatchEvent(click());
 
   const later = TOUCHED_AT.getTime() + 1_000;
   expect([touches.has(TOUCHED_AT.getTime()), touches.has(later)]).toEqual([
@@ -63,11 +73,36 @@ test("still waits for the click right after the page was busy", () => {
   expect(touches.has(TOUCHED_AT.getTime())).toBe(false);
 });
 
+test("counts a touch from when it was made, however late a busy page takes it in", () => {
+  const { page, touches } = listening();
+  const tapped = click();
+
+  vi.advanceTimersByTime(BUSY_MS);
+  page.dispatchEvent(tapped);
+
+  expect([
+    touches.has(TOUCHED_AT.getTime()),
+    touches.has(TOUCHED_AT.getTime() + BUSY_MS),
+  ]).toEqual([true, false]);
+});
+
+test("still has heard a newer touch once the wait for an older one's click is over", () => {
+  const { page, touches } = listening();
+  page.dispatchEvent(lifted());
+  vi.advanceTimersByTime(CLICK_WAIT_MS / 2);
+  const newer = Date.now();
+  page.dispatchEvent(click());
+
+  vi.advanceTimersByTime(CLICK_WAIT_MS);
+
+  expect(touches.has(newer)).toBe(true);
+});
+
 test("has heard a touch that Android took away", () => {
   const { page, touches } = listening();
 
   page.dispatchEvent(
-    new PointerEvent("pointercancel", { pointerType: "touch" }),
+    madeNow(new PointerEvent("pointercancel", { pointerType: "touch" })),
   );
   vi.advanceTimersByTime(CLICK_WAIT_MS);
 
