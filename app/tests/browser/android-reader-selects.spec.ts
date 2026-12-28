@@ -240,6 +240,57 @@ test.describe(
       expect(preset.arrow.turned).not.toEqual(closed.arrow.turned);
     });
 
+    for (const { tab, name } of [
+      { tab: "Page", name: "Page filter" },
+      { tab: "Controls", name: "Page turn" },
+    ] as const) {
+      test(`outlines the open ${name} menu and ends it where its field ends`, async ({
+        page,
+      }) => {
+        const sheet = await openSettings(page);
+        await showReadingSettingsTab(page, tab);
+        const field = fieldNamed(sheet, name);
+        await field.tap();
+        const menu = page.getByRole("listbox", { name });
+        await expect(menu).toBeVisible();
+        await settle(menu);
+        const divider = await field.evaluate((element) => {
+          const row = element.closest("[data-slot=setting-row]");
+          return row === null ? "" : getComputedStyle(row).borderBottomColor;
+        });
+        const [fieldBox, menuBox] = [await boxOf(field), await boxOf(menu)];
+
+        await expect(menu).toHaveCSS("border-top-width", "1px");
+        await expect(menu).toHaveCSS("border-top-color", divider);
+        expect(menuBox.x + menuBox.width).toBeCloseTo(
+          fieldBox.x + fieldBox.width,
+          0,
+        );
+        expect(menuBox.width).toBeGreaterThanOrEqual(fieldBox.width);
+      });
+    }
+
+    test("fills the preset form's row with Save preset beside a plain Cancel", async ({
+      page,
+    }) => {
+      const sheet = await openSettings(page);
+      await sheet.getByRole("button", { name: "Save preset" }).tap();
+      const field = await boxOf(
+        sheet.getByRole("textbox", { name: "Preset name" }),
+      );
+      const cancel = sheet.getByRole("button", { name: "Cancel" });
+      const save = await boxOf(
+        sheet.getByRole("button", { name: "Save preset" }),
+      );
+      const left = await boxOf(cancel);
+
+      await expect(cancel).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      expect(left.x).toBeCloseTo(field.x, 0);
+      expect(left.y).toBeCloseTo(save.y, 0);
+      expect(save.x + save.width).toBeCloseTo(field.x + field.width, 0);
+      expect(save.width).toBeGreaterThan(field.width / 2);
+    });
+
     test("keeps Preset's buttons at 48px beside it, level with it, while one is tried", async ({
       page,
     }) => {

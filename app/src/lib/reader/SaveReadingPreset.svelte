@@ -14,14 +14,17 @@
     shownPreset,
   } from "./reading-presets.svelte.ts";
   import { BUILT_IN_PRESET_NAMES } from "./reader-names.ts";
+  import type { SettingChoiceControl } from "./setting-choice-control.ts";
 
   let {
     presets,
     target,
+    control,
     onClose,
   }: {
     presets: ReadingPresets;
     target: PresetTarget;
+    control: SettingChoiceControl;
     onClose: () => void;
   } = $props();
 
@@ -30,6 +33,7 @@
     taken: m.reader_preset_taken,
   } as const;
   const id = $props.id();
+  const isInSheet = $derived(control === "rows");
   const screenshotMode = getScreenshotMode();
   let input: HTMLInputElement | null = $state(null);
   let typed = $state("");
@@ -101,10 +105,19 @@
     </p>
   </div>
   <div class="flex flex-wrap justify-end gap-sm">
-    <Button type="button" class="min-block-native-target" onclick={onClose}>
+    <Button
+      type="button"
+      variant={isInSheet ? "plain" : "secondary"}
+      class="min-block-native-target"
+      onclick={onClose}
+    >
       {m.library_cancel()}
     </Button>
-    <Button type="submit" variant="primary" class="min-block-native-target">
+    <Button
+      type="submit"
+      variant="primary"
+      class={["min-block-native-target", isInSheet && "flex-1"]}
+    >
       {m.reader_preset_save()}
     </Button>
   </div>
