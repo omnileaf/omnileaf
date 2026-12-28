@@ -195,9 +195,17 @@ function rotateRow(page: Page): Locator {
   return page.getByRole("button", { name: "Rotate", exact: true });
 }
 
+/** The page behind a phone's drawer goes on growing back for a moment once the drawer has gone. */
 async function closeSettings(page: Page): Promise<void> {
   await page.keyboard.press("Escape");
   await expect(rotateRow(page)).toBeHidden();
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-reader-preview]")
+        .evaluate((preview) => preview.getAnimations().length),
+    )
+    .toBe(0);
 }
 
 async function rotate(page: Page, quarterTurns: number): Promise<void> {
