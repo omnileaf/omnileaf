@@ -72,6 +72,7 @@ pub(crate) struct Plan {
     held_back: VecDeque<ReadBook>,
     unread_files: UnreadFiles,
     first_found_now: BTreeSet<BookId>,
+    not_held: BTreeSet<BookId>,
     arrived: BTreeSet<BookId>,
     unread_over: Vec<(BookId, UnreadFile)>,
     pub(crate) moves: MovesSoFar,
@@ -188,6 +189,11 @@ impl Plan {
     /// Remembers the books that this library had never held when this rescan first read them.
     pub(crate) fn note_first_found(&mut self, books: BTreeSet<BookId>) {
         self.first_found_now.extend(books);
+    }
+
+    /// Remembers the books read that no file of the library held, each of which counts as added once however many files hold it.
+    pub(crate) fn note_not_held(&mut self, books: BTreeSet<BookId>) {
+        self.not_held.extend(books);
     }
 
     /// Lists the files read as another book than the one each row names.
@@ -326,8 +332,6 @@ impl Plan {
                 placement: book.clone().into_parts().0,
                 is_uncounted,
             });
-        } else if is_uncounted {
-            one_more(&mut self.changes.added);
         }
         RenumberedBook {
             book,
@@ -343,12 +347,8 @@ impl Plan {
         ready
             .into_iter()
             .map(|filed| {
-                if filed.is_uncounted {
-                    if self.moved_from(filed.id, FormerState::HoldsAnother) {
-                        one_more(&mut self.changes.moved);
-                    } else {
-                        one_more(&mut self.changes.added);
-                    }
+                if filed.is_uncounted && self.moved_from(filed.id, FormerState::HoldsAnother) {
+                    one_more(&mut self.changes.moved);
                 }
                 RefiledBook {
                     id: filed.id,
@@ -427,7 +427,9 @@ impl Plan {
                         .push(self.renumber(id, book, !is_moved));
                 }
                 Known::NotYet => {
-                    one_more(&mut self.changes.added);
+                    if self.not_held.remove(&id) {
+                        one_more(&mut self.changes.added);
+                    }
                     recording.scanned.push(book);
                 }
             }

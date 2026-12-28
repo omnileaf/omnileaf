@@ -91,14 +91,35 @@ pub fn books_never_held(
     connection: &Connection,
     books: &BTreeSet<BookId>,
 ) -> Result<BTreeSet<BookId>, Error> {
-    let mut ever_held = connection.prepare_cached(EVER_HELD)?;
-    let mut never_held = BTreeSet::new();
+    books_failing(connection, EVER_HELD, books)
+}
+
+/// Picks out the books no file of this library holds now.
+///
+/// # Errors
+///
+/// Fails when the catalog cannot be read.
+#[tracing::instrument(skip_all, fields(books = books.len()))]
+pub fn books_without_files(
+    connection: &Connection,
+    books: &BTreeSet<BookId>,
+) -> Result<BTreeSet<BookId>, Error> {
+    books_failing(connection, HAS_A_FILE, books)
+}
+
+fn books_failing(
+    connection: &Connection,
+    test: &str,
+    books: &BTreeSet<BookId>,
+) -> Result<BTreeSet<BookId>, Error> {
+    let mut passes = connection.prepare_cached(test)?;
+    let mut failing = BTreeSet::new();
     for book in books {
-        if !ever_held.query_row([book.as_bytes()], |row| row.get(0))? {
-            never_held.insert(*book);
+        if !passes.query_row([book.as_bytes()], |row| row.get(0))? {
+            failing.insert(*book);
         }
     }
-    Ok(never_held)
+    Ok(failing)
 }
 
 /// Tells which new books must wait until every file is read, because the book each replaces was read and may still turn up.

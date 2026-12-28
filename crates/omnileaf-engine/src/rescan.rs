@@ -9,11 +9,12 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, BookIdentities, FolderRenameProof, MovesSoFar, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, StoredFile, UnreadFile, books_never_held, has_protected_named_series,
-        prior_replacement_files, protected_series, record_renamed_folder,
-        record_verified_move_details, record_verified_placements, remember_replacement_series,
-        remove_book_files, remove_books_without_files, replacement_folder_aliases,
-        replacements_to_hold_back, resolve_replacement_folders, root_files, root_was_replaced,
+        SeriesFolderScan, StoredFile, UnreadFile, books_never_held, books_without_files,
+        has_protected_named_series, prior_replacement_files, protected_series,
+        record_renamed_folder, record_verified_move_details, record_verified_placements,
+        remember_replacement_series, remove_book_files, remove_books_without_files,
+        replacement_folder_aliases, replacements_to_hold_back, resolve_replacement_folders,
+        root_files, root_was_replaced,
     },
     store::Store,
 };
@@ -447,7 +448,7 @@ async fn record_batches(
     Ok(removed.saturating_add(removed_since))
 }
 
-/// Remembers which books were read at places not listed as theirs, and which of them are new to the library, before the batch that records them.
+/// Remembers which books were read at places not listed as theirs, and which of them the library never held or does not hold now, before the batch that records them.
 async fn note_arrivals(
     store: &Store,
     plan: &mut Plan,
@@ -462,11 +463,17 @@ async fn note_arrivals(
         return Ok(());
     }
     plan.note_arrived(&arrived);
-    let first_found = store
+    let (first_found, not_held) = store
         .database()
-        .read(move |connection| books_never_held(connection, &arrived))
+        .read(move |connection| {
+            Ok::<_, omnileaf_db::Error>((
+                books_never_held(connection, &arrived)?,
+                books_without_files(connection, &arrived)?,
+            ))
+        })
         .await?;
     plan.note_first_found(first_found);
+    plan.note_not_held(not_held);
     Ok(())
 }
 
