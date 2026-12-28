@@ -161,9 +161,11 @@ function rowsAround(heights: RowHeights, { top, bottom }: Seen): Seen {
   };
 }
 
+const NEAREST_ROWS = 2;
+
 interface Placement {
   readonly shift?: number;
-  /** Whether a list far off the screen still draws the rows nearest to it. */
+  /** Whether a list far off the screen still draws the two rows nearest to it. */
   readonly keepsNearest?: boolean;
 }
 
@@ -183,12 +185,19 @@ export function stackWindow(
     top: seen.top - shift,
     bottom: seen.bottom - shift,
   });
+  const wanted = {
+    start: reached.top - above,
+    end: reached.bottom + below,
+  };
   const around = keepsNearest
-    ? { top: Math.min(reached.top, count), bottom: Math.max(reached.bottom, 0) }
-    : reached;
+    ? {
+        start: Math.min(wanted.start, count - NEAREST_ROWS),
+        end: Math.max(wanted.end, NEAREST_ROWS),
+      }
+    : wanted;
   const lowest = shift < 0 ? firstRowInside(heights, shift) : 0;
-  const start = Math.min(Math.max(around.top - above, lowest), count);
-  const end = Math.min(Math.max(around.bottom + below, start), count);
+  const start = Math.min(Math.max(around.start, lowest), count);
+  const end = Math.min(Math.max(around.end, start), count);
   return {
     start,
     end,

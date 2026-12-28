@@ -1849,6 +1849,33 @@ test("draws no more than a screen of rows ahead however fast it scrolls", async 
   expect(Math.max(...most)).toBeLessThanOrEqual(2 * onScreen + behind);
 });
 
+test("draws no more rows ahead in the many lists far off the screen during a fast scroll", async () => {
+  const lists = 20;
+  const rows = Math.ceil((2 * window.innerHeight) / SHORT_ROW);
+  for (let made = 0; made < lists; made += 1) {
+    const place = document.createElement("section");
+    document.body.append(place);
+    onTestFinished(() => {
+      place.remove();
+    });
+    await renderCovers({ columns: 1, rows, baseElement: place });
+  }
+  const drawnInAll = () =>
+    document.querySelectorAll("section li[aria-posinset]").length;
+  const atFirst = drawnInAll();
+  let most = 0;
+
+  for (let taken = 0; taken < 8; taken += 1) {
+    window.scrollBy(0, window.innerHeight * 0.45);
+    await nextFrame();
+    await nextFrame();
+    most = Math.max(most, drawnInAll());
+  }
+
+  const screenOfRows = Math.ceil(window.innerHeight / SHORT_ROW) + 1;
+  expect(most).toBeLessThanOrEqual(atFirst + 2 * screenOfRows);
+});
+
 test("asks for more items while the last to have come are still screens away", async () => {
   const onNearEnd = vi.fn();
   const { gap } = await renderCovers({

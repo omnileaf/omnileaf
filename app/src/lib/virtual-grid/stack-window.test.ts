@@ -292,6 +292,23 @@ test.each([
   },
 );
 
+test.each([
+  { where: "above", seen: { top: 900, bottom: 1200 }, start: 3, end: 5 },
+  { where: "below", seen: { top: -900, bottom: -300 }, start: 0, end: 2 },
+])(
+  "draws no more than the nearest rows of a list far $where the screen, however far ahead it draws",
+  ({ seen, start, end }) => {
+    const window = stackWindow(
+      heightsOf([false, false, false, false, false]),
+      seen,
+      { above: 4, below: 4 },
+      { keepsNearest: true },
+    );
+
+    expect([window.start, window.end]).toEqual([start, end]);
+  },
+);
+
 test("estimates headings not yet drawn from the heading stride alone", () => {
   const heights = new RowHeights(
     layoutOf(runsOf(1, 1)),
