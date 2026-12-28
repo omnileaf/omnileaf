@@ -10,7 +10,6 @@
     CardTitle,
   } from "#lib/components/ui/card/index.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
-  import { readingTime } from "#lib/history/reading-time.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
@@ -27,6 +26,7 @@
     type ContinueProgress,
     type ContinueWords,
     longStripWhere,
+    withSeriesTimeLeft,
   } from "./continue-card.ts";
   import ContinueLink from "./ContinueLink.svelte";
 
@@ -75,10 +75,7 @@
   function withTimeLeft(place: string): string {
     return progress.secondsLeft === null || !smartFeatures.showsTimeLeft
       ? place
-      : m.series_time_left({
-          where: place,
-          time: readingTime(progress.secondsLeft),
-        });
+      : withSeriesTimeLeft(place, progress.secondsLeft);
   }
 
   function where(book: SeriesBook | null): string {

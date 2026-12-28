@@ -1,3 +1,7 @@
+import {
+  readingTime,
+  wholeHoursAndMinutes,
+} from "#lib/history/reading-time.ts";
 import type { SeriesBook, SeriesOverview } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { missingVolumeCount } from "#lib/series-sections/book-number-words.ts";
@@ -59,6 +63,13 @@ export function countedByVolumes(
         },
         words: VOLUMES_CONTINUE_WORDS,
       };
+}
+
+export function withSeriesTimeLeft(where: string, secondsLeft: number): string {
+  const { hours, minutes } = wholeHoursAndMinutes(secondsLeft);
+  return hours === 0 && minutes === 0
+    ? m.series_time_left_short({ where })
+    : m.series_time_left({ where, time: readingTime(secondsLeft) });
 }
 
 const HOW_FAR_IN: readonly {
