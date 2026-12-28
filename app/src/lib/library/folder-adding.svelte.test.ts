@@ -330,3 +330,27 @@ test("discards a cancelled import and early results from unrelated scans", async
 
   expect(adding.orderOffers).toEqual([]);
 });
+
+test("shows an add as under way until the page may move, then how it went", async () => {
+  const movable = Promise.withResolvers<undefined>();
+  const adding = new FolderAdding(
+    () => Promise.resolve({ status: "ok", data: null }),
+    () => new Notices(),
+    {
+      untilMovable: async () => {
+        await movable.promise;
+      },
+    },
+  );
+
+  const added = adding.add();
+  await vi.waitFor(() => {
+    expect(adding.isAdding).toBe(true);
+  });
+  await new Promise((resolve) => setTimeout(resolve));
+  const whilePressed = adding.isAdding;
+  movable.resolve(undefined);
+  await added;
+
+  expect([whilePressed, adding.isAdding]).toEqual([true, false]);
+});

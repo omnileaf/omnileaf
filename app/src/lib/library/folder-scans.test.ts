@@ -14,6 +14,7 @@ import {
   type Heard,
   oneHeard,
   type ScanId,
+  scansOnceMovable,
 } from "./folder-scans";
 import type { FolderList } from "./library-folders.svelte";
 import { Rescans } from "./rescans.svelte";
@@ -405,3 +406,29 @@ test.each([null, undefined, 3, "folders", [null], [{ scan: 1 }]])(
     ]);
   },
 );
+
+test("tells what it read and heard in turn, once the page may move", async () => {
+  const source = new HeldSource();
+  const movable = Promise.withResolvers<undefined>();
+  const follower = new HeardStates();
+  followFolderScans(
+    scansOnceMovable(source, async () => {
+      await movable.promise;
+    }),
+    [follower],
+  );
+  source.listened();
+  await settled();
+  const read = rescanOf(COMICS, 1, 1, READING);
+  const live = rescanOf(MANGA, 2, 1, READING);
+  source.answerRead([read]);
+  source.told({ kind: "one", state: live });
+  await settled();
+  const whilePressed = [...follower.heard];
+
+  movable.resolve(undefined);
+  await settled();
+
+  expect(whilePressed).toEqual([]);
+  expect(follower.heard).toEqual([live, read, live, read]);
+});

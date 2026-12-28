@@ -58,6 +58,7 @@
   import {
     CORE_FOLDER_SCANS,
     followFolderScans,
+    scansOnceMovable,
   } from "#lib/library/folder-scans.ts";
   import { readMovedHome } from "#lib/library/read-moved-home.ts";
   import { SkeletonDelay } from "#lib/library/skeleton-delay.svelte.ts";
@@ -105,10 +106,12 @@
     resumingAt ?? page.state.firstLaunchStep ?? "welcome",
   );
 
+  const presses = new Presses();
+  const untilMovable = (): Promise<void> => presses.over();
   const folders = new LibraryFolders(
-    commands.libraryFolders,
-    commands.removeLibraryFolder,
-    commands.libraryFolderVisibleBookCount,
+    presses.heldBack(commands.libraryFolders),
+    presses.heldBack(commands.removeLibraryFolder),
+    presses.heldBack(commands.libraryFolderVisibleBookCount),
   );
 
   const causes = new FolderCauses(askMissingFolders);
@@ -174,6 +177,7 @@
   const adding = new FolderAdding(addFolder, () => notices, {
     mayPick: () => pickerQuestion.ask(),
     orders: folderOrderOffers(),
+    untilMovable,
   });
 
   const rescans = new Rescans(
@@ -215,7 +219,6 @@
       (homeBackupMadeOn === undefined || folders.list.kind !== "loading"),
   );
 
-  const presses = new Presses();
   const stepBack = new StepBack(() => {
     window.history.back();
   });
@@ -323,12 +326,16 @@
     });
     const loaded = folders.load();
     void loaded.then(showHomeArrival);
-    const stopScans = followFolderScans(CORE_FOLDER_SCANS, [adding, rescans], {
-      ready: loaded,
-      onEnded: () => {
-        void folders.load();
+    const stopScans = followFolderScans(
+      scansOnceMovable(CORE_FOLDER_SCANS, untilMovable),
+      [adding, rescans],
+      {
+        ready: loaded,
+        onEnded: () => {
+          void folders.load();
+        },
       },
-    });
+    );
     return () => {
       stopScans();
       returning.dispose();
