@@ -4,14 +4,17 @@ use std::{
     io::{self, Read, Seek, SeekFrom},
     path::Path,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use crate::{
-    Details, FileVersion, FormatError,
+    Details, FileVersion, FormatError, RefusedRead,
     error::read_failed,
     unpacking_turns::{SERVED_UNPACKING, UnpackingTurn},
 };
+
+/// How long the app behind a served file may take to answer one read, as long as it may fall silent while it streams a document.
+pub const SERVED_READ_LIMIT: Duration = Duration::from_mins(1);
 
 /// A file this process never reads itself, since a read its provider doesn't answer would hold the thread for good.
 pub trait ServedFile: fmt::Debug + Send {
@@ -66,6 +69,7 @@ struct Reading {
 struct Lost {
     kind: io::ErrorKind,
     message: String,
+    is_refused: bool,
 }
 
 impl From<File> for StoredFile {
@@ -182,6 +186,7 @@ impl From<&io::Error> for Lost {
         Self {
             kind: error.kind(),
             message: error.to_string(),
+            is_refused: RefusedRead::caused(error),
         }
     }
 }
@@ -217,6 +222,9 @@ impl Local {
 
 impl Lost {
     fn error(&self) -> io::Error {
+        if self.is_refused {
+            return RefusedRead::error(self.message.clone());
+        }
         io::Error::new(self.kind, self.message.clone())
     }
 }
@@ -421,6 +429,37 @@ mod tests {
                 "{name}: {failures:?}"
             );
         }
+    }
+
+    /// A file its storage turns every read of down.
+    #[derive(Debug)]
+    struct TurnedDown;
+
+    impl ServedFile for TurnedDown {
+        fn provider(&self) -> &'static str {
+            "shelf.test"
+        }
+
+        fn size(&self) -> u64 {
+            1
+        }
+
+        fn modified(&self) -> Option<SystemTime> {
+            None
+        }
+
+        fn read_at(&mut self, _offset: u64, _buffer: &mut [u8]) -> io::Result<usize> {
+            Err(RefusedRead::error("an earlier read is unanswered".into()))
+        }
+    }
+
+    #[test]
+    fn tells_a_refused_read_again_as_refused() {
+        let mut file = StoredFile::served(Box::new(TurnedDown));
+
+        let reads = [(); 2].map(|()| file.read(&mut [0]).unwrap_err());
+
+        assert!(reads.iter().all(RefusedRead::caused), "{reads:?}");
     }
 
     #[test]

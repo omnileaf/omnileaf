@@ -4,16 +4,20 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, Weak},
+    time::Duration,
 };
 
 use omnileaf_cache::{CacheError, DiskCache, MemoryCache};
 use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading, BookToRead, RootLocator};
-use omnileaf_formats::{Book, Details, FileVersion, FormatError, Storage};
+use omnileaf_formats::{Book, Details, FileVersion, FormatError, SERVED_READ_LIMIT, Storage};
 use omnileaf_imaging::{
     BookSideBorders, ImagingError, PageFormat, Transcoded, crop_side_borders, crop_white_borders,
     page_size, shrink_page, transcode,
 };
-use tokio::sync::oneshot;
+use tokio::{
+    sync::oneshot,
+    time::{Instant, timeout_at},
+};
 
 use crate::{
     BookDamage, BookId, BookPage, Library, LibraryError, OpenedBook, PageCrop, PagePanelCropError,
@@ -29,7 +33,7 @@ use crate::{
     library::BookToOpen,
     library_book::kind_and_numbers,
     library_folder::root_folder,
-    network_share::may_be_in_a_cloud,
+    network_share::{CloudApp, may_be_in_a_cloud},
     open_books::{BookFileAt, LastOpened, OpenBook, OpenBooks, PageAt},
     page_lane::{AskedPageError, PageLane},
     page_panels::PanelAccess,
@@ -37,6 +41,7 @@ use crate::{
         PageSizes, SizeFills, SizeScan, SizeWindow, SolidSizeScan, one_size_read_per_page,
         opening_window, probe_window,
     },
+    per_app::PerApp,
     ready_book::{NextBookJob, PreparedBook, ReadyBook, ReadyBookRequest, ReadyCause, Readying},
     side_borders::{BookLeft, Measuring, book_side_borders},
 };
@@ -65,12 +70,32 @@ pub(crate) struct ServedPage {
 }
 
 pub(crate) struct Pages {
-    lane: PageLane,
-    speculation: Lane<NextBookJob>,
-    size_scan: Lane<SizeScan>,
+    lanes: PerApp<BookLanes>,
+    opening_limit: Duration,
     #[cfg(test)]
     size_scan_observer: Option<crate::page_sizes::SizeScanObserver>,
     shared: Arc<Shared>,
+}
+
+struct BookLanes {
+    pages: PageLane,
+    next_book: Lane<NextBookJob>,
+    sizes: Lane<SizeScan>,
+}
+
+impl BookLanes {
+    fn start(workers: NonZeroUsize) -> io::Result<Self> {
+        Ok(Self {
+            pages: PageLane::start(WORKER_NAME, workers)?,
+            next_book: Lane::start(NEXT_BOOK_WORKER, NonZeroUsize::MIN)?,
+            sizes: Lane::start(SIZE_SCAN_WORKER, NonZeroUsize::MIN)?,
+        })
+    }
+
+    /// Reads an app's pages one at a time, so the one read before a book is left is known.
+    fn of_an_app() -> io::Result<Self> {
+        Self::start(NonZeroUsize::MIN)
+    }
 }
 
 struct Shared {
@@ -200,9 +225,8 @@ impl Pages {
         workers: NonZeroUsize,
     ) -> io::Result<Self> {
         Ok(Self {
-            lane: PageLane::start(WORKER_NAME, workers)?,
-            speculation: Lane::start(NEXT_BOOK_WORKER, NonZeroUsize::MIN)?,
-            size_scan: Lane::start(SIZE_SCAN_WORKER, NonZeroUsize::MIN)?,
+            lanes: PerApp::new(BookLanes::start(workers)?, BookLanes::of_an_app),
+            opening_limit: SERVED_READ_LIMIT,
             #[cfg(test)]
             size_scan_observer: None,
             shared: Arc::new(Shared {
@@ -337,13 +361,14 @@ impl Pages {
         library: &Library,
         mut candidate: BookToOpen,
     ) -> Result<(BookToOpen, Opening, bool), OpenBookError> {
+        let asked_at = Instant::now();
         let mut prepared = self.shared.ready.take(BookId(candidate.found.id));
         let mut first_failure = None;
         let has_explicit_copy = library.opened_file_in_storage(candidate.found.id).is_some();
         loop {
             let verify = has_explicit_copy || first_failure.is_some();
             match self
-                .open_catalog_copy(library, &candidate, prepared.take(), verify)
+                .open_in_turn(library, &candidate, prepared.take(), (verify, asked_at))
                 .await
             {
                 Ok((opened, filled)) => return Ok((candidate, opened, filled)),
@@ -368,10 +393,53 @@ impl Pages {
         }
     }
 
-    async fn open_catalog_copy(
+    /// Opens the copy apart from the reads of every other app, and gives up when it has to wait behind a read of its own app for as long as one read of it may take.
+    async fn open_in_turn(
         &self,
         library: &Library,
         to_open: &BookToOpen,
+        prepared: Option<PreparedBook>,
+        (verify, asked_at): (bool, Instant),
+    ) -> Result<(Opening, bool), OpenBookError> {
+        let found = &to_open.found;
+        let file = BookFileAt {
+            book: found.id,
+            rev: found.rev,
+        };
+        let app = CloudApp::behind(&found.root);
+        let lanes = self.lanes.of(app.as_ref());
+        for others in self.lanes.every() {
+            others.pages.supersede_other_books(file);
+            if !Arc::ptr_eq(&others, &lanes) {
+                others.pages.stop_reading_ahead();
+            }
+        }
+        let is_next = app.is_none() || lanes.pages.turn_to(file);
+        self.shared.last_opened.record(file);
+        let opening = self.open_catalog_copy(library, (to_open, &lanes), prepared, verify);
+        if is_next {
+            return opening.await;
+        }
+        timeout_at(asked_at + self.opening_limit, opening)
+            .await
+            .unwrap_or_else(|_| {
+                Err(unreadable_copy(
+                    found,
+                    FormatError::Read {
+                        path: found.location.clone(),
+                        source: io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            "the app still has a book opened before this one to read",
+                        ),
+                    },
+                ))
+            })
+    }
+
+    async fn open_catalog_copy(
+        &self,
+        library: &Library,
+        (to_open, lanes): (&BookToOpen, &BookLanes),
         prepared: Option<PreparedBook>,
         verify: bool,
     ) -> Result<(Opening, bool), OpenBookError> {
@@ -380,10 +448,8 @@ impl Pages {
             book: found.id,
             rev: found.rev,
         };
-        self.lane.supersede_other_books(file);
-        self.shared.last_opened.record(file);
         let prepared = self
-            .try_prepared(found, library, prepared.filter(|_| !verify))
+            .try_prepared(found, (library, lanes), prepared.filter(|_| !verify))
             .await?
             .map(|mut prepared| {
                 prepared.opened = self
@@ -400,7 +466,10 @@ impl Pages {
         let opening = match prepared {
             Some(prepared) => Opening::from_prepared(prepared, filled, found.reading)
                 .map_err(|source| unreadable_copy(found, source))?,
-            None => self.open_afresh(library, to_open, filled, verify).await?,
+            None => {
+                self.open_afresh((library, lanes), to_open, filled, verify)
+                    .await?
+            }
         };
         Ok((opening, is_filled))
     }
@@ -408,7 +477,7 @@ impl Pages {
     async fn try_prepared(
         &self,
         found: &BookToRead,
-        library: &Library,
+        (library, lanes): (&Library, &BookLanes),
         prepared: Option<PreparedBook>,
     ) -> Result<Option<PreparedBook>, LaneStopped> {
         let Some(prepared) = prepared.filter(|prepared| {
@@ -423,8 +492,9 @@ impl Pages {
         let Some(located) = library.book_file(found) else {
             return Ok(None);
         };
-        self.lane
-            .run(move || {
+        lanes
+            .pages
+            .run(prepared.opened.file, move || {
                 (located.path == prepared.path
                     && file_version(&located).is_some_and(|version| version == prepared.version))
                 .then_some(prepared)
@@ -434,7 +504,7 @@ impl Pages {
 
     async fn open_afresh(
         &self,
-        library: &Library,
+        (library, lanes): (&Library, &BookLanes),
         BookToOpen { found, .. }: &BookToOpen,
         filled: Option<PageSizes>,
         verify: bool,
@@ -459,8 +529,9 @@ impl Pages {
         let stamp = found.file_stamp;
         let use_checked_open =
             verify || found.needs_verification || found.file == BookFileId::UNSTORED;
-        self.lane
-            .run(move || {
+        lanes
+            .pages
+            .run(file, move || {
                 let opened = shared
                     .books
                     .catalog_file(file, &located, use_checked_open)
@@ -492,8 +563,8 @@ impl Pages {
             () = readying.settling().settled() => return,
             job = self.ready_job(library, request, readying) => job,
         };
-        if let Some(job) = job {
-            let discarded = self.speculation.queue(|queue| {
+        if let Some((lanes, job)) = job {
+            let discarded = lanes.next_book.queue(|queue| {
                 if readying.is_dropped() {
                     Some(job)
                 } else {
@@ -535,7 +606,7 @@ impl Pages {
         library: &Library,
         request: ReadyBookRequest,
         readying: &Readying,
-    ) -> Option<Job> {
+    ) -> Option<(Arc<BookLanes>, Job)> {
         let found = library.book_to_read(request.book).await.inspect_err(|error| {
             tracing::debug!(error = %describe_error(error), "leave a book unready that can't be found");
         }).ok()??;
@@ -565,9 +636,11 @@ impl Pages {
             stamp: found.file_stamp,
         };
         let shared = Arc::clone(&self.shared);
-        Some(readying.settling_job(move |readying| {
+        let lanes = self.lanes.of(located.app.as_ref());
+        let job = readying.settling_job(move |readying| {
             shared.prepare(&located, ready, &|| readying.is_dropped())
-        }))
+        });
+        Some((lanes, job))
     }
 
     pub(crate) fn drop_ready_book(&self, generation: u64) {
@@ -581,10 +654,11 @@ impl Pages {
         sizes: PageSizes,
         window: SizeWindow,
     ) {
+        let lanes = self.lanes.of(opened.app());
         if opened.size_scan().is_some() {
             let shared = Arc::clone(&self.shared);
             let opened = opened.clone();
-            self.size_scan.queue(|queue| {
+            lanes.sizes.queue(|queue| {
                 if !shared.last_opened.is_other_than(opened.file) && !opened.is_displaced() {
                     let scan = SolidSizeScan {
                         sizes,
@@ -601,8 +675,10 @@ impl Pages {
         } else {
             let (sender, receiver) = oneshot::channel();
             self.shared.size_fills.insert(opened.file, file, receiver);
-            self.lane
-                .read_sizes(one_size_read_per_page(opened, sizes, &window, sender));
+            lanes.pages.read_sizes(
+                opened.file,
+                one_size_read_per_page(opened, sizes, &window, sender),
+            );
         }
     }
 
@@ -652,8 +728,10 @@ impl Pages {
                     };
                     let shared = Arc::clone(&self.shared);
                     let sessions = Arc::clone(&library.panel_sessions);
-                    self.lane
-                        .run(move || {
+                    self.lanes
+                        .of(stored.app.as_ref())
+                        .pages
+                        .run(file, move || {
                             let opened = shared.books.catalog_file(
                                 file,
                                 &stored,
@@ -680,7 +758,9 @@ impl Pages {
         } else {
             let shared = Arc::clone(&self.shared);
             let reading = opened.clone();
-            self.lane
+            self.lanes
+                .of(opened.app())
+                .pages
                 .read_page(page.path, move || {
                     let _foreground = reading.reserve_foreground_read();
                     shared.serve(&reading, page)
@@ -791,7 +871,9 @@ impl Pages {
         let sessions = Arc::clone(&library.panel_sessions);
         let archive = opened.clone();
         let result = self
-            .lane
+            .lanes
+            .of(opened.app())
+            .pages
             .read_page(path, move || -> Result<_, PagePanelsError> {
                 let still_open = || {
                     !reading.is_closed()
@@ -879,7 +961,10 @@ impl Pages {
             })
             .collect();
         drop(memory);
-        self.lane.prefetch(jobs);
+        self.lanes
+            .of(opened.app())
+            .pages
+            .prefetch(opened.file, jobs);
     }
 }
 
@@ -1554,6 +1639,9 @@ fn written_direction(book: &mut Book) -> Result<WrittenDirection, FormatError> {
 }
 
 #[cfg(test)]
+mod silent_app_tests;
+
+#[cfg(test)]
 mod tests {
     use std::{
         ffi::OsStr,
@@ -1614,6 +1702,15 @@ mod tests {
         }
     }
 
+    fn any_book() -> BookFileAt {
+        BookFileAt {
+            book: omnileaf_sync_proto::BookId::local(
+                &Fingerprint::pmf1([ImageEntry { crc32: 9, size: 9 }]).unwrap(),
+            ),
+            rev: 1,
+        }
+    }
+
     fn folder_book(folder: &ScratchFolder) -> PathBuf {
         for index in 0..FOLDER_PAGES {
             folder.write(
@@ -1668,6 +1765,7 @@ mod tests {
             let stored = |path: &str| FileInStorage {
                 storage: Arc::clone(&storage),
                 path: folder.path().join(path),
+                app: None,
             };
             let previous = pages.shared.books.open(file, &stored(&old)).unwrap();
             let actual = pages
@@ -1873,8 +1971,9 @@ mod tests {
             .unwrap(),
         );
         let opened = pages.open_book(&library, book, Vec::new()).await.unwrap();
-        pages.lane.prefetch(Vec::new());
-        pages.lane.run(|| ()).await.unwrap();
+        let lanes = pages.lanes.of(None);
+        lanes.pages.prefetch(any_book(), Vec::new());
+        lanes.pages.run(any_book(), || ()).await.unwrap();
 
         omnileaf_db::rusqlite::Connection::open(home.join("library.sqlite"))
             .unwrap()
@@ -1894,7 +1993,7 @@ mod tests {
         };
         has_reached.recv_timeout(WAIT).unwrap();
 
-        let lane_finished = pages.lane.run(|| ());
+        let lane_finished = lanes.pages.run(any_book(), || ());
         let mut queued = Box::pin(lane_finished);
         let lane_stayed_busy = tokio::time::timeout(Duration::from_millis(50), &mut queued)
             .await
@@ -1921,6 +2020,7 @@ mod tests {
         let stored = FileInStorage {
             storage: Arc::clone(&storage) as Arc<dyn Storage>,
             path: folder_book(&folder),
+            app: None,
         };
         let pages = Pages::with_workers(
             folder.path().join("transcodes"),
@@ -1944,7 +2044,9 @@ mod tests {
         let reading = opened.clone();
 
         let asked = pages
-            .lane
+            .lanes
+            .of(None)
+            .pages
             .read_page(page.path, move || shared.serve(&reading, page));
         release.send(()).unwrap();
         asked.await.unwrap().unwrap();
@@ -2653,6 +2755,7 @@ mod tests {
         FileInStorage {
             storage: Arc::new(LocalStorage),
             path: folder.write("book.cbz", &cbz(&entries, Compression::Stored).unwrap()),
+            app: None,
         }
     }
 
@@ -2720,12 +2823,13 @@ mod tests {
                 &FileInStorage {
                     storage: Arc::new(LocalStorage),
                     path: folder_book(&folder),
+                    app: None,
                 },
             )
             .unwrap();
         let page = demanded.page(0).unwrap();
         let shared = Arc::clone(&pages.shared);
-        pages.speculation.queue(|queue| {
+        pages.lanes.of(None).next_book.queue(|queue| {
             queue.0 = Some(Box::new(move || {
                 let _prepared = shared.prepare(&stored, ready, &|| false);
             }));
@@ -2736,7 +2840,9 @@ mod tests {
         let demand = tokio::time::timeout(
             WAIT,
             pages
-                .lane
+                .lanes
+                .of(None)
+                .pages
                 .read_page(page.path, move || shared.serve(&demanded, page)),
         )
         .await;

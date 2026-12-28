@@ -3,7 +3,7 @@ mod android_importing;
 pub use android_importing::AndroidImport;
 
 use std::{
-    collections::{BTreeMap, btree_map},
+    collections::{BTreeMap, BTreeSet, btree_map},
     fs, io, mem,
     ops::ControlFlow,
     path::{Path, PathBuf},
@@ -19,13 +19,13 @@ use omnileaf_db::{
     adult_content::{book_rating, set_adult_content},
     catalog::{
         AndroidTree, AppleBookmark, BookCopyCursor, BookFileId, BookFileToRemove, BookListing,
-        BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
+        BookToRead, Cover, LibraryRoot, MovesSoFar, NewRoot, PageDimensions, PageRequest, PageSize,
         PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
         SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, StandInKind as StoredKind,
-        TreeUri, add_root, book_bookmarks, book_copy_after, book_file_root, book_to_read,
-        bookmarked_roots, category_series_count, category_series_page, categoryless_series_count,
-        categoryless_series_page, choose_root_again, cover_location, emptied_series_place,
-        filter_choices as stored_filter_choices, folder_group_series_count,
+        TreeUri, UnfinishedMoves, add_root, book_bookmarks, book_copy_after, book_file_root,
+        book_to_read, bookmarked_roots, category_series_count, category_series_page,
+        categoryless_series_count, categoryless_series_page, choose_root_again, cover_location,
+        emptied_series_place, filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, in_one_read, library_root, library_roots,
         mark_root_available, mark_root_unavailable, missing_root_of_book, missing_root_of_series,
@@ -78,6 +78,7 @@ use crate::{
     adult_content::{AdultSeen, AdultView},
     android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
+    catalog_turns::CatalogTurns,
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
     file_disposal::{DisposalFailure, FileDisposal, FileFate},
@@ -88,7 +89,7 @@ use crate::{
     library_book::kind_and_numbers,
     library_changes::CatalogWritten,
     library_folder::{FolderShown, folder_location, root_folder},
-    library_layout::folder_name,
+    library_layout::{Layout, folder_name},
     library_removal::{
         Expanded, RemovalRoot, RemovedBooks, expand, preview as removal_preview, removal_of,
     },
@@ -100,24 +101,25 @@ use crate::{
     macos_share::share_address_in_mount_table,
     missing_folder::{MissingRoot, Places},
     moved_home::{move_home, settle_home},
-    network_share::unreachable_share_of,
+    network_share::{CloudApp, unreachable_share_of},
     open_books::BookFileAt,
     opened_file::OpenedFiles,
     own_places::{OwnPlaces, PrivatePlaces, ReadersStorage},
     page_panels::PanelSessions,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
-    rescan::{Rescan, SeriesRenames, rescan},
+    rescan::{CutShort, Refusal, Rescan, RescanWork, SeriesRenames, rescan},
     rescan_conditions::{RescanConditions, Storage},
     rescan_schedule::{Check, RescanSchedule},
     saturating_u32::saturating_u32,
-    scan::{find_books_in, scan, walk},
+    scan::{FirstScan, Unfinished, find_books_in, scan_until, walk},
     scan_counts::Uncounted,
     scan_target::{OpenRoot, Target},
     series_details::shown_details,
     series_overview::SeriesDetailSources,
     stand_ins::found,
     tree_standing::{BeingRead, TreeStandings},
+    unfinished_scans::{UnfinishedScan, UnfinishedScans},
 };
 
 pub(crate) const DATABASE_FILE: &str = "library.sqlite";
@@ -182,7 +184,9 @@ pub struct Library {
     pub(crate) panel_sessions: Arc<PanelSessions>,
     pub(crate) reader_lifecycle: tokio::sync::Mutex<()>,
     pub(crate) recent_undo: crate::library_undo::RecentUndo,
-    catalog_change_lock: Arc<Mutex<()>>,
+    catalog_turns: CatalogTurns,
+    unfinished_scans: UnfinishedScans,
+    unfinished_moves: UnfinishedMoves,
     bookmark_change_lock: Arc<Mutex<()>>,
     schedule: sync::Mutex<RescanSchedule>,
     schedule_gate: watch::Sender<ScheduleGate>,
@@ -206,6 +210,9 @@ struct RescanRequest {
     removed_books: RemovedBooks,
     kept: ResultKept,
     series_renames: SeriesRenames,
+    /// How many books the scan it finishes had left, of which it must leave fewer to be finished by itself in turn.
+    left_before: Option<u32>,
+    read_last: BTreeSet<PathBuf>,
 }
 
 impl RescanRequest {
@@ -213,11 +220,85 @@ impl RescanRequest {
         removed_books: RemovedBooks::LeftOut,
         kept: ResultKept::Never,
         series_renames: SeriesRenames::Detect,
+        left_before: None,
+        read_last: BTreeSet::new(),
     };
-    const CHOSEN_AGAIN: Self = Self {
-        series_renames: SeriesRenames::Skip,
-        ..Self::UNASKED
-    };
+
+    fn chosen_again() -> Self {
+        Self {
+            series_renames: SeriesRenames::Skip,
+            ..Self::UNASKED
+        }
+    }
+
+    fn bringing_back_under(folders: Vec<PathBuf>) -> Self {
+        Self {
+            removed_books: RemovedBooks::bringing_back_under(folders),
+            ..Self::UNASKED
+        }
+    }
+
+    fn bringing_all_back() -> Self {
+        Self::bringing_back_under(vec![PathBuf::new()])
+    }
+
+    fn finishing(scan: UnfinishedScan) -> Self {
+        Self {
+            removed_books: scan.removed_books,
+            kept: scan.kept,
+            series_renames: scan.series_renames,
+            left_before: Some(scan.left),
+            read_last: scan.late,
+        }
+    }
+
+    /// Also does what a scan of the same folder left undone, whose repeat is no longer needed.
+    fn taking_over(self, scan: Option<UnfinishedScan>) -> Self {
+        let Some(scan) = scan else {
+            return self;
+        };
+        Self {
+            removed_books: self.removed_books.and(scan.removed_books),
+            kept: self.kept.or(scan.kept),
+            series_renames: match (self.series_renames, scan.series_renames) {
+                (SeriesRenames::Detect, SeriesRenames::Detect) => SeriesRenames::Detect,
+                _ => SeriesRenames::Skip,
+            },
+            left_before: self.left_before,
+            read_last: scan.late,
+        }
+    }
+
+    fn left_unfinished(&self, left: Left) -> Option<UnfinishedScan> {
+        let got_on = self.left_before.is_none_or(|before| left.books < before);
+        got_on.then(|| UnfinishedScan {
+            removed_books: self.removed_books.clone(),
+            kept: self.kept,
+            series_renames: self.series_renames,
+            left: left.books,
+            late: self.read_last.union(&left.late).cloned().collect(),
+            refused_by: left.refused_by,
+        })
+    }
+}
+
+/// The books a scan left unread, and the storage to wait for when that refused to be read.
+struct Left {
+    books: u32,
+    late: BTreeSet<PathBuf>,
+    refused_by: Option<Arc<dyn omnileaf_formats::Storage>>,
+}
+
+impl Left {
+    const UNLISTED: Self = Self::by_giving_way(u32::MAX);
+
+    const fn by_giving_way(books: u32) -> Self {
+        Self {
+            books,
+            late: BTreeSet::new(),
+            refused_by: None,
+        }
+    }
 }
 
 /// A folder's turn to be read, with the lock that lets no other scan run beside it.
@@ -285,6 +366,15 @@ pub enum LibraryError {
         path: PathBuf,
         #[source]
         source: io::Error,
+    },
+    #[error("read on in folder {}, which answers nothing any more, with {unread} books left", path.display())]
+    FolderFellSilent { path: PathBuf, unread: u32 },
+    #[error("read on in folder {}, whose storage still waits for an earlier read, with {left} books left", path.display())]
+    FolderReadsRefused {
+        path: PathBuf,
+        unread: u32,
+        left: u32,
+        late: BTreeSet<PathBuf>,
     },
     #[error("library folder {id} isn't in the library")]
     FolderNotFound { id: FolderId },
@@ -515,7 +605,7 @@ impl Library {
     async fn restore_guards(&self) -> RestoreGuards {
         RestoreGuards {
             _turn: crate::library_backup::take_backup_turn().await,
-            _catalog: Arc::clone(&self.catalog_change_lock).lock_owned().await,
+            _catalog: self.catalog_turns.take_owned().await,
             _bookmarks: Arc::clone(&self.bookmark_change_lock).lock_owned().await,
         }
     }
@@ -655,7 +745,9 @@ impl Library {
             reader_lifecycle: tokio::sync::Mutex::default(),
             recent_undo: crate::library_undo::RecentUndo::default(),
             store,
-            catalog_change_lock: Arc::new(Mutex::new(())),
+            catalog_turns: CatalogTurns::default(),
+            unfinished_scans: UnfinishedScans::default(),
+            unfinished_moves: UnfinishedMoves::default(),
             bookmark_change_lock: Arc::new(Mutex::new(())),
             schedule: sync::Mutex::default(),
             schedule_gate: watch::Sender::new(ScheduleGate::default()),
@@ -722,7 +814,7 @@ impl Library {
     #[tracing::instrument(skip_all)]
     pub async fn move_home_to_tree(&self, tree: AndroidTree) -> Result<FolderId, LibraryError> {
         self.readable_tree(&tree).await?;
-        let _scanning = self.catalog_change_lock.lock().await;
+        let _scanning = self.catalog_turns.take().await;
         let added_at_ms = self.now_ms();
         let home = RootLocator::AndroidTree(tree);
         let id = self
@@ -793,9 +885,9 @@ impl Library {
         let scan = self.folder_scans.start(starter.adding(), starter.kept());
         let id = scan.id();
         let read = folder.clone();
-        let added = self
-            .read_added_folder(folder, starter, |progress| scan.step(&progress))
-            .await;
+        let added =
+            Box::pin(self.read_added_folder(folder, starter, |progress| scan.step(&progress)))
+                .await;
         self.let_reading_tree_go(&read);
         scan.added(&added);
         (id, added)
@@ -817,19 +909,24 @@ impl Library {
                 source: io::ErrorKind::Unsupported.into(),
             });
         };
-        let _scanning = self.catalog_change_lock.lock().await;
+        let _scanning = self.catalog_turns.take().await;
         on_progress(ScanProgress::Adding {
             name: folder_name(&folder),
             location: folder_location(&locator),
         });
         on_progress(ScanProgress::Finding { found: 0 });
         let standing_before = self.standing_before_scan(&locator).await;
-        let layout = find_books_in(
-            Arc::clone(&files.storage),
-            files.folder.clone(),
-            &mut on_progress,
-        )
-        .await?;
+        let storage = Arc::clone(&files.storage);
+        let finding = find_books_in(Arc::clone(&storage), files.folder.clone(), &mut on_progress);
+        let layout = self
+            .unless_wanted_from_silent(&storage, finding)
+            .await
+            .unwrap_or_else(|| {
+                Err(LibraryError::FolderUnreadable {
+                    path: files.folder.clone(),
+                    source: io::ErrorKind::TimedOut.into(),
+                })
+            })?;
         let LinkedRoot {
             id: root,
             replaced,
@@ -840,20 +937,30 @@ impl Library {
         let linked = (kind == RootKind::Linked && offers_order).then_some(FolderId(root));
         let target = self.target(root, RootKind::Linked, files).await?;
         if replaced || !is_new {
-            let result = rescan(
-                &self.store,
-                target,
-                layout,
-                &RemovedBooks::BringingBackUnder(vec![PathBuf::new()]),
-                SeriesRenames::Detect,
-                self.noting_writes(on_progress),
-            )
-            .await?;
-            self.note_availability(root, &locator, None, standing_before, &result.outcome)
+            let unfinished = self.unfinished_scans.take(FolderId(root));
+            let how = RescanRequest::bringing_all_back().taking_over(unfinished);
+            let result = self
+                .rescan_unless_wanted(target, layout, &how, on_progress)
                 .await?;
+            let changes = match (result.cut_short, result.outcome) {
+                (Some(cut_short), _) => {
+                    self.note_cut_short(root, &cut_short, None).await?;
+                    Some(crate::FileChanges {
+                        unreadable_books: Some(cut_short.unread()),
+                        ..crate::FileChanges::default()
+                    })
+                }
+                (None, outcome) => {
+                    self.note_availability(root, &locator, None, standing_before, &outcome)
+                        .await?;
+                    match outcome {
+                        RescanOutcome::Rescanned(changes) => Some(changes),
+                        RescanOutcome::Unreachable | RescanOutcome::FoundEmpty => None,
+                    }
+                }
+            };
             self.note_catalog_written();
-            let (changes, series, books) = if let RescanOutcome::Rescanned(changes) = result.outcome
-            {
+            let (changes, series, books) = if let Some(changes) = changes {
                 let (series, books) = self
                     .store
                     .database()
@@ -879,9 +986,13 @@ impl Library {
                 skipped_types: result.skipped_types,
             });
         }
-        let mut result = scan(&self.store, target, layout, self.noting_writes(on_progress)).await?;
-        result.folder = linked;
-        Ok(result)
+        let found = self
+            .scan_unless_wanted(target, layout, starter.kept(), || false, on_progress)
+            .await?;
+        Ok(FolderScan {
+            folder: linked,
+            ..found
+        })
     }
 
     pub async fn folders(&self, after: Option<FolderCursor>) -> Result<FolderPage, LibraryError> {
@@ -3102,7 +3213,7 @@ impl Library {
             .await?;
         let rescan = match chosen {
             RootChoice::Same => RescanRequest::UNASKED,
-            RootChoice::Substituted => RescanRequest::CHOSEN_AGAIN,
+            RootChoice::Substituted => RescanRequest::chosen_again(),
             RootChoice::AlreadyLinked => return Err(LibraryError::FolderAlreadyInLibrary { id }),
         };
         self.tree_standings.forget_failed_scan(id.0);
@@ -3113,7 +3224,7 @@ impl Library {
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn remove_folder(&self, id: FolderId) -> Result<(), LibraryError> {
-        let _scanning = self.catalog_change_lock.lock().await;
+        let _scanning = self.catalog_turns.take().await;
         let database = self.store.database();
         let root = database
             .read(move |connection| library_root(connection, id.0))
@@ -3122,6 +3233,8 @@ impl Library {
             .write(move |transaction| remove_root(transaction, id.0))
             .await?;
         self.let_reading_tree_go(&root.locator);
+        self.unfinished_scans.forget(id);
+        self.unfinished_moves.forget(id.0);
         self.android_imports.forget_link(id);
         self.note_catalog_written();
         Ok(())
@@ -3146,17 +3259,19 @@ impl Library {
         targets: &[RemovalTarget],
         fate: FileFate<'_, impl FileDisposal>,
     ) -> Result<RemovalReport, LibraryError> {
-        let _scanning = self.catalog_change_lock.lock().await;
+        let _scanning = self.catalog_turns.take().await;
         let targets = targets.to_vec();
         let Expanded { books, series_held } = self
             .store
             .database()
             .read(move |connection| expand(connection, &targets))
             .await?;
+        let to_remove = books.clone();
         let removed = self
             .store
-            .write(move |writer| writer.remove_books_from_library(&books))
+            .write(move |writer| writer.remove_books_from_library(&to_remove))
             .await?;
+        self.unfinished_scans.leave_out(&books);
         self.note_catalog_written();
         let files = match fate {
             FileFate::Keep => Vec::new(),
@@ -3189,7 +3304,7 @@ impl Library {
     async fn reading_in<'a>(&'a self, turn: BeingRead<'a>) -> Reading<'a> {
         Reading {
             turn,
-            scanning: self.catalog_change_lock.lock().await,
+            scanning: self.catalog_turns.take().await,
         }
     }
 
@@ -3210,10 +3325,7 @@ impl Library {
         copied: Vec<PathBuf>,
     ) -> Result<FolderRescan, LibraryError> {
         let reading = self.reading_in(self.tree_standings.reading(id.0)).await;
-        let how = RescanRequest {
-            removed_books: RemovedBooks::BringingBackUnder(copied),
-            ..RescanRequest::UNASKED
-        };
+        let how = RescanRequest::bringing_back_under(copied);
         self.rescan_while_scanning(id, reading, how).await.1
     }
 
@@ -3251,7 +3363,7 @@ impl Library {
                 );
                 break;
             }
-            let Ok(scanning) = self.catalog_change_lock.try_lock() else {
+            let Some(scanning) = self.catalog_turns.try_take() else {
                 tracing::debug!("leave the folders whose turn came until no other scan runs");
                 break;
             };
@@ -3292,7 +3404,47 @@ impl Library {
             .send_if_modified(|gate| mem::replace(&mut gate.is_book_open, is_open) != is_open);
     }
 
+    /// Also finishes the scans that gave way to other work, whether or not folders are rescanned on a schedule.
     pub async fn rescan_on_schedule<F: Future<Output = ()>>(
+        &self,
+        conditions: &impl RescanConditions,
+        before_rescanning: impl FnMut() -> F,
+    ) {
+        tokio::join!(
+            self.rescan_folders_as_they_come_due(conditions, before_rescanning),
+            self.finish_scans_that_gave_way(),
+        );
+    }
+
+    /// Reads such a folder again as soon as its app answers, nobody waits for the library and no book is open.
+    async fn finish_scans_that_gave_way(&self) {
+        let mut schedule_gate = self.schedule_gate.subscribe();
+        loop {
+            self.unfinished_scans.wait_for_ready().await;
+            if schedule_gate
+                .wait_for(|gate| !gate.is_book_open)
+                .await
+                .is_err()
+            {
+                return;
+            }
+            let scanning = self.catalog_turns.take_after_others().await;
+            let Some((id, unfinished)) = self.unfinished_scans.take_ready() else {
+                continue;
+            };
+            let reading = Reading {
+                turn: self.tree_standings.reading(id.0),
+                scanning,
+            };
+            let how = RescanRequest::finishing(unfinished);
+            let (_, rescan) = self.rescan_while_scanning(id, reading, how).await;
+            if let Err(error) = unless_removed(rescan) {
+                tracing::warn!(folder = %id, error = %describe_error(&error), "finish the scan of a folder that gave way");
+            }
+        }
+    }
+
+    async fn rescan_folders_as_they_come_due<F: Future<Output = ()>>(
         &self,
         conditions: &impl RescanConditions,
         mut before_rescanning: impl FnMut() -> F,
@@ -3328,14 +3480,18 @@ impl Library {
             turn,
             scanning: _scanning,
         } = reading;
+        let how = how.taking_over(self.unfinished_scans.take(id));
         let scan = self
             .folder_scans
             .start(folder_scans::rescanning(id), how.kept);
         let scan_id = scan.id();
-        let rescanned = self
-            .rescan_root(id, turn, &how, |progress| scan.step(&progress))
-            .await;
-        scan.rescanned(&rescanned);
+        let rescanned =
+            Box::pin(self.rescan_root(id, turn, &how, |progress| scan.step(&progress))).await;
+        if rescanned.is_ok() && self.unfinished_scans.leaves_result_to_repeat(id) {
+            scan.left_to_its_repeat();
+        } else {
+            scan.rescanned(&rescanned);
+        }
         (scan_id, rescanned)
     }
 
@@ -3362,15 +3518,19 @@ impl Library {
             RescanOutcome::Unreachable.into()
         };
         self.let_reading_tree_go(&root.locator);
-        let is_told = self
-            .note_availability(
+        let is_told = if let Some(cut_short) = &rescan.cut_short {
+            self.note_cut_short(root.id, cut_short, root.unavailable_since_ms)
+                .await?
+        } else {
+            self.note_availability(
                 root.id,
                 &root.locator,
                 root.unavailable_since_ms,
                 standing_before,
                 &rescan.outcome,
             )
-            .await?;
+            .await?
+        };
         drop(turn);
         if is_told {
             self.note_catalog_written();
@@ -3391,24 +3551,27 @@ impl Library {
         how: &RescanRequest,
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<Rescan, LibraryError> {
-        match walk(
+        let walking = walk(
             Arc::clone(&files.storage),
             files.folder.clone(),
             &mut on_progress,
-        )
-        .await?
-        {
+        );
+        let Some(walked) = self
+            .unless_wanted_from_silent(&files.storage, walking)
+            .await
+        else {
+            self.leave_to_others(FolderId(root), how, Left::UNLISTED);
+            return Ok(Rescan {
+                cut_short: Some(CutShort::BeforeListing),
+                ..RescanOutcome::Unreachable.into()
+            });
+        };
+        match walked? {
             Ok(layout) => {
                 let target = self.target(root, kind, files).await?;
-                let rescanned = rescan(
-                    &self.store,
-                    target,
-                    layout,
-                    &how.removed_books,
-                    how.series_renames,
-                    self.noting_writes(on_progress),
-                )
-                .await?;
+                let rescanned = self
+                    .rescan_unless_wanted(target, layout, how, on_progress)
+                    .await?;
                 let has_lost_books = matches!(
                     &rescanned.outcome,
                     RescanOutcome::Rescanned(changes)
@@ -3426,12 +3589,166 @@ impl Library {
         }
     }
 
+    /// Reads a folder just added, whose books come back even when they had been removed before.
+    async fn scan_unless_wanted(
+        &self,
+        target: Target,
+        layout: Layout,
+        kept: ResultKept,
+        should_stop: impl Fn() -> bool + Clone + Sync + Send + 'static,
+        on_progress: impl FnMut(ScanProgress) + Send,
+    ) -> Result<FolderScan, LibraryError> {
+        let (id, storage) = (FolderId(target.root), Arc::clone(&target.storage));
+        let FirstScan {
+            found,
+            unfinished,
+            has_read_all,
+        } = Box::pin(scan_until(
+            &self.store,
+            target,
+            layout,
+            &self.unfinished_moves.of(id.0),
+            should_stop,
+            self.catalog_turns.wanted_from_silent(&*storage),
+            self.noting_writes(on_progress),
+        ))
+        .await?;
+        if has_read_all {
+            self.unfinished_moves.forget(id.0);
+        }
+        let how = RescanRequest {
+            kept,
+            ..RescanRequest::bringing_all_back()
+        };
+        match unfinished {
+            Some(Unfinished::GaveWay { left }) => {
+                self.leave_to_others(id, &how, Left::by_giving_way(left));
+            }
+            Some(Unfinished::Refused(refusal)) => {
+                self.leave_until_answered(id, &how, refusal, storage);
+            }
+            None => {}
+        }
+        Ok(found)
+    }
+
+    /// Reads a folder again, going on from where the books of each series went in a scan of it that stopped before its end.
+    async fn rescan_unless_wanted(
+        &self,
+        target: Target,
+        layout: Layout,
+        how: &RescanRequest,
+        on_progress: impl FnMut(ScanProgress) + Send,
+    ) -> Result<Rescan, LibraryError> {
+        let root = target.root;
+        let moves = self.unfinished_moves.of(root);
+        let rescanned = self
+            .rescan_going_on_from(moves, target, layout, how, on_progress)
+            .await?;
+        if matches!(rescanned.outcome, RescanOutcome::Rescanned(_)) {
+            self.unfinished_moves.forget(root);
+        }
+        Ok(rescanned)
+    }
+
+    async fn rescan_going_on_from(
+        &self,
+        moves: MovesSoFar,
+        target: Target,
+        layout: Layout,
+        how: &RescanRequest,
+        on_progress: impl FnMut(ScanProgress) + Send,
+    ) -> Result<Rescan, LibraryError> {
+        let (id, storage) = (FolderId(target.root), Arc::clone(&target.storage));
+        let mut unread = 0;
+        let mut on_progress = self.noting_writes(on_progress);
+        let rescanning = Box::pin(rescan(
+            &self.store,
+            target,
+            layout,
+            RescanWork {
+                removed_books: &how.removed_books,
+                series_renames: how.series_renames,
+                read_last: &how.read_last,
+                moves,
+            },
+            |progress| {
+                if let ScanProgress::Reading { scanned, total } = progress {
+                    unread = total.saturating_sub(scanned);
+                }
+                on_progress(progress);
+            },
+        ));
+        if let Some(rescanned) = self.unless_wanted_from_silent(&storage, rescanning).await {
+            if let Ok(Rescan {
+                cut_short:
+                    Some(CutShort::AfterListing {
+                        refusal: Some(refusal),
+                        ..
+                    }),
+                ..
+            }) = &rescanned
+            {
+                self.leave_until_answered(id, how, refusal.clone(), storage);
+            }
+            return rescanned;
+        }
+        self.store.database().settle_volume_counts().await?;
+        self.leave_to_others(id, how, Left::by_giving_way(unread));
+        Ok(Rescan {
+            cut_short: Some(CutShort::AfterListing {
+                unread,
+                refusal: None,
+            }),
+            ..RescanOutcome::Unreachable.into()
+        })
+    }
+
+    /// Does the work unless others wait for the library while the app behind the storage it reads from is silent.
+    async fn unless_wanted_from_silent<T>(
+        &self,
+        storage: &Arc<dyn omnileaf_formats::Storage>,
+        work: impl Future<Output = T>,
+    ) -> Option<T> {
+        tokio::select! {
+            biased;
+            done = work => Some(done),
+            () = self.catalog_turns.wanted_from_silent(&**storage) => None,
+        }
+    }
+
+    fn leave_to_others(&self, id: FolderId, how: &RescanRequest, left: Left) {
+        tracing::warn!(folder = %id, "stop reading a folder whose app is silent, since others wait for the library");
+        self.leave_unfinished(id, how, left);
+    }
+
+    fn leave_until_answered(
+        &self,
+        id: FolderId,
+        how: &RescanRequest,
+        refusal: Refusal,
+        storage: Arc<dyn omnileaf_formats::Storage>,
+    ) {
+        let left = Left {
+            books: refusal.left,
+            late: refusal.late,
+            refused_by: Some(storage),
+        };
+        self.leave_unfinished(id, how, left);
+    }
+
+    fn leave_unfinished(&self, id: FolderId, how: &RescanRequest, left: Left) {
+        if let Some(unfinished) = how.left_unfinished(left) {
+            self.unfinished_scans.note(id, unfinished);
+        }
+    }
+
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn remove_books_of_emptied_folder(
         &self,
         id: FolderId,
     ) -> Result<BooksRemoval, LibraryError> {
-        let _scanning = self.catalog_change_lock.lock().await;
+        let _scanning = self.catalog_turns.take().await;
         let database = self.store.database();
         let root = database
             .read(move |connection| library_root(connection, id.0))
@@ -3442,7 +3759,14 @@ impl Library {
         if root.kind != RootKind::Linked {
             return Ok(BooksRemoval::Kept);
         }
-        match walk(files.storage, files.folder, |_| {}).await? {
+        let walking = walk(Arc::clone(&files.storage), files.folder, |_| {});
+        let walked = self
+            .unless_wanted_from_silent(&files.storage, walking)
+            .await;
+        let Some(walked) = walked else {
+            return Ok(BooksRemoval::Kept);
+        };
+        match walked? {
             Ok(layout) if layout.is_empty() => {}
             Ok(_) => {
                 database
@@ -3515,7 +3839,7 @@ impl Library {
         reopened: Vec<Reopened>,
     ) -> Result<(), LibraryError> {
         let since_ms = self.now_ms();
-        let _scanning = self.catalog_change_lock.lock().await;
+        let _scanning = self.catalog_turns.take().await;
         let changed = self
             .store
             .database()
@@ -3721,6 +4045,35 @@ impl Library {
         }
     }
 
+    /// Takes a folder that was listed as there, however little of it was read, and never one as missing.
+    async fn note_cut_short(
+        &self,
+        root: RootId,
+        cut_short: &CutShort,
+        unavailable_since_ms: Option<i64>,
+    ) -> Result<bool, LibraryError> {
+        match cut_short {
+            CutShort::BeforeListing => Ok(false),
+            CutShort::AfterListing { .. } => self.note_there(root, unavailable_since_ms).await,
+        }
+    }
+
+    async fn note_there(
+        &self,
+        root: RootId,
+        unavailable_since_ms: Option<i64>,
+    ) -> Result<bool, LibraryError> {
+        self.tree_standings.forget_failed_scan(root);
+        if unavailable_since_ms.is_none() {
+            return Ok(false);
+        }
+        self.store
+            .database()
+            .write(move |transaction| mark_root_available(transaction, root))
+            .await?;
+        Ok(true)
+    }
+
     /// Says whether readers of the library are to be told that what it holds of the folder changed.
     async fn note_availability(
         &self,
@@ -3730,6 +4083,9 @@ impl Library {
         standing_before: Option<TreeStanding>,
         outcome: &RescanOutcome,
     ) -> Result<bool, LibraryError> {
+        if matches!(outcome, RescanOutcome::Rescanned(_)) {
+            return self.note_there(root, unavailable_since_ms).await;
+        }
         let has_another_cause = if let (
             RescanOutcome::Unreachable,
             RootLocator::AndroidTree(tree),
@@ -3742,30 +4098,20 @@ impl Library {
             self.tree_standings.forget_failed_scan(root);
             false
         };
-        let database = self.store.database();
-        Ok(match (outcome, unavailable_since_ms) {
-            (RescanOutcome::Rescanned(_), None) => false,
-            (RescanOutcome::Rescanned(_), Some(_)) => {
-                database
-                    .write(move |transaction| mark_root_available(transaction, root))
-                    .await?;
-                true
-            }
-            (RescanOutcome::Unreachable | RescanOutcome::FoundEmpty, was_unavailable) => {
-                let since_ms = self.now_ms();
-                let looks_empty = matches!(outcome, RescanOutcome::FoundEmpty);
-                let is_new = was_unavailable.is_none();
-                let changed = database
-                    .write(move |transaction| {
-                        if is_new {
-                            mark_root_unavailable(transaction, root, since_ms)?;
-                        }
-                        note_root_looks_empty(transaction, root, looks_empty)
-                    })
-                    .await?;
-                is_new || changed || has_another_cause
-            }
-        })
+        let since_ms = self.now_ms();
+        let looks_empty = matches!(outcome, RescanOutcome::FoundEmpty);
+        let is_new = unavailable_since_ms.is_none();
+        let changed = self
+            .store
+            .database()
+            .write(move |transaction| {
+                if is_new {
+                    mark_root_unavailable(transaction, root, since_ms)?;
+                }
+                note_root_looks_empty(transaction, root, looks_empty)
+            })
+            .await?;
+        Ok(is_new || changed || has_another_cause)
     }
 
     fn noting_writes<'a>(
@@ -3823,6 +4169,7 @@ impl Library {
         Some(FileInStorage {
             storage,
             path: root_folder(locator).join(location),
+            app: CloudApp::behind(locator),
         })
     }
 
@@ -4199,7 +4546,7 @@ mod backup_turn_tests {
             WAIT_LIMIT,
             poll_fn(|cx| {
                 assert!(restore.as_mut().poll(cx).is_pending());
-                if release.borrow().is_some() && library.catalog_change_lock.try_lock().is_err() {
+                if release.borrow().is_some() && library.catalog_turns.try_take().is_none() {
                     Poll::Ready(())
                 } else {
                     Poll::Pending
@@ -4209,7 +4556,7 @@ mod backup_turn_tests {
         .await
         .unwrap();
         drop(restore);
-        assert!(library.catalog_change_lock.try_lock().is_err());
+        assert!(library.catalog_turns.try_take().is_none());
 
         let mut backup_job = Box::pin(take_backup_turn());
         assert!(

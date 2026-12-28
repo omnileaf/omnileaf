@@ -11,14 +11,13 @@ use std::{
 
 #[cfg(target_os = "android")]
 use crate::direct_calls::HelperProcesses as PlatformHelper;
-use omnileaf_formats::{ServedFile, StoredFile};
+use omnileaf_formats::{RefusedRead, SERVED_READ_LIMIT, ServedFile, StoredFile};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+use crate::questions::Questions;
 
 /// Where Android mounts the files whose reads the app that opened them answers one by one.
 const SERVED_UNDER: &str = "/mnt/appfuse/";
-
-/// How long a provider may take to answer one read, as long as it may fall silent while it streams a document.
-const READ_LIMIT: Duration = Duration::from_mins(1);
 
 /// A stuck helper stays until its provider answers or ends, so no more than these may pile up.
 const STUCK_HELPERS_AT_MOST: usize = 2;
@@ -97,6 +96,7 @@ struct WaitingRead<'file> {
 #[derive(Debug)]
 struct HelperFile {
     open: OpenFile,
+    questions: Questions,
     answers: Option<UnixStream>,
     size: u64,
     modified: Option<SystemTime>,
@@ -116,8 +116,12 @@ impl ProviderFiles {
         Ok(link.starts_with(&self.reads.served_under))
     }
 
-    pub(crate) fn open(&self, document: &File) -> io::Result<StoredFile> {
-        self.reads.open(&self.app, document)
+    pub(crate) fn open(&self, document: &File, questions: &Questions) -> io::Result<StoredFile> {
+        self.reads.open(&self.app, document, questions)
+    }
+
+    pub(crate) fn refuses_reads(&self) -> bool {
+        refuse_while_stuck(&mut self.reads.apps(), &self.app).is_err()
     }
 }
 
@@ -143,17 +147,23 @@ impl HelperReads {
         Self {
             helper: Box::new(helper),
             served_under: PathBuf::from(SERVED_UNDER),
-            limit: READ_LIMIT,
+            limit: SERVED_READ_LIMIT,
             apps: Mutex::default(),
             answered: Condvar::new(),
         }
     }
 
-    fn open(self: &Arc<Self>, app: &str, document: &File) -> io::Result<StoredFile> {
+    fn open(
+        self: &Arc<Self>,
+        app: &str,
+        document: &File,
+        questions: &Questions,
+    ) -> io::Result<StoredFile> {
         let open = self.admit(app)?;
         let (answers, theirs) = UnixStream::pair()?;
         let mut file = HelperFile {
             open,
+            questions: questions.clone(),
             answers: Some(answers),
             size: 0,
             modified: None,
@@ -200,7 +210,7 @@ impl OpenFile {
             }
             let left = given_up_at.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err(unread(&"other apps still have reads to answer"));
+                return Err(refused("other apps still have reads to answer"));
             }
             (apps, _) = self
                 .reads
@@ -259,8 +269,16 @@ impl Drop for WaitingRead<'_> {
 }
 
 impl HelperFile {
-    /// Gives the file up after an answer that failed or never came, since one that comes late would be taken for the next.
     fn answered<T>(&mut self, ask: impl FnOnce(&mut UnixStream) -> io::Result<T>) -> io::Result<T> {
+        let questions = self.questions.clone();
+        questions.ask(|| self.answered_in_time(ask))
+    }
+
+    /// Gives the file up after an answer that failed or never came, since one that comes late would be taken for the next.
+    fn answered_in_time<T>(
+        &mut self,
+        ask: impl FnOnce(&mut UnixStream) -> io::Result<T>,
+    ) -> io::Result<T> {
         let waiting = self.open.wait_to_read()?;
         let mut answers = self
             .answers
@@ -336,7 +354,7 @@ fn refuse_while_stuck(apps: &mut BTreeMap<String, AppReads>, app: &str) -> io::R
     let is_stuck = |reads: &AppReads| !reads.stuck.is_empty();
     let stuck_helpers = apps.values().filter(|reads| is_stuck(reads)).count();
     if stuck_helpers >= STUCK_HELPERS_AT_MOST || apps.get(app).is_some_and(is_stuck) {
-        return Err(unread(&"an earlier read is still unanswered"));
+        return Err(refused("an earlier read is still unanswered"));
     }
     Ok(())
 }
@@ -355,6 +373,12 @@ fn unread(cause: &dyn fmt::Display) -> io::Error {
         io::ErrorKind::TimedOut,
         format!("the document's provider didn't let it be read: {cause}"),
     )
+}
+
+fn refused(cause: &str) -> io::Error {
+    RefusedRead::error(format!(
+        "the document's provider wasn't asked for it: {cause}"
+    ))
 }
 
 #[cfg(test)]
@@ -414,7 +438,7 @@ pub(crate) mod tests {
             });
         }
 
-        fn free(&self, address: &str) {
+        pub(crate) fn free(&self, address: &str) {
             self.order(|orders| {
                 orders.stalled.remove(app_at(address));
             });
@@ -503,7 +527,7 @@ pub(crate) mod tests {
             }
         }
 
-        fn of_app(&self, address: &str) -> Self {
+        pub(crate) fn of_app(&self, address: &str) -> Self {
             Self {
                 app: app_at(address).to_owned(),
                 reads: Arc::clone(&self.reads),
@@ -537,11 +561,12 @@ pub(crate) mod tests {
         }
 
         fn open(&self) -> io::Result<StoredFile> {
-            self.files.open(&self.document())
+            self.files.open(&self.document(), &Questions::default())
         }
 
         fn open_from(&self, address: &str) -> io::Result<StoredFile> {
-            self.files.of_app(address).open(&self.document())
+            let files = self.files.of_app(address);
+            files.open(&self.document(), &Questions::default())
         }
     }
 
@@ -603,6 +628,24 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn tells_a_read_it_refuses_from_the_one_it_gave_up_on() {
+        let shelf = Shelf::giving_up_after(MOMENT);
+        shelf.helper.stall(SHELF);
+
+        let given_up = shelf.open().unwrap_err();
+        let refused = shelf.open().unwrap_err();
+
+        assert_eq!(
+            [&given_up, &refused].map(RefusedRead::caused),
+            [false, true]
+        );
+        assert!(shelf.files.refuses_reads());
+        assert!(!shelf.files.of_app(ATTIC).refuses_reads());
+        shelf.helper.free(SHELF);
+        assert!(wait_until(GENEROUS_WAIT, || !shelf.files.refuses_reads()));
+    }
+
+    #[test]
     fn gives_up_on_a_document_whose_very_size_never_comes() {
         let shelf = Shelf::giving_up_after(MOMENT);
         shelf.helper.stall(SHELF);
@@ -656,18 +699,22 @@ pub(crate) mod tests {
         let shelf = Shelf::giving_up_after(GENEROUS_WAIT);
         shelf.helper.stall(SHELF);
         shelf.helper.stall(ATTIC);
+        let (cellar, questions) = (shelf.files.of_app(CELLAR), Questions::default());
 
         thread::scope(|scope| {
             for app in [SHELF, ATTIC] {
                 scope.spawn(|| shelf.open_from(app));
             }
             assert!(wait_until(GENEROUS_WAIT, || shelf.helper.served() == 2));
-            let third = scope.spawn(|| shelf.open_from(CELLAR).is_ok());
+            let third = scope.spawn(|| cellar.open(&shelf.document(), &questions).is_ok());
+            assert!(wait_until(GENEROUS_WAIT, || third.is_finished()
+                || questions.silent_for() >= Some(MOMENT)));
 
             shelf.helper.free(ATTIC);
 
-            assert!(third.join().unwrap());
+            let is_read = third.join().unwrap();
             shelf.helper.free(SHELF);
+            assert!(is_read);
         });
     }
 

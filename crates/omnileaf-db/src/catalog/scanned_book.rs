@@ -6,8 +6,8 @@ use rusqlite::{CachedStatement, Connection, OptionalExtension, Transaction};
 use crate::{
     Error,
     catalog::{
-        BookDetails, BookIdentities, NamedSeries, NewBook, NewSeries, Numbering, ReplacedFile,
-        RootId, SeriesMoves, UnreadFiles,
+        BookDetails, BookIdentities, MovesSoFar, NamedSeries, NewBook, NewSeries, Numbering,
+        ReplacedFile, RootId, SeriesMoves, UnreadFiles,
         book::{BookFiler, Filing},
         book_details::DetailsRecorder,
         book_identity::record_learned_digests,
@@ -70,8 +70,8 @@ pub struct RescanBatch {
     pub scope_named_joins: bool,
     pub verifying_folders: BTreeSet<PathBuf>,
     pub identities: BookIdentities,
-    /// Where the books of each series went earlier in the same rescan.
-    pub moves: SeriesMoves,
+    /// Where the books of each series went earlier in the same rescan, to which this batch adds.
+    pub moves: MovesSoFar,
 }
 
 /// The series each book was filed in, in the order given, with which series books left for another.

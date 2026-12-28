@@ -8,7 +8,7 @@ use std::{
     ops::ControlFlow,
     path::Path,
     sync::{
-        Arc, Condvar, Mutex,
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
@@ -218,50 +218,73 @@ fn solid_book_from(provider: &'static str) -> Book {
     open(&Provider::named(provider, &solid, usize::MAX).storage()).unwrap()
 }
 
-/// How many solid archives, one from each of `providers`, were unpacked at the same time.
-fn most_unpacked_at_once(providers: &[&'static str]) -> usize {
-    let unpacking = (Mutex::new(0), Condvar::new());
-    let most = AtomicUsize::new(0);
+/// Held by one test at a time, since all of a process's served archives share the turns to unpack.
+static UNPACKING_TESTS: Mutex<()> = Mutex::new(());
+
+fn alone() -> MutexGuard<'static, ()> {
+    UNPACKING_TESTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How many archives are being unpacked now, and the most that were at once.
+#[derive(Default)]
+struct Unpacking {
+    now: usize,
+    most: usize,
+}
+
+/// How many solid archives, one from each of `providers`, were unpacked at the same time, waiting for `expected` of them to be.
+fn most_unpacked_at_once(providers: &[&'static str], expected: usize) -> usize {
+    let unpacking = (Mutex::new(Unpacking::default()), Condvar::new());
+    let books: Vec<Book> = providers.iter().map(|name| solid_book_from(name)).collect();
     thread::scope(|scope| {
-        for provider in providers {
-            let mut book = solid_book_from(provider);
-            let (unpacking, most) = (&unpacking, &most);
+        for mut book in books {
+            let (unpacking, changed) = &unpacking;
             scope.spawn(move || {
-                let mut is_first = true;
+                let mut pages = 0;
                 book.read_every_page(|_, _| {
-                    let (count, changed) = unpacking;
-                    let mut count = count.lock().unwrap();
-                    *count += usize::from(is_first);
-                    is_first = false;
+                    pages += 1;
+                    let mut held = unpacking.lock().unwrap();
+                    held.now += usize::from(pages == 1);
+                    held.most = held.most.max(held.now);
                     changed.notify_all();
-                    let (count, _) = changed
-                        .wait_timeout_while(count, LONG_ENOUGH_TO_OVERLAP, |count| {
-                            *count < providers.len()
-                        })
-                        .unwrap();
-                    most.fetch_max(*count, Ordering::SeqCst);
+                    let waits = [
+                        (GENEROUS_WAIT, expected),
+                        (LONG_ENOUGH_TO_OVERLAP, providers.len()),
+                    ];
+                    for (wait, wanted) in waits {
+                        (held, _) = changed
+                            .wait_timeout_while(held, wait, |held| held.most < wanted)
+                            .unwrap();
+                    }
+                    held.now -= usize::from(pages == PAGES);
                     ControlFlow::Continue(())
                 })
                 .unwrap();
-                *unpacking.0.lock().unwrap() -= 1;
             });
         }
     });
-    most.into_inner()
+    unpacking.0.into_inner().unwrap().most
 }
 
 #[test]
 fn unpacks_one_solid_archive_of_a_provider_at_a_time() {
-    assert_eq!(most_unpacked_at_once(&[SHELF; 2]), 1);
+    let _alone = alone();
+
+    assert_eq!(most_unpacked_at_once(&[SHELF; 2], 1), 1);
 }
 
 #[test]
 fn unpacks_the_solid_archives_of_two_providers_at_a_time_and_no_more() {
-    assert!(most_unpacked_at_once(&[SHELF, ATTIC, CELLAR]) <= 2);
+    let _alone = alone();
+
+    assert_eq!(most_unpacked_at_once(&[SHELF, ATTIC, CELLAR], 2), 2);
 }
 
 #[test]
 fn unpacks_a_solid_archive_while_another_provider_does_not_answer() {
+    let _alone = alone();
     let (stuck, is_stuck) = mpsc::channel();
     let (answer, answered) = mpsc::channel::<()>();
     let (unpacked, is_unpacked) = mpsc::channel();

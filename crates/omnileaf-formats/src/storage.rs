@@ -4,7 +4,7 @@ use std::{
     fs::{self, File},
     io,
     path::Path,
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use crate::StoredFile;
@@ -23,6 +23,18 @@ pub trait Storage: fmt::Debug + Send + Sync {
         Ok(None)
     }
     fn open(&self, file: &Path) -> io::Result<StoredFile>;
+    /// Whether what holds `folder` still answers something small asked of it now, which tells one file that never comes from a storage that has fallen silent.
+    fn still_answers(&self, folder: &Path) -> bool {
+        self.details(folder).is_ok()
+    }
+    /// How long what the storage last asked of an app has gone unanswered, nothing while it waits for none.
+    fn silent_for(&self) -> Option<Duration> {
+        None
+    }
+    /// Whether it would answer a read with [`RefusedRead`](crate::RefusedRead) now, as long as an earlier one is unanswered.
+    fn refuses_reads(&self) -> bool {
+        false
+    }
     fn remove(&self, _file: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }

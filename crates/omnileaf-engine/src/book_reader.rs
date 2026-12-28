@@ -1,16 +1,17 @@
 use std::{
+    collections::BTreeSet,
     num::NonZeroUsize,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
     },
 };
 
 use omnileaf_db::catalog::{BookDetails, BookFile, NewSeries, ScannedBook, SeriesFolder};
 use omnileaf_formats::{Book, Details, FormatError, Limits, RecognisedBook, recognise_book_in};
 use omnileaf_sync_proto::Fingerprint;
-use tokio::task::spawn_blocking;
+use tokio::{sync::oneshot, task::spawn_blocking};
 
 use crate::{
     LibraryError,
@@ -21,7 +22,7 @@ use crate::{
     device_class::{IS_MOBILE, MEBIBYTE},
     file_stamp::{FileStamp, page_bytes},
     library_layout::{FoundBook, folder_name},
-    overlapped_reads::{Overlap, Overlapped, read_at_most},
+    overlapped_reads::{Company, Overlap, Overlapped, read_at_most},
     placement::{Placement, place_book},
     saturating_u32::saturating_u32,
     scan_target::Target,
@@ -40,11 +41,17 @@ const BOOK_BYTES_OPEN_AT_ONCE: u64 = (if IS_MOBILE {
 }) * MEBIBYTE as u64;
 const MEBIBYTES_THAT_NEVER_LIMIT_A_DESKTOP: u64 = 64 * 1024;
 const ONE_AT_A_TIME: NonZeroUsize = NonZeroUsize::MIN;
+/// One time-out may be the fault of that file alone.
+const TIME_OUTS_THAT_MAY_BE_SILENCE: usize = 2;
 /// One archive at a time, since a phone's OS ends an app holding too much memory while an archive's index and comic details are decoded.
 const ARCHIVES_PARSED_AT_ONCE: usize = 1;
 
 fn is_timed_out(book: &Result<ScannedBook, UnreadableBook>) -> bool {
     book.as_ref().is_err_and(UnreadableBook::has_timed_out)
+}
+
+fn is_not_reached(book: &Result<ScannedBook, UnreadableBook>) -> bool {
+    matches!(book, Err(UnreadableBook::NotReached))
 }
 
 #[derive(Clone)]
@@ -53,6 +60,50 @@ pub(crate) struct BookReader {
     decodes: Arc<DecodePermits>,
     bytes: Arc<ByteBudget>,
     has_timed_out: Arc<AtomicBool>,
+    silence: Arc<Silence>,
+    refusals: Arc<Refusals>,
+}
+
+/// The books a storage turned down because it still waits for an earlier read, which it answers once that read has ended.
+#[derive(Default)]
+struct Refusals {
+    has_refused: AtomicBool,
+    not_reached: AtomicU32,
+    late: Mutex<BTreeSet<PathBuf>>,
+}
+
+impl Refusals {
+    fn late(&self) -> MutexGuard<'_, BTreeSet<PathBuf>> {
+        self.late.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Tells a storage that has fallen silent from one with a few files that never come.
+#[derive(Default)]
+struct Silence {
+    time_outs_in_a_row: AtomicUsize,
+    has_fallen: AtomicBool,
+}
+
+impl Silence {
+    fn has_fallen(&self) -> bool {
+        self.has_fallen.load(Ordering::Relaxed)
+    }
+
+    fn note(&self, is_timed_out: bool, still_answers: impl FnOnce() -> bool) {
+        if !is_timed_out {
+            self.time_outs_in_a_row.store(0, Ordering::Relaxed);
+            return;
+        }
+        let before = self.time_outs_in_a_row.fetch_add(1, Ordering::Relaxed);
+        if before.saturating_add(1) < TIME_OUTS_THAT_MAY_BE_SILENCE {
+            return;
+        }
+        self.time_outs_in_a_row.store(0, Ordering::Relaxed);
+        if !still_answers() {
+            self.has_fallen.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 impl BookReader {
@@ -70,9 +121,12 @@ impl BookReader {
             decodes,
             bytes,
             has_timed_out: Arc::new(AtomicBool::new(false)),
+            silence: Arc::default(),
+            refusals: Arc::default(),
         }
     }
 
+    /// Reads as many of the books as the folder answers for, after which [`Self::check_silence`] tells whether it fell silent.
     pub(crate) async fn read(
         &self,
         batch: Vec<FoundBook>,
@@ -80,13 +134,41 @@ impl BookReader {
         self.read_until(batch, || false).await
     }
 
+    /// Fails once the folder has fallen silent or refuses reads, with `unread` more books of it left to read.
+    pub(crate) fn check_silence(&self, unread: u32) -> Result<(), LibraryError> {
+        if self.silence.has_fallen() {
+            return Err(LibraryError::FolderFellSilent {
+                path: self.target.folder.clone(),
+                unread,
+            });
+        }
+        let not_reached = self.refusals.not_reached.load(Ordering::Relaxed);
+        let left = unread.saturating_add(not_reached);
+        if self.has_refused() && left > 0 {
+            return Err(LibraryError::FolderReadsRefused {
+                path: self.target.folder.clone(),
+                unread,
+                left,
+                late: self.refusals.late().clone(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Begins no other book once nobody waits for them any more.
     pub(crate) async fn read_until(
         &self,
         batch: Vec<FoundBook>,
         should_stop: impl Fn() -> bool + Sync + Send + 'static,
     ) -> Result<Vec<Result<ScannedBook, UnreadableBook>>, LibraryError> {
         let reader = self.clone();
-        spawn_blocking(move || reader.read_each_until(&batch, &should_stop)).await?
+        let (waits, is_waited_for) = oneshot::channel::<()>();
+        let read = spawn_blocking(move || {
+            reader.read_each_until(&batch, &|| should_stop() || waits.is_closed())
+        })
+        .await?;
+        drop(is_waited_for);
+        read
     }
 
     #[cfg(test)]
@@ -99,16 +181,20 @@ impl BookReader {
         batch: &[FoundBook],
         should_stop: &(impl Fn() -> bool + Sync),
     ) -> Result<Vec<Result<ScannedBook, UnreadableBook>>, LibraryError> {
+        let is_over = || should_stop() || self.silence.has_fallen() || self.has_refused();
         let overlap = Overlap {
             at_once: self.books_read_at_once(),
             is_slow: is_timed_out,
-            should_stop,
+            should_stop: &is_over,
         };
         let Overlapped {
             mut read,
             in_company,
-        } = read_at_most(batch, &overlap, |found| self.read_found_book(found));
-        self.read_again_what_timed_out(batch, &mut read, in_company, should_stop);
+        } = read_at_most(batch, &overlap, |found, company| match company {
+            Company::Others => self.read_found_book(found),
+            Company::None => self.read_alone(found),
+        });
+        self.read_again_what_timed_out(batch, &mut read, in_company, &is_over);
         if should_stop() {
             return Err(LibraryError::AndroidImportCancelled);
         }
@@ -118,8 +204,27 @@ impl BookReader {
             {
                 warn_unreadable(found, error);
             }
+            if is_timed_out(book) {
+                self.refusals.late().insert(found.path.clone());
+            }
+        }
+        if self.silence.has_fallen() {
+            tracing::warn!(folder = %self.target.folder.display(), "stop reading a folder that answers nothing any more");
+            read.resize_with(batch.len(), || Err(UnreadableBook::NotReached));
+        }
+        if self.has_refused() {
+            tracing::warn!(folder = %self.target.folder.display(), "stop reading a folder until an earlier read is answered");
+            read.resize_with(batch.len(), || Err(UnreadableBook::NotReached));
+            let not_reached = read.iter().filter(|book| is_not_reached(book)).count();
+            self.refusals
+                .not_reached
+                .fetch_add(saturating_u32(not_reached), Ordering::Relaxed);
         }
         Ok(read)
+    }
+
+    fn has_refused(&self) -> bool {
+        self.refusals.has_refused.load(Ordering::Relaxed)
     }
 
     fn books_read_at_once(&self) -> NonZeroUsize {
@@ -144,12 +249,33 @@ impl BookReader {
             }
             if is_timed_out(book) {
                 self.has_timed_out.store(true, Ordering::Relaxed);
-                *book = self.read_found_book(found);
+                let again = self.read_alone(found);
+                if !is_not_reached(&again) {
+                    *book = again;
+                }
             }
         }
     }
 
+    fn read_alone(&self, found: &FoundBook) -> Result<ScannedBook, UnreadableBook> {
+        let book = self.read_found_book(found);
+        self.silence.note(is_timed_out(&book), || {
+            self.target.storage.still_answers(&self.target.folder)
+        });
+        book
+    }
+
     fn read_found_book(&self, found: &FoundBook) -> Result<ScannedBook, UnreadableBook> {
+        self.scan_found_book(found).map_err(|error| {
+            if !error.is_refused() {
+                return error;
+            }
+            self.refusals.has_refused.store(true, Ordering::Relaxed);
+            UnreadableBook::NotReached
+        })
+    }
+
+    fn scan_found_book(&self, found: &FoundBook) -> Result<ScannedBook, UnreadableBook> {
         let target = &self.target;
         let location = found.path.strip_prefix(&target.folder)?.to_path_buf();
         let linked_folder = folder_name(&target.folder);
@@ -623,6 +749,26 @@ mod tests {
 
         assert!(read.iter().all(Result::is_ok), "{read:?}");
         assert!(storage.most_open_at_once() > 1);
+    }
+
+    #[tokio::test]
+    async fn begins_no_other_book_once_nobody_waits_for_them() {
+        let scratch = ScratchFolder::new("scan-left-behind");
+        let books = archives_of(&scratch, TWO_BATCHES);
+        let storage = PacedStorage::holding_each_open(&scratch, u64::MAX, Duration::from_secs(1));
+        let reader = BookReader::new(target_over(storage.clone()));
+
+        {
+            let mut reading = Box::pin(reader.read(books));
+            while storage.most_open_at_once() < FIRST_WAVE {
+                let read = tokio::time::timeout(Duration::from_millis(10), &mut reading).await;
+                assert!(read.is_err());
+            }
+        }
+        drop(reader);
+
+        assert!(wait_until(GENEROUS_WAIT, || Arc::strong_count(&storage) == 1));
+        assert_eq!(storage.take_opened().len(), 8);
     }
 
     fn archives_with_a_set_listed_size(scratch: &ScratchFolder) -> Vec<FoundBook> {

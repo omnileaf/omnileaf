@@ -17,9 +17,9 @@ use rusqlite::{
 use crate::{
     Config, Database,
     catalog::{
-        BookDetails, BookFile, BookIdentities, NamedSeries, NewRoot, NewSeries, RescanBatch,
-        RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesMoves, SeriesNaming,
-        Sourced, ValueSource, add_root, every_root, personal_labels_of_series,
+        BookDetails, BookFile, BookIdentities, MovesSoFar, NamedSeries, NewRoot, NewSeries,
+        RescanBatch, RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesMoves,
+        SeriesNaming, Sourced, ValueSource, add_root, every_root, personal_labels_of_series,
         record_identified_books, record_rescanned_books, remove_root,
     },
     connection::open_writer,
@@ -292,7 +292,7 @@ impl<'c> Device<'c> {
         let clock = self.tick();
         let at_ms = i64::try_from(clock.0).unwrap();
         let root = self.root(path);
-        let mut moves = SeriesMoves::default();
+        let moves = MovesSoFar::default();
         for folder in folders {
             let scanned: Vec<_> = (1..)
                 .take(BOOKS_IN_A_FOLDER)
@@ -314,12 +314,11 @@ impl<'c> Device<'c> {
                 let filed =
                     record_identified_books(&self.transaction, batch, &BookIdentities::default())
                         .unwrap();
-                let followed =
-                    follow_books(&self.transaction, &clock, (moves, &filed.moves), &[]).unwrap();
-                moves = followed.moves;
+                follow_books(&self.transaction, &clock, (&moves, &filed.moves), &[]).unwrap();
+                moves.add(&filed.moves);
             }
         }
-        self.write(|writer| writer.fill_in_joined_series(&moves).unwrap());
+        self.write(|writer| writer.fill_in_joined_series(&moves.noted()).unwrap());
     }
 
     /// Files the books of one folder in another of the second linked folder, where they are copies.
@@ -343,8 +342,8 @@ impl<'c> Device<'c> {
             .unwrap();
         let observed = BTreeSet::from([PathBuf::from(to)]);
         let moves = record_rescanned_books(&self.transaction, &batch, &observed).unwrap();
-        let earlier = SeriesMoves::default();
-        follow_books(&self.transaction, &clock, (earlier, &moves), &[]).unwrap();
+        let earlier = MovesSoFar::default();
+        follow_books(&self.transaction, &clock, (&earlier, &moves), &[]).unwrap();
     }
 
     fn books_moved(

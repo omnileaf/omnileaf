@@ -16,10 +16,17 @@ pub(crate) struct PageLane(Lane<ByUrgency>);
 
 #[derive(Default)]
 pub(crate) struct ByUrgency {
-    interactive: VecDeque<Job>,
+    interactive: VecDeque<BookJob>,
     asked_pages: VecDeque<AskedPage>,
-    prefetch: VecDeque<Job>,
-    size_reads: VecDeque<Job>,
+    prefetch: VecDeque<BookJob>,
+    size_reads: VecDeque<BookJob>,
+    /// The book the job taken last is for, which on a lane of one worker is the one it reads now.
+    in_hand: Option<BookFileAt>,
+}
+
+struct BookJob {
+    book: BookFileAt,
+    job: Job,
 }
 
 struct AskedPage {
@@ -42,15 +49,30 @@ pub(crate) enum AskedPageError {
 
 impl JobQueue for ByUrgency {
     fn next(&mut self) -> Option<Job> {
-        self.interactive
+        let next = self
+            .interactive
             .pop_front()
-            .or_else(|| {
-                self.asked_pages
-                    .pop_front()
-                    .map(|asked| -> Job { Box::new(move || (asked.answer)(Fate::Read)) })
-            })
+            .or_else(|| self.asked_pages.pop_front().map(AskedPage::into_job))
             .or_else(|| self.prefetch.pop_front())
-            .or_else(|| self.size_reads.pop_front())
+            .or_else(|| self.size_reads.pop_front());
+        self.in_hand = next.as_ref().map(|next| next.book);
+        next.map(|next| next.job)
+    }
+}
+
+impl AskedPage {
+    const fn book(&self) -> BookFileAt {
+        BookFileAt {
+            book: self.path.book,
+            rev: self.path.rev,
+        }
+    }
+
+    fn into_job(self) -> BookJob {
+        BookJob {
+            book: self.book(),
+            job: Box::new(move || (self.answer)(Fate::Read)),
+        }
     }
 }
 
@@ -68,6 +90,30 @@ impl ByUrgency {
             .enumerate()
             .max_by_key(|(position, asked)| (distance(asked.path, newest), Reverse(*position)))?;
         self.asked_pages.remove(furthest)
+    }
+
+    fn take_other_pages(&mut self, book: BookFileAt) -> VecDeque<AskedPage> {
+        let (kept, others) = self
+            .asked_pages
+            .drain(..)
+            .partition(|asked| asked.book() == book);
+        self.asked_pages = kept;
+        others
+    }
+
+    fn take_other_jobs(&mut self, book: BookFileAt) -> Vec<BookJob> {
+        let mut others = Vec::new();
+        for jobs in [
+            &mut self.interactive,
+            &mut self.prefetch,
+            &mut self.size_reads,
+        ] {
+            let (kept, left): (VecDeque<_>, VecDeque<_>) =
+                jobs.drain(..).partition(|queued| queued.book == book);
+            *jobs = kept;
+            others.extend(left);
+        }
+        others
     }
 }
 
@@ -88,6 +134,7 @@ impl PageLane {
     /// Queues the job behind every other job someone waits for, never running it if the caller stops waiting before its turn.
     pub(crate) fn run<T, F>(
         &self,
+        book: BookFileAt,
         job: F,
     ) -> impl Future<Output = Result<T, LaneStopped>> + use<T, F>
     where
@@ -95,7 +142,8 @@ impl PageLane {
         F: FnOnce() -> T + Send + 'static,
     {
         let (job, answer) = answered(job);
-        self.0.queue(|queue| queue.interactive.push_back(job));
+        self.0
+            .queue(|queue| queue.interactive.push_back(BookJob { book, job }));
         answer
     }
 
@@ -130,27 +178,42 @@ impl PageLane {
 
     /// Answers every page still waiting that isn't of `book` as superseded, so a book just opened never waits behind the one closed.
     pub(crate) fn supersede_other_books(&self, book: BookFileAt) {
-        let superseded = self.0.queue(|queue| {
-            let (kept, superseded): (VecDeque<AskedPage>, VecDeque<AskedPage>) = queue
-                .asked_pages
-                .drain(..)
-                .partition(|asked| asked.path.book == book.book && asked.path.rev == book.rev);
-            queue.asked_pages = kept;
-            superseded
-        });
-        for asked in superseded {
+        for asked in self.0.queue(|queue| queue.take_other_pages(book)) {
             (asked.answer)(Fate::Superseded);
         }
     }
 
+    /// Leaves every other book for this one, which a fresh worker reads while the one at work still waits for another's page, and says whether the book is read at once rather than behind it.
+    pub(crate) fn turn_to(&self, book: BookFileAt) -> bool {
+        self.supersede_other_books(book);
+        let (left, is_busy) = self.0.queue(|queue| {
+            (
+                queue.take_other_jobs(book),
+                queue.in_hand.is_some_and(|in_hand| in_hand != book),
+            )
+        });
+        drop(left);
+        !is_busy || self.0.relieve(|queue| queue.in_hand = None)
+    }
+
+    /// Reads nothing ahead any more.
+    pub(crate) fn stop_reading_ahead(&self) {
+        drop(self.0.queue(|queue| std::mem::take(&mut queue.prefetch)));
+    }
+
     /// Queues the reading of page sizes behind everything else, never replaced by later reading ahead.
-    pub(crate) fn read_sizes(&self, jobs: Vec<Job>) {
+    pub(crate) fn read_sizes(&self, book: BookFileAt, jobs: Vec<Job>) {
+        let jobs = jobs.into_iter().map(|job| BookJob { book, job });
         self.0.queue(|queue| queue.size_reads.extend(jobs));
     }
 
     /// Replaces the reading ahead still waiting with `jobs`, so it always follows the page read last.
-    pub(crate) fn prefetch(&self, jobs: Vec<Job>) {
-        self.0.queue(|queue| queue.prefetch = jobs.into());
+    pub(crate) fn prefetch(&self, book: BookFileAt, jobs: Vec<Job>) {
+        let jobs = jobs.into_iter().map(|job| BookJob { book, job }).collect();
+        drop(
+            self.0
+                .queue(|queue| std::mem::replace(&mut queue.prefetch, jobs)),
+        );
     }
 }
 
@@ -177,9 +240,19 @@ mod tests {
         mpsc::Sender<()>,
         impl Future<Output = Result<(), LaneStopped>> + use<>,
     ) {
+        occupy_with(lane, file_of(1))
+    }
+
+    fn occupy_with(
+        lane: &PageLane,
+        book: BookFileAt,
+    ) -> (
+        mpsc::Sender<()>,
+        impl Future<Output = Result<(), LaneStopped>> + use<>,
+    ) {
         let (release, released) = mpsc::channel::<()>();
         let (started, has_started) = mpsc::channel();
-        let occupied = lane.run(move || {
+        let occupied = lane.run(book, move || {
             started.send(()).unwrap();
             let _ = released.recv();
         });
@@ -189,6 +262,13 @@ mod tests {
 
     fn book(crc32: u32) -> BookId {
         BookId::local(&Fingerprint::pmf1([ImageEntry { crc32, size: 1 }]).unwrap())
+    }
+
+    fn file_of(crc32: u32) -> BookFileAt {
+        BookFileAt {
+            book: book(crc32),
+            rev: 1,
+        }
     }
 
     fn page_of(book: BookId, index: u32) -> PagePath {
@@ -225,9 +305,9 @@ mod tests {
         let (release, _occupied) = occupy(&lane);
         let ran = Ran::default();
         let (ahead, finished) = prefetching_until_done(&ran, &["ahead 1", "ahead 2"]);
-        lane.prefetch(ahead);
-        let first = lane.run(noting(&ran, "asked 1"));
-        let second = lane.run(noting(&ran, "asked 2"));
+        lane.prefetch(file_of(1), ahead);
+        let first = lane.run(file_of(1), noting(&ran, "asked 1"));
+        let second = lane.run(file_of(1), noting(&ran, "asked 2"));
 
         drop(release);
 
@@ -312,10 +392,7 @@ mod tests {
         let closed = lane.read_page(page_of(book(1), 7), noting(&ran, "closed book"));
         let opened = lane.read_page(page_of(book(2), 0), noting(&ran, "opened book"));
 
-        lane.supersede_other_books(BookFileAt {
-            book: book(2),
-            rev: 1,
-        });
+        lane.supersede_other_books(file_of(2));
 
         drop(release);
         assert!(matches!(closed.await, Err(AskedPageError::Superseded)));
@@ -329,7 +406,7 @@ mod tests {
         let (release, _occupied) = occupy(&lane);
         let ran = Ran::default();
         let (ahead, finished) = prefetching_until_done(&ran, &["ahead 1"]);
-        lane.prefetch(ahead);
+        lane.prefetch(file_of(1), ahead);
         let asked = lane.read_page(page_of(book(1), 0), noting(&ran, "asked"));
 
         drop(release);
@@ -344,13 +421,61 @@ mod tests {
         let lane = PageLane::start("page-lane-replaced", ONE_WORKER).unwrap();
         let (release, _occupied) = occupy(&lane);
         let ran = Ran::default();
-        lane.prefetch(prefetching(&ran, &["page 2", "page 3"]));
+        lane.prefetch(file_of(1), prefetching(&ran, &["page 2", "page 3"]));
         let (later, finished) = prefetching_until_done(&ran, &["page 6", "page 7"]);
 
-        lane.prefetch(later);
+        lane.prefetch(file_of(1), later);
 
         drop(release);
         finished.recv_timeout(WAIT).unwrap();
         assert_eq!(*ran.lock().unwrap(), ["page 6", "page 7"]);
+    }
+
+    #[tokio::test]
+    async fn turning_to_a_book_leaves_a_busy_worker_behind_and_drops_what_waited_of_others() {
+        let lane = PageLane::start("page-lane-turned", ONE_WORKER).unwrap();
+        let (_first, _occupied) = occupy(&lane);
+        let ran = Ran::default();
+        let left = lane.run(file_of(2), noting(&ran, "left book"));
+
+        assert!(lane.turn_to(file_of(3)));
+
+        lane.run(file_of(3), noting(&ran, "opened book"))
+            .await
+            .unwrap();
+        assert!(left.await.is_err());
+        assert_eq!(*ran.lock().unwrap(), ["opened book"]);
+    }
+
+    #[tokio::test]
+    async fn leaves_no_more_than_one_busy_worker_behind() {
+        let lane = PageLane::start("page-lane-left-behind", ONE_WORKER).unwrap();
+        let (first, first_ended) = occupy(&lane);
+        assert!(lane.turn_to(file_of(2)));
+        let (_second, _occupied) = occupy_with(&lane, file_of(2));
+
+        assert!(!lane.turn_to(file_of(3)));
+
+        drop(first);
+        first_ended.await.unwrap();
+        while !lane.turn_to(file_of(3)) {
+            tokio::task::yield_now().await;
+        }
+        lane.run(file_of(3), || ()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn turning_to_the_book_a_worker_is_busy_with_leaves_it_at_work() {
+        let lane = PageLane::start("page-lane-same-book", ONE_WORKER).unwrap();
+        let (release, _occupied) = occupy(&lane);
+
+        assert!(lane.turn_to(file_of(1)));
+
+        let next = lane.run(file_of(1), || ());
+        let mut next = std::pin::pin!(next);
+        let waits = tokio::time::timeout(Duration::from_millis(50), &mut next).await;
+        assert!(waits.is_err());
+        drop(release);
+        next.await.unwrap();
     }
 }
