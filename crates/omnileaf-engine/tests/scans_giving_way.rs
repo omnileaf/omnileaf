@@ -39,6 +39,8 @@ use tokio::{
 const DATABASE_FILE: &str = "library.sqlite";
 const TREE: &str = "content://documents.test/tree/shelf";
 const CLOUD: &str = "Sample Cloud Library";
+const OTHER_TREE: &str = "content://documents.test/tree/other";
+const OTHER_CLOUD: &str = "Sample Other Cloud Library";
 const DEVICE: &str = "Sample Device Library";
 const CLOUD_SERIES: &str = "Sample Series 01";
 const DEVICE_SERIES: &str = "Sample Series 02";
@@ -245,6 +247,12 @@ fn cloud() -> RootLocator {
     RootLocator::AndroidTree(cloud_tree())
 }
 
+fn other_cloud() -> RootLocator {
+    let tree = TreeUri::parse(OTHER_TREE.to_owned()).unwrap();
+    let app = "Sample Other Cloud".to_owned();
+    RootLocator::AndroidTree(AndroidTree::new(tree, OTHER_CLOUD.to_owned(), app).unwrap())
+}
+
 /// The outcomes among the states told since the last look.
 fn outcomes_told(told: &mut Receiver<FolderScanState>) -> Vec<RescanOutcome> {
     std::iter::from_fn(|| told.try_recv().ok())
@@ -283,15 +291,10 @@ impl Scanned {
             late: Mutex::default(),
             is_refusing: AtomicBool::new(false),
         });
-        let storage: Arc<dyn Storage> = Arc::new(ShelfStorage(Arc::clone(&shelf)));
-        let library = Library::open(home.path().to_path_buf(), FixedClock)
-            .await
-            .unwrap()
-            .reading_trees_with(Arc::new(move |_| Arc::clone(&storage)));
-        library.set_scheduled_rescans(false);
+        let library = opens(&shelf, &home).await;
         let scanned = Self {
             shelf,
-            library: Arc::new(library),
+            library,
             scratch,
             home,
         };
@@ -474,7 +477,11 @@ impl Scanned {
     }
 
     async fn rescans(&self) -> JoinHandle<FolderRescan> {
-        let (library, id) = (Arc::clone(&self.library), self.id(CLOUD).await);
+        self.rescans_folder(CLOUD).await
+    }
+
+    async fn rescans_folder(&self, name: &str) -> JoinHandle<FolderRescan> {
+        let (library, id) = (Arc::clone(&self.library), self.id(name).await);
         tokio::spawn(async move { library.rescan_folder(id).await.unwrap() })
     }
 
@@ -616,6 +623,17 @@ impl Scanned {
     fn listings(&self) -> usize {
         self.shelf.listings.load(Ordering::SeqCst)
     }
+}
+
+/// Opens the library as the app does with regular rescans turned off.
+async fn opens(shelf: &Arc<Shelf>, home: &ScratchFolder) -> Arc<Library> {
+    let storage: Arc<dyn Storage> = Arc::new(ShelfStorage(Arc::clone(shelf)));
+    let library = Library::open(home.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap()
+        .reading_trees_with(Arc::new(move |_| Arc::clone(&storage)));
+    library.set_scheduled_rescans(false);
+    Arc::new(library)
 }
 
 fn takes_in_everything_again(catalog: &Connection) {
@@ -763,6 +781,58 @@ async fn a_scan_that_gave_way_waits_for_the_open_book_to_close() {
 
     assert!(scanned.lists_every_book_in_time().await);
     background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_that_gave_way_waits_for_a_book_opened_while_another_folder_was_read() {
+    let scanned = Scanned::with_books_to_find("opened-meanwhile").await;
+    fs::create_dir_all(scanned.shelf.device.join(OTHER_CLOUD)).unwrap();
+    scanned.library.add_folder(other_cloud()).await.unwrap();
+    let background = scanned.runs_in_the_background();
+    scanned.library.set_book_open(true);
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let rescan = scanned.rescans().await;
+    is_asked_for(&held);
+    timeout(SOON, scanned.removes(DEVICE).await)
+        .await
+        .unwrap()
+        .unwrap();
+    timeout(SOON, rescan).await.unwrap().unwrap();
+    scanned.shelf.answers_again();
+    let other_listed = scanned.shelf.leave_unanswered(PathBuf::from(OTHER_CLOUD));
+    let other_rescan = scanned.rescans_folder(OTHER_CLOUD).await;
+    is_asked_for(&other_listed);
+
+    scanned.library.set_book_open(false);
+    sleep(MOMENT).await;
+    scanned.library.set_book_open(true);
+    let listings = scanned.listings();
+    scanned.shelf.answers_again();
+    other_rescan.await.unwrap();
+
+    sleep(MOMENT).await;
+    assert_eq!(scanned.listings(), listings);
+    scanned.library.set_book_open(false);
+    assert!(scanned.lists_every_book_in_time().await);
+    background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_the_app_closed_in_the_middle_of_is_completed_by_the_rescan_at_its_start() {
+    let mut scanned = Scanned::new("closed-midway").await;
+    scanned.write(0..BOOKS);
+    let held = scanned.shelf.hold(HELD_BOOK);
+    let adding = scanned.adds_the_cloud_folder();
+    is_asked_for(&held);
+    adding.abort();
+    assert!(adding.await.unwrap_err().is_cancelled());
+    scanned.shelf.answers_again();
+
+    scanned.library = opens(&scanned.shelf, &scanned.home).await;
+    assert_eq!(scanned.listed().await, RECORDED_TOGETHER);
+    scanned.library.rescan_folders().await.unwrap();
+
+    assert_eq!(scanned.listed().await, BOOKS);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

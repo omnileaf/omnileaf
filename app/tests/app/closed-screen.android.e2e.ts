@@ -54,6 +54,8 @@ const ROUNDS = 3;
 const HELD_SCREENS = /\bActivities:\s+(\d+)/u;
 /** Tauri's plugins keep the first screen, which they were made with, beside the one that shows. */
 const HELD_AFTER_ANY_ROUND = { screens: 2, pages: 2 };
+/** A scan that has recorded its first books and not its last. */
+const HALFWAY = /"stage":"reading","scanned":[1-9]/u;
 const HELD_PAGES = /\bWebViews:\s+(\d+)/u;
 const LIBRARY = "library.sqlite";
 const HIDDEN_LIBRARY = "hidden-library";
@@ -66,9 +68,16 @@ const ANIMATIONS_KEPT = "1";
 const ANIMATIONS_REMOVED = "0";
 const SYSTEM_MOTION =
   "return document.documentElement.dataset.systemMotion ?? null;";
+/** Shorter than adb itself waits, so a start that is never accepted says so. */
+const START_ACCEPTED_WITHIN_S = 20;
+const NOT_ACCEPTED = "Android kept handing the start to the last screen";
+/** Asks again while Android hands the start to the last screen, which it does until the app has heard Back and closes it. */
+const START_A_NEW_SCREEN = `ends=$((SECONDS + ${String(START_ACCEPTED_WITHIN_S)})); while am start -n ${ANDROID_TEST_MAIN_COMPONENT} 2>&1 | grep -q "Activity not started"; do [ $SECONDS -lt $ends ] || { echo "${NOT_ACCEPTED}"; break; }; done`;
 /** Asks from the first page, so nothing but Back stands between the scan's start and the screen closing. */
 const ASK_FOR_A_FOLDER = `void window.__TAURI_INTERNALS__.invoke("add_library_folder", { kept: "never" }); return true;`;
 const READ_FOLDERS = `return window.__TAURI_INTERNALS__.invoke("library_folders", { after: null }).then(({ folders }) => folders.map(({ name }) => name));`;
+const bookCount = (name: string): string =>
+  `const { invoke } = window.__TAURI_INTERNALS__; return invoke("library_folders", { after: null }).then(({ folders }) => { const folder = folders.find((folder) => folder.name === ${JSON.stringify(name)}); return folder === undefined ? null : invoke("library_folder_book_count", { id: folder.id }); });`;
 /** A folder still linked once its files are gone puts a notice above the covers a moment after they show, where a tap meant for one then lands. */
 const removeFolder = (name: string): string =>
   `const { invoke } = window.__TAURI_INTERNALS__; return invoke("library_folders", { after: null }).then(({ folders }) => Promise.all(folders.filter((folder) => folder.name === ${JSON.stringify(name)}).map(({ id }) => invoke("remove_library_folder", { id }))));`;
@@ -124,6 +133,13 @@ function asTheApp(command: string): Promise<string> {
   return adbShell(`run-as ${ANDROID_TEST_APP_ID} sh -c '${command}'`);
 }
 
+/** Counts the files the library has recorded, whether or not the app runs. */
+async function recordedFiles(): Promise<number> {
+  return Number(
+    await asTheApp(`sqlite3 ${LIBRARY} "SELECT count(*) FROM book_file"`),
+  );
+}
+
 /** Counts what the app still holds once it has tidied its memory, which this signal makes it do. */
 async function heldInMemory(): Promise<{ screens: number; pages: number }> {
   await asTheApp(`kill -USR1 ${await processId()}`);
@@ -153,9 +169,14 @@ async function reopenBeforeTheLastScreenGoes(session: Session): Promise<void> {
   const scaleBefore = await transitionScale.read();
   await transitionScale.put(SLOW_TRANSITIONS);
   try {
-    await adbShell(
-      `input keyevent ${String(BACK_KEY)}; am start -n ${ANDROID_TEST_MAIN_COMPONENT}`,
+    const started = await adbShell(
+      `input keyevent ${String(BACK_KEY)}; ${START_A_NEW_SCREEN}`,
     );
+    if (started.includes(NOT_ACCEPTED)) {
+      throw new Error(
+        `${NOT_ACCEPTED} for ${String(START_ACCEPTED_WITHIN_S)} seconds`,
+      );
+    }
     await pollUntil(
       async () => ((await screens()) === 1 ? true : undefined),
       CLOSE_TIMEOUT_MS,
@@ -180,8 +201,19 @@ async function finishedScan(session: Session): Promise<string> {
 
 describeOnEmulator("a closed screen", (appSession) => {
   let books: DocumentsFixture | undefined;
+  let booksToScan = "";
 
   useSampleLibraryFromFiles(appSession);
+
+  async function addBooksToScan(parent: DocumentsFixture): Promise<void> {
+    await openLibraryPage(appSession());
+    await appSession().waitFor(LIBRARY_HEADING);
+    await appSession().run(ASK_FOR_A_FOLDER);
+    await pickSampleLibrary(appSession(), {
+      name: booksToScan,
+      parent: parent.name,
+    });
+  }
 
   afterAll(async () => {
     await books?.remove();
@@ -212,11 +244,8 @@ describeOnEmulator("a closed screen", (appSession) => {
     "lets a folder scan read every book",
     async () => {
       books = await createDocumentsFixture("Omnileaf E2E");
-      const name = await pushBooksToScan(books);
-      await openLibraryPage(appSession());
-      await appSession().waitFor(LIBRARY_HEADING);
-      await appSession().run(ASK_FOR_A_FOLDER);
-      await pickSampleLibrary(appSession(), { name, parent: books.name });
+      booksToScan = await pushBooksToScan(books);
+      await addBooksToScan(books);
 
       const atClosing = await pollUntil(
         async () => {
@@ -236,6 +265,35 @@ describeOnEmulator("a closed screen", (appSession) => {
       expect(reopened).not.toBe("[]");
       expect(scanned).toContain(`"books":${String(BOOKS_TO_SCAN)}`);
       expect(scanned).toContain('"unreadableBooks":0');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "reads the rest of a folder once the app was stopped halfway",
+    async () => {
+      if (books === undefined) {
+        throw new Error("the books to scan were never put on the device");
+      }
+      await appSession().run(removeFolder(booksToScan));
+      await addBooksToScan(books);
+      await pollUntil(
+        async () =>
+          HALFWAY.test(await folderScans(appSession())) ? true : undefined,
+        SCAN_TIMEOUT_MS,
+        "the scan to be halfway",
+      );
+
+      await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+      const recordedAtTheStop = await recordedFiles();
+      await reopen(appSession());
+
+      await expect
+        .poll(() => appSession().run(bookCount(booksToScan)), {
+          timeout: SCAN_TIMEOUT_MS,
+        })
+        .toBe(BOOKS_TO_SCAN);
+      expect(await recordedFiles()).toBeGreaterThan(recordedAtTheStop);
     },
     TEST_TIMEOUT_MS,
   );

@@ -3447,6 +3447,9 @@ impl Library {
                 return;
             }
             let scanning = self.catalog_turns.take_after_others().await;
+            if schedule_gate.borrow().is_book_open {
+                continue;
+            }
             let Some((id, unfinished)) = self.unfinished_scans.take_ready() else {
                 continue;
             };
