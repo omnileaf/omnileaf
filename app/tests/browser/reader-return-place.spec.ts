@@ -25,6 +25,7 @@ import {
   NEXT_BOOK,
   NOT_STARTED,
   PAGE_COUNT,
+  pressControl,
   readerBook,
   servePages,
   waitForTheBook,
@@ -369,10 +370,11 @@ async function finishTheBook(page: Page): Promise<void> {
 }
 
 async function tapSeriesName(page: Page): Promise<void> {
-  await page
-    .getByRole("link", { name: SERIES_TITLE, exact: true })
-    .filter({ visible: true })
-    .click();
+  await pressControl(
+    page
+      .getByRole("link", { name: SERIES_TITLE, exact: true })
+      .filter({ visible: true }),
+  );
 }
 
 function continueCard(page: Page): Locator {
@@ -383,9 +385,9 @@ function continueCard(page: Page): Locator {
 }
 
 async function tapReaderBack(page: Page): Promise<void> {
-  await page
-    .getByRole("link", { name: `Back to ${SERIES_TITLE}`, exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("link", { name: `Back to ${SERIES_TITLE}`, exact: true }),
+  );
 }
 
 /**
@@ -554,9 +556,9 @@ test.describe(
       await scrollDownTo(page, SERIES_DOWN);
       const book = await openTheBookInView(page);
       const next = bookAfter(book.id);
-      await page
-        .getByRole("link", { name: /^Next (book|chapter|volume)/ })
-        .click();
+      await pressControl(
+        page.getByRole("link", { name: /^Next (book|chapter|volume)/ }),
+      );
       await expect(page).toHaveURL(`/read/${next?.id ?? ""}`);
       await waitForTheBook(page);
 

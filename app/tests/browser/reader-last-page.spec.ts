@@ -12,6 +12,7 @@ import {
   markStripSeen,
   NOT_STARTED,
   PAGE_COUNT,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -177,10 +178,11 @@ test.describe(
 
     async function pressTwoPages(page: Page): Promise<void> {
       await showControls(page);
-      await page
-        .getByRole("group", { name: "Quick settings" })
-        .getByRole("button", { name: "Two pages" })
-        .click();
+      await pressControl(
+        page
+          .getByRole("group", { name: "Quick settings" })
+          .getByRole("button", { name: "Two pages" }),
+      );
     }
 
     test.beforeEach(() => {
@@ -267,9 +269,9 @@ test.describe(
         [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "leftToRight",
       });
       await showControls(page);
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings", exact: true }),
+      );
       const mode = page.getByRole("combobox", { name: "Reading mode" });
       if ((await mode.evaluate(({ tagName }) => tagName)) === "SELECT") {
         await mode.selectOption({ label: "Long strip" });

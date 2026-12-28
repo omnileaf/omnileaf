@@ -16,6 +16,7 @@ import {
   BOOK_TITLE,
   NEXT_BOOK,
   NOT_STARTED,
+  pressControl,
   READER_MORE,
   markStripSeen,
   readerBook,
@@ -168,9 +169,9 @@ async function showControls(page: Page): Promise<void> {
 
 async function openSettings(page: Page): Promise<Locator> {
   await showControls(page);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await showReadingSettingsTab(page, "Session");
   return page.getByRole("switch", { name: "Lock progress" });
 }
@@ -199,7 +200,7 @@ test(
     await expect(image(page, START_PAGE)).toBeVisible();
     await lockProgress(page);
     await showControls(page);
-    await page.getByRole("button", { name: READER_MORE }).click();
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
     await page
       .getByRole("menuitem", { name: "Jump to page" })
       .or(page.getByRole("button", { name: "Jump to page" }))
@@ -212,7 +213,9 @@ test(
     await jump.getByRole("button", { name: "Jump", exact: true }).click();
     await expect(image(page, LAST_PAGE)).toBeVisible();
     await showControls(page);
-    await page.getByRole("button", { name: "Bookmark this page" }).click();
+    await pressControl(
+      page.getByRole("button", { name: "Bookmark this page" }),
+    );
     await expect.poll(() => bookmarks).toEqual([LAST_PAGE - 1]);
     await page.getByRole("heading", { level: 1 }).focus();
     await page.keyboard.press("ArrowRight");
@@ -427,10 +430,11 @@ test(
     await expect(image(page, START_PAGE)).toBeVisible();
     await lockProgress(page);
     await showControls(page);
-    await page
-      .getByRole("group", { name: "Quick settings" })
-      .getByRole("button", { name: "Two pages" })
-      .click();
+    await pressControl(
+      page
+        .getByRole("group", { name: "Quick settings" })
+        .getByRole("button", { name: "Two pages" }),
+    );
     await expect(image(page, pageCount)).toBeVisible();
     const lock = await openSettings(page);
     await lock.press("Space");
@@ -480,10 +484,11 @@ test(
     await expect(image(page, 4)).toBeVisible();
     await lockProgress(page);
     await showControls(page);
-    await page
-      .getByRole("group", { name: "Quick settings" })
-      .getByRole("button", { name: "Two pages" })
-      .click();
+    await pressControl(
+      page
+        .getByRole("group", { name: "Quick settings" })
+        .getByRole("button", { name: "Two pages" }),
+    );
     await expect(image(page, pageCount)).toBeVisible();
     const lock = await openSettings(page);
     await lock.press("Space");

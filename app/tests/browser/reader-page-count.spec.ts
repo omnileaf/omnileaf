@@ -4,6 +4,7 @@ import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
+  pressControl,
   READER_MORE,
   openLongStrip,
   readerBook,
@@ -17,9 +18,9 @@ function pageCountSwitch(page: Page): Locator {
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
 }
 
 async function closeSettings(page: Page): Promise<void> {
@@ -116,7 +117,7 @@ test.describe("the reader page count", { tag: "@native" }, () => {
     const nearby = page.getByRole("list", { name: "Nearby pages" });
     await expect(nearby.getByRole("button", { name: "Page 2" })).toBeVisible();
 
-    await page.getByRole("button", { name: READER_MORE }).click();
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
     const more = page.getByRole("menu").or(page.getByRole("dialog"));
     await expect(more.getByText(/Page 1 of 30/)).toHaveCount(0);
     await page
@@ -128,7 +129,7 @@ test.describe("the reader page count", { tag: "@native" }, () => {
     await input.fill("9");
     await input.press("Enter");
     await expect(slider).toHaveAttribute("aria-valuetext", "Page 9 of 30");
-    await page.getByRole("button", { name: "Return to page 1" }).click();
+    await pressControl(page.getByRole("button", { name: "Return to page 1" }));
     await expect(slider).toHaveAttribute("aria-valuetext", "Page 1 of 30");
 
     await openSettings(page);

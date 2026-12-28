@@ -10,6 +10,7 @@ import {
   NOT_STARTED,
   PAGE_COUNT,
   pauseTheClock,
+  pressControl,
   readerBook,
   servePages,
 } from "./reader-book.ts";
@@ -202,9 +203,9 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await page
       .getByRole("button", { name: "Show the controls", exact: true })
       .click();
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: "Reading settings", exact: true }),
+    );
     await page
       .getByRole("switch", { name: "Crop white borders", exact: true })
       .click();
