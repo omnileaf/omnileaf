@@ -19,7 +19,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use numbered_shelf::{CutOff, NumberedShelf, Reading, SERIES, TREE, volume};
+use numbered_shelf::{NumberedShelf, Reading, SERIES, TREE, volume};
 use omnileaf_engine::FileChanges;
 use omnileaf_formats::{fingerprint_book, pages_digest};
 use omnileaf_sync_proto::BookId;
@@ -29,6 +29,7 @@ use tree_of_folder::TreeOfFolder;
 
 const NEW: u64 = 900;
 const ONE_MORE_THAN_A_BATCH: u32 = 33;
+const DROPS_TRIED: u32 = 20;
 const ALIKE: Duration = Duration::from_secs(1_700_000_000);
 const ALIKE_BYTES: usize = 60_000;
 const LARGER_THAN_A_PAGE_MAY_BE: u64 = (256 << 20) + 1;
@@ -261,6 +262,39 @@ async fn invariant_a_book_moved_between_linked_folders_takes_nothing_whichever_i
     }
 }
 
+async fn read_and_changed(
+    name: &str,
+    count: u32,
+    read: u64,
+    change: impl Fn(&NumberedShelf),
+) -> NumberedShelf {
+    let shelf = NumberedShelf::new(name, count).await;
+    shelf.read(read).await;
+    change(&shelf);
+    shelf
+}
+
+/// Drops the rescan of a changed shelf after its first batch, on a new shelf each time the rescan ends before it can be dropped, as it may on a busy machine.
+async fn changed_and_dropped(
+    name: &str,
+    count: u32,
+    read: u64,
+    change: impl Fn(&NumberedShelf),
+) -> NumberedShelf {
+    let mut tried = 0;
+    loop {
+        assert!(
+            tried < DROPS_TRIED,
+            "every rescan ended before it was dropped"
+        );
+        let shelf = read_and_changed(&format!("{name}-{tried}"), count, read, &change).await;
+        if shelf.is_dropped_once_files_are_read(0, 1).await {
+            return shelf;
+        }
+        tried += 1;
+    }
+}
+
 async fn cut_off_and_rescanned(
     name: &str,
     count: u32,
@@ -269,16 +303,19 @@ async fn cut_off_and_rescanned(
     expected: &[(u32, u64)],
 ) {
     for is_dropped in [true, false] {
-        let shelf = NumberedShelf::new(&format!("{name}-{is_dropped}"), count).await;
-        shelf.read(read).await;
-        change(&shelf);
-        let cut_off = if is_dropped {
-            CutOff::Dropped
+        let shelf = if is_dropped {
+            changed_and_dropped(name, count, read, &change).await
         } else {
-            CutOff::RefusedOver(shelf.book(read))
+            let shelf = read_and_changed(name, count, read, &change).await;
+            assert!(
+                shelf
+                    .rescan_refused_over(0, shelf.book(read))
+                    .await
+                    .is_err()
+            );
+            shelf
         };
 
-        shelf.rescan_cut_off(0, cut_off).await;
         shelf.assert_read_only(&[read]);
         for _ in 0..2 {
             shelf.rescan().await;
@@ -414,9 +451,12 @@ async fn a_rescan_of_replaced_files_cut_off_goes_on_with_the_rest_and_hands_read
         shelf.put(&shelf.path(&volume(file)), NEW + u64::from(file));
     }
 
-    shelf
-        .rescan_cut_off(0, CutOff::RefusedOver(shelf.book(u64::from(last))))
-        .await;
+    assert!(
+        shelf
+            .rescan_refused_over(0, shelf.book(u64::from(last)))
+            .await
+            .is_err()
+    );
 
     assert_eq!(shelf.files_read_by_a_rescan().await, 9);
     let read = Reading::of(shelf.book(3));

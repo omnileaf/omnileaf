@@ -69,13 +69,6 @@ impl Reading {
     }
 }
 
-/// How a rescan ends before its last batch is recorded.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum CutOff {
-    Dropped,
-    RefusedOver(BookId),
-}
-
 /// A book's row, with where each of its files is and whether that file gives it its name and series.
 struct ListedBook {
     title: String,
@@ -311,22 +304,6 @@ impl NumberedShelf {
             .find_map(|state| files_read(&state.task))
             .unwrap()
             .1
-    }
-
-    pub(crate) async fn rescan_cut_off(&self, folder: usize, cut_off: CutOff) {
-        match cut_off {
-            CutOff::Dropped => self.drop_a_rescan_after_a_batch(folder).await,
-            CutOff::RefusedOver(book) => {
-                assert!(self.rescan_refused_over(folder, book).await.is_err());
-            }
-        }
-    }
-
-    async fn drop_a_rescan_after_a_batch(&self, folder: usize) {
-        assert!(
-            self.is_dropped_once_files_are_read(folder, 1).await,
-            "the rescan ended before it was dropped"
-        );
     }
 
     /// Drops a rescan once it has looked into that many files, unless it ends before, and waits for what it was writing.
