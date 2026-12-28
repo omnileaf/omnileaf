@@ -27,10 +27,10 @@ import {
   clickRowOfPage,
   clickWhenShown,
   describeOnEmulator,
-  onPhysicalDevice,
   openLibraryPage,
   openSettingsPage,
 } from "./app-session.ts";
+import { clearTestApp } from "./cleared-app.ts";
 import {
   createDocumentsFixture,
   withDocumentsFixture,
@@ -580,14 +580,7 @@ describeOnEmulator(
             const file = await exportedFile(session, folder);
             const original = await adbFile(`${folder.path}/${file}`);
 
-            if (onPhysicalDevice()) {
-              throw new Error(
-                "only the disposable emulator test package may be reset",
-              );
-            }
-            expect(await adbShell("pm", "clear", ANDROID_TEST_APP_ID)).toBe(
-              "Success",
-            );
+            await clearTestApp();
             await restartTestApp(session);
 
             const status = await call<BackupStatus>(
@@ -1086,10 +1079,7 @@ async function exportThenReinstall(
   const shelves = await categories(session);
   const file = await exportedFile(session, folder);
   await beforeReinstalling();
-  if (onPhysicalDevice()) {
-    throw new Error("only the disposable emulator test package may be reset");
-  }
-  expect(await adbShell("pm", "clear", ANDROID_TEST_APP_ID)).toBe("Success");
+  await clearTestApp();
   await reopenTestApp(session);
   await session.waitFor(stepTitled("Welcome to Omnileaf"), ANSWER_TIMEOUT_MS);
   return { file, shelves };
