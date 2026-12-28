@@ -40,7 +40,7 @@
   <FolderGuideTree {look} />
   <h2 class={look.rulesHeading}>{m.folder_guide_rules()}</h2>
   {#each NAMING_RULES as group (group.kind)}
-    {@const groupId = `${headingId}-${group.kind}`}
+    {const groupId = $derived(`${headingId}-${group.kind}`)}
     <div class="flex flex-col">
       <h3 id={groupId} class={look.groupHeading}>{group.heading()}</h3>
       <ul aria-labelledby={groupId} class={look.rules}>

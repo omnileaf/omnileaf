@@ -254,7 +254,9 @@
 </script>
 
 {#snippet buttonIcon(name: IconName, Fallback: typeof ArrowLeft)}
-  {@const look = cn("shrink-0", name === "arrow-left" && "rtl:-scale-x-100")}
+  {const look = $derived(
+    cn("shrink-0", name === "arrow-left" && "rtl:-scale-x-100"),
+  )}
   {#if isOnAndroidPhone}
     <Icon {name} size={ANDROID_BUTTON_ICON_SIZE} class={look} />
   {:else}

@@ -58,7 +58,9 @@
 {:else if load.reports.length === 0}
   <ReportsEmpty />
 {:else}
-  {@const waiting = awaitingReview(load.reports).slice(0, NEEDS_REVIEW_LIMIT)}
+  {const waiting = $derived(
+    awaitingReview(load.reports).slice(0, NEEDS_REVIEW_LIMIT),
+  )}
   <StatusCards counts={countByStatus(load.reports)} />
   <div class="mbs-4 grid gap-4 tablet:mbs-6 tablet:grid-cols-2 tablet:gap-6">
     <Card>

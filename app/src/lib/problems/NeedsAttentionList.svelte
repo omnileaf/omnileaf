@@ -71,9 +71,9 @@
 
 <ul class={look.list}>
   {#each problems as problem, index (keyOf(problem))}
-    {@const wording = problemWording(problem, context)}
-    {@const titleId = `${listId}-${String(index)}`}
-    {@const fixesBelow = phone.isOn && wording.fixesBelow === true}
+    {const wording = $derived(problemWording(problem, context))}
+    {const titleId = $derived(`${listId}-${String(index)}`)}
+    {const fixesBelow = $derived(phone.isOn && wording.fixesBelow === true)}
     <li
       class={[
         "flex",
@@ -86,7 +86,7 @@
         {#if phone.isOn}
           <Icon name={wording.icon} size={ANDROID_PHONE_ICON_SIZE} />
         {:else}
-          {@const ProblemGlyph = GLYPHS[wording.icon]}
+          {const ProblemGlyph = $derived(GLYPHS[wording.icon])}
           <ProblemGlyph size={ICON_SIZE} />
         {/if}
       </span>

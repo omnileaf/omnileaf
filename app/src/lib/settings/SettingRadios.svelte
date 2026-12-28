@@ -63,8 +63,8 @@
     class={look.group}
   >
     {#each options as option (option)}
-      {@const isChosen = chosen === option}
-      {@const hint = hints[option]}
+      {const isChosen = $derived(chosen === option)}
+      {const hint = $derived(hints[option])}
       <RadioGroupItem
         value={option}
         aria-labelledby="{id}-{option}-label"

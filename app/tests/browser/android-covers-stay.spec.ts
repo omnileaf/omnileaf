@@ -24,6 +24,22 @@ declare global {
 
 test.use({ backend: sampleLibraryOn("android") });
 
+/** Leaves the browser's cache on, which a Playwright route turns off: Chromium 161 then no longer holds a picture it has just shown. */
+async function serveCovers(page: Page): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  session.on("Fetch.requestPaused", ({ requestId }) => {
+    void session.send("Fetch.fulfillRequest", {
+      requestId,
+      responseCode: 200,
+      responseHeaders: [{ name: "Content-Type", value: "image/svg+xml" }],
+      body: Buffer.from(COVER).toString("base64"),
+    });
+  });
+  await session.send("Fetch.enable", {
+    patterns: [{ urlPattern: fakeProtocolRoute("omni") }],
+  });
+}
+
 /** Notes every Library cover on screen in each frame, as it is once the frame's own changes are made. */
 async function recordCovers(page: Page): Promise<void> {
   await page.evaluate((selector) => {
@@ -118,9 +134,7 @@ test.describe("covers already shown", { tag: "@native" }, () => {
   test.beforeEach(async ({ page, platform }) => {
     test.skip(platform !== "android", "covers fade in on Android phones");
     await page.setViewportSize(PHONE);
-    await page.route(fakeProtocolRoute("omni"), (route) =>
-      route.fulfill({ contentType: "image/svg+xml", body: COVER }),
-    );
+    await serveCovers(page);
     await page.goto("/");
     await expect(covers(page).first()).toBeVisible();
   });

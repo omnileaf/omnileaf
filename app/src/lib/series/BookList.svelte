@@ -449,11 +449,12 @@
 </script>
 
 {#snippet row(book: SeriesBook)}
-  {@const isPicked = selection.has(book.id)}
-  {@const isJustRead =
+  {const isPicked = $derived(selection.has(book.id))}
+  {const isJustRead = $derived(
     phonePlatform === "android" &&
-    book.id === justRead &&
-    book.reading.state === "read"}
+      book.id === justRead &&
+      book.reading.state === "read",
+  )}
   {#if selection.isSelecting && phone !== undefined}
     <Item
       look="row"
@@ -525,21 +526,28 @@
       <BookRowText {book} />
     </label>
   {:else}
-    {@const side = swipe.sideOf(book.id)}
-    {@const action =
+    {const side = $derived(swipe.sideOf(book.id))}
+    {const action = $derived(
       side === undefined
         ? "nothing"
-        : swipeActions.actionFor(side, swipeChoices)}
-    {@const deed = swipeDeedOf(book, action)}
-    {@const isCapsule = swipeOpening === "capsule" && action === "markRead"}
-    {@const restsFitted =
-      swipeOpening === "fitted" && swipe.isRevealed(book.id)}
-    {@const isFittedIconOnly = restsFitted && fittedIconOnlyFor === book.id}
-    {@const swipeLook = swipeLookOf(book)}
-    {@const whyAway =
+        : swipeActions.actionFor(side, swipeChoices),
+    )}
+    {const deed = $derived(swipeDeedOf(book, action))}
+    {const isCapsule = $derived(
+      swipeOpening === "capsule" && action === "markRead",
+    )}
+    {const restsFitted = $derived(
+      swipeOpening === "fitted" && swipe.isRevealed(book.id),
+    )}
+    {const isFittedIconOnly = $derived(
+      restsFitted && fittedIconOnlyFor === book.id,
+    )}
+    {const swipeLook = $derived(swipeLookOf(book))}
+    {const whyAway = $derived(
       marksNotConnected && book.file.kind === "notConnected"
         ? onNotConnected
-        : undefined}
+        : undefined,
+    )}
     <div
       role="presentation"
       {@attach watchRow}

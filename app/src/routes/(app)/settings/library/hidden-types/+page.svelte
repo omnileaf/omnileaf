@@ -135,7 +135,7 @@
       </Alert>
     </div>
   {:else if hiddenFileTypes.reading.kind === "read"}
-    {@const types = hiddenFileTypes.reading.types}
+    {const types = $derived(hiddenFileTypes.reading.types)}
     <div
       class="mbs-pane-gap flex flex-col gap-sm android:mbs-none android:gap-none"
     >
@@ -161,8 +161,8 @@
           class={android.isOn ? FLUSH_LIST : ["rounded-list", PLATED_LIST]}
         >
           {#each types as fileType (fileType)}
-            {@const type = fileTypeLabel(fileType)}
-            {@const label = m.hidden_file_type_show({ type })}
+            {const type = $derived(fileTypeLabel(fileType))}
+            {const label = $derived(m.hidden_file_type_show({ type }))}
             <li
               class={android.isOn
                 ? [ANDROID_ROW, phone.isOn ? "pe-xl" : "pe-sm"]

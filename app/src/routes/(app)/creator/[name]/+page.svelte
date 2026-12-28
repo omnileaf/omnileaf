@@ -225,7 +225,7 @@
   </header>
 {/if}
 {#if data.series.kind === "read"}
-  {@const found = data.series.series}
+  {const found = $derived(data.series.series)}
   <div
     class={[
       "flex flex-1 flex-col",
@@ -259,8 +259,8 @@
         ]}
       >
         {#each found as series (series.id)}
-          {@const shown = look(series)}
-          {@const role = rolesWording(series.roles)}
+          {const shown = $derived(look(series))}
+          {const role = $derived(rolesWording(series.roles))}
           <li class="min-inline-none">
             <a
               href={resolve("/(app)/series/[id]", { id: series.id })}

@@ -241,7 +241,7 @@
         <h3 class={GROUPED_GROUP_LOOK.heading}>{m.library_categories()}</h3>
         <div class={GROUPED_GROUP_LOOK.group}>
           {#each draft.labels?.categories ?? [] as held (held.category.id)}
-            {@const choice = draft.choiceOf(held)}
+            {const choice = $derived(draft.choiceOf(held))}
             <label class="flex items-center gap-md py-sm">
               <Checkbox
                 disabled={isSaving}

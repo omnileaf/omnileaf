@@ -139,7 +139,9 @@
     class="min-inline-book-menu"
   >
     {#if phone !== undefined && !isContext}
-      {@const heading = moreHeading(bookWords(book), phone.seriesTitle)}
+      {const heading = $derived(
+        moreHeading(bookWords(book), phone.seriesTitle),
+      )}
       <p
         id={headingId}
         class="flex flex-col px-native-menu-item-inline pbs-xs pbe-2xs text-footnote text-muted contain-inline-size"

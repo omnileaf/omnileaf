@@ -1082,7 +1082,7 @@
 {/snippet}
 
 {#snippet chapterTitles({ key, words, shown }: ChapterPart)}
-  {@const { hits, count, isComplete, hasFailed } = shown}
+  {const { hits, count, isComplete, hasFailed } = $derived(shown)}
   <ChapterTitleResults
     hits={screenshotMode.isOn ? hits.map(standInChapterHit) : hits}
     {count}
@@ -1236,7 +1236,7 @@
       <p class={ANDROID_SEARCH_VIEW.narrowed}>{narrowed}</p>
     {/if}
     {#if drawnAnswer !== undefined}
-      {@const { series, chapters } = drawnAnswer}
+      {const { series, chapters } = $derived(drawnAnswer)}
       <div
         bind:this={answerPane}
         data-search-results-pane

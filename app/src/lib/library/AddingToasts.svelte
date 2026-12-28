@@ -186,7 +186,7 @@
 </script>
 
 {#if choosing !== undefined}
-  {@const offer = choosing}
+  {const offer = $derived(choosing)}
   <FolderReadingOrderDialog
     folder={offer.folder}
     name={orderName(offer)}

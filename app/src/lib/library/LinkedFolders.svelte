@@ -398,10 +398,11 @@
 {/snippet}
 
 {#snippet linkedRow(folder: LibraryFolder)}
-  {@const shown = libraryFolderShown(folder, usesStandIns)}
-  {@const foundEmpty = isFoundEmpty?.(folder) ?? false}
-  {@const count =
-    folder.isAvailable && !foundEmpty ? bookCount?.(folder) : undefined}
+  {const shown = $derived(libraryFolderShown(folder, usesStandIns))}
+  {const foundEmpty = $derived(isFoundEmpty?.(folder) ?? false)}
+  {const count = $derived(
+    folder.isAvailable && !foundEmpty ? bookCount?.(folder) : undefined,
+  )}
   <FolderRow
     folder={isWaiting?.(folder) === true
       ? { ...shown, isAvailable: true }
@@ -412,7 +413,7 @@
     detail={rowDetail}
   >
     {#snippet location()}
-      {@const path = folderLocation(shown, platform)}
+      {const path = $derived(folderLocation(shown, platform))}
       {count === undefined
         ? path
         : m.settings_summary_pair({

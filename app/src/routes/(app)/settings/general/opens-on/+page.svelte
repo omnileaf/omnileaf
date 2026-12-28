@@ -45,7 +45,7 @@
       ]}
     >
       {#each OPENING_PLACES as choice (choice)}
-        {@const isChosen = opensOn.choice === choice}
+        {const isChosen = $derived(opensOn.choice === choice)}
         <RadioGroupItem
           value={choice}
           class={[

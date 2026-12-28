@@ -90,7 +90,7 @@
         ]}
   >
     {#each LANGUAGE_CHOICES as choice (choice)}
-      {@const isChosen = language.choice === choice}
+      {const isChosen = $derived(language.choice === choice)}
       <RadioGroupItem
         id={optionId(choice)}
         value={choice}

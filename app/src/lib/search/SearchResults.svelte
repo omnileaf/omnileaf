@@ -154,12 +154,12 @@
   away: NotConnectedResultLook | undefined,
   isInButton = false,
 )}
-  {@const one = found.series}
-  {@const block = isInButton ? "span" : "div"}
-  {@const line = isInButton ? "span" : "p"}
-  {@const shown = lookOf(one)}
-  {@const isChosen = one.id === activeKey}
-  {@const why = matchedLine(found.matched, words, usesStandIns)}
+  {const one = $derived(found.series)}
+  {const block = $derived(isInButton ? "span" : "div")}
+  {const line = $derived(isInButton ? "span" : "p")}
+  {const shown = $derived(lookOf(one))}
+  {const isChosen = $derived(one.id === activeKey)}
+  {const why = $derived(matchedLine(found.matched, words, usesStandIns))}
   <ListCover
     cover={shown.cover}
     {coverUrl}
@@ -214,13 +214,14 @@
 {/snippet}
 
 {#snippet listed(found: FoundSeries, away: NotConnectedResultLook | undefined)}
-  {@const one = found.series}
-  {@const onkeydown =
+  {const one = $derived(found.series)}
+  {const onkeydown = $derived(
     onResultKey === undefined
       ? undefined
       : (event: KeyboardEvent) => {
           onResultKey(event, one);
-        }}
+        },
+  )}
   {#if away === undefined}
     <a
       href={resolve("/(app)/series/[id]", { id: one.id })}
@@ -260,8 +261,8 @@
 {/snippet}
 
 {#snippet result(found: FoundSeries)}
-  {@const one = found.series}
-  {@const away = one.isConnected ? undefined : look.notConnected}
+  {const one = $derived(found.series)}
+  {const away = $derived(one.isConnected ? undefined : look.notConnected)}
   {#if !look.isListbox}
     {@render listed(found, away)}
   {:else}

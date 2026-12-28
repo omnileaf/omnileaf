@@ -39,7 +39,7 @@
   }}
 >
   {#if iconSize !== undefined}
-    {@const Icon = isCopied ? Check : Copy}
+    {const Icon = $derived(isCopied ? Check : Copy)}
     <Icon size={iconSize} class="shrink-0" />
   {/if}
   <span class={[hidesLabel && "sr-only"]}>

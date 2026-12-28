@@ -21,7 +21,7 @@
 </script>
 
 {#each groups as { kind, summaries } (kind)}
-  {@const headingId = `${idPrefix}-${kind}`}
+  {const headingId = $derived(`${idPrefix}-${kind}`)}
   <section data-settings-group aria-labelledby={headingId}>
     <h2 id={headingId} class={FLUSH_LIST_HEADING}>
       {HEADINGS[kind]({ version: notes.version })}

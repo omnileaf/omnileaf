@@ -17,8 +17,8 @@
 >
   <ul class="flex block-full">
     {#each DESTINATIONS as { section, label } (section)}
-      {@const isSelected = section === current}
-      {@const href = resolve(SECTION_ROUTE_IDS[section])}
+      {const isSelected = $derived(section === current)}
+      {const href = $derived(resolve(SECTION_ROUTE_IDS[section]))}
       <li class="flex min-inline-native-top-tab">
         <a
           {...pageShownLink(href, page.url)}

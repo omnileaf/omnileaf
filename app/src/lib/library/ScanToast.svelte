@@ -124,8 +124,8 @@
 
 {#if asked !== undefined}
   {#if order !== undefined}
-    {@const answered = asked}
-    {@const name = order.nameOf(answered)}
+    {const answered = $derived(asked)}
+    {const name = $derived(order.nameOf(answered))}
     <div
       class="grid grid-cols-1"
       style:min-block-size={`${String(progressSize.height)}px`}

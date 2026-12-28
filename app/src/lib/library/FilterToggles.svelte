@@ -93,7 +93,7 @@
   </p>
   <div role="group" aria-labelledby={id} class={groupClassOf()}>
     {#each options as option (option.value)}
-      {@const isChosen = chosen.includes(option.value)}
+      {const isChosen = $derived(chosen.includes(option.value))}
       <Toggle.Root
         bind:pressed={
           () => isChosen,

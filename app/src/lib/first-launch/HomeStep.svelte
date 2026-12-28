@@ -105,7 +105,7 @@
     {/snippet}
   </StepHeader>
   {#if folders.kind === "loaded" && folders.home !== undefined}
-    {@const home = libraryFolderShown(folders.home, usesStandIns)}
+    {const home = $derived(libraryFolderShown(folders.home, usesStandIns))}
     <HomeCard
       title={isInFiles
         ? m.first_launch_home_in_files()

@@ -40,7 +40,7 @@
       ]}
     >
       {#each TIME_FORMATS as choice (choice)}
-        {@const isChosen = timeFormat.choice === choice}
+        {const isChosen = $derived(timeFormat.choice === choice)}
         <RadioGroupItem
           value={choice}
           class={[

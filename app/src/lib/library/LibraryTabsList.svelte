@@ -349,9 +349,9 @@
     ]}
   >
     {#each tabs as tab, at (tabKey(tab.id))}
-      {@const key = tabKey(tab.id)}
-      {@const isLifted = drag?.key === key}
-      {@const isRaised = isLifted || settling?.key === key}
+      {const key = $derived(tabKey(tab.id))}
+      {const isLifted = $derived(drag?.key === key)}
+      {const isRaised = $derived(isLifted || settling?.key === key)}
       <li
         data-tab-row={key}
         style:inset-block-start={isLifted

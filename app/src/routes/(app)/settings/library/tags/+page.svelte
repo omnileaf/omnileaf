@@ -243,9 +243,9 @@
       >
         {#each shown as tag (tag.name)}
           {#if ios.isOn}
-            {@const removeTag = () => {
+            {const removeTag = $derived(() => {
               void remove(tag);
-            }}
+            })}
             <li>
               <SwipeActions
                 {swipe}

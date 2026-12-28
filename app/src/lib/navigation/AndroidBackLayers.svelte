@@ -61,7 +61,7 @@
   </div>
 {/if}
 {#if preview.commit !== undefined}
-  {@const leaving = preview.commit}
+  {const leaving = $derived(preview.commit)}
   <div
     aria-hidden="true"
     inert

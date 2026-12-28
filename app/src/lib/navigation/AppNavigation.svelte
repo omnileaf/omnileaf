@@ -246,12 +246,12 @@
       ]}
     ></li>
     {#each DESTINATIONS as destination (destination.section)}
-      {@const isSelected = destination.section === current}
-      {@const isShown = destination.section === shown}
-      {@const isWayBack = isCollapsed && isSelected}
-      {@const isArriving = destination.section === arriving}
-      {@const isAtSideEnd = destination.section === SIDE_END_SECTION}
-      {@const href = resolve(SECTION_ROUTE_IDS[destination.section])}
+      {const isSelected = $derived(destination.section === current)}
+      {const isShown = $derived(destination.section === shown)}
+      {const isWayBack = $derived(isCollapsed && isSelected)}
+      {const isArriving = $derived(destination.section === arriving)}
+      {const isAtSideEnd = $derived(destination.section === SIDE_END_SECTION)}
+      {const href = $derived(resolve(SECTION_ROUTE_IDS[destination.section]))}
       {#if isAtSideEnd && attention !== undefined}
         <li class="hidden desktop-shell:mbs-auto desktop-shell:flex">
           {@render attention({ isFolded })}
@@ -358,7 +358,7 @@
       </p>
       <ul aria-label={m.library_categories()} class="flex flex-col gap-2xs">
         {#each categorySource.tabs as tab (tab.id)}
-          {@const key = tabKey(tab.id)}
+          {const key = $derived(tabKey(tab.id))}
           <li>
             <button
               type="button"

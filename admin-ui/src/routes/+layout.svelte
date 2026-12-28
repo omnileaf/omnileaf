@@ -37,7 +37,7 @@
 </script>
 
 {#if data.session.ok}
-  {@const csrf = data.session.value.csrf}
+  {const csrf = $derived(data.session.value.csrf)}
   <AppShell
     login={data.session.value.login}
     pathname={page.url.pathname}

@@ -69,7 +69,7 @@
     />
   {/each}
   {#if words.lineAction !== undefined}
-    {@const action = words.lineAction}
+    {const action = $derived(words.lineAction)}
     <Button type="button" variant="plain" class={ACTION} onclick={onLineAction}>
       {action === "chooseFolderAgain"
         ? m.backups_choose_folder_again()

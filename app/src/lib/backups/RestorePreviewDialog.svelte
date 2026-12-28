@@ -57,7 +57,7 @@
   {onCancel}
 >
   {#if shown.current !== undefined}
-    {@const made = madeWords(shown.current, hourCycle, usesStandIns)}
+    {const made = $derived(madeWords(shown.current, hourCycle, usesStandIns))}
     <dl class="flex flex-col text-foreground">
       {#if made !== undefined}
         <div class={ROW}>

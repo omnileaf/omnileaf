@@ -150,7 +150,7 @@
       aboveAdd={stillToLink.length > 0 ? foldersFromBackup : undefined}
     >
       {#snippet rowDetail(folder: LibraryFolder)}
-        {@const books = counts.of(folder)}
+        {const books = $derived(counts.of(folder))}
         {#if books !== undefined}
           {m.first_launch_folder_books({ count: books })}
         {/if}

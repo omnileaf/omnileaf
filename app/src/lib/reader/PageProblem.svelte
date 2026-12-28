@@ -110,7 +110,7 @@
     {/if}
   </div>
   {#if actionsPage !== undefined}
-    {@const failed = actionsPage}
+    {const failed = $derived(actionsPage)}
     <div
       {@attach holdsActions}
       class="pointer-events-auto flex flex-wrap justify-center gap-sm"

@@ -335,8 +335,8 @@
             ]}
           >
             {#each draft.labels?.categories ?? [] as held (held.category.id)}
-              {@const { category, holding } = held}
-              {@const choice = draft.choiceOf(held)}
+              {const { category, holding } = $derived(held)}
+              {const choice = $derived(draft.choiceOf(held))}
               <label class={rowClass(view === "wide")}>
                 <Checkbox
                   class={checkClass(view === "wide")}
@@ -516,7 +516,7 @@
             </ul>
           {/if}
           {#if draft.suggested.length > 0}
-            {@const isAndroidSheet = android.isOn && view !== "wide"}
+            {const isAndroidSheet = $derived(android.isOn && view !== "wide")}
             <div
               class={isAndroidSheet
                 ? "flex flex-col gap-sm ps-lg pe-xl"

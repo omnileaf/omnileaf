@@ -53,7 +53,7 @@
     parent={{ route: "/(app)/settings/library", title: m.library_title() }}
   />
   {#if content.reading.kind === "read"}
-    {@const chosen = content.reading.value}
+    {const chosen = $derived(content.reading.value)}
     <div
       class="mbs-pane-gap flex flex-col gap-pane-gap android:mbs-none android:gap-none macos:gap-lg"
     >

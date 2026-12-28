@@ -161,7 +161,7 @@
       <CoverImage cover={shown.cover} {coverUrl} />
     </span>
   {:else if shown.icon !== undefined}
-    {@const Icon = shown.icon}
+    {const Icon = $derived(shown.icon)}
     <span
       class="flex shrink-0 items-center justify-center rounded-control bg-chip block-option-icon inline-option-icon"
     >

@@ -36,9 +36,8 @@
     <nav aria-label={m.settings_sections_label()} class={look.nav}>
       <ul class={look.list}>
         {#each sectionsShown(SETTINGS_SECTIONS, androidLists.isOn, androidPhone.isOn) as section (section.route)}
-          {@const current = sectionCurrent(
-            page.url.pathname,
-            resolve(section.route),
+          {const current = $derived(
+            sectionCurrent(page.url.pathname, resolve(section.route)),
           )}
           <li>
             <a

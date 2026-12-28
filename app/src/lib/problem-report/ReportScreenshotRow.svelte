@@ -170,7 +170,7 @@
       {m.report_screenshot_local()}
     </Dialog.Description>
     {#if preview !== undefined}
-      {@const image = preview}
+      {const image = $derived(preview)}
       {#key image.id}
         <img
           src={image.source}

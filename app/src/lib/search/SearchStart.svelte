@@ -155,7 +155,7 @@
       {/each}
       {#if look.soonWord !== undefined}
         {#each SOON_FILTERS as soon (soon)}
-          {@const word = SOON_FILTER_WORDS[soon]()}
+          {const word = $derived(SOON_FILTER_WORDS[soon]())}
           <li>
             <code class={look.soonWord}>
               <span aria-hidden="true">{word}</span>

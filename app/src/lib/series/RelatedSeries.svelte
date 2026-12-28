@@ -110,8 +110,8 @@
       class="grid grid-cols-3 gap-md expanded:flex expanded:flex-wrap expanded:gap-xl android:max-medium:gap-x-sm"
     >
       {#each shown as series (series.id)}
-        {@const named = look(series)}
-        {@const veiled = isVeiled(series)}
+        {const named = $derived(look(series))}
+        {const veiled = $derived(isVeiled(series))}
         <li class="@container min-inline-none expanded:inline-related-cover">
           <a
             href={resolve("/(app)/series/[id]", { id: series.id })}

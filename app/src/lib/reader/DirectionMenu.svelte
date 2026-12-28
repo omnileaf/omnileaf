@@ -92,7 +92,7 @@
 </script>
 
 {#snippet words(choice: ReadingModeChoice)}
-  {@const showsAutoMark = choice === "automatic"}
+  {const showsAutoMark = $derived(choice === "automatic")}
   <span class={look.words}>
     <span class="grid min-inline-none">
       {#each ["leftToRight", "rightToLeft"] as const as shown (shown)}
@@ -166,7 +166,7 @@
     </p>
     <DropdownMenu.RadioGroup value={reading.choice} onValueChange={choose}>
       {#each DIRECTION_CHOICES as choice (choice)}
-        {@const Icon = CHOICE_ICONS[choice]}
+        {const Icon = $derived(CHOICE_ICONS[choice])}
         <DropdownMenuRadioItem value={choice}>
           <span class={popup.choice}>
             <Icon

@@ -31,7 +31,7 @@
 
 {#snippet underWords()}
   {#if actionUnderWords !== undefined}
-    {@const action = actionUnderWords}
+    {const action = $derived(actionUnderWords)}
     <Button
       type="button"
       look="inverse"

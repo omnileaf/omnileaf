@@ -421,7 +421,7 @@
   <AndroidBackLayers preview={androidBack} />
 {/if}
 {#if screenTransition.leaving !== undefined}
-  {@const leaving = screenTransition.leaving}
+  {const leaving = $derived(screenTransition.leaving)}
   <div
     aria-hidden="true"
     inert

@@ -711,7 +711,7 @@
     class="col-start-1 row-start-1 mx-auto flex flex-col inline-full max-inline-reader-strip"
   >
     {#each pages as page, index (page.path)}
-      {@const angle = rotationOf(index)}
+      {const angle = $derived(rotationOf(index))}
       <div
         bind:this={pageElements[index]}
         style:aspect-ratio={ratioOf(page, index)}

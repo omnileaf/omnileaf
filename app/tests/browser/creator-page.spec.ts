@@ -52,7 +52,7 @@ const LONG_NAME =
 const UNBROKEN_TITLE =
   "Sample_Series_Scanned_From_The_Collectors_Edition_Box_Set_Volumes_01_To_24";
 
-function backendWith(found: typeof THEIR_SERIES | readonly []): FakeBackend {
+function backendWith(found: typeof THEIR_SERIES): FakeBackend {
   return {
     ...new FakeShelf([READ], {
       creators: [

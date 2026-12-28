@@ -111,7 +111,7 @@
       class="my-sm ms-auto flex shrink-0 items-center gap-sm group-data-stacked/bar:my-none group-data-stacked/bar:basis-full group-data-stacked/bar:flex-wrap group-data-stacked/bar:ps-native-info-bar-stacked-indent group-data-stacked/bar:pbs-md group-data-stacked/bar:pbe-native-info-bar-stacked-end"
     >
       {#if action !== undefined}
-        {@const shown = action}
+        {const shown = $derived(action)}
         <Tooltip
           label={shortcut === undefined ? undefined : shown.label}
           keys={shortcut === undefined ? [] : [shortcut.label]}
