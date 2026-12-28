@@ -87,9 +87,11 @@ pub(crate) fn ask<T: DeserializeOwned>(command: &str, request: &impl Serialize) 
     let request = serde_json::to_string(request)?;
     let reply = serving.vm.attach_current_thread_with_config(
         || AttachConfig::new().exceptions_policy(AttachmentExceptionPolicy::Ignore),
-        Some(REFERENCES_PER_CALL),
+        None,
         |env| {
-            let reply = answer_text(env, &serving.calls, command, &request);
+            let reply = env.with_local_frame(REFERENCES_PER_CALL, |env| {
+                answer_text(env, &serving.calls, command, &request)
+            });
             if env.exception_check() {
                 env.exception_clear();
             }

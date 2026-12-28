@@ -234,9 +234,11 @@ pub fn tell_work(running: i32, bar: i32, results: &[i32]) -> io::Result<()> {
         .ok_or_else(|| io::Error::other("nothing on the Android side follows the backup work"))?;
     let told = watch.vm.attach_current_thread_with_config(
         || AttachConfig::new().exceptions_policy(AttachmentExceptionPolicy::Ignore),
-        Some(REFERENCES_PER_TELLING),
+        None,
         |env| {
-            let told = tell(env, &watch.watch, (running, bar, results));
+            let told = env.with_local_frame(REFERENCES_PER_TELLING, |env| {
+                tell(env, &watch.watch, (running, bar, results))
+            });
             jni::errors::Result::Ok(cleared(env, told))
         },
     );
