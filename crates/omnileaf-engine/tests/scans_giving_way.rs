@@ -80,6 +80,7 @@ struct Shelf {
     came_late: Mutex<BTreeSet<PathBuf>>,
     is_refusing: AtomicBool,
     is_undated: AtomicBool,
+    refuses_looks_once: Mutex<BTreeSet<PathBuf>>,
 }
 
 #[derive(Debug)]
@@ -161,6 +162,9 @@ impl Storage for ShelfStorage {
     }
 
     fn details(&self, path: &Path) -> io::Result<Details> {
+        if self.0.refuses_looks_once.lock().unwrap().remove(path) {
+            return Err(RefusedRead::error("an earlier read is unanswered".into()));
+        }
         if self.0.has_undated(path) {
             self.open(path)?;
         }
@@ -340,6 +344,7 @@ impl Scanned {
             came_late: Mutex::default(),
             is_refusing: AtomicBool::new(false),
             is_undated: AtomicBool::new(false),
+            refuses_looks_once: Mutex::default(),
         });
         let library = opens(&shelf, &home).await;
         let scanned = Self {
@@ -1794,4 +1799,24 @@ async fn a_scan_with_only_late_books_left_that_gives_way_twice_is_still_repeated
     assert_eq!(changes.unreadable_books, Some(0));
     assert_eq!(scanned.listed().await, 1 + 5 * READ_AT_ONCE);
     background.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unchanged_books_are_not_told_as_updated_after_a_refused_look() {
+    let scanned = Scanned::new("refused-unchanged").await;
+    scanned.write_naming(LAST_FOLDER, 1..=5, NAMED);
+    scanned.library.add_folder(cloud()).await.unwrap();
+    let unchanged = scanned.rescans().await.await.unwrap().outcome;
+    let looks = (1..=5).map(|book| in_the_cloud(LAST_FOLDER, book));
+    scanned
+        .shelf
+        .refuses_looks_once
+        .lock()
+        .unwrap()
+        .extend(looks);
+
+    let refused = scanned.rescans().await.await.unwrap().outcome;
+
+    assert_eq!(refused, unchanged);
+    assert!(scanned.shelf.refuses_looks_once.lock().unwrap().is_empty());
 }

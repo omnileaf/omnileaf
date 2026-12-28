@@ -826,6 +826,7 @@ async fn read_batch(
         .iter()
         .map(|file| (file.unread, file.found.form))
         .collect();
+    let stamps_before: Vec<_> = batch.iter().map(|file| file.stamp_before).collect();
     let (found, known): (Vec<_>, Vec<_>) = batch
         .into_iter()
         .map(|to_read| (to_read.found, to_read.known))
@@ -839,8 +840,11 @@ async fn read_batch(
     }
     Ok(read
         .into_iter()
-        .zip(known)
-        .map(|(book, known)| ReadBook { book, known })
+        .zip(known.into_iter().zip(stamps_before))
+        .map(|(book, (known, stamp_before))| ReadBook {
+            known: known.compared_once_read(stamp_before, &book),
+            book,
+        })
         .collect())
 }
 

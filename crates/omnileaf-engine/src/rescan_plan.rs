@@ -4,7 +4,7 @@ use std::{
 };
 
 use omnileaf_db::catalog::{
-    BookIdentities, MovesSoFar, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch,
+    BookFile, BookIdentities, MovesSoFar, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch,
     ScannedBook, ScannedPlacement, StoredFile, UnreadFile, UnreadFiles,
 };
 use omnileaf_sync_proto::BookId;
@@ -25,6 +25,8 @@ pub(crate) struct ToRead {
     pub(crate) found: FoundBook,
     pub(crate) unread: UnreadFile,
     pub(crate) known: Known,
+    /// What the library last knew of a file that no look has told changed from unchanged.
+    pub(crate) stamp_before: Option<FileStamp>,
 }
 
 pub(crate) enum Known {
@@ -67,6 +69,7 @@ impl ToRead {
             unread: found.form.unread(),
             found,
             known,
+            stamp_before: None,
         }
     }
 }
@@ -509,6 +512,7 @@ impl Plan {
                         found,
                         unread: UnreadFile::OfSize(stamp.size_bytes),
                         known,
+                        stamp_before: None,
                     })
                 } else {
                     if let Some(file) = unchanged {
@@ -548,7 +552,10 @@ impl Plan {
         if self.replacing_root && !file.rename_eligible {
             return ToRead::unstamped(found, Known::Unverified(former));
         }
-        ToRead::unstamped(found, Known::Changed(former))
+        ToRead {
+            stamp_before: Some(FileStamp::from(&file)),
+            ..ToRead::unstamped(found, Known::Changed(former))
+        }
     }
 
     fn leave_out(&mut self, hidden: Known) {
@@ -625,6 +632,20 @@ impl Known {
         matches!(self, Self::Changed(file) | Self::DetailsUnread(file) if file.book == book)
     }
 
+    /// Tells an unchanged file by what reading it told, when no look at it did.
+    pub(crate) fn compared_once_read(
+        self,
+        stamp_before: Option<FileStamp>,
+        read: &Result<ScannedBook, UnreadableBook>,
+    ) -> Self {
+        match (self, read) {
+            (Self::Changed(file), Ok(book)) if stamp_before == Some((&book.file).into()) => {
+                Self::DetailsUnread(file)
+            }
+            (known, _) => known,
+        }
+    }
+
     pub(crate) const fn settling(book: BookId, location: PathBuf) -> Self {
         Self::Changed(KnownFile { book, location })
     }
@@ -649,6 +670,15 @@ impl Known {
             return Some(Self::Changed(known));
         }
         (!file.has_details || !file.rename_eligible).then_some(Self::DetailsUnread(known))
+    }
+}
+
+impl From<&BookFile> for FileStamp {
+    fn from(file: &BookFile) -> Self {
+        Self {
+            size_bytes: file.size_bytes,
+            modified_at_ms: file.modified_at_ms,
+        }
     }
 }
 
