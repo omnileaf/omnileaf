@@ -233,6 +233,7 @@ describeOnEmulator("Back right after a tap on the first page", (appSession) => {
     await touchThenBack(SETTINGS_TAB, 2);
 
     await waitUntilLeft();
+    expect(await isInFront()).toBe(false);
     await reopen(appSession());
     await appSession().waitFor(LIBRARY_HEADING);
   });
