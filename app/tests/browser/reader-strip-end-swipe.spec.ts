@@ -18,6 +18,7 @@ import {
   NOT_STARTED,
   pageIndexOf,
   pinchTo,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -578,9 +579,9 @@ test.describe("a swipe up at the end of a strip", { tag: "@native" }, () => {
       page.getByRole("button", { name: "Show the controls" }),
     ).toBeVisible();
     await page.keyboard.press("m");
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: "Reading settings", exact: true }),
+    );
     await showReadingSettingsTab(page, "Session");
     const lock = page.getByRole("switch", { name: "Lock progress" });
     await lock.press("Space");

@@ -17,6 +17,7 @@ import {
   NEXT_BOOK,
   NOT_STARTED,
   PAGE_COUNT,
+  pressControl,
   readerBackend,
   READER_MORE,
   readerBook,
@@ -519,9 +520,9 @@ test.describe("a long strip that changes size", () => {
     await page.keyboard.press("m");
     const lock = page.getByRole("switch", { name: "Lock progress" });
 
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: "Reading settings", exact: true }),
+    );
     await expect(lock).toBeVisible();
     await expectHeldAt(page, 3.4);
     expect(reports).toEqual(read);
@@ -552,7 +553,7 @@ test.describe("a long strip that changes size", () => {
         name: "Reading settings",
         exact: true,
       });
-      await settings.click();
+      await pressControl(settings);
       const lock = page.getByRole("switch", { name: "Lock progress" });
       await expect(lock).toBeVisible();
       if (!isOpenFirst) {
@@ -758,7 +759,7 @@ test.describe("a long strip that changes size", () => {
       choice: "Jump to page",
       choose: async (page: Page) => {
         await freshControls(page);
-        await page.getByRole("button", { name: READER_MORE }).click();
+        await pressControl(page.getByRole("button", { name: READER_MORE }));
         await page
           .getByRole("menuitem", { name: "Jump to page" })
           .or(page.getByRole("button", { name: "Jump to page" }))
@@ -773,7 +774,9 @@ test.describe("a long strip that changes size", () => {
       choice: "auto scroll that pauses at the end",
       choose: async (page: Page) => {
         await freshControls(page);
-        await page.getByRole("button", { name: "Start auto scroll" }).click();
+        await pressControl(
+          page.getByRole("button", { name: "Start auto scroll" }),
+        );
       },
     },
   ]) {

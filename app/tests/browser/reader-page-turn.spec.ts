@@ -27,6 +27,7 @@ import {
   pageIndexOf,
   pauseTheClock,
   pinchTo,
+  pressControl,
   PREVIOUS_BOOK,
   readerBackend,
   readerBook,
@@ -1819,9 +1820,9 @@ test("chooses Fast in the Page turn menu and saves the selection", async ({
   page,
 }) => {
   await openBookWith(page, {});
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const settings = page
     .getByRole("dialog", { name: "Reading settings" })
     .or(page.getByRole("complementary", { name: "Reading settings" }));
@@ -2492,9 +2493,9 @@ test("names the series under Apply to only while This series is chosen", async (
     "the panel beside the book shows no line under Apply to",
   );
   await openBookWith(page, {});
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const settings = page.getByRole("dialog", { name: "Reading settings" });
   await expect(settings).toBeVisible();
   await settle(settings);

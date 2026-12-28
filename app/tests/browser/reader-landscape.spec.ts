@@ -19,6 +19,7 @@ import {
   BOOK_ID,
   markStripSeen,
   openLongStrip,
+  pressControl,
   readerBackend,
   readerBook,
   READER_MORE,
@@ -163,16 +164,16 @@ async function showBars(page: Page): Promise<void> {
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const close = page.getByRole("button", { name: "Close reading settings" });
   await expect(close).toBeVisible();
   await settle(close);
 }
 
 async function openMore(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   await settle(menu);
@@ -188,7 +189,7 @@ async function expectSheetsClear(page: Page): Promise<void> {
     page.getByRole("button", { name: /Jump to a book$/ }),
   ]) {
     await showBars(page);
-    await opener.click();
+    await pressControl(opener);
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
     await settle(sheet);
@@ -307,9 +308,9 @@ async function expectQuickSettingsBesideSettings(page: Page): Promise<void> {
 
 async function openSettingsSheet(page: Page): Promise<Locator> {
   await showBars(page);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const sheet = page.getByRole("dialog", { name: "Reading settings" });
   await expect(sheet).toBeVisible();
   await settle(sheet);
@@ -472,7 +473,7 @@ test.describe("a reader turned on its side on Android", () => {
     { tag: "@native" },
     async ({ page }) => {
       await openReader(page);
-      await page.getByRole("button", { name: /Jump to a book$/ }).click();
+      await pressControl(page.getByRole("button", { name: /Jump to a book$/ }));
       const close = page.getByRole("button", { name: /^Close/ });
       await expect(close).toBeVisible();
       await settle(close);
@@ -606,7 +607,7 @@ test.describe("a reader turned on its side on Android", () => {
     async ({ page }) => {
       await page.setViewportSize(SPLIT_SCREEN);
       await openReader(page);
-      await page.getByRole("button", { name: READER_MORE }).click();
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
       await page.getByText("Guided panels", { exact: true }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       const bar = page.getByRole("group", { name: "Guided panels" });
@@ -625,7 +626,7 @@ test.describe("a reader turned on its side on Android", () => {
     async ({ page }) => {
       await page.setViewportSize(NARROW_WINDOW);
       await openReader(page);
-      await page.getByRole("button", { name: READER_MORE }).click();
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
       await page.getByText("Guided panels", { exact: true }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       const bar = page.getByRole("group", { name: "Guided panels" });

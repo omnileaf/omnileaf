@@ -16,6 +16,7 @@ import {
   markStripSeen,
   NOT_STARTED,
   pageGrownBack,
+  pressControl,
   readerBook,
   READER_MORE,
   servePages,
@@ -156,9 +157,9 @@ async function showControls(page: Page): Promise<void> {
 
 async function rotateOnce(page: Page): Promise<void> {
   await showControls(page);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const row = page.getByRole("button", { name: "Rotate", exact: true });
   await row.press("Enter");
   await page.keyboard.press("Escape");
@@ -314,9 +315,9 @@ test.describe("a zoomed page in a window that changes size", () => {
         const wanted = await middleOn(page, 1);
 
         await showControls(page);
-        await page
-          .getByRole("button", { name: "Reading settings", exact: true })
-          .click();
+        await pressControl(
+          page.getByRole("button", { name: "Reading settings", exact: true }),
+        );
         const row = page.getByRole("button", { name: "Rotate", exact: true });
         await expect(row).toBeVisible();
         await settle(row);
@@ -339,7 +340,7 @@ test.describe("a zoomed page in a window that changes size", () => {
       await zoomAt(page, 0.55, 0.6);
       const wanted = await middleOn(page, 1);
       await showControls(page);
-      await page.getByRole("button", { name: READER_MORE }).click();
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
       await page
         .getByRole("menuitem", { name: "Jump to page" })
         .or(page.getByRole("button", { name: "Jump to page" }))
@@ -365,9 +366,9 @@ test.describe("a zoomed page in a window that changes size", () => {
       await openReader(page);
       await zoomAt(page, 0.55, 0.6);
       await showControls(page);
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings", exact: true }),
+      );
       const crop = page.getByRole("switch", { name: "Crop white borders" });
       await crop.press("Space");
       await expect(crop).toBeChecked();

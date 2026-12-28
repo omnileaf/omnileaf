@@ -18,6 +18,7 @@ import {
   NOT_STARTED,
   PAGE_HEIGHT,
   PAGE_WIDTH,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -111,9 +112,9 @@ async function openBook(
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await framesPassed(page);
 }
 

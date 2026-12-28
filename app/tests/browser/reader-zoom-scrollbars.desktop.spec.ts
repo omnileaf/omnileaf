@@ -13,6 +13,7 @@ import {
   BOOK_SERIES_ID,
   markStripSeen,
   NOT_STARTED,
+  pressControl,
   readerBook,
   READER_MORE,
   servePages,
@@ -71,9 +72,9 @@ async function openSettings(page: Page): Promise<void> {
     await page.keyboard.press("m");
   }
   await settle(page.getByRole("button", { name: READER_MORE }));
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
 }
 
 async function rotate(page: Page, times: number): Promise<void> {

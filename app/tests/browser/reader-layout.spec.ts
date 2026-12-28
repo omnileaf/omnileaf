@@ -5,6 +5,7 @@ import {
   BOOK_ID,
   BOOK_TITLE,
   PAGE_COUNT,
+  pressControl,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
@@ -61,7 +62,7 @@ test("turns the Two pages quick setting on and off", async ({ page }) => {
     .getByRole("group", { name: "Quick settings" })
     .getByRole("button", { name: "Two pages" });
 
-  await twoPages.click();
+  await pressControl(twoPages);
 
   await expect(twoPages).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("ArrowRight");

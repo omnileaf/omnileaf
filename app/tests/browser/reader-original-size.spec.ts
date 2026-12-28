@@ -17,6 +17,7 @@ import {
   NEXT_BOOK,
   NOT_STARTED,
   pageIndexOf,
+  pressControl,
   readerBook,
 } from "./reader-book.ts";
 
@@ -357,9 +358,9 @@ test(
     await page.setViewportSize({ width: 320, height: 844 });
     await openBook(page, {}, { preferences: { "omnileaf.language": "en-XA" } });
     await expect(surface(page)).toHaveAttribute("data-shown-page", "1");
-    await page
-      .getByRole("button", { name: pseudo.reader_settings, exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: pseudo.reader_settings, exact: true }),
+    );
     const fit = page.getByRole("combobox", {
       name: pseudo.reader_fit_page_to,
       exact: true,
@@ -462,9 +463,9 @@ test.describe("on a compact Windows reader", () => {
     await expect(pan).toBeVisible();
 
     await page.keyboard.press("m");
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: "Reading settings", exact: true }),
+    );
     await expect(page.locator("[data-reader-preview]")).toHaveAttribute(
       "inert",
       "",
@@ -515,9 +516,9 @@ for (const cropFails of [false, true]) {
         expect(before.y).toBeGreaterThan(0);
         await page.getByRole("heading", { level: 1 }).focus();
         await page.keyboard.press("m");
-        await page
-          .getByRole("button", { name: "Reading settings", exact: true })
-          .click();
+        await pressControl(
+          page.getByRole("button", { name: "Reading settings", exact: true }),
+        );
         const picker = page.getByRole("combobox", { name: "Preset" });
         await picker.click();
         await page.getByRole("option", { name: "Comics", exact: true }).click();
@@ -546,9 +547,9 @@ test(
     );
     const artwork = image(page, 1);
     await expect(artwork).toBeVisible();
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: "Reading settings", exact: true }),
+    );
     const rotate = page.getByRole("button", { name: "Rotate", exact: true });
     const preview = page.locator("[data-reader-preview] img[alt='Page 1']");
     await expect(rotate).toBeVisible();
@@ -607,9 +608,9 @@ test("fits both pages of a right-to-left spread and resets when layout changes",
   await page.getByRole("button", { name: "Show the controls" }).click();
   const large = page.locator('img[alt="Page 2"]');
   const small = page.locator('img[alt="Page 3"]');
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
 
   await page.getByRole("button", { name: "Rotate", exact: true }).click();
 
@@ -666,9 +667,9 @@ test("keeps the source point at the viewport centre when rotating a panned sprea
         y: (frame.y + frame.height / 2 - box.y) / box.height,
       };
     });
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const before = await centre();
 
   await page
@@ -684,9 +685,9 @@ test("keeps rotation when fit, filter and background preferences change", async 
 }) => {
   await openBook(page, { fit: "original" });
   await expect(image(page, 1)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const artwork = page.locator('img[alt="Page 1"]');
   await page.getByRole("button", { name: "Rotate", exact: true }).click();
   await expect(artwork).toHaveCSS("rotate", "90deg");
