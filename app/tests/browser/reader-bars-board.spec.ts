@@ -20,6 +20,7 @@ import {
   BOOK_TITLE,
   NOT_STARTED,
   PAGE_COUNT,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -100,7 +101,7 @@ async function openBook(page: Page): Promise<void> {
 }
 
 async function openMore(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   const more = page.getByRole("dialog").or(page.getByRole("menu")).first();
   await settle(more);
   return more;
@@ -112,7 +113,7 @@ test("shows AUTO on the direction button while the direction is left to the app"
   await openBook(page);
 
   await expect(direction(page).getByText("AUTO")).toBeVisible();
-  await direction(page).click();
+  await pressControl(direction(page));
   await page
     .getByRole("menuitemradio", { name: "Left to right", exact: true })
     .click();
@@ -126,7 +127,7 @@ test("offers Automatic with the way it reads, and says the choice is remembered"
 }) => {
   await openBook(page);
 
-  await direction(page).click();
+  await pressControl(direction(page));
 
   await expect(
     page.getByRole("menuitemradio", { name: "Automatic (left to right)" }),
@@ -184,7 +185,7 @@ test("sets a quick setting's label in semibold while it is on", async ({
   await openBook(page);
   const light = quickSettings(page).getByRole("button", { name: "Light" });
 
-  await light.click();
+  await pressControl(light);
 
   await expect(light).toHaveAttribute("aria-pressed", "true");
   await expect(light).toHaveCSS("font-weight", ON_SETTING_WEIGHT);
@@ -196,7 +197,7 @@ test("keeps the direction's label medium while it reads right to left", async ({
 }) => {
   await openBook(page);
 
-  await direction(page).click();
+  await pressControl(direction(page));
   await page
     .getByRole("menuitemradio", { name: "Right to left", exact: true })
     .click();

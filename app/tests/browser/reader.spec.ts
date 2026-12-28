@@ -33,6 +33,7 @@ import {
   PAGE_WIDTH,
   pageIndexOf,
   pinchTo,
+  pressControl,
   PREVIOUS_BOOK,
   readerBackend,
   readerBook,
@@ -724,7 +725,7 @@ test("fades the controls in and out, unless motion is reduced", async ({
 test("goes back to the series with the back button", async ({ page }) => {
   await openBook(page);
 
-  await controls(page).click();
+  await pressControl(controls(page));
 
   await expect(page).toHaveURL(SERIES_PAGE);
 });
@@ -747,10 +748,11 @@ test("goes back to the series from the chevron, the book's title opening Jump to
     }),
   ).toBeAttached();
 
-  await page
-    .locator("main > header")
-    .getByRole("link", { name: BACK_TO_SERIES, exact: true })
-    .click();
+  await pressControl(
+    page
+      .locator("main > header")
+      .getByRole("link", { name: BACK_TO_SERIES, exact: true }),
+  );
 
   await expect(page).toHaveURL(SERIES_PAGE);
 });
@@ -768,7 +770,7 @@ test("goes back to the series from the breadcrumb on a wide screen", async ({
     BOOK_TITLE,
   );
 
-  await breadcrumb.getByRole("link", { name: BOOK_SERIES_TITLE }).click();
+  await pressControl(breadcrumb.getByRole("link", { name: BOOK_SERIES_TITLE }));
 
   await expect(page).toHaveURL(SERIES_PAGE);
 });
@@ -1077,7 +1079,7 @@ function directionButton(page: Page): Locator {
 }
 
 async function chooseDirection(page: Page, name: string): Promise<void> {
-  await directionButton(page).click();
+  await pressControl(directionButton(page));
   await page
     .getByRole("menuitemradio", {
       name: name === "Automatic" ? /^Automatic/ : name,
@@ -1234,7 +1236,7 @@ test.describe("the reading direction", () => {
     page,
   }) => {
     await openBook(page);
-    await directionButton(page).click();
+    await pressControl(directionButton(page));
     await expect(page.getByRole("menu")).toBeVisible();
 
     await page.keyboard.press("Escape");
@@ -1595,7 +1597,7 @@ test.describe("full screen", () => {
     );
     await openBook(page);
 
-    await page.getByRole("button", { name: "Full screen" }).click();
+    await pressControl(page.getByRole("button", { name: "Full screen" }));
 
     await expect.poll(() => changes).toEqual(["toggle"]);
   });
@@ -1963,9 +1965,9 @@ test.describe("the books either side", () => {
   }) => {
     await openBook(page);
 
-    await page
-      .getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` })
-      .click();
+    await pressControl(
+      page.getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` }),
+    );
     await expect(page).toHaveURL(new RegExp(`/read/${NEXT_BOOK.id}$`));
     await page
       .getByRole("link", { name: `Previous chapter: ${PREVIOUS_BOOK.title}` })
@@ -1980,9 +1982,9 @@ test.describe("the books either side", () => {
     await openBook(page);
     await page.keyboard.press("f");
 
-    await page
-      .getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` })
-      .click();
+    await pressControl(
+      page.getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` }),
+    );
     await expect(page).toHaveURL(new RegExp(`/read/${NEXT_BOOK.id}$`));
     await expect(slider(page)).toHaveValue("1");
 

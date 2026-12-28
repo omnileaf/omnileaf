@@ -16,6 +16,7 @@ import {
 import {
   BOOK_ID,
   BOOK_TITLE,
+  pressControl,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
@@ -191,7 +192,7 @@ test("opens the sheet from the keyboard button on desktops", async ({
   );
   await openBook(page);
 
-  await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+  await pressControl(page.getByRole("button", { name: "Keyboard shortcuts" }));
 
   await expect(sheet(page)).toBeVisible();
 });
@@ -204,7 +205,7 @@ test("closes the sheet with one Esc while the pointer rests on its close button"
     "phones leave keyboard shortcuts out",
   );
   await openBook(page);
-  await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+  await pressControl(page.getByRole("button", { name: "Keyboard shortcuts" }));
   await expect(sheet(page)).toBeVisible();
   await settle(sheet(page));
   await sheet(page)

@@ -13,6 +13,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_ID,
   BOOK_TITLE,
+  pressControl,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
@@ -31,9 +32,9 @@ async function openSettings(page: Page): Promise<Locator> {
   await expect(
     page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
   ).toBeAttached();
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const panel =
     viewportOf(page).width >= EXPANDED_MIN_WIDTH
       ? page.getByRole("complementary", { name: "Reading settings" })

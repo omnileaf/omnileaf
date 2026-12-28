@@ -9,6 +9,7 @@ import {
 import {
   BOOK_ID,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -192,7 +193,7 @@ test("clears a running timer when leaving and reopening a book", async ({
   await closeSettings(page);
 
   await page.clock.runFor(SECOND);
-  await page.getByRole("link", { name: /^Back/ }).click();
+  await pressControl(page.getByRole("link", { name: /^Back/ }));
   await expect(page).not.toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
   await page.clock.fastForward(FIVE_MINUTES);
   await expect(

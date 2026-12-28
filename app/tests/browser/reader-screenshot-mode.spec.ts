@@ -14,6 +14,7 @@ import {
   NEXT_BOOK,
   NOT_STARTED,
   PAGE_COUNT,
+  pressControl,
   PREVIOUS_BOOK,
   openLongStrip,
   readerBook,
@@ -180,10 +181,9 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
     ).toBeVisible();
     expect(await wordsOnScreen(page)).not.toMatch(/Series \d+ · Book/);
 
-    await page
-      .getByRole("button", { name: /Jump to a book/ })
-      .first()
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: /Jump to a book/ }).first(),
+    );
     const current = page.locator("[aria-current='true']");
 
     await expect(current).toContainText(/^Book 2\b/);
@@ -225,7 +225,7 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
     for (const name of REAL_NAMES) {
       expect(moreName).not.toContain(name);
     }
-    await more.click();
+    await pressControl(more);
 
     await expect(
       page.getByRole("dialog").or(page.getByRole("menu")).first(),
@@ -234,10 +234,9 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
   });
 
   test("names no real book in Jump to a book", async ({ page }) => {
-    await page
-      .getByRole("button", { name: /Jump to a book/ })
-      .first()
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: /Jump to a book/ }).first(),
+    );
 
     await expect(page.getByText(/ · 3 books$/).first()).toBeVisible();
     await expectNoRealName(page);

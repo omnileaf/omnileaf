@@ -5,6 +5,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_ID,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -35,9 +36,9 @@ async function openBook(
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
 }
 
 function strip(page: Page): Locator {
