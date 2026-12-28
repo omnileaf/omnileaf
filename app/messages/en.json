@@ -2145,6 +2145,7 @@
     }
   ],
   "series_time_left": "{where} · about {time} left in the series",
+  "series_time_left_short": "{where} · less than a minute left in the series",
   "series_continue_how_far": "{title}, {where}",
   "series_strip_just_started": "just started",
   "series_strip_quarter_in": "a quarter in",

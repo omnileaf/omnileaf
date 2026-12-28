@@ -55,6 +55,19 @@ test("swallows the click a swipe ends with, and only that one", () => {
   expect(clicks).toEqual([true, false]);
 });
 
+test("lets the late click of an earlier finger through, and still swallows its own", () => {
+  const SWIPER = 7;
+  const swiped = new Swipe(MIN_DISTANCE_PX);
+  const swiper = (type: string, clientX: number): PointerEvent =>
+    new PointerEvent(type, { pointerId: SWIPER, clientX, clientY: 400 });
+  swiped.started(swiper("pointerdown", 300));
+  swiped.ended(swiper("pointerup", 100));
+
+  const clicks = [swiped.isClickASwipe(6), swiped.isClickASwipe(SWIPER)];
+
+  expect(clicks).toEqual([false, true]);
+});
+
 test("lets the click after a tap through", () => {
   const tapped = startedAt([300, 400]);
   tapped.ended(pointer("pointerup", [302, 401]));
@@ -108,4 +121,29 @@ test("ignores the moves and the lift of a finger that didn't start it", () => {
 
   expect(strayed).toEqual([undefined, undefined]);
   expect(own).toBe("next");
+});
+
+test("turns no page for a finger that landed before swipes count, whenever a busy page tells of it", () => {
+  const down = pointer("pointerdown", [300, 400]);
+  const toldBefore = new Swipe(MIN_DISTANCE_PX);
+  toldBefore.started(down);
+  toldBefore.countsFrom(down.timeStamp + 1);
+  const toldAfter = new Swipe(MIN_DISTANCE_PX);
+  toldAfter.countsFrom(down.timeStamp + 1);
+  toldAfter.started(down);
+
+  const turns = [toldBefore, toldAfter].map((swiped) =>
+    swiped.ended(pointer("pointerup", [100, 400])),
+  );
+
+  expect(turns).toEqual([undefined, undefined]);
+});
+
+test("turns the page for a finger that landed once swipes count", () => {
+  const down = pointer("pointerdown", [300, 400]);
+  const swiped = new Swipe(MIN_DISTANCE_PX);
+  swiped.countsFrom(down.timeStamp);
+  swiped.started(down);
+
+  expect(swiped.ended(pointer("pointerup", [100, 400]))).toBe("next");
 });
