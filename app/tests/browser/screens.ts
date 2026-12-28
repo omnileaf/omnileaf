@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import english from "../../messages/en.json" with { type: "json" };
 import type {
+  BackupWork,
   CrashReportOffer,
   LibraryProblem,
   Platform,
@@ -768,6 +769,68 @@ function returningStep(
   };
 }
 
+const RECENT_BACKUP = { backups: "recent" };
+const BYTES_FETCHED = { bytes: 21_000_000, listedBytes: 50_000_000 };
+
+function underWay(
+  work: Pick<BackupWork, "kind" | "stage"> & Partial<BackupWork>,
+): BackupWork {
+  return {
+    id: 1,
+    beganAtMs: 0,
+    fetched: null,
+    outcome: null,
+    settledAtLaunch: false,
+    ...work,
+  };
+}
+
+/** The sample with backup work that began long ago and never ends, so a page opened meanwhile shows it whole. */
+function duringBackupWork(
+  asked: Readonly<Record<string, string>>,
+  works: (
+    backend: FakeBackend,
+  ) => readonly BackupWork[] | Promise<readonly BackupWork[]>,
+): Pick<Screen, "isAndroidPhoneOnly" | "backend" | "prepare"> {
+  return {
+    isAndroidPhoneOnly: true,
+    backend: (platform) => {
+      const backend = sampleLibraryOn(platform, asked);
+      return {
+        ...backend,
+        backupWork: async () => ({
+          revision: 1,
+          works: [...(await works(backend))],
+        }),
+      };
+    },
+    prepare: stillSpinners,
+  };
+}
+
+function progressNamed(name: string): Shown {
+  return (page) => page.getByRole("progressbar", { name, exact: true });
+}
+
+async function keepingACopyFirst(
+  backend: FakeBackend,
+): Promise<readonly BackupWork[]> {
+  const chosen = await backend.chooseBackup();
+  if (chosen.kind !== "preview") {
+    throw new Error("the sample's backup should open without a password");
+  }
+  return [
+    underWay({
+      kind: {
+        kind: "restoring",
+        source: { kind: "file" },
+        previewed: { handle: chosen.handle, preview: chosen.preview },
+      },
+      stage: "keepingCopy",
+    }),
+  ];
+}
+
 async function restoreWithFoldersToLink(page: Page): Promise<void> {
   await page.goto("/settings/backups");
   await page.getByRole("button", { name: english.backups_restore }).click();
@@ -1065,6 +1128,76 @@ export const SCREENS: readonly Screen[] = [
       await sheet.getByLabel(english.backups_copy_confirm).fill("harbor-gate");
     },
     shows: [(page) => page.getByText(english.backups_copy_mismatch)],
+  },
+  {
+    ...sampleScreen("backups with a backup and a fetch", "/settings/backups", [
+      progressNamed(english.backups_job_backing_up),
+      progressNamed(english.backups_job_getting),
+    ]),
+    ...duringBackupWork(RECENT_BACKUP, () => [
+      underWay({ kind: { kind: "backingUp" }, stage: "saving" }),
+      underWay({
+        id: 2,
+        kind: { kind: "gettingFile", source: { kind: "file" } },
+        stage: "gettingFile",
+        fetched: BYTES_FETCHED,
+      }),
+    ]),
+  },
+  {
+    ...sampleScreen("backups fetching from Recent", "/settings/backups", [
+      progressNamed(english.backups_job_getting),
+    ]),
+    ...duringBackupWork(RECENT_BACKUP, async (backend) => {
+      const [newest] = await backend.recentBackups();
+      return newest === undefined
+        ? []
+        : [
+            underWay({
+              kind: {
+                kind: "gettingFile",
+                source: { kind: "recent", id: newest.id },
+              },
+              stage: "gettingFile",
+            }),
+          ];
+    }),
+  },
+  {
+    ...sampleScreen("backups during an undo", "/settings/backups", [
+      progressNamed(english.backups_job_undoing),
+    ]),
+    ...duringBackupWork(RECENT_BACKUP, () => [
+      underWay({
+        kind: { kind: "undoing", previewed: null },
+        stage: "restoring",
+      }),
+    ]),
+  },
+  {
+    ...sampleScreen("backups keeping a copy first", "/settings/backups", [
+      progressNamed(english.backups_job_keeping),
+    ]),
+    ...duringBackupWork(RECENT_BACKUP, keepingACopyFirst),
+  },
+  {
+    ...sampleScreen("backups saving a copy", "/settings/backups", [
+      progressNamed(english.backups_job_saving),
+    ]),
+    ...duringBackupWork(RECENT_BACKUP, () => [
+      underWay({ kind: { kind: "savingCopy" }, stage: "saving" }),
+    ]),
+  },
+  {
+    ...sampleScreen("welcome back fetching a backup", "/first-launch", [
+      progressNamed(english.backups_job_getting),
+    ]),
+    ...duringBackupWork({ launch: "first" }, () => [
+      underWay({
+        kind: { kind: "gettingFile", source: { kind: "file" } },
+        stage: "gettingFile",
+      }),
+    ]),
   },
   sampleScreen("storage settings", "/settings/storage", [
     heading(english.storage_title),

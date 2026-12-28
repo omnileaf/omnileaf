@@ -315,6 +315,8 @@ export const commands = {
 	backupWork: () => __TAURI_INVOKE<BackupWorkList>("backup_work"),
 	/**  Takes the result of a piece of work that ended, answering whether it was still there to take, so only one page ever tells it. */
 	takeBackupResult: (id: number) => typedError<boolean, IpcError>(__TAURI_INVOKE("take_backup_result", { id })),
+	/**  Stops getting a file somebody chose, answering whether it still could be; once the file is being checked it goes on. */
+	cancelBackupFetch: (id: number) => __TAURI_INVOKE<boolean>("cancel_backup_fetch", { id }),
 	backUpNow: () => typedError<BackUpNow, IpcError>(__TAURI_INVOKE("back_up_now")),
 	saveBackupCopy: (password: string | null) => typedError<SavedCopy, IpcError>(__TAURI_INVOKE("save_backup_copy", { password })),
 	chooseBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_backup")),
@@ -502,7 +504,7 @@ export type BackupWork = {
 	id: number,
 	kind: BackupWorkKind,
 	stage: BackupStage,
-	/**  Crosses as a plain number, which holds every such date exactly. */
+	/**  When the work began or, if later, its system picker closed, crossing as a plain number, which holds every such date exactly. */
 	beganAtMs: number,
 	fetched: Fetched | null,
 	outcome: BackupWorkOutcome | null,

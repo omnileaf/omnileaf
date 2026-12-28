@@ -29,7 +29,7 @@ pub(crate) struct BackupWork {
     pub(crate) id: u32,
     pub(crate) kind: BackupWorkKind,
     pub(crate) stage: BackupStage,
-    /// Crosses as a plain number, which holds every such date exactly.
+    /// When the work began or, if later, its system picker closed, crossing as a plain number, which holds every such date exactly.
     #[specta(type = i32)]
     began_at_ms: i64,
     pub(crate) fetched: Option<Fetched>,
@@ -46,6 +46,19 @@ pub(crate) struct BackupWork {
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 impl BackupWork {
+    fn reach(&mut self, stage: BackupStage, began: &mut Instant) -> bool {
+        if self.stage == stage {
+            return false;
+        }
+        log_stage(self, *began);
+        *began = Instant::now();
+        if self.stage == BackupStage::Picking {
+            self.began_at_ms = now_ms();
+        }
+        self.stage = stage;
+        true
+    }
+
     /// The mark of a restore whose end is known once this is told, so its note is needed no more; work that broke leaves its note, which the next launch compares with the library.
     pub(crate) const fn told_mark(&self) -> Option<RestoreMark> {
         match self.outcome {
@@ -89,6 +102,15 @@ impl BackupWorkKind {
             Self::SavingCopy => "saving a copy",
             Self::AutomaticRun => "automatic run",
         }
+    }
+
+    const fn can_be_cancelled(&self) -> bool {
+        matches!(
+            self,
+            Self::GettingFile {
+                source: BackupSource::File | BackupSource::Recent { .. }
+            }
+        )
     }
 }
 
@@ -309,6 +331,27 @@ impl BackupWorks {
         Some(taken)
     }
 
+    /// Ends a fetch somebody asked for while its file arrives, answering whether it did; from then on the fetch notes nothing and its file is let go.
+    pub(crate) fn cancel(&self, id: u32) -> bool {
+        let is_fetching = |work: &BackupWork| {
+            work.id == id
+                && work.outcome.is_none()
+                && work.stage == BackupStage::GettingFile
+                && work.kind.can_be_cancelled()
+        };
+        let mut kept = self.kept();
+        let Some(at) = kept.list.works.iter().position(is_fetching) else {
+            return false;
+        };
+        let work = kept.list.works.remove(at);
+        if let Some(began) = kept.stages_began.iter().position(|(of, _)| *of == id) {
+            let (_, began) = kept.stages_began.swap_remove(began);
+            log_stage(&work, began);
+        }
+        self.tell(kept);
+        true
+    }
+
     fn kept(&self) -> MutexGuard<'_, Kept> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -406,7 +449,8 @@ impl BackupWorks {
             .collect()
     }
 
-    fn change(&self, id: u32, change: impl FnOnce(&mut BackupWork, &mut Instant) -> bool) {
+    /// Changes work that still runs, answering whether it does.
+    fn change(&self, id: u32, change: impl FnOnce(&mut BackupWork, &mut Instant) -> bool) -> bool {
         let mut kept = self.kept();
         let Kept {
             list, stages_began, ..
@@ -416,11 +460,13 @@ impl BackupWorks {
             .iter_mut()
             .find(|work| work.id == id && work.outcome.is_none());
         let began = stages_began.iter_mut().find(|(of, _)| *of == id);
-        if let (Some(work), Some((_, began))) = (running, began)
-            && change(work, began)
-        {
+        let (Some(work), Some((_, began))) = (running, began) else {
+            return false;
+        };
+        if change(work, began) {
             self.tell(kept);
         }
+        true
     }
 
     fn end(&self, id: u32, outcome: BackupWorkOutcome) {
@@ -470,26 +516,29 @@ pub(crate) struct Progress {
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 impl Progress {
-    pub(crate) fn reached(&self, stage: BackupStage) {
-        self.works.change(self.id, |work, began| {
-            if work.stage == stage {
-                return false;
-            }
-            log_stage(work, *began);
-            *began = Instant::now();
-            work.stage = stage;
-            true
-        });
+    /// Notes the stage the work is at now, answering whether it still runs, which a fetch that was cancelled does not.
+    pub(crate) fn reached(&self, stage: BackupStage) -> bool {
+        self.works
+            .change(self.id, |work, began| work.reach(stage, began))
     }
 
     /// Waits until the work is past `stage`, or no longer runs.
     pub(crate) async fn left(&self, stage: BackupStage) {
+        self.until(|work| work.stage != stage).await;
+    }
+
+    /// Waits until the work no longer runs.
+    pub(crate) async fn ended(&self) {
+        self.until(|_| false).await;
+    }
+
+    async fn until(&self, is_so: impl Fn(&BackupWork) -> bool) {
         let id = self.id;
         let mut told = self.works.subscribe();
         let is_past = |list: &BackupWorkList| {
             list.works
                 .iter()
-                .all(|work| work.id != id || work.stage != stage || work.outcome.is_some())
+                .all(|work| work.id != id || work.outcome.is_some() || is_so(work))
         };
         drop(told.wait_for(is_past).await);
     }
@@ -508,13 +557,15 @@ impl Progress {
         });
     }
 
-    /// Notes how much of the file has arrived, the first time as the end of the picking.
+    /// Notes how much of the file has arrived, the first time as the end of the picking, and nothing once the file is checked.
     pub(crate) fn fetched(&self, fetched: Fetched) {
-        self.reached(BackupStage::GettingFile);
-        self.works.change(self.id, |work, _| {
-            let has_changed = work.fetched != Some(fetched);
-            work.fetched = Some(fetched);
-            has_changed
+        self.works.change(self.id, |work, began| {
+            if !matches!(work.stage, BackupStage::Picking | BackupStage::GettingFile) {
+                return false;
+            }
+            let has_moved = work.reach(BackupStage::GettingFile, began);
+            let has_grown = work.fetched.replace(fetched) != Some(fetched);
+            has_moved || has_grown
         });
     }
 }
@@ -796,6 +847,124 @@ mod tests {
             .ended(BackupWorkOutcome::AutomaticRunEnded);
 
         assert!(works.current().works.is_empty());
+    }
+
+    fn fetched(bytes: u64) -> Fetched {
+        Fetched {
+            bytes,
+            listed_bytes: None,
+        }
+    }
+
+    #[test]
+    fn a_fetch_is_cancelled_only_while_its_file_arrives_and_then_notes_nothing_more() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::Picking);
+        let id = works.current().works[0].id;
+
+        let while_picking = works.cancel(id);
+        fetch.fetched(fetched(1));
+        let while_fetching = works.cancel(id);
+        let again = works.cancel(id);
+        let after = works.current();
+        fetch.fetched(fetched(2));
+        let is_checked = fetch.reached(BackupStage::Checking);
+        fetch.ended(refused());
+
+        assert!(!while_picking && while_fetching && !again);
+        assert!(!is_checked);
+        assert!(after.works.is_empty());
+        assert_eq!(works.current(), after);
+    }
+
+    #[test]
+    fn a_cancel_that_comes_as_the_file_is_checked_changes_nothing() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::GettingFile);
+        let id = works.current().works[0].id;
+
+        let is_checked = fetch.reached(BackupStage::Checking);
+        let while_checking = works.cancel(id);
+        fetch.ended(refused());
+        let once_ended = works.cancel(id);
+
+        assert!(is_checked);
+        assert!(!while_checking && !once_ended);
+        assert_eq!(told(&works), [(BackupStage::Checking, Some(refused()))]);
+    }
+
+    #[test]
+    fn bytes_told_once_the_file_is_checked_do_not_open_it_to_a_cancel_again() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::Picking);
+        fetch.fetched(fetched(1));
+        fetch.reached(BackupStage::Checking);
+        let checked = works.current();
+
+        fetch.fetched(fetched(2));
+
+        assert_eq!(works.current(), checked);
+        assert!(!works.cancel(checked.works[0].id));
+    }
+
+    #[test]
+    fn a_fetch_that_ended_while_its_file_arrived_keeps_its_result_from_a_cancel() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::GettingFile);
+        let id = works.current().works[0].id;
+
+        fetch.ended(refused());
+        let is_cancelled = works.cancel(id);
+
+        assert!(!is_cancelled);
+        assert_eq!(told(&works), [(BackupStage::GettingFile, Some(refused()))]);
+    }
+
+    #[test]
+    fn work_begins_again_when_its_picker_closes() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::Picking);
+        let set_start = |ms| works.kept().list.works[0].began_at_ms = ms;
+        let start = || works.current().works[0].began_at_ms;
+
+        set_start(1);
+        fetch.reached(BackupStage::GettingFile);
+        let once_picked = start();
+        set_start(2);
+        fetch.reached(BackupStage::Checking);
+
+        assert!(once_picked > 1);
+        assert_eq!(start(), 2);
+    }
+
+    #[test]
+    fn only_a_backup_somebody_chose_can_be_cancelled() {
+        let kinds = [
+            BackupWorkKind::GettingFile {
+                source: BackupSource::Home { older_day: None },
+            },
+            BackupWorkKind::Undoing { previewed: None },
+            BackupWorkKind::BackingUp,
+        ];
+        for kind in kinds {
+            let works = BackupWorks::default();
+            let _working = works.begin(kind, BackupStage::GettingFile);
+
+            assert!(!works.cancel(works.current().works[0].id));
+            assert_eq!(works.current().works.len(), 1);
+        }
+    }
+
+    #[test]
+    fn cancelling_one_fetch_leaves_the_other_running() {
+        let works = BackupWorks::default();
+        let _cancelled = works.begin(getting_file(), BackupStage::GettingFile);
+        let kept = works.begin(getting_file(), BackupStage::GettingFile);
+
+        works.cancel(works.current().works[0].id);
+
+        assert!(kept.reached(BackupStage::Checking));
+        assert_eq!(told(&works), [(BackupStage::Checking, None)]);
     }
 
     #[test]

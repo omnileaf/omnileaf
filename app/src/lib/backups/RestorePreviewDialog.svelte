@@ -7,6 +7,8 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { holdsWords, madeWords } from "./backup-words.ts";
+  import type { LongJob } from "./long-job.ts";
+  import LongJobProgress from "./LongJobProgress.svelte";
 
   let {
     preview,
@@ -14,6 +16,8 @@
     hourCycle,
     usesStandIns = false,
     usesSafetyCopy = false,
+    job,
+    isKeepingCopy = false,
     onRestore,
     onCancel,
   }: {
@@ -22,6 +26,10 @@
     hourCycle: Intl.LocaleHourCycleKey | undefined;
     usesStandIns?: boolean;
     usesSafetyCopy?: boolean;
+    /** The restore once it runs long. */
+    job?: LongJob | undefined;
+    /** The library is being copied first, which the button does not say. */
+    isKeepingCopy?: boolean;
     onRestore: () => void;
     onCancel: () => void;
   } = $props();
@@ -39,7 +47,7 @@
   phoneLook="dialog"
   androidPhoneLook="iconDialog"
   isBusy={isRestoring}
-  busyLabel={m.backups_restoring()}
+  busyLabel={usesSafetyCopy ? m.backups_undoing() : m.backups_restoring()}
   title={usesSafetyCopy
     ? m.backups_undo_preview_title()
     : m.backups_preview_title()}
@@ -64,6 +72,11 @@
         </dd>
       </div>
     </dl>
+    <LongJobProgress
+      {job}
+      line={usesSafetyCopy ? "none" : isKeepingCopy ? "words" : "space"}
+      class="-mbs-xs mbe-md"
+    />
     <p>
       {usesSafetyCopy
         ? m.backups_undo_preview_body()

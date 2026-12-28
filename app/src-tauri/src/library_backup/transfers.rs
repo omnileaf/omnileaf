@@ -1,9 +1,15 @@
 use std::{
     collections::HashSet,
-    fs, io,
+    fs,
+    future::poll_fn,
+    io,
     path::{Path, PathBuf},
+    pin::pin,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    task::Poll,
 };
+
+use super::work::{BackupStage, Progress};
 
 /// The files copied into the app's cache for one step of backup work each, and which of them are still in use.
 #[derive(Clone, Default)]
@@ -53,6 +59,38 @@ impl Staged {
     }
 }
 
+/// Waits for the copy into `staged` and moves its work on to being checked, whatever the copy answered, unless the work was cancelled first; `stop` is then asked to end the copy, and until the copy answers the file stays in use, so nothing it still writes outlasts it.
+pub(crate) async fn unless_cancelled<Reply, Stopping>(
+    staged: Staged,
+    progress: &Progress,
+    copying: impl Future<Output = Reply> + Send + 'static,
+    stop: impl FnOnce() -> Stopping,
+) -> Option<(Reply, Staged)>
+where
+    Reply: Send + 'static,
+    Stopping: Future<Output = ()> + Send + 'static,
+{
+    let mut copying = Box::pin(copying);
+    let mut ended = pin!(progress.ended());
+    let answered = poll_fn(|context| match copying.as_mut().poll(context) {
+        Poll::Ready(reply) => Poll::Ready(Some(reply)),
+        Poll::Pending => ended.as_mut().poll(context).map(|()| None),
+    })
+    .await;
+    if let Some(reply) = answered {
+        return progress
+            .reached(BackupStage::Checking)
+            .then_some((reply, staged));
+    }
+    let stopping = stop();
+    tokio::spawn(async move {
+        stopping.await;
+        copying.await;
+        drop(staged);
+    });
+    None
+}
+
 impl Drop for Staged {
     fn drop(&mut self) {
         drop(fs::remove_file(&self.path));
@@ -62,9 +100,170 @@ impl Drop for Staged {
 
 #[cfg(test)]
 mod tests {
-    use omnileaf_testkit::ScratchFolder;
+    use std::{
+        future::{pending, ready},
+        time::Duration,
+    };
 
-    use super::*;
+    use omnileaf_testkit::ScratchFolder;
+    use tokio::sync::{mpsc, oneshot};
+
+    use super::{
+        super::work::{BackupSource, BackupWorkKind, BackupWorks, Working},
+        *,
+    };
+
+    fn fetch(works: &BackupWorks) -> (Working, u32) {
+        let source = BackupSource::File;
+        let working = works.begin(
+            BackupWorkKind::GettingFile { source },
+            BackupStage::GettingFile,
+        );
+        let id = works.current().works.last().unwrap().id;
+        (working, id)
+    }
+
+    async fn until(is_so: impl Fn() -> bool) {
+        while !is_so() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_file_that_arrives_is_handed_over_and_kept() {
+        let folder = ScratchFolder::new("backup-transfers-arrives");
+        let works = BackupWorks::default();
+        let (fetching, _) = fetch(&works);
+        let staged = Transfers::default()
+            .stage(folder.path(), "fetched")
+            .unwrap();
+        fs::write(staged.path(), "whole").unwrap();
+
+        let arrived = unless_cancelled(staged, &fetching, ready("copied"), || async {
+            panic!("nothing is to be stopped")
+        })
+        .await;
+
+        let (reply, staged) = arrived.unwrap();
+        assert_eq!(reply, "copied");
+        assert_eq!(fs::read_to_string(staged.path()).unwrap(), "whole");
+    }
+
+    #[tokio::test]
+    async fn a_cancel_answers_at_once_and_the_file_goes_once_the_copy_answers_late() {
+        let folder = ScratchFolder::new("backup-transfers-late");
+        let works = BackupWorks::default();
+        let (fetching, id) = fetch(&works);
+        let transfers = Transfers::default();
+        let staged = transfers.stage(folder.path(), "fetched").unwrap();
+        let other = transfers.stage(folder.path(), "other").unwrap();
+        fs::write(other.path(), "another fetch").unwrap();
+        let path = staged.path().to_owned();
+        let (answer, answered) = oneshot::channel::<()>();
+        let (stopped, stops) = oneshot::channel();
+
+        assert!(works.cancel(id));
+        let cancelled = unless_cancelled(staged, &fetching, answered, || async {
+            stopped.send(()).unwrap();
+        })
+        .await;
+        stops.await.unwrap();
+        fs::write(&path, "written late").unwrap();
+        transfers.sweep(folder.path());
+        let is_in_use = path.exists();
+        answer.send(()).unwrap();
+        until(|| !path.exists()).await;
+
+        assert!(cancelled.is_none());
+        assert!(is_in_use);
+        assert_eq!(fs::read_to_string(other.path()).unwrap(), "another fetch");
+    }
+
+    #[tokio::test]
+    async fn a_copy_that_answers_as_it_is_cancelled_leaves_no_file() {
+        let folder = ScratchFolder::new("backup-transfers-crossing");
+        let works = BackupWorks::default();
+        let (fetching, id) = fetch(&works);
+        let staged = Transfers::default()
+            .stage(folder.path(), "fetched")
+            .unwrap();
+        fs::write(staged.path(), "whole").unwrap();
+        let path = staged.path().to_owned();
+
+        assert!(works.cancel(id));
+        let crossed = unless_cancelled(staged, &fetching, ready("copied"), || async {}).await;
+
+        assert!(crossed.is_none());
+        until(|| !path.exists()).await;
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_comes_after_an_accepted_cancel_is_heard_by_nobody_whatever_it_is() {
+        for answer in [Ok("copied"), Ok("too large"), Ok("failed"), Err("broke")] {
+            let folder = ScratchFolder::new("backup-transfers-last-byte");
+            let works = BackupWorks::default();
+            let (fetching, id) = fetch(&works);
+            let staged = Transfers::default()
+                .stage(folder.path(), "fetched")
+                .unwrap();
+            fs::write(staged.path(), "whole").unwrap();
+            let path = staged.path().to_owned();
+            let cancelling = works.clone();
+            let copying = async move {
+                assert!(cancelling.cancel(id));
+                answer
+            };
+
+            let arrived = unless_cancelled(staged, &fetching, copying, || async {}).await;
+
+            assert!(arrived.is_none(), "{answer:?} was handed over");
+            assert!(!path.exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn once_the_copy_answered_a_cancel_is_refused_whatever_it_answered() {
+        for answer in ["copied", "too large", "failed"] {
+            let folder = ScratchFolder::new("backup-transfers-answered");
+            let works = BackupWorks::default();
+            let (fetching, id) = fetch(&works);
+            let staged = Transfers::default()
+                .stage(folder.path(), "fetched")
+                .unwrap();
+
+            let arrived = unless_cancelled(staged, &fetching, ready(answer), || async {}).await;
+            let is_cancelled = works.cancel(id);
+
+            assert_eq!(arrived.map(|(reply, _)| reply), Some(answer));
+            assert!(!is_cancelled, "{answer} was still cancelled");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_copy_is_asked_for_before_it_is_stopped() {
+        let folder = ScratchFolder::new("backup-transfers-order");
+        let works = BackupWorks::default();
+        let (fetching, id) = fetch(&works);
+        let staged = Transfers::default()
+            .stage(folder.path(), "fetched")
+            .unwrap();
+        let (asked, mut order) = mpsc::unbounded_channel();
+        let stopped = asked.clone();
+
+        works.cancel(id);
+        let copying = async move {
+            asked.send("asked").unwrap();
+            pending::<()>().await;
+        };
+        let cancelled = unless_cancelled(staged, &fetching, copying, || async move {
+            stopped.send("stopped").unwrap();
+        })
+        .await;
+
+        assert!(cancelled.is_none());
+        assert_eq!(order.recv().await, Some("asked"));
+        assert_eq!(order.recv().await, Some("stopped"));
+    }
 
     #[test]
     fn sweeping_spares_the_files_in_use_and_deletes_the_rest() {

@@ -15,6 +15,7 @@
   import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
   import { ICON_SIZE } from "#lib/library/icon-size.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { DISABLED_ROW } from "#lib/settings/setting-row-look.ts";
 
   import { usesSetupPages } from "./setup-pages.ts";
 
@@ -24,12 +25,15 @@
     facts,
     counting,
     change,
+    isChangeOff = false,
   }: {
     title: string;
     location: string;
     facts: readonly HomeFact[];
     counting?: Snippet;
     change?: Snippet<[titleId: string, pathId: string]>;
+    /** The folder cannot be changed for now, which an Android phone shows on the row itself. */
+    isChangeOff?: boolean;
   } = $props();
 
   const cardId = $props.id();
@@ -77,7 +81,10 @@
       class="relative flex items-center gap-md p-md ps-home-card android:gap-lg android:max-medium:ps-lg android:max-medium:pe-xl android:max-medium:min-block-native-row-two"
     >
       <span
-        class="flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile android:self-start android:bg-transparent android:pbs-2xs android:block-auto android:inline-auto android:max-medium:pbs-none android:max-medium:text-muted"
+        class={[
+          "flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile android:self-start android:bg-transparent android:pbs-2xs android:block-auto android:inline-auto android:max-medium:pbs-none android:max-medium:text-muted",
+          android.isOn && isChangeOff && DISABLED_ROW,
+        ]}
       >
         {#if android.isOn}
           <Icon name="folder" />
@@ -87,7 +94,10 @@
       </span>
       {#if android.isOn}
         <div
-          class="flex flex-1 flex-col gap-2xs min-inline-none android:max-medium:gap-none"
+          class={[
+            "flex flex-1 flex-col gap-2xs min-inline-none android:max-medium:gap-none",
+            isChangeOff && DISABLED_ROW,
+          ]}
         >
           <h2 id={titleId} class={ROW_TITLE_TYPE}>
             {title}

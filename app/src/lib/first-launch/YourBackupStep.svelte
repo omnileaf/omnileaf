@@ -2,6 +2,8 @@
   import { ArchiveArrowUp } from "@lucide/svelte";
 
   import { holdsWords, madeWords } from "#lib/backups/backup-words.ts";
+  import type { LongJob } from "#lib/backups/long-job.ts";
+  import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
   import type { RestorePreview } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -15,6 +17,7 @@
     preview,
     isRestoring,
     isChoosing,
+    job,
     hourCycle,
     usesStandIns,
     onBack,
@@ -25,12 +28,16 @@
     isRestoring: boolean;
     /** Another file is being picked or read. */
     isChoosing: boolean;
+    /** The restore, or getting another file, once it runs long. */
+    job?: LongJob | undefined;
     hourCycle: Intl.LocaleHourCycleKey | undefined;
     usesStandIns: boolean;
     onBack: () => void;
     onRestore: () => void;
     onChooseAnother: () => void;
   } = $props();
+
+  let anotherButton = $state<HTMLElement | null>(null);
 </script>
 
 <StepFrame step="your-backup" {onBack}>
@@ -44,6 +51,11 @@
     made={madeWords(preview, hourCycle, usesStandIns)}
     holds={holdsWords(usesStandIns ? null : preview.holds)}
   />
+  <LongJobProgress
+    {job}
+    line={isRestoring ? "none" : "words"}
+    startedFrom={anotherButton}
+  />
   {#snippet actions()}
     <StepButton
       kind="primary"
@@ -54,6 +66,7 @@
       {isRestoring ? m.backups_restoring() : m.backups_restore_confirm()}
     </StepButton>
     <StepButton
+      bind:ref={anotherButton}
       kind="quiet"
       disabled={isRestoring}
       isWorking={isChoosing}

@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
 
   import { namedDay } from "#lib/backups/backup-dates.ts";
+  import type { LongJob } from "#lib/backups/long-job.ts";
+  import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
   import { afterNextPaint } from "#lib/page/after-next-paint.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -19,6 +21,8 @@
     madeOn,
     presses,
     isRestoring,
+    job,
+    isGettingFile = false,
     isChanging,
     onBack,
     onRestoreNewest,
@@ -29,6 +33,9 @@
     madeOn: string;
     presses: Pick<Presses, "beganAt">;
     isRestoring: boolean;
+    /** Restoring the newest, from getting its file on, once it runs long. */
+    job?: LongJob | undefined;
+    isGettingFile?: boolean;
     isChanging: boolean;
     onBack: () => void;
     onRestoreNewest: () => void;
@@ -60,6 +67,7 @@
     {m.first_launch_backups_here_title()}
   </StepHeader>
   <HomeCard
+    isChangeOff={isRestoring}
     title={m.library_settings_home_folder()}
     {location}
     facts={[
@@ -75,6 +83,7 @@
       />
     {/snippet}
   </HomeCard>
+  <LongJobProgress {job} line={isGettingFile ? "words" : "space"} />
   {#snippet actions()}
     <StepButton
       kind="primary"

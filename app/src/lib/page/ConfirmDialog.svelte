@@ -92,6 +92,8 @@
     isAlert ? alertLook(currentPlatform(), looks) : TODAYS_ALERT_LOOK,
   );
 
+  const showsBusyWords = $derived(isBusy && busyLabel !== undefined);
+
   const buttons: Record<AlertAction, HTMLButtonElement | null> = $state({
     cancel: null,
     confirm: null,
@@ -151,7 +153,7 @@
     </div>
     <div
       class={cn(
-        "-m-sm flex flex-col gap-lg overflow-auto p-sm min-block-none",
+        "relative -m-sm flex flex-col gap-lg overflow-auto p-sm min-block-none",
         alert.body,
       )}
     >
@@ -179,7 +181,7 @@
                 type="button"
                 {...alert.buttons.cancel}
                 class={cn(alert.cancel, HELD_CANCEL)}
-                aria-disabled={(isBusy && busyLabel !== undefined) || undefined}
+                aria-disabled={showsBusyWords || undefined}
                 onclick={onCancel}
               >
                 {cancelLabel}
@@ -190,12 +192,16 @@
               bind:ref={buttons.confirm}
               type="button"
               {...alert.buttons.confirm}
-              class={cn(CONFIRM_FILLS[tone], alert.confirm)}
+              class={cn(
+                CONFIRM_FILLS[tone],
+                alert.confirm,
+                showsBusyWords && alert.busyConfirm,
+              )}
               aria-disabled={isBusy || undefined}
-              isBusy={isBusy && busyLabel !== undefined}
+              isBusy={showsBusyWords}
               onclick={confirm}
             >
-              {isBusy && busyLabel !== undefined ? busyLabel : confirmLabel}
+              {showsBusyWords ? busyLabel : confirmLabel}
             </Button>
           {/if}
         {/each}

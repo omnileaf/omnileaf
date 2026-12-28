@@ -284,6 +284,17 @@ pub(crate) async fn take_backup_result(
     Ok(taken.is_some())
 }
 
+/// Stops getting a file somebody chose, answering whether it still could be; once the file is being checked it goes on.
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn cancel_backup_fetch(works: State<'_, BackupWorks>, id: u32) -> bool {
+    works.cancel(id)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn back_up_now(

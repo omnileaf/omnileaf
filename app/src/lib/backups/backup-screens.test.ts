@@ -8,6 +8,7 @@ import type { RestorePreview } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import type { StatusWords } from "./backup-words.ts";
+import type { LongJob, ShownJobs } from "./long-job.ts";
 import BackupStatusBlock from "./BackupStatusBlock.svelte";
 import LinkFoldersCard from "./LinkFoldersCard.svelte";
 import RestorePreviewDialog from "./RestorePreviewDialog.svelte";
@@ -36,11 +37,15 @@ const AT_REST: StatusWords = {
   leftOut: undefined,
 };
 
-async function statusBlock(words: StatusWords) {
+async function statusBlock(
+  words: StatusWords,
+  jobs: ShownJobs = [undefined, undefined, undefined],
+) {
   const onLineAction = vi.fn();
   const onBatterySettings = vi.fn();
   const screen = await render(BackupStatusBlock, {
     words,
+    jobs,
     onLineAction,
     onBatterySettings,
   });
@@ -97,6 +102,77 @@ test("offers to choose the folder again when it can't be reached, and another wh
   await expect
     .element(refused.screen.getByRole("button", { name: "Choose a folder" }))
     .toBeVisible();
+});
+
+const BACKING_UP: LongJob = {
+  name: "Backing up",
+  words: "Backing up…",
+  percent: undefined,
+  cancel: undefined,
+};
+const RESTORING: LongJob = {
+  ...BACKING_UP,
+  name: "Restoring",
+  words: "Restoring…",
+};
+
+test("work that runs long takes the place of where the last backup went, each with its own bar", async () => {
+  await onAndroidPhone();
+  const cancel = vi.fn();
+  const getting: LongJob = {
+    name: "Getting the backup",
+    words: "Getting the backup…",
+    percent: 42,
+    cancel,
+  };
+  const { screen } = await statusBlock(AT_REST, [
+    BACKING_UP,
+    undefined,
+    getting,
+  ]);
+  const bars = screen.getByRole("progressbar");
+
+  await expect.element(screen.getByText("Backing up…")).toBeVisible();
+  await expect.element(screen.getByText("Getting the backup…")).toBeVisible();
+  expect(screen.getByText("Home › Backups").elements()).toEqual([]);
+  expect(
+    bars.elements().map((bar) => bar.getAttribute("aria-valuenow")),
+  ).toEqual([null, "42"]);
+  await screen.getByRole("button", { name: "Cancel" }).click();
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+test("the second of two jobs is not announced again when the first ends", async () => {
+  await onAndroidPhone();
+  const getting: LongJob = { ...BACKING_UP, words: "Getting the backup…" };
+  const { screen } = await statusBlock(AT_REST, [
+    BACKING_UP,
+    undefined,
+    getting,
+  ]);
+  const told: string[] = [];
+  const watching = new MutationObserver((records) => {
+    for (const { target } of records) {
+      const status = (
+        target instanceof Element ? target : target.parentElement
+      )?.closest("[role=status]");
+      told.push(status?.textContent.trim() ?? "");
+    }
+  });
+  watching.observe(screen.container, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+
+  await screen.rerender({ jobs: [undefined, undefined, getting] });
+  await vi.waitFor(() => {
+    expect(told.length).toBeGreaterThan(0);
+  });
+  watching.disconnect();
+
+  expect(told.filter((words) => words !== "")).toEqual([]);
+  await expect.element(screen.getByText("Getting the backup…")).toBeVisible();
 });
 
 const PREVIEW: RestorePreview = {
@@ -165,6 +241,56 @@ test("shows Restoring… on the button while the restore runs", async () => {
   await expect
     .element(page.getByRole("button", { name: "Cancel" }))
     .toHaveAttribute("aria-disabled", "true");
+});
+
+test("says a copy is kept first over its bar, which stays in place as only the button names the restore", async () => {
+  await onAndroidPhone();
+  const shown = {
+    preview: PREVIEW,
+    isRestoring: true,
+    hourCycle: "h23" as const,
+    onRestore: () => undefined,
+    onCancel: () => undefined,
+  };
+  const keeping: LongJob = {
+    ...RESTORING,
+    name: "Keeping a copy first",
+    words: "Keeping a copy first…",
+  };
+  const screen = await render(RestorePreviewDialog, {
+    ...shown,
+    job: keeping,
+    isKeepingCopy: true,
+  });
+  const top = () =>
+    page.getByRole("progressbar").element().getBoundingClientRect().top;
+  await expect
+    .element(page.getByText("Keeping a copy first…"))
+    .not.toHaveClass("sr-only");
+  const before = top();
+
+  await screen.rerender({ ...shown, job: RESTORING, isKeepingCopy: false });
+
+  await expect
+    .element(page.getByRole("progressbar", { name: "Restoring" }))
+    .toBeVisible();
+  expect(top()).toBe(before);
+});
+
+test("shows Undoing… on the button while a safety copy is brought back", async () => {
+  await onAndroidPhone();
+  await render(RestorePreviewDialog, {
+    preview: PREVIEW,
+    isRestoring: true,
+    usesSafetyCopy: true,
+    hourCycle: "h23",
+    onRestore: () => undefined,
+    onCancel: () => undefined,
+  });
+
+  await expect
+    .element(page.getByRole("button", { name: "Undoing…" }))
+    .toHaveAttribute("aria-busy", "true");
 });
 
 test("lists each folder to link by name and where it was, with stand-ins under Screenshot mode", async () => {

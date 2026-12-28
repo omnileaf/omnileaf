@@ -123,6 +123,16 @@ export class Returning {
     );
   }
 
+  /** What restoring the newest is at whether or not the list of work tells of it, or nothing once its backup turned out not to open as it is. */
+  get newestStage(): "checking" | "restoring" | undefined {
+    if (this.isChoosing) {
+      return "checking";
+    }
+    return this.flow.step.kind === "preview" || this.isRestored
+      ? "restoring"
+      : undefined;
+  }
+
   get isReadingFile(): boolean {
     return this.#source === "file" && this.isChoosing;
   }

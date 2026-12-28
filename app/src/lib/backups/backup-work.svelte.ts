@@ -19,6 +19,8 @@ export interface BackupWorkSource {
   ) => Promise<() => void>;
   /** Takes the result of ended work, answering true to one asker alone. */
   readonly take: (id: number) => Promise<boolean>;
+  /** Stops getting a file somebody chose, unless it has arrived by then. */
+  readonly cancel: (id: number) => Promise<unknown>;
 }
 
 export const CORE_BACKUP_WORK: BackupWorkSource = {
@@ -31,6 +33,7 @@ export const CORE_BACKUP_WORK: BackupWorkSource = {
     const taken = await commands.takeBackupResult(id);
     return taken.status === "error" || taken.data;
   },
+  cancel: (id) => commands.cancelBackupFetch(id),
 };
 
 /** What decides when a result may be told, each asked again whenever `check` runs. */
@@ -82,6 +85,10 @@ export interface SharedBackupWork extends PageBackupWork {
   readonly unheld: PageBackupWork;
   /** Whether a folder chosen for backups takes effect only once the backup under way has finished. */
   readonly isChoiceWaiting: boolean;
+  /** The work that has not ended, whoever began it. */
+  readonly underWay: readonly BackupWork[];
+  /** Gives up a file being fetched, whose command then answers as cancelled. */
+  readonly cancel: (id: number) => void;
 }
 
 /** The work of a page whose results nothing else follows, so each is its own to tell. */
@@ -234,6 +241,16 @@ export class BackupWorks implements SharedBackupWork {
     return this.#list.works.some(
       (work) => work.stage === "waiting" && !hasEnded(work),
     );
+  }
+
+  get underWay(): readonly BackupWork[] {
+    return this.#list.works.filter((work) => !hasEnded(work));
+  }
+
+  cancel(id: number): void {
+    this.source.cancel(id).catch((error: unknown) => {
+      reportError(error);
+    });
   }
 
   toldFailure(kind: BackupWorkKind, withdraw: () => void): void {
