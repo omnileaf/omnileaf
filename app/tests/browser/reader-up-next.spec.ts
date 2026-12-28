@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { brokenWords } from "./broken-words.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -85,7 +86,7 @@ const PHONE_LABEL_TYPE = {
   ios: { size: "15px", tracking: "-0.23px", weight: "590" },
   android: { size: "14px", tracking: "0.1px", weight: "500" },
 } satisfies Record<PhonePlatform, PhoneType>;
-const NO_SPACES = "One_Piece_Vol_105_Digital_Colored_Edition";
+const NO_SPACES = "Low_Tides_Vol_105_Digital_Colored_Edition";
 const TABLET_TITLE_SIZE = "20px";
 const TABLET_READ_LOOK = {
   ios: { height: 50, corner: "14px" },
@@ -204,31 +205,51 @@ test("puts the stats between the title and the Up next card", async ({
   expect(card.y).toBeGreaterThan(row.y + row.height);
 });
 
-test("keeps the stats in three columns at the largest text, wrapping inside them", async ({
-  page,
-}) => {
-  await setTextScale(page, LARGEST_TEXT_SCALE);
-  await openBook(page);
-  await turnPastTheEnd(page);
-  const row = await boxOf(stats(page));
-
+async function statEdges(
+  page: Page,
+): Promise<{ starts: number[]; tops: number[] }> {
   const labels = await Promise.all(
     ["reading", "pages", "a page"].map((label) =>
-      boxOf(stats(page).getByText(label, { exact: true })),
+      boxOf(stats(page).getByText(label, { exact: true }).locator("..")),
     ),
   );
+  return { starts: labels.map(({ x }) => x), tops: labels.map(({ y }) => y) };
+}
 
-  const starts = labels.map(({ x }) => x);
-  expect(starts).toEqual(starts.toSorted((one, other) => one - other));
-  for (const label of labels) {
-    expect(label.x + label.width).toBeLessThanOrEqual(row.x + row.width);
-  }
-  expect(
-    await stats(page).evaluate(
-      (element) => element.scrollWidth <= element.clientWidth,
-    ),
-  ).toBe(true);
-});
+test(
+  "keeps the stats side by side at the usual text size",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBook(page);
+    await turnPastTheEnd(page);
+
+    const { starts, tops } = await statEdges(page);
+
+    expect(new Set(tops).size).toBe(1);
+    expect(starts).toEqual(starts.toSorted((one, other) => one - other));
+  },
+);
+
+test(
+  "draws the stats' words whole at the largest text, inside their card",
+  { tag: "@native" },
+  async ({ page }) => {
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await openBook(page);
+    await turnPastTheEnd(page);
+
+    expect(await brokenWords(stats(page))).toEqual([]);
+    const { starts, tops } = await statEdges(page);
+    expect([new Set(starts).size, new Set(tops).size].toSorted()).toEqual([
+      1, 3,
+    ]);
+    expect(
+      await stats(page).evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+  },
+);
 
 test("lets the title be scrolled to at the largest text", async ({ page }) => {
   await setTextScale(page, LARGEST_TEXT_SCALE);
@@ -238,6 +259,30 @@ test("lets the title be scrolled to at the largest text", async ({ page }) => {
   await upNext(page).scrollIntoViewIfNeeded();
 
   expect((await boxOf(upNext(page))).y).toBeGreaterThanOrEqual(0);
+});
+
+test.describe("in the narrowest window, after a long read", () => {
+  test.use({
+    viewport: { width: 360, height: 640 },
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
+      readingSummary: () => ({
+        readSeconds: (12 * 60 + 48) * 60,
+        pageCount: 1248,
+        secondsPerPage: 118,
+      }),
+    },
+  });
+
+  test("draws the stats' words whole at the largest text", async ({ page }) => {
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await openBook(page);
+    await turnPastTheEnd(page);
+    await expect(stats(page)).toContainText("12 h 48 min");
+
+    expect(await brokenWords(stats(page))).toEqual([]);
+  });
 });
 
 test.describe("a book whose reading isn't timed", () => {
@@ -712,22 +757,25 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
     );
   });
 
-  test("wraps the stats between words at the largest text", async ({
+  test("keeps the reading time on one line at the usual text size", async ({
     page,
     platform,
   }) => {
     expectPhone(platform);
-    await setTextScale(page, LARGEST_TEXT_SCALE);
     await openBook(page);
     await turnPastTheEnd(page);
-    const label = stats(page).getByText("pages", { exact: true });
 
-    const { height } = await boxOf(label);
-    const lineHeight = await label.evaluate((element) =>
-      parseFloat(getComputedStyle(element).lineHeight),
+    const time = stats(page)
+      .getByText("reading", { exact: true })
+      .locator("..");
+    const [figure, label] = await time.locator("p").evaluateAll((lines) =>
+      lines.map((line) => {
+        const { lineHeight } = getComputedStyle(line);
+        return line.getBoundingClientRect().height / parseFloat(lineHeight);
+      }),
     );
-
-    expect(height).toBeCloseTo(lineHeight, 0);
+    expect(figure).toBeCloseTo(1, 1);
+    expect(label).toBeCloseTo(1, 1);
   });
 
   test("has no accessibility violations", async ({ page, platform }) => {

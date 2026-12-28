@@ -33,6 +33,8 @@ const TITLES = [
   { size: "text-heading", shown: [18.7, 22, 25.6, 34, 41.2] },
   { size: "text-native-bar-title", shown: [18.7, 22, 25.6, 34, 41.2] },
   { size: "text-native-title-bar-title", shown: [18.7, 22, 25.6, 34, 41.2] },
+  { size: "text-native-end-book", shown: [18.7, 22, 25.6, 34, 41.2] },
+  { size: "text-native-end-card-title", shown: [18.7, 22, 25.6, 34, 41.2] },
   { size: "text-headline", shown: [20.4, 24, 27.6, 36, 43.2] },
   { size: "text-series-title", shown: [20.4, 24, 27.6, 36, 43.2] },
   { size: "text-native-page-title", shown: [20.4, 24, 27.6, 36, 43.2] },
@@ -41,6 +43,7 @@ const TITLES = [
     size: "text-native-first-launch-title",
     shown: [23.8, 28, 31.6, 40, 47.2],
   },
+  { size: "text-native-end-title", shown: [23.8, 28, 31.6, 40, 47.2] },
   { size: "text-page-title", shown: [25.5, 30, 33.6, 42, 49.2] },
 ] as const;
 

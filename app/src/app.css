@@ -2521,8 +2521,61 @@
   grid-template-columns: var(--spacing-setup-term) minmax(0, 1fr);
 }
 
-@utility grid-cols-stats {
-  grid-template-columns: repeat(3, minmax(0, auto));
+/* Holds a time beside its short figures while its longest word leaves them room, and over them once it doesn't. */
+@utility stats-row {
+  display: flex;
+  flex-wrap: wrap;
+
+  > * {
+    flex: 9999 1 min-content;
+    min-inline-size: 0;
+    max-inline-size: fit-content;
+  }
+
+  > :last-child {
+    flex: 1 1 max-content;
+    max-inline-size: none;
+  }
+}
+
+/* Spreads the short figures beside the time, and gives each a line of its own once they fill the width of the card. */
+@utility stats-short {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+
+  &::before {
+    content: "";
+  }
+
+  > * {
+    min-inline-size: min(100%, (100% - 100cqi + 1px) * 9999);
+  }
+}
+
+/* Gives a time and its two short figures a third of the card each, and a line each once a word would need more. */
+@utility stats-thirds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+
+  > * {
+    flex: 1 1 0;
+    max-inline-size: 100%;
+  }
+
+  > :last-child {
+    display: flex;
+    flex: 2 1 var(--spacing-sm);
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    min-inline-size: fit-content;
+  }
+
+  > :last-child > * {
+    flex: 1 1 max(0px, (100% - 100cqi + 1px) * 9999);
+    max-inline-size: 100%;
+  }
 }
 
 @utility series-band-fade-across {
