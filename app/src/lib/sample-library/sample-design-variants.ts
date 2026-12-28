@@ -1091,11 +1091,12 @@ export const DESIGN_VARIANTS = {
   "designs-file-named": derived((shelf) => [fileNamedSeries(), ...shelf], {
     history: [fileNamedReadLast, ...(DESIGN_CONTENT.history ?? [])],
   }),
-  "designs-backups": derived((shelf) => shelf, { backups: BACKED_UP }),
-  "designs-backups-hidden": derived((shelf) => shelf, {
+  "designs-backups": { ...hundredAndTwentyEight(), backups: BACKED_UP },
+  "designs-backups-hidden": {
+    ...hundredAndTwentyEight(),
     backups: BACKED_UP,
     adultTreatment: "hide",
-  }),
+  },
 } as const satisfies Record<
   (typeof DESIGN_VARIANT_KINDS)[number],
   SampleContent

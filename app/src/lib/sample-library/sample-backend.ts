@@ -105,7 +105,6 @@ import {
 import {
   BACKUP_WORK_STANDS,
   type BackupWorkStand,
-  clockOf,
   openOn,
   standing,
 } from "./sample-backup-stands.ts";
@@ -1575,7 +1574,7 @@ export function sampleBackend(
   let automaticBackups = DEFAULT_AUTOMATIC_BACKUPS;
   const backupWork = new FakeBackupWork((list) => {
     events.emit("backup-work-changed", list);
-  }, clockOf(scenario.backupWork));
+  });
   const sampleBackups = sampleBackupCommands({
     state: scenario.backups,
     restore: scenario.restore,

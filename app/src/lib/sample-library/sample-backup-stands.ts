@@ -30,15 +30,9 @@ type Standing = Pick<
   | "restoreBackup"
 >;
 
-const HOUR_MS = 3_600_000;
 const MEBIBYTE = 1024 * 1024;
 const LISTED_BYTES = 50 * MEBIBYTE;
 const ARRIVED_BYTES = 21 * MEBIBYTE;
-
-/** The clock work is timed by, which for work that has only begun runs an hour ahead so that it never counts as long. */
-export function clockOf(stand: BackupWorkStand): () => number {
-  return stand === "begun" ? () => Date.now() + HOUR_MS : Date.now;
-}
 
 function never(): Promise<never> {
   return new Promise(() => undefined);
@@ -77,6 +71,12 @@ export function standing(
       work().reach("restoring", stage);
       return never();
     };
+  /** Work counts as long only from the end of a picking, so what never leaves it stays as it began. */
+  const beginning =
+    (kind: "backingUp" | "gettingFile" | "restoring") => (): Promise<never> => {
+      work().reach(kind, "picking");
+      return never();
+    };
   const isUndoing = (): boolean =>
     work()
       .commands.backupWork()
@@ -92,9 +92,10 @@ export function standing(
     case "begun":
       return {
         ...commands,
-        ...writing,
-        chooseHomeBackup: never,
-        restoreBackup: restoreAt("restoring"),
+        backUpNow: beginning("backingUp"),
+        saveBackupCopy: never,
+        chooseHomeBackup: beginning("gettingFile"),
+        restoreBackup: beginning("restoring"),
       };
     case "getting":
     case "unsized":

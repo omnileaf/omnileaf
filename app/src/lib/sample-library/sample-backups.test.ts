@@ -502,6 +502,42 @@ test.each([
   expect(hasAnswered).toBe(false);
 });
 
+test("previews a copy kept before a restore with the time it was made", async () => {
+  const backend = backendFor("content=designs-backups&backups=recent");
+  await backend.restoreBackup(await previewedHandle(backend));
+  const [kept] = await backend.recentBackups();
+  if (kept === undefined) {
+    throw new Error("the restore kept no copy");
+  }
+
+  const chosen = await backend.chooseRecentBackup(kept.id);
+
+  expect(kept.kind).toBe("beforeRestoring");
+  expect(chosen).toMatchObject({
+    kind: "safetyCopy",
+    preview: { madeAtMs: kept.atMs },
+  });
+});
+
+test("work that has only begun never counts as running long", async () => {
+  const backend = backendFor("backups=recent&backupwork=begun");
+  const handle = await previewedHandle(backend);
+
+  void Promise.resolve(backend.backUpNow());
+  void Promise.resolve(backend.restoreBackup(handle));
+  await Promise.resolve();
+  const { works } = await backend.backupWork();
+
+  expect(
+    works
+      .filter(({ outcome }) => outcome === null)
+      .map(({ kind, stage }) => [kind.kind, stage]),
+  ).toEqual([
+    ["backingUp", "picking"],
+    ["restoring", "picking"],
+  ]);
+});
+
 test("tells of a restore and of an Undo the app was closed in", async () => {
   const kindsOf = async (stand: string) => {
     const { works } = await backendFor(`backupwork=${stand}`).backupWork();

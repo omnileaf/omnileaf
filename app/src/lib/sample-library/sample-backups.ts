@@ -386,8 +386,10 @@ export function sampleBackupCommands(
     folders: [] as { name: string; place: string }[],
     putOff: false,
   };
-  const preview = (): RestorePreview => ({
-    madeAtMs: made.atMs[0] ?? LAST_BACKUP_MS,
+  const preview = (
+    madeAtMs = made.atMs[0] ?? LAST_BACKUP_MS,
+  ): RestorePreview => ({
+    madeAtMs,
     utcOffsetMinutes: 0,
     device: made.device,
     holds: choice.hidesAdult()
@@ -396,11 +398,19 @@ export function sampleBackupCommands(
     newestHistoryAtMs: LAST_BACKUP_MS - HOUR_MS,
     readSince: made.readSince || choice.restore === "readsince",
   });
-  const choose = (safety = false): ChosenBackup => {
-    if (safety) {
+  const choose = (safety?: RecentBackup): ChosenBackup => {
+    if (safety !== undefined) {
       handle += 1;
-      chosen = { handle: `sample-${String(handle)}`, sealed: false, safety };
-      return { kind: "safetyCopy", handle: chosen.handle, preview: preview() };
+      chosen = {
+        handle: `sample-${String(handle)}`,
+        sealed: false,
+        safety: true,
+      };
+      return {
+        kind: "safetyCopy",
+        handle: chosen.handle,
+        preview: preview(safety.atMs),
+      };
     }
     switch (choice.restore) {
       case "newer":
@@ -419,7 +429,7 @@ export function sampleBackupCommands(
       case "slow": {
         handle += 1;
         const sealed = choice.restore === "password";
-        chosen = { handle: `sample-${String(handle)}`, sealed, safety };
+        chosen = { handle: `sample-${String(handle)}`, sealed, safety: false };
         return sealed
           ? { kind: "needsPassword", handle: chosen.handle }
           : { kind: "preview", handle: chosen.handle, preview: preview() };
@@ -554,7 +564,7 @@ export function sampleBackupCommands(
     chooseBackup: () => choose(),
     chooseRecentBackup: (id) =>
       choose(
-        beforeRestoring.some(
+        beforeRestoring.find(
           ({ id: kept }) => kept.place === id.place && kept.file === id.file,
         ),
       ),
