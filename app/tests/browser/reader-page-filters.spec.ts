@@ -6,6 +6,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_ID,
   openLongStrip,
+  pressControl,
   readerBackend,
   servePages,
   tallStripBook,
@@ -29,9 +30,9 @@ function setting(page: Page): Locator {
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await expect(setting(page)).toBeVisible();
   await settle(
     page

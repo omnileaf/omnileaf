@@ -22,6 +22,7 @@ import {
   BOOK_TITLE,
   NOT_STARTED,
   PAGE_COUNT,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -589,7 +590,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       exact: true,
     });
 
-    await settings.click();
+    await pressControl(settings);
     await expect(settings).toHaveAttribute("aria-expanded", "true");
     await settle(settings);
 
@@ -629,9 +630,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
     await openBook(page);
 
-    await readerActions(page)
-      .getByRole("button", { name: READER_MORE })
-      .click();
+    await pressControl(
+      readerActions(page).getByRole("button", { name: READER_MORE }),
+    );
 
     const menu = page.getByRole("menu");
     const actions = menu.getByRole("group", {
@@ -670,7 +671,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
     await openBook(page);
 
-    await quickSettings(page).getByRole("button", { name: "Light" }).click();
+    await pressControl(
+      quickSettings(page).getByRole("button", { name: "Light" }),
+    );
     const sheet = page.getByRole("dialog", {
       name: "Light, for this reader only",
     });
@@ -919,7 +922,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
         name: /to (left|right)/,
       });
 
-      await direction.click();
+      await pressControl(direction);
       await page
         .getByRole("menuitemradio", { name: choice, exact: true })
         .click();
@@ -952,7 +955,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     const strip = page.getByRole("group", { name: /Ǫûíçķ šéţţíñĝš/ });
     const automaticHeight = (await boxOf(strip)).height;
 
-    await strip.getByRole("button", { name: EN_XA_LEFT_TO_RIGHT }).click();
+    await pressControl(
+      strip.getByRole("button", { name: EN_XA_LEFT_TO_RIGHT }),
+    );
     await page
       .getByRole("menuitemradio", { name: EN_XA_LEFT_TO_RIGHT, exact: true })
       .click();
@@ -1071,7 +1076,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
     await openBook(page);
 
-    await topBar(page).getByRole("button", { name: READER_MORE }).click();
+    await pressControl(topBar(page).getByRole("button", { name: READER_MORE }));
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await settle(sheet);
 
@@ -1103,7 +1108,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       }
       await page.emulateMedia({ colorScheme });
       await openBook(page);
-      await topBar(page).getByRole("button", { name: READER_MORE }).click();
+      await pressControl(
+        topBar(page).getByRole("button", { name: READER_MORE }),
+      );
       await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
 
       expect(await accessibilityViolations(page)).toEqual([]);
@@ -1119,7 +1126,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBook(page);
-    await topBar(page).getByRole("button", { name: READER_MORE }).click();
+    await pressControl(topBar(page).getByRole("button", { name: READER_MORE }));
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await settle(sheet);
 
@@ -1142,9 +1149,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     });
     await servePages(page);
     await page.goto(`/read/${BOOK_ID}`);
-    await page
-      .locator("main [aria-haspopup=dialog][aria-pressed]:visible")
-      .click();
+    await pressControl(
+      page.locator("main [aria-haspopup=dialog][aria-pressed]:visible"),
+    );
     const sheet = page.getByRole("dialog");
     await settle(sheet);
 
@@ -1282,7 +1289,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       "background-color",
       CLEAR,
     );
-    await page.getByRole("button", { name: READER_MORE }).click();
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
@@ -1293,7 +1300,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await page.setViewportSize(LANDSCAPE_TABLET);
     await openBook(page);
 
-    await page.getByRole("button", { name: READER_MORE }).click();
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
 
     const menu = page.getByRole("menu");
     const rule = menu.getByRole("separator");
@@ -1342,7 +1349,9 @@ test.describe(
       await servePages(page);
       await page.goto(`/read/${BOOK_ID}`);
 
-      await page.locator("main > header [aria-haspopup=menu]:visible").click();
+      await pressControl(
+        page.locator("main > header [aria-haspopup=menu]:visible"),
+      );
       const menu = page.getByRole("menu");
       await settle(menu);
 
@@ -1795,9 +1804,9 @@ test.describe(
         return;
       }
       await openBook(page);
-      await quickSettings(page)
-        .getByRole("button", { name: "Two pages" })
-        .click();
+      await pressControl(
+        quickSettings(page).getByRole("button", { name: "Two pages" }),
+      );
       const slider = page.getByRole("slider", { name: "Page" });
       const track = page.locator("[data-slider-root]");
       const firstWidth = (await boxOf(track)).width;

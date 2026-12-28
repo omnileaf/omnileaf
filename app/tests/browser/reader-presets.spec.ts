@@ -15,6 +15,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_ID,
   markStripSeen,
+  pressControl,
   pressMouseBack,
   READER_MORE,
   readerBook,
@@ -173,7 +174,7 @@ async function showControls(page: Page): Promise<void> {
 
 async function pressSettings(page: Page): Promise<void> {
   await showControls(page);
-  await button(page, "Reading settings").click();
+  await pressControl(button(page, "Reading settings"));
 }
 
 function applyTo(page: Page): ReaderChoice {
@@ -818,7 +819,7 @@ for (const { view, part } of [
     );
     await open(page, stored(EVENING));
     await showControls(page);
-    await page.getByRole("button", { name: READER_MORE }).click();
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
     await settle(page.getByRole("dialog").or(page.getByRole("menu")).first());
     await page.getByText(view, { exact: true }).click();
     const status = page.getByText(part);
@@ -997,7 +998,7 @@ test.describe("in a long strip", () => {
     });
     await expect(strip(page)).toBeVisible();
     await showControls(page);
-    await button(page, "Start auto scroll").click();
+    await pressControl(button(page, "Start auto scroll"));
     const top = (): Promise<number> =>
       strip(page).evaluate(({ scrollTop }) => scrollTop);
     const start = await top();

@@ -9,7 +9,12 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
-import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  pressControl,
+  readerBackend,
+  servePages,
+} from "./reader-book.ts";
 
 const MENU_ITEM_PX = 48;
 const READER_THEME = "dark";
@@ -20,9 +25,9 @@ test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 async function openReadingSettings(page: Page): Promise<Locator> {
   await servePages(page);
   await page.goto(`/read/${BOOK_ID}`);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const sheet = page.getByRole("dialog", { name: "Reading settings" });
   await expect(sheet).toBeVisible();
   return sheet;

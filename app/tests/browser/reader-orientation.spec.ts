@@ -13,6 +13,7 @@ import {
   BOOK_ID,
   NEXT_BOOK,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -37,7 +38,7 @@ async function clickReaderControl(page: Page, control: Locator): Promise<void> {
   if (await showControls.isVisible()) {
     await showControls.click();
   }
-  await control.click();
+  await pressControl(control);
 }
 
 async function openSettings(page: Page): Promise<void> {

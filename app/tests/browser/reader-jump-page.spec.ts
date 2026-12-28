@@ -12,6 +12,7 @@ import {
   BOOK_ID,
   NEXT_BOOK,
   NOT_STARTED,
+  pressControl,
   READER_MORE,
   markStripSeen,
   readerBook,
@@ -40,7 +41,7 @@ async function openReader(
 }
 
 async function openJump(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   await page
     .getByRole("menuitem", { name: "Jump to page" })
     .or(page.getByRole("button", { name: "Jump to page" }))
@@ -75,14 +76,14 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     await jump(page, "8");
     await expect(slider(page)).toHaveValue("8");
     const back = page.getByRole("button", { name: "Return to page 1" });
-    await back.click();
+    await pressControl(back);
     await expect(slider(page)).toHaveValue("1");
     await expect(back).toHaveCount(0);
 
     await jump(page, "15");
-    await page
-      .getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` })
-      .click();
+    await pressControl(
+      page.getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` }),
+    );
     await expect(page).toHaveURL(new RegExp(`/read/${NEXT_BOOK.id}$`));
     await expect(slider(page)).toHaveValue("1");
     await expect(back).toHaveCount(0);
@@ -100,7 +101,7 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
       .getByRole("menuitem", { name: "Jump to page" })
       .or(page.getByRole("button", { name: "Jump to page" }));
     if (hasTouch) {
-      await more.tap();
+      await pressControl(more, "tap");
       await action.tap();
     } else {
       await more.focus();
@@ -236,7 +237,7 @@ test.describe("jumping right-to-left in two-up", { tag: "@native" }, () => {
     await expect(
       page.getByRole("img", { name: "Page 21", exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Return to page 1" }).click();
+    await pressControl(page.getByRole("button", { name: "Return to page 1" }));
     await expect(
       page.getByRole("img", { name: "Page 1", exact: true }),
     ).toBeVisible();
@@ -264,7 +265,7 @@ test.describe("jumping in a long strip", { tag: "@native" }, () => {
       "Page 24 of 30",
     );
     await page.mouse.move(1, 1);
-    await page.getByRole("button", { name: "Return to page 1" }).click();
+    await pressControl(page.getByRole("button", { name: "Return to page 1" }));
     await expect(slider(page)).toHaveAttribute(
       "aria-valuetext",
       "Page 1 of 30",
@@ -278,7 +279,7 @@ test.describe("jumping in a long strip", { tag: "@native" }, () => {
     await expect(
       strip.getByRole("img", { name: "Page 24", exact: true }),
     ).toBeInViewport();
-    await page.getByRole("button", { name: "Return to page 1" }).click();
+    await pressControl(page.getByRole("button", { name: "Return to page 1" }));
     await expect(
       strip.getByRole("img", { name: "Page 1", exact: true }),
     ).toBeInViewport();
@@ -384,9 +385,9 @@ test.describe("jumping before cropped strip pages finish loading", () => {
       await expect(slider(page)).toHaveValue("24");
       expect(reported).toEqual([TARGET]);
 
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings", exact: true }),
+      );
       const mode = page.getByRole("combobox", { name: "Reading mode" });
       await mode.selectOption({ label: "Left to right" });
       await expect(page.locator("[data-shown-page]")).toHaveAttribute(

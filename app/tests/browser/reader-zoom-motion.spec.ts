@@ -27,6 +27,7 @@ import {
   markStripSeen,
   NOT_STARTED,
   pageGrownBack,
+  pressControl,
   readerBook,
   READER_MORE,
   servePages,
@@ -192,9 +193,9 @@ async function dispatchTaps(
 
 async function openSettings(page: Page): Promise<Locator> {
   await page.keyboard.press("m");
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const sheet = page.getByRole("dialog", { name: "Reading settings" });
   await settle(sheet);
   return sheet;
@@ -943,7 +944,7 @@ test.describe("a double tap on a phone", { tag: "@native" }, () => {
     await holdMotionAt(page, PART_WAY_MS);
     await page.keyboard.press("m");
 
-    await page.getByRole("link", { name: /^Back to /u }).click();
+    await pressControl(page.getByRole("link", { name: /^Back to /u }));
 
     await expect(page.getByRole("button", { name: READER_MORE })).toBeHidden();
     await expect.poll(() => motionsLeft(page)).toBe(0);

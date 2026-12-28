@@ -9,7 +9,12 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
-import { BOOK_ID, NOT_STARTED, readerBook } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  NOT_STARTED,
+  pressControl,
+  readerBook,
+} from "./reader-book.ts";
 
 const LANDSCAPE = { width: 720, height: 360 };
 const ARTWORK =
@@ -84,9 +89,9 @@ for (const platform of ["linux", "macos", "ios", "android"] as const) {
       await expect(artwork).toBeVisible();
       const original = await boxOf(artwork);
       expect(original.width / original.height).toBeCloseTo(2, 1);
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings", exact: true }),
+      );
       await settle(drawer(page));
       await drawer(page).getByRole("combobox", { name: "Page filter" }).click();
       await page.getByRole("option", { name: "Sepia" }).click();

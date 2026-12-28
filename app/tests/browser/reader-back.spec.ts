@@ -20,6 +20,7 @@ import {
   countPressesLeftToTheWebview,
 } from "./history-backs.ts";
 import {
+  pressControl,
   pressMouseBack,
   READER_MORE,
   waitForTheBook,
@@ -54,7 +55,7 @@ async function pressLink(
   platform: Platform | undefined,
 ): Promise<void> {
   if (platform !== "ios") {
-    await link.click();
+    await pressControl(link);
     return;
   }
   const touch = { pointerType: "touch", pointerId: 7, isPrimary: true };
@@ -170,7 +171,7 @@ async function expectBackAndGestureAgree(
   const shown = page.url();
   const back = page.getByRole("link", { name: label, exact: true });
 
-  await back.click();
+  await pressControl(back);
   await expect(page).toHaveURL(origin);
   await page.goForward();
   await expect(page).toHaveURL(shown);
@@ -188,7 +189,7 @@ function libraryInTheBooksMenu(page: Page): Locator {
 }
 
 async function openTheBooksMenu(page: Page): Promise<void> {
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   await expect(libraryInTheBooksMenu(page)).toBeVisible();
 }
 
@@ -264,7 +265,7 @@ test.describe(
       page,
     }) => {
       await openFromSeriesPage(page);
-      await page.getByRole("link", { name: /^Back to / }).click();
+      await pressControl(page.getByRole("link", { name: /^Back to / }));
       await expect(page).toHaveURL(SERIES_PAGE);
 
       await page.goBack();
@@ -369,7 +370,7 @@ test.describe(
       page,
     }) => {
       await openFromSeriesPage(page);
-      await page.getByRole("link", { name: /^Next chapter/ }).click();
+      await pressControl(page.getByRole("link", { name: /^Next chapter/ }));
       await expect(page).toHaveURL(NEXT_READER);
       await waitForTheBook(page);
 
@@ -385,9 +386,12 @@ test.describe(
     }) => {
       await page.goto(READER);
       await waitForTheBook(page);
-      await page
-        .getByRole("link", { name: `Back to ${SERIES_TITLE}`, exact: true })
-        .click();
+      await pressControl(
+        page.getByRole("link", {
+          name: `Back to ${SERIES_TITLE}`,
+          exact: true,
+        }),
+      );
       await expect(page).toHaveURL(SERIES_PAGE);
 
       await page.goBack();

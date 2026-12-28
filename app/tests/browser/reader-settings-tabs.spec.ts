@@ -19,10 +19,12 @@ import {
   BOOK_ID,
   markStripSeen,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
   tallStripBook,
+  tapForTheControls,
 } from "./reader-book.ts";
 import {
   readingSettingsTab as tab,
@@ -177,9 +179,9 @@ async function openSheet(page: Page): Promise<void> {
   const show = page.getByRole("button", { name: "Show the controls" });
   await expect(settings.or(show).first()).toBeVisible();
   if (await show.isVisible()) {
-    await show.tap();
+    await tapForTheControls(page);
   }
-  await settings.tap();
+  await pressControl(settings, "tap");
   await expect(sheet(page)).toBeVisible();
   await settle(sheet(page));
 }
@@ -974,7 +976,7 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
               name: words?.reader_settings ?? "Reading settings",
               exact: true,
             });
-            await settings.tap();
+            await pressControl(settings, "tap");
             const opened = page.getByRole("dialog", {
               name: words?.reader_settings ?? "Reading settings",
             });

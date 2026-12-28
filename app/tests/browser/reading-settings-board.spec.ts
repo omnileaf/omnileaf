@@ -14,6 +14,7 @@ import {
 import {
   BOOK_ID,
   BOOK_TITLE,
+  pressControl,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
@@ -49,9 +50,9 @@ function settingsPanel(page: Page): Locator {
 }
 
 async function openSettings(page: Page): Promise<Locator> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const panel = settingsPanel(page);
   await expect(panel).toBeVisible();
   await settle(panel);
@@ -270,7 +271,7 @@ test("dims the page with Light, from the quick setting's popover", async ({
     .getByRole("group", { name: "Quick settings" })
     .getByRole("button", { name: "Light" });
 
-  await light.click();
+  await pressControl(light);
 
   await expect(light).toHaveAttribute("aria-pressed", "true");
   await expect(

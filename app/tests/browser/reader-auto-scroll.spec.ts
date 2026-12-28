@@ -18,6 +18,7 @@ import {
 import {
   BOOK_SERIES_ID,
   openLongStrip,
+  pressControl,
   tallStripBackend,
 } from "./reader-book.ts";
 
@@ -296,11 +297,11 @@ test.describe("at a set speed", () => {
   test("stops when the reader leaves the long strip", async ({ page }) => {
     await openStrip(page);
     await startAutoScroll(page);
-    await page.clock.resume();
     await page.keyboard.press("m");
     await page
       .getByRole("button", { name: "Reading settings", exact: true })
       .click();
+    await page.clock.resume();
 
     await page
       .getByRole("combobox", { name: "Reading mode" })
@@ -777,9 +778,9 @@ test.describe("its settings", () => {
   }) => {
     await openStrip(page);
     await page.getByRole("button", { name: "Show the controls" }).click();
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: "Reading settings", exact: true }),
+    );
     const autoScroll = page.getByRole("region", { name: "Auto scroll" });
 
     await expect(

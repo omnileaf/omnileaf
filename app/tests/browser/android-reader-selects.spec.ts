@@ -11,6 +11,7 @@ import {
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
+  pressControl,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
@@ -90,9 +91,9 @@ async function openSettings(
   ) {
     await page.keyboard.press("m");
   }
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const sheet = page.getByRole("dialog", { name: "Reading settings" });
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "Expand", exact: true }).click();

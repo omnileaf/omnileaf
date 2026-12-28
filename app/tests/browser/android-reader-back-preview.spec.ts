@@ -16,6 +16,7 @@ import { followInApp } from "./follow-in-app.ts";
 import {
   AS_ANDROID_SERVES,
   NOT_STARTED,
+  pressControl,
   readerBook,
   READER_MORE,
   servePages,
@@ -176,13 +177,6 @@ async function openBookFrom(page: Page): Promise<void> {
   await expect(
     page.getByRole("img", { name: "Page 1", exact: true }),
   ).toBeVisible();
-}
-
-/** Focuses the button first: the controls go a few seconds after the book opens, and focus brings and keeps them. */
-async function openTheMenu(page: Page): Promise<void> {
-  const more = page.getByRole("button", { name: READER_MORE });
-  await more.focus();
-  await more.click();
 }
 
 async function expectReaderAtRest(page: Page): Promise<void> {
@@ -430,7 +424,7 @@ test("keeps the reader still while a back swipe belongs to a menu open in it", a
   await keepSettings(page, {});
   await openSeriesScrolledDown(page);
   await openBookFrom(page);
-  await openTheMenu(page);
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   const menu = page.getByRole("menu").or(page.getByRole("dialog")).first();
   await expect(menu).toBeVisible();
 

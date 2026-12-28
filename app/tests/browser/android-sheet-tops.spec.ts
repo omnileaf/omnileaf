@@ -19,6 +19,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
+  pressControl,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
@@ -232,10 +233,11 @@ test.describe(
       await expect(
         page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
       ).toBeAttached();
-      await page
-        .locator("main > header")
-        .getByRole("button", { name: "Jump to a book" })
-        .click();
+      await pressControl(
+        page
+          .locator("main > header")
+          .getByRole("button", { name: "Jump to a book" }),
+      );
 
       const sheet = await shown(page, "Jump to a book");
 

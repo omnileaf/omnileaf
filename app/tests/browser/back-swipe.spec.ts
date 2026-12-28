@@ -19,6 +19,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { pressControl } from "./reader-book.ts";
 
 const NESTED_URL = "/settings/privacy/screenshot-mode";
 const PARENT_URL = "/settings/privacy";
@@ -513,9 +514,12 @@ test.describe("a screen whose way back is not above it", () => {
     await expect(heading(page, "Library")).toBeVisible();
     await followLink(page, CREDITED_SERIES);
     await followLink(page, CREDITED_BOOK);
-    await page
-      .getByRole("link", { name: `Back to ${CREDITED_TITLE}`, exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("link", {
+        name: `Back to ${CREDITED_TITLE}`,
+        exact: true,
+      }),
+    );
     await expect(heading(page, CREDITED_TITLE)).toBeVisible();
     await expect.poll(lastAllowedEdge).toBe("left");
 

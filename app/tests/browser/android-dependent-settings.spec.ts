@@ -25,6 +25,7 @@ import {
   BOOK_SERIES_ID,
   markStripSeen,
   NOT_STARTED,
+  pressControl,
   readerBook,
   servePages,
   tallStripBook,
@@ -259,9 +260,9 @@ test.describe(
         await servePages(page);
         await page.goto(`/read/${BOOK_ID}`);
         await waitForTheBook(page);
-        await page
-          .getByRole("button", { name: "Reading settings", exact: true })
-          .click();
+        await pressControl(
+          page.getByRole("button", { name: "Reading settings", exact: true }),
+        );
         await settle(sheet(page));
         await showReadingSettingsTab(page, "Controls");
       }

@@ -13,6 +13,7 @@ import {
   BOOK_ID,
   BOOK_TITLE,
   PAGE_COUNT,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -137,9 +138,9 @@ test("shows how the L-shaped zones work the first time", async ({ page }) => {
 
 test("chooses the tap zones in Reading settings", async ({ page }) => {
   await openBookWith(page, {});
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
 
   await choose(page, "Tap zones", "L shape");
   await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(2);
@@ -209,9 +210,9 @@ test("uses the global arrangement after reload and keeps a series swap local", a
   const zones = page.locator("[data-tap-zones] > button");
   await expect(zones.nth(1)).toHaveAccessibleName("Previous page");
   await expect(page.locator("[data-reader-count]")).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await page.getByRole("radio", { name: "This series" }).click();
   await choose(page, "Right", "Previous page");
 
@@ -322,9 +323,12 @@ test.describe(
       for (const path of ["/settings/reading", `/read/${BOOK_ID}`]) {
         await page.goto(path);
         if (path.startsWith("/read/")) {
-          await page
-            .getByRole("button", { name: pseudo.reader_settings, exact: true })
-            .click();
+          await pressControl(
+            page.getByRole("button", {
+              name: pseudo.reader_settings,
+              exact: true,
+            }),
+          );
           await page
             .getByRole("tab", {
               name: pseudo.reader_settings_tab_controls,

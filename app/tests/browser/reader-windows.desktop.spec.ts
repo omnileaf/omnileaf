@@ -14,6 +14,7 @@ import {
   BOOK_ID,
   BOOK_TITLE,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   servePages,
   READER_MORE,
@@ -159,7 +160,7 @@ for (const [scheme, theme] of Object.entries(THEMES)) {
       const highlight = await systemColour(page, "Highlight");
       const highlightText = await systemColour(page, "HighlightText");
 
-      await twoPages.click();
+      await pressControl(twoPages);
       await page.mouse.move(0, 400);
 
       await expect
@@ -205,7 +206,9 @@ for (const [scheme, theme] of Object.entries(THEMES)) {
     test("opens the reading settings as a flyout pane on acrylic with a 48 wide close button", async ({
       page,
     }) => {
-      await page.getByRole("button", { name: "Reading settings" }).click();
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings" }),
+      );
       const pane = page.getByRole("complementary");
 
       await expect(pane).toBeVisible();
@@ -242,7 +245,7 @@ test.describe("in a window narrower than the wide layout", () => {
   test("opens the reading settings as a pane, never a bottom sheet", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Reading settings" }).click();
+    await pressControl(page.getByRole("button", { name: "Reading settings" }));
 
     await expect(page.getByRole("complementary")).toBeVisible();
     await expect(page.getByRole("dialog")).toBeHidden();
@@ -251,10 +254,9 @@ test.describe("in a window narrower than the wide layout", () => {
   test("opens Jump to a book as a flyout pane on acrylic, never a bottom sheet", async ({
     page,
   }) => {
-    await page
-      .getByRole("button", { name: /Jump to a book/ })
-      .first()
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: /Jump to a book/ }).first(),
+    );
     const pane = page.getByRole("complementary");
 
     await expect(pane).toBeVisible();
@@ -267,7 +269,7 @@ test.describe("in a window narrower than the wide layout", () => {
   test("keeps the pane clear of the bottom bar's controls", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Reading settings" }).click();
+    await pressControl(page.getByRole("button", { name: "Reading settings" }));
     const pane = page.getByRole("complementary");
 
     await expect(pane).toBeVisible();
@@ -292,7 +294,7 @@ test.describe("in a window narrower than the wide layout", () => {
     }) => {
       const button = page.getByRole("button", { name: opener }).first();
 
-      await button.click();
+      await pressControl(button);
       const pane = page.getByRole("complementary");
       await expect(pane).toBeVisible();
 
@@ -308,7 +310,7 @@ test.describe("in a window narrower than the wide layout", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 500, height: 600 });
-    await page.getByRole("button", { name: "Reading settings" }).click();
+    await pressControl(page.getByRole("button", { name: "Reading settings" }));
     await expect(page.getByRole("complementary")).toBeVisible();
 
     expect(
@@ -331,9 +333,9 @@ test("previews a filter above the compact opaque settings pane and restores the 
   await expect(artwork).toBeVisible();
   const original = await boxOf(artwork);
 
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const pane = page.getByRole("complementary", { name: "Reading settings" });
   await expect(pane).toHaveCSS("background-color", "rgb(44, 44, 44)");
   await pane.getByRole("combobox", { name: "Page filter" }).click();

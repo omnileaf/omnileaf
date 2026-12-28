@@ -1,4 +1,4 @@
-import { expect, type Page, type Route } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
 import type { PageCrop } from "../../src/lib/ipc/bindings.ts";
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
@@ -178,6 +178,28 @@ export const readerBackend = (
 export async function waitForTheBook(page: Page): Promise<void> {
   await expect(page.locator("[data-reader-preview]")).toBeAttached();
   await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
+}
+
+/** Focuses a control of the reader before pressing it, as the controls go a few seconds after they show, and only a new and visible focus keeps them up however slow the browser is over the press. */
+export async function pressControl(
+  control: Locator,
+  press: "click" | "tap" = "click",
+): Promise<void> {
+  await control.evaluate((element) => {
+    element.blur();
+    element.focus({ focusVisible: true });
+  });
+  await control[press]();
+}
+
+/** Taps the controls up and waits for them, as a tap acts only once it can no longer become a double tap, and would hide controls that focus had brought first. */
+export async function tapForTheControls(page: Page): Promise<void> {
+  await page
+    .getByRole("button", { name: "Show the controls", exact: true })
+    .tap();
+  await expect(
+    page.getByRole("button", { name: "Hide the controls", exact: true }),
+  ).toBeVisible();
 }
 
 /** Waits for the page behind a phone's settings drawer, which goes on growing back for a moment once the drawer has gone. */

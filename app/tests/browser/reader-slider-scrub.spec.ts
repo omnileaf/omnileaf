@@ -18,6 +18,7 @@ import {
   NEXT_BOOK,
   NOT_STARTED,
   pauseTheClock,
+  pressControl,
   readerBook,
   tallStripBook,
 } from "./reader-book.ts";
@@ -309,9 +310,9 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
 
     await scrubWithMouse(page, await alongTrack(slider(page)));
     await page.mouse.up();
-    await page
-      .getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` })
-      .click();
+    await pressControl(
+      page.getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` }),
+    );
 
     await expect(page).toHaveURL(new RegExp(`/read/${NEXT_BOOK.id}$`));
     await expectPageShown(page, 1);

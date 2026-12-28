@@ -11,6 +11,7 @@ import {
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
+  pressControl,
   readerBackend,
   servePages,
   waitForTheBook,
@@ -99,9 +100,9 @@ function isLoaded(image: Locator): Promise<boolean> {
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await framesPassed(page);
 }
 

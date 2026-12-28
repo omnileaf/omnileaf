@@ -12,6 +12,7 @@ import { OPEN_MENU } from "./open-menu.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
+  pressControl,
   READER_MORE,
   readerBackend,
   servePages,
@@ -248,7 +249,7 @@ const KINDS: readonly MenuKind[] = [
       const viewport = { width: 520, height: 700 };
       await page.setViewportSize(viewport);
       await openReader(page, { fit: "width" });
-      await page.getByRole("button", { name: READER_MORE }).click();
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
       const menu = page.getByRole("menu");
       return {
         page,
@@ -271,9 +272,9 @@ const KINDS: readonly MenuKind[] = [
     open: async (page) => {
       await page.setViewportSize(SHORT_WINDOW);
       await openReader(page, {});
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings", exact: true }),
+      );
       const sheet = page.getByRole("dialog", { name: "Reading settings" });
       await sheet.getByRole("button", { name: "Expand", exact: true }).tap();
       await settle(sheet);

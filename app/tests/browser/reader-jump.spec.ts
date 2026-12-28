@@ -22,6 +22,7 @@ import {
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -112,7 +113,7 @@ function jumpList(page: Page): Locator {
 }
 
 async function openJumpList(page: Page): Promise<Locator> {
-  await jumpTrigger(page).click();
+  await pressControl(jumpTrigger(page));
   const list = jumpList(page);
   await expect(list).toBeVisible();
   await settle(list);
@@ -260,7 +261,7 @@ test.describe("undoing a mark with Jump to a book open", () => {
     marked = false;
     await servePages(page);
     await page.goto(`/read/${before.id}`);
-    await page.getByRole("button", { name: READER_MORE }).click();
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
     await page.getByRole("menuitem", { name: "Mark read" }).click();
     const from = await openJumpList(page);
     await from.getByRole("link", { name: new RegExp(BOOK_TITLE, "u") }).click();

@@ -1,7 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
-import { openLongStrip, tallStripBackend } from "./reader-book.ts";
+import {
+  openLongStrip,
+  pressControl,
+  tallStripBackend,
+} from "./reader-book.ts";
 
 const LOOK_KEY = "omnileaf.readerSettings.all";
 
@@ -9,9 +13,9 @@ test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
 async function openSettings(page: Page): Promise<Locator> {
   await openLongStrip(page);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   return page.getByRole("region", { name: "Reading" });
 }
 
@@ -86,9 +90,9 @@ test("keeps the strip on the current page while its height changes", async ({
   });
   const position = page.getByRole("slider", { name: "Page", exact: true });
   await expect(position).toHaveValue("2");
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const rotate = page.getByRole("button", { name: "Rotate", exact: true });
   const preview = strip.locator('img[alt="Page 2"]');
   const centreInPage = () =>

@@ -12,6 +12,7 @@ import {
 import {
   BOOK_ID,
   BOOK_TITLE,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -93,9 +94,9 @@ test.describe("in the reader", () => {
   }
 
   async function openSettings(page: Page): Promise<void> {
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
+    await pressControl(
+      page.getByRole("button", { name: "Reading settings", exact: true }),
+    );
     await smartFeatures(page).scrollIntoViewIfNeeded();
   }
 

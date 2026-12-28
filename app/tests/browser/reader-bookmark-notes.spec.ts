@@ -22,6 +22,7 @@ import {
   BOOK_TITLE,
   NEXT_BOOK,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -53,9 +54,9 @@ async function revealControls(page: Page): Promise<void> {
 
 async function openNotes(page: Page): Promise<void> {
   await revealControls(page);
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   await openBookmarkNotes(page);
 }
 
@@ -371,7 +372,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await page.keyboard.press("Escape");
     await revealControls(page);
     await expectChapterStepsCentred(page);
-    await page.getByRole("link", { name: /Next chapter/u }).click();
+    await pressControl(page.getByRole("link", { name: /Next chapter/u }));
     await expect(
       page.getByRole("heading", { name: NEXT_BOOK.title }),
     ).toBeAttached();
@@ -384,7 +385,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
 
     await page.keyboard.press("Escape");
     await revealControls(page);
-    await page.getByRole("link", { name: /Previous chapter/u }).click();
+    await pressControl(page.getByRole("link", { name: /Previous chapter/u }));
     await expect(
       page.getByRole("heading", { name: BOOK_TITLE }),
     ).toBeAttached();
@@ -467,7 +468,9 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
   }) => {
     test.skip(platform !== undefined, "desktop bookmark additions offer Undo");
     await openBook(page);
-    await page.getByRole("button", { name: "Bookmark this page" }).click();
+    await pressControl(
+      page.getByRole("button", { name: "Bookmark this page" }),
+    );
     const undo = notice(page, "Page 1 bookmarked").getByRole("button", {
       name: "Undo",
     });
@@ -481,7 +484,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
     await page.keyboard.press("Escape");
     await expectChapterStepsCentred(page);
-    await page.getByRole("link", { name: /Next chapter/u }).click();
+    await pressControl(page.getByRole("link", { name: /Next chapter/u }));
     await expect(
       page.getByRole("heading", { name: NEXT_BOOK.title }),
     ).toBeAttached();
@@ -499,16 +502,19 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
   }) => {
     test.skip(platform !== undefined, "desktop bookmark additions offer Undo");
     await openBook(page);
-    await page
-      .getByRole("group", { name: "Quick settings" })
-      .getByRole("button", { name: "Two pages" })
-      .click();
+    await pressControl(
+      page
+        .getByRole("group", { name: "Quick settings" })
+        .getByRole("button", { name: "Two pages" }),
+    );
     await page.keyboard.press("ArrowRight");
     await expect(
       page.getByRole("img", { name: "Page 2", exact: true }),
     ).toBeVisible();
     await revealControls(page);
-    await page.getByRole("button", { name: "Bookmark these pages" }).click();
+    await pressControl(
+      page.getByRole("button", { name: "Bookmark these pages" }),
+    );
     const undo = notice(page, "Pages 2–3 bookmarked").getByRole("button", {
       name: "Undo",
     });
@@ -530,10 +536,11 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
   }) => {
     test.skip(platform !== undefined, "desktop bookmark additions offer Undo");
     await openBook(page);
-    await page
-      .getByRole("group", { name: "Quick settings" })
-      .getByRole("button", { name: "Two pages" })
-      .click();
+    await pressControl(
+      page
+        .getByRole("group", { name: "Quick settings" })
+        .getByRole("button", { name: "Two pages" }),
+    );
     await page.keyboard.press("ArrowRight");
     await expect(
       page.getByRole("img", { name: "Page 2", exact: true }),
@@ -541,7 +548,9 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await revealControls(page);
 
     saved.set(1, PRIVATE_NOTE);
-    await page.getByRole("button", { name: "Bookmark these pages" }).click();
+    await pressControl(
+      page.getByRole("button", { name: "Bookmark these pages" }),
+    );
     await notice(page, "Page 3 bookmarked")
       .getByRole("button", { name: "Undo" })
       .click();
@@ -559,7 +568,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     test.skip(platform !== undefined, "desktop bookmark additions offer Undo");
     await openBook(page);
     const ribbon = page.getByRole("button", { name: "Bookmark this page" });
-    await ribbon.click();
+    await pressControl(ribbon);
     await expect(ribbon).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("link", { name: /Next chapter/u }).click();
     await expect(
@@ -576,7 +585,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await expect(retry).toBeVisible();
 
     await revealControls(page);
-    await page.getByRole("link", { name: /Previous chapter/u }).click();
+    await pressControl(page.getByRole("link", { name: /Previous chapter/u }));
     await expect(
       page.getByRole("heading", { name: BOOK_TITLE }),
     ).toBeAttached();
@@ -852,7 +861,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await page.keyboard.press("Escape");
     await revealControls(page);
     await expectChapterStepsCentred(page);
-    await page.getByRole("link", { name: /Next chapter/u }).click();
+    await pressControl(page.getByRole("link", { name: /Next chapter/u }));
     await expect(
       page.getByRole("heading", { name: NEXT_BOOK.title }),
     ).toBeAttached();

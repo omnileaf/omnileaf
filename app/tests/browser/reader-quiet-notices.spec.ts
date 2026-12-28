@@ -9,6 +9,7 @@ import {
   NEXT_BOOK,
   NOT_STARTED,
   PAGE_COUNT,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -192,7 +193,7 @@ test.describe("the reader on a phone", { tag: "@native" }, () => {
         .locator("main > header")
         .getByRole("button", { name: "Bookmark this page" });
 
-      await bookmark.click();
+      await pressControl(bookmark);
 
       await expect(bookmark).toHaveAttribute("aria-pressed", "true");
       await expectNotice(notice(page, "Page 1 bookmarked"), platform);

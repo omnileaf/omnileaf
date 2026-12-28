@@ -6,6 +6,7 @@ import {
 } from "../../src/lib/sample-library/sample-library.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import { accessibilityViolations, expect, test } from "./fixtures.ts";
+import { pressControl } from "./reader-book.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import {
   expectNothingReal,
@@ -156,7 +157,9 @@ test.describe(
       page,
     }) => {
       await page.goto(`/read/${VOLUME_3}`);
-      await page.getByRole("button", { name: /, Jump to a book$/u }).click();
+      await pressControl(
+        page.getByRole("button", { name: /, Jump to a book$/u }),
+      );
       const list = page.getByRole("dialog", { name: "Jump to a book" });
 
       await expect(list.getByRole("link")).toHaveText([
@@ -248,7 +251,9 @@ test.describe(
       ).toBeAttached();
       await expectNoFileName(page);
 
-      await page.getByRole("link", { name: `Back to ${SERIES_TITLE}` }).click();
+      await pressControl(
+        page.getByRole("link", { name: `Back to ${SERIES_TITLE}` }),
+      );
       await expect(
         page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
       ).toBeVisible();
@@ -285,7 +290,9 @@ test.describe(
         await expect(page.getByText(/Series \d{2}/u).first()).toBeAttached();
         await expectNothingReal(page, path, names);
       }
-      await page.getByRole("button", { name: /, Jump to a book$/u }).click();
+      await pressControl(
+        page.getByRole("button", { name: /, Jump to a book$/u }),
+      );
       await expect(
         page
           .getByRole("dialog", { name: "Jump to a book" })

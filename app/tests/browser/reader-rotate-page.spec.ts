@@ -19,6 +19,7 @@ import {
   NOT_STARTED,
   pageGrownBack,
   pageIndexOf,
+  pressControl,
   readerBook,
   READER_MORE,
   servePages,
@@ -187,8 +188,7 @@ async function openSettings(page: Page): Promise<void> {
     name: "Reading settings",
     exact: true,
   });
-  await settings.focus();
-  await settings.click();
+  await pressControl(settings);
   await expect(rotateRow(page)).toBeVisible();
 }
 
@@ -214,7 +214,7 @@ async function choosePageMode(
   page: Page,
   mode: "Guided panels" | "Split spread",
 ): Promise<Locator> {
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
   await settle(
     page
       .getByRole("dialog", { name: BOOK_TITLE })

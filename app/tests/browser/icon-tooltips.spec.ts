@@ -20,6 +20,7 @@ import {
 import {
   BOOK_ID,
   NEXT_BOOK,
+  pressControl,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
@@ -175,10 +176,9 @@ function readerPanelCloseStep(opener: string, label: string): IconAction {
     reach: async (page) => {
       await servePages(page);
       await page.goto(`/read/${BOOK_ID}`);
-      await page
-        .locator("main > header")
-        .getByRole("button", { name: opener })
-        .click();
+      await pressControl(
+        page.locator("main > header").getByRole("button", { name: opener }),
+      );
       return page.getByRole("button", { name: label, exact: true });
     },
     label,

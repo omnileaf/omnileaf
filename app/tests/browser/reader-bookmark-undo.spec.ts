@@ -6,9 +6,11 @@ import {
   BOOK_ID,
   BOOK_TITLE,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
+  tapForTheControls,
   withBookmarkReceipts,
 } from "./reader-book.ts";
 
@@ -80,7 +82,7 @@ test.describe(
 
     test("offers Undo, which puts the bookmark back", async ({ page }) => {
       await openBook(page);
-      await removeBookmark(page).tap();
+      await pressControl(removeBookmark(page), "tap");
       await expect(notice(page, "Bookmark on page 1 removed")).toBeVisible();
 
       await undo(page).tap();
@@ -104,7 +106,7 @@ test.describe(
       });
       await openBook(page);
 
-      await removeBookmark(page).tap();
+      await pressControl(removeBookmark(page), "tap");
 
       await expect(notice(page, "Bookmark on page 1 removed")).toBeVisible();
       await expect(undo(page)).toHaveCount(0);
@@ -115,12 +117,10 @@ test.describe(
       page,
     }) => {
       await openBook(page);
-      await removeBookmark(page).tap();
+      await pressControl(removeBookmark(page), "tap");
       await page.keyboard.press("ArrowRight");
-      await page
-        .getByRole("button", { name: "Show the controls", exact: true })
-        .tap();
-      await removeBookmark(page).tap();
+      await tapForTheControls(page);
+      await pressControl(removeBookmark(page), "tap");
       const second = notice(page, "Bookmark on page 2 removed");
       await expect(second).toBeVisible();
 

@@ -17,6 +17,7 @@ import {
   BOOK_TITLE,
   NEXT_BOOK,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -91,7 +92,7 @@ test.describe("a book in a library that keeps bookmarks", () => {
   }) => {
     await openBook(page);
 
-    await bookmark(page).click();
+    await pressControl(bookmark(page));
 
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
     const shown = toast(page, "Page 1 bookmarked");
@@ -108,10 +109,11 @@ test.describe("a book in a library that keeps bookmarks", () => {
     page,
   }) => {
     await openBook(page);
-    await page
-      .getByRole("group", { name: "Quick settings" })
-      .getByRole("button", { name: "Two pages" })
-      .click();
+    await pressControl(
+      page
+        .getByRole("group", { name: "Quick settings" })
+        .getByRole("button", { name: "Two pages" }),
+    );
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("m");
 
@@ -127,7 +129,7 @@ test.describe("a book in a library that keeps bookmarks", () => {
     }) => {
       await page.emulateMedia({ colorScheme });
       await openBook(page);
-      await bookmark(page).click();
+      await pressControl(bookmark(page));
       await expect(toast(page, "Page 1 bookmarked")).toBeVisible();
 
       const violations = await accessibilityViolations(page);
@@ -146,7 +148,7 @@ test.describe("a page already bookmarked", () => {
     await openBook(page);
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
 
-    await bookmark(page).click();
+    await pressControl(bookmark(page));
 
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
     await expect(toast(page, "Bookmark on page 1 removed")).toBeVisible();
@@ -177,7 +179,7 @@ for (const isBookmarked of [false, true]) {
       const ribbon = bookmark(page);
       await observeSettles(ribbon);
 
-      await ribbon.click();
+      await pressControl(ribbon);
       const retry = toast(
         page,
         "Couldn’t change the bookmark on page 1",
@@ -251,7 +253,7 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
       await observeSettles(ribbon);
 
       if (hasTouch) {
-        await ribbon.tap();
+        await pressControl(ribbon, "tap");
         await ribbon.dispatchEvent("click");
       } else {
         await ribbon.focus();
@@ -287,7 +289,7 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
   }) => {
     await openBook(page);
     await observeSettles(bookmark(page));
-    await bookmark(page).click();
+    await pressControl(bookmark(page));
     await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
 
     await page.keyboard.press("ArrowRight");
@@ -322,7 +324,7 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
   }) => {
     await openBook(page);
     await turnForward(page, 2);
-    await bookmark(page).click();
+    await pressControl(bookmark(page));
     await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
 
     await turnForward(page, 3);
@@ -344,7 +346,7 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
     await openBook(page);
     const ribbon = bookmark(page);
     await observeSettles(ribbon);
-    await ribbon.click();
+    await pressControl(ribbon);
     await expect(ribbon).toHaveAttribute("aria-disabled", "true");
 
     await turnForward(page, 2);
@@ -388,7 +390,7 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
     page,
   }) => {
     await openBook(page);
-    await bookmark(page).click();
+    await pressControl(bookmark(page));
     await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
 
     await page
@@ -447,14 +449,14 @@ test.describe("recovering a failed bookmark write alongside Undo", () => {
     page,
   }) => {
     await openBook(page);
-    await bookmark(page).click();
+    await pressControl(bookmark(page));
     const undo = toast(page, "Page 1 bookmarked").getByRole("button", {
       name: "Undo",
     });
     await expect(undo).toBeVisible();
 
     await turnForward(page, 2);
-    await bookmark(page).click();
+    await pressControl(bookmark(page));
     await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
     await undo.click();
     secondWrite.reject(failedBookmark());
@@ -479,7 +481,7 @@ test.describe("recovering a failed bookmark write alongside Undo", () => {
     page,
   }) => {
     await openBook(page);
-    await bookmark(page).click();
+    await pressControl(bookmark(page));
     const undo = toast(page, "Page 1 bookmarked").getByRole("button", {
       name: "Undo",
     });
@@ -563,7 +565,7 @@ test.describe("bookmark recovery across book changes", () => {
 
   async function previousBook(page: Page): Promise<void> {
     await revealControls(page);
-    await page.getByRole("link", { name: /Previous chapter/u }).click();
+    await pressControl(page.getByRole("link", { name: /Previous chapter/u }));
     await expect(
       page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
     ).toBeAttached();
@@ -585,7 +587,7 @@ test.describe("bookmark recovery across book changes", () => {
         kept.set(BOOK_ID, new Set([0]));
       }
       await openBook(page);
-      await bookmark(page).click();
+      await pressControl(bookmark(page));
       await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
       if (isOn) {
         await page
@@ -629,7 +631,7 @@ test.describe("bookmark recovery across book changes", () => {
       delayWrite = 2;
       kept.set(BOOK_ID, new Set([0]));
       await openBook(page);
-      await bookmark(page).click();
+      await pressControl(bookmark(page));
       const undo = toast(page, "Bookmark on page 1 removed").getByRole(
         "button",
         { name: "Undo" },
@@ -681,9 +683,9 @@ test.describe("bookmark recovery across book changes", () => {
   }) => {
     await openBook(page);
     const quick = page.getByRole("group", { name: "Quick settings" });
-    await quick.getByRole("button", { name: "Two pages" }).click();
+    await pressControl(quick.getByRole("button", { name: "Two pages" }));
     await turnForward(page, 2);
-    await bookmark(page, "Bookmark these pages").click();
+    await pressControl(bookmark(page, "Bookmark these pages"));
     await expect(bookmark(page, "Bookmark these pages")).toHaveAttribute(
       "aria-disabled",
       "true",

@@ -5,6 +5,7 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
+import { pressControl } from "./reader-book.ts";
 import {
   sampleBackend,
   scenarioFrom,
@@ -125,7 +126,9 @@ test.describe(
         page,
       }) => {
         await page.goto(`/read/${VOLUME_THREE}`);
-        await page.getByRole("button", { name: /Jump to a book/u }).click();
+        await pressControl(
+          page.getByRole("button", { name: /Jump to a book/u }),
+        );
 
         await expect(
           page.getByRole("dialog", { name: "Jump to a book" }),

@@ -25,6 +25,7 @@ import {
   BOOK_TITLE,
   NEXT_BOOK,
   PAGE_COUNT,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
@@ -142,9 +143,9 @@ function settingsPanel(page: Page): Locator {
 }
 
 async function openSettings(page: Page): Promise<Locator> {
-  await page
-    .getByRole("button", { name: "Reading settings", exact: true })
-    .click();
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
   const panel = settingsPanel(page);
   await expect(panel).toBeVisible();
   await settle(panel);
