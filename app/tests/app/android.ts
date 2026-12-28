@@ -125,6 +125,7 @@ export async function setup(
         ...appCapabilities(device, staged.path),
         "appium:autoWebview": true,
         "appium:autoWebviewTimeout": WEBVIEW_TIMEOUT_MS,
+        "appium:showChromedriverLog": true,
         ...webViewProxy?.capabilities,
       },
     });
