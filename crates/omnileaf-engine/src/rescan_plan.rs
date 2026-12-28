@@ -13,7 +13,7 @@ use crate::{
     FileChanges, SkippedType,
     book_reader::BOOKS_PER_BATCH,
     file_stamp::FileStamp,
-    library_layout::{FoundBook, Layout},
+    library_layout::{BookForm, FoundBook, Layout},
     saturating_u32::saturating_u32,
     scan_target::Target,
     unread_books::UnreadBooks,
@@ -22,7 +22,7 @@ use crate::{
 
 pub(crate) struct ToRead {
     pub(crate) found: FoundBook,
-    pub(crate) size_bytes: u64,
+    pub(crate) unread: UnreadFile,
     pub(crate) known: Known,
 }
 
@@ -57,6 +57,17 @@ struct FiledForNow {
     id: BookId,
     placement: ScannedPlacement,
     is_uncounted: bool,
+}
+
+impl ToRead {
+    /// A book whose size and date only reading it can tell.
+    const fn unstamped(found: FoundBook, known: Known) -> Self {
+        Self {
+            unread: found.form.unread(),
+            found,
+            known,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -478,6 +489,9 @@ impl Plan {
             }
         };
         let known = stored.remove(&location);
+        if known.is_none() && can_only_be_opened(target, &found) {
+            return Some(ToRead::unstamped(found, Known::NotYet));
+        }
         match FileStamp::read(&target.storage, &found.path) {
             Ok(stamp) => {
                 let unchanged = if self.observe_unchanged {
@@ -490,7 +504,7 @@ impl Plan {
                 if let Some(known) = Known::of(known, location, stamp, self.replacing_root) {
                     Some(ToRead {
                         found,
-                        size_bytes: stamp.size_bytes,
+                        unread: UnreadFile::OfSize(stamp.size_bytes),
                         known,
                     })
                 } else {
@@ -499,6 +513,15 @@ impl Plan {
                     }
                     None
                 }
+            }
+            Err(error) if error.is_refused() => {
+                let known = known.map_or(Known::NotYet, |file| {
+                    Known::Changed(KnownFile {
+                        book: file.book,
+                        location,
+                    })
+                });
+                Some(ToRead::unstamped(found, known))
             }
             Err(error) => {
                 warn_unreadable(&found, &error);
@@ -617,6 +640,12 @@ impl From<&StoredFile> for FileStamp {
             modified_at_ms: file.modified_at_ms,
         }
     }
+}
+
+/// Whether nothing but opening the file tells its size, which a slow app may take long over.
+fn can_only_be_opened(target: &Target, found: &FoundBook) -> bool {
+    found.form == BookForm::FileOfUnlistedSize
+        && matches!(target.storage.details_now(&found.path), Ok(None))
 }
 
 fn relative_to(folder: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {

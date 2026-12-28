@@ -541,6 +541,23 @@ async fn hands_reading_over_beside_a_folder_of_images_that_cannot_be_opened() {
 }
 
 #[tokio::test]
+async fn hands_reading_over_beside_an_empty_file() {
+    let shelf = NumberedShelf::new("replaced-beside-empty", 2).await;
+    shelf.read(1).await;
+    shelf.put_bytes(&shelf.path(&volume(3)), &[]);
+    shelf.put(&shelf.path(&volume(1)), NEW);
+
+    let changes = shelf.rescan().await;
+
+    assert_eq!(changes.unreadable_books, Some(1));
+    let read = Reading::of(shelf.book(1));
+    assert_eq!(
+        shelf.readings(),
+        BTreeMap::from([(shelf.book(1), read.clone()), (shelf.book(NEW), read)])
+    );
+}
+
+#[tokio::test]
 async fn hands_reading_over_beside_a_half_written_file_whose_book_was_found_nowhere_else() {
     let shelf = NumberedShelf::new("replaced-beside-half-written", 2).await;
     shelf.read(1).await;

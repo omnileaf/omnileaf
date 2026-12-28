@@ -27,7 +27,17 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
 
 /// Shows a folder's files, whose ids are their paths.
 #[derive(Clone, Debug)]
-struct PlainDocuments(PathBuf);
+struct PlainDocuments {
+    folder: PathBuf,
+    sizes: Sizes,
+}
+
+/// Whether a provider tells how large its documents are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sizes {
+    Listed,
+    LeftOut,
+}
 
 struct Conditions;
 
@@ -42,16 +52,16 @@ struct Cloud {
 
 impl PlainDocuments {
     fn path_of(&self, id: Option<&DocumentId>) -> PathBuf {
-        id.map_or_else(|| self.0.clone(), |id| PathBuf::from(id.as_str()))
+        id.map_or_else(|| self.folder.clone(), |id| PathBuf::from(id.as_str()))
     }
 
-    fn document(path: &Path) -> io::Result<Document> {
+    fn document(&self, path: &Path) -> io::Result<Document> {
         let metadata = path.metadata()?;
         Ok(Document {
             id: DocumentId::new(path.to_string_lossy().into_owned()),
             name: path.file_name().unwrap().to_string_lossy().into_owned(),
             is_folder: metadata.is_dir(),
-            size: Some(metadata.len()),
+            size: (self.sizes == Sizes::Listed).then_some(metadata.len()),
             modified_ms: Some(0),
         })
     }
@@ -61,12 +71,12 @@ impl Documents for PlainDocuments {
     fn children(&self, _tree: &TreeUri, folder: Option<&DocumentId>) -> io::Result<Vec<Document>> {
         self.path_of(folder)
             .read_dir()?
-            .map(|entry| Self::document(&entry?.path()))
+            .map(|entry| self.document(&entry?.path()))
             .collect()
     }
 
     fn describe(&self, _tree: &TreeUri, document: &DocumentId) -> io::Result<Document> {
-        Self::document(&self.path_of(Some(document)))
+        self.document(&self.path_of(Some(document)))
     }
 
     fn open(&self, _tree: &TreeUri, document: &DocumentId) -> io::Result<File> {
@@ -124,6 +134,10 @@ fn tree_read_by(
 impl Cloud {
     /// A library whose cloud folder holds its first book, with the others written since.
     async fn with_books_to_find() -> Self {
+        Self::with_books_listed(Sizes::Listed).await
+    }
+
+    async fn with_books_listed(sizes: Sizes) -> Self {
         let folder = ScratchFolder::new("refused-scan");
         let [home, copies] = ["home", "copies"].map(ScratchFolder::new);
         let helper = ThreadHelper::default();
@@ -132,7 +146,10 @@ impl Cloud {
             .await
             .unwrap();
         library.set_scheduled_rescans(false);
-        let documents = PlainDocuments(folder.path().to_path_buf());
+        let documents = PlainDocuments {
+            folder: folder.path().to_path_buf(),
+            sizes,
+        };
         let (read_by, copied_to) = (files.clone(), copies.path().to_path_buf());
         let library = library.reading_trees_with(Arc::new(move |tree: &AndroidTree| {
             Arc::new(tree_read_by(&read_by, documents.clone(), tree, &copied_to))
@@ -224,6 +241,33 @@ async fn the_books_an_app_was_not_asked_for_are_read_once_it_has_answered() {
 }
 
 #[tokio::test]
+async fn books_listed_without_a_size_are_read_once_the_app_has_answered() {
+    let cloud = Cloud::with_books_listed(Sizes::LeftOut).await;
+    cloud.is_stuck(PROVIDER);
+
+    let outcome = cloud.rescan().await;
+
+    assert_eq!(
+        (outcome, cloud.listed().await),
+        (RescanOutcome::Unreachable, 1)
+    );
+    cloud.helper.free(PROVIDER);
+    assert!(cloud.lists_every_book_in_time().await);
+}
+
+#[tokio::test]
+async fn known_books_listed_without_a_size_are_not_told_as_unreadable_while_the_app_is_stuck() {
+    let cloud = Cloud::with_books_listed(Sizes::LeftOut).await;
+    cloud.rescan().await;
+    let listed = cloud.listed().await;
+    cloud.is_stuck(PROVIDER);
+
+    let outcome = cloud.rescan().await;
+
+    assert_eq!((listed, outcome), (BOOKS, RescanOutcome::Unreachable));
+}
+
+#[tokio::test]
 async fn an_app_refused_because_two_others_are_stuck_is_read_once_one_of_them_answers() {
     let cloud = Cloud::with_books_to_find().await;
     cloud.is_stuck(ATTIC);
@@ -242,7 +286,10 @@ async fn an_app_refused_because_two_others_are_stuck_is_read_once_one_of_them_an
 #[tokio::test]
 async fn a_folder_says_that_it_refuses_reads_until_its_app_has_answered() {
     let cloud = Cloud::with_books_to_find().await;
-    let documents = PlainDocuments(cloud.folder.path().to_path_buf());
+    let documents = PlainDocuments {
+        folder: cloud.folder.path().to_path_buf(),
+        sizes: Sizes::Listed,
+    };
     let folder = tree_read_by(&cloud.files, documents, &tree(), cloud.folder.path());
     let before = folder.refuses_reads();
     cloud.is_stuck(PROVIDER);

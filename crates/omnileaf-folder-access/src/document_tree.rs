@@ -11,7 +11,10 @@ use std::{
 };
 
 use omnileaf_engine::{AndroidTree, TreeUri};
-use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, RefusedRead, Storage, StoredFile};
+use omnileaf_formats::{
+    Details, Entry, EntryKind, FileVersion, RefusedRead, Storage, StoredFile,
+    is_fingerprinted_image,
+};
 
 use crate::{helper_reads::ProviderFiles, listings::Listings, streamed_copy::StreamedCopies};
 
@@ -255,10 +258,14 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
+    /// Opens an image the provider gives no size for, since its folder is told from another by it, and leaves any other file at no bytes.
     fn size_of(&self, document: &Document) -> io::Result<u64> {
         match document.size {
             Some(size) => Ok(size),
-            None => Ok(self.open_document(document)?.size()?),
+            None if is_fingerprinted_image(&document.name) => {
+                Ok(self.open_document(document)?.size()?)
+            }
+            None => Ok(0),
         }
     }
 
@@ -1691,6 +1698,27 @@ mod tests {
                 modified: Some(_)
             }
         ));
+        assert_eq!(fixture.opens(), 1);
+    }
+
+    #[test]
+    fn opens_only_the_pages_among_files_listed_without_a_size() {
+        let fixture = Fixture::new();
+        for name in ["a.cbz", "b.txt", "c.png"] {
+            fixture.write(name, BOOK);
+        }
+        fixture.documents.hides_stamps.store(true, Ordering::SeqCst);
+
+        let entries = fixture.tree.entries(Path::new(TREE_NAME)).unwrap();
+
+        assert_eq!(
+            entries,
+            [
+                entry("a.cbz", EntryKind::File { size: 0 }),
+                entry("b.txt", EntryKind::File { size: 0 }),
+                entry("c.png", EntryKind::File { size: 4 }),
+            ]
+        );
         assert_eq!(fixture.opens(), 1);
     }
 

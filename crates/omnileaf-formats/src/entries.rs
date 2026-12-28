@@ -31,7 +31,9 @@ pub(crate) fn is_contained_page(path: &str) -> bool {
     !escapes_the_archive(path) && !is_ignored(path) && is_page_image(path)
 }
 
-pub(crate) fn is_fingerprinted_image(path: &str) -> bool {
+/// Whether the image counts, by its name and size, towards what tells its folder from another.
+#[must_use]
+pub fn is_fingerprinted_image(path: &str) -> bool {
     !is_ignored(path) && has_extension(path, &FINGERPRINTED_EXTENSIONS)
 }
 

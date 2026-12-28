@@ -34,7 +34,7 @@ pub use book_name::{
 pub use comic_info::{
     AgeRating, ComicInfo, ComicInfoError, PageInfo, PageKind, ReadingDirection, parse_comic_info,
 };
-pub use entries::{is_ignored, is_page_image};
+pub use entries::{is_fingerprinted_image, is_ignored, is_page_image};
 pub use error::{FormatError, UnsupportedArchive};
 pub use fingerprint::{fingerprint_book, fingerprint_book_with};
 pub use limits::Limits;

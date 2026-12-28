@@ -9,7 +9,7 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, BookIdentities, FolderRenameProof, MovesSoFar, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, StoredFile, UnreadFile, books_never_held, books_without_files,
+        SeriesFolderScan, StoredFile, books_never_held, books_without_files,
         has_protected_named_series, prior_replacement_files, protected_series,
         record_renamed_folder, record_verified_move_details, record_verified_placements,
         remember_replacement_series, remove_book_files, remove_books_without_files,
@@ -822,18 +822,18 @@ async fn read_batch(
     plan: &mut Plan,
     batch: Vec<ToRead>,
 ) -> Result<Vec<ReadBook>, LibraryError> {
-    let sizes: Vec<_> = batch
+    let forms: Vec<_> = batch
         .iter()
-        .map(|file| (file.size_bytes, file.found.form))
+        .map(|file| (file.unread, file.found.form))
         .collect();
     let (found, known): (Vec<_>, Vec<_>) = batch
         .into_iter()
         .map(|to_read| (to_read.found, to_read.known))
         .unzip();
     let read = reader.read(found).await?;
-    for ((read, known), (size, form)) in read.iter().zip(&known).zip(sizes) {
+    for ((read, known), (unread, form)) in read.iter().zip(&known).zip(forms) {
         if read.is_err() {
-            plan.note_unread(UnreadFile::OfSize(size));
+            plan.note_unread(unread);
             plan.note_unread_over(known, form.unread_of_unknown_size());
         }
     }
