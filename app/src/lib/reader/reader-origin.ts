@@ -1,6 +1,6 @@
 import { onNavigate, type OnNavigate } from "$app/navigation";
 import type { ResolvedPathname } from "$app/types";
-import { page } from "$app/state";
+import { navigating, page } from "$app/state";
 
 import { resolvedPathOf } from "#lib/navigation/app-path.ts";
 import { reportFailure } from "#lib/errors/report-failure.ts";
@@ -70,10 +70,19 @@ export function forgetPagedInto(): void {
   }).catch(reportFailure);
 }
 
+function isLeavingReader(): boolean {
+  const { to } = navigating;
+  return to !== null && to.route.id !== READER_ROUTE_ID;
+}
+
+/** Does nothing once the reader is on its way to another page, whose place in history the book would take. */
 export function moveWithinReader(
   href: ResolvedPathname,
   state: App.PageState = {},
 ): Promise<void> {
+  if (isLeavingReader()) {
+    return Promise.resolve();
+  }
   return navigateTo(href, {
     replace: true,
     reset: state.readerPagedInto !== true,
