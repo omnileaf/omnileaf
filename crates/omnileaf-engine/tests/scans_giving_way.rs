@@ -7,6 +7,7 @@ mod support;
 
 use std::{
     collections::BTreeSet,
+    fmt::Write as _,
     fs,
     future::ready,
     io,
@@ -623,16 +624,41 @@ fn takes_in_everything_again(catalog: &Connection) {
 
 /// A file in the folder of the book.
 fn file_beside(book: &Path) -> String {
-    let folder = book.parent().unwrap().to_str().unwrap();
-    format!("book_file WHEN instr(new.location, '{folder}') > 0")
+    let folder = as_stored(book.parent().unwrap());
+    format!("book_file WHEN instr(new.location, {folder}) > 0")
 }
 
 /// What is set on a series once the book is filed, which comes last in the write that files it.
 fn setting_after(book: &Path) -> String {
-    let book = book.to_str().unwrap();
-    format!(
-        "sync_register WHEN EXISTS (SELECT 1 FROM book_file WHERE instr(location, '{book}') > 0)"
-    )
+    let book = as_stored(book);
+    format!("sync_register WHEN EXISTS (SELECT 1 FROM book_file WHERE instr(location, {book}) > 0)")
+}
+
+/// The path as the catalog spells it on this platform, written as an SQL blob.
+fn as_stored(path: &Path) -> String {
+    let mut blob = "x'".to_owned();
+    for byte in platform_bytes(path) {
+        write!(blob, "{byte:02x}").unwrap();
+    }
+    blob.push('\'');
+    blob
+}
+
+#[cfg(unix)]
+fn platform_bytes(path: &Path) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+
+    path.as_os_str().as_bytes().to_vec()
+}
+
+#[cfg(windows)]
+fn platform_bytes(path: &Path) -> Vec<u8> {
+    use std::os::windows::ffi::OsStrExt;
+
+    path.as_os_str()
+        .encode_wide()
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 fn is_asked_for(book: &mpsc::Receiver<()>) {
