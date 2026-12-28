@@ -171,6 +171,32 @@ test("closes only the overlay opened last", () => {
   expect(closed).toEqual(["dialog"]);
 });
 
+test("asks for no entry more once what is open over the page has moved down a step", async () => {
+  const { overlays, page } = overlayBack();
+  const closed: string[] = [];
+  const holdNamed = (name: string) => {
+    const release = overlays.hold(() => {
+      closed.push(name);
+      release();
+    });
+    return release;
+  };
+  const menuCloses = holdNamed("menu");
+  holdNamed("view");
+  holdNamed("panel");
+  menuCloses();
+  await Promise.resolve();
+  page.goBack();
+  holdNamed("settings");
+
+  page.goBack();
+  page.goBack();
+  page.goBack();
+
+  expect(closed).toEqual(["settings", "panel", "view"]);
+  expect(page.entries).toEqual({ pushed: 4, backed: 1, steps: [1] });
+});
+
 test("holds nothing where the platform does not follow the page's history", () => {
   const { overlays, page, told } = overlayBack(false);
 

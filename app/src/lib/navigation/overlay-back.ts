@@ -430,8 +430,8 @@ export class OverlayBack implements OpenOverPage {
   }
 
   #release(entry: HeldEntry): void {
-    this.#held = this.#held.filter((held) => held !== entry);
     if (isGiveable(entry)) {
+      this.#moveDownOnto(entry);
       entry.isGivenBack = true;
       this.#releasedTogether = [...this.#releasedTogether, entry];
       if (this.#releasedTogether.length === 1) {
@@ -440,8 +440,18 @@ export class OverlayBack implements OpenOverPage {
         });
       }
     }
+    this.#held = this.#held.filter((held) => held !== entry);
     this.#stopWhenIdle();
     this.#tell();
+  }
+
+  /** The step back for an overlay that closes under others lands them each an entry lower, and leaves the entry of the topmost to give back. */
+  #moveDownOnto(closed: HeldEntry): void {
+    for (const above of this.#held.slice(this.#held.indexOf(closed) + 1)) {
+      if (isGiveable(above)) {
+        [closed.pushed, above.pushed] = [above.pushed, closed.pushed];
+      }
+    }
   }
 
   #giveBackReleased(): void {
