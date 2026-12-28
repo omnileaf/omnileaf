@@ -30,7 +30,10 @@ import {
   tallStripBook,
   waitForTheBook,
 } from "./reader-book.ts";
-import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
+import {
+  ReaderChoice,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 const SETTINGS_REVEAL = "dependent-settings-reveal";
 const STRIP_MODE = `omnileaf.readingDirection.${BOOK_SERIES_ID}`;
@@ -293,13 +296,14 @@ test.describe(
           page,
         }) => {
           isStrip = true;
+          const speed = new ReaderChoice(sheet(page), { field: "Speed" });
           await notePlayedMotions(page);
           await openSheet(page, still);
           await forgetPlayedMotions(page);
-          await sheet(page).getByRole("radio", { name: "My pace" }).click();
+          await speed.choose("My pace");
           await expect(useDefault(page)).toHaveCount(0);
           await forgetPlayedMotions(page);
-          await sheet(page).getByRole("radio", { name: "Set speed" }).click();
+          await speed.choose("Set speed");
           await expect(useDefault(page)).toBeVisible();
           await framesPassed(page);
           const played = await playedMotions(page, SETTINGS_REVEAL);

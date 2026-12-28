@@ -18,7 +18,10 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
-import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
+import {
+  ReaderChoice,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 const reports: {
   readonly theme: Theme;
@@ -245,17 +248,13 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
         .click();
       await showReadingSettingsTab(page, "Controls");
 
-      const controls = page.getByRole("radiogroup", {
-        name: "Controls",
-        exact: true,
-      });
-      await controls
-        .getByRole("radio", { name: "Match the app", exact: true })
-        .click();
+      const controls = new ReaderChoice(
+        page.getByRole("dialog", { name: "Reading settings" }),
+        { field: "Controls" },
+      );
+      await controls.choose("Match the app");
 
-      await expect(
-        controls.getByRole("radio", { name: "Match the app", exact: true }),
-      ).toHaveAttribute("aria-checked", "true");
+      await expect(controls.showing("Match the app")).toBeVisible();
       await expect.poll(lastReportedStatusTheme).toBe("dark");
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Show the controls" }).tap();
@@ -267,7 +266,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
         .click();
       await expect.poll(lastReportedStatusTheme).toBe("dark");
       await showReadingSettingsTab(page, "Controls");
-      await controls.getByRole("radio", { name: "Dark", exact: true }).click();
+      await controls.choose("Dark");
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Show the controls" }).tap();
       await expect.poll(lastReportedStatusTheme).toBe("dark");

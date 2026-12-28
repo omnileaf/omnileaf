@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { AnimationGroup } from "#lib/appearance/animations.svelte.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
-  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -21,7 +20,10 @@
     type TapZoneAction,
     type TapZonePosition,
   } from "./tap-zone-mapping.ts";
-  import { SHEET_SELECT, SHEET_SELECT_ROW } from "./sheet-select-look.ts";
+  import type { SettingChoiceControl } from "./setting-choice-control.ts";
+  import SheetChoiceRow from "./SheetChoiceRow.svelte";
+  import { SHEET_ROW_NOTE } from "./sheet-row-look.ts";
+  import TapZoneTiles from "./TapZoneTiles.svelte";
   import { fixedTapZones } from "./tap-zones.ts";
 
   type TapZoneSetting = "tapZones" | "customTapZones";
@@ -29,6 +31,7 @@
   let {
     settings,
     labelledBy,
+    control = "toggle",
     usesAndroidRow = false,
     group = "navigation",
     isDivided = false,
@@ -41,6 +44,7 @@
       ): void;
     };
     labelledBy?: string;
+    control?: SettingChoiceControl;
     usesAndroidRow?: boolean;
     group?: AnimationGroup;
     isDivided?: boolean;
@@ -48,6 +52,7 @@
 
   const id = $props.id();
   const androidPhone = new AndroidPhone();
+  const isSheetRow = $derived(control === "rows");
   const usesZoneRows = $derived(usesAndroidRow && androidPhone.isOn);
   const row =
     "grid grid-cols-2 items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row";
@@ -104,16 +109,13 @@
     {choices}
     onChoose={choose}
   />
-{:else if androidPhone.isOn}
-  <div data-slot="setting-row" class={SHEET_SELECT_ROW}>
-    <OutlinedSelect
-      {...SHEET_SELECT}
-      label={m.reader_tap_zones()}
-      value={look.tapZones}
-      {choices}
-      onChoose={choose}
-    />
-  </div>
+{:else if isSheetRow}
+  <SheetChoiceRow
+    label={m.reader_tap_zones()}
+    value={look.tapZones}
+    {choices}
+    onChoose={choose}
+  />
 {:else}
   <div data-slot="setting-row" class={row}>
     <label
@@ -138,8 +140,11 @@
 {/if}
 
 {#snippet swapHelp()}
-  <p id="{id}-swap" class="text-caption text-muted">
-    {m.reader_tap_zones_swap()}
+  <p
+    id="{id}-swap"
+    class={isSheetRow ? SHEET_ROW_NOTE : "text-caption text-muted"}
+  >
+    {isSheetRow ? m.reader_tap_zones_swap_short() : m.reader_tap_zones_swap()}
   </p>
 {/snippet}
 
@@ -170,14 +175,15 @@
   </DependentSettings>
   <div
     class={[
-      "flex flex-col gap-sm pbe-sm",
+      "flex flex-col pbe-sm",
+      !isSheetRow && "gap-sm",
       usesAndroidRow && !usesZoneRows && "px-lg",
     ]}
   >
     <DependentSettings
       {group}
       isShown={look.tapZones === "custom" && !usesZoneRows}
-      class="flex flex-col gap-sm"
+      class={["flex flex-col", !isSheetRow && "gap-sm"]}
     >
       {@render swapHelp()}
       {#each TAP_ZONE_POSITIONS as position (position)}
@@ -190,13 +196,8 @@
             assign(position, action);
           },
         }}
-        {#if androidPhone.isOn}
-          <OutlinedSelect
-            {...SHEET_SELECT}
-            {...select}
-            label={positionNames[position]()}
-            class="mbs-sm"
-          />
+        {#if isSheetRow}
+          <SheetChoiceRow {...select} label={positionNames[position]()} />
         {:else}
           <div class={row}>
             <label
@@ -218,25 +219,29 @@
         {/if}
       {/each}
     </DependentSettings>
-    <ul
-      dir="ltr"
-      aria-label={m.reader_tap_zones_preview()}
-      class="flex divide-x divide-border rounded-control border border-border bg-chip"
-    >
-      {#each TAP_ZONE_POSITIONS as position (position)}
-        <li
-          class="flex flex-1 flex-col items-center gap-2xs px-xs py-sm text-center wrap-anywhere min-inline-none"
-        >
-          <span dir="auto" class="text-caption text-muted">
-            {positionNames[position]()}
-          </span>
-          <span dir="auto" class="text-small">
-            {shownMapping.current === undefined
-              ? ""
-              : TAP_ZONE_ACTION_NAMES[shownMapping.current[position]]()}
-          </span>
-        </li>
-      {/each}
-    </ul>
+    {#if isSheetRow}
+      <TapZoneTiles {positionNames} actions={shownMapping.current} />
+    {:else}
+      <ul
+        dir="ltr"
+        aria-label={m.reader_tap_zones_preview()}
+        class="flex divide-x divide-border rounded-control border border-border bg-chip"
+      >
+        {#each TAP_ZONE_POSITIONS as position (position)}
+          <li
+            class="flex flex-1 flex-col items-center gap-2xs px-xs py-sm text-center wrap-anywhere min-inline-none"
+          >
+            <span dir="auto" class="text-caption text-muted">
+              {positionNames[position]()}
+            </span>
+            <span dir="auto" class="text-small">
+              {shownMapping.current === undefined
+                ? ""
+                : TAP_ZONE_ACTION_NAMES[shownMapping.current[position]]()}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </div>
 </DependentSettings>

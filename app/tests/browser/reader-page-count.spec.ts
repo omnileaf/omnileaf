@@ -10,6 +10,7 @@ import {
   servePages,
   tallStripBook,
 } from "./reader-book.ts";
+import { ReaderChoice } from "./reading-settings-tabs.ts";
 
 function pageCountSwitch(page: Page): Locator {
   return page.getByRole("switch", { name: "Show page count", exact: true });
@@ -169,7 +170,9 @@ test.describe("the reader page count", { tag: "@native" }, () => {
     await expect(page.getByRole("slider", { name: "Page" })).toBeVisible();
     await expect(dockCount).toHaveCount(0);
     await openSettings(page);
-    await page.getByRole("radio", { name: "This series", exact: true }).click();
+    await new ReaderChoice(page.locator("[data-reader-settings]"), {
+      field: "Apply to",
+    }).choose("This series");
     await expect(pageCountSwitch(page)).not.toBeChecked();
     await pageCountSwitch(page).click();
     await closeSettings(page);

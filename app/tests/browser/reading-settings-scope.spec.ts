@@ -16,6 +16,7 @@ import {
   readerBackend,
   servePages,
 } from "./reader-book.ts";
+import { ReaderChoice } from "./reading-settings-tabs.ts";
 
 const ALL_SERIES_KEY = "omnileaf.readerSettings.all";
 const THIS_SERIES_KEY = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
@@ -42,8 +43,8 @@ async function openSettings(page: Page): Promise<Locator> {
   return panel;
 }
 
-function scope(panel: Locator, name: string): Locator {
-  return panel.getByRole("radio", { name: new RegExp(`^${name}`) });
+function applyTo(panel: Locator): ReaderChoice {
+  return new ReaderChoice(panel, { field: "Apply to" });
 }
 
 async function stored(page: Page, key: string): Promise<unknown> {
@@ -77,8 +78,8 @@ test.describe("Where reading settings apply", { tag: "@native" }, () => {
     const panel = await openSettings(page);
 
     await expect(
-      scope(panel, isAndroidPhone ? "This series" : "All series"),
-    ).toBeChecked();
+      applyTo(panel).showing(isAndroidPhone ? "This series" : "All series"),
+    ).toBeVisible();
   });
 });
 
@@ -92,12 +93,12 @@ test.describe(
 
     test("keeps All series once it is chosen", async ({ page }) => {
       const panel = await openSettings(page);
-      await scope(panel, "All series").click();
+      await applyTo(panel).choose("All series");
 
       await page.reload();
       const again = await openSettings(page);
 
-      await expect(scope(again, "All series")).toBeChecked();
+      await expect(applyTo(again).showing("All series")).toBeVisible();
     });
 
     test("writes a change under This series to the series alone", async ({
@@ -118,7 +119,7 @@ test.describe(
       page,
     }) => {
       const panel = await openSettings(page);
-      await scope(panel, "All series").click();
+      await applyTo(panel).choose("All series");
       const thisSeriesBefore = await stored(page, THIS_SERIES_KEY);
 
       await chooseBackground(panel, "White");
@@ -139,7 +140,7 @@ test.describe(
       await page.setViewportSize(LANDSCAPE);
       const turned = await openSettings(page);
 
-      await expect(scope(turned, "This series")).toBeChecked();
+      await expect(applyTo(turned).showing("This series")).toBeVisible();
       await expect(background(turned, "Grey")).toBeChecked();
       await page.setViewportSize(portrait);
       const back = await openSettings(page);
@@ -152,13 +153,13 @@ test.describe(
       const portrait = viewportOf(page);
       await page.setViewportSize(LANDSCAPE);
       const panel = await openSettings(page);
-      await expect(scope(panel, "All series")).toBeChecked();
+      await expect(applyTo(panel).showing("All series")).toBeVisible();
       await chooseBackground(panel, "White");
 
       await page.setViewportSize(portrait);
       const turned = await openSettings(page);
 
-      await expect(scope(turned, "All series")).toBeChecked();
+      await expect(applyTo(turned).showing("All series")).toBeVisible();
       await expect(background(turned, "White")).toBeChecked();
     });
 

@@ -38,6 +38,7 @@
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
+  import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -1815,6 +1816,13 @@
     turner.goTo(index);
   }
 
+  function thumbnailOf(index: number): string | undefined {
+    const page = book.pages[index];
+    return page === undefined || blanksPages
+      ? undefined
+      : omniUrl(page.thumbnail);
+  }
+
   function toggleProgressLock(isLocked: boolean): void {
     if (isLocked) {
       if (lockedProgress === undefined) {
@@ -2634,6 +2642,7 @@
       pages={bookmarkSession.pages}
       page={turner.shown}
       {pageCount}
+      thumbnail={thumbnailOf}
       pending={(index: number) => bookmarkSession.isPending([index])}
       onJump={(index: number) => {
         if (index >= pageCount) return;
@@ -3397,7 +3406,7 @@
       seriesTitle={named.seriesTitle}
       {canUseMyPace}
       progressLock={{
-        isOn: lockedProgress !== undefined,
+        savedPage: lockedProgress?.shown,
         onToggle: toggleProgressLock,
       }}
       onClose={() => {

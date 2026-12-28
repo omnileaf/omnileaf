@@ -2972,6 +2972,7 @@
   "reader_settings_tab_notes": "Notes",
   "reader_lock_progress": "Lock progress",
   "reader_lock_progress_help": "Browse without saving progress. Unlock to return to where you were.",
+  "reader_lock_progress_saved": "Saved at page {page}. Browse freely. Unlock to return.",
   "reader_unlock_progress": "Unlock and return",
   "reader_locked_end": "End of {title}",
   "reader_progress_locked": "Progress locked",
@@ -3000,6 +3001,7 @@
   "reader_session_resume": "Resume",
   "reader_session_reset": "Reset",
   "reader_session_finished": "Time’s up. Keep reading or take a break.",
+  "reader_session_stays_open": "When time is up, your book stays open.",
   "reader_back_on_page": [
     {
       "declarations": [
@@ -3042,7 +3044,9 @@
   "reader_page_turn_help_short": "Animated turns follow your finger.",
   "reader_screen_title": "Screen",
   "reader_orientation": "Orientation preference",
+  "reader_orientation_row": "Orientation",
   "reader_orientation_help": "Your device may override this preference.",
+  "reader_orientation_until_left": "Until you leave the reader. Your device may override it.",
   "reader_orientation_unavailable": "Orientation preferences are unavailable in this window.",
   "reader_orientation_system": "System",
   "reader_orientation_portrait": "Portrait",
@@ -3172,6 +3176,7 @@
   "reader_tap_zone_right": "Right",
   "reader_tap_zone_menu": "Menu",
   "reader_tap_zones_swap": "Choose an action to swap it with the action in another zone.",
+  "reader_tap_zones_swap_short": "Choose an action to swap its position.",
   "reader_tap_zones_preview": "Tap zone preview",
   "reader_guide_zone_mapping": "Left: {left}. Middle: {middle}. Right: {right}.",
   "reader_tap_zones_off": "Off",
@@ -3291,6 +3296,7 @@
   "reader_layout_one_page": "One page",
   "reader_layout_two_pages": "Two pages",
   "reader_fit": "Fit",
+  "reader_fit_page_to": "Fit page to",
   "reader_fit_screen": "Screen",
   "reader_fit_width": "Width",
   "reader_fit_height_choice": "Height",

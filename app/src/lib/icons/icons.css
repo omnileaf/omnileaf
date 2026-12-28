@@ -966,6 +966,14 @@
   --icon: url("./framework7/tag.svg");
 }
 
+[data-icon="timer"] {
+  --icon: url("./lucide/timer.svg");
+}
+
+:root[data-platform="ios"] [data-icon="timer"] {
+  --icon: url("./lucide/light/timer.svg");
+}
+
 [data-icon="trash"] {
   --icon: url("./lucide/trash.svg");
 }

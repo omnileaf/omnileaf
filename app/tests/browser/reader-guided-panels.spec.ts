@@ -287,9 +287,14 @@ test("zooms the whole page at its original size while guided, then frames the pa
     await page
       .getByRole("button", { name: "Reading settings", exact: true })
       .click();
-    const fit = page.getByRole("combobox", { name: "Fit", exact: true });
+    const fit = page.getByRole("combobox", {
+      name: "Fit page to",
+      exact: true,
+    });
     await fit.press("Enter");
-    await expect(page.getByRole("listbox", { name: "Fit" })).toBeVisible();
+    await expect(
+      page.getByRole("listbox", { name: "Fit page to" }),
+    ).toBeVisible();
     await page.keyboard.press(choice);
     await page.keyboard.press("Enter");
     await expect(fit).toHaveText(choice === "End" ? "Original size" : "Screen");

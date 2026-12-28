@@ -89,7 +89,7 @@ async function rotate(page: Page, times: number): Promise<void> {
 
 async function chooseFit(page: Page, name: string): Promise<void> {
   await openSettings(page);
-  const fit = page.getByRole("combobox", { name: "Fit" });
+  const fit = page.getByRole("combobox", { name: "Fit page to" });
   await fit.click();
   await page.getByRole("option", { name }).click();
   await expect(fit).toHaveText(new RegExp(name, "u"));

@@ -144,10 +144,15 @@
   >
     <SelectPrimitive.Viewport class="flex flex-col">
       {#each choices as choice (choice.value)}
-        <SelectPrimitive.Item value={choice.value} label={choice.label}>
+        <SelectPrimitive.Item
+          value={choice.value}
+          label={choice.label}
+          disabled={choice.disabled ?? false}
+        >
           {#snippet child({ props, selected })}
             <div
               {...props}
+              aria-disabled={choice.disabled === true ? true : undefined}
               data-highlighted={isUntouched
                 ? undefined
                 : props["data-highlighted"]}

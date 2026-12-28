@@ -24,6 +24,7 @@ import {
 } from "./reader-book.ts";
 import { stopTheClock } from "./stopped-clock.ts";
 import {
+  ReaderChoice,
   leaveBookmarkNotes,
   openBookmarkNotes,
   showReadingSettingsTab,
@@ -175,6 +176,12 @@ async function pressSettings(page: Page): Promise<void> {
   await button(page, "Reading settings").click();
 }
 
+function applyTo(page: Page): ReaderChoice {
+  return new ReaderChoice(page.locator("[data-reader-settings]"), {
+    field: "Apply to",
+  });
+}
+
 async function openSettings(page: Page): Promise<void> {
   await pressSettings(page);
   await expect(picker(page)).toBeVisible();
@@ -240,7 +247,7 @@ test.describe("on every platform", { tag: "@native" }, () => {
       [ALL]: { fit: "height", background: "grey", tapZones: "leftHand" },
     });
     await openSettings(page);
-    await page.getByRole("radio", { name: /^This series/u }).click();
+    await applyTo(page).choose("This series");
     const before = await kept(page);
     await expect(picker(page)).toHaveText("Custom");
 
@@ -356,7 +363,7 @@ test.describe("on every platform", { tag: "@native" }, () => {
       [newSeries]: "rightToLeft",
     });
     await openSettings(page);
-    await page.getByRole("radio", { name: /^All series/u }).click();
+    await applyTo(page).choose("All series");
     await pick(page, "Evening scans");
     await button(page, "Apply preset").click();
     await expect(button(page, "Apply preset")).toHaveCount(0);
@@ -441,7 +448,7 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await open(page, stored(EVENING, "A rather long name for scans"));
     await setTextScale(page, LARGEST_TEXT_SCALE);
     await openSettings(page);
-    const row = page.getByRole("radio", { name: /^All series/u });
+    const row = applyTo(page).control;
     const save = button(page, "Save preset");
     await expect(save).toBeInViewport({ ratio: 1 });
     const top = (await boxOf(row)).y;
@@ -454,10 +461,9 @@ test.describe("on every platform", { tag: "@native" }, () => {
     ]) {
       await expect(button(page, name)).toBeInViewport({ ratio: 1 });
     }
-    const dimmed = page.getByRole("radio", {
-      name: /^All series/u,
-      includeHidden: true,
-    });
+    const dimmed = page
+      .locator("[inert]")
+      .getByLabel("Apply to", { exact: true });
     expect((await boxOf(dimmed)).y).toBeCloseTo(top, 0);
     expect(await accessibilityViolations(page)).toEqual([]);
 

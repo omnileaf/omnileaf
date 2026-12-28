@@ -16,18 +16,24 @@ import {
 } from "./fixtures.ts";
 import {
   BOOK_ID,
+  NOT_STARTED,
   openLongStrip,
   readerBackend,
+  readerBook,
   servePages,
   tallStripBackend,
 } from "./reader-book.ts";
+import {
+  ReaderChoice,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
 const LOW = 0.3;
 const MEDIUM = 0.54;
 const HIGH = 0.74;
 const GENERIC = 0.6;
-const LIST_START = 16;
+const FIRST_ROW = 60;
 const TOUCH_TARGET = 48;
 const BACK_PROGRESS = 0.7;
 const backSwipes = new BackSwipes();
@@ -103,6 +109,58 @@ async function expectPreviewAbove(page: Page, sheet: Locator): Promise<void> {
     height: 1,
   });
   expect(pixelAt(pixels, 0, 0)).toEqual([217, 212, 200, 255]);
+}
+
+/** Names what a reader could not read or tap in the open tab: words outside their own control or past the sheet's sides, and a control under 48px. */
+function faultsIn(tab: Locator): Promise<string[]> {
+  return tab.evaluate((panel, target) => {
+    const slack = 1;
+    const sheet = panel.closest("[role=dialog]")?.getBoundingClientRect();
+    if (sheet === undefined) {
+      throw new Error("the tab is in no sheet");
+    }
+    const outside = (inner: DOMRect, outer: DOMRect) =>
+      inner.left < outer.left - slack ||
+      inner.right > outer.right + slack ||
+      inner.top < outer.top - slack ||
+      inner.bottom > outer.bottom + slack;
+    const faults: string[] = [];
+    const words = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+    while (words.nextNode() !== null) {
+      const text = words.currentNode;
+      const parent = text.parentElement;
+      const own = parent?.getBoundingClientRect();
+      if (own === undefined || own.width <= slack) {
+        continue;
+      }
+      const holder = parent
+        ?.closest("button, li, label")
+        ?.getBoundingClientRect();
+      for (const word of (text.textContent ?? "").matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        const box = range.getBoundingClientRect();
+        if (
+          box.left < sheet.left ||
+          box.right > sheet.right ||
+          (holder !== undefined && outside(box, holder))
+        ) {
+          faults.push(`${word[0]} is cut`);
+        }
+      }
+    }
+    for (const control of panel.querySelectorAll(
+      "button, textarea, [role=radio]",
+    )) {
+      const { width, height } = control.getBoundingClientRect();
+      if (Math.min(width, height) < target - slack / 2) {
+        const name = control.getAttribute("aria-label") ?? control.textContent;
+        faults.push(`${name} is ${String(width)} by ${String(height)}`);
+      }
+    }
+    return faults;
+  }, TOUCH_TARGET);
 }
 
 test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
@@ -255,6 +313,54 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       await page.mouse.up();
       await expect(sheet).toBeHidden();
       await expect(preview).toHaveCSS("transform", "none");
+    });
+
+    test.describe("with a note on the page", () => {
+      test.use({
+        backend: {
+          ...readerBackend(backend),
+          openBook: () => ({
+            ...readerBook(NOT_STARTED),
+            bookmarkedPages: [0],
+          }),
+          bookmarkNote: () => "Look for the lantern in the tower.",
+        },
+      });
+
+      for (const width of [390, 320]) {
+        for (const scale of [1, 1.3, 2]) {
+          test(`cuts no words and keeps whole touch areas at ${String(width)}px and ${String(scale * 100)}% text on Android`, async ({
+            page,
+            platform,
+          }) => {
+            test.skip(platform !== "android", "Android's rows");
+            await setTextScale(page, scale);
+            await page.setViewportSize({ width, height: 844 });
+            await page.reload();
+            await expect(settingsButton(page)).toBeVisible();
+            await openSettings(page);
+            for (const tab of [
+              "Page",
+              "Controls",
+              "Session",
+              "Notes",
+            ] as const) {
+              await showReadingSettingsTab(page, tab);
+              if (tab === "Controls") {
+                await new ReaderChoice(settingsSheet(page), {
+                  field: "Tap zones",
+                }).choose("Custom");
+              }
+              expect
+                .soft(
+                  await faultsIn(settingsSheet(page).getByRole("tabpanel")),
+                  tab,
+                )
+                .toEqual([]);
+            }
+          });
+        }
+      }
     });
 
     test.describe("Android touch and Back", () => {
@@ -555,7 +661,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
           const box = await boxOf(header);
           return viewportOf(page).height - box.y - box.height - 24;
         })
-        .toBeCloseTo(LIST_START + TOUCH_TARGET, 0);
+        .toBeCloseTo(FIRST_ROW, 0);
       const expand = sheet.getByRole("button", {
         name: "Expand",
         exact: true,

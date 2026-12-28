@@ -38,6 +38,7 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
+import { ReaderChoice } from "./reading-settings-tabs.ts";
 
 const PAGE_REFRAME = "reader-page-reframe";
 const LOOK = "omnileaf.readerSettings.all";
@@ -249,7 +250,7 @@ function expectSamePoint(one: readonly number[], other: readonly number[]) {
 }
 
 async function chooseFit(page: Page, sheet: Locator, fit: string) {
-  await sheet.getByRole("combobox", { name: "Fit" }).click();
+  await sheet.getByRole("combobox", { name: "Fit page to" }).click();
   await page.getByRole("option", { name: fit }).click();
 }
 
@@ -455,7 +456,7 @@ test.describe("a page reframed on an Android phone", { tag: "@native" }, () => {
       await settle(frameOf(page));
     }
     await forgetPlayedMotions(page);
-    await sheet.getByRole("radio", { name: "Automatic" }).first().click();
+    await new ReaderChoice(sheet, { field: "Page layout" }).choose("Automatic");
     await expect.poll(() => shownAngle(page)).toBe(0);
     await framesPassed(page);
     const played = await playedMotions(page, PAGE_REFRAME);
