@@ -15,6 +15,7 @@ import {
 import type { AddFolder } from "./add-folder.ts";
 import type { FolderRemovals } from "./folder-removals.ts";
 import type { FolderScanFollower, ScanId } from "./folder-scans.ts";
+import { UntoldAdds } from "./untold-adds.ts";
 
 const KEPT_OFFERS_KEY = "omnileaf.folderOrderOffers";
 
@@ -70,6 +71,7 @@ export class FolderOrderOffers implements FolderScanFollower {
   readonly #told = new SvelteSet<LibraryFolder["id"]>();
   readonly #kept: StoredPreference;
   readonly finishedShown: readonly ScanId[] = [];
+  readonly untold = new UntoldAdds();
 
   constructor(store?: PreferenceStore) {
     this.#kept = new StoredPreference(store, KEPT_OFFERS_KEY);
@@ -122,6 +124,7 @@ export class FolderOrderOffers implements FolderScanFollower {
         result.data !== null &&
         (!("failure" in result.data) || result.data.failure === null)
       ) {
+        this.untold.start(result.data.scan);
         this.#track(result.data.scan, waiting);
       }
       return result;

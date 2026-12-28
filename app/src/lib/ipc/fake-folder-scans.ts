@@ -103,6 +103,14 @@ export class FakeFolderScans {
     );
   }
 
+  async finishImport(scan: number, result: FakeAdded): Promise<void> {
+    await this.#change(scan, (task) =>
+      task.kind === "importing"
+        ? { ...task, step: { kind: "finished", result } }
+        : task,
+    );
+  }
+
   readonly cancelImport = async (scan: number): Promise<null> => {
     const wasCounting = this.#entries.some(
       ({ state }) =>

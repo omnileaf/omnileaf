@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import type { FolderScan, FolderScanState } from "#lib/ipc/bindings.ts";
   import type { Notices } from "#lib/notices/notices.ts";
@@ -12,6 +12,7 @@
     type FolderScanSource,
     type ScanId,
     followFolderScans,
+    hasEnded,
   } from "./folder-scans";
   import {
     type FolderOrderOffer,
@@ -42,6 +43,11 @@
 
   const removals = folderRemovals();
   const importRevisions = new SvelteMap<ScanId, number>();
+  const importsSeenRunning = new SvelteSet<ScanId>();
+  const finishedImports = new SvelteMap<
+    ScanId,
+    { readonly revision: number; readonly result: FolderScan }
+  >();
   const cards = new ScanCards();
   const orders = folderOrderOffers();
   let choosing: FolderOrderOffer | undefined = $state();
@@ -87,22 +93,22 @@
       return;
     }
     importRevisions.set(scan, revision);
+    if (!hasEnded(task)) {
+      importsSeenRunning.add(scan);
+    }
     if (
-      before !== undefined &&
       task.step.kind === "finished" &&
       addsBooks(task.step.result) &&
-      !cards.has(scan) &&
       !removals.hasImport(scan)
     ) {
-      followInToast(
-        scan,
-        cards.card(scan, { kind: "scanned", scan: task.step.result }, revision),
-      );
+      finishedImports.set(scan, { revision, result: task.step.result });
+    } else {
+      finishedImports.delete(scan);
     }
   }
 
-  onMount(() =>
-    followFolderScans(source, [
+  onMount(() => {
+    const stopFollowing = followFolderScans(source, [
       followed,
       orders,
       cards,
@@ -111,16 +117,20 @@
         heardAll: () => undefined,
         finishedShown: [],
       },
-    ]),
-  );
+    ]);
+    return () => {
+      stopFollowing();
+      cards.closeUnfinished();
+    };
+  });
 
-  function isFollowedInToast(outcome: FolderOutcome): boolean {
+  function isFollowedInToast(scan: ScanId, outcome: FolderOutcome): boolean {
     return (
       (!android.isOn &&
         (outcome.kind === "finding" || outcome.kind === "reading")) ||
       (outcome.kind === "scanned" &&
         addsBooks(outcome.scan) &&
-        followed.wasSeenRunning)
+        (followed.wasSeenRunning || orders.untold.has(scan)))
     );
   }
 
@@ -141,14 +151,36 @@
 
   $effect(() => {
     const scan = followed.latest;
-    if (
-      scan !== undefined &&
-      !cards.has(scan) &&
-      isFollowedInToast(followed.outcome)
-    ) {
+    const { outcome } = followed;
+    if (scan === undefined) {
+      return;
+    }
+    if (!cards.has(scan) && isFollowedInToast(scan, outcome)) {
       untrack(() => {
-        followInToast(scan, cards.card(scan, followed.outcome));
+        followInToast(scan, cards.card(scan, outcome));
       });
+    }
+    if (outcome.kind === "scanned" && cards.has(scan)) {
+      untrack(() => {
+        orders.untold.tell(scan);
+      });
+    }
+  });
+
+  $effect(() => {
+    for (const [scan, { revision, result }] of finishedImports) {
+      if (
+        !cards.has(scan) &&
+        (importsSeenRunning.has(scan) || orders.untold.has(scan))
+      ) {
+        untrack(() => {
+          followInToast(
+            scan,
+            cards.card(scan, { kind: "scanned", scan: result }, revision),
+          );
+          orders.untold.tell(scan);
+        });
+      }
     }
   });
 </script>
