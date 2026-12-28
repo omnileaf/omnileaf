@@ -41,7 +41,8 @@ const TOUCH_TARGET = 48;
 const BACK_PROGRESS = 0.7;
 const RESTING_FRAMES = 10;
 const LAST_STEP_SHARE = 0.03;
-const SHARE_A_MS = 1 / 400;
+const FRAME_MS = 1000 / 60;
+const SLOWED_TIMES = 1000;
 const backSwipes = new BackSwipes();
 const backend = { ...DEFAULT_BACKEND, watchBackSwipes: backSwipes.watch };
 
@@ -100,33 +101,84 @@ async function closeSettings(
     .tap();
 }
 
-interface PreviewFrame {
-  readonly at: number;
-  readonly share: number;
+/** Makes the close of the drawer and the growth of the page behind it all but stand still, though still running, as the reader follows a drawer only while it runs. */
+async function slowTheClose(page: Page): Promise<void> {
+  const slowed = await page.evaluate((times) => {
+    const natural = getComputedStyle(document.documentElement);
+    return ["--native-duration-sheet-in", "--native-duration-sheet-out"]
+      .map((token) => {
+        const duration = natural.getPropertyValue(token);
+        return `${token}: calc(${duration} * ${String(times)}) !important;`;
+      })
+      .join(" ");
+  }, SLOWED_TIMES);
+  await page.addStyleTag({ content: `:root, :root * { ${slowed} }` });
+}
+
+/** Takes a slowed close to its end one screen frame at a time, however late the browser draws, and notes how much of its full width the page has at each. */
+function sharesThroughTheClose(page: Page): Promise<number[]> {
+  return page.locator("[data-reader-preview]").evaluate(
+    async (preview, { times, frameMs }) => {
+      const drawn = (): Promise<unknown> =>
+        new Promise((done) => {
+          requestAnimationFrame(() => requestAnimationFrame(done));
+        });
+      const lengthOf = (move: Animation): number =>
+        Number(move.effect?.getComputedTiming().endTime);
+      const slowed = (): Animation[] =>
+        document
+          .getAnimations()
+          .filter((move) => lengthOf(move) >= frameMs * times);
+      const noted: number[] = [];
+      const note = async (): Promise<void> => {
+        await drawn();
+        noted.push(
+          preview.getBoundingClientRect().width /
+            (preview as HTMLElement).offsetWidth,
+        );
+      };
+      while (slowed().length === 0) {
+        await drawn();
+      }
+      for (let at = 0; slowed().length > 0; at += frameMs * times) {
+        for (const move of slowed()) {
+          if (at < lengthOf(move)) {
+            move.currentTime = at;
+          } else {
+            move.finish();
+          }
+        }
+        await note();
+      }
+      await note();
+      return noted;
+    },
+    { times: SLOWED_TIMES, frameMs: FRAME_MS },
+  );
 }
 
 /** Notes how much of its full width the page has, frame by frame, until it has stood at full size for a while. */
-function previewFrames(page: Page): Promise<PreviewFrame[]> {
+function previewShares(page: Page): Promise<number[]> {
   return page.evaluate(
     (restingFrames) =>
-      new Promise<PreviewFrame[]>((done) => {
+      new Promise<number[]>((done) => {
         const preview = document.querySelector<HTMLElement>(
           "[data-reader-preview]",
         );
         if (preview === null) {
           throw new Error("the reader shows no page");
         }
-        const frames: PreviewFrame[] = [];
+        const shares: number[] = [];
         let resting = 0;
         const note = (): void => {
           const share =
             preview.getBoundingClientRect().width / preview.offsetWidth;
-          frames.push({ at: Number(document.timeline.currentTime), share });
+          shares.push(share);
           resting = share === 1 ? resting + 1 : 0;
           if (resting < restingFrames) {
             requestAnimationFrame(note);
           } else {
-            done(frames);
+            done(shares);
           }
         };
         requestAnimationFrame(note);
@@ -305,20 +357,18 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       platform,
     }) => {
       const sheet = await openSettings(page);
-      const watched = previewFrames(page);
+      await slowTheClose(page);
       await closeSettings(sheet, platform);
-      const frames = await watched;
+      const shares = await sharesThroughTheClose(page);
 
-      const start = frames[0]?.share ?? 1;
-      const full = frames.findIndex(({ share }) => share === 1);
-      const before = frames[full - 1];
-      const at = frames[full]?.at ?? 0;
+      const start = shares[0] ?? 1;
+      const full = shares.indexOf(1);
+      const [earlier = 0, before = 0] = shares.slice(full - 2, full);
       expect(start).toBeLessThan(1 - MEDIUM + LAST_STEP_SHARE);
-      expect(before?.share).toBeGreaterThan(start);
-      expect(1 - (before?.share ?? 0)).toBeLessThan(
-        LAST_STEP_SHARE + (at - (before?.at ?? 0)) * SHARE_A_MS,
-      );
-      const shares = frames.map(({ share }) => share);
+      expect(before).toBeGreaterThan(start);
+      expect(1 - before).toBeLessThan(LAST_STEP_SHARE);
+      expect(1 - before).toBeLessThanOrEqual(before - earlier);
+      expect(shares.at(-1)).toBe(1);
       expect(shares).toEqual(shares.toSorted((one, other) => one - other));
       await expect(sheet).toBeHidden();
     });
@@ -329,10 +379,10 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
     }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       const sheet = await openSettings(page);
-      const watched = previewFrames(page);
+      const watched = previewShares(page);
       await closeSettings(sheet, platform);
 
-      const shares = (await watched).map(({ share }) => share);
+      const shares = await watched;
       expect(shares[0]).toBeLessThan(1 - MEDIUM + LAST_STEP_SHARE);
       expect(new Set(shares).size).toBe(2);
       await expect(sheet).toBeHidden();
