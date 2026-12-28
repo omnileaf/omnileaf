@@ -17,6 +17,8 @@ import {
   type LibrarySortBy,
   type LibraryView,
   type PageDimensions,
+  type PagePanelRect,
+  type ReadingDirection,
   type Platform,
   type ReadTo,
   type RemovalFailure,
@@ -81,7 +83,7 @@ import {
   contentFor,
 } from "./sample-content.ts";
 import { samplePanelPng } from "./sample-panel-export.ts";
-import { HELD_PAGE_PREFIX } from "./sample-art.ts";
+import { HELD_PAGE_PREFIX, SAMPLE_PAGE_PANELS } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import {
   BACK_UP_NOW_OUTCOMES,
@@ -481,6 +483,14 @@ const SAMPLE_LEARNED_SECONDS_PER_PAGE = Math.round(SAMPLE_SECONDS_PER_PAGE);
 const QUICK_READ_SECONDS = 30 * 60;
 const SAMPLE_BOOK_KILOBYTES = 24_000;
 const SAMPLE_SUMMARY_SECONDS_PER_PAGE = 22.5;
+/** The panels of a drawn page as a reader takes them, each row from the side the book is read from. */
+function panelsRead(direction: ReadingDirection): PagePanelRect[] {
+  const side = direction === "rightToLeft" ? -1 : 1;
+  return SAMPLE_PAGE_PANELS.toSorted(
+    (one, other) => one.y - other.y || side * (one.x - other.x),
+  );
+}
+
 const PAGE_WIDTH = 1000;
 const PAGE_HEIGHT = 1500;
 const STRIP_WIDTH = 800;
@@ -3545,7 +3555,11 @@ export function sampleBackend(
         ? book.pageCount - DAMAGED_PAGES_LOST
         : book.pageCount;
       const pages = Array.from({ length: readablePages }, (_, page) => {
-        const kind = series.isStrip ? "strips" : "pages";
+        const kind = series.isStrip
+          ? "strips"
+          : scenario.reader === "spreads"
+            ? "spreads"
+            : "pages";
         const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
         const fault = page === startPage ? scenario.reader : "fine";
         const path =
@@ -3559,7 +3573,10 @@ export function sampleBackend(
           thumbnail: `thumbnails/${kind}/${named}`,
           size: series.isStrip
             ? { width: STRIP_WIDTH, height: STRIP_HEIGHT }
-            : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+            : {
+                width: kind === "spreads" ? 2 * PAGE_WIDTH : PAGE_WIDTH,
+                height: PAGE_HEIGHT,
+              },
         };
       });
       panelPreview = undefined;
@@ -3590,9 +3607,14 @@ export function sampleBackend(
         isInLibrary: true,
       };
     },
-    pagePanels: ({ path }) => {
+    pagePanels: ({ path, direction }) => {
       const size = openPageSizes.get(path);
-      return size === undefined ? null : { kind: "wholePage", size };
+      if (size === undefined) {
+        return null;
+      }
+      return scenario.reader === "panels"
+        ? { kind: "panels", size, panels: panelsRead(direction) }
+        : { kind: "wholePage", size };
     },
     pageCameTooLate: () => false,
     panelExportCapabilities: () => ({

@@ -345,6 +345,50 @@ test("reads every page of a book until asked for a reader that fails", async () 
   }
 });
 
+test("finds the panels each page draws when asked for a comic with panels", async () => {
+  const backend = backendFor("?reader=panels");
+  const opened = await backend.openBook(VOLUME_THREE, []);
+  const page = opened.pages[SAVED_PAGE - 1];
+  const found = await backend.pagePanels({
+    path: page?.path ?? "",
+    direction: "leftToRight",
+  });
+
+  expect(found).toEqual({
+    kind: "panels",
+    size: page?.size,
+    panels: [
+      { x: 60, y: 60, width: 880, height: 560 },
+      { x: 60, y: 660, width: 420, height: 420 },
+      { x: 520, y: 660, width: 420, height: 420 },
+      { x: 60, y: 1120, width: 880, height: 320 },
+    ],
+  });
+});
+
+test("reads the panels of a row from the right in a book read from the right", async () => {
+  const backend = backendFor("?reader=panels");
+  const opened = await backend.openBook(VOLUME_THREE, []);
+  const found = await backend.pagePanels({
+    path: opened.pages[0]?.path ?? "",
+    direction: "rightToLeft",
+  });
+
+  expect(found).toMatchObject({
+    panels: [{ x: 60 }, { x: 520 }, { x: 60 }, { x: 60 }],
+  });
+});
+
+test("scans two pages into each picture when asked for spreads", async () => {
+  const opened = await backendFor("?reader=spreads").openBook(VOLUME_THREE, []);
+  const page = opened.pages[SAVED_PAGE - 1];
+  const art = sampleArt(page?.path ?? "");
+
+  expect(page?.size).toEqual({ width: 2000, height: 1500 });
+  expect(art).toContain('viewBox="0 0 2000 1500"');
+  expect(sampleArt(page?.thumbnail ?? "")).toBe(art);
+});
+
 test("fails to read only the page the book opens on when asked for a failing page", async () => {
   const backend = backendFor("?reader=page-fails");
   const opened = await backend.openBook(VOLUME_THREE, []);

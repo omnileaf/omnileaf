@@ -118,6 +118,7 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-no-related",
     "designs-volume-gaps",
     "designs-long-title-history",
+    "designs-grouped-history",
     "designs-split-series",
     "designs-not-connected-search",
     "designs-first-launch",
@@ -723,6 +724,33 @@ async function headsHistory() {
     (await entries(base)).some(({ seriesTitle }) => seriesTitle === LONG_TITLE),
   ).toBe(false);
 }
+
+test("reads three volumes of Series 04 today in the grouped-history variant, the last of them unfinished", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 9, 23, 30));
+  try {
+    const { entries } = await backendFor(
+      "designs-grouped-history",
+    ).readingHistory(null, { kind: "books", matching: "" });
+
+    expect(
+      entries
+        .slice(0, 4)
+        .map(({ seriesTitle, bookTitle, readTo }) => [
+          seriesTitle,
+          bookTitle,
+          readTo.state,
+        ]),
+    ).toEqual([
+      [NUMBERED(4), "Volume 3", "page"],
+      [NUMBERED(4), "Volume 2", "end"],
+      [NUMBERED(4), "Volume 1", "end"],
+      [NUMBERED(7), "Volume 2", "page"],
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 test("marks only Volumes 7 and 8 of Series 04 as not connected in the split-series variant, once a folder is missing", async () => {
   const backend = backendFor(
