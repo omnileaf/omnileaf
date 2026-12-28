@@ -302,7 +302,9 @@ function cellsOfTheTurn(
   );
 }
 
+/** Waits for the slide first, as the reader starts it once the page coming in is decoded again. */
 async function holdSlidesAt(page: Page, share: number): Promise<void> {
+  await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
   await page.evaluate((held) => {
     for (const animation of document.getAnimations()) {
       animation.pause();
@@ -897,7 +899,7 @@ test("paints only the pages on screen, at rest and mid-turn", async ({
   await expectDecoded(page, 15);
   const atRest = await cellsOfTheTurn(page, AT_REST);
 
-  await page.keyboard.press("ArrowRight");
+  await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
   const midTurn = await cellsOfTheTurn(page, MID_TURN);
 
   expect([...atRest, ...midTurn]).toEqual([
