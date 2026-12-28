@@ -116,7 +116,7 @@ export async function openInPicker(
   });
 }
 
-async function isPickerInFront(session: Session): Promise<boolean> {
+export async function isPickerInFront(session: Session): Promise<boolean> {
   return PICKERS.includes(
     await session.runMobileCommand("getCurrentPackage", {}),
   );

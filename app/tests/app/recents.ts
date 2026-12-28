@@ -78,13 +78,13 @@ export async function isPageCovered(): Promise<boolean> {
 }
 
 /** Taps again when the app has not come, since Android drops a touch while the key that opened recent apps is still waiting for a window. */
-export async function tapTheCard(): Promise<void> {
+export async function tapTheCard(isOpen = isAppFocused): Promise<void> {
   const { width, height } = await screenNow();
   const middle = [width / 2, height / 2].map((at) => String(Math.round(at)));
   let tapAt = 0;
   await pollUntil(
     async () => {
-      if (await isAppFocused()) {
+      if (await isOpen()) {
         return true;
       }
       if (performance.now() >= tapAt) {

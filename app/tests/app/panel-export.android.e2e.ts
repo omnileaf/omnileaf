@@ -21,6 +21,7 @@ import {
   saveOverInPicker,
 } from "./documents-picker.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
+import { openFromTheLauncher } from "./icon-action-intent.ts";
 import { pushNoisyPage } from "./noisy-page.ts";
 import { isPageCovered, waitForAppFocus } from "./recents.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
@@ -659,6 +660,26 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         expect(await readLink(share)).not.toBe(shown);
         await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
         await unlockTheApp(appSession());
+        expect(await shares()).not.toContain(share);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "asks for the PIN and ends the share once the share sheet is left for the home screen with no app chosen",
+    () =>
+      whileLockedAtOnce(async () => {
+        await openReview();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        expect(await readLink(share)).toBe(shown);
+
+        await pressKey(HOME_KEY);
+        await appStops();
+        await openFromTheLauncher();
+
+        await unlockTheApp(appSession());
+        expect(await readLink(share)).not.toBe(shown);
         expect(await shares()).not.toContain(share);
       }),
     TEST_TIMEOUT_MS,
