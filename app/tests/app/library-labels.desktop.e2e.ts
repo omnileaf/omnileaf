@@ -48,7 +48,7 @@ const typeInto = (
   label: string,
   text: string,
 ): string => `const field = document.querySelector(${JSON.stringify(`${DIALOG} input[aria-label=${JSON.stringify(label)}]`)});
-if (field === null) return false;
+if (field === null || field.disabled) return false;
 field.value = ${JSON.stringify(text)};
 field.dispatchEvent(new Event("input", { bubbles: true }));
 field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
