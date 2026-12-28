@@ -180,15 +180,20 @@ export async function waitForTheBook(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
 }
 
-/** Focuses a control of the reader before pressing it, as the controls go a few seconds after they show, and only a new and visible focus keeps them up however slow the browser is over the press. */
-export async function pressControl(
-  control: Locator,
-  press: "click" | "tap" = "click",
-): Promise<void> {
+/** Keeps the reader's controls up by focusing one of them, as they go a few seconds after they show, and only a new and visible focus holds them however slow the browser is. */
+export async function holdControls(control: Locator): Promise<void> {
   await control.evaluate((element) => {
     element.blur();
     element.focus({ focusVisible: true });
   });
+}
+
+/** Focuses a control of the reader before pressing it, so the controls are still up when the press comes. */
+export async function pressControl(
+  control: Locator,
+  press: "click" | "tap" = "click",
+): Promise<void> {
+  await holdControls(control);
   await control[press]();
 }
 

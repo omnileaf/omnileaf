@@ -27,6 +27,11 @@ import {
   tallStripBackend,
   tallStripBook,
 } from "./reader-book.ts";
+import {
+  HeldTime,
+  slidesFollowTheClock,
+  slidesUnderWay,
+} from "./held-slides.ts";
 import { recordBarePages, stopRecordingBarePages } from "./reader-paint.ts";
 import { overTheZone } from "./reader-zone-point.ts";
 import { stopTheClock } from "./stopped-clock.ts";
@@ -61,6 +66,7 @@ const TAP_BURST = 12;
 const TAP_BURST_GAP_MS = 40;
 const PAGES_READ_ON = 12;
 const EVEN_TAP_GAP_MS = 160;
+const SLIDES_OVER_MS = 1000;
 const MIDWAY_TAP_GAP_MS = 120;
 const MIDWAY_CATCHES = 3;
 const ALTERNATING_TAPS = 8;
@@ -176,13 +182,9 @@ async function largeNoisePage(page: Page): Promise<Buffer> {
 
 async function serveLargePages(
   page: Page,
-  {
-    arrivesAfterMs = 0,
-    arrivesAgainAfterMs = arrivesAfterMs,
-  }: { arrivesAfterMs?: number; arrivesAgainAfterMs?: number } = {},
+  { arrivesAfterMs = 0 }: { arrivesAfterMs?: number } = {},
 ): Promise<void> {
   const jpeg = await largeNoisePage(page);
-  const served = new Set<number>();
   await servePages(page);
   await page.route(fakeProtocolRoute("omni"), async (route) => {
     const index = pageIndexOf(route.request().url());
@@ -190,9 +192,7 @@ async function serveLargePages(
       await route.fallback();
       return;
     }
-    const delayMs = served.has(index) ? arrivesAgainAfterMs : arrivesAfterMs;
-    served.add(index);
-    await new Promise((arrived) => setTimeout(arrived, delayMs));
+    await new Promise((arrived) => setTimeout(arrived, arrivesAfterMs));
     await route.fulfill({ contentType: "image/jpeg", body: jpeg });
   });
 }
@@ -875,11 +875,50 @@ interface Burst {
   readonly gapMs: number;
 }
 
+/** Has a page asked for again take its time to arrive, so the reader has pages on screen it cannot draw yet. */
+async function servePagesInHeldTime(page: Page, time: HeldTime): Promise<void> {
+  const served = new Set<number>();
+  await servePages(page, async (_route, index) => {
+    if (served.has(index)) {
+      await time.after(PAGE_ARRIVAL_MS);
+    }
+    served.add(index);
+  });
+}
+
+async function tapInHeldTime(
+  page: Page,
+  { session, time }: { session: CDPSession; time: HeldTime },
+  { at, taps, gapMs, landsOn }: Burst & { at: Point; landsOn: number },
+): Promise<void> {
+  const step = Math.sign(landsOn - (await pageNumber(page)));
+  for (let left = taps - 1; left >= 0; left -= 1) {
+    await tap(session, at);
+    await expectOnPage(page, landsOn - step * left);
+    await time.pass(gapMs);
+  }
+  await expect
+    .poll(async () => {
+      await time.pass(SLIDES_OVER_MS);
+      return slidesUnderWay(page);
+    })
+    .toBe(0);
+  await expect
+    .poll(async () => {
+      await time.pass(PAGE_ARRIVAL_MS);
+      return pageDrawnAtRest(page);
+    })
+    .toBe(landsOn);
+}
+
 async function barePagesTurningBack(
   page: Page,
   bursts: readonly Burst[],
 ): Promise<string[]> {
-  await serveLargePages(page, { arrivesAgainAfterMs: PAGE_ARRIVAL_MS });
+  const time = new HeldTime(page);
+  await page.clock.install();
+  await slidesFollowTheClock(page);
+  await servePagesInHeldTime(page, time);
   await openBookWith(page, { pageTurn: "slide" });
   await expect(
     page.getByRole("main").locator('img[alt="Page 17"]'),
@@ -891,28 +930,24 @@ async function barePagesTurningBack(
   const previous = await centreOf(
     page.getByRole("button", { name: "Previous page" }),
   );
-  await tapEvery(session, next, {
-    taps: PAGES_READ_ON,
-    gapMs: EVEN_TAP_GAP_MS,
-  });
-  await expectOnPage(page, 14 + PAGES_READ_ON);
-  await expect.poll(() => slidesRunning(page)).toBe(0);
-  await expect.poll(() => pageDrawnAtRest(page)).toBe(14 + PAGES_READ_ON);
-  await session.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
+  await stopTheClock(page, HOLD_AHEAD_MS);
+  let shown = 14 + PAGES_READ_ON;
+  await tapInHeldTime(
+    page,
+    { session, time },
+    { at: next, taps: PAGES_READ_ON, gapMs: EVEN_TAP_GAP_MS, landsOn: shown },
+  );
   await recordBarePages(page);
 
-  let shown = 14 + PAGES_READ_ON;
   for (const burst of bursts) {
-    await tapEvery(session, previous, burst);
     shown -= burst.taps;
-    await expectOnPage(page, shown);
-    await expect.poll(() => slidesRunning(page)).toBe(0);
-    await waitFrames(page, FRAMES_TO_SETTLE);
+    await tapInHeldTime(
+      page,
+      { session, time },
+      { at: previous, landsOn: shown, ...burst },
+    );
   }
-  const bare = await stopRecordingBarePages(page);
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-  await expect.poll(() => pageDrawnAtRest(page)).toBe(shown);
-  return bare;
+  return stopRecordingBarePages(page);
 }
 
 test(

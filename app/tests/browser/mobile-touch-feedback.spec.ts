@@ -11,9 +11,11 @@ import {
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
   NOT_STARTED,
+  pressControl,
   readerBackend,
   readerBook,
   servePages,
+  tapForTheControls,
   withBookmarkReceipts,
 } from "./reader-book.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -100,9 +102,7 @@ async function turnTo(
   await expect(
     page.getByRole("img", { name: `Page ${String(number)}`, exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Show the controls", exact: true })
-    .tap();
+  await tapForTheControls(page);
 }
 
 test.describe("touch response to a bookmark", { tag: "@native" }, () => {
@@ -119,7 +119,7 @@ test.describe("touch response to a bookmark", { tag: "@native" }, () => {
   }) => {
     await openBook(page);
     isRefusing = true;
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     const retry = notices(page).getByRole("button", { name: "Try again" });
     await expect(retry).toBeVisible();
     await everythingAnswered(page);
@@ -135,10 +135,10 @@ test.describe("touch response to a bookmark", { tag: "@native" }, () => {
 
   test("answers a removal and its Undo once each", async ({ page }) => {
     await openBook(page);
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
 
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
     await notices(page).getByRole("button", { name: "Undo" }).tap();
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
@@ -161,13 +161,13 @@ test.describe("touch response to a bookmark", { tag: "@native" }, () => {
   }) => {
     const first = hold(0);
     await openBook(page);
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
     expect(played).toEqual([]);
 
     await turnTo(page, "ArrowRight", 2);
     await expect(bookmark(page)).not.toHaveAttribute("aria-disabled", "true");
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
     expect(writes).toEqual([[0], [1]]);
     await expect.poll(() => played).toEqual(["toggleOn"]);
@@ -184,9 +184,9 @@ test.describe("touch response to a bookmark", { tag: "@native" }, () => {
   }) => {
     const first = hold(0);
     await openBook(page);
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     await turnTo(page, "ArrowRight", 2);
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
 
     isRefusing = true;
@@ -204,7 +204,7 @@ test.describe("touch response to a bookmark", { tag: "@native" }, () => {
   }) => {
     const first = hold(0);
     await openBook(page);
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     await bookmark(page).dispatchEvent("click");
     first.resolve(null);
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
@@ -219,11 +219,14 @@ test.describe("touch response to a bookmark", { tag: "@native" }, () => {
   }) => {
     const first = hold(0);
     await openBook(page);
-    await bookmark(page).tap();
-    await page
-      .getByRole("main")
-      .getByRole("link", { name: `Back to ${BOOK_SERIES_TITLE}`, exact: true })
-      .tap();
+    await pressControl(bookmark(page), "tap");
+    await pressControl(
+      page.getByRole("main").getByRole("link", {
+        name: `Back to ${BOOK_SERIES_TITLE}`,
+        exact: true,
+      }),
+      "tap",
+    );
     await expect(page).toHaveURL(/\/series\//u);
     first.resolve(null);
     await everythingAnswered(page);
@@ -234,10 +237,10 @@ test.describe("touch response to a bookmark", { tag: "@native" }, () => {
   test("does not wait for the phone to finish a response", async ({ page }) => {
     playing = new Promise(() => undefined);
     await openBook(page);
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
     await turnTo(page, "ArrowRight", 2);
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
 
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
     expect(played).toEqual(["toggleOn", "toggleOn"]);
@@ -250,7 +253,7 @@ test.describe("a touch screen on a desktop system", () => {
   test("asks for no response", async ({ page, platform, hasTouch }) => {
     test.skip(platform !== undefined || !hasTouch, "a desktop's touch screen");
     await openBook(page);
-    await bookmark(page).tap();
+    await pressControl(bookmark(page), "tap");
 
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
     await everythingAnswered(page);

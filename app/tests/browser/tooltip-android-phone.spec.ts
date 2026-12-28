@@ -8,7 +8,12 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
-import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
+import {
+  NOT_STARTED,
+  pressControl,
+  readerBook,
+  servePages,
+} from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const shelf = new FakeShelf([{ state: "notStarted" }]);
@@ -183,7 +188,7 @@ test.describe(
         await expect(back).toHaveCSS("border-top-left-radius", RESTING_RADIUS);
         await expect(page).toHaveURL(reader);
 
-        await back.tap();
+        await pressControl(back, "tap");
 
         await expect(page).toHaveURL(`/series/${SERIES_ID}`);
       });
