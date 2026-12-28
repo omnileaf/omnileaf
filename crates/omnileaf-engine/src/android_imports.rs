@@ -8,7 +8,7 @@ use std::{
 
 use tokio::sync::{Notify, watch};
 
-use crate::{AndroidTree, FolderId, ScanId, TreeUri};
+use crate::{AndroidTree, FolderId, FolderScan, ScanId, TreeUri};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ImportStatus {
@@ -25,6 +25,8 @@ pub(crate) struct Import {
     pub(crate) status: watch::Sender<ImportStatus>,
     pub(crate) folder: OnceLock<FolderId>,
     filed_as: AtomicU64,
+    /// What an import that gave way has brought so far, until its end is told.
+    untold: Mutex<Option<FolderScan>>,
 }
 
 impl Import {
@@ -36,6 +38,10 @@ impl Import {
             *status = to;
             true
         })
+    }
+
+    pub(crate) fn untold(&self) -> MutexGuard<'_, Option<FolderScan>> {
+        self.untold.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn is_stopping(&self) -> bool {
@@ -58,6 +64,7 @@ impl AndroidImports {
             status: watch::Sender::new(ImportStatus::Queued),
             folder: OnceLock::new(),
             filed_as: AtomicU64::new(0),
+            untold: Mutex::default(),
         });
         self.imports().insert(scan, Arc::clone(&import));
         import
@@ -65,6 +72,21 @@ impl AndroidImports {
 
     pub(crate) fn get(&self, scan: ScanId) -> Option<Arc<Import>> {
         self.imports().get(&scan).cloned()
+    }
+
+    /// The import of the folder whose end is still to be told, since its scan gave way.
+    pub(crate) fn untold_in(&self, folder: FolderId) -> Option<(ScanId, Arc<Import>)> {
+        self.imports()
+            .iter()
+            .find(|(_, import)| import.folder.get() == Some(&folder) && import.untold().is_some())
+            .map(|(scan, import)| (*scan, Arc::clone(import)))
+    }
+
+    /// Keeps an import whose end is still to be told from being told as added while its folder goes.
+    pub(crate) fn begin_removing_untold(&self, folder: FolderId) -> Option<(ScanId, Arc<Import>)> {
+        self.untold_in(folder).filter(|(_, import)| {
+            import.change(ImportStatus::Linked(folder), ImportStatus::Removing(folder))
+        })
     }
 
     pub(crate) fn uses(&self, tree: &TreeUri) -> bool {
