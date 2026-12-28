@@ -14,6 +14,7 @@ import {
   releaseEvery,
 } from "./held-reads.ts";
 import { entry, THURSDAY_EVENING, type WireEntry } from "./history-entries.ts";
+import { groupToggle } from "./history-group.ts";
 import {
   expectEveryFrameWhereItWas,
   expectNothingKept,
@@ -541,11 +542,7 @@ test.describe(
         const before = await framesNow(page);
         releaseEvery(reads);
 
-        await expect(
-          main(page).getByRole("button", {
-            name: new RegExp(`^${seriesTitle ?? ""} 2 books`),
-          }),
-        ).toBeInViewport();
+        await expect(groupToggle(main(page), OPENED + 1, 2)).toBeInViewport();
         const top = before.at(0)?.top ?? null;
         expect(top).not.toBeNull();
         await expectEveryFrameWhereItWas(page, { ...book, top: top ?? 0 });
