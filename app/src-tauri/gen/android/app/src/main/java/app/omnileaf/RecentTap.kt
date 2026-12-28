@@ -50,17 +50,19 @@ internal class RecentTap(
         if (waiting == null) askForNextBack()
     }
 
+    /** Lets go of every Back still waiting, and asks the page again about the tap, which they would have settled. */
     fun forgetBack() {
         waiting?.letGo()
         waiting = null
         backsBehind = 0
+        settle()
     }
 
     fun forget() {
         pause?.disarm()
         questions += 1
-        forgetBack()
         isUnsettled = false
+        forgetBack()
     }
 
     /** Several Backs count one after another, since what the first of them steps back from decides where the next one goes. */
@@ -79,7 +81,6 @@ internal class RecentTap(
             answer == BackAnswer.NONE && outcomes.canGoBack -> {
                 val backs = backsBehind + 1
                 forgetBack()
-                settle()
                 repeat(backs) { history.stepBack { hasStepped -> if (!hasStepped) outcomes.leave() } }
             }
 

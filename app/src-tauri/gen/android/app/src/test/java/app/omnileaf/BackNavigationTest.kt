@@ -482,6 +482,22 @@ class BackNavigationTest {
     }
 
     @Test
+    fun `asks about the tap again once the app lock's cover has let go of its back`() {
+        back.tapped(TOUCHED_AT)
+        back.handleOnBackPressed()
+        history.answers(hasStepped = null)
+
+        back.followCover(isCovered = true)
+        back.followCover(isCovered = false)
+        val beforeTheAnswer = back.isEnabled
+        history.tells(takesBack = false)
+
+        assertTrue(beforeTheAnswer)
+        assertFalse(back.isEnabled)
+        assertEquals(1, history.questions)
+    }
+
+    @Test
     fun `keeps back until a swipe begun right after a tap has ended`() {
         back.tapped(TOUCHED_AT)
         back.handleOnBackStarted(swipedTo(0f))
