@@ -218,6 +218,7 @@ describeOnEmulator("backup work while the app is away", (appSession) => {
 
   beforeEach(async () => {
     const session = appSession();
+    await bringAppBack(session);
     await openLibraryPage(session);
     await call(session, "set_screenshot_mode", { on: false });
     await untilNothingWaitsToBeTold(session);
