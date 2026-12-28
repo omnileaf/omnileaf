@@ -4,6 +4,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   MEDIUM_MIN_WIDTH,
   test,
   viewportOf,
@@ -91,6 +92,46 @@ test(
       page.getByRole("combobox", { name: "Reading mode" }),
     ).toBeFocused();
     await expect(stripFound(page)).toHaveCount(0);
+  },
+);
+
+test(
+  "waits to show how to scroll until Reading settings opened from Change are closed",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openStrip(page);
+    await stripFound(page).getByRole("button", { name: "Change" }).click();
+    const mode = page.getByRole("combobox", { name: "Reading mode" });
+    await expect(mode).toBeFocused();
+    await framesPassed(page);
+
+    await expect(guide(page)).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await expect(mode).toHaveCount(0);
+    await expect(guide(page)).toBeVisible();
+  },
+);
+
+test(
+  "keeps the note of a long strip from showing behind Reading settings",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openStrip(page);
+    const opener = page
+      .locator("main > header")
+      .getByRole("button", { name: "Reading settings" });
+    await opener.focus();
+    await opener.press("Enter");
+    const mode = page.getByRole("combobox", { name: "Reading mode" });
+    await expect(mode).toBeVisible();
+    await framesPassed(page);
+
+    await expect(stripFound(page)).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await expect(mode).toHaveCount(0);
+    await expect(stripFound(page)).toBeVisible();
   },
 );
 
