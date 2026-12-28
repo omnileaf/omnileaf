@@ -1,14 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures.ts";
-import { fakeProtocolRoute } from "./fake-backend.ts";
 import { sampleLibraryOn } from "./screens.ts";
+import { serveCovers } from "./served-covers.ts";
 import { choose, openViewOptions } from "./view-options.ts";
 
 const PHONE = { width: 426, height: 952 };
 const LEAST_FRAMES = 12;
 const COVERS = "main [data-pager-page='chosen'] [data-series-id] img";
-const COVER = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><rect width="320" height="480" fill="#7fcb9d"/></svg>`;
 
 interface CoverSeen {
   readonly src: string;
@@ -23,22 +22,6 @@ declare global {
 }
 
 test.use({ backend: sampleLibraryOn("android") });
-
-/** Leaves the browser's cache on, which a Playwright route turns off: Chromium 161 then no longer holds a picture it has just shown. */
-async function serveCovers(page: Page): Promise<void> {
-  const session = await page.context().newCDPSession(page);
-  session.on("Fetch.requestPaused", ({ requestId }) => {
-    void session.send("Fetch.fulfillRequest", {
-      requestId,
-      responseCode: 200,
-      responseHeaders: [{ name: "Content-Type", value: "image/svg+xml" }],
-      body: Buffer.from(COVER).toString("base64"),
-    });
-  });
-  await session.send("Fetch.enable", {
-    patterns: [{ urlPattern: fakeProtocolRoute("omni") }],
-  });
-}
 
 /** Notes every Library cover on screen in each frame, as it is once the frame's own changes are made. */
 async function recordCovers(page: Page): Promise<void> {
