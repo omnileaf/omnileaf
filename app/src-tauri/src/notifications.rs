@@ -123,7 +123,9 @@ mod android {
         app: &AppHandle,
         words: impl Serialize,
     ) -> Result<(), IpcError> {
-        answered_soon(call(app, REMEMBER_BACKUP_WORDS, words)).await
+        call(app, REMEMBER_BACKUP_WORDS, words)
+            .await
+            .map_err(|error| IpcError::internal(&error))
     }
 
     async fn answered_soon<Answer>(

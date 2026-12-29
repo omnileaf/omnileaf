@@ -152,7 +152,11 @@ mod android {
         let words = words
             .complete()
             .ok_or_else(|| IpcError::internal(&UpdateNoticesError::IncompleteWords))?;
-        ask_soon(app, REMEMBER_WORDS, words).await
+        registered(app)?
+            .0
+            .run_mobile_plugin_async::<()>(REMEMBER_WORDS, words)
+            .await
+            .map_err(|error| IpcError::internal(&UpdateNoticesError::from(error)))
     }
 
     fn registered(app: &AppHandle) -> Result<tauri::State<'_, UpdateNoticesPlugin>, IpcError> {

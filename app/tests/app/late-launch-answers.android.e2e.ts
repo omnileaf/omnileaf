@@ -6,6 +6,8 @@ import { xpath } from "./webdriver.ts";
 
 const LATE_BY_MS = 3_000;
 const CRASH_SCREEN_APPEARS_WITHIN_MS = 3_000;
+/** Whatever the page asks Android while this one is held waits behind it, so every later launch call answers late too. */
+const LAYOUTS_FIRST_CALL = "app.omnileaf.SystemBarsPlugin.rememberedTheme";
 const CRASH_SCREEN = xpath(
   "//*[@data-prompt-title][normalize-space()='Something went wrong']",
 );
@@ -15,6 +17,8 @@ describeOnEmulator("opening the app while Android is busy", (appSession) => {
     "app.omnileaf.RestoredRoutePlugin.openingPageShown",
     "app.omnileaf.RestoredRoutePlugin.savedRoute",
     "app.omnileaf.AppLockPlugin.rememberWords",
+    "app.omnileaf.NotificationsPlugin.rememberBackupWords",
+    LAYOUTS_FIRST_CALL,
   ])("shows no crash screen when %s answers late", async (method) => {
     await withLateAnswer(method, LATE_BY_MS, () => appSession().reload());
 
