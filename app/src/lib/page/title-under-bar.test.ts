@@ -75,3 +75,44 @@ test("follows the page's title when it grows without a scroll", async () => {
 
   expect(shown.at(-1)).toBe(0.25);
 });
+
+async function framesPassed(count: number): Promise<void> {
+  for (let passed = 0; passed < count; passed += 1) {
+    await new Promise((frame) => requestAnimationFrame(frame));
+  }
+}
+
+test("says nothing more on a scroll once the title has gone, until it comes back", async () => {
+  const { main, bar } = screenWithTitle();
+  const shown: number[] = [];
+  const stop = followTitleUnderBar(bar, (part) => shown.push(part));
+  main.scrollTop = 400;
+  await expect.poll(() => shown.at(-1)).toBe(1);
+  await framesPassed(3);
+  const saidOnceGone = shown.length;
+
+  main.scrollTop = 800;
+  await framesPassed(3);
+  const saidWhileGone = shown.length;
+  main.scrollTop = 120;
+
+  await expect.poll(() => shown.at(-1)).toBe(0.5);
+  stop();
+  expect(saidWhileGone).toBe(saidOnceGone);
+});
+
+test("follows a title drawn in place of one that had gone", async () => {
+  const { main, bar, title } = screenWithTitle();
+  const shown: number[] = [];
+  const stop = followTitleUnderBar(bar, (part) => shown.push(part));
+  main.scrollTop = 400;
+  await expect.poll(() => shown.at(-1)).toBe(1);
+  await framesPassed(3);
+
+  title.replaceWith(title.cloneNode(true));
+  await framesPassed(3);
+  main.scrollTop = 120;
+
+  await expect.poll(() => shown.at(-1)).toBe(0.5);
+  stop();
+});

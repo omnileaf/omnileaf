@@ -2,11 +2,6 @@
   import { ChevronLeft } from "@lucide/svelte";
 
   import { resolve } from "$app/paths";
-  import {
-    AnimationsSetting,
-    getAnimationsSetting,
-    hasAnimationsSetting,
-  } from "#lib/appearance/animations.svelte.ts";
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -14,7 +9,7 @@
   import type { ReadMark, SeriesOverview } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksHeroBar } from "#lib/page/page-marks.ts";
-  import { followTitleUnderBar } from "#lib/page/title-under-bar.ts";
+  import { TitleFold } from "#lib/page/title-fold.svelte.ts";
   import {
     currentPlatform,
     hasTopTabBar,
@@ -92,24 +87,11 @@
     phoneOf(platform, width.current) === "android",
   );
   const placement = $derived(isTitleUnderBar ? "folded" : restingPlacement);
-  const animations = hasAnimationsSetting()
-    ? getAnimationsSetting()
-    : new AnimationsSetting(undefined);
-  let titleGoneUnder = $state(0);
-  const titleShown = $derived.by(() => {
-    if (isTitleUnderBar) {
-      return 1;
-    }
-    return animations.moves("navigation") ? titleGoneUnder : 0;
-  });
+  const titleFold = new TitleFold();
+  const titleShown = $derived(isTitleUnderBar ? 1 : titleFold.shown);
 
   function followTitle(bar: HTMLElement): (() => void) | undefined {
-    if (!isAndroidPhone) {
-      return undefined;
-    }
-    return followTitleUnderBar(bar, (shown) => {
-      titleGoneUnder = shown;
-    });
+    return isAndroidPhone ? titleFold.follow(bar) : undefined;
   }
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
   const barBlock = $derived.by(() => {

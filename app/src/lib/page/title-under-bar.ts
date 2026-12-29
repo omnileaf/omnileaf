@@ -43,16 +43,17 @@ export function titleShownInBar(title: TitlePlace, barBottom: number): number {
   return Math.min(Math.max((barBottom - title.top) / title.height, 0), 1);
 }
 
-/** Reports how much of the page's own title has gone under the bar, again on every scroll and whenever the title or the bar changes size. */
+/** Reports how much of the page's own title has gone under the bar as the screen scrolls and whenever the title or the bar changes size, and leaves scrolling alone once the title has wholly gone. */
 export function followTitleUnderBar(
   bar: HTMLElement,
-  onChange: (shown: number) => void,
+  onChange: (shown: number, title: HTMLElement | null) => void,
 ): () => void {
   const screen = bar.closest("main");
   if (screen === null) {
     return () => undefined;
   }
-  let watchedTitle: Element | null = null;
+  let watchedTitle: HTMLElement | null = null;
+  let stopSeeing = (): void => undefined;
   const report = (): void => {
     const title = screen.querySelector("h1");
     if (title !== watchedTitle) {
@@ -63,19 +64,64 @@ export function followTitleUnderBar(
         resizes.observe(title);
       }
       watchedTitle = title;
+      seeAgain();
     }
     onChange(
       title === null
         ? 0
         : titleShownInBar(title.getBoundingClientRect(), bar.clientHeight),
+      title,
     );
   };
-  const resizes = new ResizeObserver(report);
-  resizes.observe(bar);
-  report();
-  screen.addEventListener("scroll", report, { passive: true });
-  return () => {
+  const followScroll = (isFollowed: boolean): void => {
     screen.removeEventListener("scroll", report);
+    if (isFollowed) {
+      screen.addEventListener("scroll", report, { passive: true });
+    }
+  };
+  const seeAgain = (): void => {
+    stopSeeing();
+    followScroll(true);
+    stopSeeing =
+      watchedTitle === null
+        ? () => undefined
+        : watchClearOfBar(watchedTitle, screen, bar.clientHeight, (isClear) => {
+            followScroll(isClear);
+            report();
+          });
+  };
+  const resizes = new ResizeObserver(() => {
+    seeAgain();
+    report();
+  });
+  resizes.observe(bar);
+  followScroll(true);
+  report();
+  return () => {
+    followScroll(false);
+    stopSeeing();
     resizes.disconnect();
+  };
+}
+
+/** Tells whether any of the title is still below the bar, without a word while nothing changes. */
+function watchClearOfBar(
+  title: Element,
+  screen: Element,
+  barBottom: number,
+  onChange: (isClear: boolean) => void,
+): () => void {
+  const watching = new IntersectionObserver(
+    (entries) => {
+      const seen = entries.at(-1);
+      if (seen !== undefined) {
+        onChange(seen.isIntersecting);
+      }
+    },
+    { root: screen, rootMargin: `${String(-barBottom)}px 0px 0px 0px` },
+  );
+  watching.observe(title);
+  return () => {
+    watching.disconnect();
   };
 }
