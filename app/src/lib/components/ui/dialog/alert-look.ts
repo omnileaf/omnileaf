@@ -147,13 +147,14 @@ const ANDROID_LOOK: AlertLook = {
   badge: "max-medium:hidden",
   title:
     "max-medium:pbe-lg max-medium:wrap-anywhere max-medium:text-native-large-title/native-large-title max-medium:font-native-large-title max-medium:tracking-native-large-title",
-  body: "max-medium:-mx-md max-medium:gap-xl max-medium:px-md",
+  body: "-mx-md px-md max-medium:gap-xl",
   description: "max-medium:text-muted max-medium:text-native-row-subtitle",
   actions:
     "max-medium:mbs-none max-medium:flex max-medium:flex-wrap max-medium:justify-end max-medium:gap-sm",
   cancel: ANDROID_TEXT_BUTTON,
   confirm: ANDROID_TEXT_BUTTON,
-  busyConfirm: "max-medium:flex-wrap max-medium:wrap-normal",
+  busyConfirm:
+    "flex-wrap medium:py-xs medium:wrap-normal max-medium:wrap-normal",
   actionOrder: CANCEL_FIRST,
   defaultAction: CANCEL_BY_DEFAULT,
 };
