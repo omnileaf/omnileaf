@@ -2,6 +2,9 @@
   import { SETTING_LABEL, IOS_SHEET_NOTE } from "./sheet-row-look.ts";
   import type { Snippet } from "svelte";
 
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
+
   import {
     ToggleGroup,
     ToggleGroupItem,
@@ -60,6 +63,11 @@
       ]),
     ) as Record<Choice, () => string>,
   );
+  const ios = new IosPhone();
+  const textScale = new TextScale();
+  const isBeside = $derived(
+    (hint !== undefined || isInline) && !(ios.isOn && textScale.isLarge),
+  );
   const labelType = $derived(
     isPills ? FILTER_SETTING_LABEL_TYPE : SETTING_LABEL,
   );
@@ -81,7 +89,7 @@
     class={[
       "flex flex-col gap-sm py-setting-grid-pad",
       !isPills &&
-        (hint !== undefined || isInline) &&
+        isBeside &&
         "grid grid-cols-setting-grid items-center gap-x-md min-block-setting-grid-row",
       !isStacked &&
         !isPills &&
@@ -113,8 +121,8 @@
         aria-labelledby={id}
         aria-describedby={describedBy}
         class={[
-          hint === undefined && !isInline && "inline-full",
-          isInline && "inline-setting-control",
+          !isBeside && "inline-full",
+          isInline && isBeside && "inline-setting-control",
           !isStacked && "expanded:inline-setting-control",
         ]}
         bind:value={

@@ -2546,6 +2546,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+/* Centers a sheet's title until its closing button needs the room. */
+@utility grid-cols-reader-sheet-header {
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+}
+
 @utility grid-cols-details {
   grid-template-columns: auto minmax(0, 1fr);
 }

@@ -118,7 +118,7 @@
       ? "native-target block-native-button inline-native-button"
       : "block-pointer-button inline-pointer-button touch:block-touch-target touch:inline-touch-target",
   );
-  const wrapsNames = $derived(android.isOn && textScale.isLarge);
+  const wrapsNames = $derived(!isDesktopLook && textScale.isLarge);
   const nameLook = $derived([
     !wrapsNames && "truncate",
     android.isOn && "text-body tracking-native-row-title",

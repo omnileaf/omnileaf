@@ -65,7 +65,7 @@
   );
   const ios = new IosPhone();
   const textScale = new TextScale();
-  const wrapsNames = $derived(android.isOn && textScale.isLarge);
+  const wrapsNames = $derived((android.isOn || ios.isOn) && textScale.isLarge);
   const swipe = new RowSwipe((side) => side === "towardStart");
   const notices = getNotices();
   const screenshotMode = getScreenshotMode();
@@ -280,10 +280,18 @@
                 onFullSwipe={removeTag}
               >
                 <span
-                  class="flex items-center gap-md ps-lg pe-lg min-block-native-row"
+                  class={[
+                    "flex items-center gap-x-md ps-lg pe-lg min-block-native-row",
+                    wrapsNames && "flex-wrap py-xs",
+                  ]}
                 >
                   <span
-                    class="flex-1 truncate text-native-row-title/native-row-title tracking-native-row-title"
+                    class={[
+                      "flex-1 text-native-row-title/native-row-title tracking-native-row-title",
+                      wrapsNames
+                        ? "wrap-break-word max-inline-full"
+                        : "truncate",
+                    ]}
                   >
                     {tag.label}
                   </span>
