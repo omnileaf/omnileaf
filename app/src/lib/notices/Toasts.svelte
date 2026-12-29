@@ -104,7 +104,7 @@
 
   const region = new NoticeRegion(
     untrack(() => notices),
-    () => platform === "android" && !isWide.current,
+    () => platform === "android",
   );
 
   const waitsUnderMenu = $derived(

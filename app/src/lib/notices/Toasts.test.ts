@@ -120,6 +120,13 @@ async function renderToastsOn(platform: Platform) {
   return renderToasts(platform);
 }
 
+function touch(target: Element): void {
+  vi.spyOn(target, "setPointerCapture").mockImplementation(() => undefined);
+  const finger = { pointerType: "touch", pointerId: 7, bubbles: true };
+  target.dispatchEvent(new PointerEvent("pointerdown", finger));
+  target.dispatchEvent(new PointerEvent("pointerup", finger));
+}
+
 /** Says what a browser says of a mouse that has not moved once something slides in under it. */
 function reportMouseAtRestOver(toast: Locator): void {
   const place = {
@@ -641,6 +648,27 @@ test("holds every toast while the pointer is over the stack", async () => {
     .element(toastSaying("Second"))
     .toHaveAttribute("data-removed", "false");
 });
+
+test.for(["ios", "macos", "linux"] as const)(
+  "keeps a touched notice on %s until a touch elsewhere",
+  async (platform) => {
+    await page.viewport(TABLET.width, TABLET.height);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const notices = await renderToastsOn(platform);
+    notices.show(READY);
+    await expect.element(toastSaying(READY.title)).toBeVisible();
+
+    touch(toastSaying(READY.title).element());
+    flushSync();
+    vi.advanceTimersByTime(2 * NOTICE_WINDOW_MS);
+    expect(notices.onScreen).toHaveLength(1);
+    touch(document.body);
+    flushSync();
+    vi.advanceTimersByTime(NOTICE_WINDOW_MS);
+
+    expect(notices.onScreen).toEqual([]);
+  },
+);
 
 test("lets a toast that comes up under a mouse at rest lapse", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
