@@ -134,6 +134,7 @@ test("draws the general sub-pages only where the general page links to them", ()
 
 test("draws a setting's choice page only on the iPhone", () => {
   for (const page of [
+    "settings-library-tabs-opens-on",
     "settings-reading-mode",
     "settings-reading-tap-zones",
     "settings-advanced-keep-undo",

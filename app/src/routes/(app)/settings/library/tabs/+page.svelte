@@ -16,10 +16,8 @@
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
   import {
-    ALL_SERIES,
     forgetTabUsedLast,
     LibraryOpensOn,
-    OPENS_ON_LAST_TAB,
   } from "#lib/library/library-tab.svelte.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import {
@@ -36,9 +34,13 @@
   import type { RefusedName } from "#lib/library/category-name.ts";
   import RenameCategoryDialog from "#lib/library/RenameCategoryDialog.svelte";
   import type { RenameFailure } from "#lib/library/rename-failure.ts";
-  import GroupedChoiceRow from "#lib/settings/GroupedChoiceRow.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import NewCategoryDialog from "#lib/library/NewCategoryDialog.svelte";
+  import {
+    opensOnChoices,
+    shownOpensOn,
+  } from "#lib/library/opens-on-choices.ts";
+  import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import {
     failureTitleOf,
@@ -55,6 +57,7 @@
     FLUSH_NOTE,
   } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import ValueLinkRow from "#lib/settings/ValueLinkRow.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
 
@@ -114,25 +117,8 @@
 
   const opensOn = new LibraryOpensOn();
   const opensOnLabelId = $props.id();
-  const openable = $derived(
-    arranged
-      .filter(({ isHidden }) => !isHidden)
-      .map((tab) => ({
-        key: tabKey(tab.id),
-        name: tabNameShown(tab, screenshotMode.isOn),
-      })),
-  );
-  const shownOpensOn = $derived(
-    opensOn.choice === OPENS_ON_LAST_TAB ||
-      openable.some(({ key }) => key === opensOn.choice)
-      ? opensOn.choice
-      : ALL_SERIES,
-  );
-
-  const opensOnChoices = $derived([
-    { value: OPENS_ON_LAST_TAB, label: m.library_opens_on_last() },
-    ...openable.map(({ key, name }) => ({ value: key, label: name })),
-  ]);
+  const choices = $derived(opensOnChoices(arranged, screenshotMode.isOn));
+  const shown = $derived(shownOpensOn(opensOn.choice, choices));
 
   function announce(text: TabAnnouncement): void {
     said = { text };
@@ -255,10 +241,8 @@
   }
 
   const opensOnLabel = $derived(
-    shownOpensOn === OPENS_ON_LAST_TAB
-      ? m.library_opens_on_last()
-      : (openable.find(({ key }) => key === shownOpensOn)?.name ??
-          m.library_opens_on_last()),
+    choices.find(({ value }) => value === shown)?.label ??
+      m.library_opens_on_last(),
   );
 
   function detailOf(tab: ArrangedTab): string {
@@ -409,8 +393,8 @@
       <SettingChoiceRow
         title={m.library_opens_on()}
         value={opensOnLabel}
-        choices={opensOnChoices}
-        chosen={shownOpensOn}
+        {choices}
+        chosen={shown}
         onChoose={chooseOpensOn}
       />
     </div>
@@ -420,19 +404,17 @@
         bleed=""
         title={m.library_opens_on()}
         value={opensOnLabel}
-        choices={opensOnChoices}
-        chosen={shownOpensOn}
+        {choices}
+        chosen={shown}
         onChoose={chooseOpensOn}
       />
     </section>
   {:else if ios.isOn}
-    <div class="mbs-lg">
-      <GroupedChoiceRow
-        title={m.library_opens_on()}
+    <div class={["mbs-lg flex flex-col overflow-hidden", GROUP_PLATE]}>
+      <ValueLinkRow
+        route="/(app)/settings/library/tabs/opens-on"
+        label={m.library_opens_on()}
         value={opensOnLabel}
-        choices={opensOnChoices}
-        chosen={shownOpensOn}
-        onChoose={chooseOpensOn}
       />
     </div>
   {:else}
@@ -445,10 +427,10 @@
         </span>
         <NativeSelect
           aria-labelledby={opensOnLabelId}
-          value={shownOpensOn}
+          value={shown}
           class="desktop:medium:inline-setting-control"
           fieldClass="touch:text-body touch:block-touch-target"
-          choices={opensOnChoices}
+          {choices}
           onChoose={chooseOpensOn}
         />
       </div>

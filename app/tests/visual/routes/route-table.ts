@@ -124,6 +124,15 @@ export const SHOT_ROUTES = [
     heading: "Library tabs",
   },
   {
+    baseline: "settings-library-tabs-opens-on",
+    route: "/(app)/settings/library/tabs/opens-on",
+    heading: "The library opens on",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
+  },
+  {
     baseline: "settings-library-tags",
     route: "/(app)/settings/library/tags",
     heading: "Manage tags",

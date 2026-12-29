@@ -6,10 +6,12 @@ import {
   expect,
   isUncovered,
   LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
   setTextScale,
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
+  viewportOf,
 } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { drawInTheStandIn } from "./stand-in-font.ts";
@@ -21,9 +23,29 @@ interface ChoicePage {
   readonly choices: readonly string[];
   readonly chosen: string;
   readonly next: string;
+  readonly isRowOnPhoneOnly?: boolean;
 }
 
 const CHOICE_PAGES: readonly ChoicePage[] = [
+  {
+    name: "The library opens on",
+    from: { name: "Library tabs", path: "/settings/library/tabs" },
+    path: "/settings/library/tabs/opens-on",
+    choices: [
+      "The tab used last",
+      "All",
+      "Reading",
+      "Manga",
+      "Comics",
+      "Plan to read",
+      "Favourites",
+      "Seinen",
+      "Sea stories",
+    ],
+    chosen: "The tab used last",
+    next: "Plan to read",
+    isRowOnPhoneOnly: true,
+  },
   {
     name: "Reading mode",
     from: { name: "Reader", path: "/settings/reading" },
@@ -79,10 +101,22 @@ test.describe("a setting's choice page", { tag: "@native" }, () => {
   test.use({ backend: sampleLibraryOn("ios") });
   testOnlyInItsWebview("ios");
 
-  for (const { name, from, path, choices, chosen, next } of CHOICE_PAGES) {
+  for (const {
+    name,
+    from,
+    path,
+    choices,
+    chosen,
+    next,
+    isRowOnPhoneOnly = false,
+  } of CHOICE_PAGES) {
     test(`opens ${name} from a row that says its value, and takes the choice at once`, async ({
       page,
     }) => {
+      test.skip(
+        isRowOnPhoneOnly && viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+        "an iPad sets it in place",
+      );
       await page.goto(from.path);
       await expect(page.getByRole("combobox", { name })).toHaveCount(0);
       await valueRow(page, name, chosen).click();
@@ -155,6 +189,27 @@ test.describe("a setting's choice page", { tag: "@native" }, () => {
     await expect(changed).toBeVisible();
     await expect.poll(() => scrolledTo(page)).toBeCloseTo(left, 0);
     await expect.poll(() => isUncovered(changed)).toBe(true);
+  });
+
+  test("goes back to where Library tabs was scrolled to", async ({ page }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "an iPad sets it in place",
+    );
+    await page.setViewportSize(SHORT_PHONE);
+    await page.goto("/settings/library/tabs");
+    const row = page.getByRole("link", { name: /^The library opens on/ });
+    await row.evaluate((link) => {
+      link.scrollIntoView({ block: "center" });
+    });
+    await expect.poll(() => scrolledTo(page)).toBeGreaterThan(0);
+    const left = await scrolledTo(page);
+
+    await row.click();
+    await page.getByRole("link", { name: "Back to Library tabs" }).click();
+
+    await expect(row).toBeVisible();
+    await expect.poll(() => scrolledTo(page)).toBeCloseTo(left, 0);
   });
 
   test("tells how Automatic picks under its own choice", async ({ page }) => {

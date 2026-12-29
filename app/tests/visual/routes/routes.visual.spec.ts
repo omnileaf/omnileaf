@@ -160,6 +160,9 @@ const ROUTE_STATES = {
   "settings-library": swept("library settings"),
   "settings-library-adult-content": swept("adult content settings"),
   "settings-library-tabs": swept("library tab settings"),
+  "settings-library-tabs-opens-on": sampleRoute(
+    "/settings/library/tabs/opens-on",
+  ),
   "settings-library-tags": swept("tag settings"),
   "settings-library-folders": swept("folder guide"),
   "settings-library-hidden-types": swept("hidden file types"),

@@ -16,6 +16,7 @@
       | "/(app)/settings/general/opens-on"
       | "/(app)/settings/general/language"
       | "/(app)/settings/general/time-format"
+      | "/(app)/settings/library/tabs/opens-on"
       | "/(app)/settings/advanced/keep-undo"
       | "/(app)/settings/privacy/screenshot-mode/turn-off-after"
       | "/(app)/settings/reading/reading-mode"

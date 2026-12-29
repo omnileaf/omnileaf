@@ -353,6 +353,7 @@ const SETTINGS_PAGES = [
   "/settings/library/folders",
   "/settings/library/hidden-types",
   "/settings/library/tabs",
+  "/settings/library/tabs/opens-on",
   "/settings/library/tags",
   "/settings/reading",
   "/settings/reading/reading-mode",
