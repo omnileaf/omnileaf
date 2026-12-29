@@ -331,7 +331,7 @@
           <hr class="-mx-xs my-xs border-border" />
         {/if}
         {#if series !== undefined}
-          {const { href, goBack } = series}
+          {const { href, goBack } = $derived(series)}
           <DropdownMenuItem>
             {#snippet child({ props })}
               <a
