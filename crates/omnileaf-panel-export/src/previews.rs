@@ -6,6 +6,7 @@ use std::{
 };
 
 use omnileaf_engine::{BookId, PagePanelCropRequest, Veil};
+use serde::{Deserialize, Serialize};
 
 /// One crop the reader was shown, with the exact bytes that may leave the app.
 pub struct Preview {
@@ -22,7 +23,7 @@ impl fmt::Debug for Preview {
 }
 
 /// A cropped book and how far it was veiled as 18+ when last looked at, which it must not go beyond unnoticed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeenBook {
     pub book: BookId,
     pub veil: Veil,
@@ -66,10 +67,10 @@ struct Approved {
     seen: SeenBook,
 }
 
-/// A book with a crop that another app may be reading until `ends`.
+/// A book with a crop that another app may be reading until `ends`; one shared by an earlier process has no token here.
 #[derive(Debug)]
 struct SharedBook {
-    token: String,
+    token: Option<String>,
     seen: SeenBook,
     ends: Instant,
 }
@@ -125,16 +126,27 @@ impl PanelPreviews {
         slot.drop_expired(Instant::now());
         let seen = slot.live(token)?.seen;
         slot.shared.push(SharedBook {
-            token: token.to_owned(),
+            token: Some(token.to_owned()),
             seen,
             ends,
         });
         Some(seen)
     }
 
+    /// Watches the book of a share that an earlier process of the app made.
+    pub fn watch_left_over(&self, seen: SeenBook, ends: Instant) {
+        self.slot().shared.push(SharedBook {
+            token: None,
+            seen,
+            ends,
+        });
+    }
+
     /// Forgets a share that no app was given.
     pub fn share_failed(&self, token: &str) {
-        self.slot().shared.retain(|shared| shared.token != token);
+        self.slot()
+            .shared
+            .retain(|shared| shared.token.as_deref() != Some(token));
     }
 
     pub fn closed(&self, opening: Opening) {
@@ -546,6 +558,24 @@ mod tests {
                 .share("approved", Instant::now() + LIFETIME)
                 .is_none()
         );
+        assert_eq!(watched(&previews), []);
+    }
+
+    #[test]
+    fn a_left_over_share_is_watched_until_it_ends() {
+        let previews = PanelPreviews::default();
+        let now = Instant::now();
+        let seen = SeenBook {
+            book: opening(3).book,
+            veil: Veil::Blurred,
+        };
+
+        previews.watch_left_over(seen, now + LIFETIME);
+        let ended = [Veil::Blurred, Veil::LeftOut].map(|veil| ends_at(&previews, Some(veil)));
+        previews.watch_left_over(seen, now + LIFETIME);
+        previews.drop_expired(now + LIFETIME);
+
+        assert_eq!(ended, [false, true]);
         assert_eq!(watched(&previews), []);
     }
 

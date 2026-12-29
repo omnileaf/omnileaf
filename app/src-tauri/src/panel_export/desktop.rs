@@ -10,6 +10,8 @@ use omnileaf_panel_export::{PanelPreviews, Preview};
 use tauri::{AppHandle, Manager, Runtime, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
+#[cfg(not(test))]
+use super::LeftOverShare;
 use super::PanelExportOutcome;
 
 pub(super) async fn pick(
@@ -129,7 +131,7 @@ pub(super) fn discard(_app: &AppHandle<impl Runtime>, _target: PathBuf) -> Ready
 }
 
 #[cfg(test)]
-pub(super) use super::ipc_tests::{end_shares, loses_the_old_file_first, share};
+pub(super) use super::ipc_tests::{end_shares, left_over_shares, loses_the_old_file_first, share};
 
 /// The old file is whole until the new one takes its name, and storage that hangs is waited for without end.
 #[cfg(not(test))]
@@ -142,8 +144,16 @@ pub(super) fn share(
     _app: &AppHandle<impl Runtime>,
     _preview: Arc<Preview>,
     _name: &str,
+    _book: &str,
 ) -> Ready<PanelExportOutcome> {
     ready(PanelExportOutcome::Unavailable)
+}
+
+#[cfg(not(test))]
+pub(super) fn left_over_shares(
+    _app: &AppHandle<impl Runtime>,
+) -> Ready<Option<Vec<LeftOverShare>>> {
+    ready(Some(Vec::new()))
 }
 
 #[cfg(not(test))]

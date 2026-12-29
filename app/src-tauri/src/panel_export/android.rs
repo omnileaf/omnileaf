@@ -1,4 +1,4 @@
-use std::{future::pending, sync::Arc};
+use std::{future::pending, sync::Arc, time::Duration};
 
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,7 @@ use tauri::{
     plugin::{Builder, PluginHandle, TauriPlugin},
 };
 
-use super::PanelExportOutcome;
+use super::{LeftOverShare, PanelExportOutcome};
 use crate::system_pickers::PICKERS;
 
 struct PanelExportPlugin<R: Runtime>(PluginHandle<R>);
@@ -74,6 +74,19 @@ struct Approved<'token> {
 struct ApprovedShare<'share> {
     token: &'share str,
     name: &'share str,
+    book: &'share str,
+}
+
+#[derive(Deserialize)]
+struct LeftOver {
+    shares: Vec<LeftOverAnswer>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LeftOverAnswer {
+    book: Option<String>,
+    left_ms: u64,
 }
 
 pub(super) async fn pick(
@@ -109,9 +122,31 @@ pub(super) async fn share(
     app: &AppHandle<impl Runtime>,
     preview: Arc<Preview>,
     name: &str,
+    book: &str,
 ) -> PanelExportOutcome {
     let token = &preview.token;
-    deliver(app, "sharePanel", ApprovedShare { token, name }, token).await
+    deliver(
+        app,
+        "sharePanel",
+        ApprovedShare { token, name, book },
+        token,
+    )
+    .await
+}
+
+/// None when Android cannot say which shares are still open.
+pub(super) async fn left_over_shares<R: Runtime>(app: &AppHandle<R>) -> Option<Vec<LeftOverShare>> {
+    let left_over = app
+        .state::<PanelExportPlugin<R>>()
+        .0
+        .run_mobile_plugin_async::<LeftOver>("leftOverPanelShares", ())
+        .await
+        .ok()?;
+    let shares = left_over.shares.into_iter().map(|share| LeftOverShare {
+        kept: share.book,
+        left: Duration::from_millis(share.left_ms),
+    });
+    Some(shares.collect())
 }
 
 pub(super) fn end_shares(app: &AppHandle<impl Runtime>) {

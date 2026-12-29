@@ -18,7 +18,7 @@ use omnileaf_engine::{
     CropTurn, Library, PLAIN_PANEL_FILE_NAME, PagePanelCropError, PagePanelCropRequest, PagePath,
     PanelCrop, PanelCropError, PanelCropSize, PanelRect, ResourceRouter, describe_error,
 };
-use omnileaf_panel_export::{PanelPreviews, Preview};
+use omnileaf_panel_export::{PanelPreviews, Preview, SeenBook};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime, State, Window, ipc::Channel};
@@ -37,8 +37,9 @@ use ios as destination;
 const MAX_PNG_BYTES: usize = 24 * 1024 * 1024;
 /// As long as the app stays unlocked while one of its own system screens is open.
 const PREVIEW_LIFETIME: Duration = Duration::from_mins(5);
-/// A little longer than a share lasts, since its time starts only once its file is written.
-const SHARE_WATCHED: Duration = Duration::from_mins(6);
+const SHARE_LIFETIME: Duration = Duration::from_mins(5);
+/// How long after a share ends its book is still watched, since a share's time starts only once its file is written.
+const WATCHED_AFTER: Duration = Duration::from_mins(1);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Deserialize, Type)]
@@ -369,13 +370,12 @@ pub(crate) async fn share_panel_export<R: Runtime>(
     };
     let name = file_name(&app, &preview).await;
     let previews = app.state::<Arc<PanelPreviews>>();
-    if previews
-        .share(&token, Instant::now() + SHARE_WATCHED)
-        .is_none()
-    {
+    let ends = Instant::now() + SHARE_LIFETIME + WATCHED_AFTER;
+    let Some(seen) = previews.share(&token, ends) else {
         return Ok(PanelExportOutcome::Expired);
-    }
-    let outcome = destination::share(&app, preview, &name).await;
+    };
+    let kept = serde_json::to_string(&seen).map_err(|error| IpcError::internal(&error))?;
+    let outcome = destination::share(&app, preview, &name, &kept).await;
     if outcome != PanelExportOutcome::Shared {
         previews.share_failed(&token);
     }
@@ -385,4 +385,64 @@ pub(crate) async fn share_panel_export<R: Runtime>(
 /// Ends every share still open once something in the app hides what was shared.
 pub(crate) fn end_shares(app: &AppHandle<impl Runtime>) {
     destination::end_shares(app);
+}
+
+/// A share that outlived the process that made it, which other apps may still be reading.
+pub(crate) struct LeftOverShare {
+    /// What [`share_panel_export`] had kept of its book.
+    kept: Option<String>,
+    left: Duration,
+}
+
+/// Goes on watching the books of the shares an earlier process of the app made.
+pub(crate) fn watch_left_over_shares(app: AppHandle<impl Runtime>) {
+    if CAPABILITIES.share {
+        tauri::async_runtime::spawn(async move { watch_or_end_left_over_shares(&app).await });
+    }
+}
+
+async fn watch_or_end_left_over_shares(app: &AppHandle<impl Runtime>) {
+    if !are_left_over_shares_watched(app).await {
+        app.state::<Arc<PanelPreviews>>().hide();
+        end_shares(app);
+    }
+}
+
+/// Answers false when a book was veiled further since its panel was shared, or when that cannot be told.
+async fn are_left_over_shares_watched(app: &AppHandle<impl Runtime>) -> bool {
+    let (Some(library), Some(shares)) = (
+        app.try_state::<Library>(),
+        destination::left_over_shares(app).await,
+    ) else {
+        return false;
+    };
+    let previews = app.state::<Arc<PanelPreviews>>();
+    let mut watched = Vec::new();
+    for share in shares {
+        let kept = share.kept.as_deref().map(serde_json::from_str::<SeenBook>);
+        let Some(Ok(noted)) = kept else {
+            return false;
+        };
+        let Some(seen) = seen_no_further(&library, noted).await else {
+            return false;
+        };
+        previews.watch_left_over(seen, Instant::now() + share.left + WATCHED_AFTER);
+        watched.push(seen);
+    }
+    if watched.is_empty() {
+        return true;
+    }
+    watch_veils(app, &library);
+    for seen in watched {
+        if seen_no_further(&library, seen).await.is_none() {
+            return false;
+        }
+    }
+    true
+}
+
+/// The book as it is veiled now, or None when that is further than it was `seen`.
+async fn seen_no_further(library: &Library, seen: SeenBook) -> Option<SeenBook> {
+    let veil = library.veil(seen.book).await.ok()?;
+    (veil <= seen.veil).then_some(SeenBook { veil, ..seen })
 }

@@ -27,7 +27,8 @@ pub enum AdultTreatment {
 }
 
 /// How far the library keeps a book's series out of sight as 18+, least first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Veil {
     Shown,
     Blurred,

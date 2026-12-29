@@ -9,6 +9,7 @@ import {
   adbShell,
 } from "./android-settings.ts";
 import { answerThePin, unlockTheApp, withAppLock } from "./app-lock.ts";
+import { restartAppAsAndroidWould } from "./app-in-background.ts";
 import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
 import {
   createDocumentsFixture,
@@ -779,6 +780,26 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         await reviewAPanel();
         const shown = digest(await previewed());
         const share = await openShareSheet();
+        expect(await readLink(share)).toBe(shown);
+
+        await markAsAdult(series, true);
+
+        await shareIsGone(share);
+        expect(await readLink(share)).not.toBe(shown);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "ends a share from before Android ended the app once its book becomes blurred as 18+, and not before",
+    () =>
+      whileBlurringAdultSeries(async (series) => {
+        await reviewAPanel();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+        await restartAppAsAndroidWould(appSession());
+        await markAsAdult(series, false);
         expect(await readLink(share)).toBe(shown);
 
         await markAsAdult(series, true);

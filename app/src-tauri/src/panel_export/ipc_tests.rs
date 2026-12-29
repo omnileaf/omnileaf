@@ -27,7 +27,7 @@ use tauri::{
     webview::InvokeRequest,
 };
 
-use super::{PanelExportOutcome, PanelExports, PanelPreviewRequest, desktop};
+use super::{LeftOverShare, PanelExportOutcome, PanelExports, PanelPreviewRequest, desktop};
 use crate::commands;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -55,6 +55,8 @@ impl Picker {
 struct Receivers {
     answer: Mutex<PanelExportOutcome>,
     named: Mutex<Vec<String>>,
+    /// What each open share kept of its book, which outlives the app's process.
+    kept: Mutex<Vec<Option<String>>>,
     shares_ended: AtomicUsize,
 }
 
@@ -66,11 +68,13 @@ pub(super) fn share(
     app: &AppHandle<impl Runtime>,
     preview: Arc<Preview>,
     name: &str,
+    book: &str,
 ) -> Ready<PanelExportOutcome> {
     let receivers = app.state::<Receivers>();
     receivers.named.lock().unwrap().push(name.to_owned());
     let answer = *receivers.answer.lock().unwrap();
     if answer == PanelExportOutcome::Shared {
+        receivers.kept.lock().unwrap().push(Some(book.to_owned()));
         app.state::<Arc<PanelPreviews>>().finish(&preview.token);
     }
     ready(answer)
@@ -78,7 +82,18 @@ pub(super) fn share(
 
 pub(super) fn end_shares(app: &AppHandle<impl Runtime>) {
     let receivers = app.state::<Receivers>();
+    receivers.kept.lock().unwrap().clear();
     receivers.shares_ended.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(super) fn left_over_shares(app: &AppHandle<impl Runtime>) -> Ready<Option<Vec<LeftOverShare>>> {
+    let receivers = app.state::<Receivers>();
+    let kept = receivers.kept.lock().unwrap();
+    let shares = kept.iter().map(|book| LeftOverShare {
+        kept: book.clone(),
+        left: WAIT,
+    });
+    ready(Some(shares.collect()))
 }
 
 /// Holds the next save once its bytes are written, before it is allowed to stand.
@@ -235,6 +250,7 @@ impl Reader {
             .manage(Receivers {
                 answer: Mutex::new(PanelExportOutcome::Shared),
                 named: Mutex::default(),
+                kept: Mutex::default(),
                 shares_ended: AtomicUsize::new(0),
             })
             .manage(Picker {
@@ -418,6 +434,16 @@ impl Reader {
             || (),
         );
         books.into_inner()
+    }
+
+    /// Forgets what only the process knew, as when Android ends it with its shares still open.
+    fn end_the_process(&self) {
+        self.app.state::<Arc<PanelPreviews>>().hide();
+        self.choose_another_order();
+    }
+
+    fn start_again(&self) {
+        tauri::async_runtime::block_on(super::watch_or_end_left_over_shares(self.app.handle()));
     }
 
     /// Opens the first book of a series in place of the last one, and answers with a crop of its first page.
@@ -641,6 +667,89 @@ fn a_queued_save_from_a_blurred_book_writes_nothing_once_the_book_is_hidden() {
 
     assert_eq!(outcome, "expired");
     assert!(!target.exists());
+}
+
+#[test]
+fn a_share_left_over_from_an_earlier_process_is_ended_once_its_book_is_veiled_and_not_before() {
+    let reader = Reader::open("panel-left-over-veil");
+    assert_eq!(reader.share(&reader.request), "shared");
+    reader.end_the_process();
+
+    reader.start_again();
+    reader.blur_adult_series();
+    let before = reader.times_shares_were_ended();
+    reader.mark_series_adult();
+
+    assert_eq!([before, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_left_over_share_from_a_blurred_book_is_ended_once_the_book_is_hidden_and_not_before() {
+    let reader = Reader::open("panel-left-over-blurred");
+    reader.veil_the_book();
+    assert_eq!(reader.share(&reader.request), "shared");
+    reader.end_the_process();
+
+    reader.start_again();
+    reader.choose_another_order();
+    let before = reader.times_shares_were_ended();
+    reader.hide_adult_series();
+
+    assert_eq!([before, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_left_over_share_whose_book_was_veiled_as_the_process_ended_is_ended_at_the_next_start() {
+    let reader = Reader::open("panel-left-over-late");
+    assert_eq!(reader.share(&reader.request), "shared");
+    reader.end_the_process();
+    reader.veil_the_book();
+    let before = reader.times_shares_were_ended();
+
+    reader.start_again();
+
+    assert_eq!([before, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_left_over_share_is_ended_once_its_book_was_shown_and_is_blurred_again() {
+    let reader = Reader::open("panel-left-over-again");
+    reader.veil_the_book();
+    assert_eq!(reader.share(&reader.request), "shared");
+    reader.unmark_series();
+    reader.end_the_process();
+
+    reader.start_again();
+    let once_shown = reader.times_shares_were_ended();
+    reader.mark_series_adult();
+
+    assert_eq!([once_shown, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_left_over_share_whose_book_is_not_known_is_ended() {
+    let ended = [None, Some("not a book".to_owned())].map(|kept| {
+        let reader = Reader::open("panel-left-over-unknown");
+        assert_eq!(reader.share(&reader.request), "shared");
+        reader.end_the_process();
+        *reader.app.state::<Receivers>().kept.lock().unwrap() = vec![kept];
+
+        reader.start_again();
+
+        reader.times_shares_were_ended()
+    });
+
+    assert_eq!(ended, [1, 1]);
+}
+
+#[test]
+fn a_start_with_no_share_left_over_ends_nothing_and_watches_nothing() {
+    let reader = Reader::open("panel-left-over-none");
+
+    reader.start_again();
+
+    assert_eq!(reader.times_shares_were_ended(), 0);
+    assert_eq!(reader.books_watched(), 0);
 }
 
 #[test]

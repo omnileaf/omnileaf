@@ -315,6 +315,7 @@ fn open_library(
     tauri::async_runtime::block_on(library_backup::settle_untold(app, &library, &works));
     app.manage(works);
     app.manage(library);
+    panel_export::watch_left_over_shares(app.clone());
     automatic_backups::opened(app);
     #[cfg(target_os = "android")]
     app.manage(android_folder_import::AndroidFolderImports::default());

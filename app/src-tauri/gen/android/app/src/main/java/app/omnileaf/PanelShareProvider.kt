@@ -9,6 +9,9 @@ import java.io.File
 
 private const val SHARES_FOLDER = "panel-share"
 
+/** Outside the folder that links open, so no app a panel goes to can learn which book it is from. */
+private const val SHARED_BOOKS_FOLDER = "panel-share-books"
+
 internal fun panelLink(
     context: Context,
     file: File,
@@ -17,7 +20,12 @@ internal fun panelLink(
 internal fun panelShares(
     context: Context,
     revoke: (File) -> Unit = {},
-) = PanelShares(File(context.cacheDir, SHARES_FOLDER), SystemClock::elapsedRealtime, revoke)
+) = PanelShares(
+    File(context.cacheDir, SHARES_FOLDER),
+    SharedBooks(File(context.cacheDir, SHARED_BOOKS_FOLDER)),
+    SystemClock::elapsedRealtime,
+    revoke,
+)
 
 /** Checks a share's time and the app lock as its link is opened, because Android stops the timers of an app that is no longer in use. */
 class PanelShareProvider : FileProvider() {

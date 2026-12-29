@@ -17,6 +17,7 @@ import kotlin.time.Duration.Companion.minutes
 
 private const val MANY = 20
 private const val NAME = "Sample Series 03 Volume 2 p14.png"
+private const val BOOK = "a book"
 
 class PanelSharesTest {
     @get:Rule
@@ -25,7 +26,10 @@ class PanelSharesTest {
     private var now = 90_000_000L
     private val revoked = mutableListOf<File>()
     private val root by lazy { File(temporary.root, "shares") }
-    private val shares by lazy { PanelShares(root, { now }, ::revoke) }
+    private val books by lazy { File(temporary.root, "books") }
+    private val shares by lazy { sharesOfThisProcess() }
+
+    private fun sharesOfThisProcess() = PanelShares(root, SharedBooks(books), { now }, ::revoke)
 
     /** A link still points at its file as it is revoked, so nothing can take its place in between. */
     private fun revoke(file: File) {
@@ -33,7 +37,10 @@ class PanelSharesTest {
         revoked += file
     }
 
-    private fun staged(content: String): File = (shares.stage(content.toByteArray(), NAME) as StagedShare.Ready).file
+    private fun staged(
+        content: String,
+        book: String = BOOK,
+    ): File = (shares.stage(content.toByteArray(), NAME, book) as StagedShare.Ready).file
 
     private fun linkTo(file: File): List<String> = listOf("panels", requireNotNull(file.parentFile).name, file.name)
 
@@ -202,13 +209,92 @@ class PanelSharesTest {
     }
 
     @Test
+    fun theNextProcessLearnsTheBookAndTheTimeLeftOfEachShareStillOpen() {
+        staged("first crop", book = "first book")
+        now += 1.minutes.inWholeMilliseconds
+        staged("second crop", book = "second book")
+        now += 1.minutes.inWholeMilliseconds
+
+        val leftOver = sharesOfThisProcess().leftOver()
+
+        assertEquals(setOf(LeftOverShare("first book", 3.minutes), LeftOverShare("second book", 4.minutes)), leftOver.toSet())
+        assertEquals(2, leftOver.size)
+    }
+
+    @Test
+    fun anEndedShareIsNotLeftOver() {
+        staged("crop")
+        afterTheLifetime()
+
+        assertEquals(emptyList<LeftOverShare>(), shares.leftOver())
+    }
+
+    @Test
+    fun aShareWhoseBookIsNotKnownIsLeftOverWithoutOne() {
+        staged("crop")
+        books.deleteRecursively()
+
+        assertEquals(listOf(LeftOverShare(book = null, SHARE_LIFETIME)), shares.leftOver())
+    }
+
+    @Test
+    fun aBookIsForgottenAsItsShareEnds() {
+        val removed = staged("removed")
+        shares.remove(removed)
+        val onceRemoved = booksKept()
+        staged("ended by the lock")
+        val whileShared = booksKept()
+        shares.endAll()
+        val onceLocked = booksKept()
+        staged("ended in time")
+        afterTheLifetime()
+        shares.endInTime { }
+
+        assertEquals(listOf(0, 1, 0, 0), listOf(onceRemoved, whileShared, onceLocked, booksKept()))
+    }
+
+    @Test
+    fun aBookWhoseShareIsGoneIsForgotten() {
+        staged("crop")
+        root.deleteRecursively()
+
+        shares.endInTime { }
+
+        assertEquals(0, booksKept())
+    }
+
+    @Test
+    fun noLinkCanReachTheBookOfAShare() {
+        val file = staged("crop")
+
+        val besideThePicture = requireNotNull(file.parentFile).list().orEmpty().toList()
+
+        assertEquals(1, booksKept())
+        assertEquals(listOf(NAME), besideThePicture)
+        assertFalse(books.startsWith(root))
+        assertFalse(linkTo(file).any { BOOK in it })
+    }
+
+    @Test
+    fun aShareWhoseBookCannotBeKeptIsRefused() {
+        books.writeText("a file where the folder should be")
+
+        val refused = shares.stage(byteArrayOf(1), NAME, BOOK)
+
+        assertEquals(StagedShare.Refused(PanelEnding.Failed), refused)
+        assertEquals(0, root.list().orEmpty().size)
+    }
+
+    private fun booksKept(): Int = books.list().orEmpty().size
+
+    @Test
     fun saysWhenTooManySharesAreOpen() {
-        val staged = (1..MANY).map { shares.stage(byteArrayOf(1), NAME) }
+        val staged = (1..MANY).map { shares.stage(byteArrayOf(1), NAME, BOOK) }
 
         assertTrue(staged.first() is StagedShare.Ready)
         assertEquals(StagedShare.Refused(PanelEnding.TooManyShares), staged.last())
         afterTheLifetime()
-        assertTrue(shares.stage(byteArrayOf(1), NAME) is StagedShare.Ready)
+        assertTrue(shares.stage(byteArrayOf(1), NAME, BOOK) is StagedShare.Ready)
     }
 
     @Test

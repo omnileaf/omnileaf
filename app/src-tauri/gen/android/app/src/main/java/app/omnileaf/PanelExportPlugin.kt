@@ -15,6 +15,7 @@ import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.util.concurrent.ExecutorService
@@ -43,6 +44,7 @@ class ApprovedPanelArgs {
 class ApprovedShareArgs {
     lateinit var token: String
     lateinit var name: String
+    lateinit var book: String
 }
 
 @TauriPlugin
@@ -147,7 +149,7 @@ class PanelExportPlugin(
         val share = invoke.parseArgs(ApprovedShareArgs::class.java)
         PANEL_WORK.execute {
             val png = previews.png(share.token) ?: return@execute answer(invoke, PanelEnding.Expired)
-            when (val staged = sheet.shares.stage(png, share.name)) {
+            when (val staged = sheet.shares.stage(png, share.name, share.book)) {
                 is StagedShare.Refused -> {
                     answer(invoke, staged.ending)
                 }
@@ -163,14 +165,25 @@ class PanelExportPlugin(
     }
 
     @Command
+    fun leftOverPanelShares(invoke: Invoke) {
+        PANEL_WORK.execute {
+            val shares = JSArray()
+            sheet.shares.leftOver().forEach { share ->
+                shares.put(JSObject().put("book", share.book).put("leftMs", share.left.inWholeMilliseconds))
+            }
+            invoke.resolve(JSObject().put("shares", shares))
+        }
+    }
+
+    @Command
     fun endPanelShares(invoke: Invoke) {
         sheet.endShares { answer(invoke, PanelEnding.Cancelled) }
     }
+}
 
-    private fun answer(
-        invoke: Invoke,
-        ending: PanelEnding,
-    ) {
-        invoke.resolve(JSObject().put("status", ending.status))
-    }
+private fun answer(
+    invoke: Invoke,
+    ending: PanelEnding,
+) {
+    invoke.resolve(JSObject().put("status", ending.status))
 }
