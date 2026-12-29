@@ -90,21 +90,21 @@ async function scrollBy(page: Page, top: number): Promise<boolean> {
   return hasMoved;
 }
 
+/** Measures the rows as it finds them, since Playwright finds them for `evaluateAll` a moment before it runs, and one the list takes away in between has no height. */
 async function settledHeights(
   page: Page,
 ): Promise<{ headings: number[]; rows: number[] }> {
   await framesPassed(page);
-  return bookList(page)
-    .locator(":scope > li")
-    .evaluateAll((items) => {
-      const heightOf = (item: Element) =>
-        Math.round(item.getBoundingClientRect().height);
-      const isHeading = (item: Element) => item.querySelector("h3") !== null;
-      return {
-        headings: items.filter(isHeading).map(heightOf),
-        rows: items.filter((item) => !isHeading(item)).map(heightOf),
-      };
-    });
+  return bookList(page).evaluate((list) => {
+    const items = [...list.children];
+    const heightOf = (item: Element) =>
+      Math.round(item.getBoundingClientRect().height);
+    const isHeading = (item: Element) => item.querySelector("h3") !== null;
+    return {
+      headings: items.filter(isHeading).map(heightOf),
+      rows: items.filter((item) => !isHeading(item)).map(heightOf),
+    };
+  });
 }
 
 async function hold(page: Page, target: Locator): Promise<void> {
