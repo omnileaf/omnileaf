@@ -242,7 +242,9 @@ mod android {
     }
 
     pub(crate) async fn check_if_due(app: &AppHandle) -> Result<CheckedForUpdates, IpcError> {
-        ask(app, CHECK_IF_DUE, (), CHECK_TIMEOUT).await
+        asked(app, CHECK_IF_DUE, ())
+            .await
+            .map_err(|error| refusal(&error))
     }
 
     pub(crate) async fn set_automatic(
@@ -274,10 +276,14 @@ mod android {
     ) -> Result<T, IpcError> {
         ask_plugin(app, command, args, timeout)
             .await
-            .map_err(|error| match error {
-                UpdatesError::Unavailable => IpcError::update_check_unavailable(),
-                UpdatesError::Plugin(_) | UpdatesError::TimedOut => IpcError::internal(&error),
-            })
+            .map_err(|error| refusal(&error))
+    }
+
+    fn refusal(error: &UpdatesError) -> IpcError {
+        match error {
+            UpdatesError::Unavailable => IpcError::update_check_unavailable(),
+            UpdatesError::Plugin(_) | UpdatesError::TimedOut => IpcError::internal(error),
+        }
     }
 
     async fn ask_plugin<T: DeserializeOwned>(
@@ -286,16 +292,21 @@ mod android {
         args: impl Serialize,
         timeout: Duration,
     ) -> Result<T, UpdatesError> {
+        tokio::time::timeout(timeout, asked(app, command, args))
+            .await
+            .map_err(|_elapsed| UpdatesError::TimedOut)
+            .flatten()
+    }
+
+    async fn asked<T: DeserializeOwned>(
+        app: &AppHandle,
+        command: &str,
+        args: impl Serialize,
+    ) -> Result<T, UpdatesError> {
         let plugin = app
             .try_state::<UpdatesPlugin>()
             .ok_or(UpdatesError::Unavailable)?;
-        tokio::time::timeout(
-            timeout,
-            plugin.0.run_mobile_plugin_async::<T>(command, args),
-        )
-        .await
-        .map_err(|_elapsed| UpdatesError::TimedOut)
-        .and_then(|answer| answer.map_err(UpdatesError::from))
+        Ok(plugin.0.run_mobile_plugin_async::<T>(command, args).await?)
     }
 }
 

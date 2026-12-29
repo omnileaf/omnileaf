@@ -108,6 +108,18 @@ class UpdateCheckRunnerTest {
     }
 
     @Test
+    fun `answers due checks asked while one is still waiting with that one`() {
+        val runner = runnerOver(feed)
+        state.isAutomatic = true
+        val answers = mutableListOf<CheckRun>()
+
+        repeat(3) { runner.checkIfDue(answers::add) }
+        executor.runAll()
+
+        assertEquals(List(3) { CheckRun.Ended(CheckResult.UpToDate) } to 1, answers to feed.requests)
+    }
+
+    @Test
     fun `answers a due check that broke`() {
         val bug = IllegalStateException("the network stack broke")
         val runner = runnerOver { throw bug }

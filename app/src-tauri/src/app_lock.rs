@@ -209,7 +209,7 @@ mod android {
     }
 
     pub(crate) async fn read(app: &AppHandle) -> Result<AppLock, IpcError> {
-        ask_soon(app, READ, ()).await
+        ask(app, READ, ()).await
     }
 
     pub(crate) async fn is_covering(app: &AppHandle) -> Result<bool, IpcError> {

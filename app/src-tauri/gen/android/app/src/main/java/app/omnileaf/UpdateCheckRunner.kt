@@ -14,22 +14,35 @@ internal sealed interface CheckRun {
 
 internal class UpdateCheckRunner(
     val checking: UpdateChecking,
-    private val executor: Executor,
+    executor: Executor,
 ) {
-    private val waitingOnCheck = mutableListOf<(CheckRun) -> Unit>()
+    private val manual = SharedCheck(executor, checking::check)
+    private val due = SharedCheck(executor, checking::checkIfDue)
 
-    fun check(answer: (CheckRun) -> Unit) {
+    fun check(answer: (CheckRun) -> Unit) = manual.ask(answer)
+
+    fun checkIfDue(answer: (CheckRun) -> Unit) = due.ask(answer)
+}
+
+/** Whoever asks while a check waits or runs gets its answer, so returning over and over on a slow network queues one check. */
+private class SharedCheck(
+    private val executor: Executor,
+    private val check: () -> CheckResult?,
+) {
+    private val waiting = mutableListOf<(CheckRun) -> Unit>()
+
+    fun ask(answer: (CheckRun) -> Unit) {
         val isFirstWaiting =
-            synchronized(waitingOnCheck) {
-                waitingOnCheck += answer
-                waitingOnCheck.size == 1
+            synchronized(waiting) {
+                waiting += answer
+                waiting.size == 1
             }
         if (!isFirstWaiting) return
         executor.execute {
             var answers = emptyList<(CheckRun) -> Unit>()
             val run =
                 try {
-                    attempt(checking::check)
+                    attempt(check)
                 } finally {
                     answers = takeWaiting()
                 }
@@ -37,12 +50,7 @@ internal class UpdateCheckRunner(
         }
     }
 
-    fun checkIfDue(answer: (CheckRun) -> Unit) {
-        executor.execute { answer(attempt(checking::checkIfDue)) }
-    }
-
-    private fun takeWaiting(): List<(CheckRun) -> Unit> =
-        synchronized(waitingOnCheck) { waitingOnCheck.toList().also { waitingOnCheck.clear() } }
+    private fun takeWaiting(): List<(CheckRun) -> Unit> = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
 }
 
 @Suppress("TooGenericExceptionCaught")

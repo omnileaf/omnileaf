@@ -64,8 +64,6 @@ mod elsewhere {
 
 #[cfg(target_os = "android")]
 mod android {
-    use std::time::Duration;
-
     use serde::{Serialize, de::DeserializeOwned};
     use tauri::{
         AppHandle, Manager, Wry,
@@ -81,7 +79,6 @@ mod android {
     const ACCESS: &str = "access";
     const ASK: &str = "ask";
     const REMEMBER_BACKUP_WORDS: &str = "rememberBackupWords";
-    const ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
 
     struct NotificationsPlugin(PluginHandle<Wry>);
 
@@ -91,8 +88,6 @@ mod android {
         NotRegistered,
         #[error("ask Android about notifications")]
         Plugin(#[from] PluginInvokeError),
-        #[error("Android took too long to answer about notifications")]
-        TimedOut,
     }
 
     pub(crate) fn plugin() -> TauriPlugin<Wry> {
@@ -106,14 +101,16 @@ mod android {
     }
 
     pub(super) async fn read(app: &AppHandle) -> Result<NotificationAccess, IpcError> {
-        answered_soon::<Standing>(call(app, ACCESS, ()))
-            .await
-            .map(|standing| standing.access)
+        standing(app, ACCESS).await
     }
 
     /// Waits for as long as the person takes to answer.
     pub(super) async fn ask(app: &AppHandle) -> Result<NotificationAccess, IpcError> {
-        call::<Standing>(app, ASK, ())
+        standing(app, ASK).await
+    }
+
+    async fn standing(app: &AppHandle, command: &str) -> Result<NotificationAccess, IpcError> {
+        call::<Standing>(app, command, ())
             .await
             .map(|standing| standing.access)
             .map_err(|error| IpcError::internal(&error))
@@ -123,15 +120,8 @@ mod android {
         app: &AppHandle,
         words: impl Serialize,
     ) -> Result<(), IpcError> {
-        answered_soon(call(app, REMEMBER_BACKUP_WORDS, words)).await
-    }
-
-    async fn answered_soon<Answer>(
-        answering: impl Future<Output = Result<Answer, NotificationsError>>,
-    ) -> Result<Answer, IpcError> {
-        tokio::time::timeout(ANSWER_TIMEOUT, answering)
+        call(app, REMEMBER_BACKUP_WORDS, words)
             .await
-            .unwrap_or(Err(NotificationsError::TimedOut))
             .map_err(|error| IpcError::internal(&error))
     }
 

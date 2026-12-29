@@ -128,17 +128,13 @@ mod android {
     }
 
     pub(crate) async fn read(app: &AppHandle) -> Result<UpdateNotices, IpcError> {
-        ask_soon(app, READ, ()).await
+        ask(app, READ, ()).await
     }
 
     pub(crate) async fn turn_on(app: &AppHandle) -> Result<UpdateNoticeTurning, IpcError> {
-        let plugin = registered(app)?;
-        plugin
-            .0
-            .run_mobile_plugin_async::<Turned>(TURN_ON, ())
+        ask::<Turned>(app, TURN_ON, ())
             .await
             .map(|turned| turned.turning)
-            .map_err(|error| IpcError::internal(&UpdateNoticesError::from(error)))
     }
 
     pub(crate) async fn turn_off(app: &AppHandle) -> Result<(), IpcError> {
@@ -152,12 +148,24 @@ mod android {
         let words = words
             .complete()
             .ok_or_else(|| IpcError::internal(&UpdateNoticesError::IncompleteWords))?;
-        ask_soon(app, REMEMBER_WORDS, words).await
+        ask(app, REMEMBER_WORDS, words).await
     }
 
     fn registered(app: &AppHandle) -> Result<tauri::State<'_, UpdateNoticesPlugin>, IpcError> {
         app.try_state::<UpdateNoticesPlugin>()
             .ok_or_else(IpcError::update_check_unavailable)
+    }
+
+    async fn ask<T: DeserializeOwned>(
+        app: &AppHandle,
+        command: &str,
+        args: impl Serialize,
+    ) -> Result<T, IpcError> {
+        registered(app)?
+            .0
+            .run_mobile_plugin_async::<T>(command, args)
+            .await
+            .map_err(|error| IpcError::internal(&UpdateNoticesError::from(error)))
     }
 
     async fn ask_soon<T: DeserializeOwned>(
