@@ -16,6 +16,7 @@ const SAVED_PAGE = 47;
 const OTHER_PAGE = 11;
 const PICTURE = { width: 32, height: 40 };
 const THREE_LINES = 90;
+const THREE_LINES_AT_TWICE_THE_SIZE = 168;
 
 async function openNotes(
   platform: Platform = "android",
@@ -38,6 +39,7 @@ function countSize(): number {
 }
 
 afterEach(() => {
+  document.documentElement.style.removeProperty("--system-font-scale");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -91,6 +93,15 @@ test("leaves room for three lines before the note grows", async () => {
 
   expect(empty).toBeGreaterThanOrEqual(THREE_LINES);
   expect(full).toBeCloseTo(empty, 0);
+});
+
+test("leaves room for three lines of the phone's own larger text", async () => {
+  document.documentElement.style.setProperty("--system-font-scale", "2");
+  await openNotes();
+
+  expect(
+    field().element().getBoundingClientRect().height,
+  ).toBeGreaterThanOrEqual(THREE_LINES_AT_TWICE_THE_SIZE);
 });
 
 test("shows a small picture of each saved page beside its number", async () => {
