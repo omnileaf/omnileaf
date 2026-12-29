@@ -699,6 +699,7 @@
   bind:clientHeight={spaceHeight}
   bind:clientWidth={spaceWidth}
   data-strip={isWaiting ? undefined : ""}
+  data-scroll-mark="none"
   style:--strip-artwork-filter={artworkFilter}
   class={[
     "absolute inset-none grid overflow-y-auto scroll-anchor-none desktop:scrollbar-none",

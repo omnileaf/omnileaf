@@ -811,6 +811,7 @@ async function animationsWithin(locator: Locator): Promise<string[]> {
       .getAnimations({ subtree: true })
       .filter(
         (animation) =>
+          animation.timeline === document.timeline &&
           animation.effect?.getComputedTiming().iterations !== Infinity,
       )
       .map((animation) => {
@@ -836,7 +837,10 @@ async function animationsWithin(locator: Locator): Promise<string[]> {
 async function finishAnimationsWithin(locator: Locator): Promise<void> {
   await locator.evaluate((element) => {
     for (const animation of element.getAnimations({ subtree: true })) {
-      if (animation.effect?.getComputedTiming().iterations !== Infinity) {
+      if (
+        animation.timeline === document.timeline &&
+        animation.effect?.getComputedTiming().iterations !== Infinity
+      ) {
         animation.finish();
       }
     }
@@ -957,6 +961,7 @@ function runningAnimations(page: Page): Promise<string[]> {
       .filter(
         (animation) =>
           animation.playState === "running" &&
+          animation.timeline === document.timeline &&
           animation.effect?.getComputedTiming().iterations !== Infinity,
       )
       .map((animation) => {

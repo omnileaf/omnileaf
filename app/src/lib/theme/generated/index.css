@@ -48,6 +48,7 @@
   --ease-pulse: var(--native-ease-pulse);
   --ease-in-out: var(--native-ease-in-out);
   --ease-steady: var(--native-ease-steady);
+  --delay-scroll-mark: var(--native-delay-scroll-mark);
   --delay-ready-check: var(--native-delay-ready-check);
   --delay-ready-leaf: var(--native-delay-ready-leaf);
   --delay-ready-shelf: var(--native-delay-ready-shelf);

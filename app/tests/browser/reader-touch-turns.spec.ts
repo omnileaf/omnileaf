@@ -637,6 +637,7 @@ async function slidesRunning(page: Page): Promise<number> {
         .filter(
           (animation) =>
             animation.playState === "running" &&
+            animation.timeline === document.timeline &&
             animation.effect?.getComputedTiming().iterations !== Infinity,
         ).length,
   );

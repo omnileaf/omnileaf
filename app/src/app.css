@@ -3263,7 +3263,89 @@
   initial-value: 1;
 }
 
+@property --scrolled-to {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --rested-at {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes scrolled-to {
+  to {
+    --scrolled-to: 1;
+  }
+}
+
+@keyframes scroll-mark-follow {
+  from {
+    clip-path: inset(0 0 calc(100% - var(--scroll-mark-length)) round 9999px);
+  }
+  to {
+    clip-path: inset(calc(100% - var(--scroll-mark-length)) 0 0 round 9999px);
+  }
+}
+
 @layer base {
+  :where(.sticky.z-series-bar) {
+    @variant android {
+      anchor-name: --pinned-bar;
+    }
+  }
+
+  /* Android's web view draws no scroll indicator inside a page, so a moving list draws its own; the place it rested at trails behind the place it is at, and the mark shows while the two differ. */
+  :where(.overflow-y-auto, .overflow-auto):where(
+    :not([data-fast-scroll], [data-state], [data-scroll-mark="none"])
+  ) {
+    @variant android {
+      @supports (animation-timeline: scroll()) and (anchor-scope: --scrolled) {
+        anchor-name: --scrolled;
+        anchor-scope: --scrolled, --pinned-bar;
+        scroll-timeline: --scrolled block;
+        animation: scrolled-to var(--ease-steady) both;
+        animation-timeline: --scrolled;
+
+        &::after {
+          --scroll-mark-length: min(72px, 36%);
+          --scrolled-to: inherit;
+          --rested-at: var(--scrolled-to);
+          content: "";
+          position: fixed;
+          position-anchor: --scrolled;
+          inset-block: anchor(inside);
+          inset-block-start: calc(
+            anchor(inside) + anchor-size(--pinned-bar block, 0px)
+          );
+          inset-inline-end: calc(anchor(inside) + 2px);
+          inline-size: 4px;
+          background: var(--native-color-on-control-disabled);
+          pointer-events: none;
+          opacity: min(
+            1,
+            1000000 *
+              max(
+                var(--scrolled-to) - var(--rested-at),
+                var(--rested-at) - var(--scrolled-to)
+              )
+          );
+          animation: scroll-mark-follow var(--ease-steady) both;
+          animation-timeline: --scrolled;
+          transition: --rested-at 0s var(--delay-scroll-mark);
+
+          @variant motion-safe {
+            transition:
+              --rested-at 0s var(--delay-scroll-mark),
+              opacity var(--transition-duration-fade) var(--ease-out);
+          }
+        }
+      }
+    }
+  }
+
   /* A tap scrolls its target into view clear of the report capture's bar, as a person scrolls a row out from under it. */
   * {
     scroll-padding-block-end: var(--report-capture-bar, 0px);

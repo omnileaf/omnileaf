@@ -1729,6 +1729,7 @@
   <div
     {@attach pansWhenFocused}
     {...panRegion}
+    data-scroll-mark="none"
     style:direction={fit === "original"
       ? isReversed
         ? "rtl"

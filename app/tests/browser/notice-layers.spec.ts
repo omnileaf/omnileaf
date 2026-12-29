@@ -36,7 +36,10 @@ async function settled(target: Locator): Promise<void> {
   await expect
     .poll(() =>
       target.evaluate(
-        (element) => element.getAnimations({ subtree: true }).length,
+        (element) =>
+          element
+            .getAnimations({ subtree: true })
+            .filter(({ timeline }) => timeline === document.timeline).length,
       ),
     )
     .toBe(0);

@@ -231,7 +231,9 @@ async function barsInPlace(page: Page): Promise<void> {
       screen
         .getAnimations({ subtree: true })
         .filter(
-          ({ effect }) => effect?.getComputedTiming().iterations !== Infinity,
+          ({ effect, timeline }) =>
+            timeline === document.timeline &&
+            effect?.getComputedTiming().iterations !== Infinity,
         )
         .map(({ finished }) => finished),
     );
