@@ -5,6 +5,7 @@
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
+    ACCENT_CONFIRM_FILL,
     alertLook,
     CONTENT_DIALOG_PANEL,
   } from "#lib/components/ui/dialog/alert-look.ts";
@@ -46,6 +47,7 @@
   const FIELD =
     "android:max-medium:inline-android-dialog-field android:max-medium:min-inline-full android:max-medium:max-inline-full";
   const look = alertLook(currentPlatform());
+  const panel = cn(CONTENT_DIALOG_PANEL, look.surface, "overflow-y-auto");
   const fieldId = $props.id();
   const problemId = `${fieldId}-problem`;
 
@@ -95,9 +97,9 @@
   }
 >
   <ModalContent
-    wideClass={cn(CONTENT_DIALOG_PANEL, look.surface)}
+    wideClass={panel}
     phoneLook="dialog"
-    phoneClass={cn(CONTENT_DIALOG_PANEL, look.surface)}
+    phoneClass={panel}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
     onDismiss={onCancel}
@@ -170,6 +172,7 @@
               type="button"
               {...look.buttons.confirm}
               class={cn(
+                ACCENT_CONFIRM_FILL,
                 look.confirm,
                 "aria-disabled:opacity-60 android:max-medium:aria-disabled:text-native-on-control-disabled android:max-medium:aria-disabled:opacity-100",
               )}

@@ -78,18 +78,18 @@
       line={usesSafetyCopy ? "none" : isKeepingCopy ? "words" : "space"}
       class={["-mbs-xs", hasActions(job) ? "-mbe-xs" : "mbe-md"]}
     />
-    <p class={job === undefined ? "mbs-xs" : undefined}>
+    <p class={["medium:text-body", job === undefined && "mbs-xs"]}>
       {usesSafetyCopy
         ? m.backups_undo_preview_body()
         : m.backups_preview_body()}
     </p>
     {#if shown.current.readSince}
-      <p class="mbs-xs flex items-start gap-sm text-warning-text">
-        <TriangleAlert
-          size={WARNING_ICON_SIZE}
-          aria-hidden="true"
-          class="shrink-0"
-        />
+      <p
+        class="mbs-xs flex items-start gap-sm text-warning-text medium:text-body"
+      >
+        <span aria-hidden="true" class="flex shrink-0 items-center block-lh">
+          <TriangleAlert size={WARNING_ICON_SIZE} />
+        </span>
         <span>{m.backups_read_since()}</span>
       </p>
     {/if}

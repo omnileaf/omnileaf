@@ -69,7 +69,7 @@
   }
 >
   <ModalContent
-    wideClass="inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-xl text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
+    wideClass="inset-none m-auto flex flex-col gap-lg overflow-y-auto rounded-panel border border-dialog-edge bg-dialog p-xl text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
     phoneClass="gap-lg px-lg pbs-sheet-gap pbe-native-sheet-foot-bottom"
     onDismiss={() => {
       copy.close();
@@ -83,7 +83,7 @@
         <OutlinedField
           label={m.backups_copy_password()}
           labelFor={fieldId}
-          labelClass="bg-native-sheet"
+          labelClass="bg-native-sheet medium:bg-dialog"
           isInvalid={copy.isTooLong}
           isEmpty={copy.password === ""}
         >
@@ -140,7 +140,7 @@
             <OutlinedField
               label={m.backups_copy_confirm()}
               labelFor={confirmId}
-              labelClass="bg-native-sheet"
+              labelClass="bg-native-sheet medium:bg-dialog"
               isInvalid={copy.isMismatched}
               isEmpty={copy.confirmation === ""}
               {...copy.isMismatched ? { trailing: problemMark } : {}}
