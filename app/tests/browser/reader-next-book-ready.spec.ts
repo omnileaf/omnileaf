@@ -82,22 +82,26 @@ test.use({
   },
 });
 
+/** Notes each notice as the page changes, since frames stand still while the page's clock is held. */
 async function noteLoadingNotices(page: Page): Promise<void> {
   await page.addInitScript(
     ({ pattern, placeholder }) => {
       const loading = new RegExp(pattern);
       const seen: string[] = [];
       Object.assign(window, { loadingNoticesSeen: seen });
-      const lookEachFrame = (): void => {
+      new MutationObserver(() => {
         for (const element of document.querySelectorAll(`${placeholder} p`)) {
           const text = element.textContent.trim();
           if (loading.test(text) && element.checkVisibility()) {
             seen.push(text);
           }
         }
-        requestAnimationFrame(lookEachFrame);
-      };
-      requestAnimationFrame(lookEachFrame);
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["hidden"],
+      });
     },
     { pattern: LOADING_A_PAGE.source, placeholder: BOOK_LOADING },
   );
@@ -226,8 +230,10 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     page,
   }) => {
     await noteLoadingNotices(page);
+    await page.clock.install();
     await openTheBook(page);
     await turnToUpNext(page);
+    await pauseTheClock(page);
 
     await page.keyboard.press("ArrowRight");
 
