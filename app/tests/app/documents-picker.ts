@@ -11,6 +11,8 @@ const PICKERS: readonly unknown[] = [
   "com.android.documentsui",
   "com.google.android.documentsui",
 ];
+/** Longer than the list of roots takes to go, since a second tap would reach the files behind it. */
+const ROOT_ANSWERED_MS = 5_000;
 const BACK_KEY = 4;
 
 export function viewInPicker(id: string): string {
@@ -21,6 +23,7 @@ const LIST = xpath(viewInPicker("dir_list"));
 /** Holds Save or Use this folder over the end of the list, in every picker but the Open one. */
 const ANSWER_BAR = xpath(viewInPicker("container_save"));
 
+const ROOTS = xpath(viewInPicker("roots_list"));
 const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
 const DOCUMENTS_CRUMB = `${viewInPicker("breadcrumb_text")}[@text='Documents']`;
 const SAVE = xpath(
@@ -71,12 +74,38 @@ async function openSharedDocuments(session: Session): Promise<void> {
   await tapInPicker(session, "Documents");
 }
 
+/** Opens a root by its row, tapped again only while the list of roots stays in front, since the picker draws that list anew whenever storage changes and loses a tap under way. */
+export async function openListedRoot(
+  session: Session,
+  root: Locator,
+): Promise<void> {
+  await (await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS)).click();
+  await session.waitFor(root);
+  let tapAt = 0;
+  await pollUntil(
+    async () => {
+      if ((await session.findWithin(ROOTS, 0)) === undefined) {
+        return true;
+      }
+      if (performance.now() >= tapAt) {
+        const row = await session.findWithin(root, 0);
+        if (row !== undefined) {
+          await row.clickUnlessStale();
+          tapAt = performance.now() + ROOT_ANSWERED_MS;
+        }
+      }
+      return undefined;
+    },
+    PICKER_TIMEOUT_MS,
+    "the picker to open a root",
+  );
+}
+
 export async function openRootInPicker(
   session: Session,
   root: string,
 ): Promise<void> {
-  await (await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS)).click();
-  await (await session.waitFor(pickerRoot(root))).click();
+  await openListedRoot(session, pickerRoot(root));
 }
 
 export async function openFolderInPicker(
