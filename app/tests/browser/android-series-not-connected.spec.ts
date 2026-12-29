@@ -8,8 +8,10 @@ import {
   boxOf,
   EXPANDED_MIN_WIDTH,
   expect,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
   rescanning,
+  setTextScale,
   test,
 } from "./fixtures.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
@@ -392,94 +394,147 @@ test.describe(
 
 const AWAY_VOLUMES = new SectionShelf(volumes(1, 2, 3));
 const HELD_LONG_ENOUGH_MS = 800;
+const SUBPIXEL = 0.5;
+const COVERS_SHOWN_ON = [
+  { screen: "phone", size: { width: PHONE_WIDTH, height: 844 } },
+  { screen: "tablet", size: { width: 820, height: 1180 } },
+  { screen: "tablet held sideways", size: { width: 1180, height: 820 } },
+] as const;
 
-test.describe(
-  "the volume covers of a series that isn't connected",
-  { tag: "@native" },
-  () => {
-    const shelf = AWAY_VOLUMES.backend();
-    test.use({
-      backend: {
-        ...shelf,
-        seriesOverview: async (id) => ({
-          ...(await shelf.seriesOverview(id)),
-          connection: { kind: "notConnected" },
-        }),
-        seriesBooks: async (id, listing, after) => {
-          const listed = await shelf.seriesBooks(id, listing, after);
-          return {
-            ...listed,
-            books: listed.books.map((book) => ({
-              ...book,
-              file: { kind: "notConnected" as const },
-            })),
-          };
+for (const { screen, size } of COVERS_SHOWN_ON) {
+  test.describe(
+    `the volume covers of a series that isn't connected on an Android ${screen}`,
+    { tag: "@native" },
+    () => {
+      const shelf = AWAY_VOLUMES.backend();
+      test.use({
+        viewport: size,
+        backend: {
+          ...shelf,
+          seriesOverview: async (id) => ({
+            ...(await shelf.seriesOverview(id)),
+            connection: { kind: "notConnected" },
+          }),
+          seriesBooks: async (id, listing, after) => {
+            const listed = await shelf.seriesBooks(id, listing, after);
+            return {
+              ...listed,
+              books: listed.books.map((book) => ({
+                ...book,
+                file: { kind: "notConnected" as const },
+              })),
+            };
+          },
         },
-      },
-    });
-
-    function volumeCovers(page: Page): Locator {
-      return page.getByRole("list", { name: "Volumes" }).getByRole("listitem");
-    }
-
-    test.beforeEach(async ({ page, platform }) => {
-      test.skip(platform !== "android", "Android's Not connected look");
-      await page.goto(`/series/${SERIES_ID}`);
-      await expect(volumeCovers(page)).toHaveCount(3);
-    });
-
-    test("dims each cover and tags it, as the book rows do", async ({
-      page,
-    }) => {
-      const first = volumeCovers(page).first();
-      const cover = first.locator("[data-pickable-link] > span").first();
-
-      expect(
-        await cover.evaluate((element) => ({
-          fill: getComputedStyle(element).backgroundColor,
-          wrong: [...element.children].filter(
-            (part) =>
-              getComputedStyle(part).opacity !==
-              (part.hasAttribute("data-read-mark") ? "1" : "0.45"),
-          ).length,
-        })),
-      ).toEqual({
-        fill: expect.stringMatching(/0\.45\)$/),
-        wrong: 0,
       });
-      await expect(first.getByText("Not connected")).toBeVisible();
-    });
 
-    test("says why instead of opening a volume that isn't connected", async ({
-      page,
-    }) => {
-      const first = volumeCovers(page)
-        .first()
-        .getByRole("button", { name: /^Volume 1.*Not connected$/u });
+      function volumeCovers(page: Page): Locator {
+        return page
+          .getByRole("list", { name: "Volumes" })
+          .getByRole("listitem");
+      }
 
-      await first.click();
+      test.beforeEach(async ({ page, platform }) => {
+        test.skip(platform !== "android", "Android's Not connected look");
+        await page.goto(`/series/${SERIES_ID}`);
+        await expect(volumeCovers(page)).toHaveCount(3);
+      });
 
-      await expect(notice(page, "Volume 1 isn’t connected")).toContainText(
-        "It can’t be opened until its folder or drive is back.",
-      );
-      expect(new URL(page.url()).pathname).toBe(`/series/${SERIES_ID}`);
-    });
+      test("dims each cover and tags it, as the book rows do", async ({
+        page,
+      }) => {
+        const first = volumeCovers(page).first();
+        const cover = first.locator("[data-pickable-link] > span").first();
 
-    test("still starts picking from a cover held while it isn't connected", async ({
-      page,
-    }) => {
-      const touch = { pointerType: "touch", pointerId: 3, isPrimary: true };
-      await page.clock.install();
-      await volumeCovers(page)
-        .first()
-        .getByRole("button")
-        .first()
-        .dispatchEvent("pointerdown", touch);
-      await page.clock.runFor(HELD_LONG_ENOUGH_MS);
+        expect(
+          await cover.evaluate((element) => ({
+            fill: getComputedStyle(element).backgroundColor,
+            wrong: [...element.children].filter(
+              (part) =>
+                getComputedStyle(part).opacity !==
+                (part.hasAttribute("data-read-mark") ? "1" : "0.45"),
+            ).length,
+          })),
+        ).toEqual({
+          fill: expect.stringMatching(/0\.45\)$/),
+          wrong: 0,
+        });
+        await expect(first.getByText("Not connected")).toBeVisible();
+      });
 
-      await expect(
-        volumeCovers(page).first().getByRole("checkbox"),
-      ).toBeChecked();
-    });
-  },
-);
+      for (const textScale of [1, LARGEST_TEXT_SCALE]) {
+        test(`keeps each cover and its tag as wide as its place at text scale ${String(textScale)}`, async ({
+          page,
+        }) => {
+          await setTextScale(page, textScale);
+          await page.reload();
+          await expect(volumeCovers(page)).toHaveCount(3);
+          const place = await boxOf(volumeCovers(page).first());
+          const tile = volumeCovers(page).first();
+
+          const cover = await boxOf(
+            tile.locator("[data-pickable-link] > span").first(),
+          );
+          const tag = await boxOf(tile.getByText("Not connected"));
+
+          expect(cover.x).toBeCloseTo(place.x, 0);
+          expect(cover.width).toBeCloseTo(place.width, 0);
+          expect(tag.x + tag.width).toBeLessThanOrEqual(
+            place.x + place.width + SUBPIXEL,
+          );
+        });
+      }
+
+      if (screen !== "phone") {
+        for (const textScale of [1, LARGEST_TEXT_SCALE]) {
+          test(`keeps the words inside each tag at text scale ${String(textScale)}`, async ({
+            page,
+          }) => {
+            await setTextScale(page, textScale);
+            await page.reload();
+            await expect(volumeCovers(page)).toHaveCount(3);
+
+            const spill = await volumeCovers(page)
+              .first()
+              .getByText("Not connected")
+              .evaluate((tag) => tag.scrollWidth - tag.clientWidth);
+
+            expect(spill).toBeLessThanOrEqual(0);
+          });
+        }
+      }
+
+      test("says why instead of opening a volume that isn't connected", async ({
+        page,
+      }) => {
+        const first = volumeCovers(page)
+          .first()
+          .getByRole("button", { name: /^Volume 1.*Not connected$/u });
+
+        await first.click();
+
+        await expect(notice(page, "Volume 1 isn’t connected")).toContainText(
+          "It can’t be opened until its folder or drive is back.",
+        );
+        expect(new URL(page.url()).pathname).toBe(`/series/${SERIES_ID}`);
+      });
+
+      test("still starts picking from a cover held while it isn't connected", async ({
+        page,
+      }) => {
+        const touch = { pointerType: "touch", pointerId: 3, isPrimary: true };
+        await page.clock.install();
+        await volumeCovers(page)
+          .first()
+          .getByRole("button")
+          .first()
+          .dispatchEvent("pointerdown", touch);
+        await page.clock.runFor(HELD_LONG_ENOUGH_MS);
+
+        await expect(
+          volumeCovers(page).first().getByRole("checkbox"),
+        ).toBeChecked();
+      });
+    },
+  );
+}

@@ -54,9 +54,7 @@
     phoneOf(platform, width.current) === "android",
   );
   const marksPicks = $derived(!isAndroidPhone);
-  const marksAway = $derived(
-    isAndroidPhone && marksBooksNotConnected(platform),
-  );
+  const marksAway = marksBooksNotConnected(platform);
   const pickOrder = () => pickKeysOf(tiles);
 
   function shownCover(book: SeriesBook): ShownCover {

@@ -53,7 +53,7 @@ const SHADCN_TILE: SectionTileLook = {
 
 const ANDROID_TILE: SectionTileLook = {
   cell: "max-medium:flex max-medium:flex-col max-medium:block-full",
-  link: `${TILE_LINK} gap-cover-caption max-medium:gap-sm rounded-native-cover ${ANDROID_PICKED_TILE}`,
+  link: `${TILE_LINK} gap-cover-caption max-medium:gap-sm rounded-native-cover medium:inline-full ${ANDROID_PICKED_TILE}`,
   cover: `${COVER_BOX} rounded-native-cover`,
   progressRow: "contents max-medium:flex max-medium:block-progress-thin",
   caption: `${CAPTION} max-medium:gap-xs`,
@@ -65,7 +65,8 @@ const ANDROID_TILE: SectionTileLook = {
   title: `truncate text-native-tile-title/native-tile-title font-native-tile-title tracking-native-tile-title ${ANDROID_PICKED_CAPTION}`,
   meta: `truncate text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta text-muted ${ANDROID_PICKED_CAPTION}`,
   away: "bg-chip/45 has-[>img:not([data-failed])]:bg-transparent *:not-data-read-mark:not-data-[slot=badge]:opacity-45",
-  awayTag: "self-start max-inline-full px-xs",
+  awayTag:
+    "self-start max-inline-full px-xs medium:rounded-control medium:whitespace-normal",
 };
 
 const SECTION_TILE_LOOKS = {
