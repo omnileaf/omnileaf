@@ -48,6 +48,8 @@ const STARTED_ON_14: WireOpening = {
   startPage: 13,
 };
 
+const LIGHT_ON = { isOn: true, brightness: 50, warmth: 30 };
+
 const LONG_STRIP = {
   [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
 };
@@ -84,6 +86,10 @@ const toolbar = (page: Page): Locator =>
 const settings = (page: Page): Locator =>
   page.getByRole("complementary", { name: "Reading settings" });
 
+const lightSwitch = (page: Page): Locator =>
+  settings(page).getByRole("switch", { name: "Light", exact: true });
+const lightOnThePage = (page: Page): Locator =>
+  page.locator(".bg-reader-warmth");
 async function openSettings(page: Page): Promise<Locator> {
   await pressControl(page.getByRole("button", { name: "Reading settings" }));
   await expect(settings(page)).toBeVisible();
@@ -396,6 +402,75 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
 
         await expect(toolbar(page)).toBeVisible();
       });
+
+      test("turns the light off and on above its sliders, which keep their values", async ({
+        page,
+      }) => {
+        await openReader(page, { light: LIGHT_ON });
+        const panel = await openSettings(page);
+        const brightness = panel.getByRole("slider", { name: "Brightness" });
+        await expect(lightSwitch(page)).toBeChecked();
+        await expect(lightOnThePage(page)).not.toHaveCount(0);
+        expect(await bottomOf(lightSwitch(page))).toBeLessThanOrEqual(
+          (await boxOf(brightness)).y,
+        );
+
+        await lightSwitch(page).tap();
+        await expect(lightSwitch(page)).not.toBeChecked();
+        await expect(lightOnThePage(page)).toHaveCount(0);
+        await expect(brightness).toHaveValue("50");
+        await expect(panel.getByRole("slider", { name: "Warmth" })).toHaveValue(
+          "30",
+        );
+
+        await lightSwitch(page).tap();
+        await expect(lightOnThePage(page)).not.toHaveCount(0);
+        expect(await accessibilityViolations(page)).toEqual([]);
+      });
+
+      test("shows the light on once a slider has turned it on", async ({
+        page,
+      }) => {
+        await openReader(page);
+        const panel = await openSettings(page);
+        await expect(lightSwitch(page)).not.toBeChecked();
+        await panel.getByRole("slider", { name: "Brightness" }).fill("60");
+
+        await expect(lightSwitch(page)).toBeChecked();
+      });
+
+      test("turns a long strip's light off", async ({ page }) => {
+        await openReader(page, { light: LIGHT_ON }, LONG_STRIP);
+        const panel = await openSettings(page);
+        await expect(lightOnThePage(page)).toHaveCount(1);
+        await lightSwitch(page).tap();
+
+        await expect(lightSwitch(page)).not.toBeChecked();
+        await expect(lightOnThePage(page)).toHaveCount(0);
+        await expect(
+          panel.getByRole("slider", { name: "Brightness" }),
+        ).toHaveValue("50");
+      });
+
+      for (const strip of [{}, LONG_STRIP]) {
+        const mode = strip === LONG_STRIP ? "a long strip" : "pages";
+        test(`fits the light's switch at the largest text in ${mode}`, async ({
+          page,
+        }) => {
+          await setTextScale(page, LARGEST_TEXT_SCALE);
+          await openReader(page, {}, strip);
+          await openSettings(page);
+          await lightSwitch(page).scrollIntoViewIfNeeded();
+          await lightSwitch(page).tap();
+
+          await expect(lightSwitch(page)).toBeChecked();
+          expect(await endOf(lightSwitch(page))).toBeLessThanOrEqual(
+            tablet.width,
+          );
+          expect(await sidewaysOverflow(page)).toEqual([]);
+          expect(await accessibilityViolations(page)).toEqual([]);
+        });
+      }
     });
   }
 
@@ -406,5 +481,6 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
 
     await expect(settings(page)).toBeVisible();
     await expect(settings(page).getByRole("tab")).toHaveCount(0);
+    await expect(lightSwitch(page)).toHaveCount(0);
   });
 });

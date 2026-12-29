@@ -313,6 +313,19 @@
   <VolumeKeysSwitch {settings} look={switchRow} />
 {/snippet}
 
+{#snippet lightSwitch()}
+  {#if chrome.isOnAndroidTablet}
+    <SheetSwitchRow
+      label={m.reader_light()}
+      isOn={look.light.isOn}
+      look={switchRow}
+      onToggle={(isOn: boolean) => {
+        settings.change("light", { ...look.light, isOn });
+      }}
+    />
+  {/if}
+{/snippet}
+
 {#snippet pagedLightRows()}
   <LightSliders
     layout={content.sliders}
@@ -328,6 +341,7 @@
     <legend class="contents">
       <span class={content.heading}>{m.reader_light_title()}</span>
     </legend>
+    {@render lightSwitch()}
     {#if content.lightCard === ""}
       {@render pagedLightRows()}
     {:else}
@@ -370,6 +384,7 @@
 {/snippet}
 
 {#snippet stripLight()}
+  {@render lightSwitch()}
   <LightSliders
     layout={content.sliders}
     showsWarmth={false}
