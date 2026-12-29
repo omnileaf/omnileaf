@@ -4,6 +4,7 @@ import type { ItemLook } from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { isPhone } from "#lib/page/platform.ts";
+import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
 import { GROUP_PLATE } from "#lib/page/plates.ts";
 
 export interface JumpListLook {
@@ -101,7 +102,17 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
   ios: {
     ...PHONE_LOOK,
     list: cn(PHONE_LOOK.list, "mx-lg border", GROUP_PLATE),
-    currentTitle: "text-native-on-jump-current",
+    rowLayout: "grid grid-cols-setting-grid content-center gap-x-md gap-y-none",
+    titleLine: "col-start-1 flex items-center gap-sm min-inline-none",
+    bookmark: "text-accent",
+    currentTitle: "font-semibold! text-native-on-jump-current",
+    readTitle: "",
+    readingBadge: `bg-transparent px-none ${GROUPED_FOOTNOTE_TYPE}`,
+    hasKitIcons: true,
+    detail: "col-start-1 flex items-center gap-xs",
+    detailIcon: "shrink-0 block-md inline-md",
+    progress:
+      "col-start-2 row-span-2 row-start-1 self-center block-xs inline-history-bar",
     sheetList: "flex-1 overflow-y-auto pbs-md pbe-sheet-bottom",
   },
   android: {

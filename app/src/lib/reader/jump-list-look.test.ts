@@ -19,7 +19,7 @@ const LONG_TITLE =
   "Chapter 148 · The Harbour Gate at Night, Where the Lanterns Burn";
 const DETAIL_ICON = 16;
 const ANDROID_BAR = { width: 120, gapAbove: 8 };
-const SHARED_BAR_WIDTH = 160;
+const IPHONE_BAR_WIDTH = 56;
 
 const ListWithAppContext = WithAppContext<{
   platform: Platform;
@@ -124,10 +124,14 @@ test("draws Android's current row bar 120 wide, 8 under its page line", async ()
   expect(bar.top - lineAbove.bottom).toBeCloseTo(ANDROID_BAR.gapAbove, 0);
 });
 
-test("keeps the iPhone's current row bar at the shared 160", async () => {
+test("draws the iPhone's current row bar 56 wide, beside its page line", async () => {
   await openList("ios");
 
-  expect(currentRowBar().bar.width).toBeCloseTo(SHARED_BAR_WIDTH, 0);
+  const { bar, lineAbove } = currentRowBar();
+
+  expect(bar.width).toBeCloseTo(IPHONE_BAR_WIDTH, 0);
+  expect(bar.top).toBeLessThan(lineAbove.bottom);
+  expect(bar.left).toBeGreaterThanOrEqual(lineAbove.right);
 });
 
 test("moves Android's Reading badge under a title too long to share its line", async () => {
@@ -162,11 +166,11 @@ test("draws Android's check and bookmark as 16 Material icons", async () => {
   }
 });
 
-test("keeps the iPhone's muted read title and Lucide check", async () => {
+test("keeps the iPhone's read title in the strong ink beside the kit's own check", async () => {
   await openList("ios");
 
-  expect(getComputedStyle(rowTitle("Volume 1")).color).not.toBe(
+  expect(getComputedStyle(rowTitle("Volume 1")).color).toBe(
     getComputedStyle(rowTitle("Volume 3")).color,
   );
-  expect(document.querySelector("li a [data-icon]")).toBeNull();
+  expect(document.querySelector("li a [data-icon='check']")).not.toBeNull();
 });
