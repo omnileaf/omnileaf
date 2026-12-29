@@ -44,8 +44,8 @@
     "first-launch": {
       section: "gap-sm",
       title:
-        "font-semibold touch:medium:text-label touch:medium:text-muted desktop:text-footnote desktop:text-muted touch:max-medium:text-label ios:max-medium:font-bold android:max-medium:font-medium",
-      hint: "order-last text-footnote text-muted android:max-medium:text-native-first-launch-note/native-first-launch-note android:max-medium:font-native-first-launch-note android:max-medium:tracking-native-first-launch-note",
+        "font-semibold ios:medium:text-muted desktop:text-footnote desktop:text-muted touch:text-label ios:max-medium:font-bold android:font-medium",
+      hint: "order-last text-footnote text-muted android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note",
       control: "",
     },
     "setup-row": {

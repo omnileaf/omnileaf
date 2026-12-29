@@ -65,6 +65,10 @@
   const width = new WindowWidth();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
   const android = androidListLook();
+  const drawsPhoneRow = $derived(
+    android.isOn &&
+      (isOwnCard || phoneOf(platform, width.current) === "android"),
+  );
   const look = $derived(
     android.isOn ? LOOKS.android : isNative ? LOOKS.ios : LOOKS.standard,
   );
@@ -112,7 +116,8 @@
   look={android.isOn ? "row" : isNative ? "row-static" : "folder"}
   class={[
     isOwnCard && "windows:py-md windows:pe-lg",
-    android.isOn && "flex-wrap items-start gap-y-sm android:max-medium:py-md",
+    android.isOn && "flex-wrap items-start gap-y-sm",
+    drawsPhoneRow && "py-md",
   ]}
 >
   {#if look === LOOKS.android}
@@ -123,9 +128,8 @@
         name={folder.kind === "home" ? "house" : "folder"}
         class={[
           "shrink-0",
-          status === undefined
-            ? "android:max-medium:text-muted"
-            : "android:max-medium:text-danger",
+          drawsPhoneRow &&
+            (status === undefined ? "text-muted" : "text-danger"),
         ]}
       />
       {@render words()}
@@ -151,7 +155,10 @@
   {#if android.isOn}
     <span
       {@attach actionsFollow}
-      class="ms-auto flex items-center self-center android:max-medium:gap-sm android:max-medium:self-start"
+      class={[
+        "ms-auto flex items-center",
+        drawsPhoneRow ? "gap-sm self-start" : "self-center",
+      ]}
     >
       {@render action?.()}
     </span>
@@ -168,7 +175,7 @@
       class={[
         look.description,
         breaksAnywhere && "wrap-anywhere",
-        status !== undefined && "android:max-medium:text-danger",
+        status !== undefined && drawsPhoneRow && "android:text-danger",
       ]}
     >
       {#if leadStatus !== undefined}<span>{leadStatus}</span>{SEPARATOR}{/if}
@@ -183,7 +190,7 @@
         class={[
           look.detail,
           breaksAnywhere && "wrap-anywhere",
-          "android:max-medium:text-danger",
+          drawsPhoneRow && "android:text-danger",
         ]}
       >
         {statusLine}
