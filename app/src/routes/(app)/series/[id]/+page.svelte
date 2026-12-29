@@ -112,7 +112,6 @@
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
   import { partlyConnectedWording } from "#lib/series/partly-connected.ts";
   import type { LabelsFrom } from "#lib/library/series-selection.ts";
-  import IosLabelSeriesSheet from "#lib/library/IosLabelSeriesSheet.svelte";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import { showFolderLabel, showSeriesFolder } from "#lib/page/show-file.ts";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
@@ -360,9 +359,6 @@
   let keepsLabels = $state(returnedTo?.keepsLabels ?? false);
   let isLabelling = $state(false);
   let labelsFrom = $state<LabelsFrom>("categories");
-  const LabelEditor = $derived(
-    phone === "ios" ? IosLabelSeriesSheet : LabelSeriesDialog,
-  );
   const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
   $effect(() => {
@@ -975,7 +971,7 @@
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
 
 {#if foundId !== undefined}
-  <LabelEditor
+  <LabelSeriesDialog
     bind:isOpen={isLabelling}
     series={[foundId]}
     from={labelsFrom}

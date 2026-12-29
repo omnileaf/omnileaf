@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { crossTo, NARROW_WINDOW, WIDE_WINDOW } from "./cross-width.ts";
 import {
   expectTheFailureSaidIn,
   notices,
@@ -225,6 +226,36 @@ test.describe("saving a pending tag in the sample library", () => {
     },
   );
 });
+
+for (const [field, applies] of [
+  ["New category", "categoriesCreated"],
+  ["Add a tag", "tagsAdded"],
+] as const) {
+  test(
+    `goes on typing in ${field} while the window crosses a width`,
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(NARROW_WINDOW);
+      await page.goto(`/series/${SERIES_ID}`);
+      const dialog = await openLabels(page);
+      const typed = dialog.getByRole("textbox", { name: field });
+      await typed.click();
+      await page.keyboard.type("Night");
+
+      await crossTo(page, WIDE_WINDOW, dialog);
+      await expect(typed).toBeFocused();
+      await page.keyboard.type(" at");
+      await crossTo(page, NARROW_WINDOW, dialog);
+      await expect(typed).toBeFocused();
+      await page.keyboard.type(" sea");
+      await expect(typed).toHaveValue("Night at sea");
+      await dialog.getByRole("button", { name: "Done" }).click();
+
+      await expect(dialog).toBeHidden();
+      expect(applied).toMatchObject([{ [applies]: ["Night at sea"] }]);
+    },
+  );
+}
 
 test(
   "retries a failed save with the same pending category and tag",
