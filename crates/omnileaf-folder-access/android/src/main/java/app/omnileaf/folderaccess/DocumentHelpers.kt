@@ -28,13 +28,14 @@ internal class HelperEnded(
     cause: Exception? = null,
 ) : Exception("the process that reads documents ended", cause)
 
-/** A process that reads documents for this one, named by the numbers of their descriptors here. */
+/** A process that reads and writes documents for this one, named by the numbers of their descriptors here. */
 internal interface DocumentHelper {
     val hasEnded: Boolean
 
     suspend fun serve(
         document: Int,
         answers: Int,
+        work: HelperWork,
     )
 
     fun end()
@@ -56,11 +57,12 @@ internal class DocumentHelpers(
         app: String,
         document: Int,
         answers: Int,
+        work: HelperWork = HelperWork.READ,
     ) {
         try {
-            helperOf(app).serve(document, answers)
+            helperOf(app).serve(document, answers, work)
         } catch (_: HelperEnded) {
-            helperOf(app).serve(document, answers)
+            helperOf(app).serve(document, answers, work)
         }
     }
 
@@ -78,6 +80,14 @@ internal class DocumentHelpers(
                         }
                     }
                 }
+        }
+    }
+
+    fun end(app: String) {
+        synchronized(kept) {
+            val ended = kept.remove(app) ?: return
+            ended.ending?.cancel()
+            ended.helper.end()
         }
     }
 
@@ -115,6 +125,7 @@ internal class IsolatedHelper(
     override suspend fun serve(
         document: Int,
         answers: Int,
+        work: HelperWork,
     ) {
         val helper = withTimeoutOrNull(STARTING_BOUND) { connected.await() }
         if (helper == null) {
@@ -126,7 +137,7 @@ internal class IsolatedHelper(
             for (descriptor in listOf(document, answers)) {
                 ParcelFileDescriptor.fromFd(descriptor).use { files.writeFileDescriptor(it.fileDescriptor) }
             }
-            helper.transact(SERVE_DOCUMENT, files, null, IBinder.FLAG_ONEWAY)
+            helper.transact(work.code, files, null, IBinder.FLAG_ONEWAY)
         } catch (error: RemoteException) {
             end()
             throw HelperEnded(error)

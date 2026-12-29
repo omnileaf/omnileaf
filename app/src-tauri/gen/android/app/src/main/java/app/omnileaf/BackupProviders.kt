@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import app.omnileaf.folderaccess.transferLimit
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -17,6 +18,7 @@ internal class BackupProviders(
 ) {
     private val packages = context.packageManager
     private val resolver = context.contentResolver
+    private val files = DocumentFiles(context.applicationContext)
 
     fun placeOf(saved: Uri): SavedPlace {
         val authority = saved.authority.orEmpty()
@@ -37,7 +39,7 @@ internal class BackupProviders(
         return timedCopy(
             steps,
             transferLimit(minOf(listed ?: limit, limit)),
-            { transferBackup(limit, { resolver.openInputStream(document)?.let(progress::counting) }, { staged.outputStream() }) },
+            { transferBackup(limit, { files.read(document)?.let(progress::counting) }, { staged.outputStream() }) },
             { staged.delete() },
         )
     }

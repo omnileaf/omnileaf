@@ -64,10 +64,19 @@ async function openSharedDocuments(session: Session): Promise<void> {
     await documents.click();
     return;
   }
-  const storage = await adbShell("getprop", "ro.product.model");
-  await (await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS)).click();
-  await (await session.waitFor(pickerRoot(storage))).click();
+  await openRootInPicker(
+    session,
+    await adbShell("getprop", "ro.product.model"),
+  );
   await tapInPicker(session, "Documents");
+}
+
+export async function openRootInPicker(
+  session: Session,
+  root: string,
+): Promise<void> {
+  await (await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS)).click();
+  await (await session.waitFor(pickerRoot(root))).click();
 }
 
 export async function openFolderInPicker(

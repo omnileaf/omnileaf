@@ -1,10 +1,8 @@
 package app.omnileaf
 
 import android.content.Context
-import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.system.Os
 import java.io.Closeable
 import java.io.InputStream
 import java.io.OutputStream
@@ -85,7 +83,7 @@ internal class ResolverAccess(
     private val uri: Uri,
     context: Context,
 ) : DocumentAccess {
-    private val resolver = context.contentResolver
+    private val files = DocumentFiles(context)
     private val providers = BackupProviders(context)
     private val documentId = reached { DocumentsContract.getDocumentId(uri) }
 
@@ -93,30 +91,13 @@ internal class ResolverAccess(
 
     override fun listedSize() = providers.sizeOf(uri)
 
-    override fun fileSize() = resolver.openFileDescriptor(uri, "r")?.use { it.statSize }?.takeIf { it >= 0 }
+    override fun fileSize() = files.sizeOf(uri)
 
-    override fun openToRead() = resolver.openInputStream(uri)
+    override fun openToRead() = files.read(uri)
 
-    override fun openToWrite() = open("w")
+    override fun openToWrite() = files.open(uri, "w")
 
-    override fun openToReplace() = open("wt")
-
-    private fun open(mode: String): OpenedDocument? = resolver.openAssetFileDescriptor(uri, mode)?.let(::DescribedDocument)
+    override fun openToReplace() = files.open(uri, "wt")
 
     override fun delete() = providers.delete(uri)
-}
-
-private class DescribedDocument(
-    private val opened: AssetFileDescriptor,
-) : OpenedDocument {
-    private val file = opened.parcelFileDescriptor
-    private val size = file.statSize
-
-    override val isRegularFile = size >= 0
-
-    override fun empty() = Os.ftruncate(file.fileDescriptor, 0)
-
-    override fun output() = syncedOutput(opened.createOutputStream(), size) { file.fileDescriptor.sync() }
-
-    override fun close() = opened.close()
 }

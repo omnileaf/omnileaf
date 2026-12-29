@@ -5,8 +5,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.InputStream
 import java.time.Duration
 
@@ -93,6 +91,7 @@ internal data class BackupTree(
 /** The documents a backup run reads and writes in the folder backups go to. */
 internal class BackupDocuments(
     private val resolver: ContentResolver,
+    private val files: DocumentFiles,
 ) {
     /** Writes the bytes as a new document and reads them back; a document that fails any step is deleted. */
     fun put(
@@ -127,7 +126,7 @@ internal class BackupDocuments(
     fun read(
         document: Uri,
         limit: Long,
-    ): ByteArray? = resolver.openInputStream(document)?.use { startOf(it, limit, resolver.listedSize(document)) }
+    ): ByteArray? = files.read(document)?.use { startOf(it, limit, resolver.listedSize(document)) }
 
     /** The folder that holds the backups, or null when a home folder has no Backups folder yet. */
     fun existing(folder: BackupTree): Uri? = if (folder.isChosen) folder.top else existingBackupsIn(folder.top)
@@ -176,16 +175,7 @@ internal class BackupDocuments(
         bytes: ByteArray,
     ): Put =
         try {
-            resolver.openFileDescriptor(document, "rw")?.use { opened ->
-                FileOutputStream(opened.fileDescriptor).run {
-                    write(bytes)
-                    flush()
-                }
-                opened.fileDescriptor.sync()
-                val reading = FileInputStream(opened.fileDescriptor)
-                reading.channel.position(0)
-                if (sameStreams(bytes.inputStream(), reading)) Put.Written(document) else Put.Failed
-            } ?: Put.Failed
+            if (files.holdsOnceWritten(document, bytes)) Put.Written(document) else Put.Failed
         } catch (_: UnsupportedOperationException) {
             Put.Refused
         } catch (_: Exception) {

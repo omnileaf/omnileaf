@@ -104,6 +104,8 @@ androidComponents {
             variant.manifestPlaceholders.put("activityLabel", "Omnileaf Test")
             variant.sources.manifests.addStaticManifestFile("src/appTest/AndroidManifest.xml")
             variant.sources.kotlin?.addStaticSourceDirectory("src/appTest/java")
+            variant.sources.manifests.addStaticManifestFile("src/testCloud/AndroidManifest.xml")
+            variant.sources.kotlin?.addStaticSourceDirectory("src/testCloud/java")
         }
     }
 
@@ -130,6 +132,10 @@ androidComponents {
             }
         }
     }
+}
+
+detekt {
+    source.from("src/testCloud/java")
 }
 
 kotlin {
