@@ -622,6 +622,13 @@ test("fits both pages of a right-to-left spread and resets when layout changes",
   );
   await page.keyboard.press("Escape");
   await pageAtItsOwnSize(page);
+  await expect
+    .poll(async () => {
+      const screen = await boxOf(page.locator("body"));
+      const spread = await boxOf(image(page, 2));
+      return spread.x - (screen.x + screen.width / 2);
+    })
+    .toBeCloseTo(0, 0);
   const paintedLarge = await boxOf(image(page, 2));
   const paintedSmall = await boxOf(image(page, 3));
   expect(paintedLarge.width / paintedLarge.height).toBeCloseTo(1.5);
