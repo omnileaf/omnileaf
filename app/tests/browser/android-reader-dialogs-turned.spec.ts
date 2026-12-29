@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { PanelPreviewRequest } from "../../src/lib/ipc/bindings.ts";
+import { startAutoScroll } from "./auto-scroll.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
@@ -25,9 +26,11 @@ import {
 } from "./panel-export.ts";
 import {
   BOOK_ID,
+  openLongStrip,
   pressControl,
   READER_MORE,
   servePages,
+  tallStripBackend,
   waitForTheBook,
 } from "./reader-book.ts";
 import { textClippedUnmarked } from "./text-fit.ts";
@@ -307,6 +310,47 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
         const [{ x, y, pageWidth, pageHeight } = NOTHING_ASKED] = reviewed;
         expect((100 * x) / pageWidth).toBeCloseTo(from.left, 0);
         expect((100 * y) / pageHeight).toBeCloseTo(from.top, 0);
+      });
+
+      test.describe("while a long strip scrolls by itself", () => {
+        test.use({
+          backend: tallStripBackend(DEFAULT_BACKEND),
+          viewport: upright,
+        });
+
+        for (const scale of SCALES) {
+          test(`the speed's sheet stays a sheet with all of it in reach, with text at ${percent(scale)}`, async ({
+            page,
+          }) => {
+            await setTextScale(page, scale);
+            await page.clock.install();
+            await openLongStrip(page, {
+              "omnileaf.readerSettings.all": JSON.stringify({
+                autoScrollSpeed: "set",
+              }),
+            });
+            await startAutoScroll(page);
+            await button(page, "Auto scroll speed, 3 screens a minute").click();
+            const sheet = page.getByRole("dialog", {
+              name: "Auto scroll speed",
+            });
+            await page.clock.resume();
+            await settle(sheet);
+            await sheet.getByRole("slider").press("ArrowRight");
+
+            expect(await turnTo(page, sheet, sideways)).toBe(true);
+
+            const box = await boxOf(sheet);
+            expect(box.width).toBe(Math.min(WIDEST_SHEET, sideways.width));
+            expect(box.x).toBeCloseTo((sideways.width - box.width) / 2, 0);
+            expect(box.y + box.height).toBeCloseTo(sideways.height, 0);
+            await expect(sheet).toContainText("Screens a minute: 4");
+            const last = button(sheet, "Use the default (3)");
+            await last.scrollIntoViewIfNeeded();
+            await expectWholeOnScreen(page, [last, button(sheet, "Close")]);
+            expect(await textClippedUnmarked(page)).toEqual([]);
+          });
+        }
       });
 
       test.describe("the first time a book is opened", () => {

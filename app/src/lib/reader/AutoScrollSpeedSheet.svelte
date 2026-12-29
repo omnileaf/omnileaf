@@ -5,6 +5,7 @@
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import AutoScrollSpeedSetting from "./AutoScrollSpeedSetting.svelte";
@@ -28,10 +29,10 @@
   } = $props();
 
   const chrome = getReaderChrome();
-  const sheet = $derived(
-    autoScrollSpeedSheetLook(chrome.platform, chrome.width),
-  );
-  const content = $derived(autoScrollSpeedLook(chrome.platform, chrome.width));
+  const phone = new AndroidPhoneEitherWay();
+  const width = $derived(phone.isOn ? "compact" : chrome.width);
+  const sheet = $derived(autoScrollSpeedSheetLook(chrome.platform, width));
+  const content = $derived(autoScrollSpeedLook(chrome.platform, width));
 
   $effect(() => {
     if (!isOpen) {
@@ -50,6 +51,7 @@
   }}
 >
   <DrawerContent
+    keepsPhoneForm
     to="main"
     onDismiss={onClose}
     onCloseAutoFocus={(event: Event) => {
