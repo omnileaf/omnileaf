@@ -74,11 +74,13 @@
     <div class={GROUPED_GROUP_LOOK.group}>
       {#each draft.labels?.categories ?? [] as held (held.category.id)}
         {const choice = $derived(draft.choiceOf(held))}
-        <label class="flex items-center gap-md py-sm">
+        <label
+          class="flex items-center gap-md py-native-row-block min-block-native-row"
+        >
           <Checkbox
             disabled={editing.isSaving}
             class={[
-              "rounded-full aria-checked:border-transparent aria-checked:bg-native-button-primary",
+              "rounded-full border-muted aria-checked:border-transparent aria-checked:bg-native-button-primary",
               choice === "some" &&
                 "border-transparent bg-native-button-primary",
             ]}
@@ -111,12 +113,12 @@
       {/each}
       {#each draft.created as name (name)}
         <label
-          class="flex items-center gap-md py-sm"
+          class="flex items-center gap-md py-native-row-block min-block-native-row"
           {@attach confirmLabel("category", name)}
         >
           <Checkbox
             disabled={editing.isSaving}
-            class="rounded-full aria-checked:border-transparent aria-checked:bg-native-button-primary"
+            class="rounded-full border-muted aria-checked:border-transparent aria-checked:bg-native-button-primary"
             bind:checked={
               () => true,
               () => {
