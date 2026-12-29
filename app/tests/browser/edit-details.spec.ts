@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { Platform, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
 import { expectTheFailureSaidIn, notices } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { crossTo, NARROW_WINDOW, WIDE_WINDOW } from "./cross-width.ts";
 import {
   accessibilityViolations,
   boxesOverlap,
@@ -1077,33 +1078,18 @@ test.describe("on Android", () => {
 });
 
 test.describe("while the window crosses a width", { tag: "@native" }, () => {
-  const WIDE = { width: 1024, height: 800 };
-  const NARROW = { width: 500, height: 800 };
-
-  async function crossTo(
-    page: Page,
-    size: { width: number; height: number },
-    shown: Locator,
-  ): Promise<void> {
-    const before = await shown.elementHandle();
-    await page.setViewportSize(size);
-    await expect
-      .poll(() => before.evaluate((element) => element.isConnected))
-      .toBe(false);
-  }
-
   test("goes on typing in the summary, and leaves the title alone", async ({
     page,
   }) => {
-    await page.setViewportSize(WIDE);
+    await page.setViewportSize(WIDE_WINDOW);
     const shown = await openEditor(page);
     const summary = shown.getByRole("textbox", { name: "Summary" });
     await summary.fill("A storm");
 
-    await crossTo(page, NARROW, shown);
+    await crossTo(page, NARROW_WINDOW, shown);
     await expect(summary).toBeFocused();
     await page.keyboard.type(" at");
-    await crossTo(page, WIDE, shown);
+    await crossTo(page, WIDE_WINDOW, shown);
     await expect(summary).toBeFocused();
     await page.keyboard.type(" sea");
 
@@ -1116,7 +1102,7 @@ test.describe("while the window crosses a width", { tag: "@native" }, () => {
   test("keeps Add a person open with the name and role chosen, and adds them", async ({
     page,
   }) => {
-    await page.setViewportSize(WIDE);
+    await page.setViewportSize(WIDE_WINDOW);
     const shown = await openEditor(page);
     const add = shown.getByRole("button", { name: "Add a person" });
     await add.click();
@@ -1132,10 +1118,10 @@ test.describe("while the window crosses a width", { tag: "@native" }, () => {
     await name.click();
     await page.keyboard.type("Author");
 
-    await crossTo(page, NARROW, dialog);
+    await crossTo(page, NARROW_WINDOW, dialog);
     await expect(name).toBeFocused();
     await page.keyboard.type(" Z");
-    await crossTo(page, WIDE, dialog);
+    await crossTo(page, WIDE_WINDOW, dialog);
     await expect(name).toHaveValue("Author Z");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
 
@@ -1149,7 +1135,7 @@ test.describe("while the window crosses a width", { tag: "@native" }, () => {
   test("closes Add a person alone, and opens it empty the next time", async ({
     page,
   }) => {
-    await page.setViewportSize(WIDE);
+    await page.setViewportSize(WIDE_WINDOW);
     const shown = await openEditor(page);
     const add = shown.getByRole("button", { name: "Add a person" });
     await add.click();
