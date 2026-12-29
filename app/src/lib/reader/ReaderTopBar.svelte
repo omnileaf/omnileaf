@@ -108,8 +108,8 @@
     onBookmark: () => void;
     isProgressLocked?: boolean;
     isJumpOpen: boolean;
-    onJump: (() => void) | undefined;
-    onSettings: () => void;
+    onJump: ((event: MouseEvent) => void) | undefined;
+    onSettings: (event: MouseEvent) => void;
     onFullScreen: () => void;
   } = $props();
 
@@ -247,6 +247,7 @@
       aria-haspopup="dialog"
       aria-expanded={isJumpOpen}
       aria-keyshortcuts="G"
+      data-pane={chrome.isOnAndroidTablet ? "jump" : undefined}
       class={jumpLook.button}
       onclick={onJump}
     >

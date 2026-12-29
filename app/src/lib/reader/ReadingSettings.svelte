@@ -45,7 +45,11 @@
   } from "./reading-settings-tabs.ts";
   import ReadingSettingsTabList from "./ReadingSettingsTabList.svelte";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
-  import { closesPaneOnEscape, holdsFocusFor } from "./pane-focus.ts";
+  import {
+    closesPaneOnEscape,
+    holdsFocusFor,
+    returnsFocusFrom,
+  } from "./pane-focus.ts";
   import {
     readingSettingsSheetLook,
     type ReadingSettingsTabsLook,
@@ -56,6 +60,7 @@
   let {
     orientation,
     isOpen,
+    takesFocus = false,
     onRotate,
     settings,
     reading,
@@ -69,6 +74,7 @@
   }: {
     orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
+    takesFocus?: boolean;
     onRotate?: (() => void) | undefined;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
@@ -373,6 +379,7 @@
   {#if isOpen}
     <aside
       aria-labelledby={titleId}
+      {@attach returnsFocusFrom("settings", () => takesFocus)}
       {@attach closesPaneOnEscape("settings", onClose)}
       class={READER_SIDE_PANEL}
     >

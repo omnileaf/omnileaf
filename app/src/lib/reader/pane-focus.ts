@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 
@@ -18,6 +19,33 @@ export function holdsFocusFor(pane: PaneName): Attachment<HTMLElement> {
     element.querySelector("button")?.focus({ preventScroll: true });
     return () => {
       focusPaneTrigger(pane);
+    };
+  };
+}
+
+function isFocusLost(): boolean {
+  const focused = document.activeElement;
+  return focused === null || focused === document.body;
+}
+
+/** Whether a press came from a keyboard or a screen reader, which clicks on Android with the main button still down. */
+export function isPressedWithoutTouch(event: MouseEvent): boolean {
+  return event.detail === 0 || event.buttons !== 0;
+}
+
+/** Gives the focus back to the button of `pane` once its panel goes with it, and moves it into the panel only if `takesFocus` as it opens. */
+export function returnsFocusFrom(
+  pane: PaneName,
+  takesFocus: () => boolean,
+): Attachment<HTMLElement> {
+  return (element) => {
+    if (untrack(takesFocus)) {
+      element.querySelector("button")?.focus({ preventScroll: true });
+    }
+    return () => {
+      if (isFocusLost()) {
+        focusPaneTrigger(pane);
+      }
     };
   };
 }

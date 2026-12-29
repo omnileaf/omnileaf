@@ -160,6 +160,7 @@
     ReaderChrome,
     setReaderChrome,
   } from "#lib/reader/reader-chrome.svelte.ts";
+  import { isPressedWithoutTouch } from "#lib/reader/pane-focus.ts";
   import { isZoomedIn, zoneAction } from "#lib/reader/reader-zoom.ts";
   import {
     type ReadingCore,
@@ -649,6 +650,7 @@
   const showsBars = $derived(controls.isShown && !previewingSettings);
   let areShortcutsOpen = $state(false);
   let isJumpOpen = $state(false);
+  let panelTakesFocus = $state(true);
   let isPageJumpOpen = $state(false);
   let moreMenu: { focusTrigger: () => void } | undefined = $state();
   /** Android's lock cover sends this once it has taken the preview back in the app's core. */
@@ -1665,6 +1667,7 @@
         void leaveReader();
         return;
       case "jump":
+        panelTakesFocus = true;
         openJump(!isJumpOpen);
         return;
       case "shortcuts":
@@ -3405,15 +3408,17 @@
             isProgressLocked={lockedProgress !== undefined}
             {isJumpOpen}
             onJump={book.isInLibrary
-              ? () => {
+              ? (event: MouseEvent) => {
                   act("jump");
+                  panelTakesFocus = isPressedWithoutTouch(event);
                 }
               : undefined}
             onBookmark={toggleBookmark}
             onShortcuts={() => {
               act("shortcuts");
             }}
-            onSettings={() => {
+            onSettings={(event: MouseEvent) => {
+              panelTakesFocus = isPressedWithoutTouch(event);
               openSettings(!isSettingsOpen);
             }}
             onFullScreen={() => {
@@ -3587,6 +3592,7 @@
     {#if book.isInLibrary}
       <JumpToBook
         isOpen={isJumpOpen}
+        takesFocus={panelTakesFocus}
         {book}
         seriesTitle={named.seriesTitle}
         currentPage={turner.shown + 1}
@@ -3649,6 +3655,7 @@
       />
     {/if}
     <ReadingSettings
+      takesFocus={panelTakesFocus}
       onRotate={isOffPages || blanksPages ? undefined : rotatePage}
       isOpen={isSettingsOpen}
       bookmarks={bookmarkSession !== null && !screenshotMode.isOn && !isOffPages

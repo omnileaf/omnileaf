@@ -30,11 +30,12 @@
     readerIconSize,
   } from "./reader-bar.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
-  import { holdsFocusFor } from "./pane-focus.ts";
+  import { holdsFocusFor, returnsFocusFrom } from "./pane-focus.ts";
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
 
   let {
     isOpen,
+    takesFocus = false,
     book,
     seriesTitle,
     currentPage,
@@ -42,6 +43,7 @@
     onClose,
   }: {
     isOpen: boolean;
+    takesFocus?: boolean;
     book: OpenedBook;
     seriesTitle: string;
     currentPage: number;
@@ -119,7 +121,11 @@
 
 {#if isAside && phoneLook !== undefined}
   {#if isOpen}
-    <aside aria-labelledby={titleId} class={READER_SIDE_PANEL}>
+    <aside
+      aria-labelledby={titleId}
+      {@attach returnsFocusFrom("jump", () => takesFocus)}
+      class={READER_SIDE_PANEL}
+    >
       <div class="flex items-center gap-sm ps-lg pe-sm pbs-md pbe-sm">
         <div class="flex flex-1 flex-col min-inline-none">
           <h2 id={titleId} class="text-title font-semibold">

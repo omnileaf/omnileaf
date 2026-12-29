@@ -90,6 +90,23 @@ const lightSwitch = (page: Page): Locator =>
   settings(page).getByRole("switch", { name: "Light", exact: true });
 const lightOnThePage = (page: Page): Locator =>
   page.locator(".bg-reader-warmth");
+const PANELS = [
+  { name: "Reading settings", trigger: "Reading settings" },
+  { name: "Jump to a book", trigger: /Jump to a book$/u },
+] as const;
+
+function panelOf(
+  page: Page,
+  { name, trigger }: (typeof PANELS)[number],
+): { panel: Locator; opener: Locator; close: Locator } {
+  const panel = page.getByRole("complementary", { name });
+  return {
+    panel,
+    opener: page.getByRole("button", { name: trigger }),
+    close: panel.getByRole("button", { name: /^Close/u }),
+  };
+}
+
 async function openSettings(page: Page): Promise<Locator> {
   await pressControl(page.getByRole("button", { name: "Reading settings" }));
   await expect(settings(page)).toBeVisible();
@@ -471,6 +488,61 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
           expect(await accessibilityViolations(page)).toEqual([]);
         });
       }
+
+      for (const side of PANELS) {
+        test(`leaves the focus on the page as a touch opens ${side.name}, and gives it back to the button`, async ({
+          page,
+        }) => {
+          await openReader(page);
+          const { panel, opener, close } = panelOf(page, side);
+          await holdControls(opener);
+          await opener.tap();
+          await expect(panel).toBeVisible();
+          await expect(panel.locator(":focus")).toHaveCount(0);
+          await close.tap();
+          await expect(panel).toHaveCount(0);
+          await expect(opener).toBeFocused();
+
+          await opener.tap();
+          await close.focus();
+          await page.goBack();
+          await expect(panel).toHaveCount(0);
+          await expect(opener).toBeFocused();
+        });
+
+        test(`takes the focus into ${side.name} from the keyboard and back out with Escape`, async ({
+          page,
+        }) => {
+          await openReader(page);
+          const { panel, opener, close } = panelOf(page, side);
+          await opener.press("Enter");
+          await expect(close).toBeFocused();
+          await page.keyboard.press("Escape");
+          await expect(panel).toHaveCount(0);
+          await expect(opener).toBeFocused();
+        });
+
+        test(`takes the focus into ${side.name} from a screen reader's press`, async ({
+          page,
+        }) => {
+          await openReader(page);
+          const { opener, close } = panelOf(page, side);
+          await opener.dispatchEvent("click", { detail: 1, buttons: 1 });
+
+          await expect(close).toBeFocused();
+        });
+      }
+
+      test("takes the focus into the books opened with their key", async ({
+        page,
+      }) => {
+        await openReader(page);
+        const { close, opener } = panelOf(page, PANELS[1]);
+        await page.keyboard.press("g");
+        await expect(close).toBeFocused();
+        await page.keyboard.press("g");
+        await expect(opener).toBeFocused();
+      });
     });
   }
 
