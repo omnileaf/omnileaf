@@ -30,7 +30,10 @@ const TABS_LAST_STEP = 1.5;
 
 /** Each title an Android phone draws, with its size on screen at 85%, 100%, 130%, 200% and 260% text. */
 const TITLES = [
-  { size: "text-reader-sheet-title", shown: [17, 20, 23.6, 32, 39.2] },
+  { size: "text-title", shown: [17, 20, 23.6, 32, 39.2] },
+  { size: "text-sheet-title", shown: [17, 20, 23.6, 32, 39.2] },
+  { size: "text-native-sheet-title", shown: [17, 20, 23.6, 32, 39.2] },
+  { size: "text-bar-title", shown: [18.7, 22, 25.6, 34, 41.2] },
   { size: "text-heading", shown: [18.7, 22, 25.6, 34, 41.2] },
   { size: "text-native-bar-title", shown: [18.7, 22, 25.6, 34, 41.2] },
   { size: "text-native-title-bar-title", shown: [18.7, 22, 25.6, 34, 41.2] },

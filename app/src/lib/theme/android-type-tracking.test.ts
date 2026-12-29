@@ -50,7 +50,6 @@ const SIZES_WITHOUT_A_ROLE = [
   "text-callout",
   "text-lead",
   "text-title",
-  "text-reader-sheet-title",
   "text-group-title",
 ] as const;
 

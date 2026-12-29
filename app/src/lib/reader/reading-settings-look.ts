@@ -47,7 +47,7 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     backdrop: "clear",
     handle: "absolute inset-bs-none pbs-reader-sheet-grip",
     header: "flex items-center ps-lg pe-sm pbs-md",
-    title: "flex-1 text-reader-sheet-title font-semibold",
+    title: "flex-1 text-title font-semibold",
     body: ANDROID_SHEET_INLINE,
     list: "",
     listMinimum: FIRST_ROW_REST,
