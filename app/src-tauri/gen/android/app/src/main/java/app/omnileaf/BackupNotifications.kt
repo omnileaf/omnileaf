@@ -49,7 +49,11 @@ internal class BackupNotifications(
     override fun withdrawStopped() = manager.cancel(BackupNoticeWord.STOPPED.id, RESULT_ID)
 
     private fun postResult(title: BackupNoticeWord) =
-        manager.notify(title.id, RESULT_ID, saying(title, channels.forResults()).setAutoCancel(true).build())
+        manager.notify(
+            title.id,
+            RESULT_ID,
+            saying(title, channels.forResults()).setShowWhen(true).setAutoCancel(true).build(),
+        )
 
     private fun saying(
         title: BackupNoticeWord,

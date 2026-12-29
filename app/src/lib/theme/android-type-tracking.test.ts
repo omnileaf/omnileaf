@@ -34,6 +34,7 @@ const PHONE_ROLES = [
   { size: "text-bar-title", regular: ZERO, medium: ZERO },
   { size: "text-heading", regular: ZERO, medium: ZERO },
   { size: "text-headline", regular: ZERO, medium: ZERO },
+  { size: "text-timer", regular: ZERO, medium: ZERO },
   { size: "text-problem-title", regular: ZERO, medium: ZERO },
   { size: "text-series-title", regular: ZERO, medium: ZERO },
   { size: "text-app-name", regular: ZERO, medium: ZERO },
@@ -49,6 +50,7 @@ const SIZES_WITHOUT_A_ROLE = [
   "text-callout",
   "text-lead",
   "text-title",
+  "text-reader-sheet-title",
   "text-group-title",
 ] as const;
 

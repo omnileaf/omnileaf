@@ -117,7 +117,7 @@
       </div>
       <div
         {@attach marksAndroidPhoneActionRow}
-        class="flex flex-none flex-col px-lg pbs-lg pbe-sheet-bottom"
+        class="flex flex-none flex-col px-lg pbs-lg pbe-native-sheet-foot-bottom"
       >
         <Button variant="primary" size="large" onclick={save}>
           {m.folder_order_done()}
