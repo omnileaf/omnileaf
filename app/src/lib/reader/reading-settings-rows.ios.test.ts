@@ -283,9 +283,9 @@ test.each([
     await expect
       .poll(() => preset.element().getBoundingClientRect().bottom)
       .toBeLessThanOrEqual(size.height);
-    expect(rowOf("Preset").getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      size.height + 1,
-    );
+    await expect
+      .poll(() => rowOf("Preset").getBoundingClientRect().bottom)
+      .toBeLessThanOrEqual(size.height + 1);
     expect(
       preset.element().getBoundingClientRect().height,
     ).toBeGreaterThanOrEqual(TARGET);
