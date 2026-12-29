@@ -8,10 +8,14 @@ function isDrawn(element: HTMLElement): boolean {
   return element.getClientRects().length > 0;
 }
 
+function drawnTrigger(pane: PaneName): HTMLElement | undefined {
+  return [
+    ...document.querySelectorAll<HTMLElement>(`[data-pane="${pane}"]`),
+  ].find(isDrawn);
+}
+
 export function focusPaneTrigger(pane: PaneName): void {
-  [...document.querySelectorAll<HTMLElement>(`[data-pane="${pane}"]`)]
-    .find(isDrawn)
-    ?.focus({ preventScroll: true });
+  drawnTrigger(pane)?.focus({ preventScroll: true });
 }
 
 export function holdsFocusFor(pane: PaneName): Attachment<HTMLElement> {
@@ -23,7 +27,7 @@ export function holdsFocusFor(pane: PaneName): Attachment<HTMLElement> {
   };
 }
 
-function isFocusLost(): boolean {
+export function isFocusLost(): boolean {
   const focused = document.activeElement;
   return focused === null || focused === document.body;
 }
@@ -33,17 +37,27 @@ export function isPressedWithoutTouch(event: MouseEvent): boolean {
   return event.detail === 0 || event.buttons !== 0;
 }
 
-/** Gives the focus back to the button of `pane` once its panel goes with it, and moves it into the panel only if `takesFocus` as it opens. */
+export interface PaneFocus {
+  readonly takesFocus: boolean;
+  readonly focusWithoutTrigger: () => void;
+}
+
+/** Gives the focus back to the button of `pane` once its panel goes with it, or elsewhere while no such button is drawn, and moves it into the panel only if it `takesFocus` as it opens. */
 export function returnsFocusFrom(
   pane: PaneName,
-  takesFocus: () => boolean,
+  focus: () => PaneFocus,
 ): Attachment<HTMLElement> {
   return (element) => {
-    if (untrack(takesFocus)) {
+    if (untrack(focus).takesFocus) {
       element.querySelector("button")?.focus({ preventScroll: true });
     }
     return () => {
-      if (isFocusLost()) {
+      if (!isFocusLost()) {
+        return;
+      }
+      if (drawnTrigger(pane) === undefined) {
+        focus().focusWithoutTrigger();
+      } else {
         focusPaneTrigger(pane);
       }
     };

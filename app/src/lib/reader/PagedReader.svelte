@@ -160,7 +160,10 @@
     ReaderChrome,
     setReaderChrome,
   } from "#lib/reader/reader-chrome.svelte.ts";
-  import { isPressedWithoutTouch } from "#lib/reader/pane-focus.ts";
+  import {
+    isFocusLost,
+    isPressedWithoutTouch,
+  } from "#lib/reader/pane-focus.ts";
   import { isZoomedIn, zoneAction } from "#lib/reader/reader-zoom.ts";
   import {
     type ReadingCore,
@@ -651,6 +654,7 @@
   let areShortcutsOpen = $state(false);
   let isJumpOpen = $state(false);
   let panelTakesFocus = $state(true);
+  let upNextScreen: { focusHeading: () => void } | undefined = $state();
   let isPageJumpOpen = $state(false);
   let moreMenu: { focusTrigger: () => void } | undefined = $state();
   /** Android's lock cover sends this once it has taken the preview back in the app's core. */
@@ -1451,10 +1455,18 @@
 
   function keepsFocusInBook(): () => void {
     return () => {
-      if (chrome.isOnAndroidTablet && isFocusLeftBehind()) {
-        heading?.focus({ preventScroll: true });
+      if (chrome.isOnAndroidTablet && isFocusLost()) {
+        focusShownHeading();
       }
     };
+  }
+
+  function focusShownHeading(): void {
+    if (showsUpNextScreen) {
+      upNextScreen?.focusHeading();
+    } else {
+      heading?.focus({ preventScroll: true });
+    }
   }
 
   function openShortcuts(isOpen: boolean): void {
@@ -3140,6 +3152,7 @@
 {#snippet upNext(isShown: boolean)}
   <div {@attach passesTapsToZones} inert={isTryingPreset} class="contents">
     <UpNext
+      bind:this={upNextScreen}
       book={book.id}
       title={named.title}
       seriesTitle={named.seriesTitle}
@@ -3626,6 +3639,7 @@
       <JumpToBook
         isOpen={isJumpOpen}
         takesFocus={panelTakesFocus}
+        focusWithoutTrigger={focusShownHeading}
         {book}
         seriesTitle={named.seriesTitle}
         currentPage={turner.shown + 1}
@@ -3689,6 +3703,7 @@
     {/if}
     <ReadingSettings
       takesFocus={panelTakesFocus}
+      focusWithoutTrigger={focusShownHeading}
       onRotate={isOffPages || blanksPages ? undefined : rotatePage}
       isOpen={isSettingsOpen}
       bookmarks={bookmarkSession !== null && !screenshotMode.isOn && !isOffPages

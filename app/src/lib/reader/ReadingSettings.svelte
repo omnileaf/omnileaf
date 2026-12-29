@@ -61,6 +61,7 @@
     orientation,
     isOpen,
     takesFocus = false,
+    focusWithoutTrigger = () => undefined,
     onRotate,
     settings,
     reading,
@@ -75,6 +76,7 @@
     orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
     takesFocus?: boolean;
+    focusWithoutTrigger?: () => void;
     onRotate?: (() => void) | undefined;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
@@ -379,7 +381,10 @@
   {#if isOpen}
     <aside
       aria-labelledby={titleId}
-      {@attach returnsFocusFrom("settings", () => takesFocus)}
+      {@attach returnsFocusFrom("settings", () => ({
+        takesFocus,
+        focusWithoutTrigger,
+      }))}
       {@attach closesPaneOnEscape("settings", onClose)}
       class={READER_SIDE_PANEL}
     >

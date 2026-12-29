@@ -205,6 +205,10 @@
       : readingTime(summary.readSeconds),
   );
 
+  export function focusHeading(): void {
+    heading?.focus({ preventScroll: true });
+  }
+
   function acrossTheCard(look: ActionGroupLook): ActionGroupLook {
     return isOnPhone
       ? {
@@ -249,7 +253,7 @@
   $effect(() => {
     if (isShown) {
       untrack(() => {
-        heading?.focus({ preventScroll: true });
+        focusHeading();
         readSummary();
       });
     }

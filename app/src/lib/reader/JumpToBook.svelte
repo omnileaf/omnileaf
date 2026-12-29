@@ -36,6 +36,7 @@
   let {
     isOpen,
     takesFocus = false,
+    focusWithoutTrigger = () => undefined,
     book,
     seriesTitle,
     currentPage,
@@ -44,6 +45,7 @@
   }: {
     isOpen: boolean;
     takesFocus?: boolean;
+    focusWithoutTrigger?: () => void;
     book: OpenedBook;
     seriesTitle: string;
     currentPage: number;
@@ -123,7 +125,10 @@
   {#if isOpen}
     <aside
       aria-labelledby={titleId}
-      {@attach returnsFocusFrom("jump", () => takesFocus)}
+      {@attach returnsFocusFrom("jump", () => ({
+        takesFocus,
+        focusWithoutTrigger,
+      }))}
       class={READER_SIDE_PANEL}
     >
       <div class="flex items-center gap-sm ps-lg pe-sm pbs-md pbe-sm">

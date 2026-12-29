@@ -26,6 +26,7 @@ import {
   type WireOpening,
   withBookmarkReceipts,
 } from "./reader-book.ts";
+import { upNext } from "./reader-up-next-turn.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID } from "./series-shelf.ts";
 
@@ -50,6 +51,7 @@ const STARTED_ON_14: WireOpening = {
 
 const LIGHT_ON = { isOn: true, brightness: 50, warmth: 30 };
 const BACK_TO_14 = "Return to page 14";
+const LAST_PAGE = "30";
 
 const LONG_STRIP = {
   [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
@@ -124,6 +126,13 @@ async function openSettings(page: Page): Promise<Locator> {
   await pressControl(page.getByRole("button", { name: "Reading settings" }));
   await expect(settings(page)).toBeVisible();
   return settings(page);
+}
+
+async function turnPastTheEnd(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.keyboard.press("Space");
+    await expect(upNext(page)).toBeVisible({ timeout: 500 });
+  }).toPass();
 }
 
 async function endOf(locator: Locator): Promise<number> {
@@ -516,7 +525,7 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
           await expect(panel).toHaveCount(0);
           await expect(opener).toBeFocused();
 
-          await opener.tap();
+          await pressControl(opener, "tap");
           await close.focus();
           await page.goBack();
           await expect(panel).toHaveCount(0);
@@ -566,6 +575,47 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
           new RegExp(`/series/${BOOK_SERIES_ID}$`, "u"),
         );
       });
+
+      for (const strip of [{}, LONG_STRIP]) {
+        const mode = strip === LONG_STRIP ? "a long strip" : "pages";
+        test(`takes the focus to Up next past a jump to the last of ${mode}`, async ({
+          page,
+        }) => {
+          await openReader(page, { layout: "one" }, strip);
+          await jump(page, LAST_PAGE);
+          await expect(backTo14(page)).toBeVisible();
+          await turnPastTheEnd(page);
+
+          await expect(backTo14(page)).toHaveCount(0);
+          await expect(upNext(page)).toBeFocused();
+        });
+
+        for (const side of PANELS) {
+          for (const way of ["its button", "Escape"] as const) {
+            test(`takes the focus to Up next as ${side.name} closes over it with ${way}, past ${mode}`, async ({
+              page,
+            }) => {
+              await openReader(page, { layout: "one" }, strip);
+              await jump(page, LAST_PAGE);
+              const { panel, opener, close } = panelOf(page, side);
+              await pressControl(opener, "tap");
+              await expect(panel).toBeVisible();
+              await page.getByRole("heading", { level: 1 }).focus();
+              await turnPastTheEnd(page);
+              await expect(panel).toBeVisible();
+              if (way === "Escape") {
+                await close.focus();
+                await page.keyboard.press("Escape");
+              } else {
+                await close.tap();
+              }
+
+              await expect(panel).toHaveCount(0);
+              await expect(upNext(page)).toBeFocused();
+            });
+          }
+        }
+      }
 
       for (const { reads, onwards, kept } of [
         { reads: "left to right", onwards: "ArrowRight", kept: {} },
