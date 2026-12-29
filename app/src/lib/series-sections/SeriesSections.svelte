@@ -1,5 +1,6 @@
 <script lang="ts">
   import { type Snippet, tick, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import {
     Tabs,
@@ -17,7 +18,7 @@
     SortDirection,
     VolumesRead,
   } from "#lib/ipc/bindings.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { ANDROID_TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import BookSearchBar from "#lib/series/BookSearchBar.svelte";
@@ -91,11 +92,15 @@
 
   const kinds = $derived(sections.map(({ section }) => section));
   const width = new WindowWidth();
+  const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
   const screen = $derived({
     platform: currentPlatform(),
     width: width.current,
+    isTablet: isTablet.current,
   });
-  const tabsLook = $derived(sectionTabsLook(screen.platform, screen.width));
+  const tabsLook = $derived(
+    sectionTabsLook(screen.platform, screen.width, screen.isTablet),
+  );
   const hasHeading = $derived(hasSectionHeading(kinds, screen));
   const headingId = $props.id();
   const findFieldId = `${headingId}-find`;
@@ -233,6 +238,9 @@
     onPickedCount,
     children: booksWithControls,
     phone: phoneOf(screen.platform, screen.width),
+    emptyLook: hasHeading
+      ? ("android" as const)
+      : phoneOf(screen.platform, screen.width),
     onClearSearch: () => {
       pageView.bookSearch = "";
       pageView.heldBooksHeight = undefined;

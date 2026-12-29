@@ -38,6 +38,7 @@ export function firstDirection(
 export interface SectionScreen {
   readonly platform: Platform;
   readonly width: WidthClass;
+  readonly isTablet: boolean;
 }
 
 type SectionViews = Readonly<Record<BookSection, SectionView>>;
@@ -125,7 +126,8 @@ export function hasSectionHeading(
   screen: SectionScreen,
 ): boolean {
   return (
-    sectionTabsLook(screen.platform, screen.width).controls === "heading" &&
+    sectionTabsLook(screen.platform, screen.width, screen.isTablet).controls ===
+      "heading" &&
     (sectionTabs(sections, screen).length > 0 ||
       isOneKindOfCovers(sections, screen))
   );

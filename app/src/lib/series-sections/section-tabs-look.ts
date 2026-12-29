@@ -25,6 +25,11 @@ const ANDROID_PHONE_LOOK: SectionTabsLook = {
   controls: "heading",
 };
 
+const ANDROID_TABLET_LOOK: SectionTabsLook = {
+  ...ANDROID_PHONE_LOOK,
+  list: "flex-wrap self-start max-inline-full",
+};
+
 const IPHONE_LOOK: SectionTabsLook = {
   row: "flex flex-col gap-sm",
   list: "",
@@ -35,7 +40,11 @@ const IPHONE_LOOK: SectionTabsLook = {
 export function sectionTabsLook(
   platform: Platform,
   width: WidthClass,
+  isTablet = false,
 ): SectionTabsLook {
+  if (platform === "android" && isTablet) {
+    return ANDROID_TABLET_LOOK;
+  }
   if (!isPhone(platform, width)) {
     return HUGGING_LOOK;
   }

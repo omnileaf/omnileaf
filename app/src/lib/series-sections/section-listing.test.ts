@@ -13,15 +13,45 @@ import {
   shownSection,
 } from "./section-listing";
 
-const LINUX_WINDOW: SectionScreen = { platform: "linux", width: "expanded" };
-const MACOS_WINDOW: SectionScreen = { platform: "macos", width: "expanded" };
-const WIDE_IOS_WINDOW: SectionScreen = { platform: "ios", width: "expanded" };
+const LINUX_WINDOW: SectionScreen = {
+  platform: "linux",
+  width: "expanded",
+  isTablet: false,
+};
+const MACOS_WINDOW: SectionScreen = {
+  platform: "macos",
+  width: "expanded",
+  isTablet: false,
+};
+const WIDE_IOS_WINDOW: SectionScreen = {
+  platform: "ios",
+  width: "expanded",
+  isTablet: false,
+};
 const NARROW_LINUX_WINDOW: SectionScreen = {
   platform: "linux",
   width: "compact",
+  isTablet: false,
 };
-const IPHONE: SectionScreen = { platform: "ios", width: "compact" };
-const ANDROID_PHONE: SectionScreen = { platform: "android", width: "compact" };
+const IPHONE: SectionScreen = {
+  platform: "ios",
+  width: "compact",
+  isTablet: false,
+};
+const ANDROID_PHONE: SectionScreen = {
+  platform: "android",
+  width: "compact",
+  isTablet: false,
+};
+const LANDSCAPE_PHONE: SectionScreen = {
+  platform: "android",
+  width: "expanded",
+  isTablet: false,
+};
+const ANDROID_TABLETS: readonly SectionScreen[] = [
+  { platform: "android", width: "medium", isTablet: true },
+  { platform: "android", width: "expanded", isTablet: true },
+];
 const WIDE_TABBED_WINDOWS: readonly SectionScreen[] = [
   IPHONE,
   ANDROID_PHONE,
@@ -52,7 +82,7 @@ test.each(WIDE_TABBED_WINDOWS)(
 
 test.each<SectionScreen>([
   NARROW_LINUX_WINDOW,
-  { platform: "windows", width: "expanded" },
+  { platform: "windows", width: "expanded", isTablet: false },
 ])("keeps the books in one list on $platform at width $width", (screen) => {
   expect(sectionTabs(EVERY_SECTION, screen)).toEqual([]);
 });
@@ -131,12 +161,28 @@ test.each<SectionScreen>([
   IPHONE,
   LINUX_WINDOW,
   NARROW_LINUX_WINDOW,
-  { platform: "android", width: "medium" },
-  { platform: "android", width: "expanded" },
+  LANDSCAPE_PHONE,
+  { platform: "ios", width: "medium", isTablet: true },
+  { platform: "ios", width: "expanded", isTablet: true },
+  { platform: "linux", width: "expanded", isTablet: true },
 ])(
   "keeps a series of volumes only unheaded on $platform at width $width",
   (screen) => {
     expect(hasSectionHeading(["volumes"], screen)).toBe(false);
+  },
+);
+
+test.each(ANDROID_TABLETS)(
+  "heads an Android tablet's books at width $width, keeping the books shown as chosen",
+  (screen) => {
+    const chosen: SeriesBookListing = {
+      shown: "unread",
+      direction: "ascending",
+    };
+
+    expect(hasSectionHeading(["volumes"], screen)).toBe(true);
+    expect(hasSectionHeading(["chapters"], screen)).toBe(false);
+    expect(sectionListing(chosen, ["volumes"], screen)).toEqual(chosen);
   },
 );
 

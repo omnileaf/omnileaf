@@ -13,6 +13,26 @@ test("heads an Android phone's tabs with the kind's heading and its controls", (
   expect(sectionTabsLook("android", "compact").controls).toBe("heading");
 });
 
+test.each(["medium", "expanded"] as const)(
+  "heads an Android tablet's tabs like a phone's at the %s width, hugging their labels",
+  (width) => {
+    const look = sectionTabsLook("android", width, true);
+
+    expect(look.controls).toBe("heading");
+    expect(look.list).toBe("flex-wrap self-start max-inline-full");
+  },
+);
+
+test.each(["ios", "linux"] as const)(
+  "keeps a %s tablet's tabs hugging their labels, with its controls beside them",
+  (platform) => {
+    const look = sectionTabsLook(platform, "expanded", true);
+
+    expect(look).toEqual(sectionTabsLook(platform, "expanded"));
+    expect(look.controls).toBe("choicesAfter");
+  },
+);
+
 test.each([
   ["android", "medium"],
   ["android", "expanded"],

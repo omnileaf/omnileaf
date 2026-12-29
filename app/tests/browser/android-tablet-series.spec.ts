@@ -1,0 +1,284 @@
+import type { Page } from "@playwright/test";
+
+import { KEYBOARD_HEIGHT } from "./android-keyboard.ts";
+import {
+  accessibilityViolations,
+  boxOf,
+  expect,
+  sidewaysOverflow,
+  test,
+} from "./fixtures.ts";
+import {
+  chapters,
+  SectionShelf,
+  type ShelvedBook,
+  volumes,
+} from "./series-sections-shelf.ts";
+import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { targetsTooSmall } from "./target-sizes.ts";
+
+const PORTRAIT = { width: 800, height: 1280 };
+const LANDSCAPE = { width: 1280, height: 800 };
+const TABLETS = [PORTRAIT, LANDSCAPE];
+const SEARCH_VIEW_HEIGHT = 56;
+const READ_VOLUME: ShelvedBook = {
+  kind: "volume",
+  numbers: { first: 1, last: 1 },
+  reading: { state: "read" },
+};
+const VOLUMES_ONLY = [READ_VOLUME, ...volumes(2, 3)];
+const TABBED = [...volumes(1, 2), ...chapters(13, 14)];
+
+async function openSeries(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.goto(`/series/${SERIES_ID}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+  ).toBeVisible();
+}
+
+function findButton(page: Page) {
+  return page.getByRole("button", { name: "Find a book" });
+}
+
+function findField(page: Page) {
+  return page.getByRole("searchbox", { name: "Find a book" });
+}
+
+function searchView(page: Page) {
+  return page.locator("[data-slot=input-group]", { has: findField(page) });
+}
+
+function sortAndFilter(page: Page) {
+  return page.getByRole("button", { name: "Sort and filter" });
+}
+
+function covers(page: Page) {
+  return page.getByRole("list", { name: "Volumes" }).getByRole("link");
+}
+
+/** Shortens the window as Android does for its keyboard and leaves the device its own height, which `setViewportSize` would shorten too. */
+async function showTabletKeyboard(
+  page: Page,
+  { width, height }: { width: number; height: number },
+): Promise<void> {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height: height - KEYBOARD_HEIGHT,
+    screenWidth: width,
+    screenHeight: height,
+    deviceScaleFactor: 0,
+    mobile: true,
+  });
+  await page.evaluate(() => {
+    document.documentElement.toggleAttribute("data-keyboard-shown", true);
+  });
+}
+
+for (const tablet of TABLETS) {
+  test.describe(
+    `a series of volumes only on an Android tablet ${String(tablet.width)}px wide`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        platform: "android",
+        viewport: tablet,
+        backend: new SectionShelf(VOLUMES_ONLY).backend(),
+      });
+
+      test("heads its covers with the count, Find a book and Sort and filter", async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        const [title, find, sort, firstCover] = await Promise.all([
+          boxOf(page.getByRole("heading", { level: 2, name: "3 volumes" })),
+          boxOf(findButton(page)),
+          boxOf(sortAndFilter(page)),
+          boxOf(covers(page).first()),
+        ]);
+
+        expect(
+          [title, find, sort].every(
+            (part) => part.y + part.height <= firstCover.y,
+          ),
+        ).toBe(true);
+        await expect(findField(page)).toHaveCount(0);
+        await expect(page.getByRole("button", { name: /^Sort:/ })).toHaveCount(
+          0,
+        );
+      });
+
+      test("finds a volume from a search bar as wide as its covers", async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        await findButton(page).click();
+        await expect(findField(page)).toBeFocused();
+        const [bar, grid] = await Promise.all([
+          boxOf(searchView(page)),
+          boxOf(page.getByRole("list", { name: "Volumes" })),
+        ]);
+        await findField(page).fill("2");
+
+        expect(bar.height).toBeCloseTo(SEARCH_VIEW_HEIGHT, 0);
+        expect(bar.x).toBeCloseTo(grid.x, 0);
+        expect(bar.width).toBeCloseTo(grid.width, 0);
+        await expect(covers(page)).toHaveCount(1);
+        await expect(covers(page)).toContainText("Volume 2");
+      });
+
+      test("closes the search on Back before it leaves the series", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await findButton(page).click();
+        await findField(page).fill("2");
+        await expect(covers(page)).toHaveCount(1);
+
+        await page.goBack();
+
+        await expect(findField(page)).toHaveCount(0);
+        await expect(covers(page)).toHaveCount(3);
+        await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+        await page.goBack();
+        await expect(page).toHaveURL(/\/$/);
+      });
+
+      test("shows only the unread volumes once Sort and filter says Unread", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await expect(covers(page)).toHaveCount(3);
+
+        await sortAndFilter(page).click();
+        const choices = page.getByRole("dialog", { name: "Sort and filter" });
+        await expect(choices).toBeInViewport({ ratio: 1 });
+        const { x, width } = await boxOf(choices);
+        expect(x + width / 2).toBeCloseTo(tablet.width / 2, 0);
+        await choices
+          .getByRole("radio", { name: "Unread", exact: true })
+          .click();
+        await page.keyboard.press("Escape");
+
+        await expect(choices).toBeHidden();
+        await expect(covers(page)).toHaveCount(2);
+      });
+
+      test("clears a search with no match from a button large enough to touch", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await findButton(page).click();
+        await findField(page).fill("Nothing like it");
+        const clear = page.getByRole("button", { name: "Clear the search" });
+
+        await expect(clear).toBeVisible();
+        expect(await targetsTooSmall(page)).toEqual([]);
+        await clear.click();
+
+        await expect(covers(page)).toHaveCount(3);
+      });
+
+      test("keeps the search bar above the keyboard", async ({
+        page,
+        browserName,
+      }) => {
+        test.skip(
+          browserName !== "chromium",
+          "only Chromium can shorten the window without the device",
+        );
+        await openSeries(page);
+        await findButton(page).click();
+
+        await showTabletKeyboard(page, tablet);
+
+        await expect
+          .poll(() => page.evaluate(() => window.innerHeight))
+          .toBe(tablet.height - KEYBOARD_HEIGHT);
+        await expect(findField(page)).toBeFocused();
+        await expect(searchView(page)).toBeInViewport({ ratio: 1 });
+        await expect(covers(page).first()).toBeInViewport();
+        expect(await sidewaysOverflow(page, "body")).toEqual([]);
+      });
+
+      for (const colorScheme of ["light", "dark"] as const) {
+        test(`has no accessibility violations while finding a book in the ${colorScheme} theme`, async ({
+          page,
+        }) => {
+          await page.emulateMedia({ colorScheme });
+          await openSeries(page);
+          await findButton(page).click();
+          await expect(findField(page)).toBeFocused();
+
+          expect(await accessibilityViolations(page)).toEqual([]);
+        });
+      }
+    },
+  );
+
+  test.describe(
+    `a series with volumes and chapters on an Android tablet ${String(tablet.width)}px wide`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        platform: "android",
+        viewport: tablet,
+        backend: new SectionShelf(TABBED).backend(),
+      });
+
+      test("names the chosen kind above the tabs and finds a chapter there", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await expect(
+          page.getByRole("heading", { level: 2, name: "2 volumes" }),
+        ).toBeVisible();
+
+        await page.getByRole("tab", { name: /Chapters/ }).click();
+        await expect(
+          page.getByRole("heading", { level: 2, name: "2 chapters" }),
+        ).toBeVisible();
+        await findButton(page).click();
+        await findField(page).fill("14");
+
+        await expect(
+          page.getByRole("link", { name: /Chapter 14/ }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("link", { name: /Chapter 13/ }),
+        ).toHaveCount(0);
+        await expect(findButton(page)).toHaveCount(1);
+        await expect(
+          page.getByRole("radiogroup", { name: "Show" }),
+        ).toHaveCount(0);
+      });
+    },
+  );
+}
+
+test.describe(
+  "an Android tablet turned while a volume is being found",
+  { tag: "@native" },
+  () => {
+    test.use({
+      platform: "android",
+      viewport: PORTRAIT,
+      backend: new SectionShelf(VOLUMES_ONLY).backend(),
+    });
+
+    test("keeps the search and its match", async ({ page }) => {
+      await openSeries(page);
+      await findButton(page).click();
+      await findField(page).fill("2");
+      await expect(covers(page)).toHaveCount(1);
+
+      await page.setViewportSize(LANDSCAPE);
+
+      await expect(findField(page)).toHaveValue("2");
+      await expect(covers(page)).toHaveCount(1);
+    });
+  },
+);

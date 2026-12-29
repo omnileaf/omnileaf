@@ -40,7 +40,11 @@
     standInLook,
   } from "#lib/library/series-look.ts";
   import { shownCovers } from "#lib/library/shown-covers.ts";
-  import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    ANDROID_TABLET_QUERY,
+    EXPANDED_QUERY,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
   import { phoneOf } from "#lib/page/platform.ts";
@@ -177,6 +181,7 @@
   const screenshotMode = getScreenshotMode();
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
+  const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
   const marksNotConnected = $derived(
@@ -218,6 +223,7 @@
     sectionListing(listing, sections, {
       platform: data.appInfo.platform,
       width: width.current,
+      isTablet: isTablet.current,
     }),
   );
   const foundId = $derived(found?.overview.id);

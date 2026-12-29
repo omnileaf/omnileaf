@@ -46,6 +46,7 @@
     onPickedCount,
     children,
     phone,
+    emptyLook,
     onClearSearch,
     onShowAll,
   }: {
@@ -66,6 +67,7 @@
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     children: Snippet;
     phone: PhonePlatform | undefined;
+    emptyLook: PhonePlatform | undefined;
     onClearSearch: () => void;
     onShowAll: () => void;
   } = $props();
@@ -107,10 +109,10 @@
   {const tiles = $derived(tilesOf(books.list.items, books.list.isComplete))}
   {#if books.list.isComplete && tiles.length === 0 && (isSearching || shown !== "all")}
     <NoShownBooks
-      {phone}
+      phone={emptyLook}
       {search}
       {shown}
-      tab={phone === "android" && series.sections.length > 1
+      tab={emptyLook === "android" && series.sections.length > 1
         ? section
         : undefined}
       {onClearSearch}
