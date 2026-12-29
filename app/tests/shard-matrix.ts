@@ -29,7 +29,7 @@ export interface ShardPlan {
 export const TARGET_SHARD_MS = 8 * 60 * 1000;
 
 const EVERY_SCREEN = 3;
-const REST_SHARDS_PER_SCREEN = 12;
+const REST_SHARDS_PER_SCREEN = 15;
 const SCREENS_SHARDS_PER_SCREEN = 4;
 const SINGLE_SHARD = 1;
 

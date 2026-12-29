@@ -43,16 +43,16 @@ test.each(["", "all", "Touched"])(
   },
 );
 
-test("uses 36 rest shards and 12 screens shards on every screen", () => {
-  expect(shardCounts(null)).toEqual({ rest: 36, screens: 12 });
+test("uses 45 rest shards and 12 screens shards on every screen", () => {
+  expect(shardCounts(null)).toEqual({ rest: 45, screens: 12 });
 });
 
-test("uses 24 rest shards and 8 screens shards on the phone and the desktop", () => {
-  expect(shardCounts(["phone", "desktop"])).toEqual({ rest: 24, screens: 8 });
+test("uses 30 rest shards and 8 screens shards on the phone and the desktop", () => {
+  expect(shardCounts(["phone", "desktop"])).toEqual({ rest: 30, screens: 8 });
 });
 
 test("scales the shards with the number of screens", () => {
-  expect(shardCounts(["tablet"])).toEqual({ rest: 12, screens: 4 });
+  expect(shardCounts(["tablet"])).toEqual({ rest: 15, screens: 4 });
 });
 
 test("shares the whole suite out across every shard, with the speed timing alone", () => {
@@ -63,14 +63,14 @@ test("shares the whole suite out across every shard, with the speed timing alone
     countOf(matrix, "screens"),
     countOf(matrix, "speed"),
     countOf(matrix, "site"),
-  ]).toEqual([36, 12, 1, 0]);
+  ]).toEqual([45, 12, 1, 0]);
 });
 
 test("shares the whole suite out across fewer shards on fewer screens", () => {
   const matrix = shardMatrix({ ...WHOLE_APP, screens: ["phone", "desktop"] });
 
   expect([countOf(matrix, "rest"), countOf(matrix, "screens")]).toEqual([
-    24, 8,
+    30, 8,
   ]);
 });
 
@@ -160,7 +160,7 @@ test("never uses more shards than the whole suite does", () => {
   });
 
   expect([countOf(matrix, "rest"), countOf(matrix, "screens")]).toEqual([
-    24, 8,
+    30, 8,
   ]);
 });
 
