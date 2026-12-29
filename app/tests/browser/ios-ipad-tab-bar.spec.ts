@@ -299,7 +299,9 @@ test.describe("the tab bar off an iPad", () => {
       const bar = await boxOf(mainBar(page));
 
       expect(bar.y).toBeGreaterThan(viewportOf(page).height / 2);
-      await expect(mainBar(page).locator("svg")).toHaveCount(4);
+      await expect(
+        mainBar(page).locator('[data-slot="navigation-icon"]'),
+      ).toHaveCount(4);
     });
   });
 

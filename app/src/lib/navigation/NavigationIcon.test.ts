@@ -95,7 +95,7 @@ function glyphsOf(container: Element): Glyph[] {
   }));
 }
 
-const ANDROID_MOVES: Record<Section, string> = {
+const WHOLE_GLYPH_MOVES: Record<Section, string> = {
   library: "book-pop",
   browse: "needle-sway",
   history: "clock-rewind",
@@ -153,7 +153,65 @@ test.each(SECTIONS)(
     const box = screen.container.querySelector('[data-slot="navigation-icon"]');
 
     expect(box === null ? undefined : getComputedStyle(box).animationName).toBe(
-      ANDROID_MOVES[section],
+      WHOLE_GLYPH_MOVES[section],
+    );
+  },
+);
+
+test.each([true, false])(
+  "draws one filled glyph for each tab on an iPhone, whether it is selected or not (%s)",
+  async (isSelected) => {
+    followCorePlatform("ios");
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+
+    const drawn = [];
+    for (const section of SECTIONS) {
+      const screen = await render(NavigationIcon, {
+        section,
+        isSelected,
+        isArriving: false,
+        size: SIZE,
+      });
+      drawn.push(glyphsOf(screen.container));
+    }
+
+    expect(drawn).toEqual(
+      SECTIONS.map(() => [{ isFilled: true, opacity: "1" }]),
+    );
+  },
+);
+
+test("keeps the drawn outline of an unselected tab on an iPad", async () => {
+  followCorePlatform("ios");
+  await page.viewport(820, 1180);
+
+  const screen = await render(NavigationIcon, {
+    section: "library",
+    isSelected: false,
+    isArriving: false,
+    size: SIZE,
+  });
+
+  expect(glyphsOf(screen.container)).toEqual([]);
+  expect(filledShapes(screen.container)).toBe(0);
+});
+
+test.each(SECTIONS)(
+  "moves the %s glyph on an iPhone while the tab arrives",
+  async (section) => {
+    followCorePlatform("ios");
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+
+    const screen = await render(NavigationIcon, {
+      section,
+      isSelected: true,
+      isArriving: true,
+      size: SIZE,
+    });
+    const glyph = screen.container.querySelector("[data-icon]");
+
+    expect(glyph && getComputedStyle(glyph).animationName).toBe(
+      WHOLE_GLYPH_MOVES[section],
     );
   },
 );
