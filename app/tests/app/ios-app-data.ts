@@ -1,20 +1,17 @@
-import { execFile } from "node:child_process";
 import { cp, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
 
 import { capability } from "./app-under-test.ts";
+import { runExplained } from "./explained-command.ts";
 import { createSampleLibrary } from "./sample-library.ts";
 
 const SIMCTL_TIMEOUT_MS = 30_000;
 const RELAUNCH_TIMEOUT_MS = 60_000;
 const SAMPLE_CHAPTER = join("Sample Series 03", "Chapter 01");
 
-const run = promisify(execFile);
-
 /** XCTest's own terminate and launch, behind Appium's terminateApp and activateApp, wait up to a minute for the app to settle and have hung there on CI, while the Simulator's launcher returns once the app has restarted. */
 export async function relaunchOnSimulator(): Promise<void> {
-  await run(
+  await runExplained(
     "xcrun",
     [
       "simctl",
@@ -28,7 +25,7 @@ export async function relaunchOnSimulator(): Promise<void> {
 }
 
 export async function appContainer(): Promise<string> {
-  const { stdout } = await run(
+  const stdout = await runExplained(
     "xcrun",
     [
       "simctl",

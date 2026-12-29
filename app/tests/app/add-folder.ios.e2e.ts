@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
 
 import { beforeAll, beforeEach, expect, test } from "vitest";
 
@@ -12,6 +10,7 @@ import {
   useAppSession,
 } from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
+import { runExplained } from "./explained-command.ts";
 import {
   cancelPicker,
   closeAnyPicker,
@@ -44,13 +43,11 @@ const UP_TO_DATE_REPORT = xpath(
 
 const SCAN_REPORT = `Added ${String(SAMPLE_LIBRARY.books)} books from ${SAMPLE_LIBRARY.name}`;
 
-const run = promisify(execFile);
-
 const appSession = useAppSession(closePickerLeftBy);
 
 /** Finds where the Simulator keeps On My iPhone, which the Files app only lists as a group container. */
 async function onMyDeviceFolder(): Promise<string> {
-  const { stdout } = await run(
+  const stdout = await runExplained(
     "xcrun",
     [
       "simctl",

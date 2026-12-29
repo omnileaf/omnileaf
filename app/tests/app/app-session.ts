@@ -17,6 +17,7 @@ import {
   savingFailedScreen,
 } from "./failed-screen.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
+import { takeFirstLook } from "./first-look.ts";
 import { keepTaps } from "./last-taps.ts";
 import { pageTitle, TITLE_WHOLE_AT_TOP } from "./page-title.ts";
 import { scrollPage } from "./scroll-page.ts";
@@ -201,6 +202,9 @@ export function useAppSession(leaveTest?: LeaveTest): () => Session {
   });
 
   afterEach(async ({ task }) => {
+    if (hasFailed(task)) {
+      await takeFirstLook(task);
+    }
     if (hasFailed(task) && hasNativeScreen(inject("appUnderTest"))) {
       await saveFailedScreen(appSession(), task, androidDeviceKind());
     }

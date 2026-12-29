@@ -1,15 +1,12 @@
-import { execFile } from "node:child_process";
 import { resolve } from "node:path";
-import { promisify } from "node:util";
 
+import { runExplained } from "./explained-command.ts";
 import { isRecord } from "./json.ts";
 import type { Capabilities } from "./webdriver.ts";
 
 const FIRST_XCODE_WITH_DEVICE_HUB = 27;
 const LOOKUP_TIMEOUT_MS = 10_000;
 const PGREP_FOUND_NOTHING = 1;
-
-const run = promisify(execFile);
 
 export interface Xcode {
   readonly developerDir: string;
@@ -21,7 +18,7 @@ async function selectedDeveloperDir(): Promise<string> {
   if (chosen !== undefined && chosen !== "") {
     return chosen;
   }
-  const { stdout } = await run("xcode-select", ["--print-path"], {
+  const stdout = await runExplained("xcode-select", ["--print-path"], {
     timeout: LOOKUP_TIMEOUT_MS,
   });
   return stdout.trim();
@@ -31,7 +28,7 @@ async function selectedDeveloperDir(): Promise<string> {
 export async function selectedXcode(): Promise<Xcode> {
   const developerDir = await selectedDeveloperDir();
   const infoPlist = resolve(developerDir, "..", "Info.plist");
-  const { stdout: version } = await run(
+  const version = await runExplained(
     "plutil",
     ["-extract", "CFBundleShortVersionString", "raw", "-o", "-", infoPlist],
     { timeout: LOOKUP_TIMEOUT_MS },
@@ -56,7 +53,7 @@ function foundNothing(error: unknown): boolean {
 
 async function isSimulatorWindowOpen(windowApp: string): Promise<boolean> {
   try {
-    await run("pgrep", ["-f", windowApp], {
+    await runExplained("pgrep", ["-f", windowApp], {
       timeout: LOOKUP_TIMEOUT_MS,
     });
     return true;
