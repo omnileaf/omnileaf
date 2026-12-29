@@ -65,7 +65,6 @@
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { whenInView } from "#lib/paging/in-view.ts";
@@ -84,6 +83,8 @@
 
   const ANDROID_HISTORY_SEARCH_BAR =
     "-ms-page-start -me-page-end -mbs-title-gap gap-xs px-sm block-native-top-bar";
+  const WIDE_ANDROID_BAR_BUTTON =
+    "large:block-native-button large:inline-native-button";
   const ICON_SIZE = 18;
   const FIELD_ICON_SIZE = 16;
   const ANDROID_ACTION_ICON_SIZE = 20;
@@ -103,15 +104,15 @@
   const timeFormat = getTimeFormatSetting();
   const formats = $derived(whenFormats(dateLocale(), timeFormat.hourCycle));
   const platform = $derived(data.appInfo.platform);
+  const searchesInAField = $derived(platform !== "android");
   const goToLibraryLook = $derived(
     platform === "android"
       ? `gap-sm ${variantClasses("primary", "regular", false, platform)}`
       : OUTLINED_GO_TO_LIBRARY,
   );
-  const width = new WindowWidth();
   const textScale = new TextScale();
   const isTextEnlarged = $derived(textScale.shown > 1);
-  const entryLook = $derived(historyEntryLook(platform, width.current));
+  const entryLook = $derived(historyEntryLook(platform));
   const headingId = $props.id();
   const android = new AndroidPhone();
 
@@ -437,7 +438,10 @@
         {...props}
         look="icon"
         aria-label={m.history_search()}
-        class="block-touch-target inline-touch-target hover:tint-hover active:tint-pressed search-field:hidden"
+        class={[
+          "block-touch-target inline-touch-target hover:tint-hover active:tint-pressed",
+          searchesInAField ? "search-field:hidden" : WIDE_ANDROID_BAR_BUTTON,
+        ]}
         onclick={() => {
           void startSearching();
         }}
@@ -450,21 +454,28 @@
       </Button>
     {/snippet}
   </Tooltip>
-  <HistorySearchField
-    bind:field={wideField}
-    text={matching}
-    {platform}
-    look="field"
-    class="hidden inline-library-search! search-field:flex"
-    onFind={find}
-  />
+  {#if searchesInAField}
+    <HistorySearchField
+      bind:field={wideField}
+      text={matching}
+      {platform}
+      look="field"
+      class="hidden inline-library-search! search-field:flex"
+      onFind={find}
+    />
+  {/if}
   <Tooltip label={m.history_clear()}>
     {#snippet child({ props })}
       <Button
         {...props}
         look="icon"
         aria-label={m.history_clear()}
-        class="block-touch-target inline-touch-target hover:tint-hover active:tint-pressed large:block-pointer-button large:inline-pointer-button"
+        class={[
+          "block-touch-target inline-touch-target hover:tint-hover active:tint-pressed",
+          platform === "android"
+            ? [WIDE_ANDROID_BAR_BUTTON, "large:me-xs"]
+            : "large:block-pointer-button large:inline-pointer-button",
+        ]}
         onclick={() => {
           void clear();
         }}
@@ -483,7 +494,8 @@
   <h1 class="sr-only">{m.history_title()}</h1>
   <div
     class={[
-      "flex items-center search-field:hidden",
+      "flex items-center",
+      searchesInAField && "search-field:hidden",
       android.isOn ? ANDROID_HISTORY_SEARCH_BAR : "gap-sm",
     ]}
   >
@@ -523,7 +535,7 @@
     />
   </div>
 {:else}
-  <div class="android:max-medium:-me-md">
+  <div class="android:-me-md">
     <CollectionHeading
       {platform}
       title={m.history_title()}
@@ -540,22 +552,22 @@
   <div
     role="status"
     aria-label={m.history_loading()}
-    class="mbs-lg flex flex-col gap-md android:max-medium:mbs-none android:max-medium:gap-none android:max-medium:pbs-sm"
+    class="mbs-lg flex flex-col gap-md android:gap-none android:max-medium:mbs-none android:max-medium:pbs-sm"
   >
     {#each { length: SKELETON_ROWS }, row (row)}
       <div
         class={[
-          "flex items-center ps-xs android:ps-none android:max-medium:py-sm android:max-medium:pe-sm",
+          "flex items-center ps-xs android:py-sm android:ps-none android:pe-sm",
           entryLook.coverGap,
         ]}
       >
         <Skeleton class={["shrink-0", entryLook.coverSkeleton]} />
-        <div class={[ENTRY_WORDS, "gap-xs android:max-medium:gap-sm"]}>
+        <div class={[ENTRY_WORDS, "gap-xs android:gap-sm"]}>
           <Skeleton
-            class="block-sm inline-3/5 android:max-medium:block-skeleton-book-line-android android:max-medium:inline-7/10"
+            class="block-sm inline-3/5 android:block-skeleton-book-line-android android:inline-7/10"
           />
           <Skeleton
-            class="block-sm inline-4/5 android:max-medium:block-md android:max-medium:inline-9/20"
+            class="block-sm inline-4/5 android:block-md android:inline-9/20"
           />
         </div>
       </div>
@@ -621,7 +633,10 @@
         </div>
         <ul
           aria-labelledby={`${headingId}-${String(index)}`}
-          class="flex flex-col large:divide-y large:divide-border"
+          class={[
+            "flex flex-col",
+            platform !== "android" && "large:divide-y large:divide-border",
+          ]}
         >
           {#each group.series as series (series.key)}
             <HistorySeriesRow

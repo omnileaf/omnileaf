@@ -6,33 +6,28 @@ import type { HistoryEntry } from "#lib/ipc/bindings.ts";
 
 import { historyEntryLook, historySeriesLook } from "./history-entry-look.ts";
 
-test.each(["compact", "medium"] as const)(
-  "leaves finished books without a bar on a %s Android screen, in one continuous track",
-  (widthClass) => {
-    const look = historyEntryLook("android", widthClass);
+test("leaves Android's finished books without a bar, in one continuous track", () => {
+  const look = historyEntryLook("android");
 
-    expect([look.showsFinishedBar, look.barTrack]).toEqual([
-      false,
-      "continuous",
-    ]);
+  expect([look.showsFinishedBar, look.barTrack]).toEqual([false, "continuous"]);
+});
+
+test("gives Android's rows and skeleton the list cover", () => {
+  const look = historyEntryLook("android");
+
+  expect(look.cover).toBe(ANDROID_LIST_COVER);
+  expect(look.coverSkeleton).toContain(ANDROID_LIST_COVER);
+});
+
+test.each(["android", "ios", "linux", "macos", "windows"] as const)(
+  "opens a day's latest book from its series' row on Android alone, not differently on %s",
+  (platform) => {
+    expect(historyEntryLook(platform).opensLatest).toBe(platform === "android");
   },
 );
 
-test("gives an Android phone's rows and skeleton the list cover, and a tablet's today's cover", () => {
-  const phone = historyEntryLook("android", "compact");
-  const tablet = historyEntryLook("android", "medium");
-  const todays = historyEntryLook("ios", "medium");
-
-  expect(phone.cover).toBe(ANDROID_LIST_COVER);
-  expect(phone.coverSkeleton).toContain(ANDROID_LIST_COVER);
-  expect([tablet.cover, tablet.coverSkeleton]).toEqual([
-    todays.cover,
-    todays.coverSkeleton,
-  ]);
-});
-
 test("keeps an iPhone's finished books' bars on the split track", () => {
-  const look = historyEntryLook("ios", "compact");
+  const look = historyEntryLook("ios");
 
   expect([look.showsFinishedBar, look.barTrack]).toEqual([true, "split"]);
 });

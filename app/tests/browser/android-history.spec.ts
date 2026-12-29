@@ -44,6 +44,7 @@ const MENU_ICON = 20;
 const MORE_BUTTON = 40;
 const MORE_END_INSET = 12;
 const CLEAR_END_INSET = 4;
+const BAR_BUTTON_PAST_MORE = 4;
 const TOUCH_TARGET = 48;
 const EMPTY_INSET = 24;
 const EMPTY_TITLE_GAP = 16;
@@ -64,6 +65,7 @@ const CARD_RADIUS = "20px";
 const NARROW_PHONE = { width: 320, height: 640 };
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
+const TABLETS = [TABLET, { width: 1280, height: 800 }] as const;
 
 const BOOKS: readonly WireEntry[] = [
   entry(FIRST_BOOK, "2026-10-08T21:40:00.000Z", {
@@ -624,6 +626,90 @@ test.describe("History on an Android tablet", { tag: "@native" }, () => {
   });
 });
 
+for (const tablet of TABLETS) {
+  test.describe(
+    `History on an Android tablet ${String(tablet.width)}px wide`,
+    { tag: "@native" },
+    () => {
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's History");
+      });
+
+      test("keeps the title, Search History and Clear History in one bar", async ({
+        page,
+      }) => {
+        await openHistory(page, tablet);
+        const main = page.getByRole("main");
+        const title = await boxOf(main.getByRole("heading", { level: 1 }));
+        const search = main.getByRole("button", { name: "Search History" });
+        const clear = main.getByRole("button", { name: "Clear History" });
+
+        await expect(main.getByRole("searchbox")).toHaveCount(0);
+        const middles = [title, await boxOf(search), await boxOf(clear)].map(
+          ({ y, height }) => Math.round(y + height / 2),
+        );
+        expect(new Set(middles).size).toBe(1);
+        for (const button of [search, clear]) {
+          const { width, height } = await boxOf(button);
+          expect([width, height]).toEqual([MORE_BUTTON, MORE_BUTTON]);
+        }
+      });
+
+      test("sets the bar's last button 4px past the rows' more buttons, as on the phone", async ({
+        page,
+      }) => {
+        await openHistory(page, tablet);
+        const clear = await boxOf(
+          page.getByRole("button", { name: "Clear History" }),
+        );
+        const more = await boxOf(
+          page.getByRole("button", { name: FIRST_MORE }),
+        );
+
+        expect(clear.x - more.x).toBe(BAR_BUTTON_PAST_MORE);
+      });
+
+      test("opens the search in place of the title and closes it on back", async ({
+        page,
+      }) => {
+        await openHistory(page, tablet);
+        await page.getByRole("button", { name: "Search History" }).tap();
+        const field = page.getByRole("searchbox", { name: "Search History" });
+
+        await expect(field).toBeFocused();
+        await field.fill(seriesTitle(FIRST_BOOK));
+        await page.goBack();
+
+        await expect(field).toHaveCount(0);
+        await expect(page).toHaveURL(/\/history$/u);
+        await expect(
+          page.getByRole("heading", { level: 1, name: "History" }),
+        ).toBeVisible();
+      });
+
+      test("opens the search with Ctrl F from a keyboard", async ({ page }) => {
+        await openHistory(page, tablet);
+        await page.keyboard.press("Control+f");
+
+        await expect(
+          page.getByRole("searchbox", { name: "Search History" }),
+        ).toBeFocused();
+      });
+
+      test("draws no rule between a day's books", async ({ page }) => {
+        await openHistory(page, tablet);
+        const rows = page.getByRole("main").locator("section > ul > li");
+
+        await expect(rows).toHaveCount(BOOKS.length);
+        for (const row of await rows.all()) {
+          await expect(row).toHaveCSS("border-top-width", "0px");
+          await expect(row).toHaveCSS("border-bottom-width", "0px");
+        }
+      });
+    },
+  );
+}
+
 test.describe("History loading on an Android phone", { tag: "@native" }, () => {
   test.use({
     backend: {
@@ -712,26 +798,31 @@ test.describe(
       releaseEvery(reads);
     });
 
-    test("starts the skeleton's words where the loaded row's words start", async ({
-      page,
-    }) => {
-      await openHistory(page);
-      const loading = page.getByRole("status", { name: "Loading History" });
-      const skeletonWords = await boxOf(
-        loading.locator('[data-slot="skeleton"]').nth(1),
-      );
+    for (const screen of [PHONE, ...TABLETS]) {
+      test(`starts the skeleton's cover and words where the loaded row's start on a ${String(screen.width)}px screen`, async ({
+        page,
+      }) => {
+        await openHistory(page, screen);
+        const skeletons = page
+          .getByRole("status", { name: "Loading History" })
+          .locator('[data-slot="skeleton"]');
+        const [skeletonCover, skeletonWords] = [
+          await boxOf(skeletons.nth(0)),
+          await boxOf(skeletons.nth(1)),
+        ];
 
-      releaseEvery(reads);
-      const name = await boxOf(
-        page
-          .getByRole("main")
-          .getByRole("listitem")
-          .first()
-          .getByText(seriesTitle(FIRST_BOOK), { exact: true }),
-      );
+        releaseEvery(reads);
+        const row = page.getByRole("main").getByRole("listitem").first();
+        const name = await boxOf(
+          row.getByText(seriesTitle(FIRST_BOOK), { exact: true }),
+        );
+        const cover = await boxOf(row.locator('[data-slot="list-cover"]'));
 
-      expect(skeletonWords.x).toBeCloseTo(name.x, 0);
-    });
+        expect(skeletonWords.x).toBeCloseTo(name.x, 0);
+        expect(skeletonCover.x).toBeCloseTo(cover.x, 0);
+        expect(skeletonCover.width).toBeCloseTo(cover.width, 0);
+      });
+    }
   },
 );
 
@@ -1000,119 +1091,135 @@ test.describe(
   },
 );
 
-test.describe(
-  "a day's books of one series on an Android phone",
-  { tag: "@native" },
-  () => {
-    const read = (book: number, time: string, readTo: WireEntry["readTo"]) => ({
-      ...entry(book, `2026-10-08T${time}:00.000Z`, readTo),
-      series: seriesId(FIRST_BOOK),
-      seriesNumber: FIRST_BOOK,
-      seriesTitle: seriesTitle(FIRST_BOOK),
-    });
-    test.use({
-      backend: {
-        ...DEFAULT_BACKEND,
-        readingHistory: () => ({
-          entries: [
-            read(FIRST_BOOK, "21:40", {
-              state: "page",
-              page: FIRST_BOOK_PAGE,
-              pageCount: FIRST_BOOK_PAGES,
-            }),
-            read(THIRD_BOOK, "20:15", { state: "end" }),
-            read(SECOND_BOOK, "18:30", { state: "end" }),
-          ],
-          next: null,
-        }),
-      },
-    });
-
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's History rows");
-    });
-
-    const others = (page: Page): Locator => groupToggle(page, FIRST_BOOK, 3);
-    const book = (page: Page, number: number): Locator =>
-      page.locator(`[data-history-book="${bookId(number)}"]`);
-
-    test("shows where the latest book was left and opens it from the row", async ({
-      page,
-    }) => {
-      await openHistory(page);
-      const latest = page.getByRole("link", {
-        name: /^Continue Sample Series 04, Volume 4 · page 14 of 192/u,
+for (const { device, screen, narrowest } of [
+  { device: "phone", screen: PHONE, narrowest: NARROW_PHONE },
+  { device: "portrait tablet", screen: TABLETS[0], narrowest: TABLETS[0] },
+  { device: "landscape tablet", screen: TABLETS[1], narrowest: TABLETS[1] },
+] as const) {
+  test.describe(
+    `a day's books of one series on an Android ${device}`,
+    { tag: "@native" },
+    () => {
+      const read = (
+        book: number,
+        time: string,
+        readTo: WireEntry["readTo"],
+      ) => ({
+        ...entry(book, `2026-10-08T${time}:00.000Z`, readTo),
+        series: seriesId(FIRST_BOOK),
+        seriesNumber: FIRST_BOOK,
+        seriesTitle: seriesTitle(FIRST_BOOK),
+      });
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          readingHistory: () => ({
+            entries: [
+              read(FIRST_BOOK, "21:40", {
+                state: "page",
+                page: FIRST_BOOK_PAGE,
+                pageCount: FIRST_BOOK_PAGES,
+              }),
+              read(THIRD_BOOK, "20:15", { state: "end" }),
+              read(SECOND_BOOK, "18:30", { state: "end" }),
+            ],
+            next: null,
+          }),
+        },
       });
 
-      await expect(latest).toContainText("Volume 4 · page 14 of 192");
-      await expect(
-        latest.getByRole("progressbar", { includeHidden: true }),
-      ).toHaveAttribute("aria-valuenow", String(FIRST_BOOK_PAGE));
-      await expect(others(page)).toHaveAttribute("aria-expanded", "false");
-      await expect(book(page, THIRD_BOOK)).toHaveCount(0);
-      await latest.tap();
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's History rows");
+      });
 
-      await expect(page).toHaveURL(new RegExp(`/read/${bookId(FIRST_BOOK)}$`));
-    });
+      const others = (page: Page): Locator => groupToggle(page, FIRST_BOOK, 3);
+      const book = (page: Page, number: number): Locator =>
+        page.locator(`[data-history-book="${bookId(number)}"]`);
 
-    test("opens every book of the day in a card, each with its time and where it was left", async ({
-      page,
-    }) => {
-      await openHistory(page);
-      await others(page).tap();
-      await expect(others(page)).toHaveAttribute("aria-expanded", "true");
-      const card = page.locator("li").filter({ has: others(page) });
-      await settle(card);
+      test("shows where the latest book was left and opens it from the row", async ({
+        page,
+      }) => {
+        await openHistory(page, screen);
+        const latest = page.getByRole("link", {
+          name: /^Continue Sample Series 04, Volume 4 · page 14 of 192/u,
+        });
 
-      await expect(book(page, FIRST_BOOK)).toHaveText(
-        /^\s*Volume 4\s*9:40\sPM\s*14 \/ 192$/u,
-      );
-      await expect(book(page, THIRD_BOOK)).toHaveText(
-        /^\s*Volume 3\s*8:15\sPM\s*Finished$/u,
-      );
-      await expect(book(page, SECOND_BOOK)).toHaveText(
-        /^\s*Volume 1\s*6:30\sPM\s*Finished$/u,
-      );
-      await expect(card).toHaveCSS(
-        "background-color",
-        await tokenColour(page, "--native-color-card"),
-      );
-      await expect(card).toHaveCSS("border-top-left-radius", CARD_RADIUS);
-      expect(await accessibilityViolations(page)).toEqual([]);
-      await book(page, THIRD_BOOK).tap();
+        await expect(latest).toContainText("Volume 4 · page 14 of 192");
+        await expect(
+          latest.getByRole("progressbar", { includeHidden: true }),
+        ).toHaveAttribute("aria-valuenow", String(FIRST_BOOK_PAGE));
+        await expect(others(page)).toHaveAttribute("aria-expanded", "false");
+        await expect(book(page, THIRD_BOOK)).toHaveCount(0);
+        await latest.tap();
 
-      await expect(page).toHaveURL(new RegExp(`/read/${bookId(THIRD_BOOK)}$`));
-    });
+        await expect(page).toHaveURL(
+          new RegExp(`/read/${bookId(FIRST_BOOK)}$`),
+        );
+      });
 
-    test("keeps the cover, the words and the button where a single book has them when the card opens", async ({
-      page,
-    }) => {
-      await openHistory(page);
-      const latest = page.locator("[data-history-latest]");
-      const before = [await boxOf(latest), await boxOf(others(page))];
-      expect(before[0]?.x).toBeCloseTo(HEADING_START, 0);
-      const button = before[1];
-      expect((button?.x ?? 0) + (button?.width ?? 0)).toBeCloseTo(
-        PHONE.width - MORE_END_INSET,
-        0,
-      );
+      test("opens every book of the day in a card, each with its time and where it was left", async ({
+        page,
+      }) => {
+        await openHistory(page, screen);
+        await others(page).tap();
+        await expect(others(page)).toHaveAttribute("aria-expanded", "true");
+        const card = page.locator("li").filter({ has: others(page) });
+        await settle(card);
 
-      await others(page).tap();
-      await settle(page.locator("li").filter({ has: others(page) }));
+        await expect(book(page, FIRST_BOOK)).toHaveText(
+          /^\s*Volume 4\s*9:40\sPM\s*14 \/ 192$/u,
+        );
+        await expect(book(page, THIRD_BOOK)).toHaveText(
+          /^\s*Volume 3\s*8:15\sPM\s*Finished$/u,
+        );
+        await expect(book(page, SECOND_BOOK)).toHaveText(
+          /^\s*Volume 1\s*6:30\sPM\s*Finished$/u,
+        );
+        await expect(card).toHaveCSS(
+          "background-color",
+          await tokenColour(page, "--native-color-card"),
+        );
+        await expect(card).toHaveCSS("border-top-left-radius", CARD_RADIUS);
+        expect(await accessibilityViolations(page)).toEqual([]);
+        await book(page, THIRD_BOOK).tap();
 
-      expect([await boxOf(latest), await boxOf(others(page))]).toEqual(before);
-    });
+        await expect(page).toHaveURL(
+          new RegExp(`/read/${bookId(THIRD_BOOK)}$`),
+        );
+      });
 
-    test("fits the card at the largest text on a narrow phone", async ({
-      page,
-    }) => {
-      await setTextScale(page, LARGEST_TEXT_SCALE);
-      await openHistory(page, NARROW_PHONE);
-      await others(page).tap();
-      await settle(page.locator("li").filter({ has: others(page) }));
+      test("keeps the cover, the words and the button where a single book has them when the card opens", async ({
+        page,
+      }) => {
+        await openHistory(page, screen);
+        const latest = page.locator("[data-history-latest]");
+        const before = [await boxOf(latest), await boxOf(others(page))];
+        if (device === "phone") {
+          const [{ x: start }, { x, width }] = [
+            await boxOf(latest),
+            await boxOf(others(page)),
+          ];
+          expect(start).toBeCloseTo(HEADING_START, 0);
+          expect(x + width).toBeCloseTo(PHONE.width - MORE_END_INSET, 0);
+        }
 
-      expect(await sidewaysOverflow(page)).toEqual([]);
-      expect(await textClippedUnmarked(page)).toEqual([]);
-    });
-  },
-);
+        await others(page).tap();
+        await settle(page.locator("li").filter({ has: others(page) }));
+
+        expect([await boxOf(latest), await boxOf(others(page))]).toEqual(
+          before,
+        );
+      });
+
+      test("fits the card at the largest text", async ({ page }) => {
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await openHistory(page, narrowest);
+        await others(page).tap();
+        await settle(page.locator("li").filter({ has: others(page) }));
+
+        expect(await sidewaysOverflow(page)).toEqual([]);
+        expect(await textClippedUnmarked(page)).toEqual([]);
+      });
+    },
+  );
+}

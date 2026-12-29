@@ -5,7 +5,6 @@ import { cleanup, render } from "vitest-browser-svelte";
 import "../../app.css";
 
 import type { HistoryEntry, Platform } from "#lib/ipc/bindings.ts";
-import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { historyEntryLook } from "./history-entry-look.ts";
@@ -48,11 +47,10 @@ function moreLook(more: HTMLElement): { radius: string; layer: string } {
 async function openMenuOn(
   platform: Platform,
   size: { width: number; height: number },
-  widthClass: WidthClass,
-): Promise<{ more: HTMLElement; closed: ReturnType<typeof moreLook> }> {
+): Promise<HTMLElement> {
   followCorePlatform(platform);
   await page.viewport(size.width, size.height);
-  const look = historyEntryLook(platform, widthClass);
+  const look = historyEntryLook(platform);
   await render(HistoryEntryMenu, {
     entry: ENTRY,
     actions: ACTIONS,
@@ -61,25 +59,24 @@ async function openMenuOn(
   const more = page
     .getByRole("button", { name: "More for Sample Series 07, Volume 3" })
     .element() as HTMLElement;
-  const closed = moreLook(more);
   await userEvent.click(more);
   await expect.element(page.getByRole("menu")).toBeVisible();
-  return { more, closed };
+  return more;
 }
 
-test("keeps an entry's ⋮ pressed, 8px and tinted, while its menu is open on an Android phone", async () => {
-  const { more } = await openMenuOn("android", PHONE, "compact");
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+] as const)(
+  "keeps an entry's ⋮ pressed, 8px and tinted, while its menu is open on an Android %s",
+  async (_device, size) => {
+    const more = await openMenuOn("android", size);
 
-  await expect
-    .poll(() => moreLook(more))
-    .toEqual({
-      radius: "8px",
-      layer: "linear-gradient(rgba(88, 97, 90, 0.1), rgba(88, 97, 90, 0.1))",
-    });
-});
-
-test("leaves an entry's ⋮ as it was while its menu is open on an Android tablet", async () => {
-  const { more, closed } = await openMenuOn("android", TABLET, "medium");
-
-  expect(moreLook(more)).toEqual(closed);
-});
+    await expect
+      .poll(() => moreLook(more))
+      .toEqual({
+        radius: "8px",
+        layer: "linear-gradient(rgba(88, 97, 90, 0.1), rgba(88, 97, 90, 0.1))",
+      });
+  },
+);
