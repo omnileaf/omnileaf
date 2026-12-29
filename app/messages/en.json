@@ -976,6 +976,7 @@
   "advanced_wait_undo_screen_reader_help": "Stays until it has been read out.",
   "advanced_hold_undo_touch": "Pause while you touch it",
   "advanced_wait_undo_voiceover": "Wait for VoiceOver",
+  "advanced_wait_undo_voiceover_help": "Stays until it has been read aloud.",
   "advanced_undo_seconds": [
     {
       "declarations": [

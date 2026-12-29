@@ -99,7 +99,7 @@
   {/if}
   <SettingSwitch
     bleeds
-    label={m.advanced_hold_undo()}
+    label={isIos ? m.advanced_hold_undo_touch() : m.advanced_hold_undo()}
     isOn={undo.rules.holdsWhileHoveredOrFocused}
     onToggle={() => {
       undo.choose({
@@ -109,8 +109,12 @@
   />
   <SettingSwitch
     bleeds
-    label={m.advanced_wait_undo_screen_reader()}
-    description={m.advanced_wait_undo_screen_reader_help()}
+    label={isIos
+      ? m.advanced_wait_undo_voiceover()
+      : m.advanced_wait_undo_screen_reader()}
+    description={isIos
+      ? m.advanced_wait_undo_voiceover_help()
+      : m.advanced_wait_undo_screen_reader_help()}
     isOn={undo.rules.waitsForScreenReader}
     onToggle={() => {
       undo.choose({ waitsForScreenReader: !undo.rules.waitsForScreenReader });

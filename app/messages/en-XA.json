@@ -976,6 +976,7 @@
   "advanced_wait_undo_screen_reader_help": "⟦Šţáýš ûñţíļ íţ ĥáš ƀééñ ŕéáð öûţ.··············⟧",
   "advanced_hold_undo_touch": "⟦Þáûšé ŵĥíļé ýöû ţöûçĥ íţ··········⟧",
   "advanced_wait_undo_voiceover": "⟦Ŵáíţ ƒöŕ ṼöíçéÖṽéŕ········⟧",
+  "advanced_wait_undo_voiceover_help": "⟦Šţáýš ûñţíļ íţ ĥáš ƀééñ ŕéáð áļöûð.··············⟧",
   "advanced_undo_seconds": [
     {
       "declarations": [
