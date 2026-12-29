@@ -88,6 +88,7 @@
   );
   const pickedBooks = $derived(pickedBookList.map(({ id }) => id));
   const platform = currentPlatform();
+  const actsAsTheRows = platform === "android";
   const width = new WindowWidth();
   const countId = $props.id();
   const isAndroidPhonePicking = $derived(
@@ -349,6 +350,12 @@
       onMark={(read: ReadMark) => {
         void mark(read);
       }}
+      bookmark={actsAsTheRows ? pickedBookmark : undefined}
+      onDelete={actsAsTheRows
+        ? () => {
+            void askToRemove();
+          }
+        : undefined}
       onClear={() => {
         void end();
       }}
