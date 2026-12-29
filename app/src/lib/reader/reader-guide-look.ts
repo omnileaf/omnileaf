@@ -127,7 +127,7 @@ const IPHONE_LOOK: ReaderGuideLook = {
   done: "flex-1 rounded-full text-native-button-large min-block-native-button-large",
 };
 
-const ANDROID_PHONE_STRIP_LOOK: ReaderGuideLook = {
+const ANDROID_PHONE_ON_ITS_SIDE_LOOK: ReaderGuideLook = {
   ...ANDROID_PHONE_LOOK,
   card: `${ANDROID_PHONE_LOOK.card} mx-auto max-block-reader-guide-limit max-inline-reader-guide-upright`,
   header: `${ANDROID_PHONE_LOOK.header} overflow-y-auto min-block-none`,
@@ -138,21 +138,15 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReaderGuideLook>> = {
   ios: IPHONE_LOOK,
 };
 
-/** A strip's guide keeps an Android phone's look on a phone on its side, where the wider look's card would run off the top. */
-export function stripGuideLook(
-  platform: Platform,
-  width: WidthClass,
-  isOnPhoneOnItsSide: boolean,
-): ReaderGuideLook {
-  return platform === "android" && isOnPhoneOnItsSide
-    ? ANDROID_PHONE_STRIP_LOOK
-    : readerGuideLook(platform, width);
-}
-
+/** The guide keeps an Android phone's look on a phone on its side, where the wider look's card would run off the top. */
 export function readerGuideLook(
   platform: Platform,
   width: WidthClass,
+  isOnPhoneOnItsSide = false,
 ): ReaderGuideLook {
+  if (platform === "android" && isOnPhoneOnItsSide) {
+    return ANDROID_PHONE_ON_ITS_SIDE_LOOK;
+  }
   const phone = phoneOf(platform, width);
   return phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone];
 }

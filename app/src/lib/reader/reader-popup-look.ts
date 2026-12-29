@@ -26,7 +26,8 @@ const TODAYS_LOOK: ReaderPopupLook = {
   menuHeading: "px-sm py-icon-gap text-caption font-medium text-muted",
   menuRule: "-mx-xs my-xs border-bs border-border",
   menuNote: "px-sm py-icon-gap text-caption text-muted max-inline-reader-note",
-  panel: "flex flex-col gap-md p-lg inline-reader-light",
+  panel:
+    "flex flex-col gap-md p-lg inline-reader-light android:overflow-y-auto android:max-block-(--bits-popover-content-available-height)",
   panelTitle: "text-small font-semibold",
   sliders: "panel",
   openerGap: 8,
