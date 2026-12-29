@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 
 import {
   afterAll,
@@ -20,6 +18,7 @@ import {
   useAppSession,
 } from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
+import { runExplained } from "./explained-command.ts";
 import {
   cancelPicker,
   closePickerLeftBy,
@@ -49,8 +48,6 @@ const APPEARANCE_LINK = xpath(
   "//main//a[starts-with(normalize-space(), 'Appearance')]",
 );
 
-const run = promisify(execFile);
-
 const appSession = useAppSession(closePickerLeftBy);
 
 let systemAppearanceBefore: unknown;
@@ -62,7 +59,7 @@ async function chooseTheme(label: string): Promise<void> {
 }
 
 async function screenshot(): Promise<Buffer> {
-  await run(
+  await runExplained(
     "xcrun",
     [
       "simctl",
