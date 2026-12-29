@@ -34,6 +34,16 @@ const KIND_CLASSES = {
 
 const ANDROID_PRIMARY_OFF = `${ANDROID_DISABLED.primary} disabled:opacity-100`;
 
+const IOS_PHONE_VARIANTS = {
+  primary: "primary",
+  quiet: "plain",
+  outline: "secondary",
+} as const satisfies Record<StepButtonKind, ButtonVariant>;
+
+export function iosPhoneVariantOf(kind: StepButtonKind): ButtonVariant {
+  return IOS_PHONE_VARIANTS[kind];
+}
+
 const SETUP_VARIANTS = {
   primary: "primary",
   quiet: "secondary",

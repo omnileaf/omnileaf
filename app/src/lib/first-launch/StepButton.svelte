@@ -2,10 +2,12 @@
   import type { Snippet } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
   import { usesSetupPages } from "./setup-pages.ts";
   import {
+    iosPhoneVariantOf,
     setupVariantOf,
     stepButtonClass,
     type StepButtonKind,
@@ -32,6 +34,7 @@
 
   const platform = currentPlatform();
   const isSetupPage = usesSetupPages(platform);
+  const iosPhone = new IosPhone();
   const classes = $derived(stepButtonClass(kind, platform));
 
   function click(): void {
@@ -49,6 +52,20 @@
     {disabled}
     aria-disabled={isBusy || undefined}
     class={classes}
+    onclick={click}
+  >
+    {@render children()}
+  </Button>
+{:else if iosPhone.isOn}
+  <Button
+    bind:ref
+    type="button"
+    variant={iosPhoneVariantOf(kind)}
+    size="large"
+    {disabled}
+    isBusy={isWorking}
+    aria-disabled={isBusy || isWorking || undefined}
+    class="inline-full"
     onclick={click}
   >
     {@render children()}

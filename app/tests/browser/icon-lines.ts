@@ -8,7 +8,7 @@ const CENTRE_TOLERANCE_PX = 1;
 const NAME_LENGTH = 40;
 /** An icon is a line drawing, or a box the app masks into a shape. */
 const ICONS = "svg, [data-icon]";
-/** The icons the Android phone designs draw below their first line's centre, and tablets with them, each with how far below. */
+/** The icons the phone designs draw below their first line's centre, and Android tablets with them, each with how far below. */
 const DRAWN_BELOW = [
   {
     icon: ':root[data-platform="android"] [data-slot="alert"] > [data-icon]',
@@ -21,6 +21,10 @@ const DRAWN_BELOW = [
   {
     icon: ':root[data-platform="android"] p > :is([data-icon="info"], [data-icon="shield-check"])',
     px: 2,
+  },
+  {
+    icon: ':root[data-platform="ios"] [data-step-intro] + ul [data-icon]',
+    px: 5,
   },
 ];
 const DRAWN_TOLERANCE_PX = 0.5;
