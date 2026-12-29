@@ -1056,6 +1056,52 @@ test.describe("on an iPhone", () => {
     await expect(ground).toHaveCount(0);
   });
 
+  test("fills the screen behind the start and names the library at its top", async ({
+    page,
+  }) => {
+    const viewport = viewportOf(page);
+    test.skip(
+      viewport.width >= MEDIUM_MIN_WIDTH,
+      "the grouped start is the iPhone's",
+    );
+    await page.goto("/search");
+    const ground = page.locator('[data-ground="grouped"]');
+    const title = page.getByRole("main").getByText("Library", { exact: true });
+
+    const box = await boxOf(ground);
+    const named = await boxOf(title);
+
+    expect(box.y + box.height).toBeGreaterThanOrEqual(viewport.height);
+    expect(named.x + named.width / 2).toBeCloseTo(viewport.width / 2, 0);
+  });
+
+  test("lists all that a search looks through, and the filters still to come", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the grouped start is the iPhone's",
+    );
+    await page.goto("/search");
+
+    await expect(
+      page
+        .getByRole("region", { name: "You can search for" })
+        .getByRole("listitem"),
+    ).toHaveText([
+      "Title or series",
+      "Writer or artist",
+      "Tag",
+      "Chapter title",
+      /Words inside books\s*Coming with books/u,
+    ]);
+    await expect(
+      page
+        .getByRole("region", { name: "Type a filter to narrow" })
+        .getByRole("listitem"),
+    ).toHaveCount(7);
+  });
+
   test("floats the field at the bottom beside the Library circle, in place of the back link", async ({
     page,
   }) => {

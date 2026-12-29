@@ -112,7 +112,7 @@ test("draws each typed filter as a 28 point capsule on the control fill on an iP
       isCapsule: true,
       height: 28,
       fill: resolvedColour("--color-native-button-outline", "backgroundColor"),
-      isMono: false,
+      isMono: true,
     });
   }
 });
@@ -304,61 +304,65 @@ function visibleWord(word: HTMLElement): string {
   return shown.textContent.trim();
 }
 
-test("lists all seven typed filters on an Android phone, the four that cannot narrow a search yet last", async () => {
-  await startOn("android", PHONE);
+for (const [platform, phone] of [
+  ["android", "an Android phone"],
+  ["ios", "an iPhone"],
+] as const) {
+  test(`lists all seven typed filters on ${phone}, the four that cannot narrow a search yet last`, async () => {
+    await startOn(platform, PHONE);
 
-  expect(typedWords().map(visibleWord)).toEqual([
-    ...Object.values(filterWords()),
-    ...SOON_WORDS,
-  ]);
-});
+    expect(typedWords().map(visibleWord)).toEqual([
+      ...Object.values(filterWords()),
+      ...SOON_WORDS,
+    ]);
+  });
 
-test("tells a screen reader which typed filters are coming soon on an Android phone", async () => {
-  await startOn("android", PHONE);
+  test(`tells a screen reader which typed filters are coming soon on ${phone}`, async () => {
+    await startOn(platform, PHONE);
 
-  const words = typedWords();
-  const live = words.slice(0, FILTER_CONDITIONS.length);
-  const soon = words.slice(FILTER_CONDITIONS.length);
+    const words = typedWords();
+    const live = words.slice(0, FILTER_CONDITIONS.length);
+    const soon = words.slice(FILTER_CONDITIONS.length);
 
-  expect(soon).toHaveLength(SOON_WORDS.length);
-  expect(live.map((each) => each.textContent.trim())).toEqual(
-    Object.values(filterWords()),
-  );
-  expect(
-    soon.map((each) => each.querySelector(".sr-only")?.textContent.trim()),
-  ).toEqual(SOON_WORDS.map((word) => `${word}, coming soon`));
-  expect(
-    soon.every((each) => each.querySelector("[aria-hidden='true']") !== null),
-  ).toBe(true);
-});
-
-test("draws the typed filters coming soon in the muted colour at full opacity, their spoken suffix hidden, on an Android phone", async () => {
-  await startOn("android", PHONE);
-
-  const words = typedWords();
-  const live = words.slice(0, FILTER_CONDITIONS.length);
-  const soon = words.slice(FILTER_CONDITIONS.length);
-
-  expect(soon).toHaveLength(SOON_WORDS.length);
-  for (const word of live) {
-    expect(getComputedStyle(word).color).toBe(
-      resolvedColour("--color-foreground", "color"),
+    expect(soon).toHaveLength(SOON_WORDS.length);
+    expect(live.map((each) => each.textContent.trim())).toEqual(
+      Object.values(filterWords()),
     );
-  }
-  for (const word of soon) {
-    expect(getComputedStyle(word).color).toBe(
-      resolvedColour("--color-muted", "color"),
-    );
-    expect(getComputedStyle(word).opacity).toBe("1");
-    const spoken = word.querySelector(".sr-only")?.getBoundingClientRect();
-    expect([spoken?.width, spoken?.height]).toEqual([1, 1]);
-  }
-});
+    expect(
+      soon.map((each) => each.querySelector(".sr-only")?.textContent.trim()),
+    ).toEqual(SOON_WORDS.map((word) => `${word}, coming soon`));
+    expect(
+      soon.every((each) => each.querySelector("[aria-hidden='true']") !== null),
+    ).toBe(true);
+  });
 
-test("keeps the three typed filters the app understands on an Android tablet, an iPhone and an iPad", async () => {
+  test(`draws the typed filters coming soon in the muted colour at full opacity, their spoken suffix hidden, on ${phone}`, async () => {
+    await startOn(platform, PHONE);
+
+    const words = typedWords();
+    const live = words.slice(0, FILTER_CONDITIONS.length);
+    const soon = words.slice(FILTER_CONDITIONS.length);
+
+    expect(soon).toHaveLength(SOON_WORDS.length);
+    for (const word of live) {
+      expect(getComputedStyle(word).color).toBe(
+        resolvedColour("--color-foreground", "color"),
+      );
+    }
+    for (const word of soon) {
+      expect(getComputedStyle(word).color).toBe(
+        resolvedColour("--color-muted", "color"),
+      );
+      expect(getComputedStyle(word).opacity).toBe("1");
+      const spoken = word.querySelector(".sr-only")?.getBoundingClientRect();
+      expect([spoken?.width, spoken?.height]).toEqual([1, 1]);
+    }
+  });
+}
+
+test("keeps the three typed filters the app understands on an Android tablet and an iPad", async () => {
   for (const [platform, size] of [
     ["android", TABLET],
-    ["ios", PHONE],
     ["ios", TABLET],
   ] as const) {
     document.body.replaceChildren();

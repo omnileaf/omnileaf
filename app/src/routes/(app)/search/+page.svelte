@@ -59,7 +59,11 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
-  import { ANDROID_BAR_BUTTON, backIcon } from "#lib/page/top-bar.ts";
+  import {
+    ANDROID_BAR_BUTTON,
+    backIcon,
+    NATIVE_TOP_BAR,
+  } from "#lib/page/top-bar.ts";
   import { hasTopTabBar, phoneOf } from "#lib/page/platform.ts";
   import { GROUPED_GROUND } from "#lib/page/plates.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
@@ -1155,7 +1159,8 @@
   data-ground={isGroupedStart ? "grouped" : undefined}
   data-search-view={isAndroidPhone || undefined}
   class={[
-    "flex flex-col min-block-full ios:max-medium:flex-none",
+    "flex flex-col",
+    !isGroupedStart && "min-block-full ios:max-medium:flex-none",
     isAndroidPhone ? "gap-xs" : "gap-search-gap",
     isAndroidPhone && ANDROID_SEARCH_VIEW.ground,
     isAndroidPhone && isLookingFor && ANDROID_SEARCH_VIEW.results,
@@ -1165,6 +1170,17 @@
   ]}
 >
   <h1 class="sr-only">{m.search_title()}</h1>
+  {#if isIPhone}
+    <p
+      aria-hidden="true"
+      class={[
+        "flex shrink-0 items-center justify-center min-block-native-target",
+        NATIVE_TOP_BAR.barTitle,
+      ]}
+    >
+      {m.library_title()}
+    </p>
+  {/if}
   <p role="status" class="sr-only">{announcement}</p>
   {#if !isMacToolbar}
     <div

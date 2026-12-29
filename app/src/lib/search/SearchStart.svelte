@@ -38,7 +38,7 @@
     readonly note: (() => string) | undefined;
   }
 
-  const ANDROID_SEARCHABLES: readonly Searchable[] = [
+  const SEARCHABLES: readonly Searchable[] = [
     { icon: "book-open", label: m.search_by_title, note: undefined },
     { icon: "user", label: m.search_by_creator, note: undefined },
     { icon: "tag", label: m.search_by_tag, note: undefined },
@@ -57,6 +57,7 @@
   const words = filterWords();
   const android = new AndroidPhone();
   const look = $derived(startLook(isGrouped, android.isOn));
+  const drawsKitRows = $derived(isGrouped || android.isOn);
   const datesIn = dateLocale();
 </script>
 
@@ -82,7 +83,7 @@
               }}
             >
               <span data-slot="item-media" class={look.lead}>
-                {#if android.isOn}
+                {#if drawsKitRows}
                   <Icon name="history" size={look.iconSize} />
                 {:else}
                   <RotateCcwClock size={look.iconSize} aria-hidden="true" />
@@ -103,8 +104,8 @@
   <section aria-labelledby={byId} class={look.section}>
     <h2 id={byId} class={look.heading}>{m.search_by()}</h2>
     <ul class={look.rows}>
-      {#if android.isOn}
-        {#each ANDROID_SEARCHABLES as searchable (searchable.icon)}
+      {#if drawsKitRows}
+        {#each SEARCHABLES as searchable (searchable.icon)}
           <li class={look.staticRow}>
             <span data-slot="item-media" class={look.lead}>
               <Icon name={searchable.icon} size={look.iconSize} />
