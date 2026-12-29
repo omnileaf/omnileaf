@@ -11,6 +11,7 @@ import {
   sidewaysOverflow,
   test,
 } from "./fixtures.ts";
+import { followInApp } from "./follow-in-app.ts";
 import { jump } from "./jump-to-page.ts";
 import {
   BOOK_ID,
@@ -18,11 +19,13 @@ import {
   BOOK_SERIES_TITLE,
   holdControls,
   markStripSeen,
+  NEXT_BOOK,
   pressControl,
   READER_MORE,
   readerBook,
   servePages,
   tapForTheControls,
+  waitForTheBook,
   type WireOpening,
   withBookmarkReceipts,
 } from "./reader-book.ts";
@@ -52,6 +55,7 @@ const STARTED_ON_14: WireOpening = {
 const LIGHT_ON = { isOn: true, brightness: 50, warmth: 30 };
 const BACK_TO_14 = "Return to page 14";
 const LAST_PAGE = "30";
+const OTHER_SERIES_ID = "0190a3e4-0000-8000-8000-0000000000a2";
 
 const LONG_STRIP = {
   [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
@@ -133,6 +137,11 @@ async function turnPastTheEnd(page: Page): Promise<void> {
     await page.keyboard.press("Space");
     await expect(upNext(page)).toBeVisible({ timeout: 500 });
   }).toPass();
+}
+
+async function openTheSeries(page: Page): Promise<void> {
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
+  await page.getByRole("menuitem", { name: "Open series" }).tap();
 }
 
 async function endOf(locator: Locator): Promise<number> {
@@ -568,12 +577,92 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
 
       test("opens the series from More", async ({ page }) => {
         await openReader(page);
-        await pressControl(page.getByRole("button", { name: READER_MORE }));
-        await page.getByRole("menuitem", { name: "Open series" }).tap();
+        await openTheSeries(page);
 
         await expect(page).toHaveURL(
           new RegExp(`/series/${BOOK_SERIES_ID}$`, "u"),
         );
+      });
+
+      test("opens the series from More when the book was opened from it", async ({
+        page,
+      }) => {
+        await openReader(page);
+        await openTheSeries(page);
+        await expect(page).toHaveURL(
+          new RegExp(`/series/${BOOK_SERIES_ID}$`, "u"),
+        );
+        await followInApp(page, `/read/${BOOK_ID}`);
+        await waitForTheBook(page);
+        await openTheSeries(page);
+
+        await expect(page).toHaveURL(
+          new RegExp(`/series/${BOOK_SERIES_ID}$`, "u"),
+        );
+      });
+
+      test.describe("with the next book in another series", () => {
+        test.use({
+          backend: {
+            ...DEFAULT_BACKEND,
+            openBook: (id) =>
+              id === NEXT_BOOK.id
+                ? {
+                    ...readerBook(STARTED_ON_14),
+                    id,
+                    series: OTHER_SERIES_ID,
+                    title: NEXT_BOOK.title,
+                  }
+                : readerBook(STARTED_ON_14),
+          },
+        });
+
+        test("opens the series of the book gone on to", async ({ page }) => {
+          await openReader(page, { layout: "one" });
+          await openTheSeries(page);
+          await expect(page).toHaveURL(
+            new RegExp(`/series/${BOOK_SERIES_ID}$`, "u"),
+          );
+          await followInApp(page, `/read/${BOOK_ID}`);
+          await waitForTheBook(page);
+          await jump(page, LAST_PAGE);
+          await turnPastTheEnd(page);
+          await page.keyboard.press("ArrowRight");
+          await expect(page).toHaveURL(
+            new RegExp(`/read/${NEXT_BOOK.id}$`, "u"),
+          );
+          await waitForTheBook(page);
+          await openTheSeries(page);
+
+          await expect(page).toHaveURL(
+            new RegExp(`/series/${OTHER_SERIES_ID}$`, "u"),
+          );
+        });
+      });
+
+      test.describe("with a book from outside the library", () => {
+        test.use({
+          backend: {
+            ...DEFAULT_BACKEND,
+            openBook: () => ({
+              ...readerBook(STARTED_ON_14),
+              isInLibrary: false,
+            }),
+          },
+        });
+
+        test("has no way to a series in More", async ({ page }) => {
+          await openReader(page);
+          await page.getByRole("button", { name: READER_MORE }).focus();
+          await page.keyboard.press("Enter");
+
+          await expect(
+            page.getByRole("menuitem", { name: "Mark read" }),
+          ).toBeVisible();
+          await expect(
+            page.getByRole("menuitem", { name: "Open series" }),
+          ).toHaveCount(0);
+        });
       });
 
       for (const strip of [{}, LONG_STRIP]) {
@@ -616,6 +705,33 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
           }
         }
       }
+
+      test("drops the way back with two pages at once, on a turn or once its page shows beside another", async ({
+        page,
+      }) => {
+        await openReader(page, { layout: "two" });
+        await jump(page, "24");
+        await slider(page).fill("18");
+        await sliderIsAt(page, 18);
+        await expect(backTo14(page)).toBeVisible();
+        await slider(page).fill("15");
+        await expect(
+          page.getByRole("img", { name: "Page 14", exact: true }),
+        ).toBeInViewport();
+        await expect(
+          page.getByRole("img", { name: "Page 15", exact: true }),
+        ).toBeInViewport();
+        await expect(backTo14(page)).toHaveCount(0);
+
+        await jump(page, "24");
+        await expect(
+          page.getByRole("button", { name: /^Return to page/u }),
+        ).toBeVisible();
+        await page.keyboard.press("ArrowRight");
+        await expect(
+          page.getByRole("button", { name: /^Return to page/u }),
+        ).toHaveCount(0);
+      });
 
       for (const { reads, onwards, kept } of [
         { reads: "left to right", onwards: "ArrowRight", kept: {} },
