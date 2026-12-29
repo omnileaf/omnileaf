@@ -6,6 +6,9 @@ export type WidthClass = "compact" | "medium" | "expanded";
 
 export const MEDIUM_QUERY = "(min-width: 600px)";
 export const TABLET_QUERY = "(min-width: 600px) and (min-height: 600px)";
+/** Asks for the device's own sides too, as the keyboard shortens the window of a tablet that is still one. */
+export const ANDROID_TABLET_QUERY =
+  "(min-width: 600px) and (min-device-width: 600px) and (min-device-height: 600px)";
 export const EXPANDED_QUERY = "(min-width: 840px)";
 export const MAC_INSPECTOR_QUERY = "(min-width: 1000px)";
 export const COMPACT_SIDE_QUERY =

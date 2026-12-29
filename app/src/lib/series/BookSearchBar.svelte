@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
+
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { ANDROID_TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { whenKeyboardOpens } from "#lib/page/keyboard-inset.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -26,14 +28,16 @@
   } = $props();
 
   const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(currentPlatform(), width.current) === "android",
+  const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
+  const isPhoneOrTablet = $derived(
+    phoneOf(currentPlatform(), width.current) === "android" ||
+      (currentPlatform() === "android" && isTablet.current),
   );
   let bar = $state<HTMLDivElement | null>(null);
 
   $effect(() => {
     const shown = bar;
-    if (shown === null || !isAndroidPhone) {
+    if (shown === null || !isPhoneOrTablet) {
       return undefined;
     }
     return whenKeyboardOpens(document.documentElement, () => {
@@ -53,7 +57,10 @@
 
 <InputGroup
   bind:ref={bar}
-  class="flex-1 gap-lg rounded-full bg-native-search-view ps-lg pe-xs text-foreground block-native-button-large min-inline-none focus-within:focus-ring android:max-medium:scroll-mbs-below-pinned-bar"
+  class={[
+    "flex-1 gap-lg rounded-full bg-native-search-view ps-lg pe-xs text-foreground block-native-button-large min-inline-none focus-within:focus-ring",
+    isPhoneOrTablet && "scroll-mbs-below-pinned-bar",
+  ]}
 >
   <Icon name="search" class="shrink-0" />
   <Input
@@ -64,7 +71,12 @@
     aria-label={m.series_find_book()}
     placeholder={m.series_find_book()}
     value={search}
-    class="no-search-cancel text-native-search-field/native-search-field font-native-search-field tracking-native-search-field text-foreground android:max-medium:tracking-native-row-title"
+    class={[
+      "no-search-cancel text-native-search-field/native-search-field font-native-search-field text-foreground",
+      isPhoneOrTablet
+        ? "tracking-native-row-title"
+        : "tracking-native-search-field",
+    ]}
     oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
       onSearch(event.currentTarget.value);
     }}
