@@ -795,6 +795,31 @@ test(
 );
 
 test(
+  "comes back to the first row's series turned while a filter lists nothing when timers ran late",
+  { tag: "@native" },
+  async ({ page, isMobile }) => {
+    await openLibrary(page);
+    await openSortAndFilter(page);
+    const { letTimersGo } = await scrollAheadOfTimers(page, FAR_PX);
+    const { number } = await firstRowOf(page);
+    await pickReadState(page, "Read");
+    await expect(tile(page, number)).toHaveCount(0);
+    await letTimersGo();
+
+    await turnedOnce(page, isMobile);
+    if (!(await filterPanel(page).isVisible())) {
+      await openSortAndFilter(page);
+    }
+    await pickReadState(page, "Any");
+    await expectListed(page, LIBRARY.length);
+
+    await expect
+      .poll(async () => (await firstRowOf(page)).numbers)
+      .toContain(number);
+  },
+);
+
+test(
   "shows a low cover opened with a filter's answer on its way once back, turned on its page",
   { tag: "@native" },
   async ({ page, isMobile }) => {

@@ -677,11 +677,13 @@ export class LibraryPlace {
     this.#scrollEnding = ending;
   }
 
+  /** Whether the place kept is still the one the reader last saw, as it always is while nothing is listed. */
   #isKeptIn({ top, rows }: Screenful): boolean {
     const focused = rows.find(hasFocus);
     return (
       this.#kept?.kind === "series" &&
-      Math.abs(top - this.#landedAt) <= SLACK_PX &&
+      (this.#grids.length === 0 ||
+        Math.abs(top - this.#landedAt) <= SLACK_PX) &&
       (focused === undefined || !this.#focusesAnother())
     );
   }
