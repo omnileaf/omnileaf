@@ -17,13 +17,15 @@ import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
 import { ShownKeyboard } from "./shown-keyboard.ts";
 import { turnByHand, turnedTo, type Way } from "./turned-phone.ts";
-import { pollUntil, xpath } from "./webdriver.ts";
+import { pollUntil, WebDriverError, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 240_000;
 const ANSWER_TIMEOUT_MS = 60_000;
 const WAYS = ["sideways", "upright", "sideways"] as const;
 const TYPED = "2";
 const BACK_KEY = "4";
+const BARS_ARRIVE_MS = 2000;
+const COVERED = "element click intercepted";
 const WIDEST_SHEET = 640;
 const TEXT_SIZES = [
   { text: "the usual text", scale: "1.0" },
@@ -63,6 +65,9 @@ return dialog.querySelector("input").value === "${TYPED}" && [dialog.querySelect
 const IS_A_SHEET = `const { width, bottom } = document.querySelector("[role=dialog]").getBoundingClientRect();
 return width <= Math.min(innerWidth, ${String(WIDEST_SHEET)}) + 1 && Math.abs(bottom - innerHeight) < 1;`;
 const CHOSEN = `return document.querySelector("[data-panel-crop-selection]").getAttribute("style");`;
+const REVIEW_IN_REACH = `${WHOLE}
+const picture = dialog.querySelector("img[alt='Selected panel']");
+return picture !== null && picture.naturalWidth > 0 && [picture, named("Save image"), named("Share image")].every(isWhole);`;
 const CROP_IN_REACH = `${WHOLE}
 const box = dialog.getBoundingClientRect();
 return Math.abs(box.width - innerWidth) < 1 && Math.abs(box.height - innerHeight) < 1 && [...dialog.querySelectorAll("button")].every(isWhole);`;
@@ -94,7 +99,7 @@ describeOnEmulator(
     });
 
     afterEach(async () => {
-      await pollUntil(
+      await appSession().pollOnPage(
         async () => {
           if ((await appSession().run(IN_THE_READER)) !== true) {
             return true;
@@ -118,10 +123,27 @@ describeOnEmulator(
       await turnTo("sideways");
     }
 
-    async function chooseFromMore(name: string): Promise<void> {
+    /** The reader tucks its controls away by itself, so they are shown again when they go before the click reaches them. */
+    async function openMore(): Promise<true | undefined> {
       const reveal = await appSession().findWithin(SHOW_CONTROLS, 0);
-      await reveal?.click();
-      await clickWhenShown(appSession(), MORE);
+      await reveal?.clickUnlessStale();
+      const more = await appSession().findWithin(MORE, BARS_ARRIVE_MS);
+      if (more === undefined) {
+        return undefined;
+      }
+      try {
+        await more.click(0);
+        return true;
+      } catch (error) {
+        if (error instanceof WebDriverError && error.code === COVERED) {
+          return undefined;
+        }
+        throw error;
+      }
+    }
+
+    async function chooseFromMore(name: string): Promise<void> {
+      await pollUntil(openMore, ANSWER_TIMEOUT_MS, "the reader's More menu");
       await clickWhenShown(appSession(), action(name));
     }
 
@@ -173,11 +195,14 @@ describeOnEmulator(
             expect(await session.run(CHOSEN)).toBe(chosen);
           }
           await clickWhenShown(session, inDialog("Review crop"));
-          await session.waitFor(inDialog("Save image"), ANSWER_TIMEOUT_MS);
-          await turnTo("upright");
-          await session.waitFor(inDialog("Save image"));
-          await turnTo("sideways");
-          await session.waitUntil(CROP_IN_REACH, "the whole of Review crop");
+          for (const way of WAYS) {
+            await turnTo(way);
+            await session.waitUntil(
+              REVIEW_IN_REACH,
+              `the panel and both buttons in reach ${way}`,
+              ANSWER_TIMEOUT_MS,
+            );
+          }
 
           await clickWhenShown(session, CROP_BACK);
           await session.waitFor(CORNER);
