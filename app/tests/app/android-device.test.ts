@@ -5,9 +5,11 @@ import {
   appCapabilities,
   attachedDevices,
   chooseTestDevice,
+  webviewPort,
 } from "./android-device.ts";
 
 const EMULATOR: AttachedDevice = { serial: "emulator-5554", kind: "emulator" };
+const LOWEST_PORT_HANDED_OUT = 32_768;
 const PHONE: AttachedDevice = { serial: "R5CX20TESTA", kind: "physical" };
 
 function fakeAdb(
@@ -115,7 +117,17 @@ test("pins an emulator's session to it and installs the build as before", () => 
     "appium:appActivity": "app.omnileaf.MainActivity",
     "appium:enforceAppInstall": true,
     "appium:noSign": true,
+    "appium:chromeOptions": { androidDevToolsPort: 15554 },
   });
+});
+
+test("gives each emulator a WebView port of its own that no system hands out at random", () => {
+  const ports = [5554, 5580, 5682].map((console) =>
+    webviewPort(`emulator-${String(console)}`),
+  );
+
+  expect(ports).toEqual([15554, 15580, 15682]);
+  expect(Math.max(...ports)).toBeLessThan(LOWEST_PORT_HANDED_OUT);
 });
 
 test("pins a phone's session to it, keeps its data, installs nothing and starts the app afresh", () => {

@@ -15,6 +15,7 @@ export interface AttachedDevice {
 export type Adb = (args: readonly string[]) => Promise<string>;
 
 const EMULATOR_SERIAL = /^emulator-\d+$/;
+const WEBVIEW_PORTS_ABOVE_CONSOLES = 10_000;
 const READY_STATE = "device";
 const QEMU_PROPERTIES = ["ro.boot.qemu", "ro.kernel.qemu"];
 const QEMU_MARKER = "1";
@@ -93,6 +94,11 @@ export function chooseTestDevice(
   return device;
 }
 
+/** Lies below the ports a system hands out at random, where adb can be given one the emulator already holds on IPv6, which chromedriver tries first. */
+export function webviewPort(emulator: string): number {
+  return WEBVIEW_PORTS_ABOVE_CONSOLES + Number(emulator.replace(/^\D+/, ""));
+}
+
 /** With `appium:noReset` Appium skips launching an app whose process already runs, which after an install can be a background process with no activity and so no WebView. */
 const RESTART_THE_APP = { "appium:forceAppLaunch": true } as const;
 
@@ -113,6 +119,9 @@ export function appCapabilities(
         "appium:app": apk,
         "appium:enforceAppInstall": true,
         "appium:noSign": true,
+        "appium:chromeOptions": {
+          androidDevToolsPort: webviewPort(device.serial),
+        },
       };
     case "physical":
       return {
