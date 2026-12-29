@@ -1150,6 +1150,42 @@ test.describe("while the window crosses a width", { tag: "@native" }, () => {
 
     await expect(name).toHaveValue("");
   });
+
+  async function typeTagAcross(page: Page, shown: Locator): Promise<void> {
+    await shown.getByRole("button", { name: "Add a tag" }).click();
+    const tag = shown.getByRole("textbox", { name: "Add a tag" });
+    await expect(tag).toBeFocused();
+    await page.keyboard.type("Night");
+
+    await page.setViewportSize(NARROW_WINDOW);
+    await framesPassed(page);
+    await expect(tag).toBeFocused();
+    await page.keyboard.type(" at");
+    await page.setViewportSize(WIDE_WINDOW);
+    await framesPassed(page);
+    await expect(tag).toBeFocused();
+    await page.keyboard.type(" sea");
+    await expect(tag).toHaveValue("Night at sea");
+    await tag.press("Enter");
+
+    await expect(
+      shown.getByRole("button", { name: "Remove Night at sea" }),
+    ).toBeVisible();
+    await expect(
+      shown.getByRole("button", { name: /^Remove Night/u }),
+    ).toHaveCount(1);
+  }
+
+  test("goes on typing a tag", async ({ page }) => {
+    await page.setViewportSize(WIDE_WINDOW);
+    await typeTagAcross(page, await openEditor(page));
+  });
+
+  test("goes on typing a tag on the page of its own", async ({ page }) => {
+    await page.setViewportSize(WIDE_WINDOW);
+    await page.goto(`/series/${SERIES_ID}/edit`);
+    await typeTagAcross(page, page.getByRole("main"));
+  });
 });
 
 test("has no accessibility violations", async ({ page }) => {

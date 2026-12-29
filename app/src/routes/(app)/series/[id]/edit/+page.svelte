@@ -35,6 +35,7 @@
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { AddingPerson } from "#lib/series/adding-person.svelte.ts";
+  import { AddingTag } from "#lib/series/adding-tag.svelte.ts";
   import AddPersonDialog from "#lib/series/AddPersonDialog.svelte";
   import {
     changesBetween,
@@ -74,6 +75,7 @@
   let series = $state<EditedSeries | undefined>();
   const fieldsId = $props.id();
   const adding = new AddingPerson();
+  const addingTag = new AddingTag();
   let editing = $state<DetailsBeingEdited | undefined>();
   let removed = $state.raw<RemovedDetail | undefined>();
   let leaveAfterDiscard = $state<(() => Promise<void>) | undefined>();
@@ -357,6 +359,7 @@
               countsAgeRatings={editing.countsAgeRatings}
               draft={editing.draft}
               {adding}
+              {addingTag}
               isGrouped={isIosPhone}
               isAndroid={isAndroidPhone}
               onDraft={(draft: DetailDraft) => {

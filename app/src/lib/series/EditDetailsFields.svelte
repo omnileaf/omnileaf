@@ -36,6 +36,7 @@
   import { type PersonChip, personChips, withoutChip } from "./person-chips.ts";
   import AddDetailChip from "./AddDetailChip.svelte";
   import type { AddingPerson } from "./adding-person.svelte.ts";
+  import type { AddingTag } from "./adding-tag.svelte.ts";
   import { focusAfterRemoval, ignoreRepeatedPress } from "./chip-removal.ts";
   import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
   import AdultMarkCheckbox from "./AdultMarkCheckbox.svelte";
@@ -94,6 +95,7 @@
     countsAgeRatings,
     draft,
     adding,
+    addingTag,
     isGrouped = false,
     isAndroid = false,
     isSheet = false,
@@ -108,6 +110,7 @@
     countsAgeRatings: boolean;
     draft: DetailDraft;
     adding: AddingPerson;
+    addingTag: AddingTag;
     isGrouped?: boolean;
     isAndroid?: boolean;
     isSheet?: boolean;
@@ -408,7 +411,12 @@
     {isMacos}
     {isSheet}
     label={m.edit_details_add_tag()}
+    id="{id}-tag"
+    adding={addingTag}
     onAdd={addTag}
+    onPress={() => {
+      addingTag.open();
+    }}
   />
 {/snippet}
 
@@ -420,7 +428,6 @@
     {isMacos}
     {isSheet}
     label={m.edit_details_add_person()}
-    onAdd={() => undefined}
     onPress={() => {
       adding.open();
     }}
