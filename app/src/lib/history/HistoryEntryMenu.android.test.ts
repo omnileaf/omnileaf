@@ -5,6 +5,7 @@ import { cleanup, render } from "vitest-browser-svelte";
 import "../../app.css";
 
 import type { HistoryEntry, Platform } from "#lib/ipc/bindings.ts";
+import { WindowWidth } from "#lib/page/breakpoints.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { historyEntryLook } from "./history-entry-look.ts";
@@ -50,7 +51,7 @@ async function openMenuOn(
 ): Promise<HTMLElement> {
   followCorePlatform(platform);
   await page.viewport(size.width, size.height);
-  const look = historyEntryLook(platform);
+  const look = historyEntryLook(platform, new WindowWidth().current);
   await render(HistoryEntryMenu, {
     entry: ENTRY,
     actions: ACTIONS,

@@ -559,6 +559,7 @@
   --spacing-empty-art: 2.5rem;
   --spacing-empty-block-android: 2.5rem;
   --spacing-empty-icon: 1.5rem;
+  --spacing-empty-icon-phone: 2.5625rem;
   --spacing-empty-lift: 0;
   --spacing-series-error-lift: 2.5rem;
   --spacing-button: 1.25rem;
@@ -982,6 +983,11 @@
   --spacing-history-row-wide: 4.125rem;
   --spacing-history-cover: 2.5rem;
   --spacing-history-bar: 3.5rem;
+  --spacing-history-bar-phone: 7.5rem;
+  --spacing-history-text-start: calc(
+    var(--native-spacing-row-start) + var(--spacing-history-cover) +
+      var(--native-spacing-row-gap)
+  );
   --spacing-continue-card: 18.75rem;
   --spacing-continue-card-wide: 20rem;
   --spacing-continue-cover: 3.25rem;

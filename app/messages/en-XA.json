@@ -912,6 +912,7 @@
   "history_left_off": "⟦{where} · {when}·······⟧",
   "history_entry_name": "⟦Çöñţíñûé {series}, {line}··········⟧",
   "history_entry_place": "⟦{book} · {where}·······⟧",
+  "history_menu_book": "⟦{series} · {book}·······⟧",
   "history_entry_page": "⟦þáĝé {page} öƒ {count}·········⟧",
   "history_entry_finished": "⟦ƒíñíšĥéð····⟧",
   "history_search": "⟦Šéáŕçĥ Ĥíšţöŕý······⟧",

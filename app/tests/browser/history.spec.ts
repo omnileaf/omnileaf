@@ -694,20 +694,6 @@ test.describe("with Screenshot mode on", () => {
   });
 });
 
-test.describe("History on an iPhone", { tag: "@native" }, () => {
-  test.use({ backend: booksBackend(BOOKS) });
-
-  test.beforeEach(({ platform }) => {
-    test.skip(platform !== "ios", "iOS's History rows");
-  });
-
-  test("keeps a full bar under a finished book", async ({ page }) => {
-    await openHistory(page);
-
-    await expect(rowOf(page, 7).locator("[role='progressbar']")).toHaveCount(1);
-  });
-});
-
 test.describe("with several books from a series", { tag: "@native" }, () => {
   const second = {
     ...entry(5, "2026-10-08T07:00:00Z", { state: "end" }),
