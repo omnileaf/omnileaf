@@ -63,13 +63,17 @@ export interface RowPlace {
   readonly listed?: string;
 }
 
-/** Scrolls once to put a row in the middle, going by the rows drawn now while it isn't one of them, since stepping down to it waits for frames at every step and a busy browser can take a second over each; it tells the page of the scroll itself, as such a browser can run a held clock's animation frames long before it reports one. */
+/** Scrolls once to put a row in the middle, going by the rows drawn now while it isn't one of them, or a screen down while the list starts too far below for any to be, since stepping down to it waits for frames at every step and a busy browser can take a second over each; it tells the page of the scroll itself, as such a browser can run a held clock's animation frames long before it reports one. */
 export async function scrollToTheMiddle(
   page: Page,
   { hrefs, index, listed = BOOK_ROWS }: RowPlace,
 ): Promise<void> {
   await page.getByRole("main").evaluate(
     (scroller, [rows, places, wanted]) => {
+      const scrollOn = (top: number): void => {
+        scroller.scrollBy({ top });
+        scroller.dispatchEvent(new Event("scroll"));
+      };
       const drawn = [...scroller.querySelectorAll(rows)]
         .map((row) => ({
           at: places.findIndex(
@@ -83,6 +87,7 @@ export async function scrollToTheMiddle(
       const first = drawn[0];
       const last = drawn.at(-1);
       if (first === undefined || last === undefined) {
+        scrollOn(scroller.clientHeight);
         return;
       }
       const apart =
@@ -92,10 +97,7 @@ export async function scrollToTheMiddle(
         height: first.box.height,
       };
       const screen = scroller.getBoundingClientRect();
-      scroller.scrollBy({
-        top: top + height / 2 - (screen.top + screen.height / 2),
-      });
-      scroller.dispatchEvent(new Event("scroll"));
+      scrollOn(top + height / 2 - (screen.top + screen.height / 2));
     },
     [listed, hrefs, index] as const,
   );
