@@ -54,7 +54,7 @@
 <StepFrame step="choices" {onBack}>
   <StepHeader>
     {#snippet badge()}
-      <StepBadge icon={SlidersHorizontal} />
+      <StepBadge icon={SlidersHorizontal} iosPhoneIcon="sliders-horizontal" />
     {/snippet}
     {m.first_launch_choices_title()}
     {#snippet lead()}

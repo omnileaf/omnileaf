@@ -1,3 +1,6 @@
+export const CHOICE_TITLE =
+  "font-semibold ios:max-medium:ps-lg ios:max-medium:text-native-row-title/native-row-title ios:max-medium:tracking-native-row-title ios:max-medium:text-muted ios:medium:text-label ios:medium:text-muted android:text-label android:font-medium desktop:text-footnote desktop:text-muted";
+
 export const CHOICE_ROW = {
   section:
     "grid grid-cols-setup-choice-narrow items-center gap-x-lg rounded-windows-control border border-windows-stroke bg-native-card p-lg medium:grid-cols-setup-choice",
