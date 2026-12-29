@@ -30,6 +30,6 @@ const PAGE: PanelExportLook = {
   corner: "rounded-android-xs bg-accent",
 };
 
-export function panelExportLook(isAndroidPhone: boolean): PanelExportLook {
-  return isAndroidPhone ? PAGE : DIALOG;
+export function panelExportLook(fillsTheScreen: boolean): PanelExportLook {
+  return fillsTheScreen ? PAGE : DIALOG;
 }

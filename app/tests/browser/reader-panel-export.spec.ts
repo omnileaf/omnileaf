@@ -20,6 +20,7 @@ import {
   screenSizeAt,
   settle,
   test,
+  viewportOf,
 } from "./fixtures.ts";
 import {
   cropDialog,
@@ -95,6 +96,7 @@ const SEEN_MS = 1000;
 const LONG_AWAY_MS = 30_000;
 const OLD_FILE_GONE =
   "The image couldn't be saved, and the old one is gone. Try again.";
+const TABLET_ON_ITS_SIDE = { width: 1280, height: 800 };
 const WIDE = { width: 1001, height: 700 };
 const TALL = { width: 700, height: 1001 };
 
@@ -1188,6 +1190,13 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       const dialog = await openCrop(page, 2);
 
       await expect.poll(() => buttonsUnderNotices(dialog)).toEqual([]);
+      if (
+        shownOn === "android" &&
+        screenSizeAt(viewportOf(page).width) === "tablet"
+      ) {
+        await page.setViewportSize(TABLET_ON_ITS_SIDE);
+        await expect.poll(() => buttonsUnderNotices(dialog)).toEqual([]);
+      }
       await expect(warning).toBeAttached();
       await dialog.getByRole("button", { name: "Review crop" }).click();
       await expect(reviewDialog(page)).toBeVisible();
