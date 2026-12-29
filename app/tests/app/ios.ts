@@ -1,13 +1,12 @@
-import { execFile } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 
 import type { TestProject } from "vitest/node";
 
 import { APPIUM_URL, startAppium } from "./appium.ts";
 import { withAttempts } from "./attempts.ts";
+import { runExplained } from "./explained-command.ts";
 import { TEST_RESULTS } from "./failed-screen.ts";
 import { isRecord, listOf } from "./json.ts";
 import { launchOnceRegistered } from "./simulator-launch.ts";
@@ -42,8 +41,6 @@ const APP_LAUNCH_TIMEOUT_MS = 600_000;
 const LAUNCH_HANG_LOG_WINDOW = `${String(APP_LAUNCH_TIMEOUT_MS / 60_000 + 1)}m`;
 const WEBVIEW_TIMEOUT_MS = 60_000;
 
-const run = promisify(execFile);
-
 interface Simulator {
   readonly udid: string;
   readonly platformVersion: string;
@@ -55,7 +52,7 @@ interface WebDriverAgent {
 }
 
 async function bundleIdOf(app: string): Promise<string> {
-  const { stdout } = await run(
+  const stdout = await runExplained(
     "plutil",
     [
       "-extract",
@@ -75,9 +72,13 @@ async function terminateIfRunning(
   simulator: Simulator,
   bundleId: string,
 ): Promise<void> {
-  await run("xcrun", ["simctl", "terminate", simulator.udid, bundleId], {
-    timeout: SIMCTL_TIMEOUT_MS,
-  }).catch(() => undefined);
+  await runExplained(
+    "xcrun",
+    ["simctl", "terminate", simulator.udid, bundleId],
+    {
+      timeout: SIMCTL_TIMEOUT_MS,
+    },
+  ).catch(() => undefined);
 }
 
 /** Appium's own launch of a prebuilt WebDriverAgent can hang with no timeout, so it is launched here instead. */
@@ -85,13 +86,13 @@ async function launchWebDriverAgent(
   simulator: Simulator,
   agent: string,
 ): Promise<() => Promise<void>> {
-  await run("xcrun", ["simctl", "install", simulator.udid, agent], {
+  await runExplained("xcrun", ["simctl", "install", simulator.udid, agent], {
     timeout: SIMCTL_TIMEOUT_MS,
   });
   const bundleId = await bundleIdOf(agent);
   const stop = () => terminateIfRunning(simulator, bundleId);
   await withAttempts(WEBDRIVERAGENT_LAUNCH_ATTEMPTS, async () => {
-    await run(
+    await runExplained(
       "xcrun",
       [
         "simctl",
@@ -130,15 +131,19 @@ async function saveLaunchLogs(simulator: Simulator): Promise<string> {
 }
 
 async function installApp(simulator: Simulator): Promise<string> {
-  await run("xcrun", ["simctl", "install", simulator.udid, APP_BUNDLE], {
-    timeout: SIMCTL_TIMEOUT_MS,
-  });
+  await runExplained(
+    "xcrun",
+    ["simctl", "install", simulator.udid, APP_BUNDLE],
+    {
+      timeout: SIMCTL_TIMEOUT_MS,
+    },
+  );
   const bundleId = await bundleIdOf(APP_BUNDLE);
   await mkdir(TEST_RESULTS, { recursive: true });
   await launchOnceRegistered(
     bundleId,
     () =>
-      run(
+      runExplained(
         "xcrun",
         [
           "simctl",
@@ -153,9 +158,13 @@ async function installApp(simulator: Simulator): Promise<string> {
       ),
     () => saveLaunchLogs(simulator),
   );
-  await run("xcrun", ["simctl", "terminate", simulator.udid, bundleId], {
-    timeout: SIMCTL_TIMEOUT_MS,
-  });
+  await runExplained(
+    "xcrun",
+    ["simctl", "terminate", simulator.udid, bundleId],
+    {
+      timeout: SIMCTL_TIMEOUT_MS,
+    },
+  );
   return bundleId;
 }
 
@@ -204,7 +213,7 @@ function bootedIosSimulator(
 }
 
 async function findBootedSimulator(): Promise<Simulator> {
-  const { stdout } = await run(
+  const stdout = await runExplained(
     "xcrun",
     ["simctl", "list", "devices", "booted", "--json"],
     { timeout: SIMCTL_TIMEOUT_MS },
