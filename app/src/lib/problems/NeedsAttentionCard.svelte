@@ -40,10 +40,15 @@
   data-settings-end
   class={[
     "overflow-hidden rounded-list bg-warning-soft android:rounded-android-md",
-    phone.isOn ? "mbs-sm text-on-warning" : "text-foreground",
+    phone.isOn && "mbs-sm",
+    iosPhone.isOn && "rounded-native-group",
+    phone.isOn || iosPhone.isOn ? "text-on-warning" : "text-foreground",
   ]}
 >
-  <Item look="settings-section" class="inline-full">
+  <Item
+    look="settings-section"
+    class="inline-full ios:max-medium:min-block-native-row-two"
+  >
     {#snippet child({ props })}
       <button type="button" aria-haspopup="dialog" onclick={onOpen} {...props}>
         {#if phone.isOn}
@@ -65,7 +70,7 @@
             {m.attention_title()}
           </ItemTitle>
           <ItemDescription
-            class={phone.isOn
+            class={phone.isOn || iosPhone.isOn
               ? `text-on-warning ${ROW_SUBTITLE_TYPE}`
               : "text-footnote text-foreground"}
           >
