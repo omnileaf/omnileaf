@@ -23,12 +23,15 @@ const TEST_TIMEOUT_MS = 240_000;
 const ANSWER_TIMEOUT_MS = 60_000;
 const WAYS = ["sideways", "upright", "sideways"] as const;
 const TYPED = "2";
+const TYPED_ON = "99";
+const WRONG = `${TYPED}${TYPED_ON}`;
 const BACK_KEY = "4";
 const BARS_ARRIVE_MS = 2000;
 const COVERED = "element click intercepted";
 const WIDEST_SHEET = 640;
 const TEXT_SIZES = [
   { text: "the usual text", scale: "1.0" },
+  { text: "larger text", scale: "1.3" },
   { text: "Android's largest text", scale: "2.0" },
 ] as const;
 
@@ -60,8 +63,11 @@ const WHOLE = `const isWhole = (element) => {
 };
 const dialog = document.querySelector("[role=dialog]");
 const named = (name) => [...dialog.querySelectorAll("button")].find((button) => button.textContent.trim() === name);`;
-const JUMP_IN_REACH = `${WHOLE}
-return dialog.querySelector("input").value === "${TYPED}" && [dialog.querySelector("input"), named("Cancel"), named("Jump")].every(isWhole);`;
+const overKeyboard = (typed: string, top: number) => `${WHOLE}
+const field = dialog.querySelector("input");
+const wrong = dialog.querySelector("[role=alert]");
+const isWrong = field.getAttribute("aria-invalid") === "true";
+return field.value === "${typed}" && isWrong === ${String(typed === WRONG)} && [field, named("Cancel"), named("Jump"), ...(isWrong ? [wrong] : [])].every((element) => isWhole(element) && element.getBoundingClientRect().bottom * devicePixelRatio <= ${String(top)} + 1);`;
 const IS_A_SHEET = `const { width, bottom } = document.querySelector("[role=dialog]").getBoundingClientRect();
 return width <= Math.min(innerWidth, ${String(WIDEST_SHEET)}) + 1 && Math.abs(bottom - innerHeight) < 1;`;
 const CHOSEN = `return document.querySelector("[data-panel-crop-selection]").getAttribute("style");`;
@@ -147,6 +153,23 @@ describeOnEmulator(
       await clickWhenShown(appSession(), action(name));
     }
 
+    async function waitUntilOverKeyboard(
+      number: string,
+      when: string,
+    ): Promise<void> {
+      await appSession().pollOnPage(
+        async () => {
+          const top = await keyboard.top();
+          return top !== undefined &&
+            (await appSession().run(overKeyboard(number, top))) === true
+            ? true
+            : undefined;
+        },
+        ANSWER_TIMEOUT_MS,
+        `the number and both buttons over the keyboard ${when}`,
+      );
+    }
+
     for (const { text, scale } of TEXT_SIZES) {
       test(
         `Jump to page keeps its number and both buttons over the keyboard with ${text}`,
@@ -162,12 +185,13 @@ describeOnEmulator(
           for (const way of WAYS) {
             await turnTo(way);
             await keyboard.tapUntilShown(FIELD);
-            await session.waitUntil(
-              JUMP_IN_REACH,
-              `the number and both buttons in reach ${way}`,
-              ANSWER_TIMEOUT_MS,
-            );
+            await waitUntilOverKeyboard(TYPED, way);
           }
+          await adbShell("input", "text", TYPED_ON);
+          await clickWhenShown(session, inDialog("Jump"));
+          await waitUntilOverKeyboard(WRONG, "with what is wrong");
+          await adbShell("input", "text", TYPED);
+          await waitUntilOverKeyboard(TYPED, "once put right");
           await clickWhenShown(session, inDialog("Jump"));
 
           await session.waitUntil(NO_DIALOG, "the page jumped to");
