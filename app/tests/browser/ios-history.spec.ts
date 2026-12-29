@@ -131,6 +131,18 @@ function removeButton(page: Page, number: number): Locator {
   });
 }
 
+async function chooseInMenu(page: Page, entry: string): Promise<void> {
+  const menu = page.getByRole("menu");
+  await settle(menu);
+  await menu.getByRole("menuitem", { name: entry }).tap();
+}
+
+async function undo(page: Page): Promise<void> {
+  const notice = page.locator("[data-sonner-toast]");
+  await settle(notice);
+  await notice.getByRole("button", { name: "Undo" }).tap();
+}
+
 /** Drags a finger along a row toward its start, as WebKit takes no real touch from a test. */
 async function swipe(row: Locator, share: number): Promise<void> {
   const target = row.locator("[data-swiped]");
@@ -271,8 +283,7 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
     test("continues the book from its menu", async ({ page }) => {
       await openHistory(page);
       await more(page, 4).tap();
-
-      await page.getByRole("menuitem", { name: "Continue reading" }).tap();
+      await chooseInMenu(page, "Continue reading");
 
       await expect(page).toHaveURL(new RegExp(`/read/${bookId(4)}$`, "u"));
     });
@@ -368,7 +379,7 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       page,
     }) => {
       await more(page, 4).tap();
-      await page.getByRole("menuitem", { name: "Open the series" }).tap();
+      await chooseInMenu(page, "Open the series");
 
       await expect(page).toHaveURL(/\/series\//u);
       await expect(
@@ -423,7 +434,7 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       await remove.tap();
 
       await expect(rowOf(page, 7)).toHaveCount(0);
-      await page.getByRole("button", { name: "Undo" }).tap();
+      await undo(page);
       await expect(rowOf(page, 7)).toHaveCount(1);
     });
 
@@ -499,7 +510,7 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
 
     async function removeFromMenu(page: Page): Promise<void> {
       await more(page, 7).tap();
-      await page.getByRole("menuitem", { name: "Remove from History" }).tap();
+      await chooseInMenu(page, "Remove from History");
       await expect(page.getByRole("menu")).toHaveCount(0);
     }
 
@@ -527,7 +538,7 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
         answer.resolve(undefined);
 
         await expect(rowOf(page, 7)).toHaveCount(0);
-        await page.getByRole("button", { name: "Undo" }).tap();
+        await undo(page);
         await expect(rowOf(page, 7)).toHaveCount(1);
         expect(asked).toEqual([bookId(7)]);
       });
@@ -540,7 +551,7 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       await openHistory(page);
       await swipe(rowOf(page, 7), FULL_SWIPE);
       await expect(rowOf(page, 7)).toHaveCount(0);
-      await page.getByRole("button", { name: "Undo" }).tap();
+      await undo(page);
       await expect(rowOf(page, 7)).toHaveCount(1);
 
       await swipe(rowOf(page, 7), FULL_SWIPE);
@@ -612,6 +623,35 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       await expect(rowOf(page, 7)).toHaveCount(0);
       await expect(page.getByText("Removed from History")).toHaveCount(1);
       expect(asked).toEqual([bookId(7)]);
+    });
+  });
+
+  test.describe("with Undo off", () => {
+    test.use({
+      backend: async ({ backend }, use) => {
+        await use(changing(backend, BOOKS));
+      },
+    });
+
+    test("says under a removal where Undo is turned off", async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.undo",
+          JSON.stringify({
+            isOffered: false,
+            windowSeconds: 10,
+            holdsWhileHoveredOrFocused: true,
+          }),
+        );
+      });
+      await openHistory(page);
+      await swipe(rowOf(page, 7), FULL_SWIPE);
+
+      await expect(page.getByText("Removed from History")).toBeVisible();
+      await expect(
+        page.getByText("Undo is off in Settings › Advanced."),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
     });
   });
 

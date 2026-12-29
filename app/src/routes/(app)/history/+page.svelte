@@ -264,7 +264,7 @@
     }
     notices.offerUndo({
       title: m.history_removed(),
-      ...(android.isOn && !undo.rules.isOffered
+      ...((android.isOn || ios.isOn) && !undo.rules.isOffered
         ? { body: m.history_undo_off() }
         : {}),
       undo: retryableUndo(
