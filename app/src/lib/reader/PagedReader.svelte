@@ -3440,6 +3440,7 @@
           bind:this={autoScrollBar}
           speed={scrollSpeed}
           chapterProgress={stripProgress}
+          {isBesidePanel}
           isPaused={autoScroll === "paused"}
           isTouch={!isPointer(platform)}
           onToggle={toggleAutoScroll}
@@ -3467,6 +3468,7 @@
         >
           <StripScrubber
             progress={stripProgress}
+            {isBesidePanel}
             shown={turner.shown}
             count={pageCount}
             position={look.showsPageCount

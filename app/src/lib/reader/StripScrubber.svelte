@@ -21,6 +21,7 @@
     onSeek,
     pageAlong,
     onSliderHeld,
+    isBesidePanel = false,
   }: {
     progress: number;
     shown: number;
@@ -30,6 +31,7 @@
     onSeek: (index: number) => void;
     pageAlong: (along: number) => number;
     onSliderHeld: (isHeld: boolean) => void;
+    isBesidePanel?: boolean;
   } = $props();
 
   let holdingPointer = $state<number | undefined>();
@@ -138,7 +140,13 @@
 
 <svelte:window onpointerup={letGo} onpointercancel={cancel} />
 
-<div data-scrubber class={STRIP_SCRUBBER.root}>
+<div
+  data-scrubber
+  class={[
+    STRIP_SCRUBBER.root,
+    isBesidePanel ? STRIP_SCRUBBER.besidePanel : STRIP_SCRUBBER.atPageEnd,
+  ]}
+>
   <Slider.Root
     type="single"
     min={0}

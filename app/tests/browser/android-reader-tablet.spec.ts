@@ -14,6 +14,7 @@ import {
 import { jump } from "./jump-to-page.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_ID,
   BOOK_SERIES_TITLE,
   holdControls,
   markStripSeen,
@@ -47,13 +48,19 @@ const STARTED_ON_14: WireOpening = {
   startPage: 13,
 };
 
+const LONG_STRIP = {
+  [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
+};
+
 async function openReader(
   page: Page,
   look: object = {},
+  kept: Readonly<Record<string, string>> = {},
 ): Promise<void> {
   await markStripSeen(page, {
     "omnileaf.readerGuide.leftToRight": "seen",
     "omnileaf.readerSettings.all": JSON.stringify(look),
+    ...kept,
   });
   await page.addInitScript(
     ([top, bottom]) => {
@@ -265,6 +272,25 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
           .toBeLessThanOrEqual(tablet.width - PANEL);
         await back.tap();
         await expect(slider(page)).toHaveValue("14");
+      });
+
+      test("keeps a long strip's scrubber and auto scroll bar beside the open settings", async ({
+        page,
+      }) => {
+        await openReader(page, {}, LONG_STRIP);
+        await openSettings(page);
+        const scrubber = page.locator("[data-scrubber]");
+
+        await expect(scrubber).toBeVisible();
+        expect(await endOf(scrubber)).toBeLessThanOrEqual(tablet.width - PANEL);
+        await holdControls(scrubber);
+        await page.getByRole("button", { name: "Start auto scroll" }).tap();
+        const bar = page.getByRole("toolbar", { name: "Auto scroll" });
+        await expect(bar).toBeVisible();
+        await expect
+          .poll(async () => endOf(bar))
+          .toBeLessThanOrEqual(tablet.width - PANEL - GAP);
+        expect((await boxOf(bar)).width).toBeLessThanOrEqual(TOOLBAR_MOST);
       });
 
       test("lists the books in the same panel, closed by Back", async ({

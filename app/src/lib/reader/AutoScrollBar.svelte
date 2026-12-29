@@ -23,6 +23,7 @@
     onStop,
     onReturnFocus,
     onSpeed,
+    isBesidePanel = false,
   }: {
     speed: AutoScrollSpeed;
     chapterProgress: number;
@@ -34,6 +35,7 @@
     onStop: () => void;
     onReturnFocus: () => void;
     onSpeed: (event: MouseEvent) => void;
+    isBesidePanel?: boolean;
   } = $props();
 
   const TUCK_AFTER_MS = 3000;
@@ -175,7 +177,14 @@
   </button>
 {/snippet}
 
-<div class={cn(look.place, isTucked && look.tucked)}>
+<div
+  class={cn(
+    look.place,
+    chrome.isOnAndroidTablet && "mx-auto max-inline-reader-toolbar",
+    isBesidePanel && "inset-e-reader-beside-panel",
+    isTucked && look.tucked,
+  )}
+>
   <div
     bind:this={section}
     role={look.role}
