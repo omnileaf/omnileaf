@@ -16,6 +16,7 @@ import {
 } from "./documents-fixture.ts";
 import {
   openFolderInPicker,
+  openListedRoot,
   tapInPicker,
   viewInPicker,
 } from "./documents-picker.ts";
@@ -32,7 +33,6 @@ const SETTINGS_LINK = mainNavigationLink("Settings");
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
 
-const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
 const SD_CARD_ROOT = xpath(
   `${viewInPicker("roots_list")}//*[@resource-id='android:id/title'][contains(@text, 'SD card')]`,
 );
@@ -171,10 +171,7 @@ export async function pickSampleLibraryOnSdCard(
   sample: FolderInFiles,
 ): Promise<void> {
   await session.inNativeContext(async () => {
-    await (
-      await session.waitFor(SHOW_ROOTS, PICKER_APPEARS_TIMEOUT_MS)
-    ).click();
-    await (await session.waitFor(SD_CARD_ROOT)).click();
+    await openListedRoot(session, SD_CARD_ROOT);
     await tapInPicker(session, "Documents");
     await tapInPicker(session, sample.parent);
     await useListedFolder(session, sample.name);

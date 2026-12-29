@@ -1,12 +1,17 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { backOutOfThePicker, openFolderInPicker } from "./documents-picker.ts";
+import {
+  backOutOfThePicker,
+  openFolderInPicker,
+  openRootInPicker,
+} from "./documents-picker.ts";
 import { ELEMENT_KEY, reply, serve } from "./fake-webdriver.ts";
 import { Session } from "./webdriver.ts";
 
 const SLOW_TO_GO_LOOKS = 4;
 const PICKER_TEST_TIMEOUT_MS = 15_000;
 const FOLDER = "Sample Folder";
+const ROOT = "Sample Card";
 const SCREEN = { width: 320, height: 640 };
 const BAR_TOP = 544;
 const ROW_HEIGHT = 20;
@@ -153,5 +158,84 @@ test.for(["com.android.documentsui", "com.google.android.documentsui"])(
     await backOutOfThePicker(session);
 
     expect(presses).toEqual(["Back"]);
+  },
+);
+
+interface RootsFixture {
+  /** Taps the picker loses, drawing its roots again under them. */
+  readonly tapsLost: number;
+  /** Looks the list of roots stays in front for once a tap has opened a root. */
+  readonly looksToGo: number;
+}
+
+/** The folder picker with its list of roots, whose rows go stale while they are drawn again. */
+function pickerWithRoots(
+  clicked: string[],
+  { tapsLost, looksToGo }: RootsFixture,
+): Promise<URL> {
+  let isListOpen = false;
+  let lost = 0;
+  let looksLeft = Infinity;
+  const isListShown = () => isListOpen && looksLeft > 0;
+  return serve((route, response, body) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "app" });
+    } else if (route.endsWith("/elements")) {
+      const wanted = body.includes("Show roots")
+        ? "show-roots"
+        : body.includes(ROOT)
+          ? "root"
+          : "list";
+      if (wanted === "list") {
+        looksLeft -= 1;
+      }
+      reply(
+        response,
+        200,
+        wanted === "show-roots" || isListShown()
+          ? [{ [ELEMENT_KEY]: wanted }]
+          : [],
+      );
+    } else if (route.endsWith("/click")) {
+      const element = route.split("/").at(-2) ?? "";
+      clicked.push(element);
+      if (element === "show-roots") {
+        isListOpen = true;
+      } else if (lost < tapsLost) {
+        lost += 1;
+      } else {
+        looksLeft = looksToGo;
+      }
+      reply(response, 200, null);
+    } else {
+      reply(response, 200, true);
+    }
+  });
+}
+
+test.for<[string, RootsFixture, string[]]>([
+  [
+    "with one tap, however slowly the list of roots goes",
+    { tapsLost: 0, looksToGo: SLOW_TO_GO_LOOKS },
+    ["show-roots", "root"],
+  ],
+  [
+    "with another tap when the picker lost the first and still lists its roots",
+    { tapsLost: 1, looksToGo: 1 },
+    ["show-roots", "root", "root"],
+  ],
+])(
+  "opens a root %s",
+  { timeout: PICKER_TEST_TIMEOUT_MS },
+  async ([, fixture, steps]) => {
+    const clicked: string[] = [];
+    const session = await Session.start(
+      await pickerWithRoots(clicked, fixture),
+      {},
+    );
+
+    await openRootInPicker(session, ROOT);
+
+    expect(clicked).toEqual(steps);
   },
 );
