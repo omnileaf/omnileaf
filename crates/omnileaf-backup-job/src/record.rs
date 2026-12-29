@@ -6,7 +6,7 @@ use specta::Type;
 use crate::{
     chosen_folder::{Destination, is_same_folder},
     folder::{BackupFolder, Contents, ListedFile},
-    names::name_of_partial,
+    names::{name_of_partial, partial_name},
     saved_file,
     this_install::{file_of_this_install, this_install},
 };
@@ -99,6 +99,14 @@ impl KeptBackup {
         })
     }
 
+    /// The same backup under the name its file had until it was whole.
+    pub(crate) fn partial(&self) -> Self {
+        Self {
+            file: partial_name(&self.file),
+            ..self.clone()
+        }
+    }
+
     /// Whether the record tells the backup from another file under its name.
     pub(crate) const fn is_identified(&self) -> bool {
         self.size.is_some() && self.digest.is_some()
@@ -130,7 +138,7 @@ impl KeptBackup {
         (self.place, self.folder.as_deref())
     }
 
-    fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
+    pub(crate) fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
         self.place == place && self.folder.as_deref() == folder
     }
 }

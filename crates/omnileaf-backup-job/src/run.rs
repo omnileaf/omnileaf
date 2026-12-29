@@ -291,6 +291,7 @@ fn back_up<T: SharedTurn>(
     let Some(mut target) = run.target(&meant, folder.as_deref(), &private) else {
         return run.fail(FailureKind::Unwritable);
     };
+    run.finish_naming(&mut target);
     if let Meant::Folder(destination) = &meant
         && target.tree.is_some()
         && run.move_out(destination, &mut target, &private).is_err()
@@ -632,6 +633,9 @@ impl Run<'_> {
         if inside.is_empty() {
             return Ok(());
         }
+        if let Some(mut kept_inside) = Target::inside(private) {
+            self.finish_naming(&mut kept_inside);
+        }
         self.settle_unfinished(target);
         target.files = target.folder.files()?;
         for kept in inside {
@@ -878,7 +882,7 @@ impl Run<'_> {
         };
         let (place, tree) = (target.place, target.tree.as_deref());
         self.record.forget_written(place, tree, |kept| {
-            kept.file == written || kept.is_listed_in(&files)
+            kept.file == written || kept.is_listed_in(&files) || kept.partial().is_listed_in(&files)
         });
         let older: Vec<KeptBackup> = self
             .record
@@ -905,6 +909,33 @@ impl Run<'_> {
             if is_forgotten {
                 self.record
                     .forget_written(place, tree, |kept| *kept != oldest);
+            }
+        }
+    }
+
+    /// Names the recorded backups that still lie whole under their partial's name, since a power cut can undo a rename that the folder had not written to storage yet; a name taken since is left to whoever has it, and one that can't be given now waits for a later run.
+    fn finish_naming(&self, target: &mut Target<'_>) {
+        let recorded = self
+            .record
+            .written
+            .iter()
+            .chain(&self.record.before_restore);
+        for kept in recorded.filter(|kept| kept.is_in(target.place, target.tree.as_deref())) {
+            let partial = kept.partial();
+            if target.lists(&kept.file) || !partial.is_listed_in(&target.files) {
+                continue;
+            }
+            if (self.is_waited_for)() {
+                return;
+            }
+            if matches!(partial.find_in(target.folder), Found::AsWritten(_))
+                && target.folder.rename(&partial.file, &kept.file).is_ok()
+            {
+                for file in &mut target.files {
+                    if file.name == partial.file {
+                        file.name.clone_from(&kept.file);
+                    }
+                }
             }
         }
     }

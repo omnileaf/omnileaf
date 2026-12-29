@@ -391,6 +391,29 @@ describeOnEmulator("automatic backups", (appSession) => {
   );
 
   test(
+    "gives a backup its name again when a power cut undid the renaming",
+    async () => {
+      await forgetBackups(home);
+      const folder = `${home?.path ?? ""}/Backups`;
+      const first = await runTheJob();
+      const file = first.lastSuccess?.file ?? "";
+      await adbShell(
+        "mv",
+        `'${folder}/${file}'`,
+        `'${folder}/${file}.partial'`,
+      );
+      await makeDue();
+
+      const recorded = await runTheJob();
+
+      expect(await listed(folder)).toEqual([file]);
+      expect(recorded.lastSuccess).toEqual(first.lastSuccess);
+      expect(recorded.unfinished).toEqual([]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
     "backs up beside a scan without blocking it or failing",
     async () => {
       books = await createDocumentsFixture("Omnileaf E2E");

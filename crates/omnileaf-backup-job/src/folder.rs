@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
 };
 
-use crate::record::digest_of;
+use crate::{record::digest_of, saved_file::sync_folder};
 
 /// Held by the one run that may write into the backup folders, so two writers never interleave there.
 pub static FOLDER_STEPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -199,7 +199,9 @@ impl BackupFolder for PathFolder {
         if self.0.join(to).exists() {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
-        fs::rename(self.0.join(from), self.0.join(to))
+        fs::rename(self.0.join(from), self.0.join(to))?;
+        drop(sync_folder(&self.0));
+        Ok(())
     }
 
     fn delete(&self, name: &str) -> io::Result<()> {
