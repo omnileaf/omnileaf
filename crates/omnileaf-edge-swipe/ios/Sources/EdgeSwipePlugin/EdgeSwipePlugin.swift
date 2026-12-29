@@ -71,14 +71,15 @@ final class EdgeSwipePlugin: Plugin {
     }
   }
 
+  /// Answers once swipes are judged by the new edge, which the page relies on to say it is allowed.
   @objc public func allow(_ invoke: Invoke) {
     do {
       let edge = try invoke.parseArgs(AllowArgs.self).edge
       let follower = self.follower
       DispatchQueue.main.async {
         follower.edge = edge
+        invoke.resolve()
       }
-      invoke.resolve()
     } catch {
       logger.error("allow a swipe from the edge: \(error.localizedDescription, privacy: .public)")
       invoke.reject(error.localizedDescription)
