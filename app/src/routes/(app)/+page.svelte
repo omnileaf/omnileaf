@@ -81,6 +81,7 @@
     type KeepGroup,
     type LibraryScreen,
   } from "#lib/library/library-return.ts";
+  import { FoldersWait } from "#lib/library/folders-wait.ts";
   import { SkeletonDelay } from "#lib/library/skeleton-delay.svelte.ts";
   import { defaultLibraryView, viewDrawn } from "#lib/library/library-view.ts";
   import { showsCountUnderCover } from "#lib/library/series-count-line.ts";
@@ -370,7 +371,10 @@
       countFailures.hold(error, listShown);
     },
     returnedTo?.pages,
-    { untilMovable: untilCoversMayMove },
+    {
+      untilMovable: untilCoversMayMove,
+      untilShowable: () => foldersWait.untilOver(),
+    },
   );
   const chosenPage = $derived(pages.of(chosenTab ?? ALL_TAB));
   const pagerSlots = $derived.by(() => {
@@ -386,6 +390,10 @@
   const notices = getNotices();
   let hiddenSeries = $state(returnedTo?.hiddenSeries ?? 0);
   const folderCardsPhone = new FolderCardsPhone();
+  const foldersWait = new FoldersWait(skeleton);
+  if (libraryReturn.wasLeft || !folderCardsPhone.isOn) {
+    foldersWait.end();
+  }
   let missingFolders = $state<readonly MissingFolder[]>(
     returnedTo?.missingFolders ?? [],
   );
@@ -567,14 +575,18 @@
     const takesFolders = folderReads.begin();
     const takesHidden = hiddenReads.begin();
     const wasFolderAway = await Promise.all([
-      askMissingFolders().then(async (missing) => {
-        await untilCoversMayMove();
-        const wasAway = isFolderAway;
-        if (takesFolders(missing) && missing.status === "ok") {
-          showMissing(missing.data);
-        }
-        return wasAway;
-      }),
+      askMissingFolders()
+        .then(async (missing) => {
+          await untilCoversMayMove();
+          const wasAway = isFolderAway;
+          if (takesFolders(missing) && missing.status === "ok") {
+            showMissing(missing.data);
+          }
+          return wasAway;
+        })
+        .finally(() => {
+          foldersWait.end();
+        }),
       commands.libraryHiddenSeriesCount().then((hidden) => {
         const wasAway = isFolderAway;
         if (takesHidden(hidden) && hidden.status === "ok") {
@@ -1641,6 +1653,7 @@
       stopListening();
       stopRefreshingAlong();
       folderReads.end();
+      foldersWait.end();
       hiddenReads.end();
       stopRestoringFolderNotices();
       folderNotices.withdrawAll();
