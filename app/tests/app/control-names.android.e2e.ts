@@ -19,6 +19,12 @@ const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
 const PAGE_HEADINGS =
   "return [...document.querySelectorAll('main :is(h1, h2)')].map((heading) => heading.textContent.trim());";
 const OUT_OF_THE_READER = "return !location.pathname.startsWith('/read/');";
+/** Scrolls until the page's title has just gone under the bar, where Android's tree still holds it. */
+const FOLD_THE_TITLE = `const page = document.querySelector("main");
+const title = page.querySelector("h1");
+const foot = page.querySelector("[data-title-bar]").getBoundingClientRect().bottom;
+page.scrollTop += Math.ceil(title.getBoundingClientRect().bottom - foot);
+return getComputedStyle(title).opacity === "0";`;
 const TEXT_SIZES = ["System", "Larger", "Largest"];
 const BOLD_TEXT = "Bold text";
 const BOOKMARK = "Bookmark this page";
@@ -135,6 +141,21 @@ describeOnEmulator("Names in Android's accessibility tree", (appSession) => {
     } finally {
       await clickWhenShown(appSession(), toggle);
     }
+  });
+
+  test("a page's title is read once, large or folded into the bar", async () => {
+    const title = "Accessibility";
+    const timesRead = async (): Promise<number> =>
+      treeNodes(await appSession().nativeSource()).filter(
+        ({ name }) => name === title,
+      ).length;
+    await openSettingsPage(appSession(), title);
+    await expect.poll(timesRead, { timeout: TREE_TIMEOUT_MS }).toBe(1);
+
+    await appSession().waitUntil(FOLD_THE_TITLE, "the title in the bar");
+
+    await nodeInTree("the title", ({ name }) => name === title);
+    expect(await timesRead()).toBe(1);
   });
 
   test("a choice has a name for each option and says which is chosen", async () => {
