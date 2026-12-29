@@ -1896,6 +1896,70 @@ test("draws only the rows nearest the screen again once a fast scroll has come t
     .toBeLessThanOrEqual(atRest + COVER_COLUMNS);
 });
 
+/** Scrolls on fast and puts the focus on the last row drawn ahead without scrolling to it, as a list does that gives the focus back. */
+async function focusAheadOfAFastScroll(list: Element): Promise<HTMLElement> {
+  await emptyAsItScrollsOn(list, Math.round(window.innerHeight * 0.45), 6);
+  const ahead = list.lastElementChild;
+  if (!(ahead instanceof HTMLElement)) {
+    throw new Error("the list drew no rows");
+  }
+  ahead.tabIndex = -1;
+  ahead.focus({ preventScroll: true });
+  expect(ahead.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+  return ahead;
+}
+
+test("keeps the rows drawn ahead while one of them has the focus, and drops them once it has gone", async () => {
+  const { list, frame } = await renderCovers({ heightOf: () => SHORT_ROW });
+  await jumpToRow(frame, MIDDLE_ROW);
+  await untilRested();
+  const atRest = list.element().childElementCount;
+  const focused = await focusAheadOfAFastScroll(list.element());
+
+  await untilRested();
+  const withFocus = document.activeElement;
+  focused.blur();
+
+  expect(withFocus).toBe(focused);
+  await expect
+    .poll(() => list.element().childElementCount)
+    .toBeLessThanOrEqual(atRest + COVER_COLUMNS);
+});
+
+test("keeps the rows drawn ahead as the focus moves from one of them to another", async () => {
+  const { list, frame } = await renderCovers({ heightOf: () => SHORT_ROW });
+  await jumpToRow(frame, MIDDLE_ROW);
+  const focused = await focusAheadOfAFastScroll(list.element());
+  await untilRested();
+  const beside = focused.previousElementSibling as HTMLElement;
+  beside.tabIndex = -1;
+
+  beside.focus({ preventScroll: true });
+  await untilRested();
+
+  expect(document.activeElement).toBe(beside);
+});
+
+test("drops the rows drawn ahead once the one with the focus has come onto the screen", async () => {
+  const { list, frame } = await renderCovers({ heightOf: () => SHORT_ROW });
+  await jumpToRow(frame, MIDDLE_ROW);
+  await untilRested();
+  const atRest = list.element().childElementCount;
+  const focused = await focusAheadOfAFastScroll(list.element());
+  await untilRested();
+
+  while (focused.getBoundingClientRect().bottom > window.innerHeight) {
+    window.scrollBy(0, SHORT_ROW / 2);
+    await nextFrame();
+    await nextFrame();
+  }
+
+  await expect
+    .poll(() => list.element().childElementCount)
+    .toBeLessThanOrEqual(atRest + COVER_COLUMNS);
+  expect(document.activeElement).toBe(focused);
+});
+
 test("draws no rows ahead while it holds one in place right after a fast scroll", async () => {
   const { list, frame, rows } = await renderCovers({
     heightOf: () => SHORT_ROW,
