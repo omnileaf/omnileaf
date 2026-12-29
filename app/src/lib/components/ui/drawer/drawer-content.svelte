@@ -14,6 +14,7 @@
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBackFollowedBy } from "#lib/navigation/overlay-back.ts";
   import { SheetBackPreview } from "#lib/navigation/sheet-back-preview.svelte.ts";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -87,6 +88,7 @@
     readerListMinimum,
     reportsGenericHeight = false,
     keepsHeight = false,
+    keepsPhoneForm = false,
     onReaderHeight,
     movesWith = "sheets",
     onOpenAutoFocus,
@@ -106,6 +108,8 @@
     reportsGenericHeight?: boolean;
     /** Holds the height the sheet opened at while its content grows or shrinks, so the control just used stays under the finger. */
     keepsHeight?: boolean;
+    /** Draws an Android phone held on its side the sheet it has upright, as wide as Android lets a sheet be. */
+    keepsPhoneForm?: boolean;
     onReaderHeight?: ((height: number) => void) | undefined;
     movesWith?: "sheets" | "reader";
     children: Snippet;
@@ -120,9 +124,13 @@
     "flex shrink-0 touch-none items-start justify-center self-center pbs-sm select-none block-native-target inline-native-target focus-visible:focus-ring focus-visible:-outline-offset-2";
 
   const platform = currentPlatform();
-  const look = sheetLook(platform);
   const width = new WindowWidth();
-  const phone = $derived(phoneOf(platform, width.current));
+  const eitherWay = new AndroidPhoneEitherWay();
+  const isPhoneOnItsSide = $derived(keepsPhoneForm && eitherWay.isOnItsSide);
+  const look = $derived(sheetLook(platform, isPhoneOnItsSide));
+  const phone = $derived(
+    isPhoneOnItsSide ? "android" : phoneOf(platform, width.current),
+  );
   const isAndroidPhone = $derived(phone === "android");
   const readerSheet = $derived(
     readerStops === true && (phone === "android" || phone === "ios"),

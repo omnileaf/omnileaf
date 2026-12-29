@@ -389,6 +389,7 @@
   --spacing-choice-dialog: 19.5rem;
   --spacing-reader-crop: 48dvh;
   --spacing-panel-actions: 31.375rem;
+  --spacing-panel-side: 15rem;
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
   --spacing-android-dialog-field: 15rem;
@@ -937,6 +938,16 @@
   );
   --spacing-sheet-end: calc(
     var(--spacing-safe-end) + var(--spacing-sheet-inline)
+  );
+  --spacing-android-sheet: 40rem;
+  /* What an Android sheet narrower than its window has beside it already counts towards the room a camera needs. */
+  --spacing-android-sheet-start: calc(
+    max(0px, var(--spacing-safe-start) - max(0px, (100vw - 40rem) / 2)) +
+      var(--spacing-sheet-inline)
+  );
+  --spacing-android-sheet-end: calc(
+    max(0px, var(--spacing-safe-end) - max(0px, (100vw - 40rem) / 2)) +
+      var(--spacing-sheet-inline)
   );
   --spacing-below-pinned-bar: calc(
     var(--spacing-safe-top) + var(--spacing-native-top-bar) + var(--spacing-sm)

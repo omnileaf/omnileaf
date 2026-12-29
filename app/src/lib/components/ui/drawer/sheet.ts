@@ -52,6 +52,29 @@ const NATIVE_LOOK: SheetLook = {
   },
 };
 
+/** An Android phone held on its side draws the sheet it has upright, as wide as Android lets a sheet be. */
+const ANDROID_PHONE_ON_ITS_SIDE_LOOK: SheetLook = {
+  scrim: "bg-native-scrim",
+  surface:
+    "mx-auto rounded-ss-native-sheet rounded-se-native-sheet pbs-native-sheet-handle-area max-inline-android-sheet",
+  handle:
+    "absolute inset-bs-none inset-x-none mx-auto mbs-native-sheet-handle-start mbe-native-sheet-handle-end bg-native-sheet-handle block-native-sheet-handle-thickness inline-native-sheet-handle",
+  heights: {
+    fit: "",
+    medium: "block-native-sheet-medium",
+    large: "block-native-sheet-large",
+  },
+  backdrops: {
+    dimmed: "",
+    clear: "bg-transparent",
+  },
+  grounds: {
+    plain: "bg-native-sheet",
+    grouped:
+      "bg-native-grouped-sheet [--native-color-group:var(--native-color-sheet-group)]",
+  },
+};
+
 const SHEET_LOOKS = {
   ios: NATIVE_LOOK,
   android: NATIVE_LOOK,
@@ -60,6 +83,11 @@ const SHEET_LOOKS = {
   windows: TODAYS_LOOK,
 } satisfies Record<Platform, SheetLook>;
 
-export function sheetLook(platform: Platform): SheetLook {
-  return SHEET_LOOKS[platform];
+export function sheetLook(
+  platform: Platform,
+  isPhoneOnItsSide = false,
+): SheetLook {
+  return isPhoneOnItsSide
+    ? ANDROID_PHONE_ON_ITS_SIDE_LOOK
+    : SHEET_LOOKS[platform];
 }
