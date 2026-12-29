@@ -24,9 +24,10 @@ test("tells the exit code and everything a failed command printed", async () => 
 });
 
 test("tells when our own time limit ended a command, and what it had printed by then", async () => {
-  const stopped = runNode(
-    "console.log('waiting for the Simulator'); setInterval(() => {}, 1000)",
-    1000,
+  const stopped = runExplained(
+    "sh",
+    ["-c", "echo waiting for the Simulator; exec sleep 30"],
+    { timeout: 1000 },
   );
 
   await expect(stopped).rejects.toThrow(
@@ -59,4 +60,26 @@ test("keeps what the launch looks at on the error", async () => {
   await expect(
     runNode("setInterval(() => {}, 1000)", TOO_SHORT_MS),
   ).rejects.toMatchObject({ killed: true, signal: "SIGTERM" });
+});
+
+test("quotes only the end of a long output", async () => {
+  const failed = runNode(
+    "process.stdout.write('first line' + '.'.repeat(100_000) + 'last line'); process.exitCode = 1",
+  );
+
+  await expect(failed).rejects.toThrow(
+    /\nstdout: the last 4000 of 100019 characters: \.{3991}last line\nstderr: nothing$/u,
+  );
+});
+
+test("tells when a command printed more than it may", async () => {
+  const flooded = runExplained(
+    process.execPath,
+    ["-e", "process.stdout.write('x'.repeat(100_000))"],
+    { timeout: LONG_ENOUGH_MS, maxBuffer: 1000 },
+  );
+
+  await expect(flooded).rejects.toThrow(
+    /\nERR_CHILD_PROCESS_STDIO_MAXBUFFER\nstdout: x{1000}\nstderr: nothing$/u,
+  );
 });

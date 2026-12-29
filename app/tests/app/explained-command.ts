@@ -4,11 +4,13 @@ import { promisify } from "node:util";
 import { isRecord } from "./json.ts";
 
 const SECOND_MS = 1000;
+const QUOTED_CHARACTERS = 4000;
 
 const run = promisify(execFile);
 
 export interface CommandOptions {
   readonly timeout: number;
+  readonly maxBuffer?: number;
   readonly env?: NodeJS.ProcessEnv;
 }
 
@@ -30,7 +32,12 @@ function howItEnded(
 
 function printed(output: unknown): string {
   const text = typeof output === "string" ? output.trim() : "";
-  return text === "" ? "nothing" : text;
+  if (text === "") {
+    return "nothing";
+  }
+  return text.length > QUOTED_CHARACTERS
+    ? `the last ${String(QUOTED_CHARACTERS)} of ${String(text.length)} characters: ${text.slice(-QUOTED_CHARACTERS)}`
+    : text;
 }
 
 /** Keeps the error Node made, since callers read its fields, and puts in its message what Node leaves out. */
