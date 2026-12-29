@@ -31,6 +31,7 @@
   let {
     settings,
     labelledBy,
+    isChosenElsewhere = false,
     control = "toggle",
     usesAndroidRow = false,
     group = "navigation",
@@ -44,6 +45,8 @@
       ): void;
     };
     labelledBy?: string;
+    /** Whether a list outside this part chooses the zones. */
+    isChosenElsewhere?: boolean;
     control?: SettingChoiceControl;
     usesAndroidRow?: boolean;
     group?: AnimationGroup;
@@ -116,7 +119,7 @@
     {choices}
     onChoose={choose}
   />
-{:else}
+{:else if !isChosenElsewhere}
   <div data-slot="setting-row" class={row}>
     <label id="{id}-label" for={id} class="{SETTING_LABEL} wrap-anywhere">
       {m.reader_tap_zones()}

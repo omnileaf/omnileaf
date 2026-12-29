@@ -23,6 +23,7 @@
   import SettingSelect from "#lib/settings/SettingSelect.svelte";
   import SettingsEntries from "#lib/settings/SettingsEntries.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
+  import ValueLinkRow from "#lib/settings/ValueLinkRow.svelte";
   import {
     getUndoSetting,
     UNDO_WINDOWS_SECONDS,
@@ -72,22 +73,30 @@
       undo.choose({ isOffered: !undo.rules.isOffered });
     }}
   />
-  <SettingSelect
-    label={m.advanced_keep_undo()}
-    options={UNDO_WINDOWS_SECONDS.map((seconds) => ({
-      value: String(seconds),
-      label: m.advanced_undo_seconds({ count: seconds }),
-    }))}
-    value={String(undo.rules.windowSeconds)}
-    onChoose={(value) => {
-      const chosen = UNDO_WINDOWS_SECONDS.find(
-        (seconds) => String(seconds) === value,
-      );
-      if (chosen !== undefined) {
-        undo.choose({ windowSeconds: chosen });
-      }
-    }}
-  />
+  {#if isIos}
+    <ValueLinkRow
+      route="/(app)/settings/advanced/keep-undo"
+      label={m.advanced_keep_undo()}
+      value={m.advanced_undo_seconds({ count: undo.rules.windowSeconds })}
+    />
+  {:else}
+    <SettingSelect
+      label={m.advanced_keep_undo()}
+      options={UNDO_WINDOWS_SECONDS.map((seconds) => ({
+        value: String(seconds),
+        label: m.advanced_undo_seconds({ count: seconds }),
+      }))}
+      value={String(undo.rules.windowSeconds)}
+      onChoose={(value) => {
+        const chosen = UNDO_WINDOWS_SECONDS.find(
+          (seconds) => String(seconds) === value,
+        );
+        if (chosen !== undefined) {
+          undo.choose({ windowSeconds: chosen });
+        }
+      }}
+    />
+  {/if}
   <SettingSwitch
     bleeds
     label={m.advanced_hold_undo()}

@@ -132,6 +132,17 @@ test("draws the general sub-pages only where the general page links to them", ()
   ]);
 });
 
+test("draws a setting's choice page only on the iPhone", () => {
+  for (const page of [
+    "settings-reading-mode",
+    "settings-reading-tap-zones",
+    "settings-advanced-keep-undo",
+    "settings-privacy-screenshot-mode-turn-off-after",
+  ] as const) {
+    expect(drawnOn(shotOf(page)), page).toEqual(["ios"]);
+  }
+});
+
 test("leaves out the settings landing page where it opens on General", () => {
   expect(drawnOn(shotOf("settings"))).toEqual(["ios", "android"]);
 });

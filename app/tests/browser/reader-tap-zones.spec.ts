@@ -320,7 +320,7 @@ test.describe(
       );
       await servePages(page);
 
-      for (const path of ["/settings/reading", `/read/${BOOK_ID}`]) {
+      for (const path of ["/settings/reading/tap-zones", `/read/${BOOK_ID}`]) {
         await page.goto(path);
         if (path.startsWith("/read/")) {
           await pressControl(

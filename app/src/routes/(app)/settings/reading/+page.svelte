@@ -1,6 +1,5 @@
 <script lang="ts">
   import { IOS_ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
-  import { CircleCheck } from "@lucide/svelte";
   import type { Snippet } from "svelte";
 
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
@@ -12,12 +11,14 @@
     READING_MODE_CHOICES,
     type ReadingModeChoice,
   } from "#lib/reader/reading-direction.svelte.ts";
-  import { READING_MODE_NAMES } from "#lib/reader/reader-names.ts";
+  import {
+    READING_MODE_NAMES,
+    TAP_ZONE_NAMES,
+  } from "#lib/reader/reader-names.ts";
   import {
     readerDefaults,
     SCREENS_PER_MINUTE,
   } from "#lib/reader/reader-settings.svelte.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone, phoneOf } from "#lib/page/platform.ts";
@@ -31,6 +32,8 @@
     swipeChoicesOn,
   } from "#lib/series/swipe-actions.svelte.ts";
   import SmartFeaturesSection from "#lib/reader/SmartFeaturesSection.svelte";
+  import TapGuideReplay from "#lib/reader/TapGuideReplay.svelte";
+  import TapGuideSwitch from "#lib/reader/TapGuideSwitch.svelte";
   import TapZoneSettings from "#lib/reader/TapZoneSettings.svelte";
   import {
     ANDROID_CHOICE_CARD,
@@ -43,7 +46,6 @@
   import IosGroup from "#lib/settings/IosGroup.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
-  import SettingActionRow from "#lib/settings/SettingActionRow.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import {
     CARD_SWITCH,
@@ -51,6 +53,7 @@
     SWITCH_CARD,
   } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
+  import ValueLinkRow from "#lib/settings/ValueLinkRow.svelte";
   import { getSkipUpNextSetting } from "#lib/up-next/skip-up-next.svelte.ts";
 
   const SWIPE_LABELS = {
@@ -70,7 +73,6 @@
 
   const defaults = readerDefaults();
   const hints = readerHints();
-  const notices = getNotices();
   const width = new WindowWidth();
   const android = androidListLook();
   const isIos = currentPlatform() === "ios";
@@ -113,28 +115,8 @@
 </script>
 
 {#snippet tapGuideRows()}
-  <SettingSwitch
-    label={m.reading_tap_guide()}
-    isOn={hints.showsTapGuide}
-    onToggle={() => {
-      hints.turnTapGuide(!hints.showsTapGuide);
-    }}
-    bleeds={android.isOn}
-    class={cardRow}
-  />
-  <SettingActionRow
-    label={m.reading_guide_again()}
-    onPress={() => {
-      hints.armReplay();
-      notices.show({
-        tone: "plain",
-        icon: CircleCheck,
-        title: m.reading_guide_again_done(),
-      });
-    }}
-    bleeds={android.isOn}
-    class={cardRow}
-  />
+  <TapGuideSwitch bleeds={android.isOn} class={cardRow} />
+  <TapGuideReplay bleeds={android.isOn} class={cardRow} />
 {/snippet}
 
 {#snippet deviceSwitches()}
@@ -280,15 +262,19 @@
             onChoose={chooseNewSeriesMode}
           />
         </section>
+      {:else if isIos}
+        <IosGroup>
+          <ValueLinkRow
+            route="/(app)/settings/reading/reading-mode"
+            label={m.reading_mode_new_series()}
+            value={READING_MODE_NAMES[newSeries.choice]()}
+          />
+        </IosGroup>
       {:else}
         <section
-          class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group ios-grouped:px-lg"
+          class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md"
         >
-          <label
-            id="{modeId}-label"
-            for={modeId}
-            class={["font-semibold", IOS_ROW_TITLE_TYPE]}
-          >
+          <label id="{modeId}-label" for={modeId} class="font-semibold">
             {m.reading_mode_new_series()}
           </label>
           <NativeSelect
@@ -313,11 +299,12 @@
         {@render switches()}
       </div>
     {:else if isIos}
-      <IosGroup heading={m.reader_tap_zones()} headingId={tapZonesId}>
-        <div class={IOS_BARE_ROW}>
-          <TapZoneSettings settings={defaults} labelledBy={tapZonesId} />
-        </div>
-        {@render guideRows()}
+      <IosGroup>
+        <ValueLinkRow
+          route="/(app)/settings/reading/tap-zones"
+          label={m.reader_tap_zones()}
+          value={TAP_ZONE_NAMES[defaults.look.tapZones]()}
+        />
         {@render switches()}
       </IosGroup>
     {:else}

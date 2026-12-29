@@ -21,6 +21,7 @@ import {
   waitForTheBook,
 } from "./reader-book.ts";
 import { type Screen, sampleLibraryOn, SCREENS, visit } from "./screens.ts";
+import { drawInTheStandIn } from "./stand-in-font.ts";
 
 const ROW_TITLE = {
   size: "17px",
@@ -35,11 +36,6 @@ const ROW_SECOND_LINE = {
   tracking: "-0.23px",
 };
 const NARROW_PHONE = { width: 320, height: 640 };
-/** Narrows DejaVu Sans, which a computer without the iPhone's font falls back to, to about that font's width. */
-const STAND_IN_FONT = `
-  @font-face { font-family: "Stand-in"; src: local("DejaVu Sans"); size-adjust: 91%; }
-  :root, body { --font-ui: "Stand-in" !important; font-family: "Stand-in" !important; }
-`;
 const NAMES_IN_FULL = [
   { name: "licences", words: ["@tauri-apps/api", "@floating-ui/core"] },
   { name: "tag settings", words: ["Slice of life", "Letters"] },
@@ -88,11 +84,6 @@ async function expectType(
     await expect(words).toBeVisible();
     expect(await typeOf(words), text).toEqual(type);
   }
-}
-
-async function drawInTheStandIn(page: Page): Promise<void> {
-  await page.addStyleTag({ content: STAND_IN_FONT });
-  await page.evaluate(() => document.fonts.ready);
 }
 
 function isCut(words: Locator): Promise<boolean> {

@@ -31,7 +31,7 @@
   }: {
     options: readonly Option[];
     labels: Readonly<Record<Option, string>>;
-    hints?: Partial<Record<Option, string>>;
+    hints?: Partial<Record<Option, string>> | undefined;
     chosen: Option;
     onChoose: (option: Option) => void;
     label?: string | undefined;

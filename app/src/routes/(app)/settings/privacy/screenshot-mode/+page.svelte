@@ -35,6 +35,7 @@
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
   import SettingSelect from "#lib/settings/SettingSelect.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
+  import ValueLinkRow from "#lib/settings/ValueLinkRow.svelte";
 
   import type { PageProps } from "./$types";
 
@@ -173,22 +174,35 @@
               : ""}
           labelClass={phone.isOn ? ANDROID_MAIN_SWITCH_TITLE : undefined}
         />
-        <SettingSelect
-          label={m.screenshot_mode_turn_off_after()}
-          options={[
-            { value: AFTER_AN_HOUR, label: m.screenshot_mode_turn_off_hour() },
-            { value: NEVER, label: m.screenshot_mode_turn_off_never() },
-          ]}
-          value={screenshotMode.options.turnOffAfterAnHour
-            ? AFTER_AN_HOUR
-            : NEVER}
-          onChoose={(value) => {
-            screenshotMode.choose({
-              option: "turnOffAfterAnHour",
-              isChosen: value === AFTER_AN_HOUR,
-            });
-          }}
-        />
+        {#if isIos}
+          <ValueLinkRow
+            route="/(app)/settings/privacy/screenshot-mode/turn-off-after"
+            label={m.screenshot_mode_turn_off_after()}
+            value={screenshotMode.options.turnOffAfterAnHour
+              ? m.screenshot_mode_turn_off_hour()
+              : m.screenshot_mode_turn_off_never()}
+          />
+        {:else}
+          <SettingSelect
+            label={m.screenshot_mode_turn_off_after()}
+            options={[
+              {
+                value: AFTER_AN_HOUR,
+                label: m.screenshot_mode_turn_off_hour(),
+              },
+              { value: NEVER, label: m.screenshot_mode_turn_off_never() },
+            ]}
+            value={screenshotMode.options.turnOffAfterAnHour
+              ? AFTER_AN_HOUR
+              : NEVER}
+            onChoose={(value) => {
+              screenshotMode.choose({
+                option: "turnOffAfterAnHour",
+                isChosen: value === AFTER_AN_HOUR,
+              });
+            }}
+          />
+        {/if}
         {#each SWITCHED_OPTIONS as option (option)}
           <SettingSwitch
             bleeds

@@ -17,6 +17,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
+import { drawInTheStandIn } from "./stand-in-font.ts";
 
 interface Group {
   readonly row: string;
@@ -134,11 +135,6 @@ const NOTE_LEADING_PX = 2;
 const HEADING_TYPE = { size: "17px", weight: "590" };
 const NOTE_TYPE = { size: "13px", weight: "400" };
 const NARROW_PHONE = { width: 320, height: 640 };
-/** Narrows DejaVu Sans, which a computer without the iPhone's font falls back to, to about that font's width. */
-const STAND_IN_FONT = `
-  @font-face { font-family: "Stand-in"; src: local("DejaVu Sans"); size-adjust: 91%; }
-  :root, body { --font-ui: "Stand-in" !important; font-family: "Stand-in" !important; }
-`;
 /** Package names, which hold no space to break at. */
 const MAY_BREAK: readonly string[] = ["Open-source licences"];
 
@@ -321,8 +317,7 @@ test.describe("the iPhone's settings pages", { tag: "@native" }, () => {
       test("cuts no word and sets none under a control", async ({ page }) => {
         await setTextScale(page, LARGEST_TEXT_SCALE);
         await page.goto(`/settings/${path}`);
-        await page.addStyleTag({ content: STAND_IN_FONT });
-        await page.evaluate(() => document.fonts.ready);
+        await drawInTheStandIn(page);
         const main = page.getByRole("main");
         await expect(main).toBeVisible();
 

@@ -26,6 +26,7 @@
     readonly isBusy?: boolean;
     readonly disabled?: boolean;
     readonly class?: ClassValue;
+    readonly labelClass?: ClassValue | undefined;
     ref?: HTMLButtonElement | null | undefined;
   }
 
@@ -34,6 +35,7 @@
     description,
     onPress,
     class: className,
+    labelClass,
     bleeds = false,
     opensDialog = false,
     isBusy = false,
@@ -84,6 +86,7 @@
     {id}
     {label}
     {description}
+    {labelClass}
     look={android.isOn ? "android" : "todays"}
     onLineCount={phone.isOn ? countLines : undefined}
   />

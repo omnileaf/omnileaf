@@ -149,6 +149,24 @@ export const SHOT_ROUTES = [
     heading: "Reader",
   },
   {
+    baseline: "settings-reading-mode",
+    route: "/(app)/settings/reading/reading-mode",
+    heading: "Reading mode",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
+  },
+  {
+    baseline: "settings-reading-tap-zones",
+    route: "/(app)/settings/reading/tap-zones",
+    heading: "Tap zones",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
+  },
+  {
     baseline: "settings-accessibility",
     route: "/(app)/settings/accessibility",
     heading: "Accessibility",
@@ -198,6 +216,15 @@ export const SHOT_ROUTES = [
     baseline: "settings-advanced-animations",
     route: "/(app)/settings/advanced/animations",
     heading: "Animations",
+  },
+  {
+    baseline: "settings-advanced-keep-undo",
+    route: "/(app)/settings/advanced/keep-undo",
+    heading: "Keep Undo for",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
   },
   {
     baseline: "settings-backups",
@@ -279,6 +306,15 @@ export const SHOT_ROUTES = [
     baseline: "settings-privacy-screenshot-mode",
     route: "/(app)/settings/privacy/screenshot-mode",
     heading: "Screenshot mode",
+  },
+  {
+    baseline: "settings-privacy-screenshot-mode-turn-off-after",
+    route: "/(app)/settings/privacy/screenshot-mode/turn-off-after",
+    heading: "Turn off after",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
   },
 ] as const satisfies readonly ShotRoute[];
 
