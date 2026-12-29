@@ -21,6 +21,7 @@
   } from "#lib/components/ui/breadcrumb/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { ANDROID_HELD_HEADER_CONTROL } from "#lib/components/ui/button/looks.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
@@ -73,6 +74,7 @@
     onShortcuts,
     bookmark,
     onBookmark,
+    isProgressLocked = false,
     isJumpOpen,
     onJump,
     onSettings,
@@ -104,6 +106,7 @@
       readonly endSettle?: (() => void) | undefined;
     } | null;
     onBookmark: () => void;
+    isProgressLocked?: boolean;
     isJumpOpen: boolean;
     onJump: (() => void) | undefined;
     onSettings: () => void;
@@ -399,6 +402,15 @@
         </Button>
       {/snippet}
     </Tooltip>
+    {#if isProgressLocked && chrome.isOnAndroidTablet}
+      <span
+        role="img"
+        aria-label={m.reader_progress_locked()}
+        class="flex shrink-0 items-center justify-center text-accent block-native-target inline-native-target"
+      >
+        <Icon name="lock" />
+      </span>
+    {/if}
     {#if bookmark === null}
       <ComingSoon
         label={m.reader_bookmark()}

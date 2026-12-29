@@ -2932,6 +2932,11 @@
       jumpTo(0);
     }}
     onShowFile={libraryBookFileShower(book, notices)}
+    onShortcuts={chrome.isOnAndroidTablet
+      ? () => {
+          act("shortcuts");
+        }
+      : undefined}
     onOpenChange={(open: boolean) => {
       holdControls(open || isPageJumpOpen);
     }}
@@ -3397,6 +3402,7 @@
                         }
                       : undefined,
                 }}
+            isProgressLocked={lockedProgress !== undefined}
             {isJumpOpen}
             onJump={book.isInLibrary
               ? () => {

@@ -5,6 +5,7 @@
     Eye,
     FolderOpen,
     Images,
+    Keyboard,
     Library,
     List,
     Maximize,
@@ -100,6 +101,7 @@
     onSplitSpread,
     onFullPage,
     onSavePanel,
+    onShortcuts,
     onOpenChange,
   }: {
     title: string;
@@ -116,6 +118,7 @@
     onSplitSpread?: (() => void) | undefined;
     onSavePanel?: (() => void) | undefined;
     onFullPage?: (() => void) | undefined;
+    onShortcuts?: (() => void) | undefined;
     onOpenChange: (isOpen: boolean) => void;
   } = $props();
 
@@ -211,6 +214,16 @@
             fallback: FolderOpen,
             label: showFile,
             act: onShowFile,
+          } satisfies MoreAction,
+        ]),
+    ...(onShortcuts === undefined
+      ? []
+      : [
+          {
+            icon: "keyboard",
+            fallback: Keyboard,
+            label: m.reader_keyboard_shortcuts(),
+            act: onShortcuts,
           } satisfies MoreAction,
         ]),
   ]);

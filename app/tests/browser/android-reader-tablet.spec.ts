@@ -314,6 +314,36 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
         await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`, "u"));
       });
 
+      test("still opens the list of keyboard shortcuts, by key and from More", async ({
+        page,
+      }) => {
+        await openReader(page);
+        const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+        await page.keyboard.press("?");
+        await expect(list).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(list).toHaveCount(0);
+
+        await pressControl(page.getByRole("button", { name: READER_MORE }));
+        await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).tap();
+        await expect(list).toBeVisible();
+      });
+
+      test("shows a lock in the bar while progress is locked", async ({
+        page,
+      }) => {
+        await openReader(page);
+        const panel = await openSettings(page);
+        const lock = page
+          .locator("header")
+          .getByRole("img", { name: "Progress locked" });
+        await expect(lock).toHaveCount(0);
+        await panel.getByRole("tab", { name: "Session" }).tap();
+        await panel.getByRole("switch", { name: "Lock progress" }).tap();
+
+        await expect(lock).toBeVisible();
+      });
+
       test("stays a tablet's while the keyboard is up", async ({ page }) => {
         await openReader(page);
         const panel = await openSettings(page);
