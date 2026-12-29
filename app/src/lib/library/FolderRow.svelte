@@ -65,10 +65,6 @@
   const width = new WindowWidth();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
   const android = androidListLook();
-  const drawsPhoneRow = $derived(
-    android.isOn &&
-      (isOwnCard || phoneOf(platform, width.current) === "android"),
-  );
   const look = $derived(
     android.isOn ? LOOKS.android : isNative ? LOOKS.ios : LOOKS.standard,
   );
@@ -78,6 +74,10 @@
   const breaksAnywhere = $derived(android.isOn && !textScale.isLarge);
 
   const glyphSize = $derived(isNative ? IOS_ICON_SIZE : ICON_SIZE);
+  const drawsPhoneRow = $derived(
+    android.isOn &&
+      (isOwnCard || phoneOf(platform, width.current) === "android"),
+  );
 
   const status = $derived.by((): string | undefined => {
     if (isFoundEmpty) {

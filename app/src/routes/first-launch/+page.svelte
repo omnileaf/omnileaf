@@ -108,12 +108,12 @@
   const theme = getThemeSetting();
   const timeFormat = getTimeFormatSetting();
   const phone = new AndroidPhone();
-  drawAndroidListsWith({ isOn: currentPlatform() === "android" });
 
   const device = $derived(deviceKindOf(data.appInfo.platform));
   const isAndroid = $derived(data.appInfo.platform === "android");
   const pageLook = $derived(firstLaunchPageLook(data.appInfo.platform));
   const fitsPicture = new MediaQuery(FIRST_LAUNCH_PICTURE_QUERY);
+  drawAndroidListsWith({ isOn: currentPlatform() === "android" });
   const homeArrival = arrivalToTell();
   let isLeaving = $state(false);
   let resumingAt: FirstLaunchStep | undefined = $state(stepToResumeAt());

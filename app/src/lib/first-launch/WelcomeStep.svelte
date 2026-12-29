@@ -106,7 +106,13 @@
   <ul class={["flex flex-col", look.promises]}>
     {#each PROMISES[device] as promise (promise.title)}
       <li class={["flex", look.promise]}>
-        <span class={["flex shrink-0 justify-center", look.marker]}>
+        <span
+          class={[
+            "flex shrink-0 justify-center",
+            look.usesMaterialIcons ? "items-start" : "items-center",
+            look.marker,
+          ]}
+        >
           {#if look.usesMaterialIcons}
             <Icon name={promise.iconName} />
           {:else}
