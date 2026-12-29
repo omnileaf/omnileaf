@@ -7,6 +7,8 @@ import {
 import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
 import { durationMs } from "#lib/library/settle-row.ts";
 
+import { lookWidth } from "./look-width.ts";
+
 export type AndroidMotionAllowed = "moves" | "fades" | "still";
 
 export interface MotionTiming {
@@ -45,7 +47,7 @@ export function feedbackTiming(
 
 /** What one group of animations may do on an Android phone, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
 export class AndroidMotion {
-  readonly #phone = new AndroidPhone();
+  readonly #phone = new AndroidPhone(lookWidth());
   readonly #animations: AnimationsSetting | undefined = hasAnimationsSetting()
     ? getAnimationsSetting()
     : undefined;

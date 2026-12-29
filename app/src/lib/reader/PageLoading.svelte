@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LoadingIndicator } from "#lib/components/ui/loading-indicator/index.ts";
   import { Spinner } from "#lib/components/ui/spinner/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import { type PageSurface, SURFACE_THEMES } from "./page-surface.ts";
@@ -23,7 +23,7 @@
 
   let { label, surface }: { label: string; surface: PageSurface } = $props();
 
-  const width = new WindowWidth();
+  const width = lookWidth();
   const look = $derived(
     phoneOf(currentPlatform(), width.current) === "android"
       ? ANDROID_PHONE_LOOK

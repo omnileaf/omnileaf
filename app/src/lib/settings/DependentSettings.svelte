@@ -4,6 +4,7 @@
 
   import type { AnimationGroup } from "#lib/appearance/animations.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import {
     AndroidMotion,
     rearrangeTiming,
@@ -30,7 +31,7 @@
   /** A column that draws a line under each setting reaches only its own children, not the ones this wrapper stands around. */
   const LINED = "divide-through";
 
-  const phone = new AndroidPhone();
+  const phone = new AndroidPhone(lookWidth());
   const isOnAndroid = currentPlatform() === "android";
   const motion = new AndroidMotion(untrack(() => group));
   let panel: HTMLDivElement | null = $state(null);

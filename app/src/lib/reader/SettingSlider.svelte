@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cn } from "#lib/components/cn.ts";
   import { Slider } from "#lib/components/ui/slider/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
 
@@ -27,7 +27,7 @@
   } = $props();
 
   const platform = currentPlatform();
-  const width = new WindowWidth();
+  const width = lookWidth();
   const phone = $derived(phoneOf(platform, width.current));
   const look = $derived(
     phone === undefined ? undefined : PHONE_SETTING_SLIDERS[phone],
