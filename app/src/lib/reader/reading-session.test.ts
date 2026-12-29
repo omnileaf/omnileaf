@@ -16,6 +16,7 @@ const PHONE = { width: 390, height: 844 };
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--system-font-scale");
 });
 
 test.each(["android", "ios", "linux"] satisfies Platform[])(
@@ -62,5 +63,27 @@ test.each(["android", "ios", "linux"] satisfies Platform[])(
         .element()
         .querySelector("[aria-live], [role=status], [role=timer]"),
     ).toBeNull();
+  },
+);
+
+test.each([1, 1.3, 2])(
+  "grows the time left in full with an Android phone's text at %s",
+  async (systemScale) => {
+    followCorePlatform("android");
+    await page.viewport(PHONE.width, PHONE.height);
+    document.documentElement.style.setProperty(
+      "--system-font-scale",
+      String(systemScale),
+    );
+    await render(WithAppContext<{ platform: Platform }>, {
+      screenshotMode: screenshotModeTurned("off"),
+      page: ReadingSettingsHarness,
+      pageProps: { platform: "android" },
+    });
+    await showReadingSettingsTab("Session");
+
+    const clock = page.getByText("15:00", { exact: true }).element();
+
+    expect(getComputedStyle(clock).fontSize).toBe("24px");
   },
 );

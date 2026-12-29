@@ -97,7 +97,7 @@
         </span>
         <span
           aria-hidden="true"
-          class="text-headline font-medium tracking-normal tabular-nums"
+          class="text-timer font-medium tracking-normal tabular-nums"
         >
           {clock}
         </span>

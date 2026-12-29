@@ -233,7 +233,7 @@
       </p>
       <Button
         type="button"
-        look="quiet"
+        {...look.textButton}
         class="min-block-native-target min-inline-native-target"
         onclick={() => {
           read(page, notes.version(page));
@@ -260,7 +260,7 @@
       {#if draft !== undefined}
         <Button
           type="button"
-          look="quiet"
+          {...look.textButton}
           class="min-block-native-target"
           disabled={pending(page) || saving}
           onclick={() => {
