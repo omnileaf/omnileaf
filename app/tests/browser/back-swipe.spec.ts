@@ -99,6 +99,39 @@ test("lets a swipe from the left edge go back from a nested screen", async ({
   await expect.poll(lastAllowedEdge).toBe("left");
 });
 
+test.describe("while the phone has yet to answer", () => {
+  let answered = Promise.withResolvers<null>();
+
+  test.beforeEach(() => {
+    answered = Promise.withResolvers<null>();
+  });
+
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      appInfo: () => fakeAppInfo("ios"),
+      watchBackSwipes: backSwipes.watch,
+      allowBackSwipe: (edge) => {
+        allowedEdges.push(edge);
+        return answered.promise;
+      },
+    },
+  });
+
+  test("says an edge is allowed only once the phone follows it", async ({
+    page,
+  }) => {
+    const root = page.locator("html");
+    await page.goto(NESTED_URL);
+    await expect.poll(lastAllowedEdge).toBe("left");
+    await expect(root).not.toHaveAttribute("data-back-swipe");
+
+    answered.resolve(null);
+
+    await expect(root).toHaveAttribute("data-back-swipe", "left");
+  });
+});
+
 test("lets a swipe from the right edge go back in right-to-left layouts", async ({
   page,
 }) => {
