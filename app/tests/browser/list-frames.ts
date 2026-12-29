@@ -43,7 +43,7 @@ async function firstRowsDrawn(page: Page): Promise<void> {
     );
 }
 
-/** Looks and measures in one go, as the list can take a row away between the two. */
+/** Takes a row for off the screen when the list takes it away before it is measured. */
 function isOnScreen(row: Locator): Promise<boolean> {
   return row.evaluateAll((drawn) => {
     const [one] = drawn;
