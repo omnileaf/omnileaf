@@ -355,7 +355,9 @@ test("ends a category's menu with Rename and then Delete in the danger colour", 
     "Delete",
   ]);
   const remove = screen.getByRole("menuitem", { name: "Delete" }).element();
-  expect(remove.classList.contains("text-danger")).toBe(true);
+  expect(getComputedStyle(remove).color).toBe(
+    resolvedColour("--native-color-on-button-destructive", "color"),
+  );
   expect(remove.querySelector("[data-icon='trash']")).not.toBeNull();
   expect(
     screen

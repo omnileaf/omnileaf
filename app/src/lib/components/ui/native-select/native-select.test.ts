@@ -126,3 +126,78 @@ test("keeps Lucide's chevron at the end of an Android tablet's select field", as
 
   expect(container.querySelector("svg.lucide-chevron-down")).not.toBeNull();
 });
+
+const ANDROID_TABLETS = [
+  { width: 820, height: 1180 },
+  { width: 1280, height: 800 },
+] as const;
+
+async function openDropDownAt(size: {
+  readonly width: number;
+  readonly height: number;
+}): Promise<{ menu: Element; chosen: Element; other: Element }> {
+  await page.viewport(size.width, size.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await render(NativeSelectHarness);
+  await page.getByRole("combobox", { name: "Rescan folders" }).click();
+  const menu = page.getByRole("listbox", { name: "Rescan folders" });
+  await expect.element(menu).toBeVisible();
+  return {
+    menu: menu.element(),
+    chosen: menu.getByRole("option", { selected: true }).element(),
+    other: menu.getByRole("option", { selected: false }).element(),
+  };
+}
+
+function wordsStartOf(option: Element): number {
+  const words = option.querySelector("span");
+  if (words === null) {
+    throw new Error("the option drew no words");
+  }
+  return words.getBoundingClientRect().left;
+}
+
+test.each(ANDROID_TABLETS)(
+  "opens an Android tablet's drop-down at $width as the phone's menu, the chosen row a pill led by its check",
+  async (size) => {
+    const { menu, chosen, other } = await openDropDownAt(size);
+    const check = chosen.querySelector("svg");
+
+    expect(getComputedStyle(menu).borderTopLeftRadius).toBe("16px");
+    expect(getComputedStyle(menu).padding).toBe("4px");
+    expect(getComputedStyle(chosen).borderTopLeftRadius).toBe("12px");
+    expect(getComputedStyle(chosen).backgroundColor).toBe("rgb(208, 232, 215)");
+    expect(getComputedStyle(chosen).columnGap).toBe("12px");
+    expect(getComputedStyle(other).fontSize).toBe("16px");
+    expect(getComputedStyle(other).fontWeight).toBe("400");
+    expect(other.getBoundingClientRect().height).toBeCloseTo(48, 0);
+    expect(check?.getBoundingClientRect().width).toBe(20);
+    expect(check?.getBoundingClientRect().right).toBeLessThan(
+      wordsStartOf(chosen),
+    );
+  },
+);
+
+test.each(ANDROID_TABLETS)(
+  "edges an Android tablet's drop-down at $width and lines every choice up with the chosen one",
+  async (size) => {
+    const { menu, chosen, other } = await openDropDownAt(size);
+
+    expect(getComputedStyle(menu).borderTopWidth).toBe("1px");
+    expect(getComputedStyle(menu).borderTopColor).toBe(
+      resolvedColour("--border", "color"),
+    );
+    expect(wordsStartOf(other)).toBeCloseTo(wordsStartOf(chosen), 0);
+  },
+);
+
+test("starts an Android phone drop-down's other choices at the menu's inset, without an edge", async () => {
+  const { menu, chosen, other } = await openDropDownAt({
+    width: 390,
+    height: 844,
+  });
+
+  expect(getComputedStyle(menu).borderTopWidth).toBe("0px");
+  expect(wordsStartOf(other)).toBeLessThan(wordsStartOf(chosen));
+});

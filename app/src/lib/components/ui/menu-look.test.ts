@@ -13,6 +13,11 @@ import PlatformSurfacesHarness from "./PlatformSurfacesHarness.svelte";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
+const ANDROID_SCREENS = [
+  ["phone", PHONE],
+  ["tablet", TABLET],
+  ["tablet on its side", { width: 1280, height: 800 }],
+] as const;
 const BUTTON_ROOM_PX = 200;
 
 async function openMenuOn(platform: Platform, theme: string): Promise<Element> {
@@ -52,6 +57,7 @@ function style(element: Element): CSSStyleDeclaration {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.removeAttribute("style");
   document.body.replaceChildren();
 });
@@ -128,23 +134,26 @@ test("darkens iOS's menu for the dark theme", async () => {
   expect(style(item("Mark read")).color).toBe("rgb(255, 255, 255)");
 });
 
-test("draws Android's menu as a 16 rounded card of 48 tall rows rounded 12 at each group's ends", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
+test.each(ANDROID_SCREENS)(
+  "draws an Android %s's menu as a 16 rounded card of 48 tall rows rounded 12 at each group's ends",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
 
-  const menu = await openMenuOn("android", "light");
+    const menu = await openMenuOn("android", "light");
 
-  expect(style(menu).backgroundColor).toBe("rgb(239, 245, 238)");
-  expect(style(menu).borderTopLeftRadius).toBe("16px");
-  expect(style(menu).padding).toBe("4px");
-  expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(48, 0);
-  expect(style(item("Mark read")).borderTopLeftRadius).toBe("12px");
-  expect(style(item("Mark read")).borderBottomLeftRadius).toBe("4px");
-  expect(style(item("Rename")).borderTopLeftRadius).toBe("4px");
-  expect(style(item("Rename")).borderBottomLeftRadius).toBe("12px");
-  expect(style(item("Delete")).borderTopLeftRadius).toBe("12px");
-  expect(style(item("Delete")).color).toBe("rgb(168, 56, 54)");
-  expect(style(item("Mark read")).color).toBe("rgb(44, 53, 46)");
-});
+    expect(style(menu).backgroundColor).toBe("rgb(239, 245, 238)");
+    expect(style(menu).borderTopLeftRadius).toBe("16px");
+    expect(style(menu).padding).toBe("4px");
+    expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(48, 0);
+    expect(style(item("Mark read")).borderTopLeftRadius).toBe("12px");
+    expect(style(item("Mark read")).borderBottomLeftRadius).toBe("4px");
+    expect(style(item("Rename")).borderTopLeftRadius).toBe("4px");
+    expect(style(item("Rename")).borderBottomLeftRadius).toBe("12px");
+    expect(style(item("Delete")).borderTopLeftRadius).toBe("12px");
+    expect(style(item("Delete")).color).toBe("rgb(168, 56, 54)");
+    expect(style(item("Mark read")).color).toBe("rgb(44, 53, 46)");
+  },
+);
 
 function leadingIconOf(name: string): Element {
   const icon = item(name).querySelector("svg, [data-icon]");
@@ -154,17 +163,102 @@ function leadingIconOf(name: string): Element {
   return icon;
 }
 
-test("draws an Android phone menu's icons at 20 in the muted ink, 12 before the label", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  await openMenuOn("android", "light");
+test.each(ANDROID_SCREENS)(
+  "sets an Android %s menu's words in the row's own type",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    await openMenuOn("android", "light");
 
-  const icon = leadingIconOf("Mark read").getBoundingClientRect();
+    for (const row of [item("Mark read"), radio("List")]) {
+      expect(style(row).fontSize).toBe("16px");
+      expect(style(row).lineHeight).toBe("24px");
+      expect(style(row).letterSpacing).toBe("0.5px");
+      expect(style(row).fontWeight).toBe("400");
+      expect(style(row).paddingInlineEnd).toBe("12px");
+    }
+  },
+);
 
-  expect(icon.width).toBeCloseTo(20, 0);
-  expect(icon.height).toBeCloseTo(20, 0);
-  expect(style(leadingIconOf("Mark read")).color).toBe("rgb(88, 97, 90)");
-  expect(style(item("Mark read")).columnGap).toBe("12px");
-});
+test.each(ANDROID_SCREENS)(
+  "dims a turned-off item of an Android %s menu and leaves Delete red",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    await openMenuOn("android", "light");
+
+    expect(style(item("Share")).color).toBe("rgba(44, 53, 46, 0.38)");
+    expect(style(item("Delete")).color).toBe("rgb(168, 56, 54)");
+
+    await userEvent.hover(page.getByRole("menuitem", { name: "Delete" }));
+
+    await expect
+      .poll(() => style(item("Delete")).backgroundColor)
+      .toBe("rgba(44, 53, 46, 0.1)");
+    expect(style(item("Delete")).color).toBe("rgb(168, 56, 54)");
+  },
+);
+
+test.each(ANDROID_SCREENS)(
+  "keeps an Android %s menu's words whole at twice the text size",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    document.documentElement.style.setProperty("--text-scale", "2");
+
+    const menu = await openMenuOn("android", "light");
+
+    const box = menu.getBoundingClientRect();
+    expect(style(item("Mark read")).fontSize).toBe("32px");
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(screen.width);
+    for (const row of menu.querySelectorAll(
+      "[role=menuitem], [role=menuitemradio]",
+    )) {
+      expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+      expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+    }
+  },
+);
+
+test.each(ANDROID_SCREENS)(
+  "rings the item the keyboard is on in an Android %s menu, over its pressed fill",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    document.documentElement.dataset.theme = "light";
+    followCorePlatform("android");
+    await render(PlatformSurfacesHarness);
+    page.getByRole("button", { name: "More" }).element().focus();
+
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}");
+
+    await expect
+      .poll(() => document.activeElement?.getAttribute("role"))
+      .toBe("menuitem");
+    const reached = document.activeElement;
+    if (reached === null) {
+      throw new Error("the keyboard reached no item");
+    }
+    expect(style(reached).backgroundColor).toBe("rgba(44, 53, 46, 0.1)");
+    expect(style(reached).outlineStyle).toBe("solid");
+    expect(style(reached).outlineWidth).toBe("2px");
+    expect(style(reached).outlineOffset).toBe("-2px");
+  },
+);
+
+test.each(ANDROID_SCREENS)(
+  "draws an Android %s menu's icons at 20 in the muted ink, 12 before the label",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    await openMenuOn("android", "light");
+
+    const icon = leadingIconOf("Mark read").getBoundingClientRect();
+
+    expect(icon.width).toBeCloseTo(20, 0);
+    expect(icon.height).toBeCloseTo(20, 0);
+    expect(style(leadingIconOf("Mark read")).color).toBe("rgb(88, 97, 90)");
+    expect(style(item("Mark read")).columnGap).toBe("12px");
+  },
+);
 
 function kitIconOf(name: string): Element {
   const icon = item(name).querySelector("[data-icon]");
@@ -174,38 +268,36 @@ function kitIconOf(name: string): Element {
   return icon;
 }
 
-test("draws a kit icon leading an Android phone menu item in the muted ink too", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  await openMenuOn("android", "light");
+test.each(ANDROID_SCREENS)(
+  "draws a kit icon leading an Android %s menu item in the muted ink too",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    await openMenuOn("android", "light");
 
-  expect(style(kitIconOf("Edit details")).color).toBe("rgb(88, 97, 90)");
-});
+    expect(style(kitIconOf("Edit details")).color).toBe("rgb(88, 97, 90)");
+  },
+);
 
-test("keeps a kit icon leading an Android tablet's menu item in the label's ink", async () => {
-  await page.viewport(TABLET.width, TABLET.height);
-  await openMenuOn("android", "light");
+test.each(ANDROID_SCREENS)(
+  "leads a chosen Android %s radio item with its check, 12 from the label as Android's menus space them",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    await openMenuOn("android", "light");
 
-  expect(style(kitIconOf("Edit details")).color).toBe(
-    style(item("Edit details")).color,
-  );
-});
+    const grid = radio("Grid");
 
-test("leads a chosen Android phone radio item with its check, 12 from the label as Android's menus space them", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  await openMenuOn("android", "light");
-
-  const grid = radio("Grid");
-
-  expect(style(grid).columnGap).toBe("12px");
-  expect(checkOf(grid).getBoundingClientRect().left).toBeLessThan(
-    page.getByText("Grid").element().getBoundingClientRect().left,
-  );
-});
+    expect(style(grid).columnGap).toBe("12px");
+    expect(checkOf(grid).getBoundingClientRect().left).toBeLessThan(
+      page.getByText("Grid").element().getBoundingClientRect().left,
+    );
+  },
+);
 
 test.each<[Platform, typeof PHONE, number]>([
   ["android", PHONE, 20],
   ["ios", PHONE, 16],
-  ["android", TABLET, 16],
+  ["android", TABLET, 20],
+  ["ios", TABLET, 16],
 ])(
   "draws a chosen radio item's check on %s at %o %ipx square",
   async (platform, viewport, size) => {
@@ -254,17 +346,20 @@ test.each<[Platform, typeof PHONE, number]>([
   },
 );
 
-test("sizes a danger item's icon like the rest, in the danger ink, on an Android phone", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  await openMenuOn("android", "light");
+test.each(ANDROID_SCREENS)(
+  "sizes a danger item's icon like the rest, in the danger ink, on an Android %s",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    await openMenuOn("android", "light");
 
-  const icon = leadingIconOf("Delete").getBoundingClientRect();
+    const icon = leadingIconOf("Delete").getBoundingClientRect();
 
-  expect([icon.width, icon.height]).toEqual([20, 20]);
-  expect(style(leadingIconOf("Delete")).color).toBe(
-    style(item("Delete")).color,
-  );
-});
+    expect([icon.width, icon.height]).toEqual([20, 20]);
+    expect(style(leadingIconOf("Delete")).color).toBe(
+      style(item("Delete")).color,
+    );
+  },
+);
 
 function labelStartOf(name: string): number {
   const label = [...item(name).childNodes]
@@ -284,86 +379,92 @@ function labelStartOf(name: string): number {
   return words.getBoundingClientRect().left;
 }
 
-test("starts every label of an Android phone menu at the same x, with or without an icon", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  await openMenuOn("android", "light");
+test.each(ANDROID_SCREENS)(
+  "starts every label of an Android %s menu at the same x, with or without an icon",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    await openMenuOn("android", "light");
 
-  const starts = ["Mark read", "Delete", "Rename", "Move to"].map(labelStartOf);
+    const starts = ["Mark read", "Delete", "Rename", "Move to"].map(
+      labelStartOf,
+    );
 
-  for (const start of starts) {
-    expect(start).toBeCloseTo(starts[0] ?? 0, 0);
-  }
-});
+    for (const start of starts) {
+      expect(start).toBeCloseTo(starts[0] ?? 0, 0);
+    }
+  },
+);
 
-test("leaves a trailing icon in an Android phone menu item its own size and ink", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  await openMenuOn("android", "light");
+test.each(ANDROID_SCREENS)(
+  "leaves a trailing icon in an Android %s menu item its own size and ink",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    await openMenuOn("android", "light");
 
-  const trailing = item("Move to").querySelector("svg, [data-icon]");
+    const trailing = item("Move to").querySelector("svg, [data-icon]");
 
-  expect(trailing?.getBoundingClientRect().width).toBe(16);
-  expect(trailing && style(trailing).color).toBe(style(item("Move to")).color);
-});
+    expect(trailing?.getBoundingClientRect().width).toBe(16);
+    expect(trailing && style(trailing).color).toBe(
+      style(item("Move to")).color,
+    );
+  },
+);
 
-test("draws a long-pressed context menu's icons as its dropdown menu does on an Android phone", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  document.documentElement.dataset.theme = "light";
-  followCorePlatform("android");
-  await render(PlatformSurfacesHarness);
+test.each(ANDROID_SCREENS)(
+  "draws a long-pressed context menu's icons as its dropdown menu does on an Android %s",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    document.documentElement.dataset.theme = "light";
+    followCorePlatform("android");
+    await render(PlatformSurfacesHarness);
 
-  await userEvent.click(page.getByText("Cover"), { button: "right" });
-  await expect.element(page.getByRole("menu")).toBeVisible();
+    await userEvent.click(page.getByText("Cover"), { button: "right" });
+    await expect.element(page.getByRole("menu")).toBeVisible();
 
-  const icon = leadingIconOf("Open");
+    const icon = leadingIconOf("Open");
 
-  expect(icon.getBoundingClientRect().width).toBe(20);
-  expect(style(icon).color).toBe("rgb(88, 97, 90)");
-  expect(style(item("Open")).columnGap).toBe("12px");
-});
+    expect(icon.getBoundingClientRect().width).toBe(20);
+    expect(style(icon).color).toBe("rgb(88, 97, 90)");
+    expect(style(item("Open")).columnGap).toBe("12px");
+  },
+);
 
-test("keeps an Android tablet's menu icons at 16 in the label's ink", async () => {
-  await page.viewport(TABLET.width, TABLET.height);
-  await openMenuOn("android", "light");
+test.each(ANDROID_SCREENS)(
+  "fills an Android %s's chosen item with the green container and shows only its check",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
 
-  expect(leadingIconOf("Mark read").getBoundingClientRect().width).toBeCloseTo(
-    16,
-    0,
-  );
-  expect(style(leadingIconOf("Mark read")).color).toBe(
-    style(item("Mark read")).color,
-  );
-});
+    const menu = await openMenuOn("android", "light");
+    const [rule] = rules(menu);
+    const grid = radio("Grid");
 
-test("fills Android's chosen item with the green container and shows only its check", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
+    expect(style(grid).backgroundColor).toBe("rgb(208, 232, 215)");
+    expect(style(grid).color).toBe("rgb(65, 87, 73)");
+    expect(style(checkOf(grid)).color).toBe("rgb(65, 87, 73)");
+    expect(style(grid).borderTopLeftRadius).toBe("12px");
+    expect(checkOf(grid).getBoundingClientRect().left).toBeLessThan(
+      page.getByText("Grid").element().getBoundingClientRect().left,
+    );
+    expect(style(checkOf(radio("List"))).display).toBe("none");
+    expect(rule && style(rule).borderTopColor).toBe("rgb(171, 180, 172)");
+    expect(rule && style(rule).marginInline).toBe("12px");
+    expect(rule && style(rule).marginBlock).toBe("4px");
+  },
+);
 
-  const menu = await openMenuOn("android", "light");
-  const [rule] = rules(menu);
-  const grid = radio("Grid");
+test.each(ANDROID_SCREENS)(
+  "darkens an Android %s's menu and chosen pill for the dark theme",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
 
-  expect(style(grid).backgroundColor).toBe("rgb(208, 232, 215)");
-  expect(style(grid).color).toBe("rgb(65, 87, 73)");
-  expect(style(checkOf(grid)).color).toBe("rgb(65, 87, 73)");
-  expect(style(grid).borderTopLeftRadius).toBe("12px");
-  expect(checkOf(grid).getBoundingClientRect().left).toBeLessThan(
-    page.getByText("Grid").element().getBoundingClientRect().left,
-  );
-  expect(style(checkOf(radio("List"))).display).toBe("none");
-  expect(rule && style(rule).borderTopColor).toBe("rgb(171, 180, 172)");
-  expect(rule && style(rule).marginInline).toBe("12px");
-  expect(rule && style(rule).marginBlock).toBe("4px");
-});
+    const menu = await openMenuOn("android", "dark");
 
-test("darkens Android's menu and chosen pill for the dark theme", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-
-  const menu = await openMenuOn("android", "dark");
-
-  expect(style(menu).backgroundColor).toBe("rgb(15, 21, 17)");
-  expect(style(radio("Grid")).backgroundColor).toBe("rgb(43, 64, 51)");
-  expect(style(radio("Grid")).color).toBe("rgb(173, 197, 180)");
-  expect(style(item("Mark read")).color).toBe("rgb(222, 232, 223)");
-});
+    expect(style(menu).backgroundColor).toBe("rgb(15, 21, 17)");
+    expect(style(radio("Grid")).backgroundColor).toBe("rgb(43, 64, 51)");
+    expect(style(radio("Grid")).color).toBe("rgb(173, 197, 180)");
+    expect(style(item("Mark read")).color).toBe("rgb(222, 232, 223)");
+  },
+);
 
 test.each([
   ["light", "rgb(208, 232, 215)", "rgb(65, 87, 73)"],
@@ -401,30 +502,34 @@ test.each<Platform>(["ios", "linux", "macos", "windows"])(
   },
 );
 
-test("draws a long-pressed context menu as Android draws its menu", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  document.documentElement.dataset.theme = "light";
-  followCorePlatform("android");
-  await render(PlatformSurfacesHarness);
+test.each(ANDROID_SCREENS)(
+  "draws a long-pressed context menu as an Android %s draws its menu",
+  async (_, screen) => {
+    await page.viewport(screen.width, screen.height);
+    document.documentElement.dataset.theme = "light";
+    followCorePlatform("android");
+    await render(PlatformSurfacesHarness);
 
-  await userEvent.click(page.getByText("Cover"), { button: "right" });
-  const menu = page.getByRole("menu");
-  await expect.element(menu).toBeVisible();
+    await userEvent.click(page.getByText("Cover"), { button: "right" });
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
 
-  expect(style(menu.element()).borderTopLeftRadius).toBe("16px");
-  expect(style(menu.element()).padding).toBe("4px");
-  expect(item("Open").getBoundingClientRect().height).toBeCloseTo(48, 0);
-  expect(style(item("Open")).borderBottomLeftRadius).toBe("12px");
-  expect(style(item("Remove")).borderTopLeftRadius).toBe("12px");
-});
+    expect(style(menu.element()).borderTopLeftRadius).toBe("16px");
+    expect(style(menu.element()).padding).toBe("4px");
+    expect(item("Open").getBoundingClientRect().height).toBeCloseTo(48, 0);
+    expect(style(item("Open")).borderBottomLeftRadius).toBe("12px");
+    expect(style(item("Remove")).borderTopLeftRadius).toBe("12px");
+  },
+);
 
-test.each<[Platform, number, string]>([
-  ["ios", 40, "999px"],
-  ["android", 48, "12px"],
+test.each<[Platform, typeof PHONE, number, string]>([
+  ["ios", PHONE, 40, "999px"],
+  ["android", PHONE, 48, "12px"],
+  ["android", TABLET, 48, "12px"],
 ])(
-  "draws the library's more menu as %s draws its menu",
-  async (platform, rowHeight, firstCorner) => {
-    await page.viewport(PHONE.width, PHONE.height);
+  "draws the library's more menu as %s draws its menu at %o",
+  async (platform, screen, rowHeight, firstCorner) => {
+    await page.viewport(screen.width, screen.height);
     document.documentElement.dataset.theme = "light";
     followCorePlatform(platform);
     document.body.append(document.createElement("main"));
@@ -457,21 +562,20 @@ test("keeps today's menu on an iOS tablet", async () => {
 
   const menu = await openMenuOn("ios", "light");
 
+  const markRead = style(item("Mark read"));
+
   expect(style(menu).borderTopLeftRadius).toBe("14px");
+  expect(style(menu).padding).toBe("4px");
   expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(48, 0);
+  expect(radio("Grid").getBoundingClientRect().height).toBeCloseTo(48, 0);
+  expect(markRead.fontSize).toBe("16px");
+  expect(markRead.paddingInline).toBe("12px");
+  expect(markRead.columnGap).toBe("8px");
+  expect(leadingIconOf("Mark read").getBoundingClientRect().width).toBe(16);
+  expect(style(checkOf(radio("List"))).visibility).toBe("hidden");
   expect(checkOf(radio("Grid")).getBoundingClientRect().left).toBeGreaterThan(
     page.getByText("Grid").element().getBoundingClientRect().left,
   );
-});
-
-test("keeps today's menu shape on an Android tablet", async () => {
-  await page.viewport(TABLET.width, TABLET.height);
-
-  const menu = await openMenuOn("android", "light");
-
-  expect(style(menu).borderTopLeftRadius).toBe("4px");
-  expect(style(menu).padding).toBe("8px 0px");
-  expect(style(item("Mark read")).borderTopLeftRadius).toBe("0px");
 });
 
 const DESKTOP_WINDOW = { width: 1280, height: 800 };
@@ -657,21 +761,20 @@ async function openKitMenuOn(screen: typeof PHONE): Promise<void> {
   await expect.element(page.getByRole("menu")).toBeVisible();
 }
 
-test("sizes a kit icon leading an Android phone menu at the menu's 20 and lines the other labels up with its label", async () => {
-  await openKitMenuOn(PHONE);
+test.each(ANDROID_SCREENS)(
+  "sizes a kit icon leading an Android %s menu at the menu's 20 and lines the other labels up with its label",
+  async (_, screen) => {
+    await openKitMenuOn({ width: screen.width, height: screen.height });
 
-  const icon = kitIconOf("Edit tags").getBoundingClientRect();
+    const icon = kitIconOf("Edit tags").getBoundingClientRect();
 
-  expect([icon.width, icon.height]).toEqual([20, 20]);
-  expect(labelStartOf("Rename tags")).toBeCloseTo(labelStartOf("Edit tags"), 0);
-});
-
-test("leaves a kit icon leading an Android tablet menu its own size, the other labels unindented", async () => {
-  await openKitMenuOn(TABLET);
-
-  expect(kitIconOf("Edit tags").getBoundingClientRect().width).not.toBe(20);
-  expect(labelStartOf("Rename tags")).toBeLessThan(labelStartOf("Edit tags"));
-});
+    expect([icon.width, icon.height]).toEqual([20, 20]);
+    expect(labelStartOf("Rename tags")).toBeCloseTo(
+      labelStartOf("Edit tags"),
+      0,
+    );
+  },
+);
 
 function settled(menu: Element): Element {
   for (const animation of menu.getAnimations()) {
