@@ -22,6 +22,7 @@ import {
   type WireEntry,
 } from "./history-entries.ts";
 import { groupToggle } from "./history-group.ts";
+import { showKeyboard } from "./ios-keyboard.ts";
 
 const PAGE_EDGE = 16;
 const ROW_INSET = 16;
@@ -72,6 +73,46 @@ function more(page: Page, number: number): Locator {
   return page.getByRole("button", {
     name: new RegExp(`^More for ${seriesTitle(number)}`, "u"),
   });
+}
+
+/** Answers a search of the titles, and leaves out what was removed until it is put back. */
+function changing(
+  backend: FakeBackend,
+  books: readonly WireEntry[],
+): FakeBackend {
+  const removed = new Set<string>();
+  return {
+    ...backend,
+    readingHistory: (_after, asked) => {
+      const words =
+        asked.kind === "books" ? asked.matching.trim().toLowerCase() : "";
+      return {
+        entries: books.filter(
+          ({ book, seriesTitle: title }) =>
+            !removed.has(book) && title.toLowerCase().includes(words),
+        ),
+        next: null,
+      };
+    },
+    removeFromHistory: (book) => {
+      removed.add(book);
+      return 1;
+    },
+    restoreToHistory: (book) => {
+      removed.delete(book);
+      return null;
+    },
+  };
+}
+
+function searchField(page: Page): Locator {
+  return page.getByRole("searchbox", { name: "Search History" });
+}
+
+function wayBack(page: Page): Locator {
+  return page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Back to History" });
 }
 
 async function openHistory(page: Page): Promise<void> {
@@ -196,6 +237,128 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       await page.getByRole("menuitem", { name: "Continue reading" }).tap();
 
       await expect(page).toHaveURL(new RegExp(`/read/${bookId(4)}$`, "u"));
+    });
+  });
+
+  test.describe("searching", () => {
+    test.use({
+      backend: async ({ backend }, use) => {
+        await use(changing(backend, BOOKS));
+      },
+    });
+
+    test.beforeEach(async ({ page }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).tap();
+    });
+
+    test("floats the field at the bottom beside the History circle, under the page's name", async ({
+      page,
+    }) => {
+      const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+      await expect(searchField(page)).toBeFocused();
+
+      const field = await boxOf(searchField(page).locator(".."));
+      const circle = await boxOf(
+        page.getByRole("navigation", { name: "Main" }),
+      );
+      const name = await boxOf(
+        page
+          .getByRole("main")
+          .locator("p")
+          .getByText("History", { exact: true }),
+      );
+
+      expect({
+        height: field.height,
+        besideCircle: field.x - (circle.x + circle.width),
+        fromEnd: viewport.width - (field.x + field.width),
+        fromBottom: viewport.height - (field.y + field.height),
+        circleFromBottom: viewport.height - (circle.y + circle.height),
+      }).toEqual({
+        height: 48,
+        besideCircle: 8,
+        fromEnd: PAGE_EDGE,
+        fromBottom: 12,
+        circleFromBottom: 12,
+      });
+      expect(name.x + name.width / 2).toBeCloseTo(viewport.width / 2, 0);
+      const today = await boxOf(page.getByRole("heading", { name: "Today" }));
+      expect(today.y - (name.y + name.height)).toBeGreaterThanOrEqual(24);
+      expect(await accessibilityViolations(page)).toEqual([]);
+    });
+
+    test("lifts the field and the History circle 12 above the on-screen keyboard", async ({
+      page,
+    }) => {
+      const KEYBOARD = 336;
+      const height = page.viewportSize()?.height ?? 0;
+      await expect(searchField(page)).toBeVisible();
+
+      await showKeyboard(page, KEYBOARD);
+
+      const field = await boxOf(searchField(page).locator(".."));
+      const circle = await boxOf(
+        page.getByRole("navigation", { name: "Main" }),
+      );
+      expect([
+        height - (field.y + field.height),
+        height - (circle.y + circle.height),
+      ]).toEqual([KEYBOARD + 12, KEYBOARD + 12]);
+    });
+
+    test("finds what is typed, and closes from the History circle", async ({
+      page,
+    }) => {
+      await searchField(page).fill("04");
+      await expect(rowOf(page, 7)).toHaveCount(0);
+      await expect(rowOf(page, 4)).toHaveCount(1);
+
+      await wayBack(page).tap();
+
+      await expect(searchField(page)).toHaveCount(0);
+      await expect(rowOf(page, 7)).toHaveCount(1);
+      await expect(page).toHaveURL(/\/history$/u);
+      await expect(
+        page
+          .getByRole("navigation", { name: "Main" })
+          .getByRole("link", { name: "Settings" }),
+      ).toBeVisible();
+    });
+
+    test("brings the whole tab bar back once another page is opened", async ({
+      page,
+    }) => {
+      await more(page, 4).tap();
+      await page.getByRole("menuitem", { name: "Open the series" }).tap();
+
+      await expect(page).toHaveURL(/\/series\//u);
+      await expect(
+        page
+          .getByRole("navigation", { name: "Main" })
+          .getByRole("link", { name: "Settings" }),
+      ).toBeVisible();
+    });
+
+    test("keeps the last row clear of the field, at the largest text on a narrow phone", async ({
+      page,
+    }) => {
+      await page.setViewportSize(NARROW_PHONE);
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).tap();
+      const last = page.getByRole("main").getByRole("listitem").last();
+
+      await page.getByRole("main").evaluate((main) => {
+        main.scrollTo(0, main.scrollHeight);
+      });
+
+      const row = await boxOf(last);
+      const field = await boxOf(searchField(page).locator(".."));
+      expect(row.y + row.height).toBeLessThanOrEqual(field.y);
+      expect(field.x + field.width).toBeLessThanOrEqual(
+        NARROW_PHONE.width - PAGE_EDGE,
+      );
     });
   });
 

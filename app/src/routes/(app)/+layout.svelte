@@ -82,6 +82,7 @@
     StorageCheck,
   } from "#lib/storage/storage-check.svelte.ts";
   import { QuickOpenState } from "#lib/search/quick-open-state.svelte.ts";
+  import { bottomSearch } from "#lib/navigation/bottom-search.svelte.ts";
   import { shownBackLink } from "#lib/navigation/back-link.ts";
   import { paneFoldQuery, WindowWidth } from "#lib/page/breakpoints.ts";
   import OwnForm from "#lib/page/OwnForm.svelte";
@@ -213,7 +214,8 @@
     paneFoldQuery(untrack(() => data.appInfo.platform)),
   );
   const isTabBarCollapsed = $derived(
-    page.route.id === SEARCH_ROUTE_ID && phone === "ios",
+    phone === "ios" &&
+      (page.route.id === SEARCH_ROUTE_ID || bottomSearch.open !== undefined),
   );
   const isTabBarAfterPage = $derived(
     isPhone(data.appInfo.platform, width.current),
@@ -353,6 +355,7 @@
           <AppNavigation
             current={sectionOf(page.url.pathname)}
             isCollapsed={isTabBarCollapsed}
+            openSearch={bottomSearch.open}
             isAbovePage={androidBack.isLifted}
             onOpenTabTap={phone === undefined ? undefined : tapOpenSection}
             historyMoves={backGoesUp}

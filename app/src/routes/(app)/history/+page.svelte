@@ -56,6 +56,7 @@
     depth,
     followsHistoryForBack,
   } from "#lib/navigation/android-back.ts";
+  import { bottomSearch } from "#lib/navigation/bottom-search.svelte.ts";
   import { pinRows } from "#lib/navigation/pinned-rows.ts";
   import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
@@ -67,7 +68,9 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { followKeyboard } from "#lib/page/keyboard-inset.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
+  import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { whenInView } from "#lib/paging/in-view.ts";
@@ -76,7 +79,7 @@
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
+  import { ANDROID_SEARCH_VIEW, IOS_SEARCH } from "#lib/search/search-look.ts";
   import { numberedNames } from "#lib/series-sections/book-number-words.ts";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import { shortcut } from "#lib/shortcut.ts";
@@ -424,6 +427,19 @@
 
   endsOnBack(() => isSearching, stopSearching);
 
+  $effect.pre(() =>
+    ios.isOn && isSearching
+      ? bottomSearch.hold({ backLabel: m.history_back, close: stopSearching })
+      : undefined,
+  );
+
+  $effect(() => {
+    const visual = window.visualViewport;
+    return ios.isOn && isSearching && visual !== null
+      ? followKeyboard(visual, document.documentElement)
+      : undefined;
+  });
+
   /** The books closed on the way back may not be saved yet, and would be listed as they were before. */
   async function catchUp(): Promise<void> {
     await readingReportsFor(document).settled;
@@ -521,51 +537,68 @@
   </Tooltip>
 {/snippet}
 
+{#snippet narrowSearch()}
+  <HistorySearchField
+    bind:field={narrowField}
+    text={matching}
+    {platform}
+    look="bar"
+    class="flex-1"
+    onFind={find}
+  />
+{/snippet}
+
 {#snippet content()}
   {#if isSearching}
     <h1 class="sr-only">{m.history_title()}</h1>
-    <div
-      class={[
-        "flex items-center",
-        searchesInAField && "search-field:hidden",
-        android.isOn ? ANDROID_HISTORY_SEARCH_BAR : "gap-sm",
-      ]}
-    >
-      <Tooltip label={m.history_back()}>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            look="icon"
-            aria-label={m.history_back()}
-            class={[
-              "shrink-0 hover:tint-hover active:tint-pressed",
-              android.isOn
-                ? ANDROID_SEARCH_VIEW.back
-                : "block-touch-target inline-touch-target android:block-native-button android:inline-native-button",
-            ]}
-            onclick={stopSearching}
-          >
-            {#if platform === "android"}
-              <Icon name="arrow-left" class="rtl:-scale-x-100" />
-            {:else}
-              <ArrowLeft
-                size={ICON_SIZE}
-                aria-hidden="true"
-                class="rtl:-scale-x-100"
-              />
-            {/if}
-          </Button>
-        {/snippet}
-      </Tooltip>
-      <HistorySearchField
-        bind:field={narrowField}
-        text={matching}
-        {platform}
-        look="bar"
-        class="flex-1"
-        onFind={find}
-      />
-    </div>
+    {#if ios.isOn}
+      <p
+        aria-hidden="true"
+        class={[
+          "mbe-xl flex shrink-0 items-center justify-center min-block-native-target",
+          NATIVE_TOP_BAR.barTitle,
+        ]}
+      >
+        {m.history_title()}
+      </p>
+      <div class={["flex", IOS_SEARCH.bar]}>{@render narrowSearch()}</div>
+    {:else}
+      <div
+        class={[
+          "flex items-center",
+          searchesInAField && "search-field:hidden",
+          android.isOn ? ANDROID_HISTORY_SEARCH_BAR : "gap-sm",
+        ]}
+      >
+        <Tooltip label={m.history_back()}>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              look="icon"
+              aria-label={m.history_back()}
+              class={[
+                "shrink-0 hover:tint-hover active:tint-pressed",
+                android.isOn
+                  ? ANDROID_SEARCH_VIEW.back
+                  : "block-touch-target inline-touch-target android:block-native-button android:inline-native-button",
+              ]}
+              onclick={stopSearching}
+            >
+              {#if platform === "android"}
+                <Icon name="arrow-left" class="rtl:-scale-x-100" />
+              {:else}
+                <ArrowLeft
+                  size={ICON_SIZE}
+                  aria-hidden="true"
+                  class="rtl:-scale-x-100"
+                />
+              {/if}
+            </Button>
+          {/snippet}
+        </Tooltip>
+        {@render narrowSearch()}
+      </div>
+    {/if}
   {:else}
     <div class="android:-me-md">
       <CollectionHeading

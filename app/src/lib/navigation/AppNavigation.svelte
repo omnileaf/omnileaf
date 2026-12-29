@@ -23,6 +23,7 @@
     NAVIGATION_TOAST_ROOM,
   } from "#lib/notices/toast-room.ts";
 
+  import type { OpenSearch } from "./bottom-search.svelte.ts";
   import { DESTINATIONS, SIDE_END_SECTION } from "./destinations";
   import NavigationIcon from "./NavigationIcon.svelte";
   import { pageShownLink } from "./page-shown-link.ts";
@@ -46,6 +47,7 @@
     current,
     attention,
     isCollapsed = false,
+    openSearch,
     isAbovePage = false,
     onOpenTabTap,
     historyMoves = STILL_HISTORY,
@@ -53,6 +55,7 @@
     current: Section;
     attention?: Snippet<[{ isFolded: boolean }]> | undefined;
     isCollapsed?: boolean;
+    openSearch?: OpenSearch | undefined;
     isAbovePage?: boolean;
     onOpenTabTap?: ((event: MouseEvent) => void) | undefined;
     historyMoves?: HistoryMoves;
@@ -192,6 +195,23 @@
     arriving = undefined;
   }
 
+  const backLabel = $derived(openSearch?.backLabel ?? m.search_back);
+
+  function closeSearch(event: MouseEvent): void {
+    event.preventDefault();
+    openSearch?.close();
+  }
+
+  function tapHandlerOf(
+    isSelected: boolean,
+    isWayBack: boolean,
+  ): ((event: MouseEvent) => void) | undefined {
+    if (isWayBack) {
+      return openSearch === undefined ? undefined : closeSearch;
+    }
+    return isSelected ? onOpenTabTap : undefined;
+  }
+
   function tabUnder(target: EventTarget | null): Section | undefined {
     const tab = target instanceof Element ? target.closest("[data-tab]") : null;
     if (tab === null || navigation?.contains(tab) !== true) {
@@ -284,7 +304,7 @@
         <Tooltip
           label={isFolded ? destination.label() : undefined}
           side={document.documentElement.dir === "rtl" ? "left" : "right"}
-          onclick={isSelected && !isWayBack ? onOpenTabTap : undefined}
+          onclick={tapHandlerOf(isSelected, isWayBack)}
           onpointerup={(event: PointerEvent) => {
             press.lifted(destination.section, event.button, current);
           }}
@@ -301,8 +321,9 @@
               {...pageShownLink(href, page.url)}
               {href}
               aria-current={isSelected && !isWayBack ? "page" : undefined}
-              aria-label={isWayBack ? m.search_back() : undefined}
-              data-back-link={isWayBack || undefined}
+              aria-label={isWayBack ? backLabel() : undefined}
+              data-back-link={(isWayBack && openSearch === undefined) ||
+                undefined}
               data-tab={destination.section}
               class={[
                 "group relative flex flex-col items-center gap-xs text-caption transition-control min-block-touch-target medium:py-2xs expanded:flex-row expanded:gap-md expanded:rounded-row expanded:px-md expanded:text-label windows:focus-visible:ring-1 windows:focus-visible:ring-native-focus-ring-inner windows:focus-visible:focus-ring desktop-shell:flex-row desktop-shell:gap-sm desktop-shell:rounded-sidebar-row desktop-shell:px-sm desktop-shell:py-none desktop-shell:block-sidebar-row desktop-shell:min-block-sidebar-row sidebar-hidden:justify-center sidebar-hidden:px-none",
