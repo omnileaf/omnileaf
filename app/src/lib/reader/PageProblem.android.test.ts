@@ -180,15 +180,18 @@ test("keeps a page that can't be shown as it was on an Android tablet", async ()
   expect(tryAgain.querySelector("[data-icon]")).toBeNull();
 });
 
-test("keeps a page that can't be shown as it was on an iPhone", async () => {
+test("shows a page that can't be shown with a 41px accent icon and semibold words on an iPhone", async () => {
   const screen = await showProblem({ failedPage: FAILED_PAGE }, "ios");
 
   const title = screen.getByRole("heading").element();
+  const icon = screen.container.querySelector("[data-icon=image-off]");
 
-  expect(getComputedStyle(title).fontWeight).toBe("600");
-  expect(
-    screen.container.querySelector("[data-slot=empty-media] svg"),
-  ).not.toBeNull();
+  expect(getComputedStyle(title).fontWeight).toBe("590");
+  expect(getComputedStyle(title).fontSize).toBe("22px");
+  expect(sizeOf(icon)).toEqual([41, 41]);
+  expect(getComputedStyle(drawn(icon)).color).toBe(
+    colourOfClass("text-native-on-button-plain"),
+  );
 });
 
 test("says a slow page is loading in the foreground ink", async () => {
@@ -402,14 +405,17 @@ test("sets a loading page's words 16px under its loading indicator on an Android
   expect(gapUnder(screen.container, "loading-indicator")).toBe(16);
 });
 
-test("keeps a loading page's words 8px under its spinner on an iPhone", async () => {
+test("draws a slow page as the system's 35px activity indicator 12px over its words on an iPhone", async () => {
   const screen = await showLoading("ios");
 
-  expect(gapUnder(screen.container, "spinner")).toBe(8);
+  expect(
+    sizeOf(screen.container.querySelector("[data-slot=activity-indicator]")),
+  ).toEqual([35, 35]);
+  expect(gapUnder(screen.container, "activity-indicator")).toBe(12);
+  expect(screen.container.querySelector("[data-slot=spinner]")).toBeNull();
 });
 
 for (const [name, platform, size] of [
-  ["an iPhone", "ios", PHONE],
   ["an Android tablet", "android", TABLET],
   ["a Windows window", "windows", TABLET],
   ["a Mac window", "macos", TABLET],

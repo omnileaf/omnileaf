@@ -526,10 +526,9 @@
     isSlow && isAtRest && isOnAPage && held === undefined,
   );
   const width = lookWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(currentPlatform(), width.current) === "android",
-  );
-  const saysProblemsOnGround = $derived(isAndroidPhone);
+  const phone = $derived(phoneOf(currentPlatform(), width.current));
+  const isAndroidPhone = $derived(phone === "android");
+  const saysProblemsOnGround = $derived(phone !== undefined);
   const canScroll = $derived(fit !== "screen" || zoom !== RESTING_ZOOM);
   const canPanWithKeys = $derived(
     allowsKeyboardPan &&
@@ -588,7 +587,7 @@
       onScreen.low >= -NEIGHBOUR_TURNS &&
       onScreen.high <= NEIGHBOUR_TURNS,
   );
-  const pageCell = $derived(pageCellOf(background, saysProblemsOnGround));
+  const pageCell = $derived(pageCellOf(background, isAndroidPhone));
   const pagesSaidSlow = $derived(
     saysProblemsOnGround && isSlowSaid
       ? spread.filter((index) => !isReady(index))
