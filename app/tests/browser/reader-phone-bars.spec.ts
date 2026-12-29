@@ -57,7 +57,7 @@ const PAGE_ON_THE_LINE = new RegExp(
   `^· (${FIRST_PAGE}|1 of ${String(PAGE_COUNT)})$`,
 );
 const LANDSCAPE_TABLET = { width: 1180, height: 820 };
-const TABLET_MENU_RULE_INSET = "-4px";
+const TABLET_MENU_RULE_INSET = "12px";
 const CAPSULE_INLINE_PADDING = "12px";
 const BESIDE_CAPSULE_PX = 16;
 const IOS_MENU_MAX_PX = 320;
@@ -1370,7 +1370,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
 
-  test("keeps the rule in More's menu on a landscape tablet", async ({
+  test("insets the rule in More's menu on a landscape tablet as on a phone", async ({
     page,
   }) => {
     await page.setViewportSize(LANDSCAPE_TABLET);
