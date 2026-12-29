@@ -191,6 +191,20 @@ test.describe("on an Android phone", { tag: "@native" }, () => {
   });
 });
 
+for (const [held, viewport] of [
+  ["upright", { width: 820, height: 1180 }],
+  ["sideways", { width: 1280, height: 800 }],
+] as const) {
+  test.describe(`on an Android tablet held ${held}`, { tag: "@native" }, () => {
+    test.use({ backend: historyOn("android"), viewport });
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's ways back");
+    });
+
+    comesBackAsLeft();
+  });
+}
+
 test.describe("on an iPhone", { tag: "@native" }, () => {
   test.use({ backend: historyOn("ios") });
   test.beforeEach(({ platform }) => {
