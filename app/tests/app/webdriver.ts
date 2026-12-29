@@ -119,7 +119,7 @@ export function describeNativeScreen(source: string): string {
     : `the native screen shows the buttons ${buttons.join(", ")}`;
 }
 
-class NotReadyError extends Error {
+export class NotReadyError extends Error {
   override name = "NotReadyError";
 }
 
