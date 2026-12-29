@@ -172,7 +172,11 @@ async function searchFor(page: Page, words: string): Promise<void> {
 
 async function scrollTo(page: Page, index: number): Promise<void> {
   const row = rowAt(page, index);
-  await scrollUntilShown(page, row);
+  await scrollUntilShown(page, row, {
+    hrefs: FOUND.map(({ id }) => `/series/${id}`),
+    index,
+    listed: SERIES_ROWS,
+  });
   await row.evaluate((one) => {
     one.scrollIntoView({ block: "center" });
   });
