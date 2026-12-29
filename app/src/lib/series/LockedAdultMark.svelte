@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    IOS_ROW_SUBTITLE_TYPE,
+    IOS_ROW_TITLE_TYPE,
+    ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -25,13 +29,18 @@
 >
   <span class={isSheet ? SHEET_SWITCH_WORDS : "flex flex-1 flex-col gap-2xs"}>
     <span
-      class={isSheet ? SHEET_ROW_TITLE : "font-medium expanded:font-semibold"}
+      class={isSheet
+        ? SHEET_ROW_TITLE
+        : ["font-medium expanded:font-semibold", IOS_ROW_TITLE_TYPE]}
     >
       {m.edit_details_mark_adult()}
     </span>
     <span
       id="{id}-description"
-      class={[isSheet ? ROW_SUBTITLE_TYPE : "text-detail", "text-muted"]}
+      class={[
+        isSheet ? ROW_SUBTITLE_TYPE : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
+        "text-muted",
+      ]}
     >
       <RatedAdultNote linkClass={LINK} />
     </span>
