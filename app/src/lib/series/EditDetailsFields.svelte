@@ -33,15 +33,9 @@
     removeFromRoleLabel,
     useFileLabel,
   } from "./detail-wording.ts";
-  import {
-    type PersonChip,
-    personChips,
-    withoutChip,
-    withPersonAdded,
-  } from "./person-chips.ts";
+  import { type PersonChip, personChips, withoutChip } from "./person-chips.ts";
   import AddDetailChip from "./AddDetailChip.svelte";
-  import AddPersonDialog from "./AddPersonDialog.svelte";
-  import type { RoleWord } from "./creator-role.ts";
+  import type { AddingPerson } from "./adding-person.svelte.ts";
   import { focusAfterRemoval, ignoreRepeatedPress } from "./chip-removal.ts";
   import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
   import AdultMarkCheckbox from "./AdultMarkCheckbox.svelte";
@@ -95,9 +89,11 @@
   const ANDROID_FIELD_TRAIL = "absolute -mbs-px -me-px inset-bs-sm inset-e-xs";
 
   let {
+    id,
     details,
     countsAgeRatings,
     draft,
+    adding,
     isGrouped = false,
     isAndroid = false,
     isSheet = false,
@@ -106,9 +102,12 @@
     offerUndo,
     onRemoved,
   }: {
+    /** The caller keeps the fields' ids, by which a window that crosses a width finds the one typed in again. */
+    id: string;
     details: SeriesDetails;
     countsAgeRatings: boolean;
     draft: DetailDraft;
+    adding: AddingPerson;
     isGrouped?: boolean;
     isAndroid?: boolean;
     isSheet?: boolean;
@@ -118,7 +117,6 @@
     onRemoved: (name: string) => void;
   } = $props();
 
-  const id = $props.id();
   const fromFileClass = $derived(
     isSheet
       ? GROUPED_FOOTNOTE
@@ -203,8 +201,6 @@
   };
   const tagAdder: Snippet = addTagChip;
   const personAdder: Snippet = addPersonChip;
-  let isAddingPerson = $state(false);
-  let addPersonButton = $state<HTMLElement>();
   let addTagButton = $state<HTMLElement>();
   let isShowingEveryone = $state(false);
   let peopleChips = $state<HTMLElement>();
@@ -275,15 +271,8 @@
     void focusAfterRemoval(
       () => peopleChips,
       shownAt,
-      () => addPersonButton,
+      () => adding.button,
     );
-  }
-
-  function addPerson(name: string, word: RoleWord): void {
-    const people = withPersonAdded(draft.people, name, word);
-    if (people !== draft.people) {
-      onDraft({ ...draft, people });
-    }
   }
 
   function addTag(tag: string): void {
@@ -425,7 +414,7 @@
 
 {#snippet addPersonChip()}
   <AddDetailChip
-    bind:ref={addPersonButton}
+    bind:ref={adding.button}
     {isGrouped}
     {isAndroid}
     {isMacos}
@@ -433,7 +422,7 @@
     label={m.edit_details_add_person()}
     onAdd={() => undefined}
     onPress={() => {
-      isAddingPerson = true;
+      adding.open();
     }}
   />
 {/snippet}
@@ -544,14 +533,6 @@
     {#if fromFile.people !== undefined}
       <p class={listFromFileClass}>{fromFile.people}</p>
     {/if}
-    <AddPersonDialog
-      isOpen={isAddingPerson}
-      returnFocusTo={() => addPersonButton}
-      onAdd={addPerson}
-      onClose={() => {
-        isAddingPerson = false;
-      }}
-    />
   </div>
   <div class={fieldClass}>
     <DetailFieldHead

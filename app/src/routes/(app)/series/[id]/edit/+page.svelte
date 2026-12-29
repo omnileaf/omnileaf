@@ -6,7 +6,7 @@
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { commands } from "#lib/ipc/bindings.ts";
+  import { commands, type SeriesPerson } from "#lib/ipc/bindings.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import { realLook } from "#lib/library/series-look.ts";
   import { resolvedPathOf } from "#lib/navigation/app-path.ts";
@@ -34,6 +34,8 @@
   import { m } from "#lib/paraglide/messages.js";
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { AddingPerson } from "#lib/series/adding-person.svelte.ts";
+  import AddPersonDialog from "#lib/series/AddPersonDialog.svelte";
   import {
     changesBetween,
     type DetailDraft,
@@ -70,6 +72,8 @@
   );
 
   let series = $state<EditedSeries | undefined>();
+  const fieldsId = $props.id();
+  const adding = new AddingPerson();
   let editing = $state<DetailsBeingEdited | undefined>();
   let removed = $state.raw<RemovedDetail | undefined>();
   let leaveAfterDiscard = $state<(() => Promise<void>) | undefined>();
@@ -348,9 +352,11 @@
           </p>
           {#if editing !== undefined}
             <EditDetailsFields
+              id={fieldsId}
               details={editing.details}
               countsAgeRatings={editing.countsAgeRatings}
               draft={editing.draft}
+              {adding}
               isGrouped={isIosPhone}
               isAndroid={isAndroidPhone}
               onDraft={(draft: DetailDraft) => {
@@ -378,6 +384,17 @@
       </div>
     </div>
   </div>
+  {#if editing !== undefined}
+    <AddPersonDialog
+      {adding}
+      people={editing.draft.people}
+      onPeople={(people: readonly SeriesPerson[]) => {
+        if (editing !== undefined) {
+          editing.draft = { ...editing.draft, people };
+        }
+      }}
+    />
+  {/if}
   {#if series !== undefined}
     <DiscardDetailsDialog
       isOpen={leaveAfterDiscard !== undefined}
