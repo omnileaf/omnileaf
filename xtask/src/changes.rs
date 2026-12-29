@@ -128,6 +128,36 @@ const DEVICE_JOBS_LABEL: &str = "mobile";
 /// Files outside the native areas that still change how a phone app is built or tested.
 const PHONE_APP_SETUP: &[&str] = &[APP_TESTS, "app/package.json", "app/vite.config.ts"];
 
+/// What every page is made of, which the device tests find their way by.
+const SHARED_PAGE_PARTS: &[&str] = &[
+    "app/src/lib/page/",
+    "app/src/lib/navigation/",
+    "app/src/lib/notices/",
+    "app/src/lib/screenshot-mode/CollectionHeading.svelte",
+    "app/src/lib/series/SeriesBar.svelte",
+    "app/src/lib/settings/SectionHeading.svelte",
+    "app/src/lib/components/ui/context-menu/",
+    "app/src/lib/components/ui/dialog/",
+    "app/src/lib/components/ui/drawer/",
+    "app/src/lib/components/ui/dropdown-menu/",
+    "app/src/lib/components/ui/modal/",
+    "app/src/lib/components/ui/popover/",
+    "app/src/lib/components/ui/select-menu/",
+    "app/src/lib/components/ui/sheet/",
+    "app/src/lib/components/ui/sonner/",
+    "app/src/lib/components/ui/MenuShield.svelte",
+    "app/src/lib/components/ui/menu-closing-focus.ts",
+    "app/src/lib/components/ui/menu-look.ts",
+    "app/src/lib/components/ui/menu-resting-mouse.ts",
+    "app/src/lib/components/ui/menu-reveal-taps.ts",
+    "app/src/routes/+layout.svelte",
+    "app/src/routes/(app)/+layout.svelte",
+    "app/src/routes/(app)/settings/+layout.svelte",
+];
+
+/// Endings of the interface files that only its unit tests load.
+const UNIT_TEST_ENDINGS: &[&str] = &[".test.ts", "Harness.svelte"];
+
 /// Files of the native areas that change neither a phone build nor its native code.
 const NOT_IN_PHONE_BUILDS: &[&str] = &[
     "crates/omnileaf-admin/",
@@ -355,7 +385,12 @@ fn is_app_test_alone(path: &str) -> bool {
 /// Whether CI's Android and iOS jobs have something to prove about a change to `path`.
 fn reaches_phones(path: &str) -> bool {
     let is_listed = |rules: &[&str]| rules.iter().any(|rule| covers(rule, path));
-    is_listed(PHONE_APP_SETUP) || (area_of(path).native && !is_listed(NOT_IN_PHONE_BUILDS))
+    let is_unit_test = UNIT_TEST_ENDINGS
+        .iter()
+        .any(|ending| path.ends_with(ending));
+    is_listed(PHONE_APP_SETUP)
+        || (is_listed(SHARED_PAGE_PARTS) && !is_unit_test)
+        || (area_of(path).native && !is_listed(NOT_IN_PHONE_BUILDS))
 }
 
 fn areas_for(changed: &[String]) -> Areas {
@@ -937,6 +972,11 @@ mod tests {
 
     const INTERFACE_CODE: &[&str] = &[
         "app/src/lib/library/add-folder.ts",
+        "app/src/lib/reader/PagedReader.svelte",
+        "app/src/lib/components/ui/spinner/spinner.svelte",
+        "app/src/lib/settings/panes.ts",
+        "app/src/lib/screenshot-mode/ShortcutDialog.svelte",
+        "app/src/routes/(app)/history/+page.svelte",
         "app/src/app.css",
         "app/src/lib/ipc/bindings.ts",
         "app/messages/en.json",
@@ -986,6 +1026,86 @@ mod tests {
     #[test]
     fn leaves_the_device_jobs_out_for_code_the_phones_never_build() {
         assert_device_tests(NOT_PHONE_CODE, INTO_MAIN, false);
+    }
+
+    /// Every file of the change that folded large titles into the top bar, which broke six device tests on `main`.
+    const FOLDED_TITLES: &[&str] = &[
+        ".changes/android-large-text-titles.md",
+        ".changes/android-title-under-bar.md",
+        "app/src/app.css",
+        "app/src/lib/components/cn.ts",
+        "app/src/lib/page/AndroidTopAppBar.svelte",
+        "app/src/lib/page/android-top-app-bar-look.test.ts",
+        "app/src/lib/page/title-fold.svelte.ts",
+        "app/src/lib/page/title-under-bar.test.ts",
+        "app/src/lib/page/title-under-bar.ts",
+        "app/src/lib/page/top-bar.ts",
+        "app/src/lib/reader/reading-settings-look.ts",
+        "app/src/lib/screenshot-mode/CollectionHeading.svelte",
+        "app/src/lib/series/SeriesBar.svelte",
+        "app/src/lib/theme/android-type-tracking.test.ts",
+        "app/src/lib/theme/title-growth.test.ts",
+        "app/src/routes/(app)/settings/+page.svelte",
+        "app/tests/browser/android-title-fold.spec.ts",
+    ];
+
+    #[test]
+    fn runs_the_device_jobs_for_the_change_that_folded_titles_into_the_top_bar() {
+        assert!(jobs_for(&change(FOLDED_TITLES), INTO_MAIN).device_tests);
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_the_page_parts_every_device_test_reads() {
+        let paths = [
+            "app/src/lib/page/PageHeading.svelte",
+            "app/src/lib/screenshot-mode/CollectionHeading.svelte",
+            "app/src/lib/settings/SectionHeading.svelte",
+            "app/src/lib/series/SeriesBar.svelte",
+            "app/src/lib/page/AndroidTopAppBar.svelte",
+            "app/src/lib/navigation/AppNavigation.svelte",
+            "app/src/lib/components/ui/dialog/dialog-content.svelte",
+            "app/src/lib/components/ui/drawer/sheet-bar.svelte",
+            "app/src/lib/components/ui/dropdown-menu/dropdown-menu-content.svelte",
+            "app/src/lib/components/ui/MenuShield.svelte",
+            "app/src/lib/notices/ToastCard.svelte",
+            "app/src/routes/+layout.svelte",
+            "app/src/routes/(app)/+layout.svelte",
+            "app/src/routes/(app)/settings/+layout.svelte",
+        ];
+
+        assert_device_tests(&paths, INTO_MAIN, true);
+        assert_device_tests(&paths, STACKED, true);
+    }
+
+    #[test]
+    fn leaves_the_device_jobs_out_for_the_shared_page_parts_own_unit_tests() {
+        let paths = [
+            "app/src/lib/page/title-under-bar.test.ts",
+            "app/src/lib/navigation/screen-transition.svelte.test.ts",
+            "app/src/lib/notices/NoticeOverSheetHarness.svelte",
+            "app/src/lib/components/ui/sheet/SheetHarness.svelte",
+        ];
+
+        assert_device_tests(&paths, INTO_MAIN, false);
+        assert_device_tests(&paths, LABELLED_MOBILE, true);
+    }
+
+    #[test]
+    fn names_only_shared_page_parts_that_exist() {
+        let root = crate::workspace::root();
+
+        for part in SHARED_PAGE_PARTS {
+            let path = root.join(part);
+
+            assert!(
+                if part.ends_with('/') {
+                    path.is_dir()
+                } else {
+                    path.is_file()
+                },
+                "{part}"
+            );
+        }
     }
 
     #[test]
