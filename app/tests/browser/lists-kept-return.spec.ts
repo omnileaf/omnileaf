@@ -22,7 +22,7 @@ import {
   framesNow,
   type OpenedRow,
   recordFrames,
-  scrollUntilDrawn,
+  scrollUntilShown,
   severalFramesDrawn,
 } from "./list-frames.ts";
 import {
@@ -280,7 +280,7 @@ async function openBookFrom(page: Page, screen: Screen): Promise<OpenedBook> {
   await expect.poll(async () => (await commandsAsked(page)).unanswered).toBe(0);
   const href = `/read/${shelf.idOf(OPENED)}`;
   const link = rowOf(page, { href }).locator(`a[href='${href}']`).first();
-  await scrollUntilDrawn(page, link);
+  await scrollUntilShown(page, link);
   await link.evaluate((row) => {
     row.scrollIntoView({ block: "center" });
   });

@@ -43,8 +43,21 @@ async function firstRowsDrawn(page: Page): Promise<void> {
     );
 }
 
-/** Scrolls until the list draws `row`, from the top again after the end, and tells the page of each scroll itself, as a busy browser can run a held clock's animation frames long before it reports the scroll. */
-export async function scrollUntilDrawn(
+/** Looks and measures in one go, as the list can take a row away between the two. */
+function isOnScreen(row: Locator): Promise<boolean> {
+  return row.evaluateAll((drawn) => {
+    const [one] = drawn;
+    const screen = one?.closest("main")?.getBoundingClientRect();
+    if (one === undefined || drawn.length > 1 || screen === undefined) {
+      return false;
+    }
+    const { top, bottom, height } = one.getBoundingClientRect();
+    return height > 0 && bottom > screen.top && top < screen.bottom;
+  });
+}
+
+/** Scrolls until `row` is on the screen, since the list takes away the rows it drew further ahead once the scrolling rests, from the top again after the end, and tells the page of each scroll itself, as a busy browser can run a held clock's animation frames long before it reports the scroll. */
+export async function scrollUntilShown(
   page: Page,
   row: Locator,
 ): Promise<void> {
@@ -52,20 +65,21 @@ export async function scrollUntilDrawn(
   await expect
     .poll(
       async () => {
-        if ((await row.count()) === 0) {
-          await page.getByRole("main").evaluate((scroller) => {
-            const { scrollTop, clientHeight, scrollHeight } = scroller;
-            const isAtEnd = scrollTop + clientHeight >= scrollHeight - 1;
-            scroller.scrollTop = isAtEnd ? 0 : scrollTop + clientHeight / 2;
-            scroller.dispatchEvent(new Event("scroll"));
-          });
-          await framesPassed(page);
+        if (await isOnScreen(row)) {
+          return true;
         }
-        return row.count();
+        await page.getByRole("main").evaluate((scroller) => {
+          const { scrollTop, clientHeight, scrollHeight } = scroller;
+          const isAtEnd = scrollTop + clientHeight >= scrollHeight - 1;
+          scroller.scrollTop = isAtEnd ? 0 : scrollTop + clientHeight / 2;
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+        await framesPassed(page);
+        return isOnScreen(row);
       },
       { intervals: [0] },
     )
-    .toBe(1);
+    .toBe(true);
 }
 
 /** Notes every frame drawn once the screen shown now has gone, each by an observer of its own, whose entries keep where everything was in that frame however late they are read. */
