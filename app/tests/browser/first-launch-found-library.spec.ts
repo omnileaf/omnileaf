@@ -12,7 +12,6 @@ import {
   EXPANDED_MIN_WIDTH,
   expect,
   IPHONE_USER_AGENT,
-  MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
   testOnlyInItsWebview,

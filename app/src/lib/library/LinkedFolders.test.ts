@@ -74,25 +74,24 @@ test("keeps Remove as an icon on the row, with no swipe layers, in the first lau
   }).toEqual({ text: "", hasSwipeLayers: false });
 });
 
-test("tracks the first launch's Add a folder 0.15px on an Android phone, as a large button", async () => {
-  const folders = await renderFirstLaunchList("android");
-  const add = getComputedStyle(
-    folders.getByRole("button", { name: "Add a folder" }).element(),
-  );
+test.each([
+  { device: "phone", width: 390 },
+  { device: "tablet", width: 820 },
+])(
+  "tracks the first launch's Add a folder 0.15px on an Android $device, as a large button",
+  async ({ width }) => {
+    const folders = await renderFirstLaunchList("android", width);
+    const add = getComputedStyle(
+      folders.getByRole("button", { name: "Add a folder" }).element(),
+    );
 
-  expect([add.fontSize, add.fontWeight, add.letterSpacing]).toEqual([
-    "16px",
-    "500",
-    "0.15px",
-  ]);
-});
-
-test("keeps the first launch's Add a folder tracking on an Android tablet", async () => {
-  const folders = await renderFirstLaunchList("android", 820);
-  const add = folders.getByRole("button", { name: "Add a folder" }).element();
-
-  expect(getComputedStyle(add).letterSpacing).toBe("normal");
-});
+    expect([add.fontSize, add.fontWeight, add.letterSpacing]).toEqual([
+      "16px",
+      "500",
+      "0.15px",
+    ]);
+  },
+);
 
 test("keeps No folders linked in the body ink on an Android tablet's settings", async () => {
   await page.viewport(800, 1024);
@@ -182,49 +181,51 @@ test("keeps the removed-folders notice's names and note in one line on an Androi
     });
 });
 
-test("rules an Android phone's first launch folders across the top of the lower row, so each row keeps its height", async () => {
-  const folders = await renderFirstLaunchList("android", 390, [COMICS, MANGA]);
-  const [first, second] = folders.getByRole("listitem").elements();
-  if (first === undefined || second === undefined) {
-    throw new Error("both folders should be listed");
-  }
-  const rule = getComputedStyle(second, "::before");
+test.each([
+  { device: "phone", width: 390 },
+  { device: "tablet", width: 820 },
+])(
+  "rules an Android $device's first launch folders across the top of the lower row, so each row keeps its height",
+  async ({ width }) => {
+    const folders = await renderFirstLaunchList("android", width, [
+      COMICS,
+      MANGA,
+    ]);
+    const [first, second] = folders.getByRole("listitem").elements();
+    if (first === undefined || second === undefined) {
+      throw new Error("both folders should be listed");
+    }
+    const rule = getComputedStyle(second, "::before");
 
-  expect({
-    heights: [
-      first.getBoundingClientRect().height,
-      second.getBoundingClientRect().height,
-    ],
-    firstBottomBorder: getComputedStyle(first).borderBottomWidth,
-    rule: [
-      rule.position,
-      rule.top,
-      rule.width,
-      rule.borderTopWidth,
-      rule.borderTopColor,
-    ],
-  }).toEqual({
-    heights: [
-      second.getBoundingClientRect().height,
-      second.getBoundingClientRect().height,
-    ],
-    firstBottomBorder: "0px",
-    rule: [
-      "absolute",
-      "0px",
-      `${String(second.clientWidth)}px`,
-      "1px",
-      resolvedColour("--color-border", "color"),
-    ],
-  });
-});
-
-test("keeps the first launch's folder rule a border on an Android tablet", async () => {
-  const folders = await renderFirstLaunchList("android", 820, [COMICS, MANGA]);
-  const [first] = folders.getByRole("listitem").elements();
-
-  expect(first && getComputedStyle(first).borderBottomWidth).toBe("1px");
-});
+    expect({
+      heights: [
+        first.getBoundingClientRect().height,
+        second.getBoundingClientRect().height,
+      ],
+      firstBottomBorder: getComputedStyle(first).borderBottomWidth,
+      rule: [
+        rule.position,
+        rule.top,
+        rule.width,
+        rule.borderTopWidth,
+        rule.borderTopColor,
+      ],
+    }).toEqual({
+      heights: [
+        second.getBoundingClientRect().height,
+        second.getBoundingClientRect().height,
+      ],
+      firstBottomBorder: "0px",
+      rule: [
+        "absolute",
+        "0px",
+        `${String(second.clientWidth)}px`,
+        "1px",
+        resolvedColour("--color-border", "color"),
+      ],
+    });
+  },
+);
 
 test("puts a removed folder back from its own Undo while a newer change waits, and never removes it for good", async () => {
   await page.viewport(390, 844);
