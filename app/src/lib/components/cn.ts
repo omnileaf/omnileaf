@@ -82,7 +82,6 @@ export const TOKEN_THEME = {
     "panel-title",
     "problem-title",
     "quick-open",
-    "reader-sheet-title",
     "reader-thumbnail",
     "reading",
     "reading-small",

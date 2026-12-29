@@ -68,7 +68,7 @@ export const TOP_BAR_FADE = {
     "not-android:motion-safe:transition-opacity not-android:motion-safe:duration-fade android:medium:motion-safe:transition-opacity android:medium:motion-safe:duration-fade android:max-medium:motion-navigation:transition-opacity android:max-medium:motion-navigation:duration-fast-effects android:max-medium:motion-navigation:ease-effects",
 };
 
-export const ANDROID_PINNED_BAR = `sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ${ANDROID_TOP_APP_BAR} ${TOP_BAR_FADE.colors}`;
+export const ANDROID_PINNED_BAR = `sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ${ANDROID_TOP_APP_BAR}`;
 
 export const ANDROID_PINNED_HEAD = {
   row: `sticky inset-bs-under-folding-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end ${TOP_BAR_FADE.colors}`,

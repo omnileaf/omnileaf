@@ -8,11 +8,13 @@
   import PageHeading from "#lib/page/PageHeading.svelte";
   import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
+  import { TitleFold } from "#lib/page/title-fold.svelte.ts";
   import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import {
     foldingBarLook,
     hasLargeTitle as hasLargeTitleOn,
     NATIVE_TOP_BAR,
+    partlyFilledBar,
     TOP_BAR_FADE,
   } from "#lib/page/top-bar.ts";
 
@@ -58,6 +60,11 @@
   );
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
   const isTitleFoldedIntoBar = $derived(folding.isTitleUnder && !hasTabsAtTop);
+  const isAndroid = $derived(platform === "android");
+  const titleFold = new TitleFold();
+  const isBarFilled = $derived(
+    isAndroid ? titleFold.shown >= 1 : isTitleFoldedIntoBar,
+  );
   const foldedSubtitle = $derived(stacksUnderTitle ? foldedCount : undefined);
 
   $effect(() => {
@@ -73,6 +80,10 @@
       },
     );
   });
+
+  function followTitle(followed: HTMLElement): (() => void) | undefined {
+    return isAndroid ? titleFold.follow(followed) : undefined;
+  }
 
   const TWO_ROW_START_INSET =
     "heading-two-rows:ios:ps-xs android:medium:heading-two-rows:ps-xs";
@@ -141,16 +152,20 @@
   <div
     bind:this={bar}
     bind:offsetHeight={folding.height}
+    {@attach followTitle}
     data-title-bar
     class={cn(
       "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex shrink-0 items-center pe-page-end pbs-page-top pbe-xs",
-      TOP_BAR_FADE.colors,
+      !isAndroid && TOP_BAR_FADE.colors,
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
       leading !== undefined && "grid grid-cols-folding-bar-leading",
-      isTitleFoldedIntoBar ? NATIVE_TOP_BAR.scrolled : "border-transparent",
+      isBarFilled ? NATIVE_TOP_BAR.scrolled : "border-transparent",
     )}
+    style:background-color={isAndroid
+      ? partlyFilledBar(titleFold.shown)
+      : undefined}
   >
     {#if leading !== undefined}
       <div class="flex items-center justify-self-start">
@@ -161,15 +176,18 @@
       aria-hidden="true"
       class={[
         "pointer-events-none truncate min-inline-none",
-        TOP_BAR_FADE.opacity,
         leading === undefined && "flex-1",
         foldingBar.title,
         NATIVE_TOP_BAR.barTitle,
         hasTabsAtTop && "absolute inset-x-none inset-be-xs",
-        isTitleFoldedIntoBar || (hasTabsAtTop && folding.isTitleUnder)
-          ? "opacity-100"
-          : "opacity-0",
+        !isAndroid && [
+          TOP_BAR_FADE.opacity,
+          isTitleFoldedIntoBar || (hasTabsAtTop && folding.isTitleUnder)
+            ? "opacity-100"
+            : "opacity-0",
+        ],
       ]}
+      style:opacity={isAndroid ? titleFold.shown : undefined}
     >
       {#if foldedSubtitle === undefined}
         {title}

@@ -8,12 +8,13 @@
   import { WindowWidth } from "./breakpoints";
   import { currentPlatform, isPhone } from "./platform";
   import { watchScrolled } from "./scrolled";
-  import { watchTitleUnderBar } from "./title-under-bar";
+  import { TitleFold } from "./title-fold.svelte";
   import {
     ANDROID_BAR_TITLE_INSET,
     ANDROID_PHONE_BACK_PRESS,
     ANDROID_PINNED_BAR,
     NATIVE_TOP_BAR,
+    partlyFilledBar,
     TOP_BAR_FADE,
     UNDER_ANDROID_TOP_APP_BAR,
   } from "./top-bar";
@@ -34,34 +35,36 @@
   const width = new WindowWidth();
   const isTitleInBar = $derived(size === "small");
   const isOnPhone = $derived(isPhone(platform, width.current));
-  let barHeight = $state(0);
-  let isTitleUnderBar = $state(false);
+  const titleFold = new TitleFold();
+  let isScrolled = $state(false);
+  const isFilled = $derived(isTitleInBar ? isScrolled : titleFold.shown >= 1);
 
-  $effect(() => {
-    if (barHeight === 0) {
-      return;
+  function followScroll(bar: HTMLElement): (() => void) | undefined {
+    if (!isTitleInBar) {
+      return titleFold.follow(bar);
     }
-    const main = document.querySelector("main");
-    if (isTitleInBar && main !== null) {
-      return watchScrolled(main, (isScrolled) => {
-        isTitleUnderBar = isScrolled;
-      });
-    }
-    return watchTitleUnderBar(barHeight, (isUnder) => {
-      isTitleUnderBar = isUnder;
-    });
-  });
+    const main = bar.closest("main");
+    return main === null
+      ? undefined
+      : watchScrolled(main, (hasScrolled) => {
+          isScrolled = hasScrolled;
+        });
+  }
 </script>
 
 <header
-  bind:clientHeight={barHeight}
+  {@attach followScroll}
   data-title-bar
   class={cn(
     ANDROID_PINNED_BAR,
     "ps-xs",
+    isTitleInBar && TOP_BAR_FADE.colors,
     NATIVE_TOP_BAR.edge,
-    isTitleUnderBar ? NATIVE_TOP_BAR.scrolled : "border-transparent",
+    isFilled ? NATIVE_TOP_BAR.scrolled : "border-transparent",
   )}
+  style:background-color={isTitleInBar
+    ? undefined
+    : partlyFilledBar(titleFold.shown)}
 >
   <Tooltip label={back.label} {...isOnPhone ? UNDER_ANDROID_TOP_APP_BAR : {}}>
     {#snippet child({ props })}
@@ -95,10 +98,9 @@
       aria-hidden="true"
       class={[
         "pointer-events-none flex-1 truncate ps-xs pe-sm min-inline-none",
-        TOP_BAR_FADE.opacity,
         NATIVE_TOP_BAR.barTitle,
-        isTitleUnderBar ? "opacity-100" : "opacity-0",
       ]}
+      style:opacity={titleFold.shown}
     >
       {title}
     </span>

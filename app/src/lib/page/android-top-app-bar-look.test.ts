@@ -157,6 +157,21 @@ test("folds the title into the filled bar once it scrolls under it", async () =>
   expect(getComputedStyle(folded).fontSize).toBe("22px");
 });
 
+test("cuts off and fades as much of the title as has gone under the bar, and leaves the subtitle whole", async () => {
+  await render(AndroidTopAppBarHarness, { title: NAME, subtitle: COUNT });
+  const quarterUnder =
+    BOARD.title.y - BOARD.bar.height + BOARD.title.height / 4;
+
+  asElement(document.querySelector("main")).scrollTo({ top: quarterUnder });
+
+  await expect
+    .poll(() => getComputedStyle(heading()).clipPath)
+    .toBe("inset(25% 0px 0px)");
+  expect(getComputedStyle(heading()).opacity).toBe("0.75");
+  expect(getComputedStyle(subtitle()).clipPath).toBe("none");
+  expect(getComputedStyle(subtitle()).opacity).toBe("1");
+});
+
 test("sets a small bar's title in the bar as title large, beside the back arrow", async () => {
   await render(AndroidTopAppBarHarness, { title: NAME, size: "small" });
 

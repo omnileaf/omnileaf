@@ -31,7 +31,11 @@
   import { cn } from "#lib/components/cn.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
   import PageHeading from "#lib/page/PageHeading.svelte";
-  import { ANDROID_PINNED_BAR, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
+  import {
+    ANDROID_PINNED_BAR,
+    NATIVE_TOP_BAR,
+    TOP_BAR_FADE,
+  } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import NeedsAttentionCard from "#lib/problems/NeedsAttentionCard.svelte";
@@ -215,6 +219,7 @@
       class={cn(
         ANDROID_PINNED_BAR,
         "ps-page-start pe-page-end",
+        TOP_BAR_FADE.colors,
         NATIVE_TOP_BAR.edge,
         isScrolled ? NATIVE_TOP_BAR.scrolled : "border-transparent",
       )}

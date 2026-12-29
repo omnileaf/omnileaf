@@ -275,7 +275,7 @@
   --text-body--line-height: calc(1.5 / 1);
   --text-brand: min(calc(1.3125rem * var(--text-scale)), 2rem);
   --text-brand--line-height: calc(1.5 / 1.3125);
-  --text-bar-title: calc(1.375rem * var(--text-scale));
+  --text-bar-title: calc(1.375rem * var(--title-scale) + var(--title-growth));
   --text-bar-title--line-height: calc(1.75 / 1.375);
   --text-group-title: calc(1.125rem * var(--text-scale));
   --text-group-title--line-height: calc(1.5 / 1.125);
@@ -283,16 +283,12 @@
   --text-empty-title--line-height: calc(1.75 / 1.125);
   --text-panel-title: calc(1.0625rem * var(--text-scale));
   --text-panel-title--line-height: 1.3;
-  --text-title: calc(1.25rem * var(--text-scale));
+  --text-title: calc(1.25rem * var(--title-scale) + var(--title-growth));
   --text-title--line-height: calc(1.75 / 1.25);
   --text-dialog-title: calc(1.0625rem * var(--text-scale));
   --text-dialog-title--line-height: 1.3;
-  --text-sheet-title: calc(1.25rem * var(--text-scale));
+  --text-sheet-title: calc(1.25rem * var(--title-scale) + var(--title-growth));
   --text-sheet-title--line-height: 1.3;
-  --text-reader-sheet-title: calc(
-    1.25rem * var(--title-scale) + var(--title-growth)
-  );
-  --text-reader-sheet-title--line-height: calc(1.75 / 1.25);
   --text-timer: calc(1.5rem * var(--text-scale));
   --text-timer--line-height: 1.25;
   --text-headline: calc(1.5rem * var(--title-scale) + var(--title-growth));
