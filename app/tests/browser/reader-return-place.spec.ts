@@ -341,20 +341,46 @@ function bookInTheMiddle(page: Page, href: string): Promise<boolean> {
   });
 }
 
+/** Scrolls once to where the book's row stands, or will by the rows drawn now, since stepping down to it waits for frames at every step and a busy browser can take a second over each. */
+async function scrollToTheMiddle(page: Page, index: number): Promise<void> {
+  const hrefs = shelf.books.map(({ id }) => `/read/${id}`);
+  await main(page).evaluate(
+    (scroller, [books, wanted]) => {
+      const drawn = [
+        ...scroller.querySelectorAll(":is(li, tr) a[href^='/read/']"),
+      ]
+        .map((link) => ({
+          at: books.indexOf(link.getAttribute("href") ?? ""),
+          box: link.getBoundingClientRect(),
+        }))
+        .filter(({ at, box }) => at !== -1 && box.height > 0);
+      const first = drawn[0];
+      const last = drawn.at(-1);
+      if (first === undefined || last === undefined) {
+        return;
+      }
+      const rowHeight =
+        (last.box.top - first.box.top) / Math.max(last.at - first.at, 1);
+      const { top, height } =
+        drawn.find(({ at }) => at === wanted)?.box ??
+        new DOMRect(
+          0,
+          first.box.top + (wanted - first.at) * rowHeight,
+          0,
+          first.box.height,
+        );
+      scroller.scrollBy({ top: top + height / 2 - window.innerHeight / 2 });
+    },
+    [hrefs, index] as const,
+  );
+}
+
 async function openBookAt(page: Page, index: number): Promise<OpenedBook> {
   const href = `/read/${shelf.idOf(index)}`;
   await expect.poll(async () => (await commandsAsked(page)).unanswered).toBe(0);
-  const row = rowLink(page, href);
   await expect
     .poll(async () => {
-      await row.evaluateAll((rows) => {
-        rows[0]?.scrollIntoView({ block: "center" });
-      });
-      if ((await row.count()) === 0) {
-        await main(page).evaluate((scroller) => {
-          scroller.scrollBy({ top: scroller.clientHeight / 2 });
-        });
-      }
+      await scrollToTheMiddle(page, index);
       await framesPassed(page);
       return bookInTheMiddle(page, href);
     })
