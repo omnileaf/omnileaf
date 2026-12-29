@@ -543,6 +543,16 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
         await page.keyboard.press("g");
         await expect(opener).toBeFocused();
       });
+
+      test("opens the series from More", async ({ page }) => {
+        await openReader(page);
+        await pressControl(page.getByRole("button", { name: READER_MORE }));
+        await page.getByRole("menuitem", { name: "Open series" }).tap();
+
+        await expect(page).toHaveURL(
+          new RegExp(`/series/${BOOK_SERIES_ID}$`, "u"),
+        );
+      });
     });
   }
 

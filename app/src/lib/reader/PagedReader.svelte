@@ -2940,6 +2940,16 @@
           act("shortcuts");
         }
       : undefined}
+    series={chrome.isOnAndroidTablet && book.isInLibrary
+      ? {
+          href: seriesHref,
+          goBack: leadsBackToSeries(wayBack)
+            ? () => {
+                void leaveReader();
+              }
+            : undefined,
+        }
+      : undefined}
     onOpenChange={(open: boolean) => {
       holdControls(open || isPageJumpOpen);
     }}
