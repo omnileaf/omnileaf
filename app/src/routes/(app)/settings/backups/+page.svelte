@@ -27,6 +27,7 @@
   import { LongWorks } from "#lib/backups/long-works.svelte.ts";
   import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
   import { NotifyOffer } from "#lib/backups/notify-offer.svelte.ts";
+  import { OffersBackups } from "#lib/backups/offers-backups.svelte.ts";
   import { RestoreFlow } from "#lib/backups/restore-flow.svelte.ts";
   import RestorePreviewDialog from "#lib/backups/RestorePreviewDialog.svelte";
   import { SaveCopy } from "#lib/backups/save-copy.svelte.ts";
@@ -54,7 +55,6 @@
     CORE_FOLDER_SCANS,
     followFolderScans,
   } from "#lib/library/folder-scans.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { readFolderList } from "#lib/library/library-folders.svelte.ts";
   import { navigateTo } from "#lib/navigation/navigate-to.ts";
@@ -83,10 +83,12 @@
   const notices = getNotices();
   const works = getBackupWorks();
   const undoSetting = getUndoSetting();
-  const phone = new AndroidPhone();
+  const offersBackups = new OffersBackups();
+  /** The page stays drawn while a window grown too large for it opens Settings instead. */
+  const isDrawn = untrack(() => offersBackups.isOn);
 
   $effect(() => {
-    if (!phone.isOn) {
+    if (!offersBackups.isOn) {
       void navigateTo(resolve("/(app)/settings"), { replace: true });
     }
   });
@@ -132,7 +134,7 @@
   let homeName: string = $state(m.app_name());
   let isLinking = $state(false);
   let active = true;
-  const canLink = (): boolean => active && phone.isOn;
+  const canLink = (): boolean => active && offersBackups.isOn;
   const adding = new FolderAdding(
     async (linkedBefore) => {
       if (!canLink()) {
@@ -151,7 +153,7 @@
   );
 
   $effect(() => {
-    if (phone.isOn) {
+    if (offersBackups.isOn) {
       return () => {
         active = false;
         adding.withdrawFailure();
@@ -316,7 +318,7 @@
   }
 
   onMount(() => {
-    if (!phone.isOn) {
+    if (!isDrawn) {
       return;
     }
     void page.load();
@@ -355,7 +357,7 @@
   }
 </script>
 
-{#if phone.isOn}
+{#if isDrawn}
   <SectionHeading title={m.backups_title()} />
   {#if page.linksFolders}
     <div class={FLUSH_BLEED}>

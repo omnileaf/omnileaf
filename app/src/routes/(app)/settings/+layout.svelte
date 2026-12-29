@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { OffersBackups } from "#lib/backups/offers-backups.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { drawAndroidListsWith } from "#lib/settings/android-list-look.svelte.ts";
@@ -20,7 +20,7 @@
 
   const look = pagesListLook(currentPlatform());
   const androidLists = { isOn: currentPlatform() === "android" };
-  const androidPhone = new AndroidPhone();
+  const offersBackups = new OffersBackups();
   drawAndroidListsWith(androidLists);
 </script>
 
@@ -35,7 +35,7 @@
     {/if}
     <nav aria-label={m.settings_sections_label()} class={look.nav}>
       <ul class={look.list}>
-        {#each sectionsShown(SETTINGS_SECTIONS, androidLists.isOn, androidPhone.isOn) as section (section.route)}
+        {#each sectionsShown(SETTINGS_SECTIONS, androidLists.isOn, offersBackups.isOn) as section (section.route)}
           {const current = $derived(
             sectionCurrent(page.url.pathname, resolve(section.route)),
           )}

@@ -2,6 +2,7 @@
   import { ChevronRight } from "@lucide/svelte";
 
   import { resolve } from "$app/paths";
+  import { OffersBackups } from "#lib/backups/offers-backups.svelte.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     Item,
@@ -47,6 +48,7 @@
   const headingId = $props.id();
   const android = androidListLook();
   const phone = new AndroidPhone();
+  const offersBackups = new OffersBackups();
   const TODAYS_HEADING =
     "px-lg text-small font-semibold text-muted ios:text-native-row-title/native-row-title ios:font-native-tile-title ios:tracking-native-row-title android:font-medium android:text-accent";
   const TODAYS_LIST =
@@ -80,7 +82,7 @@
           : `${headingId}-${String(index)}`}
         class={android.isOn ? FLUSH_LIST : [TODAYS_LIST, GROUP_PLATE]}
       >
-        {#each sectionsShown(group.sections, android.isOn, phone.isOn) as section (section.route)}
+        {#each sectionsShown(group.sections, android.isOn, offersBackups.isOn) as section (section.route)}
           {const summary = $derived(summaries[section.route])}
           <li
             class="relative ios:not-last:after:absolute ios:not-last:after:inset-s-ios-separator ios:not-last:after:inset-e-none ios:not-last:after:inset-be-none ios:not-last:after:border-be ios:not-last:after:border-ios-separator"
