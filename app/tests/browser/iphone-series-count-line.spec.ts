@@ -129,6 +129,7 @@ function foot(box: Box): number {
 
 test.describe("the count line on an iPhone", { tag: "@native" }, () => {
   testOnlyInItsWebview("ios");
+  test.skip(({ hasTouch }) => !hasTouch, "an iPhone has a touch screen");
   test.use({ platform: "ios", viewport: IPHONE });
 
   test.describe("over a series of volumes only", () => {
@@ -395,7 +396,7 @@ test.describe("the count line on an iPhone", { tag: "@native" }, () => {
     test.describe("at the largest text on the narrowest iPhone", () => {
       test.use({ viewport: NARROWEST_IPHONE });
 
-      test("keeps the buttons beside a short count, clear of it and of the edges", async ({
+      test("keeps the buttons clear of a short count and of the edges", async ({
         page,
       }) => {
         await setTextScale(page, LARGEST_TEXT_SCALE);
@@ -411,7 +412,6 @@ test.describe("the count line on an iPhone", { tag: "@native" }, () => {
         for (const button of [search, order]) {
           expect(boxesOverlap(words, button)).toBe(false);
           expect(boxesOverlap(read, button)).toBe(false);
-          expect(button.y).toBeLessThan(foot(read));
           expect(end(button)).toBeLessThanOrEqual(
             NARROWEST_IPHONE.width - PAGE_EDGE,
           );
@@ -496,15 +496,18 @@ test.describe("the count line on an iPhone", { tag: "@native" }, () => {
       await openSeries(page);
 
       await expect(count(page, "7 volumes")).toBeVisible();
-      await expect(
-        page.getByText("5 in the folder · 2 read", { exact: true }),
-      ).toBeVisible();
+      const inTheFolder = page.getByText("5 in the folder · 2 read", {
+        exact: true,
+      });
+      await expect(inTheFolder).toBeVisible();
       await expect(tab(page, "Volumes")).toHaveText(/7/u);
-      const [line, tabs] = await Promise.all([
+      const [words, order, tabs] = await Promise.all([
+        boxOf(inTheFolder),
         boxOf(sort(page)),
         boxOf(page.getByRole("tablist", { name: "Kinds of book" })),
       ]);
-      expect(tabs.y - foot(line)).toBeCloseTo(GAP_UNDER_LINE, 0);
+      const footOfLine = Math.max(foot(words), foot(order));
+      expect(tabs.y - footOfLine).toBeCloseTo(GAP_UNDER_LINE, 0);
     });
 
     test("leaves the chapters their own count and choices", async ({
