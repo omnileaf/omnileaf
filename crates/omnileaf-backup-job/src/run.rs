@@ -11,7 +11,9 @@ use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
     chosen_folder::{Choice, Destination, Meant, reach},
-    folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder},
+    folder::{
+        BackupFolder, Contents, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder,
+    },
     names::{
         backup_name, before_restore_name, free_name, is_before_restore_name, name_of_partial,
         partial_name,
@@ -327,6 +329,7 @@ fn back_up<T: SharedTurn>(
             ledger: Ledger::Automatic,
         },
     );
+    drop(bytes);
     match written {
         Ok(_) if overtaken() => BackupRun::Overtaken,
         Ok((file, written_to)) => {
@@ -425,10 +428,11 @@ pub fn drop_before_restore(
 /// Whether nothing of `copy` is left to delete, once it is deleted where the file is still the one written.
 fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
     match copy.find_in(folder) {
-        Found::AsWritten(bytes) => is_deleted(folder, &copy.file, &bytes),
-        Found::Another(bytes) => {
-            !is_cut_backup(copy, &bytes) || is_deleted(folder, &copy.file, &bytes)
-        }
+        Found::AsWritten(held) => is_deleted(folder, &copy.file, &held),
+        Found::Another(held) => match is_cut_backup(copy, &held, folder) {
+            Ok(is_cut) => !is_cut || is_deleted(folder, &copy.file, &held),
+            Err(_) => is_absent(folder, &copy.file),
+        },
         Found::Unreadable => is_absent(folder, &copy.file),
         Found::Unidentified => false,
     }
@@ -634,8 +638,8 @@ impl Run<'_> {
             if (self.is_waited_for)() {
                 return Ok(());
             }
-            let bytes = match kept.find_in(private) {
-                Found::AsWritten(bytes) => bytes,
+            let held = match kept.find_in(private) {
+                Found::AsWritten(held) => held,
                 Found::Unreadable if is_absent(private, &kept.file) => {
                     self.forget_inside(&kept);
                     continue;
@@ -644,7 +648,7 @@ impl Run<'_> {
             };
             let Some(file) = self
                 .copy_out_there(&kept, target)
-                .or_else(|| self.copy_out(&kept, &bytes, target))
+                .or_else(|| self.copy_out(&kept, private, target))
             else {
                 target.files = target.folder.files()?;
                 return Ok(());
@@ -653,7 +657,7 @@ impl Run<'_> {
             if self.record.save_onto_disk(self.data_folder).is_err() {
                 return Ok(());
             }
-            if is_deleted(private, &kept.file, &bytes) {
+            if is_deleted(private, &kept.file, &held) {
                 self.forget_inside(&kept);
             }
         }
@@ -690,11 +694,15 @@ impl Run<'_> {
     fn copy_out(
         &mut self,
         inside: &KeptBackup,
-        bytes: &[u8],
+        private: &PathFolder,
         target: &mut Target<'_>,
     ) -> Option<String> {
+        let bytes = private.read(&inside.file, u64::MAX).ok()?;
+        if inside.digest != Some(digest_of(&bytes)) {
+            return None;
+        }
         let outgoing = Outgoing {
-            bytes,
+            bytes: &bytes,
             name: &inside.file,
             at_ms: inside.at_ms,
             device: inside.device.as_deref(),
@@ -885,11 +893,11 @@ impl Run<'_> {
                 return;
             }
             let is_forgotten = match oldest.find_in(target.folder) {
-                Found::AsWritten(bytes) => {
+                Found::AsWritten(held) => {
                     if (self.is_waited_for)() {
                         return;
                     }
-                    is_deleted(target.folder, &oldest.file, &bytes)
+                    is_deleted(target.folder, &oldest.file, &held)
                 }
                 Found::Another(_) => true,
                 Found::Unreadable | Found::Unidentified => false,
@@ -915,10 +923,14 @@ fn is_left_unfinished(
         return true;
     }
     let ours = match kept.find_in(target.folder) {
-        Found::AsWritten(bytes) => bytes,
-        Found::Another(bytes) if is_cut_backup(kept, &bytes) => bytes,
+        Found::AsWritten(held) => held,
+        Found::Another(held) => match is_cut_backup(kept, &held, target.folder) {
+            Ok(true) => held,
+            Ok(false) => return false,
+            Err(_) => return true,
+        },
         Found::Unreadable => return true,
-        Found::Another(_) | Found::Unidentified => return false,
+        Found::Unidentified => return false,
     };
     is_waited_for() || target.folder.delete_if_holds(&kept.file, &ours).is_err()
 }
@@ -995,9 +1007,9 @@ fn refusal(error: &io::Error) -> WriteFailure {
     })
 }
 
-/// Deletes a file that still holds `bytes`, or finds it gone already, which a documents provider tells only by no longer listing it.
-fn is_deleted(folder: &dyn BackupFolder, name: &str, bytes: &[u8]) -> bool {
-    folder.delete_if_holds(name, bytes).is_ok() || is_absent(folder, name)
+/// Deletes a file that still holds `held`, or finds it gone already, which a documents provider tells only by no longer listing it.
+fn is_deleted(folder: &dyn BackupFolder, name: &str, held: &Contents) -> bool {
+    folder.delete_if_holds(name, held).is_ok() || is_absent(folder, name)
 }
 
 fn is_absent(folder: &dyn BackupFolder, name: &str) -> bool {
@@ -1006,18 +1018,24 @@ fn is_absent(folder: &dyn BackupFolder, name: &str) -> bool {
         .is_ok_and(|names| names.iter().all(|listed| listed != name))
 }
 
-/// Whether `bytes` are what a stopped run leaves of `partial`: nothing, or a backup without a password cut short, which a whole or sealed one saved there since never is.
-fn is_cut_backup(partial: &KeptBackup, bytes: &[u8]) -> bool {
-    let is_shorter = partial
-        .size
-        .is_some_and(|written| (bytes.len() as u64) < written);
-    let is_damaged = || {
-        LibraryBackup::parse(bytes)
-            .err()
-            .and_then(|error| error.backup_refusal())
-            == Some(BackupRefusal::Damaged)
-    };
-    name_of_partial(&partial.file).is_some() && is_shorter && (bytes.is_empty() || is_damaged())
+/// Whether the file `held` was read from is what a stopped run leaves of `partial`: nothing, or a backup without a password cut short, which a whole or sealed one saved there since never is; it fails when the file can't be read again to tell.
+fn is_cut_backup(
+    partial: &KeptBackup,
+    held: &Contents,
+    folder: &dyn BackupFolder,
+) -> io::Result<bool> {
+    let is_shorter = partial.size.is_some_and(|written| held.size < written);
+    if name_of_partial(&partial.file).is_none() || !is_shorter {
+        return Ok(false);
+    }
+    if held.size == 0 {
+        return Ok(true);
+    }
+    let bytes = folder.read(&partial.file, held.size.saturating_add(1))?;
+    let refusal = LibraryBackup::parse(&bytes)
+        .err()
+        .and_then(|error| error.backup_refusal());
+    Ok(digest_of(&bytes) == held.digest && refusal == Some(BackupRefusal::Damaged))
 }
 
 fn kind_of(error: &io::Error) -> FailureKind {

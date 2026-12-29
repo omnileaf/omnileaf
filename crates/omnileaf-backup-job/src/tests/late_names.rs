@@ -64,7 +64,7 @@ async fn a_backup_named_after_its_partial_was_deleted_joins_the_record_on_the_ne
     run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
 
     assert_eq!(slow, BackupRun::Written(BackupPlace::InsideApp));
-    assert_eq!(names_in(&path), [arrived.clone()]);
+    assert_eq!(names_in(&path), std::slice::from_ref(&arrived));
     assert_eq!(
         recorded_in(&library, BackupPlace::HomeBackups),
         [(arrived, FIRST_RUN_MS)]
@@ -163,3 +163,68 @@ async fn a_backup_moved_out_leaves_the_file_that_has_its_name_there_and_takes_th
 }
 
 const SAVED_BY_HAND: &[u8] = b"a copy saved by hand";
+
+/// Reads one file once, then fails to read it the next time, as a provider that goes offline between the two.
+struct GoneAfterOneRead {
+    inner: ProviderFolder,
+    name: String,
+    reads: Cell<usize>,
+}
+
+impl BackupFolder for GoneAfterOneRead {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        if name == self.name {
+            self.reads.set(self.reads.get() + 1);
+            if self.reads.get() == 2 {
+                return Err(io::Error::other("the provider is offline"));
+            }
+        }
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_cut_file_that_cannot_be_read_again_waits_for_a_later_run() {
+    let (library, scratch) = keeping_three("job-cut-unread").await;
+    let path = scratch.path().join("Backups");
+    fs::create_dir_all(&path).unwrap();
+    let bytes = backup_of(&library).await;
+    let partial = "omnileaf-2026-12-19-0900.omnileaf-backup.partial".to_owned();
+    fs::write(path.join(&partial), &bytes[..bytes.len() / 2]).unwrap();
+    let mut record = library.record();
+    record.unfinished.push(crate::KeptBackup {
+        place: BackupPlace::HomeBackups,
+        folder: Some(HOME_TREE.to_owned()),
+        ..unfinished(partial.clone(), &bytes)
+    });
+    record.save(library.path()).unwrap();
+    let folder = GoneAfterOneRead {
+        inner: ProviderFolder(path.clone()),
+        name: partial.clone(),
+        reads: Cell::new(0),
+    };
+
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let waiting = library.record().unfinished.len();
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(waiting, 1);
+    assert!(!path.join(&partial).exists());
+    assert!(library.record().unfinished.is_empty());
+}

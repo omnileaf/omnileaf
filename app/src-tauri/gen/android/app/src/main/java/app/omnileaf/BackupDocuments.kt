@@ -60,6 +60,48 @@ internal fun startOf(
     return if (isWhole) buffer.copyOf(read) else null
 }
 
+/** What tells a file's bytes from any others: how many there are, and their digest. */
+internal data class Contents(
+    val size: Long,
+    val digest: String,
+) {
+    /** The size, a slash and the digest, so they cross to the engine as a plain string. */
+    val told: String get() = "$size/$digest"
+}
+
+/** What the start of a file holds, digested without keeping it in memory; null as [startOf] is. */
+internal fun contentsOf(
+    stream: InputStream,
+    limit: Long,
+    listedSize: Long?,
+    digest: (InputStream) -> String?,
+): Contents? {
+    val start = StartOfStream(stream, limit)
+    val digested = digest(start) ?: return null
+    val isWhole = listedSize == null || start.read >= minOf(listedSize, limit)
+    return if (isWhole) Contents(start.read, digested) else null
+}
+
+/** The first [limit] bytes of a stream, with how many were [read]. */
+private class StartOfStream(
+    private val stream: InputStream,
+    private val limit: Long,
+) : InputStream() {
+    var read = 0L
+        private set
+
+    override fun read(): Int = if (read < limit) stream.read().also { if (it >= 0) read++ } else -1
+
+    override fun read(
+        buffer: ByteArray,
+        offset: Int,
+        length: Int,
+    ): Int {
+        if (read >= limit) return -1
+        return stream.read(buffer, offset, minOf(length.toLong(), limit - read).toInt()).also { if (it > 0) read += it }
+    }
+}
+
 /** The document made under the name [wanted]; one its provider gave another name, as when a file took that name just before, is undone. */
 internal fun <T : Any> madeAs(
     wanted: String,

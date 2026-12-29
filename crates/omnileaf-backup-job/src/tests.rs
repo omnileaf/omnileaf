@@ -248,8 +248,8 @@ impl BackupFolder for Borrowed<'_> {
         self.0.delete(name)
     }
 
-    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        self.0.delete_if_holds(name, bytes)
+    fn delete_if_holds(&self, name: &str, contents: &crate::Contents) -> io::Result<()> {
+        self.0.delete_if_holds(name, contents)
     }
 }
 
@@ -1777,9 +1777,9 @@ impl BackupFolder for StoppableFolder {
         self.inner.delete(name)
     }
 
-    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+    fn delete_if_holds(&self, name: &str, contents: &crate::Contents) -> io::Result<()> {
         self.step();
-        self.inner.delete_if_holds(name, bytes)
+        self.inner.delete_if_holds(name, contents)
     }
 }
 
@@ -1996,9 +1996,9 @@ impl BackupFolder for StallingFolder {
         self.inner.delete(name)
     }
 
-    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+    fn delete_if_holds(&self, name: &str, contents: &crate::Contents) -> io::Result<()> {
         self.reach(StalledStep::Deleting);
-        self.inner.delete_if_holds(name, bytes)
+        self.inner.delete_if_holds(name, contents)
     }
 }
 

@@ -1,11 +1,12 @@
 package app.omnileaf
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import app.omnileaf.folderaccess.isTreeDeleted
 import app.omnileaf.folderaccess.transferLimit
-import java.io.InputStream
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -63,12 +64,21 @@ internal interface BackupHomes {
         name: String,
     ): Boolean
 
-    /** True once the file holding exactly [bytes] is deleted; another saved over it since it was read stays. */
+    /** What the first [limit] bytes of a file are, or all of a shorter one, as [Contents.told], and null when they can't be read whole. */
+    fun contents(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        limit: Long,
+    ): String?
+
+    /** True once the file holding exactly [size] bytes of this [digest] is deleted; another saved over it since it was read stays. */
     fun deleteIfHolds(
         tree: String,
         isChosen: Boolean,
         name: String,
-        bytes: ByteArray,
+        size: Long,
+        digest: String,
     ): Boolean
 }
 
@@ -123,7 +133,7 @@ internal class TreeBackupHomes(
         when (
             steps.run(transferLimit(bytes.size.toLong()), {
                 reached { documents.put(folder(tree, isChosen), name, bytes) }
-            }, ::undo)
+            }, resolver::undo)
         ) {
             is Put.Written -> PUT
             Put.Refused -> CANNOT_HOLD_BACKUPS
@@ -156,14 +166,29 @@ internal class TreeBackupHomes(
             documents.file(folder(tree, isChosen), name)
         }) { DocumentsContract.deleteDocument(resolver, it) }
 
+    override fun contents(
+        tree: String,
+        isChosen: Boolean,
+        name: String,
+        limit: Long,
+    ): String? =
+        steps
+            .run(transferLimit(limit), {
+                reached { documents.file(folder(tree, isChosen), name)?.let { files.contentsOf(it, limit, resolver.listedSize(it)) } }
+            })
+            ?.told
+
     override fun deleteIfHolds(
         tree: String,
         isChosen: Boolean,
         name: String,
-        bytes: ByteArray,
+        size: Long,
+        digest: String,
     ): Boolean =
-        steps.deleteWhileAwaited(transferLimit(bytes.size.toLong()), {
-            findHolding(bytes, { documents.file(folder(tree, isChosen), name) }, files::read)
+        steps.deleteWhileAwaited(transferLimit(size), {
+            findHolding(Contents(size, digest), { documents.file(folder(tree, isChosen), name) }) { document, limit ->
+                files.contentsOf(document, limit, resolver.listedSize(document))
+            }
         }) { DocumentsContract.deleteDocument(resolver, it) }
 
     private fun renamed(
@@ -179,19 +204,25 @@ internal class TreeBackupHomes(
             { reached { DocumentsContract.deleteDocument(resolver, it) } },
         )
     }
-
-    /** A write that finished after its run gave up is deleted, so the engine never names a file it stopped waiting for. */
-    private fun undo(put: Put) {
-        if (put is Put.Written) reached { DocumentsContract.deleteDocument(resolver, put.document) }
-    }
 }
 
-/** The document [find] answers, only while it holds exactly [bytes], so what is then deleted is the very document compared. */
+/** A write that finished after its run gave up is deleted, so the engine never names a file it stopped waiting for. */
+private fun ContentResolver.undo(put: Put) {
+    if (put is Put.Written) reached { DocumentsContract.deleteDocument(this, put.document) }
+}
+
+private fun DocumentFiles.contentsOf(
+    document: Uri,
+    limit: Long,
+    listedSize: Long?,
+): Contents? = read(document)?.use { contentsOf(it, limit, listedSize, NativeBackup::digest) }
+
+/** The document [find] answers, only while it holds exactly [contents], so what is then deleted is the very document compared. */
 internal fun <T : Any> findHolding(
-    bytes: ByteArray,
+    contents: Contents,
     find: () -> T?,
-    open: (T) -> InputStream?,
-): T? = find()?.takeIf { found -> open(found)?.use { sameStreams(bytes.inputStream(), it) } == true }
+    contentsOf: (T, Long) -> Contents?,
+): T? = find()?.takeIf { found -> contentsOf(found, contents.size + 1) == contents }
 
 /** A name looked up too late may by then be another file's, so what [find] answers is deleted only while the run still waits. */
 internal fun <T : Any> TimedSteps.deleteWhileAwaited(

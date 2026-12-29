@@ -5,7 +5,7 @@ use specta::Type;
 
 use crate::{
     chosen_folder::{Destination, is_same_folder},
-    folder::{BackupFolder, ListedFile},
+    folder::{BackupFolder, Contents, ListedFile},
     names::name_of_partial,
     saved_file,
     this_install::{file_of_this_install, this_install},
@@ -65,9 +65,9 @@ pub struct KeptBackup {
 /// What the file under a recorded backup's name turns out to be.
 pub(crate) enum Found {
     /// The very bytes the recorded backup was written with.
-    AsWritten(Vec<u8>),
-    /// Another file's bytes, at most one more than the recorded backup has.
-    Another(Vec<u8>),
+    AsWritten(Contents),
+    /// Another file's, counted up to one byte more than the recorded backup has.
+    Another(Contents),
     /// The folder could not read it now, so it may be either.
     Unreadable,
     /// The record predates digests, so nothing tells whose the file is.
@@ -109,9 +109,9 @@ impl KeptBackup {
         let (Some(size), Some(digest)) = (self.size, &self.digest) else {
             return Found::Unidentified;
         };
-        match folder.read(&self.file, size.saturating_add(1)) {
-            Ok(bytes) if digest_of(&bytes) == *digest => Found::AsWritten(bytes),
-            Ok(bytes) => Found::Another(bytes),
+        match folder.contents(&self.file, size.saturating_add(1)) {
+            Ok(held) if held.digest == *digest => Found::AsWritten(held),
+            Ok(held) => Found::Another(held),
             Err(_) => Found::Unreadable,
         }
     }

@@ -47,19 +47,24 @@ class BackupHomesTest {
 
     @Test
     fun `only the document that was compared is found to be deleted, and only while it holds the backup`() {
-        val backup = byteArrayOf(1, 2, 3)
+        val backup = Contents(3, "backup")
         val held = mutableMapOf("first" to backup, "second" to backup)
+        val asked = mutableListOf<Long>()
+        val contentsOf = { found: String, limit: Long -> held[found].also { asked += limit } }
         val looked = mutableListOf<String>()
         val next = held.keys.toList().iterator()
         val find = { next.next().also(looked::add) }
 
-        assertEquals("first", findHolding(backup, find) { held[it]?.inputStream() })
+        assertEquals("first", findHolding(backup, find, contentsOf))
         assertEquals(listOf("first"), looked)
-        held["second"] = byteArrayOf(1, 2, 3, 4)
-        assertEquals(null, findHolding(backup, find) { held[it]?.inputStream() })
-        assertEquals(null, findHolding(backup, { "second" }) { byteArrayOf(1, 2).inputStream() })
-        assertEquals(null, findHolding(backup, { "second" }) { null })
-        assertEquals(null, findHolding(backup, { null as String? }) { backup.inputStream() })
+        assertEquals(listOf(4L), asked)
+        held["second"] = Contents(4, "backup")
+        assertEquals(null, findHolding(backup, find, contentsOf))
+        held["second"] = Contents(3, "another")
+        assertEquals(null, findHolding(backup, { "second" }, contentsOf))
+        held.remove("second")
+        assertEquals(null, findHolding(backup, { "second" }, contentsOf))
+        assertEquals(null, findHolding(backup, { null }, contentsOf))
     }
 
     private val undone = mutableListOf<String>()
