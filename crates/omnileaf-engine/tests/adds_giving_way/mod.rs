@@ -76,8 +76,28 @@ impl WaitingAdd {
         is_asked_for(&held);
     }
 
+    /// The counts the add showed since the last look.
+    fn counts(&mut self) -> Vec<ScanCount> {
+        std::iter::from_fn(|| self.told.try_recv().ok())
+            .filter_map(|state| match state.task {
+                ScanTask::Importing {
+                    step: ImportStep::Running { count },
+                    ..
+                } if state.scan == self.scan => Some(count),
+                _ => None,
+            })
+            .collect()
+    }
+
     async fn ends(&mut self) -> Vec<ImportStep> {
         ends_told(&mut self.told, self.scan).await
+    }
+}
+
+fn count_of(scanned: usize, total: usize) -> ScanCount {
+    ScanCount::Reading {
+        scanned: u32::try_from(scanned).ok(),
+        total: u32::try_from(total).ok(),
     }
 }
 
@@ -176,27 +196,23 @@ mod ending {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn the_add_shows_how_far_its_repeat_is() {
-        let mut add = WaitingAdd::new("add-counts").await;
-        let steps_before = std::iter::from_fn(|| add.told.try_recv().ok()).count();
-        assert!(steps_before > 0);
+    async fn the_add_counts_on_from_where_its_first_scan_gave_way() {
+        let mut add = WaitingAdd::new("add-counts-on").await;
+        let before = add.counts().last().copied();
+        assert_eq!(before, Some(count_of(RECORDED_TOGETHER, BOOKS)));
 
         add.is_repeated_slowly();
+        let at_first = add.counts();
+        add.answers_again().await;
+        let still_running = timeout(WAIT, async {
+            while add.is_running() {
+                sleep(Duration::from_millis(5)).await;
+            }
+        });
+        still_running.await.unwrap();
 
-        let steps = std::iter::from_fn(|| add.told.try_recv().ok());
-        let totals: Vec<_> = steps
-            .filter_map(|state| match state.task {
-                ScanTask::Importing {
-                    step:
-                        ImportStep::Running {
-                            count: ScanCount::Reading { total, .. },
-                        },
-                    ..
-                } if state.scan == add.scan => total,
-                _ => None,
-            })
-            .collect();
-        assert_eq!(totals, [u32::try_from(LEFT_OVER).unwrap()]);
+        assert_eq!(at_first, [count_of(RECORDED_TOGETHER, BOOKS)]);
+        assert_eq!(add.counts(), [count_of(BOOKS, BOOKS)]);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -316,6 +332,41 @@ mod totals {
         add.closes_the_book();
 
         assert_eq!(brought(&add.ends().await), (BOOKS - 1, 0));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn damaged_books_a_repeat_read_before_it_gave_way_count_as_unread() {
+        const MANY: usize = 80;
+        const HELD_LATER: usize = 75;
+        const DAMAGED: [usize; 3] = [40, 41, 42];
+        const LEFT: usize = MANY - 2 * RECORDED_TOGETHER;
+        let scanned = Scanned::new("add-damaged").await;
+        scanned.write(0..MANY);
+        for book in DAMAGED {
+            fs::write(scanned.shelf.device.join(book_file(book)), "no archive").unwrap();
+        }
+        let mut add = WaitingAdd::of(scanned).await;
+        let held_later = add.scanned.shelf.hold(HELD_LATER);
+        add.scanned
+            .shelf
+            .held
+            .lock()
+            .unwrap()
+            .remove(&book_file(HELD_BOOK));
+        add.closes_the_book();
+        is_asked_for(&held_later);
+        add.scanned.library.set_book_open(true);
+        let device = add.scanned.scratch.path().join(DEVICE);
+        let added = timeout(SOON, add.scanned.library.add_folder(device)).await;
+        added.unwrap().unwrap();
+        assert!(add.is_running());
+
+        add.scanned.shelf.falls_silent();
+        add.answers_again().await;
+        add.closes_the_book();
+
+        let unread = LEFT + DAMAGED.len();
+        assert_eq!(brought(&add.ends().await), (MANY - unread, unread));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -538,6 +589,87 @@ mod leaving {
         cancelling.await.unwrap().unwrap_err();
         assert_eq!(brought(&add.ends().await), (BOOKS, 0));
         drop(keeps);
+    }
+}
+
+mod dropped {
+    use super::*;
+
+    async fn drops<T: std::fmt::Debug>(work: JoinHandle<T>) {
+        work.abort();
+        assert!(work.await.unwrap_err().is_cancelled());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dropped_rescan_ends_the_add_with_what_is_there() {
+        let mut add = WaitingAdd::new("add-rescan-dropped").await;
+        add.answers_again().await;
+        let held = add.scanned.shelf.hold(HELD_BOOK);
+        let rescan = add.scanned.rescans().await;
+        is_asked_for(&held);
+
+        drops(rescan).await;
+
+        assert!(!add.is_running());
+        assert_eq!(brought(&add.ends().await), (RECORDED_TOGETHER, LEFT_OVER));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dropped_adding_again_ends_the_add_with_what_is_there() {
+        let mut add = WaitingAdd::new("add-adding-dropped").await;
+        add.answers_again().await;
+        let held = add.scanned.shelf.hold(HELD_BOOK);
+        let adding = add.scanned.adds_the_cloud_folder();
+        is_asked_for(&held);
+
+        drops(adding).await;
+
+        assert!(!add.is_running());
+        assert_eq!(brought(&add.ends().await), (RECORDED_TOGETHER, LEFT_OVER));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_removal_dropped_before_its_turn_leaves_the_add_to_its_repeat() {
+        let mut add = WaitingAdd::new("add-removal-dropped").await;
+        add.is_repeated_slowly();
+        let removing = add.scanned.removes(CLOUD).await;
+        sleep(MOMENT).await;
+
+        drops(removing).await;
+        add.answers_again().await;
+
+        assert_eq!(brought(&add.ends().await), (BOOKS, 0));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_cancel_dropped_before_its_turn_leaves_the_add_to_its_repeat() {
+        let mut add = WaitingAdd::new("add-cancel-dropped").await;
+        add.is_repeated_slowly();
+        let (library, scan) = (Arc::clone(&add.scanned.library), add.scan);
+        let cancelling =
+            tokio::spawn(async move { library.cancel_android_import(scan).await.unwrap() });
+        sleep(MOMENT).await;
+
+        drops(cancelling).await;
+        add.answers_again().await;
+
+        assert_eq!(brought(&add.ends().await), (BOOKS, 0));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cancel_works_after_a_dropped_removal() {
+        let mut add = WaitingAdd::new("add-cancelled-after-drop").await;
+        add.is_repeated_slowly();
+        let removing = add.scanned.removes(CLOUD).await;
+        sleep(MOMENT).await;
+        drops(removing).await;
+        add.answers_again().await;
+
+        let cancelled = timeout(WAIT, add.scanned.library.cancel_android_import(add.scan)).await;
+
+        cancelled.unwrap().unwrap();
+        assert_eq!(add.ends().await.last(), Some(&ImportStep::Cancelled));
+        assert!(add.scanned.folder(CLOUD).await.is_none());
     }
 }
 

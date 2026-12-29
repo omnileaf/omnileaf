@@ -2,7 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, atomic::AtomicU32},
 };
 
 use omnileaf_db::{
@@ -134,6 +134,8 @@ pub(crate) struct RescanWork<'a> {
     pub(crate) late: LateBooks,
     /// Where the books of each series went in the scans this one finishes, to which it adds.
     pub(crate) moves: MovesSoFar,
+    /// How many of the books it tells as read it could not read, for when it is stopped midway.
+    pub(crate) unreadable: Arc<AtomicU32>,
 }
 
 struct MoveRead {
@@ -207,6 +209,7 @@ pub(crate) async fn rescan(
         Ok::<_, omnileaf_db::Error>((plan, to_read, evidence))
     })
     .await??;
+    plan.unreadable_told = work.unreadable;
     plan.moves = work.moves;
     put_last(&mut to_read, &plan.late);
     let removed = Box::pin(record_changed(
@@ -426,6 +429,7 @@ async fn record_batches(
         store
             .record_rescan_batch(recording, Arc::clone(&observed))
             .await?;
+        plan.tell_unreadable();
         on_progress(ScanProgress::Reading { scanned, total });
         reader.check_silence(total.saturating_sub(scanned))?;
     }

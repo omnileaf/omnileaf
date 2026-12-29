@@ -26,7 +26,13 @@ pub(crate) struct Import {
     pub(crate) folder: OnceLock<FolderId>,
     filed_as: AtomicU64,
     /// What an import that gave way has brought so far, until its end is told.
-    untold: Mutex<Option<FolderScan>>,
+    untold: Mutex<Option<Untold>>,
+}
+
+pub(crate) struct Untold {
+    pub(crate) found: FolderScan,
+    /// Whether no scan goes on with the folder, so that only its removal holds the end back.
+    pub(crate) has_ended: bool,
 }
 
 impl Import {
@@ -40,7 +46,7 @@ impl Import {
         })
     }
 
-    pub(crate) fn untold(&self) -> MutexGuard<'_, Option<FolderScan>> {
+    pub(crate) fn untold(&self) -> MutexGuard<'_, Option<Untold>> {
         self.untold.lock().unwrap_or_else(PoisonError::into_inner)
     }
 

@@ -1,6 +1,7 @@
 mod android_importing;
 
 pub use android_importing::AndroidImport;
+use android_importing::FinishingScan;
 
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map},
@@ -9,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         self, Arc, PoisonError,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -3278,18 +3279,14 @@ impl Library {
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn remove_folder(&self, id: FolderId) -> Result<(), LibraryError> {
-        let being_added = self.android_imports.begin_removing_untold(id);
+        let being_added = self.begin_removing_untold(id);
         let _scanning = self.catalog_turns.take().await;
-        let being_added = being_added.or_else(|| self.android_imports.begin_removing_untold(id));
-        let removed = self.remove_folder_while_scanning(id).await;
-        if let Some((scan, import)) = being_added {
-            if removed.is_ok() {
-                self.end_removed_import(scan, &import);
-            } else {
-                self.keep_unremoved(id, &import).await;
-            }
+        let being_added = being_added.or_else(|| self.begin_removing_untold(id));
+        self.remove_folder_while_scanning(id).await?;
+        if let Some(being_added) = being_added {
+            being_added.has_left();
         }
-        removed
+        Ok(())
     }
 
     async fn remove_folder_while_scanning(&self, id: FolderId) -> Result<(), LibraryError> {
@@ -3551,6 +3548,7 @@ impl Library {
             turn,
             scanning: _scanning,
         } = reading;
+        let finishing = FinishingScan(self, id);
         let how = how.taking_over(self.unfinished_scans.take(id));
         let scan = self
             .folder_scans
@@ -3561,7 +3559,7 @@ impl Library {
             self.step_untold_import(id, &progress);
         }))
         .await;
-        self.end_untold_import(id).await;
+        self.end_untold_import(finishing).await;
         if rescanned.is_ok() && self.unfinished_scans.leaves_result_to_repeat(id) {
             scan.left_to_its_repeat();
         } else {
@@ -3716,6 +3714,7 @@ impl Library {
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<Rescan, LibraryError> {
         let id = FolderId(target.root);
+        let finishing = FinishingScan(self, id);
         let how = RescanRequest::bringing_all_back().taking_over(self.unfinished_scans.take(id));
         let rescanned = self
             .rescan_unless_wanted(target, layout, &how, |progress| {
@@ -3726,7 +3725,7 @@ impl Library {
         if let Ok(rescan) = &rescanned {
             self.note_unread(id, rescan);
         }
-        self.end_untold_import(id).await;
+        self.end_untold_import(finishing).await;
         rescanned
     }
 
@@ -3761,6 +3760,7 @@ impl Library {
         let late = LateBooks::met_before(how.read_last.clone());
         let mut unread = 0;
         let mut on_progress = self.noting_writes(on_progress);
+        let unreadable = Arc::<AtomicU32>::default();
         let rescanning = Box::pin(rescan(
             &self.store,
             target,
@@ -3770,6 +3770,7 @@ impl Library {
                 series_renames: how.series_renames,
                 late: late.clone(),
                 moves,
+                unreadable: Arc::clone(&unreadable),
             },
             |progress| {
                 if let ScanProgress::Reading { scanned, total } = progress {
@@ -3798,7 +3799,7 @@ impl Library {
         self.leave_to_others(id, how, left);
         Ok(Rescan {
             cut_short: Some(CutShort::AfterListing {
-                unread,
+                unread: unread.saturating_add(unreadable.load(Ordering::Relaxed)),
                 refusal: None,
             }),
             ..RescanOutcome::Unreachable.into()

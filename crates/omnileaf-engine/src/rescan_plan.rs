@@ -1,6 +1,10 @@
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use omnileaf_db::catalog::{
@@ -78,6 +82,7 @@ impl ToRead {
 pub(crate) struct Plan {
     changes: FileChanges,
     unread: UnreadBooks,
+    pub(crate) unreadable_told: Arc<AtomicU32>,
     gone: Vec<PathBuf>,
     former_files: BTreeMap<BookId, Vec<FormerFile>>,
     filed_for_now: Vec<FiledForNow>,
@@ -178,6 +183,11 @@ impl Plan {
 
     pub(crate) fn note_unread(&mut self, unread: UnreadFile) {
         self.unread_files.note(unread);
+    }
+
+    pub(crate) fn tell_unreadable(&self) {
+        self.unreadable_told
+            .store(self.unread.unreadable, Ordering::Relaxed);
     }
 
     pub(crate) const fn unread_files(&self) -> &UnreadFiles {
