@@ -10,6 +10,8 @@ const NO_PAUSE_SECONDS = 0;
 const FINGER_POINTS_PER_SECOND = 600;
 
 const SETTINGS_LINK = mainNavigationLink("Settings");
+const FOLLOWS_A_SWIPE_FROM_THE_LEFT =
+  "return document.documentElement.dataset.backSwipe === 'left';";
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
 
 function pageHeading(title: string) {
@@ -22,6 +24,10 @@ test("goes back from Settings › Library to Settings on a swipe from the left e
   await (await appSession().waitFor(SETTINGS_LINK)).click();
   await (await appSession().waitFor(LIBRARY_SETTINGS_LINK)).click();
   await appSession().waitFor(pageHeading("Library"));
+  await appSession().waitUntil(
+    FOLLOWS_A_SWIPE_FROM_THE_LEFT,
+    "the phone to follow a swipe from the left edge",
+  );
 
   await appSession().runMobileCommand("dragFromToWithVelocity", {
     pressDuration: NO_PAUSE_SECONDS,
