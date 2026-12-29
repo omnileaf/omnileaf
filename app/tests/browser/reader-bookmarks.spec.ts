@@ -17,6 +17,7 @@ import {
   BOOK_TITLE,
   NEXT_BOOK,
   NOT_STARTED,
+  pageGrownBack,
   pressControl,
   readerBackend,
   readerBook,
@@ -564,12 +565,10 @@ test.describe("bookmark recovery across book changes", () => {
   }
 
   async function previousBook(page: Page): Promise<void> {
-    await revealControls(page);
     await pressControl(page.getByRole("link", { name: /Previous chapter/u }));
     await expect(
       page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
     ).toBeAttached();
-    await revealControls(page);
   }
 
   function tryPage(page: Page, number: number): Locator {
@@ -647,7 +646,9 @@ test.describe("bookmark recovery across book changes", () => {
       await previousBook(page);
 
       if (edit === "retry") {
-        await page.getByRole("button", { name: "Reading settings" }).click();
+        await pressControl(
+          page.getByRole("button", { name: "Reading settings" }),
+        );
         await page
           .getByRole("combobox", { name: "Reading mode" })
           .selectOption({ label: "Long strip" });
@@ -655,18 +656,18 @@ test.describe("bookmark recovery across book changes", () => {
         await expect(page.locator("[data-strip-rail]")).toBeVisible();
         await expect(marks).toHaveCount(0);
         await page.keyboard.press("Escape");
-        await revealControls(page);
+        await pageGrownBack(page);
         await retry.click();
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
         await expect(marks).toHaveCount(1);
         await expect.poll(() => kept.get(BOOK_ID)?.has(0)).toBe(true);
         expect(written.every((write) => write.book === BOOK_ID)).toBe(true);
       } else {
-        await bookmark(page).click();
+        await pressControl(bookmark(page));
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
-        await bookmark(page).click();
+        await pressControl(bookmark(page));
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
-        await bookmark(page).click();
+        await pressControl(bookmark(page));
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
         await retry.click();
         await expect(
