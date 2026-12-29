@@ -1,4 +1,6 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
+import type { WidthClass } from "#lib/page/breakpoints.ts";
+import { phoneOf } from "#lib/page/platform.ts";
 
 /** Asks for the device's own height, as the keyboard shortens the window of a tablet that has room for the picture. */
 export const FIRST_LAUNCH_PICTURE_QUERY =
@@ -6,6 +8,7 @@ export const FIRST_LAUNCH_PICTURE_QUERY =
 
 export interface FirstLaunchPageLook {
   readonly page: string;
+  readonly welcomePage: string;
   readonly step: string;
   readonly main: string;
   readonly hasPicture: boolean;
@@ -13,6 +16,7 @@ export interface FirstLaunchPageLook {
 
 const SETUP_LOOK: FirstLaunchPageLook = {
   page: "block-dvh",
+  welcomePage: "",
   step: "",
   main: "min-block-none",
   hasPicture: false,
@@ -20,6 +24,7 @@ const SETUP_LOOK: FirstLaunchPageLook = {
 
 const PANE_LOOK: FirstLaunchPageLook = {
   page: "min-block-dvh",
+  welcomePage: "",
   step: "",
   main: "pbs-safe-top",
   hasPicture: true,
@@ -27,8 +32,17 @@ const PANE_LOOK: FirstLaunchPageLook = {
 
 const CARD_LOOK: FirstLaunchPageLook = {
   page: "justify-center min-block-dvh expanded:items-start expanded:bg-backdrop expanded:p-2xl ios:bg-ios-grouped",
+  welcomePage: "",
   step: "max-inline-first-launch-card expanded:flex-none expanded:rounded-sheet expanded:border expanded:border-border expanded:bg-background expanded:shadow-card expanded:inline-first-launch-card",
   main: "pbs-safe-top expanded:pbs-none",
+  hasPicture: false,
+};
+
+const IOS_PHONE_LOOK: FirstLaunchPageLook = {
+  page: "min-block-dvh bg-native-grouped-ground [--foot-ground:var(--color-native-grouped-ground)]",
+  welcomePage: "bg-background [--foot-ground:var(--color-background)]",
+  step: "",
+  main: "pbs-safe-top",
   hasPicture: false,
 };
 
@@ -40,6 +54,11 @@ const FIRST_LAUNCH_PAGE_LOOKS = {
   windows: SETUP_LOOK,
 } satisfies Record<Platform, FirstLaunchPageLook>;
 
-export function firstLaunchPageLook(platform: Platform): FirstLaunchPageLook {
-  return FIRST_LAUNCH_PAGE_LOOKS[platform];
+export function firstLaunchPageLook(
+  platform: Platform,
+  width: WidthClass,
+): FirstLaunchPageLook {
+  return phoneOf(platform, width) === "ios"
+    ? IOS_PHONE_LOOK
+    : FIRST_LAUNCH_PAGE_LOOKS[platform];
 }

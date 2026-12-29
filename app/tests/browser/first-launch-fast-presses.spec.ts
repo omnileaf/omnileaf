@@ -139,7 +139,9 @@ async function pressAsDrawn(
         ].find(
           (candidate) =>
             candidate.checkVisibility() &&
-            candidate.textContent.trim().startsWith(name),
+            (candidate.ariaLabel ?? candidate.textContent.trim()).startsWith(
+              name,
+            ),
         );
         if (button === undefined) {
           throw new Error(`"${heading()}" has no ${name}`);
@@ -248,7 +250,9 @@ for (const { from, button, before } of [
               .find(
                 (candidate) =>
                   candidate.checkVisibility() &&
-                  candidate.textContent.trim().startsWith(wanted),
+                  (
+                    candidate.ariaLabel ?? candidate.textContent.trim()
+                  ).startsWith(wanted),
               )
               ?.click();
           };

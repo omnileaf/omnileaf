@@ -325,6 +325,7 @@
   --text-display--line-height: 1.2;
   --text-step-body: calc(1rem * var(--text-scale));
   --text-step-body--line-height: 1.5;
+  --text-first-launch-welcome-phone: min(2.125rem * var(--text-scale), 3.5rem);
   --text-welcome-title: calc(1.75rem * var(--text-scale));
   --text-welcome-title--line-height: 1.2;
   --text-iphone-empty: min(var(--native-text-empty), 11.5vw);
@@ -504,6 +505,14 @@
   --spacing-first-launch-lede-wide: 27.5rem;
   --spacing-first-launch-open-top: 4rem;
   --spacing-first-launch-app-icon: 6rem;
+  --spacing-first-launch-app-icon-phone: 6.25rem;
+  --spacing-first-launch-bar-end: calc(
+    var(--spacing-lg) + var(--native-spacing-target)
+  );
+  --spacing-step-glyph-phone: 3rem;
+  --spacing-promise-gap-phone: 1.375rem;
+  --spacing-promise-lead: 2.5rem;
+  --spacing-promise-icon: 2rem;
   --spacing-first-launch-sheet-bottom: calc(
     var(--spacing-safe-bottom) + var(--spacing-lg)
   );
@@ -2702,6 +2711,14 @@
   & > * {
     margin-block-start: clamp(0px, (4rem - 100cqh) * 0.75, 0.75rem);
   }
+}
+
+@utility first-launch-foot {
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--foot-ground) var(--spacing-xl)
+  );
 }
 
 @utility rule-above {

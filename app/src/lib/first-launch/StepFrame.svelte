@@ -5,11 +5,13 @@
 
   import { cn } from "#lib/components/cn.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { makesToastRoom } from "#lib/notices/toast-room.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
+  import { backIcon, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { usesSetupPages } from "./setup-pages.ts";
@@ -64,6 +66,8 @@
   const platform = currentPlatform();
   const isAndroid = platform === "android";
   const look = isAndroid ? PANE_LOOK : CARD_LOOK;
+  const iosPhone = new IosPhone();
+  const textScale = new TextScale();
   const isExpanded = new MediaQuery(EXPANDED_QUERY);
   const isDialog = $derived(!isAndroid && isExpanded.current);
   const isSetupPage = usesSetupPages(platform);
@@ -123,6 +127,58 @@
     <footer
       {@attach makesToastRoom(STEP_TOAST_ROOM)}
       class="flex shrink-0 flex-row-reverse flex-wrap justify-start gap-sm border-bs border-border px-xl py-lg"
+    >
+      {@render actions()}
+    </footer>
+  {/if}
+{:else if iosPhone.isOn}
+  {#if hasTopBar}
+    <header
+      class={[
+        "flex shrink-0 items-center px-lg text-center *:last:flex-1",
+        onBack !== undefined && "pe-first-launch-bar-end",
+      ]}
+    >
+      {#if onBack !== undefined}
+        <Button
+          type="button"
+          look="header-control"
+          iconOnly
+          label={m.first_launch_back()}
+          onclick={onBack}
+        >
+          <Icon name={backIcon("ios")} class="rtl:-scale-x-100" />
+        </Button>
+      {/if}
+      {#if title !== undefined}
+        {@render barTitle(title)}
+      {:else if position !== undefined}
+        <StepProgress {position} />
+      {/if}
+    </header>
+  {/if}
+  <div
+    data-step-body={step === "ready" ? undefined : ""}
+    data-ground={step === "welcome" ? undefined : "grouped"}
+    class={[
+      "flex flex-1 flex-col gap-xl px-lg",
+      hasTopBar
+        ? "pbs-sm"
+        : step === "welcome"
+          ? "pbs-first-launch-open-top"
+          : "pbs-2xl",
+      hasFooter ? "pbe-lg" : "pbe-sheet-bottom",
+    ]}
+  >
+    {@render children()}
+  </div>
+  {#if actions !== undefined}
+    <footer
+      {@attach makesToastRoom(STEP_TOAST_ROOM)}
+      class={[
+        "flex flex-col gap-xs px-2xl pbs-xl pbe-sheet-bottom first-launch-foot",
+        !textScale.isLarge && "sticky inset-be-none",
+      ]}
     >
       {@render actions()}
     </footer>

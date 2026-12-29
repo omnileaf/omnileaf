@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -17,7 +18,8 @@
     }),
   );
   const share = $derived((100 * position.number) / position.count);
-  const look = stepProgressLook(currentPlatform());
+  const width = new WindowWidth();
+  const look = $derived(stepProgressLook(currentPlatform(), width.current));
 </script>
 
 <div
@@ -39,7 +41,7 @@
       <span data-track class={["rounded-full", look.rule]}></span>
     </span>
     <span class={["text-muted tabular-nums", look.count]}>{count}</span>
-  {:else if look.isBar}
+  {:else if look.shape === "bar"}
     <span class={["relative block", look.track]}>
       <span data-track class={["absolute inset-x-none rounded-full", look.rule]}
       ></span>
@@ -49,6 +51,8 @@
         style:inline-size="{share}%"
       ></span>
     </span>
+    <span class={["text-muted tabular-nums", look.count]}>{count}</span>
+  {:else if look.shape === "count"}
     <span class={["text-muted tabular-nums", look.count]}>{count}</span>
   {:else}
     <span class="flex flex-1 items-center justify-center gap-icon-gap">
