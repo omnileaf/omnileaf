@@ -14,7 +14,7 @@ export interface CommandOptions {
   readonly env?: NodeJS.ProcessEnv;
 }
 
-function howItEnded(
+export function howItEnded(
   error: Readonly<Record<string, unknown>>,
   timeout: number,
 ): string {
