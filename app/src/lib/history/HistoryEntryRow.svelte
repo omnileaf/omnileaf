@@ -43,9 +43,7 @@
 <li
   class={[
     "flex items-center",
-    withinSeries && look.opensLatest
-      ? "border-bs border-border py-2xs ps-md"
-      : "py-xs android:-me-sm",
+    withinSeries && look.opensLatest ? look.bookRow : "py-xs android:-me-sm",
     look.row,
   ]}
 >
