@@ -241,6 +241,13 @@ export class OverlayBack implements OpenOverPage {
     }
   }
 
+  /** An overlay drawn anew while the entries were on their way back holds one again, which a page left after it would step over instead of its own. */
+  async leave(): Promise<void> {
+    do {
+      await this.giveBack();
+    } while (this.mustGiveBackBeforeLeaving());
+  }
+
   #settled(): Promise<void> {
     return new Promise((settle) => {
       this.#waiting = [...this.#waiting, settle];
@@ -551,7 +558,7 @@ export const followOverlayBack = (step: BackGestureStep): void => {
 export const giveBackOverlayEntries = (): Promise<void> => overlays.giveBack();
 
 export function leaveOverlaysThen(go: () => Promise<unknown>): void {
-  void overlays.giveBack().then(go).catch(reportFailure);
+  void overlays.leave().then(go).catch(reportFailure);
 }
 
 /** Opens a page once what is open over this one is left, unless Back calls it off before. */
