@@ -19,7 +19,7 @@
   import { titleAndBody } from "./title-and-body";
   import { putsActionUnderCrowdedWords } from "./toast-layout";
   import { SNACKBAR, toastLook } from "./toast-look";
-  import { getSnackbarRoom } from "./toast-room";
+  import { getSnackbarRoom, tellsBarsOfItsHeight } from "./toast-room";
   import WindowsInfoBar from "./WindowsInfoBar.svelte";
 
   const DISMISS_ICON_SIZE = 16;
@@ -143,7 +143,7 @@
   />
 {:else}
   <div
-    {@attach isSnackbar && room?.watches}
+    {@attach isSnackbar ? room?.watches : tellsBarsOfItsHeight}
     {@attach yieldsToWords && putsActionUnderCrowdedWords}
     data-folder-notice-id={folderNoticeId}
     class={[

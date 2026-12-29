@@ -46,6 +46,10 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import { leftReading } from "#lib/reader/left-reading.ts";
+  import {
+    keepsNoticesOffBar,
+    keepsToastsBelowTopBar,
+  } from "#lib/notices/toast-room.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import type { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
@@ -3289,6 +3293,8 @@
             "pointer-events-none opacity-0 android:reader-header-raised",
         ]}
         {...controlEvents}
+        {@attach keepsToastsBelowTopBar}
+        {@attach keepsNoticesOffBar(showsBars && !isTryingPreset)}
       >
         <SharedTooltips isShared={platform === "android" && chrome.isOnPhone}>
           <ReaderTopBar
@@ -3416,6 +3422,9 @@
         inert={coversPage || isTryingPreset}
         {...controlEvents}
         {@attach makesToastRoom}
+        {@attach keepsNoticesOffBar(
+          showsBars && !coversPage && !isTryingPreset,
+        )}
       >
         <ReaderPanel
           pages={book.pages}

@@ -17,11 +17,13 @@
   import { isMenuOpen } from "./open-overlays.svelte";
   import { untilToastsGone } from "./toast-exit";
   import {
+    areBarsOverNotices,
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
     SHEET_BAR_TOAST_ROOM,
     isModalOverNotices,
     SHEET_FOOT_TOAST_ROOM,
+    TOP_BAR_TOAST_ROOM,
   } from "./toast-room";
   import { setUndoShortcut, undoShortcutOn } from "./undo-shortcut";
   import WindowsInfoBars from "./WindowsInfoBars.svelte";
@@ -42,6 +44,7 @@
   const CORNER_BOTTOM = `max(var(--spacing-page-bottom), calc(${SHEET_FOOT} + var(--spacing-md)))`;
   const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), ${SHEET_FOOT}, var(--spacing-safe-bottom))`;
   const BELOW_A_SHEET_BAR = `max(var(--spacing-safe-top), var(${SHEET_BAR_TOAST_ROOM}, 0px))`;
+  const FROM_THE_TOP = `max(calc(${BELOW_A_SHEET_BAR} + var(--native-spacing-notice-top)), calc(var(${TOP_BAR_TOAST_ROOM}, 0px) + var(--spacing-xs)))`;
   const SNACKBAR_BOTTOM = `calc(${ABOVE_EVERY_BAR} - var(${NAVIGATION_TOAST_ROOM}, 0px) + var(--spacing-lg))`;
 
   const PHONE_BOTTOM = {
@@ -74,7 +77,7 @@
   const phoneOffset = $derived({
     left: 0,
     right: 0,
-    top: top ?? `calc(${BELOW_A_SHEET_BAR} + var(--native-spacing-notice-top))`,
+    top: top ?? FROM_THE_TOP,
     bottom: clearOfSheet ?? PHONE_BOTTOM[platform],
   });
   const cornerOffset = $derived({
@@ -108,9 +111,10 @@
   );
 
   const waitsUnderMenu = $derived(
-    platform === "android" &&
-      !isWide.current &&
-      (isMenuOpen() || isModalOverNotices()),
+    areBarsOverNotices() ||
+      (platform === "android" &&
+        !isWide.current &&
+        (isMenuOpen() || isModalOverNotices())),
   );
 
   $effect(() => (waitsUnderMenu ? notices.waitUnderMenu() : undefined));

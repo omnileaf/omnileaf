@@ -27,6 +27,7 @@
     isModalOpen,
   } from "#lib/notices/open-overlays.svelte.ts";
   import {
+    areBarsOverNotices,
     isModalOverNotices,
     setSnackbarRoom,
   } from "#lib/notices/toast-room.ts";
@@ -118,7 +119,9 @@
   const androidPhone = new AndroidPhone();
   /** The reader is a layer of its own and its menus and sheets open inside it, so a notice lies under one only by lying under the reader. */
   const noticeLayer = $derived.by(() => {
-    const isUnder = androidPhone.isOn && (isMenuOpen() || isModalOverNotices());
+    const isUnder =
+      areBarsOverNotices() ||
+      (androidPhone.isOn && (isMenuOpen() || isModalOverNotices()));
     return isUnder ? "z-behind" : "z-notice";
   });
   const readerFoot = $derived(
