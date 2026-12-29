@@ -224,7 +224,7 @@
     const top = place.top - row.topFor(place.size * scale) / scale;
     return { top, bottom: top + window.innerHeight / scale };
   });
-  const shown: Shown | undefined = $derived.by(() => {
+  function shownWith(rowsAhead: Lead): Shown | undefined {
     const { rows } = laidOut;
     if (measure === undefined || rows === undefined) {
       return undefined;
@@ -233,7 +233,7 @@
     const { start, end, before, size } = stackWindow(
       rows,
       drawnAround,
-      keeping === undefined ? lead : LEAD_AT_REST,
+      rowsAhead,
       { shift, keepsNearest: columns === 1 },
     );
     return {
@@ -242,7 +242,10 @@
       before,
       size,
     };
-  });
+  }
+  const shown: Shown | undefined = $derived(
+    shownWith(keeping === undefined ? lead : LEAD_AT_REST),
+  );
   const drawn: DrawnRange = $derived(
     shown ?? { start: 0, end: Math.min(items.length, ITEMS_BEFORE_MEASURING) },
   );
@@ -407,6 +410,8 @@
     const next = leadTo(now);
     if (next.above !== lead.above || next.below !== lead.below) {
       lead = next;
+    }
+    if (now.top !== seen.top) {
       dropLeadAtRest();
     }
     seen = now;
@@ -420,8 +425,27 @@
     stopWaitingToDropLead = isRestingLead(lead)
       ? undefined
       : afterScrolling(() => {
-          lead = LEAD_AT_REST;
+          if (!isDrawnAhead(document.activeElement)) {
+            lead = LEAD_AT_REST;
+          }
         });
+  }
+
+  /** Whether an element is in one of the rows that go once the page rests, which would take the focus with them. */
+  function isDrawnAhead(element: Element | null): boolean {
+    const atRest = shownWith(LEAD_AT_REST);
+    if (list === null || element === null || atRest === undefined) {
+      return false;
+    }
+    const offset = [...list.children].findIndex((row) => row.contains(element));
+    const index = drawn.start + offset;
+    return offset !== -1 && (index < atRest.start || index >= atRest.end);
+  }
+
+  function dropLeadAsFocusLeaves({ relatedTarget }: FocusEvent): void {
+    if (!(relatedTarget instanceof Element && isDrawnAhead(relatedTarget))) {
+      dropLeadAtRest();
+    }
   }
 
   /** Asks for more items as the page moves on past the start of the list, and not before, so a list at rest reads no more than it shows. */
@@ -1090,6 +1114,7 @@
     aria-label={label}
     class={["grid", className]}
     {style}
+    onfocusout={dropLeadAsFocusLeaves}
   >
     {#each drawnItems as item, offset (key(item))}
       <li
