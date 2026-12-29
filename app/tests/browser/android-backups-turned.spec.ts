@@ -475,6 +475,29 @@ test.describe(
             await expect(backupsRow(page)).toHaveCount(0);
             expect(await emptyFrames()).toEqual([]);
           });
+
+          test(`one Back leaves the Settings that ${window} opened over ${name}`, async ({
+            page,
+          }) => {
+            await page.goto("/");
+            await page
+              .getByRole("navigation")
+              .getByRole("link", { name: "Settings" })
+              .tap();
+            await expect(page).toHaveURL(/\/settings$/u);
+            await backupsRow(page).tap();
+            await expect(button(page, "Back up now")).toBeEnabled();
+            await open(page, held);
+            await page.setViewportSize(size);
+            await expect(backupsRow(page)).toHaveCount(0);
+            await expect(
+              page.getByRole("link", { name: /Privacy and security/u }).first(),
+            ).toBeVisible();
+
+            await pressBack(page);
+
+            await expect(page).toHaveURL(/:\d+\/$/u);
+          });
         }
       }
 
