@@ -620,6 +620,7 @@
     }),
   );
   let isSettingsOpen = $state(false);
+  let areSettingsOverGuidance = $state(false);
   let readerHeight = $state(0);
   let safeTop = $state(0);
   let settingsHeight = $state(0);
@@ -1150,9 +1151,9 @@
     };
   });
 
-  /** A preset can hide the guidance while it's tried, which must not move its way back above the open settings. */
+  /** The open settings can hide the guidance and bring it back, which must not move its way back above theirs. */
   const guidanceTakesBack = $derived(
-    showsGuidance || (isTryingPreset && pageMode !== "full"),
+    isSettingsOpen ? areSettingsOverGuidance : showsGuidance,
   );
 
   $effect(() =>
@@ -1174,6 +1175,7 @@
   function fullPage(): void {
     guided = false;
     splitSpread = false;
+    areSettingsOverGuidance = false;
     heading?.focus({ preventScroll: true });
   }
 
@@ -1385,6 +1387,9 @@
       leavePreset({ settings, reading });
     }
     const closingSheet = !isOpen && isSettingsOpen && chrome.isOnPhone;
+    if (isOpen && !isSettingsOpen) {
+      areSettingsOverGuidance = showsGuidance;
+    }
     isSettingsOpen = isOpen;
     holdControls(isOpen);
     if (closingSheet) {

@@ -25,6 +25,7 @@ const VIEWS = [
   { view: "Split spread", goesOn: true },
 ] as const;
 const HALFWAY = 0.5;
+const SCREENSHOT_MODE_KEYS = "Control+Shift+H";
 
 type View = (typeof VIEWS)[number]["view"];
 
@@ -52,12 +53,19 @@ async function pressControl(control: Locator): Promise<void> {
   await control.click();
 }
 
-async function choose(page: Page, view: View): Promise<void> {
+async function pickFromMore(
+  page: Page,
+  view: View | "Full page",
+): Promise<void> {
   await pressControl(page.getByRole("button", { name: READER_MORE }));
   const more = page.getByRole("dialog").or(page.getByRole("menu")).first();
   await settle(more);
   await more.getByText(view, { exact: true }).click();
   await expect(more).toHaveCount(0);
+}
+
+async function choose(page: Page, view: View): Promise<void> {
+  await pickFromMore(page, view);
   await expect(wayOut(page)).toBeVisible();
 }
 
@@ -73,6 +81,37 @@ async function openSettings(page: Page): Promise<Locator> {
   await expect(settings).toBeVisible();
   await settle(settings);
   return settings;
+}
+
+/** Settings beside a strip offer the mode as a row that opens its own choices, and as a menu elsewhere. */
+async function readAs(
+  page: Page,
+  settings: Locator,
+  mode: "Long strip" | "Left to right",
+): Promise<void> {
+  const name = new RegExp(`^${mode}`, "u");
+  await settings
+    .getByRole("combobox", { name: "Reading mode" })
+    .or(settings.getByRole("button", { name: /^Reading mode/u }))
+    .click();
+  await page
+    .getByRole("option", { name })
+    .or(page.getByRole("radio", { name }))
+    .click();
+  await expect(page.locator("[data-strip]")).toHaveCount(
+    mode === "Long strip" ? 1 : 0,
+  );
+}
+
+async function expectBackClosesSettingsThenTheViewThenTheBook(
+  page: Page,
+  settings: Locator,
+): Promise<void> {
+  expect(await pressBack(page)).toEqual([true]);
+  await expect(settings).toHaveCount(0);
+  await expect(wayOut(page)).toBeVisible();
+  await expectBackLeavesTheView(page);
+  await expectBackLeavesTheBook(page);
 }
 
 async function expectBackLeavesTheView(
@@ -125,12 +164,51 @@ test.describe(
           await choose(page, view);
           const settings = await openSettings(page);
 
-          expect(await pressBack(page)).toEqual([true]);
+          await expectBackClosesSettingsThenTheViewThenTheBook(page, settings);
+        });
 
-          await expect(settings).toHaveCount(0);
-          await expect(wayOut(page)).toBeVisible();
-          await expectBackLeavesTheView(page);
-          await expectBackLeavesTheBook(page);
+        test(`closes settings first when they went to a strip and back over ${view} on ${name}`, async ({
+          page,
+        }) => {
+          await openTheBookOn(page, screen);
+          await choose(page, view);
+          const settings = await openSettings(page);
+
+          await readAs(page, settings, "Long strip");
+          await readAs(page, settings, "Left to right");
+
+          await expectBackClosesSettingsThenTheViewThenTheBook(page, settings);
+        });
+
+        test(`closes settings first when they bring ${view} back from a strip on ${name}`, async ({
+          page,
+        }) => {
+          await openTheBookOn(page, screen);
+          await choose(page, view);
+          await readAs(page, await openSettings(page), "Long strip");
+          expect(await pressBack(page)).toEqual([true]);
+          const settings = await openSettings(page);
+
+          await readAs(page, settings, "Left to right");
+
+          await expectBackClosesSettingsThenTheViewThenTheBook(page, settings);
+        });
+
+        test(`closes settings first when Screenshot mode went on and off over ${view} on ${name}`, async ({
+          page,
+        }) => {
+          await openTheBookOn(page, screen);
+          await choose(page, view);
+          const settings = await openSettings(page);
+
+          for (const said of ["on", "off"]) {
+            await page.keyboard.press(SCREENSHOT_MODE_KEYS);
+            await expect(
+              page.getByText(`Screenshot mode is ${said}`),
+            ).toBeAttached();
+          }
+
+          await expectBackClosesSettingsThenTheViewThenTheBook(page, settings);
         });
       }
 
@@ -209,15 +287,35 @@ test.describe(
       await expectBackLeavesTheBook(page);
     });
 
+    test("closes settings beside the page before a view left and chosen again under them", async ({
+      page,
+    }) => {
+      await openTheBookOn(page, PHONE_SIDEWAYS);
+      await choose(page, "Guided panels");
+      const settings = await openSettings(page);
+      await pickFromMore(page, "Full page");
+      await pickFromMore(page, "Guided panels");
+
+      await expectBackClosesSettingsThenTheViewThenTheBook(page, settings);
+    });
+
+    test("closes settings beside the page before a view chosen after them", async ({
+      page,
+    }) => {
+      await openTheBookOn(page, PHONE_SIDEWAYS);
+      const settings = await openSettings(page);
+      await pickFromMore(page, "Guided panels");
+
+      await expectBackClosesSettingsThenTheViewThenTheBook(page, settings);
+    });
+
     test("leaves the book once its layout has no such view any more", async ({
       page,
     }) => {
       await openTheBookOn(page, PORTRAIT);
       await choose(page, "Guided panels");
       const settings = await openSettings(page);
-      await settings.getByRole("combobox", { name: "Reading mode" }).click();
-      await page.getByRole("option", { name: /^Long strip/u }).click();
-      await expect(page.locator("[data-strip]")).toBeAttached();
+      await readAs(page, settings, "Long strip");
 
       expect(await pressBack(page)).toEqual([true]);
 
