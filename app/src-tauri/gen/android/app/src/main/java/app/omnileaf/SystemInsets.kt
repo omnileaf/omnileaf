@@ -24,20 +24,20 @@ class SystemInsets(
 
     fun attach() {
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
-            val keyboard = insets.getInsets(KEYBOARD)
+            val keyboard = keyboardHeight(insets.getInsets(KEYBOARD).bottom)
             makeRoomFor(keyboard)
-            val aboveKeyboard = insets.inset(0, 0, 0, keyboard.bottom)
+            val aboveKeyboard = insets.inset(0, 0, 0, keyboard)
             val density = webView.resources.displayMetrics.density
-            publish(insetVariablesScript(aboveKeyboard.getInsets(SYSTEM_AREAS), density) + keyboardShownScript(keyboard.bottom > 0))
+            publish(insetVariablesScript(aboveKeyboard.getInsets(SYSTEM_AREAS), density) + keyboardShownScript(keyboard > 0))
             ViewCompat.onApplyWindowInsets(webView, aboveKeyboard)
         }
         ViewCompat.requestApplyInsets(webView)
     }
 
     /** An edge-to-edge window is not resized for the keyboard, so the WebView is shortened to end above it. */
-    private fun makeRoomFor(keyboard: Insets) {
-        if (webView.marginBottom != keyboard.bottom) {
-            webView.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = keyboard.bottom }
+    private fun makeRoomFor(keyboard: Int) {
+        if (webView.marginBottom != keyboard) {
+            webView.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = keyboard }
         }
     }
 
@@ -49,6 +49,9 @@ class SystemInsets(
         webView.evaluateJavascript(script, null)
     }
 }
+
+/** Android measures the keyboard below zero for a moment while the window turns, and a page cannot be inset by that. */
+internal fun keyboardHeight(measured: Int): Int = measured.coerceAtLeast(0)
 
 internal fun insetVariablesScript(
     areas: Insets,

@@ -17,4 +17,10 @@ class SystemInsetsTest {
 
         assertEquals("document.documentElement.toggleAttribute('data-keyboard-shown',false);", script)
     }
+
+    @Test
+    fun `takes no height from a keyboard Android measures below zero while the window turns`() {
+        assertEquals(0, keyboardHeight(measured = -148))
+        assertEquals(206, keyboardHeight(measured = 206))
+    }
 }
