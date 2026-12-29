@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import { adbShell } from "./android-settings.ts";
+import { bringAppBack } from "./app-in-background.ts";
 import {
   clickRowOfPage,
   describeOnEmulator,
@@ -11,11 +12,11 @@ import {
   addSampleLibraryFromFiles,
   withSampleLibraryOnDevice,
 } from "./files-sample-library.ts";
+import { waitForAppFocus } from "./recents.ts";
 import { ELEMENT_TIMEOUT_MS, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 360_000;
 const SCAN_TIMEOUT_MS = 60_000;
-const BACK_KEY = 4;
 const FOLDER_TYPE = "vnd.android.document/directory";
 const FOCUSED_PACKAGE = /mCurrentFocus=Window\{\S+ \S+ ([\w.]+)\//;
 const SYSTEM_CHOOSER = "android";
@@ -76,10 +77,9 @@ describeOnEmulator("a linked folder that looks empty", (appSession) => {
             .poll(focusedPackage, { timeout: ELEMENT_TIMEOUT_MS })
             .toBe(files);
         } finally {
-          await appSession().runMobileCommand("pressKey", {
-            keycode: BACK_KEY,
-          });
+          await bringAppBack(appSession());
         }
+        await waitForAppFocus(true);
         expect(await shownPage(appSession(), "Library")).toBe("Library");
       }),
   );

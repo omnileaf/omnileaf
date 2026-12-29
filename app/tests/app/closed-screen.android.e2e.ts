@@ -16,6 +16,7 @@ import {
   clickRowOfPage,
   describeOnEmulator,
   openLibraryPage,
+  shownPage,
 } from "./app-session.ts";
 import {
   BOOKS_TO_SCAN,
@@ -54,7 +55,6 @@ const SLOW_CLOSE_MS = 2_000;
 const SLOW_CLOSE = `${ANDROID_TEST_APP_ID}/app.omnileaf.SlowCloseReceiver`;
 /** What `am broadcast` prints once a receiver has answered with `RESULT_OK`. */
 const BROADCAST_TAKEN = "result=-1";
-const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
 const ROUNDS = 3;
 const HELD_SCREENS = /\bActivities:\s+(\d+)/u;
 /** Tauri's plugins keep the first screen, which they were made with, beside the one that shows. */
@@ -117,7 +117,7 @@ async function closeSlowly(): Promise<void> {
 async function goBackFromTheBook(session: Session): Promise<void> {
   await press(session, BACK_KEY);
   await press(session, BACK_KEY);
-  await session.waitFor(LIBRARY_HEADING);
+  await shownPage(session, "Library");
 }
 
 async function screens(): Promise<number> {
@@ -140,7 +140,7 @@ async function waitForNoScreen(): Promise<void> {
 /** Leaves from the first page, where Back closes the app's only screen for good. */
 async function closeTheScreen(session: Session): Promise<void> {
   await openLibraryPage(session);
-  await session.waitFor(LIBRARY_HEADING);
+  await shownPage(session, "Library");
   await press(session, BACK_KEY);
   await waitForNoScreen();
 }
@@ -181,7 +181,7 @@ async function putTheLibraryBack(): Promise<void> {
 /** Opens the app while its last screen is still closing, which a slow phone takes long over, and waits for that one to go. */
 async function reopenBeforeTheLastScreenGoes(session: Session): Promise<void> {
   await openLibraryPage(session);
-  await session.waitFor(LIBRARY_HEADING);
+  await shownPage(session, "Library");
   const scaleBefore = await transitionScale.read();
   await transitionScale.put(SLOW_TRANSITIONS);
   try {
@@ -223,7 +223,7 @@ describeOnEmulator("a closed screen", (appSession) => {
 
   async function addBooksToScan(parent: DocumentsFixture): Promise<void> {
     await openLibraryPage(appSession());
-    await appSession().waitFor(LIBRARY_HEADING);
+    await shownPage(appSession(), "Library");
     await appSession().run(ASK_FOR_A_FOLDER);
     await pickSampleLibrary(appSession(), {
       name: booksToScan,
@@ -405,7 +405,7 @@ describeOnEmulator("a closed screen", (appSession) => {
 
       for (let round = 0; round < ROUNDS; round += 1) {
         await openLibraryPage(appSession());
-        await appSession().waitFor(LIBRARY_HEADING);
+        await shownPage(appSession(), "Library");
         await closeSlowly();
         await appSession().run(ASK_THE_PHONE);
         await press(appSession(), BACK_KEY);

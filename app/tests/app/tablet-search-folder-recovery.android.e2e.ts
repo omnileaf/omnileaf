@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 
 import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
-import { describeOnEmulator } from "./app-session.ts";
+import { describeOnEmulator, shownPage } from "./app-session.ts";
 import {
   addSampleLibraryFromFiles,
   cancelFilesPicker,
@@ -14,7 +14,6 @@ import {
   ELEMENT_TIMEOUT_MS,
   type KeySource,
   type Session,
-  xpath,
 } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 360_000;
@@ -30,7 +29,6 @@ const RESULTS = 'ul[aria-label="Series found"]';
 const DISCONNECTED_RESULT = `${RESULTS} button[aria-label^="${TITLE}"][aria-label$="Not connected"]`;
 const FIND_FOLDER = `${RESULTS} button[aria-label="Find the folder for ${TITLE}"]`;
 const CONNECTED_RESULT = `${RESULTS} a[aria-label^="${TITLE}"]`;
-const SERIES_HEADING = xpath(`//main//h1[normalize-space()='${TITLE}']`);
 
 const ARROW_DOWN = "\uE015";
 const CONTROL = "\uE009";
@@ -171,7 +169,7 @@ describeOnEmulator("Android tablet search folder recovery", (appSession) => {
         await pressKeys(session, [ARROW_DOWN]);
         await waitForFocus(session, CONNECTED_RESULT);
         await pressKeys(session, [ENTER]);
-        await session.waitFor(SERIES_HEADING);
+        await shownPage(session, TITLE);
       });
     },
   );

@@ -18,6 +18,7 @@ import {
 } from "./failed-screen.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { keepTaps } from "./last-taps.ts";
+import { pageTitle, TITLE_WHOLE_AT_TOP } from "./page-title.ts";
 import { scrollPage } from "./scroll-page.ts";
 import { followSimulatorWindow } from "./simulator-window.ts";
 import {
@@ -67,11 +68,14 @@ export async function clickRowOfPage(
 export async function shownPage(
   session: Session,
   title: string,
+  timeoutMs = ELEMENT_TIMEOUT_MS,
 ): Promise<string> {
-  const heading = await session.waitFor(
-    xpath(`//main//h1[normalize-space()='${title}']`),
+  const shown = await session.waitFor(pageTitle(title), timeoutMs);
+  await session.waitUntil(
+    TITLE_WHOLE_AT_TOP,
+    `the title "${title}" whole at the top of its page`,
   );
-  return heading.text();
+  return shown.text();
 }
 
 export async function openSettingsPage(

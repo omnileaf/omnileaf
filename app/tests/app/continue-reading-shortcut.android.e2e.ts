@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { describeOnEmulator } from "./app-session.ts";
+import { describeOnEmulator, shownPage } from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { chooseOnTheIcon } from "./icon-action-intent.ts";
 import { followRestartedApp } from "./restarted-app.ts";
@@ -9,11 +9,10 @@ import {
   pageCounterAt,
   readSampleBookToPage,
 } from "./sample-book.ts";
-import { ELEMENT_TIMEOUT_MS, xpath } from "./webdriver.ts";
+import { ELEMENT_TIMEOUT_MS } from "./webdriver.ts";
 
 const SAVED_PAGE = 3;
 const BACK_KEY = 4;
-const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
 
 describeOnEmulator("continue reading shortcut", (appSession) => {
   useSampleLibraryFromFiles(appSession);
@@ -22,7 +21,7 @@ describeOnEmulator("continue reading shortcut", (appSession) => {
     await readSampleBookToPage(appSession(), SAVED_PAGE);
     await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
     await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
-    await appSession().waitFor(LIBRARY_HEADING);
+    await shownPage(appSession(), "Library");
 
     await chooseOnTheIcon("continueReading");
     await followRestartedApp(appSession());

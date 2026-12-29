@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import { pageTitle, TITLE_WHOLE_AT_TOP } from "../app/page-title.ts";
 import {
   boxOf,
   expect,
@@ -118,10 +119,44 @@ function opacityOf(locator: Locator): Promise<number> {
   );
 }
 
+/** The least scroll that takes the whole title under the bar. */
+async function scrollThatFolds(page: Page, title: string): Promise<number> {
+  return Math.ceil(
+    (await footOf(largeTitle(page, title))) - (await footOf(bar(page))),
+  );
+}
+
 async function scrollTo(page: Page, top: number): Promise<void> {
   await page.getByRole("main").evaluate((main, to) => {
     main.scrollTo({ top: to });
   }, top);
+}
+
+/** What a device test finds of a page's title, leaving out what its driver counts as hidden for being see-through. */
+async function titlesFoundOnDevice(
+  page: Page,
+  title: string,
+): Promise<string[]> {
+  return page.locator(`xpath=${pageTitle(title).value}`).evaluateAll((found) =>
+    found
+      .filter((element) => {
+        for (
+          let part: Element | null = element;
+          part !== null;
+          part = part.parentElement
+        ) {
+          if (getComputedStyle(part).opacity === "0") {
+            return false;
+          }
+        }
+        return true;
+      })
+      .map((element) => element.localName),
+  );
+}
+
+function isTitleWholeAtTop(page: Page): Promise<unknown> {
+  return page.evaluate(`(() => { ${TITLE_WHOLE_AT_TOP} })()`);
 }
 
 /** How often the page asks where its title is while a finger flicks on, one scroll each frame. */
@@ -160,6 +195,18 @@ test("asks nothing about the library's title during a flick once it has gone", a
   await expect.poll(() => opacityOf(heading)).toBeCloseTo(HALF, ONE_DIGIT);
 });
 
+test("a device test tells a title folded away at the top of its page", async ({
+  page,
+}) => {
+  await open(page, "/", "Library");
+
+  await largeTitle(page, "Library").evaluate((heading) => {
+    heading.style.opacity = "0";
+  });
+
+  expect(await isTitleWholeAtTop(page)).toBe(false);
+});
+
 for (const { route, title, isPhoneOnly = false } of LARGE_TITLES) {
   test(`cuts the large title off at the bar's foot and fades it into the bar on ${route}`, async ({
     page,
@@ -193,6 +240,22 @@ for (const { route, title, isPhoneOnly = false } of LARGE_TITLES) {
     await expect(heading).toHaveCSS("opacity", "1");
     await expect(heading).toHaveCSS("clip-path", "none");
     await expect(barTitle(page, title)).toHaveCSS("opacity", "0");
+  });
+
+  test(`shows a device test one title on ${route}, on the page and then in the bar, and a screen reader one heading`, async ({
+    page,
+  }) => {
+    await open(page, route, title);
+    const headings = page.getByRole("heading", { level: 1 });
+    expect(await titlesFoundOnDevice(page, title)).toEqual(["h1"]);
+    expect(await isTitleWholeAtTop(page)).toBe(true);
+
+    await scrollTo(page, await scrollThatFolds(page, title));
+
+    await expect.poll(() => titlesFoundOnDevice(page, title)).toEqual(["span"]);
+    expect(await isTitleWholeAtTop(page)).toBe(true);
+    await expect(headings).toHaveCount(1);
+    await expect(headings).toHaveAccessibleName(title);
   });
 
   test(`cuts the large title off without a fade on ${route} with Navigation animations off`, async ({
