@@ -515,6 +515,56 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(direction).toHaveCSS("font-weight", "510");
   });
 
+  test("lays the iPhone's back, actions, quick settings and pages on one reader glass", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "ios") {
+      test.skip();
+      return;
+    }
+    await openBook(page);
+
+    const glass = await page.getByRole("main").evaluate((reader) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--native-color-reader-bar-fill)";
+      reader.append(probe);
+      const colour = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return colour;
+    });
+    const surfaces = [
+      page.getByRole("link", { name: /^Back to/ }),
+      readerActions(page),
+      quickSettings(page),
+      page.getByRole("group", { name: "Pages" }),
+    ];
+
+    expect(glass).toBe("rgba(0, 0, 0, 0.55)");
+    for (const surface of surfaces) {
+      await expect(surface).toHaveCSS("background-color", glass);
+    }
+  });
+
+  test("draws the iPhone's page slider thumb as a 38 by 24 white pill", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "ios") {
+      test.skip();
+      return;
+    }
+    await openBook(page);
+
+    const thumb = page
+      .getByRole("group", { name: "Pages" })
+      .locator("[data-progress-thumb]");
+    const drawn = await boxOf(thumb);
+
+    expect([drawn.width, drawn.height]).toEqual([38, 24]);
+    await expect(thumb).toHaveCSS("background-color", "oklch(1 0 0)");
+  });
+
   test("lets a tap beside or between the iPhone's bottom capsules reach the page", async ({
     page,
     platform,

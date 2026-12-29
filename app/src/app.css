@@ -2916,6 +2916,21 @@
   @apply reader-slider-end-dot;
 }
 
+@utility reader-pill-fill {
+  inline-size: calc(
+    var(--progress) * (100% - var(--spacing-native-slider-thumb)) +
+      var(--spacing-native-slider-thumb) / 2
+  );
+}
+
+@utility reader-pill-thumb {
+  inset-inline-start: calc(
+    var(--progress) * (100% - var(--spacing-native-slider-thumb))
+  );
+  block-size: var(--spacing-native-slider-thumb-block);
+  inline-size: var(--spacing-native-slider-thumb);
+}
+
 @utility reader-progress-thumb {
   --reader-thumb: var(--spacing-lg);
   inset-inline-start: calc(var(--progress) * (100% - var(--reader-thumb)));
