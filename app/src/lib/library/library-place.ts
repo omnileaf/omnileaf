@@ -686,15 +686,15 @@ export class LibraryPlace {
     );
   }
 
-  /** Looks from a task the next frame queues, by when that frame is drawn and measuring it costs no layout. */
+  /** Looks from a task the next frame queues, by when that frame is drawn and measuring it costs no layout, and again for anything that moves before a late task has run. */
   #seeOnceDrawn(): void {
     if (this.#isToBeSeen) {
       return;
     }
     this.#isToBeSeen = true;
     requestAnimationFrame(() => {
+      this.#isToBeSeen = false;
       setTimeout(() => {
-        this.#isToBeSeen = false;
         if (this.#screen !== undefined && this.#sizeSeen === windowSize()) {
           this.#seen = this.#screenfulNow(this.#screen) ?? this.#seen;
         }
