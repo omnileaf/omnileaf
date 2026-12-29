@@ -4,16 +4,26 @@ import { adbShell } from "./android-settings.ts";
 import { cardVolumeIn, insertSdCard } from "./sd-card.ts";
 
 const PAST_EVERY_WAIT_MS = 60_000;
+const A_WHILE_MS = 5_000;
 const DISK = "disk:7,288";
+const CARD_MOUNTED = "public:7,289 mounted 6BE3-0AFC";
+const TOUCH =
+  /^mkdir -p (?<folder>\/storage\/6BE3-0AFC\/Documents) && touch (?<file>\k<folder>\/\S+)$/;
+const NOT_YET = "Operation not permitted";
+const READ_ONLY = "Read-only file system";
 
 vi.mock("./android-settings.ts", () => ({ adbShell: vi.fn() }));
 
-const emulator = { disks: "", volumes: "" };
+const emulator = { disks: "", volumes: "", newFiles: "", removals: "" };
+const files = new Set<string>();
 const changes: string[] = [];
 
 beforeEach(() => {
   emulator.disks = "";
   emulator.volumes = "";
+  emulator.newFiles = "";
+  emulator.removals = "";
+  files.clear();
   changes.length = 0;
   vi.mocked(adbShell).mockImplementation((...command: readonly string[]) => {
     const asked = command.join(" ");
@@ -22,6 +32,21 @@ beforeEach(() => {
     }
     if (asked === "sm list-volumes public") {
       return Promise.resolve(emulator.volumes);
+    }
+    const touched = TOUCH.exec(asked)?.groups?.["file"];
+    if (touched !== undefined) {
+      if (emulator.newFiles !== "") {
+        return Promise.reject(new Error(`touch: ${emulator.newFiles}`));
+      }
+      files.add(touched);
+      return Promise.resolve("");
+    }
+    if (command[0] === "rm") {
+      if (emulator.removals !== "") {
+        return Promise.reject(new Error(`rm: ${emulator.removals}`));
+      }
+      files.delete(command[1] ?? "");
+      return Promise.resolve("");
     }
     changes.push(asked);
     if (asked === "sm set-virtual-disk true") {
@@ -77,7 +102,7 @@ test("takes the card out and forgets it when it was formatted but not mounted in
 });
 
 test("takes the card out and forgets it once a test is done with it, though it is unmounted by then", async () => {
-  emulator.volumes = "public:7,289 mounted 6BE3-0AFC";
+  emulator.volumes = CARD_MOUNTED;
   const card = await insertSdCard();
   emulator.volumes = "public:7,289 unmounted null";
 
@@ -87,4 +112,53 @@ test("takes the card out and forgets it once a test is done with it, though it i
     "sm set-virtual-disk false",
     "sm forget 6BE3-0AFC",
   ]);
+});
+
+test("hands a card over only once it takes new files, though it is mounted before, and leaves none on it", async () => {
+  vi.useFakeTimers();
+  emulator.volumes = CARD_MOUNTED;
+  emulator.newFiles = NOT_YET;
+  const handedOver = vi.fn();
+
+  const inserted = insertSdCard().then(handedOver);
+  await vi.advanceTimersByTimeAsync(A_WHILE_MS);
+  expect(handedOver).not.toHaveBeenCalled();
+
+  emulator.newFiles = "";
+  await vi.advanceTimersByTimeAsync(A_WHILE_MS);
+  await inserted;
+  expect(handedOver).toHaveBeenCalledOnce();
+  expect(files).toEqual(new Set());
+});
+
+test("puts a card back in only once it takes new files again, and leaves none on it", async () => {
+  vi.useFakeTimers();
+  emulator.volumes = CARD_MOUNTED;
+  const card = await insertSdCard();
+  emulator.newFiles = NOT_YET;
+  const backIn = vi.fn();
+
+  const putBack = card.putBackIn().then(backIn);
+  await vi.advanceTimersByTimeAsync(A_WHILE_MS);
+  expect(backIn).not.toHaveBeenCalled();
+
+  emulator.newFiles = "";
+  await vi.advanceTimersByTimeAsync(A_WHILE_MS);
+  await putBack;
+  expect(backIn).toHaveBeenCalledOnce();
+  expect(files).toEqual(new Set());
+});
+
+test("says at once why a card won't take a file, when it isn't that Android has yet to be ready", async () => {
+  emulator.volumes = CARD_MOUNTED;
+  emulator.newFiles = READ_ONLY;
+
+  await expect(insertSdCard()).rejects.toThrow(READ_ONLY);
+});
+
+test("fails when its own file can't be taken off the card again", async () => {
+  emulator.volumes = CARD_MOUNTED;
+  emulator.removals = READ_ONLY;
+
+  await expect(insertSdCard()).rejects.toThrow(READ_ONLY);
 });

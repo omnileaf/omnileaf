@@ -7,6 +7,7 @@ import { pollUntil } from "./webdriver.ts";
 const CARD_TIMEOUT_MS = 30_000;
 const MOUNTED = "mounted";
 const NO_UUID = "null";
+const REFUSED = "Operation not permitted";
 
 interface CardVolume {
   readonly id: string;
@@ -29,6 +30,10 @@ export function cardVolumeIn(listing: string): CardVolume | undefined {
     : { id, state, uuid };
 }
 
+function documentsOn(uuid: string): string {
+  return `/storage/${uuid}/Documents`;
+}
+
 async function listedVolume(): Promise<CardVolume | undefined> {
   return cardVolumeIn(await adbShell("sm", "list-volumes", "public"));
 }
@@ -47,6 +52,30 @@ async function volumeWhen(
   );
 }
 
+async function tookFile(folder: string, file: string): Promise<boolean> {
+  try {
+    await adbShell("mkdir", "-p", folder, "&&", "touch", file);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes(REFUSED)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** Android calls a card mounted before its media provider has it, and until then the provider refuses new files on it. */
+async function takingFiles({ uuid }: CardVolume): Promise<void> {
+  const folder = documentsOn(uuid);
+  const file = `${folder}/omnileaf-e2e-${randomUUID()}`;
+  await pollUntil(
+    async () => (await tookFile(folder, file)) || undefined,
+    CARD_TIMEOUT_MS,
+    "the SD card to take a new file",
+  );
+  await adbShell("rm", file);
+}
+
 async function insertedDisk(): Promise<string> {
   await adbShell("sm", "set-virtual-disk", "true");
   return pollUntil(
@@ -58,10 +87,12 @@ async function insertedDisk(): Promise<string> {
 
 async function formattedCard(): Promise<CardVolume> {
   await adbShell("sm", "partition", await insertedDisk(), "public");
-  return volumeWhen(
+  const volume = await volumeWhen(
     ({ state, uuid }) => state === MOUNTED && uuid !== NO_UUID,
     "the virtual SD card to be mounted",
   );
+  await takingFiles(volume);
+  return volume;
 }
 
 /** Android keeps a record of every card it has formatted until it is told to forget it, and lists the card's UUID only while its disk is attached. */
@@ -82,7 +113,7 @@ function cardOf(volume: CardVolume): SdCard {
     createFolder: async () => {
       const fixtureId = randomUUID();
       const name = `Omnileaf E2E ${fixtureId}`;
-      const path = `/storage/${uuid}/Documents/${name}`;
+      const path = `${documentsOn(uuid)}/${name}`;
       await adbShell("mkdir", "-p", `'${path}'`);
       return {
         id: fixtureId,
@@ -106,6 +137,7 @@ function cardOf(volume: CardVolume): SdCard {
         ({ state }) => state === MOUNTED,
         "the SD card to be in",
       );
+      await takingFiles(volume);
     },
     remove: () => removeCard(volume),
   };
