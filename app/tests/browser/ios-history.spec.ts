@@ -33,6 +33,9 @@ const TWO_LINE_ROW = 72;
 const BAR_WIDTH = 120;
 const TOUCH_TARGET = 44;
 const NARROW_PHONE = { width: 320, height: 700 };
+const SHORT_SWIPE = 0.3;
+const FULL_SWIPE = 0.7;
+const FINGER_STEPS = 6;
 
 const TODAYS_BOOK = entry(4, "2026-10-08T21:40:00Z", {
   state: "page",
@@ -113,6 +116,34 @@ function wayBack(page: Page): Locator {
   return page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Back to History" });
+}
+
+function removeButton(page: Page, number: number): Locator {
+  return page.getByRole("button", {
+    name: `Remove ${seriesTitle(number)}, Volume ${String(number)} from History`,
+  });
+}
+
+/** Drags a finger along a row toward its start, as WebKit takes no real touch from a test. */
+async function swipe(row: Locator, share: number): Promise<void> {
+  const target = row.locator("[data-swiped]");
+  const box = await boxOf(target);
+  const at = (moved: number) => ({
+    pointerType: "touch",
+    pointerId: 7,
+    isPrimary: true,
+    clientX: box.x + box.width * 0.9 + moved,
+    clientY: box.y + box.height / 2,
+  });
+  const across = -box.width * share;
+  await target.dispatchEvent("pointerdown", at(0));
+  for (let step = 1; step <= FINGER_STEPS; step += 1) {
+    await target.dispatchEvent(
+      "pointermove",
+      at((across * step) / FINGER_STEPS),
+    );
+  }
+  await target.dispatchEvent("pointerup", at(across));
 }
 
 async function openHistory(page: Page): Promise<void> {
@@ -357,6 +388,85 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       const field = await boxOf(searchField(page).locator(".."));
       expect(row.y + row.height).toBeLessThanOrEqual(field.y);
       expect(field.x + field.width).toBeLessThanOrEqual(
+        NARROW_PHONE.width - PAGE_EDGE,
+      );
+    });
+  });
+
+  test.describe("removing a row by a swipe", () => {
+    test.use({
+      backend: async ({ backend }, use) => {
+        await use(changing(backend, BOOKS));
+      },
+    });
+
+    test("uncovers Remove by a short swipe, and takes the book out from it", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await swipe(rowOf(page, 7), SHORT_SWIPE);
+      const remove = removeButton(page, 7);
+      await settle(rowOf(page, 7));
+
+      await expect(remove).toHaveText("Remove");
+      await expect(page).toHaveURL(/\/history$/u);
+      expect((await targetOf(remove)).height).toBeGreaterThanOrEqual(
+        TOUCH_TARGET,
+      );
+      await remove.tap();
+
+      await expect(rowOf(page, 7)).toHaveCount(0);
+      await page.getByRole("button", { name: "Undo" }).tap();
+      await expect(rowOf(page, 7)).toHaveCount(1);
+    });
+
+    test("takes the book out by a full swipe, and offers Undo", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await swipe(rowOf(page, 7), FULL_SWIPE);
+
+      await expect(rowOf(page, 7)).toHaveCount(0);
+      await expect(rowOf(page, 4)).toHaveCount(1);
+      await expect(page.getByText("Removed from History")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    });
+
+    test("uncovers Remove for a screen reader or a keyboard that reaches it", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const remove = removeButton(page, 7);
+
+      await remove.focus();
+      await settle(rowOf(page, 7));
+
+      const uncovered = await remove.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const top = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        return top !== null && button.contains(top);
+      });
+      expect(uncovered).toBe(true);
+      expect(await accessibilityViolations(page)).toEqual([]);
+      await page.keyboard.press("Enter");
+      await expect(rowOf(page, 7)).toHaveCount(0);
+    });
+
+    test("keeps Remove inside a narrow phone at the largest text", async ({
+      page,
+    }) => {
+      await page.setViewportSize(NARROW_PHONE);
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await openHistory(page);
+      await swipe(rowOf(page, 7), SHORT_SWIPE);
+      await settle(rowOf(page, 7));
+
+      const box = await boxOf(removeButton(page, 7));
+      expect(box.x).toBeGreaterThanOrEqual(PAGE_EDGE);
+      expect(box.x + box.width).toBeLessThanOrEqual(
         NARROW_PHONE.width - PAGE_EDGE,
       );
     });

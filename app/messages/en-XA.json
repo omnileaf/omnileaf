@@ -920,6 +920,7 @@
   "history_clear": "⟦Çļéáŕ Ĥíšţöŕý······⟧",
   "history_cleared": "⟦Ĥíšţöŕý çļéáŕéð······⟧",
   "history_remove": "⟦Ŕéɱöṽé ƒŕöɱ Ĥíšţöŕý········⟧",
+  "history_remove_named": "⟦Ŕéɱöṽé {series}, {book} ƒŕöɱ Ĥíšţöŕý···············⟧",
   "history_remove_shortcut": "⟦Ðéļ··⟧",
   "history_removed": "⟦Ŕéɱöṽéð ƒŕöɱ Ĥíšţöŕý········⟧",
   "history_remove_failed": "⟦Çöûļðñ’ţ ŕéɱöṽé íţ ƒŕöɱ Ĥíšţöŕý. Ţŕý áĝáíñ.··················⟧",

@@ -80,6 +80,7 @@
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { ANDROID_SEARCH_VIEW, IOS_SEARCH } from "#lib/search/search-look.ts";
+  import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
   import { numberedNames } from "#lib/series-sections/book-number-words.ts";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import { shortcut } from "#lib/shortcut.ts";
@@ -126,6 +127,7 @@
   const headingId = $props.id();
   const android = new AndroidPhone();
   const ios = new IosPhone();
+  const swipe = new RowSwipe((side) => side === "towardStart");
   const goToLibraryLook = $derived.by(() => {
     if (ios.isOn) {
       return variantClasses("primary", "large", false, platform);
@@ -728,6 +730,7 @@
                 {isTextEnlarged}
                 {actions}
                 look={entryLook}
+                swipe={ios.isOn ? swipe : undefined}
               />
             {/each}
           </ul>

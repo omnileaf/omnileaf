@@ -920,6 +920,7 @@
   "history_clear": "Clear History",
   "history_cleared": "History cleared",
   "history_remove": "Remove from History",
+  "history_remove_named": "Remove {series}, {book} from History",
   "history_remove_shortcut": "Del",
   "history_removed": "Removed from History",
   "history_remove_failed": "Couldn’t remove it from History. Try again.",
