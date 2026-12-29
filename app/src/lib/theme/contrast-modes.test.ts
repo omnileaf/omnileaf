@@ -98,6 +98,7 @@ const ANDROID_RISING: readonly Pair[] = [
   ["on-tab-pill", "tab-pill"],
   ["on-button-secondary", "button-secondary"],
   ["on-jump-current", "jump-current"],
+  ["on-menu-chosen", "menu-chosen"],
   ["on-cover-badge", "cover-badge"],
   ["--color-on-chip", "--color-chip"],
   ["--text-color-accent", "--color-accent-soft"],
@@ -239,6 +240,27 @@ for (const { platform, contrast, marks } of RAISED_CONTRAST_CASES) {
           withoutContrast[index] ?? Number.POSITIVE_INFINITY,
         );
       });
+    });
+  }
+}
+
+for (const { platform, contrast } of CASES) {
+  for (const theme of THEMES) {
+    test(`keeps the words of a chosen menu item readable while it is pressed on ${platform} in ${theme} with ${contrast ?? "standard"} contrast`, () => {
+      followCorePlatform(platform);
+      document.documentElement.dataset.theme = theme;
+      followDisplayModes({ contrast, transparency: undefined });
+
+      const [red = 0, green = 0, blue = 0] = paint([
+        "--background",
+        "menu",
+        "menu-chosen",
+        "row-pressed",
+      ]);
+
+      expect(
+        ratio(channels("on-menu-chosen"), [red, green, blue]),
+      ).toBeGreaterThanOrEqual(TEXT_RATIO);
     });
   }
 }

@@ -86,7 +86,7 @@ test("lights an iOS menu row in the pressed fill without recolouring its words",
 
 test.each<[Platform, string, string]>([
   ["ios", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.05)"],
-  ["android", "rgb(192, 251, 255)", "rgba(44, 53, 46, 0.1)"],
+  ["android", "rgb(208, 232, 215)", "rgba(44, 53, 46, 0.1)"],
 ])(
   "lays %s's pressed fill over the chosen item when it is highlighted",
   async (platform, chosenFill, pressedFill) => {
@@ -334,15 +334,16 @@ test("keeps an Android tablet's menu icons at 16 in the label's ink", async () =
   );
 });
 
-test("fills Android's chosen item with the tertiary pill and shows only its check", async () => {
+test("fills Android's chosen item with the green container and shows only its check", async () => {
   await page.viewport(PHONE.width, PHONE.height);
 
   const menu = await openMenuOn("android", "light");
   const [rule] = rules(menu);
   const grid = radio("Grid");
 
-  expect(style(grid).backgroundColor).toBe("rgb(192, 251, 255)");
-  expect(style(grid).color).toBe("rgb(39, 98, 102)");
+  expect(style(grid).backgroundColor).toBe("rgb(208, 232, 215)");
+  expect(style(grid).color).toBe("rgb(65, 87, 73)");
+  expect(style(checkOf(grid)).color).toBe("rgb(65, 87, 73)");
   expect(style(grid).borderTopLeftRadius).toBe("12px");
   expect(checkOf(grid).getBoundingClientRect().left).toBeLessThan(
     page.getByText("Grid").element().getBoundingClientRect().left,
@@ -359,7 +360,8 @@ test("darkens Android's menu and chosen pill for the dark theme", async () => {
   const menu = await openMenuOn("android", "dark");
 
   expect(style(menu).backgroundColor).toBe("rgb(15, 21, 17)");
-  expect(style(radio("Grid")).backgroundColor).toBe("rgb(187, 245, 249)");
+  expect(style(radio("Grid")).backgroundColor).toBe("rgb(43, 64, 51)");
+  expect(style(radio("Grid")).color).toBe("rgb(173, 197, 180)");
   expect(style(item("Mark read")).color).toBe("rgb(222, 232, 223)");
 });
 
