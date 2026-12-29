@@ -1,8 +1,8 @@
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -70,21 +70,27 @@ const project = { provide };
 
 let fixtureDirectory: string;
 let sourceApk: string;
+let copyOfAnotherRun: string;
 
 beforeEach(() => {
+  mkdirSync(STAGED_APK_PARENT, { recursive: true });
+  copyOfAnotherRun = mkdtempSync(join(STAGED_APK_PARENT, "staged-"));
   fixtureDirectory = mkdtempSync(join(tmpdir(), "apk-verification-test-"));
   sourceApk = join(fixtureDirectory, "exported.apk");
 });
 
-function stagedCopies(): string[] {
-  return readdirSync(STAGED_APK_PARENT).filter((entry) =>
-    entry.startsWith("staged-"),
-  );
+/** Looks only at the copy this run made and verified first, since a device run in the same checkout keeps its own beside it. */
+function expectOwnCopyRemoved(): void {
+  const directory = dirname(command.mock.calls[0]?.[1][2] ?? "");
+  expect(dirname(directory)).toBe(STAGED_APK_PARENT);
+  expect(existsSync(directory)).toBe(false);
+  expect(existsSync(copyOfAnotherRun)).toBe(true);
 }
 
 afterEach(() => {
   startedProxies.length = 0;
   rmSync(fixtureDirectory, { recursive: true, force: true });
+  rmSync(copyOfAnotherRun, { recursive: true, force: true });
   vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
@@ -130,8 +136,7 @@ test.each([
     expect(command.mock.calls.map(([, args]) => args.slice(0, 2))).toEqual([
       ["dump", "packagename"],
     ]);
-    expect(existsSync(command.mock.calls[0]?.[1][2] ?? "")).toBe(false);
-    expect(stagedCopies()).toEqual([]);
+    expectOwnCopyRemoved();
   },
 );
 
@@ -161,8 +166,7 @@ test.each([false, true])(
     } finally {
       await teardown();
     }
-    expect(existsSync(verifiedApk)).toBe(false);
-    expect(stagedCopies()).toEqual([]);
+    expectOwnCopyRemoved();
 
     expect(command.mock.calls.slice(1, -1).map(([, args]) => args)).toEqual([
       ["devices"],
@@ -240,7 +244,7 @@ test("stops the WebView proxy when Appium fails to start", async () => {
   await expect(setup(project, sourceApk)).rejects.toThrow("appium failed");
   expect(startedProxies).toHaveLength(1);
   expect(await refusesConnections(adbRelayPort(startedProxies[0]))).toBe(true);
-  expect(stagedCopies()).toEqual([]);
+  expectOwnCopyRemoved();
   expect(provide).not.toHaveBeenCalledWith("appUnderTest", expect.anything());
 });
 
@@ -260,8 +264,7 @@ test("stops a fresh run if the phone refuses to install the test app", async () 
     "INSTALL_FAILED_UPDATE_INCOMPATIBLE",
   );
   expect(command).toHaveBeenCalledTimes(3);
-  expect(existsSync(command.mock.calls[0]?.[1][2] ?? "")).toBe(false);
-  expect(stagedCopies()).toEqual([]);
+  expectOwnCopyRemoved();
   expect(provide).not.toHaveBeenCalled();
 });
 
