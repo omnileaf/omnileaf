@@ -60,6 +60,8 @@ const MENU_LOOKS = {
   ios: {
     ...NATIVE_LOOK,
     surface: `${NATIVE_SURFACE} max-medium:inset-ring max-medium:inset-ring-glass-edge max-medium:backdrop-saturate-120`,
+    item: `${NATIVE_LOOK.item} data-disabled:text-native-on-menu-disabled aria-disabled:text-native-on-menu-disabled`,
+    chosenItem: `${NATIVE_LOOK.chosenItem} data-disabled:data-[state=checked]:text-native-on-menu-disabled`,
   },
   android: {
     ...NATIVE_LOOK,
