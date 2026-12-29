@@ -403,12 +403,19 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
 
           await page.keyboard.type("31");
           await expectWholeOnScreen(page, typing);
+          await field.evaluate((element) => {
+            element.addEventListener("blur", () => {
+              element.dataset["lostFocus"] = "";
+            });
+          });
           await button(sheet, "Jump").tap();
           const wrong = sheet.getByRole("alert");
           await expect(wrong).toHaveText(
             "Use digits to enter a page from 1 to 30.",
           );
           await expectWholeOnScreen(page, [...typing, wrong]);
+          await expect(field).toBeFocused();
+          await expect(field).not.toHaveAttribute("data-lost-focus");
           expect(await textClippedUnmarked(page)).toEqual([]);
 
           await page.keyboard.type("12");

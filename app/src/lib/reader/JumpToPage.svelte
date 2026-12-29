@@ -87,6 +87,11 @@
     input?.focus();
   }
 
+  /** Android may leave its keyboard closed once a button takes the focus, however soon the field has it again. */
+  function keepFieldFocused(event: MouseEvent): void {
+    event.preventDefault();
+  }
+
   function submit(event: SubmitEvent): void {
     event.preventDefault();
     const entered = typed.trim();
@@ -185,7 +190,11 @@
           >
             {m.library_cancel()}
           </Button>
-          <Button type="submit" look="dialog-primary">
+          <Button
+            type="submit"
+            look="dialog-primary"
+            onmousedown={keepFieldFocused}
+          >
             {m.reader_jump_page_submit()}
           </Button>
         </div>
