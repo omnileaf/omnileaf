@@ -326,6 +326,20 @@ test.describe("first launch on an iPhone", { tag: "@native" }, () => {
       expect(target.height).toBeGreaterThanOrEqual(TOUCH_TARGET);
     });
 
+    test("heads the fix for a folder that can't be read in bold", async ({
+      page,
+    }) => {
+      await goTo(page, LINK_STEP);
+      await page.getByRole("button", { name: "Continue" }).tap();
+      await expect(title(page, CHOICES_STEP)).toBeVisible();
+      await page.getByRole("button", { name: "Continue" }).tap();
+
+      await expect(page.getByText("How to fix it")).toHaveCSS(
+        "font-weight",
+        "600",
+      );
+    });
+
     test("keeps Continue on screen while a small phone's step scrolls", async ({
       page,
     }) => {

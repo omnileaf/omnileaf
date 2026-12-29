@@ -172,7 +172,7 @@
     role="alert"
     class="ios-grouped:rounded-native-group ios-grouped:bg-warning-soft"
   >
-    <AlertTitle>{card.title}</AlertTitle>
+    <AlertTitle class="ios-grouped:font-semibold">{card.title}</AlertTitle>
     <AlertDescription>{card.body}</AlertDescription>
     {#if card.actions.length > 0}
       <AlertActions class={isAndroid ? "-ms-md mbs-xs" : "col-span-2 -ms-md"}>
