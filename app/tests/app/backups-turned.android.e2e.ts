@@ -19,13 +19,12 @@ import {
 } from "./app-session.ts";
 import { clearTestApp } from "./cleared-app.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
-import { turnByHand } from "./turned-phone.ts";
-import { type Locator, pollUntil, xpath } from "./webdriver.ts";
+import { ShownKeyboard } from "./shown-keyboard.ts";
+import { turnByHand, turnedTo } from "./turned-phone.ts";
+import { xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
 const ANSWER_TIMEOUT_MS = 60_000;
-/** Longer than the keyboard takes to come up, so no tap lands while the dialog moves for it. */
-const KEYBOARD_ARRIVAL_MS = 5_000;
 const PASSWORD = "samplepassword";
 const BACKUPS = "/settings/backups";
 const BACK_UP = `return window.__TAURI_INTERNALS__.invoke("back_up_now").then(({ kind }) => kind);`;
@@ -63,6 +62,7 @@ const WAYS = ["sideways", "upright", "sideways"] as const;
 
 /** The app holds a phone upright outside the reader, so the tests let it turn as the reader does. */
 describeOnEmulator("Backups in a phone's window that turns", (appSession) => {
+  const keyboard = new ShownKeyboard(appSession);
   let turnTo: (way: (typeof WAYS)[number]) => Promise<void>;
 
   useSampleLibraryFromFiles(appSession);
@@ -70,39 +70,6 @@ describeOnEmulator("Backups in a phone's window that turns", (appSession) => {
   beforeAll(async () => {
     expect(await appSession().run(BACK_UP)).toBe("written");
   }, TEST_TIMEOUT_MS);
-
-  async function isKeyboardShown(): Promise<boolean> {
-    return (
-      (await appSession().runMobileCommand("isKeyboardShown", {})) === true
-    );
-  }
-
-  /** Android's own slow end of hiding the keyboard can beat the page's request for it after a turn, and a tap on the field asks again. */
-  async function tapUntilKeyboardShown(field: Locator): Promise<void> {
-    let tappedAt = -Infinity;
-    await pollUntil(
-      async () => {
-        if (await isKeyboardShown()) {
-          return true;
-        }
-        if (performance.now() - tappedAt > KEYBOARD_ARRIVAL_MS) {
-          await clickWhenShown(appSession(), field);
-          tappedAt = performance.now();
-        }
-        return undefined;
-      },
-      ANSWER_TIMEOUT_MS,
-      "the keyboard to be shown",
-    );
-  }
-
-  async function waitUntilKeyboardIsGone(): Promise<void> {
-    await pollUntil(
-      async () => ((await isKeyboardShown()) ? undefined : true),
-      ANSWER_TIMEOUT_MS,
-      "the keyboard to be gone",
-    );
-  }
 
   beforeEach(async () => {
     const turn = await turnByHand();
@@ -113,7 +80,7 @@ describeOnEmulator("Backups in a phone's window that turns", (appSession) => {
     turnTo = async (way) => {
       await turn(way);
       await appSession().waitUntil(
-        `return (innerWidth > Math.min(screen.width, screen.height)) === ${String(way === "sideways")};`,
+        turnedTo(way),
         `the page drawn ${way}`,
         ANSWER_TIMEOUT_MS,
       );
@@ -130,7 +97,7 @@ describeOnEmulator("Backups in a phone's window that turns", (appSession) => {
       const session = appSession();
       await openSettingsPage(session, "Backups");
       await clickRowOfPage(session, SAVE_A_COPY);
-      await tapUntilKeyboardShown(COPY_PASSWORD);
+      await keyboard.tapUntilShown(COPY_PASSWORD);
       await adbShell("input", "text", PASSWORD);
 
       for (const way of WAYS) {
@@ -142,9 +109,9 @@ describeOnEmulator("Backups in a phone's window that turns", (appSession) => {
         );
         await session.waitUntil(NOTHING_CUT_OFF, `the whole sheet ${way}`);
       }
-      await tapUntilKeyboardShown(COPY_PASSWORD);
+      await keyboard.tapUntilShown(COPY_PASSWORD);
       await adbShell("input", "keyevent", BACK_KEY);
-      await waitUntilKeyboardIsGone();
+      await keyboard.waitUntilGone();
       expect(await session.run(SHOWN_PATH)).toBe(BACKUPS);
       await clickWhenShown(session, COPY_CANCEL);
     },

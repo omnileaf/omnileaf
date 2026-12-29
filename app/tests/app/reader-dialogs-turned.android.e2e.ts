@@ -1,0 +1,190 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+} from "vitest";
+
+import { adbShell, androidSetting } from "./android-settings.ts";
+import {
+  clickWhenShown,
+  describeOnEmulator,
+  openLibraryPage,
+} from "./app-session.ts";
+import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
+import { FIRST_SERIES_COVER } from "./sample-book.ts";
+import { ShownKeyboard } from "./shown-keyboard.ts";
+import { turnByHand, turnedTo, type Way } from "./turned-phone.ts";
+import { pollUntil, xpath } from "./webdriver.ts";
+
+const TEST_TIMEOUT_MS = 240_000;
+const ANSWER_TIMEOUT_MS = 60_000;
+const WAYS = ["sideways", "upright", "sideways"] as const;
+const TYPED = "2";
+const BACK_KEY = "4";
+const WIDEST_SHEET = 640;
+const TEXT_SIZES = [
+  { text: "the usual text", scale: "1.0" },
+  { text: "Android's largest text", scale: "2.0" },
+] as const;
+
+const fontScale = androidSetting("system", "font_scale");
+
+const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
+const MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
+const SHOW_CONTROLS = xpath("//button[@aria-label='Show the controls']");
+const action = (name: string) =>
+  xpath(
+    `//*[normalize-space()='${name}'][self::button or @role='menuitem' or @role='button']`,
+  );
+const inDialog = (name: string) =>
+  xpath(`//*[@role='dialog']//button[normalize-space()='${name}']`);
+const FIELD = xpath("//*[@role='dialog']//input");
+const CORNER = xpath("//button[@aria-label='Top left corner']");
+const CROP_BACK = xpath("//*[@role='dialog']//button[@aria-label='Back']");
+
+const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
+  localStorage.setItem("omnileaf.readerGuide." + key, "seen");
+}
+return true;`;
+const IN_THE_READER = "return location.pathname.startsWith('/read/');";
+const PAGE_DRAWN = `return [...document.querySelectorAll("main img[alt='Page 1']")].some((page) => page.complete && page.naturalWidth > 0);`;
+const NO_DIALOG = "return document.querySelector('[role=dialog]') === null;";
+const WHOLE = `const isWhole = (element) => {
+  const { left, top, right, bottom, width } = element.getBoundingClientRect();
+  return width > 0 && left >= 0 && top >= 0 && right < innerWidth + 1 && bottom < innerHeight + 1;
+};
+const dialog = document.querySelector("[role=dialog]");
+const named = (name) => [...dialog.querySelectorAll("button")].find((button) => button.textContent.trim() === name);`;
+const JUMP_IN_REACH = `${WHOLE}
+return dialog.querySelector("input").value === "${TYPED}" && [dialog.querySelector("input"), named("Cancel"), named("Jump")].every(isWhole);`;
+const IS_A_SHEET = `const { width, bottom } = document.querySelector("[role=dialog]").getBoundingClientRect();
+return width <= Math.min(innerWidth, ${String(WIDEST_SHEET)}) + 1 && Math.abs(bottom - innerHeight) < 1;`;
+const CHOSEN = `return document.querySelector("[data-panel-crop-selection]").getAttribute("style");`;
+const CROP_IN_REACH = `${WHOLE}
+const box = dialog.getBoundingClientRect();
+return Math.abs(box.width - innerWidth) < 1 && Math.abs(box.height - innerHeight) < 1 && [...dialog.querySelectorAll("button")].every(isWhole);`;
+
+describeOnEmulator(
+  "the reader's dialogs on a phone that turns",
+  (appSession) => {
+    const keyboard = new ShownKeyboard(appSession);
+    let turnTo: (way: Way) => Promise<void>;
+
+    useSampleLibraryFromFiles(appSession);
+
+    beforeAll(async () => {
+      await appSession().run(SKIP_READER_GUIDES);
+    });
+
+    beforeEach(async () => {
+      const scaleBefore = await fontScale.read();
+      onTestFinished(() => fontScale.restore(scaleBefore));
+      const turn = await turnByHand();
+      turnTo = async (way) => {
+        await turn(way);
+        await appSession().waitUntil(
+          turnedTo(way),
+          `the page drawn ${way}`,
+          ANSWER_TIMEOUT_MS,
+        );
+      };
+    });
+
+    afterEach(async () => {
+      await pollUntil(
+        async () => {
+          if ((await appSession().run(IN_THE_READER)) !== true) {
+            return true;
+          }
+          await adbShell("input", "keyevent", BACK_KEY);
+          return undefined;
+        },
+        ANSWER_TIMEOUT_MS,
+        "out of the reader",
+      );
+    });
+
+    async function readOnItsSide(scale: string): Promise<void> {
+      const session = appSession();
+      await fontScale.put(scale);
+      await openLibraryPage(session);
+      await clickWhenShown(session, FIRST_SERIES_COVER);
+      await clickWhenShown(session, FIRST_BOOK);
+      await session.waitUntil(IN_THE_READER, "the reader");
+      await session.waitUntil(PAGE_DRAWN, "the first page drawn");
+      await turnTo("sideways");
+    }
+
+    async function chooseFromMore(name: string): Promise<void> {
+      const reveal = await appSession().findWithin(SHOW_CONTROLS, 0);
+      await reveal?.click();
+      await clickWhenShown(appSession(), MORE);
+      await clickWhenShown(appSession(), action(name));
+    }
+
+    for (const { text, scale } of TEXT_SIZES) {
+      test(
+        `Jump to page keeps its number and both buttons over the keyboard with ${text}`,
+        { timeout: TEST_TIMEOUT_MS },
+        async () => {
+          const session = appSession();
+          await readOnItsSide(scale);
+          await chooseFromMore("Jump to page");
+          await keyboard.tapUntilShown(FIELD);
+          await session.waitUntil(IS_A_SHEET, "a sheet from the bottom");
+          await adbShell("input", "text", TYPED);
+
+          for (const way of WAYS) {
+            await turnTo(way);
+            await keyboard.tapUntilShown(FIELD);
+            await session.waitUntil(
+              JUMP_IN_REACH,
+              `the number and both buttons in reach ${way}`,
+              ANSWER_TIMEOUT_MS,
+            );
+          }
+          await clickWhenShown(session, inDialog("Jump"));
+
+          await session.waitUntil(NO_DIALOG, "the page jumped to");
+          expect(await session.run(IN_THE_READER)).toBe(true);
+        },
+      );
+
+      test(
+        `Save a panel fills the screen and keeps its crop with ${text}`,
+        { timeout: TEST_TIMEOUT_MS },
+        async () => {
+          const session = appSession();
+          await readOnItsSide(scale);
+          await chooseFromMore("Save a panel");
+          await session.waitFor(CORNER);
+          const chosen = await session.run(CHOSEN);
+
+          for (const way of WAYS) {
+            await turnTo(way);
+            await session.waitUntil(
+              CROP_IN_REACH,
+              `the whole of Save a panel ${way}`,
+              ANSWER_TIMEOUT_MS,
+            );
+            expect(await session.run(CHOSEN)).toBe(chosen);
+          }
+          await clickWhenShown(session, inDialog("Review crop"));
+          await session.waitFor(inDialog("Save image"), ANSWER_TIMEOUT_MS);
+          await turnTo("upright");
+          await session.waitFor(inDialog("Save image"));
+          await turnTo("sideways");
+          await session.waitUntil(CROP_IN_REACH, "the whole of Review crop");
+
+          await clickWhenShown(session, CROP_BACK);
+          await session.waitFor(CORNER);
+          await clickWhenShown(session, CROP_BACK);
+          await session.waitUntil(NO_DIALOG, "Save a panel closed");
+        },
+      );
+    }
+  },
+);
