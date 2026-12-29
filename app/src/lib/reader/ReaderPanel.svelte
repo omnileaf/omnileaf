@@ -86,6 +86,14 @@
   const floats = $derived(chrome.floats);
   const quickLook = $derived(quickSettingLook(chrome.platform, chrome.width));
   const panelLook = $derived(readerPanelLook(chrome.platform, chrome.width));
+  const previewPlace = $derived(
+    chrome.isOnAndroidTablet
+      ? [
+          edgeToEdgeBars(chrome.hasSolidBars),
+          "absolute inset-x-none inset-be-full mbe-sm rounded-reader-toolbar",
+        ]
+      : "contents",
+  );
   const naming = $derived.by(() => {
     if (!panelLook.isNamed) {
       return {};
@@ -134,155 +142,180 @@
   });
 </script>
 
-<div
-  {...naming}
-  data-reader-bar={chrome.isCommandBar ? "bottom" : undefined}
-  class={floats
-    ? cn(
-        "flex flex-col items-center gap-sm",
-        isShown && "*:pointer-events-auto",
-      )
-    : chrome.isCommandBar
-      ? WINDOWS_BOTTOM_BAR
-      : cn(
-          "flex flex-col",
-          panelLook.rowGap,
-          chrome.spans
-            ? [
-                edgeToEdgeBars(chrome.hasSolidBars),
-                "ps-reader-side-start pe-reader-side-end pbs-sm pbe-native-reader-bar-end",
-              ]
-            : [
-                READER_GLASS,
-                "p-sm expanded:justify-center expanded:min-block-reader-top-wide large:py-none",
-              ],
-        )}
-  {@attach tracksMouse}
->
-  {#if isPreviewing && floats}
-    <div
-      class={cn(
-        READER_CAPSULE,
-        "flex-col items-stretch self-stretch rounded-reader-glass",
-      )}
-    >
-      <NearbyPages
-        {pages}
-        shown={landing}
-        {isBlank}
-        isReversed={direction === "rightToLeft"}
-        isSliderHeld={isDragged}
-        onPick={onSeek}
-      />
-    </div>
-  {:else if isPreviewing}
-    <NearbyPages
-      {pages}
-      shown={landing}
-      {isBlank}
-      isReversed={direction === "rightToLeft"}
-      isSliderHeld={isDragged}
-      onPick={onSeek}
-    />
-  {/if}
-  {#if quickSettings !== undefined}
-    <div
-      role="group"
-      aria-label={m.reader_quick_settings()}
-      class={quickLook.group}
-    >
-      {@render quickSettings()}
-    </div>
-  {/if}
+{#snippet bar()}
   <div
-    role={floats ? "group" : undefined}
-    aria-label={floats ? m.reader_pages_title() : undefined}
-    dir="ltr"
-    class={cn(
-      !showsPageCount && "relative",
-      floats
-        ? cn(READER_CAPSULE, "gap-2xs self-stretch px-2xs")
+    {...naming}
+    data-reader-bar={chrome.isCommandBar ? "bottom" : undefined}
+    class={floats
+      ? cn(
+          "flex flex-col items-center gap-sm",
+          isShown && "*:pointer-events-auto",
+        )
+      : chrome.isCommandBar
+        ? WINDOWS_BOTTOM_BAR
         : cn(
-            "flex items-center gap-xs expanded:gap-sm",
-            chrome.isOnPhone && "gap-sm",
-            hidesSlider && "justify-center",
-          ),
-    )}
+            "flex flex-col",
+            panelLook.rowGap,
+            chrome.isOnAndroidTablet
+              ? [
+                  edgeToEdgeBars(chrome.hasSolidBars),
+                  "relative flex-1 basis-reader-toolbar-least rounded-reader-toolbar px-md py-sm max-inline-reader-toolbar",
+                ]
+              : chrome.spans
+                ? [
+                    edgeToEdgeBars(chrome.hasSolidBars),
+                    "ps-reader-side-start pe-reader-side-end pbs-sm pbe-native-reader-bar-end",
+                  ]
+                : [
+                    READER_GLASS,
+                    "p-sm expanded:justify-center expanded:min-block-reader-top-wide large:py-none",
+                  ],
+          )}
+    {@attach tracksMouse}
   >
-    <BookStepLink step="previous" neighbour={previous} />
-    {#if onPlay !== undefined}
-      <button
-        type="button"
-        aria-label={m.reader_start_auto_scroll()}
-        class={readerButton(chrome.platform, chrome.width)}
-        onclick={onPlay}
+    {#if isPreviewing && floats}
+      <div
+        class={cn(
+          READER_CAPSULE,
+          "flex-col items-stretch self-stretch rounded-reader-glass",
+        )}
       >
-        <ReaderIcon
-          name="play"
-          fallback={Play}
-          isKit={chrome.isOnPhone}
-          size={readerIconSize(chrome.platform)}
+        <NearbyPages
+          {pages}
+          shown={landing}
+          {isBlank}
+          isReversed={direction === "rightToLeft"}
+          isSliderHeld={isDragged}
+          onPick={onSeek}
         />
-      </button>
+      </div>
+    {:else if isPreviewing}
+      <div class={previewPlace}>
+        <NearbyPages
+          {pages}
+          shown={landing}
+          {isBlank}
+          isReversed={direction === "rightToLeft"}
+          isSliderHeld={isDragged}
+          onPick={onSeek}
+        />
+      </div>
     {/if}
-    {#if !hidesSlider}
-      {#if showsPageCount}
-        <span
-          class="grid shrink-0 text-center text-small font-medium whitespace-nowrap tabular-nums min-inline-reader-count expanded:min-inline-reader-count-wide android:max-medium:text-native-row-subtitle"
-        >
-          <span class="invisible col-start-1 row-start-1" aria-hidden="true">
-            {widestPosition}
-          </span>
-          <span class="col-start-1 row-start-1" data-reader-count>
-            {spreadPosition(landingSpread, count)}
-          </span>
-        </span>
-      {:else if aimed !== undefined}
-        <div
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-x-none inset-be-full z-1 mbe-xs flex justify-center"
-        >
-          <span
-            data-reader-scrub-count
-            class={restingCountLook(chrome.platform, chrome.width, "pages")
-              .pill}
-          >
-            {spreadPosition(landingSpread, count)}
-          </span>
-        </div>
-      {/if}
-      <PageSlider
-        {shown}
-        {count}
-        {direction}
-        {onSeek}
-        onAim={(index: number | undefined) => {
-          aimed = index;
-        }}
-        onDrag={(dragged: boolean) => {
-          isDragged = dragged;
-          staysUp ||= dragged;
-          onSliderHeld(dragged);
-        }}
-        onFocusChange={(isFocused: boolean) => {
-          isSliderFocused = isFocused;
-        }}
-      />
+    {#if quickSettings !== undefined}
+      <div
+        role="group"
+        aria-label={m.reader_quick_settings()}
+        class={quickLook.group}
+      >
+        {@render quickSettings()}
+      </div>
     {/if}
-    <BookStepLink step="next" neighbour={next} />
-  </div>
-  {#if showsTimeLeft && secondsLeft !== undefined}
-    <p
+    <div
+      role={floats ? "group" : undefined}
+      aria-label={floats ? m.reader_pages_title() : undefined}
+      dir="ltr"
       class={cn(
-        "flex items-center justify-center gap-xs",
-        panelLook.timeLeft,
-        chrome.isCommandBar ? WINDOWS_MUTED_INK : panelLook.timeInk,
-        floats && [READER_CAPSULE, "px-md py-2xs"],
+        !showsPageCount && "relative",
+        floats
+          ? cn(READER_CAPSULE, "gap-2xs self-stretch px-2xs")
+          : cn(
+              "flex items-center gap-xs expanded:gap-sm",
+              chrome.isOnPhone && "gap-sm",
+              hidesSlider && "justify-center",
+            ),
       )}
     >
-      <Clock size={panelLook.timeIconSize} aria-hidden="true" />
-      {timeLeftWords(secondsLeft, timeLeftIn)}
-    </p>
-  {/if}
-  {@render returnToPage?.()}
-</div>
+      <BookStepLink step="previous" neighbour={previous} />
+      {#if onPlay !== undefined}
+        <button
+          type="button"
+          aria-label={m.reader_start_auto_scroll()}
+          class={readerButton(chrome.platform, chrome.width)}
+          onclick={onPlay}
+        >
+          <ReaderIcon
+            name="play"
+            fallback={Play}
+            isKit={chrome.isOnPhone}
+            size={readerIconSize(chrome.platform)}
+          />
+        </button>
+      {/if}
+      {#if !hidesSlider}
+        {#if showsPageCount}
+          <span
+            class="grid shrink-0 text-center text-small font-medium whitespace-nowrap tabular-nums min-inline-reader-count expanded:min-inline-reader-count-wide android:max-medium:text-native-row-subtitle"
+          >
+            <span class="invisible col-start-1 row-start-1" aria-hidden="true">
+              {widestPosition}
+            </span>
+            <span class="col-start-1 row-start-1" data-reader-count>
+              {spreadPosition(landingSpread, count)}
+            </span>
+          </span>
+        {:else if aimed !== undefined}
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-x-none inset-be-full z-1 mbe-xs flex justify-center"
+          >
+            <span
+              data-reader-scrub-count
+              class={restingCountLook(chrome.platform, chrome.width, "pages")
+                .pill}
+            >
+              {spreadPosition(landingSpread, count)}
+            </span>
+          </div>
+        {/if}
+        <PageSlider
+          {shown}
+          {count}
+          {direction}
+          {onSeek}
+          onAim={(index: number | undefined) => {
+            aimed = index;
+          }}
+          onDrag={(dragged: boolean) => {
+            isDragged = dragged;
+            staysUp ||= dragged;
+            onSliderHeld(dragged);
+          }}
+          onFocusChange={(isFocused: boolean) => {
+            isSliderFocused = isFocused;
+          }}
+        />
+      {/if}
+      <BookStepLink step="next" neighbour={next} />
+    </div>
+    {#if showsTimeLeft && secondsLeft !== undefined}
+      <p
+        class={cn(
+          "flex items-center justify-center gap-xs",
+          panelLook.timeLeft,
+          chrome.isCommandBar ? WINDOWS_MUTED_INK : panelLook.timeInk,
+          floats && [READER_CAPSULE, "px-md py-2xs"],
+        )}
+      >
+        <Clock size={panelLook.timeIconSize} aria-hidden="true" />
+        {timeLeftWords(secondsLeft, timeLeftIn)}
+      </p>
+    {/if}
+    {#if !chrome.isOnAndroidTablet}
+      {@render returnToPage?.()}
+    {/if}
+  </div>
+{/snippet}
+
+{#if chrome.isOnAndroidTablet}
+  <div
+    class={[
+      "flex flex-wrap-reverse items-center justify-center gap-md",
+      isShown && "*:pointer-events-auto",
+    ]}
+  >
+    {@render bar()}
+    {@render returnToPage?.()}
+  </div>
+{:else}
+  {@render bar()}
+{/if}

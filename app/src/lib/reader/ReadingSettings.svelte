@@ -30,6 +30,7 @@
   import {
     READER_GLASS,
     READER_ICON_SIZE,
+    READER_SIDE_PANEL,
     readerButton,
     readerIconSize,
   } from "./reader-bar.ts";
@@ -122,12 +123,12 @@
 
   const titleId = $props.id();
   const chrome = getReaderChrome();
-  const isAside = $derived(chrome.width === "expanded" || chrome.isCommandBar);
+  const isAside = $derived(!chrome.usesSettingsDrawer);
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
   const layout = $derived(
-    isAside ? "aside" : sheet.tabs === undefined ? "list" : "tabs",
+    sheet.tabs !== undefined ? "tabs" : isAside ? "aside" : "list",
   );
   endsOnBack(
     () => isOpen && isAside,
@@ -293,9 +294,13 @@
       <SlidersHorizontal size={READER_ICON_SIZE} aria-hidden="true" />
     </span>
   {/if}
-  <DialogTitle class={sheet.title}>
-    {m.reader_settings()}
-  </DialogTitle>
+  {#if isAside}
+    <h2 id={titleId} class={sheet.title}>{m.reader_settings()}</h2>
+  {:else}
+    <DialogTitle class={sheet.title}>
+      {m.reader_settings()}
+    </DialogTitle>
+  {/if}
   {#if sheet.phone === "android"}
     <Button
       type="button"
@@ -344,7 +349,10 @@
     activationMode={isTabPressed ? "manual" : "automatic"}
     class="flex flex-1 flex-col min-block-none"
   >
-    <div {...sheetDragZone} class={["shrink-0", SHEET_DRAG_ZONE_CLASS, sheet.top]}>
+    <div
+      {...isAside ? {} : sheetDragZone}
+      class={["shrink-0", !isAside && SHEET_DRAG_ZONE_CLASS, sheet.top]}
+    >
       <div class={sheet.header}>
         {@render heading()}
       </div>
@@ -361,7 +369,17 @@
   </Tabs>
 {/snippet}
 
-{#if isAside}
+{#if isAside && sheet.tabs !== undefined}
+  {#if isOpen}
+    <aside
+      aria-labelledby={titleId}
+      {@attach closesPaneOnEscape("settings", onClose)}
+      class={READER_SIDE_PANEL}
+    >
+      {@render tabbed(sheet.tabs)}
+    </aside>
+  {/if}
+{:else if isAside}
   {#if isOpen}
     <aside
       bind:offsetHeight={paneHeight}

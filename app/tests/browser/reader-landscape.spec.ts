@@ -47,6 +47,7 @@ const IPHONE_LANDSCAPE = { width: 844, height: 390 };
 const SMALL_IPHONE_LANDSCAPE = { width: 812, height: 375 };
 const SMALL_LANDSCAPE = { width: 844, height: 390 };
 const NARROW_LANDSCAPE = { width: 568, height: 320 };
+const TABS_ON_A_TABLET = 3;
 const TABLET_LANDSCAPE = { width: 1024, height: 768 };
 const TEXT_SCALES = [1, 1.5, LARGEST_TEXT_SCALE] as const;
 const ANDROID_TEXT_SIZES: readonly AndroidTextSize[] = [
@@ -308,6 +309,17 @@ async function expectQuickSettingsBesideSettings(page: Page): Promise<void> {
   await expectClearOnBothSides(page);
 }
 
+async function expectTabbedSettingsBesideThePage(page: Page): Promise<void> {
+  await openSettings(page);
+  await expect(
+    page
+      .getByRole("complementary", { name: "Reading settings" })
+      .getByRole("tab"),
+  ).toHaveCount(TABS_ON_A_TABLET);
+  await expect(quickSettings(page)).toHaveCount(0);
+  await expectClearOnBothSides(page);
+}
+
 async function openSettingsSheet(page: Page): Promise<Locator> {
   await showBars(page);
   await pressControl(
@@ -460,12 +472,12 @@ test.describe("a reader turned on its side on Android", () => {
     }
 
     test(
-      `keeps the quick settings beside Reading settings on a tablet with ${text}`,
+      `keeps the tabs of Reading settings clear of the camera on a tablet with ${text}`,
       { tag: "@native" },
       async ({ page }) => {
         await page.setViewportSize(TABLET_LANDSCAPE);
         await growTextLikeAndroid(page, size);
-        await expectQuickSettingsBesideSettings(page);
+        await expectTabbedSettingsBesideThePage(page);
       },
     );
   }

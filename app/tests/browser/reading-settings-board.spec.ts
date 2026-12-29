@@ -43,17 +43,20 @@ async function openBook(page: Page): Promise<void> {
   ).toBeAttached();
 }
 
-function settingsPanel(page: Page): Locator {
-  return isWide(page)
-    ? page.getByRole("complementary", { name: "Reading settings" })
-    : page.getByRole("dialog", { name: "Reading settings" });
+type PanelRole = "complementary" | "dialog";
+
+function settingsPanel(
+  page: Page,
+  role: PanelRole = isWide(page) ? "complementary" : "dialog",
+): Locator {
+  return page.getByRole(role, { name: "Reading settings" });
 }
 
-async function openSettings(page: Page): Promise<Locator> {
+async function openSettings(page: Page, role?: PanelRole): Promise<Locator> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
-  const panel = settingsPanel(page);
+  const panel = settingsPanel(page, role);
   await expect(panel).toBeVisible();
   await settle(panel);
   return panel;
@@ -203,7 +206,10 @@ for (const layout of ["phone", "tablet"]) {
         await page.setViewportSize({ width: 820, height: 1180 });
       }
       await openBook(page);
-      const settings = await openSettings(page);
+      const settings = await openSettings(
+        page,
+        android && layout === "tablet" ? "complementary" : undefined,
+      );
       await showReadingSettingsTab(page, "Controls");
       const trigger = settings.getByRole("combobox", { name: "Page turn" });
       const target = android ? 48 : 44;

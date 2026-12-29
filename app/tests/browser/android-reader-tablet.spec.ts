@@ -1,0 +1,354 @@
+import type { Locator, Page } from "@playwright/test";
+
+import {
+  accessibilityViolations,
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  settle,
+  sidewaysOverflow,
+  test,
+} from "./fixtures.ts";
+import { jump } from "./jump-to-page.ts";
+import {
+  BOOK_ID,
+  BOOK_SERIES_TITLE,
+  holdControls,
+  markStripSeen,
+  pressControl,
+  READER_MORE,
+  readerBook,
+  servePages,
+  tapForTheControls,
+  type WireOpening,
+  withBookmarkReceipts,
+} from "./reader-book.ts";
+import { SectionShelf, volumes } from "./series-sections-shelf.ts";
+import { SERIES_ID } from "./series-shelf.ts";
+
+const TABLETS = [
+  { width: 820, height: 1180 },
+  { width: 1280, height: 800 },
+] as const;
+const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
+const STATUS_BAR = 24;
+const NAVIGATION_BAR = 24;
+const TOP_BAR = STATUS_BAR + 64;
+const PANEL = 368;
+const GAP = 16;
+const TOOLBAR_MOST = 680;
+const KEYBOARD_HEIGHT = 420;
+const SHELF = new SectionShelf(volumes(1, 6)).backend();
+const TABS = ["Page", "Controls", "Session", "Notes"];
+const STARTED_ON_14: WireOpening = {
+  reading: { state: "started", page: 13 },
+  startPage: 13,
+};
+
+async function openReader(
+  page: Page,
+  look: object = {},
+): Promise<void> {
+  await markStripSeen(page, {
+    "omnileaf.readerGuide.leftToRight": "seen",
+    "omnileaf.readerSettings.all": JSON.stringify(look),
+  });
+  await page.addInitScript(
+    ([top, bottom]) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const root = document.documentElement.style;
+        root.setProperty("--system-inset-top", `${String(top)}px`);
+        root.setProperty("--system-inset-bottom", `${String(bottom)}px`);
+      });
+    },
+    [STATUS_BAR, NAVIGATION_BAR] as const,
+  );
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(page.getByRole("button", { name: READER_MORE })).toBeVisible();
+}
+
+const slider = (page: Page): Locator =>
+  page.getByRole("slider", { name: "Page" });
+const toolbar = (page: Page): Locator =>
+  page.getByRole("group", { name: "Reader controls" });
+const settings = (page: Page): Locator =>
+  page.getByRole("complementary", { name: "Reading settings" });
+
+async function openSettings(page: Page): Promise<Locator> {
+  await pressControl(page.getByRole("button", { name: "Reading settings" }));
+  await expect(settings(page)).toBeVisible();
+  return settings(page);
+}
+
+async function endOf(locator: Locator): Promise<number> {
+  const { x, width } = await boxOf(locator);
+  return x + width;
+}
+
+async function middleOf(locator: Locator): Promise<number> {
+  const { x, width } = await boxOf(locator);
+  return x + width / 2;
+}
+
+async function bottomOf(locator: Locator): Promise<number> {
+  const { y, height } = await boxOf(locator);
+  return y + height;
+}
+
+test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "an Android tablet's reader");
+  });
+
+  test.use({
+    backend: withBookmarkReceipts({
+      ...DEFAULT_BACKEND,
+      seriesBooks: (_series, ...listing) =>
+        SHELF.seriesBooks(SERIES_ID, ...listing),
+      openBook: () => ({
+        ...readerBook(STARTED_ON_14),
+        bookmarkedPages: [],
+        secondsPerPage: 10,
+      }),
+    }),
+  });
+
+  for (const tablet of TABLETS) {
+    test.describe(`${String(tablet.width)}px wide`, () => {
+      test.use({ viewport: tablet });
+
+      test("spans the top with the phone's bar, without the desktop's shortcuts and quick settings", async ({
+        page,
+      }) => {
+        await openReader(page);
+        const more = page.getByRole("button", { name: READER_MORE });
+        await holdControls(more);
+
+        const bar = page.locator("header").filter({ has: more });
+        expect(await boxOf(bar)).toEqual({
+          x: 0,
+          y: 0,
+          width: tablet.width,
+          height: TOP_BAR,
+        });
+        await expect(
+          bar.getByRole("button", { name: /Jump to a book$/u }),
+        ).toContainText(BOOK_SERIES_TITLE);
+        for (const name of ["Keyboard shortcuts", "Full screen"]) {
+          await expect(page.getByRole("button", { name })).toHaveCount(0);
+        }
+        await expect(
+          page.getByRole("group", { name: "Quick settings" }),
+        ).toHaveCount(0);
+      });
+
+      test("floats the pages above the navigation bar in the middle of the screen", async ({
+        page,
+      }) => {
+        await openReader(page);
+        await holdControls(page.getByRole("button", { name: READER_MORE }));
+        const { x, y, width, height } = await boxOf(toolbar(page));
+
+        expect(width).toBe(Math.min(TOOLBAR_MOST, tablet.width - 2 * GAP));
+        expect(x).toBe((tablet.width - width) / 2);
+        expect(tablet.height - y - height).toBe(NAVIGATION_BAR + GAP);
+        await expect(
+          toolbar(page).getByText("About 2 min left in this book"),
+        ).toBeVisible();
+      });
+
+      test("draws the whole page between the bars beside the open settings", async ({
+        page,
+      }) => {
+        await openReader(page);
+        const panel = await openSettings(page);
+
+        expect(await boxOf(panel)).toEqual({
+          x: tablet.width - PANEL,
+          y: TOP_BAR,
+          width: PANEL,
+          height: tablet.height - TOP_BAR,
+        });
+        const shown = page.getByRole("img", { name: "Page 14", exact: true });
+        await expect
+          .poll(async () => endOf(shown))
+          .toBeLessThanOrEqual(tablet.width - PANEL);
+        expect((await boxOf(shown)).y).toBeGreaterThanOrEqual(TOP_BAR + GAP);
+        await expect
+          .poll(async () => middleOf(toolbar(page)))
+          .toBeCloseTo((tablet.width - PANEL) / 2, 0);
+        expect(await bottomOf(shown)).toBeLessThanOrEqual(
+          (await boxOf(toolbar(page))).y - GAP,
+        );
+      });
+
+      test("keeps the bars up once the settings close, with the page across the screen again", async ({
+        page,
+      }) => {
+        await openReader(page);
+        const panel = await openSettings(page);
+        await panel.getByRole("button", { name: /^Close/u }).tap();
+
+        await expect(panel).toHaveCount(0);
+        await expect(toolbar(page)).toBeVisible();
+        expect(await boxOf(page.locator("[data-reader-preview]"))).toEqual({
+          x: 0,
+          y: 0,
+          ...tablet,
+        });
+      });
+
+      test("sorts the settings under the phone's tabs", async ({ page }) => {
+        await openReader(page);
+        const panel = await openSettings(page);
+
+        await expect(panel.getByRole("tab")).toHaveText(TABS);
+        for (const name of ["Page layout", "Fit page to"]) {
+          await expect(panel.getByRole("combobox", { name })).toBeVisible();
+        }
+        await expect(
+          panel.getByRole("slider", { name: "Brightness" }),
+        ).toBeAttached();
+        for (const tab of TABS) {
+          await panel.getByRole("tab", { name: tab }).tap();
+          expect(await sidewaysOverflow(page)).toEqual([]);
+          expect(await accessibilityViolations(page)).toEqual([]);
+        }
+      });
+
+      test("goes to the page under the finger", async ({ page }) => {
+        await openReader(page, { layout: "one" });
+        await holdControls(slider(page));
+        await settle(toolbar(page));
+        const { width, height } = await boxOf(slider(page));
+        await slider(page).tap({
+          position: { x: width * 0.74, y: height / 2 },
+        });
+
+        await expect(slider(page)).toHaveValue("23");
+      });
+
+      test("offers the way back from a jump beside the slider", async ({
+        page,
+      }) => {
+        await openReader(page);
+        await jump(page, "24");
+        const back = page.getByRole("button", { name: "Return to page 14" });
+        await holdControls(back);
+
+        const bar = await boxOf(toolbar(page));
+        const button = await boxOf(back);
+        expect(button.y + button.height / 2).toBeCloseTo(
+          bar.y + bar.height / 2,
+          0,
+        );
+        expect(button.x).toBeGreaterThan(bar.x + bar.width);
+        await back.tap();
+        await expect(slider(page)).toHaveValue("14");
+        await expect(back).toHaveCount(0);
+      });
+
+      test("keeps the way back in sight beside the open settings", async ({
+        page,
+      }) => {
+        await openReader(page);
+        await jump(page, "24");
+        await openSettings(page);
+        const back = page.getByRole("button", { name: "Return to page 14" });
+
+        await expect(back).toBeVisible();
+        await expect
+          .poll(async () => endOf(back))
+          .toBeLessThanOrEqual(tablet.width - PANEL);
+        await back.tap();
+        await expect(slider(page)).toHaveValue("14");
+      });
+
+      test("lists the books in the same panel, closed by Back", async ({
+        page,
+      }) => {
+        await openReader(page);
+        await pressControl(
+          page.getByRole("button", { name: /Jump to a book$/u }),
+        );
+        const panel = page.getByRole("complementary", {
+          name: "Jump to a book",
+        });
+
+        await expect(panel.getByRole("listitem").first()).toBeVisible();
+        await expect(
+          panel.getByRole("radiogroup", { name: "Show" }),
+        ).toBeVisible();
+        expect((await boxOf(panel)).width).toBe(PANEL);
+        await page.goBack();
+        await expect(panel).toHaveCount(0);
+        await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`, "u"));
+      });
+
+      test("stays a tablet's while the keyboard is up", async ({ page }) => {
+        await openReader(page);
+        const panel = await openSettings(page);
+        await panel.getByRole("tab", { name: "Notes" }).tap();
+        const client = await page.context().newCDPSession(page);
+        await client.send("Emulation.setDeviceMetricsOverride", {
+          width: tablet.width,
+          height: tablet.height - KEYBOARD_HEIGHT,
+          screenWidth: tablet.width,
+          screenHeight: tablet.height,
+          deviceScaleFactor: 1,
+          mobile: true,
+        });
+
+        await expect
+          .poll(() => page.evaluate(() => innerHeight))
+          .toBe(tablet.height - KEYBOARD_HEIGHT);
+        await expect(panel.getByRole("tab", { name: "Notes" })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      });
+
+      test("fits the bars and the panel at the largest text", async ({
+        page,
+      }) => {
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await openReader(page);
+        await jump(page, "24");
+        await openSettings(page);
+
+        expect(await sidewaysOverflow(page)).toEqual([]);
+        await expect
+          .poll(async () => endOf(toolbar(page)))
+          .toBeLessThanOrEqual(tablet.width - PANEL);
+      });
+
+      test("shows and hides the bars with a tap on the page", async ({
+        page,
+      }) => {
+        await openReader(page);
+        await page
+          .getByRole("button", { name: "Hide the controls", exact: true })
+          .tap();
+        await expect(
+          page.getByRole("button", { name: "Show the controls", exact: true }),
+        ).toBeVisible();
+        await tapForTheControls(page);
+
+        await expect(toolbar(page)).toBeVisible();
+      });
+    });
+  }
+
+  test("keeps its own reader on a phone held on its side", async ({ page }) => {
+    await page.setViewportSize(PHONE_ON_ITS_SIDE);
+    await openReader(page);
+    await pressControl(page.getByRole("button", { name: "Reading settings" }));
+
+    await expect(settings(page)).toBeVisible();
+    await expect(settings(page).getByRole("tab")).toHaveCount(0);
+  });
+});

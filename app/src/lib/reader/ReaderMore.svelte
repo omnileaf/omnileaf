@@ -247,7 +247,7 @@
   });
 </script>
 
-{#if isWide.current || floats || chrome.isCommandBar}
+{#if isWide.current || floats || chrome.isCommandBar || chrome.isOnAndroidTablet}
   <DropdownMenu bind:open={isMenuOpen} {onOpenChange}>
     <DropdownMenuTrigger>
       {#snippet child({ props })}

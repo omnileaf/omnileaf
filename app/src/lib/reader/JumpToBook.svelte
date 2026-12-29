@@ -25,6 +25,7 @@
   import {
     READER_GLASS,
     READER_ICON_SIZE,
+    READER_SIDE_PANEL,
     readerButton,
     readerIconSize,
   } from "./reader-bar.ts";
@@ -50,7 +51,9 @@
 
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const chrome = getReaderChrome();
-  const isAside = $derived(isWide.current || chrome.isCommandBar);
+  const isAside = $derived(
+    isWide.current || chrome.isCommandBar || chrome.isOnAndroidTablet,
+  );
   const isOnPhone = $derived(chrome.isOnPhone);
   const phoneLook = $derived(jumpListPhoneLook(chrome.platform, chrome.width));
   const titleId = $props.id();
@@ -114,7 +117,33 @@
   />
 {/snippet}
 
-{#if isAside}
+{#if isAside && phoneLook !== undefined}
+  {#if isOpen}
+    <aside aria-labelledby={titleId} class={READER_SIDE_PANEL}>
+      <div class="flex items-center gap-sm ps-lg pe-sm pbs-md pbe-sm">
+        <div class="flex flex-1 flex-col min-inline-none">
+          <h2 id={titleId} class="text-title font-semibold">
+            {m.reader_jump_to_book()}
+          </h2>
+          <p class="truncate text-small text-muted">{subtitle}</p>
+        </div>
+        <Button
+          type="button"
+          look="icon"
+          iconOnly
+          label={m.reader_jump_close()}
+          class="shrink-0 touch-auto min-block-native-target min-inline-native-target"
+          onclick={onClose}
+        >
+          <X size={20} aria-hidden="true" />
+        </Button>
+      </div>
+      <div class={phoneLook.sheetList}>
+        {@render list()}
+      </div>
+    </aside>
+  {/if}
+{:else if isAside}
   {#if isOpen}
     <aside
       {@attach chrome.isCommandBar ? holdsFocusFor("jump") : undefined}

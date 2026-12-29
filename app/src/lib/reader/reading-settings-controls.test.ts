@@ -50,7 +50,6 @@ afterEach(() => {
 });
 
 test.each([
-  ["android", TABLET],
   ["ios", TABLET],
   ["linux", PHONE],
 ] as const)(
@@ -97,18 +96,23 @@ function settingRowEdges(): string[] {
   );
 }
 
-test("sets Android's section headings at 16 over 24 in medium weight and the accent", async () => {
-  await openSheet("android");
-  const style = getComputedStyle(heading("Smart features"));
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+])(
+  "sets Android's section headings at 16 over 24 in medium weight and the accent on a %s",
+  async (_device, size) => {
+    await openSheet("android", size);
+    const style = getComputedStyle(heading("Smart features"));
 
-  expect(style.fontSize).toBe("16px");
-  expect(style.lineHeight).toBe("24px");
-  expect(style.fontWeight).toBe("500");
-  expect(style.color).toBe(accentColour());
-});
+    expect(style.fontSize).toBe("16px");
+    expect(style.lineHeight).toBe("24px");
+    expect(style.fontWeight).toBe("500");
+    expect(style.color).toBe(accentColour());
+  },
+);
 
 test.each([
-  ["android", TABLET],
   ["ios", TABLET],
   ["linux", PHONE],
 ] as const)(
@@ -121,44 +125,6 @@ test.each([
     expect(new Set(settingRowEdges()).size).toBeGreaterThan(1);
   },
 );
-
-function lineUnder(row: Element | null | undefined): string {
-  const style = row == null ? undefined : getComputedStyle(row);
-  return `${style?.borderBottomWidth ?? "no row"} ${style?.borderBottomStyle ?? ""}`;
-}
-
-async function choose(field: string, option: string): Promise<void> {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
-
-test("draws the line above Page turn under an Android tablet's tap zone preview", async () => {
-  await openSheet("android", TABLET);
-
-  await choose("Tap zones", "Left hand");
-  const preview = page.getByRole("list", { name: "Tap zone preview" });
-  expect(lineUnder(preview.element().parentElement)).toBe("1px solid");
-});
-
-test("draws a line under each part of an Android tablet's Auto scroll speed", async () => {
-  await openSheet("android", TABLET);
-
-  await choose("Reading mode", "Long strip");
-  await page.getByRole("radio", { name: "Set speed" }).click();
-  const savedFor = page.getByRole("group", { name: "Save the speed for" });
-  expect(
-    lineUnder(savedFor.element().closest('[data-slot="setting-row"]')),
-  ).toBe("1px solid");
-  const slider = page.getByRole("slider", { name: /per minute|a minute/ });
-  expect(
-    lineUnder(
-      slider.element().closest("[data-dependent-settings]")?.firstElementChild,
-    ),
-  ).toBe("1px solid");
-  expect(
-    lineUnder(page.getByRole("button", { name: /^Use the default/ }).element()),
-  ).toBe("1px solid");
-});
 
 test("changes the reading mode from the menu of Android's row", async () => {
   await openSheet("android");
@@ -183,35 +149,24 @@ test.each([
   },
 );
 
-test("keeps the long strip's Reading mode in the same row on an Android phone", async () => {
-  await openSheet("android");
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+])(
+  "keeps the long strip's Reading mode in the same row on an Android %s",
+  async (_device, size) => {
+    await openSheet("android", size);
 
-  await chooseMode("Long strip");
+    await chooseMode("Long strip");
 
-  await expect
-    .element(page.getByRole("combobox", { name: "Reading mode" }))
-    .toHaveTextContent("Long strip");
-  expect(
-    page.getByRole("button", { name: /^Reading mode/ }).elements(),
-  ).toHaveLength(0);
-});
-
-test("turns Android's Reading mode on a tablet into a choice dialog row once the long strip is picked from the menu", async () => {
-  await openSheet("android", TABLET);
-
-  await page.getByRole("combobox", { name: "Reading mode" }).click();
-  await page
-    .getByRole("listbox", { name: "Reading mode" })
-    .getByRole("option", { name: "Long strip" })
-    .click();
-
-  const row = page.getByRole("button", { name: /^Reading mode/ });
-  await expect.element(row).toHaveAttribute("aria-haspopup", "dialog");
-  expect(row.element().textContent).toContain("Long strip");
-  expect(
-    page.getByRole("combobox", { name: "Reading mode" }).elements(),
-  ).toHaveLength(0);
-});
+    await expect
+      .element(page.getByRole("combobox", { name: "Reading mode" }))
+      .toHaveTextContent("Long strip");
+    expect(
+      page.getByRole("button", { name: /^Reading mode/ }).elements(),
+    ).toHaveLength(0);
+  },
+);
 
 test.each([
   ["ios", TABLET],

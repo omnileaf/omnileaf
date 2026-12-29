@@ -6,6 +6,10 @@ export type ReadingSettingsTab = "Page" | "Controls" | "Session" | "Notes";
 
 const PHONE_PLATFORMS = ["android", "ios"];
 
+function isTabletSized({ width, height }: { width: number; height: number }) {
+  return Math.min(width, height) >= MEDIUM_MIN_WIDTH;
+}
+
 export function readingSettingsTabs(page: Page): Locator {
   return page.getByRole("tablist", { name: "Reading settings sections" });
 }
@@ -19,13 +23,15 @@ export function readingSettingsTab(
 
 async function sortsIntoTabs(page: Page): Promise<boolean> {
   const platform = await page.locator("html").getAttribute("data-platform");
+  const viewport = viewportOf(page);
   return (
-    viewportOf(page).width < MEDIUM_MIN_WIDTH &&
-    PHONE_PLATFORMS.includes(platform ?? "")
+    (platform === "android" && isTabletSized(viewport)) ||
+    (viewport.width < MEDIUM_MIN_WIDTH &&
+      PHONE_PLATFORMS.includes(platform ?? ""))
   );
 }
 
-/** Opens the tab that holds a row in a phone's Reading settings, which every wider window and other platform shows as one list without tabs. */
+/** Opens the tab that holds a row in the Reading settings of a phone or an Android tablet, which every other window shows as one list without tabs. */
 export async function showReadingSettingsTab(
   page: Page,
   name: ReadingSettingsTab,
@@ -90,7 +96,7 @@ function bookmarkNotesButton(page: Page): Locator {
   return page.getByRole("button", { name: "Bookmark notes", exact: true });
 }
 
-/** The control that opens the bookmark notes: a phone's Notes tab, or the button above the list everywhere else. */
+/** The control that opens the bookmark notes: a phone's or Android tablet's Notes tab, or the button above the list everywhere else. */
 export async function bookmarkNotesControl(page: Page): Promise<Locator> {
   return (await sortsIntoTabs(page))
     ? readingSettingsTab(page, "Notes")

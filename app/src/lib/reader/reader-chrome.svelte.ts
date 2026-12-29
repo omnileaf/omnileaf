@@ -4,10 +4,12 @@ import { MediaQuery } from "svelte/reactivity";
 import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import {
+  ANDROID_TABLET_QUERY,
   TABLET_QUERY,
   WindowWidth,
   type WidthClass,
 } from "#lib/page/breakpoints.ts";
+import type { LookWidth } from "#lib/page/look-width.ts";
 import { isPhone, isPointer } from "#lib/page/platform.ts";
 
 import { floatsReaderBars, spansReaderBars } from "./reader-bar.ts";
@@ -16,11 +18,26 @@ import { usesCommandBar } from "./windows-reader-bar.ts";
 export class ReaderChrome {
   readonly #width = new WindowWidth();
   readonly #isTablet = new MediaQuery(TABLET_QUERY);
+  readonly #isAndroidTablet = new MediaQuery(ANDROID_TABLET_QUERY);
 
   constructor(readonly platform: Platform) {}
 
+  /** The width the reader is drawn for, which on an Android tablet is a phone's. */
   get width(): WidthClass {
-    return this.#width.current;
+    return this.isOnAndroidTablet ? "compact" : this.#width.current;
+  }
+
+  get lookWidth(): LookWidth {
+    const readWidth = (): WidthClass => this.width;
+    return {
+      get current() {
+        return readWidth();
+      },
+    };
+  }
+
+  get isOnAndroidTablet(): boolean {
+    return this.platform === "android" && this.#isAndroidTablet.current;
   }
 
   get isOnPhone(): boolean {
@@ -44,7 +61,9 @@ export class ReaderChrome {
   }
 
   get usesSettingsDrawer(): boolean {
-    return this.width !== "expanded" && !this.isCommandBar;
+    return (
+      !this.isOnAndroidTablet && this.width !== "expanded" && !this.isCommandBar
+    );
   }
 
   /** Whether open settings stand beside the page in a window too short to repeat their choices in the bottom bar. */

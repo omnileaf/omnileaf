@@ -294,13 +294,13 @@
       ></button>
     </div>
   {/if}
-  {#if !isInLibrary}
+  {#if !isInLibrary && !chrome.isOnAndroidTablet}
     <div
       class="hidden flex-1 text-small text-muted min-inline-none expanded:block"
     >
       <span class="block truncate py-xs">{bookTitle}</span>
     </div>
-  {:else}
+  {:else if !chrome.isOnAndroidTablet}
     <Breadcrumb
       aria-label={m.reader_breadcrumb()}
       class="hidden flex-1 text-small min-inline-none expanded:block"
@@ -350,7 +350,7 @@
       </BreadcrumbItem>
     </Breadcrumb>
   {/if}
-  {#if quickSettings !== undefined}
+  {#if quickSettings !== undefined && !chrome.isOnAndroidTablet}
     <div
       role="group"
       aria-label={m.reader_quick_settings()}
@@ -361,12 +361,14 @@
       {@render quickSettings()}
     </div>
   {/if}
-  <span
-    aria-hidden="true"
-    class={isWindows
-      ? WINDOWS_SEPARATOR
-      : "mx-xs hidden shrink-0 border-s border-border block-lg large:block"}
-  ></span>
+  {#if !chrome.isOnAndroidTablet}
+    <span
+      aria-hidden="true"
+      class={isWindows
+        ? WINDOWS_SEPARATOR
+        : "mx-xs hidden shrink-0 border-s border-border block-lg large:block"}
+    ></span>
+  {/if}
   <div
     role={floats ? "group" : undefined}
     aria-label={floats ? m.reader_actions() : undefined}
@@ -387,7 +389,7 @@
           look="icon"
           class={cn(
             commandButton,
-            "max-expanded:hidden",
+            chrome.isOnAndroidTablet ? "hidden" : "max-expanded:hidden",
             areShortcutsOpen && !isWindows && "bg-hover",
             isWindows && WINDOWS_OPEN_FILL,
           )}

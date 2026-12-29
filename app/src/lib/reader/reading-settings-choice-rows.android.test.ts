@@ -99,6 +99,14 @@ function sheet(): DOMRect {
   ).getBoundingClientRect();
 }
 
+function sidePanel(): { left: number; right: number } {
+  const panel = asElement(
+    page.getByRole("complementary", { name: "Reading settings" }).element(),
+  );
+  const left = panel.getBoundingClientRect().left + panel.clientLeft;
+  return { left, right: left + panel.clientWidth };
+}
+
 function choice(name: string): HTMLElement {
   return asElement(page.getByRole("combobox", { name, exact: true }).element());
 }
@@ -171,6 +179,28 @@ describe.each(["Page", "Controls", "Session"] as const)("the %s tab", (tab) => {
     await openSheet();
 
     await expectChoicesDrawnAsRows(tab, PAGED_CHOICES[tab]);
+  });
+
+  test("draws the same rows in a tablet's side panel", async () => {
+    await openSheet({ size: TABLET });
+    await showReadingSettingsTab(tab);
+
+    for (const name of PAGED_CHOICES[tab]) {
+      const button = choice(name).getBoundingClientRect();
+      const label = labelOf(name).getBoundingClientRect();
+      const row = rowOf(choice(name));
+      const end = sidePanel().right - EDGE - (name === "Preset" ? 34 : 0);
+
+      expect.soft(label.left - sidePanel().left, name).toBeCloseTo(EDGE, 0);
+      expect.soft(end - button.right, name).toBeCloseTo(0, 0);
+      expect.soft(middleOf(label), name).toBeCloseTo(middleOf(button), 0);
+      expect.soft(button.height, name).toBeGreaterThanOrEqual(TARGET);
+      expect.soft(getComputedStyle(row).minBlockSize, name).toBe("60px");
+      expect.soft(getComputedStyle(row).borderBottomWidth, name).toBe("1px");
+    }
+    expect(page.getByRole("combobox").elements()).toHaveLength(
+      PAGED_CHOICES[tab].length,
+    );
   });
 
   test("does the same for a long strip", async () => {
@@ -407,31 +437,37 @@ test("puts each light slider at the end of its row", async () => {
   }
 });
 
-test("lists Controls in one run, without the headings Pages and Screen", async () => {
-  await openSheet();
-  await showReadingSettingsTab("Controls");
-  await choose("Tap zones", "Custom");
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+])(
+  "lists Controls in one run on a %s, without the headings Pages and Screen",
+  async (_device, size) => {
+    await openSheet({ size });
+    await showReadingSettingsTab("Controls");
+    await choose("Tap zones", "Custom");
 
-  expect(page.getByRole("heading", { level: 3 }).elements()).toHaveLength(0);
-  expect(
-    inDocumentOrder([
-      choice("Apply to"),
-      choice("Controls"),
-      choice("Tap zones"),
-      choice("Left"),
-      choice("Middle"),
-      choice("Right"),
-      page.getByRole("list", { name: "Tap zone preview" }).element(),
-      choice("Page turn"),
-      page.getByRole("button", { name: "Replay page turn" }).element(),
-      page.getByRole("switch", { name: "Volume keys turn pages" }).element(),
-      page.getByRole("switch", { name: "Keep the screen on" }).element(),
-    ]),
-  ).toBe(true);
-  await expect
-    .element(page.getByRole("combobox", { name: "Left", exact: true }))
-    .toHaveAccessibleDescription("Choose an action to swap its position.");
-});
+    expect(page.getByRole("heading", { level: 3 }).elements()).toHaveLength(0);
+    expect(
+      inDocumentOrder([
+        choice("Apply to"),
+        choice("Controls"),
+        choice("Tap zones"),
+        choice("Left"),
+        choice("Middle"),
+        choice("Right"),
+        page.getByRole("list", { name: "Tap zone preview" }).element(),
+        choice("Page turn"),
+        page.getByRole("button", { name: "Replay page turn" }).element(),
+        page.getByRole("switch", { name: "Volume keys turn pages" }).element(),
+        page.getByRole("switch", { name: "Keep the screen on" }).element(),
+      ]),
+    ).toBe(true);
+    await expect
+      .element(page.getByRole("combobox", { name: "Left", exact: true }))
+      .toHaveAccessibleDescription("Choose an action to swap its position.");
+  },
+);
 
 test("replays the page turn from a row with the small page at its end", async () => {
   await openSheet();
@@ -489,7 +525,6 @@ test("says under Lock progress which page is saved while it is on", async () => 
 });
 
 test.each([
-  ["android", TABLET],
   ["ios", TABLET],
   ["linux", PHONE],
 ] as const)("keeps %s's own rows at this width", async (platform, size) => {

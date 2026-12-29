@@ -1344,9 +1344,11 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expectControlsHidden(page);
   });
 
-  test("keeps a tablet's bars floating inside the screen's edges with rounded corners", async ({
+  test("keeps an iPad's bars floating inside the screen's edges with rounded corners", async ({
     page,
+    platform,
   }) => {
+    test.skip(platform === "android", "an Android tablet's top bar spans it");
     await page.setViewportSize(TABLET);
     await openBook(page);
 
@@ -1356,7 +1358,28 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
   });
 
-  test("keeps one glass bar and More's sheet on a tablet", async ({ page }) => {
+  test("spans an Android tablet's screen with the top bar", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "an iPad's bars float");
+    await page.setViewportSize(TABLET);
+    await openBook(page);
+
+    const top = topBar(page).locator("> div");
+    const { x, width } = await boxOf(top);
+    expect([x, width]).toEqual([0, TABLET.width]);
+    await expect(top).toHaveCSS("border-top-left-radius", SQUARE);
+  });
+
+  test("opens More under the one bar on a tablet, a menu on Android and a sheet on an iPad", async ({
+    page,
+    platform,
+  }) => {
+    const [opened, other] =
+      platform === "android"
+        ? (["menu", "dialog"] as const)
+        : (["dialog", "menu"] as const);
     await page.setViewportSize(TABLET);
     await openBook(page);
 
@@ -1367,8 +1390,8 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       CLEAR,
     );
     await pressControl(page.getByRole("button", { name: READER_MORE }));
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.getByRole(opened)).toBeVisible();
+    await expect(page.getByRole(other)).toHaveCount(0);
   });
 
   test("draws the rule in More's menu on a landscape tablet as its platform does", async ({

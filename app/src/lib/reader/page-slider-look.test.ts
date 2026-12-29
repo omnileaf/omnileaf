@@ -51,30 +51,45 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test("draws Android's slider 44 tall around a 16 tall track", async () => {
-  await openSlider("android", PHONE);
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+])(
+  "draws Android's slider 44 tall around a 16 tall track on a %s",
+  async (_device, viewport) => {
+    await openSlider("android", viewport);
 
-  expect(part("[data-slider-root]").getBoundingClientRect().height).toBe(
-    ROOT_HEIGHT,
-  );
-  expect(track().getBoundingClientRect().height).toBe(TRACK_HEIGHT);
-});
+    expect(part("[data-slider-root]").getBoundingClientRect().height).toBe(
+      ROOT_HEIGHT,
+    );
+    expect(track().getBoundingClientRect().height).toBe(TRACK_HEIGHT);
+  },
+);
 
-test("draws Android's handle as a 4 by 44 bar at the page", async () => {
-  await openSlider("android", PHONE);
-  const root = part("[data-slider-root]").getBoundingClientRect();
-  const handle = part("[data-progress-thumb]").getBoundingClientRect();
-  const progress = SHOWN_INDEX / (PAGE_COUNT - 1);
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+])(
+  "draws Android's handle as a 4 by 44 bar at the page on a %s",
+  async (_device, viewport) => {
+    await openSlider("android", viewport);
+    const root = part("[data-slider-root]").getBoundingClientRect();
+    const handle = part("[data-progress-thumb]").getBoundingClientRect();
+    const progress = SHOWN_INDEX / (PAGE_COUNT - 1);
 
-  expect([handle.width, handle.height]).toEqual([HANDLE.width, HANDLE.height]);
-  expect(handle.left + handle.width / 2).toBeCloseTo(
-    root.left + HANDLE_INSET + progress * (root.width - 2 * HANDLE_INSET),
-    0,
-  );
-  expect(getComputedStyle(part("[data-progress-thumb]")).backgroundColor).toBe(
-    resolvedColour("--native-color-button-primary", "backgroundColor"),
-  );
-});
+    expect([handle.width, handle.height]).toEqual([
+      HANDLE.width,
+      HANDLE.height,
+    ]);
+    expect(handle.left + handle.width / 2).toBeCloseTo(
+      root.left + HANDLE_INSET + progress * (root.width - 2 * HANDLE_INSET),
+      0,
+    );
+    expect(
+      getComputedStyle(part("[data-progress-thumb]")).backgroundColor,
+    ).toBe(resolvedColour("--native-color-button-primary", "backgroundColor"));
+  },
+);
 
 test("centres Android's handle on the track's height", async () => {
   await openSlider("android", PHONE);
@@ -127,15 +142,12 @@ test("recuts Android's unfilled track and moves its stop dot when reading right 
   expect(mirrored.backgroundImage).not.toBe(backgroundImage);
 });
 
-test("keeps the thin track and round thumb on Android tablets and the desktops", async () => {
-  await openSlider("android", TABLET);
+test("keeps the thin track and round thumb on the desktops", async () => {
+  await openSlider("linux", PHONE);
   expect(track().getBoundingClientRect().height).toBe(DESKTOP_TRACK_HEIGHT);
   expect(part("[data-progress-thumb]").getBoundingClientRect().width).toBe(
     part("[data-progress-thumb]").getBoundingClientRect().height,
   );
-
-  await openSlider("linux", PHONE);
-  expect(track().getBoundingClientRect().height).toBe(DESKTOP_TRACK_HEIGHT);
 });
 
 const DRAGGED_HANDLE_WIDTH = 2;
@@ -154,42 +166,35 @@ function pressHandle(): void {
   );
 }
 
-test("narrows Android's handle to 2 while it is dragged, still centred on the page", async () => {
-  await openSlider("android", PHONE);
-  const resting = part("[data-progress-thumb]").getBoundingClientRect();
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+])(
+  "narrows Android's handle to 2 while it is dragged on a %s, still centred on the page",
+  async (_device, viewport) => {
+    await openSlider("android", viewport);
+    const resting = part("[data-progress-thumb]").getBoundingClientRect();
 
-  pressHandle();
+    pressHandle();
 
-  await expect
-    .poll(() => part("[data-progress-thumb]").getBoundingClientRect().width)
-    .toBe(DRAGGED_HANDLE_WIDTH);
-  const dragged = part("[data-progress-thumb]").getBoundingClientRect();
-  expect(dragged.height).toBe(HANDLE.height);
-  expect(dragged.left + dragged.width / 2).toBeCloseTo(
-    resting.left + resting.width / 2,
-    0,
-  );
-  document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-  await expect
-    .poll(() => part("[data-progress-thumb]").getBoundingClientRect().width)
-    .toBe(HANDLE.width);
-});
+    await expect
+      .poll(() => part("[data-progress-thumb]").getBoundingClientRect().width)
+      .toBe(DRAGGED_HANDLE_WIDTH);
+    const dragged = part("[data-progress-thumb]").getBoundingClientRect();
+    expect(dragged.height).toBe(HANDLE.height);
+    expect(dragged.left + dragged.width / 2).toBeCloseTo(
+      resting.left + resting.width / 2,
+      0,
+    );
+    document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    await expect
+      .poll(() => part("[data-progress-thumb]").getBoundingClientRect().width)
+      .toBe(HANDLE.width);
+  },
+);
 
 test("keeps the round thumb's size on the desktops while it is dragged", async () => {
   await openSlider("linux", PHONE);
-  const resting = part("[data-progress-thumb]").getBoundingClientRect();
-
-  pressHandle();
-
-  await expect.poll(() => part("[data-slider-root]").dataset.dragging).toBe("");
-  expect(part("[data-progress-thumb]").getBoundingClientRect().width).toBe(
-    resting.width,
-  );
-  document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-});
-
-test("keeps the round thumb's size on an Android tablet while it is dragged", async () => {
-  await openSlider("android", TABLET);
   const resting = part("[data-progress-thumb]").getBoundingClientRect();
 
   pressHandle();

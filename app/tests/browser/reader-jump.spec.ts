@@ -1128,7 +1128,12 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
 
   test("keeps the sheet's own header and toggle buttons on a tablet", async ({
     page,
+    platform,
   }) => {
+    test.skip(
+      platform === "android",
+      "an Android tablet lists the books in a panel",
+    );
     await page.setViewportSize({ width: 820, height: 1180 });
     await openBook(page);
     const sheet = await openJumpList(page);

@@ -42,6 +42,8 @@
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { drawForWidth } from "#lib/page/look-width.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
@@ -335,6 +337,7 @@
   const chrome = untrack(() => new ReaderChrome(platform));
   const hasCompactSide = new MediaQuery(COMPACT_SIDE_QUERY);
   setReaderChrome(chrome);
+  drawForWidth(chrome.lookWidth);
   const seriesKey = untrack(() => settingsKeyOf(book));
   const reading = untrack(() =>
     seriesReadingDirection(
@@ -344,7 +347,9 @@
       folderReadingOrder(book.newSeriesFolder),
     ),
   );
-  const settings = untrack(() => readerSettings(seriesKey));
+  const settings = untrack(() =>
+    readerSettings(seriesKey, new AndroidPhone(chrome.lookWidth)),
+  );
   const guidesSeenNow = new SvelteSet<string>();
   const guideKey = $derived(
     reading.mode === "longStrip"
@@ -754,11 +759,38 @@
   const isOverlayOpen = $derived(
     isPanelOpen || areShortcutsOpen || isPageJumpOpen,
   );
-  const panelRoom = $derived(
-    chrome.isCommandBar
+  const panelRoom = $derived.by(() => {
+    if (chrome.isOnAndroidTablet) {
+      return "inset-e-reader-side-panel";
+    }
+    return chrome.isCommandBar
       ? "medium:inset-e-reader-settings-room"
-      : "expanded:inset-e-reader-settings-room",
-  );
+      : "expanded:inset-e-reader-settings-room";
+  });
+  const isBesidePanel = $derived(chrome.isOnAndroidTablet && isPanelOpen);
+  const isPageBetweenBars = $derived(isBesidePanel && !isStripShown);
+  const bottomPlace = $derived.by(() => {
+    if (chrome.isOnAndroidTablet) {
+      return [
+        "inset-s-reader-side-start inset-be-reader-toolbar-bottom",
+        isPanelOpen ? "inset-e-reader-beside-panel" : "inset-e-reader-side-end",
+      ];
+    }
+    const room = isPanelOpen && [
+      panelRoom,
+      "expanded:inset-s-reader-side-start",
+    ];
+    if (chrome.isCommandBar) {
+      return ["inset-x-none inset-be-none", room];
+    }
+    return [
+      "expanded:inset-x-reader-dock-side expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-dock",
+      chrome.spans
+        ? "inset-x-none inset-be-none"
+        : "inset-s-reader-bar-start inset-e-reader-bar-end inset-be-reader-bar-bottom",
+      room,
+    ];
+  });
   const coversPage = $derived(
     isPanelExportOpen || (isPanelOpen && chrome.hasCompactCommandBar),
   );
@@ -953,6 +985,14 @@
   const guidanceRest = $derived(controls.isShown ? footerHeight : 0);
   let guidanceUnderPointer = $state(0);
   const guidanceOffset = $derived(Math.max(guidanceRest, guidanceUnderPointer));
+  const pageBottom = $derived.by(() => {
+    if (isPageBetweenBars) {
+      return `calc(var(--spacing-reader-toolbar-bottom) + var(--spacing-lg) + ${String(footerHeight)}px)`;
+    }
+    return showsModeBar
+      ? `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`
+      : undefined;
+  });
   /** Keeps the guided bar from dropping away from a pointer resting on it, which would lose a press already begun. */
   const staysUnderPointer: Attachment<HTMLElement> = (bar) => {
     const letGo = () => {
@@ -1391,7 +1431,11 @@
       settings.cancelPageFilter();
       leavePreset({ settings, reading });
     }
-    const closingSheet = !isOpen && isSettingsOpen && chrome.isOnPhone;
+    const closingSheet =
+      !isOpen &&
+      isSettingsOpen &&
+      chrome.isOnPhone &&
+      chrome.usesSettingsDrawer;
     if (isOpen && !isSettingsOpen) {
       areSettingsOverGuidance = showsGuidance;
     }
@@ -3145,12 +3189,11 @@
       class={[
         "absolute inset-none",
         isPanelOpen && panelRoom,
+        isPageBetweenBars && "inset-bs-reader-page-under-bar",
         growsBack &&
           "motion-reader:transition-transform motion-reader:duration-sheet-in motion-reader:ease-emphasized",
       ]}
-      style:bottom={!showsModeBar
-        ? undefined
-        : `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`}
+      style:bottom={pageBottom}
       {...isStripShown ? {} : swipeEvents}
       {@attach consumesSwipes && consumesSwipeMoves}
     >
@@ -3301,12 +3344,9 @@
           "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
-            : [
-                "expanded:inset-s-reader-side-start expanded:inset-e-reader-side-end expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
-                chrome.spans
-                  ? "inset-x-none inset-bs-none"
-                  : "inset-s-reader-bar-start inset-e-reader-bar-end inset-bs-reader-bar-top",
-              ],
+            : chrome.spans
+              ? "inset-x-none inset-bs-none"
+              : "inset-s-reader-bar-start inset-e-reader-bar-end inset-bs-reader-bar-top expanded:inset-s-reader-side-start expanded:inset-e-reader-side-end expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
           returnPage !== undefined && "landscape:z-10",
           showsOutsideNotice && isStripShown && !isOverlayOpen && "z-10",
           platform === "android" &&
@@ -3450,16 +3490,8 @@
         bind:clientHeight={footerHeight}
         class={[
           "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
-          chrome.isCommandBar
-            ? "inset-x-none inset-be-none"
-            : [
-                "expanded:inset-x-reader-dock-side expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-dock",
-                chrome.spans
-                  ? "inset-x-none inset-be-none"
-                  : "inset-s-reader-bar-start inset-e-reader-bar-end inset-be-reader-bar-bottom",
-              ],
-          isPanelOpen && [panelRoom, "expanded:inset-s-reader-side-start"],
-          chrome.floats && "pointer-events-none",
+          bottomPlace,
+          (chrome.floats || chrome.isOnAndroidTablet) && "pointer-events-none",
           !showsBars && "pointer-events-none opacity-0 android:translate-y-md",
         ]}
         inert={coversPage || isTryingPreset}
@@ -3478,6 +3510,7 @@
           next={named.next}
           direction={reading.direction}
           quickSettings={isStrip ||
+          chrome.isOnAndroidTablet ||
           (isSettingsOpen && chrome.settingsReplaceQuickOnes)
             ? undefined
             : quickSettings}
@@ -3650,7 +3683,10 @@
     />
     {#if showsModeBar}
       <div
-        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center ps-series-bar-start pe-series-bar-end"
+        class={[
+          "pointer-events-none absolute inset-s-none inset-be-reader-bar-bottom flex justify-center ps-series-bar-start pe-series-bar-end",
+          isBesidePanel ? "inset-e-reader-side-panel" : "inset-e-none",
+        ]}
         style:margin-bottom="{guidanceOffset}px"
         inert={coversPage}
       >
