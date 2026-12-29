@@ -280,7 +280,10 @@ async function openBookFrom(page: Page, screen: Screen): Promise<OpenedBook> {
   await expect.poll(async () => (await commandsAsked(page)).unanswered).toBe(0);
   const href = `/read/${shelf.idOf(OPENED)}`;
   const link = rowOf(page, { href }).locator(`a[href='${href}']`).first();
-  await scrollUntilShown(page, link);
+  await scrollUntilShown(page, link, {
+    hrefs: shelf.books.map(({ id }) => `/read/${id}`),
+    index: OPENED,
+  });
   await link.evaluate((row) => {
     row.scrollIntoView({ block: "center" });
   });

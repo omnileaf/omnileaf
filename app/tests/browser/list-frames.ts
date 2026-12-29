@@ -56,10 +56,58 @@ function isOnScreen(row: Locator): Promise<boolean> {
   });
 }
 
-/** Scrolls until `row` is on the screen, since the list takes away the rows it drew further ahead once the scrolling rests, from the top again after the end, and tells the page of each scroll itself, as a busy browser can run a held clock's animation frames long before it reports the scroll. */
+/** A row of a list by its place among all of them, each named by the address it opens. */
+export interface RowPlace {
+  readonly hrefs: readonly string[];
+  readonly index: number;
+  readonly listed?: string;
+}
+
+/** Scrolls once to put a row in the middle, going by the rows drawn now while it isn't one of them, or a screen down while the list starts too far below for any to be, since stepping down to it waits for frames at every step and a busy browser can take a second over each; it tells the page of the scroll itself, as such a browser can run a held clock's animation frames long before it reports one. */
+export async function scrollToTheMiddle(
+  page: Page,
+  { hrefs, index, listed = BOOK_ROWS }: RowPlace,
+): Promise<void> {
+  await page.getByRole("main").evaluate(
+    (scroller, [rows, places, wanted]) => {
+      const scrollOn = (top: number): void => {
+        scroller.scrollBy({ top });
+        scroller.dispatchEvent(new Event("scroll"));
+      };
+      const drawn = [...scroller.querySelectorAll(rows)]
+        .map((row) => ({
+          at: places.findIndex(
+            (href) =>
+              row.getAttribute("href") === href ||
+              row.id.endsWith(href.split("/").at(-1) ?? href),
+          ),
+          box: row.getBoundingClientRect(),
+        }))
+        .filter(({ at, box }) => at !== -1 && box.height > 0);
+      const first = drawn[0];
+      const last = drawn.at(-1);
+      if (first === undefined || last === undefined) {
+        scrollOn(scroller.clientHeight);
+        return;
+      }
+      const apart =
+        (last.box.top - first.box.top) / Math.max(last.at - first.at, 1);
+      const { top, height } = drawn.find(({ at }) => at === wanted)?.box ?? {
+        top: first.box.top + (wanted - first.at) * apart,
+        height: first.box.height,
+      };
+      const screen = scroller.getBoundingClientRect();
+      scrollOn(top + height / 2 - (screen.top + screen.height / 2));
+    },
+    [listed, hrefs, index] as const,
+  );
+}
+
+/** Scrolls straight to a row and waits until it is on the screen. */
 export async function scrollUntilShown(
   page: Page,
   row: Locator,
+  place: RowPlace,
 ): Promise<void> {
   await firstRowsDrawn(page);
   await expect
@@ -68,12 +116,7 @@ export async function scrollUntilShown(
         if (await isOnScreen(row)) {
           return true;
         }
-        await page.getByRole("main").evaluate((scroller) => {
-          const { scrollTop, clientHeight, scrollHeight } = scroller;
-          const isAtEnd = scrollTop + clientHeight >= scrollHeight - 1;
-          scroller.scrollTop = isAtEnd ? 0 : scrollTop + clientHeight / 2;
-          scroller.dispatchEvent(new Event("scroll"));
-        });
+        await scrollToTheMiddle(page, place);
         await framesPassed(page);
         return isOnScreen(row);
       },
