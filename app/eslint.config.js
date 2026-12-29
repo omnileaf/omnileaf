@@ -48,6 +48,7 @@ const TRACKED_TEXT_SIZES = [
   "heading",
   "headline",
   "problem-title",
+  "timer",
   "series-title",
   "app-name",
   "crash-screen-title",
