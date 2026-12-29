@@ -2,6 +2,7 @@
   import { Folder, Plus, Sparkles } from "@lucide/svelte";
 
   import { assertNever } from "#lib/assert-never.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import EmptyAction from "#lib/page/EmptyAction.svelte";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import type { Glyph } from "#lib/page/glyph.ts";
@@ -14,6 +15,7 @@
 
   interface Wording {
     readonly icon: Glyph;
+    readonly iphoneIcon: IconName;
     readonly title: string;
     readonly body: string;
   }
@@ -23,12 +25,14 @@
       case "category":
         return {
           icon: Folder,
+          iphoneIcon: "folder",
           title: m.library_category_empty({ name: empty.name }),
           body: m.library_category_empty_body(),
         };
       case "newChapters":
         return {
           icon: Sparkles,
+          iphoneIcon: "sparkles",
           title: m.library_new_chapters_empty(),
           body: m.library_new_chapters_empty_body(),
         };
@@ -43,6 +47,7 @@
 
 <EmptyState
   icon={wording.icon}
+  iphoneIcon={wording.iphoneIcon}
   title={wording.title}
   body={wording.body}
   class="android:max-medium:-mbe-xl"

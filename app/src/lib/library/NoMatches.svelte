@@ -17,6 +17,7 @@
 
   import { chipsOf } from "./active-filters";
   import { AndroidPhone } from "./android-phone.svelte";
+  import { IosPhone } from "./ios-phone.svelte.ts";
   import {
     ADULT_LISTED,
     type AdultSeen,
@@ -40,7 +41,9 @@
     onClear: () => void;
   } = $props();
 
+  const IPHONE_CLEAR_ICON_SIZE = 16;
   const android = new AndroidPhone();
+  const ios = new IosPhone();
   const labels = $derived(
     chipsOf(filter, tagName, tagAliases, adultSeen).map(({ label }) => label),
   );
@@ -58,6 +61,7 @@
 
 <EmptyState
   icon={ListFilter}
+  iphoneIcon="list-filter"
   title={m.library_no_matches_title()}
   {body}
   class={android.isOn ? ANDROID_PHONE_EMPTY : undefined}
@@ -70,6 +74,16 @@
       onclick={onClear}
     >
       <Icon name="x" size={ANDROID_CLEAR_ICON_SIZE} />
+      {m.library_clear_all_filters()}
+    </Button>
+  {:else if ios.isOn}
+    <Button
+      type="button"
+      variant="secondary"
+      class={EMPTY_ACTION_GAP}
+      onclick={onClear}
+    >
+      <Icon name="x" size={IPHONE_CLEAR_ICON_SIZE} />
       {m.library_clear_all_filters()}
     </Button>
   {:else}
