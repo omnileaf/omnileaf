@@ -15,7 +15,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CropTurn, DetailEdits, Library, LibraryListing,
     PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, ReadingArrival, ResourceRouter, SeriesBookListing,
-    SeriesId, SystemClock, UtcOffset,
+    SeriesId, SystemClock, UtcOffset, Veil,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png};
@@ -116,12 +116,16 @@ pub(super) async fn a_crop_started(app: &AppHandle<impl Runtime>) {
 }
 
 fn marked_adult() -> DetailEdits {
+    adult_mark(true)
+}
+
+fn adult_mark(is_marked_adult: bool) -> DetailEdits {
     DetailEdits {
         title: None,
         people: None,
         tags: None,
         summary: None,
-        is_marked_adult: true,
+        is_marked_adult,
     }
 }
 
@@ -306,13 +310,21 @@ impl Reader {
         self.app.state()
     }
 
-    fn blur_adult_series(&self) {
-        let blurred = AdultContent {
-            treatment: AdultTreatment::Blur,
+    fn treat_adult_series(&self, treatment: AdultTreatment) {
+        let content = AdultContent {
+            treatment,
             ..AdultContent::default()
         };
         let library = self.library();
-        tauri::async_runtime::block_on(library.set_adult_content(blurred)).unwrap();
+        tauri::async_runtime::block_on(library.set_adult_content(content)).unwrap();
+    }
+
+    fn blur_adult_series(&self) {
+        self.treat_adult_series(AdultTreatment::Blur);
+    }
+
+    fn hide_adult_series(&self) {
+        self.treat_adult_series(AdultTreatment::Hide);
     }
 
     fn veil_the_book(&self) {
@@ -346,6 +358,12 @@ impl Reader {
     fn mark_series_adult(&self) {
         let library = self.library();
         tauri::async_runtime::block_on(library.edit_series_details(self.series, marked_adult()))
+            .unwrap();
+    }
+
+    fn unmark_series(&self) {
+        let library = self.library();
+        tauri::async_runtime::block_on(library.edit_series_details(self.series, adult_mark(false)))
             .unwrap();
     }
 
@@ -391,7 +409,15 @@ impl Reader {
 
     fn books_watched(&self) -> usize {
         let previews = self.app.state::<Arc<PanelPreviews>>();
-        previews.books_to_watch().len()
+        let books = AtomicUsize::new(0);
+        let _ = previews.follow_veils(
+            |_| {
+                books.fetch_add(1, Ordering::Relaxed);
+                Some(Veil::Shown)
+            },
+            || (),
+        );
+        books.into_inner()
     }
 
     /// Opens the first book of a series in place of the last one, and answers with a crop of its first page.
@@ -563,6 +589,58 @@ fn a_share_from_a_book_already_veiled_outlives_unrelated_writes() {
     reader.choose_another_order();
 
     assert_eq!(reader.times_shares_were_ended(), 0);
+}
+
+#[test]
+fn a_share_from_a_blurred_book_is_ended_once_the_book_is_hidden() {
+    let reader = Reader::open("panel-share-blurred-hidden");
+    reader.veil_the_book();
+    assert_eq!(reader.share(&reader.request), "shared");
+
+    reader.choose_another_order();
+    let before = reader.times_shares_were_ended();
+    reader.hide_adult_series();
+
+    assert_eq!([before, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_share_from_a_hidden_book_outlives_the_book_being_blurred_instead() {
+    let reader = Reader::open("panel-share-hidden-blurred");
+    reader.mark_series_adult();
+    reader.hide_adult_series();
+    assert_eq!(reader.share(&reader.request), "shared");
+
+    reader.blur_adult_series();
+    let once_blurred = reader.times_shares_were_ended();
+    reader.hide_adult_series();
+
+    assert_eq!([once_blurred, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_share_from_a_blurred_book_is_ended_once_the_book_was_shown_and_is_blurred_again() {
+    let reader = Reader::open("panel-share-unmarked-marked");
+    reader.veil_the_book();
+    assert_eq!(reader.share(&reader.request), "shared");
+
+    reader.unmark_series();
+    let once_shown = reader.times_shares_were_ended();
+    reader.mark_series_adult();
+
+    assert_eq!([once_shown, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_queued_save_from_a_blurred_book_writes_nothing_once_the_book_is_hidden() {
+    let reader = Reader::open("panel-queued-blurred-hidden");
+    reader.veil_the_book();
+    let token = reader.token();
+
+    let (outcome, target) = reader.save_while(&token, || reader.hide_adult_series());
+
+    assert_eq!(outcome, "expired");
+    assert!(!target.exists());
 }
 
 #[test]

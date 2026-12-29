@@ -4,7 +4,7 @@ use omnileaf_db::catalog::book_to_read;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
-    BookKind, BookNumber, Library, LibraryError, NumberRange, PagePath, library::veils_book,
+    BookKind, BookNumber, Library, LibraryError, NumberRange, PagePath, Veil, library::veil_of,
     library_book::kind_and_numbers,
 };
 
@@ -223,7 +223,7 @@ impl Library {
             .store
             .database()
             .read(move |connection| {
-                if veils_book(connection, book)? {
+                if veil_of(connection, book)? != Veil::Shown {
                     return Ok(None);
                 }
                 book_to_read(connection, book.0)

@@ -1650,7 +1650,7 @@ async fn a_restore_that_fails_changes_nothing_and_hands_back_its_safety_copy() {
     reason = "the panic is the failure these tests are about"
 )]
 fn fail_after_each_commit(library: &Library) {
-    library.watch_for_veil(|| panic!("the write fails once it has committed"), || ());
+    library.watch_veils(|_| panic!("the write fails once it has committed"));
 }
 
 #[tokio::test]

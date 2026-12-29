@@ -790,6 +790,28 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   );
 
   test(
+    "ends a share from a blurred book once the library leaves the book out",
+    () =>
+      whileBlurringAdultSeries(async (series) => {
+        await markAsAdult(series, true);
+        await reviewAPanel();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await markAsAdult(series, true);
+        expect(await readLink(share, PLAIN_PANEL)).toBe(shown);
+        const blurred = (await call("library_adult_content", {})) as object;
+
+        await call("set_library_adult_content", {
+          content: { ...blurred, treatment: "hide" },
+        });
+
+        await shareIsGone(share);
+        expect(await readLink(share, PLAIN_PANEL)).not.toBe(shown);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
     "ends a share once Screenshot mode turns on",
     async () => {
       await openReview();

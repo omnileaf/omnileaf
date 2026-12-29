@@ -214,8 +214,8 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     let previews = app.state::<Arc<PanelPreviews>>();
     let source: PagePanelCropRequest = request.into();
     let book = source.path.book_id();
-    let was_veiled = library.is_veiled(book).await?;
-    let Some(rendering) = previews.begin(source, was_veiled) else {
+    let veil = library.veil(book).await?;
+    let Some(rendering) = previews.begin(source, veil) else {
         return Ok(PanelPreview::Expired);
     };
     #[cfg(all(desktop, test))]
@@ -223,15 +223,8 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     if library.screenshot_mode() {
         return Ok(PanelPreview::Expired);
     }
-    let (watched, hidden) = (Arc::clone(&previews), app.clone());
-    library.watch_for_veil(
-        move || watched.books_to_watch(),
-        move || {
-            hidden.state::<Arc<PanelPreviews>>().hide();
-            end_shares(&hidden);
-        },
-    );
-    if !was_veiled && library.is_veiled(book).await? {
+    watch_veils(&app, &library);
+    if library.veil(book).await? > veil {
         return Ok(PanelPreview::Expired);
     }
     let png = match router.crop_panel(&library, source).await {
@@ -255,7 +248,6 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     let approved = rendering.approve(Preview {
         token: token.clone(),
         source,
-        was_veiled,
         png,
         expires: Instant::now() + PREVIEW_LIFETIME,
     });
@@ -263,6 +255,12 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
         return Ok(PanelPreview::Expired);
     }
     Ok(PanelPreview::Ready { token, png_base64 })
+}
+
+/// Takes back the preview and every share once a write veils one of their books further than it was.
+fn watch_veils(app: &AppHandle<impl Runtime>, library: &Library) {
+    let (previews, app) = (Arc::clone(&app.state::<Arc<PanelPreviews>>()), app.clone());
+    library.watch_veils(move |veil_of| previews.follow_veils(veil_of, || end_shares(&app)));
 }
 
 /// The approved preview while its page is still open, unchanged and allowed to be shown.
@@ -371,7 +369,12 @@ pub(crate) async fn share_panel_export<R: Runtime>(
     };
     let name = file_name(&app, &preview).await;
     let previews = app.state::<Arc<PanelPreviews>>();
-    previews.share(&preview, Instant::now() + SHARE_WATCHED);
+    if previews
+        .share(&token, Instant::now() + SHARE_WATCHED)
+        .is_none()
+    {
+        return Ok(PanelExportOutcome::Expired);
+    }
     let outcome = destination::share(&app, preview, &name).await;
     if outcome != PanelExportOutcome::Shared {
         previews.share_failed(&token);
