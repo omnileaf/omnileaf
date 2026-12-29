@@ -40,7 +40,8 @@ const SLIDER_LAYOUTS = {
   atRowEnd: {
     list: "flex flex-col",
     row: SHEET_ROW,
-    control: "ms-auto flex-1 basis-sheet-slider-room max-inline-sheet-slider",
+    control:
+      "ms-auto flex-1 basis-sheet-slider-room max-inline-sheet-slider ios:basis-sheet-choice",
     label: SHEET_ROW_LABEL,
   },
 } as const satisfies Record<SliderLayout, SliderLayoutLook>;

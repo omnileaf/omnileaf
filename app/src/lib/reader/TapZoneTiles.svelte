@@ -19,7 +19,7 @@
     },
     controls: {
       icon: "sliders-horizontal",
-      ink: "bg-android-container-highest",
+      ink: "bg-android-container-highest ios:bg-native-button-secondary",
     },
     next: {
       icon: "arrow-right",
@@ -39,7 +39,7 @@
 <ul
   dir="ltr"
   aria-label={m.reader_tap_zones_preview()}
-  class="mbs-sm flex flex-wrap gap-xs"
+  class="mbs-sm flex flex-wrap gap-xs ios:mx-list-row ios:mbe-xs"
 >
   {#if actions !== undefined}
     {#each TAP_ZONE_POSITIONS as position (position)}

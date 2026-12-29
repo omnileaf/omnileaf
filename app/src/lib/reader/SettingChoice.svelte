@@ -14,6 +14,7 @@
 
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
   import SheetChoiceRow from "./SheetChoiceRow.svelte";
+  import SheetSegmentsRow from "./SheetSegmentsRow.svelte";
 
   interface ChoiceOption<Value> {
     readonly value: Value;
@@ -181,6 +182,9 @@
     value={chosen}
     {onChoose}
   />
+  {@render children?.()}
+{:else if control === "segments"}
+  <SheetSegmentsRow {label} choices={rowChoices} value={chosen} {onChoose} />
   {@render children?.()}
 {:else}
   {@render settingRow()}

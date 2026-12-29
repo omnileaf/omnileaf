@@ -140,7 +140,9 @@
     id="{id}-swap"
     class={isSheetRow ? SHEET_ROW_NOTE : "text-caption text-muted"}
   >
-    {isSheetRow ? m.reader_tap_zones_swap_short() : m.reader_tap_zones_swap()}
+    {isSheetRow && androidPhone.isOn
+      ? m.reader_tap_zones_swap_short()
+      : m.reader_tap_zones_swap()}
   </p>
 {/snippet}
 

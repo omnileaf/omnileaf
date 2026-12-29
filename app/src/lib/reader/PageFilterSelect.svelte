@@ -107,7 +107,7 @@
 
 {#if control === "rows"}
   <SheetChoiceRow {...select} label={m.reader_page_filter()} />
-  {@render previewActions("py-sm")}
+  {@render previewActions("py-sm ios:px-list-row ios:pbs-none ios:pbe-md")}
 {:else}
   <div
     data-slot="setting-row"

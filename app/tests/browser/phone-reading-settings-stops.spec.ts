@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { BackSwipes, moved, started } from "./back-swipe.ts";
 import {
+  type Box,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -30,14 +31,15 @@ import {
   ReaderChoice,
   showReadingSettingsTab,
 } from "./reading-settings-tabs.ts";
-import { devToolsFinger } from "./touch-finger.ts";
+import { devToolsFinger, fingerOn } from "./touch-finger.ts";
 
 const LOW = 0.3;
 const MEDIUM = 0.54;
 const HIGH = 0.74;
 const GENERIC = 0.6;
 const FIRST_ROW = 60;
-const TOUCH_TARGET = 48;
+const LEAST_PAGE = 60;
+const TOUCH_TARGETS = { android: 48, ios: 44 };
 const BACK_PROGRESS = 0.7;
 const RESTING_FRAMES = 10;
 const LAST_STEP_SHARE = 0.03;
@@ -202,7 +204,24 @@ async function dragFrom(page: Page, target: Locator, distance: number) {
   return finger;
 }
 
-async function expectPreviewAbove(page: Page, sheet: Locator): Promise<void> {
+async function iPhoneDrag(
+  browserName: string,
+  target: Locator,
+  distance: number,
+) {
+  const box = await boxOf(target);
+  const finger = await fingerOn(
+    target.page(),
+    browserName,
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    { steps: 4 },
+  );
+  await finger.to(0, distance);
+  return finger;
+}
+
+/** Expects the whole page above the sheet, and answers where it is drawn. */
+async function pageAbove(page: Page, sheet: Locator): Promise<Box> {
   const preview = page.locator("[data-reader-preview]");
   await settle(preview);
   await expect(preview).not.toHaveCSS("transform", "none");
@@ -217,6 +236,11 @@ async function expectPreviewAbove(page: Page, sheet: Locator): Promise<void> {
   expect(frame.y + frame.height).toBeLessThanOrEqual(
     (await boxOf(sheet)).y + 1,
   );
+  return frame;
+}
+
+async function expectPreviewAbove(page: Page, sheet: Locator): Promise<void> {
+  const frame = await pageAbove(page, sheet);
   const pixels = await screenshotPixels(page, {
     x: Math.round(frame.x + frame.width / 2),
     y: Math.round(frame.y + frame.height / 4),
@@ -226,8 +250,11 @@ async function expectPreviewAbove(page: Page, sheet: Locator): Promise<void> {
   expect(pixelAt(pixels, 0, 0)).toEqual([217, 212, 200, 255]);
 }
 
-/** Names what a reader could not read or tap in the open tab: words outside their own control or past the sheet's sides, and a control under 48px. */
-function faultsIn(tab: Locator): Promise<string[]> {
+/** Names what a reader could not read or tap in the open tab: words outside their own control or past the sheet's sides, and a control under the platform's touch target. */
+function faultsIn(
+  tab: Locator,
+  platform: keyof typeof TOUCH_TARGETS,
+): Promise<string[]> {
   return tab.evaluate((panel, target) => {
     const slack = 1;
     const sheet = panel.closest("[role=dialog]")?.getBoundingClientRect();
@@ -275,7 +302,7 @@ function faultsIn(tab: Locator): Promise<string[]> {
       }
     }
     return faults;
-  }, TOUCH_TARGET);
+  }, TOUCH_TARGETS[platform]);
 }
 
 test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
@@ -480,11 +507,13 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
 
       for (const width of [390, 320]) {
         for (const scale of [1, 1.3, 2]) {
-          test(`cuts no words and keeps whole touch areas at ${String(width)}px and ${String(scale * 100)}% text on Android`, async ({
+          test(`cuts no words and keeps whole touch areas at ${String(width)}px and ${String(scale * 100)}% text`, async ({
             page,
             platform,
           }) => {
-            test.skip(platform !== "android", "Android's rows");
+            if (platform !== "android" && platform !== "ios") {
+              throw new Error("only a phone sorts its settings into tabs");
+            }
             await setTextScale(page, scale);
             await page.setViewportSize({ width, height: 844 });
             await page.reload();
@@ -504,7 +533,10 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
               }
               expect
                 .soft(
-                  await faultsIn(settingsSheet(page).getByRole("tabpanel")),
+                  await faultsIn(
+                    settingsSheet(page).getByRole("tabpanel"),
+                    platform,
+                  ),
                   tab,
                 )
                 .toEqual([]);
@@ -512,6 +544,92 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
           });
         }
       }
+    });
+
+    test.describe("an iPhone's lowest stop", () => {
+      test.beforeEach(({ platform, hasTouch }) => {
+        test.skip(platform !== "ios" || !hasTouch, "an iPhone's lowest stop");
+      });
+
+      for (const size of [
+        { width: 320, height: 568 },
+        { width: 568, height: 320 },
+      ]) {
+        for (const scale of [1, LARGEST_TEXT_SCALE]) {
+          test(`shows and opens its first setting under the page at ${String(size.width)} by ${String(size.height)} and ${String(scale * 100)}% text`, async ({
+            page,
+            browserName,
+          }) => {
+            await setTextScale(page, scale);
+            await page.setViewportSize(size);
+            await page.reload();
+            const sheet = await openSettings(page);
+            const handle = sheet.locator("[data-sheet-handle]");
+            await sheet
+              .getByRole("button", { name: "Expand", exact: true })
+              .tap();
+            await expectHeight(sheet, HIGH);
+            await sheet
+              .getByRole("button", { name: "Collapse", exact: true })
+              .tap();
+            await settle(sheet);
+
+            const shown = await pageAbove(page, sheet);
+            expect(shown.height).toBeGreaterThanOrEqual(LEAST_PAGE);
+            const low = (await boxOf(sheet)).height;
+            const preset = sheet.getByRole("combobox", { name: "Preset" });
+            await expect(preset).toBeInViewport({ ratio: 1 });
+            const control = await boxOf(preset);
+            expect(control.height).toBeGreaterThanOrEqual(TOUCH_TARGETS.ios);
+            await page.touchscreen.tap(
+              control.x + control.width / 2,
+              control.y + control.height / 2,
+            );
+            await expect(page.getByRole("listbox")).toBeVisible();
+            await page.keyboard.press("Escape");
+            await expect(page.getByRole("listbox")).toHaveCount(0);
+
+            const up = await iPhoneDrag(browserName, handle, low - size.height);
+            await up.release();
+            await expectHeight(sheet, HIGH);
+          });
+        }
+      }
+
+      test("follows one finger from the grip up to its highest stop and down to its lowest", async ({
+        page,
+        browserName,
+      }) => {
+        const sheet = await openSettings(page);
+        const handle = sheet.locator("[data-sheet-handle]");
+        const height = viewportOf(page).height;
+        const finger = await iPhoneDrag(
+          browserName,
+          handle,
+          -(HIGH - MEDIUM) * height,
+        );
+        await expectHeight(sheet, HIGH);
+        await finger.to(0, 0);
+        await expectHeight(sheet, MEDIUM);
+        await finger.to(0, (MEDIUM - LOW) * height);
+        await expectHeight(sheet, LOW);
+        await finger.release();
+        await expectHeight(sheet, LOW);
+      });
+
+      test("closes when a finger lets the grip go below the lowest stop", async ({
+        page,
+        browserName,
+      }) => {
+        const sheet = await openSettings(page);
+        const finger = await iPhoneDrag(
+          browserName,
+          sheet.locator("[data-sheet-handle]"),
+          (MEDIUM - LOW / 2) * viewportOf(page).height,
+        );
+        await finger.release();
+        await expect(sheet).toBeHidden();
+      });
     });
 
     test.describe("Android touch and Back", () => {

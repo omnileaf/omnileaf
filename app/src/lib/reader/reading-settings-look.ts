@@ -1,4 +1,7 @@
-import type { SheetBackdrop } from "#lib/components/ui/drawer/sheet.ts";
+import type {
+  SheetBackdrop,
+  SheetGround,
+} from "#lib/components/ui/drawer/sheet.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf, type PhonePlatform } from "#lib/page/platform.ts";
@@ -26,7 +29,11 @@ export interface ReadingSettingsSheetLook {
   readonly height?: string;
   readonly handle?: string;
   readonly listMinimum?: string;
+  /** Overrides `body`'s sides where the rows stand in cards of their own. */
+  readonly inset?: string;
   readonly surface: string;
+  readonly ground?: SheetGround;
+  readonly top?: string;
   readonly phone?: PhonePlatform;
   readonly tabs?: ReadingSettingsTabsLook;
 }
@@ -69,7 +76,15 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     body: TODAYS_LOOK.body,
     list: TODAYS_LOOK.list,
     surface: "",
-    tabs: { list: TAB_COLUMNS, trigger: "native-target px-sm" },
+    ground: "grouped",
+    handle: "absolute inset-bs-none",
+    top: "pbs-lg",
+    inset: "ios:px-lg ios:pbs-sm",
+    listMinimum: FIRST_ROW_REST,
+    tabs: {
+      list: TAB_COLUMNS,
+      trigger: "px-sm text-label min-block-native-target",
+    },
   },
 };
 

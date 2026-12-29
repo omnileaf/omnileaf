@@ -1,1 +1,1 @@
-export type SettingChoiceControl = "toggle" | "pills" | "rows";
+export type SettingChoiceControl = "toggle" | "pills" | "rows" | "segments";

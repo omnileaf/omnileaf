@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type {
@@ -18,9 +19,12 @@
     control?: SettingChoiceControl;
   } = $props();
   const isRow = $derived(control === "rows");
+  const isShort = $derived(isRow && currentPlatform() === "android");
   const note = $derived(isRow ? SHEET_ROW_NOTE : "text-caption text-muted");
   const alert = $derived(
-    isRow ? "pbe-sm text-detail text-danger" : "text-caption text-danger",
+    isRow
+      ? "pbe-sm text-detail text-danger ios:px-list-row"
+      : "text-caption text-danger",
   );
   let field: HTMLDivElement | undefined = $state();
 
@@ -50,8 +54,8 @@
   {#if orientation.isSupported}
     <SettingChoice
       {control}
-      label={isRow ? m.reader_orientation_row() : m.reader_orientation()}
-      note={isRow
+      label={isShort ? m.reader_orientation_row() : m.reader_orientation()}
+      note={isShort
         ? m.reader_orientation_until_left()
         : m.reader_orientation_help()}
       noteClass={note}

@@ -924,6 +924,7 @@ export const TOKEN_THEME = {
     "sheet-inline",
     "sheet-note",
     "sheet-row",
+    "sheet-row-ios",
     "sheet-slider",
     "sheet-slider-room",
     "sheet-start",

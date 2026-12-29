@@ -313,18 +313,28 @@
   <VolumeKeysSwitch {settings} look={switchRow} />
 {/snippet}
 
+{#snippet pagedLightRows()}
+  <LightSliders
+    layout={content.sliders}
+    light={look.light}
+    onChange={(light: ReaderLight) => {
+      settings.change("light", light);
+    }}
+  />
+{/snippet}
+
 {#snippet pagedLight()}
   <fieldset data-slot="setting-row" class={content.section}>
     <legend class="contents">
       <span class={content.heading}>{m.reader_light_title()}</span>
     </legend>
-    <LightSliders
-      layout={content.sliders}
-      light={look.light}
-      onChange={(light: ReaderLight) => {
-        settings.change("light", light);
-      }}
-    />
+    {#if content.lightCard === ""}
+      {@render pagedLightRows()}
+    {:else}
+      <div class={content.lightCard}>
+        {@render pagedLightRows()}
+      </div>
+    {/if}
   </fieldset>
 {/snippet}
 
@@ -372,7 +382,7 @@
 
 {#snippet autoScrollRows()}
   <SettingChoice
-    {control}
+    control={content.autoScrollControl}
     isInline
     label={m.reader_auto_scroll_speed()}
     choices={[
@@ -400,7 +410,7 @@
     <AutoScrollSpeedSetting
       {settings}
       {seriesTitle}
-      {control}
+      control={content.autoScrollControl}
       sliders={content.sliders}
       helper={content.helper}
     />
@@ -492,16 +502,25 @@
 {/snippet}
 
 {#snippet pagedPageRows()}
-  {@render pagedChoices()}
-  {@render cropRow()}
-  {@render pageCountRow()}
-  {@render pagedLight()}
-  {@render smartFeatures()}
+  <div class="flex flex-col">
+    {@render pagedChoices()}
+    {@render cropRow()}
+    {@render pageCountRow()}
+  </div>
 {/snippet}
 
-{#snippet stripPageRows()}
-  {@render section("reading", m.reader_reading_title(), stripModeRows)}
-  {@render section("screen", m.reader_screen_title(), stripPageScreenRows)}
+{#snippet pagedPageSections()}
+  <div class={content.stack}>
+    {@render pagedLight()}
+    {@render smartFeatures()}
+  </div>
+{/snippet}
+
+{#snippet stripPageSections()}
+  <div class={content.stack}>
+    {@render section("reading", m.reader_reading_title(), stripModeRows)}
+    {@render section("screen", m.reader_screen_title(), stripPageScreenRows)}
+  </div>
 {/snippet}
 
 {#snippet stripModeRows()}
@@ -517,12 +536,16 @@
 {/snippet}
 
 {#snippet pageRows()}
-  <div class={content.group}>
-    {#if isStrip}
-      {@render stripPageRows()}
-    {:else}
-      {@render pagedPageRows()}
-    {/if}
+  <div class={content.stack}>
+    <div class={content.group}>
+      {@render presetChoice()}
+      {#if !isStrip}
+        {@render heldWhileTryingPreset(pagedPageRows)}
+      {/if}
+    </div>
+    {@render heldWhileTryingPreset(
+      isStrip ? stripPageSections : pagedPageSections,
+    )}
   </div>
 {/snippet}
 
@@ -540,19 +563,24 @@
 {/snippet}
 
 {#snippet controlsInSections()}
-  {@render applyToRow()}
+  <div class={content.group}>
+    {@render applyToRow()}
+    {#if isStrip}
+      {@render tapToScrollRow()}
+    {:else}
+      {@render controlsLookRow()}
+    {/if}
+  </div>
   {#if isStrip}
-    {@render tapToScrollRow()}
     {@render section("auto", m.reader_auto_scroll(), autoScrollRows)}
   {:else}
-    {@render controlsLookRow()}
     {@render section("pages", m.reader_pages_title(), pagedTurningRows)}
   {/if}
   {@render section("screen", m.reader_screen_title(), screenRows)}
 {/snippet}
 
 {#snippet controlsRows()}
-  <div class={content.group}>
+  <div class={content.stack}>
     {#if content.isOneRun && !isStrip}
       {@render pagedControlsInOneRun()}
     {:else}
@@ -567,12 +595,14 @@
       {@render lockRow()}
     </div>
   {/if}
-  <div class={content.firstSession}>
-    <ReadingSession {timer} {control} heading="sr-only" />
-  </div>
-  <div class={content.group}>
-    {#if !content.isOneRun}
-      {@render lockRow()}
+  <div class={content.stack}>
+    <div class={content.firstSession}>
+      <ReadingSession {timer} {control} heading="sr-only" />
+    </div>
+    {#if !content.isOneRun && progressLock !== undefined}
+      <div class={content.group}>
+        {@render lockRow()}
+      </div>
     {/if}
     {@render section("end", m.reader_end_of_book(), endOfBookRows)}
   </div>
@@ -590,7 +620,7 @@
     {#if isSavingPreset}
       {@render presetForm()}
     {:else if tab !== "notes"}
-      {@render presetAnd(pageRows)}
+      {@render pageRows()}
     {/if}
   </TabsContent>
   <TabsContent value="controls" tabindex={-1}>

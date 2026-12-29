@@ -34,7 +34,7 @@
     chosen={background}
     orientation="horizontal"
     {onChoose}
-    class="flex"
+    class="flex ios:ms-auto"
   >
     {#each BACKGROUNDS as colour (colour)}
       <RadioGroupItem
@@ -44,7 +44,7 @@
       >
         <span
           class={[
-            "rounded-full border border-native-button-outline-edge outline-offset-3 outline-accent block-sheet-swatch inline-sheet-swatch group-aria-checked/swatch:outline-2",
+            "rounded-full border border-native-button-outline-edge outline-offset-3 outline-accent block-sheet-swatch inline-sheet-swatch group-aria-checked/swatch:outline-2 ios:border-field",
             COLOURS[colour].ground,
           ]}
         ></span>

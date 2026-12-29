@@ -250,7 +250,7 @@ test("sets every line under a long strip's rows at 13px", async () => {
 });
 
 test("keeps the other platforms' helper lines in caption type", async () => {
-  await openSheet("ios");
+  await openSheet("linux");
 
   expect(helperType("Pinch or double-tap a page to zoom.")[0]).toBe("12px");
 });

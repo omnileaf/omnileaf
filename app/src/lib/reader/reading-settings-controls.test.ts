@@ -51,7 +51,7 @@ afterEach(() => {
 
 test.each([
   ["android", TABLET],
-  ["ios", PHONE],
+  ["ios", TABLET],
   ["linux", PHONE],
 ] as const)(
   "keeps the toggle group on %s at this width",
@@ -109,7 +109,7 @@ test("sets Android's section headings at 16 over 24 in medium weight and the acc
 
 test.each([
   ["android", TABLET],
-  ["ios", PHONE],
+  ["ios", TABLET],
   ["linux", PHONE],
 ] as const)(
   "keeps %s's semibold headings and divided rows at this width",
@@ -172,7 +172,7 @@ test("changes the reading mode from the menu of Android's row", async () => {
 
 test.each([
   ["android", TABLET],
-  ["ios", PHONE],
+  ["ios", TABLET],
   ["linux", PHONE],
 ] as const)(
   "keeps %s's reading mode beside its label in the shared select",
@@ -214,7 +214,7 @@ test("turns Android's Reading mode on a tablet into a choice dialog row once the
 });
 
 test.each([
-  ["ios", PHONE],
+  ["ios", TABLET],
   ["linux", PHONE],
 ] as const)(
   "keeps %s's long strip reading mode beside its label in the shared select",

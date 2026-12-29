@@ -327,6 +327,7 @@
       "overflow-y-auto pbe-sheet-bottom keyboard-shown:scroll-py-xs",
       sheet.list,
       sheet.body,
+      sheet.inset,
     ]}
   >
     {@render content(shownTab)}
@@ -391,6 +392,7 @@
     <DrawerContent
       to="main"
       movesWith="reader"
+      ground={sheet.ground ?? "plain"}
       backdrop={sheet.backdrop}
       onDismiss={onClose}
       readerStops={sheet.phone === undefined ? undefined : true}
@@ -412,7 +414,10 @@
           activationMode={isTabPressed ? "manual" : "automatic"}
           class="flex flex-1 flex-col min-block-none"
         >
-          <div {...sheetDragZone} class={["shrink-0", SHEET_DRAG_ZONE_CLASS]}>
+          <div
+            {...sheetDragZone}
+            class={["shrink-0", SHEET_DRAG_ZONE_CLASS, sheet.top]}
+          >
             <div class={sheet.header}>
               {@render heading()}
             </div>
