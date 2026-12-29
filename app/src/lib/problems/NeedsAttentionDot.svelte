@@ -3,7 +3,6 @@
 
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -11,7 +10,7 @@
   import { attentionLook } from "./attention-look.ts";
 
   const ICON_SIZE = 16;
-  const ANDROID_PHONE_ICON_SIZE = 24;
+  const ANDROID_ICON_SIZE = 24;
 
   let {
     count,
@@ -19,8 +18,8 @@
     onOpen,
   }: { count: number; isOpen: boolean; onOpen: () => void } = $props();
 
-  const look = attentionLook(currentPlatform());
-  const phone = new AndroidPhone();
+  const platform = currentPlatform();
+  const look = attentionLook(platform);
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
 </script>
 
@@ -31,7 +30,7 @@
     aria-expanded={isOpen}
     aria-label={m.attention_count_label({ count })}
     class={[
-      "-my-md -ms-xs flex shrink-0 items-center justify-center rounded-full transition-control block-touch-target inline-touch-target",
+      "-my-md -ms-2xs flex shrink-0 items-center justify-center rounded-full transition-control block-native-target inline-native-target",
       isOpen ? "bg-accent-soft" : "hover:tint-hover active:tint-pressed",
     ]}
     onclick={onOpen}
@@ -50,9 +49,9 @@
     class="relative shrink-0"
     onclick={onOpen}
   >
-    {#if phone.isOn}
+    {#if platform === "android"}
       <span class="relative -mx-sm flex px-sm">
-        <TriangleAlert aria-hidden="true" size={ANDROID_PHONE_ICON_SIZE} />
+        <TriangleAlert aria-hidden="true" size={ANDROID_ICON_SIZE} />
         <span
           class="absolute inset-s-1/2 inset-e-none -inset-bs-2xs flex justify-end"
         >
