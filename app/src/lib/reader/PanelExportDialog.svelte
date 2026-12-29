@@ -406,7 +406,7 @@
       {@render picture()}
       <div
         {@attach marksActionRow}
-        class="flex flex-none flex-col gap-xs px-lg pbs-lg pbe-sheet-bottom"
+        class="flex flex-none flex-col gap-xs px-lg pbs-lg pbe-native-sheet-foot-bottom"
       >
         {#if stage.kind === "editing"}
           {@render reviewButton({ variant: "primary", size: "large" })}

@@ -1,9 +1,17 @@
-import type { ButtonVariant } from "#lib/components/ui/button/looks.ts";
+import type {
+  ButtonLook,
+  ButtonVariant,
+} from "#lib/components/ui/button/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 
 import { SHEET_ROW } from "./sheet-row-look.ts";
+
+interface TextButton {
+  readonly look?: ButtonLook;
+  readonly variant?: ButtonVariant;
+}
 
 export interface BookmarkNotesLook {
   readonly pane: string;
@@ -14,6 +22,7 @@ export interface BookmarkNotesLook {
   readonly countsLastLetters: number;
   readonly saveVariant: ButtonVariant;
   readonly save: string;
+  readonly textButton: TextButton;
   readonly heading: string;
   readonly list: string;
   readonly row: string;
@@ -31,6 +40,7 @@ const TODAYS_LOOK: BookmarkNotesLook = {
   countsLastLetters: Number.POSITIVE_INFINITY,
   saveVariant: "secondary",
   save: "",
+  textButton: { look: "quiet" },
   heading: "text-label font-semibold",
   list: "divide-y divide-border",
   row: "flex items-start gap-sm",
@@ -49,6 +59,7 @@ const ANDROID_PHONE_LOOK: BookmarkNotesLook = {
   countsLastLetters: 50,
   saveVariant: "primary",
   save: "flex-1",
+  textButton: { variant: "plain" },
   heading: "py-sm text-body font-medium tracking-normal text-accent",
   list: "flex flex-col",
   row: `${SHEET_ROW} flex-nowrap`,

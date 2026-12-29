@@ -14,6 +14,7 @@ export interface ShownNotification {
   readonly isForService: boolean;
   readonly hasEndlessBar: boolean;
   readonly isPublic: boolean;
+  readonly showsTime: boolean;
   readonly dump: string;
 }
 
@@ -37,6 +38,7 @@ function readNotification(dump: string): ShownNotification {
     isForService: hasFlag(flags, FOR_SERVICE),
     hasEndlessBar: /android\.progressIndeterminate=\w+ \(true\)/u.test(dump),
     isPublic: /\bvis=PUBLIC\b/u.test(dump),
+    showsTime: /android\.showWhen=\w+ \(true\)/u.test(dump),
     dump,
   };
 }

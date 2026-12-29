@@ -11,6 +11,7 @@ import { BOOKMARK_NOTE_LIMIT } from "./bookmark-note-drafts.svelte.ts";
 import ReaderBookmarkNotesHarness from "./ReaderBookmarkNotesHarness.svelte";
 
 const PHONE = { width: 390, height: 844 };
+const TEXT_BUTTON = { "font-size": "14px", "font-weight": "500" };
 const SPOKEN_ONLY = 1;
 const SAVED_PAGE = 47;
 const OTHER_PAGE = 11;
@@ -82,6 +83,15 @@ test("heads the note with its page beside a bookmark, over a button as wide as t
     field().element().getBoundingClientRect().width,
     0,
   );
+});
+
+test("sets Cancel edit at the size of the app's other text buttons", async () => {
+  await openNotes();
+  await field().fill("One");
+
+  const cancel = page.getByRole("button", { name: "Cancel edit" });
+
+  await expect.element(cancel).toHaveStyle(TEXT_BUTTON);
 });
 
 test("leaves room for three lines before the note grows", async () => {

@@ -77,7 +77,7 @@ test("flags every size that carries a tracking when a leading follows the slash"
   ).join("\n");
 
   expect([TRACKED_SIZES.length, flaggedLines(code)]).toEqual([
-    24,
+    25,
     TRACKED_SIZES.map((_, index) => index + 1),
   ]);
 });

@@ -279,11 +279,13 @@ describeOnEmulator("backup work while the app is away", (appSession) => {
           isForService: true,
           hasEndlessBar: true,
           isPublic: true,
+          showsTime: false,
         });
         expect(ended).toMatchObject({
           channel: "backup_results",
           isOngoing: false,
           isPublic: true,
+          showsTime: true,
         });
         expect(afterwards.map(({ title }) => title)).toEqual([
           "Library restored",
@@ -424,6 +426,7 @@ describeOnEmulator("backup work while the app is away", (appSession) => {
           channel: "backup_results",
           isOngoing: false,
           isPublic: true,
+          showsTime: true,
         });
       });
 
@@ -519,6 +522,7 @@ describeOnEmulator("backup work while the app is away", (appSession) => {
         channel: "backup_results",
         isOngoing: false,
         isPublic: true,
+        showsTime: true,
       });
     },
     TEST_TIMEOUT_MS,

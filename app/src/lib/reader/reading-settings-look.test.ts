@@ -51,6 +51,7 @@ afterEach(() => {
   delete document.documentElement.dataset.tapTargets;
   delete document.documentElement.dataset.theme;
   document.documentElement.style.removeProperty("--system-inset-bottom");
+  document.documentElement.style.removeProperty("--system-font-scale");
   document.body.replaceChildren();
 });
 
@@ -295,5 +296,23 @@ test.each(["linux", "ios"] as const)(
     await openSheet(platform);
 
     expect(getComputedStyle(dialog()).boxShadow).toBe("none");
+  },
+);
+
+test.each([
+  [1.3, 23.6],
+  [2, 32],
+])(
+  "draws the title at %s times the text of an Android phone as its other sheets do",
+  async (systemScale, shown) => {
+    await openSheet("android");
+    document.documentElement.style.setProperty(
+      "--system-font-scale",
+      String(systemScale),
+    );
+
+    const drawn = Number.parseFloat(getComputedStyle(title()).fontSize);
+
+    expect(drawn * systemScale).toBeCloseTo(shown, 1);
   },
 );
