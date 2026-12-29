@@ -5,6 +5,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -196,6 +197,32 @@ class PanelSavesTest {
 
         assertEquals(PanelEnding.Failed, ending)
         assertEquals(listOf("write", "delete"), document.changes)
+    }
+
+    @Test
+    fun aNewDocumentThatStallsHalfwayAndCannotBeCheckedOnceItEndsIsLeftAlone() {
+        val unreadable = MemoryDocument().apply { beforeRead = { throw IOException("offline") } }
+        val unmeasured = MemoryDocument(listedSize = { null })
+
+        for (document in listOf(unreadable, unmeasured)) {
+            val reached = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val executor = StallingExecutor(reached)
+            document.beforeWrite = {
+                if (document.written > 0) {
+                    reached.countDown()
+                    release.await()
+                }
+            }
+
+            val ending = PanelSaves(TimedSteps(executor)).save(PickedPanel.Made(document), png, SHORT) { true }
+            release.countDown()
+            executor.shutdown()
+
+            assertTrue(executor.awaitTermination(LONG.seconds, TimeUnit.SECONDS))
+            assertEquals(PanelEnding.Failed, ending)
+            assertEquals(listOf("write"), document.changes)
+        }
     }
 
     /** What happened to a document filled again through another address while the save that made it was stalled, and what it holds. */
