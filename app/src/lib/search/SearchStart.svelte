@@ -120,12 +120,20 @@
     <ul class={look.rows}>
       {#if listsEveryWay}
         {#each SEARCHABLES as searchable (searchable.icon)}
+          {const soon = $derived(
+            searchable.note === undefined ? undefined : look.soonRow,
+          )}
           <li class={look.staticRow}>
             <span data-slot="item-media" class={look.lead}>
               <Icon name={searchable.icon} size={look.iconSize} />
             </span>
             <span
-              class="flex flex-1 flex-wrap items-center justify-between gap-x-md min-inline-none"
+              role={soon === undefined ? undefined : "group"}
+              aria-disabled={soon === undefined ? undefined : "true"}
+              class={[
+                "flex flex-1 flex-wrap items-center justify-between gap-x-md min-inline-none",
+                soon,
+              ]}
             >
               <span data-slot="item-title" class="wrap-anywhere">
                 {searchable.label()}

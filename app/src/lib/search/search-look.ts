@@ -208,6 +208,7 @@ export interface StartLook {
   readonly rows: string;
   readonly row: string;
   readonly staticRow: string;
+  readonly soonRow: string | undefined;
   readonly lead: string;
   readonly note: string;
   readonly iconSize: number;
@@ -237,6 +238,7 @@ export const TODAYS_START_LOOK: StartLook = {
   rows: "flex flex-col divide-y divide-border",
   row: `${TODAYS_ROW} rounded-control text-start transition-control inline-full hover:tint-hover active:tint-pressed`,
   staticRow: TODAYS_ROW,
+  soonRow: undefined,
   lead: "flex shrink-0 text-muted",
   note: "text-detail text-muted",
   iconSize: 16,
@@ -257,6 +259,7 @@ export const NATIVE_START_LOOK: StartLook = {
   rows: `row-rules overflow-hidden ${GROUP_PLATE}`,
   row: `${ITEM_LOOKS.row} ${ROW_FOCUS_RING}`,
   staticRow: ITEM_LOOKS["row-static"],
+  soonRow: "opacity-38",
   lead: "flex shrink-0 items-center justify-center text-muted inline-native-row-lead",
   note: "text-detail text-muted",
   iconSize: 20,
@@ -277,6 +280,7 @@ export const ANDROID_START_LOOK: StartLook = {
   rows: "-ms-page-start -me-page-end flex flex-col",
   row: `${ITEM_LOOKS.row} ${ROW_FOCUS_RING}`,
   staticRow: ITEM_LOOKS["row-static"],
+  soonRow: undefined,
   lead: "flex shrink-0 items-center justify-center text-muted",
   note: "text-native-label-small/native-label-small font-native-label-small tracking-native-label-small text-muted",
   iconSize: 24,

@@ -399,3 +399,41 @@ test("keeps the example sentence's own gap under the typed filters on an Android
     expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(8, 0);
   }
 });
+
+test("dims Words inside books on an iPhone, its note at the row's end", async () => {
+  await startOn("ios", PHONE);
+
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: "Words inside books" });
+  const title = page.getByText("Words inside books", { exact: true });
+  const note = page.getByText("Coming with books", { exact: true });
+  const shownAt = (element: Element) => {
+    let shown = 1;
+    for (let at: Element | null = element; at; at = at.parentElement) {
+      shown *= Number.parseFloat(getComputedStyle(at).opacity);
+    }
+    return shown;
+  };
+
+  expect([shownAt(title.element()), shownAt(note.element())]).toEqual([
+    0.38, 0.38,
+  ]);
+  expect(shownAt(row.element())).toBe(1);
+  expect(row.element().querySelector("[data-slot=item-media]")).toSatisfy(
+    (icon: Element | null) => icon !== null && shownAt(icon) === 1,
+  );
+  expect(shownAt(page.getByText("Tag", { exact: true }).element())).toBe(1);
+});
+
+test("leaves Words inside books undimmed on an Android phone", async () => {
+  await startOn("android", PHONE);
+
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: "Words inside books" });
+
+  for (const part of row.element().querySelectorAll("span")) {
+    expect(getComputedStyle(part).opacity).toBe("1");
+  }
+});
