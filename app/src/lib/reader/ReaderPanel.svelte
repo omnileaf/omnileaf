@@ -86,14 +86,6 @@
   const floats = $derived(chrome.floats);
   const quickLook = $derived(quickSettingLook(chrome.platform, chrome.width));
   const panelLook = $derived(readerPanelLook(chrome.platform, chrome.width));
-  const previewPlace = $derived(
-    chrome.isOnAndroidTablet
-      ? [
-          edgeToEdgeBars(chrome.hasSolidBars),
-          "absolute inset-x-none inset-be-full mbe-sm rounded-reader-toolbar",
-        ]
-      : "contents",
-  );
   const naming = $derived.by(() => {
     if (!panelLook.isNamed) {
       return {};
@@ -141,6 +133,17 @@
     }
   });
 </script>
+
+{#snippet nearbyPages()}
+  <NearbyPages
+    {pages}
+    shown={landing}
+    {isBlank}
+    isReversed={direction === "rightToLeft"}
+    isSliderHeld={isDragged}
+    onPick={onSeek}
+  />
+{/snippet}
 
 {#snippet bar()}
   <div
@@ -190,16 +193,18 @@
         />
       </div>
     {:else if isPreviewing}
-      <div class={previewPlace}>
-        <NearbyPages
-          {pages}
-          shown={landing}
-          {isBlank}
-          isReversed={direction === "rightToLeft"}
-          isSliderHeld={isDragged}
-          onPick={onSeek}
-        />
-      </div>
+      {#if chrome.isOnAndroidTablet}
+        <div
+          class={[
+            edgeToEdgeBars(chrome.hasSolidBars),
+            "absolute inset-x-none inset-be-full mbe-sm rounded-reader-toolbar",
+          ]}
+        >
+          {@render nearbyPages()}
+        </div>
+      {:else}
+        {@render nearbyPages()}
+      {/if}
     {/if}
     {#if quickSettings !== undefined}
       <div
