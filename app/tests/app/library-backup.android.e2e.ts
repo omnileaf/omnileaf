@@ -29,6 +29,7 @@ import {
   describeOnEmulator,
   openLibraryPage,
   openSettingsPage,
+  shownPage,
 } from "./app-session.ts";
 import { clearTestApp } from "./cleared-app.ts";
 import {
@@ -54,7 +55,6 @@ import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 const TEST_TIMEOUT_MS = 180_000;
 const ADB_TIMEOUT_MS = 30_000;
 const ANSWER_TIMEOUT_MS = 60_000;
-const LIBRARY_HEADING = xpath("//h1[normalize-space()='Library']");
 const PASSWORD = "sample password";
 const FIRST_SHELF = "Backup shelf 01";
 const SECOND_SHELF = "Backup shelf 02";
@@ -852,12 +852,12 @@ describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
               );
             }
             expect(after, moment).toEqual(isRestored ? exported : before);
-            await session.waitFor(
-              isRestored
-                ? xpath(`//*[normalize-space()='${RESTORED_NOTICE}']`)
-                : LIBRARY_HEADING,
-              ANSWER_TIMEOUT_MS,
-            );
+            await (isRestored
+              ? session.waitFor(
+                  xpath(`//*[normalize-space()='${RESTORED_NOTICE}']`),
+                  ANSWER_TIMEOUT_MS,
+                )
+              : shownPage(session, "Library", ANSWER_TIMEOUT_MS));
             await restoreNoteToGo();
             expect(await session.run(SHOWS_RESTORED), moment).toBe(isRestored);
             const copies = await safetyCopies();

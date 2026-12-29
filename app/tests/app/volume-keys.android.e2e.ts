@@ -7,6 +7,7 @@ import {
   mainNavigationLink,
   openLibraryPage,
   describeOnEmulator,
+  shownPage,
 } from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { pageShownScript } from "./page-shown.ts";
@@ -28,9 +29,6 @@ const NO_NOTICE_SHOWN =
   "return document.querySelector('[data-sonner-toast]') === null;";
 const VOLUME_KEYS_SWITCH =
   "//main//*[@role='switch'][.//*[normalize-space()='Volume keys turn pages']]";
-const SERIES_HEADING = xpath(
-  "//main//h1[normalize-space()='Sample Series 01']",
-);
 const FIRST_BOOK_LINK = xpath(
   "//ul[@aria-label='Volumes']/li[1]//a[starts-with(@href, '/read/')]",
 );
@@ -165,7 +163,7 @@ describeOnEmulator("volume keys", (appSession) => {
   async function openFirstBook(): Promise<void> {
     const session = appSession();
     await (await session.waitFor(FIRST_SERIES_COVER)).click();
-    await session.waitFor(SERIES_HEADING);
+    await shownPage(session, "Sample Series 01");
     await session.waitUntil(SCROLL_TO_THE_BOOKS, "the volumes list in view");
     await (await session.waitFor(FIRST_BOOK_LINK)).click();
     await session.waitUntil(pageShownScript(1), "the first page shown");

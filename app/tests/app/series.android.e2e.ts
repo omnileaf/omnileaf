@@ -1,13 +1,12 @@
 import { expect, test } from "vitest";
 
-import { describeOnEmulator } from "./app-session.ts";
+import { describeOnEmulator, shownPage } from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { xpath } from "./webdriver.ts";
 
 const FIRST_SERIES_COVER = xpath(
   "//ul[@aria-label='Series']//a[.//*[normalize-space()='Sample Series 01']]",
 );
-const SERIES_PAGE_HEADING = xpath("//main[.//a[@data-back-link]]//h1");
 const VOLUME_COVERS = "//ul[@aria-label='Volumes']/li";
 const SCROLL_TO_THE_BOOKS = `const books = document.querySelector("ul[aria-label='Volumes']");
 if (books === null) { return false; }
@@ -17,7 +16,7 @@ return true;`;
 describeOnEmulator("series", (appSession) => {
   async function openFirstSeries(): Promise<string> {
     await (await appSession().waitFor(FIRST_SERIES_COVER)).click();
-    return (await appSession().waitFor(SERIES_PAGE_HEADING)).text();
+    return shownPage(appSession(), "Sample Series 01");
   }
 
   useSampleLibraryFromFiles(appSession);

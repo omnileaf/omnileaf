@@ -29,6 +29,7 @@ import {
   describeOnEmulator,
   openLibraryPage,
   openLibrarySettings,
+  shownPage,
 } from "./app-session.ts";
 import {
   cancelFilesPicker,
@@ -67,7 +68,6 @@ const LOCK_COVERS =
   'return window.__TAURI_INTERNALS__.invoke("app_lock_covering");';
 const screenshotMode = (on: boolean): string =>
   `return window.__TAURI_INTERNALS__.invoke("set_screenshot_mode", { on: ${String(on)} }).then(() => true);`;
-const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
 const SEARCH_FIELD = xpath("//input[@type='search']");
 
 const turnsWithThePhone = androidSetting("system", "accelerometer_rotation");
@@ -144,7 +144,7 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     expect(await appSession().run(LOCK_COVERS)).toBe(false);
     expect(await isPageCovered()).toBe(false);
     await openLibraryPage(appSession());
-    await appSession().waitFor(LIBRARY_HEADING);
+    await shownPage(appSession(), "Library");
     expect(await cardPlainness()).toBeLessThan(DRAWN);
   }
 

@@ -6,7 +6,11 @@ import {
   adbShell,
 } from "./android-settings.ts";
 import { reopen } from "./app-in-background.ts";
-import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
+import {
+  describeOnEmulator,
+  openLibraryPage,
+  shownPage,
+} from "./app-session.ts";
 import { openFromTheLauncher } from "./icon-action-intent.ts";
 import { showTheOnlyPage } from "./restarted-app.ts";
 import { delay, pollUntil, WebDriverError, xpath } from "./webdriver.ts";
@@ -16,7 +20,6 @@ const RUNNING_IN_FOREGROUND = 4;
 const ROUNDS = 10;
 const TEST_TIMEOUT_MS = 300_000;
 const OUTCOME_TIMEOUT_MS = 15_000;
-const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
 const WEB_VIEW = xpath("//android.webkit.WebView");
 const SETTINGS_TAB = "nav[aria-label='Main'] a[href='/settings']";
 const HEADING = "main h1";
@@ -110,7 +113,7 @@ describeOnEmulator("Back right after a tap on the first page", (appSession) => {
 
   async function placeOf(selector: string): Promise<string> {
     const session = appSession();
-    await session.waitFor(LIBRARY_HEADING);
+    await shownPage(session, "Library");
     const origin = await session.inNativeContext(async () =>
       (await session.waitFor(WEB_VIEW)).rect(),
     );
@@ -265,7 +268,7 @@ describeOnEmulator("Back right after a tap on the first page", (appSession) => {
     await waitUntilLeft();
     expect(await isInFront()).toBe(false);
     await reopen(appSession());
-    await appSession().waitFor(LIBRARY_HEADING);
+    await shownPage(appSession(), "Library");
   });
 
   test.each(STARTS)(
@@ -278,7 +281,7 @@ describeOnEmulator("Back right after a tap on the first page", (appSession) => {
         await start();
         await showTheOnlyPage(session);
         await openLibraryPage(session);
-        await session.waitFor(LIBRARY_HEADING);
+        await shownPage(session, "Library");
       };
       const screenLeft = async (): Promise<boolean> => {
         await waitUntilLeft();
