@@ -126,9 +126,9 @@
 <Item
   look={android.isOn ? "row" : isNative ? "row-static" : "folder"}
   class={[
+    wrapsWords && "flex-wrap",
     isOwnCard && "windows:py-md windows:pe-lg",
     android.isOn && "flex-wrap items-start gap-y-sm android:max-medium:py-md",
-    wrapsWords && "flex-wrap",
   ]}
 >
   {#if look === LOOKS.android}
