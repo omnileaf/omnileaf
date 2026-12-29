@@ -47,12 +47,13 @@ function pageHistory() {
       page.isOnOverlayEntry = false;
     },
     listening: () => listeners.size,
+    depth: () => page.level,
     steps: (isStepping: boolean) => {
       page.isStepping = isStepping;
     },
-    goBack: () => {
+    goBack: (steps = 1) => {
       const landing = new Event("popstate");
-      page.level -= 1;
+      page.level -= steps;
       for (const listener of listeners) {
         listener(landing);
       }
@@ -169,6 +170,85 @@ test("closes only the overlay opened last", () => {
   page.goBack();
 
   expect(closed).toEqual(["dialog"]);
+});
+
+test("asks for no entry more once what is open over the page has moved down a step", async () => {
+  const { overlays, page } = overlayBack();
+  const closed: string[] = [];
+  const holdNamed = (name: string) => {
+    const release = overlays.hold(() => {
+      closed.push(name);
+      release();
+    });
+    return release;
+  };
+  const menuCloses = holdNamed("menu");
+  holdNamed("view");
+  holdNamed("panel");
+  menuCloses();
+  await Promise.resolve();
+  page.goBack();
+  holdNamed("settings");
+
+  page.goBack();
+  page.goBack();
+  page.goBack();
+
+  expect(closed).toEqual(["settings", "panel", "view"]);
+  expect(page.entries).toEqual({ pushed: 4, backed: 1, steps: [1] });
+});
+
+test("keeps an entry for what stays open when two Backs land as one and close what is over and under it", async () => {
+  const { overlays, page } = overlayBack();
+  const closed: string[] = [];
+  const lowestCloses = overlays.hold(() => undefined);
+  const middleCloses = overlays.hold(() => {
+    closed.push("middle");
+    middleCloses();
+  });
+  const topmostCloses = overlays.hold(() => {
+    topmostCloses();
+    lowestCloses();
+  });
+
+  page.goBack(2);
+  await Promise.resolve();
+
+  expect(page.depth() - page.entries.backed).toBe(1);
+  page.goBack();
+  expect(closed).toEqual(["middle"]);
+});
+
+test("keeps an entry each for a sheet opened from a menu and the question it asks when Back leaves it open", async () => {
+  const { overlays, page } = overlayBack();
+  const closed: string[] = [];
+  const hold = (name: string, onBack: () => void) =>
+    overlays.hold(
+      () => {
+        closed.push(name);
+        onBack();
+      },
+      undefined,
+      () => name === "sheet",
+    );
+  const menuCloses = hold("menu", () => undefined);
+  hold("sheet", () => {
+    const questionCloses = hold("question", () => {
+      questionCloses();
+    });
+  });
+  menuCloses();
+  await Promise.resolve();
+  page.goBack();
+
+  page.goBack();
+  const whileAsking = page.depth();
+  page.goBack();
+  const onceAnswered = page.depth();
+  page.goBack();
+
+  expect(closed).toEqual(["sheet", "question", "sheet"]);
+  expect([whileAsking, onceAnswered]).toEqual([2, 1]);
 });
 
 test("holds nothing where the platform does not follow the page's history", () => {

@@ -336,6 +336,7 @@ export class OverlayBack implements OpenOverPage {
   #push(entry: HeldEntry): void {
     entry.pushed = this.#history.push();
     entry.isPushed = true;
+    this.#moveDownOnto(entry);
     this.#tell();
   }
 
@@ -371,7 +372,11 @@ export class OverlayBack implements OpenOverPage {
 
   #takeBack(top: HeldEntry): void {
     top.isPopped = true;
-    top.isPopped = !this.#staysOpen(top);
+    this.#loseSteppedOver();
+    if (this.#staysOpen(top)) {
+      top.isPopped = false;
+      top.isPushed = false;
+    }
     this.#pushMissing();
   }
 
@@ -412,11 +417,18 @@ export class OverlayBack implements OpenOverPage {
     this.#givingBackIsDone();
   }
 
-  /** Quick steps back can pass the entries of more than one overlay that is still open, and each needs one of its own again. */
   #pushMissing(): void {
+    this.#loseSteppedOver();
+    if (!this.#isSettling()) {
+      this.#pushWaiting();
+    }
+  }
+
+  /** Quick steps back can pass the entries of more than one overlay that is still open, and each needs one of its own again. */
+  #loseSteppedOver(): void {
     for (const entry of this.#held) {
       if (isGiveable(entry) && !entry.pushed.isReached()) {
-        this.#push(entry);
+        entry.isPushed = false;
       }
     }
   }
@@ -430,8 +442,8 @@ export class OverlayBack implements OpenOverPage {
   }
 
   #release(entry: HeldEntry): void {
-    this.#held = this.#held.filter((held) => held !== entry);
     if (isGiveable(entry)) {
+      this.#moveDownOnto(entry);
       entry.isGivenBack = true;
       this.#releasedTogether = [...this.#releasedTogether, entry];
       if (this.#releasedTogether.length === 1) {
@@ -440,8 +452,18 @@ export class OverlayBack implements OpenOverPage {
         });
       }
     }
+    this.#held = this.#held.filter((held) => held !== entry);
     this.#stopWhenIdle();
     this.#tell();
+  }
+
+  /** Entries follow the order overlays opened in, so one that gets or gives back an entry under others leaves the topmost entry to the last of them. */
+  #moveDownOnto(lower: HeldEntry): void {
+    for (const above of this.#held.slice(this.#held.indexOf(lower) + 1)) {
+      if (isGiveable(above)) {
+        [lower.pushed, above.pushed] = [above.pushed, lower.pushed];
+      }
+    }
   }
 
   #giveBackReleased(): void {
