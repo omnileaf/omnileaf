@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
 
-import { describeOnEmulator, mainNavigationLink } from "./app-session.ts";
+import {
+  clickRowOfPage,
+  describeOnEmulator,
+  mainNavigationLink,
+  openLibraryPage,
+  openSettingsPage,
+  settingsRow,
+  shownPage,
+} from "./app-session.ts";
 import { withLateAnswer } from "./late-answer.ts";
 import { xpath } from "./webdriver.ts";
 
@@ -29,5 +37,24 @@ describeOnEmulator("opening the app while Android is busy", (appSession) => {
 
     expect(crashScreen).toBeUndefined();
     await appSession().waitFor(mainNavigationLink("Library"));
+  });
+
+  test.each([
+    ["App lock", "app.omnileaf.AppLockPlugin.read"],
+    ["Permissions", "app.omnileaf.NotificationsPlugin.access"],
+  ])("opens on %s when %s answers late", async (title, method) => {
+    await openLibraryPage(appSession());
+    await openSettingsPage(appSession(), "Privacy and security");
+    await clickRowOfPage(appSession(), settingsRow(title));
+    await shownPage(appSession(), title);
+
+    await withLateAnswer(method, LATE_BY_MS, () => appSession().reload());
+
+    const crashScreen = await appSession().findWithin(
+      CRASH_SCREEN,
+      CRASH_SCREEN_APPEARS_WITHIN_MS,
+    );
+    expect(crashScreen).toBeUndefined();
+    await shownPage(appSession(), title);
   });
 });
