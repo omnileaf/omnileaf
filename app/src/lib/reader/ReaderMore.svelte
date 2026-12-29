@@ -302,7 +302,7 @@
             {action.label}
           </DropdownMenuItem>
         {/each}
-        {#if chrome.isOnPhone}
+        {#if chrome.isOnPhone || chrome.platform === "android"}
           <DropdownMenuSeparator />
         {:else}
           <hr class="-mx-xs my-xs border-border" />
