@@ -47,6 +47,7 @@ function pageHistory() {
       page.isOnOverlayEntry = false;
     },
     listening: () => listeners.size,
+    depth: () => page.level,
     steps: (isStepping: boolean) => {
       page.isStepping = isStepping;
     },
@@ -197,10 +198,14 @@ test("asks for no entry more once what is open over the page has moved down a st
   expect(page.entries).toEqual({ pushed: 4, backed: 1, steps: [1] });
 });
 
-test("asks for an entry again for what stays open when two Backs land as one and close what is over and under it", async () => {
+test("keeps an entry for what stays open when two Backs land as one and close what is over and under it", async () => {
   const { overlays, page } = overlayBack();
+  const closed: string[] = [];
   const lowestCloses = overlays.hold(() => undefined);
-  overlays.hold(() => undefined);
+  const middleCloses = overlays.hold(() => {
+    closed.push("middle");
+    middleCloses();
+  });
   const topmostCloses = overlays.hold(() => {
     topmostCloses();
     lowestCloses();
@@ -209,7 +214,41 @@ test("asks for an entry again for what stays open when two Backs land as one and
   page.goBack(2);
   await Promise.resolve();
 
-  expect(page.entries).toEqual({ pushed: 4, backed: 1, steps: [1] });
+  expect(page.depth() - page.entries.backed).toBe(1);
+  page.goBack();
+  expect(closed).toEqual(["middle"]);
+});
+
+test("keeps an entry each for a sheet opened from a menu and the question it asks when Back leaves it open", async () => {
+  const { overlays, page } = overlayBack();
+  const closed: string[] = [];
+  const hold = (name: string, onBack: () => void) =>
+    overlays.hold(
+      () => {
+        closed.push(name);
+        onBack();
+      },
+      undefined,
+      () => name === "sheet",
+    );
+  const menuCloses = hold("menu", () => undefined);
+  hold("sheet", () => {
+    const questionCloses = hold("question", () => {
+      questionCloses();
+    });
+  });
+  menuCloses();
+  await Promise.resolve();
+  page.goBack();
+
+  page.goBack();
+  const whileAsking = page.depth();
+  page.goBack();
+  const onceAnswered = page.depth();
+  page.goBack();
+
+  expect(closed).toEqual(["sheet", "question", "sheet"]);
+  expect([whileAsking, onceAnswered]).toEqual([2, 1]);
 });
 
 test("holds nothing where the platform does not follow the page's history", () => {
