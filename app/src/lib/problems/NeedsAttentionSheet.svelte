@@ -10,7 +10,9 @@
     TODAYS_ALERT_LOOK,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
+  import { SheetBar } from "#lib/components/ui/drawer/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -36,6 +38,7 @@
 
   const isWindows = currentPlatform() === "windows";
   const look = isWindows ? alertLook("windows") : TODAYS_ALERT_LOOK;
+  const iosPhone = new IosPhone();
 
   function close(): void {
     attention.hide();
@@ -60,31 +63,46 @@
     phoneLook={isWindows ? "dialog" : "drawer"}
     phoneClass={isWindows
       ? cn(CONTENT_DIALOG_PANEL, look.surface)
-      : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom android:gap-lg android:px-none android:pbe-safe-bottom"}
+      : iosPhone.isOn
+        ? "gap-lg pbe-sheet-bottom"
+        : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom android:gap-lg android:px-none android:pbe-safe-bottom"}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
     onDismiss={close}
   >
-    <div class="flex items-center gap-md android:max-medium:px-lg">
-      <span
-        aria-hidden="true"
-        class={cn(
-          "flex shrink-0 items-center justify-center rounded-full bg-chip block-reader-dense inline-reader-dense android:max-medium:hidden",
-          look.badge,
-        )}
-      >
-        <CircleAlert size={ICON_SIZE} />
-      </span>
-      <DialogTitle
-        class={cn(
-          "text-title font-bold android:max-medium:text-heading android:max-medium:font-regular",
-          look.title,
-        )}
-      >
-        {m.attention_title()}
-      </DialogTitle>
-    </div>
-    <div class="overflow-auto min-block-none">
+    {#if iosPhone.isOn}
+      <SheetBar
+        title={m.attention_title()}
+        closeLabel={m.attention_close()}
+        onClose={close}
+      />
+    {:else}
+      <div class="flex items-center gap-md android:max-medium:px-lg">
+        <span
+          aria-hidden="true"
+          class={cn(
+            "flex shrink-0 items-center justify-center rounded-full bg-chip block-reader-dense inline-reader-dense android:max-medium:hidden",
+            look.badge,
+          )}
+        >
+          <CircleAlert size={ICON_SIZE} />
+        </span>
+        <DialogTitle
+          class={cn(
+            "text-title font-bold android:max-medium:text-heading android:max-medium:font-regular",
+            look.title,
+          )}
+        >
+          {m.attention_title()}
+        </DialogTitle>
+      </div>
+    {/if}
+    <div
+      class={[
+        "overflow-auto min-block-none",
+        iosPhone.isOn && "px-sheet-inline",
+      ]}
+    >
       <NeedsAttentionList
         problems={attention.problems}
         {context}

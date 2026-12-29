@@ -195,6 +195,42 @@ test.describe("Needs attention on an iPhone", () => {
     await expect(list).toContainText("Comics isn’t there");
   });
 
+  test("closes its list from a Close circle leading the sheet's bar", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await tap(topBar(page).getByRole("button", { name: /^Needs attention/ }));
+    const list = page.getByRole("dialog", { name: "Needs attention" });
+    await expect(list).toHaveAttribute("data-state", "open");
+
+    const close = list.getByRole("button", { name: "Close" });
+    const circle = await boxOf(close);
+    const title = await boxOf(list.getByRole("heading", { level: 2 }));
+
+    expect(circle.width).toBe(circle.height);
+    expect(circle.x + circle.width).toBeLessThan(title.x);
+    await close.click();
+    await expect(list).toBeHidden();
+  });
+
+  test("puts focus back on the Needs attention button once Close shuts its list", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const button = topBar(page).getByRole("button", {
+      name: /^Needs attention/,
+    });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const list = page.getByRole("dialog", { name: "Needs attention" });
+    await expect(list).toHaveAttribute("data-state", "open");
+
+    await list.getByRole("button", { name: "Close" }).click();
+
+    await expect(list).toBeHidden();
+    await expect(button).toBeFocused();
+  });
+
   test("stays in the bar when the library is empty", async ({ page }) => {
     shelf = [];
     await page.goto("/");
