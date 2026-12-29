@@ -759,6 +759,11 @@
   --spacing-section-gap: 1.375rem;
   --spacing-result-cover: 2.5rem;
   --spacing-result-cover-wide: 3.25rem;
+  --spacing-result-cover-phone: 2.25rem;
+  --spacing-result-text-start: calc(
+    var(--native-spacing-row-start) + var(--spacing-result-cover-phone) +
+      var(--native-spacing-row-gap)
+  );
   --spacing-result-card: 0.625rem;
   --spacing-nothing-found: 26.25rem;
   --spacing-nothing-found-lift: 10rem;

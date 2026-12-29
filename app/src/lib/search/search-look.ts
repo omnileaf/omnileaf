@@ -3,6 +3,7 @@ import {
   ROW_FOCUS_RING,
   ROW_SUBTITLE_MUTED_TYPE,
   ROW_SUBTITLE_TYPE,
+  ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
 import {
   ACCENT_COVER_RING,
@@ -15,6 +16,7 @@ import {
 import { ANDROID_SUBHEADING } from "#lib/library/filter-sheet-look.ts";
 import { ANDROID_LIST_COVER } from "#lib/library/list-row-look.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { FLOATING_GLASS } from "#lib/navigation/tab-bar.ts";
 import { GROUP_PLATE } from "#lib/page/plates.ts";
 
 export interface NotConnectedResultLook {
@@ -83,6 +85,18 @@ export const NATIVE_SEARCH_LOOK: SearchLook = {
   title:
     "truncate text-native-row-title/native-row-title font-native-row-title tracking-native-row-title",
   line: ROW_SUBTITLE_MUTED_TYPE,
+};
+
+const IOS_PHONE_SEARCH_LOOK: SearchLook = {
+  ...NATIVE_SEARCH_LOOK,
+  heading: GROUPED_GROUP_LOOK.heading,
+  title: `line-clamp-2 ${ROW_TITLE_TYPE}`,
+  section: "flex flex-col",
+  grid: `row-rules grid-cols-1 overflow-hidden [--native-spacing-row-rule-start:var(--spacing-result-text-start)] ${GROUP_PLATE}`,
+  cover: "box-border! shrink-0 rounded-result-cover inline-result-cover-phone",
+  result:
+    "flex cursor-default items-center gap-native-row-gap px-native-row-start py-native-row-block min-block-native-row-two min-inline-none aria-selected:bg-accent-soft",
+  words: "",
 };
 
 const ANDROID_TABLET_OPENS = `flex flex-1 items-center gap-md self-stretch rounded-card text-start min-inline-none active:bg-accent-soft large:flex-col large:items-stretch large:gap-sm large:rounded-cover ${ROW_FOCUS_RING}`;
@@ -181,7 +195,7 @@ export function searchLook(
   if (platform === "android") {
     return ANDROID_TABLET_SEARCH_LOOK;
   }
-  return phone === "ios" ? NATIVE_SEARCH_LOOK : TODAYS_SEARCH_LOOK;
+  return phone === "ios" ? IOS_PHONE_SEARCH_LOOK : TODAYS_SEARCH_LOOK;
 }
 
 export interface StartLook {
@@ -292,6 +306,15 @@ export function startLook(
   }
   return isNative ? NATIVE_START_LOOK : TODAYS_START_LOOK;
 }
+
+/** An iPhone's search field floats beside the tab it was opened from, both over the bottom of the page. */
+export const IOS_SEARCH = {
+  bar: "ios:max-medium:fixed ios:max-medium:inset-s-native-search-bar-start ios:max-medium:inset-e-native-bottom-bar-end ios:max-medium:inset-be-floating-lift ios:max-medium:z-tab-bar",
+  field: `ios:max-medium:min-inline-none ios:max-medium:gap-native-search-field-gap ios:max-medium:block-native-toolbar-button ios:max-medium:focus-within:focus-ring ${FLOATING_GLASS}`,
+  icon: "ios:max-medium:block-native-icon ios:max-medium:inline-native-icon",
+  input:
+    "ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
+} as const;
 
 export type FilterPlace = "token" | "field" | "row";
 

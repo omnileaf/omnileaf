@@ -78,6 +78,7 @@
   import { nothingFoundTitle } from "#lib/search/nothing-found.ts";
   import {
     ANDROID_SEARCH_VIEW,
+    IOS_SEARCH,
     type FilterPlace,
     searchLook,
   } from "#lib/search/search-look.ts";
@@ -269,7 +270,6 @@
   const hasTabsAtTop = $derived(
     hasTopTabBar(data.appInfo.platform, width.current),
   );
-  const isGroupedStart = $derived(isIPhone && !isLookingFor);
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
@@ -1152,17 +1152,17 @@
   </PageToolbar>
 {/if}
 <div
-  data-ground={isGroupedStart ? "grouped" : undefined}
+  data-ground={isIPhone ? "grouped" : undefined}
   data-search-view={isAndroidPhone || undefined}
   class={[
     "flex flex-col android:shrink-0",
-    !isGroupedStart && "min-block-full ios:max-medium:flex-none",
+    !isIPhone && "min-block-full",
     isAndroidPhone ? "gap-xs" : "gap-search-gap",
     isAndroidPhone && ANDROID_SEARCH_VIEW.ground,
     isAndroidPhone && isLookingFor && ANDROID_SEARCH_VIEW.results,
     hasToolbar && !(isMacToolbar && isLookingFor) && "pbs-xl",
     hasTabsAtTop && "pbs-below-top-tab-bar",
-    isGroupedStart && GROUPED_GROUND,
+    isIPhone && GROUPED_GROUND,
   ]}
 >
   <h1 class="sr-only">{m.search_title()}</h1>
@@ -1185,7 +1185,7 @@
         "flex items-center",
         isAndroidPhone
           ? ANDROID_SEARCH_VIEW.bar
-          : "gap-sm large:gap-md ios:max-medium:fixed ios:max-medium:inset-s-native-search-bar-start ios:max-medium:inset-e-native-bottom-bar-end ios:max-medium:inset-be-floating-lift ios:max-medium:z-tab-bar",
+          : ["gap-sm large:gap-md", IOS_SEARCH.bar],
       ]}
     >
       {#if !hasToolbar}
