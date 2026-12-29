@@ -834,6 +834,53 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(sheet).toBeHidden();
   });
 
+  test("sets the iPhone's light sliders beside their names on one plate", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the iPhone's Light sheet");
+    await openBook(page);
+    await pressControl(
+      quickSettings(page).getByRole("button", { name: "Light" }),
+    );
+    const sheet = page.getByRole("dialog", {
+      name: "Light, for this reader only",
+    });
+    await settle(sheet);
+    const card = await boxOf(sheet.locator("[data-light-card]"));
+
+    await expect(sheet.locator("[data-light-card]")).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-sheet-group", READER_THEME),
+    );
+    for (const name of ["Brightness", "Warmth"]) {
+      const words = await boxOf(sheet.getByText(name, { exact: true }));
+      const slider = await boxOf(sheet.getByRole("slider", { name }));
+
+      expect(slider.x).toBeGreaterThan(words.x + words.width);
+      expect(slider.y + slider.height / 2).toBeCloseTo(
+        words.y + words.height / 2,
+        0,
+      );
+      expect(slider.x + slider.width).toBeLessThan(card.x + card.width);
+    }
+  });
+
+  test("outlines the iPhone's AUTO mark in the controls' grey", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the iPhone's quick settings");
+    await openBook(page);
+
+    await expect(
+      quickSettings(page).getByText("AUTO", { exact: true }),
+    ).toHaveCSS(
+      "border-top-color",
+      await tokenColour(page, "--secondary-text", READER_THEME),
+    );
+  });
+
   test("keeps the iPhone's bars on screen at the largest text in a longer language", async ({
     page,
     platform,

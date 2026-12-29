@@ -11,6 +11,7 @@
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { IPHONE_LIGHT_CARD } from "./iphone-sheet-look.ts";
   import LightSliders from "./LightSliders.svelte";
   import { quickSettingLook } from "./quick-setting.ts";
   import { readerPopupLook } from "./reader-popup-look.ts";
@@ -33,6 +34,7 @@
   const titleId = $props.id();
   const chrome = getReaderChrome();
   const look = $derived(quickSettingLook(chrome.platform, chrome.width));
+  const isIos = $derived(chrome.platform === "ios");
   const opensSheet = $derived(chrome.floats);
   const popup = $derived(readerPopupLook(chrome.platform, chrome.width));
 
@@ -83,14 +85,26 @@
       }
     }}
   >
-    <DrawerContent to="main" height="medium" backdrop="clear" onDismiss={close}>
+    <DrawerContent
+      to="main"
+      height="medium"
+      backdrop="clear"
+      ground={isIos ? "grouped" : "plain"}
+      onDismiss={close}
+    >
       <SheetHeader
         title={m.reader_light_title()}
         doneLabel={m.reader_settings_done()}
         onDone={close}
       />
       <div class="overflow-y-auto px-sheet-inline pbs-md pbe-sheet-bottom">
-        <LightSliders {light} {onChange} />
+        {#if isIos}
+          <div data-light-card class={IPHONE_LIGHT_CARD}>
+            <LightSliders {light} layout="atRowEnd" {onChange} />
+          </div>
+        {:else}
+          <LightSliders {light} {onChange} />
+        {/if}
       </div>
     </DrawerContent>
   </Dialog.Root>

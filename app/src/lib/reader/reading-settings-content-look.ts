@@ -4,6 +4,7 @@ import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf, type PhonePlatform } from "#lib/page/platform.ts";
 
 import {
+  IPHONE_LIGHT_CARD,
   IPHONE_SHEET_CARD,
   IPHONE_SHEET_HEADING,
   IPHONE_SHEET_SWITCH_ROW,
@@ -91,7 +92,7 @@ const IPHONE_LOOK: ReadingSettingsContentLook = {
   stripModeField: "choice",
   stack: "flex flex-col gap-xl",
   group: IPHONE_SHEET_CARD,
-  lightCard: `${IPHONE_SHEET_CARD} *:*:first:border-bs-0`,
+  lightCard: IPHONE_LIGHT_CARD,
   section: SECTION,
   heading: IPHONE_SHEET_HEADING,
   helper: SHEET_ROW_NOTE,
