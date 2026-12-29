@@ -10,6 +10,7 @@ import type { Session } from "./webdriver.ts";
 export const TEST_RESULTS = fileURLToPath(
   new URL("../../test-results/", import.meta.url),
 );
+export const APP_START_FILES = join(TEST_RESULTS, "app-start");
 const NOT_IN_FILE_NAMES = /[^a-z0-9]+/g;
 
 export interface FinishedTest {
@@ -27,9 +28,12 @@ export function hasFailed(test: FinishedTest): boolean {
   return test.result?.state === "fail";
 }
 
-function fileNameFor(test: FinishedTest): string {
-  const spec = basename(test.file.name).split(".")[0] ?? "";
-  return `${spec} ${test.name}`
+export function specName(file: string): string {
+  return basename(file).split(".")[0] ?? "";
+}
+
+export function fileNameFor(test: FinishedTest): string {
+  return `${specName(test.file.name)} ${test.name}`
     .toLowerCase()
     .replace(NOT_IN_FILE_NAMES, "-")
     .replace(/-$/, "");
