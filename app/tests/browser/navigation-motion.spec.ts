@@ -174,12 +174,33 @@ async function openTabAndSettle(page: Page, name: string): Promise<void> {
   await settle(navigation(page));
 }
 
-async function animationsStartedWhile(
+/** Notes each animation's timing as it is applied, since a frame longer than the move delivers its start only once the app has cleared it. */
+function watchStartedAnimations(
   page: Page,
-  act: () => Promise<void>,
-): Promise<readonly StartedAnimation[]> {
-  const started = await navigation(page).evaluateHandle((root) => {
+): Promise<JSHandle<StartedAnimation[]>> {
+  return navigation(page).evaluateHandle((root) => {
     const log: StartedAnimation[] = [];
+    const timings = new Map<Element, Map<string, string>>();
+    const timingOf = (element: Element) => {
+      const style = getComputedStyle(element);
+      return `${style.animationDuration} ${style.animationTimingFunction}`;
+    };
+    new MutationObserver(() => {
+      for (const animation of root.getAnimations({ subtree: true })) {
+        if (
+          animation instanceof CSSAnimation &&
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.target !== null
+        ) {
+          const { target } = animation.effect;
+          const known = timings.get(target) ?? new Map<string, string>();
+          timings.set(
+            target,
+            known.set(animation.animationName, timingOf(target)),
+          );
+        }
+      }
+    }).observe(root, { subtree: true, attributes: true, childList: true });
     root.addEventListener("animationstart", (event) => {
       if (
         !(event instanceof AnimationEvent) ||
@@ -187,14 +208,23 @@ async function animationsStartedWhile(
       ) {
         return;
       }
-      const style = getComputedStyle(event.target);
+      const timing =
+        timings.get(event.target)?.get(event.animationName) ??
+        timingOf(event.target);
       log.push({
         tab: event.target.closest("a")?.textContent.trim() ?? null,
-        animation: `${event.animationName} ${style.animationDuration} ${style.animationTimingFunction}`,
+        animation: `${event.animationName} ${timing}`,
       });
     });
     return log;
   });
+}
+
+async function animationsStartedWhile(
+  page: Page,
+  act: () => Promise<void>,
+): Promise<readonly StartedAnimation[]> {
+  const started = await watchStartedAnimations(page);
   await act();
   return started.jsonValue();
 }
@@ -821,14 +851,12 @@ function testMovingIcons({
       await page.goto(startFrom);
       await settle(navigation(page));
 
-      const started = await animationsStartedWhile(page, () =>
-        openTabAndSettle(page, label),
-      );
+      const started = await watchStartedAnimations(page);
+      await openTabAndSettle(page, label);
 
-      expect(started).toContainEqual({
-        tab: label,
-        animation: `${move} ${timing}`,
-      });
+      await expect
+        .poll(() => started.jsonValue())
+        .toContainEqual({ tab: label, animation: `${move} ${timing}` });
     });
   }
 
@@ -966,9 +994,8 @@ test.describe("on Android", () => {
     await page.goto("/");
     await settle(navigation(page));
 
-    const started = await animationsStartedWhile(page, () =>
-      openTabAndSettle(page, "History"),
-    );
+    const started = await watchStartedAnimations(page);
+    await openTabAndSettle(page, "History");
 
     const previous = await motionIn(tab(page, "Library"));
     const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
@@ -978,11 +1005,11 @@ test.describe("on Android", () => {
     const fade = isPhone
       ? `0.233s ${await computedEasing(page, "effects")}`
       : GROW;
-    expect(started).toContainEqual({
-      tab: "History",
-      animation: `pill-grow ${grow}`,
-    });
-    expect(started.filter(({ tab }) => tab === "Library")).toEqual([]);
+    await expect
+      .poll(() => started.jsonValue())
+      .toContainEqual({ tab: "History", animation: `pill-grow ${grow}` });
+    const all = await started.jsonValue();
+    expect(all.filter(({ tab }) => tab === "Library")).toEqual([]);
     expect(previous.transitions).toContain(fade);
   });
 
