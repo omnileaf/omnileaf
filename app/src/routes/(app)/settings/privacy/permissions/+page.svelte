@@ -16,41 +16,32 @@
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
-  import type { IconName } from "#lib/icons/names.ts";
   import { commands, type NotificationAccess } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
-  import type { Glyph } from "#lib/page/glyph.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     foldersDescription,
     foldersState,
     notificationsRow,
-    type PermissionState,
     systemSettingsLabel,
   } from "#lib/permissions/permissions.ts";
+  import {
+    type PermissionRow,
+    STATE_LABELS,
+  } from "#lib/permissions/permission-row.ts";
+  import PermissionsOnIphone from "#lib/permissions/PermissionsOnIphone.svelte";
   import { FLUSH_LIST, FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
+  import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import { openSettingsOrWarn } from "#lib/settings/open-settings.ts";
 
   import type { PageProps } from "./$types";
 
-  interface PermissionRow {
-    readonly icon: Glyph;
-    readonly iconName: IconName;
-    readonly label: string;
-    readonly description: string | undefined;
-    readonly state: PermissionState | undefined;
-  }
-
   const ICON_SIZE = 18;
   const PHONE_ICON_SIZE = 24;
-  const STATE_LABELS = {
-    allowed: m.permissions_allowed,
-    notAsked: m.permissions_not_asked,
-    notAllowed: m.permissions_not_allowed,
-  } satisfies Record<PermissionState, () => string>;
   const ROW =
     "flex flex-wrap items-center gap-md py-sm ps-lg pe-md min-block-phone-row touch:medium:ps-list-row desktop:ps-list-row desktop:min-block-settings-row";
   /** Puts a permission's state under its words where large text leaves no room beside them. */
@@ -66,6 +57,7 @@
   let { data }: PageProps = $props();
 
   const android = androidListLook();
+  const iosPhone = new IosPhone();
   const notices = getNotices();
   let access: NotificationAccess | undefined = $state();
 
@@ -226,46 +218,61 @@
   </li>
 {/snippet}
 
-<SectionHeading
-  title={m.permissions_title()}
-  parent={{ route: "/(app)/settings/privacy", title: m.privacy_title() }}
-/>
-<div
-  class="mbs-pane-gap flex flex-col gap-sm android:mbs-none android:gap-none"
->
-  <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
-    {m.permissions_intro()}
-  </p>
-  <ul
-    data-settings-group
-    aria-label={m.permissions_title()}
-    class={android.isOn ? FLUSH_LIST : ["rounded-list", PLATED_LIST]}
+{#snippet heading()}
+  <SectionHeading
+    title={m.permissions_title()}
+    parent={{ route: "/(app)/settings/privacy", title: m.privacy_title() }}
+  />
+{/snippet}
+
+{#if iosPhone.isOn}
+  <GroupedGround>
+    {@render heading()}
+    <PermissionsOnIphone
+      {rows}
+      {settingsLabel}
+      onOpenSettings={openSystemSettings}
+    />
+  </GroupedGround>
+{:else}
+  {@render heading()}
+  <div
+    class="mbs-pane-gap flex flex-col gap-sm android:mbs-none android:gap-none"
   >
-    {#each rows as row (row.label)}
-      <li class={rowLook}>
-        {#if android.isOn}
-          <Icon name={row.iconName} class="shrink-0 text-muted" />
-        {:else}
-          <span aria-hidden="true" class={TILE}>
-            <row.icon size={ICON_SIZE} />
-          </span>
-        {/if}
-        {#if android.isOn}
-          <span class={[ANDROID_WORDS, "items-center"]}>
+    <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
+      {m.permissions_intro()}
+    </p>
+    <ul
+      data-settings-group
+      aria-label={m.permissions_title()}
+      class={android.isOn ? FLUSH_LIST : ["rounded-list", PLATED_LIST]}
+    >
+      {#each rows as row (row.label)}
+        <li class={rowLook}>
+          {#if android.isOn}
+            <Icon name={row.iconName} class="shrink-0 text-muted" />
+          {:else}
+            <span aria-hidden="true" class={TILE}>
+              <row.icon size={ICON_SIZE} />
+            </span>
+          {/if}
+          {#if android.isOn}
+            <span class={[ANDROID_WORDS, "items-center"]}>
+              {@render wordsAndState(row)}
+            </span>
+          {:else}
             {@render wordsAndState(row)}
-          </span>
-        {:else}
-          {@render wordsAndState(row)}
-        {/if}
-      </li>
-    {/each}
-    {#if !android.isOn && settingsLabel !== undefined}
-      {@render systemSettingsRow(settingsLabel)}
-    {/if}
-  </ul>
-  {#if android.isOn && settingsLabel !== undefined}
-    <ul data-settings-group class={FLUSH_LIST}>
-      {@render systemSettingsRow(settingsLabel)}
+          {/if}
+        </li>
+      {/each}
+      {#if !android.isOn && settingsLabel !== undefined}
+        {@render systemSettingsRow(settingsLabel)}
+      {/if}
     </ul>
-  {/if}
-</div>
+    {#if android.isOn && settingsLabel !== undefined}
+      <ul data-settings-group class={FLUSH_LIST}>
+        {@render systemSettingsRow(settingsLabel)}
+      </ul>
+    {/if}
+  </div>
+{/if}
