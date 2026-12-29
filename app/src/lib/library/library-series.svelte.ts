@@ -5,6 +5,7 @@ import {
   type LibrarySeries,
 } from "#lib/ipc/bindings.ts";
 import {
+  type HowReadAgain,
   type KeptPages,
   PagedList,
   type PageResult,
@@ -55,17 +56,23 @@ export async function seriesThrough(
   );
 }
 
+/** What the covers wait for before they move or first show. */
+export type UntilCoversMay = Pick<
+  HowReadAgain<LibrarySeries, SeriesCursor>,
+  "untilMovable" | "untilShowable"
+>;
+
 export function librarySeriesList(
   listSeries: ListSeries,
   kept?: KeptSeries,
   readThrough?: ReadSeriesThrough,
-  untilMovable?: () => Promise<void>,
+  untilTheyMay: UntilCoversMay = {},
 ): PagedList<LibrarySeries, SeriesCursor> {
   return new PagedList(
     async (after) => seriesPage(await listSeries(after)),
     kept,
     {
-      untilMovable,
+      ...untilTheyMay,
       longRead:
         readThrough === undefined
           ? undefined

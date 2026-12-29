@@ -26,13 +26,15 @@ export interface LongRead<Item, Cursor> {
   readonly readThrough: (rows: number) => Promise<PageResult<Item, Cursor>>;
 }
 
-/** What a list knows of its items and its core, for when it is read again. */
+/** What a list knows of its items and its core, for when it shows them or is read again. */
 export interface HowReadAgain<Item, Cursor> {
   /** Tells items apart, so each page shows as it arrives over the rest of the old ones. */
   readonly keyOf?: ((item: Item) => unknown) | undefined;
   readonly longRead?: LongRead<Item, Cursor> | undefined;
   /** Waits until the items shown may move, before those read again take their place. */
   readonly untilMovable?: (() => Promise<void>) | undefined;
+  /** Waits until the first items of a list that has shown nothing yet may show. */
+  readonly untilShowable?: (() => Promise<void>) | undefined;
 }
 
 export interface KeptPages<Item, Cursor> {
@@ -50,6 +52,10 @@ export type ListState<Item> =
       readonly isComplete: boolean;
     }
   | { readonly kind: "failed" };
+
+function hasItems(page: PageResult<unknown, unknown> | undefined): boolean {
+  return page?.status === "ok" && page.data.items.length > 0;
+}
 
 interface PageEnd<Cursor> {
   readonly end: number;
@@ -233,6 +239,8 @@ export class PagedList<Item, Cursor> {
           : await this.#readRows(after);
       if (this.list.kind === "loaded" && !this.#isStarting) {
         await this.howReadAgain.untilMovable?.();
+      } else if (this.list.kind === "loading" && hasItems(page)) {
+        await this.howReadAgain.untilShowable?.();
       }
       if (page === undefined || isOvertaken()) {
         return { kind: "superseded" };

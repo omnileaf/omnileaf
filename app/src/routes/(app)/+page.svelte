@@ -370,7 +370,7 @@
       countFailures.hold(error, listShown);
     },
     returnedTo?.pages,
-    untilCoversMayMove,
+    { untilMovable: untilCoversMayMove },
   );
   const chosenPage = $derived(pages.of(chosenTab ?? ALL_TAB));
   const pagerSlots = $derived.by(() => {

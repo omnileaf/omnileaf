@@ -5,7 +5,10 @@ import type {
 } from "#lib/ipc/bindings.ts";
 
 import type { ListOutcome } from "./count-failures.svelte.ts";
-import type { ReadFirstSeries } from "./library-series.svelte.ts";
+import type {
+  ReadFirstSeries,
+  UntilCoversMay,
+} from "./library-series.svelte.ts";
 import { type KeptTabPage, TabPage } from "./tab-page.svelte.ts";
 import { tabKey } from "./library-tabs.ts";
 import { isSameValue } from "./same-value.ts";
@@ -62,7 +65,7 @@ export class TabPages {
       listShown: () => ListOutcome,
     ) => void,
     kept?: KeptTabPages,
-    private readonly untilMovable?: () => Promise<void>,
+    private readonly untilCoversMay?: UntilCoversMay,
   ) {
     this.#idle = this.#open({ kind: "all" });
     this.scroll = new TabScroll(kept?.scroll);
@@ -158,7 +161,7 @@ export class TabPages {
       tab,
       {
         listedBy: this.listedBy,
-        untilMovable: this.untilMovable,
+        untilCoversMay: this.untilCoversMay,
         onFailure: (error) => {
           if (this.#heldFor(this.#chosen) === page) {
             this.onFailure(error, () => page.series.list.kind);
