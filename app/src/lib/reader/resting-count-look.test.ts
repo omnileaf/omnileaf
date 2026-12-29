@@ -5,6 +5,7 @@ import "../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { contrastOverLayers } from "../../../tests/components/composited-contrast";
 import {
   opaqueChannels,
   ratioOf,
@@ -73,7 +74,6 @@ test.each<[string, Platform, "compact" | "medium" | "expanded", CountedView]>([
 
 test.each<[string, Platform, "compact" | "medium" | "expanded"]>([
   ["an Android tablet", "android", "medium"],
-  ["an iPhone", "ios", "compact"],
   ["Windows", "windows", "expanded"],
   ["a Mac", "macos", "expanded"],
 ])(
@@ -91,5 +91,31 @@ test.each<[string, Platform, "compact" | "medium" | "expanded"]>([
     expect(pill.getBoundingClientRect().height).toBe(20);
     expect(style.borderTopLeftRadius).toBe("8px");
     expect(style.boxShadow).toBe("none");
+  },
+);
+
+test.each([
+  ["light", "white"],
+  ["light", "black"],
+  ["dark", "white"],
+  ["dark", "black"],
+] as const)(
+  "draws the iPhone's zoom pill as a round capsule legible in %s controls over a %s page",
+  (theme, page) => {
+    followCorePlatform("ios");
+    document.documentElement.dataset.theme = theme;
+    const pill = document.createElement("span");
+    pill.className = zoomPillLook("ios", "compact");
+    pill.textContent = "200% · Double-tap to fit";
+    pill.style.display = "inline-block";
+    document.body.append(pill);
+    const style = getComputedStyle(pill);
+
+    expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(
+      pill.getBoundingClientRect().height / 2,
+    );
+    expect(
+      contrastOverLayers(style.color, [style.backgroundColor], page),
+    ).toBeGreaterThanOrEqual(BODY_TEXT_CONTRAST);
   },
 );

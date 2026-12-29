@@ -40,7 +40,13 @@ const TODAYS_LOOK: RestingCountLook = {
 const FLOATING_LOOK: RestingCountLook = {
   ...TODAYS_LOOK,
   pill: cn(TODAYS_PILL, READER_CAPSULE, "px-md"),
+  hidesUnderNote: true,
 };
+
+const IPHONE_ZOOM_PILL = cn(
+  TODAYS_PILL,
+  "mx-md bg-native-menu px-md text-center text-foreground shadow-native-shadow-glass backdrop-blur-native-glass",
+);
 
 const ANDROID_PAGED_LOOK: RestingCountLook = {
   place: "inset-be-reader-count-bottom",
@@ -68,7 +74,10 @@ export function restingCountLook(
 }
 
 export function zoomPillLook(platform: Platform, width: WidthClass): string {
-  return phoneOf(platform, width) === "android"
-    ? ANDROID_RAISED_PILL
+  if (phoneOf(platform, width) === "android") {
+    return ANDROID_RAISED_PILL;
+  }
+  return floatsReaderBars(platform, width)
+    ? IPHONE_ZOOM_PILL
     : TODAYS_ZOOM_PILL;
 }
