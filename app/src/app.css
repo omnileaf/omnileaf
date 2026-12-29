@@ -2851,6 +2851,15 @@
 }
 
 @utility reader-slider-root {
+/* The thumb of a slider in an iPhone's settings, as wide and tall as its switches' knob. */
+@utility reader-setting-thumb {
+  inset-inline-start: calc(
+    var(--progress) * (100% - var(--spacing-native-switch-knob-length))
+  );
+  block-size: var(--spacing-native-switch-knob);
+  inline-size: var(--spacing-native-switch-knob-length);
+}
+
   --handle: calc(
     var(--spacing-xs) + var(--spacing-2xs) + var(--progress) *
       (100% - var(--spacing-md))
