@@ -495,7 +495,12 @@
 {/snippet}
 
 {#snippet picture()}
-  <div class={["grid place-items-center overflow-hidden", look.picture]}>
+  <div
+    class={[
+      "grid grid-cols-1 grid-rows-1 place-items-center overflow-hidden",
+      look.picture,
+    ]}
+  >
     {#if stage.kind !== "editing"}
       <img
         src={stage.shown.picture}
