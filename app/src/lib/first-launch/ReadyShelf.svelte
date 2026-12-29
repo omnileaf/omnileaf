@@ -23,7 +23,7 @@
     "flex items-end",
     isSetupPage
       ? "gap-sm"
-      : "justify-center gap-sm border-be-3 border-border px-sm block-shelf android:max-medium:border-be-0 android:max-medium:shelf-line",
+      : "justify-center gap-sm border-be-3 border-border px-sm block-shelf android:border-be-0 android:shelf-line",
   ]}
 >
   {#each series as shown, order (shown.id)}
@@ -34,7 +34,7 @@
       <ListCover
         cover={lookOf(shown).cover}
         {coverUrl}
-        class="rounded-cover inline-shelf-cover android:max-medium:rounded-native-cover android:max-medium:border-0"
+        class="rounded-cover inline-shelf-cover android:rounded-native-cover android:border-0"
       />
     </span>
   {/each}

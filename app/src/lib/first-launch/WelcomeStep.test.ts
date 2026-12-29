@@ -40,7 +40,7 @@ test("styles hero icon and promises for Android", async () => {
 
   const title = screen.container.querySelector("h1");
   expect(title?.className).toContain(
-    "android:max-medium:text-native-first-launch-title/native-first-launch-title",
+    "android:text-native-first-launch-title/native-first-launch-title",
   );
 
   const icons = screen.container.querySelectorAll("[data-icon]");

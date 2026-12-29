@@ -2,7 +2,6 @@
   import { CircleCheck, FolderOpen, Leaf, TriangleAlert } from "@lucide/svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
   import { usesSetupPages } from "./setup-pages.ts";
@@ -17,7 +16,7 @@
   }: { isEmpty: boolean; isUnreadable?: boolean } = $props();
 
   const isSetupPage = usesSetupPages(currentPlatform());
-  const android = new AndroidPhone();
+  const isAndroid = currentPlatform() === "android";
 </script>
 
 {#if isSetupPage}
@@ -41,26 +40,26 @@
 {:else if isEmpty}
   <span
     aria-hidden="true"
-    class="flex items-center justify-center rounded-full bg-chip block-app-icon inline-app-icon android:max-medium:rounded-none android:max-medium:bg-transparent android:max-medium:text-native-on-button-plain android:max-medium:block-ready-icon android:max-medium:inline-ready-icon"
+    class="flex items-center justify-center rounded-full bg-chip block-app-icon inline-app-icon android:rounded-none android:bg-transparent android:text-native-on-button-plain android:block-ready-icon android:inline-ready-icon"
   >
     <FolderOpen class="block-ready-icon inline-ready-icon" />
   </span>
 {:else}
   <span
     aria-hidden="true"
-    class="relative inline-flex pe-ready-leaf-reach android:max-medium:mbe-sm android:max-medium:px-ready-seal-leaf-reach"
+    class="relative inline-flex pe-ready-leaf-reach android:mbe-sm android:px-ready-seal-leaf-reach"
   >
     <span
       data-ready-seal
-      class="relative flex items-center justify-center rounded-full bg-accent text-on-accent block-app-icon inline-app-icon motion-safe:animate-ready-grow android:max-medium:rounded-none android:max-medium:bg-transparent android:max-medium:block-ready-seal android:max-medium:inline-ready-seal android:max-medium:motion-safe:animate-ready-grow-spring"
+      class="relative flex items-center justify-center rounded-full bg-accent text-on-accent block-app-icon inline-app-icon motion-safe:animate-ready-grow android:rounded-none android:bg-transparent android:block-ready-seal android:inline-ready-seal android:motion-safe:animate-ready-grow-spring"
     >
       <svg
         viewBox="0 0 380 380"
-        class="absolute inset-none hidden fill-accent android:max-medium:block"
+        class="absolute inset-none hidden fill-accent android:block"
       >
         <path d={SEAL} />
       </svg>
-      {#if android.isOn}
+      {#if isAndroid}
         <Icon
           name="check"
           class="relative block-ready-check inline-ready-check motion-safe:animate-ready-reveal"
@@ -83,7 +82,7 @@
       {/if}
     </span>
     <Leaf
-      class="absolute inset-e-none -inset-bs-ready-leaf-lift origin-bottom-left text-accent block-ready-leaf inline-ready-leaf motion-safe:animate-ready-leaf rtl:origin-bottom-right android:max-medium:-inset-bs-ready-seal-leaf-lift"
+      class="absolute inset-e-none -inset-bs-ready-leaf-lift origin-bottom-left text-accent block-ready-leaf inline-ready-leaf motion-safe:animate-ready-leaf rtl:origin-bottom-right android:-inset-bs-ready-seal-leaf-lift"
     />
   </span>
 {/if}

@@ -440,7 +440,10 @@
   --spacing-folders-button: 2.75rem;
   --spacing-drop-area: 11.25rem;
   --spacing-first-launch-card: 37.5rem;
+  --spacing-first-launch-column: 35rem;
+  --spacing-first-launch-picture: 34%;
   --spacing-first-launch-lede: 20rem;
+  --spacing-first-launch-lede-wide: 27.5rem;
   --spacing-first-launch-open-top: 4rem;
   --spacing-first-launch-app-icon: 6rem;
   --spacing-first-launch-sheet-bottom: calc(

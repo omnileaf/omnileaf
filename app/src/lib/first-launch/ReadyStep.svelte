@@ -11,7 +11,6 @@
   import type { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import type { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import LinkedFolders from "#lib/library/LinkedFolders.svelte";
   import type { Notices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -61,8 +60,8 @@
     onFinish: () => Promise<FinishOutcome>;
   } = $props();
 
-  const android = new AndroidPhone();
-  const isFoundBesideACount = $derived(android.isOn && adding.isAdding);
+  const isAndroid = currentPlatform() === "android";
+  const isFoundBesideACount = $derived(isAndroid && adding.isAdding);
   const countingLook = usesSetupPages(currentPlatform())
     ? "words"
     : "words-and-bar";
@@ -211,7 +210,7 @@
       {countingLook}
       {isFoundEmpty}
       {isWaiting}
-      unavailableLine={android.isOn
+      unavailableLine={isAndroid
         ? m.first_launch_ready_unreadable_folder()
         : undefined}
     >
