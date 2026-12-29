@@ -41,6 +41,20 @@ class BackupDocumentsTest {
     }
 
     @Test
+    fun `a file made under another name is undone, and one whose provider tells no name stays`() {
+        val undone = mutableListOf<String>()
+        val made = { nameOf: (String) -> String? -> madeAs("copy.partial", { "document" }, nameOf, undone::add) }
+
+        assertEquals("document", made { "copy.partial" })
+        assertEquals("document", made { null })
+        assertEquals("document", made { throw SecurityException("no name") })
+        assertEquals(emptyList<String>(), undone)
+        assertNull(made { "copy (1).partial" })
+        assertEquals(listOf("document"), undone)
+        assertNull(madeAs("copy.partial", { null as String? }, { it }, undone::add))
+    }
+
+    @Test
     fun `lists a file as its size, when the provider tells one, and its name`() {
         assertEquals("3/copy.omnileaf-backup", listed(3, "copy.omnileaf-backup"))
         assertEquals("/a/b", listed(null, "a/b"))

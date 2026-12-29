@@ -60,6 +60,19 @@ internal fun startOf(
     return if (isWhole) buffer.copyOf(read) else null
 }
 
+/** The document made under the name [wanted]; one its provider gave another name, as when a file took that name just before, is undone. */
+internal fun <T : Any> madeAs(
+    wanted: String,
+    make: () -> T?,
+    nameOf: (T) -> String?,
+    undo: (T) -> Unit,
+): T? {
+    val made = make() ?: return null
+    if ((reached { nameOf(made) } ?: wanted) == wanted) return made
+    undo(made)
+    return null
+}
+
 internal data class Child(
     val document: Uri,
     val isFolder: Boolean,
@@ -102,7 +115,12 @@ internal class BackupDocuments(
         var refused = false
         val created =
             try {
-                DocumentsContract.createDocument(resolver, made(tree), BACKUP_TYPE, name)
+                madeAs(
+                    name,
+                    { DocumentsContract.createDocument(resolver, made(tree), BACKUP_TYPE, name) },
+                    resolver::listedName,
+                    { reached { DocumentsContract.deleteDocument(resolver, it) } },
+                )
             } catch (_: UnsupportedOperationException) {
                 refused = true
                 null
