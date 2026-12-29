@@ -14,6 +14,7 @@ const CATEGORIES = [
 const DRAG_STEPS = 8;
 const INSIDE_THE_ROW = 2;
 const LIFT = 14;
+const TAB_ROW = 72;
 
 test.use({
   backend: {
@@ -55,7 +56,7 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
     );
   });
 
-  test("sets New category as the card's last row, its plus where the handles sit", async ({
+  test("sets New category as the card's last row in the accent, its plus where the names start", async ({
     page,
   }) => {
     const add = page.getByRole("button", { name: "New category" });
@@ -64,25 +65,54 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
       .getByRole("listitem")
       .last();
     const name = lastRow.getByText("Manga", { exact: true });
-    const handle = lastRow.getByRole("button", { name: "Move Manga" });
 
     const addBox = await boxOf(add);
     const rowBox = await boxOf(lastRow);
     const titleBox = await boxOf(add.getByText("New category"));
     const plusBox = await boxOf(add.locator("svg"));
     const nameBox = await boxOf(name);
-    const handleBox = await boxOf(handle);
 
-    expect(addBox.height).toBe(rowBox.height);
-    await expect(page.getByRole("list", { name: "Library tabs" })).toHaveCSS(
-      "border-bottom-width",
-      "1px",
+    expect(addBox.y).toBeCloseTo(rowBox.y + rowBox.height, 0);
+    expect(plusBox.x).toBe(nameBox.x);
+    expect(titleBox.x).toBeGreaterThan(plusBox.x + plusBox.width);
+    await expect(add).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-accent"),
     );
-    expect(titleBox.x).toBe(nameBox.x);
-    expect(plusBox.x + plusBox.width / 2).toBeCloseTo(
-      handleBox.x + handleBox.width / 2,
-      0,
+  });
+
+  test("gives each tab a 72-point row, its line starting at the words", async ({
+    page,
+  }) => {
+    const rows = page
+      .getByRole("list", { name: "Library tabs" })
+      .getByRole("listitem");
+    const heights = await rows.evaluateAll((all) =>
+      all.map((row) => row.getBoundingClientRect().height),
     );
+    const line = await rows
+      .nth(1)
+      .evaluate((row) => getComputedStyle(row, "::after").insetInlineStart);
+
+    expect(new Set(heights)).toEqual(new Set([TAB_ROW]));
+    const row = await boxOf(rows.nth(1));
+    const name = await boxOf(rows.nth(1).locator("[data-tab-name]"));
+    expect(row.x + Number.parseFloat(line)).toBe(name.x);
+  });
+
+  test("draws the more buttons in the accent and Hidden small, with its eye", async ({
+    page,
+  }) => {
+    const hidden = page
+      .getByRole("listitem")
+      .filter({ hasText: "New chapters" })
+      .locator("[data-tab-badge]");
+
+    await expect(
+      page.getByRole("button", { name: "More for Reading" }),
+    ).toHaveCSS("color", await tokenColour(page, "--color-accent"));
+    await expect(hidden).toHaveCSS("font-size", "13px");
+    await expect(hidden.locator("svg")).toBeVisible();
   });
 
   test("moves a tab dragged by the handle at the end of its row", async ({

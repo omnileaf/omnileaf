@@ -27,13 +27,12 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import {
     ROW_FOCUS_RING,
-    IOS_ROW_TITLE_TYPE,
     ROW_SUBTITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { NOTICE_WINDOW_MS } from "#lib/notices/notices.ts";
-  import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { FLUSH_LIST } from "#lib/settings/android-flush-look.ts";
+  import { IOS_PLATE } from "#lib/settings/ios-group-look.ts";
   import { TINTED } from "#lib/settings/setting-row-look.ts";
 
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
@@ -55,6 +54,7 @@
   const ICON_SIZE = 16;
   const ANDROID_MENU_ICON_SIZE = 20;
   const BADGE_ICON_SIZE = 12;
+  const IOS_BADGE_ICON_SIZE = 14;
   const ANDROID_BADGE_ICON_SIZE = 14;
   const NO_BUTTONS = 0;
   const ANDROID_BADGE =
@@ -106,13 +106,15 @@
     android.isOn
       ? "min-block-native-row-two"
       : ios.isOn
-        ? "ps-lg pe-xs min-block-native-row"
+        ? "ps-native-row-start pe-xs min-block-native-row-two"
         : "py-sm ps-xs pe-sm min-block-row",
   ]);
   const newCategoryLook = $derived(
     android.isOn
       ? "gap-xs ps-sm pe-md text-native-on-button-plain min-block-native-row"
-      : rowLook,
+      : ios.isOn
+        ? "gap-native-row-gap ps-native-row-start pe-native-row-end text-accent min-block-native-row"
+        : rowLook,
   );
   const leadingSlotLook = $derived(
     android.isOn
@@ -340,7 +342,7 @@
   class={android.isOn
     ? FLUSH_LIST
     : ios.isOn
-      ? `flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`
+      ? IOS_PLATE
       : "flex flex-col divide-y divide-border rounded-card border border-border bg-card"}
 >
   <ul
@@ -351,7 +353,7 @@
       android.isOn &&
         (drag !== undefined || settling !== undefined) &&
         "overflow-x-clip",
-      ios.isOn && "divide-y divide-ios-separator",
+      ios.isOn && "row-rules",
       isDesktopLook && "divide-y divide-border",
     ]}
   >
@@ -449,17 +451,20 @@
                 android.isOn
                   ? ANDROID_BADGE
                   : [
-                      "gap-2xs text-detail",
+                      "gap-2xs",
                       ios.isOn
-                        ? IOS_ROW_TITLE_TYPE
-                        : "rounded-full border border-border px-sm",
+                        ? "text-footnote"
+                        : "rounded-full border border-border px-sm text-detail",
                     ],
               ]}
             >
               {#if android.isOn}
                 <Icon name="eye-off" size={ANDROID_BADGE_ICON_SIZE} />
-              {:else if !ios.isOn}
-                <EyeOff size={BADGE_ICON_SIZE} aria-hidden="true" />
+              {:else}
+                <EyeOff
+                  size={ios.isOn ? IOS_BADGE_ICON_SIZE : BADGE_ICON_SIZE}
+                  aria-hidden="true"
+                />
               {/if}
               {m.library_tabs_hidden()}
             </span>
@@ -483,7 +488,8 @@
                       android.isOn &&
                         "native-target text-muted block-native-button inline-native-button",
                       androidPhone.isOn && ANDROID_PHONE_OPEN_MENU_BUTTON,
-                      ios.isOn && "block-native-button inline-native-button",
+                      ios.isOn &&
+                        "text-accent block-native-button inline-native-button",
                     ]}
                     aria-label={m.library_tabs_more({
                       tab: tabNameShown(tab, usesStandIns),
@@ -586,9 +592,8 @@
       <span
         class={[
           "flex shrink-0 items-center justify-center",
-          !android.isOn && "text-muted",
-          leadingSlotLook,
-          ios.isOn && "order-last",
+          isDesktopLook && "text-muted",
+          !ios.isOn && leadingSlotLook,
         ]}
       >
         {#if android.isOn}
