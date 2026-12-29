@@ -70,7 +70,7 @@
     (hint !== undefined || isInline) && !(ios.isOn && textScale.isLarge),
   );
   const labelType = $derived(
-    isPills ? FILTER_SETTING_LABEL_TYPE : SETTING_LABEL,
+    isPills && !ios.isOn ? FILTER_SETTING_LABEL_TYPE : SETTING_LABEL,
   );
   const rowChoices = $derived(
     choices.map(({ value, label, phoneLabel, disabled = false }) => ({

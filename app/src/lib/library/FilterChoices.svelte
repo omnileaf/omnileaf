@@ -28,6 +28,7 @@
     MAC_INSPECTOR_CHIP,
     MAC_INSPECTOR_SMART,
   } from "./filter-sheet-look";
+  import { IosPhone } from "./ios-phone.svelte.ts";
   import FilterSetting from "./FilterSetting.svelte";
   import FilterToggles from "./FilterToggles.svelte";
   import {
@@ -86,6 +87,7 @@
 
   const isAndroid = currentPlatform() === "android";
   drawAndroidListsWith({ isOn: isAndroid });
+  const ios = new IosPhone();
   const look = $derived(groups ?? PLAIN_GROUP_LOOK);
   const isGrouped = $derived(groups !== undefined);
 
@@ -340,6 +342,7 @@
       />
     {:else if choices.ratesAdult}
       <SettingChoice
+        control={ios.isOn ? "pills" : "toggle"}
         label={m.library_filter_adult()}
         hint={m.library_filter_adult_hint()}
         choices={inclusions(["any", "only", "hide"])}
@@ -374,6 +377,7 @@
       />
     {:else if choices.keepsBookmarks}
       <SettingChoice
+        control={ios.isOn ? "pills" : "toggle"}
         label={m.library_filter_bookmarked()}
         hint={m.library_filter_bookmarked_hint()}
         choices={inclusions(["any", "only"])}

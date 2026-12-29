@@ -36,6 +36,7 @@ const ROW_SECOND_LINE = {
   tracking: "-0.23px",
 };
 const NARROW_PHONE = { width: 320, height: 640 };
+const SEGMENTS = 32;
 const NAMES_IN_FULL = [
   { name: "licences", words: ["@tauri-apps/api", "@floating-ui/core"] },
   { name: "tag settings", words: ["Slice of life", "Letters"] },
@@ -156,6 +157,32 @@ test.describe("the text of an iPhone's rows", { tag: "@native" }, () => {
       "Series with a bookmarked page.",
       "Not opened in 3 months.",
     ]);
+  });
+
+  test("sets the choices of 18+ and Bookmarked as full-width capsules under their words", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await openSortAndFilter(page);
+    await settle(sortAndFilter(page));
+
+    for (const name of ["18+", "Bookmarked"]) {
+      const choice = sortAndFilter(page).getByRole("radiogroup", { name });
+      const row = sortAndFilter(page)
+        .locator("[data-slot=setting-row]")
+        .filter({ has: page.getByRole("radiogroup", { name }) });
+      const words = await boxOf(row.locator("p").last());
+      const capsule = await boxOf(choice);
+
+      expect(capsule.y).toBeGreaterThanOrEqual(words.y + words.height);
+      expect(capsule.width).toBe((await boxOf(row)).width);
+      expect(capsule.height).toBe(SEGMENTS);
+      expect(
+        await choice.evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+        ),
+      ).toBeGreaterThanOrEqual(SEGMENTS / 2);
+    }
   });
 
   test("draws the library's menu in the row type", async ({ page }) => {
