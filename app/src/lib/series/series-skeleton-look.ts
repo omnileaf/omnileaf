@@ -23,3 +23,6 @@ export const ANDROID_SKELETON = {
     "block-skeleton-book-line-android inline-2/5",
   ],
 } as const;
+
+export const IPHONE_SKELETON_FILL =
+  "ios:max-medium:**:data-[slot=skeleton]:bg-native-button-secondary";

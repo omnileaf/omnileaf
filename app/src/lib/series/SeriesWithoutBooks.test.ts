@@ -58,7 +58,19 @@ test("lets an Android phone's empty series fill its card edge to edge, the outli
   );
 });
 
-test("keeps the filled card on an iPhone", async () => {
+test("draws an iPhone's empty series straight on the page, without a card", async () => {
+  const card = await cardOn("ios");
+
+  expect({
+    fill: card.backgroundColor,
+    line: card.borderTopWidth,
+    padding: [card.paddingTop, card.paddingBottom],
+  }).toEqual({ fill: CLEAR, line: "0px", padding: ["0px", "0px"] });
+});
+
+test("keeps the filled card on an iPad", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+
   const card = await cardOn("ios");
 
   expect(card.backgroundColor).not.toBe(CLEAR);
@@ -112,7 +124,7 @@ test("pads an Android phone's empty series 40px above its glyph, its title 104px
 });
 
 for (const [name, platform, viewport] of [
-  ["an iPhone", "ios", PHONE],
+  ["an iPad", "ios", TABLET],
   ["an Android tablet", "android", TABLET],
 ] as const) {
   test(`keeps 32px above and below the empty series on ${name}`, async () => {

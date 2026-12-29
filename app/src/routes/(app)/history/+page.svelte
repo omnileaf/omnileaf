@@ -671,8 +671,7 @@
     {#if matching.trim() !== ""}
       <EmptyState
         icon={Search}
-        iconName={ios.isOn ? "search" : undefined}
-        isBareOnIphone
+        iphoneIcon="search"
         class="android:max-medium:-mbe-xl android:max-medium:px-sm"
         title={m.history_no_match({ text: matching.trim() })}
         body={m.history_no_match_body()}
@@ -680,8 +679,7 @@
     {:else}
       <EmptyState
         icon={RotateCcwClock}
-        iconName={ios.isOn ? "history" : undefined}
-        isBareOnIphone
+        iphoneIcon="history"
         class="android:max-medium:-mbe-xl"
         title={wasCleared ? m.history_cleared_title() : m.history_empty_title()}
         body={wasCleared ? m.history_cleared_body() : m.history_empty_body()}

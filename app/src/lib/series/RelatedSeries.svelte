@@ -11,6 +11,7 @@
   import AdultVeil, { VEIL_HOST } from "#lib/library/AdultVeil.svelte";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverUrl } from "#lib/library/cover-url.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { ANDROID_PLAIN_TILE } from "#lib/library/plain-tile-look.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -21,6 +22,8 @@
 
   const ANDROID_BADGE =
     "android:bg-native-button-secondary android:py-none android:tracking-native-count-badge android:text-native-on-button-secondary android:block-xl";
+
+  const ios = new IosPhone();
 
   let {
     related,
@@ -135,12 +138,18 @@
             <span
               class="flex flex-col items-start gap-xs expanded:flex-row expanded:items-center expanded:gap-sm android:flex-wrap"
             >
-              <Badge
-                look="secondary"
-                class={["max-inline-full", ANDROID_BADGE]}
-              >
-                <span class="truncate">{why(series.reason)}</span>
-              </Badge>
+              {#if ios.isOn}
+                <span class="truncate text-caption text-muted max-inline-full">
+                  {why(series.reason)}
+                </span>
+              {:else}
+                <Badge
+                  look="secondary"
+                  class={["max-inline-full", ANDROID_BADGE]}
+                >
+                  <span class="truncate">{why(series.reason)}</span>
+                </Badge>
+              {/if}
               <span
                 class={["text-caption text-muted", ANDROID_PLAIN_TILE.line]}
               >

@@ -20,6 +20,7 @@
   import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { IPHONE_GROUND_TO_THE_END } from "#lib/page/plates.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import {
     sayNotShown,
@@ -286,7 +287,10 @@
 
 <div
   data-ground="grouped"
-  class="@container relative isolate -me-page-end -mbs-page-top flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground"
+  class={[
+    "@container relative isolate -me-page-end -mbs-page-top flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground",
+    IPHONE_GROUND_TO_THE_END,
+  ]}
 >
   <SeriesBar
     title={volumeName}

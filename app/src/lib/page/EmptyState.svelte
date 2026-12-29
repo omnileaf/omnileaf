@@ -23,7 +23,7 @@
     title,
     body,
     role,
-    isBareOnIphone = false,
+    iphoneIcon,
     class: className,
     children,
   }: {
@@ -32,8 +32,8 @@
     title: string;
     body: string;
     role?: "alert";
-    /** Draws an iPhone's bare accent glyph over larger words, from the icon's name. */
-    isBareOnIphone?: boolean;
+    /** The glyph an iPhone draws bare, in the accent, over larger words. */
+    iphoneIcon?: IconName | undefined;
     class?: ClassValue | undefined;
     children?: Snippet;
   } = $props();
@@ -48,9 +48,10 @@
   const look = emptyLook(platform);
   const isAndroid = platform === "android";
   const width = new WindowWidth();
-  const isBare = $derived(
-    isBareOnIphone && phoneOf(platform, width.current) === "ios",
+  const bareIcon = $derived(
+    phoneOf(platform, width.current) === "ios" ? iphoneIcon : undefined,
   );
+  const isBare = $derived(bareIcon !== undefined);
   const IOS_TITLE =
     "mbs-xs text-native-empty/native-empty font-native-empty-title tracking-native-empty";
   const IOS_BODY =
@@ -74,9 +75,9 @@
   >
     {#if isAndroid && iconName !== undefined}
       <NamedIcon name={iconName} size={ANDROID_ICON_SIZE} />
-    {:else if isBare && iconName !== undefined}
+    {:else if bareIcon !== undefined}
       <NamedIcon
-        name={iconName}
+        name={bareIcon}
         class="block-empty-icon-phone inline-empty-icon-phone"
       />
     {:else if isAndroid}
