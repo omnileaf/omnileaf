@@ -109,7 +109,7 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a load sets its page's aspect ratio on the element itself, so the map only answers the template's next read and needs no reactivity
   const loadedSizes = new Map<string, Size>();
   const failedPictures = new SvelteSet<string>();
-  const decodedWhileWaiting = new SvelteSet<string>();
+  const drawnPictures = new SvelteSet<string>();
   let reported = -1;
   let isHoldingLastPage = false;
   let held: HeldPlace | undefined;
@@ -119,6 +119,7 @@
   let scrollRange = $state(0);
   let track = $state<HTMLDivElement | null>(null);
   let isRailHeld = $state(false);
+  let hasJustJumped = $state(true);
   const isAnySliderHeld = $derived(isSliderHeld || isRailHeld);
   const asked = new AskedImages(pageLoads);
   const thumb = new ThumbRest();
@@ -154,7 +155,10 @@
     if (isAnySliderHeld && thumb.restingOn !== shown) {
       return [];
     }
-    const kept = isAnySliderHeld ? ONLY_THE_SCREEN : keptAround(heading);
+    const kept =
+      isAnySliderHeld || (hasJustJumped && !canBeSeen())
+        ? ONLY_THE_SCREEN
+        : keptAround(heading);
     return pagesByUrgency(
       pagesAroundScreen(onScreen, pages.length, kept),
       heading,
@@ -167,7 +171,7 @@
       heading = top > lastScrollTop ? "forward" : "back";
       lastScrollTop = top;
     }
-    const first = pageAt(top);
+    const first = pageAt(top + LEAST_MOVE_PX);
     const last = pageAt(top + element.clientHeight - 1);
     if (first !== onScreen.first || last !== onScreen.last) {
       onScreen = { first, last };
@@ -204,6 +208,7 @@
     const chosen = pageAlong(along);
     isHoldingLastPage = chosen === pageElements.length - 1;
     goOnTo(scroller, chosen);
+    hasJustJumped = true;
   }
 
   export function pageAlong(along: number): number {
@@ -444,6 +449,7 @@
 
   /** Reports the page scrolled to, never a later one for a scroll up or an earlier one for a scroll down, since a new layout may have left another page mid-screen. */
   function followReader(element: HTMLDivElement, isDown: boolean): void {
+    hasJustJumped = false;
     if (stepUnderWay !== undefined && stepUnderWay.direction > 0 !== isDown) {
       stepUnderWay = undefined;
     }
@@ -502,18 +508,19 @@
       pages
         .slice(onScreen.first, onScreen.last + 1)
         .every(
-          ({ path }) =>
-            decodedWhileWaiting.has(path) || failedPictures.has(path),
+          ({ path }) => drawnPictures.has(path) || failedPictures.has(path),
         )
     );
   }
 
-  async function noteDecoded(
+  async function noteDrawn(
     image: HTMLImageElement,
     { path }: BookPage,
   ): Promise<void> {
-    await image.decode().catch(() => undefined);
-    decodedWhileWaiting.add(path);
+    if (isWaiting || hasJustJumped) {
+      await image.decode().catch(() => undefined);
+    }
+    drawnPictures.add(path);
   }
 
   /** Goes back to `target`, false while the strip isn't laid out yet. */
@@ -539,6 +546,7 @@
     shownPage: number,
   ): void {
     stepUnderWay = undefined;
+    hasJustJumped = true;
     holdAt(element, place);
     if (pinched.take()) {
       noteHeld(element, placeOf(element, shownPage));
@@ -756,9 +764,7 @@
             onload={(event) => {
               if (event.currentTarget instanceof HTMLImageElement) {
                 sizeToImage(event.currentTarget, page, index);
-                if (isWaiting) {
-                  void noteDecoded(event.currentTarget, page);
-                }
+                void noteDrawn(event.currentTarget, page);
               }
             }}
             onerror={() => {
