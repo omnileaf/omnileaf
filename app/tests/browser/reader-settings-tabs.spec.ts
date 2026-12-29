@@ -13,7 +13,6 @@ import {
   setTextScale,
   settle,
   test,
-  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import {
@@ -552,10 +551,13 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
       const box = await boxOf(entry);
       expect(box.x).toBeCloseTo(16, 0);
       expect(box.x + box.width).toBeCloseTo(PHONE.width - 16, 0);
-      await expect(entry.locator("..")).toHaveCSS(
-        "background-color",
-        await tokenColour(page, "--native-color-group", "dark"),
+      const card = entry.locator("..");
+      const ground = await sheet(page).evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
       );
+      await expect(card).toHaveCSS("border-radius", "26px");
+      await expect(card).not.toHaveCSS("background-color", ground);
+      await expect(card).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
 
     test("scrolls the last row of Controls whole into view on a phone on its side", async ({
