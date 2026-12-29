@@ -17,7 +17,7 @@
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { NewerRelease } from "#lib/ipc/bindings.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { UpdateCheck } from "./update-check.svelte.ts";
@@ -43,7 +43,7 @@
   } = $props();
 
   const titleId = $props.id();
-  const androidPhone = new AndroidPhone();
+  const isAndroid = currentPlatform() === "android";
 </script>
 
 <div class={className}>
@@ -106,7 +106,7 @@
             void checking.skip(release.version);
           }}
         >
-          {#if androidPhone.isOn}
+          {#if isAndroid}
             <Icon name="eye-off" size={MENU_ICON_SIZE} class="text-muted" />
           {:else}
             <EyeOff size={ICON_SIZE} aria-hidden="true" />

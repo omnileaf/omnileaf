@@ -303,6 +303,27 @@ test.describe("the update banner on an Android phone", () => {
   });
 });
 
+test.describe("the update banner on an Android tablet", () => {
+  test.use({ viewport: TABLET });
+
+  test("leads Skip this version with the phone's Material symbol", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+
+    await banner(page)
+      .getByRole("button", { name: "More for this notice" })
+      .click();
+    const skip = page.getByRole("menuitem", { name: "Skip this version" });
+
+    expect((await boxOf(skip.locator("[data-icon]"))).width).toBeCloseTo(
+      BANNER.menuIcon,
+      0,
+    );
+    await expect(skip.locator("svg")).toHaveCount(0);
+  });
+});
+
 test.describe("the update banner on About", () => {
   test("comes first, above the app's name", async ({ page }) => {
     await page.goto("/settings/about");

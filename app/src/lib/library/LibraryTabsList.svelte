@@ -97,6 +97,7 @@
   const textScale = new TextScale();
   const ios = new IosPhone();
   const isDesktopLook = $derived(!android.isOn && !ios.isOn);
+  const isAndroid = currentPlatform() === "android";
   const isMac = currentPlatform() === "macos";
   const asksFirst = isPointer(currentPlatform());
   const rowGap = $derived(android.isOn ? "gap-xs" : "gap-sm");
@@ -320,7 +321,7 @@
 </script>
 
 {#snippet menuIcon(Lucide: typeof ArrowUp, name: IconName)}
-  {#if androidPhone.isOn}
+  {#if isAndroid}
     <Icon {name} size={ANDROID_MENU_ICON_SIZE} />
   {:else}
     <Lucide size={ICON_SIZE} aria-hidden="true" />

@@ -89,7 +89,7 @@ test.describe(
       test.skip(platform !== "android", "Android's tablet look");
     });
 
-    test("keeps each item's icon as it was before the phone's Material symbols", async ({
+    test("draws each item's icon as the phone's 20px Material symbol", async ({
       page,
     }) => {
       await page.goto("/settings/library/tabs");
@@ -98,10 +98,12 @@ test.describe(
       const menu = page.getByRole("menu");
       await expect(menu).toBeVisible();
 
-      await expect(menu.locator("[data-icon]")).toHaveCount(0);
-      await expect(menu.locator("svg")).toHaveCount(
-        await menu.getByRole("menuitem").count(),
-      );
+      await expect(menu.locator("svg")).toHaveCount(0);
+      const icons = menu.locator("[data-icon]");
+      await expect(icons).toHaveCount(await menu.getByRole("menuitem").count());
+      for (const icon of await icons.all()) {
+        expect((await boxOf(icon)).width).toBe(MENU_ICON);
+      }
     });
   },
 );

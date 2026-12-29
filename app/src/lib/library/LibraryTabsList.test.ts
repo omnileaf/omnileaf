@@ -596,3 +596,25 @@ test("eases an Android phone's dropped tab from its lifted inset back to its res
     Number.parseFloat(getComputedStyle(row).paddingInlineStart),
   );
 });
+
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+] as const)(
+  "leads every item of a tab's menu with its 20px Material icon on an Android %s",
+  async (_, screen) => {
+    followCorePlatform("android");
+    await page.viewport(screen.width, screen.height);
+    await openFirstMore();
+
+    const items = [...document.querySelectorAll('[role="menuitem"]')];
+
+    expect(items).not.toHaveLength(0);
+    for (const item of items) {
+      expect(element("[data-icon]", item).getBoundingClientRect().width).toBe(
+        20,
+      );
+      expect(item.querySelector("svg")).toBeNull();
+    }
+  },
+);
