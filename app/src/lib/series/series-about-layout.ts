@@ -25,7 +25,7 @@ export const ABOUT_META =
   "text-native-series-meta/native-series-meta text-muted android:max-medium:text-native-row-subtitle";
 
 export const ABOUT_TAG =
-  "android:max-medium:rounded-native-segment android:max-medium:border-0 android:max-medium:inset-ring android:max-medium:inset-ring-native-button-outline-edge android:max-medium:px-lg android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-foreground android:max-medium:min-block-native-button-small";
+  "android:max-medium:rounded-native-segment android:max-medium:border-0 android:max-medium:inset-ring android:max-medium:inset-ring-native-button-outline-edge android:max-medium:px-lg android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-foreground android:max-medium:min-block-native-button-small ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-secondary ios:max-medium:px-md ios:max-medium:py-none ios:max-medium:text-native-row-subtitle ios:max-medium:font-regular ios:max-medium:text-foreground ios:max-medium:block-native-button-small";
 
 export const ABOUT_TAG_LINK =
   "android:max-medium:flex android:max-medium:native-target android:max-medium:after:absolute android:max-medium:after:inset-x-none android:max-medium:after:-inset-bs-xs android:max-medium:after:-inset-be-xs android:max-medium:after:z-touch-target";

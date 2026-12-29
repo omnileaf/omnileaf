@@ -180,10 +180,10 @@ test("tracks an Android phone's summary 0.5px, as body large", async () => {
   expect(getComputedStyle(summary).letterSpacing).toBe("0.5px");
 });
 
-test("keeps an iPhone's tags 22px chips", async () => {
+test("draws an iPhone's tags as 28px chips", async () => {
   const { tag } = await summaryOn("ios");
 
-  expect(tag.height).toBe(22);
+  expect(tag.height).toBe(28);
 });
 
 test("puts an Android phone's chevron 8px after More, as a text button's gap", async () => {

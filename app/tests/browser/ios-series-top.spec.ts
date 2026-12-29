@@ -6,6 +6,7 @@ import {
   fakeAppInfo,
   MEDIUM_MIN_WIDTH,
   test,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
@@ -17,6 +18,7 @@ const BOOKS = [
 ] as const;
 const SUMMARY =
   "A harbour town keeps its lighthouse lit through a winter of storms, while the keeper's daughter learns the old signals, maps the reefs her father never charted and finds a ship that should not be there.";
+const CHIP_HEIGHT = 28;
 
 test.use({
   backend: {
@@ -56,4 +58,52 @@ test("puts Continue right under the series' circles, before its summary", async 
 
   expect(card.y).toBeGreaterThan(circles.y + circles.height);
   expect(card.y + card.height).toBeLessThan(summary.y);
+});
+
+test("fills each tag as a 28-point capsule in the subhead type", async ({
+  page,
+}) => {
+  await openSeries(page);
+
+  const chip = page
+    .getByRole("list", { name: "Tags" })
+    .getByRole("link", { name: "Adventure" })
+    .locator("[data-slot=badge]");
+
+  await expect(chip).toHaveCSS(
+    "background-color",
+    await tokenColour(page, "--color-native-button-secondary"),
+  );
+  await expect(chip).toHaveCSS("font-size", "15px");
+  expect((await boxOf(chip)).height).toBe(CHIP_HEIGHT);
+});
+
+test("writes More under the summary in the accent, without a chevron", async ({
+  page,
+}) => {
+  await openSeries(page);
+
+  const more = page.getByRole("button", { name: "More", exact: true });
+
+  await expect(more).toHaveCSS(
+    "color",
+    await tokenColour(page, "--color-native-on-button-plain"),
+  );
+  await expect(more.locator("svg, [data-icon]")).toHaveCount(0);
+});
+
+test("leads Continue with the platform's filled play glyph", async ({
+  page,
+}) => {
+  await openSeries(page);
+
+  const glyph = page
+    .getByRole("link", { name: /^Continue/ })
+    .locator("[data-icon]");
+
+  expect(
+    await glyph.evaluate((icon) =>
+      getComputedStyle(icon).getPropertyValue("--icon"),
+    ),
+  ).toContain("play_fill");
 });

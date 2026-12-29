@@ -116,7 +116,7 @@ test("draws an iPhone's continue card with the iPhone's body size in its title",
     title: ["17px", "22px", "600", "normal"],
     sub: ["14px", "20px", "400", "normal"],
     count: ["14px", "20px", "400", "normal"],
-    glyph: "svg",
+    glyph: "font",
   });
 });
 
