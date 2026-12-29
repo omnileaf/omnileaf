@@ -22,7 +22,7 @@
   } from "./tap-zone-mapping.ts";
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
   import SheetChoiceRow from "./SheetChoiceRow.svelte";
-  import { SHEET_ROW_NOTE } from "./sheet-row-look.ts";
+  import { SETTING_LABEL, SHEET_ROW_NOTE } from "./sheet-row-look.ts";
   import TapZoneTiles from "./TapZoneTiles.svelte";
   import { fixedTapZones } from "./tap-zones.ts";
 
@@ -118,11 +118,7 @@
   />
 {:else}
   <div data-slot="setting-row" class={row}>
-    <label
-      id="{id}-label"
-      for={id}
-      class="text-small font-medium wrap-anywhere"
-    >
+    <label id="{id}-label" for={id} class="{SETTING_LABEL} wrap-anywhere">
       {m.reader_tap_zones()}
     </label>
     <NativeSelect
@@ -203,7 +199,7 @@
             <label
               id="{select.id}-label"
               for={select.id}
-              class="text-small font-medium wrap-anywhere"
+              class="{SETTING_LABEL} wrap-anywhere"
             >
               {positionNames[position]()}
             </label>

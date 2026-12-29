@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SETTING_LABEL } from "#lib/reader/sheet-row-look.ts";
   import { ButtonGroup } from "#lib/components/ui/button-group/index.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
@@ -60,7 +61,7 @@
   >
     <span
       id={labelId}
-      class={isInspector ? MAC_INSPECTOR.label : "text-small font-medium"}
+      class={isInspector ? MAC_INSPECTOR.label : SETTING_LABEL}
     >
       {m.library_sort_by()}
     </span>

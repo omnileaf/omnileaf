@@ -13,7 +13,7 @@
     type SessionTimer,
   } from "./session-timer.svelte.ts";
   import SheetChoiceRow from "./SheetChoiceRow.svelte";
-  import { SHEET_ROW_NOTE } from "./sheet-row-look.ts";
+  import { SETTING_LABEL, SHEET_ROW_NOTE } from "./sheet-row-look.ts";
 
   let {
     timer,
@@ -141,7 +141,7 @@
     </div>
     {@render timeLeft()}
     <div class="flex flex-wrap items-center justify-between gap-sm">
-      <label id="{id}-label" for={select.id} class="text-small font-medium">
+      <label id="{id}-label" for={select.id} class={SETTING_LABEL}>
         {m.reader_session_duration()}
       </label>
       <NativeSelect

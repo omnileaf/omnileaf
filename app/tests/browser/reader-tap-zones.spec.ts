@@ -373,7 +373,7 @@ test.describe(
             contentType: "application/json",
           });
 
-          expect.soft(text.fontSize).toBe("28px");
+          expect.soft(text.fontSize).toBe("34px");
           expect
             .soft(labelBox.height, name)
             .toBeLessThanOrEqual(text.lineHeight * 3);

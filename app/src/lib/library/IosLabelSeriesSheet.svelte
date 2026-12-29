@@ -270,7 +270,9 @@
                   : names.category(held.category)}
               />
               <span class="flex flex-col">
-                <span class="text-native-row-title/native-row-title">
+                <span
+                  class="text-native-row-title/native-row-title tracking-native-row-title"
+                >
                   {names.category(held.category)}
                 </span>
                 {#if choice === "some"}
@@ -302,7 +304,9 @@
                 }
                 aria-label={names.draftCategory(name)}
               />
-              <span class="text-native-row-title/native-row-title">
+              <span
+                class="text-native-row-title/native-row-title tracking-native-row-title"
+              >
                 {names.draftCategory(name)}
               </span>
             </label>
@@ -323,7 +327,7 @@
                 }}
                 aria-label={m.library_new_category()}
                 placeholder={m.library_new_category()}
-                class="text-native-row-title/native-row-title"
+                class="text-native-row-title/native-row-title tracking-native-row-title"
                 onkeydown={(event: KeyboardEvent) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
@@ -355,7 +359,7 @@
                 }}
                 aria-label={m.library_add_tag()}
                 placeholder={m.library_add_tag()}
-                class="text-native-row-title/native-row-title"
+                class="text-native-row-title/native-row-title tracking-native-row-title"
                 onkeydown={(event: KeyboardEvent) => {
                   if (event.key === "Enter") {
                     event.preventDefault();

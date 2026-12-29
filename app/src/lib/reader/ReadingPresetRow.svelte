@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SETTING_LABEL } from "./sheet-row-look.ts";
   import { Check, Plus, Trash, X } from "@lucide/svelte";
   import { onDestroy, tick } from "svelte";
 
@@ -220,7 +221,7 @@
   />
 {:else}
   <div data-slot="setting-row" class="flex flex-col gap-sm py-setting-grid-pad">
-    <label id="{id}-label" for={id} class="text-small font-medium">
+    <label id="{id}-label" for={id} class={SETTING_LABEL}>
       {m.reader_preset()}
     </label>
     <div class="flex items-center gap-2xs min-block-native-target">

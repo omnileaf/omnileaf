@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SETTING_LABEL } from "./sheet-row-look.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -36,10 +37,7 @@
 </script>
 
 <div class={look.row}>
-  <p
-    id="{id}-rate"
-    class={sliders === "atRowEnd" ? look.label : "text-small font-medium"}
-  >
+  <p id="{id}-rate" class={sliders === "atRowEnd" ? look.label : SETTING_LABEL}>
     {m.reader_auto_scroll_rate_value({ count: settings.speed })}
   </p>
   <SettingSlider

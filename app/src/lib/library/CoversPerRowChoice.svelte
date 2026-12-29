@@ -77,7 +77,8 @@
     id={labelId}
     class={android.isOn
       ? [androidLook.words, FILTER_SETTING_LABEL_TYPE]
-      : (labelClass ?? "text-body font-semibold large:text-small")}
+      : (labelClass ??
+        "text-body font-semibold large:text-small ios:max-large:font-regular")}
   >
     {m.library_covers_per_row()}
   </p>
@@ -103,7 +104,9 @@
         class={[
           "text-muted",
           footnoteClass ??
-            (android.isOn ? "text-native-row-subtitle" : "text-small"),
+            (android.isOn
+              ? "text-native-row-subtitle"
+              : "text-small ios:max-large:text-native-row-subtitle"),
           android.isOn && androidLook.line,
         ]}
       >

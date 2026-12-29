@@ -1,7 +1,7 @@
 import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
 import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
 
-import { SHEET_ROW, SHEET_ROW_LABEL } from "./sheet-row-look.ts";
+import { SETTING_LABEL, SHEET_ROW, SHEET_ROW_LABEL } from "./sheet-row-look.ts";
 
 export type SliderLayout = "panel" | "card" | "beside" | "above" | "atRowEnd";
 
@@ -17,7 +17,7 @@ const SLIDER_LAYOUTS = {
     list: "flex flex-col gap-md",
     row: "flex flex-col gap-sm",
     control: undefined,
-    label: "text-small font-medium",
+    label: SETTING_LABEL,
   },
   card: {
     list: "flex flex-col gap-lg",
@@ -29,7 +29,7 @@ const SLIDER_LAYOUTS = {
     list: "flex flex-col divide-y divide-border",
     row: "grid grid-cols-setting-grid items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row",
     control: "inline-setting-control",
-    label: "text-small font-medium",
+    label: SETTING_LABEL,
   },
   above: {
     list: "flex flex-col",

@@ -143,7 +143,7 @@ const IOS_PHONE_LOOK: CategoryTabsLook = {
     header: "",
     list: `mx-lg flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`,
     option:
-      "flex items-center gap-md px-lg text-start text-native-row-title/native-row-title transition-control min-block-native-row active:bg-native-row-pressed",
+      "flex items-center gap-md px-lg text-start text-native-row-title/native-row-title tracking-native-row-title transition-control min-block-native-row active:bg-native-row-pressed",
     foot: "px-lg pbs-lg pbe-sheet-bottom",
   },
 };
