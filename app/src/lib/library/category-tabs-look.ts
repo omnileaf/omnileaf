@@ -22,6 +22,7 @@ export interface CategorySheetLook {
   readonly foot: string;
   readonly footButton: string;
   readonly newVariant: ButtonVariant | undefined;
+  readonly newRow: string | undefined;
 }
 
 export type ChosenTabFollow = "centre" | "into-view";
@@ -55,6 +56,7 @@ const SHARED_SHEET: CategorySheetLook = {
   foot: "flex gap-sm px-sheet-inline pbs-md pbe-sheet-bottom",
   footButton: "",
   newVariant: undefined,
+  newRow: undefined,
 };
 
 const SHARED_LOOK: CategoryTabsLook = {
@@ -150,6 +152,7 @@ const IOS_PHONE_LOOK: CategoryTabsLook = {
     "flex items-center justify-center rounded-full bg-native-button-outline block-native-segment inline-native-segment",
   sheet: {
     ...SHARED_SHEET,
+    newRow: `mbs-sm flex items-center gap-native-row-gap px-lg text-start text-native-row-title/native-row-title tracking-native-row-title text-native-on-button-plain transition-control inline-full min-block-native-row active:bg-native-row-pressed ${ROW_FOCUS_RING} ${GROUP_PLATE}`,
     isBarred: true,
     ground: "grouped",
     height: "large",

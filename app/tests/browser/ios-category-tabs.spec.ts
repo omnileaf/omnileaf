@@ -20,6 +20,7 @@ const CATEGORIES = [
 ] as LibraryCategory[];
 const TAB_HEIGHT_PX = 28;
 const BAR_BUTTON_PX = 44;
+const ROW_PX = 52;
 
 const BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
@@ -122,7 +123,7 @@ test.describe("the category tabs on an iPhone", { tag: "@native" }, () => {
       sheet(page).getByRole("radio", { name: "All" }),
     ).toHaveAttribute("aria-checked", "true");
     const row = await boxOf(sheet(page).getByRole("radio", { name: "All" }));
-    expect(row.height).toBeCloseTo(52, 0);
+    expect(row.height).toBeCloseTo(ROW_PX, 0);
   });
 
   test("moves to the tab picked in the sheet and closes it", async ({
@@ -146,5 +147,23 @@ test.describe("the category tabs on an iPhone", { tag: "@native" }, () => {
       sheet(page).getByRole("button", { name: "New category" }),
     );
     expect(add.y).toBeGreaterThan(list.y + list.height);
+    expect([add.x, add.width]).toEqual([list.x, list.width]);
+    expect(add.height).toBeCloseTo(ROW_PX, 0);
+    await expect(
+      sheet(page).getByRole("button", { name: "New category" }),
+    ).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-card"),
+    );
+  });
+
+  test("says under its title that the sheet lists every tab", async ({
+    page,
+  }) => {
+    await openSheet(page);
+
+    await expect(
+      sheet(page).getByText("Every tab in your library."),
+    ).toBeVisible();
   });
 });

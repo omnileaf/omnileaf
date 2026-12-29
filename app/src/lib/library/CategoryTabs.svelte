@@ -27,6 +27,12 @@
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import {
+    SHEET_ADD_ROW_ICON_SIZE,
+    SHEET_ADD_ROW_LEAD,
+  } from "#lib/series/sheet-field-look.ts";
+
   import CategoryGlyph from "./CategoryGlyph.svelte";
   import { categoryTabsLook } from "./category-tabs-look.ts";
   import { type ArrangedTab, tabKey } from "./library-tabs.ts";
@@ -287,6 +293,7 @@
           <SheetBar
             title={m.library_categories()}
             {titleId}
+            description={m.library_categories_every_tab()}
             closeLabel={m.library_close()}
             actionLabel={m.library_categories_edit_short()}
             onClose={() => {
@@ -362,23 +369,36 @@
               {m.library_categories_edit_short()}
             </Button>
           {/if}
-          <Button
-            type="button"
-            {...newPhone === undefined
-              ? { look: "tinted" }
-              : { variant: newPhone.variant, size: newPhone.size }}
-            class={[
-              "flex flex-1 items-center justify-center gap-sm",
-              look.sheet.footButton,
-              newPhone === undefined
-                ? "rounded-full bg-chip text-body font-semibold min-block-touch-target"
-                : newPhone.fit,
-            ]}
-            onclick={openSettings}
-          >
-            <CategoryGlyph name="plus" isMaterial={look.usesMaterialIcons} />
-            {m.library_category_new()}
-          </Button>
+          {#if look.sheet.newRow !== undefined}
+            <button
+              type="button"
+              class={look.sheet.newRow}
+              onclick={openSettings}
+            >
+              <span class={SHEET_ADD_ROW_LEAD}>
+                <Icon name="plus" size={SHEET_ADD_ROW_ICON_SIZE} />
+              </span>
+              {m.library_category_new()}
+            </button>
+          {:else}
+            <Button
+              type="button"
+              {...newPhone === undefined
+                ? { look: "tinted" }
+                : { variant: newPhone.variant, size: newPhone.size }}
+              class={[
+                "flex flex-1 items-center justify-center gap-sm",
+                look.sheet.footButton,
+                newPhone === undefined
+                  ? "rounded-full bg-chip text-body font-semibold min-block-touch-target"
+                  : newPhone.fit,
+              ]}
+              onclick={openSettings}
+            >
+              <CategoryGlyph name="plus" isMaterial={look.usesMaterialIcons} />
+              {m.library_category_new()}
+            </Button>
+          {/if}
         </div>
       </DrawerContent>
     </Dialog.Root>
