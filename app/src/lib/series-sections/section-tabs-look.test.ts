@@ -28,9 +28,9 @@ test.each([
   },
 );
 
-test("puts the search and sort row above an iPhone's tabs", () => {
+test("puts the count line above an iPhone's tabs", () => {
   const look = sectionTabsLook("ios", "compact");
 
-  expect(look.controls).toBe("choicesFirst");
-  expect(look.row).toBe("flex flex-col gap-sm");
+  expect(look.controls).toBe("countLine");
+  expect(look.row).toBe("flex flex-col gap-label");
 });
