@@ -807,7 +807,7 @@
     left: inReadingOrder("previous", reading.direction),
     right: inReadingOrder("next", reading.direction),
   });
-  const lShapeBottom = $derived(lShapeBottomFor(platform, chrome.width));
+  const lShapeBottom = $derived(lShapeBottomFor(platform, chrome.windowWidth));
   const zoneLayout = $derived(
     tapZonesFor(
       fixedTapZones(look.tapZones, look.customTapZones) ?? look.tapZones,

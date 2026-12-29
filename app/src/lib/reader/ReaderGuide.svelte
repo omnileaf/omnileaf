@@ -65,7 +65,9 @@
       : readerGuideLook(chrome.platform, chrome.width),
   );
   const isReversed = $derived(direction === "rightToLeft");
-  const lShapeBottom = $derived(lShapeBottomFor(chrome.platform, chrome.width));
+  const lShapeBottom = $derived(
+    lShapeBottomFor(chrome.platform, chrome.windowWidth),
+  );
   const lShapeZones = $derived(
     tapZonesFor(
       "lShape",

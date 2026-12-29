@@ -27,6 +27,11 @@ export class ReaderChrome {
     return this.isOnAndroidTablet ? "compact" : this.#width.current;
   }
 
+  /** The window's own width, for what follows its size and not the look, such as where a tap turns the page. */
+  get windowWidth(): WidthClass {
+    return this.#width.current;
+  }
+
   get lookWidth(): LookWidth {
     const readWidth = (): WidthClass => this.width;
     return {
