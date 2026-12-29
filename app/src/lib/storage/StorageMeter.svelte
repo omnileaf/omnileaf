@@ -2,7 +2,7 @@
   import type { StorageUse } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
-  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { formatBytes } from "./bytes";
@@ -17,9 +17,9 @@
 
   const android = androidListLook();
   const phone = new AndroidPhone();
-  const iosPhone = new IosPhone();
+  const isIos = currentPlatform() === "ios";
   const omnileafTone = $derived(
-    android.isOn || iosPhone.isOn ? "bg-accent" : "bg-foreground",
+    android.isOn || isIos ? "bg-accent" : "bg-foreground",
   );
 
   function shows(bytes: number): boolean {
@@ -43,7 +43,11 @@
   })}
   class={[
     "flex overflow-hidden rounded-full",
-    android.isOn ? "gap-xs block-sm" : "bg-chip block-md",
+    android.isOn
+      ? "gap-xs block-sm"
+      : isIos
+        ? "gap-2xs bg-native-button-secondary block-sm"
+        : "bg-chip block-md",
   ]}
 >
   {#if shows(used.omnileafBytes)}
@@ -76,7 +80,9 @@
     "flex flex-wrap items-center",
     android.isOn
       ? "gap-x-lg gap-y-sm text-native-row-subtitle text-muted"
-      : "gap-x-md gap-y-2xs text-label",
+      : isIos
+        ? "gap-x-lg gap-y-xs text-footnote text-muted"
+        : "gap-x-md gap-y-2xs text-label",
   ]}
 >
   <li class={["flex items-center", android.isOn ? "gap-sm" : "gap-xs"]}>
@@ -91,8 +97,19 @@
     ></span>
     {m.storage_everything_else()}
   </li>
-  <li class={["text-muted", android.isOn && "flex items-center gap-sm"]}>
-    {#if android.isOn}
+  <li
+    class={[
+      "text-muted",
+      android.isOn && "flex items-center gap-sm",
+      isIos && "flex items-center gap-xs",
+    ]}
+  >
+    {#if isIos}
+      <span
+        aria-hidden="true"
+        class="rounded-full border border-muted bg-native-button-secondary block-sm inline-sm"
+      ></span>
+    {:else if android.isOn}
       <span
         aria-hidden="true"
         class={[

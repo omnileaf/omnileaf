@@ -76,7 +76,7 @@
 <section
   data-settings-group
   aria-labelledby={headingId}
-  class="mbs-lg flex flex-col"
+  class="mbs-lg flex flex-col ios-grouped:mbs-none"
 >
   <h2 id={headingId} class={REPORT_HEADINGS[rowsLook.current]}>
     {m.report_other_ways_to_send()}

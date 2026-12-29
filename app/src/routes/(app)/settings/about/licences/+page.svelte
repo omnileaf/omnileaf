@@ -9,6 +9,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import SettingsGround from "#lib/settings/SettingsGround.svelte";
 
   import type { PageProps } from "./$types";
 
@@ -25,22 +26,29 @@
   );
 </script>
 
-<SectionHeading
-  title={m.about_licences()}
-  parent={{ route: "/(app)/settings/about", title: m.about_title() }}
-/>
-<div
-  class={[
-    "mbs-pane-gap flex flex-col android:mbs-none two-pane:max-inline-section",
-    phone.isOn ? "gap-none" : "gap-sm",
-  ]}
->
-  <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
-    {m.licences_intro()}
-  </p>
-  <div class={["flex flex-col", !android.isOn && "gap-xl"]}>
-    {#each groups as group (group.name)}
-      <LicenceGroupList {group} {look} />
-    {/each}
+<SettingsGround>
+  <SectionHeading
+    title={m.about_licences()}
+    parent={{ route: "/(app)/settings/about", title: m.about_title() }}
+  />
+  <div
+    class={[
+      "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none two-pane:max-inline-section",
+      phone.isOn ? "gap-none" : "gap-sm ios-grouped:gap-xl",
+    ]}
+  >
+    <p
+      class={[
+        android.isOn ? FLUSH_NOTE : "text-detail text-muted",
+        "ios-grouped:px-lg ios-grouped:text-footnote",
+      ]}
+    >
+      {m.licences_intro()}
+    </p>
+    <div class={["flex flex-col", !android.isOn && "gap-xl"]}>
+      {#each groups as group (group.name)}
+        <LicenceGroupList {group} {look} />
+      {/each}
+    </div>
   </div>
-</div>
+</SettingsGround>

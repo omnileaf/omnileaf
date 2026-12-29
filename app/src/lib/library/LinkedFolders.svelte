@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    IOS_GROUP,
+    IOS_GROUP_HEADING,
+  } from "#lib/settings/ios-group-look.ts";
   import { FolderMinus } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
 
@@ -105,6 +109,7 @@
     phoneOf(platform, width.current) === "android",
   );
   const android = androidListLook();
+  const isHeadedAbove = $derived(platform === "ios" && isInCard);
   const isSwipeable = $derived(isNative && isInCard);
 
   const rows: Record<LibraryFolder["id"], HTMLLIElement> = {};
@@ -430,6 +435,100 @@
   </FolderRow>
 {/snippet}
 
+{#snippet cardRows()}
+  {#if shownFolders.length > 0 || hasPending}
+    <ul
+      class={[
+        (!android.isOn || !isInCard) &&
+          "divide-y divide-border ios:divide-y-0 android:divide-y-0 android:*:not-first:relative android:*:not-first:before:absolute android:*:not-first:before:inset-s-none android:*:not-first:before:inset-e-none android:*:not-first:before:inset-bs-none android:*:not-first:before:border-bs android:*:not-first:before:border-border",
+        !isInCard &&
+          "rounded-card border border-border android:border-0 android:inset-ring android:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
+        !isInCard && (android.isOn ? "bg-transparent" : "bg-card"),
+      ]}
+    >
+      {#if isCountedFirst}
+        {@render pendingRows()}
+      {/if}
+      {#each shownFolders as folder, index (folder.id)}
+        <li
+          bind:this={rows[folder.id]}
+          tabindex="-1"
+          class={[
+            isNative
+              ? "ios:not-last:after:inset-s-ios-folder-separator-native"
+              : "ios:not-last:after:inset-s-ios-folder-separator",
+            "relative focus-visible:rounded-card focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-accent ios:not-last:after:absolute ios:not-last:after:inset-e-none ios:not-last:after:inset-be-none ios:not-last:after:border-be ios:not-last:after:border-ios-separator",
+            !isInCard &&
+              "windows:rounded-windows-control windows:border windows:border-windows-stroke windows:bg-native-card windows:focus-visible:rounded-windows-control",
+            isSwipeable &&
+              (isOpen(folder) || isOpen(shownFolders[index + 1])) &&
+              "after:hidden",
+          ]}
+        >
+          {#if isSwipeable}
+            <SwipeToRemove
+              {swipe}
+              key={folder.id}
+              label={m.library_remove_folder_label({
+                name: libraryFolderShown(folder, usesStandIns).name,
+              })}
+              onRemove={() => {
+                removeWithUndo(folder);
+              }}
+            >
+              {@render folderRow(folder)}
+            </SwipeToRemove>
+          {:else}
+            {@render folderRow(folder)}
+          {/if}
+          {@render rowNotice?.(folder)}
+        </li>
+      {/each}
+      {#if !isCountedFirst}
+        {@render pendingRows()}
+      {/if}
+    </ul>
+  {/if}
+  {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0 && !hasPending}
+    <p
+      class={[
+        "px-lg pbe-xs",
+        isAndroidPhone ? "text-native-row-subtitle text-muted" : "text-body",
+      ]}
+    >
+      {m.library_folders_none()}
+    </p>
+  {/if}
+  {#if isInCard}
+    {@render aboveAdd?.()}
+    {#if isNative || android.isOn}
+      <div
+        class={[
+          "relative",
+          (shownFolders.length > 0 || hasPending) &&
+            !isLastRowOpen &&
+            !android.isOn &&
+            "before:absolute before:inset-s-ios-folder-separator-native before:inset-e-none before:inset-bs-none before:border-bs before:border-ios-separator",
+        ]}
+      >
+        <AddFolderButton
+          bind:element={addButton}
+          {adding}
+          placement="list-row"
+        />
+      </div>
+    {:else}
+      <div class="px-lg pbs-sm pbe-md">
+        <AddFolderButton
+          bind:element={addButton}
+          {adding}
+          placement="card-foot"
+        />
+      </div>
+    {/if}
+  {/if}
+{/snippet}
+
 {@render listNotice?.(shownFolders)}
 
 <section
@@ -441,10 +540,12 @@
     class={isInCard
       ? android.isOn
         ? `${FLUSH_LIST} overflow-hidden`
-        : [
-            "flex flex-col overflow-hidden rounded-card border border-border bg-card",
-            GROUP_PLATE,
-          ]
+        : isHeadedAbove
+          ? IOS_GROUP
+          : [
+              "flex flex-col overflow-hidden rounded-card border border-border bg-card",
+              GROUP_PLATE,
+            ]
       : "contents"}
   >
     <h2
@@ -454,101 +555,22 @@
       class={isInCard
         ? android.isOn
           ? FLUSH_HEADING
-          : "px-lg pbs-md pbe-xs text-small font-semibold"
+          : isHeadedAbove
+            ? IOS_GROUP_HEADING
+            : "px-lg pbs-md pbe-xs text-small font-semibold"
         : "sr-only"}
     >
       {m.library_settings_folders()}
     </h2>
-    {#if shownFolders.length > 0 || hasPending}
-      <ul
-        class={[
-          (!android.isOn || !isInCard) &&
-            "divide-y divide-border ios:divide-y-0 android:divide-y-0 android:*:not-first:relative android:*:not-first:before:absolute android:*:not-first:before:inset-s-none android:*:not-first:before:inset-e-none android:*:not-first:before:inset-bs-none android:*:not-first:before:border-bs android:*:not-first:before:border-border",
-          !isInCard &&
-            "rounded-card border border-border android:border-0 android:inset-ring android:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
-          !isInCard && (android.isOn ? "bg-transparent" : "bg-card"),
-        ]}
+    {#if isHeadedAbove}
+      <div
+        data-group-plate
+        class={["flex flex-col overflow-hidden", GROUP_PLATE]}
       >
-        {#if isCountedFirst}
-          {@render pendingRows()}
-        {/if}
-        {#each shownFolders as folder, index (folder.id)}
-          <li
-            bind:this={rows[folder.id]}
-            tabindex="-1"
-            class={[
-              isNative
-                ? "ios:not-last:after:inset-s-ios-folder-separator-native"
-                : "ios:not-last:after:inset-s-ios-folder-separator",
-              "relative focus-visible:rounded-card focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-accent ios:not-last:after:absolute ios:not-last:after:inset-e-none ios:not-last:after:inset-be-none ios:not-last:after:border-be ios:not-last:after:border-ios-separator",
-              !isInCard &&
-                "windows:rounded-windows-control windows:border windows:border-windows-stroke windows:bg-native-card windows:focus-visible:rounded-windows-control",
-              isSwipeable &&
-                (isOpen(folder) || isOpen(shownFolders[index + 1])) &&
-                "after:hidden",
-            ]}
-          >
-            {#if isSwipeable}
-              <SwipeToRemove
-                {swipe}
-                key={folder.id}
-                label={m.library_remove_folder_label({
-                  name: libraryFolderShown(folder, usesStandIns).name,
-                })}
-                onRemove={() => {
-                  removeWithUndo(folder);
-                }}
-              >
-                {@render folderRow(folder)}
-              </SwipeToRemove>
-            {:else}
-              {@render folderRow(folder)}
-            {/if}
-            {@render rowNotice?.(folder)}
-          </li>
-        {/each}
-        {#if !isCountedFirst}
-          {@render pendingRows()}
-        {/if}
-      </ul>
-    {/if}
-    {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0 && !hasPending}
-      <p
-        class={[
-          "px-lg pbe-xs",
-          isAndroidPhone ? "text-native-row-subtitle text-muted" : "text-body",
-        ]}
-      >
-        {m.library_folders_none()}
-      </p>
-    {/if}
-    {#if isInCard}
-      {@render aboveAdd?.()}
-      {#if isNative || android.isOn}
-        <div
-          class={[
-            "relative",
-            (shownFolders.length > 0 || hasPending) &&
-              !isLastRowOpen &&
-              !android.isOn &&
-              "before:absolute before:inset-s-ios-folder-separator-native before:inset-e-none before:inset-bs-none before:border-bs before:border-ios-separator",
-          ]}
-        >
-          <AddFolderButton
-            bind:element={addButton}
-            {adding}
-            placement="list-row"
-          />
-        </div>
-      {:else}
-        <div class="px-lg pbs-sm pbe-md">
-          <AddFolderButton
-            bind:element={addButton}
-            {adding}
-            placement="card-foot"
-          />
-        </div>
-      {/if}
+        {@render cardRows()}
+      </div>
+    {:else}
+      {@render cardRows()}
     {/if}
   </div>
   {#if folders.list.kind === "failed"}

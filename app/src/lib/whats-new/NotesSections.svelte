@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { ChangeKind, VersionNotes } from "#lib/ipc/bindings.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { FLUSH_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
+  import IosGroup from "#lib/settings/IosGroup.svelte";
 
   import { changeGroups } from "./change-groups.ts";
   import { CHANGE_LINE, CHANGE_LIST } from "./change-list-look.ts";
@@ -16,20 +18,34 @@
     fix: m.whats_new_fix_in,
   } satisfies Record<ChangeKind, (inputs: { version: string }) => string>;
 
+  const isIos = currentPlatform() === "ios";
   const idPrefix = $props.id();
   const groups = $derived(changeGroups(notes));
 </script>
 
+{#snippet changes(summaries: readonly string[])}
+  <ul
+    dir="ltr"
+    class="{CHANGE_LIST} ps-lg android:max-medium:ps-none ios-grouped:px-2xl ios-grouped:py-sm"
+  >
+    {#each summaries as summary, index (index)}
+      <li lang="en" dir="ltr" class={CHANGE_LINE}>{summary}</li>
+    {/each}
+  </ul>
+{/snippet}
+
 {#each groups as { kind, summaries } (kind)}
   {const headingId = $derived(`${idPrefix}-${kind}`)}
-  <section data-settings-group aria-labelledby={headingId}>
-    <h2 id={headingId} class={FLUSH_LIST_HEADING}>
-      {HEADINGS[kind]({ version: notes.version })}
-    </h2>
-    <ul dir="ltr" class="{CHANGE_LIST} ps-lg android:max-medium:ps-none">
-      {#each summaries as summary, index (index)}
-        <li lang="en" dir="ltr" class={CHANGE_LINE}>{summary}</li>
-      {/each}
-    </ul>
-  </section>
+  {#if isIos}
+    <IosGroup heading={HEADINGS[kind]({ version: notes.version })} {headingId}>
+      {@render changes(summaries)}
+    </IosGroup>
+  {:else}
+    <section data-settings-group aria-labelledby={headingId}>
+      <h2 id={headingId} class={FLUSH_LIST_HEADING}>
+        {HEADINGS[kind]({ version: notes.version })}
+      </h2>
+      {@render changes(summaries)}
+    </section>
+  {/if}
 {/each}

@@ -13,7 +13,7 @@
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
-  import { isPointer } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import type { KeyCombination } from "#lib/screenshot-mode/key-combination.ts";
@@ -23,7 +23,16 @@
   import { screenshotModeSummary } from "#lib/screenshot-mode/status.ts";
   import { radiosLook } from "#lib/settings/radios-look.ts";
   import { FLUSH_LIST, FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
+  import {
+    IOS_NOTE,
+    IOS_PLATE,
+    IOS_ROW,
+    IOS_TWO_LINE_ROW,
+  } from "#lib/settings/ios-group-look.ts";
+  import IosGroup from "#lib/settings/IosGroup.svelte";
+  import RowLead from "#lib/settings/RowLead.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import SettingsGround from "#lib/settings/SettingsGround.svelte";
   import SettingSelect from "#lib/settings/SettingSelect.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
@@ -54,6 +63,7 @@
   const screenshotMode = getScreenshotMode();
   const shortcut = getScreenshotModeShortcut();
   const timeFormat = getTimeFormatSetting();
+  const isIos = currentPlatform() === "ios";
   const hasKeyboard = $derived(isPointer(data.appInfo.platform));
   const trayName = $derived(
     data.appInfo.platform === "macos"
@@ -85,169 +95,206 @@
   >;
 </script>
 
-<SectionHeading
-  title={m.screenshot_mode_title()}
-  parent={{ route: "/(app)/settings/privacy", title: m.privacy_title() }}
-/>
-<div
-  class="mbs-pane-gap flex flex-col gap-xl android:mbs-none android:gap-none"
->
-  <div data-settings-group class={["flex flex-col", !phone.isOn && "gap-sm"]}>
-    <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
-      {m.screenshot_mode_intro()}
-    </p>
-    <div class={android.isOn ? FLAT_CARD : [CARD, "divide-y divide-border"]}>
-      <SettingSwitch
-        bleeds={!phone.isOn}
-        label={m.screenshot_mode_title()}
-        description={screenshotModeSummary(
-          screenshotMode.activity,
-          timeFormat.hourCycle,
-        )}
-        isOn={screenshotMode.isOn}
-        onToggle={() => {
-          screenshotMode.toggle();
-        }}
-        class={phone.isOn
-          ? ANDROID_MAIN_SWITCH
-          : android.isOn
-            ? "rounded-full bg-native-accent-soft **:text-foreground"
-            : ""}
-        labelClass={phone.isOn ? ANDROID_MAIN_SWITCH_TITLE : undefined}
-      />
-      <SettingSelect
-        label={m.screenshot_mode_turn_off_after()}
-        options={[
-          { value: AFTER_AN_HOUR, label: m.screenshot_mode_turn_off_hour() },
-          { value: NEVER, label: m.screenshot_mode_turn_off_never() },
+{#snippet longPress()}
+  <div
+    class={[
+      "flex items-center gap-md px-lg pbs-xs pbe-md",
+      IOS_ROW,
+      IOS_TWO_LINE_ROW,
+    ]}
+  >
+    <RowLead
+      icon={Smartphone}
+      iconName="smartphone"
+      size={ROW_ICON_SIZE}
+      tile="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile android:border-0 android:bg-transparent android:text-muted"
+    />
+    <span
+      class="flex flex-1 flex-col gap-2xs min-inline-none ios-grouped:gap-none"
+    >
+      <span class={["font-semibold android:font-regular", IOS_ROW_TITLE_TYPE]}>
+        {m.screenshot_mode_long_press()}
+      </span>
+      <span
+        class={[
+          "text-detail text-muted android:text-native-row-subtitle",
+          IOS_ROW_SUBTITLE_TYPE,
         ]}
-        value={screenshotMode.options.turnOffAfterAnHour
-          ? AFTER_AN_HOUR
-          : NEVER}
-        onChoose={(value) => {
-          screenshotMode.choose({
-            option: "turnOffAfterAnHour",
-            isChosen: value === AFTER_AN_HOUR,
-          });
-        }}
-      />
-      {#each SWITCHED_OPTIONS as option (option)}
+      >
+        {m.screenshot_mode_long_press_help()}
+      </span>
+    </span>
+  </div>
+{/snippet}
+
+<SettingsGround>
+  <SectionHeading
+    title={m.screenshot_mode_title()}
+    parent={{ route: "/(app)/settings/privacy", title: m.privacy_title() }}
+  />
+  <div
+    class="mbs-pane-gap flex flex-col gap-xl ios:max-medium:mbs-sm android:mbs-none android:gap-none"
+  >
+    <div
+      data-settings-group
+      class={["flex flex-col", !phone.isOn && "gap-sm ios:gap-xl"]}
+    >
+      <p
+        class={phone.isOn
+          ? FLUSH_NOTE
+          : isIos
+            ? IOS_NOTE
+            : "text-detail text-muted"}
+      >
+        {m.screenshot_mode_intro()}
+      </p>
+      <div
+        class={android.isOn
+          ? FLAT_CARD
+          : isIos
+            ? IOS_PLATE
+            : [CARD, "divide-y divide-border"]}
+      >
         <SettingSwitch
-          bleeds
-          label={OPTION_TEXT[option].label()}
-          description={OPTION_TEXT[option].help()}
-          isOn={screenshotMode.options[option]}
+          bleeds={!phone.isOn}
+          label={m.screenshot_mode_title()}
+          description={screenshotModeSummary(
+            screenshotMode.activity,
+            timeFormat.hourCycle,
+          )}
+          isOn={screenshotMode.isOn}
           onToggle={() => {
+            screenshotMode.toggle();
+          }}
+          class={phone.isOn
+            ? ANDROID_MAIN_SWITCH
+            : android.isOn
+              ? "rounded-full bg-native-accent-soft **:text-foreground"
+              : ""}
+          labelClass={phone.isOn ? ANDROID_MAIN_SWITCH_TITLE : undefined}
+        />
+        <SettingSelect
+          label={m.screenshot_mode_turn_off_after()}
+          options={[
+            { value: AFTER_AN_HOUR, label: m.screenshot_mode_turn_off_hour() },
+            { value: NEVER, label: m.screenshot_mode_turn_off_never() },
+          ]}
+          value={screenshotMode.options.turnOffAfterAnHour
+            ? AFTER_AN_HOUR
+            : NEVER}
+          onChoose={(value) => {
             screenshotMode.choose({
-              option,
-              isChosen: !screenshotMode.options[option],
+              option: "turnOffAfterAnHour",
+              isChosen: value === AFTER_AN_HOUR,
             });
           }}
         />
-      {/each}
+        {#each SWITCHED_OPTIONS as option (option)}
+          <SettingSwitch
+            bleeds
+            label={OPTION_TEXT[option].label()}
+            description={OPTION_TEXT[option].help()}
+            isOn={screenshotMode.options[option]}
+            onToggle={() => {
+              screenshotMode.choose({
+                option,
+                isChosen: !screenshotMode.options[option],
+              });
+            }}
+          />
+        {/each}
+      </div>
     </div>
-  </div>
 
-  <section
-    data-settings-group
-    aria-labelledby={quicklyId}
-    class={phone.isOn ? FLUSH_LIST : android.isOn ? FLAT_CARD : CARD}
-  >
-    <h2
-      id={quicklyId}
-      class={android.isOn
-        ? androidHeading
-        : "px-lg pbs-md pbe-xs text-small font-semibold"}
-    >
-      {m.screenshot_mode_quickly()}
-    </h2>
-    {#if hasKeyboard}
-      <div class="flex flex-wrap items-center gap-md px-lg pbs-xs pbe-md">
-        <span
-          aria-hidden="true"
-          class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
-        >
-          <Keyboard size={ROW_ICON_SIZE} />
-        </span>
-        <span class="flex grow flex-col gap-2xs min-inline-none">
-          <span class="font-semibold desktop:text-callout">
-            {m.screenshot_mode_shortcut()}
-          </span>
-          <span class="text-detail text-muted">
-            {m.screenshot_mode_shortcut_help()}
-          </span>
-        </span>
-        <ShortcutKeys
-          combination={shortcut.combination}
-          platform={data.appInfo.platform}
-        />
-        <Button
-          type="button"
-          look="outline"
-          aria-label={m.screenshot_mode_shortcut_change_label()}
-          class="shrink-0 px-md text-small min-block-pointer-button"
-          onclick={() => {
-            isChangingShortcut = true;
-          }}
-        >
-          {m.screenshot_mode_shortcut_change()}
-        </Button>
-      </div>
-      <div class="flex items-center gap-md border-bs border-border px-lg py-md">
-        <span
-          aria-hidden="true"
-          class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
-        >
-          <AppWindow size={ROW_ICON_SIZE} />
-        </span>
-        <span class="flex flex-1 flex-col gap-2xs min-inline-none">
-          <span class="font-semibold desktop:text-callout">{trayName}</span>
-          <span class="text-detail text-muted">
-            {m.screenshot_mode_tray_help()}
-          </span>
-        </span>
-      </div>
-    {:else if phone.isOn}
-      <div class="flex items-start gap-lg py-md ps-lg pe-xl">
-        <Icon
-          name="smartphone"
-          size={ANDROID_ROW_ICON_SIZE}
-          class="shrink-0 text-muted"
-        />
-        <span class="flex flex-1 flex-col min-inline-none">
-          <span class={ROW_TITLE_TYPE}>{m.screenshot_mode_long_press()}</span>
-          <span class={ROW_SUBTITLE_MUTED_TYPE}>
-            {m.screenshot_mode_long_press_help()}
-          </span>
-        </span>
-      </div>
+    {#if isIos}
+      <IosGroup heading={m.screenshot_mode_quickly()} headingId={quicklyId}>
+        {@render longPress()}
+      </IosGroup>
     {:else}
-      <div class="flex items-center gap-md px-lg pbs-xs pbe-md">
-        <span
-          aria-hidden="true"
-          class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile android:border-0 android:bg-transparent android:text-muted"
+      <section
+        data-settings-group
+        aria-labelledby={quicklyId}
+        class={phone.isOn ? FLUSH_LIST : android.isOn ? FLAT_CARD : CARD}
+      >
+        <h2
+          id={quicklyId}
+          class={android.isOn
+            ? androidHeading
+            : "px-lg pbs-md pbe-xs text-small font-semibold"}
         >
-          <Smartphone size={ROW_ICON_SIZE} />
-        </span>
-        <span class="flex flex-1 flex-col gap-2xs min-inline-none">
-          <span
-            class={["font-semibold android:font-regular", IOS_ROW_TITLE_TYPE]}
+          {m.screenshot_mode_quickly()}
+        </h2>
+        {#if hasKeyboard}
+          <div class="flex flex-wrap items-center gap-md px-lg pbs-xs pbe-md">
+            <span
+              aria-hidden="true"
+              class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
+            >
+              <Keyboard size={ROW_ICON_SIZE} />
+            </span>
+            <span class="flex grow flex-col gap-2xs min-inline-none">
+              <span class="font-semibold desktop:text-callout">
+                {m.screenshot_mode_shortcut()}
+              </span>
+              <span class="text-detail text-muted">
+                {m.screenshot_mode_shortcut_help()}
+              </span>
+            </span>
+            <ShortcutKeys
+              combination={shortcut.combination}
+              platform={data.appInfo.platform}
+            />
+            <Button
+              type="button"
+              look="outline"
+              aria-label={m.screenshot_mode_shortcut_change_label()}
+              class="shrink-0 px-md text-small min-block-pointer-button"
+              onclick={() => {
+                isChangingShortcut = true;
+              }}
+            >
+              {m.screenshot_mode_shortcut_change()}
+            </Button>
+          </div>
+          <div
+            class="flex items-center gap-md border-bs border-border px-lg py-md"
           >
-            {m.screenshot_mode_long_press()}
-          </span>
-          <span
-            class={[
-              "text-detail text-muted android:text-native-row-subtitle",
-              IOS_ROW_SUBTITLE_TYPE,
-            ]}
-          >
-            {m.screenshot_mode_long_press_help()}
-          </span>
-        </span>
-      </div>
+            <span
+              aria-hidden="true"
+              class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
+            >
+              <AppWindow size={ROW_ICON_SIZE} />
+            </span>
+            <span class="flex flex-1 flex-col gap-2xs min-inline-none">
+              <span class="font-semibold desktop:text-callout">{trayName}</span>
+              <span class="text-detail text-muted">
+                {m.screenshot_mode_tray_help()}
+              </span>
+            </span>
+          </div>
+        {:else if phone.isOn}
+          <div class="flex items-start gap-lg py-md ps-lg pe-xl">
+            <Icon
+              name="smartphone"
+              size={ANDROID_ROW_ICON_SIZE}
+              class="shrink-0 text-muted"
+            />
+            <span class="flex flex-1 flex-col min-inline-none">
+              <span class={ROW_TITLE_TYPE}>
+                {m.screenshot_mode_long_press()}
+              </span>
+              <span class={ROW_SUBTITLE_MUTED_TYPE}>
+                {m.screenshot_mode_long_press_help()}
+              </span>
+            </span>
+          </div>
+        {:else}
+          {@render longPress()}
+        {/if}
+      </section>
     {/if}
-  </section>
-</div>
+  </div>
+</SettingsGround>
 
 {#if isChangingShortcut}
   <ShortcutDialog

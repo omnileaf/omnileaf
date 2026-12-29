@@ -14,11 +14,20 @@
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     FLUSH_HEADING,
     FLUSH_LIST,
   } from "#lib/settings/android-flush-look.ts";
+
+  import {
+    IOS_GROUP,
+    IOS_GROUP_HEADING,
+    IOS_PLATE,
+    IOS_PRESSED_ROW,
+    IOS_ROW,
+  } from "#lib/settings/ios-group-look.ts";
 
   import type { LicenceGroup } from "./licences";
 
@@ -39,6 +48,7 @@
   const android = androidListLook();
   const phone = new AndroidPhone();
   const ios = new IosPhone();
+  const isIos = currentPlatform() === "ios";
   const textScale = new TextScale();
   const wrapsNames = $derived(ios.isOn && textScale.isLarge);
   const rowLook = $derived(phone.isOn ? ANDROID_PHONE_ROW : ROWS[look]);
@@ -58,26 +68,8 @@
   }
 </script>
 
-<section
-  data-settings-group
-  aria-labelledby={headingId}
-  class={android.isOn
-    ? FLUSH_LIST
-    : [
-        "flex flex-col overflow-hidden rounded-list border border-border bg-card",
-        GROUP_PLATE,
-      ]}
->
-  <h2
-    id={headingId}
-    translate="no"
-    class={android.isOn
-      ? FLUSH_HEADING
-      : "px-lg pbs-md pbe-xs text-small font-semibold"}
-  >
-    {group.name}
-  </h2>
-  <ul class={android.isOn ? "" : "divide-y divide-border"}>
+{#snippet packages(list: string)}
+  <ul class={list}>
     {#each shown as licensed, index (licensed.key)}
       <li>
         <a
@@ -88,6 +80,8 @@
           class={[
             "flex items-center transition-control hover:bg-hover active:bg-pressed",
             rowLook,
+            IOS_ROW,
+            IOS_PRESSED_ROW,
           ]}
         >
           <span
@@ -117,6 +111,8 @@
             "font-semibold text-accent inline-full",
             IOS_ROW_TITLE_TYPE,
             rowLook,
+            IOS_ROW,
+            IOS_PRESSED_ROW,
           ]}
           onclick={() => {
             void showAll();
@@ -130,4 +126,35 @@
       </li>
     {/if}
   </ul>
-</section>
+{/snippet}
+
+{#if isIos}
+  <section aria-labelledby={headingId} class={IOS_GROUP}>
+    <h2 id={headingId} translate="no" class={IOS_GROUP_HEADING}>
+      {group.name}
+    </h2>
+    {@render packages(IOS_PLATE)}
+  </section>
+{:else}
+  <section
+    data-settings-group
+    aria-labelledby={headingId}
+    class={android.isOn
+      ? FLUSH_LIST
+      : [
+          "flex flex-col overflow-hidden rounded-list border border-border bg-card",
+          GROUP_PLATE,
+        ]}
+  >
+    <h2
+      id={headingId}
+      translate="no"
+      class={android.isOn
+        ? FLUSH_HEADING
+        : "px-lg pbs-md pbe-xs text-small font-semibold"}
+    >
+      {group.name}
+    </h2>
+    {@render packages(android.isOn ? "" : "divide-y divide-border")}
+  </section>
+{/if}

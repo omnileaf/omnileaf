@@ -368,9 +368,9 @@
     parent={{ route: "/(app)/settings/library", title: m.library_title() }}
   />
   <div
-    class="mbs-pane-gap flex flex-col gap-sm android:mbs-none android:gap-none"
+    class="mbs-pane-gap flex flex-col gap-sm ios:max-medium:mbs-sm android:mbs-none android:gap-none"
   >
-    <p class={android.isOn ? FLUSH_NOTE : "text-footnote text-muted"}>
+    <p class={android.isOn ? FLUSH_NOTE : "text-footnote text-muted ios:px-lg"}>
       {#if isMac}
         {m.library_tabs_intro_mac()}
       {:else}

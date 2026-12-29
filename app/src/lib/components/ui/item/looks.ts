@@ -14,6 +14,9 @@ export const IOS_ROW_TITLE_TYPE =
 
 export const IOS_ROW_SUBTITLE_TYPE = "ios:text-native-row-subtitle";
 
+const IOS_GROUPED_ROW =
+  "ios-grouped:gap-native-row-gap ios-grouped:ps-native-row-start ios-grouped:pe-native-row-end ios-grouped:py-native-row-block ios-grouped:min-block-native-row ios-grouped:has-data-[slot=item-description]:min-block-native-row-two ios-grouped:active:bg-native-row-pressed";
+
 const ABOUT_ROW = `flex inline-full items-center px-list-row text-start transition-control hover:bg-hover active:bg-pressed ${RIPPLE_ROW}`;
 
 export const ROW_FOCUS_RING =
@@ -39,10 +42,10 @@ export const ITEM_LOOKS = {
   folder:
     "flex items-center gap-md py-sm ps-md pe-sm min-block-row expanded:min-block-row-compact",
   "settings-section": `flex items-center gap-list-row py-sm ps-list-row pe-md transition-control min-block-4xl hover:bg-hover active:bg-pressed android:gap-lg android:px-lg android:min-block-settings-entry ios:gap-md ios:py-xs ios:ps-lg ios:pe-md ios:min-block-settings-row desktop:gap-md ${RIPPLE_ROW}`,
-  "about-phone": `${ABOUT_ROW} gap-list-row py-sm min-block-4xl`,
-  "about-pane": `${ABOUT_ROW} gap-md py-xs min-block-phone-row`,
+  "about-phone": `${ABOUT_ROW} gap-list-row py-sm min-block-4xl ${IOS_GROUPED_ROW}`,
+  "about-pane": `${ABOUT_ROW} gap-md py-xs min-block-phone-row ${IOS_GROUPED_ROW}`,
   "about-version":
-    "flex flex-wrap items-center gap-md py-sm ps-list-row pe-sm min-block-4xl",
+    "flex flex-wrap items-center gap-md py-sm ps-list-row pe-sm min-block-4xl ios-grouped:gap-x-native-row-gap ios-grouped:ps-native-row-start ios-grouped:min-block-native-row-two",
   "history-phone": `flex flex-1 items-center gap-md ps-md pe-xs transition-control min-inline-none min-block-history-row hover:bg-hover active:bg-pressed desktop:large:hidden ${RIPPLE_ROW}`,
   "reader-sheet-action":
     "flex items-center gap-md rounded-control px-md text-body font-medium min-block-touch-target ios:font-regular not-aria-disabled:hover:bg-hover",

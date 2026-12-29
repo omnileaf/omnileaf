@@ -27,7 +27,7 @@
   <button
     type="button"
     aria-haspopup="dialog"
-    class="flex items-center gap-md py-xs ps-lg pe-md text-start text-native-row-title/native-row-title tracking-native-row-title transition-control inline-full min-block-native-row active:bg-native-row-pressed"
+    class="flex items-center gap-md py-native-row-block ps-native-row-start pe-native-row-end text-start text-native-row-title/native-row-title tracking-native-row-title transition-control inline-full min-block-native-row active:bg-native-row-pressed"
     onclick={() => {
       isOpen = true;
     }}

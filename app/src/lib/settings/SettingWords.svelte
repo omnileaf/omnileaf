@@ -8,11 +8,13 @@
 
   import { LIST_LINE, LIST_TITLE, LIST_WORDS } from "./grouped-rows-look.ts";
 
+  import { IOS_WRAPPING_WORDS } from "./ios-group-look.ts";
+
   export type WordsLook = "todays" | "android" | "grouped";
 
   const WORDS_LOOKS = {
     todays: {
-      words: "flex flex-1 flex-col gap-2xs min-inline-none",
+      words: `flex flex-1 flex-col gap-2xs min-inline-none ios-grouped:gap-none ${IOS_WRAPPING_WORDS}`,
       label: `font-medium expanded:font-semibold ${IOS_ROW_TITLE_TYPE}`,
       description: `text-muted text-detail ${IOS_ROW_SUBTITLE_TYPE}`,
     },

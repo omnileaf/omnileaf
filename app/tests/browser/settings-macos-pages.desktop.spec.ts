@@ -402,7 +402,6 @@ test.describe("the page's groups", () => {
 for (const [name, platform, viewport] of [
   ["Windows", "windows", { width: 1600, height: 900 }],
   ["Linux", "linux", { width: 1600, height: 900 }],
-  ["an iPad", "ios", { width: 1180, height: 820 }],
 ] as const) {
   test.describe(`on ${name}`, () => {
     test.use({ platform, viewport });
@@ -424,6 +423,30 @@ for (const [name, platform, viewport] of [
     });
   });
 }
+
+test.describe("on an iPad", () => {
+  test.use({ platform: "ios", viewport: { width: 1180, height: 820 } });
+
+  test("sets the choices as a checked list on a plate, with no card around it", async ({
+    page,
+  }) => {
+    await page.goto("/settings/general");
+    const plate = group(page, "Omnileaf opens on");
+    const chosen = page.getByRole("radio", { name: "Library" });
+    const other = page.getByRole("radio", { name: "History" });
+
+    await expect(section(page, "Omnileaf opens on")).toHaveCSS(
+      "border-top-width",
+      "0px",
+    );
+    await expect(plate).toHaveCSS("border-radius", "26px");
+    await expect(plate).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(chosen.locator("svg")).toBeVisible();
+    await expect(other.locator("svg")).toHaveCount(0);
+    await expect(markOf(other)).toHaveCount(0);
+    await expect(page.getByText("Where you left off")).toBeVisible();
+  });
+});
 
 test.describe("on Windows", () => {
   test.use({ platform: "windows", viewport: { width: 1600, height: 900 } });

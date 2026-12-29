@@ -8,10 +8,19 @@
   } from "#lib/components/ui/item/looks.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { IOS_PRESSED_ROW, IOS_ROW } from "#lib/settings/ios-group-look.ts";
+  import RowLead from "#lib/settings/RowLead.svelte";
+
   import type { WayRowProps } from "./report-row-props.ts";
   import { ICON_TILE, TILE_ICON_SIZE } from "./report-rows-look.ts";
 
-  let { icon: Icon, label, opensBrowser, onPress }: WayRowProps = $props();
+  let {
+    icon: Icon,
+    iconName,
+    label,
+    opensBrowser,
+    onPress,
+  }: WayRowProps = $props();
 </script>
 
 <Button
@@ -21,12 +30,12 @@
   class={[
     "gap-md px-lg py-md inline-full min-block-touch-target",
     ROW_FOCUS_RING,
+    IOS_ROW,
+    IOS_PRESSED_ROW,
   ]}
   onclick={onPress}
 >
-  <span aria-hidden="true" class={ICON_TILE}>
-    <Icon size={TILE_ICON_SIZE} />
-  </span>
+  <RowLead icon={Icon} {iconName} size={TILE_ICON_SIZE} tile={ICON_TILE} />
   <span
     class={["flex-1 font-medium expanded:font-semibold", IOS_ROW_TITLE_TYPE]}
   >

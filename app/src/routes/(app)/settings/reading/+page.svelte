@@ -39,7 +39,10 @@
     FLUSH_NOTE,
     FLUSH_STACKED_ROW,
   } from "#lib/settings/android-flush-look.ts";
+  import { IOS_BARE_ROW, IOS_NOTE } from "#lib/settings/ios-group-look.ts";
+  import IosGroup from "#lib/settings/IosGroup.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import SettingsGround from "#lib/settings/SettingsGround.svelte";
   import SettingActionRow from "#lib/settings/SettingActionRow.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import {
@@ -70,6 +73,8 @@
   const notices = getNotices();
   const width = new WindowWidth();
   const android = androidListLook();
+  const isIos = currentPlatform() === "ios";
+  const cardRow = $derived(android.isOn || isIos ? "" : CARD_SWITCH);
   const isAndroid = currentPlatform() === "android";
   const isOnPhone = $derived(isPhone(currentPlatform(), width.current));
   const isAndroidPhone = $derived(
@@ -115,7 +120,7 @@
       hints.turnTapGuide(!hints.showsTapGuide);
     }}
     bleeds={android.isOn}
-    class={android.isOn ? "" : CARD_SWITCH}
+    class={cardRow}
   />
   <SettingActionRow
     label={m.reading_guide_again()}
@@ -128,7 +133,7 @@
       });
     }}
     bleeds={android.isOn}
-    class={android.isOn ? "" : CARD_SWITCH}
+    class={cardRow}
   />
 {/snippet}
 
@@ -140,7 +145,7 @@
       defaults.change("showsPageCount", !defaults.look.showsPageCount);
     }}
     bleeds={android.isOn}
-    class={android.isOn ? "" : CARD_SWITCH}
+    class={cardRow}
   />
   {#if hasVolumeKeys(currentPlatform())}
     <SettingSwitch
@@ -153,7 +158,7 @@
         );
       }}
       bleeds={android.isOn}
-      class={android.isOn ? "" : CARD_SWITCH}
+      class={cardRow}
     />
   {/if}
   <SettingSwitch
@@ -163,7 +168,7 @@
       defaults.change("keepsScreenOn", !defaults.look.keepsScreenOn);
     }}
     bleeds={android.isOn}
-    class={android.isOn ? "" : CARD_SWITCH}
+    class={cardRow}
   />
   {#if saysWhereABookOpened(currentPlatform())}
     <SettingSwitch
@@ -174,7 +179,7 @@
         hints.turnResumeNotice(!hints.showsResumeNotice(isOnPhone));
       }}
       bleeds={android.isOn}
-      class={android.isOn ? "" : CARD_SWITCH}
+      class={cardRow}
     />
   {/if}
 {/snippet}
@@ -211,155 +216,196 @@
       skipUpNext.turn(!skipUpNext.isOn);
     }}
     bleeds={android.isOn}
-    class={android.isOn ? "" : CARD_SWITCH}
+    class={cardRow}
   />
 {/snippet}
 
-<SectionHeading title={m.reading_title()} />
-<div
-  class={[
-    "mbs-pane-gap flex flex-col android:mbs-none",
-    !android.isOn && "gap-xl",
-  ]}
->
-  <div data-settings-group class={["flex flex-col", !android.isOn && "gap-sm"]}>
-    <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
-      {m.reading_defaults_intro()}
-    </p>
-    {#if android.isOn}
-      <SettingChoiceRow
-        title={m.reading_mode_new_series()}
-        value={READING_MODE_NAMES[newSeries.choice]()}
-        choices={newSeriesChoicesWithHint}
-        chosen={newSeries.choice}
-        onChoose={chooseNewSeriesMode}
-      />
-    {:else if isAndroid}
-      <section class={ANDROID_CHOICE_CARD}>
+{#snippet swipeSegments({ side, label }: (typeof SWIPES)[number])}
+  <span
+    id="{swipesId}-{side}"
+    class={["text-detail font-medium", IOS_ROW_TITLE_TYPE]}
+  >
+    {label()}
+  </span>
+  <SegmentedControl
+    options={swipeChoices.actions}
+    labels={SWIPE_LABELS}
+    chosen={swipeActions.actionFor(side, swipeChoices)}
+    labelledBy="{swipesId}-{side}"
+    describedBy="{swipesId}-hint"
+    size="small"
+    onChoose={(action: SwipeAction) => {
+      swipeActions.choose(side, action);
+    }}
+  />
+{/snippet}
+
+<SettingsGround>
+  <SectionHeading title={m.reading_title()} />
+  <div
+    class={[
+      "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none",
+      !android.isOn && "gap-xl",
+    ]}
+  >
+    <div
+      data-settings-group
+      class={["flex flex-col", !android.isOn && "gap-sm ios-grouped:gap-xl"]}
+    >
+      <p
+        class={android.isOn
+          ? FLUSH_NOTE
+          : isIos
+            ? IOS_NOTE
+            : "text-detail text-muted"}
+      >
+        {m.reading_defaults_intro()}
+      </p>
+      {#if android.isOn}
         <SettingChoiceRow
-          bleed=""
           title={m.reading_mode_new_series()}
           value={READING_MODE_NAMES[newSeries.choice]()}
           choices={newSeriesChoicesWithHint}
           chosen={newSeries.choice}
           onChoose={chooseNewSeriesMode}
         />
-      </section>
-    {:else}
-      <section
-        class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md"
-      >
-        <label
-          id="{modeId}-label"
-          for={modeId}
-          class={["font-semibold", IOS_ROW_TITLE_TYPE]}
+      {:else if isAndroid}
+        <section class={ANDROID_CHOICE_CARD}>
+          <SettingChoiceRow
+            bleed=""
+            title={m.reading_mode_new_series()}
+            value={READING_MODE_NAMES[newSeries.choice]()}
+            choices={newSeriesChoicesWithHint}
+            chosen={newSeries.choice}
+            onChoose={chooseNewSeriesMode}
+          />
+        </section>
+      {:else}
+        <section
+          class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group ios-grouped:px-lg"
         >
-          {m.reading_mode_new_series()}
-        </label>
-        <NativeSelect
-          class="expanded:inline-setting-control"
-          id={modeId}
-          aria-labelledby="{modeId}-label"
-          aria-describedby="{modeId}-help"
-          value={newSeries.choice}
-          choices={newSeriesChoices}
-          onChoose={chooseNewSeriesMode}
-        />
-        <p id="{modeId}-help" class="col-span-full text-footnote text-muted">
-          {m.reading_mode_new_series_help()}
+          <label
+            id="{modeId}-label"
+            for={modeId}
+            class={["font-semibold", IOS_ROW_TITLE_TYPE]}
+          >
+            {m.reading_mode_new_series()}
+          </label>
+          <NativeSelect
+            class="expanded:inline-setting-control"
+            id={modeId}
+            aria-labelledby="{modeId}-label"
+            aria-describedby="{modeId}-help"
+            value={newSeries.choice}
+            choices={newSeriesChoices}
+            onChoose={chooseNewSeriesMode}
+          />
+          <p id="{modeId}-help" class="col-span-full text-footnote text-muted">
+            {m.reading_mode_new_series_help()}
+          </p>
+        </section>
+      {/if}
+    </div>
+    {#if android.isOn}
+      <div class="flex flex-col">
+        <TapZoneSettings settings={defaults} usesAndroidRow />
+        {@render guideRows()}
+        {@render switches()}
+      </div>
+    {:else if isIos}
+      <IosGroup heading={m.reader_tap_zones()} headingId={tapZonesId}>
+        <div class={IOS_BARE_ROW}>
+          <TapZoneSettings settings={defaults} labelledBy={tapZonesId} />
+        </div>
+        {@render guideRows()}
+        {@render switches()}
+      </IosGroup>
+    {:else}
+      <section aria-labelledby={tapZonesId} class={SWITCH_CARD}>
+        <h2 id={tapZonesId} class="font-semibold">{m.reader_tap_zones()}</h2>
+        <TapZoneSettings settings={defaults} labelledBy={tapZonesId} />
+        {@render guideRows()}
+        {@render switches()}
+      </section>
+    {/if}
+    {#if android.isOn}
+      {#if !isAndroidPhone}
+        <div data-settings-group class="flex flex-col">
+          <h2 class={FLUSH_LIST_HEADING}>{m.reader_auto_scroll()}</h2>
+          <div class={FLUSH_STACKED_ROW}>
+            <p id={speedId}>
+              {m.reading_long_strip_speed({
+                count: defaults.look.screensPerMinute,
+              })}
+            </p>
+            <Slider
+              aria-labelledby={speedId}
+              min={SCREENS_PER_MINUTE.slowest}
+              max={SCREENS_PER_MINUTE.fastest}
+              step={SCREENS_PER_MINUTE.step}
+              bind:value={
+                () => defaults.look.screensPerMinute,
+                (screens: number) => {
+                  defaults.change("screensPerMinute", screens);
+                }
+              }
+            />
+            <p class="text-native-row-subtitle text-muted">
+              {m.reading_long_strip_speed_help({
+                slowest: SCREENS_PER_MINUTE.slowest,
+                fastest: SCREENS_PER_MINUTE.fastest,
+              })}
+            </p>
+          </div>
+        </div>
+      {/if}
+      <div data-settings-group class="flex flex-col">
+        <h2 id={endId} class={FLUSH_LIST_HEADING}>{m.reader_end_of_book()}</h2>
+        {@render skipSwitch()}
+      </div>
+      {#if isAndroidPhone}
+        {@render flushSwipes()}
+      {/if}
+    {:else if isIos}
+      <IosGroup heading={m.reader_end_of_book()} headingId={endId}>
+        {@render skipSwitch()}
+      </IosGroup>
+    {:else}
+      <section aria-labelledby={endId} class={SWITCH_CARD}>
+        <h2 id={endId} class="font-semibold">{m.reader_end_of_book()}</h2>
+        {@render skipSwitch()}
+      </section>
+    {/if}
+    <SmartFeaturesSection
+      heading="h2"
+      size="regular"
+      class={android.isOn || isIos ? "" : SETTING_CARD}
+    />
+    {#if android.isOn}
+      {#if !isAndroidPhone}
+        {@render flushSwipes()}
+      {/if}
+    {:else if isIos}
+      <IosGroup
+        heading={m.reading_swipes()}
+        headingId={swipesId}
+        note={m.reading_swipes_help()}
+        noteId="{swipesId}-hint"
+      >
+        {#each SWIPES as swipe (swipe.side)}
+          <div class={IOS_BARE_ROW}>{@render swipeSegments(swipe)}</div>
+        {/each}
+      </IosGroup>
+    {:else}
+      <section aria-labelledby={swipesId} class={SWITCH_CARD}>
+        <h2 id={swipesId} class="font-semibold">{m.reading_swipes()}</h2>
+        <p id="{swipesId}-hint" class="text-footnote text-muted">
+          {m.reading_swipes_help()}
         </p>
+        {#each SWIPES as swipe (swipe.side)}
+          {@render swipeSegments(swipe)}
+        {/each}
       </section>
     {/if}
   </div>
-  {#if android.isOn}
-    <div class="flex flex-col">
-      <TapZoneSettings settings={defaults} usesAndroidRow />
-      {@render guideRows()}
-      {@render switches()}
-    </div>
-  {:else}
-    <section aria-labelledby={tapZonesId} class={SWITCH_CARD}>
-      <h2 id={tapZonesId} class="font-semibold">{m.reader_tap_zones()}</h2>
-      <TapZoneSettings settings={defaults} labelledBy={tapZonesId} />
-      {@render guideRows()}
-      {@render switches()}
-    </section>
-  {/if}
-  {#if android.isOn}
-    {#if !isAndroidPhone}
-      <div data-settings-group class="flex flex-col">
-        <h2 class={FLUSH_LIST_HEADING}>{m.reader_auto_scroll()}</h2>
-        <div class={FLUSH_STACKED_ROW}>
-          <p id={speedId}>
-            {m.reading_long_strip_speed({
-              count: defaults.look.screensPerMinute,
-            })}
-          </p>
-          <Slider
-            aria-labelledby={speedId}
-            min={SCREENS_PER_MINUTE.slowest}
-            max={SCREENS_PER_MINUTE.fastest}
-            step={SCREENS_PER_MINUTE.step}
-            bind:value={
-              () => defaults.look.screensPerMinute,
-              (screens: number) => {
-                defaults.change("screensPerMinute", screens);
-              }
-            }
-          />
-          <p class="text-native-row-subtitle text-muted">
-            {m.reading_long_strip_speed_help({
-              slowest: SCREENS_PER_MINUTE.slowest,
-              fastest: SCREENS_PER_MINUTE.fastest,
-            })}
-          </p>
-        </div>
-      </div>
-    {/if}
-    <div data-settings-group class="flex flex-col">
-      <h2 id={endId} class={FLUSH_LIST_HEADING}>{m.reader_end_of_book()}</h2>
-      {@render skipSwitch()}
-    </div>
-    {#if isAndroidPhone}
-      {@render flushSwipes()}
-    {/if}
-  {:else}
-    <section aria-labelledby={endId} class={SWITCH_CARD}>
-      <h2 id={endId} class="font-semibold">{m.reader_end_of_book()}</h2>
-      {@render skipSwitch()}
-    </section>
-  {/if}
-  <SmartFeaturesSection
-    heading="h2"
-    size="regular"
-    class={android.isOn ? "" : SETTING_CARD}
-  />
-  {#if android.isOn}
-    {#if !isAndroidPhone}
-      {@render flushSwipes()}
-    {/if}
-  {:else}
-    <section aria-labelledby={swipesId} class={SWITCH_CARD}>
-      <h2 id={swipesId} class="font-semibold">{m.reading_swipes()}</h2>
-      <p id="{swipesId}-hint" class="text-footnote text-muted">
-        {m.reading_swipes_help()}
-      </p>
-      {#each SWIPES as { side, label } (side)}
-        <span id="{swipesId}-{side}" class="text-detail font-medium">
-          {label()}
-        </span>
-        <SegmentedControl
-          options={swipeChoices.actions}
-          labels={SWIPE_LABELS}
-          chosen={swipeActions.actionFor(side, swipeChoices)}
-          labelledBy="{swipesId}-{side}"
-          describedBy="{swipesId}-hint"
-          size="small"
-          onChoose={(action: SwipeAction) => {
-            swipeActions.choose(side, action);
-          }}
-        />
-      {/each}
-    </section>
-  {/if}
-</div>
+</SettingsGround>

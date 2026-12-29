@@ -453,6 +453,7 @@ export const TOKEN_THEME = {
     "menu-item",
     "menu-item-inline",
     "menu-pad",
+    "meter-legend",
     "native-action-group",
     "native-action-sheet",
     "native-action-sheet-bottom",

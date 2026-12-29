@@ -61,7 +61,7 @@
       ? PHONE_NOTE
       : android.isOn
         ? ANDROID_NOTE
-        : "text-footnote text-muted",
+        : "text-footnote text-muted ios:px-lg",
   );
   const ios = new IosPhone();
   const textScale = new TextScale();
@@ -200,7 +200,7 @@
   />
   <div
     class={[
-      "mbs-pane-gap flex flex-col android:mbs-none",
+      "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none",
       android.isOn ? "gap-none" : "gap-sm",
     ]}
   >

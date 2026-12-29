@@ -10,6 +10,7 @@
 
   import { FLUSH_BLEED } from "./android-flush-look.ts";
   import { LIST_ROW } from "./grouped-rows-look.ts";
+  import { IOS_TWO_LINE_ROW } from "./ios-group-look.ts";
   import {
     ANDROID_ROW,
     androidRowHeight,
@@ -70,7 +71,11 @@
         ]
       : look === "grouped"
         ? [GROUPED_ROW, GROUPED_PRESSED]
-        : [ROW, !disabled && TINTED],
+        : [
+            ROW,
+            description !== undefined && IOS_TWO_LINE_ROW,
+            !disabled && TINTED,
+          ],
   );
   const togglesFromSwitchAlone = $derived(
     platform === "ios" && isPhone(platform, width.current),
@@ -78,7 +83,10 @@
 </script>
 
 {#if togglesFromSwitchAlone}
-  <div data-setting-row class={[ROW, className]}>
+  <div
+    data-setting-row
+    class={[ROW, description !== undefined && IOS_TWO_LINE_ROW, className]}
+  >
     <SettingWords {id} {label} {description} />
     <Switch
       bind:checked={() => isOn, onToggle}
@@ -87,7 +95,7 @@
       aria-describedby={description === undefined
         ? undefined
         : `${id}-description`}
-      class={["native-target shrink-0 rounded-full", ROW_FOCUS_RING]}
+      class={["native-target ms-auto shrink-0 rounded-full", ROW_FOCUS_RING]}
     />
   </div>
 {:else}

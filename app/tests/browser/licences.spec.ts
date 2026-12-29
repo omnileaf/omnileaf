@@ -164,7 +164,7 @@ test("leads a licence text back to the licences, even beside the sections", asyn
   await expect(page).toHaveURL(LICENCES_PAGE);
 });
 
-const PHONE_ROW_HEIGHTS = { android: 56, ios: 48 } as const;
+const PHONE_ROW_HEIGHTS = { android: 56, ios: 52 } as const;
 
 for (const platform of ["android", "ios"] as const) {
   test.describe(`on an ${platform} phone`, () => {

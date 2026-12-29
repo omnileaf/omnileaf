@@ -339,7 +339,7 @@ test.describe("on iOS", () => {
       "background-color",
       await tokenColour(page, "--native-color-grouped-ground"),
     );
-    await expect(folders.locator("> div").first()).toHaveCSS(
+    await expect(folders.locator("[data-group-plate]")).toHaveCSS(
       "background-color",
       await tokenColour(page, "--native-color-group"),
     );

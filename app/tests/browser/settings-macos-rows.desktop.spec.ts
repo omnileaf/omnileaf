@@ -357,13 +357,23 @@ test.describe("the age ratings row on the 18+ content page", () => {
   });
 });
 
-const WIDE_TITLE = { weight: "600", tracking: "normal" };
-const IPAD_TITLE = { weight: "400", tracking: "-0.43px" };
+const WIDE_LOOK = {
+  cardBorder: "1px",
+  padding: "12px 16px",
+  weight: "600",
+  tracking: "normal",
+};
+const IPAD_LOOK = {
+  cardBorder: "0px",
+  padding: "11px 16px",
+  weight: "400",
+  tracking: "-0.43px",
+};
 
-for (const [name, platform, viewport, type] of [
-  ["Windows", "windows", { width: 1600, height: 900 }, WIDE_TITLE],
-  ["Linux", "linux", { width: 1600, height: 900 }, WIDE_TITLE],
-  ["an iPad", "ios", { width: 1180, height: 820 }, IPAD_TITLE],
+for (const [name, platform, viewport, look] of [
+  ["Windows", "windows", { width: 1600, height: 900 }, WIDE_LOOK],
+  ["Linux", "linux", { width: 1600, height: 900 }, WIDE_LOOK],
+  ["an iPad", "ios", { width: 1180, height: 820 }, IPAD_LOOK],
 ] as const) {
   test.describe(`on ${name}`, () => {
     test.use({ platform, viewport });
@@ -381,7 +391,7 @@ for (const [name, platform, viewport, type] of [
       ).toHaveCount(0);
       await expect(
         page.getByRole("link", { name: /^Language/ }).locator(".."),
-      ).toHaveCSS("border-top-width", "1px");
+      ).toHaveCSS("border-top-width", look.cardBorder);
     });
 
     test("keeps the age ratings row's own padding, gap and type", async ({
@@ -391,10 +401,10 @@ for (const [name, platform, viewport, type] of [
       const row = page.getByRole("switch", { name: AGE_RATINGS });
       const title = page.getByText(AGE_RATINGS, { exact: true });
 
-      await expect(row).toHaveCSS("padding", "12px 16px");
+      await expect(row).toHaveCSS("padding", look.padding);
       await expect(row).toHaveCSS("column-gap", "12px");
-      await expect(title).toHaveCSS("font-weight", type.weight);
-      await expect(title).toHaveCSS("letter-spacing", type.tracking);
+      await expect(title).toHaveCSS("font-weight", look.weight);
+      await expect(title).toHaveCSS("letter-spacing", look.tracking);
       await expect(title.locator("..")).toHaveCSS("padding-top", "0px");
     });
   });

@@ -15,6 +15,13 @@
     FLUSH_LIST_HEADING,
   } from "#lib/settings/android-flush-look.ts";
   import {
+    IOS_GROUP_HEADING,
+    IOS_PLATE,
+    IOS_PRESSED_ROW,
+    IOS_ROW,
+    IOS_TWO_LINE_ROW,
+  } from "#lib/settings/ios-group-look.ts";
+  import {
     DISABLED_ICON,
     DISABLED_ROW,
     TINTED,
@@ -107,6 +114,23 @@
     cards: IPHONE_SHEET_SWITCH_ROW,
   } satisfies Record<Size, SheetSwitchRowLook>;
 
+  const IOS_GROUP_LOOK = {
+    section: "gap-sm",
+    heading: IOS_GROUP_HEADING,
+    rows: IOS_PLATE,
+    label: IOS_ROW_TITLE_TYPE,
+    description: "",
+  } satisfies Look;
+
+  const IOS_GROUP_SWITCH_ROW: SheetSwitchRowLook = {
+    row: `flex items-center text-start ${IOS_ROW} ${ROW_FOCUS_RING}`,
+    words: "flex flex-1 flex-col min-inline-none",
+    label: IOS_ROW_TITLE_TYPE,
+    line: `text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
+    disabledRow: "text-muted",
+    disabledWords: "",
+  };
+
   const FLUSH_LOOK = {
     section: "",
     heading: FLUSH_LIST_HEADING,
@@ -115,14 +139,17 @@
     description: "",
   } satisfies Look;
 
+  const platform = currentPlatform();
+  const isIos = platform === "ios";
   const android = androidListLook();
+  const isIosGroup = $derived(isIos && size === "regular");
   const isFlush = $derived(android.isOn && size === "regular");
-  const look = $derived(isFlush ? FLUSH_LOOK : LOOKS[size]);
+  const look = $derived(
+    isIosGroup ? IOS_GROUP_LOOK : isFlush ? FLUSH_LOOK : LOOKS[size],
+  );
 
   const features = getSmartFeatures();
   const id = $props.id();
-  const platform = currentPlatform();
-  const isIos = platform === "ios";
   const offersTurnAllOff = !isPointer(platform);
   const allOff = $derived(features.areAllOff);
   const fadesWhenOff = $derived(isFlush || size === "flat");
@@ -140,7 +167,15 @@
               IPHONE_SHEET_SWITCH_ROW.row,
               allOff ? "text-faint" : "text-native-on-button-plain",
             ]
-          : [ROW, "inline-full", "gap-md", allOffColour],
+          : isIosGroup
+            ? [
+                "flex items-center text-start inline-full",
+                IOS_ROW,
+                ROW_FOCUS_RING,
+                !allOff && IOS_PRESSED_ROW,
+                allOffColour,
+              ]
+            : [ROW, "inline-full", "gap-md", allOffColour],
   );
   const fade = $derived(allOff && fadesWhenOff && DISABLED_ROW);
   const iconFade = $derived(allOff && fadesWhenOff && DISABLED_ICON);
@@ -149,6 +184,15 @@
     iconFade,
   ]);
   const allOffLabel = $derived(["flex-1 min-inline-none", look.label, fade]);
+
+  function iosSwitchRow(line: string | undefined): SheetSwitchRowLook {
+    return line === undefined
+      ? IOS_GROUP_SWITCH_ROW
+      : {
+          ...IOS_GROUP_SWITCH_ROW,
+          row: `${IOS_GROUP_SWITCH_ROW.row} ${IOS_TWO_LINE_ROW}`,
+        };
+  }
 
   function turnAllOff(): void {
     if (!allOff) {
@@ -239,7 +283,7 @@
           line={description}
           {isOn}
           disabled={isDisabled}
-          look={SWITCH_ROWS[size]}
+          look={isIosGroup ? iosSwitchRow(description) : SWITCH_ROWS[size]}
           onToggle={(turnedOn: boolean) => {
             features.turn(feature, turnedOn);
           }}

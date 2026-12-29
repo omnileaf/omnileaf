@@ -55,6 +55,7 @@ const LOOKS = {
 } satisfies Record<Look, unknown>;
 
 const IOS_ROW_TITLE = "17px";
+const OUTLINES = 2;
 const TILE = 36;
 const DIALOG_WIDTH = 420;
 const DIALOG_BUTTON_HEIGHT = 36;
@@ -217,7 +218,10 @@ for (const platform of ["android", "ios", "linux"] as const) {
         const tile = await boxOf(row.locator("span[aria-hidden]").first());
         const icons = row.locator("svg, [data-icon]");
 
-        expect(box.width).toBeCloseTo(list.width - 2, 0);
+        expect(box.width).toBeCloseTo(
+          platform === "ios" ? list.width : list.width - OUTLINES,
+          0,
+        );
         expect(box.height).toBeGreaterThanOrEqual(look.rowMin);
         expect([tile.width, tile.height]).toEqual([TILE, TILE]);
         expect((await boxOf(icons.first())).width).toBe(look.icon);
@@ -228,7 +232,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
       }
       expect(
         await styleOf(crashTests(page).getByRole("heading"), "font-size"),
-      ).toBe(look.group);
+      ).toBe(platform === "ios" ? IOS_ROW_TITLE : look.group);
       expect(
         await styleOf(
           page

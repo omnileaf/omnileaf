@@ -11,6 +11,8 @@
     readonly label: string;
     readonly summary?: string;
     readonly hasChevron?: boolean;
+    /** Whether iOS sets the summary at the row's end, as a value. */
+    readonly isValue?: boolean;
   }
 </script>
 
@@ -32,8 +34,15 @@
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
 
   import { FLUSH_LIST } from "./android-flush-look.ts";
+  import {
+    IOS_PRESSED_ROW,
+    IOS_ROW,
+    IOS_TWO_LINE_ROW,
+  } from "./ios-group-look.ts";
+  import RowLead from "./RowLead.svelte";
   import { settingsHref } from "./settings-href.ts";
 
   let { entries }: { readonly entries: readonly SettingsEntry[] } = $props();
@@ -43,6 +52,7 @@
 
   const android = androidListLook();
   const phone = new AndroidPhone();
+  const isIos = currentPlatform() === "ios";
 </script>
 
 {#if android.isOn}
@@ -74,6 +84,7 @@
 {:else}
   <ul class={["rounded-list", PLATED_LIST]}>
     {#each entries as entry (entry.route)}
+      {const isValue = $derived(isIos && entry.isValue === true)}
       <li>
         <a
           href={settingsHref(entry.route)}
@@ -81,21 +92,30 @@
             "group flex items-center gap-md py-xs ps-lg pe-md transition-control min-block-phone-row hover:bg-hover active:bg-pressed",
             "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
             "desktop:py-md desktop:ps-list-row desktop:min-block-settings-row",
+            IOS_ROW,
+            IOS_PRESSED_ROW,
+            entry.summary !== undefined && !isValue && IOS_TWO_LINE_ROW,
           ]}
         >
+          <RowLead
+            icon={entry.icon}
+            iconName={entry.iconName}
+            size={ICON_SIZE}
+            tile="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
+          />
           <span
-            aria-hidden="true"
-            class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
-          >
-            <entry.icon size={ICON_SIZE} />
-          </span>
-          <span
-            class="flex flex-1 flex-col gap-2xs min-inline-none desktop:gap-xs"
+            class={[
+              "flex flex-1 min-inline-none",
+              isValue
+                ? "flex-wrap items-center justify-between gap-x-sm"
+                : "flex-col gap-2xs desktop:gap-xs ios-grouped:gap-none",
+            ]}
           >
             <span
               class={[
                 "font-semibold desktop:text-label desktop:font-medium",
                 IOS_ROW_TITLE_TYPE,
+                isValue && "wrap-break-word max-inline-full",
               ]}
             >
               {entry.label}
@@ -104,7 +124,7 @@
               <span
                 class={[
                   "text-detail text-muted group-hover:text-foreground desktop:text-label",
-                  IOS_ROW_SUBTITLE_TYPE,
+                  isValue ? IOS_ROW_TITLE_TYPE : IOS_ROW_SUBTITLE_TYPE,
                 ]}
               >
                 {entry.summary}

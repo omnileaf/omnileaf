@@ -10,6 +10,7 @@ import SmartFeaturesSection from "./SmartFeaturesSectionHarness.svelte";
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  delete document.body.dataset["ground"];
 });
 
 test("sets the Android settings section flush, headed in the accent with 44px, its rows at 16px", async () => {
@@ -192,15 +193,20 @@ test("sets the Android sheet row's words at its start and its icon at its end", 
   expect(icon?.getBoundingClientRect().right).toBeCloseTo(box.right, 0);
 });
 
+const IOS_ROW_STARTS = { regular: 16, small: 0 } as const;
+
 for (const size of ["regular", "small"] as const) {
-  test(`starts the iOS ${size} row's words 42px in, after a 30px icon slot`, async () => {
+  test(`starts the iOS ${size} row's words 42px past its start inset, after a 30px icon slot`, async () => {
     followCorePlatform("ios");
+    if (size === "regular") {
+      document.body.dataset["ground"] = "grouped";
+    }
     const screen = await render(SmartFeaturesSection, { heading: "h2", size });
 
     const row = screen.getByRole("button", { name: "Turn all off" }).element();
     const icon = row.querySelector("[data-icon='power']");
     const label = screen.getByText("Turn all off").element();
-    const start = row.getBoundingClientRect().left;
+    const start = row.getBoundingClientRect().left + IOS_ROW_STARTS[size];
     const iconBox = icon?.getBoundingClientRect();
 
     expect(label.getBoundingClientRect().left - start).toBeCloseTo(42, 0);
