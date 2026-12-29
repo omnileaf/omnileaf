@@ -8,6 +8,7 @@ import {
   inject,
 } from "vitest";
 
+import type { DeviceKind } from "./android-device.ts";
 import type { AppUnderTest } from "./app-under-test.ts";
 import {
   type FinishedTest,
@@ -185,6 +186,7 @@ export function useAppSession(leaveTest?: LeaveTest): () => Session {
           started,
           { name: "setup", file: { name: expect.getState().testPath ?? "" } },
           finishFirstLaunch,
+          androidDeviceKind(),
         )
       : finishFirstLaunch());
   });
@@ -196,7 +198,7 @@ export function useAppSession(leaveTest?: LeaveTest): () => Session {
 
   afterEach(async ({ task }) => {
     if (hasFailed(task) && hasNativeScreen(inject("appUnderTest"))) {
-      await saveFailedScreen(appSession(), task);
+      await saveFailedScreen(appSession(), task, androidDeviceKind());
     }
     await leaveTest?.(appSession(), task);
   });
@@ -215,8 +217,12 @@ export function useAppSession(leaveTest?: LeaveTest): () => Session {
   return appSession;
 }
 
+function androidDeviceKind(): DeviceKind | undefined {
+  return inject("androidDeviceKind");
+}
+
 export function onPhysicalDevice(): boolean {
-  return inject("androidDeviceKind") === "physical";
+  return androidDeviceKind() === "physical";
 }
 
 export function describeOnEmulator(
