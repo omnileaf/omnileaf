@@ -1,5 +1,7 @@
 import type { Attachment } from "svelte/attachments";
 
+import { afterScrolling } from "#lib/virtual-grid/after-scrolling.ts";
+
 /** A canvas can paint a cross-origin cover without exposing its pixels to script. */
 function swatchOf(
   image: HTMLImageElement,
@@ -36,7 +38,8 @@ export class CoverStackArtwork {
   watch(source: string): Attachment<HTMLImageElement> {
     return (image) => {
       let aspect: number | undefined;
-      const sampleLoadedCover = (): void => {
+      let callOff: (() => void) | undefined;
+      const sampleNow = (): void => {
         if (
           aspect !== undefined &&
           image.getAttribute("src") === source &&
@@ -46,6 +49,10 @@ export class CoverStackArtwork {
         ) {
           this.swatch = swatchOf(image, aspect);
         }
+      };
+      const sampleLoadedCover = (): void => {
+        callOff?.();
+        callOff = afterScrolling(sampleNow);
       };
       const resized = new ResizeObserver(([entry]) => {
         if (entry === undefined) {
@@ -66,6 +73,7 @@ export class CoverStackArtwork {
       image.addEventListener("load", sampleLoadedCover);
       resized.observe(image);
       return () => {
+        callOff?.();
         image.removeEventListener("load", sampleLoadedCover);
         resized.disconnect();
         this.swatch = undefined;

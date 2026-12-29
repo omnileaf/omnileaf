@@ -35,7 +35,6 @@
     ContextMenuItem,
     ContextMenuSeparator,
   } from "#lib/components/ui/context-menu/index.ts";
-  import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -83,6 +82,7 @@
   import PickedSeriesMenu from "./PickedSeriesMenu.svelte";
   import SelectionMark from "./SelectionMark.svelte";
   import TileCheck from "./TileCheck.svelte";
+  import TitleTooltip from "./TitleTooltip.svelte";
   import { seriesSelection } from "./series-selection";
   import SeriesLink from "./SeriesLink.svelte";
   import { crossesTabSwipeSlop } from "./tab-swipe.ts";
@@ -650,12 +650,11 @@
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
   >
-    <Tooltip
-      label={canHover.current && !isSelecting && cutOffTitles.has(one.id)
-        ? shown.title
-        : undefined}
+    <TitleTooltip
+      isOn={canHover.current}
+      label={!isSelecting && cutOffTitles.has(one.id) ? shown.title : undefined}
     >
-      {#snippet child({ props })}
+      {#snippet children(props)}
         <SeriesLink
           {...coverPress}
           {...props}
@@ -770,7 +769,7 @@
           {/if}
         </SeriesLink>
       {/snippet}
-    </Tooltip>
+    </TitleTooltip>
     <TileCheck id={one.id} title={shown.title} isVeiled={veiled || away} />
     {#if continues !== undefined && !isSelecting && !veiled && !away}
       <ContinueDisc

@@ -1365,6 +1365,7 @@ interface Covers {
   readonly items?: readonly Sample[];
   readonly total?: number;
   readonly isComplete?: boolean;
+  readonly onNearEnd?: () => void;
 }
 
 async function renderCovers({
@@ -1796,6 +1797,166 @@ test("lays out none of its rows, several items to each, while they are far off t
   await expect
     .poll(() => list.element().childElementCount, { timeout: 2000 })
     .toBe(0);
+});
+
+/** Scrolls a step a frame, and tells the least room below the rows on each step before they are drawn again, as on a page that scrolls on by itself. */
+async function emptyAsItScrollsOn(
+  list: Element,
+  step: number,
+  steps: number,
+): Promise<readonly number[]> {
+  const empty: number[] = [];
+  for (let taken = 0; taken < steps; taken += 1) {
+    window.scrollBy(0, step);
+    const { top, bottom } = list.getBoundingClientRect();
+    empty.push(Math.max(top, window.innerHeight - bottom, 0));
+    await nextFrame();
+    await nextFrame();
+  }
+  return empty;
+}
+
+test("has the rows a fast scroll comes to drawn before it gets there, both ways", async () => {
+  const { list, frame } = await renderCovers();
+  await jumpToRow(frame, MIDDLE_ROW);
+  const step = Math.round(window.innerHeight * 0.45);
+
+  const down = await emptyAsItScrollsOn(list.element(), step, 12);
+  const up = await emptyAsItScrollsOn(list.element(), -step, 12);
+
+  const none = Array.from({ length: 9 }, () => 0);
+  expect({ down: down.slice(3), up: up.slice(3) }).toEqual({
+    down: none,
+    up: none,
+  });
+});
+
+test("draws no more than a screen of rows ahead however fast it scrolls", async () => {
+  const { list, gap } = await renderCovers();
+  const most: number[] = [];
+
+  for (const screens of [0.2, 0.5, 1, 1.9, 5]) {
+    for (let taken = 0; taken < 4; taken += 1) {
+      window.scrollBy(0, window.innerHeight * screens);
+      await nextFrame();
+      await nextFrame();
+      most.push(list.element().childElementCount / COVER_COLUMNS);
+    }
+  }
+
+  const onScreen = Math.ceil(window.innerHeight / (SHORT_ROW + gap)) + 1;
+  const behind = 2;
+  expect(Math.max(...most)).toBeLessThanOrEqual(2 * onScreen + behind);
+});
+
+test("draws no more rows ahead in the many lists far off the screen during a fast scroll", async () => {
+  const lists = 20;
+  const rows = Math.ceil((2 * window.innerHeight) / SHORT_ROW);
+  for (let made = 0; made < lists; made += 1) {
+    const place = document.createElement("section");
+    document.body.append(place);
+    onTestFinished(() => {
+      place.remove();
+    });
+    await renderCovers({ columns: 1, rows, baseElement: place });
+  }
+  const drawnInAll = () =>
+    document.querySelectorAll("section li[aria-posinset]").length;
+  const atFirst = drawnInAll();
+  let most = 0;
+
+  for (let taken = 0; taken < 8; taken += 1) {
+    window.scrollBy(0, window.innerHeight * 0.45);
+    await nextFrame();
+    await nextFrame();
+    most = Math.max(most, drawnInAll());
+  }
+
+  const screenOfRows = Math.ceil(window.innerHeight / SHORT_ROW) + 1;
+  expect(most).toBeLessThanOrEqual(atFirst + 2 * screenOfRows);
+});
+
+test("draws only the rows nearest the screen again once a fast scroll has come to rest", async () => {
+  const { list, frame } = await renderCovers({ heightOf: () => SHORT_ROW });
+  await jumpToRow(frame, MIDDLE_ROW);
+  await untilRested();
+  const atRest = list.element().childElementCount;
+  const step = Math.round(window.innerHeight * 0.45);
+
+  for (let taken = 0; taken < 6; taken += 1) {
+    window.scrollBy(0, step);
+    await nextFrame();
+    await nextFrame();
+  }
+  const scrolling = list.element().childElementCount;
+
+  expect(scrolling).toBeGreaterThan(atRest + COVER_COLUMNS);
+  await expect
+    .poll(() => list.element().childElementCount)
+    .toBeLessThanOrEqual(atRest + COVER_COLUMNS);
+});
+
+test("draws no rows ahead while it holds one in place right after a fast scroll", async () => {
+  const { list, frame, rows } = await renderCovers({
+    heightOf: () => SHORT_ROW,
+  });
+  await jumpToRow(frame, MIDDLE_ROW);
+  const atRest = list.element().childElementCount;
+  await emptyAsItScrollsOn(
+    list.element(),
+    Math.round(window.innerHeight * 0.45),
+    6,
+  );
+  const scrolling = list.element().childElementCount;
+  const held: number[] = [];
+
+  await rows.keep({
+    key: String((MIDDLE_ROW + 50) * COVER_COLUMNS),
+    topFor: () => {
+      held.push(list.element().childElementCount);
+      return 0;
+    },
+  });
+
+  expect(scrolling).toBeGreaterThan(atRest + COVER_COLUMNS);
+  expect(held.at(-1)).toBeLessThanOrEqual(atRest + COVER_COLUMNS);
+});
+
+test("asks for more items while the last to have come are still screens away", async () => {
+  const onNearEnd = vi.fn();
+  const { gap } = await renderCovers({
+    items: samples(COVER_ROWS * COVER_COLUMNS),
+    heightOf: () => SHORT_ROW,
+    total: 4 * COVER_ROWS * COVER_COLUMNS,
+    isComplete: false,
+    onNearEnd,
+  });
+  const lastToHaveCome = COVER_ROWS * (SHORT_ROW + gap);
+  expect(onNearEnd).not.toHaveBeenCalled();
+
+  window.scrollTo(0, lastToHaveCome - 4 * window.innerHeight);
+
+  await expect.poll(() => onNearEnd.mock.calls.length).toBeGreaterThan(0);
+});
+
+test("asks for nothing more, though its items end within a few screens, until it is scrolled", async () => {
+  const onNearEnd = vi.fn();
+  const { gap } = await renderCovers({
+    items: samples(
+      COVER_COLUMNS * Math.ceil((3 * window.innerHeight) / SHORT_ROW),
+    ),
+    heightOf: () => SHORT_ROW,
+    total: COVER_ROWS * COVER_COLUMNS,
+    isComplete: false,
+    onNearEnd,
+  });
+  await untilRested();
+  const beforeScrolling = onNearEnd.mock.calls.length;
+
+  window.scrollTo(0, gap);
+
+  await expect.poll(() => onNearEnd.mock.calls.length).toBeGreaterThan(0);
+  expect(beforeScrolling).toBe(0);
 });
 
 test("keeps the last rows of a list of single rows laid out while it is far above the screen", async () => {

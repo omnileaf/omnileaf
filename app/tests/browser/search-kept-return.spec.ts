@@ -19,7 +19,7 @@ import {
   followLinkInApp,
   type OpenedRow,
   recordFrames,
-  scrollUntilDrawn,
+  scrollUntilShown,
   severalFramesDrawn,
 } from "./list-frames.ts";
 import {
@@ -172,7 +172,7 @@ async function searchFor(page: Page, words: string): Promise<void> {
 
 async function scrollTo(page: Page, index: number): Promise<void> {
   const row = rowAt(page, index);
-  await scrollUntilDrawn(page, row);
+  await scrollUntilShown(page, row);
   await row.evaluate((one) => {
     one.scrollIntoView({ block: "center" });
   });

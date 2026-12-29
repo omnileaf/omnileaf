@@ -19,6 +19,7 @@ interface Asked {
 }
 
 const COUNT = 60;
+const LONG_COUNT = 400;
 const ROW_HEIGHT = 80;
 const LABEL = "Samples";
 const FRAMES_TO_SETTLE = 4;
@@ -292,14 +293,14 @@ for (const [name, draw] of [
 
     test("asks for no more rows to find the one it holds", async () => {
       const onNearEnd = vi.fn();
-      const items = samples();
+      const items = samples(LONG_COUNT);
       const reorder = await draw({
         items,
         orderedBy: UP,
         isComplete: false,
         onNearEnd,
       });
-      await scrollTo(MIDDLE, 30);
+      await scrollTo(LONG_COUNT / 2, 30);
       onNearEnd.mockClear();
 
       await reorder({ items: items.toReversed(), orderedBy: DOWN });

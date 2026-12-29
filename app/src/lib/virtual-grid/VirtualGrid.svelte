@@ -9,10 +9,18 @@
   } from "#lib/page/shown-scale.ts";
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
+  import { afterScrolling, followScrolling } from "./after-scrolling";
   import { followFingers } from "./fingers";
   import { beforeGliding, giveUpTheTop, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
   import { areaOf, HeldFocus, type HeldRow, holdRow } from "./held-row";
+  import {
+    isOutOfReach,
+    isRestingLead,
+    type Lead,
+    LEAD_AT_REST,
+    leadFor,
+  } from "./lead";
   import { type DrawnRow, listReorder } from "./list-reorder";
   import {
     type Anchor,
@@ -92,8 +100,8 @@
   } = $props();
 
   const ITEMS_BEFORE_MEASURING = 24;
-  const EXTRA_ROWS = 2;
   const NEAR_END_ROWS = 2;
+  const SCREENS_LOADED_AHEAD = 4;
   const UNKNOWN_SIZE = -1;
   const MOST_LOOKS_IN_A_FRAME = 4;
   const SAME_SIZE_PX = 0.1;
@@ -154,6 +162,7 @@
   let list = $state<HTMLUListElement | null>(null);
   let measure: Measure | undefined = $state.raw();
   let seen: Seen = $state({ top: 0, bottom: 0 });
+  let lead: Lead = $state.raw(LEAD_AT_REST);
   let timesMeasured = $state(0);
   /** How far the empty space above the rows has shrunk or grown for rows there that turned out another height than expected, so the ones on the screen stay put. */
   let shift = $state(0);
@@ -171,6 +180,7 @@
   /** The rows the page itself has now, before any others chosen since are drawn. */
   let itemsOnPage: readonly Item[] | undefined;
   let stopWaitingForRest: (() => void) | undefined;
+  let stopWaitingToDropLead: (() => void) | undefined;
   let keeping: { readonly row: HeldRow; readonly scale: number } | undefined =
     $state.raw();
   let keepingDone: Promise<void> | undefined;
@@ -223,7 +233,7 @@
     const { start, end, before, size } = stackWindow(
       rows,
       drawnAround,
-      EXTRA_ROWS,
+      keeping === undefined ? lead : LEAD_AT_REST,
       { shift, keepsNearest: columns === 1 },
     );
     return {
@@ -391,7 +401,63 @@
 
   function seeNow(shownFrame: HTMLDivElement, scale: number): void {
     const top = -shownFrame.getBoundingClientRect().top / scale;
-    seen = { top, bottom: top + window.innerHeight / scale };
+    const now = { top, bottom: top + window.innerHeight / scale };
+    const isMovingDown =
+      lastShown !== undefined && now.top > Math.max(seen.top, 0);
+    const next = leadTo(now);
+    if (next.above !== lead.above || next.below !== lead.below) {
+      lead = next;
+      dropLeadAtRest();
+    }
+    seen = now;
+    if (isMovingDown) {
+      askScreensAhead(now);
+    }
+  }
+
+  function dropLeadAtRest(): void {
+    stopWaitingToDropLead?.();
+    stopWaitingToDropLead = isRestingLead(lead)
+      ? undefined
+      : afterScrolling(() => {
+          lead = LEAD_AT_REST;
+        });
+  }
+
+  /** Asks for more items as the page moves on past the start of the list, and not before, so a list at rest reads no more than it shows. */
+  function askScreensAhead({ top, bottom }: Seen): void {
+    if (heights === undefined || measure === undefined || isComplete) {
+      return;
+    }
+    const ahead = bottom + SCREENS_LOADED_AHEAD * (bottom - top);
+    const { end } = rowsShown({ heights, shift }, { top, bottom: ahead });
+    if (end * measure.columns >= items.length) {
+      onNearEnd?.();
+    }
+  }
+
+  function leadTo(now: Seen): Lead {
+    if (
+      heights === undefined ||
+      measure === undefined ||
+      lastShown === undefined ||
+      isOutOfReach(now, heights.offsetOf(heights.count))
+    ) {
+      return LEAD_AT_REST;
+    }
+    if (now.top === seen.top) {
+      return lead;
+    }
+    const { first, end } = rowsShown({ heights, shift }, now);
+    return leadFor({
+      from: seen,
+      to: now,
+      drawnPast: {
+        above: first - drawn.start / measure.columns,
+        below: Math.ceil(drawn.end / measure.columns) - end,
+      },
+      rowSize: heights.expected,
+    });
   }
 
   function hasLeftPage(shownFrame: HTMLDivElement): boolean {
@@ -442,7 +508,7 @@
       return true;
     }
     const placed = { heights, shift };
-    const due = shiftDue(placed, seen, EXTRA_ROWS);
+    const due = shiftDue(placed, seen, LEAD_AT_REST.above);
     if (due === "none") {
       return false;
     }
@@ -959,6 +1025,7 @@
 
   onMount(() => {
     followFingers();
+    followScrolling();
     const stopLayingOutPlainly = beforeGliding(layOutPlainly);
     const notifyActiveOption = onActiveOptionChange;
     onRevealReady?.(revealItem);
@@ -986,6 +1053,7 @@
       stopLayingOutPlainly();
       stopWaitingToLook?.();
       stopWaitingForRest?.();
+      stopWaitingToDropLead?.();
       reorder.stop();
       notifyActiveOption?.(undefined);
       resized.disconnect();
