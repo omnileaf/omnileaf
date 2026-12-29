@@ -51,6 +51,7 @@ internal class AppLockGate(
         get() = cover.isShown
 
     fun watch() {
+        AppLocks.listenForScreenOff(activity)
         activity.window.decorView.viewTreeObserver
             .addOnWindowFocusChangeListener(asksOnceFocused)
         activity.lifecycle.addObserver(this)

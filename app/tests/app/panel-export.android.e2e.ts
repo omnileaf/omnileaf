@@ -75,6 +75,7 @@ const RECEIVING_PACKAGE = "com.android.messaging";
 const RECEIVING_APP = xpath("//*[@text='Messaging']");
 const RECEIVING_APP_FOCUSED =
   /mFocusedApp=ActivityRecord\{[^}]*com\.android\.messaging/u;
+const SCREEN_OFF = /mWakefulness=(Asleep|Dozing)/u;
 const APP_STOPPED = /mResumed=false mStopped=true/u;
 const SAVE_BUTTON = xpath(
   "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
@@ -603,13 +604,32 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     return withAppLock(appSession(), "immediately", use);
   }
 
+  async function turnTheScreenOff(): Promise<void> {
+    await adbShell("input", "keyevent", "SLEEP");
+    await pollUntil(
+      async () =>
+        SCREEN_OFF.test(await adbShell("dumpsys", "power")) ? true : undefined,
+      SYSTEM_TIMEOUT_MS,
+      "the screen off",
+    );
+  }
+
   /** Unlike Home and Recents, this leaves a share sheet open when it sits in the app's own task. */
   async function turnTheScreenOffAndOn(): Promise<void> {
-    await adbShell("input", "keyevent", "SLEEP");
+    await turnTheScreenOff();
     await appStops();
     await adbShell("input", "keyevent", "WAKEUP");
     await adbShell("wm", "dismiss-keyguard");
     await answerThePin(appSession());
+  }
+
+  /** The app hears of a screen going off a moment after it does. */
+  async function linkEnds(share: string, shown: string): Promise<void> {
+    await pollUntil(
+      async () => ((await readLink(share)) === shown ? undefined : true),
+      SYSTEM_TIMEOUT_MS,
+      "the link refused",
+    );
   }
 
   async function receivingAppOpens(): Promise<void> {
@@ -686,6 +706,50 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         await unlockTheApp(appSession());
         expect(await readLink(share)).not.toBe(shown);
         expect(await shares()).not.toContain(share);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "ends a share once the screen goes off after the app was left for the chosen one",
+    () =>
+      whileLockedAtOnce(async () => {
+        await openReview();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+        await pressKey(HOME_KEY);
+        await appStops();
+        expect(await readLink(share)).toBe(shown);
+
+        await turnTheScreenOff();
+
+        await linkEnds(share, shown);
+        await turnTheScreenOffAndOn();
+        await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+        await unlockTheApp(appSession());
+        expect(await shares()).not.toContain(share);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "lets the chosen app read a share after the phone is unlocked again within the chosen delay",
+    () =>
+      withAppLock(appSession(), "fiveMinutes", async () => {
+        await openReview();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+        await pressKey(HOME_KEY);
+        await appStops();
+
+        await turnTheScreenOffAndOn();
+
+        expect(await readLink(share)).toBe(shown);
+        await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+        await appSession().waitFor(CROPPING);
+        expect(await readLink(share)).toBe(shown);
       }),
     TEST_TIMEOUT_MS,
   );

@@ -24,6 +24,7 @@ internal class LockState(
     private var away: Away? = null
     private var hasStarted = false
     private var isOwnScreenOpening = false
+    private var hasScreenGoneOff = false
     private var hasSharedWithAnApp = false
     private var endingTrip: Away? = null
 
@@ -40,8 +41,15 @@ internal class LockState(
         if (screen !== latest || !isLatestShown) return
         isLatestShown = false
         if (isStillInTheApp) return
-        away = Away(at = now(), isOwnScreenTrip = isOwnScreenOpening && isScreenOn)
+        away = Away(at = now(), isOwnScreenTrip = isOwnScreenOpening && isScreenOn && !hasScreenGoneOff)
         isOwnScreenOpening = false
+    }
+
+    /** Whoever lights the phone again may not be who put it down, so an own screen gets only the chosen delay from here. */
+    @Synchronized
+    fun screenWentOff() {
+        hasScreenGoneOff = true
+        away = away?.let { it.copy(screenOffAt = it.screenOffAt ?: now()) }
     }
 
     /** A closed screen locks the next one whatever the delay, as a fresh start does. */
@@ -61,7 +69,8 @@ internal class LockState(
         lockAfter: LockAfter,
     ): Boolean {
         val isBesideAnother = isLatestShown && screen !== latest
-        val isDue = isBesideAnother || isDue(lockAfter)
+        val hasBeenAway = away?.let { it.isClosed || it.isOver(lockAfter, now()) } == true
+        val isDue = isBesideAnother || !hasStarted || hasBeenAway
         latest = screen
         isLatestShown = true
         endingTrip = away?.takeIf { it.isOwnScreenTrip }
@@ -80,6 +89,7 @@ internal class LockState(
 
     fun openedOwnScreen() {
         isOwnScreenOpening = true
+        hasScreenGoneOff = false
         hasSharedWithAnApp = false
     }
 
@@ -124,17 +134,20 @@ internal class LockState(
         return outcome
     }
 
-    private fun isDue(lockAfter: LockAfter): Boolean = !hasStarted || away?.isClosed == true || away?.isOver(lockAfter, now()) == true
-
     private data class Away(
         val at: Long,
         val isOwnScreenTrip: Boolean,
         val isClosed: Boolean = false,
+        val screenOffAt: Long? = null,
     ) {
         fun isOver(
             lockAfter: LockAfter,
             now: Long,
-        ): Boolean = hasLasted(if (isOwnScreenTrip) maxOf(lockAfter.delay, OWN_SCREEN_ALLOWANCE) else lockAfter.delay, now)
+        ): Boolean {
+            val allowance = if (isOwnScreenTrip) maxOf(lockAfter.delay, OWN_SCREEN_ALLOWANCE) else lockAfter.delay
+            val hasBeenDown = screenOffAt?.let { (now - it).milliseconds >= lockAfter.delay } == true
+            return hasBeenDown || hasLasted(allowance, now)
+        }
 
         fun hasLasted(
             delay: Duration,
