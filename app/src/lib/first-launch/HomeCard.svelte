@@ -10,10 +10,16 @@
   import type { Snippet } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    ITEM_LOOKS,
+    ROW_SUBTITLE_MUTED_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
   import { ICON_SIZE } from "#lib/library/icon-size.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { watchLineCount } from "#lib/settings/line-count.ts";
   import {
     DISABLED_ICON,
@@ -44,6 +50,7 @@
   const pathId = `${cardId}-path`;
   const isSetupPage = usesSetupPages(currentPlatform());
   const isAndroid = currentPlatform() === "android";
+  const iosPhone = new IosPhone();
   const places = $derived(location.split(PLACE_SEPARATOR));
   const ROW_LINES = 2;
   let lineCount = $state(ROW_LINES);
@@ -79,6 +86,42 @@
         <div class="grid grid-cols-setup-facts gap-lg px-lg py-md">
           <dt class="text-label text-muted">{fact.term}</dt>
           <dd class="text-label wrap-break-word">{fact.detail}</dd>
+        </div>
+      {/each}
+    </dl>
+  </section>
+{:else if iosPhone.isOn}
+  <section
+    aria-labelledby={titleId}
+    class={["row-rules flex flex-col overflow-hidden", GROUP_PLATE]}
+  >
+    <div class={["min-block-native-row-two", ITEM_LOOKS["row-static"]]}>
+      <Icon name="folder" class="shrink-0 text-accent" />
+      <div class="flex flex-1 flex-col min-inline-none">
+        <h2 id={titleId} class={ROW_TITLE_TYPE}>{title}</h2>
+        <code
+          id={pathId}
+          class={[
+            "font-ui wrap-anywhere whitespace-pre-wrap",
+            ROW_SUBTITLE_MUTED_TYPE,
+          ]}
+        >
+          {location}
+        </code>
+      </div>
+    </div>
+    <dl class="row-rules flex flex-col">
+      {#each facts as fact (fact.term)}
+        <div
+          class={[
+            "flex flex-wrap items-center justify-between gap-x-md px-native-row-start py-native-row-block min-block-native-row",
+            ROW_TITLE_TYPE,
+          ]}
+        >
+          <dt>{fact.term}</dt>
+          <dd class="flex-1 text-end text-muted tabular-nums">
+            {fact.detail}
+          </dd>
         </div>
       {/each}
     </dl>
