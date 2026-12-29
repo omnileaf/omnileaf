@@ -50,9 +50,9 @@ function pageHistory() {
     steps: (isStepping: boolean) => {
       page.isStepping = isStepping;
     },
-    goBack: () => {
+    goBack: (steps = 1) => {
       const landing = new Event("popstate");
-      page.level -= 1;
+      page.level -= steps;
       for (const listener of listeners) {
         listener(landing);
       }
@@ -194,6 +194,21 @@ test("asks for no entry more once what is open over the page has moved down a st
   page.goBack();
 
   expect(closed).toEqual(["settings", "panel", "view"]);
+  expect(page.entries).toEqual({ pushed: 4, backed: 1, steps: [1] });
+});
+
+test("asks for an entry again for what stays open when two Backs land as one and close what is over and under it", async () => {
+  const { overlays, page } = overlayBack();
+  const lowestCloses = overlays.hold(() => undefined);
+  overlays.hold(() => undefined);
+  const topmostCloses = overlays.hold(() => {
+    topmostCloses();
+    lowestCloses();
+  });
+
+  page.goBack(2);
+  await Promise.resolve();
+
   expect(page.entries).toEqual({ pushed: 4, backed: 1, steps: [1] });
 });
 

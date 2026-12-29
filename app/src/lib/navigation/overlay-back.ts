@@ -448,7 +448,7 @@ export class OverlayBack implements OpenOverPage {
   /** The step back for an overlay that closes under others lands them each an entry lower, and leaves the entry of the topmost to give back. */
   #moveDownOnto(closed: HeldEntry): void {
     for (const above of this.#held.slice(this.#held.indexOf(closed) + 1)) {
-      if (isGiveable(above)) {
+      if (isGiveable(above) && above.pushed.isReached()) {
         [closed.pushed, above.pushed] = [above.pushed, closed.pushed];
       }
     }
