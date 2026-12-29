@@ -8,6 +8,7 @@ import {
   framesPassed,
   test,
 } from "./fixtures.ts";
+import { jump, openJump } from "./jump-to-page.ts";
 import {
   BOOK_ID,
   NEXT_BOOK,
@@ -38,22 +39,6 @@ async function openReader(
   await servePages(page, beforeServing);
   await page.goto(`/read/${BOOK_ID}`);
   await expect(page.getByRole("button", { name: READER_MORE })).toBeVisible();
-}
-
-async function openJump(page: Page): Promise<Locator> {
-  await pressControl(page.getByRole("button", { name: READER_MORE }));
-  await page
-    .getByRole("menuitem", { name: "Jump to page" })
-    .or(page.getByRole("button", { name: "Jump to page" }))
-    .click({ timeout: 2500 });
-  return page.getByRole("dialog", { name: "Jump to page" });
-}
-
-async function jump(page: Page, target: string): Promise<void> {
-  const dialog = await openJump(page);
-  await dialog.getByRole("textbox", { name: "Page number" }).fill(target);
-  await dialog.getByRole("button", { name: "Jump", exact: true }).click();
-  await expect(dialog).toBeHidden();
 }
 
 test.describe("jumping to a page", { tag: "@native" }, () => {
