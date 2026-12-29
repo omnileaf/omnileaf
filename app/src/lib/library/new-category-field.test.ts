@@ -23,7 +23,7 @@ interface FieldSize {
 
 const FIELD_SIZES: readonly FieldSize[] = [
   { platform: "linux", height: 36, text: "14px" },
-  { platform: "ios", height: 48, text: "16px" },
+  { platform: "ios", height: 48, text: "17px" },
   { platform: "windows", height: 36, text: "14px" },
 ];
 

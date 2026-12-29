@@ -107,13 +107,13 @@ test("draws an Android phone's continue card on the control fill with Android ty
   });
 });
 
-test("keeps an iPhone's continue card as it was", async () => {
+test("draws an iPhone's continue card with the iPhone's body size in its title", async () => {
   const drawn = await cardOn("ios");
 
   expect(drawn).toEqual({
     fill: "oklch(1 0 0)",
     border: "1px",
-    title: ["16px", "24px", "600", "normal"],
+    title: ["17px", "22px", "600", "normal"],
     sub: ["14px", "20px", "400", "normal"],
     count: ["14px", "20px", "400", "normal"],
     glyph: "svg",

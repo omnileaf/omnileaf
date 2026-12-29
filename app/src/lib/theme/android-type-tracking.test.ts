@@ -53,6 +53,10 @@ const SIZES_WITHOUT_A_ROLE = [
   "text-group-title",
 ] as const;
 
+/** The iPhone and iPad's body text, the one size here with a tracking of Apple's own. */
+const IOS_BODY = "text-body";
+const IOS_BODY_TRACKING = "-0.43px";
+
 const OTHER_LOOKS: readonly {
   readonly name: string;
   readonly platform: Platform;
@@ -149,20 +153,27 @@ test.each(SIZES_WITHOUT_A_ROLE)(
 );
 
 test.each(OTHER_LOOKS)(
-  "leaves every size inheriting its tracking on $name",
+  "leaves every size without a tracking of its own inheriting it on $name",
   async ({ platform, screen }) => {
     const sizes = [
       ...PHONE_ROLES.map(({ size }) => size),
       ...SIZES_WITHOUT_A_ROLE,
     ];
     const drawn = [];
+    const expected = [];
     for (const size of sizes) {
-      drawn.push(
+      const tracking =
+        platform === "ios" && size === IOS_BODY
+          ? IOS_BODY_TRACKING
+          : INHERITED_TRACKING;
+      expected.push([size, tracking, tracking]);
+      drawn.push([
+        size,
         await trackingOf(platform, screen, size),
         await trackingOf(platform, screen, `${size} font-medium`),
-      );
+      ]);
     }
 
-    expect(drawn).toEqual(drawn.map(() => INHERITED_TRACKING));
+    expect(drawn).toEqual(expected);
   },
 );

@@ -163,7 +163,7 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
     for (const mark of marks) {
       expect((await boxOf(mark)).x - dialog.x).toBe(CHOICE_RADIO_INSET);
     }
-    await expect(cancel).toHaveCSS("font-size", "16px");
+    await expect(cancel).toHaveCSS("font-size", "17px");
     await expect(cancel).toHaveCSS("font-weight", "600");
     expect((await boxOf(cancel)).height).toBe(CHOICE_CANCEL_HEIGHT);
   });
