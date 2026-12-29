@@ -757,6 +757,7 @@
     }
   });
   let returnPage: number | undefined = $state();
+  let soughtPage: number | undefined;
   const isPanelOpen = $derived(isSettingsOpen || isJumpOpen);
   const isOverlayOpen = $derived(
     isPanelOpen || areShortcutsOpen || isPageJumpOpen,
@@ -1448,6 +1449,14 @@
     }
   }
 
+  function keepsFocusInBook(): () => void {
+    return () => {
+      if (chrome.isOnAndroidTablet && isFocusLeftBehind()) {
+        heading?.focus({ preventScroll: true });
+      }
+    };
+  }
+
   function openShortcuts(isOpen: boolean): void {
     areShortcutsOpen = isOpen;
     holdControls(isOpen);
@@ -1951,8 +1960,19 @@
     dropWaitingTap();
     isSettling = false;
     leaving = undefined;
+    soughtPage = index;
     turner.goTo(index);
   }
+
+  $effect(() => {
+    const isReadOn = turner.isPastEnd || turner.shown !== soughtPage;
+    const isBack =
+      returnPage !== undefined &&
+      (isStrip ? [turner.shown] : spread).includes(returnPage);
+    if (chrome.isOnAndroidTablet && (isReadOn || isBack)) {
+      returnPage = undefined;
+    }
+  });
 
   function thumbnailOf(index: number): string | undefined {
     const page = book.pages[index];
@@ -3092,6 +3112,7 @@
     <Button
       type="button"
       class="self-center text-center wrap-anywhere whitespace-normal block-auto min-block-touch-target"
+      {@attach keepsFocusInBook}
       onclick={returnFromJump}
     >
       {m.reader_return_to_page({ page: returnPage + 1 })}
@@ -3496,9 +3517,11 @@
               ? spreadPosition(spread, pageCount)
               : undefined}
             onScrub={(along: number) => {
+              soughtPage = strip?.pageAlong(along);
               strip?.scrubTo(along);
             }}
             onSeek={(index: number) => {
+              soughtPage = index;
               turner.goTo(index);
             }}
             pageAlong={(along: number) =>

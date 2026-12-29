@@ -49,9 +49,15 @@ const STARTED_ON_14: WireOpening = {
 };
 
 const LIGHT_ON = { isOn: true, brightness: 50, warmth: 30 };
+const BACK_TO_14 = "Return to page 14";
 
 const LONG_STRIP = {
   [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
+};
+
+const RIGHT_TO_LEFT = {
+  [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "rightToLeft",
+  "omnileaf.readerGuide.rightToLeft": "seen",
 };
 
 async function openReader(
@@ -81,6 +87,11 @@ async function openReader(
 
 const slider = (page: Page): Locator =>
   page.getByRole("slider", { name: "Page" });
+const sliderIsAt = (page: Page, number: number): Promise<void> =>
+  expect(slider(page)).toHaveAttribute(
+    "aria-valuetext",
+    `Page ${String(number)} of 30`,
+  );
 const toolbar = (page: Page): Locator =>
   page.getByRole("group", { name: "Reader controls" });
 const settings = (page: Page): Locator =>
@@ -90,6 +101,8 @@ const lightSwitch = (page: Page): Locator =>
   settings(page).getByRole("switch", { name: "Light", exact: true });
 const lightOnThePage = (page: Page): Locator =>
   page.locator(".bg-reader-warmth");
+const backTo14 = (page: Page): Locator =>
+  page.getByRole("button", { name: BACK_TO_14 });
 const PANELS = [
   { name: "Reading settings", trigger: "Reading settings" },
   { name: "Jump to a book", trigger: /Jump to a book$/u },
@@ -552,6 +565,83 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
         await expect(page).toHaveURL(
           new RegExp(`/series/${BOOK_SERIES_ID}$`, "u"),
         );
+      });
+
+      for (const { reads, onwards, kept } of [
+        { reads: "left to right", onwards: "ArrowRight", kept: {} },
+        { reads: "right to left", onwards: "ArrowLeft", kept: RIGHT_TO_LEFT },
+      ]) {
+        test(`drops the way back once a page is turned ${reads}`, async ({
+          page,
+        }) => {
+          await openReader(page, { layout: "one" }, kept);
+          await jump(page, "24");
+          await expect(backTo14(page)).toBeVisible();
+          await page.keyboard.press(onwards);
+
+          await expect(slider(page)).toHaveValue("25");
+          await expect(backTo14(page)).toHaveCount(0);
+        });
+      }
+
+      for (const strip of [{}, LONG_STRIP]) {
+        const mode = strip === LONG_STRIP ? "a long strip" : "pages";
+        test(`drops the way back as the slider lands on that page of ${mode}, and only there`, async ({
+          page,
+        }) => {
+          await openReader(page, { layout: "one" }, strip);
+          await jump(page, "16");
+          await slider(page).press("Home");
+          await sliderIsAt(page, 1);
+          await expect(backTo14(page)).toBeVisible();
+          await jump(page, "16");
+          await slider(page).press("ArrowLeft");
+          await sliderIsAt(page, 15);
+          await expect(backTo14(page)).toBeVisible();
+          await slider(page).press("ArrowLeft");
+
+          await sliderIsAt(page, 14);
+          await expect(backTo14(page)).toHaveCount(0);
+        });
+      }
+
+      test("drops the way back as a long strip is read on", async ({
+        page,
+      }) => {
+        await openReader(page, {}, LONG_STRIP);
+        await jump(page, "24");
+        await expect(backTo14(page)).toBeVisible();
+
+        await expect(async () => {
+          await page.keyboard.press("Space");
+          await expect(backTo14(page)).toHaveCount(0, { timeout: 500 });
+        }).toPass();
+      });
+
+      test("keeps a long strip's way back while its page stays", async ({
+        page,
+      }) => {
+        await openReader(page, {}, LONG_STRIP);
+        await jump(page, "24");
+        await holdControls(backTo14(page));
+        await backTo14(page).tap();
+
+        await expect(
+          page.getByRole("img", { name: "Page 14", exact: true }),
+        ).toBeInViewport();
+        await expect(backTo14(page)).toHaveCount(0);
+      });
+
+      test("keeps the focus on the book as the way back goes", async ({
+        page,
+      }) => {
+        await openReader(page, { layout: "one" });
+        await jump(page, "24");
+        await backTo14(page).focus();
+        await page.keyboard.press("ArrowRight");
+
+        await expect(backTo14(page)).toHaveCount(0);
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
       });
     });
   }
