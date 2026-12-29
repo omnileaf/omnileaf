@@ -11,6 +11,7 @@ const ANDROID_BUILD_SCRIPT = resolve(
 const STEP_START = /\n {6}- /;
 
 interface AndroidBuildStep {
+  readonly artifact: string | undefined;
   readonly hasCargoFeature: boolean;
   readonly turnsKotlinFlagOn: boolean;
 }
@@ -25,24 +26,29 @@ async function androidBuildStepsIn(workflow: string): Promise<string[]> {
 async function androidBuildSteps(): Promise<AndroidBuildStep[]> {
   const steps = await androidBuildStepsIn("release.yml");
   return steps.map((step) => ({
+    artifact: /tauri android build --(apk|aab)\b/u.exec(step)?.[1],
     hasCargoFeature: /--features[^\n]*\bupdate-check\b/.test(step),
     turnsKotlinFlagOn: /\n\s+OMNILEAF_UPDATE_CHECK: "?on"?\n/.test(`${step}\n`),
   }));
 }
 
-function environmentAndCommand(step: string): string {
-  return step
-    .slice(step.indexOf("env:"))
-    .trim()
-    .split("\n")
-    .slice(0, 3)
-    .join("\n");
+/** The app's own switches a step sets and the build it runs, without the version a release gives it. */
+function switchesAndCommand(step: string): string[] {
+  return [
+    ...step.matchAll(/^\s+(OMNILEAF_\w+: .+)$/gmu),
+    ...step.matchAll(
+      /(pnpm --dir app tauri android build .+?)(?: --config "\$config")?$/gmu,
+    ),
+  ].map(([, found = ""]) => found);
 }
 
 test("turns the Kotlin update check on exactly where the release builds the APK with the cargo feature", async () => {
   const steps = await androidBuildSteps();
 
-  expect(steps).toEqual([{ hasCargoFeature: true, turnsKotlinFlagOn: true }]);
+  expect(steps).toEqual([
+    { artifact: "apk", hasCargoFeature: true, turnsKotlinFlagOn: true },
+    { artifact: "aab", hasCargoFeature: false, turnsKotlinFlagOn: false },
+  ]);
 });
 
 test("the nightly release check builds what the release builds, and the emulator's ABI", async () => {
@@ -50,10 +56,9 @@ test("the nightly release check builds what the release builds, and the emulator
   const nightly = await androidBuildStepsIn("nightly.yml");
   const nightlyReleases = nightly.filter((step) => !step.includes("--debug"));
 
-  expect(nightlyReleases.map(environmentAndCommand)).toEqual([
-    environmentAndCommand(released).replace(
-      "aarch64 armv7",
-      "aarch64 armv7 x86_64",
+  expect(nightlyReleases.map(switchesAndCommand)).toEqual([
+    switchesAndCommand(released).map((part) =>
+      part.replace("aarch64 armv7", "aarch64 armv7 x86_64"),
     ),
   ]);
 });
