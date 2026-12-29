@@ -1,4 +1,6 @@
 import {
+  IOS_ROW_SUBTITLE_TYPE,
+  IOS_ROW_TITLE_TYPE,
   ROW_SUBTITLE_MUTED_TYPE,
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
@@ -39,8 +41,8 @@ const TODAY: ListRowLook = {
   row: "flex items-center gap-xs border-be border-border",
   cover: COVER,
   link: `${LINK} rounded-control`,
-  title: "line-clamp-2 font-medium wrap-break-word",
-  meta: "text-detail text-muted",
+  title: `line-clamp-2 font-medium wrap-break-word ${IOS_ROW_TITLE_TYPE}`,
+  meta: `text-detail text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
   unread: UNREAD,
   text: "flex flex-col gap-xs min-inline-none",
   progress: "block-xs inline-list-progress",

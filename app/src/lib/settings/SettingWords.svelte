@@ -1,6 +1,10 @@
 <script lang="ts" module>
   import { cn } from "#lib/components/cn.ts";
-  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    IOS_ROW_SUBTITLE_TYPE,
+    IOS_ROW_TITLE_TYPE,
+    ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
 
   import { LIST_LINE, LIST_TITLE, LIST_WORDS } from "./grouped-rows-look.ts";
 
@@ -9,8 +13,8 @@
   const WORDS_LOOKS = {
     todays: {
       words: "flex flex-1 flex-col gap-2xs min-inline-none",
-      label: "font-medium expanded:font-semibold",
-      description: "text-muted text-detail",
+      label: `font-medium expanded:font-semibold ${IOS_ROW_TITLE_TYPE}`,
+      description: `text-muted text-detail ${IOS_ROW_SUBTITLE_TYPE}`,
     },
     android: {
       words: "flex flex-1 flex-col max-inline-full",

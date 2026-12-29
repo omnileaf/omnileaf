@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IOS_ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { Check } from "@lucide/svelte";
 
   import {
@@ -46,6 +47,7 @@
           class={[
             "flex items-center gap-md py-xs ps-lg pe-list-row text-start transition-control inline-full min-block-phone-row hover:bg-hover focus-visible:-outline-offset-2 active:bg-pressed",
             isChosen ? "font-semibold" : "font-medium",
+            IOS_ROW_TITLE_TYPE,
           ]}
         >
           <span class="flex flex-1 flex-col gap-2xs">

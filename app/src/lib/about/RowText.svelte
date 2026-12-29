@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    IOS_ROW_TITLE_TYPE,
+    IOS_ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import type { Snippet } from "svelte";
 
   import {
@@ -51,14 +55,16 @@
   </ItemMedia>
 {/if}
 <ItemContent>
-  <ItemTitle class={look === "pane" ? PANE_LABEL : undefined}>
+  <ItemTitle class={[look === "pane" && PANE_LABEL, IOS_ROW_TITLE_TYPE]}>
     {label}
   </ItemTitle>
   {#if hint !== undefined}
     <ItemDescription
       dir={isAddress ? "ltr" : undefined}
       translate={isAddress ? "no" : undefined}
-      class={look === "android" ? "text-native-row-subtitle" : "text-footnote"}
+      class={look === "android"
+        ? "text-native-row-subtitle"
+        : ["text-footnote", IOS_ROW_SUBTITLE_TYPE]}
     >
       {hint}
     </ItemDescription>

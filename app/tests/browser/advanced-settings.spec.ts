@@ -54,6 +54,7 @@ const LOOKS = {
   },
 } satisfies Record<Look, unknown>;
 
+const IOS_ROW_TITLE = "17px";
 const TILE = 36;
 const DIALOG_WIDTH = 420;
 const DIALOG_BUTTON_HEIGHT = 36;
@@ -223,7 +224,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
         expect((await boxOf(icons.last())).width).toBe(look.play);
         expect(
           await styleOf(row.getByText(title, { exact: true }), "font-size"),
-        ).toBe(look.title);
+        ).toBe(platform === "ios" ? IOS_ROW_TITLE : look.title);
       }
       expect(
         await styleOf(crashTests(page).getByRole("heading"), "font-size"),

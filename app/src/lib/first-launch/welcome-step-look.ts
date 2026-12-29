@@ -1,4 +1,6 @@
 import {
+  IOS_ROW_SUBTITLE_TYPE,
+  IOS_ROW_TITLE_TYPE,
   ROW_SUBTITLE_TYPE,
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
@@ -52,8 +54,8 @@ const TILE_LOOK: WelcomeStepLook = {
   promise: "items-center gap-promise-gap",
   marker:
     "rounded-control bg-step-tint text-accent block-promise-tile inline-promise-tile",
-  title: "font-semibold",
-  detail: "text-footnote",
+  title: `font-semibold ${IOS_ROW_TITLE_TYPE}`,
+  detail: `text-footnote ${IOS_ROW_SUBTITLE_TYPE}`,
   usesMaterialIcons: false,
 };
 

@@ -12,6 +12,8 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
+    IOS_ROW_SUBTITLE_TYPE,
+    IOS_ROW_TITLE_TYPE,
     ROW_SUBTITLE_TYPE,
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
@@ -187,7 +189,9 @@
                 <span
                   class={[
                     "wrap-anywhere",
-                    android.isOn ? ROW_TITLE_TYPE : "font-semibold",
+                    android.isOn
+                      ? ROW_TITLE_TYPE
+                      : ["font-semibold", IOS_ROW_TITLE_TYPE],
                   ]}
                 >
                   {type}
@@ -195,7 +199,9 @@
                 <span
                   class={[
                     "text-muted",
-                    android.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
+                    android.isOn
+                      ? ROW_SUBTITLE_TYPE
+                      : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
                   ]}
                 >
                   {m.hidden_file_type_ending({ extension: fileType })}

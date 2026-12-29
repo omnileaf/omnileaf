@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IOS_ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import type { SelectChoice } from "#lib/components/ui/select-menu/index.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
@@ -35,7 +36,9 @@
   <div
     class="flex flex-col gap-sm px-lg py-md desktop:medium:grid desktop:medium:grid-cols-setting-grid desktop:medium:items-center desktop:medium:gap-x-md desktop:medium:py-setting-grid-pad desktop:medium:min-block-setting-grid-row"
   >
-    <span id={labelId} class="font-medium">{label}</span>
+    <span id={labelId} class={["font-medium", IOS_ROW_TITLE_TYPE]}>
+      {label}
+    </span>
     <NativeSelect
       aria-labelledby={labelId}
       {value}

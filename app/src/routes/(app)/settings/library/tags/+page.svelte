@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
 
   import {
+    IOS_ROW_SUBTITLE_TYPE,
+    IOS_ROW_TITLE_TYPE,
     ROW_SUBTITLE_TYPE,
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
@@ -281,11 +283,11 @@
                   class="flex items-center gap-md ps-lg pe-lg min-block-native-row"
                 >
                   <span
-                    class="flex-1 truncate text-native-row-title/native-row-title"
+                    class="flex-1 truncate text-native-row-title/native-row-title tracking-native-row-title"
                   >
                     {tag.label}
                   </span>
-                  <span class="shrink-0 text-muted">
+                  <span class={["shrink-0 text-muted", IOS_ROW_TITLE_TYPE]}>
                     {m.library_series_count({ count: tag.seriesCount })}
                   </span>
                 </span>
@@ -314,7 +316,9 @@
                 <span
                   class={[
                     !wrapsNames && "truncate",
-                    android.isOn ? ROW_TITLE_TYPE : "font-medium",
+                    android.isOn
+                      ? ROW_TITLE_TYPE
+                      : ["font-medium", IOS_ROW_TITLE_TYPE],
                   ]}
                 >
                   {tag.label}
@@ -322,7 +326,9 @@
                 <span
                   class={[
                     "text-muted",
-                    android.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
+                    android.isOn
+                      ? ROW_SUBTITLE_TYPE
+                      : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
                   ]}
                 >
                   {m.library_series_count({ count: tag.seriesCount })}

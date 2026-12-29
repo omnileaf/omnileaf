@@ -1,4 +1,8 @@
 <script lang="ts" generics="Shown extends ShownFolder">
+  import {
+    IOS_ROW_TITLE_TYPE,
+    IOS_ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { Folder, House } from "@lucide/svelte";
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -34,12 +38,12 @@
     ios: {
       title: "truncate",
       description: "truncate",
-      detail: "text-footnote text-muted",
+      detail: `text-footnote text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
     },
     standard: {
-      title: "truncate text-body font-medium",
-      description: "truncate text-detail",
-      detail: "text-footnote text-muted",
+      title: `truncate text-body font-medium ${IOS_ROW_TITLE_TYPE}`,
+      description: `truncate text-detail ${IOS_ROW_SUBTITLE_TYPE}`,
+      detail: `text-footnote text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
     },
   } as const;
 

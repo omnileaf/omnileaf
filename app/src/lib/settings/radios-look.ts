@@ -1,4 +1,6 @@
 import {
+  IOS_ROW_SUBTITLE_TYPE,
+  IOS_ROW_TITLE_TYPE,
   ROW_SUBTITLE_TYPE,
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
@@ -35,8 +37,8 @@ const TODAYS_LOOK: RadiosLook = {
   markOff: "border-control-edge",
   dot: ACCENT_DOT,
   words: "flex flex-col gap-2xs",
-  label: "font-medium",
-  hint: "text-footnote text-muted",
+  label: `font-medium ${IOS_ROW_TITLE_TYPE}`,
+  hint: `text-footnote text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
 };
 
 const ANDROID_PHONE_LOOK: RadiosLook = {

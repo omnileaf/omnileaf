@@ -21,7 +21,7 @@
 
 <a
   href={resolve(route)}
-  class="flex items-center gap-md py-xs ps-lg pe-md text-native-row-title/native-row-title transition-control min-block-native-row active:bg-native-row-pressed"
+  class="flex items-center gap-md py-xs ps-lg pe-md text-native-row-title/native-row-title tracking-native-row-title transition-control min-block-native-row active:bg-native-row-pressed"
 >
   <span class="flex-auto wrap-anywhere min-inline-none">{label}</span>
   <span class="shrink text-end wrap-anywhere text-muted min-inline-none">

@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    IOS_ROW_TITLE_TYPE,
+    IOS_ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
@@ -40,7 +44,10 @@
         "text-body",
         android.isOn
           ? "font-regular tracking-native-row-title"
-          : "font-medium expanded:font-semibold desktop:text-callout",
+          : [
+              "font-medium expanded:font-semibold desktop:text-callout",
+              IOS_ROW_TITLE_TYPE,
+            ],
       ]}
     >
       {title}
@@ -48,7 +55,9 @@
     <span
       class={[
         "text-muted",
-        android.isOn ? "text-native-row-subtitle" : "text-detail",
+        android.isOn
+          ? "text-native-row-subtitle"
+          : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
       ]}
     >
       {detail}

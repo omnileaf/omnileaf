@@ -4,6 +4,8 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
+    IOS_ROW_SUBTITLE_TYPE,
+    IOS_ROW_TITLE_TYPE,
     ROW_SUBTITLE_MUTED_TYPE,
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
@@ -228,10 +230,17 @@
           <Smartphone size={ROW_ICON_SIZE} />
         </span>
         <span class="flex flex-1 flex-col gap-2xs min-inline-none">
-          <span class="font-semibold android:font-regular">
+          <span
+            class={["font-semibold android:font-regular", IOS_ROW_TITLE_TYPE]}
+          >
             {m.screenshot_mode_long_press()}
           </span>
-          <span class="text-detail text-muted android:text-native-row-subtitle">
+          <span
+            class={[
+              "text-detail text-muted android:text-native-row-subtitle",
+              IOS_ROW_SUBTITLE_TYPE,
+            ]}
+          >
             {m.screenshot_mode_long_press_help()}
           </span>
         </span>

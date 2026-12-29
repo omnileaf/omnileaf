@@ -10,7 +10,11 @@
   import { onMount } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    IOS_ROW_SUBTITLE_TYPE,
+    IOS_ROW_TITLE_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import { commands, type NotificationAccess } from "#lib/ipc/bindings.ts";
@@ -143,13 +147,18 @@
     <span
       class={[
         "desktop:text-callout",
-        android.isOn ? ANDROID_LABEL : "font-semibold",
+        android.isOn ? ANDROID_LABEL : ["font-semibold", IOS_ROW_TITLE_TYPE],
       ]}
     >
       {row.label}
     </span>
     {#if row.description !== undefined}
-      <span class={["text-muted", android.isOn ? ANDROID_LINE : "text-detail"]}>
+      <span
+        class={[
+          "text-muted",
+          android.isOn ? ANDROID_LINE : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
+        ]}
+      >
         {row.description}
       </span>
     {/if}
@@ -207,7 +216,10 @@
           <Settings size={ICON_SIZE} />
         </span>
         <span
-          class="grow basis-permission-reason font-semibold android:font-regular desktop:text-callout"
+          class={[
+            "grow basis-permission-reason font-semibold android:font-regular desktop:text-callout",
+            IOS_ROW_TITLE_TYPE,
+          ]}
         >
           {label}
         </span>

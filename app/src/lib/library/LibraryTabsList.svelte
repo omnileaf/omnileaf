@@ -27,6 +27,7 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import {
     ROW_FOCUS_RING,
+    IOS_ROW_TITLE_TYPE,
     ROW_SUBTITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { NOTICE_WINDOW_MS } from "#lib/notices/notices.ts";
@@ -448,7 +449,9 @@
                   ? ANDROID_BADGE
                   : [
                       "gap-2xs text-detail",
-                      !ios.isOn && "rounded-full border border-border px-sm",
+                      ios.isOn
+                        ? IOS_ROW_TITLE_TYPE
+                        : "rounded-full border border-border px-sm",
                     ],
               ]}
             >

@@ -15,6 +15,10 @@
 </script>
 
 <script lang="ts">
+  import {
+    IOS_ROW_TITLE_TYPE,
+    IOS_ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { ChevronRight } from "@lucide/svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -88,12 +92,20 @@
           <span
             class="flex flex-1 flex-col gap-2xs min-inline-none desktop:gap-xs"
           >
-            <span class="font-semibold desktop:text-label desktop:font-medium">
+            <span
+              class={[
+                "font-semibold desktop:text-label desktop:font-medium",
+                IOS_ROW_TITLE_TYPE,
+              ]}
+            >
               {entry.label}
             </span>
             {#if entry.summary !== undefined}
               <span
-                class="text-detail text-muted group-hover:text-foreground desktop:text-label"
+                class={[
+                  "text-detail text-muted group-hover:text-foreground desktop:text-label",
+                  IOS_ROW_SUBTITLE_TYPE,
+                ]}
               >
                 {entry.summary}
               </span>
