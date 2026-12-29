@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { CONTENT_DIALOG_PANEL } from "#lib/components/ui/dialog/alert-look.ts";
@@ -14,6 +14,11 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { jumpToPageLook } from "./jump-to-page-look.ts";
+  import {
+    keepsTypingInView,
+    showTyping,
+    type TypingRows,
+  } from "./typing-in-view.ts";
 
   let {
     isOpen,
@@ -31,8 +36,13 @@
 
   const id = $props.id();
   const phone = new AndroidPhoneEitherWay();
-  const look = $derived(jumpToPageLook(phone.isOnItsSide));
+  const look = $derived(jumpToPageLook(phone));
   let input: HTMLInputElement | null = $state(null);
+  let content: HTMLElement | null = $state(null);
+  let title: HTMLElement | null = $state(null);
+  let label: HTMLElement | null = $state(null);
+  let wrong: HTMLElement | null = $state(null);
+  let actions: HTMLElement | null = $state(null);
   let typed = $state("");
   let isInvalid = $state(false);
   let outcome: "jumped" | "cancelled" = "cancelled";
@@ -54,6 +64,24 @@
     }
   });
 
+  function typing(): TypingRows {
+    return {
+      rows: [title, label, input],
+      needed: [input, actions, isInvalid ? wrong : null],
+    };
+  }
+
+  const overKeyboard = $derived(
+    look.scrollsAsOne ? keepsTypingInView(typing) : showsFieldOverKeyboard,
+  );
+
+  async function showWhatIsWrong(): Promise<void> {
+    await tick();
+    if (look.scrollsAsOne && content !== null) {
+      showTyping(content, typing());
+    }
+  }
+
   function focusInput(event: Event): void {
     event.preventDefault();
     input?.focus();
@@ -67,6 +95,7 @@
       isInvalid = true;
       input?.focus();
       input?.select();
+      void showWhatIsWrong();
       return;
     }
     outcome = "jumped";
@@ -85,7 +114,7 @@
   <ModalContent
     keepsPhoneForm
     wideClass={CONTENT_DIALOG_PANEL}
-    phoneClass="gap-lg overflow-y-auto ps-sheet-start pe-sheet-end pbe-page-bottom medium:ps-android-sheet-start medium:pe-android-sheet-end"
+    phoneClass="gap-lg overflow-y-auto ps-sheet-start pe-sheet-end pbe-page-bottom medium:ps-android-sheet-start medium:pe-android-sheet-end {look.sheet}"
     onDismiss={onClose}
     onOpenAutoFocus={focusInput}
     onCloseAutoFocus={(event: Event) => {
@@ -93,13 +122,17 @@
       onReturnFocus(outcome);
     }}
   >
-    <div {@attach showsFieldOverKeyboard} class={look.content}>
-      <DialogTitle class={["font-bold", look.title]}>
+    <div bind:this={content} {@attach overKeyboard} class={look.content}>
+      <DialogTitle bind:ref={title} class={["font-bold", look.title]}>
         {m.reader_jump_to_page()}
       </DialogTitle>
       <form class={look.form} onsubmit={submit}>
         <div class={look.field}>
-          <label for={id} class={["text-label font-medium", look.wholeRow]}>
+          <label
+            bind:this={label}
+            for={id}
+            class={["text-label font-medium", look.wholeRow]}
+          >
             {m.reader_jump_page_number()}
           </label>
           <Input
@@ -111,7 +144,10 @@
             autocomplete="off"
             aria-describedby={isInvalid ? `${id}-error` : `${id}-range`}
             aria-invalid={isInvalid}
-            class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md py-sm text-body min-block-touch-target focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-danger"
+            class={[
+              "flex-none rounded-shadcn-control border border-field bg-input-fill px-md py-sm text-body min-block-touch-target focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-danger",
+              look.input,
+            ]}
             oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
               typed = event.currentTarget.value;
               isInvalid = false;
@@ -119,11 +155,16 @@
           />
           <p
             id="{id}-range"
-            class={["text-small text-muted", look.underTheField]}
+            class={[
+              "text-small text-muted",
+              look.underTheField,
+              isInvalid && look.toldRange,
+            ]}
           >
             {m.reader_jump_page_range({ count })}
           </p>
           <p
+            bind:this={wrong}
             id="{id}-error"
             role="alert"
             class={["text-small text-danger empty:sr-only", look.underTheField]}
@@ -132,6 +173,7 @@
           </p>
         </div>
         <div
+          bind:this={actions}
           {@attach marksAndroidPhoneActionRow}
           class={["flex gap-sm", look.actions]}
         >

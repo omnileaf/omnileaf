@@ -40,16 +40,23 @@ const PHONES = [
     phone: "a phone",
     upright: { width: 412, height: 915 },
     sideways: { width: 915, height: 412 },
-    overKeyboard: 190,
   },
   {
     phone: "a small phone",
     upright: { width: 320, height: 640 },
     sideways: { width: 640, height: 320 },
-    overKeyboard: 140,
   },
 ] as const;
 const [{ sideways: SIDEWAYS }] = PHONES;
+/** What Android's number keyboard leaves of a phone's window, and the least it was measured to leave on the lowest one. */
+const OVER_KEYBOARDS = [
+  { width: 640, height: 320, over: 136 },
+  { width: 640, height: 360, over: 155 },
+  { width: 800, height: 360, over: 155 },
+  { width: 915, height: 412, over: 212 },
+  { width: 320, height: 640, over: 394 },
+] as const;
+const TYPING_SCALES = [1, 1.3, LARGEST_TEXT_SCALE] as const;
 const TOO_LARGE = [
   { window: "an unfolded phone", size: { width: 700, height: 840 } },
   { window: "a tablet", size: { width: 1024, height: 768 } },
@@ -132,7 +139,7 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
     reviewed = [];
   });
 
-  for (const { phone, upright, sideways, overKeyboard } of PHONES) {
+  for (const { phone, upright, sideways } of PHONES) {
     test.describe(`${phone} on its side`, () => {
       test.use({ viewport: sideways });
 
@@ -161,32 +168,6 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
             ]);
             expect(await sidewaysOverflow(page, "body")).toEqual([]);
             expect(await textClippedUnmarked(page)).toEqual([]);
-          });
-
-          test("Jump to page keeps its field and both buttons above the keyboard", async ({
-            page,
-          }) => {
-            const sheet = await openJump(page);
-            const field = sheet.getByRole("textbox");
-            await expect(field).toBeFocused();
-
-            await page.evaluate(() => {
-              document.documentElement.dataset["keyboardShown"] = "";
-            });
-            await page.setViewportSize({ ...sideways, height: overKeyboard });
-            await settle(sheet);
-
-            await expectWholeOnScreen(page, [
-              field,
-              button(sheet, "Cancel"),
-              button(sheet, "Jump"),
-            ]);
-            await field.fill("31");
-            await button(sheet, "Jump").tap();
-            await expect(field).toHaveAttribute("aria-invalid", "true");
-            const wrong = sheet.getByRole("alert");
-            await wrong.scrollIntoViewIfNeeded();
-            await expect(wrong).toBeInViewport({ ratio: 1 });
           });
 
           test("Save a panel fills the screen, the page as large as fits beside its button", async ({
@@ -392,6 +373,51 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
         }
       });
     });
+  }
+
+  for (const { width, height, over } of OVER_KEYBOARDS) {
+    for (const scale of TYPING_SCALES) {
+      test.describe(`typing in a window ${String(width)} by ${String(height)} with text at ${percent(scale)}`, () => {
+        test.use({ viewport: { width, height } });
+
+        test("Jump to page shows the number, both buttons and what is wrong over the keyboard", async ({
+          page,
+        }) => {
+          await setTextScale(page, scale);
+          await openReader(page);
+          const sheet = await openJump(page);
+          const field = sheet.getByRole("textbox");
+          await expect(field).toBeFocused();
+          const typing = [
+            field,
+            button(sheet, "Cancel"),
+            button(sheet, "Jump"),
+          ];
+
+          await page.evaluate(() => {
+            document.documentElement.dataset["keyboardShown"] = "";
+          });
+          await page.setViewportSize({ width, height: over });
+          await settle(sheet);
+          await expectWholeOnScreen(page, typing);
+
+          await page.keyboard.type("31");
+          await expectWholeOnScreen(page, typing);
+          await button(sheet, "Jump").tap();
+          const wrong = sheet.getByRole("alert");
+          await expect(wrong).toHaveText(
+            "Use digits to enter a page from 1 to 30.",
+          );
+          await expectWholeOnScreen(page, [...typing, wrong]);
+          expect(await textClippedUnmarked(page)).toEqual([]);
+
+          await page.keyboard.type("12");
+          await expectWholeOnScreen(page, typing);
+          await page.keyboard.press("Enter");
+          await expect(sheet).toHaveCount(0);
+        });
+      });
+    }
   }
 
   for (const { window, size } of TOO_LARGE) {
