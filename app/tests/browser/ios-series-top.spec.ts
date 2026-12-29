@@ -19,6 +19,7 @@ const BOOKS = [
 const SUMMARY =
   "A harbour town keeps its lighthouse lit through a winter of storms, while the keeper's daughter learns the old signals, maps the reefs her father never charted and finds a ship that should not be there.";
 const CHIP_HEIGHT = 28;
+const TOUCH_TARGET = 44;
 const TWO_HOURS_36 = 9360;
 
 test.use({
@@ -27,7 +28,7 @@ test.use({
       BOOKS,
       {
         summary: SUMMARY,
-        tags: ["Adventure", "Sea"],
+        tags: ["Adventure", "Sea", "Slice of life", "Seinen", "Letters"],
         secondsLeft: TWO_HOURS_36,
       },
       192,
@@ -81,6 +82,39 @@ test("fills each tag as a 28-point capsule in the subhead type", async ({
   );
   await expect(chip).toHaveCSS("font-size", "15px");
   expect((await boxOf(chip)).height).toBe(CHIP_HEIGHT);
+});
+
+test("offers each tag a 44-point target that leaves its neighbours' capsules alone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await openSeries(page);
+  const tags = page.getByRole("list", { name: "Tags" }).getByRole("link");
+  await tags.first().scrollIntoViewIfNeeded();
+
+  const found = await tags.evaluateAll((links) =>
+    links.map((link) => {
+      const chip = link.getBoundingClientRect();
+      const middle = chip.left + chip.width / 2;
+      const isHitAt = (top: number): boolean =>
+        link.contains(document.elementFromPoint(middle, top));
+      return {
+        target: Number.parseFloat(getComputedStyle(link, "::before").height),
+        keepsItsOwnEdges: isHitAt(chip.top + 1) && isHitAt(chip.bottom - 1),
+        top: chip.top,
+      };
+    }),
+  );
+
+  expect(new Set(found.map(({ top }) => top)).size).toBeGreaterThan(1);
+  expect(
+    found.map(({ target, keepsItsOwnEdges }) => ({
+      target,
+      keepsItsOwnEdges,
+    })),
+  ).toEqual(
+    found.map(() => ({ target: TOUCH_TARGET, keepsItsOwnEdges: true })),
+  );
 });
 
 test("writes More under the summary in the accent, without a chevron", async ({
