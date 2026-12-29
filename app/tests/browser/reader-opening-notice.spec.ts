@@ -10,6 +10,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { keepNotices } from "./notice-shown.ts";
 import { readerBook, servePages } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -50,17 +51,6 @@ test.use({
     },
   } satisfies FakeBackend,
 });
-
-/** Keeps every notice up, as a pointer resting on it does, so none goes by itself while a test looks. */
-async function keepNotices(page: Page): Promise<void> {
-  await page.addInitScript((windowMs) => {
-    const start = window.setTimeout.bind(window);
-    Object.assign(window, {
-      setTimeout: (run: () => void, ms?: number, ...rest: unknown[]) =>
-        ms === windowMs ? 0 : start(run, ms, ...rest),
-    });
-  }, NOTICE_WINDOW_MS);
-}
 
 function whereItOpened(page: Page): Locator {
   return page.getByText(`Back on page ${String(SAVED_PAGE)} of`);
