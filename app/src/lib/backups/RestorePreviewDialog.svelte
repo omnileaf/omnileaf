@@ -37,6 +37,7 @@
   const WARNING_ICON_SIZE = 20;
   const ROW =
     "flex flex-col justify-center py-sm min-block-native-row-two text-native-row-subtitle";
+  const LABEL = "text-label font-medium text-foreground";
   const shown = lastShown(() => preview);
 </script>
 
@@ -61,12 +62,12 @@
     <dl class="flex flex-col text-foreground">
       {#if made !== undefined}
         <div class={ROW}>
-          <dt class="font-medium text-foreground">{m.backups_made()}</dt>
+          <dt class={LABEL}>{m.backups_made()}</dt>
           <dd class="text-muted">{made}</dd>
         </div>
       {/if}
       <div class={ROW}>
-        <dt class="font-medium text-foreground">{m.backups_holds()}</dt>
+        <dt class={LABEL}>{m.backups_holds()}</dt>
         <dd class="text-muted">
           {holdsWords(usesStandIns ? null : shown.current.holds)}
         </dd>
@@ -77,13 +78,13 @@
       line={usesSafetyCopy ? "none" : isKeepingCopy ? "words" : "space"}
       class={["-mbs-xs", hasActions(job) ? "-mbe-xs" : "mbe-md"]}
     />
-    <p>
+    <p class={job === undefined ? "mbs-xs" : undefined}>
       {usesSafetyCopy
         ? m.backups_undo_preview_body()
         : m.backups_preview_body()}
     </p>
     {#if shown.current.readSince}
-      <p class="flex items-start gap-sm text-warning-text">
+      <p class="mbs-xs flex items-start gap-sm text-warning-text">
         <TriangleAlert
           size={WARNING_ICON_SIZE}
           aria-hidden="true"

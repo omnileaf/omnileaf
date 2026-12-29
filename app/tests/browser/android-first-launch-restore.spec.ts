@@ -7,7 +7,13 @@ import {
   emitFakeEvent,
   type FakeBackend,
 } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, rescanning, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  rescanning,
+  test,
+} from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
 
@@ -115,6 +121,37 @@ test.describe(
 
       test.beforeEach(() => {
         choices.length = 0;
+      });
+
+      test("greys Sync's icon at 38% and its words, each in its own colour, at 30%", async ({
+        page,
+      }) => {
+        await welcomeBack(page);
+        const sync = page.getByRole("button", { name: /^Sync/ });
+        const restore = page.getByRole("button", {
+          name: /^Restore a backup file/,
+        });
+        await expect(sync).toBeDisabled();
+
+        const looks = (row: Locator) =>
+          row.evaluate((element) => {
+            const icon = element.querySelector("[data-icon]");
+            const line = element.querySelector("[data-row-line]");
+            const title = line?.previousElementSibling;
+            const words = line?.parentElement;
+            const styleOf = (part: Element | null | undefined) =>
+              part == null ? undefined : getComputedStyle(part);
+            return {
+              fades: [styleOf(icon)?.opacity, styleOf(words)?.opacity],
+              colours: [icon, title, line].map((part) => styleOf(part)?.color),
+            };
+          });
+        const [off, on] = [await looks(sync), await looks(restore)];
+
+        expect(on.fades).toEqual(["1", "1"]);
+        expect(off.fades).toEqual(["0.38", "0.3"]);
+        expect(off.colours).toEqual(on.colours);
+        expect(new Set(on.colours).size).toBe(2);
       });
 
       test("shows what the backup is, restores it, links its folders and opens the library without asking for choices", async ({
@@ -524,6 +561,12 @@ test.describe(
         await button(page, "Try again").tap();
         await expect.poll(() => restores).toBe(2);
         await expect(button(page, "Try again")).toBeVisible();
+
+        const restore = await boxOf(button(page, "Restore"));
+        await expect(async () => {
+          const card = await boxOf(page.locator("[data-sonner-toast] > div"));
+          expect(Math.round(restore.y - (card.y + card.height))).toBe(16);
+        }).toPass();
 
         await button(page, "Back").tap();
 

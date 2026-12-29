@@ -26,7 +26,10 @@
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
   import { Returning } from "#lib/first-launch/returning.svelte.ts";
   import { StepBack } from "#lib/first-launch/step-back.ts";
-  import { STEP_TOAST_ROOM } from "#lib/first-launch/StepFrame.svelte";
+  import {
+    ABOVE_ANDROID_BUTTONS,
+    ABOVE_STEP_FOOT,
+  } from "#lib/first-launch/step-notice-place.ts";
   import ReadyStep, {
     type FinishOutcome,
   } from "#lib/first-launch/ReadyStep.svelte";
@@ -832,6 +835,6 @@
     platform={data.appInfo.platform}
     theme={theme.resolved}
     top="calc(var(--spacing-safe-top) + var(--spacing-sm))"
-    bottom="calc(max(var({STEP_TOAST_ROOM}, 0px), var(--spacing-safe-bottom)) + var(--spacing-md))"
+    bottom={phone.isOn ? ABOVE_ANDROID_BUTTONS : ABOVE_STEP_FOOT}
   />
 </div>

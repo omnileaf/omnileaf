@@ -3155,7 +3155,7 @@
 
 @utility progress-lead {
   flex: none;
-  flex-basis: calc(100% / 3);
+  flex-basis: 20%;
 
   @variant motion-loading {
     animation: progress-lead var(--transition-duration-band) var(--ease-out)
@@ -3304,6 +3304,10 @@
         --transition-duration-indicator-cycle-slow
       );
     }
+  }
+
+  :root[data-platform="android"] ::selection {
+    background-color: var(--native-color-accent-soft);
   }
 
   a,

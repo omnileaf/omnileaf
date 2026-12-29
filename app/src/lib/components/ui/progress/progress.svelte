@@ -58,7 +58,7 @@
 >
   {#if splitsBand}
     <div class="progress-lead rounded-full bg-native-progress-idle-track"></div>
-    <div class="shrink basis-1/3 rounded-full bg-native-progress-fill"></div>
+    <div class="shrink basis-9/25 rounded-full bg-native-progress-fill"></div>
     <div class="flex-1 rounded-full bg-native-progress-idle-track"></div>
   {:else if value === null}
     <div

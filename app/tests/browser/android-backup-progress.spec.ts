@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { boxOf, expect, settle, test } from "./fixtures.ts";
+import { boxOf, expect, settle, test, tokenColour } from "./fixtures.ts";
 import { HeldBackupWork } from "./held-backup-work.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
@@ -388,6 +388,16 @@ test.describe(
           ]) {
             await expect(other).toBeDisabled();
           }
+          const saveCopy = button(page, "Save a copy…");
+          await expect(saveCopy).toHaveCSS("opacity", "1");
+          await expect(saveCopy.locator("[data-icon]")).toHaveCSS(
+            "opacity",
+            "0.38",
+          );
+          await expect(saveCopy.locator("[data-slot=item-content]")).toHaveCSS(
+            "opacity",
+            "0.3",
+          );
           await expect(
             page.getByRole("switch", { name: "Automatic backups" }),
           ).toBeEnabled();
@@ -415,7 +425,11 @@ test.describe(
         const saving = bar(sheet, "Saving");
         await expect(saving).toBeVisible();
         const busy = button(sheet, "Saving…");
-        expect((await boxOf(saving)).y).toBeLessThan((await boxOf(busy)).y);
+        const line = await boxOf(saving);
+        expect((await boxOf(busy)).y - (line.y + line.height)).toBeCloseTo(
+          16,
+          0,
+        );
         await held.finish("saveBackupCopy");
         await expect(sheet).toBeHidden();
       });
@@ -461,6 +475,10 @@ test.describe(
 
         await expect(bar(page, "Getting the backup")).toBeVisible();
         await expect(row).toContainText("Getting the backup…");
+        await expect(row.locator("[data-slot=spinner]")).toHaveCSS(
+          "color",
+          await tokenColour(page, "--native-color-progress-fill"),
+        );
         await button(page, "Cancel").tap();
 
         await expect(page.getByRole("progressbar")).toHaveCount(0);

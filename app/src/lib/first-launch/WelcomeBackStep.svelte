@@ -5,13 +5,17 @@
   import LongJobProgress from "#lib/backups/LongJobProgress.svelte";
   import {
     ROW_FOCUS_RING,
-    ROW_SUBTITLE_TYPE,
+    ROW_SUBTITLE_MUTED_TYPE,
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Spinner } from "#lib/components/ui/spinner/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import {
+    DISABLED_ICON,
+    DISABLED_ROW,
+  } from "#lib/settings/setting-row-look.ts";
 
   import StepBadge from "./StepBadge.svelte";
   import StepButton from "./StepButton.svelte";
@@ -46,15 +50,29 @@
   }
 </script>
 
-{#snippet words(icon: IconName, title: string, line: string, isBusy = false)}
-  {#if isBusy}
+{#snippet words(
+  icon: IconName,
+  title: string,
+  line: string,
+  state?: "busy" | "off",
+)}
+  {#if state === "busy"}
     <Spinner size={LEAD_SIZE} class="shrink-0" />
   {:else}
-    <Icon name={icon} size={LEAD_SIZE} class="shrink-0" />
+    <Icon
+      name={icon}
+      size={LEAD_SIZE}
+      class={["shrink-0 text-muted", state === "off" && DISABLED_ICON]}
+    />
   {/if}
-  <span class="flex flex-1 flex-col min-inline-none">
+  <span
+    class={[
+      "flex flex-1 flex-col min-inline-none",
+      state === "off" && DISABLED_ROW,
+    ]}
+  >
     <span class={ROW_TITLE_TYPE}>{title}</span>
-    <span data-row-line class={ROW_SUBTITLE_TYPE}>{line}</span>
+    <span data-row-line class={ROW_SUBTITLE_MUTED_TYPE}>{line}</span>
   </span>
 {/snippet}
 
@@ -72,15 +90,12 @@
     class="flex flex-col overflow-hidden rounded-card inset-ring inset-ring-border"
   >
     <li>
-      <button
-        type="button"
-        disabled
-        class={[ROW, "text-native-on-control-disabled"]}
-      >
+      <button type="button" disabled class={ROW}>
         {@render words(
           "refresh-ccw",
           m.first_launch_back_sync(),
           m.first_launch_back_sync_later(),
+          "off",
         )}
       </button>
     </li>
@@ -93,7 +108,7 @@
         class={[
           ROW,
           ROW_FOCUS_RING,
-          "transition-control *:first:text-muted hover:bg-hover active:bg-pressed **:data-row-line:text-muted",
+          "transition-control hover:bg-hover active:bg-pressed",
         ]}
         onclick={restoreFile}
       >
@@ -101,7 +116,7 @@
           "archive-restore",
           m.first_launch_back_restore(),
           job?.words ?? m.first_launch_back_restore_from(),
-          isChoosing,
+          isChoosing ? "busy" : undefined,
         )}
       </button>
       <LongJobProgress

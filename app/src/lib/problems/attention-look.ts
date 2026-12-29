@@ -19,6 +19,8 @@ export interface AttentionFix {
 export interface AttentionLook {
   readonly list: string;
   readonly row: string;
+  /** The row of a problem whose fix sits under its words. */
+  readonly rowWithFixBelow?: string;
   readonly icon: string;
   readonly title: string;
   readonly detail: string;
@@ -70,6 +72,7 @@ const ANDROID_LOOK: AttentionLook = {
   ...TODAYS_LOOK,
   list: "flex flex-col",
   row: "gap-lg py-sm min-block-native-row-two",
+  rowWithFixBelow: "gap-lg py-md",
   icon: "text-muted",
   title: ROW_TITLE_TYPE,
   detail: `line-clamp-2 ${ROW_SUBTITLE_MUTED_TYPE}`,

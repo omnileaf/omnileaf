@@ -78,7 +78,7 @@
       class={[
         "flex",
         fixesBelow ? "items-start" : "items-center",
-        look.row,
+        fixesBelow ? (look.rowWithFixBelow ?? look.row) : look.row,
         phone.isOn && "ps-lg pe-xl",
       ]}
     >

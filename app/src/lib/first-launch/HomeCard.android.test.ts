@@ -15,13 +15,14 @@ afterEach(() => {
   delete document.documentElement.dataset.platform;
 });
 
-async function renderHomeOnAndroid() {
+async function renderHomeOnAndroid(isChangeOff = false) {
   await page.viewport(PHONE.width, PHONE.height);
   followCorePlatform("android");
   return render(HomeCard, {
     title: "Home folder",
     location: "Internal storage",
     facts: [{ term: "Keeps", detail: "Progress, categories and backups" }],
+    isChangeOff,
   });
 }
 
@@ -38,4 +39,17 @@ test("draws the home folder with a 24px Material folder and the row title type",
   expect(style.fontSize).toBe("16px");
   expect(style.lineHeight).toBe("24px");
   expect(term.letterSpacing).toBe("0.5px");
+});
+
+test("greys the icon at 38% and the words at 30% while the folder can't be changed", async () => {
+  const screen = await renderHomeOnAndroid(true);
+
+  const icon = screen.container.querySelector('[data-icon="folder"]');
+  const words = screen.getByText("Home folder").element().parentElement;
+  if (icon?.parentElement == null || words === null) {
+    throw new Error("the home folder drew no row");
+  }
+
+  expect(getComputedStyle(icon.parentElement).opacity).toBe("0.38");
+  expect(getComputedStyle(words).opacity).toBe("0.3");
 });

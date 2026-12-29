@@ -15,7 +15,10 @@
   import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
   import { ICON_SIZE } from "#lib/library/icon-size.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import { DISABLED_ROW } from "#lib/settings/setting-row-look.ts";
+  import {
+    DISABLED_ICON,
+    DISABLED_ROW,
+  } from "#lib/settings/setting-row-look.ts";
 
   import { usesSetupPages } from "./setup-pages.ts";
 
@@ -83,7 +86,7 @@
       <span
         class={[
           "flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile android:self-start android:bg-transparent android:pbs-2xs android:block-auto android:inline-auto android:max-medium:pbs-none android:max-medium:text-muted",
-          android.isOn && isChangeOff && DISABLED_ROW,
+          android.isOn && isChangeOff && DISABLED_ICON,
         ]}
       >
         {#if android.isOn}

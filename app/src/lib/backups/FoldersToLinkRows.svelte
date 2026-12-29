@@ -79,7 +79,7 @@
           variant="plain"
           aria-label={m.backups_link_folder({ name })}
           aria-disabled={isLinking || undefined}
-          class="shrink-0 px-md"
+          class="shrink-0"
           onclick={() => {
             if (!isLinking) {
               onLink(folder);
