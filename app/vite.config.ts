@@ -192,6 +192,7 @@ export default defineConfig({
           environment: "node",
           fileParallelism: false,
           globalSetup: ["tests/app/ios.ts"],
+          setupFiles: ["tests/app/ios-start-logs.setup.ts"],
           expect: { requireAssertions: true },
           testTimeout: APP_TEST_TIMEOUT_MS,
           hookTimeout: MOBILE_SESSION_TIMEOUT_MS,
