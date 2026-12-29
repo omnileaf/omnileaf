@@ -1,0 +1,15 @@
+import { laysOutAgain } from "./lays-out-again";
+
+const ACTION_UNDER_WORDS = "data-action-under-words";
+
+function layOut(card: HTMLElement): void {
+  card.removeAttribute(ACTION_UNDER_WORDS);
+  const besideWords = card.offsetHeight;
+  card.setAttribute(ACTION_UNDER_WORDS, "");
+  if (card.offsetHeight >= besideWords) {
+    card.removeAttribute(ACTION_UNDER_WORDS);
+  }
+}
+
+/** Puts a notice's action under its words when that makes the notice shorter, as a long action beside large words leaves them a letter a line. */
+export const putsActionUnderCrowdedWords = laysOutAgain(layOut);

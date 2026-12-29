@@ -17,6 +17,7 @@
   import type { InfoBarSeverity } from "./info-bar-severity";
   import type { NoticeAction, NoticeTone } from "./notices";
   import { titleAndBody } from "./title-and-body";
+  import { putsActionUnderCrowdedWords } from "./toast-layout";
   import { SNACKBAR, toastLook } from "./toast-look";
   import { getSnackbarRoom } from "./toast-room";
   import WindowsInfoBar from "./WindowsInfoBar.svelte";
@@ -105,6 +106,9 @@
       ? titleLines
       : titleLines - LINES_UNDER_TITLE,
   );
+  const yieldsToWords = $derived(
+    !isSnackbar && action !== undefined && titleLines === undefined,
+  );
   const closing = $derived<NoticeAction>(
     dismissal ?? { label: m.notice_dismiss(), run: onDismiss },
   );
@@ -140,16 +144,19 @@
 {:else}
   <div
     {@attach isSnackbar && room?.watches}
+    {@attach yieldsToWords && putsActionUnderCrowdedWords}
     data-folder-notice-id={folderNoticeId}
     class={[
-      "flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent android:medium:rounded-android-xs",
+      "group/card flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent android:medium:rounded-android-xs",
       isSnackbar
         ? snackbar.card
         : [
             "py-md ps-lg pe-sm",
             titleLines === undefined ? "gap-md" : "gap-sm",
             putsActionUnderTitle && "flex-wrap",
-            isStacked ? "flex-wrap items-start" : "items-center",
+            isStacked
+              ? "flex-wrap items-start"
+              : "items-center data-action-under-words:flex-wrap data-action-under-words:items-start ios:medium:data-action-under-words:rounded-warning-toast",
           ],
       TONES[tone],
       look.card,
@@ -223,27 +230,31 @@
       </div>
     </div>
     {#if action !== undefined}
-      <Button
-        type="button"
-        look="inverse"
-        aria-label={action.spokenLabel}
-        aria-keyshortcuts={shortcut?.keys}
-        class={[
-          "px-lg text-label max-inline-3/5 min-block-touch-target desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:min-block-xl",
-          ACTION_TONES[tone],
-          look.action,
-          titleLines !== undefined &&
-            (putsActionUnderTitle
-              ? "order-last basis-full max-inline-full"
-              : "-my-sm shrink-0"),
-        ]}
-        onclick={() => {
-          onDismiss();
-          action.run();
-        }}
+      <div
+        class="contents group-data-action-under-words/card:order-last group-data-action-under-words/card:flex group-data-action-under-words/card:basis-full group-data-action-under-words/card:justify-end group-data-action-under-words/card:pe-sm"
       >
-        {action.label}
-      </Button>
+        <Button
+          type="button"
+          look="inverse"
+          aria-label={action.spokenLabel}
+          aria-keyshortcuts={shortcut?.keys}
+          class={[
+            "px-lg text-label max-inline-3/5 min-block-touch-target group-data-action-under-words/card:max-inline-full desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:min-block-xl",
+            ACTION_TONES[tone],
+            look.action,
+            titleLines !== undefined &&
+              (putsActionUnderTitle
+                ? "order-last basis-full max-inline-full"
+                : "-my-sm shrink-0"),
+          ]}
+          onclick={() => {
+            onDismiss();
+            action.run();
+          }}
+        >
+          {action.label}
+        </Button>
+      </div>
     {/if}
     {#if shortcut !== undefined}
       <Kbd aria-hidden="true" class="hidden desktop:inline">
