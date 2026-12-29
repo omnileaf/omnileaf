@@ -45,7 +45,7 @@ export const READER_BUTTON =
 export const READER_ICON_SIZE = 18;
 
 export const READER_CAPSULE =
-  "flex items-center rounded-full bg-native-bar-button text-native-on-top-bar shadow-native-bar-button-lift backdrop-blur-ios";
+  "flex items-center rounded-full bg-native-reader-bar-fill text-native-on-top-bar shadow-native-bar-button-lift backdrop-blur-ios";
 
 const CAPSULE_BUTTON =
   "relative flex shrink-0 items-center justify-center rounded-full transition-control block-native-target inline-native-target focus-visible:focus-ring focus-visible:-outline-offset-2 active:opacity-50 aria-pressed:bg-native-tab-pill";

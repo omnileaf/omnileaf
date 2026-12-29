@@ -52,6 +52,12 @@ const ANDROID_PHONE_SEE_THROUGH_LOOK: NearbyPagesLook = {
   shownInk: "text-foreground",
 };
 
+const IPHONE_LOOK: NearbyPagesLook = {
+  ...TODAYS_LOOK,
+  shownInk: "font-bold text-native-on-top-bar",
+  otherInk: "font-medium text-native-on-top-bar",
+};
+
 export function nearbyPagesLook(
   platform: Platform,
   width: WidthClass,
@@ -60,8 +66,12 @@ export function nearbyPagesLook(
   if (usesCommandBar(platform)) {
     return WINDOWS_LOOK;
   }
-  if (phoneOf(platform, width) !== "android") {
+  const phone = phoneOf(platform, width);
+  if (phone === undefined) {
     return TODAYS_LOOK;
+  }
+  if (phone === "ios") {
+    return IPHONE_LOOK;
   }
   return barsAreSolid ? ANDROID_PHONE_LOOK : ANDROID_PHONE_SEE_THROUGH_LOOK;
 }
