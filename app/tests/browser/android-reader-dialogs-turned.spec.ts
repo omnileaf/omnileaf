@@ -301,9 +301,20 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
         await expect(review.getByRole("img")).toBeVisible();
         for (const size of [upright, sideways]) {
           expect(await turnTo(page, review, size)).toBe(true);
-          await expect(deliveryButton(review, "Save")).toBeInViewport({
-            ratio: 1,
-          });
+          await expectWholeOnScreen(page, [
+            review.getByRole("img", { name: "Selected panel" }),
+            deliveryButton(review, "Save"),
+            deliveryButton(review, "Share"),
+          ]);
+          const [picture, save] = await Promise.all([
+            boxOf(review.getByRole("img", { name: "Selected panel" })),
+            boxOf(deliveryButton(review, "Save")),
+          ]);
+          expect(
+            size === upright
+              ? picture.y + picture.height <= save.y
+              : picture.x + picture.width <= save.x,
+          ).toBe(true);
         }
 
         expect(reviewed).toHaveLength(1);

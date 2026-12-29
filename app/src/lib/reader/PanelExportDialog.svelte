@@ -514,6 +514,7 @@
     class={[
       "grid grid-cols-1 grid-rows-1 place-items-center overflow-hidden",
       look.picture,
+      stage.kind === "editing" && look.measured,
     ]}
     style:margin-block-end={pictureClearance > 0
       ? `${String(pictureClearance)}px`
