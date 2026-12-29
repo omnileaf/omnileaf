@@ -18,6 +18,7 @@
   } from "#lib/components/ui/drawer/sheet.ts";
   import { SheetContent } from "#lib/components/ui/sheet/index.ts";
   import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+  import { TYPED_FIELDS } from "#lib/page/typed-fields.ts";
 
   let {
     ref = $bindable(null),
@@ -52,9 +53,10 @@
   let isDrawnWide = untrack(() => isWide.current);
   let typedIn: string | undefined;
 
-  function focusedInput(): string | undefined {
+  function fieldTypedIn(): string | undefined {
     const field = document.activeElement;
-    return field instanceof HTMLInputElement && ref?.contains(field) === true
+    return field?.matches(TYPED_FIELDS) === true &&
+      ref?.contains(field) === true
       ? field.id
       : undefined;
   }
@@ -63,7 +65,7 @@
   $effect.pre(() => {
     if (isWide.current !== isDrawnWide) {
       isDrawnWide = isWide.current;
-      typedIn = untrack(focusedInput);
+      typedIn = untrack(fieldTypedIn);
     }
   });
 
