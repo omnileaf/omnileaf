@@ -6,7 +6,13 @@ import {
   pickingAHome,
 } from "./home-picker.ts";
 
-const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
+const SCREENS = [
+  { device: "phone", viewport: { width: 390, height: 844 } },
+  {
+    device: "tablet",
+    viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 },
+  },
+] as const;
 
 test.use({ backend: pickingAHome() });
 
@@ -16,39 +22,30 @@ test.beforeEach(({ platform }) => {
   picker.isFirstLaunch = true;
 });
 
-test.describe(
-  "the Home folder card on the first launch of an Android tablet",
-  { tag: "@native" },
-  () => {
-    test.use({ viewport: TABLET });
+for (const { device, viewport } of SCREENS) {
+  test.describe(
+    `the Home folder card on the first launch of an Android ${device}`,
+    { tag: "@native" },
+    () => {
+      test.use({ viewport });
 
-    test("shows the path in a bordered chip below the title", async ({
-      page,
-    }) => {
-      await goToTheHomeStep(page);
+      test("shows the path under the title with no chip", async ({ page }) => {
+        await goToTheHomeStep(page);
 
-      const path = page.locator("code", { hasText: APP_STORAGE_HOME.location });
-      const title = page
-        .getByRole("region", { name: "Home folder" })
-        .getByRole("heading", { name: "Home folder" });
-      await expect(path).toHaveCSS("border-top-width", "1px");
-      expect((await boxOf(path)).y).toBeGreaterThanOrEqual(
-        (await boxOf(title)).y + (await boxOf(title)).height,
-      );
-    });
-  },
-);
-
-test.describe(
-  "the Home folder card on the first launch of an Android phone",
-  { tag: "@native" },
-  () => {
-    test("shows the path under the title with no chip", async ({ page }) => {
-      await goToTheHomeStep(page);
-
-      const path = page.locator("code", { hasText: APP_STORAGE_HOME.location });
-      await expect(path).toBeVisible();
-      await expect(path).toHaveCSS("border-top-width", "0px");
-    });
-  },
-);
+        const path = page.locator("code", {
+          hasText: APP_STORAGE_HOME.location,
+        });
+        const title = await boxOf(
+          page
+            .getByRole("region", { name: "Home folder" })
+            .getByRole("heading", { name: "Home folder" }),
+        );
+        await expect(path).toHaveCSS("border-top-width", "0px");
+        expect((await boxOf(path)).x).toBe(title.x);
+        expect((await boxOf(path)).y).toBeGreaterThanOrEqual(
+          title.y + title.height,
+        );
+      });
+    },
+  );
+}

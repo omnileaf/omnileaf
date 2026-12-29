@@ -354,14 +354,7 @@ const DESKTOP_BUTTON = { height: 40, radius: 10, fontSize: 14 };
 const TOUCH_PRIMARY_HEIGHT = 52;
 const ANDROID_PRIMARY_HEIGHT = 56;
 const TOUCH_BUTTON_TEXT = 16;
-const PHONE_STACKED_BUTTON_GAP = 8;
-const TABLET_STACKED_BUTTON_GAP = 6;
-
-function stackedButtonGap(page: Page): number {
-  return viewportOf(page).width < MEDIUM_MIN_WIDTH
-    ? PHONE_STACKED_BUTTON_GAP
-    : TABLET_STACKED_BUTTON_GAP;
-}
+const STACKED_BUTTON_GAP = 8;
 const LARGE_TEXT_SCALE = 1.3;
 
 test.describe("buttons on a desktop", () => {
@@ -407,13 +400,7 @@ test.describe("buttons on android", () => {
     expect(shape.radius).toBeGreaterThanOrEqual(ANDROID_PRIMARY_HEIGHT / 2);
   });
 
-  test("stacks Continue 8px over Skip on a phone and 6px on a tablet", async ({
-    page,
-  }) => {
-    test.skip(
-      viewportOf(page).width >= EXPANDED_MIN_WIDTH,
-      "the full-screen step's stack of buttons",
-    );
+  test("stacks Continue 8px over Skip at every width", async ({ page }) => {
     device.folders = [HOME_FOLDER, SAMPLE_COMICS];
     await goTo(page, "Already have comics or books?");
 
@@ -422,7 +409,7 @@ test.describe("buttons on android", () => {
       boxOf(page.getByRole("button", { name: /^Skip/ })),
     ]);
 
-    expect(skip.y - (next.y + next.height)).toBe(stackedButtonGap(page));
+    expect(skip.y - (next.y + next.height)).toBe(STACKED_BUTTON_GAP);
   });
 
   test("grows the step buttons' words with the text size", async ({ page }) => {
@@ -1249,36 +1236,9 @@ test.describe("Add a folder on android", () => {
     },
   });
 
-  test("draws Add a folder as one long outlined accent button with a plus from a tablet up", async ({
+  test("draws Add a folder as a 56px outlined button with muted words at every width", async ({
     page,
   }) => {
-    test.skip(
-      viewportOf(page).width < MEDIUM_MIN_WIDTH,
-      "a phone draws its own outlined button",
-    );
-    await goTo(page, "Already have comics or books?");
-    const add = page
-      .getByRole("region", { name: "Folders" })
-      .getByRole("button", { name: "Add a folder" });
-
-    const look = await lookOf(add);
-
-    expect(look.height).toBe(LONG_ADD_FOLDER_HEIGHT);
-    expect(look.border).toBe(
-      `1px solid ${await colorOf(page, "--color-accent")}`,
-    );
-    expect(look.background).toBe(TRANSPARENT);
-    await expect(add).toHaveCSS("color", await colorOf(page, "--color-accent"));
-    await expect(add.locator("svg")).toHaveCount(1);
-  });
-
-  test("draws Add a folder on a phone as a 56px outlined button with muted words", async ({
-    page,
-  }) => {
-    test.skip(
-      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-      "a phone's outlined button",
-    );
     await goTo(page, "Already have comics or books?");
     const add = page
       .getByRole("region", { name: "Folders" })
@@ -2137,18 +2097,13 @@ for (const platform of ["ios", "android", "linux"] as const) {
       },
     });
 
-    test("offers Learn my reading speed only on an Android phone", async ({
-      page,
-    }) => {
+    test("offers Learn my reading speed only on Android", async ({ page }) => {
       await goTo(page, "A few choices", platform);
-      const isAndroidPhone =
-        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
-
       await expect(
         page
           .getByRole("main")
           .getByRole("switch", { name: "Learn my reading speed" }),
-      ).toHaveCount(isAndroidPhone ? 1 : 0);
+      ).toHaveCount(platform === "android" ? 1 : 0);
     });
   });
 }

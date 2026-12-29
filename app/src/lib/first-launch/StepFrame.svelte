@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { makesToastRoom } from "#lib/notices/toast-room.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -19,6 +20,26 @@
 
   const BACK_ICON_SIZE = 24;
   const SETUP_BACK_ICON_SIZE = 16;
+  const PANE_COLUMN = "mx-auto inline-full max-inline-first-launch-column";
+  const PANE_LOOK = {
+    header: "gap-md pe-xs",
+    back: "",
+    body: PANE_COLUMN,
+    bodyWithoutTopBar: "pbs-first-launch-open-top",
+    footer: `${PANE_COLUMN} pbe-page-bottom`,
+    actions: "gap-sm",
+  };
+  const CARD_LOOK = {
+    header:
+      "gap-sm expanded:px-step-dialog-inline expanded:pbs-step-dialog-block expanded:pbe-none expanded:min-block-none",
+    back: "expanded:hidden",
+    body: "expanded:flex-none expanded:px-step-dialog-inline expanded:pbs-xl expanded:pbe-xl",
+    bodyWithoutTopBar: "pbs-step-open-top expanded:pbs-step-dialog-block",
+    footer:
+      "pbe-sheet-bottom expanded:flex-row expanded:items-center expanded:gap-sm expanded:px-step-dialog-inline expanded:pbe-step-dialog-block",
+    actions:
+      "gap-step-actions expanded:ms-auto expanded:flex-row-reverse expanded:items-center expanded:gap-sm",
+  };
 
   type FrameTop =
     { step: FirstLaunchStep; title?: never } | { title: string; step?: never };
@@ -40,13 +61,17 @@
   const position = $derived(
     step === undefined || !isCounted ? undefined : numberOf(step),
   );
-  const isDialog = new MediaQuery(EXPANDED_QUERY);
-  const isSetupPage = usesSetupPages(currentPlatform());
+  const platform = currentPlatform();
+  const isAndroid = platform === "android";
+  const look = isAndroid ? PANE_LOOK : CARD_LOOK;
+  const isExpanded = new MediaQuery(EXPANDED_QUERY);
+  const isDialog = $derived(!isAndroid && isExpanded.current);
+  const isSetupPage = usesSetupPages(platform);
   const hasTopBar = $derived(
     title !== undefined || position !== undefined || onBack !== undefined,
   );
   const hasFooter = $derived(
-    actions !== undefined || (onBack !== undefined && isDialog.current),
+    actions !== undefined || (onBack !== undefined && isDialog),
   );
 </script>
 
@@ -104,16 +129,17 @@
   {/if}
 {:else}
   {#if hasTopBar}
-    <header
-      class="flex items-center gap-sm p-sm min-block-row expanded:px-step-dialog-inline expanded:pbs-step-dialog-block expanded:pbe-none expanded:min-block-none android:gap-md android:max-medium:pe-xs"
-    >
+    <header class={cn("flex items-center p-sm min-block-row", look.header)}>
       {#if onBack !== undefined}
         <button
           type="button"
-          class="native-target flex shrink-0 items-center justify-center rounded-full transition-control min-block-touch-target min-inline-touch-target hover:bg-hover active:bg-pressed expanded:hidden ios:gap-2xs ios:ps-2xs ios:pe-sm ios:text-accent android:block-native-button android:inline-native-button android:min-block-auto android:min-inline-auto"
+          class={[
+            "native-target flex shrink-0 items-center justify-center rounded-full transition-control min-block-touch-target min-inline-touch-target hover:bg-hover active:bg-pressed ios:gap-2xs ios:ps-2xs ios:pe-sm ios:text-accent android:block-native-button android:inline-native-button android:min-block-auto android:min-inline-auto",
+            look.back,
+          ]}
           onclick={onBack}
         >
-          {#if currentPlatform() === "android"}
+          {#if isAndroid}
             <Icon
               name="arrow-left"
               size={BACK_ICON_SIZE}
@@ -143,21 +169,21 @@
   {/if}
   <div
     data-step-body={step === "ready" ? undefined : ""}
-    class={[
-      "flex flex-1 flex-col gap-lg px-xl pbs-sm expanded:flex-none expanded:px-step-dialog-inline expanded:pbs-xl expanded:pbe-xl",
+    class={cn(
+      "flex flex-1 flex-col gap-lg px-xl pbs-sm",
       hasFooter ? "pbe-lg" : "pbe-sheet-bottom",
-      !hasTopBar &&
-        "pbs-step-open-top expanded:pbs-step-dialog-block android:max-medium:pbs-first-launch-open-top",
-    ]}
+      look.body,
+      !hasTopBar && look.bodyWithoutTopBar,
+    )}
   >
     {@render children()}
   </div>
   {#if hasFooter}
     <footer
-      {@attach !isDialog.current && makesToastRoom(STEP_TOAST_ROOM)}
-      class="flex flex-col gap-xs px-xl pbs-sm pbe-sheet-bottom expanded:flex-row expanded:items-center expanded:gap-sm expanded:px-step-dialog-inline expanded:pbe-step-dialog-block android:max-medium:pbe-page-bottom"
+      {@attach !isDialog && makesToastRoom(STEP_TOAST_ROOM)}
+      class={["flex flex-col gap-xs px-xl pbs-sm", look.footer]}
     >
-      {#if onBack !== undefined}
+      {#if onBack !== undefined && !isAndroid}
         <span class="hidden expanded:contents">
           <StepButton kind="outline" onclick={onBack}>
             {m.first_launch_back()}
@@ -165,9 +191,7 @@
         </span>
       {/if}
       {#if actions !== undefined}
-        <div
-          class="flex flex-col gap-step-actions expanded:ms-auto expanded:flex-row-reverse expanded:items-center expanded:gap-sm android:max-medium:gap-sm"
-        >
+        <div class={["flex flex-col", look.actions]}>
           {@render actions()}
         </div>
       {/if}
