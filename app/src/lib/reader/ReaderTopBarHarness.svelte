@@ -20,10 +20,12 @@
     platform,
     onShowFile,
     isBookmarked = false,
+    isInLibrary = true,
   }: {
     platform: Platform;
     onShowFile?: (() => void) | undefined;
     isBookmarked?: boolean;
+    isInLibrary?: boolean;
   } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
@@ -86,7 +88,7 @@
     backLabel="Back to Sample Series"
     isBackToSeries={true}
     onBack={nothing}
-    isInLibrary={true}
+    {isInLibrary}
     {platform}
     seriesTitle="Sample Series"
     bookTitle="Volume 2"
