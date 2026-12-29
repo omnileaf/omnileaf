@@ -6,11 +6,14 @@ import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
 import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const NOT_STARTED = { state: "notStarted" } as const;
 const FINGER_ID = 4;
 const FINGER = { x: 40, y: 20 };
 const SWIPE_PX = 40;
+const TAP_MS = 50;
+const SHORT_OF_A_LONG_PRESS_MS = 450;
 const SPREAD_MS = 450;
 const FADE_MS = 150;
 const SLOWED_TO = 0.01;
@@ -73,6 +76,19 @@ async function openSeries(page: Page): Promise<Locator> {
   return link;
 }
 
+/** Waits until the browser has drawn, told by an observer that only a drawn frame reaches, since a stopped clock holds the page's own frames. */
+function frameDrawn(page: Page): Promise<void> {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        new IntersectionObserver((_, observer) => {
+          observer.disconnect();
+          resolve();
+        }).observe(document.documentElement);
+      }),
+  );
+}
+
 async function touch(
   page: Page,
   session: CDPSession,
@@ -88,16 +104,34 @@ async function touch(
         ? []
         : [{ id: FINGER_ID, x: box.x + offset.x, y: box.y + offset.y }],
   });
-  await page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        requestAnimationFrame(resolve);
-      }),
-  );
+  await frameDrawn(page);
 }
 
-/** A session to touch the page with, which slows its animations down so a busy machine still finds each ripple there to read. */
+/** Stamps the lift with when the finger left, so the app takes a tap for a tap however late a busy machine sends it. */
+async function quickTap(
+  page: Page,
+  session: CDPSession,
+  link: Locator,
+): Promise<void> {
+  const box = await boxOf(link);
+  const pressedAtMs = Date.now();
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ id: FINGER_ID, x: box.x + FINGER.x, y: box.y + FINGER.y }],
+    timestamp: pressedAtMs / 1000,
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+    timestamp: (pressedAtMs + TAP_MS) / 1000,
+  });
+  await frameDrawn(page);
+}
+
+/** A session to touch the page with, which slows its animations down so a busy machine still finds each ripple there to read, and stops its clock so a finger rests only as long as a test says. */
 async function pressSession(page: Page): Promise<CDPSession> {
+  await page.clock.install();
+  await stopTheClock(page);
   const session = await page.context().newCDPSession(page);
   await session.send("Animation.enable");
   await session.send("Animation.setPlaybackRate", {
@@ -190,10 +224,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
     const session = await pressSession(page);
     await keepTheNextTapHere(page);
 
-    await Promise.all([
-      touch(page, session, "touchStart", link),
-      touch(page, session, "touchEnd", link),
-    ]);
+    await quickTap(page, session, link);
 
     expect(await ripplesOn(link)).toEqual([
       `ripple-spread ${String(SPREAD_MS)}ms`,
@@ -221,6 +252,8 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
     await expect(link).toHaveCSS("--ripple-y", `${String(FINGER.y)}px`);
     await finishRipples(link);
     await expect.poll(() => ripplesOn(link)).toEqual([]);
+    await expect(link).toHaveAttribute("data-ripple", "held");
+    await page.clock.runFor(SHORT_OF_A_LONG_PRESS_MS);
     await expect(link).toHaveAttribute("data-ripple", "held");
 
     await cancelTouch(session);
