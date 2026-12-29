@@ -110,7 +110,9 @@
   );
   const android = androidListLook();
   const isHeadedAbove = $derived(platform === "ios" && isInCard);
-  const isSwipeable = $derived(isNative && isInCard);
+  /** First launch sets an iPhone's folders and Add a folder on one plate of the page's ground. */
+  const isInPlate = $derived(isNative && !isInCard);
+  const isSwipeable = $derived(isNative);
 
   const rows: Record<LibraryFolder["id"], HTMLLIElement> = {};
   const swipe = new RowSwipe((side) => side === "towardStart");
@@ -443,8 +445,11 @@
         (!android.isOn || !isInCard) &&
           "divide-y divide-border ios:divide-y-0 android:divide-y-0 android:*:not-first:relative android:*:not-first:before:absolute android:*:not-first:before:inset-s-none android:*:not-first:before:inset-e-none android:*:not-first:before:inset-bs-none android:*:not-first:before:border-bs android:*:not-first:before:border-border",
         !isInCard &&
+          !isInPlate &&
           "rounded-card border border-border android:border-0 android:inset-ring android:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
-        !isInCard && (android.isOn ? "bg-transparent" : "bg-card"),
+        !isInCard &&
+          !isInPlate &&
+          (android.isOn ? "bg-transparent" : "bg-card"),
       ]}
     >
       {#if isCountedFirst}
@@ -500,7 +505,7 @@
       {m.library_folders_none()}
     </p>
   {/if}
-  {#if isInCard}
+  {#if isInCard || (isInPlate && addPlacement === "below-list")}
     {@render aboveAdd?.()}
     {#if isNative || android.isOn}
       <div
@@ -515,7 +520,7 @@
         <AddFolderButton
           bind:element={addButton}
           {adding}
-          placement="list-row"
+          placement={isInPlate ? "setup-row" : "list-row"}
         />
       </div>
     {:else}
@@ -535,7 +540,9 @@
 <section
   data-settings-group
   aria-labelledby={headingId}
-  class={isFlush ? FLUSH_BLEED : [!isInCard && "flex flex-col gap-lg"]}
+  class={isFlush
+    ? FLUSH_BLEED
+    : [!isInCard && ["flex flex-col", isInPlate ? "gap-sm" : "gap-lg"]]}
 >
   <div
     class={isInCard
@@ -547,7 +554,9 @@
               "flex flex-col overflow-hidden rounded-card border border-border bg-card",
               GROUP_PLATE,
             ]
-      : "contents"}
+      : isInPlate
+        ? ["flex flex-col overflow-hidden", GROUP_PLATE]
+        : "contents"}
   >
     <h2
       id={headingId}
@@ -591,15 +600,17 @@
         addButton = element;
       })}
     {:else if addPlacement === "below-list"}
-      {@render aboveAdd?.()}
-      <AddFolderButton
-        bind:element={addButton}
-        {adding}
-        placement="below-list"
-      />
+      {#if !isInPlate}
+        {@render aboveAdd?.()}
+        <AddFolderButton
+          bind:element={addButton}
+          {adding}
+          placement="below-list"
+        />
+      {/if}
       {#if hint !== undefined}
         <p
-          class="text-footnote text-muted android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note"
+          class="text-footnote text-muted ios:max-medium:px-lg android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note"
         >
           {@render hint()}
         </p>

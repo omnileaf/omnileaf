@@ -62,16 +62,16 @@ async function renderFirstLaunchList(
   return screen.getByRole("region", { name: "Folders" });
 }
 
-test("keeps Remove as an icon on the row, with no swipe layers, in the first launch's list on an iPhone", async () => {
+test("uncovers Remove by a swipe in the first launch's list on an iPhone, as in Settings", async () => {
   const folders = await renderFirstLaunchList("ios");
 
   const remove = folders.getByRole("button", { name: "Remove Sample Comics" });
-  await expect.element(remove).toBeVisible();
+  await expect.element(remove).toBeInTheDocument();
 
   expect({
     text: remove.element().textContent.trim(),
     hasSwipeLayers: folders.element().querySelector("[data-swiped]") !== null,
-  }).toEqual({ text: "", hasSwipeLayers: false });
+  }).toEqual({ text: "Remove", hasSwipeLayers: true });
 });
 
 test.each([

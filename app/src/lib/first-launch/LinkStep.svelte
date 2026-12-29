@@ -143,10 +143,10 @@
 {/snippet}
 
 <StepFrame step="link" {isCounted} {onBack}>
-  <div data-step-body class="flex flex-col gap-lg">
+  <div data-step-body class="flex flex-col gap-lg ios:max-medium:gap-xl">
     <StepHeader>
       {#snippet badge()}
-        <StepBadge icon={LinkHorizontal} />
+        <StepBadge icon={LinkHorizontal} iosPhoneIcon="link-2" />
       {/snippet}
       {m.first_launch_link_title()}
       {#snippet lead()}
@@ -173,7 +173,7 @@
         <DeviceWording wording={HINT[platform]} />
       {/snippet}
     </LinkedFolders>
-    <div class="flex">
+    <div class="flex ios:max-medium:-mbs-md">
       <StepButton kind="quiet" onclick={onShowFolderGuide}>
         {m.first_launch_folder_guide()}
       </StepButton>

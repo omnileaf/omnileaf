@@ -170,6 +170,7 @@
     icon={TriangleAlert}
     iconName="triangle-alert"
     role="alert"
+    class="ios-grouped:rounded-native-group ios-grouped:bg-warning-soft"
   >
     <AlertTitle>{card.title}</AlertTitle>
     <AlertDescription>{card.body}</AlertDescription>

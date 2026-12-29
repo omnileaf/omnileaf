@@ -7,6 +7,7 @@
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     Item,
@@ -15,6 +16,7 @@
     ItemMedia,
     ItemTitle,
   } from "#lib/components/ui/item/index.ts";
+  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { AndroidMotion, fadeIn } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPointer, phoneOf } from "#lib/page/platform.ts";
@@ -33,6 +35,7 @@
   const FOLDER_RECONNECTED = "library-folder-reconnected";
   const SEPARATOR = " · ";
   const IOS_ICON_SIZE = 22;
+  const PLATE_DETAIL = `text-muted ${ROW_SUBTITLE_TYPE}`;
 
   const LOOKS = {
     android: {
@@ -100,6 +103,10 @@
     phoneOf(platform, width.current) === "android" && !textScale.isLarge,
   );
 
+  const isOnPlate = $derived(isNative && isOwnCard);
+  const wrapsNames = $derived(isOnPlate && textScale.isLarge);
+  const detailLook = $derived(isOnPlate ? PLATE_DETAIL : look.detail);
+
   const glyphSize = $derived(isNative ? IOS_ICON_SIZE : ICON_SIZE);
 
   const status = $derived.by((): string | undefined => {
@@ -155,7 +162,12 @@
     android.isOn && ["flex-wrap gap-y-sm", androidRow],
   ]}
 >
-  {#if look === LOOKS.android}
+  {#if isOnPlate}
+    <ItemMedia class="text-accent">
+      <Icon name="folder" />
+    </ItemMedia>
+    {@render words()}
+  {:else if look === LOOKS.android}
     <span
       class={[
         "flex flex-1 gap-native-row-gap max-inline-full",
@@ -218,12 +230,17 @@
 
 {#snippet words()}
   <ItemContent {@attach android.isOn ? countLines : undefined}>
-    <ItemTitle class={look.title}>{folderTitle(folder)}</ItemTitle>
+    <ItemTitle
+      class={[look.title, wrapsNames && "wrap-anywhere whitespace-normal"]}
+    >
+      {folderTitle(folder)}
+    </ItemTitle>
     <ItemDescription
       {@attach wordsFollow}
       class={[
         look.description,
         breaksAnywhere && "wrap-anywhere",
+        wrapsNames && "wrap-anywhere whitespace-normal",
         status !== undefined && android.isOn && "android:text-danger",
       ]}
     >
@@ -236,17 +253,18 @@
     </ItemDescription>
     {#if statusLine !== undefined}
       <div
-        class={[
-          look.detail,
+        class={cn(
+          detailLook,
           breaksAnywhere && "wrap-anywhere",
+          isNative && "text-danger",
           android.isOn && "android:text-danger",
-        ]}
+        )}
       >
         {statusLine}
       </div>
     {/if}
     {#if detail !== undefined}
-      <div class={[look.detail, breaksAnywhere && "wrap-anywhere"]}>
+      <div class={[detailLook, breaksAnywhere && "wrap-anywhere"]}>
         {@render detail(folder)}
       </div>
     {/if}
