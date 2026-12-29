@@ -1,0 +1,37 @@
+diff --git a/dist/index.js b/dist/index.js
+index 08671d52813ae3435b09a60ac5bdac3c6867d117..8b310bb8831686f0189286cd437b913853b1247e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1434,21 +1434,19 @@ class PlaywrightBrowserProvider {
+ 		return {
+ 			page,
+ 			context: this.contexts.get(sessionId),
+-			frame() {
+-				return new Promise((resolve, reject) => {
+-					const frame = page.frame("vitest-iframe");
++			// asks the page itself: the client's own list of frames can still hold the
++			// iframe of the test file before, under the same name
++			async frame() {
++				const element = await page.locator("iframe[data-vitest=\"true\"]").elementHandle();
++				try {
++					const frame = await element.contentFrame();
+ 					if (frame) {
+-						return resolve(frame);
++						return frame;
+ 					}
+-					const timeout = setTimeout(() => {
+-						const err = new Error(`Cannot find "vitest-iframe" on the page. This is a bug in Vitest, please report it.`);
+-						reject(err);
+-					}, 1e3).unref();
+-					page.on("frameattached", (frame) => {
+-						clearTimeout(timeout);
+-						resolve(frame);
+-					});
+-				});
++				} finally {
++					await element.dispose();
++				}
++				throw new Error(`Cannot find "vitest-iframe" on the page. This is a bug in Vitest, please report it.`);
+ 			},
+ 			get iframe() {
+ 				return page.frameLocator("[data-vitest=\"true\"]");

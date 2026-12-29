@@ -163,6 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@vitest/browser-playwright@5.1.2': d686e88bfc89fad46f7331e7931a503b64bd1b38f323dd1c4bf671391e5b5481
   '@vitest/browser@5.1.2': caa57f768c47199d51367ea84b53a9fae687f91ac7b3c1e992b628649531fc42
 
 importers:
@@ -304,7 +305,7 @@ importers:
         version: 26.6.12
       '@vitest/browser-playwright':
         specifier: 5.1.2
-        version: 5.1.2(playwright@1.66.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)
+        version: 5.1.2(patch_hash=d686e88bfc89fad46f7331e7931a503b64bd1b38f323dd1c4bf671391e5b5481)(playwright@1.66.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)
       eslint:
         specifier: 10.17.0
         version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
@@ -2944,7 +2945,7 @@ snapshots:
     dependencies:
       valibot: 1.5.0(typescript@6.0.3)
 
-  '@vitest/browser-playwright@5.1.2(playwright@1.66.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)':
+  '@vitest/browser-playwright@5.1.2(patch_hash=d686e88bfc89fad46f7331e7931a503b64bd1b38f323dd1c4bf671391e5b5481)(playwright@1.66.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)':
     dependencies:
       '@vitest/browser': 5.1.2(patch_hash=caa57f768c47199d51367ea84b53a9fae687f91ac7b3c1e992b628649531fc42)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)
       '@vitest/mocker': 5.1.2(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
@@ -3805,7 +3806,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.12
-      '@vitest/browser-playwright': 5.1.2(playwright@1.66.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)
+      '@vitest/browser-playwright': 5.1.2(patch_hash=d686e88bfc89fad46f7331e7931a503b64bd1b38f323dd1c4bf671391e5b5481)(playwright@1.66.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vitest@5.1.2)
       '@vitest/ui': 5.1.2(vitest@5.1.2)
     transitivePeerDependencies:
       - msw
