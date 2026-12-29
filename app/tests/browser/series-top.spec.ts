@@ -348,7 +348,7 @@ test.describe(
       ).toHaveText(SERIES_FOLDER);
     });
 
-    test("keeps Continue below the details on an iPhone", async ({
+    test("puts Continue above the details on an iPhone", async ({
       page,
       platform,
     }) => {
@@ -361,7 +361,7 @@ test.describe(
       const card = await boxOf(continueCard(page));
       const row = await boxOf(details(page));
 
-      expect(card.y).toBeGreaterThan(row.y + row.height);
+      expect(card.y + card.height).toBeLessThan(row.y);
     });
 
     test("spaces an Android phone's continue card 12px a line around a 4px bar", async ({

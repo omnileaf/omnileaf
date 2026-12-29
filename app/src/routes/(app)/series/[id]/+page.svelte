@@ -184,6 +184,7 @@
   const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
+  const isIphone = $derived(phone === "ios");
   const marksNotConnected = $derived(
     marksBooksNotConnected(data.appInfo.platform),
   );
@@ -818,6 +819,9 @@
             ? continueUnderHead
             : withoutBooks
           : undefined}
+        underActions={isIphone && overview.bookCount > 0
+          ? continueUnderHead
+          : undefined}
       />
       <div class="flex flex-1 flex-col gap-native-series-gap min-inline-none">
         {#if overview.bookCount === 0}
@@ -825,7 +829,7 @@
             {@render withoutBooks()}
           {/if}
         {:else}
-          {#if !isAndroidPhone}
+          {#if !isAndroidPhone && !isIphone}
             {@render continueReading(overview, cover)}
           {/if}
           {#key foundId}
