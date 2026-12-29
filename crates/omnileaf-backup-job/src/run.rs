@@ -119,6 +119,11 @@ impl WriteFailure {
             Self::Failed(_) | Self::Unrecorded(_) => FolderProblemKind::Unreachable,
         }
     }
+
+    /// Whether the whole partial was to be renamed and its folder did not refuse for good, so it may be named after all.
+    const fn may_name_it_late(&self) -> bool {
+        matches!(self, Self::Refused(FolderProblemKind::Unreachable))
+    }
 }
 
 /// The folder this run writes into, with what it listed when the run looked.
@@ -165,6 +170,8 @@ struct Run<'a> {
     making: &'a Making,
     settings: AutomaticBackups,
     record: BackupRecord,
+    /// The partials whose renaming failed in this run, which only a later run gives up on, since a slow provider may still be naming them.
+    named_late: Vec<KeptBackup>,
     /// Whether a restore or another backup holds the shared turn, a restore waiting for the folders with it.
     is_waited_for: &'a dyn Fn() -> bool,
 }
@@ -252,6 +259,7 @@ fn back_up<T: SharedTurn>(
         making,
         settings,
         record: BackupRecord::read(data_folder),
+        named_late: Vec::new(),
         is_waited_for: &is_waited_for,
     };
     if ask == Ask::IfDue && !is_due(run.record.checked_at_ms, settings, making.now_ms) {
@@ -347,6 +355,7 @@ pub fn keep_before_restore(
         making,
         settings: AutomaticBackups::read(data_folder),
         record: BackupRecord::read(data_folder),
+        named_late: Vec::new(),
         is_waited_for: &|| false,
     };
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
@@ -417,7 +426,9 @@ pub fn drop_before_restore(
 fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
     match copy.find_in(folder) {
         Found::AsWritten(bytes) => is_deleted(folder, &copy.file, &bytes),
-        Found::Another(bytes) => !is_cut_backup(copy, &bytes),
+        Found::Another(bytes) => {
+            !is_cut_backup(copy, &bytes) || is_deleted(folder, &copy.file, &bytes)
+        }
         Found::Unreadable => is_absent(folder, &copy.file),
         Found::Unidentified => false,
     }
@@ -718,7 +729,7 @@ impl Run<'_> {
         }
     }
 
-    /// Writes the backup as a partial file recorded as unfinished first, or not at all when that cannot be recorded, since nothing would ever prune it, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup; a partial that fails is deleted unread, being a file this run made moments earlier, and one already gone stays unfinished, since a rename that ran out of time may still have named it.
+    /// Writes the backup as a partial file recorded as unfinished first, or not at all when that cannot be recorded, since nothing would ever prune it, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup; a partial that fails is deleted while it is still this backup, whole or cut, and one whose renaming failed stays unfinished even then, since a slow provider may still name a copy of it.
     fn write_into(
         &mut self,
         target: &Target<'_>,
@@ -752,7 +763,10 @@ impl Run<'_> {
                 .rename(&partial, &name)
                 .map_err(|error| refusal(&error))
         });
-        if written.is_ok() || target.folder.delete(&partial).is_ok() {
+        let is_gone = written.is_ok() || is_dropped(target.folder, &unfinished);
+        if written.as_ref().is_err_and(WriteFailure::may_name_it_late) {
+            self.named_late.push(unfinished.clone());
+        } else if is_gone {
             self.record.unfinished.retain(|kept| *kept != unfinished);
         }
         if written.is_ok() {
@@ -769,7 +783,7 @@ impl Run<'_> {
         written.map(|()| name)
     }
 
-    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record unless that name is to be deleted too, one that cannot be read now waits for a later run, and one that is gone or another's by now is forgotten; only an automatic run does this, so a restore never waits for it.
+    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record unless that name is to be deleted too, one that cannot be read now or whose renaming failed in this very run waits for a later run, and one that is gone or another's by now is forgotten; only an automatic run does this, so a restore never waits for it.
     fn settle_unfinished(&mut self, target: &Target<'_>) {
         let given_up: Vec<KeptBackup> = self
             .record
@@ -789,7 +803,7 @@ impl Run<'_> {
                         is_left
                     }
                     Named::Unknown => true,
-                    Named::Nothing => is_left,
+                    Named::Nothing => is_left || self.named_late.contains(kept),
                 }
             });
         for backup in named {

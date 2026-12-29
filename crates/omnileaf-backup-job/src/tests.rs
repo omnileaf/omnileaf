@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod chosen_folder;
+mod late_names;
 
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 24 * HOUR_MS;

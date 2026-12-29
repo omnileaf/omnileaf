@@ -1,0 +1,165 @@
+use std::cell::RefCell;
+
+use super::*;
+
+/// Renames by copying, slower than the run waits: the partial can be deleted meanwhile, and the copy arrives under its name later.
+struct CopiedLate {
+    inner: ProviderFolder,
+    is_slow: Cell<bool>,
+    on_its_way: RefCell<Option<(String, Vec<u8>)>>,
+}
+
+impl CopiedLate {
+    fn new(folder: PathBuf) -> Self {
+        Self {
+            inner: ProviderFolder(folder),
+            is_slow: Cell::new(true),
+            on_its_way: RefCell::new(None),
+        }
+    }
+
+    fn arrive(&self) -> String {
+        let (name, bytes) = self.on_its_way.take().unwrap();
+        fs::write(self.inner.0.join(&name), bytes).unwrap();
+        self.is_slow.set(false);
+        name
+    }
+}
+
+impl BackupFolder for CopiedLate {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        if !self.is_slow.get() {
+            return self.inner.rename(from, to);
+        }
+        let bytes = self.inner.read(from, u64::MAX)?;
+        *self.on_its_way.borrow_mut() = Some((to.to_owned(), bytes));
+        Err(io::Error::other("the provider took too long"))
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_named_after_its_partial_was_deleted_joins_the_record_on_the_next_run() {
+    let (library, scratch) = keeping_three("job-copied-late").await;
+    let path = scratch.path().join("Backups");
+    let folder = CopiedLate::new(path.clone());
+
+    let slow = run_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let arrived = folder.arrive();
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(slow, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(names_in(&path), [arrived.clone()]);
+    assert_eq!(
+        recorded_in(&library, BackupPlace::HomeBackups),
+        [(arrived, FIRST_RUN_MS)]
+    );
+    assert!(library.private_names().is_empty());
+    assert!(library.record().unfinished.is_empty());
+}
+
+#[tokio::test]
+async fn a_backup_named_late_while_moving_out_is_found_though_that_run_wrote_another() {
+    let (library, scratch) = keeping_three("job-moved-late").await;
+    let path = scratch.path().join("Backups");
+    let folder = CopiedLate::new(path.clone());
+    let inside = kept_inside(&library, 0, 1).await;
+
+    library.link_folder("One more").await;
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+    let arrived = folder.arrive();
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * DAY_MS);
+
+    let kept = names_in(&path);
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    assert!(kept.contains(&arrived), "{kept:?}");
+    assert!(kept.contains(&inside[0]), "{kept:?}");
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.into_iter().map(|(name, _)| name).eq(kept));
+    assert!(library.record().unfinished.is_empty());
+}
+
+/// Another device writes its own file under the partial's name between this run's listing and its write.
+struct TakenBeforeTheWrite(ProviderFolder);
+
+const ANOTHER_DEVICES: &[u8] = b"another device's backup under way";
+
+impl BackupFolder for TakenBeforeTheWrite {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.0.files()
+    }
+
+    fn put(&self, name: &str, _bytes: &[u8]) -> io::Result<()> {
+        self.0.put(name, ANOTHER_DEVICES)?;
+        Err(io::ErrorKind::AlreadyExists.into())
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.0.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.0.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.0.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_partial_another_device_wrote_under_the_same_name_is_never_deleted() {
+    let (library, scratch) = keeping_three("job-taken-partial").await;
+    let path = scratch.path().join("Backups");
+    let folder = TakenBeforeTheWrite(ProviderFolder(path.clone()));
+
+    let run = run_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let left = names_in(&path);
+    run_at(&library, &Fixed(&folder.0), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+    let [partial] = left.try_into().unwrap();
+    assert_eq!(fs::read(path.join(&partial)).unwrap(), ANOTHER_DEVICES);
+    assert!(library.record().unfinished.is_empty());
+}
+
+#[tokio::test]
+async fn a_backup_moved_out_leaves_the_file_that_has_its_name_there_and_takes_the_next() {
+    let (library, scratch) = keeping_three("job-moved-to-a-taken-name").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let inside = kept_inside(&library, 0, 1).await;
+    fs::create_dir_all(&home.folder).unwrap();
+    fs::write(home.folder.join(&inside[0]), SAVED_BY_HAND).unwrap();
+
+    run_at(&library, &home, FIRST_RUN_MS + DAY_MS);
+
+    let next = inside[0].replace(".omnileaf-backup", "-2.omnileaf-backup");
+    assert_eq!(
+        fs::read(home.folder.join(&inside[0])).unwrap(),
+        SAVED_BY_HAND
+    );
+    assert!(reads_back(&home.folder.join(&next)));
+    assert_eq!(home.names().len(), 2);
+    assert_eq!(
+        recorded_in(&library, BackupPlace::HomeBackups),
+        [(next, FIRST_RUN_MS)]
+    );
+    assert!(library.private_names().is_empty());
+}
+
+const SAVED_BY_HAND: &[u8] = b"a copy saved by hand";
