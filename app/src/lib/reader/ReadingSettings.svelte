@@ -45,7 +45,10 @@
   import ReadingSettingsTabList from "./ReadingSettingsTabList.svelte";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
   import { closesPaneOnEscape, holdsFocusFor } from "./pane-focus.ts";
-  import { readingSettingsSheetLook } from "./reading-settings-look.ts";
+  import {
+    readingSettingsSheetLook,
+    type ReadingSettingsTabsLook,
+  } from "./reading-settings-look.ts";
   import { SessionTimer } from "./session-timer.svelte.ts";
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
 
@@ -335,6 +338,29 @@
   </div>
 {/snippet}
 
+{#snippet tabbed(look: ReadingSettingsTabsLook)}
+  <Tabs
+    bind:value={() => tab, showTab}
+    activationMode={isTabPressed ? "manual" : "automatic"}
+    class="flex flex-1 flex-col min-block-none"
+  >
+    <div {...sheetDragZone} class={["shrink-0", SHEET_DRAG_ZONE_CLASS, sheet.top]}>
+      <div class={sheet.header}>
+        {@render heading()}
+      </div>
+      <ReadingSettingsTabList
+        {tabs}
+        chosen={tab}
+        {look}
+        onPress={(isPressed: boolean) => {
+          isTabPressed = isPressed;
+        }}
+      />
+    </div>
+    {@render list(tab)}
+  </Tabs>
+{/snippet}
+
 {#if isAside}
   {#if isOpen}
     <aside
@@ -409,29 +435,7 @@
         </div>
         {@render list()}
       {:else}
-        <Tabs
-          bind:value={() => tab, showTab}
-          activationMode={isTabPressed ? "manual" : "automatic"}
-          class="flex flex-1 flex-col min-block-none"
-        >
-          <div
-            {...sheetDragZone}
-            class={["shrink-0", SHEET_DRAG_ZONE_CLASS, sheet.top]}
-          >
-            <div class={sheet.header}>
-              {@render heading()}
-            </div>
-            <ReadingSettingsTabList
-              {tabs}
-              chosen={tab}
-              look={sheet.tabs}
-              onPress={(isPressed: boolean) => {
-                isTabPressed = isPressed;
-              }}
-            />
-          </div>
-          {@render list(tab)}
-        </Tabs>
+        {@render tabbed(sheet.tabs)}
       {/if}
     </DrawerContent>
   </Dialog.Root>

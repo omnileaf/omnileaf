@@ -104,6 +104,16 @@
   });
 </script>
 
+{#snippet list()}
+  <JumpToBookList
+    books={shownBooks}
+    current={book.id}
+    {currentPage}
+    {showsPageCount}
+    {onClose}
+  />
+{/snippet}
+
 {#if isAside}
   {#if isOpen}
     <aside
@@ -140,13 +150,7 @@
         </Button>
       </div>
       <div class="flex-1 overflow-y-auto px-lg pbe-lg">
-        <JumpToBookList
-          books={shownBooks}
-          current={book.id}
-          {currentPage}
-          {showsPageCount}
-          {onClose}
-        />
+        {@render list()}
       </div>
     </aside>
   {/if}
@@ -204,13 +208,7 @@
           ? "overflow-y-auto px-sheet-inline pbs-md pbe-sheet-bottom"
           : phoneLook.sheetList}
       >
-        <JumpToBookList
-          books={shownBooks}
-          current={book.id}
-          {currentPage}
-          {showsPageCount}
-          {onClose}
-        />
+        {@render list()}
       </div>
     </DrawerContent>
   </Dialog.Root>
