@@ -10,12 +10,13 @@
     CardTitle,
   } from "#lib/components/ui/card/index.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
+  import { readingTime } from "#lib/history/reading-time.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, isPhone } from "#lib/page/platform.ts";
+  import { currentPlatform, isPhone, phoneOf } from "#lib/page/platform.ts";
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { bookWords } from "#lib/series-sections/book-number-words.ts";
@@ -26,6 +27,7 @@
     type ContinueProgress,
     type ContinueWords,
     longStripWhere,
+    unbrokenReadingTime,
     withSeriesTimeLeft,
   } from "./continue-card.ts";
   import ContinueLink from "./ContinueLink.svelte";
@@ -56,6 +58,11 @@
   const platform = currentPlatform();
   const width = new WindowWidth();
 
+  const timeWords = $derived(
+    phoneOf(platform, width.current) === "ios"
+      ? unbrokenReadingTime
+      : readingTime,
+  );
   const smartFeatures = getSmartFeatures();
   const titleId = $props.id();
   const countId = `${titleId}-count`;
@@ -75,7 +82,7 @@
   function withTimeLeft(place: string): string {
     return progress.secondsLeft === null || !smartFeatures.showsTimeLeft
       ? place
-      : withSeriesTimeLeft(place, progress.secondsLeft);
+      : withSeriesTimeLeft(place, progress.secondsLeft, timeWords);
   }
 
   function where(book: SeriesBook | null): string {

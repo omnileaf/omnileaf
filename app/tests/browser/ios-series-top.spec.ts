@@ -19,12 +19,17 @@ const BOOKS = [
 const SUMMARY =
   "A harbour town keeps its lighthouse lit through a winter of storms, while the keeper's daughter learns the old signals, maps the reefs her father never charted and finds a ship that should not be there.";
 const CHIP_HEIGHT = 28;
+const TWO_HOURS_36 = 9360;
 
 test.use({
   backend: {
     ...new FakeShelf(
       BOOKS,
-      { summary: SUMMARY, tags: ["Adventure", "Sea"] },
+      {
+        summary: SUMMARY,
+        tags: ["Adventure", "Sea"],
+        secondsLeft: TWO_HOURS_36,
+      },
       192,
     ).backend(),
     appInfo: () => fakeAppInfo("ios"),
@@ -106,4 +111,18 @@ test("leads Continue with the platform's filled play glyph", async ({
       getComputedStyle(icon).getPropertyValue("--icon"),
     ),
   ).toContain("play_fill");
+});
+
+test("joins the time left in the series with spaces that never break, in Continue", async ({
+  page,
+}) => {
+  await openSeries(page);
+  const where = page
+    .locator("[data-slot=card]")
+    .filter({ has: page.getByRole("link", { name: /^Continue/ }) })
+    .getByText(/left in the series/);
+
+  expect(await where.evaluate((line) => line.textContent)).toContain(
+    "2\u00a0h\u00a036\u00a0min",
+  );
 });

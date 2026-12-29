@@ -65,11 +65,21 @@ export function countedByVolumes(
       };
 }
 
-export function withSeriesTimeLeft(where: string, secondsLeft: number): string {
+const NO_BREAK_SPACE = "\u00a0";
+
+export function unbrokenReadingTime(seconds: number): string {
+  return readingTime(seconds).replaceAll(" ", NO_BREAK_SPACE);
+}
+
+export function withSeriesTimeLeft(
+  where: string,
+  secondsLeft: number,
+  timeWords: (seconds: number) => string = readingTime,
+): string {
   const { hours, minutes } = wholeHoursAndMinutes(secondsLeft);
   return hours === 0 && minutes === 0
     ? m.series_time_left_short({ where })
-    : m.series_time_left({ where, time: readingTime(secondsLeft) });
+    : m.series_time_left({ where, time: timeWords(secondsLeft) });
 }
 
 const HOW_FAR_IN: readonly {
