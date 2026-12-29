@@ -85,6 +85,28 @@ test.describe("a series whose folder is not there on an iPhone", () => {
     );
   });
 
+  test("writes the tag in dark words on a white capsule that stays on the cover", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const tile = tileOf(page, AWAY_TITLE);
+    const mark = tile.locator("[data-slot=not-connected]");
+    const cover = await boxOf(tile.locator("[data-slot=cover-dim]"));
+    const box = await boxOf(mark);
+
+    await expect(mark).toHaveCSS(
+      "background-color",
+      await colourOf(page, "--native-color-cover-badge"),
+    );
+    await expect(mark).toHaveCSS(
+      "color",
+      await colourOf(page, "--native-color-on-cover-badge"),
+    );
+    expect(box.x + box.width).toBeLessThanOrEqual(
+      cover.x + cover.width - IOS_MARK_INSET_START,
+    );
+  });
+
   test("turns its books line red and cannot be opened", async ({ page }) => {
     await page.goto("/");
     const tile = tileOf(page, AWAY_TITLE);

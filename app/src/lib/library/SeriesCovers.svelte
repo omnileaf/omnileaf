@@ -1130,6 +1130,16 @@
                 </span>
               {/if}
             </span>
+            {#if share !== undefined && !veiled}
+              <Progress
+                aria-label={m.library_books_read({
+                  read: one.bookCount - one.unreadCount,
+                  count: one.bookCount,
+                })}
+                value={share}
+                class={[rowLook.progress, dimmed(one)]}
+              />
+            {/if}
           </span>
         {:else}
           <span class={rowLook.text}>

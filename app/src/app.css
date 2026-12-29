@@ -556,6 +556,7 @@
   --spacing-list-cover: 3.25rem;
   --spacing-list-progress: 8.75rem;
   --spacing-list-progress-wide: 10rem;
+  --spacing-list-progress-ios: 7.5rem;
   --spacing-list-row-progress: 5.5rem;
   --spacing-list-row-block: 0.625rem;
   --spacing-field-card-block: 1.125rem;
@@ -3080,6 +3081,12 @@
 
 @utility continue-disc-small {
   --continue-disc: var(--spacing-continue-disc-small);
+  block-size: var(--continue-disc);
+  inline-size: var(--continue-disc);
+}
+
+@utility continue-disc-native {
+  --continue-disc: var(--native-spacing-button);
   block-size: var(--continue-disc);
   inline-size: var(--continue-disc);
 }

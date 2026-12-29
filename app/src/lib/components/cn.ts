@@ -464,6 +464,7 @@ export const TOKEN_THEME = {
     "list-cover-wide",
     "list-detail",
     "list-progress",
+    "list-progress-ios",
     "list-progress-wide",
     "list-row",
     "list-row-block",
