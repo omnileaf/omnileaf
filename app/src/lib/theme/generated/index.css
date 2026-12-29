@@ -47,6 +47,7 @@
   --transition-duration-pulse: var(--native-duration-pulse);
   --ease-pulse: var(--native-ease-pulse);
   --ease-in-out: var(--native-ease-in-out);
+  --ease-activity: var(--native-ease-activity);
   --ease-steady: var(--native-ease-steady);
   --delay-scroll-mark: var(--native-delay-scroll-mark);
   --delay-ready-check: var(--native-delay-ready-check);

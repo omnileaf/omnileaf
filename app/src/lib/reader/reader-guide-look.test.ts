@@ -257,18 +257,24 @@ test("keeps the dashed veil while tap zones are off on the other platforms", asy
   expect(style.borderTopStyle).toBe("dashed");
 });
 
-function nameIn(zone: HTMLElement): HTMLElement {
-  const name = zone.firstElementChild;
-  if (!(name instanceof HTMLElement)) {
-    throw new Error("the zone drew no name");
-  }
-  return name;
+function zonesInOrder(): HTMLElement[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>("[aria-hidden='true'] > div"),
+  ];
+}
+
+function namesDrawn(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>("[data-zone-name]")];
 }
 
 test("tints the iPhone's page-turning zones inside a dashed edge and leaves the controls zone clear", async () => {
   await openGuide("ios", "edges");
-  const turning = getComputedStyle(zoneNamed("Next page"));
-  const controls = getComputedStyle(zoneNamed("Show the controls"));
+  const [turning, controls] = zonesInOrder().map((zone) =>
+    getComputedStyle(zone),
+  );
+  if (turning === undefined || controls === undefined) {
+    throw new Error("the guide drew no zones");
+  }
 
   expect(turning.backgroundColor).toBe(
     resolvedColour("--native-color-scrim", "backgroundColor"),
@@ -283,15 +289,19 @@ test("tints the iPhone's page-turning zones inside a dashed edge and leaves the 
 test.each<[TapZones, string[]]>([
   ["edges", ["Previous page", "Show the controls", "Next page"]],
   ["leftHand", ["Next page", "Menu", "Previous page"]],
-  ["lShape", ["Show the controls"]],
+  [
+    "lShape",
+    ["Previous page", "Previous page", "Show the controls", "Next page"],
+  ],
   ["off", ["Swipe to turn pages. A tap shows the controls."]],
 ])(
   "names the iPhone's zones in capsules that stay on the screen with %s",
   async (zones, names) => {
     await openGuide("ios", zones);
 
-    for (const name of names) {
-      const capsule = nameIn(zoneNamed(name));
+    expect(namesDrawn().map((name) => name.textContent.trim())).toEqual(names);
+    for (const capsule of namesDrawn()) {
+      const name = capsule.textContent.trim();
       const box = capsule.getBoundingClientRect();
       const style = getComputedStyle(capsule);
 
@@ -310,8 +320,8 @@ test.each<[TapZones, string[]]>([
 test("draws the iPhone's zones as wide as the zones under them", async () => {
   await openGuide("ios", "edges");
 
-  const widths = ["Previous page", "Show the controls", "Next page"].map(
-    (name) => zoneNamed(name).getBoundingClientRect().width,
+  const widths = zonesInOrder().map(
+    (zone) => zone.getBoundingClientRect().width,
   );
 
   expect(widths).toEqual(EDGE_COLUMNS.map((share) => share * PHONE.width));
@@ -319,12 +329,10 @@ test("draws the iPhone's zones as wide as the zones under them", async () => {
 
 test("draws no name in the zone behind the iPhone's card", async () => {
   await openGuide("ios", "lShape");
-  const bottom = [
-    ...document.querySelectorAll<HTMLElement>("[aria-hidden='true'] > div"),
-  ].at(-1);
 
-  expect(bottom?.checkVisibility()).toBe(true);
-  expect(bottom && nameIn(bottom).checkVisibility()).toBe(false);
+  expect(zonesInOrder()).toHaveLength(5);
+  expect(zonesInOrder().at(-1)?.checkVisibility()).toBe(true);
+  expect(namesDrawn()).toHaveLength(4);
 });
 
 test("stands the iPhone's guide card at the foot, with no badge and a round Got it across it", async () => {
@@ -342,17 +350,50 @@ test("stands the iPhone's guide card at the foot, with no badge and a round Got 
   ).toBeGreaterThanOrEqual(button.height / 2);
 });
 
-test("keeps Got it and the whole title on a small iPhone at the largest text", async () => {
-  document.documentElement.style.setProperty("--text-scale", "2");
-  await openGuide("ios", "edges");
-  await page.viewport(320, 568);
-  const box = card().getBoundingClientRect();
-  const button = page
-    .getByRole("button", { name: "Got it" })
-    .element()
-    .getBoundingClientRect();
+const SMALL_PHONES = [
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
+];
 
-  expect(box.top).toBeGreaterThanOrEqual(0);
-  expect(button.bottom).toBeLessThanOrEqual(568);
-  expect(button.height).toBeGreaterThanOrEqual(50);
-});
+test.each<[TapZones, number]>(
+  (
+    ["edges", "lShape", "off", "leftHand", "rightHand", "custom"] as const
+  ).flatMap((zones) =>
+    [1, 1.3, 2].map((scale): [TapZones, number] => [zones, scale]),
+  ),
+)(
+  "keeps every name of a zone and Got it clear of each other on a small iPhone with %s at %d times the text",
+  async (zones, scale) => {
+    document.documentElement.style.setProperty("--text-scale", String(scale));
+    await openGuide("ios", zones);
+    for (const size of SMALL_PHONES) {
+      await page.viewport(size.width, size.height);
+      const box = card().getBoundingClientRect();
+      const done = page
+        .getByRole("button", { name: "Got it" })
+        .element()
+        .getBoundingClientRect();
+      const names = namesDrawn().map((name) => name.getBoundingClientRect());
+
+      expect(names.length).toBeGreaterThan(0);
+      for (const [index, name] of names.entries()) {
+        expect(name.top).toBeGreaterThanOrEqual(0);
+        expect(name.left).toBeGreaterThanOrEqual(0);
+        expect(name.right).toBeLessThanOrEqual(size.width);
+        expect(name.bottom).toBeLessThanOrEqual(box.top);
+        for (const other of names.slice(index + 1)) {
+          expect(
+            name.right <= other.left ||
+              other.right <= name.left ||
+              name.bottom <= other.top ||
+              other.bottom <= name.top,
+          ).toBe(true);
+        }
+      }
+      expect(done.height).toBeGreaterThanOrEqual(50);
+      expect(done.top).toBeGreaterThanOrEqual(box.top);
+      expect(done.bottom).toBeLessThanOrEqual(box.bottom);
+      expect(box.bottom).toBeLessThanOrEqual(size.height);
+    }
+  },
+);

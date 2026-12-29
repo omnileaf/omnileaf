@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Hand, MousePointerClick } from "@lucide/svelte";
 
-  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
     Card,
@@ -13,7 +12,11 @@
   import { keepsToastsAbovePageCard } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { readerGuideLook } from "./reader-guide-look.ts";
+  import {
+    type GuideNamePlace,
+    type GuideNamesStart,
+    readerGuideLook,
+  } from "./reader-guide-look.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import type { TapZones } from "./reader-settings.svelte.ts";
   import {
@@ -25,7 +28,6 @@
     RIGHT_HAND_ZONES,
     TAP_ZONE_POSITIONS,
     type TapZoneMapping,
-    type TapZonePosition,
   } from "./tap-zone-mapping.ts";
   import { TAP_ZONE_ACTION_NAMES } from "./reader-names.ts";
   import {
@@ -144,27 +146,72 @@
     }
     return { title: edgeTitle, body: edgesBody };
   });
-  const L_SHAPE_SIDES = [undefined, "left", undefined, "right"] as const;
+  const L_SHAPE_PLACES = ["top", "left", "middle", "right"] as const;
 
-  function lShapeSide(index: number): string | undefined {
-    const side = L_SHAPE_SIDES[index];
-    return side === undefined ? undefined : look.sideNames[side];
+  interface ZoneNames {
+    readonly start: GuideNamesStart;
+    readonly names: readonly {
+      readonly place: GuideNamePlace;
+      readonly words: string;
+    }[];
   }
 
-  function columnName(position: TapZonePosition): string {
-    return position === "middle"
-      ? look.name
-      : cn(look.name, look.sideNames[position], look.columnName);
-  }
+  const zoneNames = $derived.by((): ZoneNames => {
+    if (isStrip) {
+      return {
+        start: "rows",
+        names: [
+          { place: "top", words: m.reader_scroll_up() },
+          { place: "alone", words: m.reader_show_controls() },
+        ],
+      };
+    }
+    if (mapping !== undefined) {
+      return {
+        start: "columns",
+        names: TAP_ZONE_POSITIONS.map((place) => ({
+          place,
+          words: TAP_ZONE_ACTION_NAMES[mapping[place]](),
+        })),
+      };
+    }
+    if (zones === "edges") {
+      return {
+        start: "columns",
+        names: edges.map(({ side, label }) => ({ place: side, words: label })),
+      };
+    }
+    if (zones === "lShape") {
+      return {
+        start: "rows",
+        names: L_SHAPE_PLACES.flatMap((place, index) => {
+          const zone = lShapeZones[index];
+          return zone === undefined
+            ? []
+            : [
+                {
+                  place,
+                  words:
+                    zone.kind === "turn"
+                      ? TURN_LABELS[zone.turn]()
+                      : m.reader_show_controls(),
+                },
+              ];
+        }),
+      };
+    }
+    return {
+      start: "middle",
+      names: [{ place: "alone", words: m.reader_guide_off_zone() }],
+    };
+  });
 
   const wording = $derived(isStrip ? stripWording : zoneWording);
 </script>
 
-{#snippet zoneName(words: string, className: string)}
-  {#if className === ""}
+{#snippet zoneName(words: string)}
+  {#if look.names === undefined}
     {words}
-  {:else}
-    <span class={className}>{words}</span>
   {/if}
 {/snippet}
 
@@ -182,7 +229,7 @@
           ? look.stripEndZone
           : [zone.isControls ? look.controlsZone : look.zone, "items-center"]}
       >
-        {@render zoneName(zone.label, look.name)}
+        {@render zoneName(zone.label)}
       </div>
     {/each}
   </div>
@@ -199,9 +246,9 @@
           mapping[position] === "controls" ? look.controlsZone : look.zone,
         ]}
       >
-        <span dir="auto" class={columnName(position)}>
-          {TAP_ZONE_ACTION_NAMES[mapping[position]]()}
-        </span>
+        {#if look.names === undefined}
+          <span dir="auto">{TAP_ZONE_ACTION_NAMES[mapping[position]]()}</span>
+        {/if}
       </div>
     {/each}
   </div>
@@ -213,7 +260,7 @@
   >
     {#each edges as zone (zone.side)}
       <div class={zone.isControls ? look.controlsEdgeZone : look.edgeZone}>
-        {@render zoneName(zone.label, columnName(zone.side))}
+        {@render zoneName(zone.label)}
       </div>
     {/each}
   </div>
@@ -235,14 +282,11 @@
             zone.place,
           ]}
         >
-          {@render zoneName(
-            TURN_LABELS[zone.turn](),
-            cn(look.name, lShapeSide(index)),
-          )}
+          {@render zoneName(TURN_LABELS[zone.turn]())}
         </div>
       {:else}
         <div class={look.controlsZone}>
-          {@render zoneName(m.reader_show_controls(), look.name)}
+          {@render zoneName(m.reader_show_controls())}
         </div>
       {/if}
     {/each}
@@ -253,46 +297,69 @@
     class={["pointer-events-none absolute inset-none flex", look.overlay]}
   >
     <div class={[look.offZone, "flex-1 items-center"]}>
-      {@render zoneName(m.reader_guide_off_zone(), look.name)}
+      {@render zoneName(m.reader_guide_off_zone())}
     </div>
   </div>
 {/if}
-<Card
-  role="note"
-  aria-labelledby={titleId}
-  class={[
-    "absolute inset-s-reader-side-start inset-e-reader-side-end flex flex-col py-lg shadow-reader-glass expanded:inset-x-none expanded:mx-auto expanded:inline-reader-guide-wide",
-    look.card,
-  ]}
-  {@attach keepsToastsAbovePageCard}
->
-  <CardHeader class={look.header}>
-    <div class="flex items-center gap-sm">
-      {#if look.hasBadge}
+{#if look.names === undefined}
+  {@render card()}
+{:else}
+  <div class={look.names.column}>
+    <div class={look.names.room[zoneNames.start]}></div>
+    <div aria-hidden="true" dir="ltr" class={look.names.list[zoneNames.start]}>
+      {#each zoneNames.names as { place, words } (place)}
         <span
-          class="flex items-center justify-center rounded-shadcn-control bg-chip block-reader-dense inline-reader-dense"
+          data-zone-name
+          dir="auto"
+          class={[look.names.name, look.names.places[place]]}
         >
-          {#if isTouch}
-            <Hand size={ICON_SIZE} aria-hidden="true" />
-          {:else}
-            <MousePointerClick size={ICON_SIZE} aria-hidden="true" />
-          {/if}
+          {words}
         </span>
-      {/if}
-      <CardTitle id={titleId} class={look.title}>
-        {wording.title}
-      </CardTitle>
+      {/each}
     </div>
-    <CardDescription class={look.body}>{wording.body}</CardDescription>
-  </CardHeader>
-  <CardFooter class="px-lg expanded:justify-end">
-    <Button
-      type="button"
-      {...look.doneButton}
-      class={look.done}
-      onclick={onDone}
-    >
-      {m.reader_guide_done()}
-    </Button>
-  </CardFooter>
-</Card>
+    <div class={look.names.gap}></div>
+    {@render card()}
+  </div>
+{/if}
+{#snippet card()}
+  <Card
+    role="note"
+    aria-labelledby={titleId}
+    class={[
+      "flex flex-col py-lg shadow-reader-glass expanded:inset-x-none expanded:mx-auto expanded:inline-reader-guide-wide",
+      look.place,
+      look.card,
+    ]}
+    {@attach keepsToastsAbovePageCard}
+  >
+    <CardHeader class={look.header}>
+      <div class="flex items-center gap-sm">
+        {#if look.hasBadge}
+          <span
+            class="flex items-center justify-center rounded-shadcn-control bg-chip block-reader-dense inline-reader-dense"
+          >
+            {#if isTouch}
+              <Hand size={ICON_SIZE} aria-hidden="true" />
+            {:else}
+              <MousePointerClick size={ICON_SIZE} aria-hidden="true" />
+            {/if}
+          </span>
+        {/if}
+        <CardTitle id={titleId} class={look.title}>
+          {wording.title}
+        </CardTitle>
+      </div>
+      <CardDescription class={look.body}>{wording.body}</CardDescription>
+    </CardHeader>
+    <CardFooter class={["px-lg expanded:justify-end", look.footer]}>
+      <Button
+        type="button"
+        {...look.doneButton}
+        class={look.done}
+        onclick={onDone}
+      >
+        {m.reader_guide_done()}
+      </Button>
+    </CardFooter>
+  </Card>
+{/snippet}

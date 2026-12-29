@@ -304,6 +304,7 @@
   --text-step-body--line-height: 1.5;
   --text-welcome-title: calc(1.75rem * var(--text-scale));
   --text-welcome-title--line-height: 1.2;
+  --text-iphone-empty: min(var(--native-text-empty), 11.5vw);
   --text-problem-title: calc(1.5rem * var(--text-scale));
   --text-problem-title--line-height: 1.25;
   --text-reading: calc(0.9375rem * var(--text-scale));
@@ -823,7 +824,32 @@
   );
   --spacing-reader-guide-upright: 22.375rem;
   --spacing-reader-guide-edge-labels: 12.5rem;
-  --spacing-reader-guide-name: calc(50vw - 1rem);
+  --spacing-reader-guide-names: calc(var(--spacing-safe-top) + 0.5rem);
+  --spacing-reader-guide-name-half: calc(
+    0.625rem * var(--shown-text-scale) + 0.5rem
+  );
+  --spacing-reader-guide-room-columns: calc(
+    var(--spacing-reader-guide-labels) - var(--spacing-reader-guide-names)
+  );
+  --spacing-reader-guide-room-rows: calc(
+    15dvh - var(--spacing-reader-guide-name-half) -
+      var(--spacing-reader-guide-names)
+  );
+  --spacing-reader-guide-room-middle: calc(
+    50dvh - var(--spacing-reader-guide-name-half) -
+      var(--spacing-reader-guide-names)
+  );
+  --spacing-reader-guide-names-columns: calc(
+    50dvh + var(--spacing-reader-guide-name-half) -
+      var(--spacing-reader-guide-labels)
+  );
+  --spacing-reader-guide-names-rows: calc(
+    35dvh + 2 * var(--spacing-reader-guide-name-half)
+  );
+  --spacing-reader-edge-start: calc(
+    var(--spacing-safe-start) + var(--spacing-md)
+  );
+  --spacing-reader-edge-end: calc(var(--spacing-safe-end) + var(--spacing-md));
   --spacing-reader-jump-progress: 7.5rem;
   --spacing-reader-shortcuts: 24rem;
   --spacing-reader-shortcuts-wide: 45rem;
@@ -885,6 +911,10 @@
   --spacing-up-next: 30rem;
   --spacing-page-problem: 16rem;
   --spacing-page-problem-android: 20rem;
+  --spacing-page-problem-iphone: 30ch;
+  --spacing-page-problem-block: calc(
+    max(var(--spacing-safe-top), var(--spacing-safe-bottom)) + 1rem
+  );
   --spacing-android-problem-gap: 1.25rem;
   --spacing-book-problem: 22rem;
   --spacing-book-problem-wide: 30rem;
@@ -1150,6 +1180,8 @@
   --animate-needle-sway: needle-sway var(--transition-duration-move)
     var(--ease-in-out);
   --animate-spin: spin var(--transition-duration-spin) var(--ease-steady)
+    infinite;
+  --animate-activity: spin var(--transition-duration-spin) var(--ease-activity)
     infinite;
   --animate-indicator-turn: indicator-turn
     var(--transition-duration-indicator-cycle) var(--ease-steady) infinite;
@@ -2599,6 +2631,17 @@
 
 @utility grid-strip-zones {
   grid-template-rows: 3fr 4fr 3fr;
+}
+
+@utility grid-guide-names {
+  grid-template-columns: auto auto;
+
+  @media (orientation: landscape) {
+    grid-template-columns: minmax(min-content, 1fr) auto minmax(
+        min-content,
+        1fr
+      );
+  }
 }
 
 @utility grid-l-zones {
