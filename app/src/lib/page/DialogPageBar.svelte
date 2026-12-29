@@ -17,10 +17,12 @@
     title,
     onBack,
     heading = $bindable(null),
+    class: className,
   }: {
     title: string;
     onBack: () => void;
     heading?: HTMLHeadingElement | null;
+    class?: string | undefined;
   } = $props();
 
   const ARROW_SIZE = 24;
@@ -30,6 +32,7 @@
   class={[
     ANDROID_TOP_APP_BAR,
     "sticky inset-bs-none z-series-bar flex flex-none items-center bg-background ps-xs",
+    className,
   ]}
 >
   <Tooltip label={m.reader_back()} {...UNDER_ANDROID_TOP_APP_BAR}>
