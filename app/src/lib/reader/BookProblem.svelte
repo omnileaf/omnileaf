@@ -25,6 +25,8 @@
   import { phoneOf } from "#lib/page/platform.ts";
   import {
     bookProblemLook,
+    EMPTY_BODY_TYPE,
+    EMPTY_TITLE_TYPE,
     KIT_BUTTON_ICON_SIZE,
     problemActionGroup,
   } from "#lib/page/problem-look.ts";
@@ -66,6 +68,18 @@
     media: "bg-transparent text-muted block-auto inline-auto",
     iconSize: 48,
     title: "text-native-empty/native-empty font-normal tracking-native-empty",
+  };
+  const IPHONE_FRAME = {
+    ...TODAYS_FRAME,
+    column: "px-lg pbe-xl",
+    stack: "gap-xl px-none text-wrap max-inline-full",
+    body: `${EMPTY_BODY_TYPE} text-balance max-inline-page-problem-iphone`,
+    media: "bg-transparent text-native-on-button-plain block-auto inline-auto",
+    title: `${EMPTY_TITLE_TYPE} text-balance`,
+  };
+  const FRAMES = {
+    android: ANDROID_PHONE_FRAME,
+    ios: IPHONE_FRAME,
   };
   const SAYINGS = {
     missing: {
@@ -118,11 +132,8 @@
   const showFile = $derived(showFileLabel(platform));
   const width = new WindowWidth();
   const look = $derived(bookProblemLook(platform, width.current));
-  const frame = $derived(
-    phoneOf(platform, width.current) === "android"
-      ? ANDROID_PHONE_FRAME
-      : TODAYS_FRAME,
-  );
+  const phone = $derived(phoneOf(platform, width.current));
+  const frame = $derived(phone === undefined ? TODAYS_FRAME : FRAMES[phone]);
   const actions = $derived(
     problemActionGroup(platform, width.current, TODAYS_PROBLEM_ACTIONS),
   );

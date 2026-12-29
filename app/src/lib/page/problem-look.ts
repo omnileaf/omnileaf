@@ -13,7 +13,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { type ActionGroupLook, actionGroupLook } from "./action-group.ts";
 import type { WidthClass } from "./breakpoints.ts";
-import { phoneOf } from "./platform.ts";
+import { phoneOf, type PhonePlatform } from "./platform.ts";
 
 export const KIT_BUTTON_ICON_SIZE = 20;
 
@@ -41,6 +41,7 @@ export interface BookProblemText {
   readonly lead: string;
   readonly cardTitle: string;
   readonly note: string;
+  readonly caption: string;
   readonly noticeTitle: string;
   readonly noticeBody: string;
 }
@@ -49,6 +50,7 @@ export interface BookProblemLook extends ProblemLook {
   readonly text: BookProblemText;
   readonly card: string;
   readonly chip: string;
+  readonly notice: string;
   readonly noticeTone: AlertTone;
   readonly hasKitIcons: boolean;
 }
@@ -77,6 +79,7 @@ const TODAYS_BOOK_PROBLEM_TEXT: BookProblemText = {
   lead: "text-body expanded:text-small",
   cardTitle: "text-body expanded:text-small",
   note: "text-small",
+  caption: "text-small",
   noticeTitle: "text-small font-semibold",
   noticeBody: "text-small",
 };
@@ -93,6 +96,7 @@ const ANDROID_PHONE_LOOK: BookProblemLook = {
     cardTitle:
       "text-native-group-heading/native-group-heading font-native-group-heading tracking-native-group-heading",
     note: ROW_SUBTITLE_TYPE,
+    caption: ROW_SUBTITLE_TYPE,
     noticeTitle:
       "text-native-notice-label/native-notice-label font-native-notice-label tracking-native-notice-label",
     noticeBody:
@@ -100,6 +104,36 @@ const ANDROID_PHONE_LOOK: BookProblemLook = {
   },
   card: "border-0 grouped:bg-android-container-highest",
   chip: "inline-flex items-center rounded-native-segment border-0 inset-ring inset-ring-native-button-outline-edge bg-transparent px-lg py-none text-native-button/native-button font-native-button tracking-native-button text-foreground min-block-native-button-small",
+  notice: "",
+  noticeTone: "warning",
+  hasKitIcons: true,
+};
+
+export const EMPTY_TITLE_TYPE =
+  "text-iphone-empty/native-empty font-native-empty-title tracking-native-empty";
+
+export const EMPTY_BODY_TYPE =
+  "text-iphone-empty/native-empty font-native-empty-body tracking-native-empty";
+
+const IPHONE_LOOK: BookProblemLook = {
+  ...TODAYS_LOOK,
+  iconSize: 41,
+  media: "bg-transparent block-auto inline-auto",
+  bookTitle:
+    "text-iphone-empty/native-empty font-bold tracking-native-empty text-balance",
+  text: {
+    lead: `${ROW_TITLE_TYPE} text-muted`,
+    cardTitle: `${ROW_TITLE_TYPE} font-semibold`,
+    note: ROW_SUBTITLE_TYPE,
+    caption:
+      "text-native-notice-body leading-native-notice-body tracking-native-notice-body",
+    noticeTitle: `${ROW_TITLE_TYPE} font-semibold`,
+    noticeBody: ROW_SUBTITLE_TYPE,
+  },
+  card: "",
+  chip: `rounded-full border-0 bg-ios-fill px-md py-xs font-regular ${ROW_SUBTITLE_TYPE}`,
+  notice:
+    "rounded-native-group border-transparent ios-grouped:rounded-native-group ios-grouped:bg-warning-soft",
   noticeTone: "warning",
   hasKitIcons: true,
 };
@@ -127,6 +161,11 @@ const PROBLEM_LOOKS = {
   windows: WINDOWS_LOOK,
 } satisfies Record<Platform, ProblemLook>;
 
+const PHONE_LOOKS: Readonly<Record<PhonePlatform, BookProblemLook>> = {
+  android: ANDROID_PHONE_LOOK,
+  ios: IPHONE_LOOK,
+};
+
 export function problemLook(platform: Platform): ProblemLook {
   return PROBLEM_LOOKS[platform];
 }
@@ -135,16 +174,18 @@ export function bookProblemLook(
   platform: Platform,
   width: WidthClass,
 ): BookProblemLook {
-  return phoneOf(platform, width) === "android"
-    ? ANDROID_PHONE_LOOK
-    : {
+  const phone = phoneOf(platform, width);
+  return phone === undefined
+    ? {
         ...problemLook(platform),
         text: TODAYS_BOOK_PROBLEM_TEXT,
         card: "",
         chip: "",
+        notice: "",
         noticeTone: "plain",
         hasKitIcons: false,
-      };
+      }
+    : PHONE_LOOKS[phone];
 }
 
 const WINDOWS_ACTION_GROUP: ActionGroupLook = {
