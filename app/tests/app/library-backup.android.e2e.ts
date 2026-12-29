@@ -49,6 +49,7 @@ import {
   withSampleLibraryOnDevice,
 } from "./files-sample-library.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
+import { typeInFocusedField } from "./focused-field.ts";
 import { followRestartedApp } from "./restarted-app.ts";
 import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 
@@ -1056,16 +1057,7 @@ function buttonStarting(name: string): Locator {
 const NEWER_FOLDER = "omnileaf-2099-01-02-0900.omnileaf-backup";
 const NEWER_FILE = "omnileaf-2099-01-01-0900.omnileaf-backup";
 
-const TYPE_THE_PASSWORD = `return (() => {
-  const field = document.querySelector("[role=dialog] input");
-  const setValue = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value",
-  ).set;
-  setValue.call(field, ${JSON.stringify(PASSWORD)});
-  field.dispatchEvent(new Event("input", { bubbles: true }));
-  return true;
-})();`;
+const PASSWORD_FIELD = "[role=dialog] input";
 
 /** Exports a library with a shelf, then leaves the test app as a new install that has never been opened. */
 async function exportThenReinstall(
@@ -1245,7 +1237,7 @@ describeOnEmulator("bringing a library back at first launch", (appSession) => {
               xpath("//*[@role='dialog']//input"),
               ANSWER_TIMEOUT_MS,
             );
-            await session.run(TYPE_THE_PASSWORD);
+            await typeInFocusedField(session, PASSWORD_FIELD, PASSWORD);
             await clickWhenShown(
               session,
               xpath("//*[@role='dialog']//button[normalize-space()='Open']"),
