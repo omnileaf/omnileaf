@@ -30,6 +30,7 @@ import {
 } from "./reader-book.ts";
 
 const TABLET = { width: 820, height: 1180 };
+const IOS_BAR_EDGE_PX = 16;
 const IOS_BAR_BUTTON_PX = 44;
 const ANDROID_TARGET_PX = 48;
 const ANDROID_BUTTON_PX = 40;
@@ -483,6 +484,21 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       ).toBeVisible();
     }
     expect(await blurOf(actions)).not.toBe(NO_BLUR);
+  });
+
+  test("keeps every floating bar 16 from an iPhone's edges", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "iPhones only");
+    await openBook(page);
+    const width = viewportOf(page).width;
+
+    const back = await boxOf(topBar(page).getByRole("link").first());
+    const actions = await boxOf(readerActions(page));
+
+    expect(back.x).toBeCloseTo(IOS_BAR_EDGE_PX, 0);
+    expect(width - (actions.x + actions.width)).toBeCloseTo(IOS_BAR_EDGE_PX, 0);
   });
 
   test("backs the iPhone's title with the page ground, blurred, from the top of the screen to below the bar", async ({

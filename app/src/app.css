@@ -1930,6 +1930,7 @@
   @variant ios {
     @variant max-medium {
       --spacing-title-gap: 0px;
+      --spacing-reader-bar-inline: 1rem;
     }
   }
 }

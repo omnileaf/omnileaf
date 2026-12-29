@@ -74,6 +74,7 @@ const PHONE_BOOK_TYPE = {
   ios: { size: "20px", tracking: "-0.45px", weight: "600" },
   android: { size: "22px", tracking: "normal", weight: "400" },
 } satisfies Record<PhonePlatform, PhoneType>;
+const IOS_BAR_EDGE_PX = 16;
 const PHONE_BUTTON_HEIGHT = { ios: 50, android: 40 } satisfies Record<
   PhonePlatform,
   number
@@ -481,6 +482,26 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
 
     await expect(check(page)).toHaveCount(0);
     await expect(upNext(page)).toHaveCSS("text-align", "start");
+  });
+
+  test("sets Back 16 from the edge and fills the play glyph on an iPhone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "iPhones only");
+    await openBook(page);
+
+    await turnPastTheEnd(page);
+    const back = page
+      .locator("[data-up-next]")
+      .getByRole("navigation")
+      .getByRole("link")
+      .first();
+
+    expect((await boxOf(back)).x).toBeCloseTo(IOS_BAR_EDGE_PX, 0);
+    await expect(
+      upNextCard(page).getByRole("link").first().locator("[data-icon='play']"),
+    ).toBeVisible();
   });
 
   test("sets the title and the stats in the phone's own type", async ({
