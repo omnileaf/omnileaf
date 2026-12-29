@@ -28,6 +28,7 @@ import {
   servePages,
   READER_MORE,
 } from "./reader-book.ts";
+import { isTabletSized } from "./reading-settings-tabs.ts";
 import type { WireBook } from "./series-shelf.ts";
 
 const PAGES = 30;
@@ -106,15 +107,18 @@ function jumpTrigger(page: Page): Locator {
     .getByRole("button", { name: "Jump to a book" });
 }
 
-function jumpList(page: Page): Locator {
-  return isWide(page)
+function jumpList(page: Page, isBesideThePage = isWide(page)): Locator {
+  return isBesideThePage
     ? page.getByRole("complementary", { name: "Jump to a book" })
     : page.getByRole("dialog", { name: "Jump to a book" });
 }
 
-async function openJumpList(page: Page): Promise<Locator> {
+async function openJumpList(
+  page: Page,
+  isBesideThePage = isWide(page),
+): Promise<Locator> {
   await pressControl(jumpTrigger(page));
-  const list = jumpList(page);
+  const list = jumpList(page, isBesideThePage);
   await expect(list).toBeVisible();
   await settle(list);
   return list;
@@ -381,19 +385,21 @@ for (const platform of ["android", "linux"] as const) {
     });
     testOnlyInItsWebview(platform);
 
-    test("sets every book's title in medium type, or the row's own on an Android phone, as the boards do", async ({
+    test("sets every book's title in medium type, or the row's own on Android, as the designs do", async ({
       page,
     }) => {
       await openBook(page);
-      const isAndroidPhone =
-        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
+      const isOnAndroid = platform === "android";
 
-      const list = await openJumpList(page);
+      const list = await openJumpList(
+        page,
+        isWide(page) || (isOnAndroid && isTabletSized(page)),
+      );
 
       for (const book of EIGHT_BOOKS) {
         await expect(list.getByText(book.title, { exact: true })).toHaveCSS(
           "font-weight",
-          isAndroidPhone ? "400" : "500",
+          isOnAndroid ? "400" : "500",
         );
       }
     });

@@ -6,7 +6,9 @@ export type ReadingSettingsTab = "Page" | "Controls" | "Session" | "Notes";
 
 const PHONE_PLATFORMS = ["android", "ios"];
 
-function isTabletSized({ width, height }: { width: number; height: number }) {
+/** Whether an app on Android takes the test's window for a tablet and not for a phone, whichever way it is held. */
+export function isTabletSized(page: Page): boolean {
+  const { width, height } = viewportOf(page);
   return Math.min(width, height) >= MEDIUM_MIN_WIDTH;
 }
 
@@ -21,13 +23,20 @@ export function readingSettingsTab(
   return readingSettingsTabs(page).getByRole("tab", { name, exact: true });
 }
 
+function platformShown(page: Page): Promise<string | null> {
+  return page.locator("html").getAttribute("data-platform");
+}
+
+/** Whether the page shown is the app on an Android tablet, which puts the reader's lists and settings beside the page. */
+export async function isOnAndroidTablet(page: Page): Promise<boolean> {
+  return (await platformShown(page)) === "android" && isTabletSized(page);
+}
+
 async function sortsIntoTabs(page: Page): Promise<boolean> {
-  const platform = await page.locator("html").getAttribute("data-platform");
-  const viewport = viewportOf(page);
   return (
-    (platform === "android" && isTabletSized(viewport)) ||
-    (viewport.width < MEDIUM_MIN_WIDTH &&
-      PHONE_PLATFORMS.includes(platform ?? ""))
+    (await isOnAndroidTablet(page)) ||
+    (viewportOf(page).width < MEDIUM_MIN_WIDTH &&
+      PHONE_PLATFORMS.includes((await platformShown(page)) ?? ""))
   );
 }
 

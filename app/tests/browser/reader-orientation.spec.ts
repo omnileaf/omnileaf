@@ -4,10 +4,8 @@ import { CommandFailure } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   expect,
-  MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
-  viewportOf,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -209,10 +207,9 @@ test.describe("reader orientation on Android", () => {
     await expect(orientation.showing("System")).toBeVisible();
   });
 
-  test("supports keyboard choices in the phone's menu and has accessible orientation feedback", async ({
+  test("supports keyboard choices in the menu and has accessible orientation feedback", async ({
     page,
   }) => {
-    test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's menu");
     await openReader(page);
     await openSettings(page);
     const orientation = orientationIn(page);
@@ -238,10 +235,10 @@ test.describe("reader orientation on Android", () => {
     expect(requests).toEqual(["followDevice", "portrait"]);
   });
 
-  test("supports keyboard choices and has accessible orientation feedback", async ({
+  test("supports keyboard choices on a phone held sideways and has accessible orientation feedback", async ({
     page,
   }) => {
-    test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "radio buttons");
+    await page.setViewportSize({ width: 844, height: 390 });
     await openReader(page);
     await openSettings(page);
     const orientation = orientationIn(page);
