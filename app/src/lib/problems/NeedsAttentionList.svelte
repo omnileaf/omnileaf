@@ -4,10 +4,11 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { whenInView } from "#lib/paging/in-view.ts";
 
-  import { attentionLook } from "./attention-look.ts";
+  import { attentionLook, IPHONE_ATTENTION_LOOK } from "./attention-look.ts";
   import type { Problem } from "./needs-attention.svelte";
   import type { Glyph } from "#lib/page/glyph.ts";
 
@@ -18,9 +19,9 @@
   } from "./problem-wording";
 
   const ICON_SIZE = 16;
-  const ANDROID_ICON_SIZE = 24;
   const ROWS_AT_A_TIME = 50;
   const ROWS_LEFT_BEFORE_MORE = 10;
+  const PHONE_ICON_SIZE = 24;
   const GLYPHS = {
     unplug: Unplug,
     "hard-drive": HardDrive,
@@ -52,12 +53,11 @@
 
   const listId = $props.id();
   const isAndroid = currentPlatform() === "android";
-  const look = attentionLook(currentPlatform());
   let rowsAllowed = $state(ROWS_AT_A_TIME);
   const drawn = $derived(problems.slice(0, rowsAllowed));
 
   function drawMoreFrom(index: number): Attachment<HTMLElement> | undefined {
-    const isNearEnd = index === drawn.length - ROWS_LEFT_BEFORE_MORE;
+    const isNearEnd = [ROWS_LEFT_BEFORE_MORE, 1].includes(drawn.length - index);
     if (!isNearEnd || drawn.length === problems.length) {
       return undefined;
     }
@@ -65,6 +65,10 @@
       rowsAllowed += ROWS_AT_A_TIME;
     });
   }
+  const iosPhone = new IosPhone();
+  const look = $derived(
+    iosPhone.isOn ? IPHONE_ATTENTION_LOOK : attentionLook(currentPlatform()),
+  );
 </script>
 
 {#snippet fixButton(
@@ -90,19 +94,25 @@
   {#each drawn as problem, index (keyOf(problem))}
     {const wording = $derived(problemWording(problem, context))}
     {const titleId = $derived(`${listId}-${String(index)}`)}
-    {const fixesBelow = $derived(isAndroid && wording.fixesBelow === true)}
+    {const fixesBelow = $derived(
+      iosPhone.isOn || (isAndroid && wording.fixesBelow === true),
+    )}
     <li
       {@attach drawMoreFrom(index)}
       class={[
         "flex",
-        fixesBelow ? "items-start" : "items-center",
+        fixesBelow && !iosPhone.isOn ? "items-start" : "items-center",
         fixesBelow ? (look.rowWithFixBelow ?? look.row) : look.row,
         rowClass,
       ]}
     >
-      <span aria-hidden="true" class={["flex shrink-0", look.icon]}>
-        {#if isAndroid}
-          <Icon name={wording.icon} size={ANDROID_ICON_SIZE} />
+      <span
+        aria-hidden="true"
+        data-slot="item-media"
+        class={["flex shrink-0", look.icon]}
+      >
+        {#if isAndroid || iosPhone.isOn}
+          <Icon name={wording.icon} size={PHONE_ICON_SIZE} />
         {:else}
           {const ProblemGlyph = $derived(GLYPHS[wording.icon])}
           <ProblemGlyph size={ICON_SIZE} />

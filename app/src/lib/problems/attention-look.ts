@@ -1,5 +1,6 @@
 import type {
   ButtonLook,
+  ButtonSize,
   ButtonVariant,
 } from "#lib/components/ui/button/looks.ts";
 import {
@@ -7,10 +8,12 @@ import {
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { GROUP_PLATE } from "#lib/page/plates.ts";
 
 export interface AttentionFix {
   readonly look?: ButtonLook;
   readonly variant?: ButtonVariant;
+  readonly size?: ButtonSize;
   readonly class: string;
   /** Where a fix sits under its words instead of beside them. */
   readonly belowClass?: string;
@@ -84,6 +87,16 @@ const ANDROID_LOOK: AttentionLook = {
   badge:
     "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-caption font-semibold text-on-danger min-block-lh min-inline-[1lh]",
   hasFoldedDot: false,
+};
+
+export const IPHONE_ATTENTION_LOOK: AttentionLook = {
+  ...TODAYS_LOOK,
+  list: `row-rules flex flex-col overflow-hidden ${GROUP_PLATE}`,
+  row: "gap-native-row-gap ps-native-row-start pe-native-row-end py-native-row-block",
+  icon: "items-center justify-center text-on-warning inline-native-row-lead",
+  title: ROW_TITLE_TYPE,
+  detail: ROW_SUBTITLE_MUTED_TYPE,
+  fix: { variant: "secondary", size: "small", class: "mbs-sm self-start" },
 };
 
 const ATTENTION_LOOKS = {

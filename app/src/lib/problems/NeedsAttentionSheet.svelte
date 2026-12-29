@@ -70,6 +70,7 @@
       : iosPhone.isOn
         ? "gap-lg pbe-sheet-bottom"
         : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom android:gap-lg android:px-none android:pbe-safe-bottom"}
+    phoneGround={iosPhone.isOn ? "grouped" : "plain"}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
     onDismiss={close}

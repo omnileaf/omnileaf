@@ -5,8 +5,12 @@ import {
   accessibilityViolations,
   boxOf,
   expect,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  setTextScale,
+  settle,
+  sidewaysOverflow,
   targetOf,
   test,
   tokenColour,
@@ -16,6 +20,8 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(6);
 const TOUCH_TARGET = 44;
+const PAGE_EDGE = 16;
+const SMALL_BUTTON = 28;
 const COMICS = {
   folder: {
     id: "5a4d1e00-0000-4000-8002-000000000002",
@@ -193,6 +199,69 @@ test.describe("Needs attention on an iPhone", () => {
     const list = page.getByRole("dialog", { name: "Needs attention" });
     await expect(list).toHaveAttribute("data-state", "open");
     await expect(list).toContainText("Comics isn’t there");
+  });
+
+  test("starts as far from the edge as every page's bar buttons", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const button = await boxOf(
+      topBar(page).getByRole("button", { name: /^Needs attention/ }),
+    );
+    const more = await boxOf(
+      topBar(page).getByRole("button", { name: "More" }),
+    );
+
+    expect(button.x).toBe(PAGE_EDGE);
+    expect(viewportOf(page).width - (more.x + more.width)).toBe(PAGE_EDGE);
+  });
+
+  test("lists each thing on a plate over a grey sheet, its fix a small grey button under the words", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await tap(topBar(page).getByRole("button", { name: /^Needs attention/ }));
+    const sheet = page.getByRole("dialog", { name: "Needs attention" });
+    await expect(sheet).toHaveAttribute("data-state", "open");
+    const list = sheet.getByRole("list");
+    const title = sheet.getByText("Comics isn’t there");
+    const detail = sheet.getByText("41 series hidden until it’s back");
+    const fix = sheet.getByRole("button", { name: "Find it" });
+
+    await expect(sheet).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-grouped-sheet"),
+    );
+    await expect(list).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-sheet-group"),
+    );
+    await expect(title).toHaveCSS("font-size", "17px");
+    await expect(detail).toHaveCSS("font-size", "15px");
+    await expect(fix).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-button-secondary"),
+    );
+    await settle(sheet);
+    const words = await boxOf(detail);
+    const button = await boxOf(fix);
+    expect(button.y).toBeGreaterThanOrEqual(words.y + words.height);
+    expect(button.x).toBe(words.x);
+    expect(button.height).toBe(SMALL_BUTTON);
+    expect((await targetOf(fix)).height).toBeGreaterThanOrEqual(TOUCH_TARGET);
+  });
+
+  test("keeps its list inside a narrow iPhone at the largest text", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.goto("/");
+    await tap(topBar(page).getByRole("button", { name: /^Needs attention/ }));
+    const sheet = page.getByRole("dialog", { name: "Needs attention" });
+    await expect(sheet).toHaveAttribute("data-state", "open");
+
+    expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
   });
 
   test("closes its list from a Close circle leading the sheet's bar", async ({

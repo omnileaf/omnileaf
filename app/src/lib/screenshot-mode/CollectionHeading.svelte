@@ -168,7 +168,8 @@
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
-      leading !== undefined && "grid grid-cols-folding-bar-leading",
+      leading !== undefined &&
+        "grid grid-cols-folding-bar-leading ps-page-start",
       pinnedRow === undefined && isBarFilled
         ? NATIVE_TOP_BAR.scrolled
         : "border-transparent",
