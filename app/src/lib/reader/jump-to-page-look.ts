@@ -81,6 +81,19 @@ const ON_ITS_SIDE: JumpToPageLook = {
   scrollsAsOne: true,
 };
 
+/** On its side the buttons stand in the title's row and the field scrolls under them, since iOS lays its keyboard over the sheet without shortening the window. */
+const IPHONE: JumpToPageLook = {
+  ...STACKED,
+  sheet:
+    "iphone-side:mbe-keyboard iphone-side:max-block-over-keyboard iphone-side:overflow-hidden iphone-side:pbe-sheet-foot-over-keyboard",
+  content:
+    "contents iphone-side:grid iphone-side:grid-cols-jump-to-page iphone-side:items-center iphone-side:gap-md iphone-side:min-block-none",
+  title: `${STACKED.title} iphone-side:col-start-1 iphone-side:row-start-1`,
+  form: `${STACKED.form} iphone-side:contents`,
+  field: `${STACKED.field} iphone-side:col-span-2 iphone-side:row-start-2 iphone-side:overflow-y-auto iphone-side:p-xs`,
+  actions: `${STACKED.actions} iphone-side:col-start-2 iphone-side:row-start-1 iphone-side:flex-nowrap`,
+};
+
 export function jumpToPageLook(
   platform: Platform,
   {
@@ -91,6 +104,9 @@ export function jumpToPageLook(
     readonly isOnItsSide: boolean;
   },
 ): JumpToPageLook {
+  if (platform === "ios") {
+    return IPHONE;
+  }
   if (isOnItsSide) {
     return ON_ITS_SIDE;
   }
