@@ -59,6 +59,7 @@
   import { shortcut } from "#lib/shortcut.ts";
 
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
+  import OpenedFolderAdding from "#lib/reader/OpenedFolderAdding.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
   import { canSlidePageTurn } from "#lib/reader/page-flight.ts";
@@ -2416,6 +2417,31 @@
   );
   const isAndroidPhone = $derived(readerPhone === "android");
 
+  let folderAdding: { add: () => void } | undefined = $state();
+  let isOpenedFolderAdded = $state(false);
+  let isOutsideAnnounced = $state(false);
+
+  $effect(() => {
+    if (isOffPages) {
+      isOutsideAnnounced = true;
+    }
+  });
+
+  /** The strip card waits for an answer over the same page, so the notice comes once it has one. */
+  const showsOutsideNotice = $derived(
+    !book.isInLibrary && !isOpenedFolderAdded && !isStripFoundDue,
+  );
+  const outsideNoticePlace = $derived(
+    chrome.spans || chrome.isCommandBar
+      ? [
+          "inset-s-page-start",
+          isStripShown && chrome.spans
+            ? "inset-e-reader-beside-scrubber"
+            : "inset-e-page-end",
+        ]
+      : "inset-x-none",
+  );
+
   function slidesPages(): boolean {
     return canSlidePageTurn(look.pageTurn, animations, readerPhone);
   }
@@ -3101,9 +3127,6 @@
       }
     }}
   >
-    {#if !book.isInLibrary}
-      <OpenedOutsideLibrary {platform} />
-    {/if}
     {#if previewingSettings}
       <div
         aria-hidden="true"
@@ -3285,6 +3308,7 @@
                   : "inset-s-reader-bar-start inset-e-reader-bar-end inset-bs-reader-bar-top",
               ],
           returnPage !== undefined && "landscape:z-10",
+          showsOutsideNotice && isStripShown && !isOverlayOpen && "z-10",
           platform === "android" &&
             (headerSpansStatusBar
               ? "reader-header-status-clip"
@@ -3351,6 +3375,25 @@
             }}
           />
         </SharedTooltips>
+        {#if showsOutsideNotice}
+          <div
+            class={[
+              "absolute inset-bs-full mbs-md android:mbs-sm",
+              outsideNoticePlace,
+            ]}
+            style:--reader-bars-height="{commandBarHeight + footerHeight}px"
+          >
+            <OpenedOutsideLibrary
+              {platform}
+              isAnnounced={isOutsideAnnounced}
+              onAddFolder={platform === "android"
+                ? () => {
+                    folderAdding?.add();
+                  }
+                : undefined}
+            />
+          </div>
+        {/if}
       </header>
       {#if autoScroll !== "off" && !controls.isShown && !previewingSettings}
         <AutoScrollBar
@@ -3634,6 +3677,17 @@
           />
         </div>
       </div>
+    {/if}
+    {#if !book.isInLibrary && platform === "android"}
+      <OpenedFolderAdding
+        bind:this={folderAdding}
+        {notices}
+        usesStandIns={screenshotMode.isOn}
+        onAdded={() => {
+          isOpenedFolderAdded = true;
+          heading?.focus({ preventScroll: true });
+        }}
+      />
     {/if}
     <p role="status" class="sr-only">{announced}</p>
   </main>

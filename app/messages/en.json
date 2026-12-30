@@ -3532,6 +3532,7 @@
   "reader_opened_from_file_explorer": "Opened from File Explorer",
   "reader_opened_from_file_manager": "Opened from your file manager",
   "reader_opened_outside_library_body": "This file isn’t in your library.",
+  "reader_opened_outside_library_add_folder": "Add its folder",
   "reader_opens_title": "Files Omnileaf opens",
   "reader_opens_folders": "Folders of images",
   "reader_not_yet": "Not yet: CBR and RAR files.",

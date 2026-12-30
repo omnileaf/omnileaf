@@ -743,6 +743,7 @@ export const TOKEN_THEME = {
     "reader-bar-start",
     "reader-bar-top",
     "reader-bar-top-wide",
+    "reader-beside-scrubber",
     "reader-book-step",
     "reader-compact-settings",
     "reader-control",
