@@ -1,7 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
-import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  settle,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -51,9 +58,11 @@ async function openShortDrawer(page: Page): Promise<void> {
   await openSettings(page);
 }
 
+/** Waits for the frames the menu fades out over before it asks whether the menu has gone, as a WebKit just started can draw none for seconds. */
 async function choose(page: Page, name: string): Promise<void> {
   await setting(page).click();
   await page.getByRole("option", { name, exact: true }).click();
+  await framesPassed(page);
   await expect(filterMenu(page)).toHaveCount(0);
 }
 
