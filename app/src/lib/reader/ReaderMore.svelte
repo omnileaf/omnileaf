@@ -16,7 +16,6 @@
   } from "@lucide/svelte";
   import { Dialog, DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
   import type { Component } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -38,7 +37,6 @@
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { paneArrowKeys } from "#lib/navigation/pane-arrow-keys.ts";
   import { rovingTabStop } from "#lib/navigation/roving-tab-stop.ts";
-  import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -132,7 +130,6 @@
     onOpenChange: (isOpen: boolean) => void;
   } = $props();
 
-  const isWide = new MediaQuery(EXPANDED_QUERY);
   const chrome = getReaderChrome();
   const floats = $derived(chrome.floats);
   const isOnPhone = $derived(chrome.isOnPhone);
@@ -270,7 +267,7 @@
   });
 </script>
 
-{#if isWide.current || floats || chrome.isCommandBar || chrome.isOnAndroidTablet}
+{#if chrome.windowWidth === "expanded" || floats || chrome.isCommandBar || chrome.isOnAndroidTablet}
   <DropdownMenu bind:open={isMenuOpen} {onOpenChange}>
     <DropdownMenuTrigger>
       {#snippet child({ props })}

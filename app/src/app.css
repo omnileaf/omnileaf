@@ -10,6 +10,16 @@
 @custom-variant linux (&:where([data-platform="linux"], [data-platform="linux"] *));
 @custom-variant touch (&:where([data-platform="android"], [data-platform="ios"], [data-platform="android"] *, [data-platform="ios"] *));
 @custom-variant desktop (&:where([data-platform="linux"], [data-platform="macos"], [data-platform="windows"], [data-platform="linux"] *, [data-platform="macos"] *, [data-platform="windows"] *));
+/* An iPhone held on its side, where the reader keeps the phone's form. */
+@custom-variant iphone-side {
+  @variant ios {
+    @variant max-medium {
+      @variant landscape {
+        @slot;
+      }
+    }
+  }
+}
 @custom-variant two-pane {
   @variant expanded {
     @slot;
@@ -402,6 +412,22 @@
   --spacing-reader-crop: 48dvh;
   --spacing-panel-actions: 31.375rem;
   --spacing-panel-side: 15rem;
+  --spacing-panel-beside-buttons: calc(
+    100% - 2 *
+      (
+        max(var(--spacing-safe-start), var(--spacing-safe-end)) +
+          var(--spacing-sm)
+      )
+  );
+  --spacing-panel-beside-buttons-top: calc(
+    var(--spacing-safe-top) + var(--spacing-sm)
+  );
+  --spacing-panel-beside-buttons-bottom: calc(
+    var(--spacing-safe-bottom) + var(--spacing-sm)
+  );
+  --spacing-notice-under-turned-bar: calc(
+    var(--spacing-safe-top) + var(--spacing-lg) + 2.375rem * var(--text-scale)
+  );
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
   --spacing-android-dialog-field: 15rem;
@@ -940,6 +966,9 @@
   --spacing-book-problem: 22rem;
   --spacing-book-problem-wide: 30rem;
   --spacing-damaged-book: 32.5rem;
+  --spacing-up-next-foot-on-its-side: calc(
+    var(--spacing-safe-bottom) + var(--spacing-md)
+  );
   --spacing-up-next-cover: 4.5rem;
   --spacing-up-next-cover-wide: 5rem;
   --spacing-up-next-check: 2.5rem;
@@ -1048,6 +1077,13 @@
     calc(var(--spacing-safe-bottom) - var(--spacing-md))
   );
   --spacing-keyboard: var(--keyboard-inset, 0px);
+  --spacing-over-keyboard: calc(
+    100dvh - var(--spacing-keyboard) - var(--spacing-sm)
+  );
+  --spacing-sheet-foot-over-keyboard: max(
+    var(--spacing-md),
+    calc(var(--spacing-safe-bottom) - var(--spacing-keyboard))
+  );
   --spacing-floating-lift: max(
     var(--spacing-floating-gap),
     calc(var(--spacing-keyboard) + var(--spacing-md))
@@ -2259,6 +2295,19 @@
   --width: var(--container-toast);
 }
 
+@utility toast-list-width-on-its-side {
+  --width: min(
+    calc(var(--container-toast) * var(--text-scale)),
+    calc(
+      100dvw - 2 *
+        (
+          max(var(--spacing-safe-start), var(--spacing-safe-end)) +
+            var(--spacing-md)
+        )
+    )
+  );
+}
+
 @utility toast-lets-taps-past-while-sliding {
   &[data-mounted="false"] {
     pointer-events: none;
@@ -2681,6 +2730,21 @@
 @utility grid-l-zones-under-the-middle {
   grid-template-columns: 3fr 4fr 3fr;
   grid-template-rows: 7fr 10fr 8fr;
+}
+
+@utility grid-cols-jump-to-page {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+@utility grid-cols-up-next-on-its-side {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+}
+
+@utility grid-cols-panel-beside-buttons {
+  grid-template-columns: minmax(0, 1fr) minmax(min-content, 14rem);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 
 @utility grid-cols-docked-panel {

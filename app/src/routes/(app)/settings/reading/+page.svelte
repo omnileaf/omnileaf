@@ -20,7 +20,7 @@
     SCREENS_PER_MINUTE,
   } from "#lib/reader/reader-settings.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { isPhoneOnItsSide, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone, phoneOf } from "#lib/page/platform.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
@@ -78,7 +78,10 @@
   const isIos = currentPlatform() === "ios";
   const cardRow = $derived(android.isOn || isIos ? "" : CARD_SWITCH);
   const isAndroid = currentPlatform() === "android";
-  const isOnPhone = $derived(isPhone(currentPlatform(), width.current));
+  const isOnPhone = $derived(
+    isPhone(currentPlatform(), width.current) ||
+      (currentPlatform() === "ios" && isPhoneOnItsSide("ios")),
+  );
   const isAndroidPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
   );

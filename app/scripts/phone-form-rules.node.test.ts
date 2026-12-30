@@ -85,31 +85,39 @@ test("moves no rule of the phone's form past one that can meet it in the same wi
   );
 });
 
-test("reads every part a page imports, but none that keeps its own form", async () => {
-  const root = mkdtempSync(join(tmpdir(), "phone-form-"));
-  onTestFinished(() => {
-    rmSync(root, { recursive: true });
-  });
-  mkdirSync(join(root, "src"));
-  const written = {
-    "Page.svelte": 'import "./Rail.svelte"; import "./look.ts"; page',
-    "Rail.svelte": 'import "./rail-look.ts"; const own = keepOwnForm(); rail',
-    "rail-look.ts": "railLook",
-    "look.ts": "look",
-  };
-  for (const [name, source] of Object.entries(written)) {
-    writeFileSync(join(root, "src", name), source);
-  }
+test.each([
+  { platform: "android", parts: ["Page.svelte", "look.ts"] },
+  {
+    platform: "ios",
+    parts: ["Page.svelte", "look.ts", "Rail.svelte", "rail-look.ts"],
+  },
+] as const)(
+  "reads every part a page imports on $platform, where only Android leaves out one that keeps its own form",
+  async ({ platform, parts }) => {
+    const root = mkdtempSync(join(tmpdir(), "phone-form-"));
+    onTestFinished(() => {
+      rmSync(root, { recursive: true });
+    });
+    mkdirSync(join(root, "src"));
+    const written = {
+      "Page.svelte": 'import "./Rail.svelte"; import "./look.ts"; page',
+      "Rail.svelte": 'import "./rail-look.ts"; const own = keepOwnForm(); rail',
+      "rail-look.ts": "railLook",
+      "look.ts": "look",
+    };
+    for (const [name, source] of Object.entries(written)) {
+      writeFileSync(join(root, "src", name), source);
+    }
 
-  const read = await sourcesOf([join(root, "src", "Page.svelte")], (name) =>
-    Promise.resolve(join(root, "src", name)),
-  );
+    const read = await sourcesOf(
+      platform,
+      [join(root, "src", "Page.svelte")],
+      (name) => Promise.resolve(join(root, "src", name)),
+    );
 
-  expect(read.split("\n")).toEqual([
-    written["Page.svelte"],
-    written["look.ts"],
-  ]);
-});
+    expect(read.split("\n")).toEqual(parts.map((name) => written[name]));
+  },
+);
 
 test("drops one selector of a list and keeps the others", () => {
   expect(
