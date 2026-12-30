@@ -28,7 +28,17 @@ const TODAYS_LOOK: ReportLook = {
   send: {
     look: "primary",
     class:
-      "flex items-center justify-center gap-sm rounded-shadcn-button px-lg text-body font-medium min-block-shadcn-button expanded:self-start ios:rounded-ios-button ios:font-semibold ios:min-block-ios-control macos:shadow-raised linux:shadow-raised desktop:px-md desktop:text-label",
+      "flex items-center justify-center gap-sm rounded-shadcn-button px-lg text-body font-medium min-block-shadcn-button expanded:self-start macos:shadow-raised linux:shadow-raised desktop:px-md desktop:text-label",
+  },
+};
+
+const IOS_LOOK: ReportLook = {
+  card: "",
+  field:
+    "flex-none rounded-native-group border-0 bg-transparent px-lg text-native-row-title block-auto min-block-native-row focus-visible:-outline-offset-2 aria-invalid:text-danger",
+  send: {
+    variant: "primary",
+    class: "flex items-center justify-center gap-sm",
   },
 };
 
@@ -51,7 +61,7 @@ const FLUSH_LOOK: ReportLook = {
 
 const CARD_LOOKS = {
   android: TODAYS_LOOK,
-  ios: TODAYS_LOOK,
+  ios: IOS_LOOK,
   linux: TODAYS_LOOK,
   macos: TODAYS_LOOK,
   windows: WINDOWS_LOOK,

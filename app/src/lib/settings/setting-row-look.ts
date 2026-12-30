@@ -1,9 +1,9 @@
 import { RIPPLE } from "#lib/components/ui/ripple/press-ripple.ts";
 
 import type { AndroidListLook } from "./android-list-look.svelte.ts";
+import { IOS_ROW, IOS_WRAPPING_ROW } from "./ios-group-look.ts";
 
-export const ROW =
-  "flex items-center gap-md px-lg py-md text-start inline-full min-block-touch-target";
+export const ROW = `flex items-center gap-md px-lg py-md text-start inline-full min-block-touch-target ${IOS_ROW} ${IOS_WRAPPING_ROW}`;
 
 export const ANDROID_ROW =
   "flex flex-wrap gap-x-lg gap-y-sm ps-lg pe-xl text-start text-body";

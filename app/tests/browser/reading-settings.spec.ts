@@ -56,6 +56,7 @@ test(
   { tag: "@native" },
   async ({ page, platform }) => {
     test.skip(platform === "android", "Android's choice dialog");
+    test.skip(platform === "ios", "the iPhone's choice page");
     await page.goto("/settings/reading");
 
     const mode = page.getByRole("combobox", {

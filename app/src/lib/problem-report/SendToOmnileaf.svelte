@@ -12,6 +12,12 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import {
+    IOS_GROUP,
+    IOS_GROUP_HEADING,
+    IOS_NOTE,
+    IOS_PLATE,
+  } from "#lib/settings/ios-group-look.ts";
 
   import { reportLook } from "./report-look.ts";
   import { CurrentReportRowsLook } from "./report-rows-look.ts";
@@ -24,6 +30,7 @@
   let { sharing }: { sharing: ReportSharing } = $props();
 
   const platform = currentPlatform();
+  const isIos = platform === "ios";
   const rowsLook = new CurrentReportRowsLook();
   const phone = new AndroidPhone();
   const look = $derived(reportLook(platform, rowsLook.current));
@@ -54,67 +61,20 @@
   />
 {/snippet}
 
-<div
-  class={[
-    "mbe-xs flex flex-col android:mbe-none",
-    phone.isOn ? "mbs-sm" : "mbs-lg",
-  ]}
->
-  <div class={["flex flex-col", phone.isOn ? "gap-xs" : "gap-sm", look.card]}>
-    {#if phone.isOn}
-      <OutlinedField
-        label={m.report_reply_email()}
-        labelFor={fieldId}
-        isInvalid={isAddressRefused}
-        isEmpty={sharing.replyTo === ""}
-      >
-        {@render replyField(OUTLINED_FIELD_CONTROL)}
-      </OutlinedField>
-    {:else}
-      <label for={fieldId} class="text-label font-medium">
-        {m.report_reply_email()}
-      </label>
-      {@render replyField(look.field, m.report_reply_email_placeholder())}
-    {/if}
+{#snippet refusal()}
+  {#if failure !== undefined && isAddressRefused}
     <p
-      id={hintId}
-      class={["text-muted", phone.isOn ? "px-lg text-caption" : "text-small"]}
+      id={refusalId}
+      role="alert"
+      class="flex items-start gap-xs text-small text-danger"
     >
-      {m.report_reply_email_hint()}
+      <CircleAlert size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+      {failureMessage(failure)}
     </p>
-    {#if failure !== undefined && isAddressRefused}
-      <p
-        id={refusalId}
-        role="alert"
-        class="flex items-start gap-xs text-small text-danger"
-      >
-        <CircleAlert size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-        {failureMessage(failure)}
-      </p>
-    {/if}
-  </div>
-  <div class={["flex flex-col", phone.isOn ? "mbs-lg" : "mbs-xl gap-sm"]}>
-    <Button
-      type="button"
-      {...look.send}
-      size={phone.isOn ? "large" : "regular"}
-      aria-describedby={noteId}
-      onClickPromise={() => sharing.share("send")}
-    >
-      {#if phone.isOn}
-        <Icon name="send" size={PHONE_ICON_SIZE} />
-      {:else}
-        <Send size={ICON_SIZE} aria-hidden="true" />
-      {/if}
-      {m.report_send()}
-    </Button>
-    <p
-      id={noteId}
-      class={["text-small text-muted", phone.isOn ? "mbs-sm pbe-sm" : "mbs-md"]}
-    >
-      {m.report_send_note()}
-    </p>
-  </div>
+  {/if}
+{/snippet}
+
+{#snippet sendFailure()}
   <div role="alert">
     {#if failure !== undefined && !isAddressRefused}
       <Alert
@@ -127,4 +87,89 @@
       </Alert>
     {/if}
   </div>
-</div>
+{/snippet}
+
+{#if isIos}
+  <div class={IOS_GROUP}>
+    <label for={fieldId} class={IOS_GROUP_HEADING}>
+      {m.report_reply_email()}
+    </label>
+    <div class={IOS_PLATE}>
+      {@render replyField(look.field, m.report_reply_email_placeholder())}
+    </div>
+    <p id={hintId} class={IOS_NOTE}>{m.report_reply_email_hint()}</p>
+    {@render refusal()}
+  </div>
+  <div class={IOS_GROUP}>
+    <Button
+      type="button"
+      {...look.send}
+      size="large"
+      aria-describedby={noteId}
+      onClickPromise={() => sharing.share("send")}
+    >
+      <Icon name="send" />
+      {m.report_send()}
+    </Button>
+    <p id={noteId} class={["text-center", IOS_NOTE]}>{m.report_send_note()}</p>
+    {@render sendFailure()}
+  </div>
+{:else}
+  <div
+    class={[
+      "mbe-xs flex flex-col android:mbe-none",
+      phone.isOn ? "mbs-sm" : "mbs-lg",
+    ]}
+  >
+    <div class={["flex flex-col", phone.isOn ? "gap-xs" : "gap-sm", look.card]}>
+      {#if phone.isOn}
+        <OutlinedField
+          label={m.report_reply_email()}
+          labelFor={fieldId}
+          isInvalid={isAddressRefused}
+          isEmpty={sharing.replyTo === ""}
+        >
+          {@render replyField(OUTLINED_FIELD_CONTROL)}
+        </OutlinedField>
+      {:else}
+        <label for={fieldId} class="text-label font-medium">
+          {m.report_reply_email()}
+        </label>
+        {@render replyField(look.field, m.report_reply_email_placeholder())}
+      {/if}
+      <p
+        id={hintId}
+        class={["text-muted", phone.isOn ? "px-lg text-caption" : "text-small"]}
+      >
+        {m.report_reply_email_hint()}
+      </p>
+      {@render refusal()}
+    </div>
+    <div class={["flex flex-col", phone.isOn ? "mbs-lg" : "mbs-xl gap-sm"]}>
+      <Button
+        type="button"
+        {...look.send}
+        size={phone.isOn ? "large" : "regular"}
+        aria-describedby={noteId}
+        onClickPromise={() => sharing.share("send")}
+      >
+        {#if phone.isOn}
+          <Icon name="send" size={PHONE_ICON_SIZE} />
+        {:else}
+          <Send size={ICON_SIZE} aria-hidden="true" />
+        {/if}
+        {m.report_send()}
+      </Button>
+      <p
+        id={noteId}
+        class={[
+          "text-small text-muted",
+          phone.isOn ? "mbs-sm pbe-sm" : "mbs-md",
+        ]}
+      >
+        {m.report_send_note()}
+      </p>
+    </div>
+    {@render sendFailure()}
+  </div>
+{/if}

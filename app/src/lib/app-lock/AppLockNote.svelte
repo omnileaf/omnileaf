@@ -38,5 +38,5 @@
     <p>{m.app_lock_note()}</p>
   </div>
 {:else}
-  <p class="text-footnote text-muted">{m.app_lock_note()}</p>
+  <p class="text-footnote text-muted ios-grouped:px-lg">{m.app_lock_note()}</p>
 {/if}

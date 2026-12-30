@@ -6,6 +6,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { ProblemReportPreview } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import IncludedRow from "./IncludedRow.svelte";
@@ -21,6 +22,7 @@
 
   const logId = $props.id();
   const rowsLook = new CurrentReportRowsLook();
+  const isIos = currentPlatform() === "ios";
   const phone = new AndroidPhone();
   let isLogShown = $state(false);
 
@@ -62,12 +64,15 @@
       hint={logHint}
     >
       {#snippet action()}
-        {#if report.log.length > 0 && phone.isOn}
+        {#if report.log.length > 0 && (phone.isOn || isIos)}
           <Button
             variant="plain"
             aria-expanded={isLogShown}
             aria-controls={logId}
-            class="shrink-0"
+            class={[
+              "shrink-0",
+              isIos && "native-target ms-auto -me-native-button-inline",
+            ]}
             onclick={() => {
               isLogShown = !isLogShown;
             }}

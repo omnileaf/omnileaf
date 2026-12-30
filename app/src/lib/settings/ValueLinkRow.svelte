@@ -2,8 +2,10 @@
   import { ChevronRight } from "@lucide/svelte";
 
   import { resolve } from "$app/paths";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
 
   const CHEVRON_SIZE = 18;
+  const textScale = new TextScale();
 
   let {
     route,
@@ -13,7 +15,12 @@
     route:
       | "/(app)/settings/general/opens-on"
       | "/(app)/settings/general/language"
-      | "/(app)/settings/general/time-format";
+      | "/(app)/settings/general/time-format"
+      | "/(app)/settings/library/tabs/opens-on"
+      | "/(app)/settings/advanced/keep-undo"
+      | "/(app)/settings/privacy/screenshot-mode/turn-off-after"
+      | "/(app)/settings/reading/reading-mode"
+      | "/(app)/settings/reading/tap-zones";
     label: string;
     value: string;
   } = $props();
@@ -21,11 +28,18 @@
 
 <a
   href={resolve(route)}
-  class="flex items-center gap-md py-xs ps-lg pe-md text-native-row-title/native-row-title tracking-native-row-title transition-control min-block-native-row active:bg-native-row-pressed"
+  class="flex items-center gap-md py-native-row-block ps-native-row-start pe-native-row-end text-native-row-title/native-row-title tracking-native-row-title transition-control min-block-native-row active:bg-native-row-pressed"
 >
-  <span class="flex-auto wrap-anywhere min-inline-none">{label}</span>
-  <span class="shrink text-end wrap-anywhere text-muted min-inline-none">
-    {value}
+  <span
+    class={[
+      "flex flex-1 items-center justify-between gap-x-md min-inline-none",
+      textScale.isLarge && "flex-wrap",
+    ]}
+  >
+    <span class="flex-auto wrap-anywhere min-inline-none">{label}</span>
+    <span class="shrink text-end wrap-anywhere text-muted min-inline-none">
+      {value}
+    </span>
   </span>
   <ChevronRight
     size={CHEVRON_SIZE}

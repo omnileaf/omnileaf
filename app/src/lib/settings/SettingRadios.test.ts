@@ -38,14 +38,6 @@ const LOOKS: readonly RadioLook[] = [
     edgeOn: "--primary",
   },
   {
-    platform: "ios",
-    size: 16,
-    dot: 8,
-    edgeWidth: "1px",
-    edgeOff: "--input",
-    edgeOn: "--input",
-  },
-  {
     platform: "windows",
     size: 16,
     dot: 8,
@@ -115,6 +107,32 @@ for (const look of LOOKS) {
     );
   });
 }
+
+test("ticks the chosen row on iOS, with no ring, under a heading that names the list", async () => {
+  followCorePlatform("ios");
+  await render(SettingRadios, {
+    title: "Time format",
+    options: ["clock", "words"],
+    labels: { clock: "Clock", words: "Words" },
+    hints: { words: "As people say it" },
+    chosen: "clock",
+    onChoose: () => undefined,
+  });
+  const chosen = page.getByRole("radio", { name: "Clock", exact: true });
+  const other = page.getByRole("radio", { name: "Words", exact: true });
+
+  await expect
+    .element(page.getByRole("radiogroup", { name: "Time format" }))
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByRole("heading", { name: "Time format" }))
+    .toBeInTheDocument();
+  await expect.element(chosen).toBeChecked();
+  await expect.element(other).toHaveAccessibleDescription("As people say it");
+  expect(chosen.element().querySelectorAll("svg")).toHaveLength(1);
+  expect(other.element().querySelectorAll("svg")).toHaveLength(0);
+  expect(chosen.element().querySelector("[data-radio-mark]")).toBeNull();
+});
 
 test("draws the macos radio as a 16px field with a rim and a 4.8px dot in the accent", async () => {
   document.documentElement.dataset.platform = "macos";

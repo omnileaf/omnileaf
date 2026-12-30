@@ -20,6 +20,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { FLUSH_LIST, FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import SettingsGround from "#lib/settings/SettingsGround.svelte";
 
   import type { PageProps } from "./$types";
 
@@ -75,48 +76,57 @@
   );
 </script>
 
-<SectionHeading
-  title={m.your_reports_title()}
-  parent={{ route: "/(app)/settings/about", title: m.about_title() }}
-/>
-<div
-  class={[
-    "mbs-pane-gap flex flex-col android:mbs-none",
-    phone.isOn ? "gap-none" : "gap-sm",
-  ]}
->
-  <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>{intro}</p>
-  {#if yourReports.reports.length === 0}
-    <p class="text-detail">{m.your_reports_none()}</p>
-  {:else}
-    <ul
-      aria-label={m.your_reports_title()}
-      class={phone.isOn
-        ? FLUSH_LIST
-        : ["flex flex-col rounded-card", PLATED_LIST]}
+<SettingsGround>
+  <SectionHeading
+    title={m.your_reports_title()}
+    parent={{ route: "/(app)/settings/about", title: m.about_title() }}
+  />
+  <div
+    class={[
+      "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none",
+      phone.isOn ? "gap-none" : "gap-sm ios-grouped:gap-xl",
+    ]}
+  >
+    <p
+      class={[
+        phone.isOn ? FLUSH_NOTE : "text-detail text-muted",
+        "ios-grouped:px-lg ios-grouped:text-footnote",
+      ]}
     >
-      {#each yourReports.reports as report (report.code)}
-        <li
-          class="flex flex-col gap-2xs px-lg py-md min-block-touch-target android:justify-center android:gap-none android:min-block-native-row-two"
-        >
-          <span
-            class={[
-              "font-medium expanded:font-semibold android:text-body android:font-regular android:tracking-native-row-title",
-              IOS_ROW_TITLE_TYPE,
-            ]}
+      {intro}
+    </p>
+    {#if yourReports.reports.length === 0}
+      <p class="text-detail ios-grouped:px-lg">{m.your_reports_none()}</p>
+    {:else}
+      <ul
+        aria-label={m.your_reports_title()}
+        class={phone.isOn
+          ? FLUSH_LIST
+          : ["flex flex-col rounded-card", PLATED_LIST]}
+      >
+        {#each yourReports.reports as report (report.code)}
+          <li
+            class="flex flex-col gap-2xs px-lg py-md min-block-touch-target android:justify-center android:gap-none android:min-block-native-row-two ios-grouped:justify-center ios-grouped:gap-none ios-grouped:py-native-row-block ios-grouped:min-block-native-row-two"
           >
-            {madeAt.format(report.madeAtMs)}
-          </span>
-          <span
-            class={[
-              "text-detail text-muted android:text-native-row-subtitle",
-              IOS_ROW_SUBTITLE_TYPE,
-            ]}
-          >
-            {reportLine(report)}
-          </span>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</div>
+            <span
+              class={[
+                "font-medium expanded:font-semibold android:text-body android:font-regular android:tracking-native-row-title",
+                IOS_ROW_TITLE_TYPE,
+              ]}
+            >
+              {madeAt.format(report.madeAtMs)}
+            </span>
+            <span
+              class={[
+                "text-detail text-muted android:text-native-row-subtitle",
+                IOS_ROW_SUBTITLE_TYPE,
+              ]}
+            >
+              {reportLine(report)}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+</SettingsGround>

@@ -31,6 +31,7 @@
 </script>
 
 <SettingRadios
+  repeatsPageTitle
   title={m.adult_content_title()}
   options={ADULT_TREATMENTS}
   {labels}

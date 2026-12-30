@@ -91,12 +91,12 @@
 <section aria-labelledby={headingId} class="flex flex-col gap-sm">
   <h2
     id={headingId}
-    class="text-footnote font-semibold text-muted touch:max-medium:px-xs touch:medium:text-label"
+    class="text-footnote font-semibold text-muted touch:max-medium:px-xs touch:medium:text-label ios-grouped:px-lg ios-grouped:text-native-row-title/native-row-title ios-grouped:font-native-tile-title ios-grouped:tracking-native-row-title"
   >
     {m.crash_tests_title()}
   </h2>
   <ul
-    class="divide-y divide-border overflow-hidden rounded-list border border-border bg-card"
+    class="divide-y divide-border overflow-hidden rounded-list border border-border bg-card ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group"
   >
     {#each ROWS as row (row.test)}
       <li>
@@ -142,7 +142,9 @@
       </li>
     {/each}
   </ul>
-  <p class="mbs-xs text-detail text-muted touch:max-medium:px-xs">
+  <p
+    class="mbs-xs text-detail text-muted touch:max-medium:px-xs ios-grouped:mbs-none ios-grouped:px-lg ios-grouped:text-footnote"
+  >
     {beforeSection}<a
       href={resolve("/(app)/settings/privacy")}
       class="font-semibold text-accent underline underline-offset-2"

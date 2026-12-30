@@ -20,7 +20,7 @@ import {
 
 const ABOUT_PAGE = "/settings/about";
 const ANDROID_ROW_HEIGHT = 72;
-const PHONE_ROW_HEIGHT = 64;
+const IOS_ROW_HEIGHT = 72;
 const PANE_ROW_HEIGHT = 56;
 const TOUCH_BUTTON_HEIGHT = 48;
 const ANDROID_BUTTON_HEIGHT = 40;
@@ -221,7 +221,7 @@ for (const platform of ["android", "ios"] as const) {
         version.getByRole("button", { name: "Copy version details" }),
       ).toBeVisible();
       const rowHeight =
-        platform === "android" ? ANDROID_ROW_HEIGHT : PHONE_ROW_HEIGHT;
+        platform === "android" ? ANDROID_ROW_HEIGHT : IOS_ROW_HEIGHT;
       expect(versionRow.height).toBe(rowHeight);
       expect(sourceRow.height).toBe(rowHeight);
       expect(button.height).toBe(

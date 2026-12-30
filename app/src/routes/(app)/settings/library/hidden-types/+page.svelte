@@ -116,7 +116,7 @@
     parent={{ route: "/(app)/settings/library", title: m.library_title() }}
   />
   {#if hiddenFileTypes.reading.kind === "failed"}
-    <div class="mbs-pane-gap android:mbs-none">
+    <div class="mbs-pane-gap ios:max-medium:mbs-sm android:mbs-none">
       <Alert
         tone="warning"
         icon={CircleAlert}
@@ -139,7 +139,7 @@
   {:else if hiddenFileTypes.reading.kind === "read"}
     {const types = $derived(hiddenFileTypes.reading.types)}
     <div
-      class="mbs-pane-gap flex flex-col gap-sm android:mbs-none android:gap-none"
+      class="mbs-pane-gap flex flex-col gap-sm ios:max-medium:mbs-sm android:mbs-none android:gap-none"
     >
       {#if types.length === 0}
         <p
@@ -147,13 +147,19 @@
           tabindex="-1"
           class={[
             "outline-none",
-            android.isOn ? FLUSH_NOTE : "text-detail text-muted",
+            android.isOn
+              ? FLUSH_NOTE
+              : "text-detail text-muted ios:px-lg ios:text-footnote",
           ]}
         >
           {m.hidden_file_types_none()}
         </p>
       {:else}
-        <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
+        <p
+          class={android.isOn
+            ? FLUSH_NOTE
+            : "text-detail text-muted ios:px-lg ios:text-footnote"}
+        >
           {m.hidden_file_types_intro()}
         </p>
         <ul

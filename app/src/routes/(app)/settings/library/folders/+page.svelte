@@ -10,5 +10,5 @@
     title={m.folder_guide_title()}
     parent={{ route: "/(app)/settings/library", title: m.library_title() }}
   />
-  <FolderGuide class="mbs-pane-gap android:mbs-none" />
+  <FolderGuide class="mbs-pane-gap ios:max-medium:mbs-sm android:mbs-none" />
 </GroupedGround>

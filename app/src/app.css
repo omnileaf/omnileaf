@@ -593,6 +593,7 @@
   --spacing-phone-row: 3.5rem;
   --spacing-list-row: 0.875rem;
   --spacing-action-row: 0.625rem;
+  --spacing-meter-legend: 0.625rem;
   --spacing-app-icon: 4.5rem;
   --spacing-pane-app-icon: 3.5rem;
   --spacing-pane: 2.5rem;
@@ -2341,6 +2342,24 @@
     visibility: hidden;
     font-weight: var(--font-weight-semibold);
   }
+}
+
+/* Carries a page's ground on to the window's edge, past the widest a page grows. */
+@utility ground-to-window-edge {
+  border-image: linear-gradient(
+      var(--color-native-grouped-ground),
+      var(--color-native-grouped-ground)
+    )
+    fill 0 / 0 / 0 100vw 0 0;
+
+  &:dir(rtl) {
+    border-image-outset: 0 0 0 100vw;
+  }
+}
+
+/* Starts words at the width of their longest one, so that a control moves under them before a word breaks. */
+@utility flex-longest-word {
+  flex: 1 1 min-content;
 }
 
 @utility row-rules {

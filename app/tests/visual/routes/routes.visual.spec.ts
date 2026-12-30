@@ -160,11 +160,16 @@ const ROUTE_STATES = {
   "settings-library": swept("library settings"),
   "settings-library-adult-content": swept("adult content settings"),
   "settings-library-tabs": swept("library tab settings"),
+  "settings-library-tabs-opens-on": sampleRoute(
+    "/settings/library/tabs/opens-on",
+  ),
   "settings-library-tags": swept("tag settings"),
   "settings-library-folders": swept("folder guide"),
   "settings-library-hidden-types": swept("hidden file types"),
   "settings-appearance": swept("appearance settings"),
   "settings-reading": swept("reading settings"),
+  "settings-reading-mode": sampleRoute("/settings/reading/reading-mode"),
+  "settings-reading-tap-zones": sampleRoute("/settings/reading/tap-zones"),
   "settings-accessibility": sampleRoute("/settings/accessibility"),
   "settings-general": swept("general settings"),
   "settings-general-language": swept("language settings"),
@@ -172,6 +177,7 @@ const ROUTE_STATES = {
   "settings-general-time-format": sampleRoute("/settings/general/time-format"),
   "settings-advanced": swept("advanced settings"),
   "settings-advanced-animations": swept("animation settings"),
+  "settings-advanced-keep-undo": sampleRoute("/settings/advanced/keep-undo"),
   "settings-backups": sampleRoute("/settings/backups", {
     backend: (platform) => sampleLibraryOn(platform, { backups: "recent" }),
   }),
@@ -205,6 +211,9 @@ const ROUTE_STATES = {
   "settings-privacy-app-lock": sampleRoute("/settings/privacy/app-lock"),
   "settings-privacy-permissions": swept("permissions"),
   "settings-privacy-screenshot-mode": swept("screenshot mode settings"),
+  "settings-privacy-screenshot-mode-turn-off-after": sampleRoute(
+    "/settings/privacy/screenshot-mode/turn-off-after",
+  ),
 } as const satisfies Record<Baseline, RouteState>;
 
 test.beforeEach(async ({ request, baseURL }) => {

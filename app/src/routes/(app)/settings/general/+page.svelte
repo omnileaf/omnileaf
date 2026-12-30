@@ -22,10 +22,13 @@
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
-  import { GROUP_PLATE } from "#lib/page/plates.ts";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import GroupedLinkRow from "#lib/settings/GroupedLinkRow.svelte";
   import GroupedSelectRow from "#lib/settings/GroupedSelectRow.svelte";
+  import {
+    IOS_GROUP_HEADING,
+    IOS_PLATE,
+  } from "#lib/settings/ios-group-look.ts";
   import ValueLinkRow from "#lib/settings/ValueLinkRow.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
@@ -68,10 +71,8 @@
 <GroupedGround>
   <SectionHeading title={m.general_title()} />
   {#if isIosPhone}
-    <div class="mbs-pane-gap flex flex-col gap-xl">
-      <div
-        class={`flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`}
-      >
+    <div class="mbs-pane-gap flex flex-col gap-xl ios:max-medium:mbs-sm">
+      <div class={IOS_PLATE}>
         <ValueLinkRow
           route="/(app)/settings/general/opens-on"
           label={m.general_opens_on()}
@@ -84,10 +85,10 @@
         />
       </div>
       <div class="flex flex-col gap-sm">
-        <h2 class="ps-lg text-native-row-title/native-row-title text-muted">
+        <h2 class={IOS_GROUP_HEADING}>
           {m.general_dates_and_numbers()}
         </h2>
-        <div class={`flex flex-col overflow-hidden ${GROUP_PLATE}`}>
+        <div class={IOS_PLATE}>
           <ValueLinkRow
             route="/(app)/settings/general/time-format"
             label={m.general_time_format()}
@@ -179,7 +180,7 @@
       />
     </div>
   {:else}
-    <div class="mbs-pane-gap flex flex-col gap-pane-gap">
+    <div class="mbs-pane-gap flex flex-col gap-pane-gap ios:max-medium:mbs-sm">
       <SettingRadios
         title={m.general_opens_on()}
         options={OPENING_PLACES}
@@ -190,7 +191,9 @@
           opensOn.choose(place);
         }}
       />
-      <div class="rounded-list border border-border bg-card">
+      <div
+        class="rounded-list border border-border bg-card ios:rounded-native-group ios:border-0 ios:bg-native-group"
+      >
         <a
           href={resolve("/(app)/settings/general/language")}
           class={[

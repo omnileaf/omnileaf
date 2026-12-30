@@ -495,7 +495,7 @@
 {/if}
 
 <div
-  class="mbs-pane-gap flex flex-col gap-pane-gap android:mbs-none android:gap-none two-pane:max-inline-section"
+  class="mbs-pane-gap flex flex-col gap-pane-gap ios:max-medium:mbs-sm android:mbs-none android:gap-none two-pane:max-inline-section"
 >
   <HomeFolder
     folders={folders.list}

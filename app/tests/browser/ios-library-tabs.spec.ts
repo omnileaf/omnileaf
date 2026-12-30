@@ -13,8 +13,6 @@ const CATEGORIES = [
 ] as LibraryCategory[];
 const DRAG_STEPS = 8;
 const INSIDE_THE_ROW = 2;
-const CHOICE_RADIO_INSET = 16;
-const CHOICE_CANCEL_HEIGHT = 52;
 const LIFT = 14;
 
 test.use({
@@ -151,47 +149,51 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
     expect(handle.x).toBeGreaterThan(more.x + more.width - 1);
   });
 
-  test("sets where the library opens as a grouped row with its value and a chevron", async ({
+  test("sets where the library opens as a grouped row with its value, on a plate as wide as the tabs'", async ({
     page,
   }) => {
-    const row = page.getByRole("button", { name: /^The library opens on/ });
+    const row = page.getByRole("link", { name: /^The library opens on/ });
+    const list = await boxOf(page.getByRole("list", { name: "Library tabs" }));
 
     await expect(row).toContainText("The tab used last");
-    expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
+    const box = await boxOf(row);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x).toBe(list.x);
+    expect(box.width).toBe(list.width);
   });
 
-  test("offers the tabs to open on and keeps the one chosen", async ({
+  test("offers the tabs that show on a page of their own and keeps the one chosen", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: /^The library opens on/ }).click();
-    const choices = page.getByRole("dialog", { name: "The library opens on" });
-    await choices.getByRole("radio", { name: "Manga" }).click();
-    await expect(choices).toBeHidden();
+    await page.getByRole("link", { name: /^The library opens on/ }).click();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("radio")).toHaveText([
+      "The tab used last",
+      "All",
+      "Reading",
+      "Manga",
+    ]);
+    await page.getByRole("radio", { name: "Manga" }).click();
+    await page.getByRole("link", { name: "Back to Library tabs" }).click();
 
     await expect(
-      page.getByRole("button", { name: /^The library opens on/ }),
-    ).toContainText("Manga");
+      page.getByRole("link", { name: "The library opens on Manga" }),
+    ).toBeVisible();
   });
 
-  test("keeps the choices' radios 16px in and Cancel in its own type, apart from Android's", async ({
+  test("shows All as chosen once the tab it opened on is hidden", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: /^The library opens on/ }).click();
-    const choices = page.getByRole("dialog", { name: "The library opens on" });
-    await expect(choices).toBeVisible();
-    const dialog = await boxOf(choices);
-    const cancel = choices.getByRole("button", { name: "Cancel" });
-    const radios = await choices.getByRole("radio").count();
-    expect(radios).toBeGreaterThan(CATEGORIES.length);
-    await expect(choices.locator("[data-radio-mark]")).toHaveCount(radios);
-    const marks = await choices.locator("[data-radio-mark]").all();
+    await page.evaluate(() => {
+      localStorage.setItem("omnileaf.libraryOpensOn", "new-chapters");
+    });
+    await page.goto("/settings/library/tabs/opens-on");
 
-    for (const mark of marks) {
-      expect((await boxOf(mark)).x - dialog.x).toBe(CHOICE_RADIO_INSET);
-    }
-    await expect(cancel).toHaveCSS("font-size", "17px");
-    await expect(cancel).toHaveCSS("font-weight", "600");
-    expect((await boxOf(cancel)).height).toBe(CHOICE_CANCEL_HEIGHT);
+    await expect(page.getByRole("radio", { name: "All" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "New chapters" })).toHaveCount(
+      0,
+    );
   });
 
   test("sets a tab's name in 17px row type, its detail in 15px, and Hidden as a plain word", async ({

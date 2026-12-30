@@ -5,12 +5,20 @@
   import { CHOICE_ROW } from "#lib/first-launch/choice-row.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import type { Glyph } from "#lib/page/glyph.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
   import {
     FLUSH_BLEED,
     FLUSH_HEADING,
   } from "#lib/settings/android-flush-look.ts";
+  import {
+    IOS_BARE_ROW,
+    IOS_GROUP,
+    IOS_GROUP_HEADING,
+    IOS_NOTE,
+    IOS_PLATE,
+  } from "#lib/settings/ios-group-look.ts";
 
   import { THEME_PREFERENCES, type ThemePreference } from "./theme";
   import { getThemeSetting } from "./theme.svelte";
@@ -82,37 +90,15 @@
       : LOOKS[placement],
   );
 
+  const isIosGroup = $derived(
+    currentPlatform() === "ios" && placement === "settings",
+  );
   const theme = getThemeSetting();
   const headingId = $props.id();
   const hintId = `${headingId}-hint`;
 </script>
 
-<section
-  data-settings-group
-  aria-labelledby={headingId}
-  class={[
-    placement !== "setup-row" && "flex flex-col",
-    look.section,
-    className,
-  ]}
->
-  {#if placement === "setup-row" && Icon !== undefined}
-    <span aria-hidden="true" class={CHOICE_ROW.icon}>
-      <Icon size={ICON_SIZE} />
-    </span>
-  {/if}
-  <h2 id={headingId} class={look.title}>
-    {title}
-  </h2>
-  {#if hint !== undefined}
-    <p
-      id={hintId}
-      aria-hidden={isHintShown ? undefined : "true"}
-      class={[look.hint, !isHintShown && "invisible"]}
-    >
-      {@render hint()}
-    </p>
-  {/if}
+{#snippet themes()}
   <SegmentedControl
     options={THEME_PREFERENCES}
     labels={THEME_LABELS}
@@ -125,4 +111,51 @@
       theme.choose(preference);
     }}
   />
-</section>
+{/snippet}
+
+{#if isIosGroup}
+  <section aria-labelledby={headingId} class={[IOS_GROUP, className]}>
+    <h2 id={headingId} class={IOS_GROUP_HEADING}>{title}</h2>
+    <div class={IOS_PLATE}>
+      <div class={IOS_BARE_ROW}>{@render themes()}</div>
+    </div>
+    {#if hint !== undefined}
+      <p
+        id={hintId}
+        aria-hidden={isHintShown ? undefined : "true"}
+        class={[IOS_NOTE, !isHintShown && "invisible"]}
+      >
+        {@render hint()}
+      </p>
+    {/if}
+  </section>
+{:else}
+  <section
+    data-settings-group
+    aria-labelledby={headingId}
+    class={[
+      placement !== "setup-row" && "flex flex-col",
+      look.section,
+      className,
+    ]}
+  >
+    {#if placement === "setup-row" && Icon !== undefined}
+      <span aria-hidden="true" class={CHOICE_ROW.icon}>
+        <Icon size={ICON_SIZE} />
+      </span>
+    {/if}
+    <h2 id={headingId} class={look.title}>
+      {title}
+    </h2>
+    {#if hint !== undefined}
+      <p
+        id={hintId}
+        aria-hidden={isHintShown ? undefined : "true"}
+        class={[look.hint, !isHintShown && "invisible"]}
+      >
+        {@render hint()}
+      </p>
+    {/if}
+    {@render themes()}
+  </section>
+{/if}

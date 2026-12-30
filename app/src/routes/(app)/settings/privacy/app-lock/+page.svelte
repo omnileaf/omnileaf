@@ -12,9 +12,12 @@
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import DependentSettings from "#lib/settings/DependentSettings.svelte";
+  import IosGroup from "#lib/settings/IosGroup.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import SettingsGround from "#lib/settings/SettingsGround.svelte";
   import SettingRadios from "#lib/settings/SettingRadios.svelte";
   import {
     ANDROID_CARD_SWITCH,
@@ -30,6 +33,7 @@
 
   const notices = getNotices();
   const android = androidListLook();
+  const isIos = currentPlatform() === "ios";
   const phone = new AndroidPhone();
   const setting = $derived(
     new AppLockSetting(data.appLock, APP_LOCK_CHANGES, {
@@ -51,62 +55,72 @@
   const lock = $derived(setting.lock);
 </script>
 
-<SectionHeading
-  title={m.app_lock_title()}
-  parent={{ route: "/(app)/settings/privacy", title: m.privacy_title() }}
-/>
-<div
-  class={[
-    "mbs-pane-gap flex flex-col android:mbs-none",
-    !android.isOn && "gap-xl",
-  ]}
->
-  <AppLockNote />
-  <section
-    data-settings-end={phone.isOn ? "" : undefined}
-    class={android.isOn ? ANDROID_SWITCH_CARD : SWITCH_CARD}
+{#snippet lockSwitch()}
+  <SettingSwitch
+    class={android.isOn ? ANDROID_CARD_SWITCH : isIos ? "" : CARD_SWITCH}
+    label={m.app_lock_switch()}
+    isOn={lock.isOn}
+    disabled={setting.isAsking}
+    onToggle={() => {
+      void (lock.isOn
+        ? setting.turnOff()
+        : setting.turnOn(m.app_lock_confirm_title()));
+    }}
+  />
+{/snippet}
+
+<SettingsGround>
+  <SectionHeading
+    title={m.app_lock_title()}
+    parent={{ route: "/(app)/settings/privacy", title: m.privacy_title() }}
+  />
+  <div
+    class={[
+      "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none",
+      !android.isOn && "gap-xl",
+    ]}
   >
-    <div
-      role={android.isOn ? "list" : undefined}
-      class={android.isOn ? "flex flex-col" : "contents"}
-    >
-      <div
-        role={android.isOn ? "listitem" : undefined}
-        class={android.isOn ? "flex flex-col" : "contents"}
+    <AppLockNote />
+    {#if isIos}
+      <IosGroup>{@render lockSwitch()}</IosGroup>
+    {:else}
+      <section
+        data-settings-end={phone.isOn ? "" : undefined}
+        class={android.isOn ? ANDROID_SWITCH_CARD : SWITCH_CARD}
       >
-        <SettingSwitch
-          class={android.isOn ? ANDROID_CARD_SWITCH : CARD_SWITCH}
-          label={m.app_lock_switch()}
-          isOn={lock.isOn}
-          disabled={setting.isAsking}
-          onToggle={() => {
-            void (lock.isOn
-              ? setting.turnOff()
-              : setting.turnOn(m.app_lock_confirm_title()));
+        <div
+          role={android.isOn ? "list" : undefined}
+          class={android.isOn ? "flex flex-col" : "contents"}
+        >
+          <div
+            role={android.isOn ? "listitem" : undefined}
+            class={android.isOn ? "flex flex-col" : "contents"}
+          >
+            {@render lockSwitch()}
+          </div>
+        </div>
+      </section>
+    {/if}
+    <DependentSettings isShown={lock.isOn}>
+      <div
+        data-settings-group={phone.isOn ? "" : undefined}
+        class={[android.isOn && "pbs-md"]}
+      >
+        <SettingRadios
+          title={m.app_lock_start()}
+          options={LOCK_DELAYS}
+          labels={{
+            immediately: m.app_lock_immediately(),
+            oneMinute: m.app_lock_start_one_minute(),
+            fiveMinutes: m.app_lock_start_five_minutes(),
+            thirtyMinutes: m.app_lock_start_thirty_minutes(),
+          }}
+          chosen={lock.lockAfter}
+          onChoose={(lockAfter: LockAfter) => {
+            void setting.chooseLockAfter(lockAfter);
           }}
         />
       </div>
-    </div>
-  </section>
-  <DependentSettings isShown={lock.isOn}>
-    <div
-      data-settings-group={phone.isOn ? "" : undefined}
-      class={[android.isOn && "pbs-md"]}
-    >
-      <SettingRadios
-        title={m.app_lock_start()}
-        options={LOCK_DELAYS}
-        labels={{
-          immediately: m.app_lock_immediately(),
-          oneMinute: m.app_lock_start_one_minute(),
-          fiveMinutes: m.app_lock_start_five_minutes(),
-          thirtyMinutes: m.app_lock_start_thirty_minutes(),
-        }}
-        chosen={lock.lockAfter}
-        onChoose={(lockAfter: LockAfter) => {
-          void setting.chooseLockAfter(lockAfter);
-        }}
-      />
-    </div>
-  </DependentSettings>
-</div>
+    </DependentSettings>
+  </div>
+</SettingsGround>

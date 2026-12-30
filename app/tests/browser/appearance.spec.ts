@@ -14,6 +14,9 @@ import {
 const OPTION_HEIGHT = 40;
 const TRACK_HEIGHT = 44;
 const TAP_OVERHANG = 3;
+const CHOICE_GAP_PX = 8;
+/** From a heading, or a note, to the choice inside its plate. */
+const IOS_CHOICE_GAP_PX = 20;
 
 const DEVICE_HINT = "Follows your device.";
 const PHONE_HINT = "Follows your phone.";
@@ -193,7 +196,8 @@ for (const platform of ["android", "ios", "linux"] as const) {
           0, 16, 8,
         ]);
       } else {
-        expect(gaps).toEqual([8, 8]);
+        const gap = platform === "ios" ? IOS_CHOICE_GAP_PX : CHOICE_GAP_PX;
+        expect(gaps).toEqual([gap, gap]);
       }
     });
   });

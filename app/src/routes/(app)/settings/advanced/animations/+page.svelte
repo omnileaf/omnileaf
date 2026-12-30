@@ -6,14 +6,16 @@
     getAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { isPointer } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
     FLUSH_FOOTER,
     FLUSH_NOTE,
   } from "#lib/settings/android-flush-look.ts";
+  import { IOS_NOTE, IOS_PLATE } from "#lib/settings/ios-group-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import SettingsGround from "#lib/settings/SettingsGround.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import type { PageProps } from "./$types";
@@ -23,6 +25,7 @@
 
   let { data }: PageProps = $props();
 
+  const isIos = currentPlatform() === "ios";
   const phone = new AndroidPhone();
 
   const animations = getAnimationsSetting();
@@ -63,53 +66,65 @@
   ]);
 </script>
 
-<SectionHeading
-  title={m.animations_title()}
-  parent={{ route: "/(app)/settings/advanced", title: m.advanced_title() }}
-/>
-<div
-  class={[
-    "mbs-pane-gap flex flex-col android:mbs-none",
-    phone.isOn ? "gap-none" : "gap-lg",
-  ]}
->
-  <p
-    class={phone.isOn ? FLUSH_NOTE : "text-body text-muted desktop:text-label"}
-  >
-    {m.animations_intro()}
-  </p>
+<SettingsGround>
+  <SectionHeading
+    title={m.animations_title()}
+    parent={{ route: "/(app)/settings/advanced", title: m.advanced_title() }}
+  />
   <div
-    class="flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card android:divide-y-0 android:overflow-visible android:border-0 android:bg-transparent"
+    class={[
+      "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none",
+      phone.isOn ? "gap-none" : "gap-lg ios:gap-xl",
+    ]}
   >
-    {#each groups as { group, label, description } (group)}
-      <SettingSwitch
-        bleeds
-        {label}
-        {description}
-        isOn={animations.isOn(group)}
-        onToggle={() => {
-          animations.turn(group, !animations.isOn(group));
-        }}
-      />
-    {/each}
+    <p
+      class={phone.isOn
+        ? FLUSH_NOTE
+        : isIos
+          ? IOS_NOTE
+          : "text-body text-muted desktop:text-label"}
+    >
+      {m.animations_intro()}
+    </p>
+    <div
+      class={isIos
+        ? IOS_PLATE
+        : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card android:divide-y-0 android:overflow-visible android:border-0 android:bg-transparent"}
+    >
+      {#each groups as { group, label, description } (group)}
+        <SettingSwitch
+          bleeds
+          {label}
+          {description}
+          isOn={animations.isOn(group)}
+          onToggle={() => {
+            animations.turn(group, !animations.isOn(group));
+          }}
+        />
+      {/each}
+    </div>
+    {#if phone.isOn}
+      <p class={["flex items-start gap-lg", FLUSH_FOOTER]}>
+        <Icon name="info" size={PHONE_NOTE_ICON_SIZE} class="shrink-0" />
+        <span class="min-inline-none">{m.animations_reduce_motion()}</span>
+      </p>
+      <p class={FLUSH_FOOTER}>{m.animations_page_turns()}</p>
+    {:else}
+      <p
+        class="flex items-start gap-sm text-footnote text-muted ios-grouped:-mbs-lg ios-grouped:px-lg"
+      >
+        <span aria-hidden="true" class="flex shrink-0 items-center block-lh">
+          <Info size={NOTE_ICON_SIZE} />
+        </span>
+        <span class="min-inline-none">
+          {onPointer
+            ? m.animations_reduce_motion_desktop()
+            : m.animations_reduce_motion()}
+        </span>
+      </p>
+      <p class="text-footnote text-muted ios-grouped:-mbs-lg ios-grouped:px-lg">
+        {m.animations_page_turns()}
+      </p>
+    {/if}
   </div>
-  {#if phone.isOn}
-    <p class={["flex items-start gap-lg", FLUSH_FOOTER]}>
-      <Icon name="info" size={PHONE_NOTE_ICON_SIZE} class="shrink-0" />
-      <span class="min-inline-none">{m.animations_reduce_motion()}</span>
-    </p>
-    <p class={FLUSH_FOOTER}>{m.animations_page_turns()}</p>
-  {:else}
-    <p class="flex items-start gap-sm text-footnote text-muted">
-      <span aria-hidden="true" class="flex shrink-0 items-center block-lh">
-        <Info size={NOTE_ICON_SIZE} />
-      </span>
-      <span class="min-inline-none">
-        {onPointer
-          ? m.animations_reduce_motion_desktop()
-          : m.animations_reduce_motion()}
-      </span>
-    </p>
-    <p class="text-footnote text-muted">{m.animations_page_turns()}</p>
-  {/if}
-</div>
+</SettingsGround>

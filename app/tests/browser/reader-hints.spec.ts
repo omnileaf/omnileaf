@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import {
   boxesOverlap,
   boxOf,
@@ -51,6 +52,15 @@ function resumeNotice(page: Page): Locator {
     .filter({ hasText: "Back on page 14" });
 }
 
+async function openGuideSettings(
+  page: Page,
+  platform: Platform | undefined,
+): Promise<void> {
+  await page.goto(
+    platform === "ios" ? "/settings/reading/tap-zones" : "/settings/reading",
+  );
+}
+
 function setting(page: Page, name: string): Locator {
   return page.getByRole("switch", { name });
 }
@@ -60,8 +70,9 @@ test.describe("the tap guide", { tag: "@native" }, () => {
 
   test("is on in Settings > Reader until turned off, and then a new book opens without it", async ({
     page,
+    platform,
   }) => {
-    await page.goto("/settings/reading");
+    await openGuideSettings(page, platform);
     await expect(setting(page, "Tap guide")).toBeChecked();
 
     await setting(page, "Tap guide").click();
@@ -72,8 +83,9 @@ test.describe("the tap guide", { tag: "@native" }, () => {
 
   test("plays once more from Replay the tap guide, even with the guide off", async ({
     page,
+    platform,
   }) => {
-    await page.goto("/settings/reading");
+    await openGuideSettings(page, platform);
     await setting(page, "Tap guide").click();
     await page.getByRole("button", { name: "Replay the tap guide" }).click();
     await expect(

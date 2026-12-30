@@ -17,6 +17,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import { LIST_PLATE } from "#lib/settings/grouped-rows-look.ts";
+  import { IOS_PLATE } from "#lib/settings/ios-group-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
@@ -38,8 +39,11 @@
   );
   const android = androidListLook();
   const isMacos = currentPlatform() === "macos";
+  const isIos = currentPlatform() === "ios";
   const CARD = "rounded-card border border-border bg-card";
-  const plate = $derived(android.isOn ? "" : isMacos ? LIST_PLATE : CARD);
+  const plate = $derived(
+    android.isOn ? "" : isMacos ? LIST_PLATE : isIos ? "" : CARD,
+  );
   const onPointer = $derived(isPointer(data.appInfo.platform));
 
   onMount(() => {
@@ -55,11 +59,11 @@
   {#if content.reading.kind === "read"}
     {const chosen = $derived(content.reading.value)}
     <div
-      class="mbs-pane-gap flex flex-col gap-pane-gap android:mbs-none android:gap-none macos:gap-lg"
+      class="mbs-pane-gap flex flex-col gap-pane-gap ios:max-medium:mbs-sm android:mbs-none android:gap-none macos:gap-lg"
     >
-      <div class="flex flex-col gap-sm macos:gap-lg">
+      <div class="flex flex-col gap-sm ios:gap-xl macos:gap-lg">
         <p
-          class="text-footnote text-muted android:max-medium:text-native-row-subtitle macos:text-native-button/native-button"
+          class="text-footnote text-muted ios:px-lg android:max-medium:text-native-row-subtitle macos:text-native-button/native-button"
         >
           {m.adult_content_intro()}
         </p>
@@ -74,7 +78,7 @@
       <div
         data-settings-group
         role={android.isOn ? "list" : undefined}
-        class={android.isOn ? FLUSH_LIST : undefined}
+        class={android.isOn ? FLUSH_LIST : isIos ? IOS_PLATE : undefined}
       >
         <div
           role={android.isOn ? "listitem" : undefined}

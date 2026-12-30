@@ -19,7 +19,7 @@ export const REPORT_LISTS = {
 
 export const REPORT_HEADINGS = {
   flush: FLUSH_LIST_HEADING,
-  card: "mbe-ways-heading-gap text-small font-semibold",
+  card: "mbe-ways-heading-gap text-small font-semibold ios-grouped:mbe-sm ios-grouped:px-lg ios-grouped:text-native-row-title/native-row-title ios-grouped:font-native-tile-title ios-grouped:tracking-native-row-title ios-grouped:text-muted",
 } satisfies Record<ReportRowsLook, string>;
 
 export class CurrentReportRowsLook {
