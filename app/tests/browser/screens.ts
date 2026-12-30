@@ -74,7 +74,6 @@ export interface Screen {
   readonly open: (page: Page, platform: Platform) => Promise<void>;
   readonly shows: readonly Shown[];
   readonly excusedIcons?: (platform: Platform) => string | undefined;
-  readonly hides?: string;
   /** A screen only an Android phone shows, which every other platform and width sends away. */
   readonly isAndroidPhoneOnly?: boolean;
 }
@@ -212,9 +211,6 @@ function emptiedFolderOn(platform: Platform): FakeBackend {
   };
 }
 
-/** The Needs attention control's own badge, overlap and icon faults are known and fixed on their own, so a screen about something else can leave it out. */
-const NEEDS_ATTENTION_CONTROL = '[aria-label^="Needs attention:"]';
-
 function libraryWithEmptiedFolderOn(platform: Platform): FakeBackend {
   return {
     ...sampleLibraryOn(platform),
@@ -228,6 +224,20 @@ function libraryWithEmptiedFolderOn(platform: Platform): FakeBackend {
     ],
     libraryHiddenSeriesCount: () => 1,
   };
+}
+
+/** The iPhone's warning triangle, whose count sits on the corner of its glass button as the designs draw it. */
+const IPHONE_ATTENTION_ICON =
+  '[data-title-bar] [aria-label^="Needs attention:"] > svg';
+
+function emptiedFolderIconsOffTheirLine(
+  platform: Platform,
+): string | undefined {
+  const excused = [
+    alertIconOffItsLine(platform),
+    platform === "ios" ? IPHONE_ATTENTION_ICON : undefined,
+  ].filter((selector) => selector !== undefined);
+  return excused.length > 0 ? excused.join(", ") : undefined;
 }
 
 /** The shared alert's icon sits 2px above its title's first line except on Android and Windows, a known offset fixed on its own. */
@@ -865,8 +875,7 @@ export const SCREENS: readonly Screen[] = [
       (page) => page.getByText(`${EMPTIED_FOLDER.name} looks empty`).first(),
     ]),
     backend: libraryWithEmptiedFolderOn,
-    excusedIcons: alertIconOffItsLine,
-    hides: NEEDS_ATTENTION_CONTROL,
+    excusedIcons: emptiedFolderIconsOffTheirLine,
   },
   sampleScreen("browse", "/browse", [heading(english.browse_title)]),
   sampleScreen("history", "/history", [
@@ -1451,11 +1460,6 @@ export async function visit(
 ): Promise<void> {
   await screen.prepare?.(page);
   await screen.open(page, platform);
-  if (screen.hides !== undefined) {
-    await page.addStyleTag({
-      content: `${screen.hides} { display: none !important; }`,
-    });
-  }
   for (const shown of screen.shows) {
     const locator = shown(page, platform);
     if (locator !== undefined) {

@@ -370,7 +370,7 @@ for (const count of BADGED_COUNTS) {
 }
 
 test.describe(
-  "Needs attention in the Library's top app bar on an Android tablet, which keeps its own look",
+  "Needs attention beside the Library's title on an Android tablet",
   { tag: "@native" },
   () => {
     test.use({ viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 } });
@@ -379,12 +379,18 @@ test.describe(
       test.skip(platform !== "android", "Android's tablet look");
     });
 
-    test("keeps its 16px warning icon", async ({ page }) => {
+    test("lays its count over the top end of a 24px warning icon, as on a phone", async ({
+      page,
+    }) => {
       await page.goto("/");
+      const icon = await boxOf(barButton(page).locator("svg, [data-icon]"));
+      const badge = barButton(page).locator("[data-slot=badge]");
+      const badgeBox = await boxOf(badge);
 
-      expect(
-        (await boxOf(barButton(page).locator("svg, [data-icon]"))).width,
-      ).toBeCloseTo(16, 0);
+      expect(icon.width).toBeCloseTo(ICON_SIZE, 0);
+      expect(badgeBox.x - icon.x).toBeCloseTo(ICON_SIZE / 2, 0);
+      expect(badgeBox.y - icon.y).toBeCloseTo(-2, 0);
+      await expectBadgeType(badge);
     });
   },
 );

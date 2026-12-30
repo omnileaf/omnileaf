@@ -64,14 +64,14 @@
           : "text-muted expanded:text-sidebar-ink",
       ]}
     >
-      <span class="relative flex items-center justify-center">
+      <span class="relative -m-2xs flex items-center justify-center p-2xs">
         <CircleAlert
           size={ICON_SIZE}
           class="block-sidebar-icon inline-sidebar-icon"
         />
         {#if look.hasFoldedDot}
           <span
-            class="absolute -inset-e-2xs -inset-be-2xs hidden rounded-full bg-accent ring-2 ring-sidebar block-active-dot inline-active-dot sidebar-hidden:block"
+            class="absolute inset-e-none inset-be-none hidden rounded-full bg-accent ring-2 ring-sidebar block-active-dot inline-active-dot sidebar-hidden:block"
           ></span>
         {/if}
       </span>
