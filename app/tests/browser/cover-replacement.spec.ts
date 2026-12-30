@@ -135,7 +135,10 @@ function coverIn(shown: Locator, cover: string): Locator {
   return shown.locator(`img[src$="/${cover}"]`);
 }
 
+/** Waits for the page to draw first, since a lazy cover is only asked for with the first frame drawn after it joins the page. */
 async function expectDrawn(cover: Locator): Promise<void> {
+  await cover.waitFor({ state: "attached" });
+  await framesPassed(cover.page());
   await expect
     .poll(() =>
       cover.evaluate(
