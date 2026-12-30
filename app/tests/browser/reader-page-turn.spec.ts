@@ -822,6 +822,7 @@ test("pans rather than turns after a double tap zooms the page in", async ({
   await page
     .getByRole("button", { name: /^(Show|Hide) the controls$/ })
     .dblclick();
+  await expect(page.getByText("200%", { exact: false })).toBeVisible();
   await expect(page.locator("[data-tap-zones]")).toHaveCSS(
     "touch-action",
     "manipulation",

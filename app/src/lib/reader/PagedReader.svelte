@@ -2488,6 +2488,7 @@
   };
 
   const readerPhone = $derived(phoneOf(platform, chrome.width));
+  /** Chromium can take a tap's touch-action only once its finger has lifted and then holds the next finger to it too, so a page that fits leaves both ways open there and the reader consumes its swipes. */
   const consumesSwipes = $derived(
     platform !== "ios" &&
       !isStripShown &&
@@ -3064,7 +3065,7 @@
         ? zoomLanding === "expected"
           ? "touch-none"
           : "touch-pinch-zoom"
-        : isPagePanning || pansOriginalAcross
+        : isPagePanning || pansOriginalAcross || consumesSwipes
           ? "touch-manipulation"
           : "touch-pan-y touch-pinch-zoom",
     ]}
