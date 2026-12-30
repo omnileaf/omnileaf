@@ -9,7 +9,12 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
-import { keepNotch, SIDEWAYS_SIZES, UPRIGHT } from "./iphone-sideways.ts";
+import {
+  expectReachable,
+  keepNotch,
+  SIDEWAYS_SIZES,
+  UPRIGHT,
+} from "./iphone-sideways.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
 const READING_LINE = 120;
@@ -188,6 +193,44 @@ for (const { name, from, to } of TURNS) {
         await settle(actions);
         const { y, height } = await boxOf(actions);
         expect(y + height).toBeLessThanOrEqual(size.height);
+      }
+    });
+
+    test("keeps the library's menu open and whole", async ({ page }) => {
+      await openLibrary(page, from);
+      await expect.poll(() => isUncovered(more(page))).toBe(true);
+      await more(page).click();
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+
+      for (const size of [to, from]) {
+        await page.setViewportSize(size);
+        await expect(menu).toHaveCount(1);
+        for (const entry of await menu.getByRole("menuitem").all()) {
+          await expect(entry).toBeInViewport({ ratio: 1 });
+        }
+      }
+    });
+
+    test("keeps the sheet of an entry in History open", async ({ page }) => {
+      await openAt(page, "/history", from);
+      const entryMore = page
+        .getByRole("main")
+        .getByRole("listitem")
+        .getByRole("button", { name: /^More/u })
+        .first();
+      await expect.poll(() => isUncovered(entryMore)).toBe(true);
+      await entryMore.click();
+      const sheet = page.getByRole("dialog");
+      await expect(sheet).toBeVisible();
+
+      for (const size of [to, from]) {
+        await page.setViewportSize(size);
+        await expect(sheet).toHaveCount(1);
+        await settle(sheet);
+        for (const button of await sheet.getByRole("button").all()) {
+          await expectReachable(button);
+        }
       }
     });
 
