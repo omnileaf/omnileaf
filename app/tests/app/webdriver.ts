@@ -422,23 +422,27 @@ export class Session {
   }
 
   private async currentContext(): Promise<string> {
-    return requireString(
-      await send(`${this.endpoint}/appium/context`, "GET"),
-      "context",
-    );
+    return requireString(await this.onContext("GET"), "context");
+  }
+
+  private async switchToContext(name: string): Promise<void> {
+    await this.onContext("POST", { name });
   }
 
   /** The Android driver hands the newer route on to its own server while native, which knows only the older one. */
-  private async switchToContext(name: string): Promise<void> {
+  private async onContext(
+    method: "GET" | "POST",
+    body?: object,
+  ): Promise<unknown> {
     try {
-      await send(`${this.endpoint}/appium/context`, "POST", { name });
+      return await send(`${this.endpoint}/appium/context`, method, body);
     } catch (error) {
       if (!(
         error instanceof WebDriverError && error.code === UNKNOWN_COMMAND
       )) {
         throw error;
       }
-      await send(`${this.endpoint}/context`, "POST", { name });
+      return send(`${this.endpoint}/context`, method, body);
     }
   }
 
