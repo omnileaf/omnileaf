@@ -40,7 +40,7 @@ export async function showReadingSettingsTab(
   await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
-/** One of the reader's settings, which an Android phone's sheet draws as a drop-down and every other window as radio buttons. */
+/** One of the reader's settings, which a phone's sheet mostly draws as a drop-down and every wider window as radio buttons. */
 export class ReaderChoice {
   readonly control: Locator;
   readonly #page: Page;

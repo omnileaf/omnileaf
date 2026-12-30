@@ -11,6 +11,7 @@
   import SettingChoice from "./SettingChoice.svelte";
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
   import SettingSlider from "./SettingSlider.svelte";
+  import { IPHONE_SHEET_ACTION } from "./iphone-sheet-look.ts";
   import { type SliderLayout, sliderLayoutLook } from "./slider-layout.ts";
 
   let {
@@ -74,7 +75,9 @@
 <Button
   type="button"
   variant="plain"
-  class="self-start android:max-medium:mbs-setting-grid-pad"
+  class={control === "segments"
+    ? IPHONE_SHEET_ACTION
+    : "self-start android:max-medium:mbs-setting-grid-pad"}
   onclick={() => {
     settings.useDefaultSpeed();
   }}

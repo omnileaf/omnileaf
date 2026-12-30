@@ -128,8 +128,8 @@ test("passes the brightness one step up when the Android phone slider takes an a
   });
 });
 
-test("keeps the round thumb on an iPhone", async () => {
-  await openSliders("ios");
+test("keeps the round thumb on Linux", async () => {
+  await openSliders("linux");
 
   expect(root().querySelector("[data-progress-thumb]")).toBeNull();
 });

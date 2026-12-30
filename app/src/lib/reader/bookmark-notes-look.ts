@@ -2,10 +2,18 @@ import type {
   ButtonLook,
   ButtonVariant,
 } from "#lib/components/ui/button/looks.ts";
+import {
+  ROW_SUBTITLE_TYPE,
+  ROW_TITLE_TYPE,
+} from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { phoneOf } from "#lib/page/platform.ts";
+import { phoneOf, type PhonePlatform } from "#lib/page/platform.ts";
 
+import {
+  IPHONE_SHEET_CARD,
+  IPHONE_SHEET_HEADING,
+} from "./iphone-sheet-look.ts";
 import { SHEET_ROW } from "./sheet-row-look.ts";
 
 interface TextButton {
@@ -68,11 +76,27 @@ const ANDROID_PHONE_LOOK: BookmarkNotesLook = {
   note: "text-detail tracking-normal",
 };
 
+const IPHONE_LOOK: BookmarkNotesLook = {
+  ...TODAYS_LOOK,
+  pane: "flex flex-col",
+  form: "mbe-xl flex flex-col gap-sm rounded-native-group bg-native-group p-list-row min-inline-none",
+  label: ROW_TITLE_TYPE,
+  heading: IPHONE_SHEET_HEADING,
+  list: IPHONE_SHEET_CARD,
+  row: "flex items-center gap-sm border-bs border-native-row-rule ps-list-row",
+  page: ROW_TITLE_TYPE,
+  note: ROW_SUBTITLE_TYPE,
+};
+
+const PHONE_LOOKS: Readonly<Record<PhonePlatform, BookmarkNotesLook>> = {
+  android: ANDROID_PHONE_LOOK,
+  ios: IPHONE_LOOK,
+};
+
 export function bookmarkNotesLook(
   platform: Platform,
   width: WidthClass,
 ): BookmarkNotesLook {
-  return phoneOf(platform, width) === "android"
-    ? ANDROID_PHONE_LOOK
-    : TODAYS_LOOK;
+  const phone = phoneOf(platform, width);
+  return phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone];
 }

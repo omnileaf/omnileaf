@@ -39,6 +39,12 @@
       : "",
   );
   const durationFormat = new Intl.NumberFormat(getLocale());
+  const help = $derived(
+    chrome.platform === "linux" ||
+      (control === "rows" && chrome.platform !== "ios")
+      ? m.reader_page_turn_help_short()
+      : m.reader_page_turn_help(),
+  );
   const labels = {
     instant: m.reader_page_turn_instant,
     fast: () =>
@@ -77,7 +83,7 @@
 {#if control === "rows"}
   <SheetChoiceRow {...select} label={m.reader_page_turn()} />
   <PageTurnPreview speed={chosen} {direction} isRow />
-  <p id="{id}-note" class={helper}>{m.reader_page_turn_help_short()}</p>
+  <p id="{id}-note" class={helper}>{help}</p>
 {:else}
   <div
     data-slot="setting-row"
@@ -96,9 +102,7 @@
     />
     <PageTurnPreview speed={chosen} {direction} />
     <p id="{id}-note" class={["col-span-full", helper]}>
-      {chrome.platform === "linux"
-        ? m.reader_page_turn_help_short()
-        : m.reader_page_turn_help()}
+      {help}
     </p>
   </div>
 {/if}

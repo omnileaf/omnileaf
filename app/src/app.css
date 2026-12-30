@@ -763,6 +763,7 @@
   --spacing-reader-sheet: 85dvh;
   --spacing-reader-sheet-grip: 0.625rem;
   --spacing-sheet-row: 3.75rem;
+  --spacing-sheet-row-ios: 3.375rem;
   --spacing-sheet-choice: 8.25rem;
   --spacing-sheet-choice-room: calc(
     var(--spacing-sheet-choice) * var(--shown-text-scale)
@@ -788,12 +789,17 @@
   --spacing-reader-guide: 11rem;
   --spacing-reader-guide-wide: 26rem;
   --spacing-reader-guide-labels: 10rem;
+  --spacing-reader-guide-foot: calc(var(--spacing-safe-bottom) + 1rem);
+  --spacing-reader-guide-foot-limit: calc(
+    100dvh - var(--spacing-safe-top) - 1rem - var(--spacing-reader-guide-foot)
+  );
   --spacing-reader-guide-limit: calc(
     100dvh - var(--spacing-safe-top) - var(--spacing-lg) -
       var(--spacing-native-reader-guide-card-end)
   );
   --spacing-reader-guide-upright: 22.375rem;
   --spacing-reader-guide-edge-labels: 12.5rem;
+  --spacing-reader-guide-name: calc(50vw - 1rem);
   --spacing-reader-jump-progress: 7.5rem;
   --spacing-reader-shortcuts: 24rem;
   --spacing-reader-shortcuts-wide: 45rem;
@@ -2843,6 +2849,15 @@
 
 @utility reader-progress-fill {
   inline-size: calc(var(--progress) * 100%);
+}
+
+/* The thumb of a slider in an iPhone's settings, as wide and tall as its switches' knob. */
+@utility reader-setting-thumb {
+  inset-inline-start: calc(
+    var(--progress) * (100% - var(--spacing-native-switch-knob-length))
+  );
+  block-size: var(--spacing-native-switch-knob);
+  inline-size: var(--spacing-native-switch-knob-length);
 }
 
 @utility reader-slider-root {

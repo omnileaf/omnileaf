@@ -10,6 +10,7 @@
     type SelectChoice,
     SelectMenu,
   } from "#lib/components/ui/select-menu/index.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
 
   import {
     SHEET_ROW,
@@ -18,6 +19,7 @@
     SHEET_ROW_NOTE,
   } from "./sheet-row-look.ts";
 
+  const CHEVRON_SIZE = 16;
   const ownId = $props.id();
 
   let {
@@ -47,6 +49,7 @@
     actions?: Snippet | undefined;
   } = $props();
 
+  const isIos = currentPlatform() === "ios";
   let trigger = $state<HTMLButtonElement | null>(null);
 
   const labelId = $derived(`${id}-label`);
@@ -100,8 +103,8 @@
         {disabled}
         aria-describedby={note === undefined ? describedBy : noteId}
         class={[
-          "group/sheet-choice flex ripple items-center justify-between gap-sm rounded-full bg-android-container-highest px-md py-icon-gap text-start text-label tracking-normal max-inline-full min-block-native-target focus-visible:outline-2 focus-visible:outline-accent",
-          !isCrowded && "min-inline-sheet-choice",
+          "group/sheet-choice flex ripple items-center justify-between gap-sm rounded-full bg-android-container-highest px-md py-icon-gap text-start text-label tracking-normal max-inline-full min-block-native-target focus-visible:outline-2 focus-visible:outline-accent ios:justify-end ios:rounded-control ios:bg-transparent ios:px-none ios:text-end ios:text-native-row-subtitle ios:leading-native-row-subtitle ios:tracking-native-row-subtitle ios:text-muted ios:min-inline-native-target",
+          !isCrowded && !isIos && "min-inline-sheet-choice",
         ]}
         {...triggerProps}
       >
@@ -110,9 +113,9 @@
         >
           {chosenLabel}
         </span><Icon
-          name="arrow-drop-down"
-          size={SHEET_ROW_ICON_SIZE}
-          class="shrink-0 android:duration-morph android:ease-emphasized android:group-aria-expanded/sheet-choice:rotate-180 android:motion-navigation:transition-transform"
+          name={isIos ? "chevron-right" : "arrow-drop-down"}
+          size={isIos ? CHEVRON_SIZE : SHEET_ROW_ICON_SIZE}
+          class="shrink-0 ios:rtl:-scale-x-100 android:duration-morph android:ease-emphasized android:group-aria-expanded/sheet-choice:rotate-180 android:motion-navigation:transition-transform"
         />
       </SelectPrimitive.Trigger>
       {@render actions?.()}
@@ -121,6 +124,7 @@
       {choices}
       aria-labelledby={labelId}
       align="end"
+      optionClass="ios:min-block-native-target"
       class="min-inline-(--bits-select-anchor-width) max-medium:border max-medium:border-border"
     />
   </SelectPrimitive.Root>

@@ -490,7 +490,7 @@ test("says under Lock progress which page is saved while it is on", async () => 
 
 test.each([
   ["android", TABLET],
-  ["ios", PHONE],
+  ["ios", TABLET],
   ["linux", PHONE],
 ] as const)("keeps %s's own rows at this width", async (platform, size) => {
   await openSheet({ platform, size, isLocked: true });

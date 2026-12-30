@@ -33,6 +33,11 @@
     type SheetSwitchRowLook,
     TODAYS_SWITCH_ROW,
   } from "./sheet-switch-row-look.ts";
+  import {
+    IPHONE_SHEET_CARD,
+    IPHONE_SHEET_HEADING,
+    IPHONE_SHEET_SWITCH_ROW,
+  } from "./iphone-sheet-look.ts";
   import SheetSwitchRow from "./SheetSwitchRow.svelte";
   import {
     getSmartFeatures,
@@ -40,7 +45,7 @@
   } from "./smart-features.svelte.ts";
 
   type HeadingLevel = "h2" | "h3";
-  type Size = "small" | "regular" | "flat";
+  type Size = "small" | "regular" | "flat" | "cards";
 
   let {
     heading,
@@ -82,6 +87,13 @@
       label: ANDROID_SHEET_SWITCH_ROW.label,
       description: ANDROID_SHEET_SWITCH_ROW.line,
     },
+    cards: {
+      section: "",
+      heading: IPHONE_SHEET_HEADING,
+      rows: IPHONE_SHEET_CARD,
+      label: IPHONE_SHEET_SWITCH_ROW.label,
+      description: IPHONE_SHEET_SWITCH_ROW.line,
+    },
   } satisfies Record<Size, Look>;
 
   const SWITCH_ROWS = {
@@ -92,6 +104,7 @@
       line: LOOKS.regular.description,
     },
     flat: ANDROID_SHEET_SWITCH_ROW,
+    cards: IPHONE_SHEET_SWITCH_ROW,
   } satisfies Record<Size, SheetSwitchRowLook>;
 
   const FLUSH_LOOK = {
@@ -122,7 +135,12 @@
       ? [FLUSH_ACTION_ROW, !allOff && TINTED, ROW_FOCUS_RING]
       : size === "flat"
         ? [SHEET_ACTION_ROW, allOffColour]
-        : [ROW, "inline-full", "gap-md", allOffColour],
+        : size === "cards"
+          ? [
+              IPHONE_SHEET_SWITCH_ROW.row,
+              allOff ? "text-faint" : "text-native-on-button-plain",
+            ]
+          : [ROW, "inline-full", "gap-md", allOffColour],
   );
   const fade = $derived(allOff && fadesWhenOff && DISABLED_ROW);
   const iconFade = $derived(allOff && fadesWhenOff && DISABLED_ICON);

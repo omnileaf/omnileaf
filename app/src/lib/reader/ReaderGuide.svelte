@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Hand, MousePointerClick } from "@lucide/svelte";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
     Card,
@@ -24,6 +25,7 @@
     RIGHT_HAND_ZONES,
     TAP_ZONE_POSITIONS,
     type TapZoneMapping,
+    type TapZonePosition,
   } from "./tap-zone-mapping.ts";
   import { TAP_ZONE_ACTION_NAMES } from "./reader-names.ts";
   import {
@@ -85,11 +87,17 @@
   );
   const edges = $derived([
     {
+      side: "left" as const,
       label: isReversed ? m.reader_next_page() : m.reader_previous_page(),
       isControls: false,
     },
-    { label: m.reader_show_controls(), isControls: true },
     {
+      side: "middle" as const,
+      label: m.reader_show_controls(),
+      isControls: true,
+    },
+    {
+      side: "right" as const,
       label: isReversed ? m.reader_previous_page() : m.reader_next_page(),
       isControls: false,
     },
@@ -136,8 +144,29 @@
     }
     return { title: edgeTitle, body: edgesBody };
   });
+  const L_SHAPE_SIDES = [undefined, "left", undefined, "right"] as const;
+
+  function lShapeSide(index: number): string | undefined {
+    const side = L_SHAPE_SIDES[index];
+    return side === undefined ? undefined : look.sideNames[side];
+  }
+
+  function columnName(position: TapZonePosition): string {
+    return position === "middle"
+      ? look.name
+      : cn(look.name, look.sideNames[position], look.columnName);
+  }
+
   const wording = $derived(isStrip ? stripWording : zoneWording);
 </script>
+
+{#snippet zoneName(words: string, className: string)}
+  {#if className === ""}
+    {words}
+  {:else}
+    <span class={className}>{words}</span>
+  {/if}
+{/snippet}
 
 {#if isStrip}
   <div
@@ -153,7 +182,7 @@
           ? look.stripEndZone
           : [zone.isControls ? look.controlsZone : look.zone, "items-center"]}
       >
-        {zone.label}
+        {@render zoneName(zone.label, look.name)}
       </div>
     {/each}
   </div>
@@ -170,7 +199,9 @@
           mapping[position] === "controls" ? look.controlsZone : look.zone,
         ]}
       >
-        <span dir="auto">{TAP_ZONE_ACTION_NAMES[mapping[position]]()}</span>
+        <span dir="auto" class={columnName(position)}>
+          {TAP_ZONE_ACTION_NAMES[mapping[position]]()}
+        </span>
       </div>
     {/each}
   </div>
@@ -180,9 +211,9 @@
     dir="ltr"
     class={["pointer-events-none absolute inset-none flex", look.overlay]}
   >
-    {#each edges as zone, index (index)}
+    {#each edges as zone (zone.side)}
       <div class={zone.isControls ? look.controlsEdgeZone : look.edgeZone}>
-        {zone.label}
+        {@render zoneName(zone.label, columnName(zone.side))}
       </div>
     {/each}
   </div>
@@ -204,10 +235,15 @@
             zone.place,
           ]}
         >
-          {TURN_LABELS[zone.turn]()}
+          {@render zoneName(
+            TURN_LABELS[zone.turn](),
+            cn(look.name, lShapeSide(index)),
+          )}
         </div>
       {:else}
-        <div class={look.controlsZone}>{m.reader_show_controls()}</div>
+        <div class={look.controlsZone}>
+          {@render zoneName(m.reader_show_controls(), look.name)}
+        </div>
       {/if}
     {/each}
   </div>
@@ -217,7 +253,7 @@
     class={["pointer-events-none absolute inset-none flex", look.overlay]}
   >
     <div class={[look.offZone, "flex-1 items-center"]}>
-      {m.reader_guide_off_zone()}
+      {@render zoneName(m.reader_guide_off_zone(), look.name)}
     </div>
   </div>
 {/if}

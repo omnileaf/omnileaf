@@ -213,7 +213,7 @@ function titleToWordsGap(): number {
 
 test.each<[Platform, number]>([
   ["android", 8],
-  ["ios", 6],
+  ["ios", 8],
   ["linux", 6],
 ])("leaves %s's guide words %ipx under the title", async (platform, gap) => {
   await openGuide(platform, "lShape");
@@ -255,4 +255,104 @@ test("keeps the dashed veil while tap zones are off on the other platforms", asy
   );
 
   expect(style.borderTopStyle).toBe("dashed");
+});
+
+function nameIn(zone: HTMLElement): HTMLElement {
+  const name = zone.firstElementChild;
+  if (!(name instanceof HTMLElement)) {
+    throw new Error("the zone drew no name");
+  }
+  return name;
+}
+
+test("tints the iPhone's page-turning zones inside a dashed edge and leaves the controls zone clear", async () => {
+  await openGuide("ios", "edges");
+  const turning = getComputedStyle(zoneNamed("Next page"));
+  const controls = getComputedStyle(zoneNamed("Show the controls"));
+
+  expect(turning.backgroundColor).toBe(
+    resolvedColour("--native-color-scrim", "backgroundColor"),
+  );
+  expect(controls.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect([turning.outlineStyle, controls.outlineStyle]).toEqual([
+    "dashed",
+    "dashed",
+  ]);
+});
+
+test.each<[TapZones, string[]]>([
+  ["edges", ["Previous page", "Show the controls", "Next page"]],
+  ["leftHand", ["Next page", "Menu", "Previous page"]],
+  ["lShape", ["Show the controls"]],
+  ["off", ["Swipe to turn pages. A tap shows the controls."]],
+])(
+  "names the iPhone's zones in capsules that stay on the screen with %s",
+  async (zones, names) => {
+    await openGuide("ios", zones);
+
+    for (const name of names) {
+      const capsule = nameIn(zoneNamed(name));
+      const box = capsule.getBoundingClientRect();
+      const style = getComputedStyle(capsule);
+
+      expect(style.backgroundColor, name).toBe(
+        resolvedColour("--native-color-menu", "backgroundColor"),
+      );
+      expect(style.fontSize, name).toBe("15px");
+      expect(style.fontWeight, name).toBe("600");
+      expect(box.left, name).toBeGreaterThanOrEqual(12);
+      expect(box.right, name).toBeLessThanOrEqual(PHONE.width - 12);
+      expect(box.bottom, name).toBeLessThan(card().getBoundingClientRect().top);
+    }
+  },
+);
+
+test("draws the iPhone's zones as wide as the zones under them", async () => {
+  await openGuide("ios", "edges");
+
+  const widths = ["Previous page", "Show the controls", "Next page"].map(
+    (name) => zoneNamed(name).getBoundingClientRect().width,
+  );
+
+  expect(widths).toEqual(EDGE_COLUMNS.map((share) => share * PHONE.width));
+});
+
+test("draws no name in the zone behind the iPhone's card", async () => {
+  await openGuide("ios", "lShape");
+  const bottom = [
+    ...document.querySelectorAll<HTMLElement>("[aria-hidden='true'] > div"),
+  ].at(-1);
+
+  expect(bottom?.checkVisibility()).toBe(true);
+  expect(bottom && nameIn(bottom).checkVisibility()).toBe(false);
+});
+
+test("stands the iPhone's guide card at the foot, with no badge and a round Got it across it", async () => {
+  await openGuide("ios", "lShape");
+  const box = card().getBoundingClientRect();
+  const done = page.getByRole("button", { name: "Got it" }).element();
+  const button = done.getBoundingClientRect();
+
+  expect(PHONE.height - box.bottom).toBeCloseTo(16, 0);
+  expect(card().querySelector("svg, [data-icon]")).toBeNull();
+  expect(button.height).toBeCloseTo(50, 0);
+  expect([button.left - box.left, box.right - button.right]).toEqual([17, 17]);
+  expect(
+    Number.parseFloat(getComputedStyle(done).borderTopLeftRadius),
+  ).toBeGreaterThanOrEqual(button.height / 2);
+});
+
+test("keeps Got it and the whole title on a small iPhone at the largest text", async () => {
+  document.documentElement.style.setProperty("--text-scale", "2");
+  await openGuide("ios", "edges");
+  await page.viewport(320, 568);
+  const box = card().getBoundingClientRect();
+  const button = page
+    .getByRole("button", { name: "Got it" })
+    .element()
+    .getBoundingClientRect();
+
+  expect(box.top).toBeGreaterThanOrEqual(0);
+  expect(button.bottom).toBeLessThanOrEqual(568);
+  expect(button.height).toBeGreaterThanOrEqual(50);
 });

@@ -1,14 +1,12 @@
 <script lang="ts">
   import { cn } from "#lib/components/cn.ts";
   import { Slider } from "#lib/components/ui/slider/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
 
-  import { ANDROID_PHONE_LOOK } from "./page-slider-look.ts";
   import ProgressSlider from "./ProgressSlider.svelte";
-
-  const ANDROID_ROOT = "flex flex-none touch-none select-none";
-  const ANDROID_INPUT = "block-touch-target";
+  import { PHONE_SETTING_SLIDERS } from "./setting-slider-look.ts";
 
   let {
     labelledBy,
@@ -28,20 +26,25 @@
     onChange: (value: number) => void;
   } = $props();
 
-  const android = new AndroidPhone();
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const phone = $derived(phoneOf(platform, width.current));
+  const look = $derived(
+    phone === undefined ? undefined : PHONE_SETTING_SLIDERS[phone],
+  );
 </script>
 
-{#if android.isOn}
+{#if look !== undefined}
   <ProgressSlider
-    look={ANDROID_PHONE_LOOK}
+    look={look.slider}
     {value}
     {min}
     {max}
     {step}
     dir={getTextDirection()}
     {labelledBy}
-    inputClass={ANDROID_INPUT}
-    class={cn(ANDROID_ROOT, className)}
+    inputClass={look.input}
+    class={cn(look.root, className)}
     {onChange}
   />
 {:else}

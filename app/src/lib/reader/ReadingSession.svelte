@@ -1,11 +1,14 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
+  import { IPHONE_SHEET_CARD } from "./iphone-sheet-look.ts";
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
   import {
     SESSION_DURATIONS,
@@ -26,6 +29,7 @@
   } = $props();
 
   const id = $props.id();
+  const isIos = currentPlatform() === "ios";
   const TIMER_ICON_SIZE = 20;
   const SECONDS_PER_MINUTE = 60;
   const TARGET = "min-block-touch-target min-inline-touch-target";
@@ -73,6 +77,21 @@
   });
 </script>
 
+{#snippet actionButton(
+  variant: "primary" | "secondary",
+  label: string,
+  onclick: () => void,
+)}
+  <Button
+    type="button"
+    {variant}
+    class="flex-1 min-block-native-target"
+    {onclick}
+  >
+    {label}
+  </Button>
+{/snippet}
+
 {#snippet timeLeft()}
   <Progress
     aria-label={m.reader_session_remaining()}
@@ -84,7 +103,34 @@
   />
 {/snippet}
 
-{#if control === "rows"}
+{#if control === "rows" && isIos}
+  <section aria-labelledby="{id}-session" class={IPHONE_SHEET_CARD}>
+    <h3 id="{id}-session" class={heading}>{m.reader_session_title()}</h3>
+    <div class="flex flex-col gap-md px-list-row py-lg">
+      <div class="flex flex-wrap items-center justify-between gap-x-md">
+        <span class={ROW_TITLE_TYPE}>{m.reader_session_timer()}</span>
+        <span
+          aria-hidden="true"
+          class="text-timer font-medium tracking-normal tabular-nums"
+        >
+          {clock}
+        </span>
+      </div>
+      {@render timeLeft()}
+    </div>
+    <SheetChoiceRow {...select} label={m.reader_session_duration()} />
+    <div
+      class="flex flex-wrap gap-sm border-bs border-native-row-rule p-list-row"
+    >
+      {@render actionButton("primary", actions[timer.phase](), () => {
+        timer.toggle();
+      })}
+      {@render actionButton("secondary", m.reader_session_reset(), () => {
+        timer.reset();
+      })}
+    </div>
+  </section>
+{:else if control === "rows"}
   <section aria-labelledby="{id}-session" class="flex flex-col">
     <h3 id="{id}-session" class={heading}>{m.reader_session_title()}</h3>
     <div

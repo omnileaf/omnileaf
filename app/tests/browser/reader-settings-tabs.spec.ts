@@ -74,11 +74,12 @@ const strip = {
 
 type Role = Parameters<Page["getByRole"]>[0];
 
-/** A `choice` is a drop-down in an Android phone's sheet and a group of radio buttons in an iPhone's. */
+/** `segmentsOn` names the one platform whose sheet draws this drop-down as a row of radio buttons instead. */
 interface Row {
-  readonly role: Role | "choice";
+  readonly role: Role;
   readonly name: string;
   readonly only?: "android" | "ios";
+  readonly segmentsOn?: "ios";
 }
 
 const PAGED_ROWS: Readonly<
@@ -87,9 +88,9 @@ const PAGED_ROWS: Readonly<
   Page: [
     { role: "combobox", name: "Preset" },
     { role: "button", name: "Save preset" },
-    { role: "choice", name: "Apply to" },
+    { role: "combobox", name: "Apply to" },
     { role: "combobox", name: "Reading mode" },
-    { role: "choice", name: "Page layout" },
+    { role: "combobox", name: "Page layout" },
     { role: "combobox", name: "Fit page to" },
     { role: "combobox", name: "Page filter" },
     { role: "button", name: "Rotate" },
@@ -101,12 +102,12 @@ const PAGED_ROWS: Readonly<
     { role: "switch", name: "Learn my reading speed" },
   ],
   Controls: [
-    { role: "choice", name: "Apply to" },
+    { role: "combobox", name: "Apply to" },
     { role: "combobox", name: "Tap zones" },
     { role: "combobox", name: "Page turn" },
     { role: "switch", name: "Volume keys turn pages", only: "android" },
-    { role: "choice", name: "Controls" },
-    { role: "choice", name: "Orientation", only: "android" },
+    { role: "combobox", name: "Controls" },
+    { role: "combobox", name: "Orientation", only: "android" },
     { role: "switch", name: "Keep the screen on" },
   ],
   Session: [
@@ -121,7 +122,7 @@ const PAGED_ROWS: Readonly<
 const STRIP_ROWS: typeof PAGED_ROWS = {
   Page: [
     { role: "combobox", name: "Preset" },
-    { role: "choice", name: "Apply to" },
+    { role: "combobox", name: "Apply to" },
     { role: "combobox", name: "Reading mode" },
     { role: "combobox", name: "Page filter" },
     { role: "button", name: "Rotate" },
@@ -130,11 +131,11 @@ const STRIP_ROWS: typeof PAGED_ROWS = {
     { role: "slider", name: "Brightness" },
   ],
   Controls: [
-    { role: "choice", name: "Apply to" },
-    { role: "choice", name: "Tap to scroll" },
-    { role: "choice", name: "Speed" },
+    { role: "combobox", name: "Apply to" },
+    { role: "combobox", name: "Tap to scroll" },
+    { role: "combobox", name: "Speed", segmentsOn: "ios" },
     { role: "switch", name: "Pause auto scroll at the end of a book" },
-    { role: "choice", name: "Orientation", only: "android" },
+    { role: "combobox", name: "Orientation", only: "android" },
     { role: "switch", name: "Keep the screen on" },
   ],
   Session: [
@@ -145,11 +146,10 @@ const STRIP_ROWS: typeof PAGED_ROWS = {
   ],
 };
 
-function roleOn(platform: string | undefined, { role }: Row): Role {
-  if (role === "choice") {
-    return platform === "ios" ? "group" : "combobox";
-  }
-  return platform === "ios" && role === "radiogroup" ? "group" : role;
+function roleOn(platform: string | undefined, { role, segmentsOn }: Row): Role {
+  return segmentsOn !== undefined && segmentsOn === platform
+    ? "radiogroup"
+    : role;
 }
 
 function sheet(page: Page): Locator {
@@ -337,19 +337,14 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
   test.describe("with a paged book", () => {
     test.use({ backend: paged });
 
-    test("puts Rotate page straight after Page filter", async ({
-      page,
-      platform,
-    }) => {
+    test("puts Rotate page straight after Page filter", async ({ page }) => {
       await open(page);
       const shown = panel(page, "Page");
       const tops = await Promise.all(
         [
           shown.getByRole("combobox", { name: "Page filter" }),
           shown.getByRole("button", { name: "Rotate" }),
-          shown.getByRole(platform === "ios" ? "group" : "radiogroup", {
-            name: "Background",
-          }),
+          shown.getByRole("radiogroup", { name: "Background" }),
         ].map(async (row) => (await boxOf(row)).y),
       );
       expect(tops).toEqual(tops.toSorted((one, other) => one - other));
@@ -443,37 +438,27 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
 
     test("keeps the tab when the book turns from paged to a strip and back", async ({
       page,
-      platform,
     }) => {
       await open(page);
       const mode = sheet(page).getByRole("combobox", { name: "Reading mode" });
-      const tapToScroll = panel(page, "Controls").getByRole(
-        platform === "ios" ? "group" : "combobox",
-        { name: "Tap to scroll" },
-      );
+      const tapToScroll = panel(page, "Controls").getByRole("combobox", {
+        name: "Tap to scroll",
+      });
 
-      if (platform === "ios") {
-        await mode.selectOption({ label: "Long strip" });
-      } else {
-        await mode.click();
-        await page.getByRole("option", { name: "Long strip" }).click();
-        await expect(page.getByRole("listbox")).toHaveCount(0);
-      }
+      await mode.click();
+      await page.getByRole("option", { name: "Long strip" }).click();
+      await expect(page.getByRole("listbox")).toHaveCount(0);
       await expectChosen(page, "Page");
       await choose(page, "Controls");
       await expect(tapToScroll).toBeVisible();
       await choose(page, "Page");
 
-      if (platform === "ios") {
-        await mode.selectOption({ label: "Left to right" });
-      } else {
-        await mode.click();
-        await page
-          .getByRole("option", { name: "Left to right", exact: true })
-          .click();
-        await expect(page.getByRole("listbox")).toHaveCount(0);
-        await expect(mode).toHaveText("Left to right");
-      }
+      await mode.click();
+      await page
+        .getByRole("option", { name: "Left to right", exact: true })
+        .click();
+      await expect(page.getByRole("listbox")).toHaveCount(0);
+      await expect(mode).toHaveText("Left to right");
       await expectChosen(page, "Page");
       await choose(page, "Controls");
       await expect(tapToScroll).toHaveCount(0);
@@ -553,6 +538,26 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
         .poll(() => list(page).evaluate((node) => node.scrollTop))
         .toBeGreaterThan(0);
       expect(await boxOf(tabs(page))).toEqual(before);
+    });
+
+    test("stands an iPhone's bookmark notes in a card 16px from both sides", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "ios", "an iPhone's notes");
+      await open(page);
+      await choose(page, "Notes");
+      const entry = panel(page, "Notes").getByRole("listitem").first();
+      const box = await boxOf(entry);
+      expect(box.x).toBeCloseTo(16, 0);
+      expect(box.x + box.width).toBeCloseTo(PHONE.width - 16, 0);
+      const card = entry.locator("..");
+      const ground = await sheet(page).evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      );
+      await expect(card).toHaveCSS("border-radius", "26px");
+      await expect(card).not.toHaveCSS("background-color", ground);
+      await expect(card).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
 
     test("scrolls the last row of Controls whole into view on a phone on its side", async ({
