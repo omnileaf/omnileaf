@@ -34,7 +34,8 @@
       "atMs": 1797775380000,
       "device": "Sample Phone",
       "size": 4097,
-      "digest": "e5f6"
+      "digest": "e5f6",
+      "begunMs": 1797775380000
     }
   ],
   "beforeRestore": [

@@ -2576,14 +2576,17 @@ fn sample_record() -> BackupRecord {
             4096,
             "c3d4",
         )],
-        unfinished: vec![kept(
-            BackupPlace::InsideApp,
-            None,
-            "omnileaf-2026-12-20-1403.omnileaf-backup.partial",
-            FIRST_RUN_MS + 60_000,
-            4097,
-            "e5f6",
-        )],
+        unfinished: vec![crate::KeptBackup {
+            begun_ms: Some(FIRST_RUN_MS + 60_000),
+            ..kept(
+                BackupPlace::InsideApp,
+                None,
+                "omnileaf-2026-12-20-1403.omnileaf-backup.partial",
+                FIRST_RUN_MS + 60_000,
+                4097,
+                "e5f6",
+            )
+        }],
         before_restore: vec![kept(
             BackupPlace::InsideApp,
             None,
