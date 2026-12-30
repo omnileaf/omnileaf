@@ -311,6 +311,50 @@ test("keeps a plain notice's action beside its words", async () => {
   );
 });
 
+const LARGEST_TEXT = "2";
+const SMALL_PHONE = { width: 320, height: 568 };
+
+test.each<Platform>(["ios", "linux", "macos"])(
+  "puts a plain notice's action under words it would squeeze on %s",
+  async (platform) => {
+    await page.viewport(SMALL_PHONE.width, SMALL_PHONE.height);
+    document.documentElement.style.setProperty("--text-scale", LARGEST_TEXT);
+    const notices = await renderToastsOn(platform);
+    notices.show({
+      ...BACK_ON_PAGE,
+      title: LONG_TITLE,
+      action: { label: "Start over", run: () => undefined },
+    });
+
+    const action = page.getByRole("button", { name: "Start over" });
+    await expect.element(action).toBeVisible();
+
+    const words = toastSaying(LONG_TITLE).getByText(LONG_TITLE);
+    expect(action.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      words.element().getBoundingClientRect().bottom,
+    );
+  },
+);
+
+test("keeps an Android phone snackbar's action beside its words at the largest text", async () => {
+  await page.viewport(SMALL_PHONE.width, SMALL_PHONE.height);
+  document.documentElement.style.setProperty("--text-scale", LARGEST_TEXT);
+  const notices = await renderToastsOn("android");
+  notices.show({
+    ...BACK_ON_PAGE,
+    title: LONG_TITLE,
+    action: { label: "Start over", run: () => undefined },
+  });
+
+  const action = page.getByRole("button", { name: "Start over" });
+  await expect.element(action).toBeVisible();
+
+  const words = toastSaying(LONG_TITLE).getByText(LONG_TITLE);
+  expect(action.element().getBoundingClientRect().top).toBeLessThan(
+    words.element().getBoundingClientRect().bottom,
+  );
+});
+
 test("returns focus to where it came from once dismissed", async () => {
   const origin = placeOnPage("button");
   const notices = await renderToasts();

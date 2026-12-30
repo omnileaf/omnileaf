@@ -2167,6 +2167,13 @@
   }
 }
 
+@utility inset-bs-floating-info-bars {
+  inset-block-start: max(
+    var(--spacing-native-info-bar-floating-top),
+    calc(var(--top-bar-toast-room, 0px) + var(--spacing-xs))
+  );
+}
+
 @utility toast-list-clip-below {
   --toast-room-below: var(--spacing-md);
 

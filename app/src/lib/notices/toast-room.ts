@@ -12,6 +12,7 @@ import { contentEnd } from "./notice-reach";
 export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
 export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
 export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
+export const TOP_BAR_TOAST_ROOM = "--top-bar-toast-room";
 export const SHEET_FOOT_TOAST_ROOM = "--sheet-foot-toast-room";
 const PAGE_CARD_TOAST_ROOM = "--page-card-toast-room";
 
@@ -20,6 +21,8 @@ const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 const toastPlaces = new Set<() => void>();
 
 const rowPlaces = new Set<() => void>();
+
+const barPlaces = new Set<() => void>();
 
 /** The toasts' own place follows these properties at once, with no resize or transition to tell of it. */
 function writeToastRoom(property: string, room: number | undefined): void {
@@ -32,6 +35,7 @@ function writeToastRoom(property: string, room: number | undefined): void {
   for (const measure of toastPlaces) {
     measure();
   }
+  measureBarsAgain();
 }
 
 /** Enough that a bar of up to 100px reports its place to within half a pixel of where it comes to rest. */
@@ -448,6 +452,12 @@ export const keepsToastsBelowBar: Attachment<HTMLElement> = holdsRoom(
   barRoom,
 );
 
+/** Keeps a notice that comes from the top under a page's own top bar, however tall larger text makes the bar. */
+export const keepsToastsBelowTopBar: Attachment<HTMLElement> = holdsRoom(
+  TOP_BAR_TOAST_ROOM,
+  barRoom,
+);
+
 function pageCardRoom(card: HTMLElement): number {
   const spansWindow = !matchMedia(EXPANDED_QUERY).matches;
   return spansWindow
@@ -536,6 +546,79 @@ export const marksActionRow: Attachment<HTMLElement> = (row) => {
 
 export const marksAndroidPhoneActionRow: Attachment<HTMLElement> = (row) =>
   isAndroidPhone() ? marksActionRow(row) : undefined;
+
+const barsOverNotices = new SvelteSet<HTMLElement>();
+
+/** Whether the bars on the screen leave a notice no place clear of them, so that it waits under them until they go. */
+export function areBarsOverNotices(): boolean {
+  return barsOverNotices.size > 0;
+}
+
+function noticeRestsOn(bar: HTMLElement): boolean {
+  const list = document.querySelector<HTMLElement>("[data-sonner-toaster]");
+  const height = tallestNotice();
+  if (isAndroidPhone() || list === null || height === 0) {
+    return false;
+  }
+  const column = list.getBoundingClientRect();
+  const across = bar.getBoundingClientRect();
+  const top =
+    list.dataset.yPosition === "top" ? column.top : column.bottom - height;
+  const barTop = restingTop(bar);
+  return (
+    column.left < across.right &&
+    across.left < column.right &&
+    top < barTop + bar.offsetHeight &&
+    barTop < top + height
+  );
+}
+
+/** Has a notice that would rest on a bar wait under it for as long as the bar can be used; an Android phone's notices keep their own place. */
+export function keepsNoticesOffBar(
+  isUsable: boolean,
+): Attachment<HTMLElement> | undefined {
+  if (!isUsable) {
+    return undefined;
+  }
+  return (bar) => {
+    const measure = (): void => {
+      untrack(() => {
+        if (noticeRestsOn(bar)) {
+          barsOverNotices.add(bar);
+        } else {
+          barsOverNotices.delete(bar);
+        }
+      });
+    };
+    measure();
+    barPlaces.add(measure);
+    const resizes = new ResizeObserver(measure);
+    resizes.observe(bar);
+    const stopListening = on(window, "resize", measure);
+    return () => {
+      barPlaces.delete(measure);
+      resizes.disconnect();
+      stopListening();
+      untrack(() => barsOverNotices.delete(bar));
+    };
+  };
+}
+
+function measureBarsAgain(): void {
+  for (const measure of barPlaces) {
+    measure();
+  }
+}
+
+/** Has the bars on the screen look again at whether a notice rests on them as it comes, changes its height and goes. */
+export const tellsBarsOfItsHeight: Attachment<HTMLElement> = (card) => {
+  const resizes = new ResizeObserver(measureBarsAgain);
+  resizes.observe(card);
+  return () => {
+    resizes.disconnect();
+    queueMicrotask(measureBarsAgain);
+  };
+};
 
 /** A row's room depends on how tall the notice over it is. */
 function measureRowsAgain(): void {

@@ -35,7 +35,7 @@ const NATIVE_ACTION =
 const NATIVE_LOOK: ToastLook = {
   card: "max-medium:border-0 max-medium:bg-native-notice max-medium:ps-native-notice-start max-medium:pe-native-notice-end max-medium:text-native-on-notice max-medium:shadow-native-notice-lift max-medium:min-block-native-notice",
   oneLineCard:
-    "max-medium:rounded-native-notice max-medium:py-native-notice-block",
+    "max-medium:rounded-native-notice max-medium:py-native-notice-block max-medium:data-action-under-words:rounded-native-notice-tall max-medium:data-action-under-words:py-native-notice-tall-block",
   tallCard:
     "max-medium:rounded-native-notice-tall max-medium:py-native-notice-tall-block",
   oneLineWords: "max-medium:py-native-notice-one-line-words-block",

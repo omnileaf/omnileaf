@@ -50,7 +50,7 @@
     tabindex="-1"
     data-floating={slot === undefined || undefined}
     {...MARKS_NOTICE_REGION}
-    class="group/info-bars flex flex-col focus-visible:focus-ring data-floating:pointer-events-auto data-floating:fixed data-floating:inset-x-sm data-floating:inset-bs-native-info-bar-floating-top data-floating:z-notice"
+    class="group/info-bars flex flex-col focus-visible:focus-ring data-floating:pointer-events-auto data-floating:fixed data-floating:inset-x-sm data-floating:inset-bs-floating-info-bars data-floating:z-notice"
   >
     {#each POLITENESS_ORDER as politeness (politeness)}
       <div
