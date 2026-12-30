@@ -221,7 +221,7 @@
       void goto(resolve("/(app)/series/[id]", { id: entry.series }));
     },
     remove: (entry) => {
-      void remove(entry, nextBookInSeries(entry.book));
+      void remove(entry, focusAfter(entry.book));
     },
   };
 
@@ -371,17 +371,23 @@
     ].filter((link) => link.closest("[inert]") === null);
   }
 
-  function nextBookInSeries(
-    book: HistoryEntry["book"],
+  function focusTargets(): HTMLElement[] {
+    return [
+      ...document.querySelectorAll<HTMLElement>(HISTORY_FOCUS_TARGETS),
+    ].filter((link) => link.closest("[inert]") === null);
+  }
+
+  function besideTarget(
+    links: readonly HTMLElement[],
+    at: number,
   ): HTMLElement | undefined {
-    const row = visibleBooks()
-      .find((link) => link.dataset.historyBook === book)
-      ?.closest("li");
-    return (
-      (
-        row?.nextElementSibling ?? row?.previousElementSibling
-      )?.querySelector<HTMLElement>("[data-history-book]") ?? undefined
-    );
+    return links[at + 1] ?? links[at - 1];
+  }
+
+  function focusAfter(book: HistoryEntry["book"]): HTMLElement | undefined {
+    const links = focusTargets();
+    const at = links.findIndex((link) => link.dataset.historyBook === book);
+    return at === -1 ? undefined : besideTarget(links, at);
   }
 
   async function restoreRemovalFocus({
@@ -418,9 +424,7 @@
     ) {
       return;
     }
-    const links = [
-      ...document.querySelectorAll<HTMLElement>(HISTORY_FOCUS_TARGETS),
-    ].filter((link) => link.closest("[inert]") === null);
+    const links = focusTargets();
     const at = links.indexOf(from);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -433,7 +437,7 @@
         ({ book }) => book === from.dataset.historyBook,
       );
       if (entry !== undefined && !removing.has(entry.book)) {
-        const next = links[at + 1] ?? links[at - 1];
+        const next = besideTarget(links, at);
         next?.focus();
         void remove(entry, next);
       }

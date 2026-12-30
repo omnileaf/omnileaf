@@ -550,6 +550,71 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
     });
   });
 
+  test.describe("removing the only book of a series without a finger", () => {
+    let asked: string[] = [];
+    test.beforeEach(() => {
+      asked = [];
+    });
+    test.use({
+      backend: async ({ backend }, use) => {
+        await use(
+          changing(backend, BOOKS, (book) => {
+            asked.push(book);
+            return Promise.resolve();
+          }),
+        );
+      },
+    });
+
+    test("moves the focus to the next book from Remove, and to the one before from the last", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await removeButton(page, 7).focus();
+      await page.keyboard.press("Enter");
+
+      await expect(rowOf(page, 7)).toHaveCount(0);
+      await expect(rowOf(page, 1).getByRole("link")).toBeFocused();
+
+      await removeButton(page, 1).focus();
+      await page.keyboard.press("Enter");
+
+      await expect(rowOf(page, 1)).toHaveCount(0);
+      await expect(rowOf(page, 4).getByRole("link")).toBeFocused();
+    });
+
+    test("moves the focus to the next book from the menu's Remove", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await more(page, 4).focus();
+      await page.keyboard.press("Enter");
+      const remove = page.getByRole("menuitem", {
+        name: "Remove from History",
+      });
+      await remove.focus();
+      await page.keyboard.press("Enter");
+
+      await expect(rowOf(page, 4)).toHaveCount(0);
+      await expect(rowOf(page, 7).getByRole("link")).toBeFocused();
+    });
+
+    test("removes the row once when VoiceOver reaches Remove and double taps it", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const remove = removeButton(page, 7);
+      await remove.focus();
+      await settle(rowOf(page, 7));
+
+      await remove.dispatchEvent("click", { detail: 0 });
+
+      await expect(rowOf(page, 7)).toHaveCount(0);
+      await expect(page.getByText("Removed from History")).toHaveCount(1);
+      expect(asked).toEqual([bookId(7)]);
+    });
+  });
+
   test.describe("with two books of a series on one day", () => {
     test.use({ backend: reading([TODAYS_BOOK, SAME_SERIES]) });
 
