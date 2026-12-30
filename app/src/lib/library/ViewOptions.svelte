@@ -13,7 +13,7 @@
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { MEDIUM_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
-  import { ThisDevice } from "#lib/page/this-device.svelte.ts";
+  import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -52,6 +52,11 @@
     ios: "",
     other: "inset-bs-sheet-top block-auto",
   } as const;
+  const KEPT_ON = {
+    phone: m.library_view_kept_phone,
+    tablet: m.library_view_kept_tablet,
+    computer: m.library_view_kept_computer,
+  } satisfies Record<DeviceWord, () => string>;
   const isWide = new MediaQuery(MEDIUM_QUERY);
   const platform = currentPlatform();
   const isIos = platform === "ios";
@@ -195,9 +200,7 @@
         <Dialog.Description
           class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
         >
-          {device.word === "tablet"
-            ? m.library_view_kept_tablet()
-            : m.library_view_kept_phone()}
+          {KEPT_ON[device.word]()}
         </Dialog.Description>
       {:else}
         <div class="flex items-center gap-md px-sheet-inline pbs-sheet-gap">
@@ -212,7 +215,7 @@
               {m.library_view_options()}
             </DialogTitle>
             <Dialog.Description class="text-small text-muted">
-              {m.library_view_kept_phone()}
+              {KEPT_ON[device.word]()}
             </Dialog.Description>
           </div>
           <Button

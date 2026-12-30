@@ -2,6 +2,7 @@ import { defineConfig, type Project } from "@playwright/test";
 
 import type { Platform } from "./src/lib/ipc/bindings.ts";
 
+import { IPHONE_USER_AGENT } from "./tests/apple-user-agents.ts";
 import { TEST_BROWSER_CONTEXT } from "./tests/browser-context.ts";
 import { previewPortFromEnvironment } from "./tests/preview-port.ts";
 import { screensFromEnvironment } from "./tests/screens.ts";
@@ -78,12 +79,12 @@ export interface PlatformOption {
 
 export const NATIVE_PHONE_PROJECTS = (
   [
-    ["ios", "webkit"],
-    ["android", "chromium"],
+    ["ios", "webkit", { userAgent: IPHONE_USER_AGENT }],
+    ["android", "chromium", {}],
   ] as const
-).map(([platform, browserName]) => ({
+).map(([platform, browserName, device]) => ({
   name: `${platform}-phone`,
-  use: { browserName, ...SCREENS.phone, platform },
+  use: { browserName, ...SCREENS.phone, ...device, platform },
 })) satisfies Project<PlatformOption>[];
 
 const nativeProjects = NATIVE_PHONE_PROJECTS.map((project) => ({

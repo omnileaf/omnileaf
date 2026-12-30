@@ -29,7 +29,7 @@
   const width = new WindowWidth();
   const needsAttention = getNeedsAttention();
   const listsProblems = $derived(
-    look.listsProblems &&
+    look.problems !== undefined &&
       showsSectionsBeside(width.current) &&
       needsAttention.problems.length > 0,
   );
@@ -45,7 +45,7 @@
       </p>
     {/if}
     {#if listsProblems}
-      <div class="px-md">
+      <div class={look.problems}>
         <NeedsAttentionCard
           count={needsAttention.problems.length}
           onOpen={() => {

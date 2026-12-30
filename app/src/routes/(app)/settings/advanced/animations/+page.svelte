@@ -7,7 +7,7 @@
   } from "#lib/appearance/animations.svelte.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
-  import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
+  import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
@@ -24,6 +24,12 @@
   const NOTE_ICON_SIZE = 16;
   const PHONE_NOTE_ICON_SIZE = 24;
 
+  const REDUCE_MOTION = {
+    phone: m.animations_reduce_motion,
+    tablet: m.animations_reduce_motion_tablet,
+    computer: m.animations_reduce_motion_desktop,
+  } satisfies Record<DeviceWord, () => string>;
+
   let { data }: PageProps = $props();
 
   const isIos = currentPlatform() === "ios";
@@ -31,14 +37,8 @@
 
   const animations = getAnimationsSetting();
   const onPointer = $derived(isPointer(data.appInfo.platform));
-  const reduceMotionNote = $derived(
-    data.appInfo.platform === "android"
-      ? phoneOrTablet(
-          m.animations_reduce_motion,
-          m.animations_reduce_motion_tablet,
-        )
-      : m.animations_reduce_motion(),
-  );
+  const device = new ThisDevice();
+  const reduceMotionNote = $derived(REDUCE_MOTION[device.word]());
   const groups = $derived<
     readonly {
       readonly group: AnimationGroup;
@@ -126,7 +126,7 @@
           <Info size={NOTE_ICON_SIZE} />
         </span>
         <span class="min-inline-none">
-          {onPointer ? m.animations_reduce_motion_desktop() : reduceMotionNote}
+          {reduceMotionNote}
         </span>
       </p>
       <p class="text-footnote text-muted ios-grouped:-mbs-lg ios-grouped:px-lg">

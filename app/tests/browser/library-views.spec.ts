@@ -85,8 +85,8 @@ const MOST_COVERS_PER_ROW_WITH_BOOK_COUNTS = {
 } as const satisfies CoversPerRow;
 
 const RANGE_LABELS = {
-  phone: "2 to 4 on this phone",
-  tablet: "3 to 8 on this tablet",
+  phone: "2 to 4",
+  tablet: "3 to 8",
   desktop: "4 to 11",
 } as const satisfies Record<ScreenSize, string>;
 const CHOSEN_VIEW: LibraryView = {

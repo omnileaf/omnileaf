@@ -37,6 +37,7 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
+import { appleUserAgentAt } from "./screen-checks.ts";
 
 type WireFolder = Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
@@ -594,6 +595,9 @@ for (const { platform, wording } of [
   test.describe(`on ${platform}`, () => {
     testOnlyInItsWebview(platform);
     test.use({
+      userAgent: async ({ userAgent, viewport }, use) => {
+        await use(platform === "ios" ? appleUserAgentAt(viewport) : userAgent);
+      },
       backend: {
         ...FIRST_LAUNCH_BACKEND,
         appInfo: onPlatform(platform).backend.appInfo,
