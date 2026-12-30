@@ -57,6 +57,11 @@ export function showsTopTabBar(routeId: string | null): boolean {
   );
 }
 
+/** Whether a page draws its cover's colours behind the bar at the top. */
+export function hasCoverGlow(routeId: string | null): boolean {
+  return routeId === "/(app)/series/[id]";
+}
+
 const APP_SHELL_GROUP = "(app)";
 
 export function isInAppShell(routeId: string): boolean {
