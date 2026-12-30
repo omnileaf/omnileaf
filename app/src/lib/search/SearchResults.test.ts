@@ -406,9 +406,10 @@ async function renderAway(
     onFind?: (series: LibrarySeries) => void;
   } = {},
   width = 390,
+  options: { activeKey?: string; theme?: "light" | "dark" } = {},
 ) {
   await page.viewport(width, 800);
-  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.theme = options.theme ?? "light";
   followCorePlatform(platform);
   return render(SearchResults, {
     found: byTitle([
@@ -421,7 +422,7 @@ async function renderAway(
     coverUrl: fakeCoverUrl,
     usesStandIns: false,
     listId: "results",
-    activeKey: undefined,
+    activeKey: options.activeKey,
     onOpen: handlers.onOpen ?? (() => undefined),
     onSelect: () => undefined,
     onFind: handlers.onFind ?? (() => undefined),
@@ -442,6 +443,91 @@ test("dims, mutes and tags a series that isn't connected on an Android phone", a
     "0.45",
   );
 });
+
+test.each(["light", "dark"] as const)(
+  "dims, mutes and tags a series that isn't connected on the iPhone's group, its folder button ending the row, in the %s theme",
+  async (theme) => {
+    const screen = await renderAway("ios", {}, 390, { theme });
+
+    const away = screen.getByRole("button", { name: /^The Harbour Letters/ });
+    const row = screen.getByRole("listitem").nth(0).element();
+    const cover = away.element().querySelector('[data-slot="list-cover"]');
+    const tag = getComputedStyle(
+      away.element().querySelector('[data-slot="not-connected-tag"]') ??
+        document.body,
+    );
+    const opens = away.element().getBoundingClientRect();
+    const find = screen
+      .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+      .element()
+      .getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+
+    expect({
+      cover: cover === null ? undefined : getComputedStyle(cover).opacity,
+      title: getComputedStyle(away.getByText("The Harbour Letters").element())
+        .color,
+      tagGround: tag.backgroundColor,
+      tagInk: tag.color,
+      startsRow: opens.left === box.left && opens.height === box.height,
+      findBesideIt: find.left >= opens.right && find.right <= box.right,
+      findTarget: find.width >= 44 && find.height >= 44,
+    }).toEqual({
+      cover: "0.45",
+      title: resolvedColour("--color-muted", "color"),
+      tagGround: resolvedColour(
+        "color-mix(in oklab, var(--color-danger) 10%, var(--native-color-group))",
+        "backgroundColor",
+      ),
+      tagInk: resolvedColour("--native-color-on-button-destructive", "color"),
+      startsRow: true,
+      findBesideIt: true,
+      findTarget: true,
+    });
+  },
+);
+
+test("opens an iPhone's result from anywhere in its row", async () => {
+  const screen = await renderAway("ios");
+
+  const row = screen.getByRole("listitem").nth(1).element();
+  const link = screen
+    .getByRole("link", { name: new RegExp(REAL_TITLE) })
+    .element();
+
+  expect(link.getBoundingClientRect().toJSON()).toEqual(
+    row.getBoundingClientRect().toJSON(),
+  );
+});
+
+test.each(["light", "dark"] as const)(
+  "fills an iPhone's whole picked row, its folder button included, and deepens its muted words, in the %s theme",
+  async (theme) => {
+    const screen = await renderAway("ios", {}, 390, {
+      activeKey: AWAY.id,
+      theme,
+    });
+
+    const [picked, other] = screen
+      .getByRole("listitem")
+      .elements()
+      .map((row) => getComputedStyle(row).backgroundColor);
+    const title = screen
+      .getByRole("button", { name: /^The Harbour Letters/ })
+      .getByText("The Harbour Letters")
+      .element();
+
+    expect({
+      picked,
+      isOtherPlain: other !== picked,
+      titleInk: getComputedStyle(title).color,
+    }).toEqual({
+      picked: resolvedColour("--native-color-row-selected", "backgroundColor"),
+      isOtherPlain: true,
+      titleInk: resolvedColour("--native-color-on-row-selected-muted", "color"),
+    });
+  },
+);
 
 test("leaves a connected series untagged on an Android phone", async () => {
   const screen = await renderAway("android");

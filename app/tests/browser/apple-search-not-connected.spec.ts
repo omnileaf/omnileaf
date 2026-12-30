@@ -5,18 +5,24 @@ import type { MissingFolder } from "../../src/lib/ipc/bindings.ts";
 import { emitFakeEvent } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  type Box,
   boxOf,
   DEFAULT_BACKEND,
   expect,
   LARGEST_TEXT_SCALE,
+  pixelAt,
+  pixelOf,
+  screenshotPixels,
   setTextScale,
   sidewaysOverflow,
   test,
+  tokenColour,
 } from "./fixtures.ts";
 import { foundByTitle } from "./found-series.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const TOUCH_TARGET = 44;
+const CORNER_INSET = 2;
 const WORDS = "sample";
 const NEXT_WORDS = "samples";
 const MATCHED_CHAPTER = "Sample of Salt";
@@ -141,6 +147,181 @@ async function search(page: Page): Promise<void> {
   await page.goto("/search");
   await field(page).fill(WORDS);
   await expect(results(page).getByRole("listitem")).toHaveCount(FOUND.length);
+}
+
+function rows(page: Page): Locator {
+  return results(page).getByRole("listitem");
+}
+
+function ruleStart(row: Locator): Promise<string | undefined> {
+  return row.evaluate((element) => {
+    const rule = getComputedStyle(element, "::after");
+    return rule.content === "none" ? undefined : rule.insetInlineStart;
+  });
+}
+
+async function cornersAndMiddle(
+  page: Page,
+  row: Box,
+): Promise<{ corners: number[][]; middle: number[] }> {
+  const pixels = await screenshotPixels(page, row);
+  const inset = Math.ceil((CORNER_INSET * pixels.width) / row.width);
+  const at = (x: number, y: number): number[] => pixelAt(pixels, x, y);
+  const [right, bottom] = [pixels.width - inset, pixels.height - inset];
+  return {
+    corners: [
+      at(inset, inset),
+      at(right, inset),
+      at(inset, bottom),
+      at(right, bottom),
+    ],
+    middle: at(inset, Math.floor(pixels.height / 2)),
+  };
+}
+
+function pastTheGroup(list: Locator): Promise<string[]> {
+  return list.evaluate((element) => {
+    const group = element.getBoundingClientRect();
+    return [...element.querySelectorAll<HTMLElement>("*")]
+      .filter((inner) => {
+        const box = inner.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          (box.left < group.left - 0.5 || box.right > group.right + 0.5)
+        );
+      })
+      .map((inner) => inner.outerHTML.slice(0, 80));
+  });
+}
+
+function describeGroup(): void {
+  test.describe("the iPhone's group of results", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("rules its rows at their words, and never above the first or the only one", async ({
+      page,
+    }) => {
+      await search(page);
+      const title = link(page, THERE).getByText(THERE, { exact: true });
+      const words = (await boxOf(title)).x - (await boxOf(rows(page).nth(0))).x;
+
+      expect(await ruleStart(rows(page).nth(0))).toBeUndefined();
+      for (const index of [1, 2]) {
+        expect(
+          Number.parseFloat((await ruleStart(rows(page).nth(index))) ?? ""),
+        ).toBeCloseTo(words, 0);
+      }
+
+      nextAnswer.resolve(undefined);
+      await field(page).fill(NEXT_WORDS);
+      await expect(rows(page)).toHaveCount(1);
+      expect(await ruleStart(rows(page).nth(0))).toBeUndefined();
+    });
+
+    for (const { place, words, key, square } of [
+      {
+        place: "first",
+        words: WORDS,
+        key: "Home",
+        square: [false, false, true, true],
+      },
+      {
+        place: "last",
+        words: WORDS,
+        key: "End",
+        square: [true, true, false, false],
+      },
+      {
+        place: "only",
+        words: NEXT_WORDS,
+        key: "Home",
+        square: [false, false, false, false],
+      },
+    ] as const) {
+      test(`keeps the group's round ends when the ${place} result is picked`, async ({
+        page,
+      }) => {
+        nextAnswer.resolve(undefined);
+        await search(page);
+        await field(page).fill(words);
+        await expect(rows(page)).toHaveCount(
+          words === WORDS ? FOUND.length : NEXT_FOUND.length,
+        );
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press(key);
+        const row = place === "last" ? rows(page).last() : rows(page).first();
+        const picked = await tokenColour(page, "--native-color-row-selected");
+        const fill = await pixelOf(page, picked);
+        await expect(row).toHaveCSS("background-color", picked);
+        await page.addStyleTag({
+          content: "* { outline: none !important; }",
+        });
+
+        const box = await boxOf(row);
+        const { corners, middle } = await cornersAndMiddle(page, box);
+
+        expect(middle).toEqual(fill);
+        expect(
+          corners.map((corner) => String(corner) === String(fill)),
+        ).toEqual(square);
+      });
+    }
+
+    test("ends an away row with Find the folder, the rest of the row opening it", async ({
+      page,
+    }) => {
+      await search(page);
+      const row = await boxOf(rows(page).nth(1));
+      const opens = await boxOf(awayRow(page));
+      const find = await boxOf(findButton(page));
+
+      expect([opens.x, opens.y, opens.height]).toEqual([
+        row.x,
+        row.y,
+        row.height,
+      ]);
+      expect(find.x).toBeGreaterThanOrEqual(opens.x + opens.width);
+      expect(find.x + find.width).toBeLessThanOrEqual(row.x + row.width);
+      expect(find.width).toBeGreaterThanOrEqual(TOUCH_TARGET);
+      expect(find.height).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    });
+
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`fills the picked row from edge to edge in the ${colorScheme} theme`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme });
+        await search(page);
+        const picked = await tokenColour(page, "--native-color-row-selected");
+        await expect(rows(page).nth(1)).not.toHaveCSS(
+          "background-color",
+          picked,
+        );
+
+        await page.keyboard.press("ArrowDown");
+        await expect(rows(page).nth(0)).toHaveCSS("background-color", picked);
+        await page.keyboard.press("ArrowDown");
+
+        await expect(awayRow(page)).toBeFocused();
+        await expect(rows(page).nth(1)).toHaveCSS("background-color", picked);
+        await expect(rows(page).nth(0)).not.toHaveCSS(
+          "background-color",
+          picked,
+        );
+      });
+    }
+
+    test("holds every part of its rows at the largest text on the narrowest phone", async ({
+      page,
+    }) => {
+      await page.setViewportSize(SMALLEST_IPHONE);
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await search(page);
+
+      expect(await pastTheGroup(results(page))).toEqual([]);
+      expect(await sidewaysOverflow(page)).toEqual([]);
+    });
+  });
 }
 
 function describeDevice(
@@ -313,6 +494,7 @@ test.describe("on an iPhone", { tag: "@native" }, () => {
     describeDevice(`an iPhone ${way}`, viewport);
   }
   describeDevice("the smallest iPhone", SMALLEST_IPHONE);
+  describeGroup();
 });
 
 test.describe("on an iPad", () => {

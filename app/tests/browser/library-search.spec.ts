@@ -1056,7 +1056,7 @@ test.describe("on an iPhone", () => {
     await page.goto("/search");
     await searchField(page).fill("market");
     const list = results(page);
-    const rows = list.getByRole("option");
+    const rows = list.getByRole("listitem");
     await expect(rows).toHaveCount(2);
 
     const box = await boxOf(list);
@@ -1094,7 +1094,7 @@ test.describe("on an iPhone", () => {
     await setTextScale(page, LARGEST_TEXT_SCALE);
     await page.goto("/search");
     await searchField(page).fill("market");
-    await expect(results(page).getByRole("option")).toHaveCount(2);
+    await expect(results(page).getByRole("listitem")).toHaveCount(2);
 
     const cut = await results(page).evaluate((list) =>
       [...list.querySelectorAll<HTMLElement>("p")]

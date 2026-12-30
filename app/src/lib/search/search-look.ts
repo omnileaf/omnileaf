@@ -101,11 +101,13 @@ const IOS_PHONE_SEARCH_LOOK: SearchLook = {
   grid: `row-rules grid-cols-1 overflow-hidden [--native-spacing-row-rule-start:var(--spacing-result-text-start)] ${GROUP_PLATE}`,
   cover: "box-border! shrink-0 rounded-result-cover inline-result-cover-phone",
   result:
-    "flex cursor-default items-center gap-native-row-gap px-native-row-start py-native-row-block min-block-native-row-two min-inline-none aria-selected:bg-accent-soft",
+    "flex cursor-default items-center min-inline-none has-data-picked:bg-native-row-selected has-data-picked:[--secondary-text:var(--native-color-on-row-selected-muted)]",
   words: "",
 };
 
 const ANDROID_COVER_OPENS = `flex flex-1 flex-col items-stretch gap-sm self-stretch rounded-cover text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`;
+
+const IOS_PHONE_OPENS = `flex flex-1 items-center gap-native-row-gap self-stretch ps-native-row-start py-native-row-block text-start min-block-native-row-two min-inline-none active:bg-native-row-selected active:[--secondary-text:var(--native-color-on-row-selected-muted)] ${ROW_FOCUS_RING}`;
 
 const LISTED_OPENS = `flex flex-1 items-center gap-md self-stretch rounded-card text-start min-inline-none active:bg-accent-soft large:flex-col large:items-stretch large:gap-sm large:rounded-cover ${ROW_FOCUS_RING}`;
 
@@ -113,7 +115,7 @@ const NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   opens: LISTED_OPENS,
   cover: "opacity-45",
   title: "text-muted",
-  mark: "text-foreground",
+  mark: "",
   line: "flex flex-wrap items-center gap-sm",
   tag: "ms-auto max-inline-full shrink whitespace-normal",
   findButton: "text-muted",
@@ -129,10 +131,14 @@ const ANDROID_PHONE_FIND_BUTTON =
 
 const ANDROID_PHONE_FIND = `${ANDROID_PHONE_FIND_BUTTON} -me-lg`;
 
-const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
+const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   ...NOT_CONNECTED_RESULT,
-  opens:
-    "flex flex-1 items-start gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none",
+  mark: "text-foreground",
+};
+
+const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
+  ...ANDROID_NOT_CONNECTED_RESULT,
+  opens: `flex flex-1 items-start gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`,
   findButton: `self-start -mbs-md before:inset-bs-none ${ANDROID_PHONE_FIND} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
   chapterItem: "gap-lg",
   chapterFind: `${ANDROID_PHONE_FIND_BUTTON} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
@@ -172,7 +178,7 @@ const ANDROID_COVERS_LOOK: SearchLook = {
   result: "flex cursor-default flex-col items-stretch gap-sm min-inline-none",
   opens: ANDROID_COVER_OPENS,
   words: "gap-xs",
-  notConnected: { ...NOT_CONNECTED_RESULT, opens: ANDROID_COVER_OPENS },
+  notConnected: { ...ANDROID_NOT_CONNECTED_RESULT, opens: ANDROID_COVER_OPENS },
 };
 
 const APPLE_OPENS = `${LISTED_OPENS} data-picked:bg-accent-soft large:data-picked:bg-transparent large:data-picked:outline-2 large:data-picked:outline-offset-4 large:data-picked:outline-accent`;
@@ -188,6 +194,12 @@ const APPLE_RESULTS = {
 export const IPHONE_SEARCH_LOOK: SearchLook = {
   ...IOS_PHONE_SEARCH_LOOK,
   ...APPLE_RESULTS,
+  opens: `${IOS_PHONE_OPENS} pe-native-row-end`,
+  notConnected: {
+    ...NOT_CONNECTED_RESULT,
+    opens: `${IOS_PHONE_OPENS} pe-xs`,
+    tag: `${NOT_CONNECTED_RESULT.tag} [--background:var(--native-color-group)]`,
+  },
 };
 
 export const IPAD_SEARCH_LOOK: SearchLook = {

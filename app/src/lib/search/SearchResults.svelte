@@ -3,7 +3,6 @@
 
   import { resolve } from "$app/paths";
   import { cn } from "#lib/components/cn.ts";
-  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import type {
     AdultTreatment,
     FoundSeries,
@@ -244,7 +243,7 @@
       type="button"
       aria-label={`${nameOf(found)}, ${m.library_not_connected()}`}
       data-picked={isPicked || undefined}
-      class={[away.opens, "text-start active:bg-accent-soft", ROW_FOCUS_RING]}
+      class={away.opens}
       {onkeydown}
       onclick={() => {
         onOpen(one);
