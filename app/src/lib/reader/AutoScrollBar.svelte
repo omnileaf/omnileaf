@@ -192,7 +192,7 @@
     class={look.bar}
     {...tuckEvents}
   >
-    {#if look.leadsWithToggle}
+    {#if look.toggleAt === "start"}
       {@render toggle()}
     {/if}
     <div class={look.readout}>
@@ -214,7 +214,7 @@
         ></button>
       {/if}
     </div>
-    {#if !look.leadsWithToggle}
+    {#if look.toggleAt === "middle"}
       {@render toggle()}
     {/if}
     <div class={look.actions}>
@@ -260,6 +260,9 @@
         />
       </button>
     </div>
+    {#if look.toggleAt === "end"}
+      {@render toggle()}
+    {/if}
   </div>
 </div>
 <p class="sr-only" aria-live="polite">{announcement}</p>

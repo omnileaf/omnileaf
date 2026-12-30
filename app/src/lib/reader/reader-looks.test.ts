@@ -75,7 +75,7 @@ test.each(SCREENS)(
 test.each(SCREENS)(
   "draws auto scroll as Material's floating toolbar on the $screen only if it is an Android phone",
   ({ platform, width, screen }) => {
-    expect(autoScrollLook(platform, width).leadsWithToggle).toBe(
+    expect(autoScrollLook(platform, width).toggleAt === "start").toBe(
       screen === "Android phone",
     );
   },
