@@ -433,3 +433,21 @@ async fn another_devices_half_written_backup_under_the_same_name_is_not_deleted(
     assert_eq!(partials.len(), 1, "{partials:?}");
     assert_eq!(fs::read(path.join(&partials[0])).unwrap(), folder.theirs);
 }
+
+#[tokio::test]
+async fn a_copy_named_late_for_a_restore_that_failed_is_deleted_and_never_listed() {
+    let (library, scratch) = keeping_three("copy-late-for-a-failed-restore").await;
+    let path = scratch.path().join("Backups");
+    let folder = CopiedLate::new(path.clone());
+    let bytes = backup_of(&library).await;
+    let copy = keep_copy_at(&library, &Fixed(&folder), FIRST_RUN_MS, &bytes).unwrap();
+
+    crate::drop_before_restore(library.path(), &Fixed(&folder), &Mutex::new(()), &copy);
+    let arrived = folder.arrive();
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(copy.place, BackupPlace::InsideApp);
+    assert!(library.record().before_restore.is_empty());
+    assert!(library.record().unfinished.is_empty());
+    assert!(!path.join(arrived).exists());
+}

@@ -398,7 +398,7 @@ pub fn keep_before_restore(
     }
 }
 
-/// Deletes a copy written before a restore that changed nothing, so no copy claims a restore that never happened; one still under its unfinished name is deleted under the name it may have got as well, and one the folder will not delete now, or may still write or name, is left to a later automatic run.
+/// Deletes a copy written before a restore that changed nothing, so no copy claims a restore that never happened; one still under its unfinished name is deleted under the name it may have got as well, and one the folder will not delete now, or may still write or name, is left to a later automatic run, as is what an earlier folder may still make of the same copy.
 pub fn drop_before_restore(
     data_folder: &Path,
     homes: &dyn HomeFolders,
@@ -416,10 +416,16 @@ pub fn drop_before_restore(
         .before_restore
         .retain(|kept| !kept.is_the_file_of(copy));
     record.unfinished.retain(|kept| !kept.is_the_file_of(copy));
-    let named = name_of_partial(&copy.file).map(|name| KeptBackup {
-        file: name.to_owned(),
-        ..copy.clone()
-    });
+    let elsewhere: Vec<KeptBackup> = record
+        .unfinished
+        .iter()
+        .filter(|kept| {
+            kept.digest.is_some() && kept.digest == copy.digest && kept.at_ms == copy.at_ms
+        })
+        .filter_map(under_its_own_name)
+        .collect();
+    record.unfinished.extend(elsewhere);
+    let named = under_its_own_name(copy);
     for file in std::iter::once(copy.clone()).chain(named) {
         let is_cut = |held: &Contents| is_cut_backup(&file, held, folder);
         let is_left = drop_file(folder, &file, is_cut) == Dropped::Not;
@@ -428,6 +434,14 @@ pub fn drop_before_restore(
         }
     }
     drop(record.save(data_folder));
+}
+
+/// The unfinished file `partial` as it would be once named, which a later run deletes when it finds it under that name.
+fn under_its_own_name(partial: &KeptBackup) -> Option<KeptBackup> {
+    name_of_partial(&partial.file).map(|name| KeptBackup {
+        file: name.to_owned(),
+        ..partial.clone()
+    })
 }
 
 /// What became of a file this device no longer wants.
