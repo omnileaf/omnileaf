@@ -85,5 +85,5 @@ export function filterChipLook(
   if (phone === "android") {
     return ANDROID_FILTER_IN_USE_LOOK;
   }
-  return phone === "ios" ? NATIVE_FILTER_CHIP_LOOK : TODAYS_FILTER_CHIP_LOOK;
+  return platform === "ios" ? NATIVE_FILTER_CHIP_LOOK : TODAYS_FILTER_CHIP_LOOK;
 }

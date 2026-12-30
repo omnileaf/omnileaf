@@ -209,12 +209,12 @@ function chipLook(label: string) {
   return { border: style.borderTopWidth, fill: style.backgroundColor };
 }
 
-test("keeps the bordered chips on an iPad", async () => {
+test("fills an iPad's filters in use as borderless capsules", async () => {
   await chipsOn("ios", TABLET, FEW);
 
   expect(chipLook("Unread")).toEqual({
-    border: "1px",
-    fill: resolvedColour("--card", "backgroundColor"),
+    border: "0px",
+    fill: resolvedColour("--color-native-button-outline", "backgroundColor"),
   });
 });
 
