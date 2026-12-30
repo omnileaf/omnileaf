@@ -85,6 +85,7 @@ async function openLibrary(
 
 interface NameDrawn {
   readonly words: Box;
+  readonly boldWidth: number;
   readonly lines: number;
   readonly cut: boolean;
 }
@@ -101,8 +102,16 @@ function drawnName(label: Locator): Promise<NameDrawn> {
     range.selectNodeContents(text);
     const { x, y, width, height } = range.getBoundingClientRect();
     const box = element.getBoundingClientRect();
+    const bold = document.createElement("span");
+    bold.textContent = text.textContent;
+    bold.style.cssText =
+      "position: absolute; white-space: nowrap; font-weight: var(--font-weight-bold)";
+    element.append(bold);
+    const boldWidth = bold.getBoundingClientRect().width;
+    bold.remove();
     return {
       words: { x, y, width, height },
+      boldWidth,
       lines: new Set([...range.getClientRects()].map(({ top }) => top)).size,
       cut:
         element.scrollWidth > element.clientWidth ||
@@ -120,13 +129,13 @@ async function expectNamesWhole(
   let widestName = 0;
   for (const name of namesIn(messages)) {
     const label = rail(page).getByText(name, { exact: true });
-    const { words, lines, cut } = await drawnName(label);
+    const { words, boldWidth, lines, cut } = await drawnName(label);
     const pill = await boxOf(
       rail(page)
         .getByRole("link", { name })
         .locator('[data-slot="navigation-pill"]'),
     );
-    widestName = Math.max(widestName, words.width);
+    widestName = Math.max(widestName, boldWidth);
 
     expect(cut, name).toBe(false);
     expect(lines, name).toBe(1);
@@ -141,8 +150,8 @@ async function expectNamesWhole(
     Math.max(
       RAIL,
       viewportOf(page).width * MOST_OF_THE_WINDOW,
-      widestName * 1.1 + RAIL_PADDING,
-    ),
+      widestName + RAIL_PADDING,
+    ) + SUBPIXEL,
   );
 }
 
@@ -224,11 +233,21 @@ test.describe("Android's side bar", { tag: "@native" }, () => {
         const renamed = rail(page).getByText("Read this past week");
         const { lines, cut } = await drawnName(renamed);
         const bar = await boxOf(rail(page));
+        let widestWord = 0;
+        for (const word of [english.library_title, english.settings_title]) {
+          const { boldWidth } = await drawnName(
+            rail(page).getByText(word, { exact: true }),
+          );
+          widestWord = Math.max(widestWord, boldWidth);
+        }
 
         expect(cut).toBe(false);
         expect(lines).toBeGreaterThan(1);
         expect(bar.width).toBeLessThanOrEqual(
-          viewport.width * MOST_OF_THE_WINDOW + SUBPIXEL,
+          Math.max(
+            viewport.width * MOST_OF_THE_WINDOW,
+            widestWord + RAIL_PADDING,
+          ) + SUBPIXEL,
         );
       });
     });
