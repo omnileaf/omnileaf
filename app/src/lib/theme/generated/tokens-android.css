@@ -175,6 +175,7 @@
   --native-spacing-slider: 44px;
   --native-spacing-slider-track: 16px;
   --native-spacing-slider-thumb: 4px;
+  --native-spacing-slider-thumb-block: 0px;
   --native-spacing-slider-thumb-core: 0px;
   --native-spacing-slider-thumb-core-hover: 0px;
   --native-spacing-button-large-inline: 24px;

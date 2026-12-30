@@ -233,6 +233,7 @@
   --spacing-native-slider: var(--native-spacing-slider);
   --spacing-native-slider-track: var(--native-spacing-slider-track);
   --spacing-native-slider-thumb: var(--native-spacing-slider-thumb);
+  --spacing-native-slider-thumb-block: var(--native-spacing-slider-thumb-block);
   --spacing-native-slider-thumb-core: var(--native-spacing-slider-thumb-core);
   --spacing-native-slider-thumb-core-hover: var(--native-spacing-slider-thumb-core-hover);
   --spacing-native-button-large-inline: var(--native-spacing-button-large-inline);

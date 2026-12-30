@@ -203,7 +203,7 @@
                 platform === "android" && ANDROID_HELD_HEADER_CONTROL,
               ]
             : readerBackLook(platform, chrome.width),
-          floats && "text-native-on-top-bar",
+          floats && "bg-native-reader-bar-fill text-native-on-top-bar",
           !isOnPhone &&
             "gap-2xs ios:max-inline-reader-back-named ios:max-expanded:shrink ios:max-expanded:ps-xs ios:max-expanded:pe-sm ios:max-expanded:inline-auto ios:max-expanded:min-inline-reader-dense",
         )}

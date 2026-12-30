@@ -631,6 +631,7 @@ export const TOKEN_THEME = {
     "native-sidebar-pad",
     "native-slider",
     "native-slider-thumb",
+    "native-slider-thumb-block",
     "native-slider-thumb-core",
     "native-slider-thumb-core-hover",
     "native-slider-track",

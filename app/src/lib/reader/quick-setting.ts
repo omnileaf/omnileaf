@@ -65,7 +65,7 @@ const CAPSULE_LIT = "bg-native-tab-pill";
 
 const CAPSULE_LOOK: QuickSettingLook = {
   button:
-    "flex items-center justify-center gap-xs rounded-full px-md text-native-button leading-native-button font-native-button tracking-native-button whitespace-nowrap transition-control min-block-native-target min-inline-native-target focus-visible:focus-ring focus-visible:-outline-offset-2 active:opacity-50",
+    "flex items-center justify-center gap-xs rounded-full px-md text-native-button-large leading-native-button-large font-native-bar-button tracking-normal whitespace-nowrap transition-control min-block-native-target min-inline-native-target focus-visible:focus-ring focus-visible:-outline-offset-2 active:opacity-50",
   toggle: "px-none",
   toggleLabel: "sr-only",
   lit: CAPSULE_LIT,
