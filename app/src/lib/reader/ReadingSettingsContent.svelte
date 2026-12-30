@@ -384,9 +384,7 @@
 {/snippet}
 
 {#snippet stripLight()}
-  {#if chrome.platform === "android"}
-    {@render lightSwitch()}
-  {/if}
+  {@render lightSwitch()}
   {@render lightSliders()}
 {/snippet}
 
