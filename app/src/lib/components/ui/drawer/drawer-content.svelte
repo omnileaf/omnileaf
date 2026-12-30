@@ -4,7 +4,7 @@
     type PortalProps,
     type WithoutChildrenOrChild,
   } from "bits-ui";
-  import { type Snippet, tick } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import { on } from "svelte/events";
   import { tabbable } from "tabbable";
 
@@ -138,7 +138,7 @@
   );
   const isAndroidPhone = $derived(phone === "android");
   const isIphoneOnItsSide = $derived(phone === "ios" && isPageInPhoneForm());
-  let wasIphoneOnItsSide: boolean | undefined;
+  let wasIphoneOnItsSide = untrack(() => isIphoneOnItsSide);
   const readerSheet = $derived(
     readerStops === true && (phone === "android" || phone === "ios"),
   );
