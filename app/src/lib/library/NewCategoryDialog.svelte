@@ -2,6 +2,7 @@
   import { Dialog } from "bits-ui";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { STACKS_CONFIRM_ON_TOP } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
@@ -75,7 +76,10 @@
           }}
           class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
         />
-        <div class="flex gap-sm" {@attach marksActionRow}>
+        <div
+          class={["flex gap-sm", STACKS_CONFIRM_ON_TOP]}
+          {@attach marksActionRow}
+        >
           <DialogActionPair>
             {#snippet cancel()}
               <Button

@@ -35,6 +35,7 @@ const ANDROID_PHONE: JumpToPageLook = {
   content: "flex flex-col gap-lg overflow-y-auto",
   form: "flex flex-col gap-lg p-xs",
   toldRange: "keyboard-shown:hidden",
+  actions: "flex-wrap-reverse justify-end",
   scrollsAsOne: true,
 };
 

@@ -172,7 +172,7 @@ test.describe(
       const panel = await boxOf(dialog);
       const first = await boxOf(keep);
       const second = await boxOf(discard);
-      expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+      expect(first.y).toBeGreaterThanOrEqual(second.y + second.height);
       for (const button of [first, second]) {
         expect(button.x).toBeGreaterThanOrEqual(panel.x + DIALOG_MARGIN);
         expect(button.x + button.width).toBeLessThanOrEqual(

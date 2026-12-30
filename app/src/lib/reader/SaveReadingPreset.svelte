@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { STACKS_CONFIRM_ON_TOP } from "#lib/components/ui/dialog/alert-look.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -105,7 +106,7 @@
       {problem === undefined ? "" : PROBLEMS[problem]()}
     </p>
   </div>
-  <div class="flex flex-wrap justify-end gap-sm">
+  <div class={["flex flex-wrap justify-end gap-sm", STACKS_CONFIRM_ON_TOP]}>
     <Button
       type="button"
       variant={isInSheet ? "plain" : "secondary"}

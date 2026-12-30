@@ -2,6 +2,7 @@
   import { Dialog } from "bits-ui";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { STACKS_CONFIRM_ON_TOP } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -186,6 +187,7 @@
     <div
       class={[
         "flex flex-wrap justify-end gap-sm",
+        STACKS_CONFIRM_ON_TOP,
         job === undefined && "pbs-sm",
       ]}
       {@attach marksActionRow}
