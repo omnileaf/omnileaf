@@ -64,7 +64,7 @@
     {#each actions as { name, label, act } (name)}
       <Button
         type="button"
-        look="header-control"
+        look="bar-button"
         class="px-md whitespace-nowrap text-foreground block-native-toolbar-button inline-auto min-inline-native-target"
         onclick={act}
       >
@@ -73,7 +73,7 @@
     {/each}
     <Button
       type="button"
-      look="header-control"
+      look="bar-button"
       iconOnly
       label={m.library_delete()}
       class="text-foreground block-native-toolbar-button inline-native-toolbar-button"
