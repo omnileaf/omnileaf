@@ -21,6 +21,11 @@ interface Press {
   readonly stopWatching: () => void;
 }
 
+interface Movement {
+  readonly across: number;
+  readonly down: number;
+}
+
 interface Revealed {
   readonly key: string;
   readonly side: SwipeSide;
@@ -34,6 +39,8 @@ export interface OpenAction {
   readonly revealPx: () => number;
   readonly actPastOpenPx: number;
   readonly closedRowClearsItsActions?: boolean;
+  /** Asked of the whole way the finger went, and a swipe it turns down opens the row instead. */
+  readonly actsOn?: (across: number, down: number) => boolean;
 }
 
 export function fixedAction(revealPx: number): OpenAction {
@@ -64,6 +71,7 @@ export class RowSwipe {
   #press: Press | undefined = $state();
   #revealed: Revealed | undefined = $state();
   #isClickSwallowed = false;
+  #movement: Movement = { across: 0, down: 0 };
 
   constructor(private readonly canSwipe: (side: SwipeSide) => boolean) {}
 
@@ -104,6 +112,7 @@ export class RowSwipe {
       width: row.getBoundingClientRect().width,
       stopWatching: this.#watchForAnotherFinger(row.ownerDocument),
     };
+    this.#movement = { across: 0, down: 0 };
     this.#movedRight = this.#press.base;
   }
 
@@ -136,10 +145,12 @@ export class RowSwipe {
       return false;
     }
     const across = event.clientX - press.x;
-    if (!this.isDragging && !isDrag(across, event.clientY - press.y)) {
+    const down = event.clientY - press.y;
+    if (!this.isDragging && !isDrag(across, down)) {
       return false;
     }
     this.isDragging = true;
+    this.#movement = { across, down };
     this.#movedRight = this.#heldToSwipeableSides(
       press.base + across,
       press.direction,
@@ -162,7 +173,7 @@ export class RowSwipe {
   }
 
   #outcomeOf(press: Press, action: OpenAction): SwipeOutcome {
-    return swipeOutcome(
+    const outcome = swipeOutcome(
       {
         travel: travelToward(this.#movedRight, press.direction),
         rowWidth: press.width,
@@ -175,6 +186,10 @@ export class RowSwipe {
       },
       this.canSwipe,
     );
+    const { across, down } = this.#movement;
+    return outcome.kind === "act" && action.actsOn?.(across, down) === false
+      ? { kind: "reveal", side: outcome.side }
+      : outcome;
   }
 
   released(

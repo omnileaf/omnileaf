@@ -264,6 +264,30 @@ test("goes on with a swipe when a second finger lands during it", () => {
   expect(swipe.released()).toEqual({ kind: "act", side: "towardStart" });
 });
 
+test("opens a row instead of acting when its caller turns down the way the finger went", () => {
+  const swipe = new RowSwipe(() => true);
+  const clearlySideways = { ...CAPSULE, actsOn: isClearlySidewaysDrag };
+  const swipeDown = (down: number) => {
+    swipe.close();
+    swipe.pressed(
+      oneOfTwo("pointerdown", { id: FIRST, across: 0 }),
+      "book",
+      narrowRow(),
+    );
+    swipe.moved(oneOfTwo("pointermove", { id: FIRST, across: -12 }));
+    swipe.moved(oneOfTwo("pointermove", { id: FIRST, across: -230, down }));
+    return [
+      swipe.letGoOutcome("book", clearlySideways),
+      swipe.released(clearlySideways),
+    ].map(({ kind }) => kind);
+  };
+
+  expect([swipeDown(400), swipeDown(100)]).toEqual([
+    ["reveal", "reveal"],
+    ["act", "act"],
+  ]);
+});
+
 test("keeps following the first finger's row when a second one is put down on another", () => {
   const swipe = new RowSwipe(() => true);
   const target = narrowRow();

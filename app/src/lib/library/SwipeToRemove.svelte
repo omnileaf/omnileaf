@@ -33,6 +33,7 @@
     revealPx: () => actions?.getBoundingClientRect().width ?? 0,
     actPastOpenPx: ACT_PAST_OPEN_PX,
     closedRowClearsItsActions: true,
+    actsOn: isClearlySidewaysDrag,
   };
 
   const isOpen = $derived(swipe.sideOf(key) !== undefined);

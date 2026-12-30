@@ -136,6 +136,22 @@ for (const place of ["the same row", "another row", "outside the rows"]) {
   });
 }
 
+test("opens a row instead of removing it when the finger ends farther down than across", async () => {
+  const { swiped, removed } = await renderRows();
+  const row = swiped("Row 1");
+
+  touch(row, "pointerdown", { id: FIRST, across: 115 });
+  touch(row, "pointermove", { id: FIRST, across: 103 });
+  touch(row, "pointermove", { id: FIRST, across: -115, down: 400 });
+  touch(row, "pointerup", { id: FIRST, across: -115, down: 400 });
+
+  expect(removed).toEqual([]);
+  expect(offsetOf(row)).toBeLessThan(0);
+  await expect
+    .element(page.getByRole("button", { name: "Remove Row 1" }))
+    .toBeVisible();
+});
+
 test("removes nothing on a short swipe while another finger rests on another row", async () => {
   const { swiped, removed } = await renderRows();
   const row = swiped("Row 1");

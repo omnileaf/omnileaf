@@ -9,6 +9,7 @@
     type OpenAction,
     type RowSwipe,
   } from "#lib/series/row-swipe.svelte.ts";
+  import { isClearlySidewaysDrag } from "#lib/series/swipe.ts";
 
   export interface SwipeAction {
     readonly name: string;
@@ -39,6 +40,7 @@
     revealPx: () => strip?.getBoundingClientRect().width ?? 0,
     actPastOpenPx: ACT_PAST_OPEN_PX,
     closedRowClearsItsActions: true,
+    actsOn: isClearlySidewaysDrag,
   };
 
   const isOpen = $derived(swipe.sideOf(key) !== undefined);

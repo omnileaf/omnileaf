@@ -148,6 +148,20 @@ test("runs nothing when a second finger lands before the first one swipes", asyn
   expect(ran).toEqual([]);
 });
 
+test("opens a row instead of running the full swipe when the finger ends farther down than across", async () => {
+  const shown = await renderRow();
+  const { row, widthPx, ran } = shown;
+  const end = { id: FIRST, across: -widthPx * FULL_SWIPE, down: widthPx };
+
+  touch(row, "pointerdown", { id: FIRST, across: 0 });
+  touch(row, "pointermove", { id: FIRST, across: -12 });
+  touch(row, "pointermove", end);
+  touch(row, "pointerup", end);
+
+  expect(ran).toEqual([]);
+  expect(openGap(shown)).toBeCloseTo(0);
+});
+
 test("runs nothing on a full swipe toward the end", async () => {
   const shown = await renderRow({ canSwipe: () => true });
 
