@@ -3,7 +3,7 @@
 
   import { cn } from "#lib/components/cn.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { keepsPhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
   import PageHeading from "#lib/page/PageHeading.svelte";
   import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
@@ -54,6 +54,9 @@
     (largeTitle ?? hasLargeTitleOn(platform, width.current)) &&
       actions !== undefined,
   );
+  const setsTitleBesideButtons = $derived(
+    hasLargeTitle && platform === "ios" && keepsPhoneForm(),
+  );
   let bar = $state<HTMLElement | null>(null);
   const stacksUnderTitle = $derived(
     stacksCount && platform === "android" && isPhone(platform, width.current),
@@ -72,9 +75,10 @@
     if (!hasLargeTitle || bar === null || heading == null) {
       return;
     }
+    const { top, bottom } = bar.getBoundingClientRect();
     return watchHeadingUnderBar(
       heading,
-      bar.getBoundingClientRect().bottom,
+      setsTitleBesideButtons ? (top + bottom) / 2 : bottom,
       (isUnder) => {
         folding.isTitleUnder = isUnder;
       },
@@ -208,9 +212,11 @@
   </div>
 {/if}
 <PageToolbar
-  class={isPhone(platform, width.current) && !hasLargeTitle
-    ? `@container text-body ${NATIVE_TOP_BAR.lift}`
-    : "@container text-body"}
+  class={cn(
+    "@container text-body",
+    isPhone(platform, width.current) && !hasLargeTitle && NATIVE_TOP_BAR.lift,
+    setsTitleBesideButtons && "-mbs-bar-button-row",
+  )}
 >
   <header
     bind:this={header}
@@ -231,6 +237,10 @@
               !showsLabel &&
               "android:max-medium:heading-two-rows:gap-y-none",
           ],
+      setsTitleBesideButtons && [
+        "content-center items-baseline pe-bar-buttons min-block-native-target",
+        leading !== undefined && "ps-bar-button",
+      ],
     ]}
   >
     <div
@@ -262,7 +272,10 @@
     </div>
     <div
       aria-hidden="true"
-      class="hidden heading-two-rows:order-3 heading-two-rows:block heading-two-rows:basis-full in-toolbar:max-medium:hidden"
+      class={[
+        "hidden heading-two-rows:order-3 heading-two-rows:basis-full in-toolbar:max-medium:hidden",
+        !setsTitleBesideButtons && "heading-two-rows:block",
+      ]}
     ></div>
     {#if showsLabel}
       <div

@@ -1099,6 +1099,11 @@
   --spacing-gutter: 1rem;
   --spacing-page-start: calc(var(--spacing-safe-start) + var(--spacing-gutter));
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
+  --spacing-bar-button-row: calc(
+    var(--native-spacing-target) + var(--spacing-xs)
+  );
+  --spacing-bar-button: calc(var(--native-spacing-target) + var(--spacing-md));
+  --spacing-bar-buttons: calc(2 * var(--spacing-bar-button));
   --spacing-notice-end: calc(var(--spacing-safe-end) + var(--spacing-xl));
   --spacing-rail: calc(5.5rem + var(--spacing-safe-start));
   --spacing-rail-top: 1.25rem;
@@ -3518,9 +3523,10 @@
   }
 }
 
-/* An iPhone held on its side keeps its bars clear of the home bar. */
+/* An iPhone held on its side keeps its bars clear of the home bar, and its covers small enough for a whole one to fit. */
 :root[data-platform="ios"][data-phone-form] {
   --spacing-floating-gap: max(var(--spacing-md), var(--spacing-safe-bottom));
+  --spacing-cover-fit: 5.75rem;
 }
 
 :root {
