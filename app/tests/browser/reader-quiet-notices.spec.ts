@@ -14,12 +14,15 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const ON_PAGE_14 = {
   reading: { state: "started", page: 14 },
   startPage: 13,
 } as const;
 
+/** Far less than a notice stays, as a browser just started can draw nothing for longer than that and a click waits to see the button at rest. */
+const STOPPED_AHEAD_MS = 100;
 const TABLET = { width: 820, height: 1180 };
 
 const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
@@ -119,6 +122,7 @@ test.describe("the reader on a phone", { tag: "@native" }, () => {
           JSON.stringify({ showsPageCount: false, layout: "one" }),
         );
       });
+      await page.clock.install();
       await openBook(page);
 
       const slider = page.getByRole("slider", { name: "Page" });
@@ -132,7 +136,9 @@ test.describe("the reader on a phone", { tag: "@native" }, () => {
         await expect(resumed).toHaveCount(0);
       } else {
         await expect(resumed).toBeVisible();
+        await stopTheClock(page, STOPPED_AHEAD_MS);
         await resumed.getByRole("button", { name: "Start over" }).click();
+        await page.clock.resume();
         await expect(
           page.getByRole("img", { name: "Page 1", exact: true }),
         ).toBeVisible();
