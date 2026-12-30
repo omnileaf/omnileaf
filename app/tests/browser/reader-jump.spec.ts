@@ -140,7 +140,7 @@ for (const { name, upright, turned } of [
     test(
       `keeps the list open while ${name} turns on its side and back at ${String(scale * 100)}% text`,
       { tag: "@native" },
-      async ({ page, isMobile }) => {
+      async ({ page, isMobile, platform }) => {
         test.skip(!isMobile, "only a phone turns");
         await page.setViewportSize(upright);
         await setTextScale(page, scale);
@@ -149,8 +149,12 @@ for (const { name, upright, turned } of [
 
         for (const screen of [turned, upright]) {
           await page.setViewportSize(screen);
-          await expect(jumpList(page)).toBeVisible();
-          await expect(jumpList(page).getByRole("link")).toHaveCount(7);
+          const list =
+            platform === "ios"
+              ? page.getByRole("dialog", { name: "Jump to a book" })
+              : jumpList(page);
+          await expect(list).toBeVisible();
+          await expect(list.getByRole("link")).toHaveCount(7);
         }
       },
     );

@@ -65,6 +65,9 @@ const WITH_KEYBOARD = { width: 952, height: 196 };
 const CAMERA = 68;
 const SYSTEM_BAR = 24;
 const PLATFORM_GAP = 8;
+const SETTINGS_BUTTON = /^Reading settings$/;
+
+const JUMP_BUTTON = /Jump to a book$/;
 const ANDROID_TARGET = 48;
 const LAST_PAGES = {
   reading: { state: "started", page: 29 },
@@ -182,15 +185,14 @@ async function openMore(page: Page): Promise<Locator> {
 }
 
 /** Opens each of the reader's bottom sheets in turn and checks it on both sides, its ground still reaching the screen's edges. */
-async function expectSheetsClear(page: Page): Promise<void> {
+async function expectSheetsClear(
+  page: Page,
+  openers: readonly RegExp[] = [SETTINGS_BUTTON, READER_MORE, JUMP_BUTTON],
+): Promise<void> {
   const { width } = viewportOf(page);
-  for (const opener of [
-    page.getByRole("button", { name: "Reading settings", exact: true }),
-    page.getByRole("button", { name: READER_MORE }),
-    page.getByRole("button", { name: /Jump to a book$/ }),
-  ]) {
+  for (const opener of openers) {
     await showBars(page);
-    await pressControl(opener);
+    await pressControl(page.getByRole("button", { name: opener }));
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
     await settle(sheet);
@@ -714,25 +716,11 @@ test.describe("a reader turned on its side on an iPhone", () => {
     await page.setViewportSize(IPHONE_LANDSCAPE);
     await openReader(page);
     await expectClearOnBothSides(page);
-    await openSettings(page);
+    await openSettingsSheet(page);
     await expectClearOnBothSides(page);
   });
 
   for (const scale of TEXT_SCALES) {
-    test(`keeps only the page's row beside Reading settings with text at ${String(scale * 100)}%`, async ({
-      page,
-      browserName,
-    }) => {
-      test.skip(
-        browserName !== "chromium",
-        "only Chromium can emulate safe areas",
-      );
-      await page.setViewportSize(IPHONE_LANDSCAPE);
-      await setTextScale(page, scale);
-      await openReader(page);
-      await expectOnlyThePageRowBesideSettings(page);
-    });
-
     test(`keeps the quick settings beside Reading settings on an iPad with text at ${String(scale * 100)}%`, async ({
       page,
       browserName,
@@ -751,19 +739,25 @@ test.describe("a reader turned on its side on an iPhone", () => {
   test.describe("with the settings sheet's tabs", () => {
     test.use({ backend: withBookmarks(onPlatform("ios").backend) });
 
-    test("keeps the tab row and every tab's rows beside the camera", async ({
-      page,
-      browserName,
-    }) => {
-      test.skip(
-        browserName !== "chromium",
-        "only Chromium can emulate safe areas",
-      );
-      await expectTabsClear(page, NARROW_LANDSCAPE);
-    });
+    for (const window of [
+      NARROW_LANDSCAPE,
+      SMALL_IPHONE_LANDSCAPE,
+      IPHONE_LANDSCAPE,
+    ]) {
+      test(`keeps the tab row and every tab's rows beside the camera at ${String(window.width)} px wide`, async ({
+        page,
+        browserName,
+      }) => {
+        test.skip(
+          browserName !== "chromium",
+          "only Chromium can emulate safe areas",
+        );
+        await expectTabsClear(page, window);
+      });
+    }
   });
 
-  test("keeps every sheet's controls beside the camera on a smaller phone", async ({
+  test("keeps every sheet's and menu's controls beside the camera on a smaller phone", async ({
     page,
     browserName,
   }) => {
@@ -773,6 +767,12 @@ test.describe("a reader turned on its side on an iPhone", () => {
     );
     await page.setViewportSize(SMALL_IPHONE_LANDSCAPE);
     await openReader(page);
-    await expectSheetsClear(page);
+    await expectSheetsClear(page, [SETTINGS_BUTTON, JUMP_BUTTON]);
+    await showBars(page);
+    await openMore(page);
+    for (const sides of CAMERA_SIDES) {
+      await keepClearOf(page, sides);
+      await expectClearOfTheCamera(page, sides);
+    }
   });
 });

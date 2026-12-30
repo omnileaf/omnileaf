@@ -33,10 +33,15 @@ export async function isOnAndroidTablet(page: Page): Promise<boolean> {
 }
 
 async function sortsIntoTabs(page: Page): Promise<boolean> {
+  const platform = await platformShown(page);
+  const { width, height } = viewportOf(page);
+  const isNarrow =
+    platform === "ios"
+      ? Math.min(width, height) < MEDIUM_MIN_WIDTH
+      : width < MEDIUM_MIN_WIDTH;
   return (
     (await isOnAndroidTablet(page)) ||
-    (viewportOf(page).width < MEDIUM_MIN_WIDTH &&
-      PHONE_PLATFORMS.includes((await platformShown(page)) ?? ""))
+    (isNarrow && PHONE_PLATFORMS.includes(platform ?? ""))
   );
 }
 

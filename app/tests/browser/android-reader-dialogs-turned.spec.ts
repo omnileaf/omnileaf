@@ -16,7 +16,6 @@ import {
 } from "./fixtures.ts";
 import { openJump } from "./jump-to-page.ts";
 import {
-  cropDialog,
   croppingBackend,
   deliveryButton,
   openCrop,
@@ -47,7 +46,6 @@ const PHONES = [
     sideways: { width: 640, height: 320 },
   },
 ] as const;
-const [{ sideways: SIDEWAYS }] = PHONES;
 /** What Android's number keyboard leaves of a phone's window, and the least it was measured to leave on the lowest one. */
 const OVER_KEYBOARDS = [
   { width: 640, height: 320, over: 136 },
@@ -476,27 +474,5 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
 
     await expect.poll(() => page.evaluate(() => innerHeight)).toBe(400);
     await expect(button(dialog, "Close")).toHaveCount(0);
-  });
-});
-
-test.describe("an iPhone's reader on its side", { tag: "@native" }, () => {
-  test.use({ backend: croppingBackend(DEFAULT_BACKEND), viewport: SIDEWAYS });
-
-  test("keeps Jump to page and Save a panel dialogs in the middle", async ({
-    page,
-    platform,
-  }) => {
-    test.skip(platform !== "ios", "an iPhone's own forms");
-    await openReader(page);
-    const jump = await openJump(page);
-    await settle(jump);
-    const box = await boxOf(jump);
-    expect(box.y).toBeGreaterThan(0);
-    expect(box.y + box.height).toBeLessThan(SIDEWAYS.height);
-    await button(jump, "Cancel").tap();
-
-    await openCrop(page);
-
-    await expect(button(cropDialog(page), "Cancel")).toBeVisible();
   });
 });

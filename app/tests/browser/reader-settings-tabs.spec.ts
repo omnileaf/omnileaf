@@ -394,6 +394,7 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
 
     test("keeps the tab through the three heights, a turned phone, the keyboard, a page turn and the app leaving", async ({
       page,
+      platform,
     }) => {
       await open(page);
       await choose(page, "Controls");
@@ -406,10 +407,15 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
       await expectChosen(page, "Controls");
 
       await page.setViewportSize(PHONE_ON_ITS_SIDE);
-      await expect(
-        page.getByRole("complementary", { name: "Reading settings" }),
-      ).toBeVisible();
-      await expect(tabs(page)).toHaveCount(0);
+      if (platform === "ios") {
+        await expect(sheet(page)).toBeVisible();
+        await expectChosen(page, "Controls");
+      } else {
+        await expect(
+          page.getByRole("complementary", { name: "Reading settings" }),
+        ).toBeVisible();
+        await expect(tabs(page)).toHaveCount(0);
+      }
       await page.setViewportSize(PHONE);
       await expectChosen(page, "Controls");
 
