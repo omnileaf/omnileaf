@@ -1,0 +1,136 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  MEDIUM_MIN_WIDTH,
+  onPlatform,
+  settle,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
+import { fingerOn } from "./touch-finger.ts";
+
+const FINGER_STEPS = 8;
+const FINGER_START = 0.85;
+const SHORT_SWIPE = 0.3;
+const FULL_SWIPE = 0.7;
+
+const HOME = {
+  id: "1",
+  kind: "home",
+  name: "Omnileaf",
+  location: "/data/Omnileaf",
+  isAvailable: true,
+} as const;
+const COMICS = {
+  id: "2",
+  kind: "linked",
+  name: "Comics",
+  location: "/data/Comics",
+  isAvailable: true,
+} as const;
+const MANGA = {
+  id: "3",
+  kind: "linked",
+  name: "Manga",
+  location: "/data/Manga",
+  isAvailable: true,
+} as const;
+
+/** Swipes with a real touch in Chromium, and with the page's own pointer events in WebKit, which takes no touch from a test. */
+async function swipe(
+  page: Page,
+  browserName: string,
+  row: Locator,
+  share: number,
+): Promise<void> {
+  const box = await boxOf(row);
+  const finger = await fingerOn(
+    page,
+    browserName,
+    { x: box.x + box.width * FINGER_START, y: box.y + box.height / 2 },
+    { steps: FINGER_STEPS, afterEachMove: () => framesPassed(page) },
+  );
+  await finger.to(-box.width * share);
+  await finger.release();
+}
+
+test.beforeEach(({ page, hasTouch }) => {
+  test.skip(
+    !hasTouch || viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+    "an iPhone's rows",
+  );
+});
+
+test.describe("a folder of an iPhone's first launch", () => {
+  let removed: string[] = [];
+  const backend: FakeBackend = {
+    ...DEFAULT_BACKEND,
+    ...onPlatform("ios").backend,
+    firstLaunchFinished: () => false,
+    libraryFolders: () => ({
+      folders: [
+        HOME,
+        ...[COMICS, MANGA].filter(({ id }) => !removed.includes(id)),
+      ],
+      next: null,
+    }),
+    libraryFolderBookCount: () => 38,
+    libraryFolderVisibleBookCount: () => 38,
+    folderSeriesCount: () => 32,
+    removeLibraryFolder: (id) => {
+      removed.push(id);
+      return null;
+    },
+  };
+  test.use({ backend });
+
+  function rowOf(page: Page, name: string): Locator {
+    return page
+      .getByRole("region", { name: "Folders" })
+      .locator("[data-swiped]")
+      .filter({ hasText: name });
+  }
+
+  test.beforeEach(async ({ page }) => {
+    removed = [];
+    await page.goto("/first-launch");
+    await page.getByRole("button", { name: "Get started" }).tap();
+    await page.getByRole("button", { name: "Continue" }).tap();
+    await expect(rowOf(page, "Comics")).toBeVisible();
+    await settle(page.getByRole("main"));
+  });
+
+  test("uncovers Remove by a short swipe, and takes the folder out from it", async ({
+    page,
+    browserName,
+  }) => {
+    await swipe(page, browserName, rowOf(page, "Comics"), SHORT_SWIPE);
+    await settle(page.getByRole("main"));
+    await expect(page.getByText("Comics removed")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Remove Comics" }).tap();
+
+    await expect(rowOf(page, "Comics")).toHaveCount(0);
+    await expect(rowOf(page, "Manga")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).tap();
+    await expect(rowOf(page, "Comics")).toBeVisible();
+    expect(removed).toEqual([]);
+  });
+
+  test("leaves the library by a full swipe, once its notice is gone", async ({
+    page,
+    browserName,
+  }) => {
+    await swipe(page, browserName, rowOf(page, "Manga"), FULL_SWIPE);
+
+    await expect(rowOf(page, "Manga")).toHaveCount(0);
+    await expect(rowOf(page, "Comics")).toBeVisible();
+    await page.getByRole("button", { name: "Dismiss" }).tap();
+    await expect.poll(() => removed).toEqual([MANGA.id]);
+  });
+});

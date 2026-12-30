@@ -309,7 +309,7 @@ test.describe("first launch on an iPhone", { tag: "@native" }, () => {
   test.describe("with folders linked", () => {
     test.use({ backend: firstLaunch([COMICS, OLD_COMICS]) });
 
-    test("lists the folders and Add a folder on one plate, and swipes a folder to Remove", async ({
+    test("lists the folders and Add a folder on one plate, with Remove a full touch target", async ({
       page,
     }) => {
       await goTo(page, LINK_STEP);
