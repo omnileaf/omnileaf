@@ -700,7 +700,6 @@ export const TOKEN_THEME = {
     "nothing-found-android",
     "nothing-found-lift",
     "notice-end",
-    "notice-under-turned-bar",
     "option",
     "option-icon",
     "option-inline",

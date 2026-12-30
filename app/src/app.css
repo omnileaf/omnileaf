@@ -430,9 +430,6 @@
   --spacing-panel-beside-buttons-bottom: calc(
     var(--spacing-safe-bottom) + var(--spacing-sm)
   );
-  --spacing-notice-under-turned-bar: calc(
-    var(--spacing-safe-top) + var(--spacing-lg) + 2.375rem * var(--text-scale)
-  );
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
   --spacing-android-dialog-field: 15rem;

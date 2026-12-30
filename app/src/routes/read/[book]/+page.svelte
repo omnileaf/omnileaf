@@ -6,7 +6,7 @@
   import { page } from "$app/state";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
-  import { COMPACT_SIDE_QUERY, keepsPhoneForm } from "#lib/page/breakpoints.ts";
+  import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import {
@@ -329,9 +329,6 @@
     {notices}
     platform={data.appInfo.platform}
     theme={theme.resolved}
-    top={keepsPhoneForm()
-      ? "var(--spacing-notice-under-turned-bar)"
-      : undefined}
     bottom="calc(max({readerFoot}, var(--page-card-toast-room, 0px)) + var(--spacing-lg))"
   />
 </div>

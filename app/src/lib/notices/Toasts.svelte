@@ -70,7 +70,7 @@
     notices: Notices;
     platform: Platform;
     theme: Theme;
-    top?: string | undefined;
+    top?: string;
     bottom?: string;
   } = $props();
 
