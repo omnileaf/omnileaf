@@ -120,6 +120,23 @@ test.describe("first launch on an Android tablet", { tag: "@native" }, () => {
     expect(lede.width).toBeLessThanOrEqual(LEDE_WIDTH);
   });
 
+  for (const [where, screen] of [
+    ["a landscape tablet", LANDSCAPE],
+    ["a portrait tablet", PORTRAIT],
+    ["a landscape phone", LANDSCAPE_PHONE],
+  ] as const) {
+    test(`says that folders can be added later on ${where}, as an upright phone does`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(screen);
+      await goToStep(page, 2);
+
+      await expect(
+        page.getByRole("main").locator("footer").getByRole("button"),
+      ).toHaveText(["Continue", "Skip, I’ll add them later"]);
+    });
+  }
+
   test("lines the reading speed switch up with the choices over it", async ({
     page,
   }) => {

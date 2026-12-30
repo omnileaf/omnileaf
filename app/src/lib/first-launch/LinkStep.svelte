@@ -96,10 +96,18 @@
     linux: atEveryWidth(m.first_launch_link_hint_desktop),
   } satisfies Record<Platform, WordingByWidth>;
 
-  const SKIP = {
+  const SKIP_BY_WIDTH = {
     onPhones: m.first_launch_skip_phone,
     fromMedium: m.first_launch_skip_desktop,
   } satisfies WordingByWidth;
+
+  const SKIP = {
+    android: atEveryWidth(m.first_launch_skip_phone),
+    ios: SKIP_BY_WIDTH,
+    macos: SKIP_BY_WIDTH,
+    windows: SKIP_BY_WIDTH,
+    linux: SKIP_BY_WIDTH,
+  } satisfies Record<Platform, WordingByWidth>;
 </script>
 
 {#snippet dropArea(onAddButton: (element: HTMLElement | null) => void)}
@@ -181,7 +189,7 @@
       </StepButton>
     {/if}
     <StepButton kind="quiet" onclick={onNext}>
-      <WidthWording wording={SKIP} />
+      <WidthWording wording={SKIP[platform]} />
     </StepButton>
   {/snippet}
 </StepFrame>
