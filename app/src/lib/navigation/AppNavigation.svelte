@@ -338,8 +338,10 @@
                 />
               </span>
               <span
+                data-label={destination.label()}
                 class={[
-                  "truncate max-inline-full sidebar-hidden:sr-only",
+                  "max-inline-full sidebar-hidden:sr-only",
+                  look.name,
                   isCollapsed && "sr-only",
                 ]}
               >
