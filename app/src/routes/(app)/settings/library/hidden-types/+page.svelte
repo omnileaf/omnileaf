@@ -19,7 +19,6 @@
   } from "#lib/components/ui/item/looks.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { FileType } from "#lib/ipc/bindings.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
@@ -47,7 +46,6 @@
     "transition-control block-touch-target inline-touch-target hover:bg-hover active:bg-pressed ios:rounded-ios-button desktop:rounded-shadcn-control desktop:block-compact-button desktop:inline-compact-button";
 
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const notices = getNotices();
   const hiddenFileTypes = getHiddenFileTypes();
 
@@ -171,16 +169,9 @@
           {#each types as fileType (fileType)}
             {const type = $derived(fileTypeLabel(fileType))}
             {const label = $derived(m.hidden_file_type_show({ type }))}
-            <li
-              class={android.isOn
-                ? [ANDROID_ROW, phone.isOn ? "pe-xl" : "pe-sm"]
-                : ROW}
-            >
+            <li class={android.isOn ? [ANDROID_ROW, "pe-xl"] : ROW}>
               {#if android.isOn}
-                <Icon
-                  name="file-x"
-                  class={["shrink-0", phone.isOn && "text-muted"]}
-                />
+                <Icon name="file-x" class="shrink-0 text-muted" />
               {:else}
                 <span aria-hidden="true" class={TILE}>
                   <FileX size={ICON_SIZE} />
@@ -219,13 +210,13 @@
                     {...props}
                     look="icon"
                     data-shows-type={fileType}
-                    class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
+                    class={android.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
                     aria-label={label}
                     onclick={() => {
                       void show(fileType, types);
                     }}
                   >
-                    {#if phone.isOn}
+                    {#if android.isOn}
                       <Icon name="eye" size={PHONE_ICON_SIZE} />
                     {:else}
                       <Eye size={BUTTON_ICON_SIZE} aria-hidden="true" />

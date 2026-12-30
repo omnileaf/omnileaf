@@ -12,7 +12,6 @@
   import { FLUSH_BLEED } from "#lib/settings/android-flush-look.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -50,7 +49,6 @@
   const isIos = currentPlatform() === "ios";
   const note: Snippet = nothingLeaves;
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const device = new ThisDevice();
   const crashReports = getCrashReportSetting();
   const screenshotMode = getScreenshotMode();
@@ -168,7 +166,7 @@
         crashReports.choose(choice);
       }}
     />
-    <div class={[!phone.isOn && "mbs-md"]}>{@render note()}</div>
+    {@render note()}
   {:else if isIos}
     <div class="mbs-xl">
       <IosGroup

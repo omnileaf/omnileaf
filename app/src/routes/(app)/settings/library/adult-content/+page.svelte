@@ -63,7 +63,7 @@
     >
       <div class="flex flex-col gap-sm ios:gap-xl macos:gap-lg">
         <p
-          class="text-footnote text-muted ios:px-lg android:max-medium:text-native-row-subtitle macos:text-native-button/native-button"
+          class="text-footnote text-muted ios:px-lg android:text-native-row-subtitle macos:text-native-button/native-button"
         >
           {m.adult_content_intro()}
         </p>
