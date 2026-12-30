@@ -832,6 +832,18 @@ async function animationsWithin(locator: Locator): Promise<string[]> {
   ]);
 }
 
+/** Waits for the frame bits-ui ends a starting style in, which a browser that has only just started can take seconds to draw on a busy machine, and which finishing animations doesn't bring about. */
+async function startingStyleLetGo(locator: Locator): Promise<void> {
+  const isHeld = await locator.evaluate(
+    (element) =>
+      element.closest("[data-starting-style]") !== null ||
+      element.querySelector("[data-starting-style]") !== null,
+  );
+  if (isHeld) {
+    await framesPassed(locator.page());
+  }
+}
+
 async function finishAnimationsWithin(locator: Locator): Promise<void> {
   await locator.evaluate((element) => {
     for (const animation of element.getAnimations({ subtree: true })) {
@@ -870,6 +882,7 @@ export async function settle(locator: Locator): Promise<void> {
       .poll(() => animationsWithin(locator), { timeout: SETTLE_GRACE_MS })
       .toEqual([]);
   } catch {
+    await startingStyleLetGo(locator);
     await expect
       .poll(async () => {
         await finishAnimationsWithin(locator);
