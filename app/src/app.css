@@ -3666,10 +3666,11 @@
   animation: none;
 }
 
+/* Written out as a query, as notices keep their own form and max-medium would write each rule for the phone's form too. */
 :root[data-platform="android"]
   [data-sonner-toaster][data-y-position]
   [data-sonner-toast][data-y-position] {
-  @variant max-medium {
+  @media (width < 600px) {
     &::after {
       pointer-events: none;
     }

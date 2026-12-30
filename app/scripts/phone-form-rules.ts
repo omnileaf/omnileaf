@@ -23,6 +23,8 @@ export type FormSources = Partial<Record<FormPlatform, string>>;
 const IN_PHONE_FORM =
   ":where([data-phone-form],[data-phone-form] :not([data-own-form],[data-own-form] *))";
 const OUTSIDE_PHONE_FORM = `:not(${IN_PHONE_FORM})`;
+/** The condition of a window too narrow for a page to hold the phone's form in. */
+const TOO_NARROW_TO_HOLD = "@media not all and (min-width:600px)";
 const FIRST_CLASS = /^\.((?:\\[0-9a-f]{1,6}\s?|\\.|[\w-])+)/iu;
 const ESCAPE = /\\(?:([0-9a-f]{1,6})\s?|(.))/giu;
 const PLATFORMS = /\[data-platform=([a-z]+)\]/gu;
@@ -31,6 +33,7 @@ const HOLDS_STYLE_RULES = /^@(?:media|supports|container|layer)\b/u;
 const STYLESHEET = "/src/app.css";
 const APP_FILE = /\/src\/(?!lib\/paraglide\/).*\.(?:svelte|ts)$/u;
 const IMPORT = /\b(?:from|import)\s*\(?\s*["']([.#][^"']+)["']/gu;
+const KEEPS_OWN_FORM = /\bkeepOwnForm\(\)/u;
 const COMMENT_START = "/*";
 const COMMENT_END = "*/";
 
@@ -57,6 +60,10 @@ function isUsedInForm(
   );
 }
 
+function isOnlyForPhoneForm(selector: string): boolean {
+  return selector.replaceAll(OUTSIDE_PHONE_FORM, "").includes(IN_PHONE_FORM);
+}
+
 /** A selector's thrifty form, or nothing where no part of a page in the phone's form can match it. */
 function thrifty(selector: string, sources: FormSources): string | undefined {
   if (!selector.includes(IN_PHONE_FORM)) {
@@ -67,7 +74,7 @@ function thrifty(selector: string, sources: FormSources): string | undefined {
     return selector;
   }
   const elsewhere = selector.replaceAll(OUTSIDE_PHONE_FORM, "");
-  const isForPhoneForm = elsewhere.includes(IN_PHONE_FORM);
+  const isForPhoneForm = isOnlyForPhoneForm(selector);
   if (!isUsedInForm(selector, name, sources)) {
     return isForPhoneForm ? undefined : elsewhere;
   }
@@ -112,9 +119,36 @@ function endOfBlock(styles: string, open: number): number {
   throw new Error("find the end of a block in the stylesheet");
 }
 
+interface Rule {
+  readonly prelude: string;
+  body: string;
+}
+
+/** Joins the rules of windows too narrow to hold the phone's form across the rules for that form between them, as no window ever meets both. */
+function joinNarrowRules(rules: readonly Rule[]): Rule[] {
+  const joined: Rule[] = [];
+  let narrow: Rule | undefined;
+  for (const rule of rules) {
+    if (rule.prelude === TOO_NARROW_TO_HOLD) {
+      if (narrow !== undefined) {
+        narrow.body += rule.body;
+        continue;
+      }
+      narrow = rule;
+    } else if (
+      rule.prelude.startsWith("@") ||
+      !selectorList(rule.prelude).every(isOnlyForPhoneForm)
+    ) {
+      narrow = undefined;
+    }
+    joined.push(rule);
+  }
+  return joined;
+}
+
 /** Leaves out of a built stylesheet the phone's form of every class that `sources` never names, and joins the like conditions this brings together. */
 export function thriftyStyles(styles: string, sources: FormSources): string {
-  const kept: { prelude: string; body: string }[] = [];
+  const kept: Rule[] = [];
   let index = 0;
   while (index < styles.length) {
     if (styles.startsWith(COMMENT_START, index)) {
@@ -150,15 +184,15 @@ export function thriftyStyles(styles: string, sources: FormSources): string {
       kept.push({ prelude: selectors, body });
     }
   }
-  return kept
+  return joinNarrowRules(kept)
     .map(({ prelude, body }) =>
       prelude.endsWith(";") ? prelude : `${prelude}{${body}}`,
     )
     .join("");
 }
 
-/** Reads every file of the app that `pages` import, however far down. */
-async function sourcesOf(
+/** Reads every file of the app that `pages` import, however far down, but no part that keeps its own form. */
+export async function sourcesOf(
   pages: readonly string[],
   resolve: (source: string, importer: string) => Promise<string | undefined>,
 ): Promise<string> {
@@ -169,6 +203,9 @@ async function sourcesOf(
       continue;
     }
     const source = readFileSync(file, "utf8");
+    if (file.endsWith(".svelte") && KEEPS_OWN_FORM.test(source)) {
+      continue;
+    }
     read.set(file, source);
     const importer = file;
     const imported = await Promise.all(
@@ -195,8 +232,10 @@ export function thriftyPhoneForm(): Plugin {
       if (!id.endsWith(STYLESHEET)) {
         return undefined;
       }
-      if (!styles.includes(IN_PHONE_FORM)) {
-        throw new Error(`find the phone's form in ${id}`);
+      for (const part of [IN_PHONE_FORM, TOO_NARROW_TO_HOLD]) {
+        if (!styles.includes(part)) {
+          throw new Error(`find ${part} in ${id}`);
+        }
       }
       const entries = await Promise.all(
         Object.entries(PAGES_IN_PHONE_FORM).map(async ([platform, pages]) => [

@@ -1,10 +1,24 @@
-import { globSync, readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import {
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, onTestFinished, test } from "vitest";
 
-import { PAGES_IN_PHONE_FORM, thriftyStyles } from "./phone-form-rules.ts";
+import {
+  PAGES_IN_PHONE_FORM,
+  sourcesOf,
+  thriftyStyles,
+} from "./phone-form-rules.ts";
 
-const NARROW = "@media not all and (width>=600px)";
-const WIDE = "@media (width>=600px)";
+const NARROW = "@media not all and (min-width:600px)";
+const BELOW_EXPANDED = "@media not all and (min-width:840px)";
+const WIDE = "@media (min-width:600px)";
 const FORM =
   ":where([data-phone-form],[data-phone-form] :not([data-own-form],[data-own-form] *))";
 const IOS = ":where([data-platform=ios],[data-platform=ios] *)";
@@ -49,6 +63,52 @@ test("keeps the form of each platform's own classes for the parts that platform 
   ).toBe(
     `.android\\:max-medium\\:a${ANDROID}${FORM}{x:1}.max-medium\\:c${FORM}{x:3}`,
   );
+});
+
+test("writes a narrow window's condition once for neighbours that both keep the phone's form", () => {
+  const narrow = (name: string): string => `.max-medium\\:${name}{x:1}`;
+  const held = (name: string): string => `.max-medium\\:${name}${FORM}{x:1}`;
+
+  expect(
+    thriftyStyles(
+      `${NARROW}{${narrow("a")}}${held("a")}${NARROW}{${narrow("b")}}${held("b")}`,
+      { ios: "max-medium:a max-medium:b" },
+    ),
+  ).toBe(`${NARROW}{${narrow("a")}${narrow("b")}}${held("a")}${held("b")}`);
+});
+
+test("moves no rule of the phone's form past one that can meet it in the same window", () => {
+  const sheet = `${NARROW}{.max-medium\\:a{x:1}}.max-medium\\:a${FORM}{x:1}${BELOW_EXPANDED}{.b{x:2}}.max-medium\\:c${FORM}{x:3}.d{x:4}${NARROW}{.max-medium\\:c{x:3}}`;
+
+  expect(thriftyStyles(sheet, { ios: "max-medium:a max-medium:c" })).toBe(
+    sheet,
+  );
+});
+
+test("reads every part a page imports, but none that keeps its own form", async () => {
+  const root = mkdtempSync(join(tmpdir(), "phone-form-"));
+  onTestFinished(() => {
+    rmSync(root, { recursive: true });
+  });
+  mkdirSync(join(root, "src"));
+  const written = {
+    "Page.svelte": 'import "./Rail.svelte"; import "./look.ts"; page',
+    "Rail.svelte": 'import "./rail-look.ts"; const own = keepOwnForm(); rail',
+    "rail-look.ts": "railLook",
+    "look.ts": "look",
+  };
+  for (const [name, source] of Object.entries(written)) {
+    writeFileSync(join(root, "src", name), source);
+  }
+
+  const read = await sourcesOf([join(root, "src", "Page.svelte")], (name) =>
+    Promise.resolve(join(root, "src", name)),
+  );
+
+  expect(read.split("\n")).toEqual([
+    written["Page.svelte"],
+    written["look.ts"],
+  ]);
 });
 
 test("drops one selector of a list and keeps the others", () => {
