@@ -295,7 +295,7 @@ test.describe("Android's side bar", { tag: "@native" }, () => {
               await expect(
                 rail(page).getByRole("link", { name: messages.library_title }),
               ).toBeInViewport({ ratio: 1 });
-              await (await scrollToTheLastSection(page, messages)).tap();
+              await (await scrollToTheLastSection(page, messages)).click();
               await expect(
                 page.getByRole("heading", {
                   level: 1,
