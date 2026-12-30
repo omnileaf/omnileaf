@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { followTitleUnderBar, titleShownInBar } from "./title-under-bar";
 
@@ -6,6 +6,7 @@ const BAR_PX = 64;
 const TITLE_PX = 40;
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
 
@@ -115,4 +116,47 @@ test("follows a title drawn in place of one that had gone", async () => {
 
   await expect.poll(() => shown.at(-1)).toBe(0.5);
   stop();
+});
+
+const PAGE_PADDING_PX = 65;
+
+/** Watches as Android's older web views do, which leave a root element's own padding out of the area they watch. */
+class PaddingLeftOut extends IntersectionObserver {
+  constructor(
+    onSeen: IntersectionObserverCallback,
+    options: IntersectionObserverInit = {},
+  ) {
+    const { root, rootMargin = "0px" } = options;
+    const padding =
+      root instanceof Element
+        ? Number.parseFloat(getComputedStyle(root).paddingTop)
+        : 0;
+    super(onSeen, {
+      ...options,
+      rootMargin: `${String(Number.parseFloat(rootMargin) - padding)}px 0px 0px 0px`,
+    });
+  }
+}
+
+test("follows the title on a web view that leaves the page's padding out", async () => {
+  vi.stubGlobal("IntersectionObserver", PaddingLeftOut);
+  const { main, bar, title } = screenWithTitle();
+  main.style.paddingTop = `${String(PAGE_PADDING_PX)}px`;
+  bar.style.marginTop = `${String(-PAGE_PADDING_PX)}px`;
+  title.style.marginTop = "0";
+  const shown: number[] = [];
+  const stop = followTitleUnderBar(bar, (part) => shown.push(part));
+  await framesPassed(3);
+
+  main.scrollTop = TITLE_PX / 2;
+  await framesPassed(3);
+  const halfUnder = shown.at(-1);
+  main.scrollTop = TITLE_PX;
+  await framesPassed(3);
+  const gone = shown.at(-1);
+  main.scrollTop = 0;
+  await framesPassed(3);
+  stop();
+
+  expect([halfUnder, gone, shown.at(-1)]).toEqual([0.5, 1, 0]);
 });

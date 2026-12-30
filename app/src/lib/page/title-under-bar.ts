@@ -85,7 +85,7 @@ export function followTitleUnderBar(
     stopSeeing =
       watchedTitle === null
         ? () => undefined
-        : watchClearOfBar(watchedTitle, screen, bar.clientHeight, (isClear) => {
+        : watchClearOfBar(watchedTitle, bar.clientHeight, (isClear) => {
             followScroll(isClear);
             report();
           });
@@ -104,10 +104,9 @@ export function followTitleUnderBar(
   };
 }
 
-/** Tells whether any of the title is still below the bar, without a word while nothing changes. */
+/** Tells whether any of the title is still below the bar, without a word while nothing changes; it watches the whole window, since Android's older web views leave a scrolling element's own padding out of what they watch. */
 function watchClearOfBar(
   title: Element,
-  screen: Element,
   barBottom: number,
   onChange: (isClear: boolean) => void,
 ): () => void {
@@ -118,7 +117,7 @@ function watchClearOfBar(
         onChange(seen.isIntersecting);
       }
     },
-    { root: screen, rootMargin: `${String(-barBottom)}px 0px 0px 0px` },
+    { rootMargin: `${String(-barBottom)}px 0px 0px 0px` },
   );
   watching.observe(title);
   return () => {
