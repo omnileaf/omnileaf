@@ -264,6 +264,27 @@ test("draws iOS's tile with an accent count badge, a glass download mark and edi
   );
 });
 
+test("draws an iPhone cover's language as a capsule and its download mark as a circle", async () => {
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("ios");
+  const series = await oneSeries();
+  await render(CoverBadges, { series, onCovers: ON_COVERS });
+  const marks = [
+    page.getByRole("img", { name: "Japanese" }).element(),
+    downloadMarkOf(document.body),
+  ];
+
+  for (const mark of marks) {
+    const { width, height } = mark.getBoundingClientRect();
+    expect(height).toBe(20);
+    expect(width).toBeGreaterThanOrEqual(height);
+    expect(
+      Number.parseFloat(styleOf(mark).borderTopLeftRadius),
+    ).toBeGreaterThanOrEqual(height / 2);
+  }
+  expect(marks[1]?.getBoundingClientRect().width).toBe(20);
+});
+
 test("puts iOS's select circle at the cover's bottom end, on a scrim with a glass blur", async () => {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");

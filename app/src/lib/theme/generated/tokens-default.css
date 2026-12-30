@@ -350,7 +350,6 @@
   --native-color-cover-shade: var(--color-band);
   --native-color-cover-badge: var(--card);
   --native-color-on-cover-badge: var(--foreground);
-  --native-radius-cover-badge: var(--radius-label-badge);
   --native-spacing-cover-badge: var(--spacing-xl);
   --native-color-veil: var(--color-veil);
   --native-color-on-veil: var(--foreground);

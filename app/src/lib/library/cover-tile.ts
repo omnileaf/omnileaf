@@ -183,7 +183,7 @@ const TODAYS_LOOK: CoverTileLook = {
 };
 
 const NATIVE_BADGE =
-  "max-medium:rounded-native-cover-badge max-medium:bg-native-cover-badge max-medium:text-native-on-cover-badge";
+  "max-medium:rounded-full max-medium:bg-native-cover-badge max-medium:text-native-on-cover-badge";
 
 const NATIVE_SELECT_SIZE =
   "max-medium:rounded-native-select max-medium:block-native-select max-medium:inline-native-select";

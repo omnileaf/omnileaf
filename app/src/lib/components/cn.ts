@@ -187,7 +187,6 @@ export const TOKEN_THEME = {
     "native-card",
     "native-checkbox",
     "native-cover",
-    "native-cover-badge",
     "native-dialog",
     "native-dialog-plate-cover",
     "native-fast-scroll-letter",
