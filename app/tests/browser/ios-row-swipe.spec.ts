@@ -12,6 +12,12 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import {
+  bookId,
+  entry,
+  seriesTitle,
+  THURSDAY_EVENING,
+} from "./history-entries.ts";
 import { fingerOn } from "./touch-finger.ts";
 
 const FINGER_STEPS = 8;
@@ -132,5 +138,58 @@ test.describe("a folder of an iPhone's first launch", () => {
     await expect(rowOf(page, "Comics")).toBeVisible();
     await page.getByRole("button", { name: "Dismiss" }).tap();
     await expect.poll(() => removed).toEqual([MANGA.id]);
+  });
+});
+
+test.describe("a book in an iPhone's History", () => {
+  const BOOKS = [4, 7].map((number) =>
+    entry(number, "2026-10-08T21:40:00Z", { state: "end" }),
+  );
+  let removed: string[] = [];
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      ...onPlatform("ios").backend,
+      readingHistory: () => ({
+        entries: BOOKS.filter(({ book }) => !removed.includes(book)),
+        next: null,
+      }),
+      removeFromHistory: (book) => {
+        removed.push(book);
+        return null;
+      },
+    },
+  });
+
+  function bookRow(page: Page, number: number): Locator {
+    return page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: seriesTitle(number) });
+  }
+
+  test.beforeEach(async ({ page }) => {
+    removed = [];
+    await page.clock.setFixedTime(THURSDAY_EVENING);
+    await page.goto("/history");
+    await expect(bookRow(page, 7)).toBeVisible();
+    await settle(page.getByRole("main"));
+  });
+
+  test("leaves History by a full swipe, without opening the book", async ({
+    page,
+    browserName,
+  }) => {
+    await swipe(
+      page,
+      browserName,
+      bookRow(page, 7).locator("[data-swiped]"),
+      FULL_SWIPE,
+    );
+
+    await expect(bookRow(page, 7)).toHaveCount(0);
+    await expect(bookRow(page, 4)).toBeVisible();
+    await expect(page).toHaveURL(/\/history$/u);
+    expect(removed).toEqual([bookId(7)]);
   });
 });
