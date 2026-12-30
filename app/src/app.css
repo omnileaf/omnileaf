@@ -375,6 +375,9 @@
   --font-weight-extrabold: 800;
 
   --tracking-stand-in: 0.08em;
+  --tracking-quick-open-row: calc(0.5em / 16);
+  --tracking-quick-open-group: calc(0.5em / 12);
+  --tracking-quick-open-note: calc(0.25em / 14);
 
   --spacing-2xs: 0.125rem;
   --spacing-xs: 0.25rem;

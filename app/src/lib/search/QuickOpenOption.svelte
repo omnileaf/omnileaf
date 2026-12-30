@@ -204,7 +204,7 @@
     {id}
     value={choiceKey(choice)}
     class={[
-      "flex cursor-default flex-wrap items-center gap-x-lg gap-y-xs py-sm ps-lg pe-xl text-body min-block-row-compact",
+      "flex cursor-default flex-wrap items-center gap-x-lg gap-y-xs py-sm ps-lg pe-xl text-body tracking-quick-open-row min-block-row-compact",
       isActive && "bg-foreground/12",
     ]}
     onSelect={onChoose}

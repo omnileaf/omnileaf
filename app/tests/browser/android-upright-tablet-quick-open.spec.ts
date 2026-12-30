@@ -219,6 +219,25 @@ test.describe("quick open on an Android tablet", { tag: "@native" }, () => {
     }
   });
 
+  for (const path of ["/", "/settings"]) {
+    test(`spaces its letters as the phone's type does over ${path}`, async ({
+      page,
+    }) => {
+      await openOver(path, page);
+
+      const panel = quickOpen(page);
+      for (const [part, spacing] of [
+        [field(page), "0.5px"],
+        [panel.getByText("Recent", { exact: true }), "0.5px"],
+        [panel.getByText("harbour", { exact: true }), "0.5px"],
+        [panel.getByText("Enter continues", { exact: true }), "0.5px"],
+        [panel.locator("footer"), "0.25px"],
+      ] as const) {
+        await expect(part).toHaveCSS("letter-spacing", spacing);
+      }
+    });
+  }
+
   test("fills the chosen row from edge to edge with square corners", async ({
     page,
   }) => {

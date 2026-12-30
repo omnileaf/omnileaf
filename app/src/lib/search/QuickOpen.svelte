@@ -482,7 +482,9 @@
                 : undefined}
               maxlength={SEARCH_MAX_CHARS}
               value={text}
-              class={isUpright ? "text-body" : "text-quick-open"}
+              class={isUpright
+                ? "text-body tracking-quick-open-row"
+                : "text-quick-open"}
               oninput={type}
               onkeydown={keyDownInInput}
             />
@@ -508,10 +510,10 @@
               <Command.GroupHeading
                 id={headingId}
                 class={[
-                  "pbe-xs text-overline font-bold tracking-overline text-muted uppercase android:text-caption android:font-medium android:tracking-normal android:normal-case",
+                  "pbe-xs text-overline font-bold tracking-overline text-muted uppercase android:text-caption android:font-medium android:normal-case",
                   isUpright
-                    ? "px-lg pbs-sm"
-                    : "px-option-inline pbs-group-label-top",
+                    ? "px-lg pbs-sm android:tracking-quick-open-group"
+                    : "px-option-inline pbs-group-label-top android:tracking-normal",
                 ]}
               >
                 {group.label}
@@ -550,6 +552,7 @@
       role="status"
       class={[
         "text-small text-muted",
+        isUpright && "tracking-quick-open-note",
         findsNothing && "m-sm px-option-inline py-sm",
       ]}
     >
@@ -559,7 +562,7 @@
     </p>
     {#if isUpright}
       <footer
-        class="shrink-0 border-bs border-android-outline px-lg py-sm text-label text-muted"
+        class="shrink-0 border-bs border-android-outline px-lg py-sm text-label tracking-quick-open-note text-muted"
       >
         {[
           m.search_key_move(),
