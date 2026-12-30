@@ -8,6 +8,7 @@
   import { Toaster } from "#lib/components/ui/sonner/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+  import { isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { shortcut } from "#lib/shortcut.ts";
 
@@ -107,7 +108,7 @@
 
   const region = new NoticeRegion(
     untrack(() => notices),
-    () => platform === "android",
+    () => !isPointer(platform),
   );
 
   const waitsUnderMenu = $derived(
