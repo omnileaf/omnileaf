@@ -17,12 +17,14 @@ import {
 import { touch } from "./library-frames.ts";
 import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { wordsInsetOf } from "./words-inset.ts";
 
 const PICKED_COVER_GROUND =
   "color-mix(in oklab, var(--color-chip) 76%, transparent)";
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const FINGER_ID = 1;
+const WORDS_IN_FRAME = 8;
 const LONGEST_PRESS_MS = 800;
 const LATE_RELEASE_MS = 1_500;
 const CLEARED_BOOKMARKS_RECEIPT = 210;
@@ -292,6 +294,23 @@ test.describe(
       await expect(
         covers(page).locator('[data-slot="selection-mark"]'),
       ).toHaveCount(0);
+    });
+
+    test("starts the held cover's words 8px in from its frame", async ({
+      page,
+    }) => {
+      await holdFirstCover(page);
+      await expect(pickBox(page, "Volume 1")).toBeChecked();
+
+      const held = await wordsInsetOf(
+        cover(page, 0).getByText("Volume 1", { exact: true }),
+      );
+      const beside = await wordsInsetOf(
+        cover(page, 1).getByText("Volume 2", { exact: true }),
+      );
+
+      expect(held.start).toBeCloseTo(WORDS_IN_FRAME, 0);
+      expect(beside.start).toBeCloseTo(0, 0);
     });
 
     test("adds a second cover tapped while picking", async ({ page }) => {

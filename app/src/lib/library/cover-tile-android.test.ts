@@ -224,6 +224,7 @@ async function chosenCount(root: HTMLElement, count: number): Promise<void> {
 
 const TEXT_SCALES = [1, 1.3, 2] as const;
 const HALF_A_PIXEL = 0.5;
+const WORDS_ROOM_IN_FRAME = 16;
 
 test.each<[LibraryDisplay, boolean, number]>([
   ["grid", true, 3],
@@ -427,7 +428,7 @@ test.each<[LibraryDisplay, boolean, number]>(
   },
 );
 
-test("keeps a title that only just fits one line on one line when its Android tile is chosen, and its row's height", async () => {
+test("keeps a title that only just fits inside the frame on one line when its Android tile is chosen, and its row's height", async () => {
   const titles = ["Harbour Lights", ONE_LINE, "Gulls", "Tide"];
   const first = await choosingIn("grid", { titles, picks: [], stacks: true });
   const title = tileOf(first.root, "false").querySelector("p");
@@ -442,7 +443,7 @@ test("keeps a title that only just fits one line on one line when its Android ti
   document.body.replaceChildren();
   clearMocks();
   await page.viewport(
-    Math.round(PHONE.width + 3 * (HALF_A_PIXEL - spare)),
+    Math.round(PHONE.width + 3 * (WORDS_ROOM_IN_FRAME + HALF_A_PIXEL - spare)),
     PHONE.height,
   );
   const { root, selection, series } = await choosingIn("grid", {
@@ -465,8 +466,8 @@ test("keeps a title that only just fits one line on one line when its Android ti
   selection.toggle(series[0]?.id ?? ("" as SeriesId));
   await chosenCount(root, 1);
 
-  expect(fits).toBeGreaterThanOrEqual(0);
-  expect(fits).toBeLessThanOrEqual(1);
+  expect(fits).toBeGreaterThanOrEqual(WORDS_ROOM_IN_FRAME);
+  expect(fits).toBeLessThanOrEqual(WORDS_ROOM_IN_FRAME + 1);
   expect(linesOf(tight)).toBe(1);
   expect(
     [...root.querySelectorAll("[data-series-id]")].map((cell) =>
