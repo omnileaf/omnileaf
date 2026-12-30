@@ -26,6 +26,7 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { Platform, ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
+  import { watchIphoneTurn } from "#lib/page/phone-turn.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -98,6 +99,7 @@
   }
 
   $effect(() => close);
+  $effect(() => (open ? watchIphoneTurn(close) : undefined));
 
   function startPickingOnceClosed(event: Event): void {
     if (isPickingNext) {
