@@ -217,6 +217,7 @@
 
 {#snippet listed(found: FoundSeries, away: NotConnectedResultLook | undefined)}
   {const one = $derived(found.series)}
+  {const isPicked = $derived(look.keepsPick && one.id === activeKey)}
   {const onkeydown = $derived(
     onResultKey === undefined
       ? undefined
@@ -228,6 +229,7 @@
     <a
       href={resolve("/(app)/series/[id]", { id: one.id })}
       aria-label={nameOf(found)}
+      data-picked={isPicked || undefined}
       class={look.opens}
       {onkeydown}
       onclick={(event) => {
@@ -241,6 +243,7 @@
     <button
       type="button"
       aria-label={`${nameOf(found)}, ${m.library_not_connected()}`}
+      data-picked={isPicked || undefined}
       class={[away.opens, "text-start active:bg-accent-soft", ROW_FOCUS_RING]}
       {onkeydown}
       onclick={() => {

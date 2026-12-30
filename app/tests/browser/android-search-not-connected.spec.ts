@@ -1092,8 +1092,6 @@ test.describe(
 );
 
 for (const { platform, width, project } of [
-  { platform: "ios", width: PHONE_WIDTH, project: "ios-phone" },
-  { platform: "ios", width: 820, project: "webkit-tablet" },
   { platform: "macos", width: 1280, project: "webkit-desktop" },
   { platform: "windows", width: 1280, project: "chromium-desktop" },
   { platform: "linux", width: 1280, project: "webkit-desktop" },

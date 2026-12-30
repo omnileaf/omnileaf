@@ -40,6 +40,8 @@ export interface SearchLook {
   readonly mark: string;
   readonly selectsOnClick: boolean;
   readonly isListbox: boolean;
+  readonly focusesResults: boolean;
+  readonly keepsPick: boolean;
   readonly opens: string;
   readonly section: string;
   readonly grid: string;
@@ -64,6 +66,8 @@ export const TODAYS_SEARCH_LOOK: SearchLook = {
   mark: TODAYS_MARK,
   selectsOnClick: false,
   isListbox: true,
+  focusesResults: false,
+  keepsPick: false,
   opens: "",
   section: "flex flex-col gap-sm large:gap-label",
   grid: "grid-cols-1 gap-sm large:covers-gap-xl large:covers-row-gap-cover-row-wide",
@@ -103,13 +107,15 @@ const IOS_PHONE_SEARCH_LOOK: SearchLook = {
 
 const ANDROID_COVER_OPENS = `flex flex-1 flex-col items-stretch gap-sm self-stretch rounded-cover text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`;
 
-const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
-  opens: ANDROID_COVER_OPENS,
+const LISTED_OPENS = `flex flex-1 items-center gap-md self-stretch rounded-card text-start min-inline-none active:bg-accent-soft large:flex-col large:items-stretch large:gap-sm large:rounded-cover ${ROW_FOCUS_RING}`;
+
+const NOT_CONNECTED_RESULT: NotConnectedResultLook = {
+  opens: LISTED_OPENS,
   cover: "opacity-45",
   title: "text-muted",
   mark: "text-foreground",
   line: "flex flex-wrap items-center gap-sm",
-  tag: "ms-auto",
+  tag: "ms-auto max-inline-full shrink whitespace-normal",
   findButton: "text-muted",
   chapterItem: "",
   chapterFind: "",
@@ -124,7 +130,7 @@ const ANDROID_PHONE_FIND_BUTTON =
 const ANDROID_PHONE_FIND = `${ANDROID_PHONE_FIND_BUTTON} -me-lg`;
 
 const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
-  ...ANDROID_NOT_CONNECTED_RESULT,
+  ...NOT_CONNECTED_RESULT,
   opens:
     "flex flex-1 items-start gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none",
   findButton: `self-start -mbs-md before:inset-bs-none ${ANDROID_PHONE_FIND} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
@@ -151,11 +157,13 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
 /** The phone's rows inside a wide window's margins, their covers in line with the headings. */
 const ANDROID_WIDE_ROWS_LOOK: SearchLook = {
   ...ANDROID_SEARCH_LOOK,
+  focusesResults: true,
   grid: "-mx-lg grid-cols-1",
 };
 
 const ANDROID_COVERS_LOOK: SearchLook = {
   ...ANDROID_SEARCH_LOOK,
+  focusesResults: true,
   title:
     "line-clamp-2 text-native-tile-title/native-tile-title font-native-tile-title tracking-native-tile-title",
   line: "text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta text-muted",
@@ -164,7 +172,27 @@ const ANDROID_COVERS_LOOK: SearchLook = {
   result: "flex cursor-default flex-col items-stretch gap-sm min-inline-none",
   opens: ANDROID_COVER_OPENS,
   words: "gap-xs",
-  notConnected: ANDROID_NOT_CONNECTED_RESULT,
+  notConnected: { ...NOT_CONNECTED_RESULT, opens: ANDROID_COVER_OPENS },
+};
+
+const APPLE_OPENS = `${LISTED_OPENS} data-picked:bg-accent-soft large:data-picked:bg-transparent large:data-picked:outline-2 large:data-picked:outline-offset-4 large:data-picked:outline-accent`;
+
+const APPLE_RESULTS = {
+  isListbox: false,
+  focusesResults: true,
+  keepsPick: true,
+  opens: APPLE_OPENS,
+  notConnected: { ...NOT_CONNECTED_RESULT, opens: APPLE_OPENS },
+} as const;
+
+export const IPHONE_SEARCH_LOOK: SearchLook = {
+  ...IOS_PHONE_SEARCH_LOOK,
+  ...APPLE_RESULTS,
+};
+
+export const IPAD_SEARCH_LOOK: SearchLook = {
+  ...TODAYS_SEARCH_LOOK,
+  ...APPLE_RESULTS,
 };
 
 function androidSearchLook(width: WidthClass, isLarge: boolean): SearchLook {
@@ -205,9 +233,12 @@ export function searchLook(
   if (platform === "android") {
     return androidSearchLook(width, isLarge);
   }
-  return phoneOf(platform, width) === "ios"
-    ? IOS_PHONE_SEARCH_LOOK
-    : TODAYS_SEARCH_LOOK;
+  if (platform === "ios") {
+    return phoneOf(platform, width) === "ios"
+      ? IPHONE_SEARCH_LOOK
+      : IPAD_SEARCH_LOOK;
+  }
+  return TODAYS_SEARCH_LOOK;
 }
 
 export interface StartLook {

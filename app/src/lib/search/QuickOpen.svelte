@@ -21,7 +21,7 @@
     SEARCH_MAX_CHARS,
   } from "#lib/ipc/bindings.ts";
   import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
-  import { marksQuickOpenNotConnected } from "#lib/library/not-connected.ts";
+  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { openOnceOverlaysAreLeft } from "#lib/navigation/overlay-back.ts";
   import {
     isAndroidTabletUpright,
@@ -87,7 +87,7 @@
     onListingChosen: () => void;
   } = $props();
 
-  const marksAway = $derived(marksQuickOpenNotConnected(platform));
+  const marksAway = $derived(marksBooksNotConnected(platform));
   let searchFailure = $state<string | undefined>();
 
   let text = $state("");
@@ -231,13 +231,18 @@
   ): Promise<ReadonlyMap<string, MissingFolder>> {
     const looked = await Promise.all(
       entries.map(async ({ book }) => {
-        const missing = await commands.bookMissingFolder(book);
-        return missing.status === "ok" && missing.data !== null
-          ? ([book, missing.data] as const)
-          : undefined;
+        const missing = await awayFolderOf(book);
+        return missing === undefined ? undefined : ([book, missing] as const);
       }),
     );
     return new Map(looked.filter((away) => away !== undefined));
+  }
+
+  async function awayFolderOf(
+    book: BookId,
+  ): Promise<MissingFolder | undefined> {
+    const missing = await commands.bookMissingFolder(book);
+    return missing.status === "ok" ? (missing.data ?? undefined) : undefined;
   }
 
   function isAway(choice: Choice): boolean {
@@ -335,6 +340,19 @@
     openOnceOverlaysAreLeft(() => goto(resolve("/read/[book]", { book })));
   }
 
+  /** Reads on in a series, or shows its page where the book to read next is away. */
+  async function openSeries({ id, continuesFrom }: LibrarySeries) {
+    const mayBeAway = marksAway && missingFolders.length > 0;
+    if (
+      continuesFrom === null ||
+      (mayBeAway && (await awayFolderOf(continuesFrom)) !== undefined)
+    ) {
+      await goto(resolve("/(app)/series/[id]", { id }));
+      return;
+    }
+    readBook(continuesFrom);
+  }
+
   function choose(choice: Choice | undefined): void {
     if (choice === undefined) {
       return;
@@ -346,11 +364,7 @@
     }
     switch (choice.kind) {
       case "series":
-        if (choice.series.continuesFrom === null) {
-          void goto(resolve("/(app)/series/[id]", { id: choice.series.id }));
-        } else {
-          readBook(choice.series.continuesFrom);
-        }
+        void openSeries(choice.series);
         return;
       case "place":
         void goto(resolve(choice.place.route));

@@ -1,4 +1,6 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
 
 import { commandsAsked, emitFakeEvent } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
@@ -96,6 +98,42 @@ function reveals(page: Page): Promise<string | undefined> {
   return page.locator("html").evaluate((root) => root.dataset.searchReveals);
 }
 
+/** The result the keys picked, an option on a desktop and a link on an iPhone. */
+function resultNamed(page: Page, name: RegExp): Locator {
+  return page
+    .getByRole("option", { name })
+    .or(page.getByRole("link", { name }));
+}
+
+function resultAt(page: Page, place: number): Locator {
+  return page.locator(
+    `[data-search-results-pane] [aria-posinset="${String(place)}"]`,
+  );
+}
+
+async function expectPicked(
+  page: Page,
+  chosen: Locator,
+  platform: Platform | undefined,
+): Promise<void> {
+  if (platform === "ios") {
+    await expect(chosen).toHaveAttribute("data-picked");
+    return;
+  }
+  await expect(chosen).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Search your library")).toHaveAttribute(
+    "aria-activedescendant",
+    (await chosen.getAttribute("id")) ?? "",
+  );
+}
+
+async function expectNothingPicked(page: Page): Promise<void> {
+  await expect(page.locator("[data-picked]")).toHaveCount(0);
+  await expect(page.getByLabel("Search your library")).not.toHaveAttribute(
+    "aria-activedescendant",
+  );
+}
+
 async function openSearch(page: Page) {
   await page.goto("/search");
   return page.getByLabel("Search your library");
@@ -136,23 +174,22 @@ test("retains the arrow-selected series when a changed query reorders it", async
   page,
   platform,
 }) => {
-  test.skip(platform === "android", "Android results use links");
+  test.skip(
+    platform === "android",
+    "an Android phone's search has no arrow keys",
+  );
   const field = await openSearch(page);
-  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  const chosen = resultNamed(page, /Sample Series 0001/);
   await field.fill("initial");
   await expect(chosen).toBeVisible();
   await field.press("ArrowDown");
-  await expect(chosen).toHaveAttribute("aria-selected", "true");
+  await expectPicked(page, chosen, platform);
 
   await field.fill("reranked");
 
-  await expect(chosen).toHaveAttribute("aria-posinset", "50");
+  await expect(resultAt(page, 50)).toContainText("Sample Series 0001");
   await expect(chosen).toBeInViewport();
-  await expect(chosen).toHaveAttribute("aria-selected", "true");
-  await expect(field).toHaveAttribute(
-    "aria-activedescendant",
-    (await chosen.getAttribute("id")) ?? "",
-  );
+  await expectPicked(page, chosen, platform);
   await expect(field).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(
@@ -164,26 +201,27 @@ test("keeps selection dormant while the first page lacks the series", async ({
   page,
   platform,
 }) => {
-  test.skip(platform === "android", "Android results use links");
+  test.skip(
+    platform === "android",
+    "an Android phone's search has no arrow keys",
+  );
   const field = await openSearch(page);
-  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  const chosen = resultNamed(page, /Sample Series 0001/);
   await field.fill("initial");
   await expect(chosen).toBeVisible();
   await field.press("ArrowDown");
 
   await field.fill("partial");
-  await expect(page.getByRole("option").first()).toHaveAccessibleName(
-    /Sample Series 0002/,
-  );
+  await expect(resultAt(page, 1)).toContainText(/Sample Series 0002/);
   await field.press("Enter");
 
   await expect(page).toHaveURL("/search");
-  await expect(field).not.toHaveAttribute("aria-activedescendant");
+  await expectNothingPicked(page);
   expect(pages).toBe(0);
 
   await field.fill("reranked");
   await expect(chosen).toBeInViewport();
-  await expect(chosen).toHaveAttribute("aria-selected", "true");
+  await expectPicked(page, chosen, platform);
 });
 
 async function resultsLaidOut(page: Page): Promise<void> {
@@ -197,9 +235,12 @@ test("leaves the list at the chosen series after it has come to rest", async ({
   page,
   platform,
 }) => {
-  test.skip(platform === "android", "Android results use links");
+  test.skip(
+    platform === "android",
+    "an Android phone's search has no arrow keys",
+  );
   const field = await openSearch(page);
-  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  const chosen = resultNamed(page, /Sample Series 0001/);
   await field.fill("initial");
   await expect(chosen).toBeVisible();
   await resultsLaidOut(page);
@@ -209,11 +250,11 @@ test("leaves the list at the chosen series after it has come to rest", async ({
   await restingTop(page);
 
   await field.fill("reranked");
-  await expect(chosen).toHaveAttribute("aria-posinset", "50");
+  await expect(resultAt(page, 50)).toContainText("Sample Series 0001");
   expect(await restingTop(page)).toBeGreaterThan(0);
 
   await expect(chosen).toBeInViewport();
-  await expect(chosen).toHaveAttribute("aria-selected", "true");
+  await expectPicked(page, chosen, platform);
 });
 
 async function scrollResults(page: Page, edge: "start" | "end"): Promise<void> {
@@ -227,26 +268,27 @@ test("restores the active option when paging brings back the selected series", a
   page,
   platform,
 }) => {
-  test.skip(platform === "android", "Android results use links");
+  test.skip(
+    platform === "android",
+    "an Android phone's search has no arrow keys",
+  );
   const field = await openSearch(page);
-  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  const chosen = resultNamed(page, /Sample Series 0001/);
   await field.fill("initial");
   await expect(chosen).toBeVisible();
   await field.press("ArrowDown");
-  await expect(chosen).toHaveAttribute("aria-selected", "true");
-  const id = (await chosen.getAttribute("id")) ?? "";
+  await expectPicked(page, chosen, platform);
 
   await field.fill("partial");
   await expect(chosen).toHaveCount(0);
-  await expect(field).not.toHaveAttribute("aria-activedescendant");
+  await expectNothingPicked(page);
   expect(pages).toBe(0);
   await scrollResults(page, "end");
   await expect(page.locator('[aria-setsize="50"]').first()).toBeAttached();
   await scrollResults(page, "end");
 
   await expect(chosen).toBeInViewport();
-  await expect(chosen).toHaveAttribute("aria-selected", "true");
-  await expect(field).toHaveAttribute("aria-activedescendant", id);
+  await expectPicked(page, chosen, platform);
   await expect(field).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(
@@ -258,29 +300,29 @@ test("reconciles the active option after a library refresh reorders the same sea
   page,
   platform,
 }) => {
-  test.skip(platform === "android", "Android results use links");
+  test.skip(
+    platform === "android",
+    "an Android phone's search has no arrow keys",
+  );
   const field = await openSearch(page);
-  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  const chosen = resultNamed(page, /Sample Series 0001/);
   await field.fill("initial");
   await expect(chosen).toBeVisible();
   await field.press("ArrowDown");
-  const id = (await chosen.getAttribute("id")) ?? "";
-  await expect(field).toHaveAttribute("aria-activedescendant", id);
+  await expectPicked(page, chosen, platform);
 
   libraryReranked = true;
   await emitFakeEvent(page, "library-changed");
-  await expect(page.getByRole("option").first()).toHaveAccessibleName(
-    /Sample Series 0050/,
-  );
+  await expect(resultAt(page, 1)).toContainText(/Sample Series 0050/);
 
   await expect(chosen).toHaveCount(0);
-  await expect(field).not.toHaveAttribute("aria-activedescendant");
+  await expectNothingPicked(page);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/search");
   await expect(field).toBeFocused();
   await scrollResults(page, "end");
   await expect(chosen).toBeInViewport();
-  await expect(field).toHaveAttribute("aria-activedescendant", id);
+  await expectPicked(page, chosen, platform);
   expect(await reveals(page)).toBe("1");
 });
 
@@ -288,25 +330,27 @@ test("only names the active option while manual scrolling leaves it drawn", asyn
   page,
   platform,
 }) => {
-  test.skip(platform === "android", "Android results use links");
+  test.skip(
+    platform === "android",
+    "an Android phone's search has no arrow keys",
+  );
   const field = await openSearch(page);
-  const chosen = page.getByRole("option", { name: /Sample Series 0050/ });
+  const chosen = resultNamed(page, /Sample Series 0050/);
   await field.fill("reranked");
   await expect(chosen).toBeVisible();
   await field.press("ArrowDown");
-  const id = (await chosen.getAttribute("id")) ?? "";
-  await expect(field).toHaveAttribute("aria-activedescendant", id);
+  await expectPicked(page, chosen, platform);
 
   await scrollResults(page, "end");
 
   await expect(chosen).toHaveCount(0);
-  await expect(field).not.toHaveAttribute("aria-activedescendant");
+  await expectNothingPicked(page);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/search");
   await expect(field).toBeFocused();
   await scrollResults(page, "start");
   await expect(chosen).toBeInViewport();
-  await expect(field).toHaveAttribute("aria-activedescendant", id);
+  await expectPicked(page, chosen, platform);
 });
 
 test("scrolls and loads the next page without another reveal", async ({

@@ -52,6 +52,7 @@ async function foundSeries(): Promise<readonly FoundSeries[]> {
           title: REAL_TITLE,
           bookCount: 3,
           unreadCount: 3,
+          isConnected: true,
           cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000a1/1/1",
         },
       },
@@ -170,7 +171,7 @@ test("sets a result in 17 point regular type over two 15 point muted lines, unde
     adultTreatment: "show",
   });
 
-  const found = screen.getByRole("option").nth(0);
+  const found = screen.getByRole("link").nth(0);
   const title = getComputedStyle(
     found.getByText("Hidden", { exact: true }).element().parentElement ??
       document.body,
@@ -709,8 +710,8 @@ test("reaches an Android phone's Find the folder by keyboard right after its row
 });
 
 test.each<[string, Platform, number]>([
-  ["an iPhone", "ios", 390],
   ["Windows", "windows", 1280],
+  ["Linux", "linux", 1280],
   ["a Mac", "macos", 1280],
 ])(
   "keeps the results a listbox of options on %s",
@@ -721,6 +722,56 @@ test.each<[string, Platform, number]>([
       listbox: screen.getByRole("listbox").elements().length,
       options: screen.getByRole("option").elements().length,
     }).toEqual({ listbox: 1, options: 2 });
+  },
+);
+
+test.each([
+  ["an iPhone", 390],
+  ["an iPad", 820],
+  ["an iPad on its side", 1366],
+] as const)(
+  "lists results as links on %s, and an away one as a dimmed, tagged button beside Find the folder",
+  async (_, width) => {
+    const opened: string[] = [];
+    const found: string[] = [];
+    const screen = await renderAway(
+      "ios",
+      {
+        onOpen: ({ title }) => opened.push(title),
+        onFind: ({ title }) => found.push(title),
+      },
+      width,
+    );
+    const away = screen.getByRole("button", {
+      name: "The Harbour Letters, Title, 3 books, Not connected",
+      exact: true,
+    });
+    const find = screen.getByRole("button", {
+      name: "Find the folder for The Harbour Letters",
+      exact: true,
+    });
+    const cover = away.element().querySelector('[data-slot="list-cover"]');
+
+    await screen.getByRole("link", { name: new RegExp(REAL_TITLE) }).click();
+    await away.click();
+    await find.click();
+
+    await expect.element(away.getByText("Not connected")).toBeVisible();
+    expect({
+      options: screen.getByRole("option").elements().length,
+      opacity: cover === null ? undefined : getComputedStyle(cover).opacity,
+      ink: getComputedStyle(
+        away.getByText("The Harbour Letters", { exact: true }).element(),
+      ).color,
+      opened,
+      found,
+    }).toEqual({
+      options: 0,
+      opacity: "0.45",
+      ink: resolvedColour("--color-muted", "color"),
+      opened: [REAL_TITLE, "The Harbour Letters"],
+      found: ["The Harbour Letters"],
+    });
   },
 );
 

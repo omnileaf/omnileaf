@@ -169,9 +169,10 @@ function below(index: number, columns: number, count: number): number {
 }
 
 async function expectFound(page: Page, titles: readonly string[]) {
-  await expect(results(page).getByRole("option")).toHaveText(
-    titles.map((title) => new RegExp(title)),
-  );
+  const rows = results(page);
+  await expect(
+    rows.getByRole("option").or(rows.getByRole("listitem")),
+  ).toHaveText(titles.map((title) => new RegExp(title)));
 }
 
 test("opens the search page from the library's header with its field ready to type in", async ({
