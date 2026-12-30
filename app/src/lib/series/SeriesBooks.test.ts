@@ -149,3 +149,16 @@ test("offers no Delete in the Windows bar's menu while no picked book is listed"
     .element(page.getByRole("menuitem", { name: "Delete" }))
     .toHaveAttribute("aria-disabled", "true");
 });
+
+test("reads on for a picked book that another order puts further down the list", async () => {
+  const shown = await showBooks("linux", DESKTOP);
+  await rowBoxes().first().click();
+
+  await shown.rerender({
+    books: BOOKS.slice(1),
+    furtherDown: BOOKS.slice(0, 1),
+  });
+
+  await expect.element(selectedBooks()).toHaveTextContent("1 book Esc");
+  await expect.element(rowBoxes().last()).toBeChecked();
+});
