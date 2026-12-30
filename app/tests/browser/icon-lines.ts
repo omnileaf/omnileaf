@@ -6,6 +6,8 @@ const ROW_SLACK_PX = 8;
 const LEVELS_UP_TO_THE_TEXT = 4;
 const CENTRE_TOLERANCE_PX = 1;
 const NAME_LENGTH = 40;
+/** An icon is a line drawing, or a box the app masks into a shape. */
+const ICONS = "svg, [data-icon]";
 const CONTROLS =
   "button, a, label, summary, [role=button], [role=checkbox], [role=link], [role=menuitem], [role=option], [role=radio], [role=switch], [role=tab]";
 
@@ -24,9 +26,10 @@ export function iconsOffTheirLine(
       tolerance,
       nameLength,
       controls,
+      icons,
     }) => {
       const middleOf = (box: DOMRect): number => box.top + box.height / 2;
-      const firstTextAfter = (icon: SVGSVGElement): Text | undefined => {
+      const firstTextAfter = (icon: Element): Text | undefined => {
         const control = icon.closest(controls);
         let row = icon.parentElement;
         for (let level = 0; row !== null && level < levels; level += 1) {
@@ -65,7 +68,7 @@ export function iconsOffTheirLine(
         glyph.setEnd(text, offset + 1);
         return glyph.getBoundingClientRect();
       };
-      const blockBeside = (icon: SVGSVGElement, text: Text): Element => {
+      const blockBeside = (icon: Element, text: Text): Element => {
         let block: Element | null = text.parentElement;
         while (block?.parentElement && !block.parentElement.contains(icon)) {
           block = block.parentElement;
@@ -73,7 +76,7 @@ export function iconsOffTheirLine(
         return block ?? icon;
       };
       const problems: string[] = [];
-      for (const icon of document.body.querySelectorAll("svg")) {
+      for (const icon of document.body.querySelectorAll(icons)) {
         if (excused !== undefined && icon.matches(excused)) {
           continue;
         }
@@ -118,6 +121,7 @@ export function iconsOffTheirLine(
       tolerance: CENTRE_TOLERANCE_PX,
       nameLength: NAME_LENGTH,
       controls: CONTROLS,
+      icons: ICONS,
     },
   );
 }
