@@ -20,7 +20,12 @@ function narrowRow(): HTMLElement {
 }
 
 function finger(type: string, clientX: number): PointerEvent {
-  return new PointerEvent(type, { pointerType: "touch", clientX, clientY: 0 });
+  return new PointerEvent(type, {
+    pointerType: "touch",
+    isPrimary: true,
+    clientX,
+    clientY: 0,
+  });
 }
 
 function swipeFrom(

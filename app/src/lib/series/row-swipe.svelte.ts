@@ -86,7 +86,7 @@ export class RowSwipe {
   }
 
   pressed(event: PointerEvent, key: string, row: HTMLElement): void {
-    if (event.pointerType === "mouse" || this.#isAnotherFinger(event)) {
+    if (event.pointerType === "mouse" || !event.isPrimary) {
       return;
     }
     this.cancelled();
@@ -101,10 +101,6 @@ export class RowSwipe {
       width: row.getBoundingClientRect().width,
     };
     this.#movedRight = this.#press.base;
-  }
-
-  #isAnotherFinger(event: PointerEvent): boolean {
-    return !event.isPrimary && (event.isTrusted || this.#press !== undefined);
   }
 
   /** Tells the one finger being followed from any other that touches the list meanwhile. */
