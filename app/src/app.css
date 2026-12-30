@@ -1870,7 +1870,7 @@
   --color-hover: var(--hover-fill);
   --color-pressed: var(--pressed-fill);
   --color-sheet: var(--background);
-  --color-scrim: var(--overlay);
+  --color-scrim: var(--dialog-scrim);
   --color-android-status-bar-handoff: #757575;
   --color-backdrop: var(--muted);
   --color-step-off: var(--border);

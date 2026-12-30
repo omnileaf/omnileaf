@@ -426,6 +426,7 @@
   --dialog-edge: var(--border);
   --dialog-radius: var(--radius-lg);
   --dialog-shadow: var(--shadow-lg);
+  --dialog-scrim: var(--overlay);
   --card-rest-shadow: var(--shadow-sm);
   --reader-glass-shadow: var(--shadow-lg);
   --warning-icon: var(--warning-foreground);
@@ -671,6 +672,7 @@
   --dialog-surface: var(--android-palette-surface-dialog);
   --dialog-edge: transparent;
   --dialog-radius: var(--radius-android-xl);
+  --dialog-scrim: var(--native-color-scrim);
   --button-outline-fill: transparent;
   --button-outline-edge: var(--android-palette-outline);
   --input-group-fill: var(--android-palette-surface-dialog);
