@@ -1,5 +1,3 @@
-import { BookmarkX } from "@lucide/svelte";
-
 import { reportFailure } from "#lib/errors/report-failure.ts";
 
 import {
@@ -18,6 +16,8 @@ import type { ListState } from "#lib/paging/paged-list.svelte.ts";
 import { readingReportsFor } from "#lib/reader/reading-report.ts";
 import { m } from "#lib/paraglide/messages.js";
 import type { ReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
+
+import { sayBookmarkFailed } from "./bookmark-failed-notice.ts";
 
 type BookId = SeriesBook["id"];
 
@@ -75,16 +75,6 @@ export function seriesBookCommands({
     before: ListState<SeriesBook> | undefined,
   ) => void;
 }): SeriesBookCommands {
-  function sayBookmarkFailed(): void {
-    notices.show({
-      tone: "warning",
-      icon: BookmarkX,
-      title: m.series_bookmark_failed(),
-      body: m.series_bookmark_failed_body(),
-      mayLapse: true,
-    });
-  }
-
   async function mark(picked: BookId[], read: ReadMark): Promise<boolean> {
     const before = listed();
     const marked = await readingReportsFor(document).send(() =>
@@ -138,7 +128,7 @@ export function seriesBookCommands({
       reportError(
         new Error(`read the books of ${listName()} to bookmark them`),
       );
-      sayBookmarkFailed();
+      sayBookmarkFailed(notices);
       return { newlyBookmarked: [], failed: true };
     }
     const alreadyBookmarked = new Set(
@@ -151,7 +141,7 @@ export function seriesBookCommands({
       );
       readAgain();
       if (result.status === "error") {
-        sayBookmarkFailed();
+        sayBookmarkFailed(notices);
         return { newlyBookmarked: [], failed: true };
       }
       const { added, undo } = result.data;
@@ -173,7 +163,7 @@ export function seriesBookCommands({
     const newlyBookmarked = results.filter((id) => id !== undefined);
     const failed = newlyBookmarked.length < toBookmark.length;
     if (failed) {
-      sayBookmarkFailed();
+      sayBookmarkFailed(notices);
     }
     readAgain();
     return { newlyBookmarked, failed };
@@ -186,7 +176,7 @@ export function seriesBookCommands({
     const result = await bookmarks.clearBookmarksUndoable(picked);
     readAgain();
     if (result.status === "error") {
-      sayBookmarkFailed();
+      sayBookmarkFailed(notices);
       return undefined;
     }
     const { cleared, undo } = result.data;
