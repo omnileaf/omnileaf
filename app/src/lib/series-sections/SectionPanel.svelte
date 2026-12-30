@@ -82,6 +82,14 @@
     foldHeldWhilePicking = isPicking ? foldsVolumes : undefined;
   }
 
+  const loaded = $derived(
+    books?.list.kind === "loaded" ? books.list : undefined,
+  );
+  const isComplete = $derived(loaded?.isComplete ?? true);
+  const tiles = $derived(
+    loaded === undefined ? [] : tilesOf(loaded.items, loaded.isComplete),
+  );
+
   function tilesOf(listed: readonly SeriesBook[], isComplete: boolean) {
     const tiles = listedTiles(listed, isComplete);
     return isSearching
@@ -114,8 +122,7 @@
 {:else if books?.list.kind === "failed"}
   <p class="text-body text-muted">{m.series_books_failed()}</p>
 {:else if books?.list.kind === "loaded" && section !== undefined}
-  {const tiles = $derived(tilesOf(books.list.items, books.list.isComplete))}
-  {#if books.list.isComplete && tiles.length === 0 && (isSearching || shown !== "all")}
+  {#if isComplete && tiles.length === 0 && (isSearching || shown !== "all")}
     <NoShownBooks
       phone={emptyLook}
       {search}
@@ -132,7 +139,7 @@
       {tiles}
       {justRead}
       label={SECTION_NAMES[section]()}
-      isComplete={books.list.isComplete}
+      {isComplete}
       onNearEnd={() => {
         void books.loadMore();
       }}
