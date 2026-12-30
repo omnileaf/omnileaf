@@ -79,6 +79,7 @@
   import { isNotConnected } from "./not-connected";
   import NotConnectedDim from "./NotConnectedDim.svelte";
   import NotConnectedMark from "./NotConnectedMark.svelte";
+  import NotConnectedTag from "./NotConnectedTag.svelte";
   import type { SeriesId } from "#lib/series/series-id.ts";
   import { MENU_ICON_SIZE, type SeriesMenuActions } from "./series-menu";
   import PickedSeriesMenu from "./PickedSeriesMenu.svelte";
@@ -1106,7 +1107,7 @@
           {/if}
         </span>
         {#if isIosPhone}
-          <span class="flex flex-col min-inline-none">
+          <span class={["flex flex-col min-inline-none", away && "flex-1"]}>
             <span data-slot="item-title" class={rowLook.title}>
               {shown.title}
             </span>
@@ -1114,7 +1115,9 @@
               data-slot="item-subtitle"
               class="flex flex-wrap items-center gap-x-xs {rowLook.meta}"
             >
-              {m.library_series_books({ count: one.bookCount })}
+              <span class={[away && tile.notConnected?.books]}>
+                {m.library_series_books({ count: one.bookCount })}
+              </span>
               {#if view.onCovers.showsLanguage && one.language !== null && !veiled}
                 <span aria-hidden="true">·</span>
                 {one.language.toUpperCase()}
@@ -1128,6 +1131,8 @@
                 <span class="font-semibold text-native-button-primary">
                   {m.library_unread_count({ count: one.unreadCount })}
                 </span>
+              {/if}{#if away}
+                <NotConnectedTag look="soft" class="ms-auto" />
               {/if}
             </span>
             {#if share !== undefined && !veiled}

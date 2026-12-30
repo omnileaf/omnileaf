@@ -1,9 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  sidewaysOverflow,
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
@@ -126,6 +130,78 @@ test.describe("a series whose folder is not there on an iPhone", () => {
 
     await expect(tile.getByText("Not connected")).toHaveCount(0);
     await expect(tile.getByRole("link")).toHaveCount(1);
+  });
+});
+
+test.describe("a series whose folder is not there in an iPhone's list", () => {
+  test.use({
+    platform: "ios",
+    viewport: { width: 390, height: 844 },
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: [...LISTED], next: null }),
+      librarySeriesCount: () => LISTED.length,
+      libraryView: () => ({ ...DEFAULT_LIBRARY_VIEW, display: "list" }),
+    },
+  });
+
+  test("says Not connected in a red capsule at the end of its second line", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const row = tileOf(page, AWAY_TITLE);
+    const tag = row.locator("[data-slot=not-connected-tag]");
+    const books = row.getByText("4 books", { exact: true });
+    const danger = await colourOf(page, "--color-danger");
+
+    await expect(tag).toHaveText("Not connected");
+    await expect(tag).toHaveCSS(
+      "color",
+      await colourOf(page, "--native-color-on-button-destructive"),
+    );
+    await expect(tag).toHaveCSS(
+      "background-color",
+      await colourOf(page, "--color-danger-soft"),
+    );
+    await expect(books).toHaveCSS("color", danger);
+    const tagBox = await boxOf(tag);
+    const booksBox = await boxOf(books);
+    const line = await boxOf(row.locator("[data-slot=item-subtitle]"));
+    expect(tagBox.y + tagBox.height / 2).toBeCloseTo(
+      booksBox.y + booksBox.height / 2,
+      0,
+    );
+    expect(tagBox.x + tagBox.width).toBeCloseTo(line.x + line.width, 0);
+    expect(line.x + line.width).toBeGreaterThan(350);
+  });
+
+  test("keeps the capsule whole inside a narrow row at the largest text", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 693 });
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.goto("/");
+    const row = tileOf(page, AWAY_TITLE);
+    const tag = await boxOf(row.locator("[data-slot=not-connected-tag]"));
+    const line = await boxOf(row.locator("[data-slot=item-subtitle]"));
+
+    expect(tag.x).toBeGreaterThanOrEqual(line.x);
+    expect(tag.x + tag.width).toBeLessThanOrEqual(line.x + line.width + 0.5);
+    expect(await sidewaysOverflow(page)).toEqual([]);
+  });
+
+  test("leaves the row of a folder that is there as it was", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const row = tileOf(page, CONNECTED_TITLE);
+
+    await expect(row.locator("[data-slot=item-subtitle]")).toBeVisible();
+    await expect(row.locator("[data-slot=not-connected-tag]")).toHaveCount(0);
+    await expect(row.getByText(/\d+ books?/).last()).not.toHaveCSS(
+      "color",
+      await colourOf(page, "--color-danger"),
+    );
   });
 });
 
