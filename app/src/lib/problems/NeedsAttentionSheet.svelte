@@ -6,6 +6,8 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
     alertLook,
+    ANDROID_DIALOG_TITLE,
+    ANDROID_SHEET_DIALOG,
     CONTENT_DIALOG_PANEL,
     TODAYS_ALERT_LOOK,
   } from "#lib/components/ui/dialog/alert-look.ts";
@@ -26,6 +28,8 @@
   const TODAYS_PANEL =
     "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
 
+  const ANDROID_WIDE_PANEL = cn(ANDROID_SHEET_DIALOG, "gap-lg pbe-lg");
+
   let {
     attention,
     context,
@@ -37,6 +41,7 @@
   } = $props();
 
   const isWindows = currentPlatform() === "windows";
+  const isAndroid = currentPlatform() === "android";
   const look = isWindows ? alertLook("windows") : TODAYS_ALERT_LOOK;
   const iosPhone = new IosPhone();
 
@@ -56,10 +61,9 @@
   }
 >
   <ModalContent
-    wideClass={cn(
-      isWindows ? CONTENT_DIALOG_PANEL : TODAYS_PANEL,
-      look.surface,
-    )}
+    wideClass={isAndroid
+      ? ANDROID_WIDE_PANEL
+      : cn(isWindows ? CONTENT_DIALOG_PANEL : TODAYS_PANEL, look.surface)}
     phoneLook={isWindows ? "dialog" : "drawer"}
     phoneClass={isWindows
       ? cn(CONTENT_DIALOG_PANEL, look.surface)
@@ -70,58 +74,62 @@
     wideOverlayClass={look.scrim}
     onDismiss={close}
   >
-    {#if iosPhone.isOn}
-      <SheetBar
-        title={m.attention_title()}
-        closeLabel={m.attention_close()}
-        onClose={close}
-      />
-    {:else}
-      <div class="flex items-center gap-md android:max-medium:px-lg">
-        <span
-          aria-hidden="true"
-          class={cn(
-            "flex shrink-0 items-center justify-center rounded-full bg-chip block-reader-dense inline-reader-dense android:max-medium:hidden",
-            look.badge,
-          )}
-        >
-          <CircleAlert size={ICON_SIZE} />
-        </span>
-        <DialogTitle
-          class={cn(
-            "text-title font-bold android:max-medium:text-heading android:max-medium:font-regular",
-            look.title,
-          )}
-        >
-          {m.attention_title()}
-        </DialogTitle>
-      </div>
-    {/if}
-    <div
-      class={[
-        "overflow-auto min-block-none",
-        iosPhone.isOn && "px-sheet-inline",
-      ]}
-    >
-      <NeedsAttentionList
-        problems={attention.problems}
-        {context}
-        onFix={(problem: Problem) => {
-          close();
-          onFix(problem);
-        }}
-      />
-      <NoticeRoom />
-    </div>
-    {#if isWindows}
+    {#snippet children(view)}
+      {#if iosPhone.isOn}
+        <SheetBar
+          title={m.attention_title()}
+          closeLabel={m.attention_close()}
+          onClose={close}
+        />
+      {:else}
+        <div class="flex items-center gap-md android:px-lg">
+          <span
+            aria-hidden="true"
+            class={cn(
+              "flex shrink-0 items-center justify-center rounded-full bg-chip block-reader-dense inline-reader-dense android:hidden",
+              look.badge,
+            )}
+          >
+            <CircleAlert size={ICON_SIZE} />
+          </span>
+          <DialogTitle
+            class={cn(
+              "text-title font-bold android:max-medium:text-heading android:max-medium:font-regular",
+              isAndroid && view === "wide" && ANDROID_DIALOG_TITLE,
+              look.title,
+            )}
+          >
+            {m.attention_title()}
+          </DialogTitle>
+        </div>
+      {/if}
       <div
-        {@attach marksActionRow}
-        class={cn("-mbe-xl flex justify-end", look.actions)}
+        class={[
+          "overflow-auto min-block-none",
+          iosPhone.isOn && "px-sheet-inline",
+        ]}
       >
-        <Button type="button" variant="primary" onclick={close}>
-          {m.attention_close()}
-        </Button>
+        <NeedsAttentionList
+          problems={attention.problems}
+          {context}
+          rowClass={isAndroid ? "ps-lg pe-xl" : undefined}
+          onFix={(problem: Problem) => {
+            close();
+            onFix(problem);
+          }}
+        />
+        <NoticeRoom />
       </div>
-    {/if}
+      {#if isWindows}
+        <div
+          {@attach marksActionRow}
+          class={cn("-mbe-xl flex justify-end", look.actions)}
+        >
+          <Button type="button" variant="primary" onclick={close}>
+            {m.attention_close()}
+          </Button>
+        </div>
+      {/if}
+    {/snippet}
   </ModalContent>
 </Dialog.Root>

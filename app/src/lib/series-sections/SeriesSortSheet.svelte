@@ -1,11 +1,11 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
 
-  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
     alertLook,
-    CONTENT_DIALOG_PANEL,
+    ANDROID_DIALOG_TITLE,
+    ANDROID_SHEET_DIALOG,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
@@ -28,11 +28,6 @@
   } from "#lib/series/book-listing.ts";
 
   const dialog = alertLook("android");
-  const TABLET_PANEL = cn(
-    CONTENT_DIALOG_PANEL,
-    dialog.surface,
-    "gap-none px-none pbs-xl pbe-none",
-  );
 
   let {
     listing,
@@ -59,54 +54,60 @@
 >
   <ModalContent
     phoneClass="max-block-dialog-limit"
-    wideClass={TABLET_PANEL}
+    wideClass={ANDROID_SHEET_DIALOG}
     wideOverlayClass={dialog.scrim}
     onDismiss={onClose}
   >
-    <div class={ANDROID_FILTER_SHEET.header}>
-      <DialogTitle class={ANDROID_FILTER_SHEET.title}>
-        {m.library_filter_and_sort()}
-      </DialogTitle>
-      <Button
-        type="button"
-        variant="plain"
-        onclick={() => {
-          onChoose(EVERY_BOOK_IN_ORDER);
-        }}
+    {#snippet children(view)}
+      <div class={ANDROID_FILTER_SHEET.header}>
+        <DialogTitle
+          class={view === "wide"
+            ? `flex-1 ${ANDROID_DIALOG_TITLE}`
+            : ANDROID_FILTER_SHEET.title}
+        >
+          {m.library_filter_and_sort()}
+        </DialogTitle>
+        <Button
+          type="button"
+          variant="plain"
+          onclick={() => {
+            onChoose(EVERY_BOOK_IN_ORDER);
+          }}
+        >
+          {m.library_reset()}
+        </Button>
+      </div>
+      <Dialog.Description
+        class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
       >
-        {m.library_reset()}
-      </Button>
-    </div>
-    <Dialog.Description
-      class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
-    >
-      {m.series_sort_and_filter_lead()}
-    </Dialog.Description>
-    <div class={ANDROID_FILTER_SHEET.footlessBody}>
-      <h3 class={ANDROID_FILTER_HEADING}>{m.library_sort()}</h3>
-      <FilterSetting
-        label={m.library_sort_order()}
-        options={DIRECTIONS}
-        labels={orderLabels("android")}
-        chosen={listing.direction}
-        onChoose={(direction: SortDirection) => {
-          onChoose({ shown: listing.shown, direction });
-        }}
-      />
-      <h3 class={ANDROID_FILTER_HEADING}>{m.library_filter()}</h3>
-      <FilterSetting
-        label={m.series_show()}
-        options={SHOWN_OPTIONS}
-        labels={SHOWN_LABELS}
-        chosen={listing.shown}
-        onChoose={(shown: BooksShown) => {
-          onChoose({ direction: listing.direction, shown });
-        }}
-      />
-      <p class="{ROW_SUBTITLE_TYPE} py-sm ps-lg pe-xl text-muted">
-        {m.series_gaps_with_all_only()}
-      </p>
-      <NoticeRoom />
-    </div>
+        {m.series_sort_and_filter_lead()}
+      </Dialog.Description>
+      <div class={ANDROID_FILTER_SHEET.footlessBody}>
+        <h3 class={ANDROID_FILTER_HEADING}>{m.library_sort()}</h3>
+        <FilterSetting
+          label={m.library_sort_order()}
+          options={DIRECTIONS}
+          labels={orderLabels("android")}
+          chosen={listing.direction}
+          onChoose={(direction: SortDirection) => {
+            onChoose({ shown: listing.shown, direction });
+          }}
+        />
+        <h3 class={ANDROID_FILTER_HEADING}>{m.library_filter()}</h3>
+        <FilterSetting
+          label={m.series_show()}
+          options={SHOWN_OPTIONS}
+          labels={SHOWN_LABELS}
+          chosen={listing.shown}
+          onChoose={(shown: BooksShown) => {
+            onChoose({ direction: listing.direction, shown });
+          }}
+        />
+        <p class="{ROW_SUBTITLE_TYPE} py-sm ps-lg pe-xl text-muted">
+          {m.series_gaps_with_all_only()}
+        </p>
+        <NoticeRoom />
+      </div>
+    {/snippet}
   </ModalContent>
 </Dialog.Root>

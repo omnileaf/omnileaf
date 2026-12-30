@@ -2,7 +2,10 @@
   import { Dialog } from "bits-ui";
 
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { STACKS_CONFIRM_ON_TOP } from "#lib/components/ui/dialog/alert-look.ts";
+  import {
+    ANDROID_DIALOG_TITLE,
+    STACKS_CONFIRM_ON_TOP,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -70,151 +73,157 @@
   }
 >
   <ModalContent
-    wideClass="inset-none m-auto flex flex-col gap-lg overflow-y-auto rounded-panel border border-dialog-edge bg-dialog p-xl text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
+    wideClass="inset-none m-auto flex flex-col gap-lg overflow-y-auto rounded-panel bg-dialog p-xl text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
     phoneClass="gap-lg px-lg pbs-sheet-gap pbe-native-sheet-foot-bottom"
     onDismiss={() => {
       copy.close();
     }}
   >
-    <DialogTitle class="text-heading font-regular tracking-native-bar-title">
-      {m.backups_copy_title()}
-    </DialogTitle>
-    <div class="flex flex-col gap-lg pbs-sm">
-      <div class="flex flex-col">
-        <OutlinedField
-          label={m.backups_copy_password()}
-          labelFor={fieldId}
-          labelClass="bg-native-sheet medium:bg-dialog"
-          isInvalid={copy.isTooLong}
-          isEmpty={copy.password === ""}
-        >
-          {#if showsPassword}
-            <Input
-              type="text"
-              id={fieldId}
-              autocomplete="new-password"
-              value={copy.password}
-              aria-invalid={copy.isTooLong}
-              aria-describedby={copy.isTooLong ? tooLongId : undefined}
-              oninput={typePassword}
-              onkeydown={saveOnEnter}
-              class={OUTLINED_FIELD_CONTROL}
-            />
-          {:else}
-            <Input
-              type="password"
-              id={fieldId}
-              autocomplete="new-password"
-              value={copy.password}
-              aria-invalid={copy.isTooLong}
-              aria-describedby={copy.isTooLong ? tooLongId : undefined}
-              oninput={typePassword}
-              onkeydown={saveOnEnter}
-              class={OUTLINED_FIELD_CONTROL}
-            />
-          {/if}
-          {#snippet trailing()}
-            <Button
-              type="button"
-              variant="plain"
-              iconOnly
-              label={m.backups_show_password()}
-              aria-pressed={showsPassword}
-              class="m-xs shrink-0 self-center"
-              onclick={() => {
-                showsPassword = !showsPassword;
-              }}
-            >
-              <Icon name={showsPassword ? "eye-off" : "eye"} />
-            </Button>
-          {/snippet}
-        </OutlinedField>
-        {#if copy.isTooLong}
-          <p id={tooLongId} class={FIELD_PROBLEM}>
-            {m.backups_password_too_long()}
-          </p>
-        {/if}
-      </div>
-      {#if copy.asksToConfirm}
-        <div class="flex flex-col gap-sm">
-          <div class="flex flex-col">
-            <OutlinedField
-              label={m.backups_copy_confirm()}
-              labelFor={confirmId}
-              labelClass="bg-native-sheet medium:bg-dialog"
-              isInvalid={copy.isMismatched}
-              isEmpty={copy.confirmation === ""}
-              {...copy.isMismatched ? { trailing: problemMark } : {}}
-            >
+    {#snippet children(view)}
+      <DialogTitle
+        class={view === "wide"
+          ? ANDROID_DIALOG_TITLE
+          : "text-heading font-regular tracking-native-bar-title"}
+      >
+        {m.backups_copy_title()}
+      </DialogTitle>
+      <div class="flex flex-col gap-lg pbs-sm">
+        <div class="flex flex-col">
+          <OutlinedField
+            label={m.backups_copy_password()}
+            labelFor={fieldId}
+            labelClass="bg-native-sheet medium:bg-dialog"
+            isInvalid={copy.isTooLong}
+            isEmpty={copy.password === ""}
+          >
+            {#if showsPassword}
               <Input
-                id={confirmId}
-                type="password"
+                type="text"
+                id={fieldId}
                 autocomplete="new-password"
-                value={copy.confirmation}
-                aria-invalid={copy.isMismatched}
-                aria-describedby={copy.isMismatched
-                  ? `${mismatchId} ${noteId}`
-                  : noteId}
-                oninput={(
-                  event: Event & {
-                    currentTarget: HTMLInputElement;
-                  },
-                ) => {
-                  copy.confirmation = event.currentTarget.value;
-                }}
+                value={copy.password}
+                aria-invalid={copy.isTooLong}
+                aria-describedby={copy.isTooLong ? tooLongId : undefined}
+                oninput={typePassword}
                 onkeydown={saveOnEnter}
                 class={OUTLINED_FIELD_CONTROL}
               />
-            </OutlinedField>
-            <p id={mismatchId} aria-live="polite" class={FIELD_PROBLEM}>
-              {#if copy.isMismatched}
-                {m.backups_copy_mismatch()}
-              {/if}
+            {:else}
+              <Input
+                type="password"
+                id={fieldId}
+                autocomplete="new-password"
+                value={copy.password}
+                aria-invalid={copy.isTooLong}
+                aria-describedby={copy.isTooLong ? tooLongId : undefined}
+                oninput={typePassword}
+                onkeydown={saveOnEnter}
+                class={OUTLINED_FIELD_CONTROL}
+              />
+            {/if}
+            {#snippet trailing()}
+              <Button
+                type="button"
+                variant="plain"
+                iconOnly
+                label={m.backups_show_password()}
+                aria-pressed={showsPassword}
+                class="m-xs shrink-0 self-center"
+                onclick={() => {
+                  showsPassword = !showsPassword;
+                }}
+              >
+                <Icon name={showsPassword ? "eye-off" : "eye"} />
+              </Button>
+            {/snippet}
+          </OutlinedField>
+          {#if copy.isTooLong}
+            <p id={tooLongId} class={FIELD_PROBLEM}>
+              {m.backups_password_too_long()}
+            </p>
+          {/if}
+        </div>
+        {#if copy.asksToConfirm}
+          <div class="flex flex-col gap-sm">
+            <div class="flex flex-col">
+              <OutlinedField
+                label={m.backups_copy_confirm()}
+                labelFor={confirmId}
+                labelClass="bg-native-sheet medium:bg-dialog"
+                isInvalid={copy.isMismatched}
+                isEmpty={copy.confirmation === ""}
+                {...copy.isMismatched ? { trailing: problemMark } : {}}
+              >
+                <Input
+                  id={confirmId}
+                  type="password"
+                  autocomplete="new-password"
+                  value={copy.confirmation}
+                  aria-invalid={copy.isMismatched}
+                  aria-describedby={copy.isMismatched
+                    ? `${mismatchId} ${noteId}`
+                    : noteId}
+                  oninput={(
+                    event: Event & {
+                      currentTarget: HTMLInputElement;
+                    },
+                  ) => {
+                    copy.confirmation = event.currentTarget.value;
+                  }}
+                  onkeydown={saveOnEnter}
+                  class={OUTLINED_FIELD_CONTROL}
+                />
+              </OutlinedField>
+              <p id={mismatchId} aria-live="polite" class={FIELD_PROBLEM}>
+                {#if copy.isMismatched}
+                  {m.backups_copy_mismatch()}
+                {/if}
+              </p>
+            </div>
+            <p
+              id={noteId}
+              class="px-lg text-native-group-footer/native-group-footer tracking-native-group-footer text-muted"
+            >
+              {copy.isOnlySpaces
+                ? m.backups_copy_only_spaces()
+                : m.backups_copy_note()}
             </p>
           </div>
-          <p
-            id={noteId}
-            class="px-lg text-native-group-footer/native-group-footer tracking-native-group-footer text-muted"
-          >
-            {copy.isOnlySpaces
-              ? m.backups_copy_only_spaces()
-              : m.backups_copy_note()}
-          </p>
-        </div>
-      {/if}
-    </div>
-    <LongJobProgress {job} line="none" />
-    <div
-      class={[
-        "flex flex-wrap justify-end gap-sm",
-        STACKS_CONFIRM_ON_TOP,
-        job === undefined && "pbs-sm",
-      ]}
-      {@attach marksActionRow}
-    >
-      <Button
-        type="button"
-        variant="plain"
-        aria-disabled={copy.isSaving || undefined}
-        class="aria-disabled:text-native-on-control-disabled"
-        onclick={() => {
-          copy.close();
-        }}
+        {/if}
+      </div>
+      <LongJobProgress {job} line="none" />
+      <div
+        class={[
+          "flex flex-wrap justify-end gap-sm",
+          STACKS_CONFIRM_ON_TOP,
+          job === undefined && "pbs-sm",
+        ]}
+        {@attach marksActionRow}
       >
-        {m.library_cancel()}
-      </Button>
-      <Button
-        type="button"
-        variant="primary"
-        aria-disabled={(!copy.isSaving && !copy.canSave) || undefined}
-        isBusy={copy.isSaving}
-        class="aria-disabled:bg-native-control-disabled aria-disabled:text-native-on-control-disabled"
-        onclick={() => {
-          void copy.saveCopy();
-        }}
-      >
-        {copy.isSaving ? m.backups_copy_saving() : m.backups_copy_save()}
-      </Button>
-    </div>
+        <Button
+          type="button"
+          variant="plain"
+          aria-disabled={copy.isSaving || undefined}
+          class="aria-disabled:text-native-on-control-disabled"
+          onclick={() => {
+            copy.close();
+          }}
+        >
+          {m.library_cancel()}
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          aria-disabled={(!copy.isSaving && !copy.canSave) || undefined}
+          isBusy={copy.isSaving}
+          class="aria-disabled:bg-native-control-disabled aria-disabled:text-native-on-control-disabled"
+          onclick={() => {
+            void copy.saveCopy();
+          }}
+        >
+          {copy.isSaving ? m.backups_copy_saving() : m.backups_copy_save()}
+        </Button>
+      </div>
+    {/snippet}
   </ModalContent>
 </Dialog.Root>
