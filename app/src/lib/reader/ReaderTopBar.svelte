@@ -21,6 +21,7 @@
   } from "#lib/components/ui/breadcrumb/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { ANDROID_HELD_HEADER_CONTROL } from "#lib/components/ui/button/looks.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
@@ -73,6 +74,7 @@
     onShortcuts,
     bookmark,
     onBookmark,
+    isProgressLocked = false,
     isJumpOpen,
     onJump,
     onSettings,
@@ -104,9 +106,10 @@
       readonly endSettle?: (() => void) | undefined;
     } | null;
     onBookmark: () => void;
+    isProgressLocked?: boolean;
     isJumpOpen: boolean;
-    onJump: (() => void) | undefined;
-    onSettings: () => void;
+    onJump: ((event: MouseEvent) => void) | undefined;
+    onSettings: (event: MouseEvent) => void;
     onFullScreen: () => void;
   } = $props();
 
@@ -244,6 +247,7 @@
       aria-haspopup="dialog"
       aria-expanded={isJumpOpen}
       aria-keyshortcuts="G"
+      data-pane={chrome.isOnAndroidTablet ? "jump" : undefined}
       class={jumpLook.button}
       onclick={onJump}
     >
@@ -294,13 +298,13 @@
       ></button>
     </div>
   {/if}
-  {#if !isInLibrary}
+  {#if !isInLibrary && !chrome.isOnAndroidTablet}
     <div
       class="hidden flex-1 text-small text-muted min-inline-none expanded:block"
     >
       <span class="block truncate py-xs">{bookTitle}</span>
     </div>
-  {:else}
+  {:else if !chrome.isOnAndroidTablet}
     <Breadcrumb
       aria-label={m.reader_breadcrumb()}
       class="hidden flex-1 text-small min-inline-none expanded:block"
@@ -350,7 +354,7 @@
       </BreadcrumbItem>
     </Breadcrumb>
   {/if}
-  {#if quickSettings !== undefined}
+  {#if quickSettings !== undefined && !chrome.isOnAndroidTablet}
     <div
       role="group"
       aria-label={m.reader_quick_settings()}
@@ -361,12 +365,14 @@
       {@render quickSettings()}
     </div>
   {/if}
-  <span
-    aria-hidden="true"
-    class={isWindows
-      ? WINDOWS_SEPARATOR
-      : "mx-xs hidden shrink-0 border-s border-border block-lg large:block"}
-  ></span>
+  {#if !chrome.isOnAndroidTablet}
+    <span
+      aria-hidden="true"
+      class={isWindows
+        ? WINDOWS_SEPARATOR
+        : "mx-xs hidden shrink-0 border-s border-border block-lg large:block"}
+    ></span>
+  {/if}
   <div
     role={floats ? "group" : undefined}
     aria-label={floats ? m.reader_actions() : undefined}
@@ -387,7 +393,7 @@
           look="icon"
           class={cn(
             commandButton,
-            "max-expanded:hidden",
+            chrome.isOnAndroidTablet ? "hidden" : "max-expanded:hidden",
             areShortcutsOpen && !isWindows && "bg-hover",
             isWindows && WINDOWS_OPEN_FILL,
           )}
@@ -397,6 +403,15 @@
         </Button>
       {/snippet}
     </Tooltip>
+    {#if isProgressLocked && chrome.isOnAndroidTablet}
+      <span
+        role="img"
+        aria-label={m.reader_progress_locked()}
+        class="flex shrink-0 items-center justify-center text-accent block-native-target inline-native-target"
+      >
+        <Icon name="lock" />
+      </span>
+    {/if}
     {#if bookmark === null}
       <ComingSoon
         label={m.reader_bookmark()}

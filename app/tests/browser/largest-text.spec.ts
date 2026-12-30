@@ -24,6 +24,7 @@ import {
   MEDIUM_MIN_WIDTH,
 } from "./fixtures.ts";
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
+import { isTabletSized } from "./reading-settings-tabs.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { foundByTitle } from "./found-series.ts";
@@ -252,7 +253,12 @@ for (const platform of PLATFORMS) {
         await servePages(page);
         await page.goto(`/read/${BOOK_ID}`);
         await expect(
-          page.getByRole("group", { name: "Quick settings" }),
+          page.getByRole("group", {
+            name:
+              platform === "android" && isTabletSized(page)
+                ? "Reader controls"
+                : "Quick settings",
+          }),
         ).toBeVisible();
 
         await expectNothingSpills(page);

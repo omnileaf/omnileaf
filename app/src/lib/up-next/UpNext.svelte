@@ -45,6 +45,7 @@
     actionGroupLook,
   } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { drawForWidth } from "#lib/page/look-width.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { GROUP_PLATE, WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -168,6 +169,7 @@
   const platform = currentPlatform();
   const isWindows = platform === "windows";
   const width = new WindowWidth();
+  drawForWidth(width);
   const isOnPhone = $derived(isPhone(platform, width.current));
   const centresHead = $derived(isOnPhone && platform === "ios");
   const isOnAndroidPhone = $derived(isOnPhone && platform === "android");
@@ -202,6 +204,10 @@
       ? undefined
       : readingTime(summary.readSeconds),
   );
+
+  export function focusHeading(): void {
+    heading?.focus({ preventScroll: true });
+  }
 
   function acrossTheCard(look: ActionGroupLook): ActionGroupLook {
     return isOnPhone
@@ -247,7 +253,7 @@
   $effect(() => {
     if (isShown) {
       untrack(() => {
-        heading?.focus({ preventScroll: true });
+        focusHeading();
         readSummary();
       });
     }

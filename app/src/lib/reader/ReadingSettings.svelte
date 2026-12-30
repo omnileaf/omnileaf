@@ -30,6 +30,7 @@
   import {
     READER_GLASS,
     READER_ICON_SIZE,
+    READER_SIDE_PANEL,
     readerButton,
     readerIconSize,
   } from "./reader-bar.ts";
@@ -44,14 +45,23 @@
   } from "./reading-settings-tabs.ts";
   import ReadingSettingsTabList from "./ReadingSettingsTabList.svelte";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
-  import { closesPaneOnEscape, holdsFocusFor } from "./pane-focus.ts";
-  import { readingSettingsSheetLook } from "./reading-settings-look.ts";
+  import {
+    closesPaneOnEscape,
+    holdsFocusFor,
+    returnsFocusFrom,
+  } from "./pane-focus.ts";
+  import {
+    readingSettingsSheetLook,
+    type ReadingSettingsTabsLook,
+  } from "./reading-settings-look.ts";
   import { SessionTimer } from "./session-timer.svelte.ts";
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
 
   let {
     orientation,
     isOpen,
+    takesFocus = false,
+    focusWithoutTrigger = () => undefined,
     onRotate,
     settings,
     reading,
@@ -65,6 +75,8 @@
   }: {
     orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
+    takesFocus?: boolean;
+    focusWithoutTrigger?: () => void;
     onRotate?: (() => void) | undefined;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
@@ -119,12 +131,12 @@
 
   const titleId = $props.id();
   const chrome = getReaderChrome();
-  const isAside = $derived(chrome.width === "expanded" || chrome.isCommandBar);
+  const isAside = $derived(!chrome.usesSettingsDrawer);
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
   const layout = $derived(
-    isAside ? "aside" : sheet.tabs === undefined ? "list" : "tabs",
+    sheet.tabs !== undefined ? "tabs" : isAside ? "aside" : "list",
   );
   endsOnBack(
     () => isOpen && isAside,
@@ -290,9 +302,13 @@
       <SlidersHorizontal size={READER_ICON_SIZE} aria-hidden="true" />
     </span>
   {/if}
-  <DialogTitle class={sheet.title}>
-    {m.reader_settings()}
-  </DialogTitle>
+  {#if isAside}
+    <h2 id={titleId} class={sheet.title}>{m.reader_settings()}</h2>
+  {:else}
+    <DialogTitle class={sheet.title}>
+      {m.reader_settings()}
+    </DialogTitle>
+  {/if}
   {#if sheet.phone === "android"}
     <Button
       type="button"
@@ -335,7 +351,47 @@
   </div>
 {/snippet}
 
-{#if isAside}
+{#snippet tabbed(look: ReadingSettingsTabsLook)}
+  <Tabs
+    bind:value={() => tab, showTab}
+    activationMode={isTabPressed ? "manual" : "automatic"}
+    class="flex flex-1 flex-col min-block-none"
+  >
+    <div
+      {...isAside ? {} : sheetDragZone}
+      class={["shrink-0", !isAside && SHEET_DRAG_ZONE_CLASS, sheet.top]}
+    >
+      <div class={sheet.header}>
+        {@render heading()}
+      </div>
+      <ReadingSettingsTabList
+        {tabs}
+        chosen={tab}
+        {look}
+        onPress={(isPressed: boolean) => {
+          isTabPressed = isPressed;
+        }}
+      />
+    </div>
+    {@render list(tab)}
+  </Tabs>
+{/snippet}
+
+{#if isAside && sheet.tabs !== undefined}
+  {#if isOpen}
+    <aside
+      aria-labelledby={titleId}
+      {@attach returnsFocusFrom("settings", () => ({
+        takesFocus,
+        focusWithoutTrigger,
+      }))}
+      {@attach closesPaneOnEscape("settings", onClose)}
+      class={READER_SIDE_PANEL}
+    >
+      {@render tabbed(sheet.tabs)}
+    </aside>
+  {/if}
+{:else if isAside}
   {#if isOpen}
     <aside
       bind:offsetHeight={paneHeight}
@@ -409,29 +465,7 @@
         </div>
         {@render list()}
       {:else}
-        <Tabs
-          bind:value={() => tab, showTab}
-          activationMode={isTabPressed ? "manual" : "automatic"}
-          class="flex flex-1 flex-col min-block-none"
-        >
-          <div
-            {...sheetDragZone}
-            class={["shrink-0", SHEET_DRAG_ZONE_CLASS, sheet.top]}
-          >
-            <div class={sheet.header}>
-              {@render heading()}
-            </div>
-            <ReadingSettingsTabList
-              {tabs}
-              chosen={tab}
-              look={sheet.tabs}
-              onPress={(isPressed: boolean) => {
-                isTabPressed = isPressed;
-              }}
-            />
-          </div>
-          {@render list(tab)}
-        </Tabs>
+        {@render tabbed(sheet.tabs)}
       {/if}
     </DrawerContent>
   </Dialog.Root>

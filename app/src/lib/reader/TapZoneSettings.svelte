@@ -2,6 +2,7 @@
   import type { AnimationGroup } from "#lib/appearance/animations.svelte.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import DependentSettings from "#lib/settings/DependentSettings.svelte";
@@ -54,7 +55,7 @@
   } = $props();
 
   const id = $props.id();
-  const androidPhone = new AndroidPhone();
+  const androidPhone = new AndroidPhone(lookWidth());
   const isSheetRow = $derived(control === "rows");
   const usesZoneRows = $derived(usesAndroidRow && androidPhone.isOn);
   const row =

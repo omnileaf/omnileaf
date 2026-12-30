@@ -4,7 +4,7 @@
   import { cn } from "#lib/components/cn.ts";
   import { Spinner } from "#lib/components/ui/spinner/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
   import { ROUND_CORNER } from "./android-button.ts";
@@ -69,7 +69,7 @@
         return BUSY_ICON_SIZE;
     }
   });
-  const width = new WindowWidth();
+  const width = lookWidth();
   const classes = $derived(
     look === undefined
       ? variantClasses(variant ?? "secondary", size, iconOnly, platform)

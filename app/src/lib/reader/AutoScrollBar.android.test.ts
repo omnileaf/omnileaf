@@ -16,7 +16,7 @@ interface Viewport {
 }
 
 const PHONE: Viewport = { width: 390, height: 844 };
-const WIDE_ANDROID: Viewport = { width: 900, height: 600 };
+const ANDROID_TABLET: Viewport = { width: 900, height: 600 };
 const THREE_SCREENS: AutoScrollSpeed = { kind: "set", screensPerMinute: 3 };
 const MY_PACE: AutoScrollSpeed = { kind: "myPace", pagesPerMinute: 2 };
 
@@ -91,19 +91,24 @@ test("leaves the Android readout plain at my pace", async () => {
   ).toHaveLength(0);
 });
 
-test("leaves the Android readout plain wider than a phone", async () => {
+test("draws an Android tablet's bar as the phone's: the readout opens the speed, without Slower and Faster", async () => {
+  const onSpeed = vi.fn<(event: MouseEvent) => void>();
   await openBar({
     platform: "android",
     speed: THREE_SCREENS,
-    viewport: WIDE_ANDROID,
+    viewport: ANDROID_TABLET,
+    onSpeed,
   });
 
-  await expect
-    .element(page.getByRole("region", { name: "Auto scroll" }))
-    .toBeVisible();
-  expect(
-    page.getByRole("button", { name: /^Auto scroll speed/ }).elements(),
-  ).toHaveLength(0);
+  await page.getByRole("button", { name: /^Auto scroll speed/ }).click();
+
+  expect({
+    opened: onSpeed.mock.calls.length,
+    bars: page.getByRole("toolbar", { name: "Auto scroll" }).elements().length,
+    speedButtons: page
+      .getByRole("button", { name: /^(Slower|Faster)$/ })
+      .elements().length,
+  }).toEqual({ opened: 1, bars: 1, speedButtons: 0 });
 });
 
 test("leaves the iPhone readout plain", async () => {
@@ -222,7 +227,6 @@ test("reaches the Android phone's speed from the keyboard: Tab from Pause to the
 });
 
 test.each([
-  ["an Android tablet", "android", WIDE_ANDROID],
   ["the iPhone", "ios", PHONE],
   ["the desktop", "linux", DESKTOP],
 ] as const)(

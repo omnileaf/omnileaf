@@ -5,7 +5,9 @@
     Eye,
     FolderOpen,
     Images,
+    Keyboard,
     Library,
+    LibraryBig,
     List,
     Maximize,
     type LucideProps,
@@ -17,6 +19,7 @@
   import { MediaQuery } from "svelte/reactivity";
 
   import { resolve } from "$app/paths";
+  import type { ResolvedPathname } from "$app/types";
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -46,6 +49,7 @@
     readerIconSize,
   } from "./reader-bar.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
+  import { onPlainClick } from "./reader-origin.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
@@ -100,6 +104,8 @@
     onSplitSpread,
     onFullPage,
     onSavePanel,
+    onShortcuts,
+    series,
     onOpenChange,
   }: {
     title: string;
@@ -116,6 +122,13 @@
     onSplitSpread?: (() => void) | undefined;
     onSavePanel?: (() => void) | undefined;
     onFullPage?: (() => void) | undefined;
+    onShortcuts?: (() => void) | undefined;
+    series?:
+      | {
+          readonly href: ResolvedPathname;
+          readonly goBack: (() => void) | undefined;
+        }
+      | undefined;
     onOpenChange: (isOpen: boolean) => void;
   } = $props();
 
@@ -213,6 +226,16 @@
             act: onShowFile,
           } satisfies MoreAction,
         ]),
+    ...(onShortcuts === undefined
+      ? []
+      : [
+          {
+            icon: "keyboard",
+            fallback: Keyboard,
+            label: m.reader_keyboard_shortcuts(),
+            act: onShortcuts,
+          } satisfies MoreAction,
+        ]),
   ]);
 
   function closeSheet(): void {
@@ -247,7 +270,7 @@
   });
 </script>
 
-{#if isWide.current || floats || chrome.isCommandBar}
+{#if isWide.current || floats || chrome.isCommandBar || chrome.isOnAndroidTablet}
   <DropdownMenu bind:open={isMenuOpen} {onOpenChange}>
     <DropdownMenuTrigger>
       {#snippet child({ props })}
@@ -306,6 +329,23 @@
           <DropdownMenuSeparator />
         {:else}
           <hr class="-mx-xs my-xs border-border" />
+        {/if}
+        {#if series !== undefined}
+          {const { href, goBack } = $derived(series)}
+          <DropdownMenuItem>
+            {#snippet child({ props })}
+              <a
+                {...props}
+                {href}
+                onclick={goBack === undefined
+                  ? undefined
+                  : onPlainClick(goBack)}
+              >
+                <LibraryBig size={ITEM_ICON_SIZE} aria-hidden="true" />
+                {m.library_open_series()}
+              </a>
+            {/snippet}
+          </DropdownMenuItem>
         {/if}
         <DropdownMenuItem>
           {#snippet child({ props })}

@@ -762,6 +762,21 @@
   --spacing-reader-settings-top-wide: calc(
     var(--spacing-safe-top) + var(--spacing-reader-settings-top)
   );
+  --spacing-reader-side-panel: calc(
+    var(--spacing-safe-end) + var(--spacing-reader-settings)
+  );
+  --spacing-reader-side-panel-top: calc(
+    var(--spacing-safe-top) + var(--spacing-native-top-bar)
+  );
+  --spacing-reader-page-under-bar: calc(
+    var(--spacing-reader-side-panel-top) + var(--spacing-lg)
+  );
+  --spacing-reader-toolbar-bottom: calc(
+    var(--spacing-safe-bottom) + var(--spacing-lg)
+  );
+  --spacing-reader-beside-panel: calc(
+    var(--spacing-reader-side-panel) + var(--spacing-lg)
+  );
   --spacing-reader-settings-room: calc(var(--spacing-safe-end) + 24.5rem);
   --spacing-reader-sheet: 85dvh;
   --spacing-reader-sheet-grip: 0.625rem;
@@ -880,6 +895,8 @@
   --spacing-reader-panel-inline-wide: 0.875rem;
   --spacing-reader-panel-bottom-wide: 0.5rem;
   --spacing-reader-dock: 40rem;
+  --spacing-reader-toolbar: 42.5rem;
+  --spacing-reader-toolbar-least: 20rem;
   --spacing-reader-panel-gap: 0.375rem;
   --spacing-reader-dock-gap: 0.625rem;
   --spacing-reader-slider: 2.75rem;
@@ -1025,6 +1042,7 @@
   --radius-history-cover: 0.3125rem;
 
   --radius-reader-bar: 1.5rem;
+  --radius-reader-toolbar: 2rem;
   --radius-reader-bar-wide: 1.125rem;
   --radius-reader-panel: 1.625rem;
   --radius-reader-panel-wide: 1.375rem;

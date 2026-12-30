@@ -9,7 +9,7 @@
     EmptyMedia,
     EmptyTitle,
   } from "#lib/components/ui/empty/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -70,7 +70,7 @@
       untrack(onFocusLeft);
     }
   });
-  const width = new WindowWidth();
+  const width = lookWidth();
   const look = $derived(pageProblemLook(currentPlatform(), width.current));
 </script>
 

@@ -5,7 +5,7 @@
 
   import { LongPress } from "#lib/components/long-press.ts";
   import { Kbd, WINDOWS_PLAIN_KEY } from "#lib/components/ui/kbd/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { gapInsideSafeArea, type ScreenEdges } from "#lib/page/safe-area.ts";
 
@@ -48,7 +48,7 @@
   } = $props();
 
   const platform = currentPlatform();
-  const width = new WindowWidth();
+  const width = lookWidth();
   const triggerTheme = $derived(
     phoneOf(platform, width.current) === "android"
       ? (ref?.closest("[data-theme]")?.getAttribute("data-theme") ?? undefined)

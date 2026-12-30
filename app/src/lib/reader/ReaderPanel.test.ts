@@ -95,7 +95,7 @@ const RINGS = [
   { platform: "android", viewport: PLATFORMS[0].viewport, ring: "3px" },
   { platform: "ios", viewport: PLATFORMS[1].viewport, ring: "2px" },
   { platform: "linux", viewport: PLATFORMS[2].viewport, ring: "2px" },
-  { platform: "android", viewport: { width: 820, height: 1180 }, ring: "2px" },
+  { platform: "android", viewport: { width: 820, height: 1180 }, ring: "3px" },
 ] as const;
 
 for (const { platform, viewport, ring } of RINGS) {

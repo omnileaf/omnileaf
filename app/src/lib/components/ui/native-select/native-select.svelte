@@ -12,7 +12,7 @@
     type SelectName,
     SelectMenu,
   } from "#lib/components/ui/select-menu/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   const ICON_SIZE = 16;
@@ -57,7 +57,7 @@
   } = $props();
 
   const platform = currentPlatform();
-  const width = new WindowWidth();
+  const width = lookWidth();
   const drawsItsOwnMenu = $derived(usesAppMenu || platform === "android");
   const drawsMaterialArrow = $derived(
     icon === undefined && phoneOf(platform, width.current) === "android",

@@ -583,8 +583,10 @@ export function readerDefaults(): ReaderDefaults {
   return new ReaderDefaults(browserPreferenceStore());
 }
 
-export function readerSettings(series: string): ReaderSettings {
-  const startingScope =
-    series !== "" && new AndroidPhone().isOn ? "series" : "all";
+export function readerSettings(
+  series: string,
+  phone: Pick<AndroidPhone, "isOn"> = new AndroidPhone(),
+): ReaderSettings {
+  const startingScope = series !== "" && phone.isOn ? "series" : "all";
   return new ReaderSettings(browserPreferenceStore(), series, startingScope);
 }

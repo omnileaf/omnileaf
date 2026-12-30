@@ -12,7 +12,7 @@
     hasAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { lookWidth } from "#lib/page/look-width.ts";
   import {
     currentPlatform,
     hasNativeLook,
@@ -525,7 +525,7 @@
   const isSlowSaid = $derived(
     isSlow && isAtRest && isOnAPage && held === undefined,
   );
-  const width = new WindowWidth();
+  const width = lookWidth();
   const isAndroidPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
   );

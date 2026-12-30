@@ -15,6 +15,7 @@ import {
   NOT_STARTED,
   pauseTheClock,
   pressControl,
+  READER_MORE,
   readerBook,
   servePages,
   waitForTheBook,
@@ -149,7 +150,14 @@ const STATUS_STRIP_SAMPLE = {
   height: ANDROID_STATUS_INSET,
 };
 const HEADER_FRAMES = [0.25, 0.75];
-const TABLET_STATUS_GUTTER_X = 64;
+const FLOATING_BAR_GUTTER_X = 64;
+const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
+const TABLET_SIZES = [
+  { width: 700, height: 768 },
+  { width: 820, height: 1180 },
+  { width: 1024, height: 768 },
+  { width: 1180, height: 820 },
+] as const;
 
 function androidStatusHandoff(page: Page): Locator {
   return page.locator("[data-android-status-bar-handoff]");
@@ -324,11 +332,10 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       );
     });
     await page.goto(`/read/${BOOK_ID}`);
-    await expect.poll(lastReportedStatusTheme).toBe("light");
+    await expect.poll(lastReportedStatusTheme).toBe("dark");
 
-    await pressControl(
-      page.getByRole("button", { name: "Keyboard shortcuts" }),
-    );
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
+    await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
     const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
     await expect(sheet).toBeVisible();
     await expect.poll(lastReportedStatusTheme).toBe("dark");
@@ -350,117 +357,117 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       .click();
 
     await expect(sheet).toBeHidden();
-    await expect.poll(lastReportedStatusTheme).toBe("light");
     const header = page.locator("main > header");
     await expect(header).toHaveCSS("opacity", "1");
-    expect((await header.boundingBox())?.y).toBeGreaterThanOrEqual(
-      ANDROID_STATUS_INSET,
-    );
+    await expect(protection).toHaveCount(0);
+    expect((await header.boundingBox())?.y).toBe(0);
+    expect(lastReportedStatusTheme()).toBe("dark");
   });
 
-  for (const solid of [false, true]) {
-    test(`keeps the status inset readable while ${solid ? "solid" : "see-through"} controls animate`, async ({
-      page,
-    }) => {
-      await page.emulateMedia({
-        colorScheme: "dark",
-        reducedMotion: "no-preference",
-      });
-      await page.addInitScript((hasSolidBars) => {
-        localStorage.setItem(
-          "omnileaf.readerSettings.all",
-          JSON.stringify({ background: "white" }),
-        );
-        if (hasSolidBars) {
-          localStorage.setItem("omnileaf.solidReaderBars", "on");
+  for (const { device, viewport } of [
+    { device: "phone", viewport: undefined },
+    ...TABLET_SIZES.map((viewport) => ({
+      device: `${String(viewport.width)}x${String(viewport.height)} tablet`,
+      viewport,
+    })),
+  ]) {
+    for (const solid of [false, true]) {
+      test(`keeps the status inset readable while ${solid ? "solid" : "see-through"} controls animate on a ${device}`, async ({
+        page,
+      }) => {
+        if (viewport !== undefined) {
+          await page.setViewportSize(viewport);
         }
-      }, solid);
-      await page.goto(`/read/${BOOK_ID}`);
-      const header = page.locator("main > header");
-      await expect(header).toHaveCSS("opacity", "1");
-      await page
-        .getByRole("button", { name: "Hide the controls", exact: true })
-        .click();
-      await expect(header).toHaveCSS("opacity", "0");
-      await expect(androidStatusHandoff(page)).toHaveCount(0);
-      const pageBackdrop = await statusStrip(page);
+        await page.emulateMedia({
+          colorScheme: "dark",
+          reducedMotion: "no-preference",
+        });
+        await page.addInitScript((hasSolidBars) => {
+          localStorage.setItem(
+            "omnileaf.readerSettings.all",
+            JSON.stringify({ background: "white" }),
+          );
+          if (hasSolidBars) {
+            localStorage.setItem("omnileaf.solidReaderBars", "on");
+          }
+        }, solid);
+        await page.goto(`/read/${BOOK_ID}`);
+        const header = page.locator("main > header");
+        await expect(header).toHaveCSS("opacity", "1");
+        await page
+          .getByRole("button", { name: "Hide the controls", exact: true })
+          .click();
+        await expect(header).toHaveCSS("opacity", "0");
+        await expect(androidStatusHandoff(page)).toHaveCount(0);
+        const pageBackdrop = await statusStrip(page);
 
-      await pauseHeaderTransition(page, "Show the controls");
-      await expect.poll(lastReportedStatusTheme).toBe("dark");
-      await expect(androidStatusHandoff(page)).toHaveCount(0);
-      const showing = await statusDuringHeaderTransition(page);
-      const controlsBackdrop = await statusStrip(page);
+        await pauseHeaderTransition(page, "Show the controls");
+        await expect.poll(lastReportedStatusTheme).toBe("dark");
+        await expect(androidStatusHandoff(page)).toHaveCount(0);
+        const showing = await statusDuringHeaderTransition(page);
+        const controlsBackdrop = await statusStrip(page);
 
-      await pauseHeaderTransition(page, "Hide the controls");
-      await expect.poll(lastReportedStatusTheme).toBe("light");
-      await expect(androidStatusHandoff(page)).toHaveCount(0);
-      const hiding = await statusDuringHeaderTransition(page);
-      expect({ showing, hiding }).toEqual({
-        showing: [controlsBackdrop, controlsBackdrop],
-        hiding: [pageBackdrop, pageBackdrop],
+        await pauseHeaderTransition(page, "Hide the controls");
+        await expect.poll(lastReportedStatusTheme).toBe("light");
+        await expect(androidStatusHandoff(page)).toHaveCount(0);
+        const hiding = await statusDuringHeaderTransition(page);
+        expect({ showing, hiding }).toEqual({
+          showing: [controlsBackdrop, controlsBackdrop],
+          hiding: [pageBackdrop, pageBackdrop],
+        });
       });
-    });
+    }
   }
 
-  for (const width of [700, 1024]) {
-    test(`keeps the bottom of the status inset clear while the ${String(width)}px Android header moves`, async ({
-      page,
-    }) => {
-      const frames = [0.25, 0.5, 0.75];
-      const bottomRow = {
-        x: TABLET_STATUS_GUTTER_X,
-        y: ANDROID_STATUS_INSET - 1,
-        width: 1,
-        height: 1,
-      };
-      await page.setViewportSize({ width, height: 768 });
-      await page.emulateMedia({
-        colorScheme: "dark",
-        reducedMotion: "no-preference",
-      });
-      await page.addInitScript(() => {
-        localStorage.setItem(
-          "omnileaf.readerSettings.all",
-          JSON.stringify({ background: "white" }),
-        );
-      });
-      await page.goto(`/read/${BOOK_ID}`);
-      const header = page.locator("main > header");
-      await expect(header).toHaveCSS("opacity", "1");
-      await expect.poll(lastReportedStatusTheme).toBe("light");
-      await expect(androidStatusHandoff(page)).toHaveCount(0);
-      const white = await pixelOf(page, "white");
-      const headerBox = await header.boundingBox();
-      if (headerBox === null) {
-        throw new Error("the tablet reader header is missing");
-      }
-      const shadowRow = {
-        ...bottomRow,
-        y: Math.ceil(headerBox.y + headerBox.height),
-      };
-      expect(await statusStrip(page, shadowRow)).not.toEqual([white, white]);
-
-      await pauseHeaderTransition(page, "Hide the controls");
-      const hiding = await statusDuringHeaderTransition(
-        page,
-        bottomRow,
-        frames,
-      );
-      await pauseHeaderTransition(page, "Show the controls");
-      const showing = await statusDuringHeaderTransition(
-        page,
-        bottomRow,
-        frames,
-      );
-
-      const clearFrames = frames.map(() => [white, white]);
-      expect({ hiding, showing }).toEqual({
-        hiding: clearFrames,
-        showing: clearFrames,
-      });
-      await expect.poll(lastReportedStatusTheme).toBe("light");
+  test("keeps the bottom of the status inset clear while the floating bar of a phone on its side moves", async ({
+    page,
+  }) => {
+    const frames = [0.25, 0.5, 0.75];
+    const bottomRow = {
+      x: FLOATING_BAR_GUTTER_X,
+      y: ANDROID_STATUS_INSET - 1,
+      width: 1,
+      height: 1,
+    };
+    await page.setViewportSize(PHONE_ON_ITS_SIDE);
+    await page.emulateMedia({
+      colorScheme: "dark",
+      reducedMotion: "no-preference",
     });
-  }
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ background: "white" }),
+      );
+    });
+    await page.goto(`/read/${BOOK_ID}`);
+    const header = page.locator("main > header");
+    await expect(header).toHaveCSS("opacity", "1");
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+    await expect(androidStatusHandoff(page)).toHaveCount(0);
+    const white = await pixelOf(page, "white");
+    const headerBox = await header.boundingBox();
+    if (headerBox === null) {
+      throw new Error("the reader header is missing");
+    }
+    const shadowRow = {
+      ...bottomRow,
+      y: Math.ceil(headerBox.y + headerBox.height),
+    };
+    expect(await statusStrip(page, shadowRow)).not.toEqual([white, white]);
+
+    await pauseHeaderTransition(page, "Hide the controls");
+    const hiding = await statusDuringHeaderTransition(page, bottomRow, frames);
+    await pauseHeaderTransition(page, "Show the controls");
+    const showing = await statusDuringHeaderTransition(page, bottomRow, frames);
+
+    const clearFrames = frames.map(() => [white, white]);
+    expect({ hiding, showing }).toEqual({
+      hiding: clearFrames,
+      showing: clearFrames,
+    });
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+  });
 
   test("protects the status row while Android takes a new icon style", async ({
     page,

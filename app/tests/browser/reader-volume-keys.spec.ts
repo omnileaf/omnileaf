@@ -11,7 +11,6 @@ import {
   accessibilityViolations,
   expect,
   EXPANDED_MIN_WIDTH,
-  MEDIUM_MIN_WIDTH,
   framesPassed,
   onPlatform,
   settle,
@@ -31,7 +30,10 @@ import {
   servePages,
   type WireOpening,
 } from "./reader-book.ts";
-import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
+import {
+  isOnAndroidTablet,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 type OpenedBook = ReturnType<typeof readerBook>;
 type VolumeKeyCall = "capture" | "release";
@@ -136,17 +138,20 @@ function strip(page: Page): Locator {
   return page.locator("[data-strip]");
 }
 
-function settingsPanel(page: Page): Locator {
-  return viewportOf(page).width >= EXPANDED_MIN_WIDTH
-    ? page.getByRole("complementary", { name: "Reading settings" })
-    : page.getByRole("dialog", { name: "Reading settings" });
+async function settingsPanel(page: Page): Promise<Locator> {
+  const isBesideThePage =
+    viewportOf(page).width >= EXPANDED_MIN_WIDTH ||
+    (await isOnAndroidTablet(page));
+  return page.getByRole(isBesideThePage ? "complementary" : "dialog", {
+    name: "Reading settings",
+  });
 }
 
 async function openSettings(page: Page): Promise<Locator> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
-  const panel = settingsPanel(page);
+  const panel = await settingsPanel(page);
   await expect(panel).toBeVisible();
   await settle(panel);
   await showReadingSettingsTab(page, "Controls");
@@ -158,9 +163,7 @@ function volumeKeysRow(within: Locator | Page): Locator {
 }
 
 function backgroundChoice(page: Page): Locator {
-  return viewportOf(page).width < MEDIUM_MIN_WIDTH
-    ? page.getByRole("radiogroup", { name: "Background" })
-    : page.getByRole("group", { name: "Background" });
+  return page.getByRole("radiogroup", { name: "Background" });
 }
 
 async function openReaderSettingsPage(page: Page): Promise<Locator> {
@@ -242,19 +245,15 @@ test.describe("on Android", () => {
     await expect.poll(() => calls).toEqual(["capture"]);
     await openSettings(page);
     await showReadingSettingsTab(page, "Page");
-    const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
-    const [changedKey, keptKey] = isPhone
-      ? [SERIES_LOOK_KEY, LOOK_KEY]
-      : [LOOK_KEY, SERIES_LOOK_KEY];
-    const keptBefore = await storedAt(page, keptKey);
+    const keptBefore = await storedAt(page, LOOK_KEY);
 
     await backgroundChoice(page)
       .getByRole("radio", { name: "White", exact: true })
       .click();
     await expect
-      .poll(() => storedAt(page, changedKey))
+      .poll(() => storedAt(page, SERIES_LOOK_KEY))
       .toContain('"background":"white"');
-    expect(await storedAt(page, keptKey)).toBe(keptBefore);
+    expect(await storedAt(page, LOOK_KEY)).toBe(keptBefore);
     await framesPassed(page);
 
     expect(calls).toEqual(["capture"]);
@@ -310,10 +309,7 @@ test.describe("on Android", () => {
   test("lists the volume keys row last in Screen where there are no tabs", async ({
     page,
   }) => {
-    test.skip(
-      viewportOf(page).width < MEDIUM_MIN_WIDTH,
-      "A phone sorts the rows into tabs",
-    );
+    await page.setViewportSize({ width: 844, height: 390 });
     await openBookWith(page, {});
     const panel = await openSettings(page);
 
