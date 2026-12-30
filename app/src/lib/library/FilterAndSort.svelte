@@ -3,7 +3,7 @@
   import { Dialog } from "bits-ui";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { IconCount } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
@@ -176,18 +176,11 @@
             : undefined}
       >
         {#if isAndroidPhone}
-          <span class="relative flex">
+          <IconCount
+            count={filtersCount > 0 ? numbers.format(filtersCount) : undefined}
+          >
             <Icon name="list-filter" />
-            {#if filtersCount > 0}
-              <Badge
-                look="android-count"
-                aria-hidden="true"
-                class="absolute inset-s-1/2 -inset-bs-2xs"
-              >
-                {numbers.format(filtersCount)}
-              </Badge>
-            {/if}
-          </span>
+          </IconCount>
         {:else}
           <ListFilter
             size={ICON_SIZE}

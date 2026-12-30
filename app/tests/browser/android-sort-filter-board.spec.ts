@@ -9,6 +9,8 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
   settle,
   targetOf,
   test,
@@ -262,6 +264,7 @@ const FILTERED = {
 const CLEAR_ALL_HEIGHT = 40;
 const CLEAR_ALL_FROM_EDGE = 4;
 const BADGE = 16;
+const ICON_FOOT = 10;
 const BADGE_FROM_END = 4;
 const BADGE_FROM_TOP = 6;
 const BADGE_TYPE = "11px";
@@ -519,6 +522,30 @@ test.describe(
       await expect(badge).toHaveCSS("color", text);
       await expect(badge).toHaveCSS("font-size", BADGE_TYPE);
       await expect(badge).toHaveCSS("font-weight", BADGE_WEIGHT);
+    });
+
+    test("keeps the count of filters in its button and the foot of the icon in sight at the largest text", async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await openLibrary(page);
+      const button = page.getByRole("button", {
+        name: "Sort and filter, 3 filters on",
+      });
+
+      const [buttonBox, icon, badge] = await Promise.all([
+        boxOf(button),
+        boxOf(button.locator("svg, [data-icon]")),
+        boxOf(button.getByText("3", { exact: true })),
+      ]);
+
+      expect(badge.x + badge.width).toBeLessThanOrEqual(
+        buttonBox.x + buttonBox.width + 0.5,
+      );
+      expect(icon.y + icon.height - (badge.y + badge.height)).toBeCloseTo(
+        ICON_FOOT,
+        0,
+      );
     });
   },
 );

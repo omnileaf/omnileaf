@@ -82,7 +82,7 @@ const ANDROID_LOOK: AttentionLook = {
     belowClass: "mbs-sm self-start",
   },
   badge:
-    "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-caption font-semibold text-on-danger block-lg min-inline-lg",
+    "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-caption font-semibold text-on-danger min-block-lh min-inline-[1lh]",
   hasFoldedDot: false,
 };
 

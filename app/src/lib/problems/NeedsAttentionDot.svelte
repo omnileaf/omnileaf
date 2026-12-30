@@ -1,7 +1,7 @@
 <script lang="ts">
   import { TriangleAlert } from "@lucide/svelte";
 
-  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { Badge, IconCount } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -50,18 +50,9 @@
     onclick={onOpen}
   >
     {#if platform === "android"}
-      <span class="relative -mx-sm flex px-sm">
+      <IconCount count={numbers.format(count)}>
         <TriangleAlert aria-hidden="true" size={ANDROID_ICON_SIZE} />
-        <span
-          class="absolute inset-s-1/2 inset-e-none -inset-bs-2xs flex justify-end"
-        >
-          <span class="flex shrink-0 min-inline-full">
-            <Badge look="android-count" aria-hidden="true">
-              {numbers.format(count)}
-            </Badge>
-          </span>
-        </span>
-      </span>
+      </IconCount>
     {:else}
       <TriangleAlert aria-hidden="true" size={ICON_SIZE} />
       <Badge
