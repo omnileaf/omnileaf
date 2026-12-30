@@ -23,6 +23,7 @@ const GUIDES_SEEN = [
   "omnileaf.readerGuide.rightToLeft",
 ];
 const TABLET = { width: 820, height: 1180 };
+const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
 const FAST_SPATIAL_MS = 383;
 const EFFECTS_MS = 233;
 const FAST_EFFECTS_MS = 150;
@@ -404,20 +405,29 @@ test.describe("the reader", { tag: "@native" }, () => {
     }, EASING_PLACES);
   }
 
-  test("fades and slides the bars on the effects curve over the fast effects time", async ({
-    page,
-  }) => {
-    await notePlayed(page);
-    await openBook(page);
+  for (const { device, viewport } of [
+    { device: "an Android phone", viewport: undefined },
+    { device: "an Android phone on its side", viewport: PHONE_ON_ITS_SIDE },
+    { device: "an Android tablet", viewport: TABLET },
+  ]) {
+    test(`fades and slides the bars on the effects curve over the fast effects time on ${device}`, async ({
+      page,
+    }) => {
+      if (viewport !== undefined) {
+        await page.setViewportSize(viewport);
+      }
+      await notePlayed(page);
+      await openBook(page);
 
-    const moves = await hideTheBars(page);
+      const moves = await hideTheBars(page);
 
-    const effects = await easingToken(page, "effects");
-    expect(moves).not.toEqual([]);
-    for (const move of moves) {
-      expect(move).toMatchObject({ ms: FAST_EFFECTS_MS, easing: effects });
-    }
-  });
+      const effects = await easingToken(page, "effects");
+      expect(moves).not.toEqual([]);
+      for (const move of moves) {
+        expect(move).toMatchObject({ ms: FAST_EFFECTS_MS, easing: effects });
+      }
+    });
+  }
 
   test("hides the bars at once under reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });

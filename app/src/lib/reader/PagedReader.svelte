@@ -3406,7 +3406,7 @@
         bind:offsetHeight={commandBarHeight}
         inert={isTryingPreset}
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : chrome.spans
@@ -3529,7 +3529,7 @@
         <div
           inert={isTryingPreset}
           class={[
-            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
+            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
             !showsBars && "pointer-events-none opacity-0",
           ]}
           {...controlEvents}
@@ -3561,7 +3561,7 @@
       <div
         bind:clientHeight={footerHeight}
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
           bottomPlace,
           (chrome.floats || chrome.isOnAndroidTablet) && "pointer-events-none",
           !showsBars && "pointer-events-none opacity-0 android:translate-y-md",
