@@ -1264,6 +1264,9 @@ for (const platform of ["ios", "android"] as const) {
   test.describe(`first launch on an ${platform} phone`, () => {
     testOnlyInItsWebview(platform);
     test.use({
+      userAgent: async ({ userAgent, viewport }, use) => {
+        await use(platform === "ios" ? appleUserAgentAt(viewport) : userAgent);
+      },
       backend: {
         ...FIRST_LAUNCH_BACKEND,
         appInfo: onPlatform(platform).backend.appInfo,
