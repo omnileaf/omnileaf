@@ -378,6 +378,7 @@
   --tracking-quick-open-row: calc(0.5em / 16);
   --tracking-quick-open-group: calc(0.5em / 12);
   --tracking-quick-open-note: calc(0.25em / 14);
+  --tracking-rail-name: calc(0.5em / 12);
 
   --spacing-2xs: 0.125rem;
   --spacing-xs: 0.25rem;
@@ -1003,6 +1004,8 @@
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
   --spacing-notice-end: calc(var(--spacing-safe-end) + var(--spacing-xl));
   --spacing-rail: calc(5.5rem + var(--spacing-safe-start));
+  --spacing-rail-top: 1.125rem;
+  --spacing-rail-foot: 3.75rem;
   --spacing-sidebar: calc(14.5rem + var(--spacing-safe-start));
   --spacing-floating-bar: 3.875rem;
   --spacing-floating-gap: max(
@@ -2488,6 +2491,11 @@
   block-size: var(--native-spacing-top-tab-bar);
 }
 
+@utility rail-upright {
+  --spacing-rail: calc(6rem + var(--spacing-safe-start));
+  --rail-line: 0px;
+}
+
 @utility rail-fits-names {
   inline-size: max-content;
   min-inline-size: min-content;
@@ -2495,7 +2503,7 @@
 
   & > ul {
     min-inline-size: calc(
-      var(--spacing-rail) - var(--spacing-safe-start) - 1px
+      var(--spacing-rail) - var(--spacing-safe-start) - var(--rail-line, 1px)
     );
   }
 }

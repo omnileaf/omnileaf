@@ -38,6 +38,7 @@ const NOTCHES = [
 ] as const;
 const ABOVE_THE_KEYBOARD = 560;
 const RAIL = 88;
+const TABLET_RAIL = 96;
 const WIDE_BAR = 232;
 const RAIL_PADDING = 17;
 const MOST_OF_THE_WINDOW = 0.2;
@@ -196,7 +197,7 @@ test.describe("Android's side bar", { tag: "@native" }, () => {
       test("keeps its width at the default text size", async ({ page }) => {
         await openLibrary(page, DEFAULT_TEXT_SCALE, "en");
 
-        expect((await boxOf(rail(page))).width).toBe(RAIL);
+        expect((await boxOf(rail(page))).width).toBe(TABLET_RAIL);
       });
 
       test("keeps its width as another section is chosen", async ({ page }) => {
@@ -295,7 +296,7 @@ test.describe("Android's side bar", { tag: "@native" }, () => {
       .poll(() => page.evaluate(() => innerHeight))
       .toBe(ABOVE_THE_KEYBOARD);
 
-    expect((await boxOf(rail(page))).width).toBeGreaterThan(RAIL);
+    expect((await boxOf(rail(page))).width).toBeGreaterThan(TABLET_RAIL);
   });
 
   for (const viewport of PHONES_ON_THEIR_SIDE) {
