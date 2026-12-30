@@ -6,6 +6,7 @@ import {
   expect,
   MEDIUM_MIN_WIDTH,
   MISSING_COMICS,
+  TABLET_ON_ITS_SIDE,
   test,
   tokenColour,
 } from "./fixtures.ts";
@@ -255,10 +256,10 @@ test.describe(
 );
 
 test.describe(
-  "the Needs attention list on an Android tablet, which keeps its own look",
+  "the Needs attention list on an Android tablet on its side, which keeps its own look",
   { tag: "@native" },
   () => {
-    test.use({ viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 } });
+    test.use({ viewport: TABLET_ON_ITS_SIDE });
 
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's tablet look");

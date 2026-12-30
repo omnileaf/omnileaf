@@ -3,7 +3,13 @@ import type { CDPSession, Locator, Page } from "@playwright/test";
 import type { Platform, StorageUse } from "../../src/lib/ipc/bindings.ts";
 import { defaultLibraryView } from "../../src/lib/library/library-view.ts";
 import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
-import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  TABLET_ON_ITS_SIDE,
+  test,
+} from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { stopTheClock } from "./stopped-clock.ts";
@@ -648,7 +654,11 @@ test.describe(
 );
 
 for (const { where, platform, screen } of [
-  { where: "an Android tablet", platform: "android", screen: TABLET },
+  {
+    where: "an Android tablet on its side",
+    platform: "android",
+    screen: TABLET_ON_ITS_SIDE,
+  },
   { where: "an iPhone", platform: "ios", screen: undefined },
   { where: "a desktop", platform: "linux", screen: DESKTOP },
 ] as const) {

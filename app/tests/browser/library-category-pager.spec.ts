@@ -20,6 +20,7 @@ import {
   expect,
   fakeAppInfo,
   framesPassed,
+  leavePhoneForm,
   lengthOf,
   MEDIUM_MIN_WIDTH,
   skipUnlessPhone,
@@ -786,13 +787,14 @@ test.describe("loading the categories beside the chosen one", () => {
     await expect.poll(() => listed.includes("comics")).toBe(true);
   });
 
-  test("reads only the chosen category on tablets and desktops", async ({
+  test("reads only the chosen category on tablets on their side and desktops", async ({
     page,
   }) => {
     test.skip(
       viewportOf(page).width < MEDIUM_MIN_WIDTH,
       "phones page between categories",
     );
+    await leavePhoneForm(page, "android");
     await openLibrary(page);
     await chosenTab(page, "Manga").click();
     await expect(seriesList(page).getByRole("listitem")).toHaveCount(
@@ -1432,7 +1434,7 @@ for (const platform of PLATFORMS) {
   });
 }
 
-test.describe("on tablets and desktops", () => {
+test.describe("on tablets on their side and desktops", () => {
   test.use({ backend: backendWith(SMALL, "android") });
 
   test("keeps the covers of the chosen category only, and the swipe as it was", async ({
@@ -1442,6 +1444,7 @@ test.describe("on tablets and desktops", () => {
       viewportOf(page).width < MEDIUM_MIN_WIDTH,
       "phones page between categories",
     );
+    await leavePhoneForm(page, "android");
     await openLibrary(page);
 
     await expect(page.locator("[data-pager-page]")).toHaveCount(0);

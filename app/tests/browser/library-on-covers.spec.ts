@@ -12,6 +12,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  hasPhoneForm,
   onPlatform,
   pixelAt,
   pixelOf,
@@ -235,7 +236,10 @@ test.describe("unread count", () => {
       test("draws a cover's unread count as a badge in medium type", async ({
         page,
       }) => {
-        const expected = UNREAD_BADGES[platform][screenSizeOf(page)];
+        const expected =
+          UNREAD_BADGES[platform][
+            hasPhoneForm(page, platform) ? "phone" : screenSizeOf(page)
+          ];
         await openWith(page, {});
         const badge = unreadBadge(seriesNamed(page, FIRST_TITLE), FIRST_UNREAD);
 
