@@ -8,7 +8,7 @@
     X,
   } from "@lucide/svelte";
   import { tick, untrack } from "svelte";
-  import { MediaQuery, SvelteMap } from "svelte/reactivity";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { beforeNavigate } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -151,7 +151,6 @@
     | { readonly kind: "pickedAll"; readonly count: number };
 
   const selection = new Selection<BookId>();
-  const lastSeenPicks = new SvelteMap<BookId, SeriesBook>();
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
   const phonePlatform = $derived(phoneOf(platform, width.current));
@@ -213,6 +212,10 @@
     booksMatching(books, searchedBookNames, search, getLocale()),
   );
   const ids = $derived(shownBooks.map((book) => book.id));
+  const pickedBooks = $derived(
+    shownBooks.filter((book) => selection.has(book.id)),
+  );
+  const pickedIds = $derived(pickedBooks.map((book) => book.id));
 
   let outcome: Outcome = $state({ kind: "none" });
   let section: HTMLElement | undefined = $state();
@@ -226,11 +229,18 @@
 
   $effect(() => {
     const report = onPickedCount;
-    report?.(selection.count > 0 ? selection.count : undefined);
+    report?.(selection.count > 0 ? pickedBooks.length : undefined);
     return () => {
       report?.(undefined);
     };
   });
+
+  $effect(() => {
+    if (!isComplete && selection.count > pickedBooks.length) {
+      untrack(() => void onLoadAll());
+    }
+  });
+
   const isAllPicked = $derived(
     phone?.hasDeselectAll === true && isComplete && selection.hasAll(ids),
   );
@@ -315,7 +325,7 @@
     }
     selection.pickAll(ids);
     if (!isPhonePicking) {
-      outcome = { kind: "pickedAll", count: selection.count };
+      outcome = { kind: "pickedAll", count: pickedBooks.length };
     }
   }
 
@@ -341,14 +351,6 @@
     onRemoved: () => {
       hasRemoved = true;
       return end();
-    },
-    onBookmarked: (newlyBookmarked) => {
-      for (const id of newlyBookmarked) {
-        const book = lastSeenPicks.get(id);
-        if (book !== undefined) {
-          lastSeenPicks.set(id, { ...book, isBookmarked: true });
-        }
-      }
     },
   });
 
@@ -376,7 +378,7 @@
   }
 
   async function mark(read: ReadMark): Promise<void> {
-    const marked = await onMarkWithUndo(selection.picked, read);
+    const marked = await onMarkWithUndo(pickedIds, read);
     outcome = marked ? { kind: "none" } : { kind: "failed", action: "mark" };
     if (marked) {
       await end();
@@ -384,34 +386,9 @@
   }
 
   function askToRemove(): void {
-    picks.askToRemove(selection.picked);
+    picks.askToRemove(pickedIds);
   }
 
-  const booksById = $derived(new Map(books.map((book) => [book.id, book])));
-
-  $effect(() => {
-    const listed = booksById;
-    const picked = new Set(selection.picked);
-    untrack(() => {
-      for (const id of lastSeenPicks.keys()) {
-        if (!picked.has(id)) {
-          lastSeenPicks.delete(id);
-        }
-      }
-      for (const id of picked) {
-        const book = listed.get(id);
-        if (book !== undefined) {
-          lastSeenPicks.set(id, book);
-        }
-      }
-    });
-  });
-
-  const pickedBooks = $derived(
-    selection.picked
-      .map((id) => booksById.get(id) ?? lastSeenPicks.get(id))
-      .filter((book) => book !== undefined),
-  );
   const pickedBookmarking = $derived(
     bookmarkToggleOf(pickedBooks).isBookmarking,
   );
@@ -602,7 +579,7 @@
         ]}
       >
         {isPickingInFlow
-          ? m.series_selected_count({ count: selection.count })
+          ? m.series_selected_count({ count: pickedBooks.length })
           : shownHeading.title}
       </h2>
       {#if isPhonePickingInFlow}
@@ -632,7 +609,7 @@
       bind:countElement={topBarCount}
       picking={phoneLook}
       look={overTopBar}
-      count={selection.count}
+      count={pickedBooks.length}
       countId={topBarCountId}
       {isPickingAll}
       {isAllPicked}
@@ -644,7 +621,7 @@
   {#if platform === "windows" && selection.count > 0}
     <WindowsSelectionBar
       bind:element={toolbar}
-      count={selection.count}
+      count={pickedBooks.length}
       onMark={(read: ReadMark) => {
         void mark(read);
       }}
@@ -725,7 +702,7 @@
     {#if selection.count > 0 && platform !== "windows"}
       <SelectionBar
         bind:element={toolbar}
-        count={selection.count}
+        count={pickedBooks.length}
         onMark={(read: ReadMark) => {
           void mark(read);
         }}
@@ -787,7 +764,7 @@
       <PickingToolbar
         bind:element={toolbar}
         picking={phoneLook}
-        count={selection.count}
+        count={pickedBooks.length}
         onMark={(read: ReadMark) => {
           void mark(read);
         }}
@@ -804,6 +781,7 @@
           <Button
             type="button"
             look="bar-icon"
+            disabled={pickedBooks.length === 0}
             class="flex-col text-caption font-semibold wrap-anywhere min-block-selection-action"
             onclick={() => {
               void mark(read);
@@ -816,6 +794,7 @@
         <Button
           type="button"
           look="bar-icon"
+          disabled={pickedBooks.length === 0}
           class="flex-col text-caption font-semibold wrap-anywhere min-block-selection-action"
           onclick={() => {
             void toggleBookmarksPicked();
@@ -832,6 +811,7 @@
         <Button
           type="button"
           look="bar-icon"
+          disabled={pickedBooks.length === 0}
           class="flex-col text-caption font-semibold wrap-anywhere min-block-selection-action"
           onclick={askToRemove}
         >

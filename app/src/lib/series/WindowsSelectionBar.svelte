@@ -42,6 +42,8 @@
     onClear: () => void;
     element?: HTMLElement | undefined;
   } = $props();
+
+  const isNothingListed = $derived(count === 0);
 </script>
 
 <div
@@ -56,6 +58,7 @@
   <Button
     type="button"
     look="command"
+    disabled={isNothingListed}
     onclick={() => {
       onMark("read");
     }}
@@ -66,6 +69,7 @@
   <Button
     type="button"
     look="command"
+    disabled={isNothingListed}
     onclick={() => {
       onMark("unread");
     }}
@@ -73,7 +77,12 @@
     <EyeOff size={ICON_SIZE} aria-hidden="true" class={bar?.icon} />
     <span class={bar?.label}>{m.series_mark_unread()}</span>
   </Button>
-  <Button type="button" look="command" onclick={bookmark.onBookmark}>
+  <Button
+    type="button"
+    look="command"
+    disabled={isNothingListed}
+    onclick={bookmark.onBookmark}
+  >
     {#if bookmark.isBookmarking}
       <BookmarkPlus size={ICON_SIZE} aria-hidden="true" class={bar?.icon} />
       <span class={bar?.label}>{m.series_bookmark()}</span>
@@ -104,7 +113,7 @@
         {/snippet}
       </Tooltip>
       <DropdownMenuContent to="main" align="end">
-        <DropdownMenuItem onSelect={onDelete}>
+        <DropdownMenuItem disabled={isNothingListed} onSelect={onDelete}>
           <Trash size={MENU_ICON_SIZE} aria-hidden="true" />
           {m.library_delete()}
         </DropdownMenuItem>
