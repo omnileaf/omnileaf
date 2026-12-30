@@ -18,10 +18,11 @@
   } = $props();
 
   const swipe = new RowSwipe((side) => side === "towardStart");
+  const listed = $derived(rows.map((name) => ({ name })));
 </script>
 
 <ul {dir} style:inline-size="{widthPx}px">
-  {#each rows as row (row)}
+  {#each listed as { name: row } (row)}
     <li>
       <SwipeToRemove
         {swipe}

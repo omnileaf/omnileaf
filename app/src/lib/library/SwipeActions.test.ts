@@ -187,6 +187,48 @@ test("lets go of a swipe whose row goes away under the finger", async () => {
   expect(ran).toEqual([]);
 });
 
+function rowNamed(name: string): Element {
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: name })
+    .element()
+    .querySelector("[data-swiped]");
+  if (row === null) {
+    throw new Error(`no row ${name}`);
+  }
+  return row;
+}
+
+test("goes on with a swipe while the list is read again", async () => {
+  const { row, widthPx, ran, showOnly } = await renderRow({
+    rows: ["Seinen", "Slice of life"],
+  });
+  const end = { id: FIRST, across: -widthPx * FULL_SWIPE };
+  touch(row, "pointerdown", { id: FIRST, across: 0 });
+  touch(row, "pointermove", end);
+
+  await showOnly(["Mystery", "Seinen", "Slice of life"]);
+  touch(row, "pointerup", end);
+
+  expect(ran).toEqual(["full swipe"]);
+});
+
+test("runs nothing when the finger lifts on another row than the one it swiped", async () => {
+  const rows = ["Seinen", "Slice of life"];
+  const shown = await renderRow({ rows });
+  const { row, widthPx, ran, showOnly } = shown;
+  const end = { id: FIRST, across: -widthPx * FULL_SWIPE };
+  touch(row, "pointerdown", { id: FIRST, across: 0 });
+  touch(row, "pointermove", end);
+
+  await showOnly(rows.toReversed());
+  touch(rowNamed("Slice of life"), "pointerup", end);
+
+  expect(ran).toEqual([]);
+  flushSync();
+  expect(Number.parseFloat(row.style.translate)).toBe(0);
+});
+
 test("runs nothing on a full swipe toward the end", async () => {
   const shown = await renderRow({ canSwipe: () => true });
 

@@ -45,8 +45,10 @@
 
   const isOpen = $derived(swipe.sideOf(key) !== undefined);
 
+  const rowKey = $derived(key);
+
   function letGoWhenGone(): () => void {
-    const row = key;
+    const row = rowKey;
     return () => {
       swipe.rowGone(row);
     };
@@ -67,6 +69,10 @@
   }}
   onpointerup={(event) => {
     if (!swipe.follows(event)) {
+      return;
+    }
+    if (!swipe.hasPressOn(key)) {
+      swipe.cancelled();
       return;
     }
     const outcome = swipe.released(opensOnActions);

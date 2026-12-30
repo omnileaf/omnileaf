@@ -1,11 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
+import { tellScansReplaced } from "./fake-folder-scans.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  framesPassed,
   LARGEST_TEXT_SCALE,
   rescanning,
   setTextScale,
@@ -47,19 +49,24 @@ const PAST_MARGIN_PX = 60;
 
 let linked: WireFolder[] = [];
 let rescanned: string[] = [];
+let reads = 0;
 
 test.beforeEach(({ page, hasTouch, platform }) => {
   skipUnlessPhone(page, hasTouch);
   test.skip(platform === "android", "iPhone rows swipe");
   linked = [...LINKED];
   rescanned = [];
+  reads = 0;
 });
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     appInfo: () => fakeAppInfo("ios"),
-    libraryFolders: () => ({ folders: [HOME, ...linked], next: null }),
+    libraryFolders: () => {
+      reads += 1;
+      return { folders: [HOME, ...linked], next: null };
+    },
     removeLibraryFolder: (id) => {
       linked = linked.filter((folder) => folder.id !== id);
       return null;
@@ -99,6 +106,18 @@ async function centreRows(page: Page): Promise<void> {
   await swipedOf(page, SECOND).evaluate((row) => {
     row.scrollIntoView({ block: "center" });
   });
+}
+
+async function readFoldersAgain(
+  page: Page,
+  found: readonly WireFolder[],
+): Promise<void> {
+  const before = reads;
+  linked = [...found];
+  await tellScansReplaced();
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await expect(rows(page)).toContainText(found.map(({ name }) => name));
+  await framesPassed(page);
 }
 
 interface Row {
@@ -186,6 +205,54 @@ test.describe("a linked folder's row on an iPhone", { tag: "@native" }, () => {
     await expectRemovedAlone(page, SECOND);
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(rows(page)).toHaveCount(LINKED.length);
+  });
+
+  test("goes when swiped while the folders are read again", async ({
+    page,
+    browserName,
+  }) => {
+    await openFolders(page);
+    const hand = await handOn(page, browserName);
+    const row = await rowOf(page, SECOND);
+    const from = { x: row.right - EDGE_PX, y: row.middle };
+    await hand.down(FOREFINGER, from);
+    await draw(hand, FOREFINGER, from, {
+      x: from.x - row.width * FULL_SWIPE,
+      y: row.middle,
+    });
+
+    await readFoldersAgain(page, LINKED);
+    await hand.up(FOREFINGER);
+
+    await expectRemovedAlone(page, SECOND);
+  });
+
+  test("stays when another folder's row takes its place under the finger", async ({
+    page,
+    browserName,
+  }) => {
+    await openFolders(page);
+    const hand = await handOn(page, browserName);
+    const row = await rowOf(page, SECOND);
+    const from = { x: row.right - EDGE_PX, y: row.middle };
+    await hand.down(FOREFINGER, from);
+    await draw(hand, FOREFINGER, from, {
+      x: from.x - row.width * FULL_SWIPE,
+      y: row.middle,
+    });
+
+    await readFoldersAgain(page, LINKED.toReversed());
+    await readFoldersAgain(
+      page,
+      [THIRD, FIRST, SECOND].flatMap((name) =>
+        LINKED.filter((folder) => folder.name === name),
+      ),
+    );
+    await hand.up(FOREFINGER);
+
+    await settle(page.getByRole("region", { name: "Folders" }));
+    await expect(rows(page).filter({ hasText: FIRST })).toHaveCount(1);
+    await expect(rows(page).filter({ hasText: THIRD })).toHaveCount(1);
   });
 
   test("stays on a tap with two fingers", async ({ page, browserName }) => {

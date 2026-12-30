@@ -3,4 +3,4 @@ type: fix
 area: settings
 credit: [kaiserbh]
 ---
-On iPhone, swiping a tag away in Manage tags no longer deletes the next one too when the swiped tag goes away under your finger.
+A swipe on a row now acts on that row alone, even when the list changes under your finger. Before, it could delete the next tag in Manage tags on iPhone, or mark or bookmark another book of a series on a phone.

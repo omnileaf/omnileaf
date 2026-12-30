@@ -19,10 +19,11 @@
   } = $props();
 
   const swipe = new RowSwipe((side) => canSwipe(side));
+  const listed = $derived(rows.map((name) => ({ name })));
 </script>
 
 <ul {dir} style:inline-size="358px">
-  {#each rows as row (row)}
+  {#each listed as { name: row } (row)}
     <li>
       <SwipeActions
         {swipe}

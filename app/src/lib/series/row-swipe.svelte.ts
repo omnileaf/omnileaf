@@ -135,6 +135,11 @@ export class RowSwipe {
     return this.#press?.pointerId === event.pointerId;
   }
 
+  /** Chromium gives a finger whose row is moved in the list to the row it finds under it. */
+  hasPressOn(key: string): boolean {
+    return this.#press?.key === key;
+  }
+
   /** Returns whether the press has become a sideways drag. */
   moved(
     event: PointerEvent,
