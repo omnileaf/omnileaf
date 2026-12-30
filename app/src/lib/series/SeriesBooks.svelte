@@ -484,7 +484,7 @@
   }
 
   function pickNone(): void {
-    selection.pickOnly([]);
+    selection.unpickAll(ids);
   }
 </script>
 

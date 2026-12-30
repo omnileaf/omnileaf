@@ -572,7 +572,7 @@
         void pickAll();
       }}
       onPickNone={() => {
-        selection.pickOnly([]);
+        selection.unpickAll(pickKeysOf(tiles));
       }}
     />
     <PickingToolbar

@@ -87,6 +87,14 @@ export class Selection<Id> {
     this.pickAll(listed);
   }
 
+  /** Leaves picked what the list does not show now. */
+  unpickAll(listed: readonly Id[]): void {
+    for (const item of listed) {
+      this.#picked.delete(item);
+    }
+    this.#round += 1;
+  }
+
   /** Every item picked, in the order it was picked, whether the list shows it now or not. */
   get picked(): Id[] {
     return [...this.#picked];
