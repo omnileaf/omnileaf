@@ -44,6 +44,13 @@ test("leaves an iPhone's finished books without a bar, and keeps an iPad's", () 
   expect(drawsBar).toEqual([false, true]);
 });
 
+test.each(["linux", "macos", "windows"] as const)(
+  "draws no bar on %s for a book read to its end",
+  (platform) => {
+    expect(historyEntryLook(platform, "expanded").showsFinishedBar).toBe(false);
+  },
+);
+
 test("ties a History cover to its book, so another book of the series never borrows it", () => {
   const entry = {
     book: "0190a3e4-0000-8000-8000-000000000001",
