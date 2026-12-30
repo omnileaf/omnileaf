@@ -3,7 +3,13 @@ import type { CDPSession, Locator, Page } from "@playwright/test";
 import type { LibrarySearch, Platform } from "../../src/lib/ipc/bindings.ts";
 
 import { commandsAsked } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  test,
+} from "./fixtures.ts";
 import { foundByTitle } from "./found-series.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
@@ -444,13 +450,11 @@ for (const [place, platform] of PLACEMENTS) {
         page,
       }) => {
         await holdMovement(page);
+        await setTextScale(page, LARGEST_TEXT_SCALE);
         const field = await openSearch(page);
-        await page.evaluate(() => {
-          document.documentElement.style.fontSize = "200%";
-        });
-        await field.fill("unread started harbour");
+        await field.fill("unread started finished harbour");
         const row = page.getByRole("list", { name: "Filters", exact: true });
-        await expect(removeButton(page, "Started")).toBeVisible();
+        await expect(removeButton(page, "Finished")).toBeVisible();
         const before = await row.evaluate((list) => list.clientHeight);
         await removeButton(page, "Unread").focus();
 
