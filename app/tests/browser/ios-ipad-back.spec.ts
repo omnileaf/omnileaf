@@ -65,3 +65,14 @@ test("stands the series page's Back where Settings pages have theirs", async ({
   expect(onSeries.y).toBeCloseTo(onSettings.y, 0);
   expect(onSeries.height).toBeCloseTo(onSettings.height, 0);
 });
+
+test("leaves the scrolled series page's title out from under the tabs", async ({
+  page,
+}) => {
+  await page.goto(SERIES);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+  await expect(
+    page.getByRole("main").locator("header").first().locator("> span"),
+  ).toHaveText("");
+});

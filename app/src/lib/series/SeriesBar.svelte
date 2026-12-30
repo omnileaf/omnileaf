@@ -177,7 +177,7 @@
     ]}
     style:opacity={isAndroidPhone ? titleShown : undefined}
   >
-    {title}
+    {hasTabsAtTop ? "" : title}
   </span>
   {#if title !== undefined && onMarkAll !== undefined}
     <SeriesMenu
