@@ -1,10 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  TABLET_ON_ITS_SIDE,
+  test,
+} from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
-const TABLET = { width: 820, height: 1180 };
+const UPRIGHT_TABLET = { width: 820, height: 1180 };
 
 const ANDROID_COVER_HEIGHT = 56;
 const ANDROID_COVER_WIDTH = (ANDROID_COVER_HEIGHT * 2) / 3;
@@ -130,8 +135,29 @@ test.describe("the library's list view on a phone", { tag: "@native" }, () => {
     expect(height).toBeCloseTo(IPHONE_ROW_HEIGHT, 0);
   });
 
+  test("gives an Android tablet held upright the phone's row", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android's tablets take this form");
+    await page.setViewportSize(UPRIGHT_TABLET);
+
+    const look = await secondRowLook(page);
+    const row = rows(page).first().locator("[data-series-id]");
+    const cover = await row.locator("[data-slot='list-cover']").boundingBox();
+
+    expect(look.titleSize).toBe(ROW_TITLE_SIZE.android);
+    expect(look.rule).toEqual(RULE.android);
+    expect(look.edgeWidth).toBe("0px");
+    expect(cover?.width).toBeCloseTo(ANDROID_COVER_WIDTH, 1);
+    expect((await row.boundingBox())?.height).toBeCloseTo(
+      ANDROID_ROW_HEIGHT,
+      0,
+    );
+  });
+
   test("keeps a tablet row's height", async ({ page }) => {
-    await page.setViewportSize(TABLET);
+    await page.setViewportSize(TABLET_ON_ITS_SIDE);
 
     const height = await firstRowHeight(page);
 
@@ -139,7 +165,7 @@ test.describe("the library's list view on a phone", { tag: "@native" }, () => {
   });
 
   test("keeps today's ruled rows on a tablet", async ({ page }) => {
-    await page.setViewportSize(TABLET);
+    await page.setViewportSize(TABLET_ON_ITS_SIDE);
 
     const look = await secondRowLook(page);
 
@@ -149,7 +175,7 @@ test.describe("the library's list view on a phone", { tag: "@native" }, () => {
   test("keeps the tablet row's cover at its content width plus its edge", async ({
     page,
   }) => {
-    await page.setViewportSize(TABLET);
+    await page.setViewportSize(TABLET_ON_ITS_SIDE);
     await page.goto("/");
     const cover = rows(page)
       .first()

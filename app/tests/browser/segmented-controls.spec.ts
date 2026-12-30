@@ -4,7 +4,14 @@ import english from "../../messages/en.json" with { type: "json" };
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { expect, framesPassed, onPlatform, settle, test } from "./fixtures.ts";
+import {
+  EXPANDED_MIN_WIDTH,
+  expect,
+  framesPassed,
+  onPlatform,
+  settle,
+  test,
+} from "./fixtures.ts";
 import { goToStep } from "./first-launch-steps.ts";
 import {
   foldsIntoMore,
@@ -112,7 +119,8 @@ const CONTROLS: readonly SegmentedControl[] = [
   {
     name: "View options' Display",
     hasIcons: (platform, width) =>
-      platform !== "ios" && !isAndroidPhone(platform, width),
+      platform !== "ios" &&
+      !(platform === "android" && width < EXPANDED_MIN_WIDTH),
     backend: withSeries,
     open: (page, messages) =>
       viewOptionsGroup(page, messages, messages.library_view_display),
