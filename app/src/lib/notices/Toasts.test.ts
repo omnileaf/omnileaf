@@ -120,11 +120,20 @@ async function renderToastsOn(platform: Platform) {
   return renderToasts(platform);
 }
 
-function touch(target: Element): void {
+const FINGER = { pointerType: "touch", pointerId: 7, bubbles: true };
+
+function putFingerOn(target: Element): void {
   vi.spyOn(target, "setPointerCapture").mockImplementation(() => undefined);
-  const finger = { pointerType: "touch", pointerId: 7, bubbles: true };
-  target.dispatchEvent(new PointerEvent("pointerdown", finger));
-  target.dispatchEvent(new PointerEvent("pointerup", finger));
+  target.dispatchEvent(new PointerEvent("pointerdown", FINGER));
+}
+
+function liftFingerFrom(target: Element): void {
+  target.dispatchEvent(new PointerEvent("pointerup", FINGER));
+}
+
+function touch(target: Element): void {
+  putFingerOn(target);
+  liftFingerFrom(target);
 }
 
 /** Says what a browser says of a mouse that has not moved once something slides in under it. */
@@ -693,7 +702,7 @@ test("holds every toast while the pointer is over the stack", async () => {
     .toHaveAttribute("data-removed", "false");
 });
 
-test.for(["ios", "macos", "linux"] as const)(
+test.for(["macos", "linux"] as const)(
   "keeps a touched notice on %s until a touch elsewhere",
   async (platform) => {
     await page.viewport(TABLET.width, TABLET.height);
@@ -709,6 +718,31 @@ test.for(["ios", "macos", "linux"] as const)(
     touch(document.body);
     flushSync();
     vi.advanceTimersByTime(NOTICE_WINDOW_MS);
+
+    expect(notices.onScreen).toEqual([]);
+  },
+);
+
+test.for(["ios", "android"] as const)(
+  "keeps a touched Undo on %s while the finger is down, then gives it its whole window",
+  async (platform) => {
+    await page.viewport(TABLET.width, TABLET.height);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const notices = await renderToastsOn(platform);
+    const title = "Letters deleted";
+    notices.offerUndo({ title, undo: () => undefined });
+    await expect.element(toastSaying(title)).toBeVisible();
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+
+    putFingerOn(toastSaying(title).element());
+    flushSync();
+    vi.advanceTimersByTime(3 * UNDO_WINDOW_MS);
+    expect(notices.onScreen).toHaveLength(1);
+    liftFingerFrom(toastSaying(title).element());
+    flushSync();
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+    expect(notices.onScreen).toHaveLength(1);
+    vi.advanceTimersByTime(1);
 
     expect(notices.onScreen).toEqual([]);
   },
