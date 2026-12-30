@@ -72,6 +72,10 @@ test.beforeEach(({ page, hasTouch }) => {
   );
 });
 
+function notice(page: Page): Locator {
+  return page.locator("[data-sonner-toast]");
+}
+
 test.describe("a folder of an iPhone's first launch", () => {
   let removed: string[] = [];
   const backend: FakeBackend = {
@@ -123,7 +127,8 @@ test.describe("a folder of an iPhone's first launch", () => {
 
     await expect(rowOf(page, "Comics")).toHaveCount(0);
     await expect(rowOf(page, "Manga")).toBeVisible();
-    await page.getByRole("button", { name: "Undo" }).tap();
+    await settle(notice(page));
+    await notice(page).getByRole("button", { name: "Undo" }).tap();
     await expect(rowOf(page, "Comics")).toBeVisible();
     expect(removed).toEqual([]);
   });
@@ -136,7 +141,8 @@ test.describe("a folder of an iPhone's first launch", () => {
 
     await expect(rowOf(page, "Manga")).toHaveCount(0);
     await expect(rowOf(page, "Comics")).toBeVisible();
-    await page.getByRole("button", { name: "Dismiss" }).tap();
+    await settle(notice(page));
+    await notice(page).getByRole("button", { name: "Dismiss" }).tap();
     await expect.poll(() => removed).toEqual([MANGA.id]);
   });
 });
@@ -191,5 +197,30 @@ test.describe("a book in an iPhone's History", () => {
     await expect(bookRow(page, 4)).toBeVisible();
     await expect(page).toHaveURL(/\/history$/u);
     expect(removed).toEqual([bookId(7)]);
+  });
+
+  test("keeps the menu closed when the swipe starts on its button", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium takes a real touch");
+    const row = bookRow(page, 7);
+    const more = await boxOf(row.getByRole("button", { name: /^More for/u }));
+    const finger = await fingerOn(
+      page,
+      browserName,
+      { x: more.x + more.width / 2, y: more.y + more.height / 2 },
+      { steps: FINGER_STEPS, afterEachMove: () => framesPassed(page) },
+    );
+
+    await finger.to(-(await boxOf(row)).width * SHORT_SWIPE);
+    await finger.release();
+    await settle(page.getByRole("main"));
+
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/history$/u);
+    expect(removed).toEqual([]);
+    await row.getByRole("button", { name: /^Remove/u }).tap();
+    await expect(row).toHaveCount(0);
   });
 });
