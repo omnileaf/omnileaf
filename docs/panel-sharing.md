@@ -18,4 +18,4 @@ Omnileaf keeps which book a shared panel is from, and how hidden that book was, 
 
 - **Android ended Omnileaf after the share.** The link keeps working until its five minutes are over or Omnileaf is next opened. With app lock on, opening Omnileaf ends the link.
 - **Android had paused Omnileaf when the phone was put down.** Omnileaf hears of it only once it runs again, which can be when another app opens the link. That app may get the picture this once if the phone is unlocked again by then. The link then ends if Omnileaf has been away for longer than the chosen time.
-- **The book's file moved from one library folder to another.** The book leaves the library for a moment while both folders are read, which ends the link.
+- **The book's file moved from one library folder to another.** The book can leave the library for a moment while both folders are read, which then ends the link.
