@@ -14,7 +14,9 @@
     <Folder size={FOLDER_ICON_SIZE} aria-hidden="true" />
   </span>
   <div class="flex flex-col min-inline-none">
-    <p class="truncate text-callout font-semibold max-medium:text-body">
+    <p
+      class="truncate text-callout font-semibold max-medium:text-body android:medium:text-foreground"
+    >
       {title}
     </p>
     {#if detail !== undefined}

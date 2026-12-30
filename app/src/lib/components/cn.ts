@@ -268,6 +268,7 @@ export const TOKEN_THEME = {
     "android-dialog",
     "android-dialog-field",
     "android-dialog-limit",
+    "android-dialog-widest",
     "android-downloaded-icon",
     "android-downloaded-mark",
     "android-field",

@@ -79,15 +79,13 @@
       line={usesSafetyCopy ? "none" : isKeepingCopy ? "words" : "space"}
       class={["-mbs-xs", hasActions(job) ? "-mbe-xs" : "mbe-md"]}
     />
-    <p class={["medium:text-body", job === undefined && "mbs-xs"]}>
+    <p class={[job === undefined && "mbs-xs"]}>
       {usesSafetyCopy
         ? m.backups_undo_preview_body()
         : phoneOrTablet(m.backups_preview_body, m.backups_preview_body_tablet)}
     </p>
     {#if shown.current.readSince}
-      <p
-        class="mbs-xs flex items-start gap-sm text-warning-text medium:text-body"
-      >
+      <p class="mbs-xs flex items-start gap-sm text-warning-text">
         <span aria-hidden="true" class="flex shrink-0 items-center block-lh">
           <TriangleAlert size={WARNING_ICON_SIZE} />
         </span>

@@ -1,5 +1,6 @@
 import type { ComponentProps } from "svelte";
 
+import { cn } from "#lib/components/cn.ts";
 import type Button from "#lib/components/ui/button/button.svelte";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
@@ -46,6 +47,15 @@ export const CONTENT_DIALOG_PANEL =
 
 export const ANDROID_DIALOG_TITLE =
   "text-native-large-title/native-large-title font-native-large-title tracking-native-large-title";
+
+/** What an Android phone shows as a sheet, in a dialog over the page it came from. */
+export const ANDROID_SHEET_DIALOG = cn(
+  CONTENT_DIALOG_PANEL,
+  "gap-none border-none px-sm pbs-xl pbe-none",
+);
+
+/** As wide as a tablet draws what a phone shows as a sheet, for a dialog with a field. */
+export const ANDROID_FIELD_DIALOG = "android:medium:inline-dialog";
 
 /** A dialog that fills an Android phone's screen as a page of its own, under a `DialogPageBar`. */
 export const CONTENT_DIALOG_PAGE =
@@ -138,39 +148,40 @@ const WINDOWS_LOOK: AlertLook = {
   defaultAction: WINDOWS_DEFAULT_BUTTON,
 };
 
-/** On an Android phone, buttons that do not fit side by side stack with the last one, which confirms, on top. */
-export const STACKS_CONFIRM_ON_TOP = "android:max-medium:flex-wrap-reverse";
+/** On Android, buttons that do not fit side by side stack with the last one, which confirms, on top. */
+export const STACKS_CONFIRM_ON_TOP = "android:flex-wrap-reverse";
 
 const ANDROID_TEXT_BUTTON =
-  "max-medium:shrink-0 max-medium:bg-transparent max-medium:px-md max-medium:text-native-button/native-button max-medium:font-native-button max-medium:tracking-native-button max-medium:text-native-on-button-plain max-medium:wrap-anywhere max-medium:whitespace-normal max-medium:shadow-none max-medium:min-block-native-button max-medium:max-inline-full max-medium:native-target max-medium:hover:bg-native-button-plain-hover max-medium:active:bg-native-button-plain-pressed";
+  "shrink-0 bg-transparent px-md text-native-on-button-plain wrap-anywhere whitespace-normal max-inline-full hover:bg-transparent active:bg-transparent";
 
 const ANDROID_LOOK: AlertLook = {
   ...TODAYS_ALERT_LOOK,
   scrim:
-    "max-medium:bg-native-scrim max-medium:motion-sheets:duration-flyout max-medium:motion-sheets:ease-emphasized-decelerate max-medium:motion-sheets:closed:duration-surface-close max-medium:motion-sheets:closed:ease-emphasized-accelerate max-medium:fade-when-reduced",
+    "bg-native-scrim motion-sheets:duration-flyout motion-sheets:ease-emphasized-decelerate motion-sheets:closed:duration-surface-close motion-sheets:closed:ease-emphasized-accelerate fade-when-reduced",
   surface:
-    "max-medium:fade-when-reduced max-medium:gap-none max-medium:rounded-native-dialog max-medium:border-none max-medium:p-xl max-medium:inline-max max-medium:min-inline-android-dialog max-medium:max-inline-android-dialog-limit",
-  badge: "max-medium:hidden",
-  title:
-    "max-medium:pbe-lg max-medium:wrap-anywhere max-medium:text-native-large-title/native-large-title max-medium:font-native-large-title max-medium:tracking-native-large-title",
-  body: "-mx-md px-md max-medium:gap-xl",
-  description: "max-medium:text-muted max-medium:text-native-row-subtitle",
-  actions:
-    "max-medium:mbs-none max-medium:flex max-medium:flex-wrap-reverse max-medium:justify-end max-medium:gap-sm",
+    "fade-when-reduced gap-none rounded-native-dialog border-none p-xl inline-max min-inline-android-dialog max-inline-android-dialog-widest",
+  badge: "hidden",
+  title: `pbe-lg wrap-anywhere ${ANDROID_DIALOG_TITLE} max-medium:text-native-large-title/native-large-title`,
+  body: "-mx-md gap-xl px-md",
+  description: "text-native-row-subtitle text-muted",
+  actions: "mbs-none flex flex-wrap-reverse justify-end gap-sm",
   cancel: ANDROID_TEXT_BUTTON,
   confirm: ANDROID_TEXT_BUTTON,
-  busyConfirm:
-    "flex-wrap medium:py-xs medium:wrap-normal max-medium:wrap-normal",
+  busyConfirm: "flex-wrap wrap-normal",
+  buttons: {
+    cancel: { variant: "plain" },
+    confirm: { variant: "plain" },
+  },
   actionOrder: CANCEL_FIRST,
   defaultAction: CANCEL_BY_DEFAULT,
 };
 
 const ANDROID_ICON_DIALOG_LOOK: AlertLook = {
   ...ANDROID_LOOK,
-  header: "max-medium:flex-col max-medium:gap-lg",
+  header: "flex-col gap-lg",
   badge:
-    "max-medium:bg-transparent max-medium:text-native-secondary max-medium:block-native-icon max-medium:inline-native-icon max-medium:[&>:is(svg,[data-icon])]:block-native-icon max-medium:[&>:is(svg,[data-icon])]:inline-native-icon",
-  title: `${ANDROID_LOOK.title} max-medium:text-center`,
+    "bg-transparent text-native-secondary block-native-icon inline-native-icon [&>:is(svg,[data-icon])]:block-native-icon [&>:is(svg,[data-icon])]:inline-native-icon",
+  title: `${ANDROID_LOOK.title} text-center`,
 };
 
 const MAC_ACTION = "min-block-native-button-large rounded-full px-sm";
