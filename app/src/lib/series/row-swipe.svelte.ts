@@ -1,3 +1,5 @@
+import { on } from "svelte/events";
+
 import {
   isSidewaysDrag,
   type SwipeOutcome,
@@ -16,6 +18,7 @@ interface Press {
   readonly base: number;
   readonly direction: Direction;
   readonly width: number;
+  readonly stopWatching: () => void;
 }
 
 interface Revealed {
@@ -99,8 +102,23 @@ export class RowSwipe {
       base: this.offsetOf(key),
       direction: directionOf(row),
       width: row.getBoundingClientRect().width,
+      stopWatching: this.#watchForAnotherFinger(row.ownerDocument),
     };
     this.#movedRight = this.#press.base;
+  }
+
+  /** Two fingers are no swipe, wherever the second one lands, unless the first was already swiping. */
+  #watchForAnotherFinger(page: Document): () => void {
+    return on(
+      page,
+      "pointerdown",
+      () => {
+        if (!this.isDragging) {
+          this.cancelled();
+        }
+      },
+      { capture: true },
+    );
   }
 
   /** Tells the one finger being followed from any other that touches the list meanwhile. */
@@ -164,7 +182,7 @@ export class RowSwipe {
     releaseClick: "swallow" | "handledByCaller" = "swallow",
   ): SwipeOutcome {
     const press = this.#press;
-    this.#press = undefined;
+    this.#letGo();
     if (press === undefined || !this.isDragging) {
       return { kind: "rest" };
     }
@@ -186,8 +204,13 @@ export class RowSwipe {
     return outcome;
   }
 
-  cancelled(): void {
+  #letGo(): void {
+    this.#press?.stopWatching();
     this.#press = undefined;
+  }
+
+  cancelled(): void {
+    this.#letGo();
     this.isDragging = false;
   }
 

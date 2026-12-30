@@ -115,6 +115,27 @@ test("removes nothing on a tap with two fingers", async () => {
   expect(offsetOf(row)).toBe(0);
 });
 
+for (const place of ["the same row", "another row", "outside the rows"]) {
+  test(`removes nothing when a second finger lands on ${place} before the first one swipes`, async () => {
+    const { swiped, removed } = await renderRows();
+    const row = swiped("Row 1");
+    const landed = {
+      "the same row": row,
+      "another row": swiped("Row 3"),
+      "outside the rows": document.body,
+    }[place];
+
+    touch(row, "pointerdown", { id: FIRST, across: 150 });
+    touch(landed ?? row, "pointerdown", { id: SECOND, across: 0 });
+    touch(row, "pointermove", { id: FIRST, across: -150 });
+    const whileHeld = offsetOf(row);
+    touch(row, "pointerup", { id: FIRST, across: -150 });
+
+    expect(removed).toEqual([]);
+    expect([whileHeld, offsetOf(row)]).toEqual([0, 0]);
+  });
+}
+
 test("removes nothing on a short swipe while another finger rests on another row", async () => {
   const { swiped, removed } = await renderRows();
   const row = swiped("Row 1");

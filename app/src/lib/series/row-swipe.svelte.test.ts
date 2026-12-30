@@ -212,26 +212,56 @@ function oneOfTwo(
   });
 }
 
-test("goes on from the first finger when a second one is put down on the row", () => {
-  const swipe = new RowSwipe(() => true);
-  const target = narrowRow();
-  swipe.pressed(
-    oneOfTwo("pointerdown", { id: FIRST, across: 0 }),
-    "book",
-    target,
-  );
+function pressRow(
+  swipe: RowSwipe,
+  key: string,
+  target: HTMLElement,
+): (event: PointerEvent) => void {
+  target.addEventListener("pointerdown", (event) => {
+    swipe.pressed(event, key, target);
+  });
+  return (event) => {
+    target.dispatchEvent(event);
+  };
+}
 
-  swipe.pressed(
-    oneOfTwo("pointerdown", { id: SECOND, across: 230 }),
-    "book",
-    target,
-  );
-  swipe.moved(oneOfTwo("pointermove", { id: FIRST, across: 1 }));
+test("follows no finger once a second one lands before the first has begun a swipe", () => {
+  const swipe = new RowSwipe(() => true);
+  const press = pressRow(swipe, "book", narrowRow());
+  press(oneOfTwo("pointerdown", { id: FIRST, across: 0 }));
+
+  press(oneOfTwo("pointerdown", { id: SECOND, across: 230 }));
+  swipe.moved(oneOfTwo("pointermove", { id: FIRST, across: -200 }));
 
   expect({
     offset: swipe.offsetOf("book"),
     isDragging: swipe.isDragging,
-  }).toEqual({ offset: 0, isDragging: false });
+    released: swipe.released(),
+  }).toEqual({ offset: 0, isDragging: false, released: { kind: "rest" } });
+});
+
+test("follows the next finger alone once two have lifted", () => {
+  const swipe = new RowSwipe(() => true);
+  const press = pressRow(swipe, "book", narrowRow());
+  press(oneOfTwo("pointerdown", { id: FIRST, across: 0 }));
+  press(oneOfTwo("pointerdown", { id: SECOND, across: 230 }));
+
+  press(oneOfTwo("pointerdown", { id: FIRST, across: 0 }));
+  swipe.moved(oneOfTwo("pointermove", { id: FIRST, across: -200 }));
+
+  expect(swipe.released()).toEqual({ kind: "act", side: "towardStart" });
+});
+
+test("goes on with a swipe when a second finger lands during it", () => {
+  const swipe = new RowSwipe(() => true);
+  const press = pressRow(swipe, "book", narrowRow());
+  press(oneOfTwo("pointerdown", { id: FIRST, across: 0 }));
+  swipe.moved(oneOfTwo("pointermove", { id: FIRST, across: -60 }));
+
+  press(oneOfTwo("pointerdown", { id: SECOND, across: 230 }));
+  swipe.moved(oneOfTwo("pointermove", { id: FIRST, across: -200 }));
+
+  expect(swipe.released()).toEqual({ kind: "act", side: "towardStart" });
 });
 
 test("keeps following the first finger's row when a second one is put down on another", () => {
