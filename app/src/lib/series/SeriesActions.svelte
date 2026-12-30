@@ -67,7 +67,7 @@
         look: "outline" as const,
         class: cn(
           SERIES_CONTROL,
-          "inline-touch-target max-expanded:px-none expanded:inline-auto @series-split:flex-1",
+          "inline-touch-target ios-grouped:rounded-full max-expanded:px-none expanded:inline-auto @series-split:flex-1",
         ),
       };
   const tagsLabel = $derived(
