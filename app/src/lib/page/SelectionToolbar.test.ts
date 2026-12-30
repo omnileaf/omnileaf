@@ -54,3 +54,15 @@ test("draws the toolbar as a glass capsule on iOS and macOS", async () => {
     document.body.replaceChildren();
   }
 });
+
+test("lays the count on the bar itself on a desktop, with no band behind its spare room", async () => {
+  followCorePlatform("linux");
+  await renderToolbar();
+
+  const count = toolbar().firstElementChild;
+
+  expect(count?.textContent.trim()).toBe("3 books");
+  expect(
+    count === null ? undefined : getComputedStyle(count).backgroundColor,
+  ).toBe("rgba(0, 0, 0, 0)");
+});
