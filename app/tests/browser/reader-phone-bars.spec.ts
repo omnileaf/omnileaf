@@ -1962,7 +1962,7 @@ test.describe(
       },
     });
 
-    test("plays the strip from a glass button inside the iPhone's Pages capsule", async ({
+    test("plays the strip from a glass button inside the iPhone's Chapters capsule", async ({
       page,
       platform,
     }) => {
@@ -1973,7 +1973,7 @@ test.describe(
       await openStrip(page);
 
       const play = page
-        .getByRole("group", { name: "Pages" })
+        .getByRole("group", { name: "Chapters" })
         .getByRole("button", { name: "Start auto scroll" });
       const box = await boxOf(play);
 

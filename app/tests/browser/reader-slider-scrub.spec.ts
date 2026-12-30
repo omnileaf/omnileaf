@@ -345,7 +345,7 @@ test.describe(
       await expectPageArrived(page, 1);
       const before = askedSoFar(traffic);
       const track =
-        platform === "android"
+        platform === "android" || platform === "ios"
           ? await downTrack(page.locator("[data-scrubber]"))
           : await alongTrack(slider(page));
 
