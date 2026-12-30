@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import {
   expect,
@@ -44,6 +45,10 @@ test.use({
   },
 });
 
+function isPhone(page: Page, platform: Platform | undefined): boolean {
+  return platform !== undefined && viewportOf(page).width < MEDIUM_MIN_WIDTH;
+}
+
 function heading(page: Page, name: string): Locator {
   return page.getByRole("heading", { level: 1, name, exact: true });
 }
@@ -78,7 +83,7 @@ function leavesFromEverywhere(): void {
       platform,
     }) => {
       test.skip(
-        platform !== undefined && viewportOf(page).width < MEDIUM_MIN_WIDTH,
+        isPhone(page, platform),
         "a phone puts the bar away while picking",
       );
       await pickACover(page);
@@ -93,6 +98,19 @@ function leavesFromEverywhere(): void {
       await expect(page).toHaveURL(path);
     });
   }
+
+  test("opens another page a phone is sent to while its bar is away", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(!isPhone(page, platform), "a phone puts the bar away");
+    await pickACover(page);
+
+    await followInApp(page, "/history");
+
+    await expect(heading(page, "History")).toBeVisible();
+    await expect(page).toHaveURL("/history");
+  });
 
   test("stops picking on Back, and goes to the library on the next one", async ({
     page,
@@ -133,8 +151,8 @@ function leavesFromEverywhere(): void {
     platform,
   }) => {
     test.skip(
-      platform !== "ios" || viewportOf(page).width < MEDIUM_MIN_WIDTH,
-      "an iPad has the link while picking",
+      platform !== "ios" || isPhone(page, platform),
+      "an iPad keeps the link while picking",
     );
     await pickACover(page);
 
