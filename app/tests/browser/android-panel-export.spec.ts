@@ -25,6 +25,11 @@ import { BOOK_ID, READER_MORE, servePages } from "./reader-book.ts";
 const EDGE_PX = 16;
 const NARROW_PHONE = { width: 320, height: 640 };
 const PICTURE_SHARE = 0.5;
+const TABLETS = [
+  { width: 820, height: 1180 },
+  { width: 1280, height: 800 },
+] as const;
+const TABLET_BUTTON = 470;
 
 test.use({ backend: croppingBackend(DEFAULT_BACKEND) });
 
@@ -35,6 +40,13 @@ function screenOf(page: Page): Promise<{ width: number; height: number }> {
 async function expectWholeScreen(page: Page, dialog: Locator): Promise<void> {
   const { width, height } = await screenOf(page);
   expect(await boxOf(dialog)).toEqual({ x: 0, y: 0, width, height });
+}
+
+async function expectInTheMiddle(page: Page, button: Locator): Promise<void> {
+  const { width: screen } = await screenOf(page);
+  const { x, width } = await boxOf(button);
+  expect(width).toBeCloseTo(TABLET_BUTTON, 0);
+  expect(x).toBeCloseTo((screen - TABLET_BUTTON) / 2, 0);
 }
 
 async function expectFullWidth(page: Page, button: Locator): Promise<void> {
@@ -147,3 +159,75 @@ test.describe("saving a panel on an Android phone", { tag: "@native" }, () => {
     });
   });
 });
+
+for (const tablet of TABLETS) {
+  test.describe(
+    `saving a panel on an Android tablet ${String(tablet.width)}px wide`,
+    { tag: "@native" },
+    () => {
+      test.use({ viewport: tablet });
+      test.beforeEach(async ({ page, platform }) => {
+        test.skip(platform !== "android", "an Android tablet's own pages");
+        await servePages(page);
+        await page.goto(`/read/${BOOK_ID}`);
+      });
+
+      test("chooses the area on the whole screen", async ({ page }) => {
+        const dialog = await openCrop(page);
+        await settle(dialog);
+
+        await expectWholeScreen(page, dialog);
+        await expect(
+          dialog.getByRole("button", { name: "Cancel" }),
+        ).toHaveCount(0);
+        await expectInTheMiddle(
+          page,
+          dialog.getByRole("button", { name: "Review crop" }),
+        );
+        const picture = await boxOf(
+          dialog.locator("[data-panel-crop-surface]"),
+        );
+        expect(picture.height).toBeGreaterThan(tablet.height * PICTURE_SHARE);
+      });
+
+      test("reviews the crop with Share under Save, then goes back a step at a time", async ({
+        page,
+      }) => {
+        const review = await openReview(page);
+        await settle(review);
+        const save = review.getByRole("button", {
+          name: "Save image",
+          exact: true,
+        });
+        const share = review.getByRole("button", {
+          name: "Share image",
+          exact: true,
+        });
+
+        await expectWholeScreen(page, review);
+        await expectInTheMiddle(page, save);
+        await expectInTheMiddle(page, share);
+        expect((await boxOf(share)).y).toBeGreaterThan((await boxOf(save)).y);
+        await review.getByRole("button", { name: "Back" }).tap();
+        await expect(cropDialog(page)).toBeVisible();
+        await cropDialog(page).getByRole("button", { name: "Back" }).tap();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      });
+
+      test("keeps every button and the picture on the screen at the largest text", async ({
+        page,
+      }) => {
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        const review = await openReview(page);
+        await settle(review);
+
+        expect(await sidewaysOverflow(page)).toEqual([]);
+        for (const delivery of ["Save", "Share"] as const) {
+          await expect(deliveryButton(review, delivery)).toBeInViewport({
+            ratio: 1,
+          });
+        }
+      });
+    },
+  );
+}

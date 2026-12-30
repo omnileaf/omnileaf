@@ -2,6 +2,7 @@
   import { Channel } from "@tauri-apps/api/core";
   import { Dialog } from "bits-ui";
   import { type ComponentProps, onDestroy, tick, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { assertNever } from "#lib/assert-never.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -16,8 +17,10 @@
     type PanelPreview,
   } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { TABLET_QUERY } from "#lib/page/breakpoints.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
-  import { marksActionRow } from "#lib/notices/toast-room.ts";
+  import { getSnackbarRoom, marksActionRow } from "#lib/notices/toast-room.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import DialogPageBar from "#lib/page/DialogPageBar.svelte";
   import { m } from "#lib/paraglide/messages.js";
@@ -99,7 +102,18 @@
   } as const;
 
   const phone = new AndroidPhone();
-  const look = $derived(panelExportLook(phone.isOn));
+  const isTablet = new MediaQuery(TABLET_QUERY);
+  const isAndroid = currentPlatform() === "android";
+  const look = $derived(
+    panelExportLook(phone.isOn || (isAndroid && isTablet.current)),
+  );
+  const snackbarRoom = getSnackbarRoom();
+  let actionsHeight = $state(0);
+  const pictureClearance = $derived(
+    look.isPage && !phone.isOn
+      ? Math.max(0, (snackbarRoom?.current ?? 0) - actionsHeight)
+      : 0,
+  );
   let chosen = $state(untrack(() => current));
   const page = $derived(
     pages.find(({ index }) => index === chosen) ?? pages[0],
@@ -406,7 +420,8 @@
       {@render picture()}
       <div
         {@attach marksActionRow}
-        class="flex flex-none flex-col gap-xs px-lg pbs-lg pbe-native-sheet-foot-bottom"
+        bind:offsetHeight={actionsHeight}
+        class="mx-auto flex flex-none flex-col gap-xs px-lg pbs-lg pbe-native-sheet-foot-bottom inline-full medium:max-inline-panel-actions"
       >
         {#if stage.kind === "editing"}
           {@render reviewButton({ variant: "primary", size: "large" })}
@@ -500,6 +515,9 @@
       "grid grid-cols-1 grid-rows-1 place-items-center overflow-hidden",
       look.picture,
     ]}
+    style:margin-block-end={pictureClearance > 0
+      ? `${String(pictureClearance)}px`
+      : undefined}
   >
     {#if stage.kind !== "editing"}
       <img

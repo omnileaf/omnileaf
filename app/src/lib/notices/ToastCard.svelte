@@ -153,7 +153,8 @@
   />
 {:else}
   <div
-    {@attach isSnackbar ? room?.watches : tellsBarsOfItsHeight}
+    {@attach platform === "android" && room?.watches}
+    {@attach !isSnackbar && tellsBarsOfItsHeight}
     {@attach yieldsToWords && putsActionUnderCrowdedWords}
     data-folder-notice-id={folderNoticeId}
     class={[

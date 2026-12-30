@@ -700,6 +700,7 @@ export const TOKEN_THEME = {
     "pane",
     "pane-app-icon",
     "pane-gap",
+    "panel-actions",
     "panel-button",
     "panel-field",
     "panel-inline",
