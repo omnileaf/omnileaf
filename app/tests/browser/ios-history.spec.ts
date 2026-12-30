@@ -78,12 +78,13 @@ function more(page: Page, number: number): Locator {
   });
 }
 
-/** Answers a search of the titles, and leaves out what was removed until it is put back. */
+/** Answers a search of the titles, and leaves out what was removed until it is put back to the mark it had before. */
 function changing(
   backend: FakeBackend,
   books: readonly WireEntry[],
+  beforeRemoval: (book: string) => Promise<void> = () => Promise.resolve(),
 ): FakeBackend {
-  const removed = new Set<string>();
+  const removed = new Map<string, number>();
   return {
     ...backend,
     readingHistory: (_after, asked) => {
@@ -97,12 +98,18 @@ function changing(
         next: null,
       };
     },
-    removeFromHistory: (book) => {
-      removed.add(book);
-      return 1;
+    removeFromHistory: async (book) => {
+      await beforeRemoval(book);
+      const before = removed.get(book) ?? null;
+      removed.set(book, (before ?? 0) + 1);
+      return before;
     },
-    restoreToHistory: (book) => {
-      removed.delete(book);
+    restoreToHistory: (book, mark) => {
+      if (mark === null) {
+        removed.delete(book);
+      } else {
+        removed.set(book, mark);
+      }
       return null;
     },
   };
@@ -469,6 +476,77 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       expect(box.x + box.width).toBeLessThanOrEqual(
         NARROW_PHONE.width - PAGE_EDGE,
       );
+    });
+  });
+
+  test.describe("removing a row while its removal is slow", () => {
+    let asked: string[] = [];
+    let answer = Promise.withResolvers<undefined>();
+    test.beforeEach(() => {
+      asked = [];
+      answer = Promise.withResolvers<undefined>();
+    });
+    test.use({
+      backend: async ({ backend }, use) => {
+        await use(
+          changing(backend, BOOKS, async (book) => {
+            asked.push(book);
+            await answer.promise;
+          }),
+        );
+      },
+    });
+
+    async function removeFromMenu(page: Page): Promise<void> {
+      await more(page, 7).tap();
+      await page.getByRole("menuitem", { name: "Remove from History" }).tap();
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }
+
+    const WAYS = [
+      ["a swipe", (page: Page) => swipe(rowOf(page, 7), FULL_SWIPE)],
+      ["its menu", removeFromMenu],
+      [
+        "the Delete key",
+        async (page: Page) => {
+          await rowOf(page, 7).getByRole("link").focus();
+          await page.keyboard.press("Delete");
+        },
+      ],
+    ] as const;
+
+    for (const [name, removeAgain] of WAYS) {
+      test(`asks once when ${name} asks again, so Undo brings the book back`, async ({
+        page,
+      }) => {
+        await openHistory(page);
+        await swipe(rowOf(page, 7), FULL_SWIPE);
+        await expect.poll(() => asked).toEqual([bookId(7)]);
+
+        await removeAgain(page);
+        answer.resolve(undefined);
+
+        await expect(rowOf(page, 7)).toHaveCount(0);
+        await page.getByRole("button", { name: "Undo" }).tap();
+        await expect(rowOf(page, 7)).toHaveCount(1);
+        expect(asked).toEqual([bookId(7)]);
+      });
+    }
+
+    test("takes the book out again once Undo has brought it back", async ({
+      page,
+    }) => {
+      answer.resolve(undefined);
+      await openHistory(page);
+      await swipe(rowOf(page, 7), FULL_SWIPE);
+      await expect(rowOf(page, 7)).toHaveCount(0);
+      await page.getByRole("button", { name: "Undo" }).tap();
+      await expect(rowOf(page, 7)).toHaveCount(1);
+
+      await swipe(rowOf(page, 7), FULL_SWIPE);
+
+      await expect(rowOf(page, 7)).toHaveCount(0);
+      expect(asked).toEqual([bookId(7), bookId(7)]);
     });
   });
 

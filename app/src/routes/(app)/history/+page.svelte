@@ -225,9 +225,27 @@
     },
   };
 
+  const removing = new SvelteSet<HistoryEntry["book"]>();
+
+  /** Asks once while a removal is under way, as a second one would record the first one's mark, which Undo would then put back. */
   async function remove(
     entry: HistoryEntry,
     nextFocus?: HTMLElement,
+  ): Promise<void> {
+    if (removing.has(entry.book)) {
+      return;
+    }
+    removing.add(entry.book);
+    try {
+      await removeOnce(entry, nextFocus);
+    } finally {
+      removing.delete(entry.book);
+    }
+  }
+
+  async function removeOnce(
+    entry: HistoryEntry,
+    nextFocus: HTMLElement | undefined,
   ): Promise<void> {
     const origin = document.activeElement;
     const removed = await commands.removeFromHistory(entry.book);
@@ -414,7 +432,7 @@
       const entry = listed?.items.find(
         ({ book }) => book === from.dataset.historyBook,
       );
-      if (entry !== undefined) {
+      if (entry !== undefined && !removing.has(entry.book)) {
         const next = links[at + 1] ?? links[at - 1];
         next?.focus();
         void remove(entry, next);
