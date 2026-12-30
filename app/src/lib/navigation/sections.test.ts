@@ -6,6 +6,7 @@ import {
   isInAppShellAt,
   isSectionRoot,
   sectionOf,
+  showsTopTabBar,
 } from "./sections";
 
 test.each([
@@ -39,6 +40,19 @@ test.each([
   null,
 ] as const)("takes %s for a page inside a section", (routeId) => {
   expect(isSectionRoot(routeId)).toBe(false);
+});
+
+test.each([
+  "/(app)/series/[id]",
+  "/(app)/creator/[name]",
+  "/(app)/search",
+  "/(app)/settings/about",
+] as const)("keeps an iPad's tab bar at the top of %s", (routeId) => {
+  expect(showsTopTabBar(routeId)).toBe(true);
+});
+
+test("leaves the tab bar off Edit details", () => {
+  expect(showsTopTabBar("/(app)/series/[id]/edit")).toBe(false);
 });
 
 test.each(["/(app)", "/(app)/series/[id]", "/(app)/settings/about"] as const)(

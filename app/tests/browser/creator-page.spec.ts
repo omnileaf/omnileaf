@@ -427,6 +427,26 @@ test.describe("a creator on a phone", { tag: "@native" }, () => {
     await expect(backToSeries(page)).toHaveText(SERIES_TITLE);
   });
 
+  test("keeps an iPad's tab bar, with the way back level with it and clear of it", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "ios") {
+      test.skip();
+      return;
+    }
+    await page.setViewportSize(TABLET);
+
+    await openCreatorFromSeries(page);
+    const bar = await boxOf(page.getByRole("navigation", { name: "Main" }));
+    const back = await boxOf(backToSeries(page));
+    const name = await boxOf(page.getByRole("heading", { level: 1 }));
+
+    expect(back.x + back.width).toBeLessThan(bar.x);
+    expect(back.y + back.height / 2).toBeCloseTo(bar.y + bar.height / 2, 0);
+    expect(name.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  });
+
   test("sets an Android phone's tile name and role in the library tile's type, 4px apart", async ({
     page,
     platform,

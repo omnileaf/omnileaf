@@ -40,7 +40,7 @@
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageHeading from "#lib/page/PageHeading.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
-  import { isPhone, phoneOf } from "#lib/page/platform.ts";
+  import { hasTopTabBar, isPhone, phoneOf } from "#lib/page/platform.ts";
   import { problemLook } from "#lib/page/problem-look.ts";
   import { backIcon } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -77,6 +77,7 @@
   );
   const isAndroid = $derived(platform === "android");
   const isOnPhone = $derived(isPhone(platform, width.current));
+  const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
   const tile = $derived(coverTileLook(platform));
   const actions = $derived(
     actionGroupLook(platform, width.current, TODAYS_ACTIONS),
@@ -193,7 +194,12 @@
   />
 {:else}
   <header
-    class="-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs ios:max-medium:ps-page-start narrow-desktop:-mbs-md narrow-desktop:pbe-md"
+    class={[
+      "-ms-page-start ps-series-bar-start pbe-xs ios:max-medium:ps-page-start narrow-desktop:-mbs-md narrow-desktop:pbe-md",
+      hasTabsAtTop
+        ? "block-top-tab-bar-row flex items-center"
+        : "-mbs-title-gap",
+    ]}
   >
     {#if isOnPhone || isAndroid}
       <a
@@ -217,7 +223,7 @@
         class={cn(
           "flex items-center justify-center gap-2xs rounded-full",
           SERIES_CHIP,
-          "ios:ps-sm ios:pe-md ios:inline-auto ios:max-inline-creator-crumb",
+          "ios:ps-sm ios:pe-md ios:inline-auto ios:max-inline-beside-top-tab-bar",
         )}
       >
         <ChevronLeft
