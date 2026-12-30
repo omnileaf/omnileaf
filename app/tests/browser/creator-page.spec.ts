@@ -771,7 +771,7 @@ test.describe(
       expect(back.height).toBeCloseTo(PHONE_BUTTON_HEIGHT.android, 0);
     });
 
-    test("keeps the problem screens' own rounded buttons on an iPad", async ({
+    test("draws the actions as capsules on an iPad", async ({
       page,
       platform,
     }) => {
@@ -787,7 +787,7 @@ test.describe(
         parseFloat(getComputedStyle(button).borderTopLeftRadius),
       );
 
-      expect(corner).toBeLessThan(again.height / 2);
+      expect(corner).toBeGreaterThanOrEqual(again.height / 2);
     });
   },
 );
@@ -1058,14 +1058,13 @@ test.describe(
       expect(shown).not.toContain(SERIES_TITLE);
     });
 
-    test("names the back chip with the words it shows", async ({ page }) => {
+    test("names the back chevron without the series' title", async ({
+      page,
+    }) => {
       await openTheWriter(page);
 
-      const shown = (await backChip(page).innerText()).trim();
-      const name = (await backChip(page).getAttribute("aria-label")) ?? "";
-
-      expect(shown).not.toBe("");
-      expect(name.toLowerCase()).toContain(shown.toLowerCase());
+      await expect(backChip(page)).toHaveText("");
+      await expect(backChip(page)).toHaveAccessibleName("Back to the series");
     });
   },
 );

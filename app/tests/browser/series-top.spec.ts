@@ -271,7 +271,7 @@ test.describe(
       ).toBeLessThan(0);
     });
 
-    test("keeps today's details button on an iPad", async ({
+    test("draws the details row on an iPad as on an iPhone", async ({
       page,
       platform,
     }) => {
@@ -280,7 +280,10 @@ test.describe(
 
       await openSeries(page);
 
-      await expect(details(page).locator("[data-icon]")).toHaveCount(0);
+      await expect(details(page).locator("[data-icon]").last()).toHaveAttribute(
+        "data-icon",
+        DETAILS_CHEVRON.ios.closed,
+      );
     });
 
     test("shows the cover on the continue card above the phone's own main button", async ({
