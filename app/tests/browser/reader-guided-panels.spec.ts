@@ -362,8 +362,8 @@ test("keeps the arrows either side of the words at the largest text on a narrow 
     pagePanels: () => WHOLE,
   });
   await page.setViewportSize({ width: 320, height: 640 });
-  await read(page);
   await setTextScale(page, LARGEST_TEXT_SCALE);
+  await read(page);
   await guide(page);
   const bar = page.getByRole("group", { name: "Guided panels" });
   const status = await boxOf(bar.getByRole("status"));

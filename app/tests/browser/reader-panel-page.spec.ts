@@ -1,11 +1,7 @@
-import english from "../../messages/en.json" with { type: "json" };
-import pseudo from "../../messages/en-XA.json" with { type: "json" };
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-import { fakeProtocolRoute } from "./fake-backend.ts";
 import {
   boxOf,
-  DEFAULT_BACKEND,
   expect,
   LARGEST_TEXT_SCALE,
   setTextScale,
@@ -14,89 +10,22 @@ import {
   test,
 } from "./fixtures.ts";
 import {
-  BOOK_ID,
-  PAGE_HEIGHT,
-  PAGE_WIDTH,
-  readerBook,
-  servePages,
-} from "./reader-book.ts";
+  BAR,
+  OPENED_ON,
+  openIn,
+  positionIn,
+  readInParts,
+  statusIn,
+} from "./reader-panel-bar.ts";
 
-const PAGE_COUNT = 172;
-const OPENED_ON = 148;
 const POSITION = "· 148 / 172";
 const PHONE_HEIGHT = 780;
 const PHONE_WIDTHS = [320, 360, 412] as const;
 const WIDE_ENOUGH = 600;
-const BAR = "main [role=group]:has([role=status])";
-const WORDS = { en: english, "en-XA": pseudo } as const;
-type Language = keyof typeof WORDS;
+const WIDE_ENOUGH_FOR_LARGE_TEXT = 1000;
 const TEXT_SCALES = [1, LARGEST_TEXT_SCALE] as const;
 
-const BOOK = readerBook(
-  {
-    reading: { state: "started", page: OPENED_ON },
-    startPage: OPENED_ON - 1,
-  },
-  PAGE_COUNT,
-);
-const SPREAD = { width: 2 * PAGE_WIDTH, height: PAGE_HEIGHT };
-const BOOK_OF_SPREADS = {
-  ...BOOK,
-  pages: BOOK.pages.map((page) => ({
-    ...page,
-    size: SPREAD,
-  })),
-};
-
-test.use({
-  backend: {
-    ...DEFAULT_BACKEND,
-    openBook: () => BOOK,
-    pagePanels: () => ({
-      kind: "panels",
-      size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
-      panels: [
-        { x: 0, y: 0, width: 700, height: 900 },
-        { x: 900, y: 300, width: 800, height: 1200 },
-      ],
-    }),
-  },
-});
-
-const statusIn = (page: Page): Locator => page.locator(BAR).getByRole("status");
-const positionIn = (page: Page): Locator =>
-  page.locator("[data-page-position]");
-
-async function serveSpreads(page: Page): Promise<void> {
-  await page.route(fakeProtocolRoute("omni"), (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(SPREAD.width)}" height="${String(SPREAD.height)}"><rect width="100%" height="100%" fill="gray"/></svg>`,
-    }),
-  );
-}
-
-async function openIn(
-  page: Page,
-  view: "reader_guided_panels" | "reader_split_spread",
-  language: Language = "en",
-): Promise<void> {
-  const words = WORDS[language];
-  await page.addInitScript((chosen) => {
-    localStorage.setItem("omnileaf.language", chosen);
-  }, language);
-  await (view === "reader_split_spread"
-    ? serveSpreads(page)
-    : servePages(page));
-  await page.goto(`/read/${BOOK_ID}`);
-  await expect(page.locator("[data-reader-preview]")).toBeAttached();
-  await page
-    .getByRole("button", { name: words.series_book_more.split("{")[0] ?? "" })
-    .click();
-  await settle(page.getByRole("dialog").or(page.getByRole("menu")).first());
-  await page.getByText(words[view], { exact: true }).click();
-  await expect(statusIn(page)).toContainText("2");
-}
+test.use({ backend: readInParts("reader_guided_panels") });
 
 /** How much of the page number shows, as one that doesn't fit beside the words is cut away whole. */
 async function shareShown(page: Page): Promise<number> {
@@ -174,6 +103,26 @@ async function linesOfWords(page: Page): Promise<number> {
   });
 }
 
+/** Where each part's words stand on the line, as text of one size can still be drawn a pixel lower than its neighbour. */
+async function baselinesIn(page: Page): Promise<[number, number]> {
+  const [words, number] = await Promise.all(
+    [statusIn(page), positionIn(page)].map((part) =>
+      part.evaluate((element) => {
+        const mark = document.createElement("span");
+        mark.style.display = "inline-block";
+        element.prepend(mark);
+        const { bottom } = mark.getBoundingClientRect();
+        mark.remove();
+        return bottom;
+      }),
+    ),
+  );
+  if (words === undefined || number === undefined) {
+    throw new Error("the bar lacks its words or its page number");
+  }
+  return [words, number];
+}
+
 test(
   "shows the page beside the panel, on the same line",
   { tag: "@native" },
@@ -198,10 +147,31 @@ test(
   },
 );
 
+for (const scale of TEXT_SCALES) {
+  test(
+    `stands the page number on the panel's own line with text at ${String(scale)}`,
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize({
+        width: WIDE_ENOUGH_FOR_LARGE_TEXT,
+        height: PHONE_HEIGHT,
+      });
+      await setTextScale(page, scale);
+      await openIn(page, "reader_guided_panels");
+      await settle(positionIn(page));
+
+      const [words, number] = await baselinesIn(page);
+      expect(number).toBeCloseTo(words, 1);
+      const panel = await boxOf(statusIn(page));
+      const position = await boxOf(positionIn(page));
+      expect(position.y).toBeCloseTo(panel.y, 1);
+      expect(position.height).toBeCloseTo(panel.height, 1);
+    },
+  );
+}
+
 test.describe("in a book of spreads", () => {
-  test.use({
-    backend: { ...DEFAULT_BACKEND, openBook: () => BOOK_OF_SPREADS },
-  });
+  test.use({ backend: readInParts("reader_split_spread") });
 
   test(
     "shows the page beside the half of a split spread",
@@ -253,9 +223,9 @@ for (const language of ["en", "en-XA"] as const) {
         `shows the page whole or not at all ${String(width)} px wide in ${language} with text at ${String(scale)}`,
         { tag: "@native" },
         async ({ page }) => {
+          await setTextScale(page, scale);
           await openIn(page, "reader_guided_panels", language);
           await page.setViewportSize({ width, height: PHONE_HEIGHT });
-          await setTextScale(page, scale);
           await settle(positionIn(page));
 
           const { words, both, room, widestRoom } = await widthsIn(page);
