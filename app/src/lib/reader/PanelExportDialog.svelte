@@ -108,6 +108,7 @@
     panelExportLook({
       isOn: phone.isOn || (isAndroid && isTablet.current),
       isOnItsSide: phone.isOnItsSide,
+      isApple: currentPlatform() === "ios",
     }),
   );
   const snackbarRoom = getSnackbarRoom();
@@ -444,7 +445,7 @@
       <DialogTitle
         bind:ref={heading}
         tabindex={-1}
-        class="text-dialog-title font-bold"
+        class={["text-dialog-title font-bold", look.bar]}
       >
         {title}
       </DialogTitle>

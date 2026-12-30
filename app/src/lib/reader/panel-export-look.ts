@@ -32,6 +32,20 @@ const DIALOG: PanelExportLook = {
   corner: "rounded-control border-2 border-foreground bg-background",
 };
 
+/** On its side the words and buttons stand beside the picture as on an Android phone, in a column narrow enough to leave the smallest iPhone's picture its full height. */
+const IPHONE_DIALOG: PanelExportLook = {
+  ...DIALOG,
+  surface: `${DIALOG.surface} iphone-side:grid iphone-side:grid-cols-panel-beside-buttons iphone-side:gap-x-lg iphone-side:gap-y-sm iphone-side:overflow-hidden iphone-side:py-md iphone-side:mbs-panel-beside-buttons-top iphone-side:mbe-panel-beside-buttons-bottom iphone-side:block-auto iphone-side:max-block-full iphone-side:inline-panel-beside-buttons iphone-side:max-inline-full`,
+  bar: "iphone-side:col-start-2",
+  words: `${DIALOG.words} iphone-side:col-start-2 iphone-side:row-start-3 iphone-side:overflow-y-auto iphone-side:min-block-none`,
+  choices:
+    "iphone-side:col-start-2 iphone-side:row-start-2 iphone-side:overflow-y-auto",
+  actions: `${DIALOG.actions} iphone-side:col-start-2 iphone-side:row-start-4 iphone-side:flex-col-reverse iphone-side:flex-nowrap iphone-side:*:inline-full iphone-side:*:min-block-touch-button`,
+  picture: `${DIALOG.picture} [--panel-picture-room:var(--spacing-reader-crop)] iphone-side:col-start-1 iphone-side:row-span-4 iphone-side:row-start-1 iphone-side:block-full iphone-side:[--panel-picture-room:calc(100cqb+var(--spacing-xl))]`,
+  measured: "iphone-side:@container-size",
+  pictureRoom: "var(--panel-picture-room)",
+};
+
 const PAGE: PanelExportLook = {
   isPage: true,
   surface: CONTENT_DIALOG_PAGE,
@@ -62,12 +76,17 @@ const PAGE_ON_ITS_SIDE: PanelExportLook = {
 export function panelExportLook({
   isOn,
   isOnItsSide,
+  isApple,
 }: {
   readonly isOn: boolean;
   readonly isOnItsSide: boolean;
+  readonly isApple: boolean;
 }): PanelExportLook {
   if (isOnItsSide) {
     return PAGE_ON_ITS_SIDE;
   }
-  return isOn ? PAGE : DIALOG;
+  if (isOn) {
+    return PAGE;
+  }
+  return isApple ? IPHONE_DIALOG : DIALOG;
 }
