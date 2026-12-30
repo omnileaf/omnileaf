@@ -45,7 +45,7 @@
   import { phoneAction } from "#lib/page/action-group.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
-  import { IPHONE_GROUND_TO_THE_END } from "#lib/page/plates.ts";
+  import { IOS_GROUND_TO_THE_END } from "#lib/page/plates.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -752,7 +752,7 @@
   data-ground="grouped"
   class={[
     "@container relative isolate -me-page-end flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground",
-    IPHONE_GROUND_TO_THE_END,
+    IOS_GROUND_TO_THE_END,
     hasToolbar ? "pbs-xl" : "-mbs-page-top",
   ]}
 >
