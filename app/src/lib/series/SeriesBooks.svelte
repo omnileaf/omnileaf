@@ -56,7 +56,11 @@
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import BarControls from "./BarControls.svelte";
-  import { type BarControl, PHONE_PICKING } from "./phone-picking";
+  import {
+    type BarControl,
+    PHONE_PICKING,
+    phonePickingLook,
+  } from "./phone-picking";
   import PickingToolbar from "./PickingToolbar.svelte";
   import PickingTopBar from "./PickingTopBar.svelte";
   import SelectionBar from "./SelectionBar.svelte";
@@ -172,6 +176,7 @@
   const phone = $derived(
     phonePlatform === undefined ? undefined : PHONE_PICKING[phonePlatform],
   );
+  const phoneLook = $derived(phonePickingLook(platform));
   const isPhonePicking = $derived(phone !== undefined && selection.isSelecting);
   const overTopBar = $derived(isPhonePicking ? phone?.overTopBar : undefined);
   const isPickingInFlow = $derived(
@@ -607,7 +612,7 @@
     <PickingTopBar
       bind:element={topBar}
       bind:countElement={topBarCount}
-      picking={phone}
+      picking={phoneLook}
       look={overTopBar}
       count={selection.count}
       countId={topBarCountId}
@@ -760,10 +765,10 @@
       {onFindFolder}
       startsSection={controls.kind === "above" && !showsOwnHeading}
     />
-    {#if isPhonePicking && phone !== undefined}
+    {#if isPhonePicking}
       <PickingToolbar
         bind:element={toolbar}
-        picking={phone}
+        picking={phoneLook}
         count={selection.count}
         onMark={(read: ReadMark) => {
           void mark(read);

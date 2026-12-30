@@ -399,6 +399,26 @@ test.describe(
       await expect(bookCheckbox(page, 1)).toHaveCount(0);
     });
 
+    test("hands the bars over when the window grows past a phone, and takes them back", async ({
+      page,
+    }) => {
+      const phone = page.viewportSize() ?? { width: 390, height: 844 };
+      await openSeries(page);
+      await startPickingFrom(page, 1);
+
+      await page.setViewportSize(TABLET);
+      await expect(page.locator("[data-picking-bar]")).toHaveCount(0);
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      await page.setViewportSize(phone);
+
+      await expect(
+        page.locator("[data-picking-bar]").getByRole("heading", {
+          level: 2,
+          name: "1 selected",
+        }),
+      ).toBeVisible();
+    });
+
     test("puts close, the count and Select all in Android's contextual bar", async ({
       page,
       platform,
