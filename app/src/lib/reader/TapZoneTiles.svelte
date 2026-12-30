@@ -10,6 +10,7 @@
     type TapZoneMapping,
     type TapZonePosition,
   } from "./tap-zone-mapping.ts";
+  import { followTilesFit } from "./tap-zone-tiles-fit.ts";
 
   const ICON_SIZE = 18;
   const TILES = {
@@ -34,28 +35,69 @@
     actions: TapZoneMapping | undefined;
     positionNames: Readonly<Record<TapZonePosition, () => string>>;
   } = $props();
+
+  const TILE =
+    "flex items-center justify-center gap-x-icon-gap p-xs text-detail tracking-normal";
+  let tiles: HTMLElement | undefined = $state();
+  let ruler: HTMLElement | undefined = $state();
+  let areIconsBeside = $state(true);
+
+  $effect(() => {
+    if (actions === undefined || tiles === undefined || ruler === undefined) {
+      return;
+    }
+    return followTilesFit(tiles, ruler, (doFit) => {
+      areIconsBeside = doFit;
+    });
+  });
 </script>
 
-<ul
-  dir="ltr"
-  aria-label={m.reader_tap_zones_preview()}
-  class="mbs-sm flex flex-wrap gap-xs ios:mx-list-row ios:mbe-xs"
->
+<div class="relative mbs-sm ios:mx-list-row ios:mbe-xs">
+  <ul
+    bind:this={tiles}
+    dir="ltr"
+    aria-label={m.reader_tap_zones_preview()}
+    class="flex flex-wrap gap-xs"
+  >
+    {#if actions !== undefined}
+      {#each TAP_ZONE_POSITIONS as position (position)}
+        {const action = $derived(actions[position])}
+        <li
+          class={[
+            TILE,
+            "flex-1 basis-sheet-tile-stacks rounded-card text-center max-inline-full min-block-native-target min-inline-none",
+            !areIconsBeside && "flex-col",
+            TILES[action].ink,
+          ]}
+        >
+          <Icon name={TILES[action].icon} size={ICON_SIZE} class="shrink-0" />
+          <span dir="auto" class="sr-only">{positionNames[position]()}</span>
+          <span
+            data-words
+            dir="auto"
+            class="wrap-anywhere max-inline-full min-inline-none"
+          >
+            {TAP_ZONE_ACTION_NAMES[action]()}
+          </span>
+        </li>
+      {/each}
+    {/if}
+  </ul>
   {#if actions !== undefined}
-    {#each TAP_ZONE_POSITIONS as position (position)}
-      {const action = $derived(actions[position])}
-      <li
-        class={[
-          "flex flex-1 basis-sheet-tile-stacks flex-wrap items-center justify-center gap-x-icon-gap rounded-card p-xs text-center text-detail tracking-normal max-inline-full min-block-native-target min-inline-none",
-          TILES[action].ink,
-        ]}
-      >
-        <Icon name={TILES[action].icon} size={ICON_SIZE} class="shrink-0" />
-        <span dir="auto" class="sr-only">{positionNames[position]()}</span>
-        <span dir="auto" class="wrap-anywhere min-inline-none">
-          {TAP_ZONE_ACTION_NAMES[action]()}
+    <div
+      bind:this={ruler}
+      aria-hidden="true"
+      class="invisible absolute inset-x-none inset-bs-none flex overflow-hidden block-none"
+    >
+      {#each TAP_ZONE_POSITIONS as position (position)}
+        <span class="{TILE} flex-none whitespace-nowrap">
+          <Icon name="arrow-left" size={ICON_SIZE} class="shrink-0" />
+          <span
+            data-label={TAP_ZONE_ACTION_NAMES[actions[position]]()}
+            class="measured-lines"
+          ></span>
         </span>
-      </li>
-    {/each}
+      {/each}
+    </div>
   {/if}
-</ul>
+</div>
