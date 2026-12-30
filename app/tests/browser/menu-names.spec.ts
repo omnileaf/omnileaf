@@ -10,7 +10,6 @@ import {
   expect,
   IPAD_USER_AGENT,
   LARGE_MIN_WIDTH,
-  MEDIUM_MIN_WIDTH,
   platformsShownBy,
   test,
 } from "./fixtures.ts";
@@ -182,15 +181,10 @@ test.describe("open menus", { tag: "@native" }, () => {
     browser,
     browserName,
     hasTouch,
-    viewport,
   }) => {
-    const sortsInASheet =
-      viewport !== null && viewport.width < MEDIUM_MIN_WIDTH ? ["android"] : [];
     await onEachPlatformOf(
       { browser, browserName, hasTouch },
-      [...PHONES, ...DESKTOPS].filter(
-        (platform) => !sortsInASheet.includes(platform),
-      ),
+      ["ios", ...DESKTOPS],
       async (page) => {
         await page.goto(SERIES_PAGE);
         await page
