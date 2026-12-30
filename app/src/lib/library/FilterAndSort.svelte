@@ -30,7 +30,7 @@
   } from "./filter-sheet-look";
   import AndroidBarButton from "./AndroidBarButton.svelte";
   import FilterChoices from "./FilterChoices.svelte";
-  import { GROUPED_GROUP_LOOK } from "./group-look";
+  import { GROUPED_GROUP_LOOK, POPOVER_FILTER_LOOK } from "./group-look";
   import {
     ADULT_LISTED,
     type AdultSeen,
@@ -241,7 +241,7 @@
       {choices}
       {tagName}
       {onChoose}
-      groups={panel.groups}
+      groups={POPOVER_FILTER_LOOK}
     />
     <p role="status" class="sr-only">
       {#if matching !== undefined}

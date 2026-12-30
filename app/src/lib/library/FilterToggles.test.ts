@@ -79,14 +79,19 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("keeps the chip as it was on an iOS tablet, since only phones get the native look", async () => {
+test("fills the chip as a borderless capsule on an iOS tablet too", async () => {
   await page.viewport(WIDE_WINDOW.width, WIDE_WINDOW.height);
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   await renderToggles([]);
+  const style = getComputedStyle(chip());
 
-  expect(getComputedStyle(chip()).backgroundColor).toBe(
-    resolvedColour("--card", "backgroundColor"),
+  expect(style.backgroundColor).toBe(
+    resolvedColour("--color-native-button-outline", "backgroundColor"),
+  );
+  expect(style.borderTopWidth).toBe("0px");
+  expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(
+    chip().getBoundingClientRect().height / 2,
   );
 });
 
