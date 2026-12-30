@@ -12,11 +12,13 @@ import {
   skipUnlessPhone,
   test,
 } from "./fixtures.ts";
+import { expectNoRowPushedAside } from "./swiped-rows.ts";
 import { handOn, type Hand } from "./touch-finger.ts";
 
 const FINGER = 1;
 const EDGE_PX = 30;
 const ALONG = [60, 150, 290] as const;
+const BELOW_PX = 60;
 const TAGS = [
   { name: "Mystery", seriesCount: 4 },
   { name: "Seinen", seriesCount: 1 },
@@ -176,6 +178,38 @@ for (const order of OTHER_ORDERS) {
     await settle(page.getByRole("list", { name: "Tags" }));
     await framesPassed(page);
     expect(removed.filter((tag) => tag !== "Seinen")).toEqual([]);
+  });
+}
+
+for (const order of OTHER_ORDERS) {
+  test(`puts the tag back when the list turns to ${order.join(", ")} and the finger lifts below it, and takes the next swipe`, async ({
+    page,
+    browserName,
+  }) => {
+    await openTags(page);
+    const hand = await handOn(page, browserName);
+    await swipeAndHold(hand, rowOf(page, "Seinen"));
+    await readAgain(
+      page,
+      TAGS.toSorted(
+        (one, other) => order.indexOf(one.name) - order.indexOf(other.name),
+      ),
+    );
+    const list = page.getByRole("list", { name: "Tags" });
+    const { x, y, height } = await boxOf(list);
+
+    await hand.move(FINGER, {
+      x: x + EDGE_PX,
+      y: y + height + BELOW_PX,
+    });
+    await hand.up(FINGER);
+
+    await expectNoRowPushedAside(list);
+    await swipeAndHold(hand, rowOf(page, "Mystery"));
+    await hand.up(FINGER);
+    await expect
+      .poll(() => removed.filter((tag) => tag !== "Seinen"))
+      .toEqual(["Mystery"]);
   });
 }
 

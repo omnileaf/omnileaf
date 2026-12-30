@@ -1,11 +1,12 @@
 import { flushSync } from "svelte";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
 import { ACT_PAST_OPEN_PX } from "#lib/series/row-swipe.svelte.ts";
+import { pageListeners } from "../../../tests/components/page-listeners";
 import { swipeAcross } from "../../../tests/components/row-swipe-finger";
 
 import SwipeToRemoveHarness from "./SwipeToRemoveHarness.svelte";
@@ -24,7 +25,12 @@ interface Shown {
   readonly removed: readonly string[];
   readonly presses: readonly string[];
   readonly showOnly: (rows: readonly string[]) => Promise<void>;
+  readonly leave: () => Promise<void>;
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 async function renderRows({
   dir = "ltr",
@@ -35,7 +41,7 @@ async function renderRows({
 } = {}): Promise<Shown> {
   const removed: string[] = [];
   const presses: string[] = [];
-  const { rerender } = await render(SwipeToRemoveHarness, {
+  const { rerender, unmount } = await render(SwipeToRemoveHarness, {
     rows: ROWS,
     onRemove: (row: string) => {
       removed.push(row);
@@ -60,6 +66,7 @@ async function renderRows({
     removed,
     presses,
     showOnly: (rows) => rerender({ rows }),
+    leave: unmount,
   };
 }
 
@@ -223,6 +230,34 @@ test("removes nothing when the finger lifts on another row than the one it swipe
 
   expect(removed).toEqual([]);
   expect(offsetOf(row)).toBe(0);
+});
+
+for (const ending of ["pointerup", "pointercancel"] as const) {
+  test(`puts a swiped row back and removes nothing on a ${ending} outside the rows`, async () => {
+    const { swiped, removed } = await renderRows();
+    const row = swiped("Row 1");
+    touch(row, "pointerdown", { id: FIRST, across: 150 });
+    touch(row, "pointermove", { id: FIRST, across: -150 });
+
+    touch(document.body, ending, { id: FIRST, across: 0 });
+
+    expect(removed).toEqual([]);
+    expect(offsetOf(row)).toBe(0);
+  });
+}
+
+test("listens to the page no longer once it is left with a finger on a row", async () => {
+  const { swiped, leave } = await renderRows();
+  const row = swiped("Row 1");
+  const listeners = pageListeners();
+  touch(row, "pointerdown", { id: FIRST, across: 150 });
+  touch(row, "pointermove", { id: FIRST, across: -150 });
+  const held = listeners.left().length;
+
+  await leave();
+
+  expect(held).toBeGreaterThan(0);
+  expect(listeners.left()).toEqual([]);
 });
 
 for (const { dir, toward } of [

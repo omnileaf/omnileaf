@@ -1,5 +1,5 @@
 import { flushSync } from "svelte";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -18,6 +18,7 @@ import {
   removeAnimationsOnThePhone,
   transitionsOn,
 } from "../../../tests/components/motion-states";
+import { pageListeners } from "../../../tests/components/page-listeners";
 import {
   swipeAcross,
   touchedAt,
@@ -36,6 +37,7 @@ const NUDGE_PX = ACT_PAST_OPEN_PX - 18;
 interface Row {
   readonly row: HTMLElement;
   readonly showOnly: (rows: readonly string[]) => Promise<void>;
+  readonly leave: () => Promise<void>;
   readonly widthPx: number;
   readonly actionsPx: number;
   readonly ran: readonly string[];
@@ -62,7 +64,7 @@ async function renderRow({
       ran.push(name);
     },
   });
-  const { container, rerender } = await render(SwipeActionsHarness, {
+  const { container, rerender, unmount } = await render(SwipeActionsHarness, {
     rows,
     actions: [action("rename"), action("delete")],
     onFullSwipe: () => {
@@ -81,6 +83,7 @@ async function renderRow({
     showOnly: async (left) => {
       await rerender({ rows: left });
     },
+    leave: unmount,
     widthPx: row.getBoundingClientRect().width,
     actionsPx: strip.getBoundingClientRect().width,
     ran,
@@ -128,7 +131,7 @@ const SECOND = 8;
 
 function touch(
   target: Element,
-  type: "pointerdown" | "pointermove" | "pointerup",
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
   { id, across, down = 0 }: Spot,
 ): void {
   const box = target.getBoundingClientRect();
@@ -227,6 +230,34 @@ test("runs nothing when the finger lifts on another row than the one it swiped",
   expect(ran).toEqual([]);
   flushSync();
   expect(Number.parseFloat(row.style.translate)).toBe(0);
+});
+
+for (const ending of ["pointerup", "pointercancel"] as const) {
+  test(`puts a swiped row back and runs nothing on a ${ending} outside the list`, async () => {
+    const { row, widthPx, ran } = await renderRow();
+    const end = { id: FIRST, across: -widthPx * FULL_SWIPE };
+    touch(row, "pointerdown", { id: FIRST, across: 0 });
+    touch(row, "pointermove", end);
+
+    touch(document.body, ending, end);
+
+    flushSync();
+    expect(ran).toEqual([]);
+    expect(Number.parseFloat(row.style.translate)).toBe(0);
+  });
+}
+
+test("listens to the page no longer once it is left with a finger on a row", async () => {
+  const { row, widthPx, leave } = await renderRow();
+  const listeners = pageListeners();
+  touch(row, "pointerdown", { id: FIRST, across: 0 });
+  touch(row, "pointermove", { id: FIRST, across: -widthPx * FULL_SWIPE });
+  const held = listeners.left().length;
+
+  await leave();
+
+  expect(held).toBeGreaterThan(0);
+  expect(listeners.left()).toEqual([]);
 });
 
 test("runs nothing on a full swipe toward the end", async () => {
@@ -336,6 +367,7 @@ test("runs the full swipe when a finger on an open row beside its actions swipes
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await forgetMotionStates();
 });
 

@@ -110,6 +110,15 @@ export async function fingerOn(
   return dispatchedFinger(await drawnAt(page, start), start, moves);
 }
 
+/** Where a finger is heard once the element it landed on is gone, which is the page itself outside the window. */
+async function heardAt(page: Page, spot: Point): Promise<ElementHandle> {
+  const target = await page.evaluateHandle(
+    ({ x, y }) => document.elementFromPoint(x, y) ?? document.documentElement,
+    spot,
+  );
+  return target.asElement();
+}
+
 async function drawnAt(page: Page, spot: Point): Promise<ElementHandle> {
   const target = (
     await page.evaluateHandle(
@@ -280,7 +289,7 @@ function dispatchedHand(page: Page): Hand {
       throw new Error("the finger is not down");
     }
     const isOnPage = await landed.target.evaluate((node) => node.isConnected);
-    const target = isOnPage ? landed.target : await drawnAt(page, landed.at);
+    const target = isOnPage ? landed.target : await heardAt(page, landed.at);
     await target.dispatchEvent(type, {
       pointerType: "touch",
       pointerId: finger,

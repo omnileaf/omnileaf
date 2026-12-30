@@ -1,5 +1,5 @@
 import { flushSync } from "svelte";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -8,6 +8,7 @@ import "../../app.css";
 import type { SeriesBook } from "#lib/ipc/bindings.ts";
 import { followCorePlatform, type PhonePlatform } from "#lib/page/platform.ts";
 
+import { pageListeners } from "../../../tests/components/page-listeners";
 import {
   swipeAcross,
   touchedAt,
@@ -21,6 +22,7 @@ const PHONE = { width: 400, height: 800 } as const;
 const BOOKS = [book(1, { state: "read" }), book(2, { state: "notStarted" })];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -101,6 +103,87 @@ for (const platform of ["ios", "android"] as const) {
     expect(action?.contains(touchedAt(action))).toBe(true);
   });
 }
+
+const FULL_SWIPE_PX = 300;
+
+function touch(
+  target: Element,
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+  { id, across }: { readonly id: number; readonly across: number },
+): void {
+  const box = target.getBoundingClientRect();
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      pointerType: "touch",
+      pointerId: id,
+      isPrimary: true,
+      bubbles: true,
+      clientX: box.x + across,
+      clientY: box.y + box.height / 2,
+    }),
+  );
+}
+
+for (const platform of ["ios", "android"] as const) {
+  for (const ending of ["pointerup", "pointercancel"] as const) {
+    test(`puts a swiped book back on a ${ending} outside the list and takes the next swipe and hold on ${platform}`, async () => {
+      const swiped: string[] = [];
+      const held: string[] = [];
+      await page.viewport(PHONE.width, PHONE.height);
+      followCorePlatform(platform);
+      await render(BookListHarness, {
+        phone: platform,
+        books: BOOKS,
+        onSwiped: ({ title }: SeriesBook) => swiped.push(title),
+        onStartPicking: ({ title }: SeriesBook) => held.push(title),
+      });
+      const [first, second] = [
+        ...document.querySelectorAll<HTMLElement>("[data-swiped]"),
+      ];
+      if (first === undefined || second === undefined) {
+        throw new Error("no book rows to swipe");
+      }
+      touch(first, "pointerdown", { id: 1, across: 20 });
+      touch(first, "pointermove", { id: 1, across: 20 + FULL_SWIPE_PX });
+
+      touch(document.body, ending, { id: 1, across: 20 });
+
+      flushSync();
+      expect(swiped).toEqual([]);
+      expect(Number.parseFloat(first.style.translate)).toBe(0);
+      touch(second, "pointerdown", { id: 2, across: 20 });
+      touch(second, "pointermove", { id: 2, across: 20 + FULL_SWIPE_PX });
+      touch(second, "pointerup", { id: 2, across: 20 + FULL_SWIPE_PX });
+      expect(swiped).toEqual(["Volume 2"]);
+      if (platform === "android") {
+        touch(first, "pointerdown", { id: 3, across: 20 });
+        await expect.poll(() => held).toEqual(["Volume 1"]);
+      }
+    });
+  }
+}
+
+test("listens to the page no longer once it is left with a finger on a book", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  followCorePlatform("android");
+  const { unmount } = await render(BookListHarness, {
+    phone: "android",
+    books: BOOKS,
+  });
+  const row = document.querySelector("[data-swiped]");
+  if (row === null) {
+    throw new Error("no book row to swipe");
+  }
+  const listeners = pageListeners();
+  touch(row, "pointerdown", { id: 1, across: 20 });
+  touch(row, "pointermove", { id: 1, across: 20 + FULL_SWIPE_PX });
+  const held = listeners.left().length;
+
+  await unmount();
+
+  expect(held).toBeGreaterThan(0);
+  expect(listeners.left()).toEqual([]);
+});
 
 const AWAY_BOOKS = [
   { ...book(1, { state: "read" }), file: { kind: "notConnected" } },

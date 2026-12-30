@@ -189,8 +189,6 @@
   );
   const longPress = new LongPress();
   const swipeActionPress = new LongPress();
-  let swipePress:
-    { readonly pointerId: number; readonly row: HTMLElement } | undefined;
   let menuFor: BookId | undefined = $state();
   let isContextMenu = $state(false);
   let fittedIconOnlyFor: BookId | undefined = $state();
@@ -307,7 +305,7 @@
   }
 
   function held(book: SeriesBook): void {
-    cancelSwipe();
+    swipe.cancelled();
     swipe.close();
     if (phone?.longPress === "menu") {
       menuFor = book.id;
@@ -382,31 +380,6 @@
     swipe.reveal(book.id, side, row, fixedAction(revealPx));
   }
 
-  function beginSwipe(
-    event: PointerEvent,
-    book: SeriesBook,
-    row: HTMLElement,
-  ): void {
-    if (
-      event.pointerType === "mouse" ||
-      (event.isTrusted && !event.isPrimary) ||
-      swipePress !== undefined
-    ) {
-      return;
-    }
-    swipePress = { pointerId: event.pointerId, row };
-    swipe.pressed(event, book.id, row);
-  }
-
-  function ownsSwipe(event: PointerEvent): boolean {
-    return swipePress?.pointerId === event.pointerId;
-  }
-
-  function cancelSwipe(): void {
-    swipePress = undefined;
-    swipe.cancelled();
-  }
-
   function movePress(event: PointerEvent): void {
     if (phone !== undefined) {
       longPress.moved(event, crossesRowSwipeSlop);
@@ -425,17 +398,16 @@
 
   function cancelPress(event: PointerEvent): void {
     longPress.released(event);
-    if (ownsSwipe(event)) {
-      cancelSwipe();
+    if (swipe.follows(event)) {
+      swipe.cancelled();
     }
   }
 
   function watchRow(row: HTMLElement): () => void {
-    const stop = longPress.watchTarget(row);
+    const stops = [longPress.watchTarget(row), swipe.watchRow(row)];
     return () => {
-      stop();
-      if (swipePress?.row === row) {
-        cancelSwipe();
+      for (const stop of stops) {
+        stop();
       }
     };
   }
@@ -556,7 +528,7 @@
         if (isOnSwipeAction(event)) {
           return;
         }
-        beginSwipe(event, book, event.currentTarget);
+        swipe.pressed(event, book.id, event.currentTarget);
         longPress.pressed(event, () => {
           held(book);
         });
@@ -566,7 +538,7 @@
           return;
         }
         movePress(event);
-        if (ownsSwipe(event) && swipe.moved(event)) {
+        if (swipe.moved(event)) {
           longPress.cancelForGesture(event);
         }
       }}
@@ -578,7 +550,7 @@
         const isSwipe = swipe.isDragging || isRevealed;
         if (
           isRevealed &&
-          ownsSwipe(event) &&
+          swipe.follows(event) &&
           !longPress.isLongHold(event) &&
           longPress.cancelForGesture(event)
         ) {
@@ -589,10 +561,9 @@
         if (isSwipe || (isContextMenu && menuFor === book.id)) {
           event.stopPropagation();
         }
-        if (!ownsSwipe(event)) {
+        if (!swipe.follows(event)) {
           return;
         }
-        swipePress = undefined;
         if (!swipe.hasPressOn(book.id)) {
           swipe.cancelled();
           return;
@@ -870,6 +841,8 @@
   onpointerdowncapture={(event: PointerEvent) => {
     longPress.pointerWentDown(event);
   }}
+  onpointerup={cancelPress}
+  onpointercancel={cancelPress}
   onclickcapture={(event: MouseEvent) => {
     longPress.clicked(event);
   }}
