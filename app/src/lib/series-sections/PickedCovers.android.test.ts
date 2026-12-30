@@ -7,7 +7,7 @@ import "../../app.css";
 
 import type { SeriesBook } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
-import { book } from "#lib/series/book-fixture.ts";
+import { book, chapter } from "#lib/series/book-fixture.ts";
 
 import PickedCoversHarness from "./PickedCoversHarness.svelte";
 
@@ -19,6 +19,7 @@ const WIDER_THAN_A_PHONE = [
   ["a phone on its side", PHONE_ON_ITS_SIDE],
 ] as const;
 const VOLUMES = [volume(1), volume(2), volume(3), volume(4)];
+const VOLUME_ONE_CHAPTERS = [inVolumeOne(1), inVolumeOne(2)];
 
 beforeEach(() => {
   followCorePlatform("android");
@@ -38,12 +39,28 @@ function volume(first: number): SeriesBook {
   return { ...book(first), kind: "volume", numbers: { first, last: first } };
 }
 
+function inVolumeOne(position: number): SeriesBook {
+  return { ...chapter(position), volume: 1, section: "volumes" };
+}
+
 function coverLinks(): Locator {
   return page.getByRole("list", { name: "Volumes" }).getByRole("link");
 }
 
 function pickBoxes(): Locator {
   return page.getByRole("list", { name: "Volumes" }).getByRole("checkbox");
+}
+
+function question(): Locator {
+  return page.getByRole("alertdialog", { name: "Remove from your library?" });
+}
+
+function tick(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
 }
 
 async function focusOn(locator: Locator): Promise<void> {
@@ -114,3 +131,82 @@ for (const [screen, size] of WIDER_THAN_A_PHONE) {
       .toBeVisible();
   });
 }
+
+test("keeps a volume's chapters apart and picked while an Android window narrows to a phone's width", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await render(PickedCoversHarness, {
+    books: [...VOLUME_ONE_CHAPTERS, volume(3)],
+  });
+  await pick(0, 1);
+
+  await page.viewport(PHONE.width, PHONE.height);
+
+  await expect.element(page.getByText("2 selected")).toBeVisible();
+  await expect.element(pickBoxes().nth(0)).toBeChecked();
+  await expect.element(pickBoxes().nth(1)).toBeChecked();
+  await expect.element(pickBoxes().nth(2)).not.toBeChecked();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect
+    .element(question().getByText("2 books leave your library."))
+    .toBeVisible();
+});
+
+test("gathers the chapters into their volume once picking ends on the narrowed window", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await render(PickedCoversHarness, {
+    books: [...VOLUME_ONE_CHAPTERS, volume(3)],
+  });
+  await pick(0, 1);
+  await page.viewport(PHONE.width, PHONE.height);
+  await expect.element(page.getByText("2 selected")).toBeVisible();
+
+  await userEvent.keyboard("{Escape}");
+
+  await expect.poll(() => coverLinks().elements().length).toBe(2);
+});
+
+test("keeps a volume's chapters together and picked while an Android window widens past a phone's width", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await render(PickedCoversHarness, {
+    books: [...VOLUME_ONE_CHAPTERS, volume(3)],
+  });
+  await pick(0);
+
+  await page.viewport(TABLET.width, TABLET.height);
+
+  await expect
+    .element(page.getByRole("group", { name: "Selected books" }))
+    .toBeVisible();
+  expect(pickBoxes().elements()).toHaveLength(2);
+  await expect.element(pickBoxes().first()).toBeChecked();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect
+    .element(question().getByText("2 books leave your library."))
+    .toBeVisible();
+});
+
+test("gathers the chapters into their volume when another tab was opened while picking", async () => {
+  const books = [...VOLUME_ONE_CHAPTERS, volume(3)];
+  await page.viewport(TABLET.width, TABLET.height);
+  const shown = await render(PickedCoversHarness, { books });
+  await pick(0, 1);
+
+  await shown.rerender({ books, section: "specials" });
+  await page.viewport(PHONE.width, PHONE.height);
+  await shown.rerender({ books, section: "volumes" });
+
+  await expect.poll(() => coverLinks().elements().length).toBe(2);
+});
+
+test("asks nothing when none of the picked covers is in sight to be removed", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const shown = await render(PickedCoversHarness, { books: VOLUMES });
+  await pick(0);
+  await shown.rerender({ books: VOLUMES, search: "3" });
+  await expect.poll(() => pickBoxes().elements().length).toBe(1);
+
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await tick();
+
+  await expect.element(question()).not.toBeInTheDocument();
+});

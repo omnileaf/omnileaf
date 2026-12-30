@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { on } from "svelte/events";
 
   import { beforeNavigate } from "$app/navigation";
@@ -59,6 +59,7 @@
     bookCommands,
     onLoadAll,
     onPickedCount,
+    onPicking,
     tiles,
     ...covers
   }: {
@@ -75,6 +76,7 @@
     onLoadAll: () => Promise<void>;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
+    onPicking?: ((isPicking: boolean) => void) | undefined;
   } = $props();
 
   const selection = new Selection<PickKey>();
@@ -137,6 +139,18 @@
       report?.(undefined);
     };
   });
+
+  $effect(() => {
+    if (!selection.isSelecting) {
+      return undefined;
+    }
+    const report = untrack(() => onPicking);
+    untrack(() => report?.(true));
+    return () => {
+      report?.(false);
+    };
+  });
+
   let focusedTile: string | undefined;
 
   function noteTile({ target }: Event): void {
