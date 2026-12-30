@@ -284,6 +284,25 @@ async function moveTo(screen: HTMLElement, top: number): Promise<void> {
   await tick();
 }
 
+test("moves its handle in the very frame its list moves in", async () => {
+  const { screen, handle } = await thumbOn("windows", TABLET);
+  const start = handle.getBoundingClientRect().top;
+  const travelled: number[] = [];
+
+  for (const share of [0.25, 0.5, 1]) {
+    const moved = scrolled(screen);
+    screen.scrollTop = (screen.scrollHeight - screen.clientHeight) * share;
+    await moved;
+    await nextFrame();
+    await tick();
+    travelled.push(handle.getBoundingClientRect().top - start);
+  }
+
+  const track = travelled.at(-1) ?? 0;
+  expect(track).toBeGreaterThan(SCREEN_HEIGHT / 4);
+  expect(travelled).toEqual([track / 4, track / 2, track]);
+});
+
 const PERSON_INPUTS = {
   touch: {
     start: (screen: HTMLElement) =>

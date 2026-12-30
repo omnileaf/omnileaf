@@ -31,6 +31,13 @@
     readonly end: number;
   }
 
+  interface Reading {
+    readonly frame: Frame;
+    readonly fraction: number;
+    readonly isLong: boolean;
+    readonly handleLength: number;
+  }
+
   let {
     total,
     letterAt,
@@ -44,6 +51,7 @@
   let scroller: Element | undefined;
   let frame = $state<Frame | undefined>();
   let fraction = $state(0);
+  let handleLength = $state(0);
   let isLong = $state(false);
   let grabbedAt = $state<number | undefined>();
   let letter = $state<string | undefined>();
@@ -51,6 +59,8 @@
   let hasFadedAway = $state(true);
   let isPointerDown = false;
   let isMovedByPerson = false;
+  let awaitingFrame: Reading | undefined;
+  let showing: number | undefined;
   let resting: ReturnType<typeof setTimeout> | undefined;
   const isShown = $derived(isScrolling || grabbedAt !== undefined);
   const androidPhone = new AndroidPhone();
@@ -60,9 +70,15 @@
   const handleTop = $derived(
     frame === undefined
       ? 0
-      : frame.top +
-          fraction * Math.max(0, frame.height - (handle?.offsetHeight ?? 0)),
+      : onAWholePixel(
+          frame.top + fraction * Math.max(0, frame.height - handleLength),
+        ),
   );
+
+  /** A transform draws between the screen's pixels, which would soften the handle's edges. */
+  function onAWholePixel(px: number): number {
+    return Math.round(px * devicePixelRatio) / devicePixelRatio;
+  }
 
   $effect(() => {
     if (total !== undefined) {
@@ -80,9 +96,15 @@
     }
   });
 
-  function follow(): void {
+  $effect(() => {
+    if (handle !== null) {
+      handleLength = handle.offsetHeight;
+    }
+  });
+
+  function read(): Reading | undefined {
     if (scroller === undefined || anchor === null) {
-      return;
+      return undefined;
     }
     const range = scroller.scrollHeight - scroller.clientHeight;
     const box = scroller.getBoundingClientRect();
@@ -94,23 +116,52 @@
       Math.max(0, coversTop),
       scroller.clientHeight * MOST_OF_THE_SCREEN_ABOVE_THE_TRACK,
     );
-    isLong =
-      scroller.scrollHeight >= scroller.clientHeight * SCREENS_FOR_A_HANDLE;
-    if (grabbedAt === undefined) {
-      fraction = range <= 0 ? 0 : scroller.scrollTop / range;
-    }
     const underBar = Math.max(
       0,
       dockedBarRoom() - (window.innerHeight - (top + scroller.clientHeight)),
     );
-    const measured = {
-      top: top + aboveTrack,
-      height: scroller.clientHeight - aboveTrack - underBar,
-      end: isPage ? 0 : document.documentElement.clientWidth - box.right,
+    return {
+      frame: {
+        top: top + aboveTrack,
+        height: scroller.clientHeight - aboveTrack - underBar,
+        end: isPage ? 0 : document.documentElement.clientWidth - box.right,
+      },
+      fraction: range <= 0 ? 0 : scroller.scrollTop / range,
+      isLong:
+        scroller.scrollHeight >= scroller.clientHeight * SCREENS_FOR_A_HANDLE,
+      handleLength: handle?.offsetHeight ?? 0,
     };
-    if (frame === undefined || !isSameFrame(frame, measured)) {
-      frame = measured;
+  }
+
+  function show(reading: Reading): void {
+    isLong = reading.isLong;
+    handleLength = reading.handleLength;
+    if (grabbedAt === undefined) {
+      fraction = reading.fraction;
     }
+    if (frame === undefined || !isSameFrame(frame, reading.frame)) {
+      frame = reading.frame;
+    }
+  }
+
+  function follow(): void {
+    awaitingFrame = undefined;
+    const reading = read();
+    if (reading !== undefined) {
+      show(reading);
+    }
+  }
+
+  /** Every other listener told of a scroll reads the page too, so the handle moves only in the frame that follows them. */
+  function followScroll(): void {
+    awaitingFrame = read();
+    showing ??= requestAnimationFrame(() => {
+      showing = undefined;
+      if (awaitingFrame !== undefined) {
+        show(awaitingFrame);
+        awaitingFrame = undefined;
+      }
+    });
   }
 
   function isSameFrame(shown: Frame, measured: Frame): boolean {
@@ -280,7 +331,7 @@
     ) {
       return;
     }
-    const travel = frame.height - handle.offsetHeight;
+    const travel = frame.height - handleLength;
     const next = Math.min(
       1,
       Math.max(0, (event.clientY - grabbedAt - frame.top) / travel),
@@ -310,7 +361,7 @@
     held.setAttribute("data-fast-scroll", "");
     follow();
     const target = scroller === document.scrollingElement ? document : scroller;
-    target.addEventListener("scroll", follow, { passive: true });
+    target.addEventListener("scroll", followScroll, { passive: true });
     const stopFollowingPerson = followPersonOn(target);
     window.addEventListener("resize", follow, { passive: true });
     const stopFollowingMoves = MOVES_ENDING.map((ending) =>
@@ -334,7 +385,10 @@
       held.removeAttribute("data-fast-scroll");
       stopFollowingPlacement();
       stopFollowingLength?.();
-      target.removeEventListener("scroll", follow);
+      target.removeEventListener("scroll", followScroll);
+      if (showing !== undefined) {
+        cancelAnimationFrame(showing);
+      }
       stopFollowingPerson();
       window.removeEventListener("resize", follow);
       for (const stop of stopFollowingMoves) {
@@ -351,11 +405,11 @@
     data-fast-scroll-handle
     aria-hidden="true"
     class={[
-      "fixed z-series-bar flex cursor-grab touch-none justify-end block-native-fast-scroll-thumb-length inline-fast-scroll-hit android:max-medium:transition-opacity android:max-medium:duration-fade android:max-medium:ease-out",
+      "fixed inset-bs-none z-series-bar flex cursor-grab touch-none justify-end block-native-fast-scroll-thumb-length inline-fast-scroll-hit android:max-medium:transition-opacity android:max-medium:duration-fade android:max-medium:ease-out",
       !isShown && "android:max-medium:opacity-0",
       !isShown && hasFadedAway && "android:max-medium:invisible",
     ]}
-    style:inset-block-start="{handleTop}px"
+    style:transform="translateY({handleTop}px)"
     style:inset-inline-end="{frame.end + edgeGap}px"
     onpointerdown={grab}
     onpointermove={drag}
@@ -378,8 +432,8 @@
     <span
       data-fast-scroll-letter
       aria-hidden="true"
-      class="fixed z-series-bar mbs-native-fast-scroll-letter-lift flex items-center justify-center rounded-native-fast-scroll-letter bg-native-fast-scroll-letter text-title font-bold text-native-on-fast-scroll-letter block-native-fast-scroll-letter inline-native-fast-scroll-letter android:text-native-large-title/native-large-title android:font-native-large-title android:tracking-native-large-title android:max-medium:text-native-fast-scroll-letter-type/native-fast-scroll-letter-type android:max-medium:font-native-fast-scroll-letter-type android:max-medium:tracking-native-fast-scroll-letter-type"
-      style:inset-block-start="{handleTop}px"
+      class="fixed inset-bs-none z-series-bar mbs-native-fast-scroll-letter-lift flex items-center justify-center rounded-native-fast-scroll-letter bg-native-fast-scroll-letter text-title font-bold text-native-on-fast-scroll-letter block-native-fast-scroll-letter inline-native-fast-scroll-letter android:text-native-large-title/native-large-title android:font-native-large-title android:tracking-native-large-title android:max-medium:text-native-fast-scroll-letter-type/native-fast-scroll-letter-type android:max-medium:font-native-fast-scroll-letter-type android:max-medium:tracking-native-fast-scroll-letter-type"
+      style:transform="translateY({handleTop}px)"
       style:inset-inline-end="calc({frame.end + edgeGap}px +
       var(--spacing-fast-scroll-hit))"
     >
