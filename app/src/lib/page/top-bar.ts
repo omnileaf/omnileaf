@@ -21,7 +21,7 @@ export const NATIVE_TOP_BAR = {
     "text-native-collection-count/native-collection-count font-native-collection-count tracking-native-collection-count",
   barButton: `shrink-0 rounded-full bg-native-bar-button font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target ${ANDROID_BAR_BUTTON}`,
   barButtonRow:
-    "flex shrink-0 items-center gap-md *:shrink-0 *:rounded-full *:bg-native-bar-button *:font-native-bar-button *:text-native-on-bar-button *:shadow-native-bar-button-lift *:block-native-target *:inline-native-target ios:*:backdrop-blur-ios android:gap-none android:*:mx-xs android:*:block-native-button android:*:inline-native-button *:native-target",
+    "flex shrink-0 items-center gap-md ios:max-medium:min-block-native-target *:shrink-0 *:rounded-full *:bg-native-bar-button *:font-native-bar-button *:text-native-on-bar-button *:shadow-native-bar-button-lift *:block-native-target *:inline-native-target ios:*:backdrop-blur-ios android:gap-none android:*:mx-xs android:*:block-native-button android:*:inline-native-button *:native-target",
   edge: "border-be-(length:--native-spacing-hairline)",
   scrolled:
     "border-native-top-bar-scrolled-edge bg-native-top-bar-scrolled backdrop-blur-ios",
