@@ -1,4 +1,5 @@
 use std::{
+    collections::{HashMap, HashSet},
     fmt,
     ops::ControlFlow,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -190,18 +191,21 @@ impl PanelPreviews {
         })
     }
 
-    /// Looks again at every book a crop is being made of, or whose crop could still leave the app or be read by another one. Breaks off when there is none, and when one is veiled further than before, which takes everything back and runs `veiled`.
+    /// Looks again at every book a crop is being made of, or whose crop could still leave the app or be read by another one. Breaks off when there is none, and when one is veiled further than before, which takes everything back and runs `veiled`. Other threads may use the previews while `veil_of` reads, and whoever begins a crop of another book meanwhile looks at that book again once it has begun.
     pub fn follow_veils(
         &self,
         veil_of: impl Fn(BookId) -> Option<Veil>,
         veiled: impl FnOnce(),
     ) -> ControlFlow<()> {
+        let books = self.books_to_look_at();
+        let veils: HashMap<_, _> = books.map(|book| (book, veil_of(book))).collect();
         let mut slot = self.slot();
-        slot.drop_expired(Instant::now());
         let (mut is_watching, mut is_veiled) = (false, false);
         for seen in slot.seen_books() {
             is_watching = true;
-            is_veiled |= seen.is_veiled_further(veil_of(seen.book));
+            is_veiled |= veils
+                .get(&seen.book)
+                .is_some_and(|veil| seen.is_veiled_further(*veil));
         }
         if is_veiled {
             slot.hide();
@@ -213,6 +217,13 @@ impl PanelPreviews {
         } else {
             ControlFlow::Break(())
         }
+    }
+
+    fn books_to_look_at(&self) -> impl Iterator<Item = BookId> + use<> {
+        let mut slot = self.slot();
+        slot.drop_expired(Instant::now());
+        let books: HashSet<_> = slot.seen_books().map(|seen| seen.book).collect();
+        books.into_iter()
     }
 
     pub fn live(&self, token: &str) -> Option<Arc<Preview>> {
@@ -303,13 +314,23 @@ impl Drop for Capture<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::RefCell, time::Duration};
+    use std::{
+        cell::RefCell,
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        },
+        thread,
+        time::Duration,
+    };
 
     use omnileaf_engine::{CropTurn, PanelCrop, PanelCropSize, PanelRect};
 
     use super::*;
 
     const LIFETIME: Duration = Duration::from_secs(60);
+    const ANSWER_LIMIT: Duration = Duration::from_secs(5);
+    const ANOTHER_PAGE: &str = "page/v1/0190a3e4-0000-8000-8000-000000000003/1/0";
 
     fn source(generation: u32) -> PagePanelCropRequest {
         PagePanelCropRequest {
@@ -545,6 +566,72 @@ mod tests {
         assert_eq!(ends(&[Veil::Shown, Veil::Absent]), [false, true]);
         assert_eq!(ends(&[Veil::Blurred]), [true]);
         assert_eq!(ends(&[Veil::LeftOut]), [true]);
+    }
+
+    #[test]
+    fn the_preview_answers_while_the_veils_are_read() {
+        let previews = cropped_while(Veil::Shown);
+        let answers = AtomicBool::new(false);
+
+        thread::scope(|scope| {
+            let _ = previews.follow_veils(
+                |_| {
+                    let (answered, answer) = mpsc::channel();
+                    let previews = &previews;
+                    scope.spawn(move || answered.send(previews.live("approved").is_some()));
+                    let is_live = answer.recv_timeout(ANSWER_LIMIT);
+                    answers.store(is_live == Ok(true), Ordering::Relaxed);
+                    Some(Veil::Shown)
+                },
+                || (),
+            );
+        });
+
+        assert!(answers.into_inner());
+    }
+
+    #[test]
+    fn a_share_made_while_the_veils_are_read_is_ended_with_them() {
+        let previews = cropped_while(Veil::Shown);
+        let mut has_ended = false;
+
+        let _ = previews.follow_veils(
+            |_| {
+                previews.share("approved", Instant::now() + LIFETIME);
+                previews.finish("approved");
+                Some(Veil::Blurred)
+            },
+            || has_ended = true,
+        );
+
+        assert!(has_ended);
+        assert_eq!(watched(&previews), []);
+    }
+
+    #[test]
+    fn a_crop_of_another_book_begun_while_the_veils_are_read_goes_on_being_watched() {
+        let previews = PanelPreviews::default();
+        let shared = SeenBook {
+            book: opening(3).book,
+            veil: Veil::Shown,
+        };
+        previews.watch_left_over(shared, Instant::now() + LIFETIME);
+        let another = PagePanelCropRequest {
+            path: ANOTHER_PAGE.parse().unwrap(),
+            ..source(3)
+        };
+        let crop = RefCell::new(None);
+
+        let flow = previews.follow_veils(
+            |_| {
+                *crop.borrow_mut() = previews.begin(another, Veil::Blurred);
+                Some(Veil::Shown)
+            },
+            || (),
+        );
+
+        assert_eq!(flow, ControlFlow::Continue(()));
+        assert!(crop.into_inner().unwrap().approve(preview("another")));
     }
 
     #[test]
