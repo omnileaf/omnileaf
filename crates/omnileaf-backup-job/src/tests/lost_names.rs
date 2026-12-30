@@ -264,3 +264,18 @@ async fn a_new_backup_its_folder_gave_another_name_is_deleted_now_or_by_a_later_
         assert!(library.record().unfinished.is_empty());
     }
 }
+
+#[tokio::test]
+async fn a_copy_made_before_a_restore_inside_the_app_gets_its_lost_name_again() {
+    let (library, scratch) = keeping_three("copy-lost-name-inside").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let bytes = backup_of(&library).await;
+    let copy = keep_copy_at(&library, &NoHomeFolders, FIRST_RUN_MS, &bytes).unwrap();
+    let inside = library.path().join(PRIVATE_FOLDER);
+    lose_name(&inside, &copy.file);
+
+    run_at(&library, &home, FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(copy.place, BackupPlace::InsideApp);
+    assert_eq!(names_in(&inside), [copy.file]);
+}

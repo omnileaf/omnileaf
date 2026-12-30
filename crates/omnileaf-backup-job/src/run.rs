@@ -671,6 +671,9 @@ impl Run<'_> {
         target: &mut Target<'_>,
         private: &PathFolder,
     ) -> io::Result<()> {
+        if let Some(mut kept_inside) = Target::inside(private) {
+            self.finish_naming(&mut kept_inside);
+        }
         let inside: Vec<KeptBackup> = self
             .record
             .written_in(BackupPlace::InsideApp, None)
@@ -678,9 +681,6 @@ impl Run<'_> {
             .collect();
         if inside.is_empty() {
             return Ok(());
-        }
-        if let Some(mut kept_inside) = Target::inside(private) {
-            self.finish_naming(&mut kept_inside);
         }
         self.settle_unfinished(target);
         target.files = target.folder.files()?;
