@@ -6,6 +6,8 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesPassed,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
   test,
 } from "./fixtures.ts";
 import { jump, openJump } from "./jump-to-page.ts";
@@ -82,8 +84,8 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     hasTouch,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await setTextScale(page, LARGEST_TEXT_SCALE);
     await openReader(page);
-    await page.addStyleTag({ content: "html { font-size: 200%; }" });
     const more = page.getByRole("button", { name: READER_MORE });
     const action = page
       .getByRole("menuitem", { name: "Jump to page" })

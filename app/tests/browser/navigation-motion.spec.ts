@@ -4,8 +4,10 @@ import {
   boxOf,
   EXPANDED_MIN_WIDTH,
   expect,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  setAndroidFontSize,
   settle,
   test,
   testOnlyInItsWebview,
@@ -109,7 +111,6 @@ const FINGER = { pointerType: "touch", isPrimary: true } as const;
 const HAND_OVER_FRAMES = 40;
 
 const HALFWAY = "0.5";
-const DOUBLED_ROOT_FONT = ":root { font-size: 200% !important; }";
 const SAME_PIXEL_TOLERANCE = 2;
 
 interface Motion {
@@ -1572,15 +1573,13 @@ test.describe("on Android", () => {
     expect(furthest).toBeLessThanOrEqual(SAME_PIXEL_TOLERANCE);
   });
 
-  test("centres the icon's glyphs in their box when the root font grows", async ({
+  test("centres the icon's glyphs in their box at the phone's largest font size", async ({
     page,
+    isMobile,
   }) => {
-    test.skip(
-      viewportOf(page).width >= EXPANDED_MIN_WIDTH,
-      "bar and rail only",
-    );
+    test.skip(!isMobile, "only a mobile Chromium zooms the type");
     await page.goto("/");
-    await page.addStyleTag({ content: DOUBLED_ROOT_FONT });
+    await setAndroidFontSize(page, LARGEST_TEXT_SCALE);
     const icon = tab(page, "Browse").locator('[data-slot="navigation-icon"]');
 
     const offsets = await centreOffset(icon);

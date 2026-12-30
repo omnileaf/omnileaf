@@ -510,16 +510,31 @@ export async function setTextScale(page: Page, scale: number): Promise<void> {
   );
 }
 
-/** Android's web view draws the phone's font size as a text zoom, which a larger root font stands in for here. */
-export async function zoomTextLikeAndroid(
+/** Sets the phone's font size, which Android's web view draws as a zoom of the type alone and only a mobile Chromium imitates. */
+export async function setAndroidFontSize(
   page: Page,
   scale: number,
 ): Promise<void> {
-  await page.evaluate((systemScale) => {
-    const root = document.documentElement.style;
-    root.setProperty("--system-font-scale", String(systemScale));
-    root.fontSize = `${String(systemScale * 100)}%`;
+  await page.addStyleTag({
+    content: `html { text-size-adjust: ${String(scale * 100)}%; }`,
+  });
+  const drawnScale = await page.evaluate((systemScale) => {
+    document.documentElement.style.setProperty(
+      "--system-font-scale",
+      String(systemScale),
+    );
+    const widthOf = (adjust: string): number => {
+      const probe = document.createElement("span");
+      probe.textContent = "Text";
+      probe.style.cssText = `position: fixed; font-size: 100px; text-size-adjust: ${adjust};`;
+      document.body.append(probe);
+      const { width } = probe.getBoundingClientRect();
+      probe.remove();
+      return width;
+    };
+    return widthOf("inherit") / widthOf("100%");
   }, scale);
+  expect(drawnScale, "the browser zooms the type").toBeCloseTo(scale, 1);
   await framesPassed(page);
 }
 

@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, settle, test as base } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  settle,
+  test as base,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   pressControl,
@@ -199,10 +207,10 @@ for (const example of cases) {
 test(
   "replays with keyboard and touch at large text sizes",
   { tag: "@native" },
-  async ({ page }, info) => {
+  async ({ page, platform }, info) => {
+    await setTextScale(page, LARGEST_TEXT_SCALE);
     await servePages(page);
     await page.goto(`/read/${BOOK_ID}`);
-    await page.addStyleTag({ content: "html { font-size: 200%; }" });
     const settings = await openSettings(page);
     const replay = await replayButton(settings);
     const preview = settings.locator(PREVIEW);
@@ -217,11 +225,9 @@ test(
     if (info.project.use.hasTouch === true) {
       await replay.tap();
       expect(await shownMiniature(preview)).toBe("start");
-      expect(
-        await replay.evaluate(
-          (button) => button.getBoundingClientRect().height,
-        ),
-      ).toBeGreaterThanOrEqual(44);
+    }
+    if (platform !== undefined) {
+      expect((await boxOf(replay)).height).toBeGreaterThanOrEqual(44);
     }
   },
 );

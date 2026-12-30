@@ -12,7 +12,9 @@ import {
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
+  setTextScale,
   settle,
   test,
   viewportOf,
@@ -290,10 +292,10 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     page,
     platform,
   }) => {
+    await setTextScale(page, LARGEST_TEXT_SCALE);
     await openBook(page);
     await page.locator("html").evaluate((html) => {
       html.setAttribute("dir", "rtl");
-      html.style.fontSize = "200%";
     });
     await openNotes(page);
     const note = noteAt(page, 1);
