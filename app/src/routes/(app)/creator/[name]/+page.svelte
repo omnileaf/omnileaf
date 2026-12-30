@@ -193,7 +193,9 @@
     subtitle={countLine(data.series.series)}
   />
 {:else}
-  <header class="-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs">
+  <header
+    class="-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs narrow-desktop:-mbs-md narrow-desktop:pbe-md"
+  >
     {#if isOnPhone || isAndroid}
       <a
         href={back.href}
