@@ -90,6 +90,17 @@ function pickedTiles(page: Page): Locator {
   return page.locator("main").getByRole("checkbox", { checked: true });
 }
 
+/** The height of each part and how far down it starts from the first of them. */
+function placesOf(parts: Locator): Promise<{ top: number; height: number }[]> {
+  return parts.evaluateAll((elements) => {
+    const boxes = elements.map((element) => element.getBoundingClientRect());
+    return boxes.map(({ top, height }) => ({
+      top: top - (boxes[0]?.top ?? 0),
+      height,
+    }));
+  });
+}
+
 function style(locator: Locator, property: string): Promise<string> {
   return locator.evaluate(
     (element, name) => getComputedStyle(element).getPropertyValue(name),
@@ -590,3 +601,52 @@ test.describe("a long Library on an Android tablet", { tag: "@native" }, () => {
     await expect(watched).toBeInViewport();
   });
 });
+
+for (const viewport of [UPRIGHT, { width: 820, height: 1180 }] as const) {
+  for (const [lines, ending] of [
+    ["one-line", ""],
+    ["two-line", " With a Long Name That Takes Two Lines"],
+  ] as const) {
+    test.describe(
+      `${lines} names in a Library ${String(viewport.width)} wide on an Android tablet`,
+      { tag: "@native" },
+      () => {
+        testOnlyInItsWebview("android");
+        const series = sampleSeries(18).map((one) => ({
+          ...one,
+          title: `${one.title}${ending}`,
+        }));
+        test.use({
+          platform: "android",
+          viewport,
+          backend: {
+            ...libraryWith({}),
+            librarySeries: () => ({ series, next: null }),
+            librarySeriesCount: () => series.length,
+          },
+        });
+
+        test("keep their height and the space between rows with none, one and all of a row picked", async ({
+          page,
+        }) => {
+          await openLibrary(page);
+          await choose(page, []);
+          const choices = page.locator("main").getByRole("checkbox");
+          const unpicked = await placesOf(choices);
+          const inARow = unpicked.filter(({ top }) => top === 0).length;
+
+          for (let index = inARow; index < 2 * inARow; index += 1) {
+            await choices.nth(index).click();
+            await expect(pickedTiles(page)).toHaveCount(index - inARow + 1);
+            await settle(page.locator("main"));
+
+            for (const [at, place] of (await placesOf(choices)).entries()) {
+              expect(place.top).toBeCloseTo(unpicked[at]?.top ?? NaN, 1);
+              expect(place.height).toBeCloseTo(unpicked[at]?.height ?? NaN, 1);
+            }
+          }
+        });
+      },
+    );
+  }
+}
