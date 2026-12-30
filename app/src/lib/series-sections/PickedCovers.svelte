@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { on } from "svelte/events";
 
   import { beforeNavigate } from "$app/navigation";
@@ -18,6 +18,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
+  import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -39,6 +40,7 @@
 
   import SectionCovers from "./SectionCovers.svelte";
   import {
+    keyAfterRemoval,
     type PickKey,
     pickedBooksIn,
     pickKeysOf,
@@ -98,6 +100,7 @@
   );
   let outcome: Outcome = $state({ kind: "none" });
   let area: HTMLElement | undefined = $state();
+  let section: HTMLElement | undefined = $state();
   let bar: HTMLElement | undefined = $state();
   let topBar: HTMLElement | undefined = $state();
   let pickedCount = $state<HTMLElement | null>(null);
@@ -113,7 +116,10 @@
           ? { kind: "none" }
           : shown;
     },
-    onRemoved: end,
+    onRemoved: () => {
+      focusOnceClosed = stayingAfterRemoval;
+      return end();
+    },
   });
   const pickedBookmark: BookmarkAction = $derived({
     isBookmarking: bookmarkToggleOf(pickedBookList).isBookmarking,
@@ -152,6 +158,9 @@
   });
 
   let focusedTile: string | undefined;
+  let stayingAfterRemoval: PickKey | "none" | undefined;
+  let focusOnceClosed: PickKey | "none" | undefined;
+  let hasRemovedEveryCover = false;
 
   function noteTile({ target }: Event): void {
     const cover =
@@ -192,6 +201,52 @@
       coverLinkToFocus()?.focus();
     }
   }
+
+  function coverStayingNearby(): PickKey | undefined {
+    const isGoing = (key: PickKey) => selection.has(key);
+    const keys = pickKeysOf(tiles);
+    const going = keys.filter(isGoing);
+    const from = going.find((key) => key === focusedTile) ?? going.at(-1);
+    return from === undefined
+      ? undefined
+      : keyAfterRemoval(keys, from, isGoing);
+  }
+
+  async function removePicked(deleteFiles: boolean): Promise<void> {
+    stayingAfterRemoval = coverStayingNearby() ?? "none";
+    await picks.remove(deleteFiles);
+  }
+
+  function sectionToFocus(): HTMLElement | null | undefined {
+    return area?.closest<HTMLElement>('[role="tabpanel"]') ?? section;
+  }
+
+  async function focusAfterRemoval(event: Event): Promise<void> {
+    const staying = focusOnceClosed;
+    if (staying === undefined) {
+      return;
+    }
+    focusOnceClosed = undefined;
+    event.preventDefault();
+    await tick();
+    if (staying === "none") {
+      hasRemovedEveryCover = true;
+      sectionToFocus()?.focus();
+      return;
+    }
+    focusedTile = staying;
+    (coverLinkToFocus() ?? sectionToFocus())?.focus();
+  }
+
+  onDestroy(() => {
+    if (hasRemovedEveryCover) {
+      void tick().then(() => {
+        if (document.activeElement === document.body) {
+          focusPageHeading({ preventScroll: true });
+        }
+      });
+    }
+  });
 
   async function pickAll(): Promise<void> {
     if (picks.removing !== undefined) {
@@ -322,7 +377,12 @@
   onfocusin={noteTile}
   {@attach notesTouchedTile}
 >
-  <div class="relative" {@attach dragSelect.attach}>
+  <div
+    bind:this={section}
+    tabindex="-1"
+    class="relative"
+    {@attach dragSelect.attach}
+  >
     <SectionCovers {...covers} {tiles} {selection} />
     {#if dragSelect.box !== undefined}
       <DragBox box={dragSelect.box} />
@@ -382,10 +442,13 @@
     targets={picks.removing}
     isBusy={picks.isRemoving}
     onConfirm={(deleteFiles: boolean) => {
-      void picks.remove(deleteFiles);
+      void removePicked(deleteFiles);
     }}
     onCancel={() => {
       picks.keepBooks();
+    }}
+    onCloseAutoFocus={(event: Event) => {
+      void focusAfterRemoval(event);
     }}
   />
   <p

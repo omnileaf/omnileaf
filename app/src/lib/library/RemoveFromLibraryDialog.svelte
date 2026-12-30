@@ -23,11 +23,13 @@
     isBusy,
     onConfirm,
     onCancel,
+    onCloseAutoFocus,
   }: {
     targets: readonly RemovalTarget[] | undefined;
     isBusy: boolean;
     onConfirm: (deleteFiles: boolean) => void;
     onCancel: () => void;
+    onCloseAutoFocus?: ((event: Event) => void) | undefined;
   } = $props();
 
   let deleteFiles = $state(false);
@@ -71,6 +73,7 @@
     onConfirm(deleteFiles);
   }}
   {onCancel}
+  {...onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus }}
 >
   {#if wording !== undefined}
     <p>{wording.summary}</p>

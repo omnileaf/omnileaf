@@ -12,6 +12,7 @@ import { book } from "./book-fixture.ts";
 import SeriesBooksHarness from "./SeriesBooksHarness.svelte";
 
 const DESKTOP = { width: 1280, height: 800 } as const;
+const PHONE = { width: 412, height: 915 } as const;
 const BOOKS = [book(1), book(2), book(3)];
 
 beforeEach(() => {
@@ -62,6 +63,18 @@ async function askAboutFirstRow(): Promise<void> {
   await expect.element(question()).toBeVisible();
 }
 
+test("gives the focus to the table's select all box once the picked books are removed", async () => {
+  await showBooks("linux", DESKTOP);
+  await askAboutFirstRow();
+
+  await question().getByRole("button", { name: "Remove", exact: true }).click();
+
+  await expect.element(question()).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("checkbox", { name: "Select all" }))
+    .toHaveFocus();
+});
+
 test("picks no more books from the keyboard while it asks about removing", async () => {
   await showBooks("linux", DESKTOP);
   await askAboutFirstRow();
@@ -72,4 +85,19 @@ test("picks no more books from the keyboard while it asks about removing", async
   await expect.element(question()).not.toBeInTheDocument();
   await expect.element(rowBoxes().nth(0)).toBeChecked();
   await expect.element(rowBoxes().nth(1)).not.toBeChecked();
+});
+
+test("gives the focus to the list's heading once a phone removes a book from its sheet", async () => {
+  await showBooks("android", PHONE);
+  await page.getByRole("button", { name: /^More/ }).first().click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Delete/ })
+    .click();
+  await expect.element(question()).toBeVisible();
+
+  await question().getByRole("button", { name: "Remove", exact: true }).click();
+
+  await expect.element(question()).not.toBeInTheDocument();
+  await expect.element(page.getByRole("heading", { level: 2 })).toHaveFocus();
 });

@@ -80,6 +80,18 @@ async function pick(first: number, ...others: number[]): Promise<void> {
   }
 }
 
+async function removePicked(): Promise<void> {
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await question().getByRole("button", { name: "Remove", exact: true }).click();
+  await expect.element(question()).not.toBeInTheDocument();
+}
+
+function focusedCover(): string | undefined {
+  return document.activeElement
+    ?.closest("li")
+    ?.textContent.match(/Volume \d/)?.[0];
+}
+
 for (const [screen, size] of [
   ["a phone", PHONE],
   ...WIDER_THAN_A_PHONE,
@@ -227,3 +239,42 @@ test("picks no more covers from the keyboard while it asks about removing", asyn
     await expect.element(pickBoxes().nth(other)).not.toBeChecked();
   }
 });
+
+for (const [picked, next, place] of [
+  [[0, 1], "Volume 3", "the cover after the removed ones"],
+  [[3], "Volume 3", "the cover before when the last one is removed"],
+  [[2, 0], "Volume 2", "the cover after the one picked last"],
+] as const) {
+  for (const [screen, size] of [
+    ["a phone", PHONE],
+    ["a tablet", TABLET],
+  ] as const) {
+    test(`gives the focus to ${place} on ${screen}`, async () => {
+      await page.viewport(size.width, size.height);
+      await render(PickedCoversHarness, { books: VOLUMES });
+      const [first, ...others] = picked;
+      await pick(first, ...others);
+
+      await removePicked();
+
+      await expect.poll(focusedCover).toBe(next);
+    });
+  }
+}
+
+test("gives the focus to the section when every cover in it is removed", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await render(PickedCoversHarness, { books: VOLUMES, shown: "unread" });
+  await pick(0, 1, 2, 3);
+
+  await removePicked();
+
+  await expect
+    .poll(() => document.activeElement?.contains(coversList()))
+    .toBe(true);
+  expect(document.activeElement).not.toBe(document.body);
+});
+
+function coversList(): Element {
+  return page.getByRole("list", { name: "Volumes" }).element();
+}
