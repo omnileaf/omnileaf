@@ -856,28 +856,29 @@ async function drawAwayTiles(
   return { said, tile };
 }
 
-test("keeps a volume that isn't connected from opening on an Android phone", async () => {
-  const { said, tile } = await drawAwayTiles(
-    "android",
-    ANDROID_PHONE_WINDOW,
-    PHONE_BOOKS_COLUMN,
-  );
-  const opener = page.getByRole("button", {
-    name: "Volume 1 Read Not connected",
-  });
+for (const [where, window, booksColumn] of [
+  ["an Android phone", ANDROID_PHONE_WINDOW, PHONE_BOOKS_COLUMN],
+  ["an Android tablet", { width: 900, height: 1200 }, 868],
+] as const) {
+  test(`keeps a volume that isn't connected from opening on ${where}`, async () => {
+    const { said, tile } = await drawAwayTiles("android", window, booksColumn);
+    const opener = page.getByRole("button", {
+      name: "Volume 1 Read Not connected",
+    });
 
-  await opener.click();
+    await opener.click();
 
-  expect({
-    said,
-    opener: opener.element().tagName,
-    readerLinks: tile.querySelectorAll('a[href^="/read/"]').length,
-  }).toEqual({
-    said: ["Volume 1"],
-    opener: "BUTTON",
-    readerLinks: 0,
+    expect({
+      said,
+      opener: opener.element().tagName,
+      readerLinks: tile.querySelectorAll('a[href^="/read/"]').length,
+    }).toEqual({
+      said: ["Volume 1"],
+      opener: "BUTTON",
+      readerLinks: 0,
+    });
   });
-});
+}
 
 function drawnOpacity(element: Element, within: Element): number {
   let opacity = 1;
@@ -958,13 +959,13 @@ for (const [where, window] of [
   });
 }
 
-for (const [platform, where, window] of [
-  ["ios", "an iPhone", { width: 390, height: 844 }],
-  ["android", "an Android tablet", { width: 900, height: 1200 }],
+for (const [where, window] of [
+  ["an iPhone", { width: 390, height: 844 }],
+  ["an iPad", { width: 834, height: 1194 }],
 ] as const) {
   test(`keeps opening a volume that isn't connected on ${where}`, async () => {
     const { said, tile } = await drawAwayTiles(
-      platform,
+      "ios",
       window,
       window.width - 32,
     );
