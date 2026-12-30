@@ -3,9 +3,7 @@
   import type { Component } from "svelte";
 
   import type { IconName } from "#lib/icons/names.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
-
-  import { androidGlyphWidth } from "./android-glyph-width.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
 
   let {
     lucide: Lucide,
@@ -16,11 +14,7 @@
     name: IconName;
   } = $props();
 
-  const width =
-    currentPlatform() === "android" ? androidGlyphWidth() : undefined;
-  const isAndroidPhone = $derived(
-    width !== undefined && phoneOf("android", width.current) === "android",
-  );
+  const isAndroid = currentPlatform() === "android";
   const LUCIDE_SIZE = 24;
   const PASSED_ON = /^(?:aria-|data-|on)|^(?:id|role|title|style|tabindex)$/u;
   const NAMING = /^aria-(?!hidden$)|^(?:role|title)$/u;
@@ -46,7 +40,7 @@
   );
 </script>
 
-{#if isAndroidPhone}
+{#if isAndroid}
   <span
     {...passedOn}
     data-icon={name}

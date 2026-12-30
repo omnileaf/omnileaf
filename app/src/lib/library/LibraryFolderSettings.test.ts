@@ -2498,7 +2498,7 @@ test("keeps the Android tonal circle tile on the home folder at tablet width", a
   const tile = home.element().querySelector("span[aria-hidden=true]");
   const style = tile ? getComputedStyle(tile) : undefined;
 
-  expect(home.element().querySelector("[data-icon=hard-drive]")).toBeNull();
+  expect(tile?.querySelector("[data-icon=hard-drive]")).not.toBeNull();
   expect(style?.borderRadius).not.toBe("0px");
   expect(style?.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   expect(style?.borderTopColor).toBe("rgba(0, 0, 0, 0)");

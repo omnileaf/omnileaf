@@ -167,7 +167,7 @@ test("draws Try again outlined in the muted ink and Next page filled, both 40px 
   ]);
 });
 
-test("keeps a page that can't be shown as it was on an Android tablet", async () => {
+test("draws a page that can't be shown with Material's icons on an Android tablet", async () => {
   const screen = await showProblem(
     { failedPage: FAILED_PAGE },
     "android",
@@ -176,8 +176,8 @@ test("keeps a page that can't be shown as it was on an Android tablet", async ()
 
   const tryAgain = screen.getByRole("button", { name: "Try again" }).element();
 
-  expect(tryAgain.querySelector("svg")).not.toBeNull();
-  expect(tryAgain.querySelector("[data-icon]")).toBeNull();
+  expect(tryAgain.querySelector("svg")).toBeNull();
+  expect(tryAgain.querySelector("[data-icon=refresh-cw]")).not.toBeNull();
 });
 
 test("shows a page that can't be shown with a 41px accent icon and semibold words on an iPhone", async () => {

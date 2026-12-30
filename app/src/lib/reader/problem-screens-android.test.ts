@@ -477,14 +477,16 @@ test("draws a damaged book's actions with the Material icons on an Android phone
   }
 });
 
-test("keeps a damaged book's drawn action icons on an Android tablet", async () => {
+test("draws a damaged book's actions with the Material icons on an Android tablet", async () => {
   await onAndroid(TABLET);
   const screen = await damaged(() => undefined);
 
   const read = screen.getByRole("button", { name: /^Read the \d+ pages/ });
 
-  expect(read.element().querySelector("svg")).not.toBeNull();
-  expect(read.element().querySelector("[data-icon]")).toBeNull();
+  expect(read.element().querySelector("svg")).toBeNull();
+  expect(
+    read.element().querySelector('[data-icon="book-open"]'),
+  ).not.toBeNull();
 });
 
 test("draws an unreadable book's Show the file with the Material icon on an Android phone", async () => {
