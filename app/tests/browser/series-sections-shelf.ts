@@ -138,6 +138,10 @@ export class SectionShelf {
     this.#books = this.#books.filter((book) => book.section !== section);
   }
 
+  take(ids: readonly string[]): void {
+    this.#books = this.#books.filter(({ id }) => !ids.includes(id));
+  }
+
   #sections(): WireSection[] {
     const order = ["volumes", "chapters", "specials"] as const;
     return order

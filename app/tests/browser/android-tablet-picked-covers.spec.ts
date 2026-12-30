@@ -13,13 +13,14 @@ import {
   sidewaysOverflow,
   test,
 } from "./fixtures.ts";
-import { SectionShelf, volumes } from "./series-sections-shelf.ts";
-import { SERIES_ID } from "./series-shelf.ts";
+import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
+import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const NARROWEST = { width: 600, height: 960 };
 const UPRIGHT = { width: 820, height: 1180 };
 const SIDEWAYS = { width: 1180, height: 820 };
 const TABLETS = [UPRIGHT, SIDEWAYS];
+const PHONE_ON_ITS_SIDE = { width: 915, height: 412 };
 const CLEARED_BOOKMARKS_RECEIPT = 210;
 const ACTIONS = ["Mark read", "Mark unread", "Bookmark", "Delete"];
 const CLEAR = /^Clear the selection/u;
@@ -27,6 +28,7 @@ const CLEAR = /^Clear the selection/u;
 type RemovalTargets = Parameters<FakeBackend["removeFromLibrary"]>[0];
 
 let shelf = new SectionShelf([]);
+let shelvedIds: string[] = [];
 let removed: {
   readonly targets: RemovalTargets;
   readonly deleteFiles: boolean;
@@ -39,6 +41,7 @@ let isRemovalRefused = false;
 
 test.beforeEach(() => {
   shelf = new SectionShelf(volumes(1, 2, 3, 4));
+  shelvedIds = [0, 1, 2, 3].map((index) => shelf.idOf(index));
   removed = [];
   bookmarked = [];
   cleared = [];
@@ -91,6 +94,7 @@ test.use({
         });
       }
       removed = [...removed, { targets: [...targets], deleteFiles }];
+      shelf.take(targets.map(({ id }) => id));
       return { removedSeries: 0, removedBooks: targets.length, files: [] };
     },
   },
@@ -125,16 +129,28 @@ function question(page: Page): Locator {
   return page.getByRole("alertdialog", { name: "Remove from your library?" });
 }
 
+function volumeLink(page: Page, volume: number): Locator {
+  return covers(page).getByRole("link", {
+    name: new RegExp(`^Volume ${String(volume)}\\b`, "u"),
+  });
+}
+
+async function removePicked(page: Page): Promise<void> {
+  await action(page, "Delete").click();
+  await question(page).getByRole("button", { name: "Remove" }).click();
+  await expect(question(page)).toBeHidden();
+}
+
 function books(...volumesPicked: number[]): RemovalTargets {
-  return volumesPicked.map((volume) => ({
-    kind: "book",
-    id: shelf.idOf(volume - 1),
-  }));
+  return shelvedIds
+    .filter((_, index) => volumesPicked.includes(index + 1))
+    .map((id) => ({ kind: "book", id }));
 }
 
 async function pick(page: Page, first: number, ...others: number[]) {
   await page.goto("/");
   await page.goto(`/series/${SERIES_ID}`);
+  await covers(page).scrollIntoViewIfNeeded();
   await expect(covers(page).getByRole("listitem")).toHaveCount(4);
   await selectByLongPress(page, coverOf(page, first));
   for (const volume of others) {
@@ -203,6 +219,38 @@ for (const tablet of TABLETS) {
 
         await expect(question(page)).toBeHidden();
         expect(removed).toEqual([{ targets: books(2), deleteFiles: true }]);
+      });
+
+      for (const [place, picked, next] of [
+        ["after the removed ones", [1, 2], 3],
+        ["before the removed ones when they were the last", [3, 4], 2],
+      ] as const) {
+        test(`gives the focus to the cover ${place}`, async ({ page }) => {
+          const [first, ...others] = picked;
+          await pick(page, first, ...others);
+
+          await removePicked(page);
+
+          await expect(covers(page).getByRole("listitem")).toHaveCount(2);
+          await expect(volumeLink(page, next)).toBeFocused();
+        });
+      }
+
+      test("gives the focus to the series' name when its last cover goes with its tab", async ({
+        page,
+      }) => {
+        shelf = new SectionShelf([...volumes(1), ...chapters(2, 3)]);
+        await page.goto("/");
+        await page.goto(`/series/${SERIES_ID}`);
+        await expect(covers(page).getByRole("listitem")).toHaveCount(1);
+        await selectByLongPress(page, coverOf(page, 1));
+
+        await removePicked(page);
+
+        await expect(covers(page)).toHaveCount(0);
+        await expect(
+          page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+        ).toBeFocused();
       });
 
       for (const [way, leave] of [
@@ -320,6 +368,37 @@ test.describe(
         expect(await accessibilityViolations(page)).toEqual([]);
       });
     }
+  },
+);
+
+test.describe(
+  "picking a series' covers on an Android phone on its side",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: PHONE_ON_ITS_SIDE });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android phones");
+    });
+
+    test("offers Mark read, Mark unread, Bookmark and Delete, as on a tablet", async ({
+      page,
+    }) => {
+      await pick(page, 1);
+
+      for (const name of ACTIONS) {
+        await expect(action(page, name)).toBeInViewport({ ratio: 1 });
+      }
+    });
+
+    test("removes only the picked books once asked", async ({ page }) => {
+      await pick(page, 1, 3);
+
+      await removePicked(page);
+
+      expect(removed).toEqual([{ targets: books(1, 3), deleteFiles: false }]);
+      await expect(volumeLink(page, 4)).toBeFocused();
+    });
   },
 );
 

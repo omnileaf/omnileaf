@@ -399,6 +399,7 @@ const COVERS_SHOWN_ON = [
   { screen: "phone", size: { width: PHONE_WIDTH, height: 844 } },
   { screen: "tablet", size: { width: 820, height: 1180 } },
   { screen: "tablet held sideways", size: { width: 1180, height: 820 } },
+  { screen: "phone on its side", size: { width: 915, height: 412 } },
 ] as const;
 
 for (const { screen, size } of COVERS_SHOWN_ON) {
@@ -434,10 +435,17 @@ for (const { screen, size } of COVERS_SHOWN_ON) {
           .getByRole("listitem");
       }
 
+      async function scrollToCovers(page: Page): Promise<void> {
+        await page
+          .getByRole("list", { name: "Volumes" })
+          .scrollIntoViewIfNeeded();
+        await expect(volumeCovers(page)).toHaveCount(3);
+      }
+
       test.beforeEach(async ({ page, platform }) => {
         test.skip(platform !== "android", "Android's Not connected look");
         await page.goto(`/series/${SERIES_ID}`);
-        await expect(volumeCovers(page)).toHaveCount(3);
+        await scrollToCovers(page);
       });
 
       test("dims each cover and tags it, as the book rows do", async ({
@@ -468,7 +476,7 @@ for (const { screen, size } of COVERS_SHOWN_ON) {
         }) => {
           await setTextScale(page, textScale);
           await page.reload();
-          await expect(volumeCovers(page)).toHaveCount(3);
+          await scrollToCovers(page);
           const place = await boxOf(volumeCovers(page).first());
           const tile = volumeCovers(page).first();
 
@@ -492,7 +500,7 @@ for (const { screen, size } of COVERS_SHOWN_ON) {
           }) => {
             await setTextScale(page, textScale);
             await page.reload();
-            await expect(volumeCovers(page)).toHaveCount(3);
+            await scrollToCovers(page);
 
             const spill = await volumeCovers(page)
               .first()
