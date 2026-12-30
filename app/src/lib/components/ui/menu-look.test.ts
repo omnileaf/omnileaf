@@ -707,6 +707,39 @@ test("grows an Android phone menu down from its top edge when it opens below its
   expect(foldedClipOf(menu)).toBe("inset(-16px -16px 100%)");
 });
 
+const TURNED_OFF_ON_IOS = {
+  light: "rgba(60, 60, 67, 0.3)",
+  dark: "rgba(235, 235, 245, 0.3)",
+} as const;
+
+for (const [device, viewport] of Object.entries({
+  iPhone: PHONE,
+  iPad: TABLET,
+})) {
+  for (const [theme, turnedOff] of Object.entries(TURNED_OFF_ON_IOS)) {
+    test(`dims a turned-off item in an ${device}'s ${theme} menu, however it says so`, async () => {
+      await page.viewport(viewport.width, viewport.height);
+      await openMenuOn("ios", theme);
+      const grid = radio("Grid");
+      const list = radio("List");
+      const saidAloud = item("Mark read");
+      saidAloud.setAttribute("aria-disabled", "true");
+      grid.setAttribute("data-disabled", "");
+      const danger = item("Delete");
+      danger.setAttribute("data-disabled", "");
+
+      expect(item("Share").getAttribute("aria-disabled")).toBe("true");
+      expect(style(item("Share")).color).toBe(turnedOff);
+      expect(style(saidAloud).color).toBe(turnedOff);
+      expect(style(leadingIconOf("Mark read")).color).toBe(turnedOff);
+      expect(style(danger).color).toBe(turnedOff);
+      expect(style(grid).color).toBe(turnedOff);
+      expect(style(list).color).not.toBe(turnedOff);
+      expect(style(item("Rename")).color).not.toBe(turnedOff);
+    });
+  }
+}
+
 test("grows an Android phone menu up from its bottom edge when it opens above its button", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   document.body.style.paddingBlockStart = `${String(PHONE.height - BUTTON_ROOM_PX)}px`;

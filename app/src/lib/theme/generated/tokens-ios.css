@@ -322,7 +322,6 @@
   --native-spacing-sheet-handle-end: 0px;
   --native-color-menu-edge: var(--menu-edge);
   --native-color-menu-item-hover: var(--menu-highlight);
-  --native-color-on-menu-disabled: var(--muted-foreground);
   --native-color-key-ink: var(--key-ink);
   --native-radius-menu: 32px;
   --native-radius-menu-item: 999px;
@@ -683,6 +682,7 @@
   --native-color-menu-chosen: transparent;
   --native-color-on-menu-chosen: #000000;
   --native-color-menu-rule: rgba(60, 60, 67, 0.12);
+  --native-color-on-menu-disabled: rgba(60, 60, 67, 0.3);
   --native-color-on-surface: var(--foreground);
   --native-shadow-menu-lift: 0 8px 48px rgba(0, 0, 0, 0.25);
   --native-shadow-popover-lift: 0 8px 48px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(60, 60, 67, 0.12);
@@ -779,6 +779,7 @@
   --native-color-menu-chosen: transparent;
   --native-color-on-menu-chosen: #ffffff;
   --native-color-menu-rule: rgba(84, 84, 88, 0.5);
+  --native-color-on-menu-disabled: rgba(235, 235, 245, 0.3);
   --native-color-on-surface: #ffffff;
   --native-shadow-menu-lift: 0 8px 48px rgba(0, 0, 0, 0.45);
   --native-shadow-popover-lift: 0 8px 48px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(84, 84, 88, 0.5);
@@ -824,6 +825,7 @@
   --native-color-sheet-group: #ffffff;
   --native-color-dialog: #f3f3f5;
   --native-color-menu: #f6f6f9;
+  --native-color-on-menu-disabled: rgba(60, 60, 67, 0.7);
   --native-color-popover: rgba(255, 255, 255, 0.94);
   --native-color-notice: #f6f6f9;
   --native-color-on-notice-action: #245a40;
@@ -863,6 +865,7 @@
   --native-color-sheet-group: #363638;
   --native-color-dialog: #0d0d0e;
   --native-color-menu: #0e0e0e;
+  --native-color-on-menu-disabled: rgba(235, 235, 245, 0.55);
   --native-color-popover: #0e0e0e;
   --native-color-notice: #0e0e0e;
   --native-color-on-notice-action: #a8e0bf;
