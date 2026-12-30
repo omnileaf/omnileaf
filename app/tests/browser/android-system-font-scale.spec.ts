@@ -8,6 +8,7 @@ import {
   expect,
   setTextScale,
   settle,
+  TABLET_ON_ITS_SIDE,
   test,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
@@ -149,8 +150,7 @@ test.describe(
   "The library grid at Android's font size",
   { tag: "@native" },
   () => {
-    const TABLET = { width: 820, height: 1180 };
-    const TABLET_COLUMNS = 5;
+    const TABLET_COLUMNS = 6;
 
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's font size");
@@ -178,10 +178,10 @@ test.describe(
     }
 
     for (const textZoom of [LARGE_TEXT_ZOOM, DEFAULT_TEXT_ZOOM]) {
-      test(`keeps a tablet's ${String(TABLET_COLUMNS)} covers a row and its 3 to 8 range when Android's font size is ${String(textZoom)}%`, async ({
+      test(`keeps ${String(TABLET_COLUMNS)} covers a row and a range of 3 to 8 on a tablet on its side when Android's font size is ${String(textZoom)}%`, async ({
         page,
       }) => {
-        await page.setViewportSize(TABLET);
+        await page.setViewportSize(TABLET_ON_ITS_SIDE);
         await page.goto("/");
         await zoomTextLikeTheWebView(page, textZoom);
 

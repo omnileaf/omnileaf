@@ -3353,8 +3353,10 @@
 
 :root {
   @variant android {
-    @variant min-medium {
-      --spacing-cover-fit: 6.8rem;
+    @variant max-medium {
+      @variant min-medium {
+        --spacing-cover-fit: 6.8rem;
+      }
     }
   }
 

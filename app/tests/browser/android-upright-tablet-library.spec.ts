@@ -5,14 +5,15 @@ import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   type Box,
-  boxOf,
   boxesOverlap,
+  boxOf,
   expect,
   LARGEST_TEXT_SCALE,
   setTextScale,
   settle,
   sidewaysOverflow,
   test,
+  testOnlyInItsWebview,
   tokenColour,
 } from "./fixtures.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
@@ -143,6 +144,7 @@ function showKeyboard(page: Page, isShown: boolean): Promise<void> {
 }
 
 test.describe("the Library on an Android tablet", { tag: "@native" }, () => {
+  testOnlyInItsWebview("android");
   test.use({
     platform: "android",
     viewport: UPRIGHT,
@@ -166,6 +168,24 @@ test.describe("the Library on an Android tablet", { tag: "@native" }, () => {
       await openLibrary(page);
 
       await expect(page.locator(HELD)).toHaveCount(isHeld ? 1 : 0);
+    });
+  }
+
+  for (const { where, width, height, covers } of [
+    { where: "a phone on its side", width: 640, height: 400, covers: 3 },
+    { where: "a tablet on its side", width: 1180, height: 800, covers: 6 },
+  ]) {
+    test(`keeps ${String(covers)} covers a row on ${where}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openLibrary(page);
+
+      const [first, ...others] = await Promise.all(
+        (await tiles(page).all()).map((one) => boxOf(one)),
+      );
+
+      expect(others.filter(({ y }) => y === first?.y)).toHaveLength(covers - 1);
     });
   }
 
@@ -540,6 +560,7 @@ for (const covers of [7, 8]) {
 }
 
 test.describe("a long Library on an Android tablet", { tag: "@native" }, () => {
+  testOnlyInItsWebview("android");
   test.use({
     platform: "android",
     viewport: UPRIGHT,
