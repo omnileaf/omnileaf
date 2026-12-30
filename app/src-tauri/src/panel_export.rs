@@ -225,7 +225,8 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
         return Ok(PanelPreview::Expired);
     }
     watch_veils(&app, &library);
-    if library.veil(book).await? > veil {
+    let seen = SeenBook { book, veil };
+    if seen.followed(library.veil(book).await?).is_none() {
         return Ok(PanelPreview::Expired);
     }
     let png = match router.crop_panel(&library, source).await {
@@ -443,6 +444,5 @@ async fn are_left_over_shares_watched(app: &AppHandle<impl Runtime>) -> bool {
 
 /// The book as it is veiled now, or None when that is further than it was `seen`.
 async fn seen_no_further(library: &Library, seen: SeenBook) -> Option<SeenBook> {
-    let veil = library.veil(seen.book).await.ok()?;
-    (veil <= seen.veil).then_some(SeenBook { veil, ..seen })
+    seen.followed(library.veil(seen.book).await.ok()?)
 }

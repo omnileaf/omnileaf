@@ -509,7 +509,9 @@ pub(crate) struct BookToOpen {
 }
 
 pub(crate) fn veil_of(connection: &Connection, book: BookId) -> Result<Veil, omnileaf_db::Error> {
-    let rating = book_rating(connection, book.0)?;
+    let Some(rating) = book_rating(connection, book.0)? else {
+        return Ok(Veil::Absent);
+    };
     Ok(AdultSeen::stored_setting(connection)?.veil(rating))
 }
 

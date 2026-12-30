@@ -13,9 +13,10 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, CropTurn, DetailEdits, Library, LibraryListing,
-    PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, ReadingArrival, ResourceRouter, SeriesBookListing,
-    SeriesId, SystemClock, UtcOffset, Veil,
+    AdultContent, AdultTreatment, BookId, CropTurn, DetailEdits, FileFate, FolderKind, Library,
+    LibraryListing, NoDisposal, PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, ReadingArrival,
+    RemovalTarget, RescanOutcome, ResourceRouter, SeriesBookListing, SeriesId, SystemClock,
+    UtcOffset, Veil,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png};
@@ -207,7 +208,15 @@ async fn crop_in(
         .series_books(series, SeriesBookListing::default(), None)
         .await?;
     let book = listing.books.first().ok_or("missing fixture book")?;
-    let opened = router.open_book(library, book.id, Vec::new()).await?;
+    crop_of(library, router, book.id).await
+}
+
+async fn crop_of(
+    library: &Library,
+    router: &ResourceRouter,
+    book: BookId,
+) -> Result<(Value, Value), Box<dyn std::error::Error>> {
+    let opened = router.open_book(library, book, Vec::new()).await?;
     let page = opened.pages.first().ok_or("missing fixture page")?;
     router.respond(library, &format!("/{}", page.path)).await;
     let size = page.size.ok_or("missing fixture dimensions")?;
@@ -217,7 +226,7 @@ async fn crop_in(
         "pageWidth": size.width, "pageHeight": size.height,
         "x": 1, "y": 2, "width": 3, "height": 4, "turn": "upright",
     });
-    let close = json!({ "id": book.id, "generation": generation });
+    let close = json!({ "id": book, "generation": generation });
     Ok((request, close))
 }
 
@@ -400,6 +409,51 @@ impl Reader {
         assert!(!scanned.is_empty());
     }
 
+    fn remove(&self, target: RemovalTarget) {
+        let library = self.library();
+        let targets = [target];
+        let removal = library.remove_from_library(&targets, FileFate::<NoDisposal>::Keep);
+        let removed = tauri::async_runtime::block_on(removal).unwrap();
+        assert_eq!(removed.removed_books, 1);
+    }
+
+    fn remove_the_series(&self) {
+        self.remove(RemovalTarget::Series { id: self.series });
+    }
+
+    fn remove_the_book(&self) {
+        let id = serde_json::from_value(self.close["id"].clone()).unwrap();
+        self.remove(RemovalTarget::Book { id });
+    }
+
+    fn remove_the_folder(&self) {
+        let library = self.library();
+        tauri::async_runtime::block_on(async {
+            let folders = library.folders(None).await.unwrap().folders;
+            let mut linked = folders
+                .iter()
+                .filter(|folder| folder.kind != FolderKind::Home);
+            library.remove_folder(linked.next().unwrap().id).await
+        })
+        .unwrap();
+    }
+
+    fn delete_the_files(&self) {
+        self.add_another_series();
+        std::fs::remove_dir_all(self.in_the_folder("Series")).unwrap();
+        self.rescan();
+    }
+
+    fn in_the_folder(&self, place: &str) -> PathBuf {
+        self.folder.path().join("library").join(place)
+    }
+
+    fn rescan(&self) -> Vec<RescanOutcome> {
+        let library = self.library();
+        let scanned = tauri::async_runtime::block_on(library.rescan_folders()).unwrap();
+        scanned.into_iter().map(|scan| scan.outcome).collect()
+    }
+
     /// The crop as the engine makes it for this turn, without the command in between.
     fn crop_by_the_engine(&self, request: &Value, turn: CropTurn) -> Vec<u8> {
         let mut source: PagePanelCropRequest =
@@ -455,9 +509,32 @@ impl Reader {
         })
     }
 
+    /// Opens a file the library does not hold, and answers with a crop of its first page.
+    fn open_a_file_outside(&self) -> Value {
+        let page = ArchiveEntry {
+            name: "001.png".to_owned(),
+            bytes: page_png(12, 0, PageShape::Portrait).unwrap(),
+        };
+        let file = cbz(&[page], Compression::Stored).unwrap();
+        self.folder.write("elsewhere/Outside.cbz", &file);
+        let path = self.folder.path().join("elsewhere/Outside.cbz");
+        let library = self.library();
+        let router = self.app.state::<ResourceRouter>();
+        tauri::async_runtime::block_on(async {
+            let file = library.open_file(path).await.unwrap();
+            assert!(!file.is_in_library);
+            crop_of(&library, &router, file.book).await.unwrap().0
+        })
+    }
+
     fn add_another_series(&self) -> SeriesId {
         let page = page_png(11, 0, PageShape::Portrait).unwrap();
         self.folder.write("library/Another/Volume/001.png", &page);
+        self.series_scanned_in()
+    }
+
+    /// Scans the folder and answers with the series it holds beside the first.
+    fn series_scanned_in(&self) -> SeriesId {
         let library = self.library();
         tauri::async_runtime::block_on(async {
             library.rescan_folders().await.unwrap();
@@ -667,6 +744,161 @@ fn a_queued_save_from_a_blurred_book_writes_nothing_once_the_book_is_hidden() {
 
     assert_eq!(outcome, "expired");
     assert!(!target.exists());
+}
+
+type Change = fn(&Reader);
+
+type IsNoticed = fn(&RescanOutcome) -> bool;
+
+const REMOVALS: [(&str, Change); 4] = [
+    ("panel-gone-series", Reader::remove_the_series),
+    ("panel-gone-book", Reader::remove_the_book),
+    ("panel-gone-folder", Reader::remove_the_folder),
+    ("panel-gone-files", Reader::delete_the_files),
+];
+
+#[test]
+fn a_share_is_ended_once_its_book_leaves_the_library() {
+    for (name, remove) in REMOVALS {
+        let reader = Reader::open(name);
+        assert_eq!(reader.share(&reader.request), "shared");
+
+        remove(&reader);
+
+        assert_eq!(reader.times_shares_were_ended(), 1, "{name}");
+    }
+}
+
+#[test]
+fn a_share_from_a_hidden_book_is_ended_once_the_book_leaves_the_library() {
+    let reader = Reader::open("panel-gone-hidden");
+    reader.mark_series_adult();
+    reader.hide_adult_series();
+    assert_eq!(reader.share(&reader.request), "shared");
+
+    reader.remove_the_book();
+
+    assert_eq!(reader.times_shares_were_ended(), 1);
+}
+
+#[test]
+fn a_left_over_share_whose_book_left_the_library_as_the_process_ended_is_ended_at_the_next_start() {
+    for (name, remove) in REMOVALS {
+        let reader = Reader::open(name);
+        assert_eq!(reader.share(&reader.request), "shared");
+        reader.end_the_process();
+        remove(&reader);
+        let before = reader.times_shares_were_ended();
+
+        reader.start_again();
+
+        let ended = [before, reader.times_shares_were_ended()];
+        assert_eq!(ended, [0, 1], "{name}");
+    }
+}
+
+/// Changes on disk that leave the shared book in the library, each with what the scan after it says of its folder.
+const UPHEAVALS: [(&str, Change, IsNoticed); 3] = [
+    (
+        "panel-kept-renamed",
+        |reader| {
+            let series = reader.in_the_folder("Series");
+            std::fs::rename(series, reader.in_the_folder("Renamed")).unwrap();
+        },
+        |outcome| matches!(outcome, RescanOutcome::Rescanned(changes) if changes.moved == Some(1)),
+    ),
+    (
+        "panel-kept-moved",
+        |reader| {
+            reader.add_another_series();
+            let volume = reader.in_the_folder("Series/Volume");
+            std::fs::rename(volume, reader.in_the_folder("Another/Volume 2")).unwrap();
+        },
+        |outcome| matches!(outcome, RescanOutcome::Rescanned(changes) if changes.moved == Some(1)),
+    ),
+    (
+        "panel-kept-away",
+        |reader| {
+            let away = reader.folder.path().join("away");
+            std::fs::rename(reader.in_the_folder(""), away).unwrap();
+        },
+        |outcome| *outcome == RescanOutcome::Unreachable,
+    ),
+];
+
+#[test]
+fn a_share_outlives_a_scan_that_keeps_its_book() {
+    for (name, change, is_noticed) in UPHEAVALS {
+        let reader = Reader::open(name);
+        assert_eq!(reader.share(&reader.request), "shared");
+
+        change(&reader);
+        let outcomes = reader.rescan();
+
+        assert!(outcomes.iter().any(is_noticed), "{name}: {outcomes:?}");
+        assert_eq!(reader.times_shares_were_ended(), 0, "{name}");
+        assert_eq!(reader.books_watched(), 1, "{name}");
+    }
+}
+
+#[test]
+fn a_share_outlives_new_details_in_its_file() {
+    let reader = Reader::open("panel-kept-new-details");
+    let page = ArchiveEntry {
+        name: "001.png".to_owned(),
+        bytes: page_png(13, 0, PageShape::Portrait).unwrap(),
+    };
+    let details = ArchiveEntry {
+        name: "ComicInfo.xml".to_owned(),
+        bytes: b"<ComicInfo><Writer>Someone Else</Writer></ComicInfo>".to_vec(),
+    };
+    let boxed = "library/Another/Volume.cbz";
+    let plain = cbz(std::slice::from_ref(&page), Compression::Stored).unwrap();
+    reader.folder.write(boxed, &plain);
+    let request = reader.open_series(reader.series_scanned_in());
+    assert_eq!(reader.share(&request), "shared");
+
+    let detailed = cbz(&[page, details], Compression::Stored).unwrap();
+    reader.folder.write(boxed, &detailed);
+    let outcomes = reader.rescan();
+
+    let is_updated = |outcome| matches!(outcome, &RescanOutcome::Rescanned(changes) if changes.updated == Some(1));
+    assert!(outcomes.iter().any(is_updated), "{outcomes:?}");
+    assert_eq!(reader.times_shares_were_ended(), 0);
+    assert_eq!(reader.books_watched(), 1);
+}
+
+#[test]
+fn a_left_over_share_outlives_a_scan_that_kept_its_book_as_the_process_ended() {
+    for (name, change, is_noticed) in UPHEAVALS {
+        let reader = Reader::open(name);
+        assert_eq!(reader.share(&reader.request), "shared");
+        reader.end_the_process();
+        change(&reader);
+        let outcomes = reader.rescan();
+
+        reader.start_again();
+
+        assert!(outcomes.iter().any(is_noticed), "{name}: {outcomes:?}");
+        assert_eq!(reader.times_shares_were_ended(), 0, "{name}");
+        assert_eq!(reader.books_watched(), 1, "{name}");
+    }
+}
+
+#[test]
+fn a_share_from_a_file_opened_outside_the_library_outlives_unrelated_writes_and_a_restart() {
+    let reader = Reader::open("panel-share-outside");
+    let request = reader.open_a_file_outside();
+    assert_eq!(reader.share(&request), "shared");
+
+    reader.veil_the_book();
+    reader.remove_the_book();
+    reader.end_the_process();
+    reader.start_again();
+    reader.choose_another_order();
+
+    assert_eq!(reader.times_shares_were_ended(), 0);
+    assert_eq!(reader.books_watched(), 1);
 }
 
 #[test]

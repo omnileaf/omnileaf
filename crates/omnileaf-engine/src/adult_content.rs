@@ -26,7 +26,7 @@ pub enum AdultTreatment {
     Hide,
 }
 
-/// How far the library keeps a book's series out of sight as 18+, least first.
+/// How far the library keeps a book out of sight, least first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Veil {
@@ -34,6 +34,8 @@ pub enum Veil {
     Blurred,
     /// Left out of the library, its counts and search.
     LeftOut,
+    /// Not in the library, whether it was taken out or never was in it.
+    Absent,
 }
 
 impl Default for AdultContent {

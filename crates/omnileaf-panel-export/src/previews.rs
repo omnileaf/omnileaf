@@ -22,7 +22,7 @@ impl fmt::Debug for Preview {
     }
 }
 
-/// A cropped book and how far it was veiled as 18+ when last looked at, which it must not go beyond unnoticed.
+/// A cropped book and how far it was veiled when last looked at, which it must not go beyond unnoticed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeenBook {
     pub book: BookId,
@@ -30,15 +30,19 @@ pub struct SeenBook {
 }
 
 impl SeenBook {
-    /// Follows a veil that was lifted or stayed as it was, and answers whether the book is veiled further now or cannot be told.
+    /// The book with a veil that was lifted or stayed as it was, or None when it is veiled further now. A file from outside the library counts as shown once the library takes it in.
+    #[must_use]
+    pub fn followed(self, veil: Veil) -> Option<Self> {
+        let was_outside = self.veil == Veil::Absent && veil != Veil::Absent;
+        let last = if was_outside { Veil::Shown } else { self.veil };
+        (veil <= last).then_some(Self { veil, ..self })
+    }
+
+    /// Answers whether the book is veiled further now or cannot be told, and otherwise follows its veil.
     fn is_veiled_further(&mut self, veil: Option<Veil>) -> bool {
-        match veil {
-            Some(veil) if veil <= self.veil => {
-                self.veil = veil;
-                false
-            }
-            _ => true,
-        }
+        let followed = veil.and_then(|veil| self.followed(veil));
+        *self = followed.unwrap_or(*self);
+        followed.is_none()
     }
 }
 
@@ -506,7 +510,7 @@ mod tests {
 
     #[test]
     fn a_crop_is_taken_back_once_its_book_is_veiled_further_and_not_before() {
-        use Veil::{Blurred, LeftOut, Shown};
+        use Veil::{Absent, Blurred, LeftOut, Shown};
         let ends = |begun, seen: &[Veil]| {
             let previews = cropped_while(begun);
             let ended = seen
@@ -525,6 +529,22 @@ mod tests {
             ends(LeftOut, &[LeftOut, Blurred, LeftOut]),
             [false, false, true]
         );
+        assert_eq!(ends(LeftOut, &[LeftOut, Absent]), [false, true]);
+    }
+
+    #[test]
+    fn a_file_from_outside_the_library_is_veiled_only_once_the_library_takes_it_in() {
+        let ends = |seen: &[Veil]| {
+            let previews = cropped_while(Veil::Absent);
+            seen.iter()
+                .map(|veil| ends_at(&previews, Some(*veil)))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(ends(&[Veil::Absent, Veil::Shown]), [false, false]);
+        assert_eq!(ends(&[Veil::Shown, Veil::Absent]), [false, true]);
+        assert_eq!(ends(&[Veil::Blurred]), [true]);
+        assert_eq!(ends(&[Veil::LeftOut]), [true]);
     }
 
     #[test]
