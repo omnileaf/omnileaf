@@ -53,6 +53,15 @@ function sheet(): HTMLElement {
   );
 }
 
+/** Waits for the sheet to reach its stop, since a row still sits higher up while the sheet comes down. */
+async function sheetAtRest(): Promise<void> {
+  await Promise.all(
+    sheet()
+      .getAnimations()
+      .map((each) => each.finished),
+  );
+}
+
 function rowOf(field: string): HTMLElement {
   return asElement(
     page
@@ -278,14 +287,15 @@ test.each([
     await openSheet({ size, textScale });
     await page.getByRole("button", { name: "Expand", exact: true }).click();
     await page.getByRole("button", { name: "Collapse", exact: true }).click();
+    await sheetAtRest();
     const preset = page.getByRole("combobox", { name: "Preset" });
 
-    await expect
-      .poll(() => preset.element().getBoundingClientRect().bottom)
-      .toBeLessThanOrEqual(size.height);
-    await expect
-      .poll(() => rowOf("Preset").getBoundingClientRect().bottom)
-      .toBeLessThanOrEqual(size.height + 1);
+    expect(preset.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      size.height,
+    );
+    expect(rowOf("Preset").getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      size.height,
+    );
     expect(
       preset.element().getBoundingClientRect().height,
     ).toBeGreaterThanOrEqual(TARGET);

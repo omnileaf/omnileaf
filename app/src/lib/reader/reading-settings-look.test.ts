@@ -117,7 +117,7 @@ const EXPANDED_HEIGHT_SHARE = 0.74;
 const LOW_HEIGHT_SHARE = 0.3;
 const SHORT_WINDOW = 280;
 const WITH_SYSTEM_BAR = { width: 390, height: 340, inset: 48 };
-const MINIMUM_BODY = { android: 60, ios: 60 } as const;
+const MINIMUM_BODY = { android: 60, ios: 68 } as const;
 
 function dialog(): HTMLElement {
   const element = page
