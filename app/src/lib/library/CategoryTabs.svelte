@@ -240,15 +240,28 @@
     <DropdownMenu>
       <DropdownMenuTrigger>
         {#snippet child({ props })}
-          <Button
-            {...props}
-            look="bar-icon"
-            aria-label={m.library_more_categories()}
-            class="shrink-0 gap-sm px-md text-small font-medium min-block-pointer-button windows:text-label windows:font-regular"
-          >
-            {m.library_categories_more()}
-            <ChevronDown size={ICON_SIZE} aria-hidden="true" />
-          </Button>
+          {#if look.hasRoundMore}
+            <Button
+              {...props}
+              look="icon"
+              aria-label={m.library_more_categories()}
+              class={look.arrow}
+            >
+              <span class={look.arrowFace}>
+                <CategoryGlyph name="chevron-down" isMaterial={false} />
+              </span>
+            </Button>
+          {:else}
+            <Button
+              {...props}
+              look="bar-icon"
+              aria-label={m.library_more_categories()}
+              class="shrink-0 gap-sm px-md text-small font-medium min-block-pointer-button windows:text-label windows:font-regular"
+            >
+              {m.library_categories_more()}
+              <ChevronDown size={ICON_SIZE} aria-hidden="true" />
+            </Button>
+          {/if}
         {/snippet}
       </DropdownMenuTrigger>
       <DropdownMenuContent to="main" align="end" class="min-inline-book-menu">

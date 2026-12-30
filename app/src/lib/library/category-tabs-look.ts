@@ -37,6 +37,8 @@ export interface CategoryTabsLook {
   readonly otherTab: string;
   readonly arrow: string;
   readonly arrowFace: string;
+  /** Whether the menu of the tabs that don't fit opens from a round chevron instead of its name. */
+  readonly hasRoundMore: boolean;
   readonly sheet: CategorySheetLook;
 }
 
@@ -68,6 +70,7 @@ const SHARED_LOOK: CategoryTabsLook = {
   arrow:
     "shrink-0 block-touch-target inline-touch-target hover:bg-hover active:bg-pressed",
   arrowFace: "",
+  hasRoundMore: false,
   sheet: SHARED_SHEET,
 };
 
@@ -158,8 +161,21 @@ const IOS_PHONE_LOOK: CategoryTabsLook = {
   },
 };
 
+const IPAD_LOOK: CategoryTabsLook = {
+  ...SHARED_LOOK,
+  strip: IOS_PHONE_LOOK.strip,
+  row: "-ms-gutter -me-page-end flex items-center gap-sm ps-gutter pe-page-end pbs-sm pbe-sm",
+  tab: IOS_PHONE_LOOK.tab,
+  chosenTab: IOS_PHONE_LOOK.chosenTab,
+  otherTab: IOS_PHONE_LOOK.otherTab,
+  arrow: IOS_PHONE_LOOK.arrow,
+  arrowFace: IOS_PHONE_LOOK.arrowFace,
+  hasRoundMore: true,
+};
+
 const WIDE_LOOKS: Partial<Record<Platform, CategoryTabsLook>> = {
   android: ANDROID_WIDE_LOOK,
+  ios: IPAD_LOOK,
   windows: WINDOWS_LOOK,
 };
 
