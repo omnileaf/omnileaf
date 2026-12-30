@@ -15,7 +15,7 @@ const STEP_PX = 2;
 /** Leaves room for a row drawn and measured on the way, far under a layout each frame. */
 const MOST_LAYOUTS = 8;
 
-type InEachFrame = "nothing" | "covers arriving";
+type InEachFrame = "nothing" | "covers arriving" | "a cover showing and hiding";
 
 async function restFarDown(page: Page): Promise<void> {
   await serveCovers(page);
@@ -90,6 +90,9 @@ async function scrollFrameByFrame(
             setTimeout(arrive);
           });
         }
+        if (inEachFrame === "a cover showing and hiding") {
+          image.style.opacity = frame % 2 === 0 ? "0" : "";
+        }
       }
       await nextFrame();
       await nextFrame();
@@ -136,6 +139,16 @@ test.describe(
     }) => {
       const layouts = await layoutsWhile(page, () =>
         scrollFrameByFrame(page, "covers arriving"),
+      );
+
+      expect(layouts).toBeLessThanOrEqual(MOST_LAYOUTS);
+    });
+
+    test("shows and hides a cover without laying the page out", async ({
+      page,
+    }) => {
+      const layouts = await layoutsWhile(page, () =>
+        scrollFrameByFrame(page, "a cover showing and hiding"),
       );
 
       expect(layouts).toBeLessThanOrEqual(MOST_LAYOUTS);
