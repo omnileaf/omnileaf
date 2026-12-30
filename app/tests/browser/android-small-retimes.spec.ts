@@ -358,52 +358,6 @@ test.describe("the reader", { tag: "@native" }, () => {
     return (await played(page)).filter(({ tag }) => tag === "header");
   }
 
-  interface Settle {
-    readonly moving: number;
-    readonly ms: number[];
-    readonly easings: string[];
-  }
-
-  async function turnWithArrow(page: Page): Promise<Settle> {
-    await expect(
-      page.getByRole("main").locator('img[alt="Page 15"]'),
-    ).not.toHaveClass(/invisible/);
-    await page.keyboard.press("ArrowRight");
-    await expect(
-      page.getByRole("main").getByRole("img", { name: "Page 15", exact: true }),
-    ).toBeAttached();
-    return page.evaluate((places) => {
-      const moving = document
-        .getAnimations()
-        .filter(
-          (animation) =>
-            !(animation instanceof CSSTransition) &&
-            !(animation instanceof CSSAnimation) &&
-            animation.effect instanceof KeyframeEffect &&
-            animation.effect
-              .getKeyframes()
-              .some((frame) => "translate" in frame),
-        );
-      const timings = moving.map((animation) => animation.effect?.getTiming());
-      for (const animation of moving) {
-        animation.finish();
-      }
-      return {
-        moving: moving.length,
-        ms: [...new Set(timings.map((timing) => Number(timing?.duration)))],
-        easings: [
-          ...new Set(
-            timings.map((timing) =>
-              String(timing?.easing).replace(/\d+\.\d+/g, (number) =>
-                String(Number(Number(number).toFixed(places))),
-              ),
-            ),
-          ),
-        ],
-      };
-    }, EASING_PLACES);
-  }
-
   test("fades and slides the bars on the effects curve over the fast effects time", async ({
     page,
   }) => {
@@ -444,9 +398,9 @@ test.describe("the reader", { tag: "@native" }, () => {
     expect(await hideTheBars(page)).toEqual([]);
   });
 
-  /** Notes each page a turn settles as its animation starts, so a test never races one that has already ended. */
+  /** Notes each page the next turn settles as its animation starts, so a test never races one that has already ended. */
   async function noteTurns(page: Page): Promise<void> {
-    await page.addInitScript((places) => {
+    await page.evaluate((places) => {
       window.settledTurns = [];
       const { animate } = Element.prototype as {
         animate: (
@@ -474,10 +428,57 @@ test.describe("the reader", { tag: "@native" }, () => {
     }, EASING_PLACES);
   }
 
-  async function turnWithAFinger(page: Page): Promise<Settled[]> {
+  function settledTurns(page: Page): Promise<Settled[]> {
+    return page.evaluate(() => window.settledTurns ?? []);
+  }
+
+  async function settledOnceMoving(page: Page): Promise<Settled[]> {
+    await expect
+      .poll(async () => (await settledTurns(page)).length)
+      .toBeGreaterThan(0);
+    return settledTurns(page);
+  }
+
+  async function expectNextPageDecoded(page: Page): Promise<void> {
     await expect(
       page.getByRole("main").locator('img[alt="Page 15"]'),
     ).not.toHaveClass(/invisible/);
+  }
+
+  async function expectOnNextPage(page: Page): Promise<void> {
+    await expect(
+      page.getByRole("main").getByRole("img", { name: "Page 15", exact: true }),
+    ).toBeAttached();
+  }
+
+  async function turnWithArrow(page: Page): Promise<void> {
+    await expectNextPageDecoded(page);
+    await noteTurns(page);
+    await page.keyboard.press("ArrowRight");
+    await expectOnNextPage(page);
+  }
+
+  async function expectArrowTurnOnTheSpring(
+    page: Page,
+    ms: number,
+  ): Promise<void> {
+    await turnWithArrow(page);
+
+    const easing = await easingToken(page, "fast-spatial");
+    for (const move of await settledOnceMoving(page)) {
+      expect(move).toEqual({ ms, easing });
+    }
+  }
+
+  async function expectArrowTurnAtOnce(page: Page): Promise<void> {
+    await turnWithArrow(page);
+    await nextFrames(page);
+
+    expect(await settledTurns(page)).toEqual([]);
+  }
+
+  async function turnWithAFinger(page: Page): Promise<Settled[]> {
+    await expectNextPageDecoded(page);
     const { width, height } = viewportOf(page);
     const finger = await devToolsFinger(
       page,
@@ -485,21 +486,13 @@ test.describe("the reader", { tag: "@native" }, () => {
       { steps: 6 },
     );
     await finger.to(-width * 0.6);
-    await page.evaluate(() => {
-      window.settledTurns = [];
-    });
+    await noteTurns(page);
     await finger.release();
-    await expect(
-      page.getByRole("main").getByRole("img", { name: "Page 15", exact: true }),
-    ).toBeAttached();
-    await expect
-      .poll(() => page.evaluate(() => window.settledTurns?.length))
-      .toBeGreaterThan(0);
-    return page.evaluate(() => window.settledTurns ?? []);
+    await expectOnNextPage(page);
+    return settledOnceMoving(page);
   }
 
   async function expectAFingerTurnOnTheSpring(page: Page): Promise<void> {
-    await noteTurns(page);
     await openBook(page, { pageTurn: "slide" });
 
     const settled = await turnWithAFinger(page);
@@ -519,11 +512,7 @@ test.describe("the reader", { tag: "@native" }, () => {
   test("settles a Slide turn on the fast spatial spring", async ({ page }) => {
     await openBook(page, { pageTurn: "slide" });
 
-    const turn = await turnWithArrow(page);
-
-    expect(turn.moving).toBeGreaterThan(0);
-    expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
-    expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+    await expectArrowTurnOnTheSpring(page, FAST_SPATIAL_MS);
   });
 
   for (const [speed, milliseconds] of [
@@ -536,10 +525,7 @@ test.describe("the reader", { tag: "@native" }, () => {
     }) => {
       await openBook(page, { pageTurn: speed }, "reader");
 
-      const turn = await turnWithArrow(page);
-
-      expect(turn.ms).toEqual([milliseconds]);
-      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+      await expectArrowTurnOnTheSpring(page, milliseconds);
     });
   }
 
@@ -547,7 +533,7 @@ test.describe("the reader", { tag: "@native" }, () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openBook(page, { pageTurn: "slow" });
 
-    expect((await turnWithArrow(page)).moving).toBe(0);
+    await expectArrowTurnAtOnce(page);
   });
 
   test("keeps sliding pages with Reader controls off, as Page turn is its own setting", async ({
@@ -555,17 +541,14 @@ test.describe("the reader", { tag: "@native" }, () => {
   }) => {
     await openBook(page, { pageTurn: "slide" }, "reader");
 
-    const turn = await turnWithArrow(page);
-
-    expect(turn.moving).toBeGreaterThan(0);
-    expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
+    await expectArrowTurnOnTheSpring(page, FAST_SPATIAL_MS);
   });
 
   test("turns a Slide page at once under reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openBook(page, { pageTurn: "slide" });
 
-    expect((await turnWithArrow(page)).moving).toBe(0);
+    await expectArrowTurnAtOnce(page);
   });
 
   test("turns a Slide page at once once the phone removes animations", async ({
@@ -574,7 +557,7 @@ test.describe("the reader", { tag: "@native" }, () => {
     await openBook(page, { pageTurn: "slide" });
     await removeAnimationsOnThePhone(page);
 
-    expect((await turnWithArrow(page)).moving).toBe(0);
+    await expectArrowTurnAtOnce(page);
   });
 
   test.describe("on an Android tablet", () => {
@@ -585,10 +568,7 @@ test.describe("the reader", { tag: "@native" }, () => {
     }) => {
       await openBook(page, { pageTurn: "slide" });
 
-      const turn = await turnWithArrow(page);
-
-      expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
-      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+      await expectArrowTurnOnTheSpring(page, FAST_SPATIAL_MS);
     });
 
     test("settles a turn let go by a finger on the phone's fast spatial spring", async ({
@@ -602,10 +582,7 @@ test.describe("the reader", { tag: "@native" }, () => {
     }) => {
       await openBook(page, { pageTurn: "normal" }, "reader");
 
-      const turn = await turnWithArrow(page);
-
-      expect(turn.ms).toEqual([NORMAL_TURN_MS]);
-      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+      await expectArrowTurnOnTheSpring(page, NORMAL_TURN_MS);
     });
 
     test("keeps sliding pages with Reader controls off, as on a phone", async ({
@@ -613,10 +590,7 @@ test.describe("the reader", { tag: "@native" }, () => {
     }) => {
       await openBook(page, { pageTurn: "slide" }, "reader");
 
-      const turn = await turnWithArrow(page);
-
-      expect(turn.moving).toBeGreaterThan(0);
-      expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
+      await expectArrowTurnOnTheSpring(page, FAST_SPATIAL_MS);
     });
   });
 });
