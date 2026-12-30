@@ -1,7 +1,13 @@
 import type { Page } from "@playwright/test";
 
 import { notices } from "./failed-actions.ts";
-import { accessibilityViolations, boxOf, expect, test } from "./fixtures.ts";
+import {
+  accessibilityViolations,
+  boxOf,
+  expect,
+  literalColour,
+  test,
+} from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
 import {
   chapters,
@@ -165,6 +171,23 @@ test.describe("picking a series' covers", () => {
         });
     expect(await ringOf("Volume 1")).toBe(PICKED_RING);
     expect(await ringOf("Volume 3")).not.toBe(PICKED_RING);
+  });
+
+  test("draws a picked cover's ring and tick in the accent on Linux", async ({
+    page,
+  }) => {
+    await openSeries(page);
+
+    await ctrlClick(page, "Volume 1");
+
+    const accent = await literalColour(page, "var(--color-accent)");
+    await expect(pickBox(page, "Volume 1").locator("span").first()).toHaveCSS(
+      "outline-color",
+      accent,
+    );
+    await expect(
+      pickBox(page, "Volume 1").locator("[data-slot='selection-mark']"),
+    ).toHaveCSS("background-color", accent);
   });
 
   test("picks the specials too", async ({ page }) => {

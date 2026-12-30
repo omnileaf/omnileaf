@@ -77,6 +77,11 @@ const MENU_TARGET_RING = "outline-2 outline-offset-2 outline-border";
 export const PICKED_COVER_RING =
   "outline-2 outline-offset-2 outline-foreground";
 
+export const LINUX_PICKED_COVER = {
+  ring: "outline-2 outline-offset-2 outline-accent",
+  mark: "border-accent bg-accent text-on-accent",
+} as const;
+
 const NO_PICKED_RING_ON_PHONES = `${PICKED_COVER_RING} max-medium:outline-0`;
 
 const BADGE_PLACEMENT =
@@ -363,6 +368,8 @@ const COVER_TILE_LOOKS = {
   },
   linux: {
     ...TODAYS_LOOK,
+    pickedRing: LINUX_PICKED_COVER.ring,
+    markOn: LINUX_PICKED_COVER.mark,
     stack: LINUX_STACK,
     unread: LINUX_BADGE,
     notConnected: LINUX_NOT_CONNECTED,

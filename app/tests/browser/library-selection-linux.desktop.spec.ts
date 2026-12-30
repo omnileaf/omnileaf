@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_BACKEND,
   expect,
+  literalColour,
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
@@ -49,6 +50,30 @@ test("keeps the ring on a picked cover and a plain title", async ({ page }) => {
     "rgba(0, 0, 0, 0)",
   );
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`draws a picked cover's ring and tick in the accent in the ${colorScheme} theme`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/");
+    await covers(page)
+      .getByRole("link")
+      .nth(0)
+      .click({ modifiers: ["ControlOrMeta"] });
+
+    const checkbox = covers(page).getByRole("checkbox").nth(0);
+    const accent = await literalColour(page, "var(--color-accent)");
+    await expect(checkbox.locator("> div").first()).toHaveCSS(
+      "outline-color",
+      accent,
+    );
+    await expect(checkbox.locator("[data-slot=selection-mark]")).toHaveCSS(
+      "background-color",
+      accent,
+    );
+  });
+}
 
 test("has no Remove from library in a series' menu", async ({ page }) => {
   await page.goto("/");

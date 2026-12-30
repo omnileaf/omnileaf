@@ -3,6 +3,7 @@ import {
   ANDROID_PICKED_CAPTION,
   ANDROID_PICKED_COVER,
   ANDROID_PICKED_TILE,
+  LINUX_PICKED_COVER,
   PICKED_COVER_RING,
 } from "#lib/library/cover-tile.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
@@ -15,6 +16,7 @@ export interface SectionTileLook {
   readonly progressRow: string;
   readonly caption: string;
   readonly pickedCover: string;
+  readonly pickedMark: string;
   readonly readMark: string;
   readonly readCheckSize: number;
   readonly gap: string;
@@ -45,6 +47,7 @@ const SHADCN_TILE: SectionTileLook = {
   progressRow: "contents",
   caption: CAPTION,
   pickedCover: PICKED_COVER_RING,
+  pickedMark: "",
   readMark: `${READ_MARK_CIRCLE} inset-e-read-mark-inset inset-bs-read-mark-inset ring-2 ring-background`,
   readCheckSize: 14,
   gap: `${MISSING_RUN_BOX} rounded-cover border-muted`,
@@ -69,6 +72,7 @@ const ANDROID_TILE: SectionTileLook = {
   progressRow: "contents max-medium:flex max-medium:block-progress-thin",
   caption: `${CAPTION} max-medium:gap-xs`,
   pickedCover: ANDROID_PICKED_COVER,
+  pickedMark: "",
   readMark: `${READ_MARK_CIRCLE} inset-s-xs inset-bs-xs`,
   readCheckSize: 16,
   gap: `${MISSING_RUN_BOX} rounded-native-cover border-native-gap-edge`,
@@ -79,8 +83,14 @@ const ANDROID_TILE: SectionTileLook = {
   awayTag: `${AWAY_TAG} medium:rounded-control medium:tracking-normal medium:whitespace-normal`,
 };
 
+const LINUX_TILE: SectionTileLook = {
+  ...SHADCN_TILE,
+  pickedCover: LINUX_PICKED_COVER.ring,
+  pickedMark: LINUX_PICKED_COVER.mark,
+};
+
 const SECTION_TILE_LOOKS = {
-  linux: SHADCN_TILE,
+  linux: LINUX_TILE,
   macos: SHADCN_TILE,
   windows: SHADCN_TILE,
   ios: IOS_TILE,
