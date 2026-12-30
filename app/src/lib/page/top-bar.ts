@@ -4,6 +4,10 @@ import type { IconName } from "#lib/icons/names.ts";
 import type { WidthClass } from "./breakpoints";
 import { hasTopTabBar, isPhone } from "./platform";
 
+/** An Android bar draws a button's shade 40 px wide and lets it be touched 4 px further out on every side. */
+export const ANDROID_BAR_BUTTON =
+  "android:native-target android:block-native-button android:inline-native-button";
+
 export const NATIVE_TOP_BAR = {
   pageTitle:
     "flex items-center text-native-page-title leading-native-page-title font-native-page-title tracking-native-page-title text-native-on-top-bar min-block-native-top-bar android:text-native-bar-title android:leading-native-bar-title android:font-native-bar-title android:tracking-native-bar-title",
@@ -15,8 +19,7 @@ export const NATIVE_TOP_BAR = {
     "block truncate text-muted text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle",
   countLine:
     "text-native-collection-count/native-collection-count font-native-collection-count tracking-native-collection-count",
-  barButton:
-    "shrink-0 rounded-full bg-native-bar-button font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target",
+  barButton: `shrink-0 rounded-full bg-native-bar-button font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target ${ANDROID_BAR_BUTTON}`,
   barButtonRow:
     "flex shrink-0 items-center gap-md *:shrink-0 *:rounded-full *:bg-native-bar-button *:font-native-bar-button *:text-native-on-bar-button *:shadow-native-bar-button-lift *:block-native-target *:inline-native-target ios:*:backdrop-blur-ios android:gap-none android:*:mx-xs android:*:block-native-button android:*:inline-native-button *:native-target",
   edge: "border-be-(length:--native-spacing-hairline)",
