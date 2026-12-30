@@ -72,6 +72,28 @@ test.describe("a first page's title on an iPad", () => {
   });
 });
 
+test.describe("General on an iPad", () => {
+  test.use({ backend: IPAD });
+
+  test("sets Language in the type of the rows round it", async ({ page }) => {
+    await page.goto("/settings/general");
+    const typeOf = (name: string) =>
+      page
+        .getByRole("main")
+        .getByText(name, { exact: true })
+        .evaluate((words) => {
+          const { fontSize, fontWeight } = getComputedStyle(words);
+          return {
+            fontSize,
+            fontWeight,
+            left: words.getBoundingClientRect().x,
+          };
+        });
+
+    expect(await typeOf("Language")).toEqual(await typeOf("History"));
+  });
+});
+
 test.describe("a series page on an iPad", () => {
   test.use({
     backend: {
