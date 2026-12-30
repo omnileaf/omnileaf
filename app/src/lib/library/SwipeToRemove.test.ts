@@ -27,11 +27,9 @@ interface Shown {
 }
 
 async function renderRows({
-  onRemove = () => Promise.resolve(),
   dir = "ltr",
   widthPx = PHONE_ROW_PX,
 }: {
-  readonly onRemove?: () => Promise<void>;
   readonly dir?: "ltr" | "rtl";
   readonly widthPx?: number;
 } = {}): Promise<Shown> {
@@ -41,7 +39,6 @@ async function renderRows({
     rows: ROWS,
     onRemove: (row: string) => {
       removed.push(row);
-      return onRemove();
     },
     onPress: (press: string) => {
       presses.push(press);
@@ -242,72 +239,4 @@ test("removes nothing on a drag nearly as far down as across", async () => {
 
   expect(removed).toEqual([]);
   expect(offsetOf(row)).toBe(0);
-});
-
-function slowRemoval(): {
-  readonly onRemove: () => Promise<void>;
-  readonly finish: () => Promise<void>;
-} {
-  let finishRemoval = (): void => undefined;
-  const running = new Promise<void>((resolve) => {
-    finishRemoval = resolve;
-  });
-  return {
-    onRemove: () => running,
-    finish: async () => {
-      finishRemoval();
-      await running;
-      await Promise.resolve();
-    },
-  };
-}
-
-test("asks once for a row swiped away again while its removal still runs", async () => {
-  const { onRemove, finish } = slowRemoval();
-  const { swiped, removed } = await renderRows({ onRemove });
-  const row = swiped("Row 1");
-  swipeAcross(row, -FULL_SWIPE_PX);
-
-  swipeAcross(row, -FULL_SWIPE_PX);
-  buttonNamed("Remove Row 1").click();
-  const whileRunning = [...removed];
-  await finish();
-  swipeAcross(row, -FULL_SWIPE_PX);
-
-  expect({ whileRunning, removed }).toEqual({
-    whileRunning: ["Row 1"],
-    removed: ["Row 1", "Row 1"],
-  });
-});
-
-test("asks once for a row whose Remove is pressed twice", async () => {
-  const { onRemove } = slowRemoval();
-  const { swiped, removed } = await renderRows({ onRemove });
-  const row = swiped("Row 1");
-  swipeAcross(row, -SHORT_SWIPE_PX);
-  const remove = buttonNamed("Remove Row 1");
-
-  remove.click();
-  remove.click();
-
-  expect(removed).toEqual(["Row 1"]);
-});
-
-test("takes no tap on a row whose removal still runs, and leaves its neighbours alone", async () => {
-  const { onRemove } = slowRemoval();
-  const { swiped, removed, presses } = await renderRows({ onRemove });
-  swipeAcross(swiped("Row 1"), -FULL_SWIPE_PX);
-
-  for (const name of ["More for Row 1", "More for Row 2"]) {
-    const more = buttonNamed(name);
-    touch(more, "pointerdown", { id: FIRST, across: 0 });
-    touch(more, "pointerup", { id: FIRST, across: 0 });
-    more.click();
-  }
-  swipeAcross(swiped("Row 3"), -FULL_SWIPE_PX);
-
-  expect({ presses, removed }).toEqual({
-    presses: ["let go on Row 2", "clicked Row 2"],
-    removed: ["Row 1", "Row 3"],
-  });
 });

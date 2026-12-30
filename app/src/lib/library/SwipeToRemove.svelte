@@ -22,14 +22,12 @@
     swipe: RowSwipe;
     key: string;
     label: string;
-    /** Settles once the row is gone or stays after all, and the row takes no swipe or tap until then. */
-    onRemove: () => Promise<void>;
+    onRemove: () => void;
     children: Snippet;
   } = $props();
 
   let actions: HTMLElement | undefined = $state();
   let content: HTMLElement | undefined = $state();
-  let isRemoving = $state(false);
 
   const opensOnRemove: OpenAction = {
     revealPx: () => actions?.getBoundingClientRect().width ?? 0,
@@ -39,32 +37,17 @@
 
   const isOpen = $derived(swipe.sideOf(key) !== undefined);
 
-  async function remove(): Promise<void> {
-    if (isRemoving) {
-      return;
-    }
-    isRemoving = true;
-    try {
-      await onRemove();
-    } finally {
-      isRemoving = false;
-    }
-  }
-
   function released(event: PointerEvent): void {
-    if (swipe.isDragging || isRemoving) {
+    if (swipe.isDragging) {
       event.stopPropagation();
     }
     if (swipe.follows(event) && swipe.released(opensOnRemove).kind === "act") {
-      void remove();
+      onRemove();
     }
   }
 
   function clicked(event: MouseEvent): void {
-    if (isRemoving) {
-      event.preventDefault();
-      event.stopPropagation();
-    } else if (!isPressOn(event, actions)) {
+    if (!isPressOn(event, actions)) {
       swipe.clicked(event, key);
     }
   }
@@ -81,7 +64,7 @@
   role="presentation"
   class="relative isolate touch-pan-y overflow-hidden bg-native-grouped-ground"
   onpointerdown={(event) => {
-    if (!isRemoving && !isPressOn(event, actions)) {
+    if (!isPressOn(event, actions)) {
       swipe.pressed(event, key, event.currentTarget);
     }
   }}
@@ -134,7 +117,7 @@
       }}
       onclick={() => {
         swipe.close();
-        void remove();
+        onRemove();
       }}
     >
       {m.library_remove_folder_swipe()}

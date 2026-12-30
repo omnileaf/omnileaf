@@ -474,7 +474,6 @@
               })}
               onRemove={() => {
                 removeWithUndo(folder);
-                return Promise.resolve();
               }}
             >
               {@render folderRow(folder)}

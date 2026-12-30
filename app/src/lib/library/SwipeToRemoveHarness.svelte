@@ -11,7 +11,7 @@
     widthPx,
   }: {
     rows: readonly string[];
-    onRemove: (row: string) => Promise<void>;
+    onRemove: (row: string) => void;
     onPress: (press: string) => void;
     dir: "ltr" | "rtl";
     widthPx: number;
@@ -27,7 +27,9 @@
         {swipe}
         key={row}
         label="Remove {row}"
-        onRemove={() => onRemove(row)}
+        onRemove={() => {
+          onRemove(row);
+        }}
       >
         <div class="flex items-center min-block-native-row">
           <span class="flex-1">{row}</span>
