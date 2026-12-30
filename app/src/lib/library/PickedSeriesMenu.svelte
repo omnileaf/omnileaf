@@ -50,7 +50,7 @@
   {/if}
   <ContextMenuSeparator />
   <ContextMenuItem
-    class="data-disabled:text-native-on-menu-disabled"
+    class="ios:data-disabled:text-native-on-menu-disabled desktop:data-disabled:text-native-on-menu-disabled"
     disabled={count > MOST_SERIES_OPENED_IN_FINDER_AT_ONCE}
     onSelect={actions.onShowInFolder}
   >

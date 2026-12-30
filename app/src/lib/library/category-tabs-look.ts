@@ -36,6 +36,8 @@ export interface CategoryTabsLook {
   readonly otherTab: string;
   readonly arrow: string;
   readonly arrowFace: string;
+  readonly moreHeading: string;
+  readonly moreRule: string;
   readonly sheet: CategorySheetLook;
 }
 
@@ -66,7 +68,17 @@ const SHARED_LOOK: CategoryTabsLook = {
   arrow:
     "shrink-0 block-touch-target inline-touch-target hover:bg-hover active:bg-pressed",
   arrowFace: "",
+  moreHeading: "px-sm py-xs text-small font-semibold",
+  moreRule: "-mx-xs my-xs border-border",
   sheet: SHARED_SHEET,
+};
+
+const ANDROID_TABLET_LOOK: CategoryTabsLook = {
+  ...SHARED_LOOK,
+  moreHeading:
+    "px-native-menu-item-inline pbs-sm pbe-xs text-caption font-medium text-muted",
+  moreRule:
+    "mx-native-menu-rule-inline my-native-menu-rule-block border-native-menu-rule",
 };
 
 const WINDOWS_LOOK: CategoryTabsLook = {
@@ -91,6 +103,7 @@ const ANDROID_PHONE_ROW = `-ms-page-start -me-page-end flex items-center ${ANDRO
 export const TAB_ROW_ROOM = `${ANDROID_PHONE_ROW} block-touch-target`;
 
 const ANDROID_PHONE_LOOK: CategoryTabsLook = {
+  ...SHARED_LOOK,
   usesMaterialIcons: true,
   followsChosen: "into-view",
   strip: "",
@@ -123,6 +136,7 @@ const IOS_CAPSULE =
   "text-native-button/native-button font-native-button tracking-native-button";
 
 const IOS_PHONE_LOOK: CategoryTabsLook = {
+  ...SHARED_LOOK,
   usesMaterialIcons: false,
   followsChosen: "centre",
   strip: "gap-sm",
@@ -148,6 +162,11 @@ const IOS_PHONE_LOOK: CategoryTabsLook = {
   },
 };
 
+const WIDE_LOOKS: Partial<Record<Platform, CategoryTabsLook>> = {
+  android: ANDROID_TABLET_LOOK,
+  windows: WINDOWS_LOOK,
+};
+
 const PHONE_LOOKS: Partial<Record<Platform, CategoryTabsLook>> = {
   android: ANDROID_PHONE_LOOK,
   ios: IOS_PHONE_LOOK,
@@ -158,7 +177,7 @@ export function categoryTabsLook(
   width: WidthClass,
 ): CategoryTabsLook {
   if (!isPhone(platform, width)) {
-    return platform === "windows" ? WINDOWS_LOOK : SHARED_LOOK;
+    return WIDE_LOOKS[platform] ?? SHARED_LOOK;
   }
   return PHONE_LOOKS[platform] ?? SHARED_PHONE_LOOK;
 }

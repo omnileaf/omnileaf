@@ -17,7 +17,7 @@
 <DropdownMenuPrimitive.Separator
   bind:ref
   class={cn(
-    "-mx-menu-pad my-xs border-bs border-menu-edge android:medium:mx-none",
+    "-mx-menu-pad my-xs border-bs border-menu-edge",
     look.rule,
     className,
   )}

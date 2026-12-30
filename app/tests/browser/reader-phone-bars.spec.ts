@@ -58,6 +58,7 @@ const PAGE_ON_THE_LINE = new RegExp(
 );
 const LANDSCAPE_TABLET = { width: 1180, height: 820 };
 const TABLET_MENU_RULE_INSET = "-4px";
+const ANDROID_MENU_RULE_INSET = "12px";
 const CAPSULE_INLINE_PADDING = "12px";
 const BESIDE_CAPSULE_PX = 16;
 const IOS_MENU_MAX_PX = 320;
@@ -1370,8 +1371,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
 
-  test("keeps the rule in More's menu on a landscape tablet", async ({
+  test("draws the rule in More's menu on a landscape tablet as its platform does", async ({
     page,
+    platform,
   }) => {
     await page.setViewportSize(LANDSCAPE_TABLET);
     await openBook(page);
@@ -1391,8 +1393,10 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
         return colour;
       }),
     );
-    await expect(rule).toHaveCSS("margin-left", TABLET_MENU_RULE_INSET);
-    await expect(rule).toHaveCSS("margin-right", TABLET_MENU_RULE_INSET);
+    const inset =
+      platform === "android" ? ANDROID_MENU_RULE_INSET : TABLET_MENU_RULE_INSET;
+    await expect(rule).toHaveCSS("margin-left", inset);
+    await expect(rule).toHaveCSS("margin-right", inset);
   });
 });
 

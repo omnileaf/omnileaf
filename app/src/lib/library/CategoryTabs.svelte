@@ -232,7 +232,7 @@
       </DropdownMenuTrigger>
       <DropdownMenuContent to="main" align="end" class="min-inline-book-menu">
         {#if tucked.length > 0}
-          <p class="px-sm py-xs text-small font-semibold">
+          <p class={look.moreHeading}>
             {m.library_more_categories()}
           </p>
           <DropdownMenuRadioGroup value={chosen} onValueChange={onChoose}>
@@ -242,7 +242,7 @@
               </DropdownMenuRadioItem>
             {/each}
           </DropdownMenuRadioGroup>
-          <hr class="-mx-xs my-xs border-border" />
+          <hr class={look.moreRule} />
         {/if}
         <DropdownMenuItem onSelect={openSettings}>
           <Pencil size={ICON_SIZE} aria-hidden="true" />

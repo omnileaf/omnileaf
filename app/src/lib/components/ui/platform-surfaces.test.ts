@@ -33,7 +33,7 @@ const LOOKS: readonly PlatformLook[] = [
   {
     platform: "android",
     menu: "--android-container",
-    menuCorner: "4px",
+    menuCorner: "16px",
     tooltip: "--primary",
     switchOn: "#326a4d",
     secondaryText: "--android-secondary-text",

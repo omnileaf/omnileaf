@@ -276,3 +276,22 @@ test("moves the Android phone More menu's Tab stop with the arrows and starts it
 
   expect([moved, tabStops()]).toEqual([["Show the file"], ["Mark read"]]);
 });
+
+test("insets the rule of an Android tablet's More menu as Android's menus do", async () => {
+  await openMore("android", { width: 1280, height: 800 }, undefined);
+  const menu = page.getByRole("menu").element();
+  const rule = menu.querySelector("hr, [role=separator]");
+  if (rule === null) {
+    throw new Error("the More menu drew no rule");
+  }
+
+  const [around, drawn] = [
+    menu.getBoundingClientRect(),
+    rule.getBoundingClientRect(),
+  ];
+
+  expect(drawn.left - around.left).toBeCloseTo(16, 0);
+  expect(around.right - drawn.right).toBeCloseTo(16, 0);
+  expect(getComputedStyle(rule).marginBlock).toBe("4px");
+  expect(getComputedStyle(rule).borderTopColor).toBe("rgb(171, 180, 172)");
+});

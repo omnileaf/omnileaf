@@ -142,6 +142,7 @@
     class={cn(
       "z-menu flex flex-col rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout outline-none max-block-(--bits-select-content-available-height) android:max-medium:fade-when-reduced",
       look.surface,
+      look.dropDownSurface,
       className,
     )}
   >
@@ -174,7 +175,7 @@
                 class={[
                   "shrink-0",
                   look.check,
-                  !selected && ["invisible", look.uncheckedCheck],
+                  !selected && ["invisible", look.dropDownUncheckedCheck],
                 ]}
               />
             </div>

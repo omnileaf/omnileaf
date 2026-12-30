@@ -18,6 +18,10 @@ import {
   servePages,
 } from "./reader-book.ts";
 
+const ANDROID_TABLETS = [
+  { width: 820, height: 1180 },
+  { width: 1280, height: 800 },
+];
 const MENU_WIDTH = 280;
 const PANEL_WIDTH = 288;
 const SCREEN_EDGE_GAP = 16;
@@ -273,6 +277,57 @@ test.describe(
     });
   },
 );
+
+for (const tablet of ANDROID_TABLETS) {
+  test.describe(
+    `The reader's Direction menu on an Android tablet ${String(tablet.width)} wide`,
+    { tag: "@native" },
+    () => {
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's menus");
+      });
+
+      test.use({
+        viewport: tablet,
+      });
+
+      test("sets its heading, choices and note at one inset, its rule and icons as the phone's", async ({
+        page,
+      }) => {
+        await openBook(page);
+
+        await pressControl(quickSettings(page).getByRole("button").first());
+        const menu = page.getByRole("menu", { name: "Reading direction" });
+        await settle(menu);
+        const box = await boxOf(menu);
+        const heading = menu.getByText("Reading direction", { exact: true });
+        const note = menu.getByText(/^Remembered for /);
+        const other = menu.getByRole("menuitemradio", {
+          name: "Right to left",
+        });
+        const icon = await boxOf(other.locator("svg, [data-icon]").first());
+        const rule = await boxOf(menu.getByRole("separator"));
+
+        expect(Math.round((await wordsStartOf(heading)) - box.x)).toBe(
+          MENU_WORDS_INSET,
+        );
+        expect(Math.round((await wordsStartOf(note)) - box.x)).toBe(
+          MENU_WORDS_INSET,
+        );
+        expect(Math.round(icon.x - box.x)).toBe(MENU_WORDS_INSET);
+        expect(Math.round(icon.width)).toBe(CHOICE_ICON);
+        expect(
+          Math.round((await wordsStartOf(other)) - (icon.x + icon.width)),
+        ).toBe(ICON_TO_WORDS);
+        expect(Math.round(rule.x - box.x)).toBe(MENU_RULE_INSET);
+        expect(Math.round(box.x + box.width - (rule.x + rule.width))).toBe(
+          MENU_RULE_INSET,
+        );
+        expect(Math.round(box.width)).not.toBe(MENU_WIDTH);
+      });
+    },
+  );
+}
 
 test.describe(
   "The reader's back arrow on an Android phone",

@@ -355,7 +355,9 @@ test("ends a category's menu with Rename and then Delete in the danger colour", 
     "Delete",
   ]);
   const remove = screen.getByRole("menuitem", { name: "Delete" }).element();
-  expect(remove.classList.contains("text-danger")).toBe(true);
+  expect(getComputedStyle(remove).color).toBe(
+    resolvedColour("--native-color-on-button-destructive", "color"),
+  );
   expect(remove.querySelector("[data-icon='trash']")).not.toBeNull();
   expect(
     screen
@@ -594,3 +596,25 @@ test("eases an Android phone's dropped tab from its lifted inset back to its res
     Number.parseFloat(getComputedStyle(row).paddingInlineStart),
   );
 });
+
+test.each([
+  ["phone", PHONE],
+  ["tablet", TABLET],
+] as const)(
+  "leads every item of a tab's menu with its 20px Material icon on an Android %s",
+  async (_, screen) => {
+    followCorePlatform("android");
+    await page.viewport(screen.width, screen.height);
+    await openFirstMore();
+
+    const items = [...document.querySelectorAll('[role="menuitem"]')];
+
+    expect(items).not.toHaveLength(0);
+    for (const item of items) {
+      expect(element("[data-icon]", item).getBoundingClientRect().width).toBe(
+        20,
+      );
+      expect(item.querySelector("svg")).toBeNull();
+    }
+  },
+);

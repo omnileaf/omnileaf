@@ -37,30 +37,38 @@ const TODAYS_LOOK: ReaderPopupLook = {
   otherChoiceIcon: "",
 };
 
-const ANDROID_PHONE_LOOK: ReaderPopupLook = {
-  menu: "inline-reader-menu",
+const ANDROID_TABLET_LOOK: ReaderPopupLook = {
+  ...TODAYS_LOOK,
   menuHeading:
     "px-native-menu-item-inline pbs-sm pbe-xs text-caption font-medium text-muted",
   menuRule:
     "mx-native-menu-rule-inline my-native-menu-rule-block border-bs border-border",
   menuNote:
     "px-native-menu-item-inline py-sm text-caption text-muted max-inline-reader-note",
+  choice: "flex items-center gap-md",
+  choiceIconSize: 20,
+  otherChoiceIcon: "text-muted",
+};
+
+const ANDROID_PHONE_LOOK: ReaderPopupLook = {
+  ...ANDROID_TABLET_LOOK,
+  menu: "inline-reader-menu",
   panel: "flex flex-col gap-lg border-0 p-lg inline-reader-light-card",
   panelTitle: FILTER_SETTING_LABEL_TYPE,
   sliders: "card",
   openerGap: 24,
   screenEdgeGap: 16,
   isPressedWhileOpen: true,
-  choice: "flex items-center gap-md",
-  choiceIconSize: 20,
-  otherChoiceIcon: "text-muted",
 };
 
 export function readerPopupLook(
   platform: Platform,
   width: WidthClass,
 ): ReaderPopupLook {
+  if (platform !== "android") {
+    return TODAYS_LOOK;
+  }
   return phoneOf(platform, width) === "android"
     ? ANDROID_PHONE_LOOK
-    : TODAYS_LOOK;
+    : ANDROID_TABLET_LOOK;
 }
