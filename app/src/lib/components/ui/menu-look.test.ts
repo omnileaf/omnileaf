@@ -568,7 +568,7 @@ test("keeps today's menu on an iOS tablet", async () => {
   expect(style(menu).padding).toBe("4px");
   expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(48, 0);
   expect(radio("Grid").getBoundingClientRect().height).toBeCloseTo(48, 0);
-  expect(markRead.fontSize).toBe("16px");
+  expect(markRead.fontSize).toBe("17px");
   expect(markRead.paddingInline).toBe("12px");
   expect(markRead.columnGap).toBe("8px");
   expect(leadingIconOf("Mark read").getBoundingClientRect().width).toBe(16);
