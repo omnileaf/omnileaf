@@ -16,7 +16,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksPicking } from "#lib/page/page-marks.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
@@ -102,7 +102,7 @@
     pickKeysOf(tiles).filter((key) => selection.has(key)).length,
   );
   const platform = currentPlatform();
-  const actsAsTheRows = platform === "android";
+  const actsAsTheRows = platform === "android" || isPointer(platform);
   const width = new WindowWidth();
   const countId = $props.id();
   const isAndroidPhone = $derived(

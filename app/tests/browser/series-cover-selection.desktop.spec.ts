@@ -9,6 +9,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
+import { FakeRemoval } from "./series-removal.ts";
 import {
   chapters,
   SectionShelf,
@@ -328,7 +329,22 @@ test.describe("marking the picked covers", () => {
     READ_VOLUME_TWO,
     ...volumes(3),
   ]);
-  test.use({ backend: shelf.backend() });
+  let bookmarked: string[] = [];
+  const removal = new FakeRemoval();
+  test.beforeEach(() => {
+    bookmarked = [];
+    removal.reset();
+  });
+  test.use({
+    backend: {
+      ...shelf.backend(),
+      bookmarkPages: (book) => {
+        bookmarked.push(book);
+        return null;
+      },
+      ...removal.backend(),
+    },
+  });
 
   test("marks them read and says so", async ({ page }) => {
     await openSeries(page);
@@ -363,6 +379,45 @@ test.describe("marking the picked covers", () => {
     await expect(
       volumeCovers(page).getByRole("link", { name: "Volume 2" }),
     ).toHaveText(/Unread$/);
+  });
+
+  test("bookmarks every picked volume", async ({ page }) => {
+    await openSeries(page);
+    await ctrlClick(page, "Volume 1");
+    await pickBox(page, "Volume 3").click();
+
+    await toolbar(page)
+      .getByRole("button", { name: "Bookmark", exact: true })
+      .click();
+
+    await expect
+      .poll(() => bookmarked.toSorted())
+      .toEqual([shelf.idOf(0), shelf.idOf(2)]);
+    await expect(volumeCovers(page).getByRole("checkbox")).toHaveCount(0);
+  });
+
+  test("asks before it deletes the picked volumes, and no other", async ({
+    page,
+  }) => {
+    await openSeries(page);
+    await ctrlClick(page, "Volume 1");
+    await pickBox(page, "Volume 3").click();
+
+    await toolbar(page).getByRole("button", { name: "Delete" }).click();
+    const question = page.getByRole("alertdialog", {
+      name: "Remove from your library?",
+    });
+    await expect(question).toBeVisible();
+    expect(removal.asked).toEqual([]);
+    await question.getByRole("button", { name: "Remove" }).click();
+
+    await expect(question).toHaveCount(0);
+    expect(removal.asked.map(({ targets }) => targets)).toEqual([
+      [
+        { kind: "book", id: shelf.idOf(0) },
+        { kind: "book", id: shelf.idOf(2) },
+      ],
+    ]);
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
