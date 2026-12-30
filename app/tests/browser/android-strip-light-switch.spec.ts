@@ -148,13 +148,11 @@ test.describe(
       });
     }
 
-    for (const { name, viewport } of SCREENS.filter(
-      ({ viewport: { width, height } }) => width < height,
-    )) {
+    for (const { name, viewport } of SCREENS) {
       test.describe(`on ${name}`, () => {
         test.use({ viewport, backend: tallStripBackend(DEFAULT_BACKEND) });
 
-        test("leaves the settings no wider than the sheet at the largest text", async ({
+        test("keeps every setting within its sheet or panel at the largest text", async ({
           page,
         }) => {
           await setTextScale(page, LARGEST_TEXT_SCALE);
