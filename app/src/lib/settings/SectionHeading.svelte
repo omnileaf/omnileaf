@@ -181,7 +181,7 @@
   />
 {:else if !hasTitleBar}
   <header
-    class="flex flex-col items-start touch:max-medium:-mbs-sm touch:medium:max-expanded:-mbs-lg desktop:max-medium:-mbs-md"
+    class="flex flex-col items-start touch:max-medium:-mbs-sm touch:medium:max-expanded:-mbs-lg desktop:max-medium:-mbs-md android:two-pane:@container"
   >
     <Tooltip label={backLabel}>
       {#snippet child({ props })}
@@ -228,7 +228,7 @@
     <h1
       tabindex="-1"
       class={[
-        "mbs-xs wrap-anywhere android:pbe-md android:font-regular android:tracking-normal two-pane:mbs-none",
+        "mbs-xs wrap-anywhere android:pbe-md android:font-regular android:tracking-normal two-pane:mbs-none android:two-pane:text-pane-title",
         titleLook,
       ]}
     >

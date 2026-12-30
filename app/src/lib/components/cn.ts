@@ -79,6 +79,7 @@ export const TOKEN_THEME = {
     "native-title-bar-title",
     "overline",
     "page-title",
+    "pane-title",
     "panel-title",
     "problem-title",
     "quick-open",

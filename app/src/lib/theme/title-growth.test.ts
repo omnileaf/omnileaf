@@ -17,6 +17,7 @@ interface TextSize {
 }
 
 const PHONE = { width: 390, height: 844 };
+const PHONE_SIDEWAYS = { width: 844, height: 390 };
 const TABLET = { width: 820, height: 1180 };
 const DESKTOP = { width: 1280, height: 800 };
 
@@ -135,6 +136,20 @@ describe("on an Android phone", () => {
 
       expect(drawn.shown, JSON.stringify(step)).toBeCloseTo(
         normal * step.app * step.system,
+        1,
+      );
+    }
+  });
+
+  test("grows the title beside the Settings list as its other titles grow, once turned on its side", async () => {
+    const sideways = { platform: "android", screen: PHONE_SIDEWAYS } as const;
+    const upright = TITLES.find(({ size }) => size === "text-bar-title");
+    const steps = [SMALL, NORMAL, SYSTEM_130, SYSTEM_200, LARGEST];
+    for (const [at, step] of steps.entries()) {
+      const drawn = await styleOf(sideways, step, "text-pane-title");
+
+      expect(drawn.shown, JSON.stringify(step)).toBeCloseTo(
+        upright?.shown[at] ?? Number.NaN,
         1,
       );
     }
