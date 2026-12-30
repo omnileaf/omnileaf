@@ -409,6 +409,7 @@ export const TOKEN_THEME = {
     "hint-chip",
     "hint-chip-wide",
     "history-bar",
+    "history-book",
     "history-cover",
     "history-row",
     "history-row-wide",

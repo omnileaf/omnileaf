@@ -66,6 +66,12 @@ const NARROW_PHONE = { width: 320, height: 640 };
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const TABLETS = [TABLET, { width: 1280, height: 800 }] as const;
+const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
+const BOOK_ROW_ON_TABLET = 72;
+const BOOK_ICON_ON_TABLET = 24;
+const INSIDE_ROW_EDGE = 3;
+const LONG_BOOK_TITLE =
+  "Volume 4, the long way round the harbour and back again before the last ferry leaves for the winter, with every map, letter and note the crew kept along the way";
 
 const BOOKS: readonly WireEntry[] = [
   entry(FIRST_BOOK, "2026-10-08T21:40:00.000Z", {
@@ -1135,6 +1141,11 @@ for (const { device, screen, narrowest } of [
       const others = (page: Page): Locator => groupToggle(page, FIRST_BOOK, 3);
       const book = (page: Page, number: number): Locator =>
         page.locator(`[data-history-book="${bookId(number)}"]`);
+      const rowOf = (link: Locator): Locator => link.locator("..");
+      const openCard = async (page: Page): Promise<void> => {
+        await others(page).tap();
+        await settle(page.locator("li").filter({ has: others(page) }));
+      };
 
       test("shows where the latest book was left and opens it from the row", async ({
         page,
@@ -1209,6 +1220,141 @@ for (const { device, screen, narrowest } of [
         expect([await boxOf(latest), await boxOf(others(page))]).toEqual(
           before,
         );
+      });
+
+      if (device === "phone") {
+        test("keeps the phone's rows when it is held sideways", async ({
+          page,
+        }) => {
+          const heights: number[] = [];
+          for (const held of [PHONE, PHONE_ON_ITS_SIDE]) {
+            await openHistory(page, held);
+            await openCard(page);
+            heights.push((await boxOf(rowOf(book(page, THIRD_BOOK)))).height);
+          }
+
+          expect(heights[1]).toBe(heights[0]);
+          expect(heights[0]).toBeLessThan(BOOK_ROW_ON_TABLET);
+        });
+      } else {
+        test("gives each book a 72px row, its icon under the cover, its words under the series and its button under the series' own", async ({
+          page,
+        }) => {
+          await openHistory(page, screen);
+          await openCard(page);
+          const latest = page.locator("[data-history-latest]");
+          const cover = await boxOf(latest.locator('[data-slot="list-cover"]'));
+          const series = await boxOf(
+            latest.getByText(seriesTitle(FIRST_BOOK), { exact: true }),
+          );
+          const toggle = await boxOf(others(page));
+          const card = await boxOf(
+            page.locator("li").filter({ has: others(page) }),
+          );
+
+          for (const [number, title] of [
+            [FIRST_BOOK, "Volume 4"],
+            [THIRD_BOOK, "Volume 3"],
+            [SECOND_BOOK, "Volume 1"],
+          ] as const) {
+            const row = rowOf(book(page, number));
+            const line = await boxOf(row);
+            const icon = await boxOf(book(page, number).locator("[data-icon]"));
+            const name = book(page, number).getByText(title, { exact: true });
+            const more = await boxOf(
+              row.getByRole("button", { name: /^More/u }),
+            );
+
+            expect([line.x, line.width, line.height]).toEqual([
+              card.x,
+              card.width,
+              BOOK_ROW_ON_TABLET,
+            ]);
+            expect([icon.width, icon.height]).toEqual([
+              BOOK_ICON_ON_TABLET,
+              BOOK_ICON_ON_TABLET,
+            ]);
+            expect(icon.x + icon.width / 2).toBeCloseTo(
+              cover.x + cover.width / 2,
+              0,
+            );
+            expect((await boxOf(name)).x).toBeCloseTo(series.x, 0);
+            await expect(name).toHaveCSS("font-size", "16px");
+            await expect(name).toHaveCSS("line-height", "24px");
+            expect(more.x).toBe(toggle.x);
+          }
+        });
+
+        for (const edge of ["top", "bottom"] as const) {
+          test(`opens a book from the ${edge} of its row`, async ({ page }) => {
+            await openHistory(page, screen);
+            await openCard(page);
+            const row = await boxOf(rowOf(book(page, THIRD_BOOK)));
+
+            await page.touchscreen.tap(
+              row.x + row.width / 2,
+              edge === "top"
+                ? row.y + INSIDE_ROW_EDGE
+                : row.y + row.height - INSIDE_ROW_EDGE,
+            );
+
+            await expect(page).toHaveURL(
+              new RegExp(`/read/${bookId(THIRD_BOOK)}$`),
+            );
+          });
+        }
+      }
+
+      test.describe("with a long book title", () => {
+        test.use({
+          backend: {
+            ...DEFAULT_BACKEND,
+            readingHistory: () => ({
+              entries: [
+                {
+                  ...read(FIRST_BOOK, "21:40", {
+                    state: "page",
+                    page: FIRST_BOOK_PAGE,
+                    pageCount: FIRST_BOOK_PAGES,
+                  }),
+                  bookTitle: LONG_BOOK_TITLE,
+                },
+                read(THIRD_BOOK, "20:15", { state: "end" }),
+              ],
+              next: null,
+            }),
+          },
+        });
+
+        for (const scale of [1, LARGEST_TEXT_SCALE]) {
+          test(`keeps the title clear of the page reached and inside its row at ${String(scale)} times the text`, async ({
+            page,
+          }) => {
+            await setTextScale(page, scale);
+            await openHistory(page, narrowest);
+            await groupToggle(page, FIRST_BOOK, 2).tap();
+            const link = book(page, FIRST_BOOK);
+            const row = rowOf(link);
+            await settle(row.locator("xpath=ancestor::li[1]"));
+            const title = await boxOf(
+              link.getByText(LONG_BOOK_TITLE, { exact: true }),
+            );
+            const reached = await boxOf(
+              link.getByText("14 / 192", { exact: true }),
+            );
+            const line = await boxOf(row);
+
+            expect(title.y).toBeGreaterThanOrEqual(line.y);
+            expect(reached.y + reached.height).toBeLessThanOrEqual(
+              line.y + line.height,
+            );
+            expect(
+              title.x + title.width <= reached.x ||
+                title.y + title.height <= reached.y,
+            ).toBe(true);
+            expect(await sidewaysOverflow(page)).toEqual([]);
+          });
+        }
       });
 
       test("fits the card at the largest text", async ({ page }) => {

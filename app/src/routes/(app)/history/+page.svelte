@@ -7,7 +7,7 @@
     Search,
   } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { MediaQuery, SvelteSet } from "svelte/reactivity";
 
   import { beforeNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -61,6 +61,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
+  import { TABLET_QUERY } from "#lib/page/breakpoints.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
@@ -112,7 +113,8 @@
   );
   const textScale = new TextScale();
   const isTextEnlarged = $derived(textScale.shown > 1);
-  const entryLook = $derived(historyEntryLook(platform));
+  const isTablet = new MediaQuery(TABLET_QUERY);
+  const entryLook = $derived(historyEntryLook(platform, isTablet.current));
   const headingId = $props.id();
   const android = new AndroidPhone();
 

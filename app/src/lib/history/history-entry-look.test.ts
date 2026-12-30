@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { ANDROID_LIST_COVER } from "#lib/library/list-row-look.ts";
 import { realLook } from "#lib/library/series-look.ts";
-import type { HistoryEntry } from "#lib/ipc/bindings.ts";
+import type { HistoryEntry, Platform } from "#lib/ipc/bindings.ts";
 
 import { historyEntryLook, historySeriesLook } from "./history-entry-look.ts";
 
@@ -25,6 +25,14 @@ test.each(["android", "ios", "linux", "macos", "windows"] as const)(
     expect(historyEntryLook(platform).opensLatest).toBe(platform === "android");
   },
 );
+
+test("gives an Android tablet alone taller rows for a series' books", () => {
+  const rowOn = (platform: Platform, isTablet: boolean): string =>
+    historyEntryLook(platform, isTablet).bookRow;
+
+  expect(rowOn("android", true)).not.toBe(rowOn("android", false));
+  expect(rowOn("ios", true)).toBe(rowOn("ios", false));
+});
 
 test("keeps an iPhone's finished books' bars on the split track", () => {
   const look = historyEntryLook("ios");

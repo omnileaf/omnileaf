@@ -48,6 +48,12 @@ export interface HistoryEntryLook {
   /** Whether a day's grouped series opens its latest book, with a button of its own for the others. */
   readonly opensLatest: boolean;
   readonly bookTitle: string;
+  /** The box round a grouped series' books, each of which has a row of its own. */
+  readonly books: string;
+  readonly bookRow: string;
+  readonly bookLink: string;
+  readonly bookIcon: string;
+  readonly bookIconSize: number;
 }
 
 const TODAYS_COVER = "rounded-history-cover inline-history-cover";
@@ -69,6 +75,11 @@ const TODAYS_LOOK: HistoryEntryLook = {
   showsFinishedBar: true,
   opensLatest: false,
   bookTitle: "",
+  books: "",
+  bookRow: "",
+  bookLink: "",
+  bookIcon: "",
+  bookIconSize: 20,
 };
 
 const ANDROID_ROW_BUTTON = `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES}`;
@@ -89,6 +100,21 @@ const ANDROID_LOOK: HistoryEntryLook = {
   showsFinishedBar: false,
   opensLatest: true,
   bookTitle: `line-clamp-2 ${ROW_SUBTITLE_TYPE}`,
+  books: "",
+  bookRow: "border-bs border-border py-2xs ps-md",
+  bookLink: "",
+  bookIcon: "flex shrink-0",
+  bookIconSize: 20,
+};
+
+const ANDROID_TABLET_LOOK: HistoryEntryLook = {
+  ...ANDROID_LOOK,
+  bookTitle: `line-clamp-2 ${ROW_TITLE_TYPE}`,
+  books: "-mx-sm",
+  bookRow: "border-bs border-border ps-sm min-block-history-book",
+  bookLink: "self-stretch",
+  bookIcon: "flex shrink-0 justify-center inline-native-list-cover",
+  bookIconSize: 24,
 };
 
 const HISTORY_ENTRY_LOOKS = {
@@ -101,6 +127,11 @@ const HISTORY_ENTRY_LOOKS = {
 
 export const OTHER_BOOKS_BUTTON = `${ANDROID_ROW_BUTTON} shrink-0`;
 
-export function historyEntryLook(platform: Platform): HistoryEntryLook {
-  return HISTORY_ENTRY_LOOKS[platform];
+export function historyEntryLook(
+  platform: Platform,
+  isTablet = false,
+): HistoryEntryLook {
+  return platform === "android" && isTablet
+    ? ANDROID_TABLET_LOOK
+    : HISTORY_ENTRY_LOOKS[platform];
 }

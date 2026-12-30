@@ -180,6 +180,7 @@
     class={[
       hasSeveral &&
         "grid motion-surface:transition-all motion-surface:duration-fast-spatial motion-surface:ease-fast-spatial",
+      hasSeveral && look.books,
     ]}
     style:grid-template-rows={expanded ? "1fr" : "0fr"}
   >

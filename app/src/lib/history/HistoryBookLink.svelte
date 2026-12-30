@@ -46,8 +46,6 @@
     withinSeries?: boolean;
   } & HTMLAnchorAttributes = $props();
 
-  const STATE_ICON_SIZE = 20;
-
   const entry = $derived(shownHistoryEntry(listed, usesStandIns));
   const cover = $derived(
     historySeriesLook(listed, usesStandIns ? standInLook : realLook).cover,
@@ -95,14 +93,16 @@
       "min-block-touch-target focus-visible:-outline-offset-2 desktop:min-block-pointer-target",
     look.coverGap,
     look.link,
+    isInCard && look.bookLink,
   ]}
 >
   {#if isInCard}
-    <Icon
-      name={entry.readTo.state === "end" ? "circle-check" : "bookmark"}
-      size={STATE_ICON_SIZE}
-      class="shrink-0 text-accent"
-    />
+    <span class={["text-accent", look.bookIcon]}>
+      <Icon
+        name={entry.readTo.state === "end" ? "circle-check" : "bookmark"}
+        size={look.bookIconSize}
+      />
+    </span>
     <span
       class={[
         "flex flex-1 min-inline-none",
