@@ -41,6 +41,11 @@
     type HistoryPlaces,
     historyReadTo,
   } from "#lib/history/held-history.ts";
+  import {
+    offerClearingUndo,
+    offerRemovalUndo,
+    readAgainAfterUndo,
+  } from "#lib/history/history-undo.ts";
   import { getOpenGroupsMemory } from "#lib/history/open-groups.ts";
   import {
     deviceLocale,
@@ -60,8 +65,7 @@
   import { pinRows } from "#lib/navigation/pinned-rows.ts";
   import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
-  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
+  import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -225,6 +229,12 @@
     },
   };
 
+  function whereUndoIsOff(): Pick<UndoOffer, "body"> {
+    return (android.isOn || ios.isOn) && !undo.rules.isOffered
+      ? { body: m.history_undo_off() }
+      : {};
+  }
+
   const removing = new SvelteSet<HistoryEntry["book"]>();
 
   /** Asks once while a removal is under way, as a second one would record the first one's mark, which Undo would then put back. */
@@ -262,17 +272,12 @@
     if (nextFocus !== undefined) {
       await restoreRemovalFocus({ previous: nextFocus, origin });
     }
-    notices.offerUndo({
-      title: m.history_removed(),
-      ...((android.isOn || ios.isOn) && !undo.rules.isOffered
-        ? { body: m.history_undo_off() }
-        : {}),
-      undo: retryableUndo(
-        notices,
-        () => commands.restoreToHistory(entry.book, removed.data),
-        () => history.load(),
-      ),
-    });
+    offerRemovalUndo(
+      notices,
+      undo.rules,
+      { book: entry.book, mark: removed.data },
+      whereUndoIsOff(),
+    );
   }
 
   async function clear(): Promise<void> {
@@ -288,14 +293,7 @@
     }
     wasCleared = true;
     await history.load();
-    notices.offerUndo({
-      title: m.history_cleared(),
-      undo: retryableUndo(
-        notices,
-        () => commands.restoreHistory(cleared.data),
-        () => history.load(),
-      ),
-    });
+    offerClearingUndo(notices, cleared.data, whereUndoIsOff());
   }
 
   function find(text: string): void {
@@ -472,7 +470,12 @@
 
   onMount(() => {
     void (returned === undefined ? history.start() : catchUp());
-    return listenForLibraryChanges(readAgain, reportFailure);
+    const stopReadingAfterUndo = readAgainAfterUndo(() => history.load());
+    const stopListening = listenForLibraryChanges(readAgain, reportFailure);
+    return () => {
+      stopReadingAfterUndo();
+      stopListening();
+    };
   });
 </script>
 

@@ -450,6 +450,24 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
     });
 
+    test("brings back a swiped book and one removed from its menu with one Undo", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await swipe(rowOf(page, 7), FULL_SWIPE);
+      await expect(rowOf(page, 7)).toHaveCount(0);
+      await more(page, 4).tap();
+      await page.getByRole("menuitem", { name: "Remove from History" }).tap();
+      const undo = page.getByRole("button", { name: "Undo" });
+      await expect(page.getByText("2 removed from History")).toBeVisible();
+      await expect(undo).toHaveCount(1);
+
+      await undo.tap();
+
+      await expect(rowOf(page, 7)).toHaveCount(1);
+      await expect(rowOf(page, 4)).toHaveCount(1);
+    });
+
     test("uncovers Remove for a screen reader or a keyboard that reaches it", async ({
       page,
     }) => {
