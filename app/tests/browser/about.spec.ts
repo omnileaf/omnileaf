@@ -9,9 +9,12 @@ import {
   expect,
   FAKE_APP_VERSION,
   FAKE_SOURCE_CODE,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   selectedByDoubleClick,
+  setAndroidFontSize,
+  setTextScale,
   tabTo,
   test,
   testOnlyInItsWebview,
@@ -27,7 +30,6 @@ const ANDROID_BUTTON_HEIGHT = 40;
 const POINTER_BUTTON_HEIGHT = 36;
 const PHONE_ICON_SIZE = 72;
 const SMALL_PHONE = { width: 360, height: 800 };
-const LARGEST_TEXT = "html { font-size: 200%; }";
 const PANE_ICON_SIZE = 56;
 
 function copyButton(page: Page) {
@@ -249,10 +251,19 @@ for (const platform of ["android", "ios"] as const) {
 
       test("keeps Copy version details inside the card with the largest text", async ({
         page,
+        isMobile,
       }) => {
+        test.skip(
+          platform === "android" && !isMobile,
+          "only a mobile Chromium zooms the type as Android does",
+        );
+        if (platform === "ios") {
+          await setTextScale(page, LARGEST_TEXT_SCALE);
+        }
         await openAbout(page);
-
-        await page.addStyleTag({ content: LARGEST_TEXT });
+        if (platform === "android") {
+          await setAndroidFontSize(page, LARGEST_TEXT_SCALE);
+        }
 
         await expectCopyButtonInsideCard(page);
       });
