@@ -541,7 +541,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       page.getByRole("group", { name: "Pages" }),
     ];
 
-    expect(glass).toBe("rgba(0, 0, 0, 0.55)");
+    expect(glass).toBe("rgba(0, 0, 0, 0.61)");
     for (const surface of surfaces) {
       await expect(surface).toHaveCSS("background-color", glass);
     }
