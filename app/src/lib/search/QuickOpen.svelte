@@ -6,6 +6,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { DialogContent } from "#lib/components/ui/dialog/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
@@ -21,6 +22,10 @@
   import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { openOnceOverlaysAreLeft } from "#lib/navigation/overlay-back.ts";
+  import {
+    isAndroidTabletUpright,
+    keepOwnForm,
+  } from "#lib/page/breakpoints.ts";
   import InlineProblem from "#lib/library/InlineProblem.svelte";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import {
@@ -53,7 +58,10 @@
     readonly start: number;
   }
 
+  const ownForm = keepOwnForm();
   const android = new AndroidPhone();
+  const isUpright = $derived(isAndroidTabletUpright());
+  const hasNoEscapeKey = $derived(android.isOn || isUpright);
   const SERIES_SHOWN = 6;
   const UNFINISHED_SHOWN = 2;
   const RECENT_SHOWN = 3;
@@ -361,6 +369,15 @@
     }
   }
 
+  /** Two books of one series would read alike in one line without their own names. */
+  function namesBook(choice: Choice): boolean {
+    return (
+      choice.kind === "continue" &&
+      unfinished.filter(({ series }) => series === choice.entry.series).length >
+        1
+    );
+  }
+
   function groupStartFrom(step: 1 | -1): number {
     const current = groups.findLastIndex((group) => group.start <= active);
     const next = (current + step + groups.length) % groups.length;
@@ -421,7 +438,13 @@
     overlayClass={platform === "macos" || platform === "android"
       ? "bg-transparent"
       : undefined}
-    class="inset-none inset-bs-quick-open-top mx-auto flex flex-col overflow-hidden rounded-dialog border border-border bg-card text-foreground fade-motion shadow-dialog block-fit inline-quick-open max-block-dialog-limit max-inline-full android:rounded-android-xl android:border-0 android:bg-android-container-high"
+    class={[
+      "inset-none mx-auto flex flex-col overflow-hidden rounded-dialog border border-border bg-card text-foreground fade-motion shadow-dialog block-fit max-inline-full android:rounded-android-xl android:border-0 android:bg-android-container-high",
+      isUpright
+        ? "inset-bs-quick-open-top-upright inline-quick-open-upright max-block-quick-open-height-upright"
+        : "inset-bs-quick-open-top inline-quick-open max-block-dialog-limit",
+    ]}
+    {...ownForm}
   >
     <Command.Root
       label={m.quick_open_title()}
@@ -432,15 +455,24 @@
       class="flex flex-col min-block-none"
     >
       <InputGroup
-        class="gap-label border-be border-border px-lg block-quick-open-field"
+        class={[
+          "border-be px-lg",
+          isUpright
+            ? "shrink-0 gap-lg border-android-outline min-block-quick-open-field"
+            : "gap-label border-border block-quick-open-field",
+        ]}
       >
-        <Search size={SEARCH_ICON_SIZE} aria-hidden="true" class="shrink-0" />
+        {#if isUpright}
+          <Icon name="search" class="shrink-0" />
+        {:else}
+          <Search size={SEARCH_ICON_SIZE} aria-hidden="true" class="shrink-0" />
+        {/if}
         <Command.Input value={text} maxlength={SEARCH_MAX_CHARS} autofocus>
           {#snippet child({ props })}
             <Input
               {...props}
               aria-label={m.quick_open_field()}
-              placeholder={android.isOn ? m.quick_open_field() : undefined}
+              placeholder={hasNoEscapeKey ? m.quick_open_field() : undefined}
               aria-labelledby={undefined}
               aria-expanded={choices.length > 0}
               aria-controls={listboxId}
@@ -450,13 +482,13 @@
                 : undefined}
               maxlength={SEARCH_MAX_CHARS}
               value={text}
-              class="text-quick-open"
+              class={isUpright ? "text-body" : "text-quick-open"}
               oninput={type}
               onkeydown={keyDownInInput}
             />
           {/snippet}
         </Command.Input>
-        {#if !android.isOn}
+        {#if !hasNoEscapeKey}
           <Kbd aria-hidden="true">{m.search_escape_key()}</Kbd>
         {/if}
       </InputGroup>
@@ -464,21 +496,29 @@
         id={listboxId}
         aria-label={m.quick_open_results()}
         class={[
-          "overflow-y-auto max-block-quick-open-results",
-          choices.length > 0 && "p-sm",
+          "overflow-y-auto",
+          !isUpright && "max-block-quick-open-results",
+          choices.length > 0 && (isUpright ? "py-sm" : "p-sm"),
         ]}
       >
-        <Command.Viewport class="flex flex-col gap-2xs">
+        <Command.Viewport class={["flex flex-col", !isUpright && "gap-2xs"]}>
           {#each groups as group (group.name)}
             {const headingId = $derived(`${id}-${group.name}`)}
             <Command.Group value={group.name}>
               <Command.GroupHeading
                 id={headingId}
-                class="px-option-inline pbs-group-label-top pbe-xs text-overline font-bold tracking-overline text-muted uppercase android:text-caption android:font-medium android:tracking-normal android:normal-case"
+                class={[
+                  "pbe-xs text-overline font-bold tracking-overline text-muted uppercase android:text-caption android:font-medium android:tracking-normal android:normal-case",
+                  isUpright
+                    ? "px-lg pbs-sm"
+                    : "px-option-inline pbs-group-label-top",
+                ]}
               >
                 {group.label}
               </Command.GroupHeading>
-              <Command.GroupItems class="flex flex-col gap-2xs">
+              <Command.GroupItems
+                class={["flex flex-col", !isUpright && "gap-2xs"]}
+              >
                 {#each group.choices as choice (choiceKey(choice))}
                   <QuickOpenOption
                     id={optionId(choice)}
@@ -486,6 +526,8 @@
                     isActive={choiceKey(choice) === selectedKey}
                     {usesStandIns}
                     isNotConnected={isAway(choice)}
+                    isOneLine={isUpright}
+                    namesBook={namesBook(choice)}
                     onChoose={() => {
                       choose(choice);
                     }}
@@ -515,21 +557,35 @@
         {m.search_nothing_called({ text: text.trim() })}
       {/if}
     </p>
-    <footer
-      class="flex items-center gap-lg border-bs border-border px-lg text-caption text-muted block-key-hints"
-    >
-      <span>{m.search_key_move()}</span>
-      <span>
-        {platform === "macos" ? m.search_key_open_mac() : m.search_key_open()}
-      </span>
-      <span>
-        {platform === "macos"
-          ? m.search_key_next_group_mac()
-          : m.search_key_next_group()}
-      </span>
-      <span class="ms-auto">
-        {m.quick_open_anywhere({ shortcut: quickOpenShortcutLabel(platform) })}
-      </span>
-    </footer>
+    {#if isUpright}
+      <footer
+        class="shrink-0 border-bs border-android-outline px-lg py-sm text-label text-muted"
+      >
+        {[
+          m.search_key_move(),
+          m.search_key_next_group(),
+          m.search_key_open(),
+        ].join(" · ")}
+      </footer>
+    {:else}
+      <footer
+        class="flex items-center gap-lg border-bs border-border px-lg text-caption text-muted block-key-hints"
+      >
+        <span>{m.search_key_move()}</span>
+        <span>
+          {platform === "macos" ? m.search_key_open_mac() : m.search_key_open()}
+        </span>
+        <span>
+          {platform === "macos"
+            ? m.search_key_next_group_mac()
+            : m.search_key_next_group()}
+        </span>
+        <span class="ms-auto">
+          {m.quick_open_anywhere({
+            shortcut: quickOpenShortcutLabel(platform),
+          })}
+        </span>
+      </footer>
+    {/if}
   </DialogContent>
 </Dialog.Root>

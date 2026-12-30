@@ -2036,6 +2036,8 @@
   "quick_open_recent": "Recent",
   "quick_open_actions": "Actions",
   "quick_open_resume": "{book}, page {page}",
+  "quick_open_book_of_series": "{series}, {book}",
+  "quick_open_at_page": ", page {page}",
   "quick_open_enter_continues": "Enter continues",
   "quick_open_enter_finds_folder": "Finds the folder",
   "quick_open_show_unread": "Show unread",

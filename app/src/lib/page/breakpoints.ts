@@ -56,7 +56,10 @@ const isUprightTablet = new MediaQuery(UPRIGHT_ANDROID_TABLET_QUERY);
 let tallWindow: TallWindow | undefined;
 
 /** Whether an Android tablet, or a phone unfolded to one, is held upright in a window tall enough to be used as one, whatever the keyboard takes from it. */
-function isAndroidTabletUpright(): boolean {
+export function isAndroidTabletUpright(): boolean {
+  if (currentPlatform() !== "android") {
+    return false;
+  }
   tallWindow ??= new TallWindow();
   return isUprightTablet.current && tallWindow.current;
 }

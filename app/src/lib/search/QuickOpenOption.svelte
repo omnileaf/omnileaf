@@ -9,6 +9,8 @@
   import { Command } from "bits-ui";
   import type { Component } from "svelte";
 
+  import { Icon as KitIcon } from "#lib/components/ui/icon/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import type { HistoryEntry } from "#lib/ipc/bindings.ts";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverUrl } from "#lib/library/cover-url.ts";
@@ -39,6 +41,8 @@
     isActive,
     usesStandIns,
     isNotConnected = false,
+    isOneLine = false,
+    namesBook = false,
     onChoose,
   }: {
     id: string;
@@ -46,6 +50,9 @@
     isActive: boolean;
     usesStandIns: boolean;
     isNotConnected?: boolean;
+    isOneLine?: boolean;
+    /** Whether the one line names the book as well as its series. */
+    namesBook?: boolean;
     onChoose: () => void;
   } = $props();
 
@@ -127,6 +134,56 @@
         };
     }
   });
+
+  interface Line {
+    readonly icon: IconName;
+    readonly name: string;
+    /** What follows the name and stays whole when a long name is shortened. */
+    readonly place?: string | undefined;
+    readonly end?: string;
+  }
+
+  const line: Line = $derived.by(() => {
+    switch (choice.kind) {
+      case "series":
+        return {
+          icon: choice.series.bookCount === 1 ? "book" : "library",
+          name: shown.label,
+        };
+      case "place":
+        return {
+          icon: choice.place.iconName,
+          name: shown.label,
+          end: shown.detail,
+        };
+      case "continue": {
+        const { bookTitle, reading, seriesTitle } = shownHistoryEntry(
+          choice.entry,
+          usesStandIns,
+        );
+        const page = reading.state === "started" ? reading.page : null;
+        return {
+          icon: "book-open",
+          name: namesBook
+            ? m.quick_open_book_of_series({
+                series: seriesTitle,
+                book: bookTitle,
+              })
+            : seriesTitle,
+          place: page === null ? undefined : m.quick_open_at_page({ page }),
+        };
+      }
+      case "search":
+        return {
+          icon: choice.isRecent ? "history" : "search",
+          name: shown.label,
+        };
+      case "showLibrary":
+        return { icon: "list-filter", name: shown.label };
+      case "findFolder":
+        return { icon: "folder-search", name: shown.label, end: shown.detail };
+    }
+  });
   const isMac = currentPlatform() === "macos";
 
   function enterHint(): string {
@@ -142,46 +199,78 @@
   }
 </script>
 
-<Command.Item
-  {id}
-  value={choiceKey(choice)}
-  class={[
-    "flex cursor-default items-center gap-md rounded-field px-option-inline py-xs min-block-quick-open-option",
-    isActive &&
-      (isMac
-        ? "bg-native-menu-item-hover text-native-on-menu"
-        : "bg-accent-soft android:bg-foreground/12"),
-  ]}
-  onSelect={onChoose}
->
-  {#if shown.cover !== undefined}
-    <span
-      class="relative aspect-cover shrink-0 overflow-hidden rounded-quick-open-cover bg-chip inline-quick-open-cover"
-    >
-      <CoverImage cover={shown.cover} {coverUrl} />
+{#if isOneLine}
+  <Command.Item
+    {id}
+    value={choiceKey(choice)}
+    class={[
+      "flex cursor-default flex-wrap items-center gap-x-lg gap-y-xs py-sm ps-lg pe-xl text-body min-block-row-compact",
+      isActive && "bg-foreground/12",
+    ]}
+    onSelect={onChoose}
+  >
+    <KitIcon name={line.icon} class="shrink-0 text-muted" />
+    <span class="flex flex-1 min-inline-quick-open-label">
+      <span class="truncate">{line.name}</span><span
+        class="shrink-0 whitespace-pre"
+      >
+        {line.place}
+      </span>
     </span>
-  {:else if shown.icon !== undefined}
-    {const Icon = $derived(shown.icon)}
-    <span
-      class="flex shrink-0 items-center justify-center rounded-control bg-chip block-option-icon inline-option-icon"
-    >
-      <Icon size={ICON_SIZE} aria-hidden="true" />
+    {#if isNotConnected}
+      <NotConnectedTag look="filled" />
+    {/if}
+    {#if line.end}
+      <span class="truncate text-muted">{line.end}</span>
+    {/if}
+    {#if isActive && (isNotConnected || continuesReading(choice))}
+      <span aria-hidden="true" class="ms-auto shrink-0">{enterHint()}</span>
+    {/if}
+  </Command.Item>
+{:else}
+  <Command.Item
+    {id}
+    value={choiceKey(choice)}
+    class={[
+      "flex cursor-default items-center gap-md rounded-field px-option-inline py-xs min-block-quick-open-option",
+      isActive &&
+        (isMac
+          ? "bg-native-menu-item-hover text-native-on-menu"
+          : "bg-accent-soft android:bg-foreground/12"),
+    ]}
+    onSelect={onChoose}
+  >
+    {#if shown.cover !== undefined}
+      <span
+        class="relative aspect-cover shrink-0 overflow-hidden rounded-quick-open-cover bg-chip inline-quick-open-cover"
+      >
+        <CoverImage cover={shown.cover} {coverUrl} />
+      </span>
+    {:else if shown.icon !== undefined}
+      {const Icon = $derived(shown.icon)}
+      <span
+        class="flex shrink-0 items-center justify-center rounded-control bg-chip block-option-icon inline-option-icon"
+      >
+        <Icon size={ICON_SIZE} aria-hidden="true" />
+      </span>
+    {/if}
+    <span class="flex flex-1 flex-col min-inline-none">
+      <span class="flex items-center gap-sm min-inline-none">
+        <span class="truncate text-small font-semibold">{shown.label}</span>
+        {#if isNotConnected}
+          <NotConnectedTag look="filled" />
+        {/if}
+      </span>
+      <span
+        class={["text-caption", isActive ? "text-foreground" : "text-muted"]}
+      >
+        {shown.detail}
+      </span>
     </span>
-  {/if}
-  <span class="flex flex-1 flex-col min-inline-none">
-    <span class="flex items-center gap-sm min-inline-none">
-      <span class="truncate text-small font-semibold">{shown.label}</span>
-      {#if isNotConnected}
-        <NotConnectedTag look="filled" />
-      {/if}
-    </span>
-    <span class={["text-caption", isActive ? "text-foreground" : "text-muted"]}>
-      {shown.detail}
-    </span>
-  </span>
-  {#if isActive}
-    <span aria-hidden="true" class="shrink-0 text-caption text-foreground">
-      {enterHint()}
-    </span>
-  {/if}
-</Command.Item>
+    {#if isActive}
+      <span aria-hidden="true" class="shrink-0 text-caption text-foreground">
+        {enterHint()}
+      </span>
+    {/if}
+  </Command.Item>
+{/if}

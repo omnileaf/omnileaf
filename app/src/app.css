@@ -705,6 +705,10 @@
   --spacing-quick-open: 40rem;
   --spacing-android-sheet: 40rem;
   --spacing-quick-open-top: 5.625rem;
+  --spacing-quick-open-top-upright: 4.5rem;
+  --spacing-quick-open-upright: 35rem;
+  --spacing-quick-open-height-upright: min(45rem, calc(100% - 6rem));
+  --spacing-quick-open-label: 13em;
   --spacing-quick-open-field: 3.5rem;
   --spacing-quick-open-results: 32.5rem;
   --spacing-quick-open-cover: 1.5rem;
