@@ -18,15 +18,18 @@
     OutlinedSelect,
   } from "#lib/components/ui/outlined-field/index.ts";
   import type { SelectChoice } from "#lib/components/ui/select-menu/index.ts";
+  import type { SeriesPerson } from "#lib/ipc/bindings.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
+  import type { AddingPerson } from "./adding-person.svelte.ts";
   import {
     ROLE_WORD_ORDER,
     type RoleWord,
     roleWordsWording,
   } from "./creator-role.ts";
+  import { withPersonAdded } from "./person-chips.ts";
 
   const CONFIRM_LOOK =
     "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:max-medium:aria-disabled:text-native-on-control-disabled android:max-medium:aria-disabled:opacity-100";
@@ -41,15 +44,13 @@
   );
 
   let {
-    isOpen,
-    returnFocusTo,
-    onAdd,
-    onClose,
+    adding,
+    people,
+    onPeople,
   }: {
-    isOpen: boolean;
-    returnFocusTo: () => HTMLElement | undefined;
-    onAdd: (name: string, word: RoleWord) => void;
-    onClose: () => void;
+    adding: AddingPerson;
+    people: readonly SeriesPerson[];
+    onPeople: (people: readonly SeriesPerson[]) => void;
   } = $props();
 
   const platform = currentPlatform();
@@ -60,30 +61,25 @@
   const nameId = `${id}-name`;
   const roleLabelId = `${id}-role`;
 
-  let typed = $state("");
-  let word = $state<RoleWord | "">("");
-  const canAdd = $derived(typed.trim() !== "" && word !== "");
+  const canAdd = $derived(adding.name.trim() !== "" && adding.word !== "");
 
   function add(): void {
-    if (!canAdd || word === "") {
+    if (!canAdd || adding.word === "") {
       return;
     }
-    onAdd(typed, word);
-    close();
-  }
-
-  function close(): void {
-    typed = "";
-    word = "";
-    onClose();
+    const added = withPersonAdded(people, adding.name, adding.word);
+    if (added !== people) {
+      onPeople(added);
+    }
+    adding.close();
   }
 
   function chooseRole(chosen: RoleWord | ""): void {
-    word = chosen;
+    adding.word = chosen;
   }
 
   function typeName(event: Event & { currentTarget: HTMLInputElement }): void {
-    typed = event.currentTarget.value;
+    adding.name = event.currentTarget.value;
   }
 
   function addOnEnter(event: KeyboardEvent): void {
@@ -94,20 +90,19 @@
   }
 
   function focusAddButton(event: Event): void {
-    const button = returnFocusTo();
-    if (button?.isConnected === true) {
+    if (adding.button?.isConnected === true) {
       event.preventDefault();
-      button.focus();
+      adding.button.focus();
     }
   }
 </script>
 
 <Dialog.Root
   bind:open={
-    () => isOpen,
+    () => adding.isOpen,
     (open: boolean) => {
       if (!open) {
-        close();
+        adding.close();
       }
     }
   }
@@ -118,7 +113,9 @@
     phoneClass={cn(CONTENT_DIALOG_PANEL, look.surface, ANDROID_PANEL)}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
-    onDismiss={close}
+    onDismiss={() => {
+      adding.close();
+    }}
     onCloseAutoFocus={focusAddButton}
   >
     <div class={cn("flex items-center gap-md", look.header)}>
@@ -139,11 +136,11 @@
           label={m.edit_details_person_name()}
           labelFor={nameId}
           labelClass="bg-dialog"
-          isEmpty={typed === ""}
+          isEmpty={adding.name === ""}
         >
           <Input
             id={nameId}
-            value={typed}
+            value={adding.name}
             oninput={typeName}
             onkeydown={addOnEnter}
             class={OUTLINED_FIELD_CONTROL}
@@ -153,7 +150,7 @@
           label={m.edit_details_person_role()}
           labelClass="bg-dialog"
           choices={ROLE_CHOICES}
-          value={word}
+          value={adding.word}
           placeholder={m.edit_details_choose_role()}
           makesRoom
           onChoose={chooseRole}
@@ -169,7 +166,7 @@
             </label>
             <Input
               id={nameId}
-              value={typed}
+              value={adding.name}
               placeholder={isApple ? m.edit_details_person_name() : undefined}
               oninput={typeName}
               onkeydown={addOnEnter}
@@ -186,7 +183,7 @@
             <NativeSelect
               aria-labelledby={roleLabelId}
               choices={ROLE_CHOICES}
-              value={word}
+              value={adding.word}
               placeholder={m.edit_details_choose_role()}
               fieldClass={IOS_PHONE_SELECT}
               onChoose={chooseRole}
@@ -204,7 +201,9 @@
               type="button"
               {...look.buttons.cancel}
               class={look.cancel}
-              onclick={close}
+              onclick={() => {
+                adding.close();
+              }}
             >
               {m.library_cancel()}
             </Button>

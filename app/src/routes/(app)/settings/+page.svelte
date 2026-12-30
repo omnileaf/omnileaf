@@ -48,6 +48,7 @@
   import SettingsIndex from "#lib/settings/SettingsIndex.svelte";
   import { formatBytes } from "#lib/storage/bytes.ts";
   import { backupsSummary } from "#lib/backups/backup-words.ts";
+  import { OffersBackups } from "#lib/backups/offers-backups.svelte.ts";
   import type { BackupStatus } from "#lib/ipc/bindings.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { getStorageCheck } from "#lib/storage/storage-check.svelte.ts";
@@ -77,6 +78,7 @@
   const storage = getStorageCheck();
   const android = androidListLook();
   const phone = new AndroidPhone();
+  const offersBackups = new OffersBackups();
   const readerLook = readerDefaults();
   const newSeriesMode = newSeriesReadingMode();
   const folderRemovals = getFolderRemovals();
@@ -98,6 +100,12 @@
       backups = read.data;
     }
   }
+
+  $effect(() => {
+    if (offersBackups.isOn) {
+      void readBackups();
+    }
+  });
 
   $effect(() => {
     const main = document.querySelector("main");
@@ -134,9 +142,6 @@
 
   onMount(() => {
     void readLibrary();
-    if (phone.isOn) {
-      void readBackups();
-    }
     const stopHearingRemovals = folderRemovals.onEnded(() => {
       void readLibrary();
     });
@@ -175,7 +180,7 @@
       "/(app)/settings/library": { text: librarySummary },
     }),
     ...(backupsShown !== undefined &&
-      phone.isOn && {
+      offersBackups.isOn && {
         "/(app)/settings/backups": {
           text: backupsShown.text,
           isWarning: backupsShown.isStopped,

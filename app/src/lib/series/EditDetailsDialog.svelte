@@ -7,14 +7,12 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
-  import type { Platform } from "#lib/ipc/bindings.ts";
+  import type { Platform, SeriesPerson } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
   import InlineProblem from "#lib/library/InlineProblem.svelte";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
-  import { phoneOf } from "#lib/page/platform.ts";
   import {
     MAY_LAPSE,
     noticeFailure,
@@ -25,6 +23,8 @@
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
+  import { AddingPerson } from "./adding-person.svelte.ts";
+  import AddPersonDialog from "./AddPersonDialog.svelte";
   import {
     changesBetween,
     type DetailDraft,
@@ -65,10 +65,11 @@
   const wideLook = $derived(editDetailsLook(platform));
   const shown = lastShown(() => series);
   const notices = getNotices();
-  const width = new WindowWidth();
-  const isIosPhone = $derived(phoneOf(platform, width.current) === "ios");
+  const isIos = $derived(platform === "ios");
   const detailFields: Snippet<[boolean, boolean]> = fields;
   const undoNotice: Snippet<[boolean]> = undoToast;
+  const fieldsId = $props.id();
+  const adding = new AddingPerson();
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
@@ -98,6 +99,7 @@
       undoOffer = undefined;
       removed = undefined;
       problem = undefined;
+      adding.close();
       if (id !== undefined) {
         void load(id);
       }
@@ -197,9 +199,11 @@
 {#snippet fields(isGrouped: boolean, isWide: boolean)}
   {#if editing !== undefined}
     <EditDetailsFields
+      id={fieldsId}
       details={editing.details}
       countsAgeRatings={editing.countsAgeRatings}
       draft={editing.draft}
+      {adding}
       {isGrouped}
       isSheet={isGrouped}
       isMacos={platform === "macos" && isWide}
@@ -240,11 +244,11 @@
   }
 >
   <ModalContent
-    phoneHeight={isIosPhone ? "large" : "fit"}
-    phoneGround={isIosPhone ? "grouped" : "plain"}
+    phoneHeight={isIos ? "large" : "fit"}
+    phoneGround={isIos ? "grouped" : "plain"}
     wideClass={wideLook.panel}
     wideOverlayClass={wideLook.overlay}
-    phoneClass={isIosPhone ? "" : PHONE_EDIT_DETAILS_LOOK.panel}
+    phoneClass={isIos ? "" : PHONE_EDIT_DETAILS_LOOK.panel}
     onDismiss={leave}
   >
     {#snippet children(view)}
@@ -255,7 +259,7 @@
             removed = undefined;
           }}
         />
-        {#if isIosPhone}
+        {#if isIos && view === "phone"}
           <SheetBar
             title={m.series_edit_details()}
             closeLabel={m.edit_details_close()}
@@ -335,6 +339,17 @@
     {/snippet}
   </ModalContent>
 </Dialog.Root>
+{#if !usesStandIns && editing !== undefined}
+  <AddPersonDialog
+    {adding}
+    people={editing.draft.people}
+    onPeople={(people: readonly SeriesPerson[]) => {
+      if (editing !== undefined) {
+        editing.draft = { ...editing.draft, people };
+      }
+    }}
+  />
+{/if}
 {#if !usesStandIns && shown.current !== undefined}
   <DiscardDetailsDialog
     isOpen={isAsking}

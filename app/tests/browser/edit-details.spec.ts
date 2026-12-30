@@ -1076,6 +1076,96 @@ test.describe("on Android", () => {
   });
 });
 
+test.describe("while the window crosses a width", { tag: "@native" }, () => {
+  const WIDE = { width: 1024, height: 800 };
+  const NARROW = { width: 500, height: 800 };
+
+  async function crossTo(
+    page: Page,
+    size: { width: number; height: number },
+    shown: Locator,
+  ): Promise<void> {
+    const before = await shown.elementHandle();
+    await page.setViewportSize(size);
+    await expect
+      .poll(() => before.evaluate((element) => element.isConnected))
+      .toBe(false);
+  }
+
+  test("goes on typing in the summary, and leaves the title alone", async ({
+    page,
+  }) => {
+    await page.setViewportSize(WIDE);
+    const shown = await openEditor(page);
+    const summary = shown.getByRole("textbox", { name: "Summary" });
+    await summary.fill("A storm");
+
+    await crossTo(page, NARROW, shown);
+    await expect(summary).toBeFocused();
+    await page.keyboard.type(" at");
+    await crossTo(page, WIDE, shown);
+    await expect(summary).toBeFocused();
+    await page.keyboard.type(" sea");
+
+    await expect(summary).toHaveValue("A storm at sea");
+    await expect(shown.getByRole("textbox", { name: "Title" })).toHaveValue(
+      FILE_TITLE,
+    );
+  });
+
+  test("keeps Add a person open with the name and role chosen, and adds them", async ({
+    page,
+  }) => {
+    await page.setViewportSize(WIDE);
+    const shown = await openEditor(page);
+    const add = shown.getByRole("button", { name: "Add a person" });
+    await add.click();
+    const dialog = page.getByRole("dialog", { name: "Add a person" });
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    const role = dialog.getByRole("combobox", { name: "Role" });
+    if (await role.evaluate((choice) => choice.matches("select"))) {
+      await role.selectOption({ label: "Letters" });
+    } else {
+      await role.click();
+      await page.getByRole("option", { name: "Letters", exact: true }).click();
+    }
+    await name.click();
+    await page.keyboard.type("Author");
+
+    await crossTo(page, NARROW, dialog);
+    await expect(name).toBeFocused();
+    await page.keyboard.type(" Z");
+    await crossTo(page, WIDE, dialog);
+    await expect(name).toHaveValue("Author Z");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await expect(
+      shown.getByRole("button", { name: /Letters · Author Z/u }),
+    ).toBeVisible();
+  });
+
+  test("closes Add a person alone, and opens it empty the next time", async ({
+    page,
+  }) => {
+    await page.setViewportSize(WIDE);
+    const shown = await openEditor(page);
+    const add = shown.getByRole("button", { name: "Add a person" });
+    await add.click();
+    const dialog = page.getByRole("dialog", { name: "Add a person" });
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    await name.fill("Author Z");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(shown).toBeVisible();
+
+    await add.click();
+
+    await expect(name).toHaveValue("");
+  });
+});
+
 test("has no accessibility violations", async ({ page }) => {
   await openEditor(page);
 

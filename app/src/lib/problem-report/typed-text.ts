@@ -1,17 +1,9 @@
+import { TYPED_FIELDS } from "#lib/page/typed-fields.ts";
+
 export const BLANKED = "data-report-capture-blanked";
 
-/** Fields a person types words into; sliders, boxes and number fields hold no words, and their values (a page number) would hide ordinary lines. */
-const TYPED = [
-  "input:not([type])",
-  ...["text", "search", "email", "url", "tel", "password"].map(
-    (type) => `input[type='${type}']`,
-  ),
-  "textarea",
-  "[contenteditable]:not([contenteditable='false'])",
-].join(", ");
-
 function typedValues(document: Document): string[] {
-  const values = [...document.querySelectorAll(TYPED)].map((field) =>
+  const values = [...document.querySelectorAll(TYPED_FIELDS)].map((field) =>
     field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
       ? field.value
       : field.textContent,
@@ -47,7 +39,7 @@ export function blankTypedText(document: Document): BlankedText {
       const text = node.textContent?.toLocaleLowerCase() ?? "";
       if (
         parent !== null &&
-        !parent.matches(TYPED) &&
+        !parent.matches(TYPED_FIELDS) &&
         !parent.hasAttribute(BLANKED) &&
         values.some((value) => text.includes(value))
       ) {

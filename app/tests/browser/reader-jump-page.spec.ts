@@ -22,6 +22,9 @@ import {
 } from "./reader-book.ts";
 import { turnToUpNext } from "./reader-up-next-turn.ts";
 
+const NARROW = { width: 500, height: 840 };
+const WIDER = { width: 700, height: 840 };
+
 function slider(page: Page): Locator {
   return page.getByRole("slider", { name: "Page" });
 }
@@ -198,6 +201,47 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     await expect(dialog).toBeHidden();
     await expect(slider(page)).toHaveValue("12");
   });
+
+  for (const { typed, isRefused } of [
+    { typed: "24", isRefused: false },
+    { typed: "9999", isRefused: true },
+  ]) {
+    test(`keeps ${typed} typed, ${isRefused ? "refused" : "not yet sent"}, while the window crosses a width, and opens empty the next time`, async ({
+      page,
+    }) => {
+      await openReader(page);
+      await page.setViewportSize(NARROW);
+      const dialog = await openJump(page);
+      const input = dialog.getByRole("textbox", { name: "Page number" });
+      const error = dialog.getByRole("alert", { includeHidden: true });
+      await input.pressSequentially(typed);
+      if (isRefused) {
+        await input.press("Enter");
+        await expect(error).not.toBeEmpty();
+      }
+
+      for (const size of [WIDER, NARROW]) {
+        const before = await dialog.elementHandle();
+        await page.setViewportSize(size);
+        await expect
+          .poll(() => before.evaluate((element) => element.isConnected))
+          .toBe(false);
+
+        await expect(input).toHaveValue(typed);
+        await expect(input).toBeFocused();
+        await expect(input).toHaveAttribute("aria-invalid", String(isRefused));
+        await (isRefused
+          ? expect(error).not.toBeEmpty()
+          : expect(error).toBeEmpty());
+      }
+
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toBeHidden();
+      await openJump(page);
+      await expect(input).toHaveValue("");
+      await expect(input).toHaveAttribute("aria-invalid", "false");
+    });
+  }
 
   test("replaces a refused page number with what is typed next", async ({
     page,

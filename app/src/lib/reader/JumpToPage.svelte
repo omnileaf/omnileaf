@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
+  import { untrack } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { CONTENT_DIALOG_PANEL } from "#lib/components/ui/dialog/alert-look.ts";
@@ -26,6 +27,7 @@
 
   const id = $props.id();
   let input: HTMLInputElement | null = $state(null);
+  let typed = $state("");
   let isInvalid = $state(false);
   let outcome: "jumped" | "cancelled" = "cancelled";
   const count = $derived(
@@ -34,19 +36,26 @@
     ),
   );
 
-  function focusInput(event: Event): void {
-    event.preventDefault();
+  function startAfresh(): void {
+    typed = "";
     isInvalid = false;
     outcome = "cancelled";
-    if (input !== null) {
-      input.value = "";
-      input.focus();
+  }
+
+  $effect.pre(() => {
+    if (isOpen) {
+      untrack(startAfresh);
     }
+  });
+
+  function focusInput(event: Event): void {
+    event.preventDefault();
+    input?.focus();
   }
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    const entered = input?.value.trim() ?? "";
+    const entered = typed.trim();
     const page = Number(entered);
     if (!/^\d+$/u.test(entered) || page < 1 || page > pageCount) {
       isInvalid = true;
@@ -90,13 +99,15 @@
         <Input
           bind:ref={input}
           {id}
+          value={typed}
           type="text"
           inputmode="numeric"
           autocomplete="off"
           aria-describedby={isInvalid ? `${id}-error` : `${id}-range`}
           aria-invalid={isInvalid}
           class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md py-sm text-body min-block-touch-target focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-danger"
-          oninput={() => {
+          oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+            typed = event.currentTarget.value;
             isInvalid = false;
           }}
         />

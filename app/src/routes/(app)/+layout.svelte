@@ -65,7 +65,7 @@
   import { fixProblem } from "#lib/problems/fix-problem.ts";
   import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
   import { readBackupsStopped } from "#lib/backups/backups-stopped.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { OffersBackups } from "#lib/backups/offers-backups.svelte.ts";
   import {
     NeedsAttention,
     type Problem,
@@ -153,13 +153,13 @@
   const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
   const updateCheck = startUpdateCheck(notices);
   const updateNotices = startUpdateNotices(notices);
-  const backupsAsk = new AndroidPhone();
+  const offersBackups = new OffersBackups();
   const needsAttention = setNeedsAttention(
     new NeedsAttention(
       {
         missingFolders: askMissingFolders,
         storageUse: () => storage.use,
-        backupsStopped: () => readBackupsStopped(backupsAsk.isOn),
+        backupsStopped: () => readBackupsStopped(offersBackups.isOn),
       },
       reportFailure,
     ),

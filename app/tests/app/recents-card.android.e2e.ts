@@ -47,6 +47,7 @@ import {
 import { chooseOnTheIcon } from "./icon-action-intent.ts";
 import { showTheOnlyPage } from "./restarted-app.ts";
 import { closeSettings, useSettingsBesideTheApp } from "./split-screen.ts";
+import { turnByHand } from "./turned-phone.ts";
 import { pollUntil, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
@@ -58,8 +59,6 @@ const NO_SCREEN_MS = 2000;
 const PLAIN = 1;
 const DRAWN = 0.9;
 const ANIMATED = "1";
-const SIDEWAYS = "1";
-const TURNED_BY_HAND = "0";
 const APP_DETAILS = "android.settings.APPLICATION_DETAILS_SETTINGS";
 const APP_PACKAGE = `package:${ANDROID_TEST_APP_ID}`;
 const SETTINGS_APP = "com.android.settings";
@@ -70,8 +69,6 @@ const screenshotMode = (on: boolean): string =>
   `return window.__TAURI_INTERNALS__.invoke("set_screenshot_mode", { on: ${String(on)} }).then(() => true);`;
 const SEARCH_FIELD = xpath("//input[@type='search']");
 
-const turnsWithThePhone = androidSetting("system", "accelerometer_rotation");
-const turnedTo = androidSetting("system", "user_rotation");
 const animationScales = [
   "window_animation_scale",
   "transition_animation_scale",
@@ -231,16 +228,10 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     "gives the page back after the phone is turned in recent apps",
     { timeout: TEST_TIMEOUT_MS },
     async () => {
-      const turnsBefore = await turnsWithThePhone.read();
-      const turnedBefore = await turnedTo.read();
-      onTestFinished(async () => {
-        await turnedTo.restore(turnedBefore);
-        await turnsWithThePhone.restore(turnsBefore);
-      });
-      await turnsWithThePhone.put(TURNED_BY_HAND);
+      const turn = await turnByHand();
       expect(await openRecents()).toBe(PLAIN);
 
-      await turnedTo.put(SIDEWAYS);
+      await turn("sideways");
 
       expect(await cardPlainness()).toBe(PLAIN);
       await comeBack();

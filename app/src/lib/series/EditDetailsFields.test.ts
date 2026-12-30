@@ -8,7 +8,7 @@ import type { SeriesDetails, SeriesPerson } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { type DetailDraft, draftOf } from "./detail-edits.ts";
-import EditDetailsFields from "./EditDetailsFields.svelte";
+import EditDetailsFieldsHarness from "./EditDetailsFieldsHarness.svelte";
 
 const PEOPLE: SeriesPerson[] = [
   { name: "Author A", roles: ["writer", "penciller"] },
@@ -43,14 +43,11 @@ async function fieldsOn(
   followCorePlatform(look);
   const details = detailsWith(people);
   const onDraft = vi.fn<(draft: DetailDraft) => void>();
-  await render(EditDetailsFields, {
+  await render(EditDetailsFieldsHarness, {
     details,
-    countsAgeRatings: true,
     draft: draft ?? draftOf(details),
     isAndroid: look === "android",
     onDraft,
-    offerUndo: () => undefined,
-    onRemoved: () => undefined,
   });
   return { onDraft, people: page.getByRole("group", { name: "People" }) };
 }

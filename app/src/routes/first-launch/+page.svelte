@@ -13,6 +13,7 @@
   import BackupPasswordDialog from "#lib/backups/BackupPasswordDialog.svelte";
   import { longJob, unlistedJob } from "#lib/backups/long-job.ts";
   import { LongWorks } from "#lib/backups/long-works.svelte.ts";
+  import { OffersBackups } from "#lib/backups/offers-backups.svelte.ts";
   import BackupsHereStep from "#lib/first-launch/BackupsHereStep.svelte";
   import ChoicesStep from "#lib/first-launch/ChoicesStep.svelte";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
@@ -56,7 +57,6 @@
   import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { addFolderOnce } from "#lib/library/add-folder.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { folderLocation } from "#lib/library/folder-location.ts";
   import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
@@ -107,7 +107,7 @@
   const screenshotMode = getScreenshotMode();
   const theme = getThemeSetting();
   const timeFormat = getTimeFormatSetting();
-  const phone = new AndroidPhone();
+  const offersBackups = new OffersBackups();
 
   const device = $derived(deviceKindOf(data.appInfo.platform));
   const isAndroid = $derived(data.appInfo.platform === "android");
@@ -246,7 +246,9 @@
       : undefined,
   );
   const homeBackupMadeOn = $derived(
-    phone.isOn && (!returning.isRestored || returning.restoringAt === "home")
+    returning.isRestoringNewest ||
+      (offersBackups.isOn &&
+        (!returning.isRestored || returning.restoringAt === "home"))
       ? returning.homeBackupMadeOn
       : undefined,
   );
@@ -357,7 +359,7 @@
     if (resumingAt !== undefined) {
       void resumeAt(resumingAt);
     }
-    if (phone.isOn && !returning.isRestored) {
+    if (offersBackups.isOn && !returning.isRestored) {
       void returning.lookInHome();
     }
     void commands.libraryAdultContent().then((held) => {
@@ -453,7 +455,7 @@
   }
 
   async function readMovedHomeBooks(moved: LibraryFolder["id"]): Promise<void> {
-    if (phone.isOn && !returning.isRestored) {
+    if (offersBackups.isOn && !returning.isRestored) {
       void returning.lookInHome();
     }
     const unread = await readMovedHome(folders, rescans, moved);
@@ -689,7 +691,7 @@
         <WelcomeStep
           {device}
           onNext={next}
-          onUsedBefore={phone.isOn && !returning.isRestored
+          onUsedBefore={offersBackups.isOn && !returning.isRestored
             ? () => {
                 void pushStep("welcome-back");
               }

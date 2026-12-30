@@ -13,6 +13,12 @@ export const EXPANDED_QUERY = "(min-width: 840px)";
 export const MAC_INSPECTOR_QUERY = "(min-width: 1000px)";
 export const COMPACT_SIDE_QUERY =
   "(max-width: 599.98px), (max-height: 599.98px)";
+/** A phone's window whichever way it is held, where a low window counts only on a phone's screen since the keyboard lowers a tablet's too. */
+export const PHONE_EITHER_WAY_QUERY = [
+  "(max-width: 599.98px)",
+  "(max-height: 599.98px) and (max-device-width: 599.98px)",
+  "(max-height: 599.98px) and (max-device-height: 599.98px)",
+].join(", ");
 export const FINE_POINTER_QUERY = "(any-pointer: fine)";
 export const NARROW_POINTER_QUERY = "(hover: hover) and (max-width: 839.98px)";
 export const WINDOWS_PANE_WIDTH = 1008;
