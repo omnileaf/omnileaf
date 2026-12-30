@@ -5,7 +5,12 @@
   import { ROW_SWIPE_MOTION } from "#lib/series/swipe-action-look.ts";
 
   import { m } from "#lib/paraglide/messages.js";
-  import type { OpenAction, RowSwipe } from "#lib/series/row-swipe.svelte.ts";
+  import {
+    ACT_PAST_OPEN_PX,
+    type OpenAction,
+    type RowSwipe,
+  } from "#lib/series/row-swipe.svelte.ts";
+  import { isClearlySidewaysDrag } from "#lib/series/swipe.ts";
 
   let {
     swipe,
@@ -17,24 +22,58 @@
     swipe: RowSwipe;
     key: string;
     label: string;
-    onRemove: () => void;
+    /** Settles once the row is gone or stays after all, and the row takes no swipe or tap until then. */
+    onRemove: () => Promise<void>;
     children: Snippet;
   } = $props();
 
   let actions: HTMLElement | undefined = $state();
   let content: HTMLElement | undefined = $state();
+  let isRemoving = $state(false);
 
   const opensOnRemove: OpenAction = {
     revealPx: () => actions?.getBoundingClientRect().width ?? 0,
-    actPastOpenPx: 0,
+    actPastOpenPx: ACT_PAST_OPEN_PX,
+    closedRowClearsItsActions: true,
   };
 
   const isOpen = $derived(swipe.sideOf(key) !== undefined);
 
-  function released(): void {
-    if (swipe.released(opensOnRemove).kind === "act") {
-      onRemove();
+  async function remove(): Promise<void> {
+    if (isRemoving) {
+      return;
     }
+    isRemoving = true;
+    try {
+      await onRemove();
+    } finally {
+      isRemoving = false;
+    }
+  }
+
+  function released(event: PointerEvent): void {
+    if (swipe.isDragging || isRemoving) {
+      event.stopPropagation();
+    }
+    if (swipe.follows(event) && swipe.released(opensOnRemove).kind === "act") {
+      void remove();
+    }
+  }
+
+  function clicked(event: MouseEvent): void {
+    if (isRemoving) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (!isPressOn(event, actions)) {
+      swipe.clicked(event, key);
+    }
+  }
+
+  function letGoWhenGone(): () => void {
+    const row = key;
+    return () => {
+      swipe.rowGone(row);
+    };
   }
 </script>
 
@@ -42,22 +81,21 @@
   role="presentation"
   class="relative isolate touch-pan-y overflow-hidden bg-native-grouped-ground"
   onpointerdown={(event) => {
-    if (!isPressOn(event, actions)) {
+    if (!isRemoving && !isPressOn(event, actions)) {
       swipe.pressed(event, key, event.currentTarget);
     }
   }}
   onpointermove={(event) => {
-    swipe.moved(event);
+    swipe.moved(event, isClearlySidewaysDrag);
   }}
-  onpointerup={released}
-  onpointercancel={() => {
-    swipe.cancelled();
-  }}
-  onclickcapture={(event) => {
-    if (!isPressOn(event, actions)) {
-      swipe.clicked(event, key);
+  onpointerupcapture={released}
+  onpointercancel={(event) => {
+    if (swipe.follows(event)) {
+      swipe.cancelled();
     }
   }}
+  onclickcapture={clicked}
+  {@attach letGoWhenGone}
 >
   <div
     bind:this={content}
@@ -96,7 +134,7 @@
       }}
       onclick={() => {
         swipe.close();
-        onRemove();
+        void remove();
       }}
     >
       {m.library_remove_folder_swipe()}
