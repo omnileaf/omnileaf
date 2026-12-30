@@ -18,16 +18,17 @@ const BAR_EDGE = 4;
 const BACK_FACE = 40;
 const BACK_HIT_OUTSET = 4;
 const ACTION_GAP = 8;
+const READER_WHITE = "rgb(255, 255, 255)";
 
 async function openBar(
   platform: Platform,
-  isBookmarked = false,
+  shown: { isBookmarked?: boolean; isInLibrary?: boolean } = {},
 ): Promise<void> {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "light";
   await page.viewport(PHONE.width, PHONE.height);
-  await render(ReaderTopBarHarness, { platform, isBookmarked });
+  await render(ReaderTopBarHarness, { platform, ...shown });
 }
 
 function jumpTrigger(): HTMLElement {
@@ -54,8 +55,23 @@ afterEach(() => {
   solidReaderBars.choose(false);
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.body.removeAttribute("style");
   document.body.replaceChildren();
 });
+
+for (const platform of ["ios", "android"] as const) {
+  test(`draws a book from outside the library in the bar's own ink on ${platform}, not the reader's white`, async () => {
+    document.body.style.color = READER_WHITE;
+    await openBar(platform, { isInLibrary: false });
+    const title = page.getByText("Volume 2", { exact: true }).first();
+    const back = page.getByRole("link", { name: "Back to Sample Series" });
+
+    const ink = getComputedStyle(title.element()).color;
+
+    expect(ink).not.toBe(READER_WHITE);
+    expect(ink).toBe(getComputedStyle(back.element()).color);
+  });
+}
 
 test("sets Android's series title at 22 over 28 in a regular weight inside the jump trigger", async () => {
   await openBar("android");
@@ -148,7 +164,7 @@ test("runs Android's title to 4 from the actions, which sit 8 apart and 4 from t
 });
 
 test("draws Android's bookmarked page's icon in the accent", async () => {
-  await openBar("android", true);
+  await openBar("android", { isBookmarked: true });
   const bookmark = page
     .getByRole("button", { name: "Bookmark this page" })
     .element();

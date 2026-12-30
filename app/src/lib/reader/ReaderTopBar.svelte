@@ -221,7 +221,10 @@
   </Tooltip>
   {#if !isInLibrary}
     <div
-      class="flex flex-1 flex-col items-center justify-center text-center min-inline-none"
+      class={cn(
+        "flex flex-1 flex-col items-center justify-center text-center min-inline-none",
+        floats ? "text-native-on-top-bar" : "text-foreground",
+      )}
     >
       <span class="truncate text-small font-semibold max-inline-full">
         {bookTitle}
