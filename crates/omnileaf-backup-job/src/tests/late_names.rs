@@ -451,3 +451,66 @@ async fn a_copy_named_late_for_a_restore_that_failed_is_deleted_and_never_listed
     assert!(library.record().unfinished.is_empty());
     assert!(!path.join(arrived).exists());
 }
+
+/// Renames by copying as [`CopiedLate`] does, and keeps every copy on its way until all arrive at once.
+struct AllCopiedLate {
+    slow: CopiedLate,
+    earlier: RefCell<Vec<(String, Vec<u8>)>>,
+}
+
+impl BackupFolder for AllCopiedLate {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.slow.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.slow.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.slow.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.earlier
+            .borrow_mut()
+            .extend(self.slow.on_its_way.take());
+        self.slow.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.slow.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_moved_out_and_a_new_one_both_named_late_in_one_run_join_the_record() {
+    let (library, scratch) = keeping_three("job-both-named-late").await;
+    let path = scratch.path().join("Backups");
+    let folder = AllCopiedLate {
+        slow: CopiedLate::new(path.clone()),
+        earlier: RefCell::new(Vec::new()),
+    };
+    let inside = kept_inside(&library, 0, 1).await;
+
+    library.link_folder("One more").await;
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+    for (name, bytes) in folder.earlier.take() {
+        fs::write(path.join(name), bytes).unwrap();
+    }
+    let new = folder.slow.arrive();
+    now_at(
+        &library,
+        &Fixed(&folder),
+        FIRST_RUN_MS + DAY_MS + TWO_MINUTES_MS,
+    );
+
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    for name in [&inside[0], &new] {
+        assert!(path.join(name).exists(), "{name}");
+        assert!(recorded.iter().any(|(kept, _)| kept == name), "{name}");
+    }
+    let mut names: Vec<String> = recorded.into_iter().map(|(name, _)| name).collect();
+    names.sort();
+    assert_eq!(names, names_in(&path));
+}
