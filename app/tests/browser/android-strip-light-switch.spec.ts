@@ -48,6 +48,15 @@ const warmth = (page: Page): Locator =>
 const lightOnThePage = (page: Page): Locator =>
   page.locator(".bg-reader-warmth");
 
+/** Reads a slider, which is a range input in the sheet and an element of its own beside the page. */
+function valueOf(slider: Locator): Promise<string | null> {
+  return slider.evaluate((element) =>
+    element instanceof HTMLInputElement
+      ? element.value
+      : element.getAttribute("aria-valuenow"),
+  );
+}
+
 async function openSettings(page: Page): Promise<void> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
@@ -108,8 +117,8 @@ test.describe(
           await lightSwitch(page).tap();
           await expect(lightSwitch(page)).not.toBeChecked();
           await expect(lightOnThePage(page)).toHaveCount(0);
-          await expect(brightness(page)).toHaveValue("50");
-          await expect(warmth(page)).toHaveValue("30");
+          expect(await valueOf(brightness(page))).toBe("50");
+          expect(await valueOf(warmth(page))).toBe("30");
 
           await lightSwitch(page).tap();
           await expect(lightSwitch(page)).toBeChecked();
@@ -128,8 +137,32 @@ test.describe(
           await warmth(page).scrollIntoViewIfNeeded();
 
           await expect(warmth(page)).toBeInViewport({ ratio: 1 });
-          expect(await sidewaysOverflow(page)).toEqual([]);
+          const panel = await boxOf(settings(page));
+          for (const control of [lightSwitch, brightness, warmth]) {
+            const { x, width } = await boxOf(control(page));
+            expect(x).toBeGreaterThanOrEqual(panel.x);
+            expect(x + width).toBeLessThanOrEqual(panel.x + panel.width);
+          }
           expect(await accessibilityViolations(page)).toEqual([]);
+        });
+      });
+    }
+
+    for (const { name, viewport } of SCREENS.filter(
+      ({ viewport: { width, height } }) => width < height,
+    )) {
+      test.describe(`on ${name}`, () => {
+        test.use({ viewport, backend: tallStripBackend(DEFAULT_BACKEND) });
+
+        test("leaves the settings no wider than the sheet at the largest text", async ({
+          page,
+        }) => {
+          await setTextScale(page, LARGEST_TEXT_SCALE);
+          await openLongStrip(page);
+          await openSettings(page);
+          await warmth(page).scrollIntoViewIfNeeded();
+
+          expect(await sidewaysOverflow(page)).toEqual([]);
         });
       });
     }
