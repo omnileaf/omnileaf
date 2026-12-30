@@ -259,10 +259,10 @@
           size={READER_ICON_SIZE}
         />
       </button>
+      {#if look.toggleAt === "end"}
+        {@render toggle()}
+      {/if}
     </div>
-    {#if look.toggleAt === "end"}
-      {@render toggle()}
-    {/if}
   </div>
 </div>
 <p class="sr-only" aria-live="polite">{announcement}</p>

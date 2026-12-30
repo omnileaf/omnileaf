@@ -80,13 +80,17 @@ const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
 
 const CAPSULE_LOOK: AutoScrollLook = {
   ...GLASS_LOOK,
-  bar: cn(READER_CAPSULE, "gap-sm py-sm ps-xl pe-md"),
+  bar: cn(
+    READER_CAPSULE,
+    "flex-wrap justify-end gap-sm rounded-reader-auto-bar py-sm ps-xl pe-md",
+  ),
   toggleAt: "end",
   toggle: cn(
     variantClasses("primary", "regular", true, "ios"),
     "shrink-0 rounded-full block-touch-target inline-touch-target",
   ),
-  readout: "flex min-inline-none flex-1 flex-col",
+  readout:
+    "flex min-inline-none grow basis-[calc(6rem*var(--text-scale))] flex-col",
   caption: "text-caption",
   state: "text-body font-semibold",
   actions: "flex shrink-0 items-center gap-xs",

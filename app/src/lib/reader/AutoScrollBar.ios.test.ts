@@ -49,6 +49,7 @@ function buttons(): readonly HTMLElement[] {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
 });
 
@@ -117,3 +118,51 @@ test.each([
     }
   },
 );
+
+function brokenWords(line: Element): readonly string[] {
+  const text = line.firstChild;
+  if (!(text instanceof Text)) {
+    return [];
+  }
+  return [...text.data.matchAll(/\S+/gu)]
+    .filter(({ 0: word, index }) => {
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + word.length);
+      const tops = [...range.getClientRects()].map(({ top }) => top);
+      return new Set(tops).size > 1;
+    })
+    .map(([word]) => word);
+}
+
+test.each([
+  ["the smallest iPhone", SMALLEST_PHONE, 1],
+  ["the smallest iPhone at 200% text", SMALLEST_PHONE, 2],
+  ["an iPhone at 200% text", PHONE, 2],
+])("breaks no word of a set speed on %s", async (_place, viewport, scale) => {
+  document.documentElement.style.setProperty("--text-scale", String(scale));
+  await openBar(THREE_SCREENS, viewport);
+
+  const lines = [...barOf().querySelectorAll("h2, p")];
+  expect(lines).toHaveLength(2);
+  expect(lines.flatMap(brokenWords)).toEqual([]);
+});
+
+test("keeps every button on one row on the smallest iPhone", async () => {
+  await openBar(THREE_SCREENS, SMALLEST_PHONE);
+  const middles = buttons().map((button) => {
+    const { top, height } = button.getBoundingClientRect();
+    return Math.round(top + height / 2);
+  });
+
+  expect(new Set(middles).size).toBe(1);
+});
+
+test("keeps Pause beside a set speed where the words have room", async () => {
+  await openBar(THREE_SCREENS);
+  const words = barOf().querySelector("h2")?.getBoundingClientRect();
+  const pause = buttons().at(-1)?.getBoundingClientRect();
+
+  expect(pause?.left).toBeGreaterThan(words?.right ?? Number.POSITIVE_INFINITY);
+  expect(pause?.top).toBeLessThan(words?.bottom ?? 0);
+});
