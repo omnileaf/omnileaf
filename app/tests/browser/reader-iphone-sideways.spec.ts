@@ -1,5 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { NOTICE_WINDOW_MS } from "../../src/lib/notices/notice-window.ts";
+
 import { brokenWords } from "./broken-words.ts";
 import {
   type Box,
@@ -41,6 +43,10 @@ import {
 
 const UPRIGHT = { width: 390, height: 844 };
 const ON_ITS_SIDE = { width: 844, height: 390 };
+const IPADS = [
+  { width: 820, height: 1180 },
+  { width: 1180, height: 820 },
+];
 const SMALL = { width: 667, height: 375 };
 const SIZES = [ON_ITS_SIDE, { width: 932, height: 430 }, SMALL];
 const SMALLEST = { width: 568, height: 320 };
@@ -162,6 +168,47 @@ function showKeyboard(page: Page, height: number): Promise<void> {
     });
     viewport.dispatchEvent(new Event("resize"));
   }, height);
+}
+
+/** Keeps a notice up however long the test takes, as it would go after a few seconds. */
+async function keepNotices(page: Page): Promise<void> {
+  await page.addInitScript((noticeMs) => {
+    const start = window.setTimeout.bind(window);
+    Object.assign(window, {
+      setTimeout: (run: () => void, waitMs?: number) =>
+        waitMs === noticeMs ? 0 : start(run, waitMs),
+    });
+  }, NOTICE_WINDOW_MS);
+}
+
+/** Shows the keyboard and names every element it moved or resized, a notice's among them. */
+async function movedByTheKeyboard(
+  page: Page,
+  height: number,
+): Promise<string[]> {
+  const before = await page.evaluateHandle(
+    () =>
+      new Map(
+        [...document.body.querySelectorAll("*")].map((element) => [
+          element,
+          JSON.stringify(element.getBoundingClientRect()),
+        ]),
+      ),
+  );
+  await showKeyboard(page, height);
+  await framesPassed(page);
+  return before.evaluate((boxes) =>
+    [...boxes]
+      .filter(
+        ([element, box]) =>
+          element.isConnected &&
+          JSON.stringify(element.getBoundingClientRect()) !== box,
+      )
+      .map(
+        ([element]) =>
+          `${element.tagName} ${element.getAttribute("class") ?? ""}`,
+      ),
+  );
 }
 
 async function expectAboveKeyboard(part: Locator): Promise<void> {
@@ -644,6 +691,24 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
       }
     }
   });
+
+  for (const size of [UPRIGHT, ...IPADS]) {
+    test(`moves nothing for the keyboard under Jump to page at ${named(size)}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await keepNotices(page);
+      await openPaged(page, { [RESUME_NOTICE_KEY]: "on" });
+      const notice = page.locator("[data-sonner-toast]");
+      await expect(notice).toBeVisible();
+      const dialog = await openJump(page);
+      await settle(dialog);
+      await settle(notice);
+      await expect(notice).toBeVisible();
+
+      expect(await movedByTheKeyboard(page, KEYBOARD)).toEqual([]);
+    });
+  }
 
   for (const background of ["black", "grey", "white"] as const) {
     for (const size of [UPRIGHT, ON_ITS_SIDE]) {
