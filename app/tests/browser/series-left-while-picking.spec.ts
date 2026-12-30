@@ -78,8 +78,8 @@ function leavesFromEverywhere(): void {
       platform,
     }) => {
       test.skip(
-        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH,
-        "an Android phone puts the bar away while picking",
+        platform !== undefined && viewportOf(page).width < MEDIUM_MIN_WIDTH,
+        "a phone puts the bar away while picking",
       );
       await pickACover(page);
 
@@ -132,7 +132,10 @@ function leavesFromEverywhere(): void {
     page,
     platform,
   }) => {
-    test.skip(platform !== "ios", "an iPhone and an iPad have the link");
+    test.skip(
+      platform !== "ios" || viewportOf(page).width < MEDIUM_MIN_WIDTH,
+      "an iPad has the link while picking",
+    );
     await pickACover(page);
 
     await page.getByRole("link", { name: "Back to the library" }).click();

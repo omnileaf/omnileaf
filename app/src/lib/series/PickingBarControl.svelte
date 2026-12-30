@@ -8,7 +8,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { PHONE_PICKING } from "./phone-picking.ts";
+  import { IOS_DONE, PHONE_PICKING } from "./phone-picking.ts";
 
   const ICON_SIZE = 20;
 
@@ -59,9 +59,9 @@
 {:else if control === "done"}
   <Button
     type="button"
-    variant="primary"
+    look="bar-button"
     aria-keyshortcuts="Escape"
-    class="shrink-0 max-inline-full"
+    class={IOS_DONE}
     onclick={onEnd}
   >
     {m.series_selection_done()}
@@ -69,9 +69,8 @@
 {:else}
   <Button
     type="button"
-    variant="plain"
+    {...phonePicking?.selectAll}
     aria-busy={isAllPicked ? undefined : isPickingAll}
-    class="shrink-0 max-inline-full"
     onclick={isAllPicked ? onPickNone : onPickAll}
   >
     {isAllPicked ? m.series_deselect_all() : m.series_select_all()}
