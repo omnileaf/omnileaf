@@ -131,6 +131,7 @@
     onLabel,
     editing,
     underHead,
+    underActions,
     view = new SeriesView(),
     heading = $bindable(null),
   }: {
@@ -145,6 +146,7 @@
     onLabel?: (() => void) | undefined;
     editing: DetailEditing;
     underHead?: Snippet | undefined;
+    underActions?: Snippet | undefined;
     view?: SeriesView;
     heading?: HTMLHeadingElement | null;
   } = $props();
@@ -243,6 +245,7 @@
   {#if overview.bookCount > 0}
     <SeriesActions {overview} {isWide} {onMarkAll} {onLabel} />
   {/if}
+  {@render underActions?.()}
   {#if overview.bookCount > 0}
     <div class={ABOUT_SUMMARY_AND_DETAILS}>
       {#if overview.summary !== null}

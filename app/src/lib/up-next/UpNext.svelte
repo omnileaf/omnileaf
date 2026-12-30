@@ -52,6 +52,7 @@
   import {
     READER_BUTTON,
     READER_ICON_SIZE,
+    readerBackLook,
     readerButton,
   } from "#lib/reader/reader-bar.ts";
   import { onPlainClick } from "#lib/reader/reader-origin.ts";
@@ -285,9 +286,11 @@
       }}
       class={isOnAndroidPhone
         ? cn(readerButton(platform, width.current), "mx-xs text-foreground")
-        : READER_BUTTON}
+        : centresHead
+          ? readerBackLook(platform, width.current)
+          : READER_BUTTON}
     >
-      {#if isOnAndroidPhone}
+      {#if isOnAndroidPhone || centresHead}
         <ReaderBackArrow {platform} {isOnPhone} />
       {:else}
         <ChevronLeft

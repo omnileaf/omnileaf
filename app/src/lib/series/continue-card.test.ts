@@ -8,6 +8,7 @@ import {
   longStripWhere,
   placeInChapter,
   SERIES_CONTINUE_WORDS,
+  unbrokenReadingTime,
   VOLUME_CONTINUE_WORDS,
   withSeriesTimeLeft,
 } from "./continue-card.ts";
@@ -163,4 +164,14 @@ test("says about how long the series has left, or less than a minute", () => {
     "page 14 of 192 · less than a minute left in the series",
     "page 14 of 192 · less than a minute left in the series",
   ]);
+});
+
+test("keeps the hours and minutes left together where the line may break", () => {
+  const words = withSeriesTimeLeft(
+    "page 14 of 192",
+    2 * 3600 + 40 * 60,
+    unbrokenReadingTime,
+  );
+
+  expect(words).toBe("page 14 of 192 · about 2 h 40 min left in the series");
 });

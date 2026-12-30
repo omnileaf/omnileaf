@@ -36,9 +36,7 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
+  const phone = $derived(phoneOf(platform, width.current));
   const find = $derived(
     marksBooksNotConnected(platform) && book.file.kind === "notConnected"
       ? onFind
@@ -106,7 +104,7 @@
     aria-label={goOn(book)}
     class={cn(look, className)}
   >
-    {#if isAndroidPhone}
+    {#if phone !== undefined}
       <Icon name="play" class="shrink-0" />
     {:else}
       <Play size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
