@@ -4,6 +4,7 @@ import { ELEMENT_KEY, reply, serve, serverShowing } from "./fake-webdriver.ts";
 import {
   describeNativeScreen,
   describePage,
+  pollUntil,
   Session,
   xpath,
 } from "./webdriver.ts";
@@ -855,5 +856,22 @@ test("names the buttons a native screen shows", () => {
 test("says when a native screen shows no buttons", () => {
   expect(describeNativeScreen("<XCUIElementTypeApplication/>")).toBe(
     "the native screen shows no buttons",
+  );
+});
+
+test("says what a wait saw last when it gives up", async () => {
+  let seen = 0;
+  const waiting = pollUntil(
+    () => {
+      seen += 1;
+      return Promise.resolve(undefined);
+    },
+    0,
+    "the app frozen",
+    () => `awake at look ${String(seen)}`,
+  );
+
+  await expect(waiting).rejects.toThrow(
+    /^the app frozen was not ready within 0 ms, last seen:\nawake at look \d+$/u,
   );
 });
