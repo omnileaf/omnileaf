@@ -3,6 +3,7 @@ import {
   DOCKED_ROW,
   FLOATING_BAR,
 } from "#lib/navigation/tab-bar.ts";
+import type { Platform } from "#lib/ipc/bindings.ts";
 import type { PhonePlatform } from "#lib/page/platform.ts";
 import { ANDROID_TOP_APP_BAR, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
@@ -66,3 +67,8 @@ export const PHONE_PICKING: Readonly<Record<PhonePlatform, PhonePicking>> = {
   ios: IOS_PICKING,
   android: ANDROID_PICKING,
 };
+
+/** The look stays while the window grows past a phone, since the bars are drawn once more before they leave. */
+export function phonePickingLook(platform: Platform): PhonePicking {
+  return PHONE_PICKING[platform === "ios" ? "ios" : "android"];
+}
