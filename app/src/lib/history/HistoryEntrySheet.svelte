@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IOS_ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { Ellipsis, LibraryBig, Play, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
 
@@ -18,7 +19,7 @@
 
   const ICON_SIZE = 18;
   const ACTION =
-    "flex items-center gap-md rounded-control px-sm text-body font-medium transition-control min-block-touch-target hover:bg-hover active:bg-pressed";
+    "flex items-center gap-md rounded-control px-sm text-body font-medium transition-control ios:font-regular min-block-touch-target hover:bg-hover active:bg-pressed";
 
   let {
     entry,
@@ -94,7 +95,7 @@
         <DialogTitle class="truncate text-title font-bold">
           {entry.seriesTitle}
         </DialogTitle>
-        <p class="truncate text-detail text-muted">
+        <p class={["truncate text-detail text-muted", IOS_ROW_SUBTITLE_TYPE]}>
           {m.history_entry_place({
             book: entry.bookTitle,
             where: whereLeft(entry),

@@ -1,5 +1,9 @@
 <script lang="ts" generics="Choice extends string">
+  import { SETTING_LABEL, IOS_SHEET_NOTE } from "./sheet-row-look.ts";
   import type { Snippet } from "svelte";
+
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
 
   import {
     ToggleGroup,
@@ -59,8 +63,13 @@
       ]),
     ) as Record<Choice, () => string>,
   );
+  const ios = new IosPhone();
+  const textScale = new TextScale();
+  const isBeside = $derived(
+    (hint !== undefined || isInline) && !(ios.isOn && textScale.isLarge),
+  );
   const labelType = $derived(
-    isPills ? FILTER_SETTING_LABEL_TYPE : "text-small font-medium",
+    isPills ? FILTER_SETTING_LABEL_TYPE : SETTING_LABEL,
   );
   const rowChoices = $derived(
     choices.map(({ value, label, phoneLabel, disabled = false }) => ({
@@ -80,7 +89,7 @@
     class={[
       "flex flex-col gap-sm py-setting-grid-pad",
       !isPills &&
-        (hint !== undefined || isInline) &&
+        isBeside &&
         "grid grid-cols-setting-grid items-center gap-x-md min-block-setting-grid-row",
       !isStacked &&
         !isPills &&
@@ -93,7 +102,7 @@
     {:else}
       <div class="flex flex-col gap-2xs">
         <p {id} class={labelType}>{label}</p>
-        <p class="text-detail text-muted">{hint}</p>
+        <p class="text-detail text-muted {IOS_SHEET_NOTE}">{hint}</p>
       </div>
     {/if}
     {#if isPills}
@@ -112,8 +121,8 @@
         aria-labelledby={id}
         aria-describedby={describedBy}
         class={[
-          hint === undefined && !isInline && "inline-full",
-          isInline && "inline-setting-control",
+          !isBeside && "inline-full",
+          isInline && isBeside && "inline-setting-control",
           !isStacked && "expanded:inline-setting-control",
         ]}
         bind:value={

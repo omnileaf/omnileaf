@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SETTING_LABEL } from "./sheet-row-look.ts";
   import { onMount } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -78,7 +79,7 @@
   </h3>
   <p class="text-caption text-muted">{m.reader_preset_includes()}</p>
   <div class="flex flex-col gap-xs">
-    <label for={id} class="text-small font-medium">
+    <label for={id} class={SETTING_LABEL}>
       {m.reader_preset_name()}
     </label>
     <Input

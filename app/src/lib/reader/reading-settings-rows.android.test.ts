@@ -161,13 +161,13 @@ test("turns the page from a 60px row with its icon at the end", async () => {
   expect(sheet().right - icon.right).toBeCloseTo(EDGE, 0);
 });
 
-test("keeps the other platforms' switch rows in the small type", async () => {
+test("draws an iPhone's switch rows in its own row type", async () => {
   await openSheet("ios");
 
   const crop = row("Crop white borders");
 
   expect(getComputedStyle(words(crop, "Crop white borders")).fontSize).toBe(
-    "14px",
+    "17px",
   );
   expect(crop.getBoundingClientRect().width).toBeLessThan(sheet().width);
 });

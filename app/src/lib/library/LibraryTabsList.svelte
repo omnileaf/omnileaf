@@ -27,6 +27,7 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import {
     ROW_FOCUS_RING,
+    IOS_ROW_TITLE_TYPE,
     ROW_SUBTITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { NOTICE_WINDOW_MS } from "#lib/notices/notices.ts";
@@ -117,7 +118,7 @@
       ? "native-target block-native-button inline-native-button"
       : "block-pointer-button inline-pointer-button touch:block-touch-target touch:inline-touch-target",
   );
-  const wrapsNames = $derived(android.isOn && textScale.isLarge);
+  const wrapsNames = $derived(!isDesktopLook && textScale.isLarge);
   const nameLook = $derived([
     !wrapsNames && "truncate",
     android.isOn && "text-body tracking-native-row-title",
@@ -448,7 +449,9 @@
                   ? ANDROID_BADGE
                   : [
                       "gap-2xs text-detail",
-                      !ios.isOn && "rounded-full border border-border px-sm",
+                      ios.isOn
+                        ? IOS_ROW_TITLE_TYPE
+                        : "rounded-full border border-border px-sm",
                     ],
               ]}
             >

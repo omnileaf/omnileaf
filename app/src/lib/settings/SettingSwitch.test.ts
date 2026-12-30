@@ -135,7 +135,7 @@ test("keeps the Android phone row's padding, gap and plain label", async () => {
   );
 });
 
-test("keeps the iPhone row's padding, gap and medium label", async () => {
+test("keeps the iPhone row's padding, gap and plain label", async () => {
   await renderOn("ios", PHONE.width);
 
   const row = getComputedStyle(wordsOf(LABEL).parentElement ?? document.body);
@@ -144,7 +144,7 @@ test("keeps the iPhone row's padding, gap and medium label", async () => {
   expect(row.paddingLeft).toBe("16px");
   expect(row.columnGap).toBe("12px");
   expect(getComputedStyle(page.getByText(LABEL).element()).fontWeight).toBe(
-    "500",
+    "400",
   );
 });
 

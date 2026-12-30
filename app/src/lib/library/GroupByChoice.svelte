@@ -44,7 +44,7 @@
   const explainsCreator = $derived(chosen === "creator");
   const hintClass = $derived(
     footnoteClass === undefined
-      ? "mbs-xs text-small text-muted large:text-caption"
+      ? "mbs-xs text-small text-muted ios:max-large:text-native-row-subtitle large:text-caption"
       : ["mbs-sm", footnoteClass],
   );
 </script>
@@ -54,7 +54,8 @@
     id={labelId}
     class={android.isOn
       ? FILTER_SETTING_LABEL_TYPE
-      : (labelClass ?? "text-body font-medium large:text-small")}
+      : (labelClass ??
+        "text-body font-medium large:text-small ios:max-large:font-regular")}
   >
     {m.library_group_by()}
   </p>

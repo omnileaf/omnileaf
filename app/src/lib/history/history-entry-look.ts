@@ -1,4 +1,6 @@
 import {
+  IOS_ROW_SUBTITLE_TYPE,
+  IOS_ROW_TITLE_TYPE,
   ROW_SUBTITLE_TYPE,
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
@@ -58,8 +60,8 @@ const TODAYS_LOOK: HistoryEntryLook = {
   link: "",
   coverGap: "gap-md",
   words: "gap-2xs",
-  title: "line-clamp-2 text-small font-semibold",
-  line: "text-detail text-muted tabular-nums",
+  title: `line-clamp-2 text-small font-semibold ${IOS_ROW_TITLE_TYPE}`,
+  line: `text-detail text-muted tabular-nums ${IOS_ROW_SUBTITLE_TYPE}`,
   opensMenu: false,
   menuButton: "hidden large:flex",
   bar: "block-progress-compact inline-history-bar",

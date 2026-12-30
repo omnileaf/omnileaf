@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    IOS_ROW_TITLE_TYPE,
+    IOS_ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { onMount } from "svelte";
 
   import { dateLocale } from "#lib/general/date-locale.ts";
@@ -96,11 +100,19 @@
           class="flex flex-col gap-2xs px-lg py-md min-block-touch-target android:justify-center android:gap-none android:min-block-native-row-two"
         >
           <span
-            class="font-medium expanded:font-semibold android:text-body android:font-regular android:tracking-native-row-title"
+            class={[
+              "font-medium expanded:font-semibold android:text-body android:font-regular android:tracking-native-row-title",
+              IOS_ROW_TITLE_TYPE,
+            ]}
           >
             {madeAt.format(report.madeAtMs)}
           </span>
-          <span class="text-detail text-muted android:text-native-row-subtitle">
+          <span
+            class={[
+              "text-detail text-muted android:text-native-row-subtitle",
+              IOS_ROW_SUBTITLE_TYPE,
+            ]}
+          >
             {reportLine(report)}
           </span>
         </li>

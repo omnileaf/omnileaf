@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SETTING_LABEL } from "./sheet-row-look.ts";
   import { tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
@@ -112,7 +113,7 @@
     data-slot="setting-row"
     class="grid grid-cols-setting-grid items-center gap-x-md gap-y-sm py-setting-grid-pad min-block-setting-grid-row"
   >
-    <label id="{id}-label" for={id} class="text-small font-medium">
+    <label id="{id}-label" for={id} class={SETTING_LABEL}>
       {m.reader_page_filter()}
     </label>
     <NativeSelect

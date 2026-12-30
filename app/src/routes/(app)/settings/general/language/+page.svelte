@@ -2,7 +2,11 @@
   import { Check } from "@lucide/svelte";
   import { tick } from "svelte";
 
-  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    IOS_ROW_SUBTITLE_TYPE,
+    IOS_ROW_TITLE_TYPE,
+    ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import {
     RadioGroup,
     RadioGroupItem,
@@ -106,6 +110,7 @@
               "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
               "desktop:py-none desktop:ps-list-row desktop:text-callout desktop:min-block-settings-row",
               isChosen ? "font-semibold" : "font-medium",
+              IOS_ROW_TITLE_TYPE,
             ]}
       >
         {#if android.isOn}
@@ -129,7 +134,9 @@
               lang={system}
               class={[
                 "font-regular text-muted",
-                phone.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
+                phone.isOn
+                  ? ROW_SUBTITLE_TYPE
+                  : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
               ]}
             >
               {systemName}

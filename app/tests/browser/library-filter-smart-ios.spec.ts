@@ -18,9 +18,9 @@ const LIBRARY = sampleSeries(3);
 const ROW_HEIGHT = 56;
 const ROW_PADDING = "10px";
 const ROW_GAP = "12px";
-const TITLE_SIZE = "16px";
-const TITLE_LINE = "24px";
-const HINT_SIZE = "14px";
+const TITLE_SIZE = "17px";
+const TITLE_LINE = "22px";
+const HINT_SIZE = "15px";
 const HINT_LINE = "20px";
 
 testOnlyInItsWebview("ios");

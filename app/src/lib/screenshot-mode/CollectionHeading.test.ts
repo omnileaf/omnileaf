@@ -130,7 +130,7 @@ for (const platform of ["ios", "macos", "windows", "linux"] as const) {
     const plain = document.createElement("p");
     plain.className = "text-small text-muted";
     plain.textContent = "plain";
-    count.after(plain);
+    document.body.append(plain);
     const type = (element: Element) => {
       const style = getComputedStyle(element);
       return [

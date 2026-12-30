@@ -448,7 +448,7 @@ const SHARED_FIELD_LOOK = {
 const IPAD_FIELD_LOOK = {
   ...SHARED_FIELD_LOOK,
   height: 48,
-  textSize: "16px",
+  textSize: "17px",
 } as const;
 
 async function expectSharedFields(

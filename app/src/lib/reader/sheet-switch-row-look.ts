@@ -1,3 +1,4 @@
+import { SETTING_LABEL, IOS_SHEET_NOTE } from "./sheet-row-look.ts";
 import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
 import { DISABLED_ROW } from "#lib/settings/setting-row-look.ts";
 
@@ -13,8 +14,8 @@ export interface SheetSwitchRowLook {
 export const TODAYS_SWITCH_ROW: SheetSwitchRowLook = {
   row: "flex items-center gap-md py-setting-grid-pad text-start min-block-setting-grid-row focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
   words: "flex flex-1 flex-col gap-2xs min-inline-none",
-  label: "text-small font-medium",
-  line: "text-caption text-muted",
+  label: SETTING_LABEL,
+  line: `text-caption text-muted ${IOS_SHEET_NOTE}`,
   disabledRow: "text-muted",
   disabledWords: "",
 };

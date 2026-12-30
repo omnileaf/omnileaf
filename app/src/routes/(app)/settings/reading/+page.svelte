@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IOS_ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { CircleCheck } from "@lucide/svelte";
   import type { Snippet } from "svelte";
 
@@ -248,7 +249,11 @@
       <section
         class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md"
       >
-        <label id="{modeId}-label" for={modeId} class="font-semibold">
+        <label
+          id="{modeId}-label"
+          for={modeId}
+          class={["font-semibold", IOS_ROW_TITLE_TYPE]}
+        >
           {m.reading_mode_new_series()}
         </label>
         <NativeSelect

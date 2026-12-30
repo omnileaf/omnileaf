@@ -1,4 +1,5 @@
 <script lang="ts" generics="Value extends string">
+  import { SETTING_LABEL } from "#lib/reader/sheet-row-look.ts";
   import { Check } from "@lucide/svelte";
   import { Toggle } from "bits-ui";
   import type { Snippet } from "svelte";
@@ -55,9 +56,7 @@
     if (isInspector) {
       return MAC_INSPECTOR.label;
     }
-    return isAndroidPhone
-      ? FILTER_SETTING_LABEL_TYPE
-      : "text-small font-medium";
+    return isAndroidPhone ? FILTER_SETTING_LABEL_TYPE : SETTING_LABEL;
   }
 
   function groupClassOf(): string {

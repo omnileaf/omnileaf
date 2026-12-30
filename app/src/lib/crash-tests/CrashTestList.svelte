@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    IOS_ROW_TITLE_TYPE,
+    IOS_ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { Bug, Play, Power, TriangleAlert } from "@lucide/svelte";
 
   import { resolve } from "$app/paths";
@@ -117,10 +121,14 @@
           <span
             class="flex flex-1 flex-col min-inline-none touch:max-medium:gap-2xs"
           >
-            <span class="font-semibold desktop:text-callout">
+            <span
+              class={["font-semibold desktop:text-callout", IOS_ROW_TITLE_TYPE]}
+            >
               {row.title()}
             </span>
-            <span class="text-detail text-muted">{row.body()}</span>
+            <span class={["text-detail text-muted", IOS_ROW_SUBTITLE_TYPE]}>
+              {row.body()}
+            </span>
           </span>
           <Play
             size={PLAY_SIZE}

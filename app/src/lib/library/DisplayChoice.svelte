@@ -79,7 +79,8 @@
     id={labelId}
     class={android.isOn
       ? [androidLook.words, FILTER_SETTING_LABEL_TYPE]
-      : (labelClass ?? "text-body font-medium large:text-small")}
+      : (labelClass ??
+        "text-body font-medium large:text-small ios:max-large:font-regular")}
   >
     {m.library_view_display()}
   </p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SETTING_LABEL } from "./sheet-row-look.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { ANDROID_SHEET_BLEED } from "#lib/settings/android-flush-look.ts";
@@ -74,7 +75,7 @@
     data-slot="setting-row"
     class="grid grid-cols-setting-grid items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row"
   >
-    <label id="{id}-label" for="{id}-mode" class="text-small font-medium">
+    <label id="{id}-label" for="{id}-mode" class={SETTING_LABEL}>
       {m.reader_mode()}
     </label>
     <NativeSelect

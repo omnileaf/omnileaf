@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IOS_ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
@@ -17,7 +18,7 @@
   <span class="flex items-center gap-icon-gap min-inline-none">
     <span
       class={[
-        "truncate text-body font-medium",
+        "truncate text-body font-medium ios:font-regular",
         book.reading.state === "read" || isNotConnected
           ? "text-muted picked:text-foreground"
           : "text-foreground",
@@ -28,7 +29,10 @@
     <BookMarks {book} />
   </span>
   <span
-    class="flex flex-wrap items-center gap-sm text-small text-muted picked:text-foreground"
+    class={[
+      "flex flex-wrap items-center gap-sm text-small text-muted picked:text-foreground",
+      IOS_ROW_SUBTITLE_TYPE,
+    ]}
   >
     {bookSummary(book)}
     {#if isNotConnected}

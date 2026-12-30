@@ -19,7 +19,11 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { ITEM_LOOKS, ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
+  import {
+    IOS_ROW_SUBTITLE_TYPE,
+    ITEM_LOOKS,
+    ROW_FOCUS_RING,
+  } from "#lib/components/ui/item/looks.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
@@ -49,7 +53,7 @@
     head: "flex items-center gap-md px-sheet-inline pbs-sheet-gap",
     words: "flex flex-col gap-2xs",
     title: "text-title font-bold ios:text-body ios:font-semibold",
-    line: "text-detail text-muted",
+    line: `text-detail text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
     rows: "flex flex-col px-sm pbs-sm pbe-sheet-bottom ios:mx-sheet-inline ios:mbs-md ios:mbe-sheet-bottom ios:divide-y ios:divide-ios-separator ios:overflow-hidden ios:rounded-ios-cell ios:bg-ios-cell ios:p-none",
     rule: "my-xs border-border",
     icon: "",
@@ -57,7 +61,7 @@
   const OFF =
     "aria-disabled:cursor-default aria-disabled:text-foreground/38 aria-disabled:hover:bg-transparent aria-disabled:[&>:is(svg,[data-icon])]:text-current";
   const ACTION =
-    "gap-md rounded-control px-sm text-body font-medium min-block-touch-target ios:flex-row-reverse ios:justify-between ios:rounded-none ios:px-lg";
+    "gap-md rounded-control px-sm text-body font-medium min-block-touch-target ios:font-regular ios:flex-row-reverse ios:justify-between ios:rounded-none ios:px-lg";
 
   let {
     book,

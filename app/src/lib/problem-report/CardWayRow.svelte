@@ -2,7 +2,10 @@
   import { ExternalLink } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
+  import {
+    IOS_ROW_TITLE_TYPE,
+    ROW_FOCUS_RING,
+  } from "#lib/components/ui/item/looks.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { WayRowProps } from "./report-row-props.ts";
@@ -24,7 +27,11 @@
   <span aria-hidden="true" class={ICON_TILE}>
     <Icon size={TILE_ICON_SIZE} />
   </span>
-  <span class="flex-1 font-medium expanded:font-semibold">{label}</span>
+  <span
+    class={["flex-1 font-medium expanded:font-semibold", IOS_ROW_TITLE_TYPE]}
+  >
+    {label}
+  </span>
   {#if opensBrowser}
     <ExternalLink
       role="img"

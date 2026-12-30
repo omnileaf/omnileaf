@@ -63,9 +63,9 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
   ios: {
     phone: "ios",
     backdrop: "clear",
-    header: "grid grid-cols-4 items-center px-lg",
+    header: "grid grid-cols-reader-sheet-header items-center gap-x-xs px-lg",
     title:
-      "col-span-2 col-start-2 text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+      "col-start-2 text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
     body: TODAYS_LOOK.body,
     list: TODAYS_LOOK.list,
     surface: "",

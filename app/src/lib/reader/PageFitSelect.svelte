@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SETTING_LABEL } from "./sheet-row-look.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -42,7 +43,7 @@
     data-slot="setting-row"
     class="flex flex-col gap-sm py-setting-grid-pad expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md expanded:min-block-setting-grid-row"
   >
-    <label id="{id}-label" for={id} class="text-small font-medium">
+    <label id="{id}-label" for={id} class={SETTING_LABEL}>
       {m.reader_fit_page_to()}
     </label>
     <NativeSelect

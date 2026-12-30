@@ -1,4 +1,8 @@
 <script lang="ts" generics="Shown extends ShownFolder">
+  import {
+    IOS_ROW_TITLE_TYPE,
+    IOS_ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { Folder, House } from "@lucide/svelte";
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -34,12 +38,17 @@
     ios: {
       title: "truncate",
       description: "truncate",
-      detail: "text-footnote text-muted",
+      detail: `text-footnote text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
+    },
+    iosLarge: {
+      title: "",
+      description: "wrap-break-word",
+      detail: `text-footnote text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
     },
     standard: {
-      title: "truncate text-body font-medium",
-      description: "truncate text-detail",
-      detail: "text-footnote text-muted",
+      title: `truncate text-body font-medium ${IOS_ROW_TITLE_TYPE}`,
+      description: `truncate text-detail ${IOS_ROW_SUBTITLE_TYPE}`,
+      detail: `text-footnote text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
     },
   } as const;
 
@@ -65,11 +74,17 @@
   const width = new WindowWidth();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
   const android = androidListLook();
-  const look = $derived(
-    android.isOn ? LOOKS.android : isNative ? LOOKS.ios : LOOKS.standard,
-  );
-
   const textScale = new TextScale();
+  const wrapsWords = $derived(isNative && textScale.isLarge);
+  const look = $derived.by(() => {
+    if (android.isOn) {
+      return LOOKS.android;
+    }
+    if (isNative) {
+      return wrapsWords ? LOOKS.iosLarge : LOOKS.ios;
+    }
+    return LOOKS.standard;
+  });
   /** A path can hold a piece longer than any word, which breaks beside the actions until large text needs their room. */
   const breaksAnywhere = $derived(android.isOn && !textScale.isLarge);
 
@@ -111,6 +126,7 @@
 <Item
   look={android.isOn ? "row" : isNative ? "row-static" : "folder"}
   class={[
+    wrapsWords && "flex-wrap",
     isOwnCard && "windows:py-md windows:pe-lg",
     android.isOn && "flex-wrap items-start gap-y-sm android:max-medium:py-md",
   ]}
@@ -130,22 +146,13 @@
       />
       {@render words()}
     </span>
+  {:else if wrapsWords}
+    <span class="flex flex-1 items-center gap-md max-inline-full">
+      {@render media()}
+      {@render words()}
+    </span>
   {:else}
-    <ItemMedia
-      class={isNative
-        ? "text-accent"
-        : [
-            "rounded-control block-icon-tile inline-icon-tile",
-            folder.kind === "home" ? "bg-accent-soft" : "bg-chip",
-            isOwnCard && "windows:bg-transparent",
-          ]}
-    >
-      {#if folder.kind === "home"}
-        <House size={glyphSize} aria-hidden="true" />
-      {:else}
-        <Folder size={glyphSize} aria-hidden="true" />
-      {/if}
-    </ItemMedia>
+    {@render media()}
     {@render words()}
   {/if}
   {#if android.isOn}
@@ -155,10 +162,30 @@
     >
       {@render action?.()}
     </span>
+  {:else if wrapsWords && action !== undefined}
+    <span class="ms-auto flex items-center">{@render action()}</span>
   {:else}
     {@render action?.()}
   {/if}
 </Item>
+
+{#snippet media()}
+  <ItemMedia
+    class={isNative
+      ? "text-accent"
+      : [
+          "rounded-control block-icon-tile inline-icon-tile",
+          folder.kind === "home" ? "bg-accent-soft" : "bg-chip",
+          isOwnCard && "windows:bg-transparent",
+        ]}
+  >
+    {#if folder.kind === "home"}
+      <House size={glyphSize} aria-hidden="true" />
+    {:else}
+      <Folder size={glyphSize} aria-hidden="true" />
+    {/if}
+  </ItemMedia>
+{/snippet}
 
 {#snippet words()}
   <ItemContent>

@@ -8,6 +8,12 @@ export const ROW_SUBTITLE_TYPE =
 
 export const ROW_SUBTITLE_MUTED_TYPE = `${ROW_SUBTITLE_TYPE} text-muted`;
 
+/** Lays the iPhone and iPad's row type over a row that keeps its own type on every other platform. */
+export const IOS_ROW_TITLE_TYPE =
+  "ios:text-native-row-title ios:leading-native-row-title ios:font-native-row-title ios:tracking-native-row-title";
+
+export const IOS_ROW_SUBTITLE_TYPE = "ios:text-native-row-subtitle";
+
 const ABOUT_ROW = `flex inline-full items-center px-list-row text-start transition-control hover:bg-hover active:bg-pressed ${RIPPLE_ROW}`;
 
 export const ROW_FOCUS_RING =
@@ -39,7 +45,7 @@ export const ITEM_LOOKS = {
     "flex flex-wrap items-center gap-md py-sm ps-list-row pe-sm min-block-4xl",
   "history-phone": `flex flex-1 items-center gap-md ps-md pe-xs transition-control min-inline-none min-block-history-row hover:bg-hover active:bg-pressed desktop:large:hidden ${RIPPLE_ROW}`,
   "reader-sheet-action":
-    "flex items-center gap-md rounded-control px-md text-body font-medium min-block-touch-target not-aria-disabled:hover:bg-hover",
+    "flex items-center gap-md rounded-control px-md text-body font-medium min-block-touch-target ios:font-regular not-aria-disabled:hover:bg-hover",
   "reader-jump-row":
     "flex flex-col gap-2xs border-s-2 border-transparent px-md py-sm transition-control hover:bg-hover active:bg-pressed expanded:rounded-shadcn-control",
   "history-desktop":

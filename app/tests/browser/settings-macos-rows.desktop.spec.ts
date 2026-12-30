@@ -357,10 +357,13 @@ test.describe("the age ratings row on the 18+ content page", () => {
   });
 });
 
-for (const [name, platform, viewport] of [
-  ["Windows", "windows", { width: 1600, height: 900 }],
-  ["Linux", "linux", { width: 1600, height: 900 }],
-  ["an iPad", "ios", { width: 1180, height: 820 }],
+const WIDE_TITLE = { weight: "600", tracking: "normal" };
+const IPAD_TITLE = { weight: "400", tracking: "-0.43px" };
+
+for (const [name, platform, viewport, type] of [
+  ["Windows", "windows", { width: 1600, height: 900 }, WIDE_TITLE],
+  ["Linux", "linux", { width: 1600, height: 900 }, WIDE_TITLE],
+  ["an iPad", "ios", { width: 1180, height: 820 }, IPAD_TITLE],
 ] as const) {
   test.describe(`on ${name}`, () => {
     test.use({ platform, viewport });
@@ -390,8 +393,8 @@ for (const [name, platform, viewport] of [
 
       await expect(row).toHaveCSS("padding", "12px 16px");
       await expect(row).toHaveCSS("column-gap", "12px");
-      await expect(title).toHaveCSS("font-weight", "600");
-      await expect(title).toHaveCSS("letter-spacing", "normal");
+      await expect(title).toHaveCSS("font-weight", type.weight);
+      await expect(title).toHaveCSS("letter-spacing", type.tracking);
       await expect(title.locator("..")).toHaveCSS("padding-top", "0px");
     });
   });

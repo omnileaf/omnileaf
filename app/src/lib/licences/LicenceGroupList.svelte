@@ -6,8 +6,13 @@
   import { type AboutLook, ROW_ICON_SIZES } from "#lib/about/look.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    IOS_ROW_TITLE_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -33,6 +38,9 @@
   const headingId = $props.id();
   const android = androidListLook();
   const phone = new AndroidPhone();
+  const ios = new IosPhone();
+  const textScale = new TextScale();
+  const wrapsNames = $derived(ios.isOn && textScale.isLarge);
   const rowLook = $derived(phone.isOn ? ANDROID_PHONE_ROW : ROWS[look]);
 
   let isExpanded = $state(false);
@@ -84,8 +92,11 @@
         >
           <span
             class={[
-              "flex-1 truncate",
-              android.isOn ? ROW_TITLE_TYPE : "font-medium",
+              "flex-1",
+              wrapsNames ? "py-xs wrap-anywhere min-inline-none" : "truncate",
+              android.isOn
+                ? ROW_TITLE_TYPE
+                : ["font-medium", IOS_ROW_TITLE_TYPE],
             ]}
           >
             <bdi translate="no">{licensed.name}</bdi>
@@ -102,7 +113,11 @@
         <Button
           type="button"
           look="row"
-          class={["font-semibold text-accent inline-full", rowLook]}
+          class={[
+            "font-semibold text-accent inline-full",
+            IOS_ROW_TITLE_TYPE,
+            rowLook,
+          ]}
           onclick={() => {
             void showAll();
           }}

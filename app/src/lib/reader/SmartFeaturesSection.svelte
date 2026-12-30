@@ -2,7 +2,11 @@
   import type { ClassValue } from "svelte/elements";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
+  import {
+    IOS_ROW_SUBTITLE_TYPE,
+    IOS_ROW_TITLE_TYPE,
+    ROW_FOCUS_RING,
+  } from "#lib/components/ui/item/looks.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -18,6 +22,8 @@
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import {
+    IOS_SHEET_NOTE,
+    SETTING_LABEL,
     SHEET_ROW,
     SHEET_ROW_HEADING,
     SHEET_ROW_ICON_SIZE,
@@ -59,15 +65,15 @@
       section: "gap-sm",
       heading: "text-small font-semibold",
       rows: "divide-y divide-border",
-      label: "text-small font-medium",
-      description: "text-caption text-muted",
+      label: SETTING_LABEL,
+      description: `text-caption text-muted ${IOS_SHEET_NOTE}`,
     },
     regular: {
       section: "gap-sm",
       heading: "font-semibold",
       rows: "divide-y divide-border",
-      label: "font-medium expanded:font-semibold",
-      description: "text-detail text-muted",
+      label: `font-medium expanded:font-semibold ${IOS_ROW_TITLE_TYPE}`,
+      description: `text-detail text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
     },
     flat: {
       section: "",
