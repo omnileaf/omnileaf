@@ -10,7 +10,7 @@ export const PAGE_FILTER_CSS = {
     "grayscale(0) sepia(0) saturate(1) brightness(1) contrast(1.38)",
 } satisfies Record<PageFilter, string | undefined>;
 
-/** Lets a page take on or drop its filter over a moment on an Android phone. */
+/** Lets a page take on or drop its filter over a moment on Android. */
 export const PAGE_FILTER_MOTION =
   "android:motion-reader:transition-[filter] android:motion-reader:duration-effects android:motion-reader:ease-effects";
 
