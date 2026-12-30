@@ -2315,6 +2315,31 @@ test.describe("turning between books", () => {
     await expectBarsHidden(page);
   });
 
+  test("never draws the bars while paging on into the next book", async ({
+    page,
+  }) => {
+    await onUpNext(page, { pageTurn: "instant" });
+    await expectBarsHidden(page);
+    await page.evaluate(() => {
+      document.addEventListener("transitionrun", ({ target, propertyName }) => {
+        if (
+          propertyName === "opacity" &&
+          target instanceof HTMLElement &&
+          target.matches("header, footer")
+        ) {
+          document.documentElement.dataset["barsFaded"] = target.localName;
+        }
+      });
+    });
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect(shownPage(page, 1)).toBeVisible();
+    await expectBarsHidden(page);
+    await expect(page.locator("html")).not.toHaveAttribute("data-bars-faded");
+  });
+
   test("opens the next book with the bars hidden when Skip Up next is on", async ({
     page,
   }) => {

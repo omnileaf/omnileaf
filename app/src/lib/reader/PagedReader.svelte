@@ -1240,6 +1240,11 @@
   const hidesControlsUnderStripFound = $derived(
     isStripFoundDue && phoneOf(platform, chrome.width) === "android",
   );
+  if (
+    untrack(() => isGuideDue || isPagedInto || hidesControlsUnderStripFound)
+  ) {
+    controls.hide();
+  }
   const previousOpensOn = $derived(book.previous?.pageCount ?? undefined);
   const nextOpensOn = $derived(
     book.next === null ? undefined : pageOpenedOn(book.next),
@@ -2834,9 +2839,6 @@
   }
 
   onMount(() => {
-    if (isGuideDue || isPagedInto || hidesControlsUnderStripFound) {
-      controls.hide();
-    }
     sayWhereItOpened();
     sayDirectionFound();
   });
