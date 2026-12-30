@@ -1,11 +1,12 @@
+import type { Locator, Page } from "@playwright/test";
+
 import { expect, settle, test } from "./fixtures.ts";
 
 const HELD_IN_STARTING_STYLE_MS = 4000;
+const NO_FRAME_FOR_MS = 8000;
 const NEVER_ENDING_SLIDE_S = 3600;
 
-test("finishes a slide that starts only once the grace period is over", async ({
-  page,
-}) => {
+async function showSheet(page: Page): Promise<Locator> {
   await page.setContent(`
     <html lang="en">
       <head>
@@ -20,7 +21,22 @@ test("finishes a slide that starts only once the grace period is over", async ({
       </body>
     </html>
   `);
-  const sheet = page.getByRole("dialog", { name: "Sheet" });
+  return page.getByRole("dialog", { name: "Sheet" });
+}
+
+async function expectAtRest(sheet: Locator): Promise<void> {
+  expect(
+    await sheet.evaluate((element) => ({
+      animations: element.getAnimations().length,
+      translate: getComputedStyle(element).translate,
+    })),
+  ).toEqual({ animations: 0, translate: "none" });
+}
+
+test("finishes a slide that starts only once the grace period is over", async ({
+  page,
+}) => {
+  const sheet = await showSheet(page);
   await sheet.evaluate((element, heldMs) => {
     setTimeout(() => {
       element.removeAttribute("data-starting-style");
@@ -29,10 +45,28 @@ test("finishes a slide that starts only once the grace period is over", async ({
 
   await settle(sheet);
 
-  expect(
-    await sheet.evaluate((element) => ({
-      animations: element.getAnimations().length,
-      translate: getComputedStyle(element).translate,
-    })),
-  ).toEqual({ animations: 0, translate: "none" });
+  await expectAtRest(sheet);
+});
+
+test("waits for the frame a slide starts in, however long the browser takes to draw it", async ({
+  page,
+}) => {
+  const sheet = await showSheet(page);
+  await sheet.evaluate((element, heldMs) => {
+    const drawn = new Promise((resolve) => {
+      setTimeout(resolve, heldMs);
+    });
+    const nextFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => {
+      void drawn.then(() => nextFrame(callback));
+      return 0;
+    };
+    requestAnimationFrame(() => {
+      element.removeAttribute("data-starting-style");
+    });
+  }, NO_FRAME_FOR_MS);
+
+  await settle(sheet);
+
+  await expectAtRest(sheet);
 });
