@@ -382,3 +382,54 @@ async fn a_copy_named_only_after_a_second_run_joins_the_record() {
             .any(|kept| kept.place == BackupPlace::HomeBackups && kept.file == arrived)
     );
 }
+
+/// Another device is writing its own backup under the partial's name between this run's listing and its write.
+struct TakenByABackupUnderWay {
+    inner: ProviderFolder,
+    theirs: Vec<u8>,
+}
+
+impl BackupFolder for TakenByABackupUnderWay {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, _bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, &self.theirs)?;
+        Err(io::ErrorKind::AlreadyExists.into())
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn another_devices_half_written_backup_under_the_same_name_is_not_deleted() {
+    let (library, scratch) = keeping_three("job-theirs-under-way").await;
+    let other = TestLibrary::with_a_folder("job-theirs-under-way-other").await;
+    let whole = backup_of(&other).await;
+    let path = scratch.path().join("Backups");
+    let folder = TakenByABackupUnderWay {
+        inner: ProviderFolder(path.clone()),
+        theirs: whole[..whole.len() / 2].to_vec(),
+    };
+
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    now_at(&library, &Fixed(&folder.inner), FIRST_RUN_MS + DAY_MS);
+
+    let partials: Vec<String> = names_in(&path)
+        .into_iter()
+        .filter(|name| crate::names::name_of_partial(name).is_some())
+        .collect();
+    assert_eq!(partials.len(), 1, "{partials:?}");
+    assert_eq!(fs::read(path.join(&partials[0])).unwrap(), folder.theirs);
+}

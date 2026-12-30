@@ -421,7 +421,8 @@ pub fn drop_before_restore(
         ..copy.clone()
     });
     for file in std::iter::once(copy.clone()).chain(named) {
-        let is_left = drop_file(folder, &file) == Dropped::Not;
+        let is_cut = |held: &Contents| is_cut_backup(&file, held, folder);
+        let is_left = drop_file(folder, &file, is_cut) == Dropped::Not;
         if is_left || (file.folder.is_some() && file.begun_ms.is_some()) {
             record.unfinished.push(file);
         }
@@ -440,8 +441,12 @@ enum Dropped {
     Not,
 }
 
-/// Deletes `copy` where the file is still the one written.
-fn drop_file(folder: &dyn BackupFolder, copy: &KeptBackup) -> Dropped {
+/// Deletes `copy` where the file is still the one written, or what is left of it as `is_cut` tells.
+fn drop_file(
+    folder: &dyn BackupFolder,
+    copy: &KeptBackup,
+    is_cut: impl FnOnce(&Contents) -> io::Result<bool>,
+) -> Dropped {
     let unread = || {
         if is_absent(folder, &copy.file) {
             Dropped::Unlisted
@@ -451,7 +456,7 @@ fn drop_file(folder: &dyn BackupFolder, copy: &KeptBackup) -> Dropped {
     };
     let ours = match copy.find_in(folder) {
         Found::AsWritten(held) => held,
-        Found::Another(held) => match is_cut_backup(copy, &held, folder) {
+        Found::Another(held) => match is_cut(&held) {
             Ok(true) => held,
             Ok(false) => return Dropped::Settled,
             Err(_) => return unread(),
@@ -821,7 +826,9 @@ impl Run<'_> {
         let is_left = written.as_ref().is_err_and(|failure| {
             let may_arrive =
                 failure.may_end_late() && unfinished.may_still_arrive(self.making.now_ms);
-            match drop_file(target.folder, &unfinished) {
+            match drop_file(target.folder, &unfinished, |held| {
+                Ok(is_start_of(bytes, held))
+            }) {
                 Dropped::Settled => may_arrive && failure.may_name_it_late(),
                 Dropped::Unlisted => may_arrive,
                 Dropped::Not => true,
@@ -1124,6 +1131,14 @@ fn is_absent(folder: &dyn BackupFolder, name: &str) -> bool {
     folder
         .names()
         .is_ok_and(|names| names.iter().all(|listed| listed != name))
+}
+
+/// Whether `held` is what a write of `bytes` leaves when it stops early.
+fn is_start_of(bytes: &[u8], held: &Contents) -> bool {
+    usize::try_from(held.size)
+        .ok()
+        .and_then(|size| bytes.get(..size))
+        .is_some_and(|start| digest_of(start) == held.digest)
 }
 
 /// Whether the file `held` was read from is what a stopped run leaves of `partial`: nothing, or a backup without a password cut short, which a whole or sealed one saved there since never is; it fails when the file can't be read again to tell.
