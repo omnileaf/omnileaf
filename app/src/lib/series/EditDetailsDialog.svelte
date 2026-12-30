@@ -24,6 +24,7 @@
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import { AddingPerson } from "./adding-person.svelte.ts";
+  import { AddingTag } from "./adding-tag.svelte.ts";
   import AddPersonDialog from "./AddPersonDialog.svelte";
   import {
     changesBetween,
@@ -70,6 +71,7 @@
   const undoNotice: Snippet<[boolean]> = undoToast;
   const fieldsId = $props.id();
   const adding = new AddingPerson();
+  const addingTag = new AddingTag();
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
@@ -100,6 +102,7 @@
       removed = undefined;
       problem = undefined;
       adding.close();
+      addingTag.close();
       if (id !== undefined) {
         void load(id);
       }
@@ -204,6 +207,7 @@
       countsAgeRatings={editing.countsAgeRatings}
       draft={editing.draft}
       {adding}
+      {addingTag}
       {isGrouped}
       isSheet={isGrouped}
       isMacos={platform === "macos" && isWide}

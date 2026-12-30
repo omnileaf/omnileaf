@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { crossTo } from "./cross-width.ts";
 import { expectTheFailureSaidIn } from "./failed-actions.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import {
@@ -14,6 +15,8 @@ import { sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(9);
 const PICKED = 3;
+const HELD_SIDEWAYS = { width: 844, height: 390 };
+const HELD_UPRIGHT = { width: 390, height: 844 };
 
 let applied: unknown;
 
@@ -205,6 +208,38 @@ test.describe("labelling series on an iPhone", { tag: "@native" }, () => {
       ).toBeVisible();
       await framesPassed(page);
       await expect(sheet(page)).toBeFocused();
+    });
+  }
+
+  for (const [field, applies] of [
+    ["New category", "categoriesCreated"],
+    ["Add a tag", "tagsAdded"],
+  ] as const) {
+    test(`goes on typing in ${field} while the phone turns, with the choices made`, async ({
+      page,
+    }) => {
+      await openLabels(page);
+      const typed = sheet(page).getByRole("textbox", { name: field });
+      const comics = sheet(page).getByRole("checkbox", { name: "Comics" });
+      await tap(comics);
+      await typed.click();
+      await page.keyboard.type("Night");
+
+      await crossTo(page, HELD_SIDEWAYS, sheet(page));
+      await expect(typed).toBeFocused();
+      await page.keyboard.type(" at");
+      await crossTo(page, HELD_UPRIGHT, sheet(page));
+      await expect(typed).toBeFocused();
+      await page.keyboard.type(" sea");
+      await expect(typed).toHaveValue("Night at sea");
+      await expect(comics).toBeChecked();
+      await tap(sheet(page).getByRole("button", { name: "Done", exact: true }));
+
+      await expect(sheet(page)).toBeHidden();
+      expect(applied).toMatchObject({
+        categoriesAdded: ["c3"],
+        [applies]: ["Night at sea"],
+      });
     });
   }
 

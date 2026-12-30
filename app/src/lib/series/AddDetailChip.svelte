@@ -7,6 +7,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
 
+  import { type AddingTag, isLeftByReader } from "./adding-tag.svelte.ts";
   import { ignoreRepeatedPress } from "./chip-removal.ts";
   import {
     ANDROID_ADD_CHIP,
@@ -36,7 +37,9 @@
     isAndroid = false,
     isMacos = false,
     isSheet = false,
-    onAdd,
+    id,
+    adding,
+    onAdd = () => undefined,
     onPress,
     ref = $bindable(),
   }: {
@@ -45,30 +48,30 @@
     isAndroid?: boolean;
     isMacos?: boolean;
     isSheet?: boolean;
-    onAdd: (name: string) => void;
-    onPress?: (() => void) | undefined;
+    id?: string;
+    adding?: AddingTag;
+    onAdd?: (name: string) => void;
+    onPress: () => void;
     ref?: HTMLElement | undefined;
   } = $props();
 
-  const typing: Snippet<[string]> = typingInput;
+  const typing: Snippet<[AddingTag, string]> = typingInput;
   const plusColumn: Snippet = plusColumnIcon;
-  let isTyping = $state(false);
-  let typed = $state("");
 
-  function add(): void {
-    const name = typed.trim();
+  function add(tag: AddingTag): void {
+    const name = tag.name.trim();
+    tag.close();
     if (name !== "") {
       onAdd(name);
     }
-    isTyping = false;
-    typed = "";
   }
 
-  function press(): void {
-    if (onPress === undefined) {
-      isTyping = true;
-    } else {
-      onPress();
+  async function addOnLeaving(
+    tag: AddingTag,
+    field: HTMLInputElement,
+  ): Promise<void> {
+    if (await isLeftByReader(field)) {
+      add(tag);
     }
   }
 
@@ -77,11 +80,12 @@
   }
 </script>
 
-{#snippet typingInput(className: string)}
+{#snippet typingInput(tag: AddingTag, className: string)}
   <Input
-    value={typed}
+    {id}
+    value={tag.name}
     oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-      typed = event.currentTarget.value;
+      tag.name = event.currentTarget.value;
     }}
     aria-label={label}
     placeholder={label}
@@ -90,15 +94,16 @@
     onkeydown={(event: KeyboardEvent) => {
       if (event.key === "Enter") {
         event.preventDefault();
-        add();
+        add(tag);
       } else if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        isTyping = false;
-        typed = "";
+        tag.close();
       }
     }}
-    onblur={add}
+    onblur={(event: FocusEvent & { currentTarget: HTMLInputElement }) => {
+      void addOnLeaving(tag, event.currentTarget);
+    }}
   />
 {/snippet}
 
@@ -108,10 +113,10 @@
   </span>
 {/snippet}
 
-{#if isSheet && isTyping}
+{#if isSheet && adding?.isOpen}
   <div class={SHEET_ADD_ROW_TYPING}>
     {@render plusColumn()}
-    {@render typing(SHEET_ADD_ROW_FIELD)}
+    {@render typing(adding, SHEET_ADD_ROW_FIELD)}
   </div>
 {:else if isSheet}
   <button
@@ -119,13 +124,13 @@
     type="button"
     class={SHEET_ADD_ROW}
     onkeydown={ignoreRepeatedPress}
-    onclick={press}
+    onclick={onPress}
   >
     {@render plusColumn()}
     {label}
   </button>
-{:else if isTyping}
-  {@render typing(isMacos ? MACOS_TYPING_FIELD : TYPING_CHIP)}
+{:else if adding?.isOpen}
+  {@render typing(adding, isMacos ? MACOS_TYPING_FIELD : TYPING_CHIP)}
 {:else if isMacos}
   <Button
     bind:ref={
@@ -138,7 +143,7 @@
     variant="secondary"
     size="small"
     onkeydown={ignoreRepeatedPress}
-    onclick={press}
+    onclick={onPress}
   >
     <Plus size={MACOS_ICON_SIZE} aria-hidden="true" />
     {label}
@@ -155,7 +160,7 @@
       isAndroid && ANDROID_ADD_CHIP,
     )}
     onkeydown={ignoreRepeatedPress}
-    onclick={press}
+    onclick={onPress}
   >
     {#if isAndroid}
       <Icon

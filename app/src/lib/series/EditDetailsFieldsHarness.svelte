@@ -2,6 +2,7 @@
   import type { SeriesDetails, SeriesPerson } from "#lib/ipc/bindings.ts";
 
   import { AddingPerson } from "./adding-person.svelte.ts";
+  import { AddingTag } from "./adding-tag.svelte.ts";
   import AddPersonDialog from "./AddPersonDialog.svelte";
   import type { DetailDraft } from "./detail-edits.ts";
   import EditDetailsFields from "./EditDetailsFields.svelte";
@@ -20,6 +21,7 @@
 
   const id = $props.id();
   const adding = new AddingPerson();
+  const addingTag = new AddingTag();
 </script>
 
 <EditDetailsFields
@@ -28,6 +30,7 @@
   countsAgeRatings
   {draft}
   {adding}
+  {addingTag}
   {isAndroid}
   {onDraft}
   offerUndo={() => undefined}

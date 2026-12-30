@@ -35,7 +35,9 @@
 
   import { AndroidPhone } from "./android-phone.svelte";
   import { labelConfirmation } from "./label-confirmation.ts";
-  import { afterRemoval, LabelDraft } from "./label-draft.svelte";
+  import { LabelDraft } from "./label-draft.svelte";
+  import { LabelEditing } from "./label-editing.svelte.ts";
+  import IosLabelSeriesSheet from "./IosLabelSeriesSheet.svelte";
   import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
   import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
@@ -64,19 +66,15 @@
   } = $props();
 
   const count = $derived(series.length);
-  const draft = new LabelDraft(() => count);
+  const editing = new LabelEditing(() => count);
+  const { draft } = editing;
   const confirmLabel = labelConfirmation(draft);
   const failures = getLabelFailures();
-  let isSaving = $state(false);
-  let newCategory = $state("");
-  let newTag = $state("");
-  let tagField = $state<HTMLInputElement | null>(null);
-  let categoryField = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
   let editorSession: AbortSignal | undefined;
   let problem = $state<{ readonly message: string; readonly at: string }>();
   const editorState = $derived(
-    JSON.stringify([draft.changes(), newCategory, newTag]),
+    JSON.stringify([draft.changes(), editing.newCategory, editing.newTag]),
   );
 
   $effect(() => {
@@ -96,6 +94,7 @@
   const tagFieldId = `${idBase}-tag`;
   const platform = currentPlatform();
   const isOutlined = platform === "android";
+  const isIos = platform === "ios";
   const actionOrder = alertLook(platform).actionOrder;
   const ANDROID_ROW =
     "flex min-block-native-row flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
@@ -110,6 +109,15 @@
 
   function outlinedLabelClass(isWide: boolean): string {
     return isWide ? "bg-dialog" : "bg-native-sheet";
+  }
+
+  function phoneClass(): string {
+    if (isIos) {
+      return "";
+    }
+    return android.isOn
+      ? "inset-bs-large-sheet-top block-auto"
+      : "inset-bs-sheet-top block-auto";
   }
 
   function rowClass(isWide: boolean): string {
@@ -138,22 +146,17 @@
       failures.open(signal);
       problem = undefined;
       draft.load(undefined);
-      isSaving = false;
-      clearFields();
+      editing.isSaving = false;
+      editing.clearFields();
       void load(picked, openedFrom, signal);
     });
   });
 
   $effect(() => {
     if (screenshotMode.isOn) {
-      clearFields();
+      editing.clearFields();
     }
   });
-
-  function clearFields(): void {
-    newCategory = "";
-    newTag = "";
-  }
 
   async function read(
     picked: SeriesId[],
@@ -185,22 +188,22 @@
       signal.aborted || sheet !== document.activeElement
         ? { categories: null, tags: null }
         : {
-            categories: categoryField,
-            tags: tagField,
+            categories: editing.categoryField,
+            tags: editing.tagField,
           },
     );
   }
 
   function takeCategory(): void {
-    draft.addCategory(newCategory);
-    newCategory = "";
-    categoryField?.focus();
+    editing.takeCategory();
   }
 
   function takeTag(): void {
-    draft.addTag(newTag);
-    newTag = "";
-    tagField?.focus();
+    editing.takeTag();
+  }
+
+  function close(): void {
+    isOpen = false;
   }
 
   function focusSheet(event: Event): void {
@@ -222,19 +225,17 @@
       session === undefined ||
       !isCurrentSession(session) ||
       draft.labels === undefined ||
-      isSaving
+      editing.isSaving
     ) {
       return;
     }
     const respond = touchResponse();
-    isSaving = true;
+    editing.isSaving = true;
     problem = undefined;
     try {
-      const changes = draft.changes(
-        screenshotMode.isOn
-          ? undefined
-          : { category: newCategory, tag: newTag },
-      );
+      const changes = screenshotMode.isOn
+        ? draft.changes()
+        : editing.changesWithTyped();
       const applied = await commands.labelSeries([...series], changes);
       if (applied.status !== "ok") {
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
@@ -263,7 +264,7 @@
       }
     } finally {
       if (isCurrentSession(session)) {
-        isSaving = false;
+        editing.isSaving = false;
       }
     }
   }
@@ -274,340 +275,351 @@
     bind:ref={sheet}
     onOpenAutoFocus={focusSheet}
     wideClass="inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-dialog text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
-    phoneClass={android.isOn
-      ? "inset-bs-large-sheet-top block-auto"
-      : "inset-bs-sheet-top block-auto"}
-    onDismiss={() => {
-      isOpen = false;
-    }}
+    phoneHeight={isIos ? "large" : "fit"}
+    phoneGround={isIos ? "grouped" : "plain"}
+    phoneClass={phoneClass()}
+    onDismiss={close}
   >
     {#snippet children(view)}
-      <div
-        class={[
-          "flex flex-1 flex-col overflow-y-auto min-block-none",
-          view !== "wide" && android.isOn
-            ? undefined
-            : ["gap-md", view === "wide" ? "p-lg" : "px-sheet-inline pbs-md"],
-        ]}
-      >
-        {#if view !== "wide" && android.isOn}
-          <div class={ANDROID_FILTER_SHEET.header}>
-            <DialogTitle class={ANDROID_FILTER_SHEET.title}>
-              {m.library_labels_title()}
-            </DialogTitle>
-          </div>
-          <Dialog.Description
-            class="{ROW_SUBTITLE_MUTED_TYPE} ps-lg pe-lg pbe-sm"
-          >
-            {m.library_labels_for({ count })}
-          </Dialog.Description>
-        {:else}
-          <div class="flex items-start gap-md">
-            <HeaderBadge icon={Tags} look="header-accent" />
-            <div class="flex flex-col gap-2xs">
-              <DialogTitle class="text-title font-bold">
+      {#if isIos && view === "phone"}
+        <IosLabelSeriesSheet
+          {editing}
+          {count}
+          {names}
+          {confirmLabel}
+          problem={problem?.message}
+          offersTyping={!screenshotMode.isOn}
+          {categoryFieldId}
+          {tagFieldId}
+          {suggestedLabelId}
+          onClose={close}
+          onDone={() => {
+            void apply();
+          }}
+        />
+      {:else}
+        <div
+          class={[
+            "flex flex-1 flex-col overflow-y-auto min-block-none",
+            view !== "wide" && android.isOn
+              ? undefined
+              : ["gap-md", view === "wide" ? "p-lg" : "px-sheet-inline pbs-md"],
+          ]}
+        >
+          {#if view !== "wide" && android.isOn}
+            <div class={ANDROID_FILTER_SHEET.header}>
+              <DialogTitle class={ANDROID_FILTER_SHEET.title}>
                 {m.library_labels_title()}
               </DialogTitle>
-              <Dialog.Description class="text-detail text-muted">
-                {m.library_labels_for({ count })}
-              </Dialog.Description>
             </div>
-          </div>
-        {/if}
-        {#if problem !== undefined}
-          <InlineProblem
-            message={problem.message}
-            class={android.isOn && view !== "wide" ? "ps-lg pe-lg" : undefined}
-          />
-        {/if}
-        <section class="flex flex-col">
-          <h3
-            class={android.isOn && view !== "wide"
-              ? ANDROID_FILTER_HEADING
-              : "text-small font-semibold"}
-          >
-            {m.library_categories()}
-          </h3>
-          <div
-            class={[
-              "flex flex-col",
-              !(android.isOn && view !== "wide") && "divide-y divide-border",
-            ]}
-          >
-            {#each draft.labels?.categories ?? [] as held (held.category.id)}
-              {const { category, holding } = $derived(held)}
-              {const choice = $derived(draft.choiceOf(held))}
-              <label class={rowClass(view === "wide")}>
-                <Checkbox
-                  class={checkClass(view === "wide")}
-                  disabled={isSaving}
-                  bind:checked={
-                    () => choice === "all",
-                    (isChecked: boolean) => {
-                      if (!isChecked) {
-                        newCategory = afterRemoval(newCategory, category.name);
-                      }
-                      draft.choices[category.id] = isChecked ? "all" : "none";
-                    }
-                  }
-                  indeterminate={choice === "some"}
-                  aria-label={choice === "some"
-                    ? `${names.category(category)} ${m.library_in_some({ holding, count })}`
-                    : names.category(category)}
-                />
-                <span class="flex flex-1 flex-col">
-                  <span class={titleClass(view === "wide")}>
-                    {names.category(category)}
-                  </span>
-                  {#if choice === "some"}
-                    <span
-                      class={android.isOn && view !== "wide"
-                        ? ROW_SUBTITLE_MUTED_TYPE
-                        : "text-detail text-muted"}
-                    >
-                      {m.library_in_some({ holding, count })}
-                    </span>
-                  {/if}
-                </span>
-              </label>
-            {/each}
-            {#each draft.created as name (name)}
-              <label
-                class={rowClass(view === "wide")}
-                {@attach confirmLabel("category", name)}
-              >
-                <Checkbox
-                  class={checkClass(view === "wide")}
-                  disabled={isSaving}
-                  bind:checked={
-                    () => true,
-                    () => {
-                      newCategory = afterRemoval(newCategory, name);
-                      draft.created = draft.created.filter(
-                        (each) => each !== name,
-                      );
-                    }
-                  }
-                  aria-label={names.draftCategory(name)}
-                />
-                <span class={["flex-1", titleClass(view === "wide")]}>
-                  {names.draftCategory(name)}
-                </span>
-              </label>
-            {/each}
-          </div>
-          {#if !screenshotMode.isOn && isOutlined}
-            <OutlinedField
-              label={m.library_new_category()}
-              labelFor={categoryFieldId}
-              labelClass={outlinedLabelClass(view === "wide")}
-              isEmpty={newCategory === ""}
-              class={[
-                view === "wide" && "mbs-sm",
-                outlinedFieldClass(view === "wide"),
-              ]}
+            <Dialog.Description
+              class="{ROW_SUBTITLE_MUTED_TYPE} ps-lg pe-lg pbe-sm"
             >
-              {@render categoryInput(OUTLINED_FIELD_CONTROL)}
-              {#snippet trailing()}
-                {@render addButton(newCategory, takeCategory)}
-              {/snippet}
-            </OutlinedField>
-          {:else if !screenshotMode.isOn}
-            <InputGroup class={["mbs-sm", SHARED_FIELD]}>
-              <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-              {@render categoryInput(
-                "text-small text-foreground touch:text-body",
-                m.library_new_category(),
-              )}
-            </InputGroup>
-          {/if}
-        </section>
-        <section class="flex flex-col gap-sm">
-          <h3
-            class={android.isOn && view !== "wide"
-              ? ANDROID_FILTER_HEADING
-              : "text-small font-semibold"}
-          >
-            {m.library_tags()}
-          </h3>
-          {#if !screenshotMode.isOn && isOutlined}
-            <OutlinedField
-              label={m.library_add_tag()}
-              labelFor={tagFieldId}
-              labelClass={outlinedLabelClass(view === "wide")}
-              isEmpty={newTag === ""}
-              class={outlinedFieldClass(view === "wide")}
-            >
-              {@render tagInput(OUTLINED_FIELD_CONTROL)}
-              {#snippet trailing()}
-                {@render addButton(newTag, takeTag)}
-              {/snippet}
-            </OutlinedField>
-          {:else if !screenshotMode.isOn}
-            <InputGroup class={SHARED_FIELD}>
-              <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-              {@render tagInput(
-                "text-small text-foreground touch:text-body",
-                m.library_add_tag(),
-              )}
-            </InputGroup>
-          {/if}
-          {#if draft.tagsShown.length > 0}
-            <ul
-              class={[
-                "flex flex-wrap gap-sm",
-                android.isOn && view !== "wide" && "ps-lg pe-xl",
-              ]}
-            >
-              {#each draft.tagsShown as { tag, holding } (tag)}
-                <li
-                  {@attach confirmLabel("tag", tag)}
-                  class={[
-                    "max-inline-full min-inline-none",
-                    android.isOn && view !== "wide"
-                      ? cn(
-                          ANDROID_FILTER_CHIP_LOOK.chip,
-                          "flex items-center",
-                          holding >= count &&
-                            "bg-native-accent-soft text-native-on-button-secondary inset-ring-0",
-                        )
-                      : [
-                          "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
-                          holding >= count
-                            ? "border-transparent bg-chip"
-                            : "border-border bg-card",
-                        ],
-                  ]}
-                >
-                  <span class="flex gap-xs min-inline-none">
-                    <span class="truncate">{names.tag(tag)}</span>
-                    {#if holding < count}
-                      <span class="shrink-0">
-                        {m.library_tag_holding({ holding, count })}
-                      </span>
-                    {/if}
-                  </span>
-                  <Button
-                    type="button"
-                    disabled={isSaving}
-                    look="icon"
-                    aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
-                    class={[
-                      "shrink-0",
-                      android.isOn && view !== "wide"
-                        ? ANDROID_FILTER_CHIP_LOOK.remove
-                        : "block-chip-remove inline-chip-remove touch:touch-target-around",
-                    ]}
-                    onclick={() => {
-                      newTag = afterRemoval(newTag, tag);
-                      draft.removeTag(tag);
-                    }}
-                  >
-                    <X
-                      size={android.isOn && view !== "wide"
-                        ? ANDROID_FILTER_CHIP_LOOK.removeSize
-                        : REMOVE_ICON_SIZE}
-                      strokeWidth={2.5}
-                      aria-hidden="true"
-                    />
-                  </Button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          {#if draft.suggested.length > 0}
-            {const isAndroidSheet = $derived(android.isOn && view !== "wide")}
-            <div
-              class={isAndroidSheet
-                ? "flex flex-col gap-sm ps-lg pe-xl"
-                : "flex flex-wrap items-center gap-sm"}
-            >
-              <span
-                id={suggestedLabelId}
-                class={isAndroidSheet
-                  ? FILTER_SETTING_LABEL_TYPE
-                  : "text-detail text-muted"}
-              >
-                {m.library_suggested_tags()}
-              </span>
-              <div
-                role="group"
-                aria-labelledby={suggestedLabelId}
-                class={isAndroidSheet ? "flex flex-wrap gap-sm" : "contents"}
-              >
-                {#each draft.suggested as tag (tag)}
-                  <Button
-                    type="button"
-                    disabled={isSaving}
-                    look="outline"
-                    aria-label={m.library_add_named_tag({
-                      tag: names.tag(tag),
-                    })}
-                    class={isAndroidSheet
-                      ? ANDROID_SUGGESTION_CHIP.chip
-                      : "flex items-center gap-xs rounded-control px-sm text-small font-medium block-search-chip max-inline-full touch:touch-target-around"}
-                    onclick={() => {
-                      draft.addTag(tag);
-                    }}
-                  >
-                    <Plus
-                      size={isAndroidSheet
-                        ? ANDROID_SUGGESTION_CHIP.plusSize
-                        : REMOVE_ICON_SIZE}
-                      aria-hidden="true"
-                      class={isAndroidSheet
-                        ? ANDROID_SUGGESTION_CHIP.plus
-                        : "shrink-0"}
-                    />
-                    <span class="truncate">{names.tag(tag)}</span>
-                  </Button>
-                {/each}
+              {m.library_labels_for({ count })}
+            </Dialog.Description>
+          {:else}
+            <div class="flex items-start gap-md">
+              <HeaderBadge icon={Tags} look="header-accent" />
+              <div class="flex flex-col gap-2xs">
+                <DialogTitle class="text-title font-bold">
+                  {m.library_labels_title()}
+                </DialogTitle>
+                <Dialog.Description class="text-detail text-muted">
+                  {m.library_labels_for({ count })}
+                </Dialog.Description>
               </div>
             </div>
           {/if}
-        </section>
-        <NoticeRoom />
-      </div>
-      <div
-        class={[
-          "flex gap-sm",
-          view === "wide"
-            ? "px-lg pbe-lg"
-            : android.isOn
-              ? ANDROID_FILTER_SHEET.foot
-              : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom",
-        ]}
-        {@attach marksActionRow}
-      >
-        {#each actionOrder as action (action)}
-          {#if action === "cancel"}
-            {#if view === "wide"}
+          {#if problem !== undefined}
+            <InlineProblem
+              message={problem.message}
+              class={android.isOn && view !== "wide"
+                ? "ps-lg pe-lg"
+                : undefined}
+            />
+          {/if}
+          <section class="flex flex-col">
+            <h3
+              class={android.isOn && view !== "wide"
+                ? ANDROID_FILTER_HEADING
+                : "text-small font-semibold"}
+            >
+              {m.library_categories()}
+            </h3>
+            <div
+              class={[
+                "flex flex-col",
+                !(android.isOn && view !== "wide") && "divide-y divide-border",
+              ]}
+            >
+              {#each draft.labels?.categories ?? [] as held (held.category.id)}
+                {const { category, holding } = $derived(held)}
+                {const choice = $derived(draft.choiceOf(held))}
+                <label class={rowClass(view === "wide")}>
+                  <Checkbox
+                    class={checkClass(view === "wide")}
+                    disabled={editing.isSaving}
+                    bind:checked={
+                      () => choice === "all",
+                      (isChecked: boolean) => {
+                        editing.choose(held, isChecked);
+                      }
+                    }
+                    indeterminate={choice === "some"}
+                    aria-label={choice === "some"
+                      ? `${names.category(category)} ${m.library_in_some({ holding, count })}`
+                      : names.category(category)}
+                  />
+                  <span class="flex flex-1 flex-col">
+                    <span class={titleClass(view === "wide")}>
+                      {names.category(category)}
+                    </span>
+                    {#if choice === "some"}
+                      <span
+                        class={android.isOn && view !== "wide"
+                          ? ROW_SUBTITLE_MUTED_TYPE
+                          : "text-detail text-muted"}
+                      >
+                        {m.library_in_some({ holding, count })}
+                      </span>
+                    {/if}
+                  </span>
+                </label>
+              {/each}
+              {#each draft.created as name (name)}
+                <label
+                  class={rowClass(view === "wide")}
+                  {@attach confirmLabel("category", name)}
+                >
+                  <Checkbox
+                    class={checkClass(view === "wide")}
+                    disabled={editing.isSaving}
+                    bind:checked={
+                      () => true,
+                      () => {
+                        editing.dropCreated(name);
+                      }
+                    }
+                    aria-label={names.draftCategory(name)}
+                  />
+                  <span class={["flex-1", titleClass(view === "wide")]}>
+                    {names.draftCategory(name)}
+                  </span>
+                </label>
+              {/each}
+            </div>
+            {#if !screenshotMode.isOn && isOutlined}
+              <OutlinedField
+                label={m.library_new_category()}
+                labelFor={categoryFieldId}
+                labelClass={outlinedLabelClass(view === "wide")}
+                isEmpty={editing.newCategory === ""}
+                class={[
+                  view === "wide" && "mbs-sm",
+                  outlinedFieldClass(view === "wide"),
+                ]}
+              >
+                {@render categoryInput(OUTLINED_FIELD_CONTROL)}
+                {#snippet trailing()}
+                  {@render addButton(editing.newCategory, takeCategory)}
+                {/snippet}
+              </OutlinedField>
+            {:else if !screenshotMode.isOn}
+              <InputGroup class={["mbs-sm", SHARED_FIELD]}>
+                <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+                {@render categoryInput(
+                  "text-small text-foreground touch:text-body",
+                  m.library_new_category(),
+                )}
+              </InputGroup>
+            {/if}
+          </section>
+          <section class="flex flex-col gap-sm">
+            <h3
+              class={android.isOn && view !== "wide"
+                ? ANDROID_FILTER_HEADING
+                : "text-small font-semibold"}
+            >
+              {m.library_tags()}
+            </h3>
+            {#if !screenshotMode.isOn && isOutlined}
+              <OutlinedField
+                label={m.library_add_tag()}
+                labelFor={tagFieldId}
+                labelClass={outlinedLabelClass(view === "wide")}
+                isEmpty={editing.newTag === ""}
+                class={outlinedFieldClass(view === "wide")}
+              >
+                {@render tagInput(OUTLINED_FIELD_CONTROL)}
+                {#snippet trailing()}
+                  {@render addButton(editing.newTag, takeTag)}
+                {/snippet}
+              </OutlinedField>
+            {:else if !screenshotMode.isOn}
+              <InputGroup class={SHARED_FIELD}>
+                <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+                {@render tagInput(
+                  "text-small text-foreground touch:text-body",
+                  m.library_add_tag(),
+                )}
+              </InputGroup>
+            {/if}
+            {#if draft.tagsShown.length > 0}
+              <ul
+                class={[
+                  "flex flex-wrap gap-sm",
+                  android.isOn && view !== "wide" && "ps-lg pe-xl",
+                ]}
+              >
+                {#each draft.tagsShown as { tag, holding } (tag)}
+                  <li
+                    {@attach confirmLabel("tag", tag)}
+                    class={[
+                      "max-inline-full min-inline-none",
+                      android.isOn && view !== "wide"
+                        ? cn(
+                            ANDROID_FILTER_CHIP_LOOK.chip,
+                            "flex items-center",
+                            holding >= count &&
+                              "bg-native-accent-soft text-native-on-button-secondary inset-ring-0",
+                          )
+                        : [
+                            "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
+                            holding >= count
+                              ? "border-transparent bg-chip"
+                              : "border-border bg-card",
+                          ],
+                    ]}
+                  >
+                    <span class="flex gap-xs min-inline-none">
+                      <span class="truncate">{names.tag(tag)}</span>
+                      {#if holding < count}
+                        <span class="shrink-0">
+                          {m.library_tag_holding({ holding, count })}
+                        </span>
+                      {/if}
+                    </span>
+                    <Button
+                      type="button"
+                      disabled={editing.isSaving}
+                      look="icon"
+                      aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
+                      class={[
+                        "shrink-0",
+                        android.isOn && view !== "wide"
+                          ? ANDROID_FILTER_CHIP_LOOK.remove
+                          : "block-chip-remove inline-chip-remove touch:touch-target-around",
+                      ]}
+                      onclick={() => {
+                        editing.dropTag(tag);
+                      }}
+                    >
+                      <X
+                        size={android.isOn && view !== "wide"
+                          ? ANDROID_FILTER_CHIP_LOOK.removeSize
+                          : REMOVE_ICON_SIZE}
+                        strokeWidth={2.5}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if draft.suggested.length > 0}
+              {const isAndroidSheet = $derived(android.isOn && view !== "wide")}
+              <div
+                class={isAndroidSheet
+                  ? "flex flex-col gap-sm ps-lg pe-xl"
+                  : "flex flex-wrap items-center gap-sm"}
+              >
+                <span
+                  id={suggestedLabelId}
+                  class={isAndroidSheet
+                    ? FILTER_SETTING_LABEL_TYPE
+                    : "text-detail text-muted"}
+                >
+                  {m.library_suggested_tags()}
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby={suggestedLabelId}
+                  class={isAndroidSheet ? "flex flex-wrap gap-sm" : "contents"}
+                >
+                  {#each draft.suggested as tag (tag)}
+                    <Button
+                      type="button"
+                      disabled={editing.isSaving}
+                      look="outline"
+                      aria-label={m.library_add_named_tag({
+                        tag: names.tag(tag),
+                      })}
+                      class={isAndroidSheet
+                        ? ANDROID_SUGGESTION_CHIP.chip
+                        : "flex items-center gap-xs rounded-control px-sm text-small font-medium block-search-chip max-inline-full touch:touch-target-around"}
+                      onclick={() => {
+                        draft.addTag(tag);
+                      }}
+                    >
+                      <Plus
+                        size={isAndroidSheet
+                          ? ANDROID_SUGGESTION_CHIP.plusSize
+                          : REMOVE_ICON_SIZE}
+                        aria-hidden="true"
+                        class={isAndroidSheet
+                          ? ANDROID_SUGGESTION_CHIP.plus
+                          : "shrink-0"}
+                      />
+                      <span class="truncate">{names.tag(tag)}</span>
+                    </Button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+          </section>
+          <NoticeRoom />
+        </div>
+        <div
+          class={[
+            "flex gap-sm",
+            view === "wide"
+              ? "px-lg pbe-lg"
+              : android.isOn
+                ? ANDROID_FILTER_SHEET.foot
+                : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom",
+          ]}
+          {@attach marksActionRow}
+        >
+          {#each actionOrder as action (action)}
+            {#if action === "cancel"}
+              {#if view === "wide"}
+                <Button
+                  type="button"
+                  look="dialog-secondary"
+                  class="flex-1"
+                  onclick={close}
+                >
+                  {m.library_cancel()}
+                </Button>
+              {/if}
+            {:else}
               <Button
                 type="button"
-                look="dialog-secondary"
-                class="flex-1"
-                onclick={() => {
-                  isOpen = false;
-                }}
+                {...view !== "wide" && android.isOn
+                  ? { variant: "primary", size: "large" }
+                  : { look: "dialog-primary" }}
+                class={view !== "wide" && android.isOn
+                  ? "inline-full"
+                  : "flex-1"}
+                disabled={draft.labels === undefined || editing.isSaving}
+                onClickPromise={apply}
               >
-                {m.library_cancel()}
+                {m.library_labels_done()}
               </Button>
             {/if}
-          {:else}
-            <Button
-              type="button"
-              {...view !== "wide" && android.isOn
-                ? { variant: "primary", size: "large" }
-                : { look: "dialog-primary" }}
-              class={view !== "wide" && android.isOn ? "inline-full" : "flex-1"}
-              disabled={draft.labels === undefined || isSaving}
-              onClickPromise={apply}
-            >
-              {m.library_labels_done()}
-            </Button>
-          {/if}
-        {/each}
-      </div>
+          {/each}
+        </div>
+      {/if}
     {/snippet}
   </ModalContent>
 </Dialog.Root>
@@ -615,11 +627,11 @@
 {#snippet categoryInput(className: string, name?: string)}
   <Input
     id={categoryFieldId}
-    disabled={draft.labels === undefined || isSaving}
-    bind:ref={categoryField}
-    value={newCategory}
+    disabled={draft.labels === undefined || editing.isSaving}
+    bind:ref={editing.categoryField}
+    value={editing.newCategory}
     oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-      newCategory = event.currentTarget.value;
+      editing.newCategory = event.currentTarget.value;
     }}
     aria-label={name}
     placeholder={m.library_new_category()}
@@ -636,11 +648,11 @@
 {#snippet tagInput(className: string, name?: string)}
   <Input
     id={tagFieldId}
-    disabled={draft.labels === undefined || isSaving}
-    bind:ref={tagField}
-    value={newTag}
+    disabled={draft.labels === undefined || editing.isSaving}
+    bind:ref={editing.tagField}
+    value={editing.newTag}
     oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-      newTag = event.currentTarget.value;
+      editing.newTag = event.currentTarget.value;
     }}
     aria-label={name}
     placeholder={m.library_add_tag()}
@@ -660,7 +672,7 @@
       type="button"
       variant="plain"
       iconOnly
-      disabled={isSaving}
+      disabled={editing.isSaving}
       label={m.library_add_named_tag({ tag: typed.trim() })}
       class="m-xs shrink-0 self-center text-accent"
       onmousedown={(event: MouseEvent) => {

@@ -144,7 +144,6 @@
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import MacSelectionActions from "#lib/library/MacSelectionActions.svelte";
-  import IosLabelSeriesSheet from "#lib/library/IosLabelSeriesSheet.svelte";
   import IosSelectionActions from "#lib/library/IosSelectionActions.svelte";
   import LibrarySelectionActions from "#lib/library/LibrarySelectionActions.svelte";
   import { selectionReveal } from "#lib/library/selection-reveal.ts";
@@ -1886,21 +1885,12 @@
   onCloseAutoFocus={returnFocusFromSharePicker}
 />
 
-{#if isIosPhone}
-  <IosLabelSeriesSheet
-    bind:isOpen={isLabelling}
-    series={labelled}
-    from={labelsFrom}
-    onApplied={endSelecting}
-  />
-{:else}
-  <LabelSeriesDialog
-    bind:isOpen={isLabelling}
-    series={labelled}
-    from={labelsFrom}
-    onApplied={endSelecting}
-  />
-{/if}
+<LabelSeriesDialog
+  bind:isOpen={isLabelling}
+  series={labelled}
+  from={labelsFrom}
+  onApplied={endSelecting}
+/>
 
 <LibraryWhatsNew
   platform={data.appInfo.platform}
