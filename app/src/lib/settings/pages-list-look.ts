@@ -3,8 +3,8 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 export interface PagesListLook {
   readonly sidebar: string;
   readonly caption: string | undefined;
-  /** The list holds what needs attention above its sections. */
-  readonly listsProblems: boolean;
+  /** Where the list holds what needs attention above its sections, on the platforms whose main navigation doesn't. */
+  readonly problems: string | undefined;
   readonly nav: string;
   readonly list: string;
   readonly row: string;
@@ -20,7 +20,7 @@ const TODAYS_LOOK: PagesListLook = {
     "hidden shrink-0 flex-col gap-lg border-e border-border px-md pbs-page-top pbe-xl two-pane:flex two-pane:inline-fit two-pane:max-inline-settings-list-widest two-pane:min-inline-settings-list",
   caption:
     "mbe-xs px-md text-page-title font-bold tracking-tight desktop:mbe-none desktop:px-sm desktop:text-caption desktop:font-semibold desktop:tracking-normal desktop:text-muted",
-  listsProblems: false,
+  problems: undefined,
   nav: "flex flex-col gap-lg desktop:-mbs-md desktop:gap-2xs",
   list: "flex flex-col gap-2xs",
   row: "relative flex items-center gap-md rounded-row px-md text-label transition-control min-block-touch-target desktop:gap-sm desktop:rounded-sidebar-row desktop:px-sm desktop:text-small desktop:min-block-sidebar-row",
@@ -33,11 +33,13 @@ const TODAYS_LOOK: PagesListLook = {
   page: "two-pane:max-inline-section android:settings-dividers",
 };
 
+const IPAD_LOOK: PagesListLook = { ...TODAYS_LOOK, problems: "" };
+
 const MACOS_LOOK: PagesListLook = {
   sidebar:
     "hidden shrink-0 flex-col bg-sidebar p-native-sidebar-pad two-pane:flex two-pane:inline-native-settings-sidebar",
   caption: undefined,
-  listsProblems: false,
+  problems: undefined,
   nav: "flex flex-col mbs-native-titlebar",
   list: "flex flex-col",
   row: "group relative flex items-center gap-sm rounded-row ps-native-sidebar-item-start pe-native-sidebar-item-end text-native-button leading-native-button font-native-button text-foreground transition-control block-native-sidebar-item focus-visible:focus-ring focus-visible:-outline-offset-1",
@@ -54,7 +56,7 @@ const ANDROID_LOOK: PagesListLook = {
   sidebar:
     "hidden shrink-0 flex-col pbs-page-top pbe-xl two-pane:flex two-pane:inline-android-settings-list",
   caption: "mbe-xs px-xl text-page-title tracking-normal",
-  listsProblems: true,
+  problems: "px-md",
   nav: "flex flex-col px-md py-sm",
   list: "flex flex-col",
   row: "relative flex items-center gap-native-row-gap rounded-full ps-native-row-start pe-native-row-end text-native-row-title/native-row-title tracking-native-row-title transition-control min-block-native-row focus-visible:focus-ring",
@@ -66,7 +68,7 @@ const ANDROID_LOOK: PagesListLook = {
 
 const PAGES_LIST_LOOKS = {
   android: ANDROID_LOOK,
-  ios: TODAYS_LOOK,
+  ios: IPAD_LOOK,
   linux: TODAYS_LOOK,
   macos: MACOS_LOOK,
   windows: TODAYS_LOOK,

@@ -12,6 +12,7 @@ const IPAD =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
 const PHONE_ON_ITS_SIDE = { width: 874, height: 402 };
 const TABLET = { width: 820, height: 1180 };
+const NARROW_WINDOW = { width: 400, height: 800 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -21,6 +22,7 @@ afterEach(() => {
 test.each([
   ["an iPhone on its side", IPHONE, PHONE_ON_ITS_SIDE, "phone"],
   ["an iPad", IPAD, TABLET, "tablet"],
+  ["an iPad in a narrow window", IPAD, NARROW_WINDOW, "tablet"],
 ] as const)("calls %s what it is", async (_name, userAgent, size, word) => {
   await page.viewport(size.width, size.height);
   followCorePlatform("ios");

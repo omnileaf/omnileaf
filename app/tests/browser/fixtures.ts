@@ -50,16 +50,14 @@ export {
   rescanning,
 } from "./fake-folder-scans.ts";
 
+export { IPAD_USER_AGENT, IPHONE_USER_AGENT } from "../apple-user-agents.ts";
+
 export const FAKE_APP_VERSION = "1.2.3";
 export const FAKE_SOURCE_CODE = "repo.example.org/omnileaf";
 export const FAKE_DEVICE = "Sample Phone";
 export const FAKE_SYSTEM = "Fedora 43";
 export const FAKE_REPORT_CODE = "R-8M4T";
 export const FAKE_STATUS_KEY = "fake-status-key";
-export const IPHONE_USER_AGENT =
-  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
-export const IPAD_USER_AGENT =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
 
 export const MEDIUM_MIN_WIDTH = 600;
 const LONGEST_PRESS_MS = 800;

@@ -10,6 +10,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { appleUserAgentAt } from "./screen-checks.ts";
 
 const OPTION_HEIGHT = 40;
 const TRACK_HEIGHT = 44;
@@ -115,7 +116,12 @@ test("chooses an option from just outside its visible edge", async ({
 for (const platform of ["android", "ios", "linux"] as const) {
   test.describe(`on ${platform}`, () => {
     testOnlyInItsWebview(platform);
-    test.use(onPlatform(platform));
+    test.use({
+      ...onPlatform(platform),
+      userAgent: async ({ userAgent, viewport }, use) => {
+        await use(platform === "ios" ? appleUserAgentAt(viewport) : userAgent);
+      },
+    });
 
     test("explains what System follows while System is chosen", async ({
       page,
