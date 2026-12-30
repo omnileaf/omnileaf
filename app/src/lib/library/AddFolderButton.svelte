@@ -5,7 +5,11 @@
   import { Button, type ButtonLook } from "#lib/components/ui/button/index.ts";
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { type ActionLook, actionLookOn } from "#lib/page/action-group.ts";
+  import {
+    type ActionLook,
+    actionLookOn,
+    emptyPageWidth,
+  } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { EMPTY_MAIN_ACTION } from "#lib/page/empty-action.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
@@ -89,7 +93,12 @@
   });
   const shown = $derived(
     placement === "empty-state"
-      ? actionLookOn(platform, width.current, "main", placed)
+      ? actionLookOn(
+          platform,
+          emptyPageWidth(platform, width.current),
+          "main",
+          placed,
+        )
       : placed,
   );
   const isKitButton = $derived(

@@ -71,6 +71,14 @@ function phoneActionsOn(
     : undefined;
 }
 
+/** The width an empty page's buttons are drawn for, as an iPad draws the iPhone's. */
+export function emptyPageWidth(
+  platform: Platform,
+  width: WidthClass,
+): WidthClass {
+  return platform === "ios" ? "compact" : width;
+}
+
 export function phoneAction(
   platform: Platform,
   width: WidthClass,

@@ -13,9 +13,8 @@
   import type { IconName } from "#lib/icons/names.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
 
-  import { WindowWidth } from "./breakpoints";
   import type { Glyph } from "./glyph";
-  import { currentPlatform, phoneOf } from "./platform";
+  import { currentPlatform } from "./platform";
 
   let {
     icon: Icon,
@@ -23,7 +22,7 @@
     title,
     body,
     role,
-    iphoneIcon,
+    iosIcon,
     class: className,
     children,
   }: {
@@ -32,8 +31,8 @@
     title: string;
     body: string;
     role?: "alert";
-    /** The glyph an iPhone draws bare, in the accent, over larger words. */
-    iphoneIcon?: IconName | undefined;
+    /** The glyph iPhone and iPad draw bare, in the accent, over larger words. */
+    iosIcon?: IconName | undefined;
     class?: ClassValue | undefined;
     children?: Snippet;
   } = $props();
@@ -42,20 +41,19 @@
   const ANDROID_ICON_SIZE = 48;
   const ANDROID_TITLE =
     "text-native-empty/native-empty tracking-native-empty font-normal";
+  const IOS = {
+    media: "bg-transparent text-accent block-auto inline-auto",
+    icon: "block-empty-icon-phone inline-empty-icon-phone",
+    title:
+      "mbs-xs text-native-empty/native-empty font-native-empty-title tracking-native-empty",
+    body: "text-native-empty/native-empty font-native-empty-body tracking-native-empty text-muted",
+  };
 
   const titleId = $props.id();
   const platform = currentPlatform();
   const look = emptyLook(platform);
   const isAndroid = platform === "android";
-  const width = new WindowWidth();
-  const bareIcon = $derived(
-    phoneOf(platform, width.current) === "ios" ? iphoneIcon : undefined,
-  );
-  const isBare = $derived(bareIcon !== undefined);
-  const IOS_TITLE =
-    "mbs-xs text-native-empty/native-empty font-native-empty-title tracking-native-empty";
-  const IOS_BODY =
-    "text-native-empty/native-empty font-native-empty-body tracking-native-empty text-muted";
+  const ios = platform === "ios" ? IOS : undefined;
 </script>
 
 <Empty
@@ -68,34 +66,33 @@
   ]}
 >
   <EmptyMedia
-    class={[
-      isAndroid && "bg-transparent text-muted block-auto inline-auto",
-      isBare && "bg-transparent text-accent block-auto inline-auto",
-    ]}
+    class={isAndroid
+      ? "bg-transparent text-muted block-auto inline-auto"
+      : (ios?.media ?? "")}
   >
     {#if isAndroid && iconName !== undefined}
       <NamedIcon name={iconName} size={ANDROID_ICON_SIZE} />
-    {:else if bareIcon !== undefined}
-      <NamedIcon
-        name={bareIcon}
-        class="block-empty-icon-phone inline-empty-icon-phone"
-      />
+    {:else if ios !== undefined && iosIcon !== undefined}
+      <NamedIcon name={iosIcon} class={ios.icon} />
     {:else if isAndroid}
       <Icon size={ANDROID_ICON_SIZE} />
     {:else}
-      <Icon size={ICON_SIZE} class="block-empty-icon inline-empty-icon" />
+      <Icon
+        size={ICON_SIZE}
+        class={ios?.icon ?? "block-empty-icon inline-empty-icon"}
+      />
     {/if}
   </EmptyMedia>
   <EmptyTitle
     id={titleId}
-    class={[isAndroid && ANDROID_TITLE, isBare && IOS_TITLE]}
+    class={isAndroid ? ANDROID_TITLE : (ios?.title ?? "")}
   >
     {title}
   </EmptyTitle>
   <EmptyDescription
     class={isAndroid
       ? [ROW_SUBTITLE_TYPE, "mbs-sm text-muted", look.prose]
-      : [isBare ? IOS_BODY : "text-small", look.prose]}
+      : [ios?.body ?? "text-small", look.prose]}
   >
     {body}
   </EmptyDescription>

@@ -5,11 +5,12 @@
     type ActionLook,
     actionLookOn,
     type ActionRank,
+    emptyPageWidth,
   } from "./action-group";
   import { WindowWidth } from "./breakpoints";
   import { EMPTY_ACTION_GAP, EMPTY_MAIN_ACTION } from "./empty-action";
   import type { Glyph } from "./glyph";
-  import { currentPlatform } from "./platform";
+  import { currentPlatform, hasTopTabBar } from "./platform";
 
   const ICON_SIZE = 16;
 
@@ -40,11 +41,21 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const shown = $derived(
-    HAS_PHONE_LOOK[rank]
-      ? actionLookOn(platform, width.current, rank, LOOKS[rank])
-      : LOOKS[rank],
-  );
+  const IPAD_OTHER = {
+    button: { variant: "secondary", size: "regular" },
+    fit: "",
+  } satisfies ActionLook;
+  const shown = $derived.by((): ActionLook => {
+    if (HAS_PHONE_LOOK[rank]) {
+      return actionLookOn(
+        platform,
+        emptyPageWidth(platform, width.current),
+        rank,
+        LOOKS[rank],
+      );
+    }
+    return hasTopTabBar(platform, width.current) ? IPAD_OTHER : LOOKS[rank];
+  });
 </script>
 
 <Button

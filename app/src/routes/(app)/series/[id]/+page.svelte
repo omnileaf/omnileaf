@@ -184,8 +184,10 @@
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
   const isIphone = $derived(phone === "ios");
-  const tryAgainOnIphone = $derived(
-    isIphone ? phoneAction("ios", width.current, "other") : undefined,
+  const tryAgainOnIos = $derived(
+    data.appInfo.platform === "ios"
+      ? phoneAction("ios", "compact", "other")
+      : undefined,
   );
   const marksNotConnected = $derived(
     marksBooksNotConnected(data.appInfo.platform),
@@ -931,7 +933,7 @@
     <div class="flex flex-1 flex-col">
       <EmptyState
         icon={CircleAlert}
-        iphoneIcon="circle-alert"
+        iosIcon="circle-alert"
         role="alert"
         title={m.series_failed()}
         body={m.library_unchanged()}
@@ -947,12 +949,12 @@
             <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE_ANDROID} />
             {m.library_try_again()}
           </Button>
-        {:else if tryAgainOnIphone !== undefined}
+        {:else if tryAgainOnIos !== undefined}
           <Button
             type="button"
-            variant={tryAgainOnIphone.variant}
-            size={tryAgainOnIphone.size}
-            class={["mbs-lg", tryAgainOnIphone.fit]}
+            variant={tryAgainOnIos.variant}
+            size={tryAgainOnIos.size}
+            class={["mbs-lg", tryAgainOnIos.fit]}
             onclick={readAgain}
           >
             <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE} />

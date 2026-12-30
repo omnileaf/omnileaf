@@ -30,6 +30,7 @@
   import {
     type ActionGroupLook,
     actionGroupLook,
+    emptyPageWidth,
   } from "#lib/page/action-group.ts";
   import AndroidTopAppBar from "#lib/page/AndroidTopAppBar.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -80,10 +81,18 @@
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
   const tile = $derived(coverTileLook(platform));
   const actions = $derived(
-    actionGroupLook(platform, width.current, TODAYS_ACTIONS),
+    actionGroupLook(
+      platform,
+      emptyPageWidth(platform, width.current),
+      TODAYS_ACTIONS,
+    ),
   );
   const problemActions = $derived(
-    actionGroupLook(platform, width.current, TODAYS_PROBLEM_ACTIONS),
+    actionGroupLook(
+      platform,
+      emptyPageWidth(platform, width.current),
+      TODAYS_PROBLEM_ACTIONS,
+    ),
   );
   const hasToolbar = $derived(DESKTOPS.includes(platform) && isWide);
   const look = $derived(screenshotMode.isOn ? standInLook : realLook);
@@ -315,7 +324,7 @@
       <EmptyState
         icon={FolderSearch}
         iconName="folder-search"
-        iphoneIcon="folder-search"
+        iosIcon="folder-search"
         title={m.creator_empty({ name: shownName })}
         body={m.creator_empty_body()}
         class={isAndroidPhone ? ANDROID_PHONE_EMPTY : undefined}

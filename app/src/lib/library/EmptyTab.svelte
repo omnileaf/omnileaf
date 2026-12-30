@@ -15,7 +15,7 @@
 
   interface Wording {
     readonly icon: Glyph;
-    readonly iphoneIcon: IconName;
+    readonly iosIcon: IconName;
     readonly title: string;
     readonly body: string;
   }
@@ -25,14 +25,14 @@
       case "category":
         return {
           icon: Folder,
-          iphoneIcon: "folder",
+          iosIcon: "folder",
           title: m.library_category_empty({ name: empty.name }),
           body: m.library_category_empty_body(),
         };
       case "newChapters":
         return {
           icon: Sparkles,
-          iphoneIcon: "sparkles",
+          iosIcon: "sparkles",
           title: m.library_new_chapters_empty(),
           body: m.library_new_chapters_empty_body(),
         };
@@ -47,7 +47,7 @@
 
 <EmptyState
   icon={wording.icon}
-  iphoneIcon={wording.iphoneIcon}
+  iosIcon={wording.iosIcon}
   title={wording.title}
   body={wording.body}
   class="android:max-medium:-mbe-xl"

@@ -61,7 +61,7 @@
 
 <EmptyState
   icon={ListFilter}
-  iphoneIcon="list-filter"
+  iosIcon="list-filter"
   title={m.library_no_matches_title()}
   {body}
   class={android.isOn ? ANDROID_PHONE_EMPTY : undefined}
