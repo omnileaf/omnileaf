@@ -11,6 +11,7 @@
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { isPointer } from "#lib/page/platform.ts";
   import {
     commands,
     type HistoryEntry,
@@ -472,7 +473,9 @@
             <Input
               {...props}
               aria-label={m.quick_open_field()}
-              placeholder={hasNoEscapeKey ? m.quick_open_field() : undefined}
+              placeholder={hasNoEscapeKey || isPointer(platform)
+                ? m.quick_open_field()
+                : undefined}
               aria-labelledby={undefined}
               aria-expanded={choices.length > 0}
               aria-controls={listboxId}
@@ -510,7 +513,7 @@
               <Command.GroupHeading
                 id={headingId}
                 class={[
-                  "pbe-xs text-overline font-bold tracking-overline text-muted uppercase android:text-caption android:font-medium android:normal-case",
+                  "pbe-xs text-overline font-bold tracking-overline text-muted uppercase android:text-caption android:font-medium android:normal-case desktop:text-caption desktop:font-medium desktop:tracking-normal desktop:normal-case",
                   isUpright
                     ? "px-lg pbs-sm android:tracking-quick-open-group"
                     : "px-option-inline pbs-group-label-top android:tracking-normal",
