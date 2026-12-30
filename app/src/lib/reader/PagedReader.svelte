@@ -150,6 +150,7 @@
   import JumpToPage from "#lib/reader/JumpToPage.svelte";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import SharedTooltips from "#lib/components/ui/tooltip/SharedTooltips.svelte";
+  import ReaderBarShade from "#lib/reader/ReaderBarShade.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
   import {
     edgeToEdgeBarFill,
@@ -3402,6 +3403,9 @@
     {#if isStripShown && turner.isPastEnd}
       {@render upNext(true)}
     {:else if !isOffPages}
+      {#if chrome.floats}
+        <ReaderBarShade isShown={showsBars} />
+      {/if}
       <header
         bind:offsetHeight={commandBarHeight}
         inert={isTryingPreset}
