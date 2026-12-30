@@ -21,6 +21,7 @@ import {
 } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { wordsInsetOf } from "./words-inset.ts";
 
 const LIBRARY = sampleSeries(6);
 const BAR_BUTTON = 40;
@@ -311,6 +312,7 @@ test.describe(
   },
 );
 
+const WORDS_IN_FRAME = 8;
 const COVER_IN_FRAME = 2;
 const FRAMES_ACROSS = 8;
 const FRAME_CORNER = "8px";
@@ -369,6 +371,26 @@ test.describe(
       expect(frame.right - cover.right).toBeCloseTo(COVER_IN_FRAME, 0);
       expect(cover.top - frame.top).toBeCloseTo(COVER_IN_FRAME, 0);
       expect(corner).toBe(FRAME_CORNER);
+    });
+
+    test("starts a chosen cover's words 8px in from its frame, and the words beside it at the tile's edge", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+      const titleIn = (tile: Locator) => tile.locator("p").first();
+
+      const chosen = await wordsInsetOf(
+        titleIn(seriesList(page).getByRole("checkbox", { checked: true })),
+      );
+      const beside = await wordsInsetOf(
+        titleIn(
+          seriesList(page).getByRole("checkbox", { checked: false }).first(),
+        ),
+      );
+
+      expect(chosen.start).toBeCloseTo(WORDS_IN_FRAME, 0);
+      expect(chosen.end).toBeGreaterThanOrEqual(WORDS_IN_FRAME - 0.5);
+      expect(beside.start).toBeCloseTo(0, 0);
     });
 
     test("leaves 8px between two chosen covers' frames side by side", async ({

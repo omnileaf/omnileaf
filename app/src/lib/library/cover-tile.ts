@@ -86,7 +86,7 @@ const COUNT_BADGE_ON_COVER = `${BADGE_PLACEMENT} ring-1 ring-background forced-c
 const BADGE_GEOMETRY = `${COUNT_BADGE_ON_COVER} px-badge-inline min-block-xl min-inline-xl`;
 
 export const ANDROID_PICKED_CAPTION =
-  "max-medium:in-aria-checked:text-native-on-cover-accent";
+  "max-medium:in-aria-checked:px-sm max-medium:in-aria-checked:text-native-on-cover-accent";
 
 const ANDROID_TILE_TITLE = `max-medium:text-native-tile-title/native-tile-title! max-medium:font-native-tile-title! max-medium:tracking-native-tile-title! ${ANDROID_PICKED_CAPTION}`;
 
