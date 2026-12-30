@@ -238,6 +238,11 @@ const IOS_BADGE_SHAPE =
 
 const IOS_BADGE = `${NATIVE_BADGE} ${IOS_BADGE_SHAPE} max-medium:backdrop-blur-ios`;
 
+const IPAD_BADGE =
+  "medium:rounded-full medium:bg-native-cover-badge medium:text-native-on-cover-badge medium:backdrop-blur-ios";
+
+const IPAD_LANGUAGE_TAG = `${IPAD_BADGE} medium:flex medium:items-center medium:py-none medium:min-block-native-cover-badge`;
+
 const IOS_TILE_TITLE =
   "max-medium:text-footnote! max-medium:font-native-tile-title!";
 
@@ -339,9 +344,9 @@ const COVER_TILE_LOOKS = {
     title: IOS_TILE_TITLE,
     stack: PHONE_STACK,
     unread: IOS_COUNT_BADGE,
-    badge: IOS_BADGE,
+    badge: `${IOS_BADGE} ${IPAD_LANGUAGE_TAG}`,
     notConnected: IOS_NOT_CONNECTED,
-    downloaded: `${NATIVE_BADGE} ${NATIVE_DOWNLOADED} max-medium:backdrop-blur-ios`,
+    downloaded: `${NATIVE_BADGE} ${NATIVE_DOWNLOADED} max-medium:backdrop-blur-ios ${IPAD_BADGE} medium:block-native-downloaded-mark medium:inline-native-downloaded-mark`,
     downloadedIcon: "",
   },
   android: {

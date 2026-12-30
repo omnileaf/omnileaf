@@ -468,6 +468,32 @@ test("draws linux's unread count as a 22px badge with 8px sides and 8px corners 
   ]);
 });
 
+test("draws an iPad cover's language as a glass capsule and its download mark as a glass circle", async () => {
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("ios");
+  await page.viewport(TABLET.width, TABLET.height);
+  await render(CoverBadges, {
+    series: await oneSeries(),
+    onCovers: ON_COVERS,
+  });
+  const marks = [
+    page.getByRole("img", { name: "Japanese" }).element(),
+    downloadMarkOf(document.body),
+  ];
+
+  for (const mark of marks) {
+    const { width, height } = mark.getBoundingClientRect();
+    const style = styleOf(mark);
+    expect(height).toBe(20);
+    expect(width).toBeGreaterThanOrEqual(height);
+    expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(
+      height / 2,
+    );
+    expect(style.backgroundColor).toBe("rgba(255, 255, 255, 0.78)");
+    expect(style.color).toBe("rgb(0, 0, 0)");
+  }
+});
+
 test("keeps an iPad's cover and count badge, with a round mark", async () => {
   await page.viewport(TABLET.width, TABLET.height);
 
@@ -479,7 +505,7 @@ test("keeps an iPad's cover and count badge, with a round mark", async () => {
     downloaded.size,
     mark.size,
     mark.corner,
-  ]).toEqual(["6px", 24, 22, 22, "999px"]);
+  ]).toEqual(["6px", 24, 20, 22, "999px"]);
 });
 
 test("keeps a list row's marks as they were on an iPad", async () => {
