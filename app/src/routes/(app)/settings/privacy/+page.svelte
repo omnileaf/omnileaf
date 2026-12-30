@@ -13,9 +13,8 @@
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
-  import WidthWording from "#lib/page/WidthWording.svelte";
-  import { atEveryWidth, type WordingByWidth } from "#lib/page/wording.ts";
-  import { currentPlatform, isPointer } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
+  import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { permissionsSummary } from "#lib/permissions/permissions.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -37,13 +36,11 @@
     never: m.crash_reports_never,
   } satisfies Record<CrashReportChoice, () => string>;
 
-  const NOTHING_LEAVES_ON_TOUCH: WordingByWidth = {
-    onPhones: m.privacy_nothing_leaves_phone,
-    fromMedium: m.privacy_nothing_leaves_tablet,
-  };
-  const NOTHING_LEAVES_ON_DESKTOP = atEveryWidth(
-    m.privacy_nothing_leaves_computer,
-  );
+  const NOTHING_LEAVES = {
+    phone: m.privacy_nothing_leaves_phone,
+    tablet: m.privacy_nothing_leaves_tablet,
+    computer: m.privacy_nothing_leaves_computer,
+  } satisfies Record<DeviceWord, () => string>;
   const NOTE_ICON_SIZE = 14;
   const IOS_ICON_NOTE = `gap-sm ${IOS_NOTE}`;
   const ANDROID_NOTE = `${FLUSH_BLEED} gap-native-row-gap px-lg py-sm text-native-row-subtitle`;
@@ -54,6 +51,7 @@
   const note: Snippet = nothingLeaves;
   const android = androidListLook();
   const phone = new AndroidPhone();
+  const device = new ThisDevice();
   const crashReports = getCrashReportSetting();
   const screenshotMode = getScreenshotMode();
   const timeFormat = getTimeFormatSetting();
@@ -101,11 +99,7 @@
       {/if}
       <span class="min-inline-none">
         {#if !sendsReportsOnItsOwn}
-          <WidthWording
-            wording={isPointer(data.appInfo.platform)
-              ? NOTHING_LEAVES_ON_DESKTOP
-              : NOTHING_LEAVES_ON_TOUCH}
-          />
+          {NOTHING_LEAVES[device.word]()}
         {/if}
         {#if checksForUpdates}
           {m.privacy_checks_for_updates()}

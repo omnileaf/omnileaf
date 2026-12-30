@@ -13,6 +13,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import DependentSettings from "#lib/settings/DependentSettings.svelte";
   import IosGroup from "#lib/settings/IosGroup.svelte";
@@ -44,7 +45,10 @@
         notices.show({
           tone: "warning",
           icon: CircleAlert,
-          title: m.app_lock_no_screen_lock(),
+          title: phoneOrTablet(
+            m.app_lock_no_screen_lock,
+            m.app_lock_no_screen_lock_tablet,
+          ),
           body: m.app_lock_no_screen_lock_body(),
           mayLapse: true,
         });

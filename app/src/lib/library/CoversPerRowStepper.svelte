@@ -7,6 +7,7 @@
     NumberFieldStep,
   } from "#lib/components/ui/number-field/index.ts";
   import { COVERS_PER_ROW } from "#lib/ipc/bindings.ts";
+  import { ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -50,6 +51,10 @@
     ),
   );
   const android = new AndroidPhone();
+  const device = new ThisDevice();
+  const sizeNamed = $derived(
+    size === "desktop" || device.word === "computer" ? size : device.word,
+  );
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
   const coversThatFit = $derived(
     drawn !== undefined && drawn < count ? drawn : undefined,
@@ -65,7 +70,7 @@
   >
     <div class="flex-1">
       <p class="text-small text-muted">
-        {RANGE_LABELS[size]({
+        {RANGE_LABELS[sizeNamed]({
           fewest: numbers.format(fewest),
           most: numbers.format(most),
         })}

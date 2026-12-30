@@ -105,6 +105,7 @@
         iconOnly
         label={m.series_tags_for({ title: overview.title })}
         aria-haspopup="dialog"
+        data-opens="labels"
         onclick={onLabel}
       >
         <Icon name="tag" class={phone.icon} />
@@ -135,6 +136,7 @@
         {...secondaryAction}
         aria-label={tagsLabel}
         aria-haspopup="dialog"
+        data-opens="labels"
         onclick={onLabel}
       >
         {@render tagsContent()}

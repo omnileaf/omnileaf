@@ -277,6 +277,11 @@
   --text-brand--line-height: calc(1.5 / 1.3125);
   --text-bar-title: calc(1.375rem * var(--title-scale) + var(--title-growth));
   --text-bar-title--line-height: calc(1.75 / 1.375);
+  --text-pane-title: min(
+    1.375rem * var(--phone-title-scale) + var(--phone-title-growth),
+    var(--pane-title-widest-word) / var(--system-font-scale, 1)
+  );
+  --text-pane-title--line-height: calc(1.75 / 1.375);
   --text-group-title: calc(1.125rem * var(--text-scale));
   --text-group-title--line-height: calc(1.5 / 1.125);
   --text-empty-title: calc(1.125rem * var(--text-scale));
@@ -3368,14 +3373,17 @@
 /* Android's web view zooms every size by the phone's font size, so a title's own growth is divided by it. */
 :root {
   @variant android {
+    --phone-title-scale: calc(
+      min(var(--shown-text-scale), 1) / var(--system-font-scale, 1)
+    );
+    --phone-title-growth: calc(
+      var(--title-growth-step) * max(var(--shown-text-scale) - 1, 0) /
+        var(--system-font-scale, 1)
+    );
+
     @variant max-medium {
-      --title-scale: calc(
-        min(var(--shown-text-scale), 1) / var(--system-font-scale, 1)
-      );
-      --title-growth: calc(
-        var(--title-growth-step) * max(var(--shown-text-scale) - 1, 0) /
-          var(--system-font-scale, 1)
-      );
+      --title-scale: var(--phone-title-scale);
+      --title-growth: var(--phone-title-growth);
       --tab-bar-label-growth: min(
         var(--shown-text-scale),
         var(--tab-bar-label-growth-limit)
@@ -3505,6 +3513,10 @@
     --title-scale: var(--text-scale);
     --title-growth: 0px;
     --title-growth-step: 0.75rem;
+    /* The longest word of a Settings page's title is almost six times as wide as its size. */
+    --pane-title-widest-word: 16cqi;
+    --phone-title-scale: var(--title-scale);
+    --phone-title-growth: var(--title-growth);
     --tab-bar-label-growth: var(--shown-text-scale);
     --tab-bar-label-growth-limit: 1.5;
     color-scheme: light;

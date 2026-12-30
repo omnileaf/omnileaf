@@ -43,14 +43,14 @@ for (const { name, viewport } of ANDROID_SCREENS) {
         test.skip(platform !== "android", "Android's settings");
       });
 
-      test("starts from the phone's text size", async ({ page }) => {
+      test("starts from the device's text size", async ({ page }) => {
         await openAccessibility(page);
 
         await expect(
           textSizes(page).getByRole("radio", { name: "System" }),
         ).toBeChecked();
         await expect(
-          page.getByText("Starts from your phone’s font size."),
+          page.getByText(`Starts from your ${name}’s font size.`),
         ).toBeVisible();
       });
 

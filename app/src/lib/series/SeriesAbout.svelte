@@ -309,6 +309,7 @@
                   label={m.series_edit_details()}
                   type="button"
                   aria-label={m.series_edit_details()}
+                  data-opens="edit-details"
                   class="flex items-center justify-center rounded-shadcn-control text-foreground transition-control block-pointer-target inline-pointer-target hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent active:bg-pressed"
                   onclick={editing.onEdit}
                 >

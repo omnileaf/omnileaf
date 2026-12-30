@@ -876,7 +876,9 @@ test.describe(
           sheet,
           "Covers per row",
         );
-        const range = sheet.getByText(/on this phone$/);
+        const range = sheet
+          .getByText(/on this phone$/)
+          .filter({ visible: true });
         const stepperRow = range.locator("xpath=../..");
 
         const rangeBox = await boxOf(range);

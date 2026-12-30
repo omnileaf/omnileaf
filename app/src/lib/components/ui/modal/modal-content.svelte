@@ -21,6 +21,8 @@
   import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
   import { TYPED_FIELDS } from "#lib/page/typed-fields.ts";
 
+  import { ModalOpener } from "./modal-opener";
+
   let {
     ref = $bindable(null),
     wideLook = "dialog",
@@ -35,6 +37,7 @@
     keepsPhoneForm = false,
     onDismiss,
     onOpenAutoFocus,
+    onCloseAutoFocus,
     children,
     ...restProps
   }: Omit<WithoutChildrenOrChild<DialogPrimitive.ContentProps>, "class"> & {
@@ -60,6 +63,8 @@
   );
   let isDrawnWide = untrack(() => isWide);
   let typedIn: string | undefined;
+  let isDrawnAnew = false;
+  const opener = new ModalOpener();
 
   function fieldTypedIn(): string | undefined {
     const field = document.activeElement;
@@ -74,10 +79,15 @@
     if (isWide !== isDrawnWide) {
       isDrawnWide = isWide;
       typedIn = untrack(fieldTypedIn);
+      isDrawnAnew = untrack(() => ref?.dataset.state === "open");
     }
   });
 
   function focusOnOpening(event: Event): void {
+    if (!isDrawnAnew) {
+      opener.note(document.activeElement);
+    }
+    isDrawnAnew = false;
     const field =
       typedIn === undefined ? null : document.getElementById(typedIn);
     typedIn = undefined;
@@ -86,6 +96,18 @@
     } else {
       event.preventDefault();
       field.focus();
+    }
+  }
+
+  function focusOnClosing(event: Event): void {
+    onCloseAutoFocus?.(event);
+    if (event.defaultPrevented) {
+      return;
+    }
+    const { standIn } = opener;
+    if (standIn !== undefined) {
+      event.preventDefault();
+      standIn.focus({ preventScroll: true });
     }
   }
 </script>
@@ -97,6 +119,7 @@
     overlayClass={phoneOverlayClass}
     {holdsBackHistory}
     onOpenAutoFocus={focusOnOpening}
+    onCloseAutoFocus={focusOnClosing}
     {...restProps}
   >
     {@render children("phone")}
@@ -110,6 +133,7 @@
     {keepsPhoneForm}
     {onDismiss}
     onOpenAutoFocus={focusOnOpening}
+    onCloseAutoFocus={focusOnClosing}
     {...restProps}
   >
     {@render children("phone")}
@@ -119,6 +143,7 @@
     bind:ref
     class={wideClass}
     onOpenAutoFocus={focusOnOpening}
+    onCloseAutoFocus={focusOnClosing}
     {...restProps}
   >
     {@render children("wide")}
@@ -130,6 +155,7 @@
     overlayClass={wideOverlayClass}
     {holdsBackHistory}
     onOpenAutoFocus={focusOnOpening}
+    onCloseAutoFocus={focusOnClosing}
     {...restProps}
   >
     {@render children("wide")}

@@ -1,10 +1,10 @@
 import { TriangleAlert } from "@lucide/svelte";
 
 import type { Notice } from "#lib/notices/notices.ts";
+import type { DeviceWord } from "#lib/page/this-device.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { formatBytes } from "./bytes";
-import type { DeviceWord } from "./device";
 
 const SPACE_LEFT = {
   phone: m.low_space_notice_phone,

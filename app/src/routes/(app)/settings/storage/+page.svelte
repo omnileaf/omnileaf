@@ -4,9 +4,9 @@
   import type { StorageUse } from "#lib/ipc/bindings.ts";
   import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { CARD_PLATE } from "#lib/page/plates.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { FLUSH_BLEED } from "#lib/settings/android-flush-look.ts";
   import IosGroup from "#lib/settings/IosGroup.svelte";
@@ -14,11 +14,8 @@
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
   import { formatBytes } from "#lib/storage/bytes.ts";
   import CacheRow from "#lib/storage/CacheRow.svelte";
-  import { type DeviceWord, deviceWordOf } from "#lib/storage/device.ts";
   import { getStorageCheck } from "#lib/storage/storage-check.svelte.ts";
   import StorageMeter from "#lib/storage/StorageMeter.svelte";
-
-  import type { PageProps } from "./$types";
 
   const DEVICE_NAMES = {
     phone: m.storage_on_this_phone,
@@ -28,19 +25,15 @@
   const CARD = ["rounded-card border border-border bg-card", CARD_PLATE];
   const FLAT_CARD = "rounded-card";
 
-  let { data }: PageProps = $props();
-
   const storage = getStorageCheck();
   const android = androidListLook();
   const isIos = currentPlatform() === "ios";
   const card = $derived(android.isOn ? FLAT_CARD : CARD);
   const bleed = $derived(android.isOn && FLUSH_BLEED);
-  const width = new WindowWidth();
+  const device = new ThisDevice();
   const meterHeadingId = $props.id();
 
-  const deviceName = $derived(
-    DEVICE_NAMES[deviceWordOf(data.appInfo.platform, width.current)](),
-  );
+  const deviceName = $derived(DEVICE_NAMES[device.word]());
 
   onMount(() => {
     void storage.check();

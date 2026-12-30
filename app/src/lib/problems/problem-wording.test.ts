@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { FolderProblem, MissingFolder } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
-import type { DeviceWord } from "#lib/storage/device.ts";
+import type { DeviceWord } from "#lib/page/this-device.svelte.ts";
 
 import type { Problem } from "./needs-attention.svelte";
 import { problemWording } from "./problem-wording";

@@ -82,41 +82,45 @@
     <div
       class="relative flex items-center gap-md p-md ps-home-card android:gap-lg android:ps-lg android:pe-xl android:min-block-native-row-two"
     >
-      <span
-        class={[
-          "flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile android:self-start android:bg-transparent android:text-muted android:block-auto android:inline-auto",
-          isAndroid && isChangeOff && DISABLED_ICON,
-        ]}
-      >
-        {#if isAndroid}
-          <Icon name="folder" />
-        {:else}
-          <Folder size={ICON_SIZE} aria-hidden="true" />
-        {/if}
-      </span>
       {#if isAndroid}
-        <div
-          class={[
-            "flex flex-1 flex-col min-inline-none",
-            isChangeOff && DISABLED_ROW,
-          ]}
-        >
-          <h2 id={titleId} class={ROW_TITLE_TYPE}>
-            {title}
-          </h2>
-          <code
-            id={pathId}
-            class="font-mono text-native-row-subtitle wrap-anywhere whitespace-break-spaces text-muted"
+        <div class="flex flex-1 items-start gap-lg min-inline-none">
+          <span
+            class={[
+              "flex shrink-0 items-center text-muted block-lh",
+              ROW_TITLE_TYPE,
+              isChangeOff && DISABLED_ICON,
+            ]}
           >
-            {#each places as place, at (at)}
-              {place}<span class="android:whitespace-normal">
-                {at < places.length - 1 ? PLACE_SEPARATOR : ""}
-              </span>
-            {/each}
-          </code>
-          {@render counting?.()}
+            <Icon name="folder" />
+          </span>
+          <div
+            class={[
+              "flex flex-1 flex-col min-inline-none",
+              isChangeOff && DISABLED_ROW,
+            ]}
+          >
+            <h2 id={titleId} class={ROW_TITLE_TYPE}>
+              {title}
+            </h2>
+            <code
+              id={pathId}
+              class="font-mono text-native-row-subtitle wrap-anywhere whitespace-break-spaces text-muted"
+            >
+              {#each places as place, at (at)}
+                {place}<span class="android:whitespace-normal">
+                  {at < places.length - 1 ? PLACE_SEPARATOR : ""}
+                </span>
+              {/each}
+            </code>
+            {@render counting?.()}
+          </div>
         </div>
       {:else}
+        <span
+          class="flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile"
+        >
+          <Folder size={ICON_SIZE} aria-hidden="true" />
+        </span>
         <h2 id={titleId} class="flex-1 text-body font-semibold min-inline-none">
           {title}
         </h2>

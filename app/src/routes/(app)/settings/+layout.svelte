@@ -2,10 +2,14 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { OffersBackups } from "#lib/backups/offers-backups.svelte.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
+  import NeedsAttentionCard from "#lib/problems/NeedsAttentionCard.svelte";
   import { drawAndroidListsWith } from "#lib/settings/android-list-look.svelte.ts";
   import { pagesListLook } from "#lib/settings/pages-list-look.ts";
+  import { showsSectionsBeside } from "#lib/settings/panes.ts";
   import {
     SETTINGS_SECTIONS,
     sectionCurrent,
@@ -22,6 +26,13 @@
   const androidLists = { isOn: currentPlatform() === "android" };
   const offersBackups = new OffersBackups();
   drawAndroidListsWith(androidLists);
+  const width = new WindowWidth();
+  const needsAttention = getNeedsAttention();
+  const listsProblems = $derived(
+    look.listsProblems &&
+      showsSectionsBeside(width.current) &&
+      needsAttention.problems.length > 0,
+  );
 </script>
 
 <div
@@ -32,6 +43,16 @@
       <p class={look.caption}>
         {m.settings_title()}
       </p>
+    {/if}
+    {#if listsProblems}
+      <div class="px-md">
+        <NeedsAttentionCard
+          count={needsAttention.problems.length}
+          onOpen={() => {
+            needsAttention.show();
+          }}
+        />
+      </div>
     {/if}
     <nav aria-label={m.settings_sections_label()} class={look.nav}>
       <ul class={look.list}>

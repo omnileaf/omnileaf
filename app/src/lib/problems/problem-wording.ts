@@ -2,10 +2,10 @@ import type { IconName } from "#lib/icons/names.ts";
 import type { FolderProblem, MissingFolder } from "#lib/ipc/bindings.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 import { showsLibraryFolders } from "#lib/page/show-file.ts";
+import type { DeviceWord } from "#lib/page/this-device.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import { formatBytes } from "#lib/storage/bytes.ts";
-import type { DeviceWord } from "#lib/storage/device.ts";
 
 import { shownPlace } from "#lib/backups/backup-words.ts";
 

@@ -19,6 +19,8 @@ export const PHONE_EITHER_WAY_QUERY = [
   "(max-height: 599.98px) and (max-device-width: 599.98px)",
   "(max-height: 599.98px) and (max-device-height: 599.98px)",
 ].join(", ");
+export const PHONE_SCREEN_QUERY =
+  "(max-device-width: 599.98px), (max-device-height: 599.98px)";
 export const FINE_POINTER_QUERY = "(any-pointer: fine)";
 export const NARROW_POINTER_QUERY = "(hover: hover) and (max-width: 839.98px)";
 export const WINDOWS_PANE_WIDTH = 1008;

@@ -1,16 +1,21 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 
 import type { BackupStatus } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { backupWhen, daysBefore, lastBackupSummary } from "./backup-dates.ts";
 import {
   backupsAttention,
   backupsSummary,
+  copyFailureWords,
   holdsWords,
   backupsPlace,
   lastBackupPlace,
   leavesLastInsideApp,
   leftOutWords,
+  outOfSpaceWords,
+  refusalWords,
   savedPlace,
   savedWords,
   shownPlace,
@@ -26,6 +31,10 @@ const CLOCK = { now: NOW, hourCycle: "h23" } as const;
 const HOME = "Home › Backups";
 const SAFE = "SD card › Safe";
 const AT_HOME = { folder: HOME, lastBackup: HOME };
+
+afterEach(() => {
+  delete document.documentElement.dataset.platform;
+});
 
 function status(change: Partial<BackupStatus> = {}): BackupStatus {
   return {
@@ -243,6 +252,21 @@ test("words the status block for a late backup, a folder problem and a full phon
       CLOCK,
     ).line,
   ).toBe("Couldn’t back up. This phone is out of space.");
+});
+
+test("calls a tablet a tablet where it runs out of space or memory", async () => {
+  await page.viewport(820, 1180);
+  followCorePlatform("ios");
+
+  expect([
+    outOfSpaceWords(),
+    refusalWords("needsMoreMemory"),
+    copyFailureWords("needsMoreMemory"),
+  ]).toEqual([
+    "Couldn’t back up. This tablet is out of space.",
+    "This tablet doesn’t have enough free memory to open this backup.",
+    "Couldn’t save the copy. This tablet doesn’t have enough free memory.",
+  ]);
 });
 
 test("says a lost choice of folder, and asks for the folder again", () => {

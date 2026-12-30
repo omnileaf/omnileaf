@@ -11,6 +11,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Spinner } from "#lib/components/ui/spinner/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
+  import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     DISABLED_ICON,
@@ -115,7 +116,11 @@
         {@render words(
           "archive-restore",
           m.first_launch_back_restore(),
-          job?.words ?? m.first_launch_back_restore_from(),
+          job?.words ??
+            phoneOrTablet(
+              m.first_launch_back_restore_from,
+              m.first_launch_back_restore_from_tablet,
+            ),
           isChoosing ? "busy" : undefined,
         )}
       </button>
