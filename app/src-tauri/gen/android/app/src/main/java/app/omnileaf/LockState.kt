@@ -27,6 +27,7 @@ internal class LockState(
     private var hasScreenGoneOff = false
     private var hasSharedWithAnApp = false
     private var endingTrip: Away? = null
+    private val lastTrip = LastTrip(now)
 
     var isCovered = false
         private set
@@ -45,11 +46,23 @@ internal class LockState(
         isOwnScreenOpening = false
     }
 
-    /** Whoever lights the phone again may not be who put it down, so an own screen gets only the chosen delay from here. */
+    /**
+     * Whoever lights the phone again may not be who put it down, so an own screen gets only the chosen delay from here.
+     * News that may be late counts from when the app was left, and answers true when it covers a screen that is back already.
+     */
     @Synchronized
-    fun screenWentOff() {
+    fun screenWentOff(
+        isMaybeLate: Boolean,
+        isOn: Boolean,
+        lockAfter: LockAfter,
+    ): Boolean {
         hasScreenGoneOff = true
-        away = away?.let { it.copy(screenOffAt = it.screenOffAt ?: now()) }
+        away = away?.let { it.copy(screenOffAt = it.screenOffAt ?: if (isMaybeLate) it.at else now()) }
+        val isBack = away == null && !isCovered
+        val covers = isMaybeLate && isOn && isBack && lastTrip.hasJustLasted(lockAfter)
+        if (covers) lastTrip.forget()
+        isCovered = isCovered || covers
+        return covers
     }
 
     /** A closed screen locks the next one whatever the delay, as a fresh start does. */
@@ -77,6 +90,7 @@ internal class LockState(
         away = null
         hasStarted = true
         isCovered = isOn && (isCovered || isDue)
+        lastTrip.ended(startedAt = endingTrip?.takeUnless { isCovered }?.at)
         return isCovered
     }
 

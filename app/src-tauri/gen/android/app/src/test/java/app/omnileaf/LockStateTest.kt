@@ -418,7 +418,7 @@ class LockStateTest {
         leaveFor(MINUTE_MS)
         val whileOn = state.isLocked(isOn = true, LockAfter.IMMEDIATELY)
 
-        state.screenWentOff()
+        phoneIsPutDown()
 
         assertEquals(listOf(false, true), listOf(whileOn, state.isLocked(isOn = true, LockAfter.IMMEDIATELY)))
         assertEquals(true, state.returned(screen, isOn = true, LockAfter.IMMEDIATELY))
@@ -429,7 +429,7 @@ class LockStateTest {
         startedOpen()
         state.openedOwnScreen()
         leaveFor(3 * MINUTE_MS)
-        state.screenWentOff()
+        phoneIsPutDown()
         clock += MINUTE_MS - 1
         val within = state.isLocked(isOn = true, LockAfter.ONE_MINUTE)
         clock += 1
@@ -442,7 +442,7 @@ class LockStateTest {
         startedOpen()
         state.openedOwnScreen()
         leaveFor(MINUTE_MS)
-        state.screenWentOff()
+        phoneIsPutDown()
         clock += MINUTE_MS - 1
 
         val covers = state.returned(screen, isOn = true, LockAfter.ONE_MINUTE)
@@ -455,9 +455,9 @@ class LockStateTest {
         startedOpen()
         state.openedOwnScreen()
         leaveFor(0)
-        state.screenWentOff()
+        phoneIsPutDown()
         clock += MINUTE_MS - 1
-        state.screenWentOff()
+        phoneIsPutDown()
         clock += 1
 
         assertEquals(true, state.isLocked(isOn = true, LockAfter.ONE_MINUTE))
@@ -468,7 +468,7 @@ class LockStateTest {
         startedOpen()
         state.openedOwnScreen()
         leaveFor(20 * MINUTE_MS)
-        state.screenWentOff()
+        phoneIsPutDown()
         clock += 10 * MINUTE_MS
 
         assertEquals(true, state.isLocked(isOn = true, LockAfter.THIRTY_MINUTES))
@@ -478,7 +478,7 @@ class LockStateTest {
     fun `gives an own screen no allowance when the phone was put down and lit again before Android says that the app was left`() {
         startedOpen()
         state.openedOwnScreen()
-        state.screenWentOff()
+        phoneIsPutDown()
         leaveFor(0)
 
         assertEquals(true, state.isLocked(isOn = true, LockAfter.IMMEDIATELY))
@@ -488,7 +488,7 @@ class LockStateTest {
     fun `gives the next screen Omnileaf opens itself its allowance after the phone was put down during the last one`() {
         startedOpen()
         state.openedOwnScreen()
-        state.screenWentOff()
+        phoneIsPutDown()
         leaveFor(0)
         state.returned(screen, isOn = false, LockAfter.IMMEDIATELY)
         state.openedOwnScreen()
@@ -503,7 +503,7 @@ class LockStateTest {
         state.openedOwnScreen()
         leaveFor(0)
 
-        state.screenWentOff()
+        phoneIsPutDown()
 
         assertEquals(false, state.isLocked(isOn = false, LockAfter.IMMEDIATELY))
     }
@@ -512,7 +512,7 @@ class LockStateTest {
     fun `leaves an ordinary leave as it was when the phone is put down later`() {
         startedOpen()
         leaveFor(MINUTE_MS - 1)
-        state.screenWentOff()
+        phoneIsPutDown()
         val within = state.isLocked(isOn = true, LockAfter.ONE_MINUTE)
         clock += 1
 
@@ -703,6 +703,10 @@ class LockStateTest {
     private fun openedNextScreen() {
         state.returned(nextScreen, isOn = true, LockAfter.IMMEDIATELY)
         state.answered(nextScreen, ScreenLockAnswer.CONFIRMED)
+    }
+
+    private fun phoneIsPutDown() {
+        state.screenWentOff(isMaybeLate = false, isOn = true, LockAfter.IMMEDIATELY)
     }
 
     private fun leaveFor(ms: Long) {

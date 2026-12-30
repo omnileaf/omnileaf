@@ -27,7 +27,10 @@ internal fun panelShares(
     revoke,
 )
 
-/** Checks a share's time and the app lock as its link is opened, because Android stops the timers of an app that is no longer in use. */
+/**
+ * Checks a share's time and the app lock as its link is opened, because Android stops the timers of an app that is no longer in use.
+ * It asks about the phone itself too, since such an app may not have heard yet that the phone was put down.
+ */
 class PanelShareProvider : FileProvider() {
     override fun openFile(
         uri: Uri,
@@ -35,7 +38,8 @@ class PanelShareProvider : FileProvider() {
     ): ParcelFileDescriptor? {
         val attached = requireNotNull(context) { "a provider answers only once it is attached" }
         val lock = AppLockChoices(attached)
-        val isAppLocked = AppLocks.state.isLocked(lock.isOn, lock.lockAfter)
+        val isPhonePutDown = !isScreenOn(attached) || isPhoneLocked(attached)
+        val isAppLocked = AppLocks.state.isLocked(lock.isOn, lock.lockAfter) || (lock.isOn && isPhonePutDown)
         return panelShares(attached).whileShared(uri.pathSegments, isAppLocked) { super.openFile(uri, mode) }
     }
 }

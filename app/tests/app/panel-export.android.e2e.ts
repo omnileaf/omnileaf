@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
 
@@ -73,9 +74,13 @@ const CROPPING = xpath(
 );
 const RECEIVING_PACKAGE = "com.android.messaging";
 const RECEIVING_APP = xpath("//*[@text='Messaging']");
-const RECEIVING_APP_FOCUSED =
-  /mFocusedApp=ActivityRecord\{[^}]*com\.android\.messaging/u;
+const SECOND_PACKAGE = "com.android.settings";
 const SCREEN_OFF = /mWakefulness=(Asleep|Dozing)/u;
+const PHONE_UNLOCKED = /deviceLocked=0/u;
+const FROZEN = /isFrozen=true/u;
+const ONE_MINUTE_MS = 60_000;
+/** Android keeps an app awake for 20 seconds after another one read from it, and freezes it 10 seconds later. */
+const FREEZES_WITHIN_MS = 60_000;
 const APP_STOPPED = /mResumed=false mStopped=true/u;
 const SAVE_BUTTON = xpath(
   "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
@@ -620,9 +625,60 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   async function turnTheScreenOffAndOn(): Promise<void> {
     await turnTheScreenOff();
     await appStops();
+    await unlockThePhone();
+  }
+
+  async function unlockThePhone(): Promise<void> {
     await adbShell("input", "keyevent", "WAKEUP");
     await adbShell("wm", "dismiss-keyguard");
     await answerThePin(appSession());
+    await pollUntil(
+      async () =>
+        PHONE_UNLOCKED.test(await adbShell("dumpsys", "trust"))
+          ? true
+          : undefined,
+      SYSTEM_TIMEOUT_MS,
+      "the phone unlocked",
+    );
+  }
+
+  async function isAppFrozen(): Promise<boolean> {
+    return FROZEN.test(
+      await adbShell("dumpsys", "activity", "processes", ANDROID_TEST_APP_ID),
+    );
+  }
+
+  /** Keeps the session off the app's page, which answers nothing while the app is frozen, until the app is back and asks for the PIN. */
+  async function awayFromThePage(steps: () => Promise<void>): Promise<void> {
+    const comeBack = async (): Promise<void> => {
+      await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+      await unlockTheApp(appSession());
+    };
+    await appSession().inNativeContext(async () => {
+      try {
+        await steps();
+      } catch (error) {
+        await comeBack().catch(() => undefined);
+        throw error;
+      }
+      await comeBack();
+    });
+  }
+
+  /** Android freezes an app a while after a second one took its place, and thaws it as the screen goes off if it was the last one used. */
+  async function putThePhoneDownWhileFrozen(): Promise<void> {
+    await adbShell("am", "start", "-W", "-a", "android.settings.SETTINGS");
+    await comesToTheFront(SECOND_PACKAGE);
+    await pressKey(HOME_KEY);
+    await pollUntil(
+      async () => {
+        await appSession().stayOpen();
+        return (await isAppFrozen()) ? true : undefined;
+      },
+      FREEZES_WITHIN_MS,
+      "the app frozen",
+    );
+    await turnTheScreenOff();
   }
 
   /** The app hears of a screen going off a moment after it does. */
@@ -634,16 +690,18 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     );
   }
 
-  async function receivingAppOpens(): Promise<void> {
+  async function comesToTheFront(app: string): Promise<void> {
+    const focused = new RegExp(
+      String.raw`mFocusedApp=ActivityRecord\{[^}]*${RegExp.escape(app)}/`,
+      "u",
+    );
     await pollUntil(
       async () =>
-        RECEIVING_APP_FOCUSED.test(
-          await adbShell("dumpsys", "window", "displays"),
-        )
+        focused.test(await adbShell("dumpsys", "window", "displays"))
           ? true
           : undefined,
       SYSTEM_TIMEOUT_MS,
-      "the receiving app",
+      `${app} in front`,
     );
   }
 
@@ -724,12 +782,72 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         await appStops();
         expect(await readLink(share)).toBe(shown);
 
-        await turnTheScreenOff();
+        await turnTheScreenOffAndOn();
 
         await linkEnds(share, shown);
-        await turnTheScreenOffAndOn();
         await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
         await unlockTheApp(appSession());
+        expect(await shares()).not.toContain(share);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "refuses a share's link while the phone is locked, and opens it again once unlocked within the chosen delay",
+    () =>
+      withAppLock(appSession(), "fiveMinutes", async () => {
+        await openReview();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+        await turnTheScreenOff();
+        await appStops();
+
+        const whileDark = await readLink(share);
+        await adbShell("input", "keyevent", "WAKEUP");
+        const whileLocked = await readLink(share);
+        await unlockThePhone();
+
+        expect([whileDark, whileLocked]).not.toContain(shown);
+        expect(await readLink(share)).toBe(shown);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "counts the time away from when the app was left once it hears only later that the phone was put down",
+    () =>
+      withAppLock(appSession(), "oneMinute", async () => {
+        await openReview();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+        await awayFromThePage(async () => {
+          await putThePhoneDownWhileFrozen();
+          await delay(ONE_MINUTE_MS / 2);
+          await appSession().stayOpen();
+          await delay(ONE_MINUTE_MS / 2);
+          expect(await isAppFrozen()).toBe(true);
+          await unlockThePhone();
+
+          await linkEnds(share, shown);
+        });
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "asks for the PIN once the app hears on its return that the phone was put down",
+    () =>
+      whileLockedAtOnce(async () => {
+        await openReview();
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+        await awayFromThePage(async () => {
+          await putThePhoneDownWhileFrozen();
+          expect(await isAppFrozen()).toBe(true);
+          await unlockThePhone();
+        });
         expect(await shares()).not.toContain(share);
       }),
     TEST_TIMEOUT_MS,
@@ -809,7 +927,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     await appSession().inNativeContext(async () => {
       await (await appSession().waitFor(RECEIVING_APP)).click();
     });
-    await receivingAppOpens();
+    await comesToTheFront(RECEIVING_PACKAGE);
   }
 
   test(

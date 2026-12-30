@@ -6,9 +6,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 
-/** Hears the screen go off while another app is in front too, which no step of the app's own screens tells. */
+/** Hears the screen go off while another app is in front too, though Android tells an app it has frozen only once that app runs again. */
 internal class ScreenOff(
-    private val onOff: () -> Unit,
+    private val onOff: (isMaybeLate: Boolean) -> Unit,
 ) : BroadcastReceiver() {
     fun startListening(context: Context) {
         ContextCompat.registerReceiver(context, this, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -18,6 +18,6 @@ internal class ScreenOff(
         context: Context,
         intent: Intent,
     ) {
-        if (intent.action == Intent.ACTION_SCREEN_OFF) onOff()
+        if (intent.action == Intent.ACTION_SCREEN_OFF) onOff(isScreenOn(context) || isPhoneLocked(context))
     }
 }
