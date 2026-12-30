@@ -2459,6 +2459,18 @@
   block-size: var(--native-spacing-top-tab-bar);
 }
 
+@utility rail-fits-names {
+  inline-size: max-content;
+  min-inline-size: min-content;
+  max-inline-size: calc(20vw + var(--spacing-safe-start));
+
+  & > ul {
+    min-inline-size: calc(
+      var(--spacing-rail) - var(--spacing-safe-start) - 1px
+    );
+  }
+}
+
 @utility inline-top-tab-bar {
   inline-size: fit-content;
   max-inline-size: calc(

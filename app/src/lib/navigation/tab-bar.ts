@@ -13,6 +13,7 @@ export interface TabBarLook {
   readonly tone: string;
   readonly icon: string;
   readonly currentIcon: string;
+  readonly name: string;
 }
 
 const TODAYS_LOOK: TabBarLook = {
@@ -27,6 +28,7 @@ const TODAYS_LOOK: TabBarLook = {
   tone: "",
   icon: "",
   currentIcon: "",
+  name: "truncate",
 };
 
 const NATIVE_TAB =
@@ -38,6 +40,7 @@ const NATIVE_TABS = {
   otherTab: "max-medium:text-native-on-tab",
   icon: "max-medium:block-native-icon max-medium:inline-native-icon",
   currentIcon: "max-medium:text-native-on-tab-pill",
+  name: "truncate",
 };
 
 export const FLOATING_GLASS =
@@ -63,12 +66,13 @@ const TAB_BAR_LOOKS = {
   },
   android: {
     ...NATIVE_TABS,
-    bar: `${DOCKED_BAR} max-medium:keyboard-shown:hidden`,
-    row: DOCKED_ROW,
+    bar: `${DOCKED_BAR} max-medium:keyboard-shown:hidden medium:max-expanded:rail-fits-names expanded:min-inline-min`,
+    row: `${DOCKED_ROW} medium:overflow-y-auto medium:overscroll-contain`,
     glassPill: "",
     tab: `${NATIVE_TAB} ${RIPPLE_IN_PART} max-medium:py-native-tab-bar-inset`,
     iconHolder: "",
     tone: "max-medium:bg-native-tab-pill medium:bg-android-tonal",
+    name: "truncate medium:room-for-bold-label medium:max-expanded:text-center medium:max-expanded:whitespace-normal",
   },
   linux: TODAYS_LOOK,
   macos: TODAYS_LOOK,
