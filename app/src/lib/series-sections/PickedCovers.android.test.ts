@@ -214,6 +214,22 @@ test("offers no Delete when none of the picked covers is in sight to be removed"
     .toBeDisabled();
 });
 
+test("reads on for a picked cover that another order puts further down the list", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const shown = await render(PickedCoversHarness, { books: VOLUMES });
+  await pick(0);
+
+  await shown.rerender({
+    books: VOLUMES.slice(1),
+    furtherDown: VOLUMES.slice(0, 1),
+  });
+
+  await expect
+    .element(page.getByRole("heading", { level: 2, name: "1 selected" }))
+    .toBeVisible();
+  await expect.element(pickBoxes().last()).toBeChecked();
+});
+
 test("picks no more covers from the keyboard while it asks about removing", async () => {
   await page.viewport(TABLET.width, TABLET.height);
   await render(PickedCoversHarness, { books: VOLUMES });
