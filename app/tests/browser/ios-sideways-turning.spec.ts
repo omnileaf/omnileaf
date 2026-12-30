@@ -9,12 +9,7 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
-import {
-  expectReachable,
-  keepNotch,
-  SIDEWAYS_SIZES,
-  UPRIGHT,
-} from "./iphone-sideways.ts";
+import { keepNotch, SIDEWAYS_SIZES, UPRIGHT } from "./iphone-sideways.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
 const READING_LINE = 120;
@@ -212,25 +207,24 @@ for (const { name, from, to } of TURNS) {
       }
     });
 
-    test("keeps the sheet of an entry in History open", async ({ page }) => {
+    test("closes the menu of an entry in History, as its row moves", async ({
+      page,
+    }) => {
       await openAt(page, "/history", from);
       const entryMore = page
         .getByRole("main")
         .getByRole("listitem")
         .getByRole("button", { name: /^More/u })
         .first();
-      await expect.poll(() => isUncovered(entryMore)).toBe(true);
-      await entryMore.click();
-      const sheet = page.getByRole("dialog");
-      await expect(sheet).toBeVisible();
+      const menu = page.getByRole("menu");
 
       for (const size of [to, from]) {
+        await expect.poll(() => isUncovered(entryMore)).toBe(true);
+        await entryMore.click();
+        await expect(menu).toBeVisible();
+
         await page.setViewportSize(size);
-        await expect(sheet).toHaveCount(1);
-        await settle(sheet);
-        for (const button of await sheet.getByRole("button").all()) {
-          await expectReachable(button);
-        }
+        await expect(menu).toHaveCount(0);
       }
     });
 
