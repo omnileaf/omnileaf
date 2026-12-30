@@ -16,6 +16,8 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const WIDE = { width: 1024, height: 800 };
 const NARROW = { width: 500, height: 800 };
+const UPRIGHT = { width: 412, height: 915 };
+const ON_ITS_SIDE = { width: 915, height: 412 };
 const SHELF = new FakeShelf([{ state: "notStarted" }]);
 const DETAILS = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
@@ -158,6 +160,83 @@ test.describe(
 
           await crossTo(page, NARROW, dialog);
           await crossTo(page, WIDE, dialog);
+          await page.keyboard.press("Escape");
+
+          await expect(dialog).toHaveCount(0);
+          await expect(more).toBeFocused();
+        });
+      }
+    });
+  },
+);
+
+test.describe(
+  "closing a dialog once an Android phone has been turned",
+  { tag: "@native" },
+  () => {
+    test.use({ screen: UPRIGHT, viewport: UPRIGHT });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's phone");
+    });
+
+    test.describe("on a series", () => {
+      test.use({ backend: { ...DEFAULT_BACKEND, ...BACKEND } });
+
+      for (const how of ["keyboard", "touch"] as const) {
+        test(`gives the focus to what opens Categories and tags that way, after ${how}`, async ({
+          page,
+        }) => {
+          const dialog = page.getByRole("dialog", {
+            name: "Categories and tags",
+          });
+          await page.goto(`/series/${SERIES_ID}`);
+          await press(page, named(page, `Tags for ${SERIES_TITLE}`), how);
+          await settle(dialog);
+
+          await crossTo(page, ON_ITS_SIDE, dialog);
+          await page.keyboard.press("Escape");
+
+          await expect(dialog).toHaveCount(0);
+          await expect(named(page, "Tags")).toBeFocused();
+        });
+      }
+    });
+
+    test.describe("in the reader", () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
+        },
+      });
+
+      for (const how of ["keyboard", "touch"] as const) {
+        test(`keeps Jump to page's sheet, then gives the focus back to its menu by ${how}`, async ({
+          page,
+        }) => {
+          const dialog = page.getByRole("dialog", { name: "Jump to page" });
+          const more = page.getByRole("button", { name: READER_MORE });
+          await markStripSeen(page, {
+            "omnileaf.readerGuide.leftToRight": "seen",
+            "omnileaf.readerGuide.rightToLeft": "seen",
+          });
+          await servePages(page);
+          await page.goto(`/read/${BOOK_ID}`);
+          await expect(more).toBeVisible();
+          await holdControls(more);
+          await press(page, more, how);
+          await press(
+            page,
+            page.getByRole("menuitem", { name: "Jump to page" }),
+            how,
+          );
+          await settle(dialog);
+          const drawn = await dialog.elementHandle();
+
+          await page.setViewportSize(ON_ITS_SIDE);
+          await settle(dialog);
+          expect(await drawn.evaluate((sheet) => sheet.isConnected)).toBe(true);
           await page.keyboard.press("Escape");
 
           await expect(dialog).toHaveCount(0);
