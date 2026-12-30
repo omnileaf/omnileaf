@@ -154,6 +154,7 @@ test(
     await settings
       .getByRole("button", { name: platform === "ios" ? "Done" : /^Close/u })
       .tap();
+    await expect(settings).toHaveCount(0);
 
     await expect(guide(page)).toBeVisible();
     await framesPassed(page);
