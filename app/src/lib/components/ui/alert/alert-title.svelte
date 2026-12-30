@@ -3,6 +3,8 @@
 
   import { cn } from "#lib/components/cn.ts";
 
+  import { ALERT_TITLE_TYPE } from "./tones.ts";
+
   let {
     level,
     class: className,
@@ -15,7 +17,8 @@
   this={level === undefined ? "p" : `h${String(level)}`}
   data-slot="alert-title"
   class={cn(
-    "col-start-2 text-label font-medium android:group-has-data-alert-dismiss/alert:pe-2xl windows:font-semibold touch:max-medium:text-callout touch:android:max-medium:text-label",
+    ALERT_TITLE_TYPE,
+    "col-start-2 font-medium android:group-has-data-alert-dismiss/alert:pe-2xl windows:font-semibold",
     className,
   )}
   {...restProps}

@@ -22,4 +22,7 @@ export const ALERT_TONES = {
   { alert: string; icon: string; description: string; strongAction: string }
 >;
 
+export const ALERT_TITLE_TYPE =
+  "text-label touch:max-medium:text-callout touch:android:max-medium:text-label";
+
 export const [getAlertTone, setAlertTone] = createContext<() => AlertTone>();

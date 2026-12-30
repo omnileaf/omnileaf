@@ -7,7 +7,12 @@
   import type { Glyph } from "#lib/page/glyph.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
-  import { ALERT_TONES, type AlertTone, setAlertTone } from "./tones.ts";
+  import {
+    ALERT_TITLE_TYPE,
+    ALERT_TONES,
+    type AlertTone,
+    setAlertTone,
+  } from "./tones.ts";
 
   const ICON_SIZE = 16;
   const isAndroid = currentPlatform() === "android";
@@ -45,7 +50,11 @@
   {:else}
     <Shape
       size={ICON_SIZE}
-      class={cn(ALERT_TONES[tone].icon, "windows:mbs-2xs")}
+      class={cn(
+        ALERT_TITLE_TYPE,
+        ALERT_TONES[tone].icon,
+        "alert-icon-on-title-line",
+      )}
     />
   {/if}
   {@render children?.()}
