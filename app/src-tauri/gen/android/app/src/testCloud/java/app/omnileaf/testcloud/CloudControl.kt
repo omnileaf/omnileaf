@@ -19,6 +19,9 @@ internal enum class Mood {
 
     /** Stores another byte than the first it was given. */
     CHANGES_BYTES,
+
+    /** Saves another file under each name a file is to get, just before it gets it, and then numbers it. */
+    TAKES_NAMES,
 }
 
 /** A mood outlives the process, which Android may end at any time. */

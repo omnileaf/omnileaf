@@ -13,9 +13,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val PUT = 0
 private const val NOT_PUT = -1
 private const val CANNOT_HOLD_BACKUPS = -2
-internal const val RENAMED = 0
-internal const val NOT_RENAMED = 1
-internal const val RENAME_REFUSED = 2
+
+/** What [BackupHomes.rename] answers in place of a name when the provider never renames. */
+internal const val RENAME_REFUSED = ""
 
 /** What listing, renaming or deleting may take, which moves nothing. */
 private val STEP_LIMIT: Duration = transferLimit(0)
@@ -50,13 +50,13 @@ internal interface BackupHomes {
         limit: Long,
     ): ByteArray?
 
-    /** 0 once renamed, 2 when the folder's provider refuses renaming, or 1 when the rename failed otherwise. */
+    /** The name the file has afterwards, empty when the folder's provider refuses renaming, or null when it told nothing. */
     fun rename(
         tree: String,
         isChosen: Boolean,
         from: String,
         to: String,
-    ): Int
+    ): String?
 
     fun delete(
         tree: String,
@@ -155,7 +155,7 @@ internal class TreeBackupHomes(
         isChosen: Boolean,
         from: String,
         to: String,
-    ): Int = steps.run(STEP_LIMIT, { reached { renamed(folder(tree, isChosen), from, to) } }) ?: NOT_RENAMED
+    ): String? = steps.run(STEP_LIMIT, { reached { renamed(folder(tree, isChosen), from, to) } })
 
     override fun delete(
         tree: String,
@@ -195,15 +195,10 @@ internal class TreeBackupHomes(
         tree: BackupTree,
         from: String,
         to: String,
-    ): Int {
-        val document = documents.file(tree, from) ?: return NOT_RENAMED
-        return renameTo(
-            to,
-            { DocumentsContract.renameDocument(resolver, document, to) },
-            resolver::listedName,
-            { reached { DocumentsContract.deleteDocument(resolver, it) } },
-        )
-    }
+    ): String? =
+        documents.file(tree, from)?.let { document ->
+            renameTo(document, from, to, { found, name -> DocumentsContract.renameDocument(resolver, found, name) }, resolver::listedName)
+        }
 }
 
 /** A write that finished after its run gave up is deleted, so the engine never names a file it stopped waiting for. */
@@ -236,22 +231,36 @@ internal fun <T : Any> TimedSteps.deleteWhileAwaited(
     return isDeleted == true
 }
 
-/** Only the rename itself can refuse; a provider that then gives another name has not renamed the backup, and one that tells none has. */
+/** The name the document has in the end: one given a third name, as when a file took the wanted one just before, gets its old one back. */
 internal fun <T : Any> renameTo(
+    document: T,
+    from: String,
     wanted: String,
-    rename: () -> T?,
+    rename: (T, String) -> T?,
     nameOf: (T) -> String?,
-    undo: (T) -> Unit,
-): Int {
+): String? {
     val renamed =
         try {
-            rename()
+            rename(document, wanted)
         } catch (_: UnsupportedOperationException) {
             return RENAME_REFUSED
         }
-    val given = renamed?.let { reached { nameOf(it) } ?: wanted }
-    if (renamed != null && given != wanted) undo(renamed)
-    return if (given == wanted) RENAMED else NOT_RENAMED
+    return renamed?.let { found ->
+        val given = reached { nameOf(found) } ?: wanted
+        if (given == wanted) wanted else nameOnceUndone(found, from, given, rename, nameOf)
+    }
+}
+
+/** The name of a document given the name [given] once its old one is asked for again. */
+private fun <T : Any> nameOnceUndone(
+    renamed: T,
+    from: String,
+    given: String,
+    rename: (T, String) -> T?,
+    nameOf: (T) -> String?,
+): String {
+    val restored = reached { rename(renamed, from) }
+    return reached { nameOf(restored ?: renamed) } ?: if (restored == null) given else from
 }
 
 /** A file's size, empty when the provider tells none, or `folder`, a slash and the name, so a listing crosses as plain strings. */

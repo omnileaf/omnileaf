@@ -19,6 +19,7 @@ import {
   OTHER_CLOUD,
   pickCloud,
   putInMood,
+  renameIn,
   showTheClouds,
   type TestCloud,
 } from "./test-cloud.ts";
@@ -155,6 +156,28 @@ describeOnEmulator("backups in a cloud app that fails", (appSession) => {
       expect(place).toBe("insideApp");
       expect((await newestBackup(session))?.id.place).toBe("insideApp");
       expect(await filesIn(CLOUD)).toEqual(held);
+    },
+  );
+
+  test(
+    "a backup that lost its name stays when another file takes that name as it gets it back",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const session = appSession();
+      await backUpOnceItAnswers(session);
+      const file = (await newestBackup(session))?.id.file ?? "";
+      await renameIn(CLOUD, file, `${file}.partial`);
+      await putInMood(CLOUD, "TAKES_NAMES");
+
+      const { place } = await backUp(session);
+
+      const held = await filesIn(CLOUD);
+      expect(place).toBe("insideApp");
+      expect(held).toContain(file);
+      expect(held.filter((name) => name.includes(".partial"))).toEqual([
+        `${file}.partial`,
+      ]);
+      expect(held.filter((name) => name.includes("(1)"))).toEqual([]);
     },
   );
 

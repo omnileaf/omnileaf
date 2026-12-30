@@ -19,6 +19,8 @@ import java.io.RandomAccessFile
 import kotlin.experimental.inv
 
 private const val TOP = "top"
+private const val PARTIAL = ".partial"
+private const val SAVED_MEANWHILE = "saved by hand meanwhile"
 private const val FILE_FLAGS = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME or Document.FLAG_SUPPORTS_DELETE
 private val ROOT_COLUMNS =
     arrayOf(Root.COLUMN_ROOT_ID, Root.COLUMN_TITLE, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_FLAGS, Root.COLUMN_ICON)
@@ -82,7 +84,13 @@ abstract class TestCloud(
     override fun renameDocument(
         documentId: String,
         displayName: String,
-    ): String = displayName.also { folder.existing(documentId).renameTo(folder.file(it)) }
+    ): String {
+        val wanted = folder.file(displayName)
+        if (moods.now() == Mood.TAKES_NAMES && !displayName.endsWith(PARTIAL)) wanted.writeText(SAVED_MEANWHILE)
+        val given = if (wanted.exists()) folder.file("$displayName (1)") else wanted
+        check(folder.existing(documentId).renameTo(given))
+        return given.name
+    }
 
     override fun deleteDocument(documentId: String) {
         folder.existing(documentId).delete()

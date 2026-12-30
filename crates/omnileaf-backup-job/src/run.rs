@@ -12,7 +12,8 @@ use crate::{
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
     chosen_folder::{Choice, Destination, Meant, reach},
     folder::{
-        BackupFolder, Contents, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder,
+        BackupFolder, Contents, FOLDER_STEPS, HomeFolders, ListedFile, NamedOtherwise,
+        PRIVATE_FOLDER, PathFolder,
     },
     names::{
         backup_name, before_restore_name, free_name, is_before_restore_name, name_of_partial,
@@ -808,11 +809,14 @@ impl Run<'_> {
             self.record.unfinished.pop();
             return Err(WriteFailure::Unrecorded(kind_of(&error)));
         }
+        let mut unfinished = unfinished;
         let written = put(target.folder, &partial, bytes).and_then(|()| {
-            target
-                .folder
-                .rename(&partial, &name)
-                .map_err(|error| refusal(&error))
+            target.folder.rename(&partial, &name).map_err(|error| {
+                if let Some(given) = NamedOtherwise::told_by(&error) {
+                    self.follow_unfinished(&mut unfinished, given);
+                }
+                refusal(&error)
+            })
         });
         let is_left = written.as_ref().is_err_and(|failure| {
             let may_arrive =
@@ -839,6 +843,14 @@ impl Run<'_> {
         }
         self.keep();
         written.map(|()| name)
+    }
+
+    /// Has the record follow an unfinished file its folder gave another name, which no later answer can change.
+    fn follow_unfinished(&mut self, unfinished: &mut KeptBackup, given: &str) {
+        self.record.unfinished.retain(|kept| kept != unfinished);
+        given.clone_into(&mut unfinished.file);
+        unfinished.begun_ms = None;
+        self.record.unfinished.push(unfinished.clone());
     }
 
     /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record unless that name is to be deleted too, one that cannot be read now or may still arrive waits for a later run, and one that is gone or another's by now is forgotten; only an automatic run does this, so a restore never waits for it.
@@ -964,14 +976,17 @@ impl Run<'_> {
         }
     }
 
-    /// Names the recorded backups that still lie whole under their partial's name, since a power cut can undo a rename that the folder had not written to storage yet; a name taken since is left to whoever has it, and one that can't be given now waits for a later run.
-    fn finish_naming(&self, target: &mut Target<'_>) {
-        let recorded = self
+    /// Names the recorded backups that still lie whole under their partial's name, since a power cut can undo a rename that the folder had not written to storage yet; a name taken since is left to whoever has it, one that can't be given now waits for a later run, and a backup its folder gives a third name is recorded under that one.
+    fn finish_naming(&mut self, target: &mut Target<'_>) {
+        let recorded: Vec<KeptBackup> = self
             .record
             .written
             .iter()
-            .chain(&self.record.before_restore);
-        for kept in recorded.filter(|kept| kept.is_in(target.place, target.tree.as_deref())) {
+            .chain(&self.record.before_restore)
+            .filter(|kept| kept.is_in(target.place, target.tree.as_deref()))
+            .cloned()
+            .collect();
+        for kept in recorded {
             let partial = kept.partial();
             if target.lists(&kept.file) || !partial.is_listed_in(&target.files) {
                 continue;
@@ -979,13 +994,23 @@ impl Run<'_> {
             if (self.is_waited_for)() {
                 return;
             }
-            if matches!(partial.find_in(target.folder), Found::AsWritten(_))
-                && target.folder.rename(&partial.file, &kept.file).is_ok()
-            {
-                for file in &mut target.files {
-                    if file.name == partial.file {
-                        file.name.clone_from(&kept.file);
-                    }
+            if !matches!(partial.find_in(target.folder), Found::AsWritten(_)) {
+                continue;
+            }
+            let given = match target.folder.rename(&partial.file, &kept.file) {
+                Ok(()) => kept.file.clone(),
+                Err(error) => {
+                    let Some(given) = NamedOtherwise::told_by(&error) else {
+                        continue;
+                    };
+                    self.record.renamed(&kept, given);
+                    self.keep();
+                    given.to_owned()
+                }
+            };
+            for file in &mut target.files {
+                if file.name == partial.file {
+                    file.name.clone_from(&given);
                 }
             }
         }

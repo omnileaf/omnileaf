@@ -284,6 +284,22 @@ impl BackupRecord {
         }
     }
 
+    /// Has the record follow a finished file its folder gave the name `file`, so it is still listed, and pruned in its turn.
+    pub(crate) fn renamed(&mut self, before: &KeptBackup, file: &str) {
+        if let Some(success) = &mut self.last_success
+            && success.place == before.place
+            && success.folder == before.folder
+            && success.file == before.file
+        {
+            file.clone_into(&mut success.file);
+        }
+        for kept in self.written.iter_mut().chain(&mut self.before_restore) {
+            if kept == before {
+                file.clone_into(&mut kept.file);
+            }
+        }
+    }
+
     /// Whether this install wrote `file` into the home folder at `tree`, one it named without hearing that it had included.
     pub(crate) fn wrote(&self, tree: &str, file: &str) -> bool {
         let is_there = |kept: &&KeptBackup| {

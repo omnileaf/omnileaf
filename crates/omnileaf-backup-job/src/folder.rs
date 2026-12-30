@@ -1,4 +1,5 @@
 use std::{
+    fmt,
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::PathBuf,
@@ -63,6 +64,7 @@ pub trait BackupFolder {
         Ok(Contents::of(&self.read(name, limit)?))
     }
 
+    /// Fails with [`NamedOtherwise`] when the folder gave the file a third name and would not give the first back.
     fn rename(&self, from: &str, to: &str) -> io::Result<()>;
 
     fn delete(&self, name: &str) -> io::Result<()>;
@@ -74,6 +76,25 @@ pub trait BackupFolder {
         } else {
             Err(io::Error::other("the file holds something else by now"))
         }
+    }
+}
+
+/// The name a file has after a rename that gave it neither the name asked for nor its old one back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedOtherwise(pub String);
+
+impl fmt::Display for NamedOtherwise {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("the folder gave the file another name")
+    }
+}
+
+impl std::error::Error for NamedOtherwise {}
+
+impl NamedOtherwise {
+    pub(crate) fn told_by(error: &io::Error) -> Option<&str> {
+        let told = error.get_ref()?.downcast_ref::<Self>()?;
+        Some(&told.0)
     }
 }
 

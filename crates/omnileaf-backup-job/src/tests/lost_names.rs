@@ -123,3 +123,144 @@ async fn a_backup_moved_out_whose_name_was_lost_is_not_copied_a_second_time() {
     assert_eq!(home.names(), inside);
     assert!(library.private_names().is_empty());
 }
+
+/// Another file takes the wanted name just before the rename, so the provider numbers the backup, and then gives it its old name back or not.
+struct TakenMeanwhile {
+    inner: ProviderFolder,
+    is_name_taken: Cell<bool>,
+    gives_the_old_name_back: bool,
+    is_deleting_refused: Cell<bool>,
+}
+
+const SAVED_MEANWHILE: &[u8] = b"a copy saved by hand meanwhile";
+
+impl TakenMeanwhile {
+    fn new(folder: PathBuf, gives_the_old_name_back: bool) -> Self {
+        Self {
+            inner: ProviderFolder(folder),
+            is_name_taken: Cell::new(false),
+            gives_the_old_name_back,
+            is_deleting_refused: Cell::new(false),
+        }
+    }
+}
+
+fn numbered(name: &str) -> String {
+    name.replace(".omnileaf-backup", " (1).omnileaf-backup")
+}
+
+impl BackupFolder for TakenMeanwhile {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        if !self.is_name_taken.get() {
+            return self.inner.rename(from, to);
+        }
+        fs::write(self.inner.0.join(to), SAVED_MEANWHILE)?;
+        if self.gives_the_old_name_back {
+            return Err(io::Error::other("the provider did not rename the file"));
+        }
+        self.inner.rename(from, &numbered(to))?;
+        Err(io::Error::other(crate::NamedOtherwise(numbered(to))))
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        if self.is_deleting_refused.get() {
+            return Err(io::Error::other("the provider is busy with the file"));
+        }
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_copy_made_before_a_restore_outlives_a_name_taken_as_it_is_given_back() {
+    let (library, scratch) = keeping_three("copy-name-taken-meanwhile").await;
+    let path = scratch.path().join("Backups");
+    let folder = TakenMeanwhile::new(path.clone(), true);
+    let bytes = backup_of(&library).await;
+    let copy = keep_copy_at(&library, &Fixed(&folder), FIRST_RUN_MS, &bytes).unwrap();
+    let partial = lose_name(&path, &copy.file);
+    folder.is_name_taken.set(true);
+
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(fs::read(&partial).unwrap(), bytes);
+    assert_eq!(fs::read(path.join(&copy.file)).unwrap(), SAVED_MEANWHILE);
+    assert_eq!(library.record().before_restore, [copy]);
+}
+
+#[tokio::test]
+async fn a_copy_made_before_a_restore_is_listed_under_the_name_its_folder_gave_it() {
+    let (library, scratch) = keeping_three("copy-given-another-name").await;
+    let path = scratch.path().join("Backups");
+    let folder = TakenMeanwhile::new(path.clone(), false);
+    let bytes = backup_of(&library).await;
+    let copy = keep_copy_at(&library, &Fixed(&folder), FIRST_RUN_MS, &bytes).unwrap();
+    lose_name(&path, &copy.file);
+    folder.is_name_taken.set(true);
+
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    let given = numbered(&copy.file);
+    assert_eq!(fs::read(path.join(&given)).unwrap(), bytes);
+    assert_eq!(fs::read(path.join(&copy.file)).unwrap(), SAVED_MEANWHILE);
+    let recent = crate::recent(library.path(), &Fixed(&folder), "Sample Phone");
+    assert!(recent.iter().any(|row| row.id.file == given));
+    assert!(recent.iter().all(|row| row.id.file != copy.file));
+}
+
+#[tokio::test]
+async fn a_backup_its_folder_gave_another_name_still_counts_as_the_last_and_is_pruned_in_its_turn()
+{
+    let (library, scratch) = keeping_three("job-given-another-name").await;
+    let path = scratch.path().join("Backups");
+    let folder = TakenMeanwhile::new(path.clone(), false);
+    let written = backed_up_by_hand(&library, &Fixed(&folder), 0..1);
+    lose_name(&path, &written[0]);
+    folder.is_name_taken.set(true);
+
+    let next = run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+    folder.is_name_taken.set(false);
+    let given = numbered(&written[0]);
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    backed_up_by_hand(&library, &Fixed(&folder), 2..5);
+
+    assert_eq!(next, BackupRun::Unchanged);
+    assert_eq!(recorded, [(given.clone(), FIRST_RUN_MS)]);
+    assert!(!path.join(&given).exists());
+    assert_eq!(fs::read(path.join(&written[0])).unwrap(), SAVED_MEANWHILE);
+    assert_eq!(recorded_in(&library, BackupPlace::HomeBackups).len(), 3);
+}
+
+#[tokio::test]
+async fn a_new_backup_its_folder_gave_another_name_is_deleted_now_or_by_a_later_run() {
+    for is_refused_at_first in [false, true] {
+        let (library, scratch) = keeping_three("job-new-given-another-name").await;
+        let path = scratch.path().join("Backups");
+        fs::create_dir_all(&path).unwrap();
+        let folder = TakenMeanwhile::new(path.clone(), false);
+        folder.is_name_taken.set(true);
+        folder.is_deleting_refused.set(is_refused_at_first);
+
+        let run = run_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+        let left = names_in(&path).len();
+        folder.is_name_taken.set(false);
+        folder.is_deleting_refused.set(false);
+        now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+        assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+        assert_eq!(left, if is_refused_at_first { 2 } else { 1 });
+        assert!(!names_in(&path).iter().any(|name| name.contains(" (1)")));
+        assert!(library.record().unfinished.is_empty());
+    }
+}

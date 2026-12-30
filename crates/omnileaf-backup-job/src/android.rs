@@ -19,7 +19,7 @@ use jni::{
 
 use crate::{
     AutomaticBackups, BackupFolder, BackupRun, Contents, EngineTurn, FOLDER_STEPS, FailureKind,
-    FolderReply, FolderRequest, HomeFolders, ListedFile, Making, answer,
+    FolderReply, FolderRequest, HomeFolders, ListedFile, Making, NamedOtherwise, answer,
     automatic_runs::{back_up_if_due_telling, tell_follower},
     failing_since_ms, record_crash,
 };
@@ -28,13 +28,11 @@ const FILES: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;Z)[Ljava/lan
 const PUT: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;ZLjava/lang/String;[B)I");
 const READ: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;ZLjava/lang/String;J)[B");
 const RENAME: MethodSignature<'_, '_> =
-    jni_sig!("(Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)I");
+    jni_sig!("(Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
 const TOLD: MethodSignature<'_, '_> = jni_sig!("(II[I)V");
 const REFERENCES_PER_TELLING: usize = 4;
 const PUT_DONE: jint = 0;
 const CANNOT_HOLD_BACKUPS: jint = -2;
-const RENAMED: jint = 0;
-const RENAME_REFUSED: jint = 2;
 const NO_LONGER_EXISTS: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;Z)Z");
 const DELETE: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;ZLjava/lang/String;)Z");
 const CONTENTS: MethodSignature<'_, '_> =
@@ -408,12 +406,19 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
         let given = [Given::Text(from), Given::Text(to)];
-        match self.call(jni_str!("rename"), &RENAME, &given, number)? {
-            RENAMED => Ok(()),
-            RENAME_REFUSED => Err(io::ErrorKind::Unsupported.into()),
-            _ => Err(io::Error::other(
+        let named = self.call(jni_str!("rename"), &RENAME, &given, |env, told| {
+            let told = answered_object(env, told)?;
+            let text = env.as_cast::<JString<'_>>(&told);
+            let text = cleared(env, text)?.try_to_string(env);
+            cleared(env, text)
+        })?;
+        match named {
+            named if named == to => Ok(()),
+            named if named.is_empty() => Err(io::ErrorKind::Unsupported.into()),
+            named if named == from => Err(io::Error::other(
                 "the documents provider did not rename the backup",
             )),
+            named => Err(io::Error::other(NamedOtherwise(named))),
         }
     }
 

@@ -22,7 +22,8 @@ mod trees_in_use;
 pub use automatic_runs::{AutomaticRun, back_up_if_due_telling, follow_automatic_runs};
 pub use chosen_folder::{ChosenFolder, choose_folder};
 pub use folder::{
-    BackupFolder, Contents, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder,
+    BackupFolder, Contents, FOLDER_STEPS, HomeFolders, ListedFile, NamedOtherwise, PRIVATE_FOLDER,
+    PathFolder,
 };
 pub use left_in_home::{LeftInHome, left_in_home};
 pub use names::backup_name;

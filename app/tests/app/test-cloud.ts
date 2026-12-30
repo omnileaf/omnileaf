@@ -9,7 +9,8 @@ const USE_THIS_FOLDER = xpath(
 );
 const ALLOW_ACCESS = xpath("//*[@resource-id='android:id/button1']");
 
-type Mood = "ANSWERS" | "SILENT" | "CANNOT_SYNC" | "CHANGES_BYTES";
+type Mood =
+  "ANSWERS" | "SILENT" | "CANNOT_SYNC" | "CHANGES_BYTES" | "TAKES_NAMES";
 
 /** One of the two cloud apps only the test build holds, whose name is what the picker calls it. */
 export interface TestCloud {
@@ -54,6 +55,22 @@ export async function filesIn(cloud: TestCloud): Promise<string[]> {
     `files/${cloud.id}.cloud`,
   );
   return names === "" ? [] : names.split(/\r?\n/u).sort();
+}
+
+/** Renames a file a cloud app keeps, without asking it. */
+export async function renameIn(
+  cloud: TestCloud,
+  from: string,
+  to: string,
+): Promise<void> {
+  const folder = `files/${cloud.id}.cloud`;
+  await adbShell(
+    "run-as",
+    ANDROID_TEST_APP_ID,
+    "mv",
+    `${folder}/${from}`,
+    `${folder}/${to}`,
+  );
 }
 
 /** Gives the app a cloud app's only folder, from a picker that is about to open. */
