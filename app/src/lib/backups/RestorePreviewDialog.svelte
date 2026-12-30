@@ -4,6 +4,7 @@
   import type { RestorePreview } from "#lib/ipc/bindings.ts";
   import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
+  import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { holdsWords, madeWords } from "./backup-words.ts";
@@ -81,7 +82,7 @@
     <p class={["medium:text-body", job === undefined && "mbs-xs"]}>
       {usesSafetyCopy
         ? m.backups_undo_preview_body()
-        : m.backups_preview_body()}
+        : phoneOrTablet(m.backups_preview_body, m.backups_preview_body_tablet)}
     </p>
     {#if shown.current.readSince}
       <p

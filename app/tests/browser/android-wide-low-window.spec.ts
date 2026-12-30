@@ -1,9 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { NEW_APP_LOCK } from "../../src/lib/app-lock/app-lock.ts";
 import { brokenWords } from "./broken-words.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
+  DEFAULT_BACKEND,
   expect,
   LARGEST_TEXT_SCALE,
   MISSING_COMICS,
@@ -346,6 +348,41 @@ test.describe("the device named", { tag: "@native" }, () => {
         );
       });
 
+      test("is the one whose own settings Omnileaf starts from", async ({
+        page,
+      }) => {
+        await page.goto("/settings/accessibility");
+        const starts = page.getByText(/^Starts from your/u);
+        await expect(starts).toHaveCount(4);
+        for (const words of await starts.all()) {
+          await expect(words).toContainText(`your ${kind}’s`);
+        }
+
+        await page.goto("/settings/advanced/animations");
+        await expect(page.getByText(/^Reduce motion in your/u)).toContainText(
+          `your ${kind}’s settings`,
+        );
+      });
+
+      test.describe("without a screen lock", () => {
+        test.use({
+          backend: {
+            ...DEFAULT_BACKEND,
+            appLock: () => NEW_APP_LOCK,
+            turnAppLockOn: () => "noScreenLock",
+          },
+        });
+
+        test("is the one that needs a screen lock first", async ({ page }) => {
+          await page.goto("/settings/privacy/app-lock");
+          await page.getByRole("switch", { name: "Lock Omnileaf" }).click();
+
+          await expect(
+            page.getByText(`Set a screen lock on this ${kind} first`),
+          ).toBeVisible();
+        });
+      });
+
       test.describe("when Omnileaf is first opened", () => {
         test.use({ backend: FIRST_LAUNCH });
 
@@ -365,9 +402,48 @@ test.describe("the device named", { tag: "@native" }, () => {
             kind === "phone" ? "this device" : /\bphone\b/iu,
           );
         });
+
+        test("is the one a backup file is chosen from", async ({ page }) => {
+          test.skip(
+            kind === "tablet" && !("window" in device),
+            "a tablet's own width offers no backups yet",
+          );
+          await page.goto("/first-launch");
+          await page
+            .getByRole("button", { name: "I’ve used Omnileaf before" })
+            .click();
+
+          await expect(
+            page.getByText(`From this ${kind}, a USB stick or a cloud folder`),
+          ).toBeVisible();
+        });
       });
     });
   }
+
+  test.describe("in Backups, on a tablet with the app in a narrow window", () => {
+    test.use({
+      screen: TABLET,
+      viewport: { width: 500, height: 820 },
+      backend: sampleLibraryOn("android", {
+        backups: "recent",
+        backupnow: "full",
+      }),
+    });
+
+    test("is the tablet", async ({ page }) => {
+      await page.goto("/settings/backups");
+      await page.getByRole("button", { name: "Back up now" }).click();
+      await expect(
+        page.getByText("Couldn’t back up. This tablet is out of space."),
+      ).toBeVisible();
+
+      await page.getByRole("button", { name: "Restore…" }).click();
+      await expect(page.getByRole("alertdialog")).toContainText(
+        "Library settings on this tablet.",
+      );
+    });
+  });
 
   test("is the phone for covers per row, whichever way it is held", async ({
     page,

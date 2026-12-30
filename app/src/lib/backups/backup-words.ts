@@ -10,6 +10,7 @@ import type {
   Refusal,
   RestorePreview,
 } from "#lib/ipc/bindings.ts";
+import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { placeStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
@@ -241,7 +242,7 @@ export function statusWords(
       ...words,
       line:
         failure.kind === "outOfSpace"
-          ? m.backups_out_of_space()
+          ? outOfSpaceWords()
           : m.backups_failed_on({ when: backupWhen(failure.atMs, clock) }),
       lineTone: "danger",
       lineAction: undefined,
@@ -293,11 +294,16 @@ export function holdsWords(holds: BackupHolds | null): string {
   });
 }
 
+export function outOfSpaceWords(): string {
+  return phoneOrTablet(m.backups_out_of_space, m.backups_out_of_space_tablet);
+}
+
 const REFUSALS = {
   notABackup: m.backups_not_a_backup,
   damaged: m.backups_damaged,
   fromNewerApp: m.backups_from_newer,
-  needsMoreMemory: m.backups_open_memory,
+  needsMoreMemory: () =>
+    phoneOrTablet(m.backups_open_memory, m.backups_open_memory_tablet),
   unreadable: m.backups_unreadable,
 } satisfies Record<Refusal, () => string>;
 
@@ -309,7 +315,8 @@ const COPY_FAILURES = {
   unwritable: m.backups_copy_failed,
   nameTaken: m.backups_copy_name_taken,
   placeRefused: m.save_place_refused,
-  needsMoreMemory: m.backups_copy_memory,
+  needsMoreMemory: () =>
+    phoneOrTablet(m.backups_copy_memory, m.backups_copy_memory_tablet),
   tooLarge: m.backups_copy_too_large,
   passwordEmpty: m.backups_copy_failed,
   passwordTooLong: m.backups_password_too_long,

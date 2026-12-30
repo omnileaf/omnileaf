@@ -4,6 +4,7 @@ import { appleDeviceOf } from "#lib/library/folder-location.ts";
 
 import { PHONE_SCREEN_QUERY, WindowWidth } from "./breakpoints";
 import { currentPlatform, isPhone, isPointer } from "./platform";
+import type { Message } from "./wording";
 
 export type DeviceWord = "phone" | "tablet" | "computer";
 
@@ -26,4 +27,9 @@ export class ThisDevice {
       : appleDeviceOf(navigator.userAgent) === "iphone" ||
           isPhone(this.#platform, this.#width.current);
   }
+}
+
+/** Words that call the device a phone, except on a tablet, which has its own. */
+export function phoneOrTablet(onPhones: Message, onTablets: Message): string {
+  return new ThisDevice().word === "tablet" ? onTablets() : onPhones();
 }

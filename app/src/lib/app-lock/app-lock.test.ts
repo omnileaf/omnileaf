@@ -1,4 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+
+import { followCorePlatform } from "#lib/page/platform.ts";
 
 import {
   appLockSummary,
@@ -11,6 +14,7 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  delete document.documentElement.dataset.platform;
 });
 
 test("offers the four times to lock after, shortest first", () => {
@@ -92,6 +96,23 @@ test("hands the lock screen its words", async () => {
     prompt: "Unlock Omnileaf",
     turnedOff: "App lock was turned off because this phone has no screen lock.",
   });
+});
+
+test("calls a tablet a tablet on the lock screen", async () => {
+  await page.viewport(820, 1180);
+  followCorePlatform("ios");
+  const remember = vi.fn(() =>
+    Promise.resolve({ status: "ok", data: null } as const),
+  );
+
+  await rememberLockWords(remember);
+
+  expect(remember).toHaveBeenCalledWith(
+    expect.objectContaining({
+      turnedOff:
+        "App lock was turned off because this tablet has no screen lock.",
+    }),
+  );
 });
 
 test("reports nothing where no lock screen is offered", async () => {

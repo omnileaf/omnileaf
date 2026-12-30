@@ -4,6 +4,7 @@ import {
   type IpcError,
   type LockAfter,
 } from "#lib/ipc/bindings.ts";
+import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 export const NEW_APP_LOCK: AppLock = {
@@ -59,7 +60,10 @@ export async function rememberLockWords(
     body: m.app_lock_locked_body(),
     unlock: m.app_lock_unlock(),
     prompt: m.app_lock_unlock_prompt(),
-    turnedOff: m.app_lock_turned_off_no_screen_lock(),
+    turnedOff: phoneOrTablet(
+      m.app_lock_turned_off_no_screen_lock,
+      m.app_lock_turned_off_no_screen_lock_tablet,
+    ),
   });
   if (
     remembered.status === "error" &&

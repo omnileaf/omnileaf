@@ -1,4 +1,4 @@
-type Message = () => string;
+export type Message = () => string;
 
 export interface WordingByWidth {
   readonly onPhones: Message;

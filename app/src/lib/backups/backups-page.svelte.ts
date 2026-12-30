@@ -21,6 +21,7 @@ import {
   type PageBackupWork,
   UNFOLLOWED_WORK,
 } from "./backup-work.svelte.ts";
+import { outOfSpaceWords } from "./backup-words.ts";
 
 export type BackupsCommands = Pick<
   typeof commands,
@@ -269,7 +270,7 @@ export class BackupsPage {
         return;
       case "failed":
         if (made.failure === "outOfSpace") {
-          this.#fail(m.backups_out_of_space(), false);
+          this.#fail(outOfSpaceWords(), false);
         } else {
           this.#fail(m.backups_backup_failed(), true);
         }

@@ -4,7 +4,7 @@ import { page } from "vitest/browser";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { followCorePlatform } from "./platform";
-import { ThisDevice } from "./this-device.svelte";
+import { phoneOrTablet, ThisDevice } from "./this-device.svelte";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
@@ -27,6 +27,12 @@ test.each([
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
 
   expect(new ThisDevice().word).toBe(word);
+  expect(
+    phoneOrTablet(
+      () => "phone",
+      () => "tablet",
+    ),
+  ).toBe(word);
 });
 
 test.each<Platform>(["linux", "macos", "windows"])(

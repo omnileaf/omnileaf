@@ -29,6 +29,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { contrastChoice } from "#lib/page/contrast-choice.svelte.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
+  import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     FLUSH_LIST,
@@ -95,7 +96,10 @@
         id={textSizeId}
         look="android"
         label={m.accessibility_text_size()}
-        description={m.accessibility_text_size_help()}
+        description={phoneOrTablet(
+          m.accessibility_text_size_help,
+          m.accessibility_text_size_help_tablet,
+        )}
       />
       <SegmentedControl
         options={TEXT_SIZES}
@@ -112,7 +116,10 @@
     <SettingSwitch
       bleeds
       label={m.accessibility_bold_text()}
-      description={m.accessibility_bold_text_help()}
+      description={phoneOrTablet(
+        m.accessibility_bold_text_help,
+        m.accessibility_bold_text_help_tablet,
+      )}
       isOn={boldTextChoice.isBold}
       onToggle={() => {
         boldTextChoice.choose(!boldTextChoice.isBold);
@@ -130,7 +137,10 @@
     <SettingSwitch
       bleeds
       label={m.accessibility_reduce_motion()}
-      description={m.accessibility_reduce_motion_help()}
+      description={phoneOrTablet(
+        m.accessibility_reduce_motion_help,
+        m.accessibility_reduce_motion_help_tablet,
+      )}
       isOn={isMotionReduced}
       disabled={reducedMotion.isReduced}
       onToggle={() => {
@@ -152,7 +162,10 @@
     <SettingSwitch
       bleeds
       label={m.accessibility_higher_contrast()}
-      description={m.accessibility_higher_contrast_help()}
+      description={phoneOrTablet(
+        m.accessibility_higher_contrast_help,
+        m.accessibility_higher_contrast_help_tablet,
+      )}
       isOn={contrastChoice.isHigher}
       onToggle={() => {
         contrastChoice.choose(!contrastChoice.isHigher);
