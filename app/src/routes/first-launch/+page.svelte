@@ -57,7 +57,6 @@
   import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { addFolderOnce } from "#lib/library/add-folder.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { folderLocation } from "#lib/library/folder-location.ts";
   import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
@@ -108,7 +107,6 @@
   const screenshotMode = getScreenshotMode();
   const theme = getThemeSetting();
   const timeFormat = getTimeFormatSetting();
-  const phone = new AndroidPhone();
   const offersBackups = new OffersBackups();
 
   const device = $derived(deviceKindOf(data.appInfo.platform));
