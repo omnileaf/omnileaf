@@ -2785,6 +2785,10 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
+@utility alert-icon-on-title-line {
+  margin-block-start: calc((1lh - var(--spacing-lg)) / 2);
+}
+
 @utility small-caps {
   font-variant-caps: all-small-caps;
 }

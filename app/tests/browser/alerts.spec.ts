@@ -7,9 +7,11 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   rescanning,
+  setTextScale,
   settle,
   test,
   testOnlyInItsWebview,
@@ -73,6 +75,29 @@ async function removeBooksThatFail(page: Page): Promise<Locator> {
   await question.getByRole("button", { name: "Remove 3 books" }).click();
   return alertIn(page.getByRole("main"), "Couldn’t remove the books");
 }
+
+const ABOUT_PAGE_FAILURE: Place = {
+  name: "About page failure",
+  backend: {
+    ...DEFAULT_BACKEND,
+    copyVersionDetails: () => {
+      throw new CommandFailure({
+        code: "clipboardUnavailable",
+        message: "the clipboard could not be written",
+      });
+    },
+  },
+  title: "Couldn’t copy the version details. Try again.",
+  hasDescription: false,
+  hasActions: false,
+  hasButtons: false,
+  hasDismiss: false,
+  show: async (page) => {
+    await page.goto("/settings/about");
+    await page.getByRole("button", { name: "Copy version details" }).click();
+    return alertIn(page.getByRole("main").getByRole("alert"), "Couldn’t");
+  },
+};
 
 const PLACES: readonly Place[] = [
   {
@@ -147,28 +172,7 @@ const PLACES: readonly Place[] = [
       return alert;
     },
   },
-  {
-    name: "About page failure",
-    backend: {
-      ...DEFAULT_BACKEND,
-      copyVersionDetails: () => {
-        throw new CommandFailure({
-          code: "clipboardUnavailable",
-          message: "the clipboard could not be written",
-        });
-      },
-    },
-    title: "Couldn’t copy the version details. Try again.",
-    hasDescription: false,
-    hasActions: false,
-    hasButtons: false,
-    hasDismiss: false,
-    show: async (page) => {
-      await page.goto("/settings/about");
-      await page.getByRole("button", { name: "Copy version details" }).click();
-      return alertIn(page.getByRole("main").getByRole("alert"), "Couldn’t");
-    },
-  },
+  ABOUT_PAGE_FAILURE,
   {
     name: "crash report failure",
     backend: {
@@ -217,6 +221,21 @@ async function shownAlert(
   };
 }
 
+async function iconAboveTitleLine({
+  icon,
+  title,
+}: {
+  icon: Locator;
+  title: Locator;
+}): Promise<number> {
+  const iconBox = await boxOf(icon);
+  const titleBox = await boxOf(title);
+  const line = await title.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).lineHeight),
+  );
+  return titleBox.y + line / 2 - (iconBox.y + iconBox.height / 2);
+}
+
 for (const place of PLACES) {
   test.describe(`the ${place.name} alert`, () => {
     test.use({ backend: place.backend });
@@ -235,6 +254,12 @@ for (const place of PLACES) {
       expect(icon.x + icon.width).toBeLessThan(title.x);
       expect(icon.y).toBeLessThan(title.y + title.height);
       expect(icon.y + icon.height).toBeGreaterThan(title.y);
+    });
+
+    test("centres its icon on the title's first line", async ({ page }) => {
+      const shown = await shownAlert(page, place);
+
+      expect(await iconAboveTitleLine(shown)).toBeCloseTo(0, 0);
     });
 
     test("rounds its corners and pads its content", async ({ page }) => {
@@ -360,4 +385,31 @@ for (const place of PLACES) {
       });
     });
   }
+}
+
+for (const platform of ["ios", "macos", "windows"] as const) {
+  test.describe(
+    `an alert on ${platform}`,
+    { tag: platform === "ios" ? "@native" : [] },
+    () => {
+      testOnlyInItsWebview(platform);
+      test.use({
+        backend: {
+          ...ABOUT_PAGE_FAILURE.backend,
+          appInfo: onPlatform(platform).backend.appInfo,
+        },
+      });
+
+      for (const scale of [1, LARGEST_TEXT_SCALE]) {
+        test(`centres its icon on the title's first line at ${String(scale)} times the text size`, async ({
+          page,
+        }) => {
+          await setTextScale(page, scale);
+          const shown = await shownAlert(page, ABOUT_PAGE_FAILURE);
+
+          expect(await iconAboveTitleLine(shown)).toBeCloseTo(0, 0);
+        });
+      }
+    },
+  );
 }
