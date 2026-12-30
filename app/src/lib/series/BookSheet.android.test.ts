@@ -201,6 +201,10 @@ const BOARD_SHEET = {
   belowLastRow: 32,
 } as const;
 
+async function atRest(sheet: Element): Promise<void> {
+  await Promise.all(sheet.getAnimations().map((slide) => slide.finished));
+}
+
 function boxOf(element: Element | null): DOMRect {
   if (element === null) {
     throw new Error("the element is not drawn");
@@ -211,6 +215,7 @@ function boxOf(element: Element | null): DOMRect {
 test("heads an Android phone's book sheet as Material's, with the book's page of pages", async () => {
   await openSheet({ ...STARTED, pageCount: 192 });
   const sheet = page.getByRole("dialog").element();
+  await atRest(sheet);
   const title = page.getByRole("heading", { name: STARTED.title }).element();
   const style = getComputedStyle(title);
 
