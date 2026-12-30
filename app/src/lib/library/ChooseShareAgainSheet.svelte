@@ -2,7 +2,9 @@
   import { Folder } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { CONTENT_DIALOG_PANEL } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
@@ -16,7 +18,6 @@
     serverStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
 
-  import { AndroidPhone } from "./android-phone.svelte";
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import type { ShareToChoose } from "./folder-finder.svelte";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
@@ -29,6 +30,12 @@
   }
 
   const SHARE_SEPARATOR = "/";
+  /** Lets a keyboard reach the steps to scroll them when they don't all fit. */
+  const REACHED_BY_KEYBOARD = { tabindex: 0 } as const;
+  const ANDROID_TABLET_PANEL = cn(
+    CONTENT_DIALOG_PANEL,
+    "gap-none px-sm pbs-xl pbe-none",
+  );
 
   let {
     choosing,
@@ -52,7 +59,7 @@
   const scrollsInstructions = $derived(
     isNoticeOverInstructions || instructionHeight > instructionViewportHeight,
   );
-  const android = new AndroidPhone();
+  const isAndroid = $derived(platform === "android");
   const screenshotMode = getScreenshotMode();
   const shown = lastShown(() => choosing);
   const named = $derived(
@@ -96,14 +103,16 @@
   }
 >
   <ModalContent
-    wideClass="inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
-    phoneClass={android.isOn
+    wideClass={isAndroid
+      ? ANDROID_TABLET_PANEL
+      : "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"}
+    phoneClass={isAndroid
       ? "max-block-dialog-limit"
       : "gap-lg px-sheet-inline pbs-md pbe-sheet-bottom max-block-dialog-limit"}
     onDismiss={onClose}
     {...onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus }}
   >
-    {#if android.isOn}
+    {#if isAndroid}
       <div
         class={[
           "flex-1 overflow-y-auto overscroll-contain wrap-anywhere min-block-none",
@@ -111,6 +120,7 @@
         ]}
         bind:clientHeight={instructionViewportHeight}
         role="region"
+        {...scrollsInstructions ? REACHED_BY_KEYBOARD : {}}
         aria-labelledby={titleId}
         onpointerdown={(event) => {
           if (scrollsInstructions) {
