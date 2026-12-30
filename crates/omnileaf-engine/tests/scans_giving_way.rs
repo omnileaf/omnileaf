@@ -12,6 +12,7 @@ use std::{
     fs,
     future::ready,
     io,
+    ops::RangeInclusive,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -80,6 +81,7 @@ struct Shelf {
     opened: Mutex<BTreeSet<PathBuf>>,
     late: Mutex<BTreeSet<PathBuf>>,
     came_late: Mutex<BTreeSet<PathBuf>>,
+    is_late_first: AtomicBool,
     is_refusing: AtomicBool,
     is_undated: AtomicBool,
     refuses_looks_once: Mutex<BTreeSet<PathBuf>>,
@@ -116,6 +118,21 @@ impl Shelf {
     /// Answers for the book too late, and refuses every other read until it has.
     fn is_late_with(&self, book: usize) {
         self.late.lock().unwrap().insert(book_file(book));
+    }
+
+    /// Reads no other book until each late one has come late, however slowly the threads of a scan start.
+    fn lets_the_late_come_first(&self, file: &Path) {
+        if !self.is_late_first.load(Ordering::SeqCst) || self.late.lock().unwrap().contains(file) {
+            return;
+        }
+        while !self.is_refusing() && !self.has_met_every_late_book() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn has_met_every_late_book(&self) -> bool {
+        let late = self.late.lock().unwrap();
+        late.is_subset(&self.came_late.lock().unwrap())
     }
 
     /// Lets every question time out from now on.
@@ -190,13 +207,15 @@ impl Storage for ShelfStorage {
         self.0.opened.lock().unwrap().insert(file.to_path_buf());
         self.0.answer(file);
         self.0.answers_in_time()?;
+        self.0.lets_the_late_come_first(file);
         if self.0.is_refusing() {
             return Err(RefusedRead::error("an earlier read is unanswered".into()));
         }
         let is_late = self.0.late.lock().unwrap().contains(file);
         if is_late {
             std::thread::sleep(LATE_AFTER);
-            self.0.came_late.lock().unwrap().insert(file.to_path_buf());
+            let mut came_late = self.0.came_late.lock().unwrap();
+            came_late.insert(file.to_path_buf());
             self.0.is_refusing.store(true, Ordering::SeqCst);
             return Err(io::ErrorKind::TimedOut.into());
         }
@@ -359,6 +378,7 @@ impl Scanned {
             opened: Mutex::default(),
             late: Mutex::default(),
             came_late: Mutex::default(),
+            is_late_first: AtomicBool::new(false),
             is_refusing: AtomicBool::new(false),
             is_undated: AtomicBool::new(false),
             refuses_looks_once: Mutex::default(),
@@ -670,13 +690,17 @@ impl Scanned {
         refusing.await.unwrap();
     }
 
-    /// Has the app answer each time it refuses, until each book that comes late has done so.
-    async fn meets_every_late_book(&self) {
-        let asked = timeout(WAIT, async {
+    /// Has the app answer after each scan it refused, until each of these books has come late and no other has been read.
+    async fn meets_only_late_books(&self, late: RangeInclusive<usize>) {
+        self.shelf.is_late_first.store(true, Ordering::SeqCst);
+        for book in late {
+            self.shelf.is_late_with(book);
+        }
+        self.rescans_for_the_page().await.await.unwrap();
+        let met = timeout(WAIT, async {
             loop {
-                if self.shelf.is_refusing() {
-                    sleep(MOMENT).await;
-                    if *self.shelf.came_late.lock().unwrap() == *self.shelf.late.lock().unwrap() {
+                if self.has_ended_refused() {
+                    if self.shelf.has_met_every_late_book() {
                         return;
                     }
                     self.shelf.answers_late();
@@ -684,7 +708,13 @@ impl Scanned {
                 sleep(Duration::from_millis(20)).await;
             }
         });
-        asked.await.unwrap();
+        met.await.unwrap();
+    }
+
+    /// Whether the app refuses reads and no scan is left running that would go on once it answers.
+    fn has_ended_refused(&self) -> bool {
+        let scans = self.library.folder_scans().current();
+        self.shelf.is_refusing() && scans.iter().all(|scan| outcome_in(scan).is_some())
     }
 
     async fn listed(&self) -> usize {
@@ -816,6 +846,7 @@ fn platform_bytes(path: &Path) -> Vec<u8> {
         .collect()
 }
 
+#[track_caller]
 fn is_asked_for(book: &mpsc::Receiver<()>) {
     book.recv_timeout(WAIT).unwrap();
 }
@@ -1153,12 +1184,8 @@ async fn a_scan_past_late_books_deleted_since_gives_way_and_is_still_repeated() 
     let others = 100..100 + 2 * RECORDED_TOGETHER + 2;
     scanned.write_naming(LAST_FOLDER, others.clone(), NAMED);
     let other = |book: usize| in_the_cloud(LAST_FOLDER, book);
-    for book in late.clone() {
-        scanned.shelf.is_late_with(book);
-    }
     let background = scanned.runs_in_the_background();
-    scanned.rescans_for_the_page().await.await.unwrap();
-    scanned.meets_every_late_book().await;
+    scanned.meets_only_late_books(late.clone()).await;
     for book in late {
         fs::remove_file(scanned.shelf.device.join(book_file(book))).unwrap();
     }
@@ -1762,12 +1789,8 @@ async fn a_scan_with_only_late_books_left_that_gives_way_twice_is_still_repeated
     let late = 1..=5 * READ_AT_ONCE;
     scanned.write(late.clone());
     scanned.write_naming(LAST_FOLDER, 100..100 + RECORDED_TOGETHER, NAMED);
-    for book in late {
-        scanned.shelf.is_late_with(book);
-    }
     let background = scanned.runs_in_the_background();
-    scanned.rescans_for_the_page().await.await.unwrap();
-    scanned.meets_every_late_book().await;
+    scanned.meets_only_late_books(late).await;
     scanned.shelf.late.lock().unwrap().clear();
 
     let held = scanned.shelf.leave_unanswered(book_file(1));
