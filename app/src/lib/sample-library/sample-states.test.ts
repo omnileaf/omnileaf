@@ -43,8 +43,8 @@ test("answers no wallpaper colours until asked for a swatch", async () => {
 test("answers a swatch for the light and dark theme when asked", async () => {
   const swatch = await backendFor("?wallpaper=swatch").wallpaperColours();
 
-  expect(Object.keys(swatch?.light ?? {})).toHaveLength(18);
-  expect(Object.keys(swatch?.dark ?? {})).toHaveLength(18);
+  expect(Object.keys(swatch?.light ?? {})).toHaveLength(19);
+  expect(Object.keys(swatch?.dark ?? {})).toHaveLength(19);
   expect(swatch?.light.surface).toBeGreaterThan(swatch?.dark.surface ?? 0);
   expect(swatch?.light.primary).not.toBe(swatch?.dark.primary);
 });
