@@ -294,11 +294,21 @@ test("draws an Android phone's details as flush two-line rows", async () => {
   });
 });
 
-test("keeps an iPhone's details as a side by side list in a card", async () => {
+test("draws an iPhone's details as names over values in the row's own plate", async () => {
   const drawn = await detailsOn("ios");
+  const row = page.getByRole("button", { name: "Details" }).element();
+  const list = document.querySelector("dl");
+  const plate = row.parentElement;
 
-  expect(drawn.isStacked).toBe(false);
-  expect(drawn.card).toBe("1px");
+  expect(drawn.isStacked).toBe(true);
+  expect(drawn.row).toEqual([72, 0]);
+  expect(drawn.term.slice(0, 2)).toEqual(["15px", "20px"]);
+  expect(drawn.value.slice(0, 2)).toEqual(["17px", "22px"]);
+  expect(plate?.contains(list)).toBe(true);
+  expect(list?.closest("[data-slot=card]")).toBeNull();
+  expect(list?.getBoundingClientRect().top).toBe(
+    row.getBoundingClientRect().bottom,
+  );
 });
 
 const SOURCED: SeriesDetailSources = {

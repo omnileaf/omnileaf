@@ -33,9 +33,8 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
+  const phone = $derived(phoneOf(platform, width.current));
+  const isAndroidPhone = $derived(phone === "android");
 
   const credits = $derived(creatorsByWord(creators));
   const titleSource = $derived(sourceLine(sources?.title));
@@ -58,11 +57,11 @@
 
   const SOURCE_ICON_SIZE = 14;
   const ROW =
-    "contents android:max-medium:flex android:max-medium:flex-col android:max-medium:justify-center android:max-medium:py-native-row-block android:max-medium:ps-native-row-start android:max-medium:pe-native-row-end android:max-medium:min-block-native-row-two";
+    "contents touch:max-medium:flex touch:max-medium:flex-col touch:max-medium:justify-center touch:max-medium:py-native-row-block touch:max-medium:ps-native-row-start touch:max-medium:pe-native-row-end touch:max-medium:min-block-native-row-two";
   const TERM =
-    "text-muted android:max-medium:text-native-row-title/native-row-title android:max-medium:font-native-row-title android:max-medium:tracking-native-row-title android:max-medium:text-foreground";
+    "text-muted android:max-medium:text-native-row-title/native-row-title android:max-medium:font-native-row-title android:max-medium:tracking-native-row-title android:max-medium:text-foreground ios:max-medium:text-native-row-subtitle";
   const VALUE =
-    "android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle android:max-medium:text-muted";
+    "android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle android:max-medium:text-muted ios:max-medium:text-native-row-title/native-row-title ios:max-medium:font-native-row-title ios:max-medium:tracking-native-row-title";
 </script>
 
 {#snippet source(line: SourceLine)}
@@ -99,7 +98,7 @@
     </p>
   {/if}
   <dl
-    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small android:max-medium:flex android:max-medium:flex-col android:max-medium:items-stretch android:max-medium:gap-none"
+    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small ios:max-medium:row-rules touch:max-medium:flex touch:max-medium:flex-col touch:max-medium:items-stretch touch:max-medium:gap-none"
   >
     <div class={ROW}>
       <dt class={TERM}>{m.series_detail_title()}</dt>
@@ -119,7 +118,12 @@
           {word === null ? m.series_detail_by() : roleWordsWording([word])}
         </dt>
         <dd class={["wrap-anywhere", VALUE]}>
-          <CreatorNames creators={people} from={overview.id} {usesStandIns} />
+          <CreatorNames
+            creators={people}
+            from={overview.id}
+            {usesStandIns}
+            isPlainOnPhone={phone === "ios"}
+          />
           {#if peopleSource !== undefined}
             {@render source(peopleSource)}
           {/if}
