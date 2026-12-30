@@ -1549,6 +1549,29 @@ test(
   },
 );
 
+/** Chromium can take a tap's rule only once its finger has lifted, and then holds the next finger to it too, so a page that fits has to allow every way a zoomed one pans. */
+const RULES_OF_A_PAGE_THAT_FITS = [
+  ["android", "manipulation"],
+  ["windows", "manipulation"],
+  ["ios", "pan-y pinch-zoom"],
+] as const;
+
+for (const [platform, rule] of RULES_OF_A_PAGE_THAT_FITS) {
+  test.describe(`a page that fits on ${platform}`, () => {
+    test.use({ platform });
+
+    test(`holds a finger to ${rule}`, async ({ page }) => {
+      await servePages(page);
+      await openBookWith(page, { pageTurn: "slide" });
+
+      await expect(page.locator("[data-tap-zones]")).toHaveCSS(
+        "touch-action",
+        rule,
+      );
+    });
+  });
+}
+
 /** Holds the page busy from the second press, or the second click, until the returned call lets it go, on a request it waits for, so it uses no processor time. */
 async function holdBusyFromTheSecond(
   page: Page,
