@@ -50,5 +50,6 @@ fn whole_backup(private: &PathFolder, file: String) -> Option<KeptBackup> {
         size: Some(bytes.len() as u64),
         digest: Some(digest_of(&bytes)),
         travelled: true,
+        begun_ms: None,
     })
 }

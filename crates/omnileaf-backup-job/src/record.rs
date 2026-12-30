@@ -12,6 +12,8 @@ use crate::{
 };
 
 const RECORD_FILE: &str = "automatic-backup-record.json";
+/// How long after it was begun an unfinished file no folder lists is still looked for.
+const LATEST_ARRIVAL_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// What automatic backups last did on this device, for the next run and for the page that tells the person.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +62,9 @@ pub struct KeptBackup {
     /// Whether another install wrote the file and a transfer brought it here, so no restore of this one takes it for its own copy.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub travelled: bool,
+    /// When this device began writing a file it has not finished, absent once it has and for files begun before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begun_ms: Option<i64>,
 }
 
 /// What the file under a recorded backup's name turns out to be.
@@ -97,6 +102,14 @@ impl KeptBackup {
                     _ => true,
                 }
         })
+    }
+
+    /// Whether a run at `now_ms` still waits for this unfinished file to turn up: a documents provider can write or name it long after the run that asked gave up, while the app's own folder does neither late, and the clock may have been set back since.
+    pub(crate) fn may_still_arrive(&self, now_ms: i64) -> bool {
+        self.folder.is_some()
+            && self
+                .begun_ms
+                .is_some_and(|begun| now_ms.abs_diff(begun) < LATEST_ARRIVAL_MS)
     }
 
     /// The same backup under the name its file had until it was whole.

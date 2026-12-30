@@ -228,3 +228,157 @@ async fn a_cut_file_that_cannot_be_read_again_waits_for_a_later_run() {
     assert!(!path.join(&partial).exists());
     assert!(library.record().unfinished.is_empty());
 }
+
+/// Writes half of each file only after the run gave up on it, as a slow provider does, and lists nothing until then.
+struct WrittenLate {
+    inner: ProviderFolder,
+    is_slow: Cell<bool>,
+    on_their_way: RefCell<Vec<(String, Vec<u8>)>>,
+}
+
+impl WrittenLate {
+    fn new(folder: PathBuf) -> Self {
+        fs::create_dir_all(&folder).unwrap();
+        Self {
+            inner: ProviderFolder(folder),
+            is_slow: Cell::new(true),
+            on_their_way: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn arrive(&self) -> Vec<String> {
+        self.is_slow.set(false);
+        self.on_their_way
+            .take()
+            .into_iter()
+            .map(|(name, bytes)| {
+                fs::write(self.inner.0.join(&name), bytes).unwrap();
+                name
+            })
+            .collect()
+    }
+}
+
+impl BackupFolder for WrittenLate {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        if !self.is_slow.get() {
+            return self.inner.put(name, bytes);
+        }
+        let half = bytes[..bytes.len() / 2].to_vec();
+        self.on_their_way.borrow_mut().push((name.to_owned(), half));
+        Err(io::Error::other("the provider took too long"))
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+const TWO_MINUTES_MS: i64 = 2 * 60 * 1000;
+
+#[tokio::test]
+async fn a_file_written_after_its_run_gave_up_is_deleted_by_the_next() {
+    let (library, scratch) = keeping_three("job-written-late").await;
+    let path = scratch.path().join("Backups");
+    let folder = WrittenLate::new(path.clone());
+
+    let slow = run_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let arrived = folder.arrive();
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(slow, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(arrived.len(), 1);
+    assert!(!path.join(&arrived[0]).exists());
+    assert!(library.record().unfinished.is_empty());
+}
+
+#[tokio::test]
+async fn files_written_late_by_backups_tried_minutes_apart_are_all_deleted() {
+    let (library, scratch) = keeping_three("job-written-late-twice").await;
+    let path = scratch.path().join("Backups");
+    let folder = WrittenLate::new(path.clone());
+
+    for tried in 0..3 {
+        let now_ms = FIRST_RUN_MS + tried * TWO_MINUTES_MS;
+        now_at(&library, &Fixed(&folder), now_ms);
+    }
+    let arrived = folder.arrive();
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS / 2);
+
+    assert!(arrived.len() >= 3, "{arrived:?}");
+    for file in arrived {
+        assert!(!path.join(&file).exists(), "{file}");
+    }
+}
+
+#[tokio::test]
+async fn a_copy_made_in_the_same_minute_does_not_take_a_name_still_awaited() {
+    let (library, scratch) = keeping_three("copy-written-late-same-minute").await;
+    let path = scratch.path().join("Backups");
+    let folder = WrittenLate::new(path.clone());
+    let bytes = backup_of(&library).await;
+    library.link_folder("One more").await;
+    let newer_bytes = backup_of(&library).await;
+
+    keep_copy_at(&library, &Fixed(&folder), FIRST_RUN_MS, &bytes).unwrap();
+    folder.is_slow.set(false);
+    let newer = keep_copy_at(&library, &Fixed(&folder), FIRST_RUN_MS, &newer_bytes).unwrap();
+    let arrived = folder.arrive();
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(newer.place, BackupPlace::HomeBackups);
+    assert_ne!(crate::names::partial_name(&newer.file), arrived[0]);
+    assert_eq!(fs::read(path.join(newer.file)).unwrap(), newer_bytes);
+    assert!(!path.join(&arrived[0]).exists());
+}
+
+#[tokio::test]
+async fn a_file_that_never_arrives_is_forgotten_a_day_later_whichever_way_the_clock_went() {
+    for later_ms in [DAY_MS, -DAY_MS] {
+        let (library, scratch) = keeping_three("job-never-arrives").await;
+        let folder = WrittenLate::new(scratch.path().join("Backups"));
+
+        now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+        folder.is_slow.set(false);
+        now_at(&library, &Fixed(&folder), FIRST_RUN_MS + TWO_MINUTES_MS);
+        let awaited = library.record().unfinished.len();
+        now_at(&library, &Fixed(&folder), FIRST_RUN_MS + later_ms);
+
+        assert!(awaited > 0);
+        assert!(library.record().unfinished.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_copy_named_only_after_a_second_run_joins_the_record() {
+    let (library, scratch) = keeping_three("copy-named-after-two-runs").await;
+    let folder = CopiedLate::new(scratch.path().join("Backups"));
+    let bytes = backup_of(&library).await;
+
+    keep_copy_at(&library, &Fixed(&folder), FIRST_RUN_MS, &bytes).unwrap();
+    let on_its_way = folder.on_its_way.take();
+    folder.is_slow.set(false);
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + TWO_MINUTES_MS);
+    folder.on_its_way.replace(on_its_way);
+    let arrived = folder.arrive();
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS / 2);
+
+    let copies = library.record().before_restore;
+    assert!(
+        copies
+            .iter()
+            .any(|kept| kept.place == BackupPlace::HomeBackups && kept.file == arrived)
+    );
+}

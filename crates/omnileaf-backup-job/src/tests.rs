@@ -2541,6 +2541,7 @@ fn sample_record() -> BackupRecord {
         size: Some(size),
         digest: Some(digest.to_owned()),
         travelled: false,
+        begun_ms: None,
     };
     let failed_at_ms = FIRST_RUN_MS - DAY_MS;
     BackupRecord {
@@ -3018,6 +3019,7 @@ fn unfinished(file: String, bytes: &[u8]) -> crate::KeptBackup {
         size: Some(bytes.len() as u64),
         digest: Some(blake3::hash(bytes).to_hex().to_string()),
         travelled: false,
+        begun_ms: None,
     }
 }
 
