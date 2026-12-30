@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 
+import { MEDIUM_MIN_WIDTH } from "./fixtures.ts";
+
 const LARGEST_ICON_PX = 32;
 const WIDEST_ICON_GAP_PX = 24;
 const ROW_SLACK_PX = 8;
@@ -8,10 +10,26 @@ const CENTRE_TOLERANCE_PX = 1;
 const NAME_LENGTH = 40;
 /** An icon is a line drawing, or a box the app masks into a shape. */
 const ICONS = "svg, [data-icon]";
+/** The icons the designs draw below their first line's centre on an Android phone, each with how far below. */
+const DRAWN_BELOW = [
+  {
+    icon: ':root[data-platform="android"] [data-slot="alert"] > [data-icon]',
+    px: 2,
+  },
+  {
+    icon: ':root[data-platform="android"] [data-slot="folder-guide-tree"] [data-icon]',
+    px: 2.5,
+  },
+  {
+    icon: ':root[data-platform="android"] p > :is([data-icon="info"], [data-icon="shield-check"])',
+    px: 2,
+  },
+];
+const DRAWN_TOLERANCE_PX = 0.5;
 const CONTROLS =
   "button, a, label, summary, [role=button], [role=checkbox], [role=link], [role=menuitem], [role=option], [role=radio], [role=switch], [role=tab]";
 
-/** Names each small icon leading a run of text that sits centred neither on the text's first line nor on the whole block of text beside it. */
+/** Names each small icon leading a run of text that sits centred neither on the text's first line nor on the whole block of text beside it, or away from where the designs draw it off that line. */
 export function iconsOffTheirLine(
   page: Page,
   excused?: string,
@@ -27,6 +45,8 @@ export function iconsOffTheirLine(
       nameLength,
       controls,
       icons,
+      drawnBelow,
+      drawnTolerance,
     }) => {
       const middleOf = (box: DOMRect): number => box.top + box.height / 2;
       const firstTextAfter = (icon: Element): Text | undefined => {
@@ -100,12 +120,17 @@ export function iconsOffTheirLine(
           const offBlock =
             middleOf(box) -
             middleOf(blockBeside(icon, text).getBoundingClientRect());
-          if (Math.abs(offLine) > tolerance && Math.abs(offBlock) > tolerance) {
+          const drawn = drawnBelow.find((one) => icon.matches(one.icon));
+          const isOff =
+            drawn === undefined
+              ? Math.abs(offLine) > tolerance && Math.abs(offBlock) > tolerance
+              : Math.abs(offLine - drawn.px) > drawnTolerance;
+          if (isOff) {
             const words = (text.parentElement?.textContent ?? "")
               .trim()
               .slice(0, nameLength);
             problems.push(
-              `the icon before “${words}” sits ${offLine.toFixed(1)}px off its first line's centre`,
+              `the icon before “${words}” sits ${offLine.toFixed(1)}px off its first line's centre${drawn === undefined ? "" : `, drawn ${String(drawn.px)}px below it`}`,
             );
           }
         }
@@ -122,6 +147,9 @@ export function iconsOffTheirLine(
       nameLength: NAME_LENGTH,
       controls: CONTROLS,
       icons: ICONS,
+      drawnBelow:
+        (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH ? DRAWN_BELOW : [],
+      drawnTolerance: DRAWN_TOLERANCE_PX,
     },
   );
 }

@@ -12,7 +12,11 @@
   let { look }: { look: NativeGuideLook } = $props();
 </script>
 
-<ul aria-label={m.folder_guide_example()} class={["flex flex-col", look.tree]}>
+<ul
+  data-slot="folder-guide-tree"
+  aria-label={m.folder_guide_example()}
+  class={["flex flex-col", look.tree]}
+>
   {#each EXAMPLE_FOLDER as entry (entry.name)}
     <li class={["flex px-lg", look.treeRow]}>
       <div
