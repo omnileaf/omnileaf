@@ -4,12 +4,10 @@ import {
   expect,
   fakeAppInfo,
   LARGEST_TEXT_SCALE,
-  MEDIUM_MIN_WIDTH,
   setTextScale,
   sidewaysOverflow,
   test,
   tokenColour,
-  viewportOf,
 } from "./fixtures.ts";
 
 test.use({
@@ -31,14 +29,7 @@ test("lists only the permissions of features iOS has, at every width", async ({
   await expect(rows.filter({ hasText: "Camera" })).toHaveCount(0);
 });
 
-test.describe("the Permissions page on an iPhone", () => {
-  test.beforeEach(({ page }) => {
-    test.skip(
-      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-      "iPads keep the outlined list",
-    );
-  });
-
+test.describe("the Permissions page on an iPhone and an iPad", () => {
   test("sets the permissions on a white plate over the grey ground, and iOS's Settings on its own", async ({
     page,
   }) => {

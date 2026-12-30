@@ -10,15 +10,10 @@
   import { onMount } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import {
-    IOS_ROW_SUBTITLE_TYPE,
-    IOS_ROW_TITLE_TYPE,
-    ROW_TITLE_TYPE,
-  } from "#lib/components/ui/item/looks.ts";
+  import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { commands, type NotificationAccess } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -32,7 +27,7 @@
     type PermissionRow,
     STATE_LABELS,
   } from "#lib/permissions/permission-row.ts";
-  import PermissionsOnIphone from "#lib/permissions/PermissionsOnIphone.svelte";
+  import PermissionsOnIos from "#lib/permissions/PermissionsOnIos.svelte";
   import { FLUSH_LIST, FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
@@ -57,7 +52,6 @@
   let { data }: PageProps = $props();
 
   const android = androidListLook();
-  const iosPhone = new IosPhone();
   const notices = getNotices();
   let access: NotificationAccess | undefined = $state();
 
@@ -133,18 +127,13 @@
     <span
       class={[
         "desktop:text-callout",
-        android.isOn ? ANDROID_LABEL : ["font-semibold", IOS_ROW_TITLE_TYPE],
+        android.isOn ? ANDROID_LABEL : "font-semibold",
       ]}
     >
       {row.label}
     </span>
     {#if row.description !== undefined}
-      <span
-        class={[
-          "text-muted",
-          android.isOn ? ANDROID_LINE : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
-        ]}
-      >
+      <span class={["text-muted", android.isOn ? ANDROID_LINE : "text-detail"]}>
         {row.description}
       </span>
     {/if}
@@ -201,10 +190,7 @@
           <Settings size={ICON_SIZE} />
         </span>
         <span
-          class={[
-            "grow basis-permission-reason font-semibold android:font-regular desktop:text-callout",
-            IOS_ROW_TITLE_TYPE,
-          ]}
+          class="grow basis-permission-reason font-semibold android:font-regular desktop:text-callout"
         >
           {label}
         </span>
@@ -225,10 +211,10 @@
   />
 {/snippet}
 
-{#if iosPhone.isOn}
+{#if data.appInfo.platform === "ios"}
   <GroupedGround>
     {@render heading()}
-    <PermissionsOnIphone
+    <PermissionsOnIos
       {rows}
       {settingsLabel}
       onOpenSettings={openSystemSettings}
