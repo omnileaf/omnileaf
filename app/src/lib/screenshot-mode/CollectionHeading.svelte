@@ -234,11 +234,11 @@
     ]}
   >
     <div
-      class="col-start-1 row-start-1 flex flex-wrap items-baseline gap-x-title-count heading-two-rows:contents in-toolbar:flex-nowrap in-toolbar:min-inline-none"
+      class="col-start-1 row-start-1 flex flex-wrap items-baseline gap-x-title-count heading-two-rows:contents in-toolbar:flex-nowrap in-toolbar:min-inline-none in-toolbar:max-medium:flex in-toolbar:max-medium:flex-col in-toolbar:max-medium:items-start in-toolbar:max-medium:gap-none"
     >
       <div
         class={[
-          "heading-two-rows:order-1 heading-stacked:basis-full in-toolbar:min-inline-none",
+          "heading-two-rows:order-1 heading-stacked:basis-full in-toolbar:min-inline-none in-toolbar:max-medium:max-inline-full",
           attention !== undefined && "flex items-center",
         ]}
       >
@@ -252,7 +252,7 @@
       {#if count !== undefined}
         <div
           class={[
-            "heading-two-rows:order-4 heading-crowded:basis-full in-toolbar:min-inline-none",
+            "heading-two-rows:order-4 heading-crowded:basis-full in-toolbar:min-inline-none in-toolbar:max-medium:max-inline-full",
             !stacksUnderTitle && TWO_ROW_START_INSET,
           ]}
         >
@@ -262,7 +262,7 @@
     </div>
     <div
       aria-hidden="true"
-      class="hidden heading-two-rows:order-3 heading-two-rows:block heading-two-rows:basis-full"
+      class="hidden heading-two-rows:order-3 heading-two-rows:block heading-two-rows:basis-full in-toolbar:max-medium:hidden"
     ></div>
     {#if showsLabel}
       <div
