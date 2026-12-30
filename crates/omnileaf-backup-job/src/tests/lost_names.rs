@@ -1,7 +1,10 @@
-use super::*;
+use super::{
+    late_names::{CopiedLate, TWO_MINUTES_MS, WrittenLate},
+    *,
+};
 
 /// Undoes the rename of `name`, as a power cut does before the folder is written to storage.
-fn lose_name(folder: &Path, name: &str) -> PathBuf {
+pub(super) fn lose_name(folder: &Path, name: &str) -> PathBuf {
     let partial = folder.join(crate::names::partial_name(name));
     fs::rename(folder.join(name), &partial).unwrap();
     partial
@@ -278,4 +281,82 @@ async fn a_copy_made_before_a_restore_inside_the_app_gets_its_lost_name_again() 
 
     assert_eq!(copy.place, BackupPlace::InsideApp);
     assert_eq!(names_in(&inside), [copy.file]);
+}
+
+/// Has a run move a backup into `path` that an earlier one, still waited for there, was too slow to write, and gives the backup's name.
+pub(super) fn moved_out_while_waited_for(
+    library: &TestLibrary,
+    path: &Path,
+    homes: &dyn HomeFolders,
+) -> String {
+    let slow = WrittenLate::new(path.to_owned());
+    now_at(library, &Fixed(&slow), FIRST_RUN_MS);
+    now_at(library, homes, FIRST_RUN_MS + TWO_MINUTES_MS);
+    let (name, _) = recorded_in(library, BackupPlace::HomeBackups).swap_remove(0);
+    let partial = crate::names::partial_name(&name);
+    assert!(is_waited_for(library, &partial));
+    name
+}
+
+fn is_waited_for(library: &TestLibrary, file: &str) -> bool {
+    let waiting = library.record().unfinished;
+    waiting.iter().any(|kept| kept.file == file)
+}
+
+#[tokio::test]
+async fn a_recorded_backup_that_lost_its_name_to_another_file_outlives_an_earlier_write_of_it() {
+    let (library, scratch) = keeping_three("job-lost-name-waited-for").await;
+    let path = scratch.path().join("Backups");
+    let folder = ProviderFolder(path.clone());
+    let name = moved_out_while_waited_for(&library, &path, &Fixed(&folder));
+    let partial = lose_name(&path, &name);
+    let whole = fs::read(&partial).unwrap();
+    fs::write(path.join(&name), SAVED_MEANWHILE).unwrap();
+
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * TWO_MINUTES_MS);
+    let after_the_run = fs::read(&partial).ok();
+    fs::remove_file(path.join(&name)).unwrap();
+    run_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(after_the_run.as_ref(), Some(&whole));
+    assert_eq!(fs::read(path.join(&name)).unwrap(), whole);
+    assert!(!partial.exists());
+}
+
+#[tokio::test]
+async fn a_recorded_backup_that_cannot_be_named_now_outlives_an_earlier_write_of_it() {
+    let (library, scratch) = keeping_three("job-lost-name-busy-waited-for").await;
+    let path = scratch.path().join("Backups");
+    let folder = TakenMeanwhile::new(path.clone(), true);
+    let name = moved_out_while_waited_for(&library, &path, &Fixed(&folder));
+    let partial = lose_name(&path, &name);
+    let whole = fs::read(&partial).unwrap();
+    folder.is_name_taken.set(true);
+
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * TWO_MINUTES_MS);
+
+    assert_eq!(fs::read(&partial).ok(), Some(whole));
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.iter().any(|(kept, _)| *kept == name));
+}
+
+#[tokio::test]
+async fn a_copy_made_before_a_restore_that_lost_its_name_outlives_an_earlier_write_of_it() {
+    let (library, scratch) = keeping_three("copy-lost-name-waited-for").await;
+    let path = scratch.path().join("Backups");
+    let slow = CopiedLate::new(path.clone());
+    let folder = ProviderFolder(path.clone());
+    let bytes = backup_of(&library).await;
+    keep_copy_at(&library, &Fixed(&slow), FIRST_RUN_MS, &bytes).unwrap();
+    let name = slow.arrive();
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + TWO_MINUTES_MS);
+    assert!(is_waited_for(&library, &crate::names::partial_name(&name)));
+    let partial = lose_name(&path, &name);
+    fs::write(path.join(&name), SAVED_MEANWHILE).unwrap();
+
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * TWO_MINUTES_MS);
+
+    assert_eq!(fs::read(&partial).ok(), Some(bytes));
+    let copies = library.record().before_restore;
+    assert!(copies.iter().any(|kept| kept.file == name));
 }

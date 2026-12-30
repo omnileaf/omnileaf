@@ -874,7 +874,7 @@ impl Run<'_> {
         self.record.unfinished.push(unfinished.clone());
     }
 
-    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record unless that name is to be deleted too, one that cannot be read now or may still arrive waits for a later run, and one that is gone or another's by now is forgotten; only an automatic run does this, so a restore never waits for it.
+    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record unless that name is to be deleted too, one that cannot be read now or may still arrive waits for a later run, and one that is gone or another's by now is forgotten; the file of a recorded backup or safety copy is never deleted here, also while it lies under its unfinished name and its own does not hold it whole; only an automatic run does this, so a restore never waits for it.
     fn settle_unfinished(&mut self, target: &Target<'_>) {
         let given_up: Vec<KeptBackup> = self
             .record
@@ -883,12 +883,22 @@ impl Run<'_> {
             .filter(|kept| name_of_partial(&kept.file).is_none())
             .cloned()
             .collect();
+        let recorded: Vec<KeptBackup> = self
+            .record
+            .written
+            .iter()
+            .chain(&self.record.before_restore)
+            .flat_map(|kept| [kept.partial(), kept.clone()])
+            .collect();
         let mut named = Vec::new();
         self.record
             .forget_unfinished(target.place, target.tree.as_deref(), |kept| {
-                let is_left = is_left_unfinished(kept, target, self.is_waited_for)
+                let found = find_named(kept, target, self.is_waited_for);
+                let is_recorded = !matches!(found, Named::Whole(_))
+                    && recorded.iter().any(|file| file.is_the_file_of(kept));
+                let is_left = is_left_unfinished(kept, target, is_recorded, self.is_waited_for)
                     || kept.may_still_arrive(self.making.now_ms);
-                match find_named(kept, target, self.is_waited_for) {
+                match found {
                     Named::Whole(backup)
                         if given_up.iter().any(|copy| copy.is_the_file_of(&backup)) =>
                     {
@@ -1038,10 +1048,11 @@ impl Run<'_> {
     }
 }
 
-/// Whether an unfinished file still needs a later run: one listed and still this app's is deleted here, unless a restore waits; one the folder says it did not delete waits even when it is gone, since a slow rename may just have named it.
+/// Whether an unfinished file still needs a later run: one listed and still this app's is deleted here, unless a restore waits or it is a recorded backup's own file, which waits only for the name it lost; one the folder says it did not delete waits even when it is gone, since a slow rename may just have named it.
 fn is_left_unfinished(
     kept: &KeptBackup,
     target: &Target<'_>,
+    is_recorded: bool,
     is_waited_for: &dyn Fn() -> bool,
 ) -> bool {
     if !target.lists(&kept.file) {
@@ -1051,6 +1062,7 @@ fn is_left_unfinished(
         return true;
     }
     let ours = match kept.find_in(target.folder) {
+        Found::AsWritten(_) if is_recorded => return name_of_partial(&kept.file).is_some(),
         Found::AsWritten(held) => held,
         Found::Another(held) => match is_cut_backup(kept, &held, target.folder) {
             Ok(true) => held,

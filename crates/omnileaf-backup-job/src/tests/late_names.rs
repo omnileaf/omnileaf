@@ -3,14 +3,14 @@ use std::cell::RefCell;
 use super::*;
 
 /// Renames by copying, slower than the run waits: the partial can be deleted meanwhile, and the copy arrives under its name later.
-struct CopiedLate {
+pub(super) struct CopiedLate {
     inner: ProviderFolder,
     is_slow: Cell<bool>,
     on_its_way: RefCell<Option<(String, Vec<u8>)>>,
 }
 
 impl CopiedLate {
-    fn new(folder: PathBuf) -> Self {
+    pub(super) fn new(folder: PathBuf) -> Self {
         Self {
             inner: ProviderFolder(folder),
             is_slow: Cell::new(true),
@@ -18,7 +18,7 @@ impl CopiedLate {
         }
     }
 
-    fn arrive(&self) -> String {
+    pub(super) fn arrive(&self) -> String {
         let (name, bytes) = self.on_its_way.take().unwrap();
         fs::write(self.inner.0.join(&name), bytes).unwrap();
         self.is_slow.set(false);
@@ -230,14 +230,14 @@ async fn a_cut_file_that_cannot_be_read_again_waits_for_a_later_run() {
 }
 
 /// Writes half of each file only after the run gave up on it, as a slow provider does, and lists nothing until then.
-struct WrittenLate {
+pub(super) struct WrittenLate {
     inner: ProviderFolder,
     is_slow: Cell<bool>,
     on_their_way: RefCell<Vec<(String, Vec<u8>)>>,
 }
 
 impl WrittenLate {
-    fn new(folder: PathBuf) -> Self {
+    pub(super) fn new(folder: PathBuf) -> Self {
         fs::create_dir_all(&folder).unwrap();
         Self {
             inner: ProviderFolder(folder),
@@ -286,7 +286,7 @@ impl BackupFolder for WrittenLate {
     }
 }
 
-const TWO_MINUTES_MS: i64 = 2 * 60 * 1000;
+pub(super) const TWO_MINUTES_MS: i64 = 2 * 60 * 1000;
 
 #[tokio::test]
 async fn a_file_written_after_its_run_gave_up_is_deleted_by_the_next() {
