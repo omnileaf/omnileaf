@@ -276,7 +276,7 @@ function cardHeader(page: Page): Locator {
 }
 
 function hint(page: Page): Locator {
-  return page.locator("[data-up-next] section > p");
+  return page.locator("[data-up-next] section > div > p");
 }
 
 async function waitFrames(page: Page, frames: number): Promise<void> {
