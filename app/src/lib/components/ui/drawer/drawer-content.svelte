@@ -15,7 +15,11 @@
   import { closesOnBackFollowedBy } from "#lib/navigation/overlay-back.ts";
   import { SheetBackPreview } from "#lib/navigation/sheet-back-preview.svelte.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
-  import { ownFormMark, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    keepsPhoneForm as isPageInPhoneForm,
+    ownFormMark,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -133,6 +137,8 @@
     isPhoneOnItsSide ? "android" : phoneOf(platform, width.current),
   );
   const isAndroidPhone = $derived(phone === "android");
+  const isIphoneOnItsSide = $derived(phone === "ios" && isPageInPhoneForm());
+  let wasIphoneOnItsSide: boolean | undefined;
   const readerSheet = $derived(
     readerStops === true && (phone === "android" || phone === "ios"),
   );
@@ -157,8 +163,18 @@
           readerViewport.height,
           readerHeader,
           readerBodyMinimum,
+          isIphoneOnItsSide,
         ),
   );
+
+  /** A phone turned under a finger leaves the drag's height behind in the other form's measure. */
+  function endDragOnTurn(): void {
+    if (wasIphoneOnItsSide !== isIphoneOnItsSide) {
+      wasIphoneOnItsSide = isIphoneOnItsSide;
+      readerDrag.cancelled();
+    }
+  }
+  $effect.pre(endDragOnTurn);
 
   function observeReaderHeader(sheet: HTMLElement): () => void {
     const header = sheet.querySelector<HTMLElement>(`[${SHEET_DRAG_ZONE}]`);

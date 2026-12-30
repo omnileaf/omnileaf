@@ -3,6 +3,8 @@ import { touchResponse } from "#lib/haptics/touch-response.ts";
 import { dragStartFrom } from "./drag.ts";
 
 const STOP_SHARES = [0.3, 0.54, 0.74] as const;
+/** A phone on its side is too low for a sheet of half its height to show more than a row. */
+const STOP_SHARES_ON_ITS_SIDE = [0.54, 0.86, 0.86] as const;
 const MEDIUM_STOP = 1;
 const DISMISS_BELOW_LOW_SHARE = 0.08;
 
@@ -16,14 +18,16 @@ export function readerSheetSizes(
   viewport: number,
   header: number,
   minimumBody: number,
+  isOnItsSide = false,
 ): ReaderSheetSizes {
+  const shares = isOnItsSide ? STOP_SHARES_ON_ITS_SIDE : STOP_SHARES;
   const floor = Math.min(viewport, header + minimumBody);
-  const stops = STOP_SHARES.map((share) => Math.max(floor, viewport * share));
+  const stops = shares.map((share) => Math.max(floor, viewport * share));
   return {
     stops,
     floor,
     dismissBelow:
-      Math.max(floor, viewport * STOP_SHARES[0]) -
+      Math.max(floor, viewport * shares[0]) -
       viewport * DISMISS_BELOW_LOW_SHARE,
   };
 }
