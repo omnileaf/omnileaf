@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { brokenWords } from "./broken-words.ts";
 import {
+  type Box,
   boxesOverlap,
   boxOf,
   DEFAULT_BACKEND,
@@ -42,6 +43,7 @@ const UPRIGHT = { width: 390, height: 844 };
 const ON_ITS_SIDE = { width: 844, height: 390 };
 const SMALL = { width: 667, height: 375 };
 const SIZES = [ON_ITS_SIDE, { width: 932, height: 430 }, SMALL];
+const SMALLEST = { width: 568, height: 320 };
 const TEXT_SCALES = [1, LARGEST_TEXT_SCALE];
 const TABS = ["Page", "Controls", "Session", "Notes"] as const;
 const NOTCH = 59;
@@ -172,6 +174,79 @@ async function expectAboveKeyboard(part: Locator): Promise<void> {
     .toBe(true);
 }
 
+/** Boxes the part of an element in sight, which leaves out what its scrolling ancestors cut off. */
+function boxInSight(part: Locator): Promise<Box> {
+  return part.evaluate((element) => {
+    let { left, top, right, bottom } = element.getBoundingClientRect();
+    for (
+      let holder = element.parentElement;
+      holder !== null && holder !== document.body;
+      holder = holder.parentElement
+    ) {
+      const { display, overflowY } = getComputedStyle(holder);
+      if (display !== "contents" && overflowY !== "visible") {
+        const cut = holder.getBoundingClientRect();
+        left = Math.max(left, cut.left);
+        top = Math.max(top, cut.top);
+        right = Math.min(right, cut.right);
+        bottom = Math.min(bottom, cut.bottom);
+      }
+    }
+    return {
+      x: left,
+      y: top,
+      width: Math.max(0, right - left),
+      height: Math.max(0, bottom - top),
+    };
+  });
+}
+
+/** Tells what is wrong with Jump to page over the keyboard: parts drawn over each other, cut off, or under it. */
+async function jumpFaults(dialog: Locator): Promise<string[]> {
+  const { height } = viewportOf(dialog.page());
+  const kept = {
+    title: dialog.getByRole("heading", { name: "Jump to page" }),
+    Cancel: dialog.getByRole("button", { name: "Cancel" }),
+    Jump: dialog.getByRole("button", { name: "Jump", exact: true }),
+    field: dialog.getByRole("textbox", { name: "Page number" }),
+  };
+  const mayScroll = {
+    label: dialog.locator("label"),
+    hint: dialog.getByText(/^Enter a whole page number/u).first(),
+  };
+  const faults: string[] = [];
+  const seen: [string, Box][] = [];
+  for (const [name, part] of Object.entries(kept)) {
+    const whole = await boxOf(part);
+    const box = await boxInSight(part);
+    if (
+      whole.height - box.height > 1 ||
+      whole.width - box.width > 1 ||
+      whole.y < 0 ||
+      whole.y + whole.height > height - KEYBOARD
+    ) {
+      faults.push(`${name} is cut off`);
+    }
+    seen.push([name, box]);
+  }
+  for (const [name, part] of Object.entries(mayScroll)) {
+    const whole = await boxOf(part);
+    const box = await boxInSight(part);
+    if (box.height > 1 && whole.height - box.height > 1) {
+      faults.push(`${name} is cut through`);
+    }
+    seen.push([name, box]);
+  }
+  for (const [index, [name, box]] of seen.entries()) {
+    for (const [other, otherBox] of seen.slice(index + 1)) {
+      if (boxesOverlap(box, otherBox)) {
+        faults.push(`${name} is over ${other}`);
+      }
+    }
+  }
+  return faults;
+}
+
 async function expectReached(row: Locator): Promise<void> {
   await row.scrollIntoViewIfNeeded();
   await framesPassed(row.page());
@@ -184,6 +259,35 @@ async function expectReached(row: Locator): Promise<void> {
 }
 
 test.describe("an iPhone on its side", { tag: "@native" }, () => {
+  for (const size of [SMALL, SMALLEST]) {
+    test.describe(`Jump to page over the keyboard at ${named(size)}`, () => {
+      test.use({ viewport: size });
+
+      for (const scale of TEXT_SCALES) {
+        test(`draws nothing over anything else at ${percent(scale)}`, async ({
+          page,
+        }) => {
+          await setTextScale(page, scale);
+          await openPaged(page);
+          const dialog = await openJump(page);
+          await settle(dialog);
+
+          await showKeyboard(page, KEYBOARD);
+          await expect.poll(() => jumpFaults(dialog)).toEqual([]);
+          await expect(
+            dialog.getByRole("textbox", { name: "Page number" }),
+          ).toBeFocused();
+
+          await dialog
+            .getByRole("button", { name: "Jump", exact: true })
+            .click();
+          await expect(dialog.getByRole("alert")).not.toBeEmpty();
+          await expect.poll(() => jumpFaults(dialog)).toEqual([]);
+        });
+      }
+    });
+  }
+
   for (const size of SIZES) {
     test.describe(`at ${named(size)}`, () => {
       test.use({ viewport: size });

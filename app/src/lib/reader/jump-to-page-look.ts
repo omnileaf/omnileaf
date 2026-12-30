@@ -12,6 +12,7 @@ export interface JumpToPageLook {
   readonly title: string;
   readonly form: string;
   readonly field: string;
+  readonly holder: string;
   readonly input: string;
   readonly wholeRow: string;
   readonly underTheField: string;
@@ -24,6 +25,8 @@ export interface JumpToPageLook {
   readonly isOutlined: boolean;
   /** Whether title, field and buttons scroll as one, to be placed over the keyboard together. */
   readonly scrollsAsOne: boolean;
+  /** Whether label and hint scroll under the title and the buttons, which stay, and wait out of sight where only the field fits. */
+  readonly scrollsUnderTheTitle: boolean;
 }
 
 const STACKED: JumpToPageLook = {
@@ -32,6 +35,7 @@ const STACKED: JumpToPageLook = {
   title: "font-bold text-dialog-title max-medium:text-sheet-title",
   form: "flex flex-col gap-lg overflow-y-auto p-xs",
   field: "flex flex-col gap-xs",
+  holder: "contents",
   input: "",
   wholeRow: "",
   underTheField: "",
@@ -41,6 +45,7 @@ const STACKED: JumpToPageLook = {
   submit: "",
   isOutlined: false,
   scrollsAsOne: false,
+  scrollsUnderTheTitle: false,
 };
 
 const ANDROID_TABLET: JumpToPageLook = {
@@ -65,6 +70,7 @@ const ANDROID_PHONE: JumpToPageLook = {
 
 /** The buttons stand beside the field and the margins shrink while typing, since the keyboard leaves a phone on its side little more than one row. */
 const ON_ITS_SIDE: JumpToPageLook = {
+  ...STACKED,
   sheet: "medium:keyboard-shown:pbs-2xl medium:keyboard-shown:pbe-xs",
   content: "flex flex-col gap-sm overflow-y-auto",
   title: "font-bold text-sheet-title",
@@ -81,17 +87,24 @@ const ON_ITS_SIDE: JumpToPageLook = {
   scrollsAsOne: true,
 };
 
+const SQUEEZED = "iphone-side:min-block-squeezed-button iphone-side:py-none";
+
 /** On its side the buttons stand in the title's row and the field scrolls under them, since iOS lays its keyboard over the sheet without shortening the window. */
 const IPHONE: JumpToPageLook = {
   ...STACKED,
   sheet:
     "iphone-side:mbe-keyboard iphone-side:max-block-over-keyboard iphone-side:overflow-hidden iphone-side:pbe-sheet-foot-over-keyboard",
   content:
-    "contents iphone-side:grid iphone-side:grid-cols-jump-to-page iphone-side:items-center iphone-side:gap-md iphone-side:min-block-none",
-  title: `${STACKED.title} iphone-side:col-start-1 iphone-side:row-start-1`,
+    "contents iphone-side:-mbs-keyboard-squeeze iphone-side:grid iphone-side:grid-cols-jump-to-page iphone-side:items-center iphone-side:gap-squeezed-gap iphone-side:min-block-none",
+  title: `${STACKED.title} iphone-side:col-start-1 iphone-side:row-start-1 iphone-side:text-sheet-title-over-keyboard`,
   form: `${STACKED.form} iphone-side:contents`,
-  field: `${STACKED.field} iphone-side:col-span-2 iphone-side:row-start-2 iphone-side:overflow-y-auto iphone-side:p-xs`,
+  field: `${STACKED.field} iphone-side:col-span-2 iphone-side:row-start-2 iphone-side:self-stretch iphone-side:overflow-y-auto iphone-side:p-xs iphone-side:min-block-none`,
+  holder: "flex flex-none flex-col justify-center",
+  input: "iphone-side:py-squeezed-field",
   actions: `${STACKED.actions} iphone-side:col-start-2 iphone-side:row-start-1 iphone-side:flex-nowrap`,
+  cancel: SQUEEZED,
+  submit: SQUEEZED,
+  scrollsUnderTheTitle: true,
 };
 
 export function jumpToPageLook(

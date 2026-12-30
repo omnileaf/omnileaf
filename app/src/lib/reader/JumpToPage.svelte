@@ -19,6 +19,7 @@
   } from "#lib/components/ui/outlined-field/index.ts";
   import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
+  import { keepsFieldWhole } from "#lib/page/field-room.ts";
   import {
     followKeyboard,
     showsFieldOverKeyboard,
@@ -182,7 +183,10 @@
         {m.reader_jump_to_page()}
       </DialogTitle>
       <form class={look.form} onsubmit={submit}>
-        <div class={look.field}>
+        <div
+          {@attach look.scrollsUnderTheTitle && keepsFieldWhole}
+          class={look.field}
+        >
           {#if look.isOutlined}
             <OutlinedField
               label={m.reader_jump_page_number()}
@@ -201,7 +205,9 @@
             >
               {m.reader_jump_page_number()}
             </label>
-            {@render pageInput([FIELD, look.input])}
+            <div class={look.holder}>
+              {@render pageInput([FIELD, look.input])}
+            </div>
           {/if}
           <p
             id="{id}-range"
