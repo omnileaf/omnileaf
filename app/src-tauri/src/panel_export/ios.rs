@@ -7,7 +7,7 @@ use std::{
 use omnileaf_panel_export::Preview;
 use tauri::{AppHandle, Runtime, Window};
 
-use super::PanelExportOutcome;
+use super::{LeftOverShare, PanelExportOutcome};
 
 pub(super) fn pick(
     _window: &Window<impl Runtime>,
@@ -36,8 +36,15 @@ pub(super) fn share(
     _app: &AppHandle<impl Runtime>,
     _preview: Arc<Preview>,
     _name: &str,
+    _book: &str,
 ) -> Ready<PanelExportOutcome> {
     ready(PanelExportOutcome::Unavailable)
+}
+
+pub(super) fn left_over_shares(
+    _app: &AppHandle<impl Runtime>,
+) -> Ready<Option<Vec<LeftOverShare>>> {
+    ready(Some(Vec::new()))
 }
 
 pub(super) fn end_shares(_app: &AppHandle<impl Runtime>) {}

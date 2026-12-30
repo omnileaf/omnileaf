@@ -87,9 +87,9 @@ pub fn adult_content(connection: &Connection) -> Result<Option<StoredAdultConten
     row.map(StoredAdultContent::try_from).transpose()
 }
 
-/// A book outside the catalog has no rating.
-pub fn book_rating(connection: &Connection, book: BookId) -> Result<BookRating, Error> {
-    let rating = connection
+/// None for a book outside the catalog.
+pub fn book_rating(connection: &Connection, book: BookId) -> Result<Option<BookRating>, Error> {
+    Ok(connection
         .prepare(BOOK_RATING)?
         .query_row([book.as_bytes()], |row| {
             Ok(BookRating {
@@ -97,8 +97,7 @@ pub fn book_rating(connection: &Connection, book: BookId) -> Result<BookRating, 
                 is_marked_adult: row.get("is_marked_adult")?,
             })
         })
-        .optional()?;
-    Ok(rating.unwrap_or_default())
+        .optional()?)
 }
 
 pub fn set_adult_content(

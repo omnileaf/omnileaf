@@ -743,6 +743,31 @@ test("comes back to the page's context through the older route when a native dri
   expect(switchedTo).toEqual([{ name: "NATIVE_APP" }, { name: "WEBVIEW_1" }]);
 });
 
+test("runs native steps inside native steps when a native driver knows only the older route", async () => {
+  let current = "WEBVIEW_1";
+  const server = await serve((route, response, body) => {
+    const isNewer = route.endsWith(" /session/nested/appium/context");
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "nested" });
+    } else if (isNewer && current === "NATIVE_APP") {
+      reply(response, 404, { error: "unknown command", message: "" });
+    } else if (route.startsWith("GET ")) {
+      reply(response, 200, current);
+    } else {
+      current = (JSON.parse(body) as { name: string }).name;
+      reply(response, 200, null);
+    }
+  });
+  const session = await Session.start(server, {});
+
+  const seen = await session.inNativeContext(async () => {
+    await session.inNativeContext(() => Promise.resolve());
+    return current;
+  });
+
+  expect([seen, current]).toEqual(["NATIVE_APP", "WEBVIEW_1"]);
+});
+
 test("goes on in the web view of the relaunched app once its page has loaded, not in the old one or a blank one", async () => {
   const oldPage = { id: "WEBVIEW_1", title: "Omnileaf" };
   const answers = [

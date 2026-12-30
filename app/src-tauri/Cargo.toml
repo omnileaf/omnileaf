@@ -36,6 +36,7 @@ os_info.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 specta.workspace = true
 specta-typescript.workspace = true
 tauri.workspace = true
@@ -51,7 +52,6 @@ webpki-roots.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_system_properties.workspace = true
-serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time"] }
 
@@ -101,7 +101,6 @@ omnileaf-system-bars.workspace = true
 omnileaf-testkit.workspace = true
 rusqlite.workspace = true
 semver.workspace = true
-serde_json.workspace = true
 tauri = { workspace = true, features = ["test"] }
 tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "test-util"] }
 

@@ -119,7 +119,7 @@ mod version_details;
 mod weighted_semaphore;
 mod windows_share;
 
-pub use adult_content::{AdultContent, AdultTreatment};
+pub use adult_content::{AdultContent, AdultTreatment, Veil};
 pub use app_info::{AppInfo, Platform, WindowBackdrop};
 pub use app_language::AppLanguage;
 pub use book_numbers::{BookKind, BookNumber, BookSection, NumberRange};

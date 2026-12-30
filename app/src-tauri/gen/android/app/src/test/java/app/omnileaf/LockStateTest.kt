@@ -411,6 +411,114 @@ class LockStateTest {
         assertEquals(false, covers)
     }
 
+    @Test
+    fun `is locked at once when the phone is put down during a trip through a screen Omnileaf opened itself`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(MINUTE_MS)
+        val whileOn = state.isLocked(isOn = true, LockAfter.IMMEDIATELY)
+
+        phoneIsPutDown()
+
+        assertEquals(listOf(false, true), listOf(whileOn, state.isLocked(isOn = true, LockAfter.IMMEDIATELY)))
+        assertEquals(true, state.returned(screen, isOn = true, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `counts the chosen delay from when the phone was put down during a trip through a screen Omnileaf opened itself`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(3 * MINUTE_MS)
+        phoneIsPutDown()
+        clock += MINUTE_MS - 1
+        val within = state.isLocked(isOn = true, LockAfter.ONE_MINUTE)
+        clock += 1
+
+        assertEquals(listOf(false, true), listOf(within, state.isLocked(isOn = true, LockAfter.ONE_MINUTE)))
+    }
+
+    @Test
+    fun `stays open when the phone is unlocked and the trip goes on within the chosen delay`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(MINUTE_MS)
+        phoneIsPutDown()
+        clock += MINUTE_MS - 1
+
+        val covers = state.returned(screen, isOn = true, LockAfter.ONE_MINUTE)
+
+        assertEquals(false, covers)
+    }
+
+    @Test
+    fun `counts from the first time the phone was put down during a trip`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(0)
+        phoneIsPutDown()
+        clock += MINUTE_MS - 1
+        phoneIsPutDown()
+        clock += 1
+
+        assertEquals(true, state.isLocked(isOn = true, LockAfter.ONE_MINUTE))
+    }
+
+    @Test
+    fun `gives a trip no more time for having the phone put down during it`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(20 * MINUTE_MS)
+        phoneIsPutDown()
+        clock += 10 * MINUTE_MS
+
+        assertEquals(true, state.isLocked(isOn = true, LockAfter.THIRTY_MINUTES))
+    }
+
+    @Test
+    fun `gives an own screen no allowance when the phone was put down and lit again before Android says that the app was left`() {
+        startedOpen()
+        state.openedOwnScreen()
+        phoneIsPutDown()
+        leaveFor(0)
+
+        assertEquals(true, state.isLocked(isOn = true, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `gives the next screen Omnileaf opens itself its allowance after the phone was put down during the last one`() {
+        startedOpen()
+        state.openedOwnScreen()
+        phoneIsPutDown()
+        leaveFor(0)
+        state.returned(screen, isOn = false, LockAfter.IMMEDIATELY)
+        state.openedOwnScreen()
+        leaveFor(MINUTE_MS)
+
+        assertEquals(false, state.isLocked(isOn = true, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `stays open when the phone is put down while the lock is off`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(0)
+
+        phoneIsPutDown()
+
+        assertEquals(false, state.isLocked(isOn = false, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `leaves an ordinary leave as it was when the phone is put down later`() {
+        startedOpen()
+        leaveFor(MINUTE_MS - 1)
+        phoneIsPutDown()
+        val within = state.isLocked(isOn = true, LockAfter.ONE_MINUTE)
+        clock += 1
+
+        assertEquals(listOf(false, true), listOf(within, state.isLocked(isOn = true, LockAfter.ONE_MINUTE)))
+    }
+
     @Test(timeout = LOOKING_LIMIT_MS)
     fun `never looks open to another thread between falling due and being unlocked`() {
         val phase = AtomicInteger()
@@ -595,6 +703,10 @@ class LockStateTest {
     private fun openedNextScreen() {
         state.returned(nextScreen, isOn = true, LockAfter.IMMEDIATELY)
         state.answered(nextScreen, ScreenLockAnswer.CONFIRMED)
+    }
+
+    private fun phoneIsPutDown() {
+        state.screenWentOff(isMaybeLate = false, isOn = true, LockAfter.IMMEDIATELY)
     }
 
     private fun leaveFor(ms: Long) {

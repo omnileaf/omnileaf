@@ -26,6 +26,18 @@ pub enum AdultTreatment {
     Hide,
 }
 
+/// How far the library keeps a book out of sight, least first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Veil {
+    Shown,
+    Blurred,
+    /// Left out of the library, its counts and search.
+    LeftOut,
+    /// Not in the library, whether it was taken out or never was in it.
+    Absent,
+}
+
 impl Default for AdultContent {
     fn default() -> Self {
         Self {
@@ -46,9 +58,15 @@ impl AdultContent {
         is_marked_adult || (self.counts_age_ratings && is_rated_adult)
     }
 
-    pub(crate) const fn veils(self, rating: BookRating) -> bool {
-        !matches!(self.treatment, AdultTreatment::Show)
-            && self.counts_as_adult(rating.is_rated_adult, rating.is_marked_adult)
+    pub(crate) const fn veil(self, rating: BookRating) -> Veil {
+        if !self.counts_as_adult(rating.is_rated_adult, rating.is_marked_adult) {
+            return Veil::Shown;
+        }
+        match self.treatment {
+            AdultTreatment::Show => Veil::Shown,
+            AdultTreatment::Blur => Veil::Blurred,
+            AdultTreatment::Hide => Veil::LeftOut,
+        }
     }
 
     pub(crate) const fn hides_adult(self) -> bool {

@@ -76,7 +76,7 @@ use crate::{
     SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesOverview,
     SeriesPage, SeriesVolume, ShareAddress, ShareLookup, StandInsAsked, StandInsFound,
     TreeStanding, UnreachableShare, UtcOffset, WriterCursor, WriterPage,
-    adult_content::{AdultSeen, AdultView},
+    adult_content::{AdultSeen, AdultView, Veil},
     android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
     catalog_turns::CatalogTurns,
@@ -508,12 +508,11 @@ pub(crate) struct BookToOpen {
     pub(crate) earlier_series: Vec<omnileaf_sync_proto::SeriesId>,
 }
 
-pub(crate) fn veils_book(
-    connection: &Connection,
-    book: BookId,
-) -> Result<bool, omnileaf_db::Error> {
-    let rating = book_rating(connection, book.0)?;
-    Ok(AdultSeen::stored_setting(connection)?.veils(rating))
+pub(crate) fn veil_of(connection: &Connection, book: BookId) -> Result<Veil, omnileaf_db::Error> {
+    let Some(rating) = book_rating(connection, book.0)? else {
+        return Ok(Veil::Absent);
+    };
+    Ok(AdultSeen::stored_setting(connection)?.veil(rating))
 }
 
 impl Library {
@@ -2605,35 +2604,22 @@ impl Library {
             .await?)
     }
 
-    /// Whether the library blurs or leaves out the book's series as 18+.
-    pub async fn is_veiled(&self, book: BookId) -> Result<bool, LibraryError> {
+    pub async fn veil(&self, book: BookId) -> Result<Veil, LibraryError> {
         Ok(self
             .store
             .database()
-            .read(move |connection| veils_book(connection, book))
+            .read(move |connection| veil_of(connection, book))
             .await?)
     }
 
-    /// Runs `veiled` once any write leaves one of the `watched` books blurred or left out as 18+, before that write's caller hears of it. It watches until there are none, so a book that already was belongs in none of them.
-    pub fn watch_for_veil(
+    /// Runs `look` after every write, before that write's caller hears of it, until it breaks off or another look takes its place. What it is handed answers how far a book is veiled by then, or None when that cannot be read.
+    pub fn watch_veils(
         &self,
-        watched: impl Fn() -> Vec<BookId> + Send + 'static,
-        veiled: impl Fn() + Send + 'static,
+        mut look: impl FnMut(&dyn Fn(BookId) -> Option<Veil>) -> ControlFlow<()> + Send + 'static,
     ) {
-        self.store.database().watch_commits(move |connection| {
-            let books = watched();
-            if books.is_empty() {
-                ControlFlow::Break(())
-            } else if books
-                .into_iter()
-                .any(|book| veils_book(connection, book).unwrap_or(true))
-            {
-                veiled();
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(())
-            }
-        });
+        self.store
+            .database()
+            .watch_commits(move |connection| look(&|book| veil_of(connection, book).ok()));
     }
 
     #[tracing::instrument(skip_all)]

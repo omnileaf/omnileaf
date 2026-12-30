@@ -6,6 +6,7 @@ import { pollUntil, type Session, xpath } from "./webdriver.ts";
 const PIN = "1234";
 const SYSTEM_TIMEOUT_MS = 30_000;
 const PROMPT_OPENS_MS = 5_000;
+const PIN_SHOWS_MS = 3_000;
 const NO_LOCK_SCREEN = "true";
 const PIN_ENTRY = xpath(
   "//*[@resource-id='com.android.systemui:id/lockPassword' or @resource-id='com.android.systemui:id/key_enter']",
@@ -33,6 +34,21 @@ export async function answerThePinOnTheNativeScreen(
 export async function answerThePin(session: Session): Promise<void> {
   await session.inNativeContext(() =>
     session.waitFor(PIN_ENTRY, SYSTEM_TIMEOUT_MS),
+  );
+  await typeThePin();
+}
+
+/** A phone that has only just woken can ignore the request for its PIN, so it is asked until the PIN shows. */
+export async function answerThePhonesPin(session: Session): Promise<void> {
+  await session.inNativeContext(() =>
+    pollUntil(
+      async () => {
+        await adbShell("wm", "dismiss-keyguard");
+        return session.findWithin(PIN_ENTRY, PIN_SHOWS_MS);
+      },
+      SYSTEM_TIMEOUT_MS,
+      "the phone's PIN",
+    ),
   );
   await typeThePin();
 }

@@ -3763,6 +3763,7 @@ version = "0.0.0"
 dependencies = [
  "jni 0.22.4",
  "omnileaf-engine",
+ "serde",
 ]
 
 [[package]]
