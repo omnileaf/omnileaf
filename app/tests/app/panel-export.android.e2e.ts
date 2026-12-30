@@ -9,7 +9,7 @@ import {
   adbFile,
   adbShell,
 } from "./android-settings.ts";
-import { answerThePin, unlockTheApp, withAppLock } from "./app-lock.ts";
+import { answerThePhonesPin, unlockTheApp, withAppLock } from "./app-lock.ts";
 import { restartAppAsAndroidWould } from "./app-in-background.ts";
 import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
 import {
@@ -630,8 +630,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
 
   async function unlockThePhone(): Promise<void> {
     await adbShell("input", "keyevent", "WAKEUP");
-    await adbShell("wm", "dismiss-keyguard");
-    await answerThePin(appSession());
+    await answerThePhonesPin(appSession());
     await pollUntil(
       async () =>
         PHONE_UNLOCKED.test(await adbShell("dumpsys", "trust"))
