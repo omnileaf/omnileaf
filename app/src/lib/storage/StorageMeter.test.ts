@@ -1,11 +1,16 @@
 import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
+
 import StorageMeter from "./StorageMeter.svelte";
+
+const PHONE = { width: 390, height: 844 };
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
@@ -143,5 +148,23 @@ test("leaves the free part out of the Android bar while nothing is free", async 
   expect(childOf(meter, 1).getBoundingClientRect().right).toBeCloseTo(
     meter.getBoundingClientRect().right,
     0,
+  );
+});
+
+test("draws Omnileaf's share of an iPhone's bar, and its legend dot, in the accent", async () => {
+  followCorePlatform("ios");
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(StorageMeter, { used: USED });
+
+  const accent = resolvedColour("var(--color-accent)", "backgroundColor");
+  const share = childOf(screen.getByRole("meter").element(), 0);
+  const dot = screen
+    .getByText("Omnileaf 1.4 GB")
+    .element()
+    .querySelector("[aria-hidden]");
+
+  expect(getComputedStyle(share).backgroundColor).toBe(accent);
+  expect(dot === null ? undefined : getComputedStyle(dot).backgroundColor).toBe(
+    accent,
   );
 });

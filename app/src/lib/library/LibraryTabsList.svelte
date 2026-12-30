@@ -379,7 +379,7 @@
               ? "relative z-drag-box rounded-android-md bg-android-container-low"
               : "relative z-drag-box rounded-card bg-card"),
           isLifted &&
-            (android.isOn
+            (android.isOn || ios.isOn
               ? "-translate-y-native-drag-lift scale-(--native-scale-drag-lift) shadow-native-dragged-row-lift"
               : "shadow-dialog"),
         ]}

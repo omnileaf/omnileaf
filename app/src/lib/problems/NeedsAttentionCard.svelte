@@ -11,6 +11,7 @@
   } from "#lib/components/ui/item/index.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -25,6 +26,13 @@
 
   const look = attentionLook(currentPlatform());
   const phone = new AndroidPhone();
+  const iosPhone = new IosPhone();
+  const badgeLook = $derived.by(() => {
+    if (phone.isOn) {
+      return "android-count";
+    }
+    return iosPhone.isOn ? "bar-count" : "count";
+  });
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
 </script>
 
@@ -65,9 +73,9 @@
           </ItemDescription>
         </ItemContent>
         <Badge
-          look={phone.isOn ? "android-count" : "count"}
+          look={badgeLook}
           aria-hidden="true"
-          class={["shrink-0", !phone.isOn && look.badge]}
+          class={["shrink-0", badgeLook === "count" && look.badge]}
         >
           {numbers.format(count)}
         </Badge>

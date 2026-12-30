@@ -7,8 +7,8 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   const ICON_SIZE = 20;
-  const COUNT_BADGE =
-    "absolute -inset-e-native-bar-badge-offset -inset-bs-native-bar-badge-offset inline-flex items-center justify-center rounded-full bg-native-bar-badge px-native-bar-badge-inline text-caption font-native-bar-badge text-native-on-bar-badge tabular-nums block-native-bar-badge min-inline-native-bar-badge";
+  const BADGE_PLACE =
+    "absolute -inset-e-native-bar-badge-offset -inset-bs-native-bar-badge-offset";
 
   let {
     count,
@@ -29,7 +29,7 @@
   onclick={onOpen}
 >
   <TriangleAlert aria-hidden="true" size={ICON_SIZE} />
-  <Badge look="count" aria-hidden="true" class={COUNT_BADGE}>
+  <Badge look="bar-count" aria-hidden="true" class={BADGE_PLACE}>
     {numbers.format(count)}
   </Badge>
 </Button>

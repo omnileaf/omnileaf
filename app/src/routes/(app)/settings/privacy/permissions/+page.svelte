@@ -123,7 +123,7 @@
     },
   ]);
   const rows = $derived(
-    data.appInfo.platform === "android"
+    data.appInfo.platform === "android" || data.appInfo.platform === "ios"
       ? commonRows
       : [...commonRows, ...additionalRows],
   );

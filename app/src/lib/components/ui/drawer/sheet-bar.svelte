@@ -69,7 +69,7 @@
       disabled={isActionDisabled}
       isBusy={isActionBusy}
       class={[
-        "col-start-3 row-start-1 justify-self-end px-md ios:backdrop-blur-none",
+        "col-start-3 row-start-1 justify-self-end px-md ios:backdrop-blur-none ios:max-medium:px-native-button-inline ios:max-medium:inline-auto ios:max-medium:min-inline-native-target",
         isActionPrimary &&
           "bg-native-button-primary text-native-on-button-primary shadow-none ios:disabled:bg-native-bar-button ios:disabled:text-native-on-button-disabled",
       ]}
