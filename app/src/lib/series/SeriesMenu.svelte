@@ -85,6 +85,7 @@
         {...props}
         {@attach isAndroidPhone && showsTopBarTouchPress}
         look="icon"
+        data-menu-opens="edit-details"
         aria-label={m.series_book_more({ title })}
         class={[
           menuChip(platform, width.current, placement),
