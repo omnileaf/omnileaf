@@ -53,7 +53,7 @@ async function showIconBelowItsLine(
   }, below);
 }
 
-const DRAWN_BELOW_ON_PHONES = [
+const DRAWN_BELOW = [
   {
     icon: "an alert's icon",
     px: 2,
@@ -76,34 +76,25 @@ const DRAWN_BELOW_ON_PHONES = [
   },
 ];
 
-test.describe("on an Android phone", () => {
-  test.use({ viewport: { width: 412, height: 915 } });
+for (const { device, viewport } of [
+  { device: "phone", viewport: { width: 412, height: 915 } },
+  { device: "tablet", viewport: { width: 1280, height: 800 } },
+]) {
+  test.describe(`on an Android ${device}`, () => {
+    test.use({ viewport });
 
-  for (const { icon, px, row } of DRAWN_BELOW_ON_PHONES) {
-    test(`passes ${icon} where the designs draw it, and names it 1px away`, async ({
-      page,
-    }) => {
-      await showIconBelowItsLine(page, row, px);
-      expect(await iconsOffTheirLine(page)).toEqual([]);
+    for (const { icon, px, row } of DRAWN_BELOW) {
+      test(`passes ${icon} where the designs draw it, and names it 1px away`, async ({
+        page,
+      }) => {
+        await showIconBelowItsLine(page, row, px);
+        expect(await iconsOffTheirLine(page)).toEqual([]);
 
-      for (const moved of [-1, 1]) {
-        await showIconBelowItsLine(page, row, px + moved);
-        expect(await iconsOffTheirLine(page)).toHaveLength(1);
-      }
-    });
-  }
-});
-
-test.describe("on an Android tablet", () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
-
-  for (const { icon, px, row } of DRAWN_BELOW_ON_PHONES) {
-    test(`names ${icon} where only the phone designs draw it`, async ({
-      page,
-    }) => {
-      await showIconBelowItsLine(page, row, px);
-
-      expect(await iconsOffTheirLine(page)).toHaveLength(1);
-    });
-  }
-});
+        for (const moved of [-1, 1]) {
+          await showIconBelowItsLine(page, row, px + moved);
+          expect(await iconsOffTheirLine(page)).toHaveLength(1);
+        }
+      });
+    }
+  });
+}

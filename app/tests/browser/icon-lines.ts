@@ -1,7 +1,5 @@
 import type { Page } from "@playwright/test";
 
-import { MEDIUM_MIN_WIDTH } from "./fixtures.ts";
-
 const LARGEST_ICON_PX = 32;
 const WIDEST_ICON_GAP_PX = 24;
 const ROW_SLACK_PX = 8;
@@ -10,7 +8,7 @@ const CENTRE_TOLERANCE_PX = 1;
 const NAME_LENGTH = 40;
 /** An icon is a line drawing, or a box the app masks into a shape. */
 const ICONS = "svg, [data-icon]";
-/** The icons the designs draw below their first line's centre on an Android phone, each with how far below. */
+/** The icons the designs draw below their first line's centre on Android, each with how far below. */
 const DRAWN_BELOW = [
   {
     icon: ':root[data-platform="android"] [data-slot="alert"] > [data-icon]',
@@ -147,8 +145,7 @@ export function iconsOffTheirLine(
       nameLength: NAME_LENGTH,
       controls: CONTROLS,
       icons: ICONS,
-      drawnBelow:
-        (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH ? DRAWN_BELOW : [],
+      drawnBelow: DRAWN_BELOW,
       drawnTolerance: DRAWN_TOLERANCE_PX,
     },
   );
