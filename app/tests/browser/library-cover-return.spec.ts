@@ -437,6 +437,7 @@ test.describe("when two Library groups show the same series", () => {
   test("returns to the activated copy, even if another group has the same cover", async ({
     page,
   }) => {
+    await holdScriptedAnimations(page);
     await page.goto("/");
     const copies = page.locator(`main a[href='${SERIES}'][data-pickable-link]`);
     await expect(copies).toHaveCount(2);
@@ -462,6 +463,13 @@ test.describe("when two Library groups show the same series", () => {
 
     await expect(chosen).toBeFocused();
     await expect(page.locator(FLIGHT)).toBeVisible();
+    await expect(photo).toHaveCSS("visibility", "hidden");
+    await expect(
+      page
+        .getByRole("region", { name: AUTHORS[0] })
+        .locator(`a[href='${SERIES}'] img`)
+        .first(),
+    ).toHaveCSS("visibility", "visible");
   });
 });
 
