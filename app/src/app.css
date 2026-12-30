@@ -2665,7 +2665,7 @@
 @utility reader-between-bars {
   max-block-size: calc(
     100dvh - var(--reader-bars-height) - var(--spacing-reader-bar-top) -
-      var(--spacing-reader-bar-bottom) - var(--spacing-lg)
+      var(--spacing-reader-bar-bottom) - var(--spacing-md)
   );
   overflow-y: auto;
   overscroll-behavior: contain;
