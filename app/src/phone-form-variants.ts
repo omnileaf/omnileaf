@@ -1,6 +1,7 @@
 import plugin from "tailwindcss/plugin";
 
-const IN_PHONE_FORM = ":where([data-phone-form], [data-phone-form] *)";
+const IN_PHONE_FORM =
+  ":where([data-phone-form], [data-phone-form] :not([data-own-form], [data-own-form] *))";
 const PASSED_BY_A_TURNED_PHONE = ["medium", "expanded"] as const;
 
 /** The stylesheet's width variants, which read a page held in the phone's form as narrow however wide it is, and keep the place in the cascade Tailwind gives them. */

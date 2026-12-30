@@ -5,12 +5,23 @@ import type { Plugin } from "vite";
 import { ON_THE_CLIENT_BUILD } from "./client-build.ts";
 import { closingOf, selectorList } from "./css-selectors.ts";
 
-/** The pages an iPhone on its side keeps in the phone's form, and the layout around them. */
-export const PAGES_IN_PHONE_FORM: readonly string[] = [
-  "/src/routes/+layout.svelte",
-];
+type FormPlatform = "android" | "ios";
 
-const IN_PHONE_FORM = ":where([data-phone-form],[data-phone-form] *)";
+/** The pages each platform keeps in the phone's form in a wider window, and the layouts around them. */
+export const PAGES_IN_PHONE_FORM: Record<FormPlatform, readonly string[]> = {
+  android: [
+    "/src/routes/+layout.svelte",
+    "/src/routes/(app)/+layout.svelte",
+    "/src/routes/(app)/+page.svelte",
+  ],
+  ios: [],
+};
+
+/** The text of the parts used in the phone's form, by the platform that uses them. */
+export type FormSources = Partial<Record<FormPlatform, string>>;
+
+const IN_PHONE_FORM =
+  ":where([data-phone-form],[data-phone-form] :not([data-own-form],[data-own-form] *))";
 const OUTSIDE_PHONE_FORM = `:not(${IN_PHONE_FORM})`;
 const FIRST_CLASS = /^\.((?:\\[0-9a-f]{1,6}\s?|\\.|[\w-])+)/iu;
 const ESCAPE = /\\(?:([0-9a-f]{1,6})\s?|(.))/giu;
@@ -22,7 +33,6 @@ const APP_FILE = /\/src\/(?!lib\/paraglide\/).*\.(?:svelte|ts)$/u;
 const IMPORT = /\b(?:from|import)\s*\(?\s*["']([.#][^"']+)["']/gu;
 const COMMENT_START = "/*";
 const COMMENT_END = "*/";
-const PHONE_WITH_THE_FORM = "ios";
 
 function classOf(selector: string): string | undefined {
   return FIRST_CLASS.exec(selector)?.[1]?.replaceAll(
@@ -34,13 +44,21 @@ function classOf(selector: string): string | undefined {
   );
 }
 
-function leavesOutIphone(selector: string): boolean {
-  const named = [...selector.matchAll(PLATFORMS)].map(([, name]) => name);
-  return named.length > 0 && !named.includes(PHONE_WITH_THE_FORM);
+/** Whether a platform that can match a selector names its class in a part it draws in the phone's form. */
+function isUsedInForm(
+  selector: string,
+  name: string,
+  sources: FormSources,
+): boolean {
+  const named = [...selector.matchAll(PLATFORMS)].map(([, found]) => found);
+  return Object.entries(sources).some(
+    ([platform, text]) =>
+      (named.length === 0 || named.includes(platform)) && text.includes(name),
+  );
 }
 
 /** A selector's thrifty form, or nothing where no part of a page in the phone's form can match it. */
-function thrifty(selector: string, sources: string): string | undefined {
+function thrifty(selector: string, sources: FormSources): string | undefined {
   if (!selector.includes(IN_PHONE_FORM)) {
     return selector;
   }
@@ -50,7 +68,7 @@ function thrifty(selector: string, sources: string): string | undefined {
   }
   const elsewhere = selector.replaceAll(OUTSIDE_PHONE_FORM, "");
   const isForPhoneForm = elsewhere.includes(IN_PHONE_FORM);
-  if (leavesOutIphone(selector) || !sources.includes(name)) {
+  if (!isUsedInForm(selector, name, sources)) {
     return isForPhoneForm ? undefined : elsewhere;
   }
   return isForPhoneForm && elsewhere !== selector ? undefined : selector;
@@ -94,8 +112,8 @@ function endOfBlock(styles: string, open: number): number {
   throw new Error("find the end of a block in the stylesheet");
 }
 
-/** Leaves out of a built stylesheet the phone's form of every class that `sources`, the text of the parts used in that form, never names, and joins the like conditions this brings together. */
-export function thriftyStyles(styles: string, sources: string): string {
+/** Leaves out of a built stylesheet the phone's form of every class that `sources` never names, and joins the like conditions this brings together. */
+export function thriftyStyles(styles: string, sources: FormSources): string {
   const kept: { prelude: string; body: string }[] = [];
   let index = 0;
   while (index < styles.length) {
@@ -180,13 +198,19 @@ export function thriftyPhoneForm(): Plugin {
       if (!styles.includes(IN_PHONE_FORM)) {
         throw new Error(`find the phone's form in ${id}`);
       }
-      const sources = await sourcesOf(
-        PAGES_IN_PHONE_FORM.map((page) => join(root, page)),
-        async (name, importer) => {
-          const found = await this.resolve(name, importer);
-          return found?.id.split("?", 1)[0];
-        },
+      const entries = await Promise.all(
+        Object.entries(PAGES_IN_PHONE_FORM).map(async ([platform, pages]) => [
+          platform,
+          await sourcesOf(
+            pages.map((page) => join(root, page)),
+            async (name, importer) => {
+              const found = await this.resolve(name, importer);
+              return found?.id.split("?", 1)[0];
+            },
+          ),
+        ]),
       );
+      const sources = Object.fromEntries(entries) as FormSources;
       return { code: thriftyStyles(styles, sources), map: null };
     },
   };

@@ -3,10 +3,28 @@ import { page } from "vitest/browser";
 
 import "../../app.css";
 
-import { keepsPhoneForm, pagesInPhoneForm, WindowWidth } from "./breakpoints";
+import {
+  keepsPhoneForm,
+  pagesInPhoneForm,
+  pagesInUprightForm,
+  WindowWidth,
+} from "./breakpoints";
 import { followCorePlatform } from "./platform";
 
 const READER = Symbol("reader");
+const LIBRARY = Symbol("library");
+
+/** Vitest answers a new size before the page hears of it. */
+async function resizeTo(width: number, height: number): Promise<void> {
+  const isSame = innerWidth === width && innerHeight === height;
+  const heard = isSame
+    ? Promise.resolve()
+    : new Promise((resolve) => {
+        addEventListener("resize", resolve, { once: true });
+      });
+  await page.viewport(width, height);
+  await heard;
+}
 
 beforeEach(() => {
   pagesInPhoneForm.add(READER);
@@ -14,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   pagesInPhoneForm.clear();
+  pagesInUprightForm.clear();
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.phoneForm;
   document.body.replaceChildren();
@@ -32,7 +51,7 @@ test.each([
   "reads a $platform window of $width by $height as $form",
   async ({ platform, width, height, form }) => {
     followCorePlatform(platform);
-    await page.viewport(width, height);
+    await resizeTo(width, height);
 
     expect(new WindowWidth().current).toBe(form);
   },
@@ -41,12 +60,56 @@ test.each([
 test("leaves an iPhone on its side wide where no page holds the phone's form", async () => {
   pagesInPhoneForm.clear();
   followCorePlatform("ios");
-  await page.viewport(844, 390);
+  await resizeTo(844, 390);
 
   expect([keepsPhoneForm(), new WindowWidth().current]).toEqual([
     false,
     "expanded",
   ]);
+});
+
+test.each([
+  { platform: "android", width: 599, height: 1280, isHeld: false },
+  { platform: "android", width: 600, height: 1280, isHeld: true },
+  { platform: "android", width: 700, height: 840, isHeld: true },
+  { platform: "android", width: 800, height: 1280, isHeld: true },
+  { platform: "android", width: 839, height: 1280, isHeld: true },
+  { platform: "android", width: 840, height: 1280, isHeld: false },
+  { platform: "android", width: 1280, height: 800, isHeld: false },
+  { platform: "android", width: 844, height: 390, isHeld: false },
+  { platform: "android", width: 800, height: 599, isHeld: false },
+  { platform: "ios", width: 800, height: 1280, isHeld: false },
+  { platform: "linux", width: 800, height: 1280, isHeld: false },
+  { platform: "macos", width: 800, height: 1280, isHeld: false },
+  { platform: "windows", width: 800, height: 1280, isHeld: false },
+] as const)(
+  "answers $isHeld for a page an upright tablet holds, on $platform at $width by $height",
+  async ({ platform, width, height, isHeld }) => {
+    pagesInPhoneForm.clear();
+    pagesInUprightForm.add(LIBRARY);
+    followCorePlatform(platform);
+    await resizeTo(width, height);
+
+    expect(keepsPhoneForm()).toBe(isHeld);
+  },
+);
+
+test("leaves an upright tablet wide where only the reader holds the phone's form", async () => {
+  followCorePlatform("android");
+  await resizeTo(800, 1280);
+
+  expect(new WindowWidth().current).toBe("medium");
+});
+
+test("reads the window's own width for a part that keeps its own form", async () => {
+  pagesInUprightForm.add(LIBRARY);
+  followCorePlatform("android");
+  await resizeTo(800, 1280);
+
+  expect([
+    new WindowWidth().current,
+    new WindowWidth({ isOwn: true }).current,
+  ]).toEqual(["compact", "medium"]);
 });
 
 function shownIn(classes: string): string {
@@ -57,7 +120,7 @@ function shownIn(classes: string): string {
 }
 
 test("lets the stylesheet's width variants follow the mark on the root", async () => {
-  await page.viewport(844, 390);
+  await resizeTo(844, 390);
   const wide = [
     shownIn("max-medium:hidden"),
     shownIn("max-expanded:hidden"),
@@ -78,8 +141,24 @@ test("lets the stylesheet's width variants follow the mark on the root", async (
   });
 });
 
+test("leaves a part that keeps its own form to the window's width", async () => {
+  await resizeTo(800, 1280);
+  document.documentElement.dataset.phoneForm = "";
+  const navigation = document.createElement("div");
+  navigation.dataset.ownForm = "";
+  const link = document.createElement("a");
+  link.className = "block max-medium:hidden";
+  navigation.append(link);
+  document.body.append(navigation);
+
+  expect([
+    shownIn("max-medium:hidden"),
+    getComputedStyle(link).display,
+  ]).toEqual(["none", "block"]);
+});
+
 test("keeps a platform's own style ahead of the narrow one, as Tailwind orders them", async () => {
-  await page.viewport(390, 844);
+  await resizeTo(390, 844);
   document.documentElement.dataset.platform = "ios";
 
   expect(shownIn("ios:flex max-medium:hidden")).toBe("flex");
