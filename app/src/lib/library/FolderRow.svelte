@@ -85,8 +85,10 @@
     }
     return LOOKS.standard;
   });
-  /** A path can hold a piece longer than any word, which breaks beside the actions until large text needs their room. */
-  const breaksAnywhere = $derived(android.isOn && !textScale.isLarge);
+  /** A path can hold a piece longer than any word, which breaks beside the actions on a phone held upright until large text needs their room. */
+  const breaksAnywhere = $derived(
+    phoneOf(platform, width.current) === "android" && !textScale.isLarge,
+  );
 
   const glyphSize = $derived(isNative ? IOS_ICON_SIZE : ICON_SIZE);
   const drawsPhoneRow = $derived(
@@ -140,14 +142,16 @@
     <span
       class="flex flex-1 items-start gap-native-row-gap self-stretch max-inline-full"
     >
-      <Icon
-        name={folder.kind === "home" ? "house" : "folder"}
+      <span
         class={[
-          "shrink-0",
+          "flex shrink-0 items-center block-lh",
+          look.title,
           drawsPhoneRow &&
             (status === undefined ? "text-muted" : "text-danger"),
         ]}
-      />
+      >
+        <Icon name={folder.kind === "home" ? "house" : "folder"} />
+      </span>
       {@render words()}
     </span>
   {:else if wrapsWords}
