@@ -11,6 +11,7 @@ import {
 } from "./android-settings.ts";
 import { answerThePhonesPin, unlockTheApp, withAppLock } from "./app-lock.ts";
 import { restartAppAsAndroidWould } from "./app-in-background.ts";
+import { freezeState, isFrozen, wasReadLately } from "./app-freeze.ts";
 import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
 import {
   createDocumentsFixture,
@@ -77,9 +78,7 @@ const RECEIVING_APP = xpath("//*[@text='Messaging']");
 const SECOND_PACKAGE = "com.android.settings";
 const SCREEN_OFF = /mWakefulness=(Asleep|Dozing)/u;
 const PHONE_UNLOCKED = /deviceLocked=0/u;
-const FROZEN = /isFrozen=true/u;
 const ONE_MINUTE_MS = 60_000;
-/** Android keeps an app awake for 20 seconds after another one read from it, and freezes it 10 seconds later. */
 const FREEZES_WITHIN_MS = 60_000;
 const APP_STOPPED = /mResumed=false mStopped=true/u;
 const SAVE_BUTTON = xpath(
@@ -641,10 +640,8 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     );
   }
 
-  async function isAppFrozen(): Promise<boolean> {
-    return FROZEN.test(
-      await adbShell("dumpsys", "activity", "processes", ANDROID_TEST_APP_ID),
-    );
+  function appProcesses(): Promise<string> {
+    return adbShell("dumpsys", "activity", "processes", ANDROID_TEST_APP_ID);
   }
 
   /** Keeps the session off the app's page, which answers nothing while the app is frozen, until the app is back and asks for the PIN. */
@@ -664,18 +661,30 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     });
   }
 
-  /** Android freezes an app a while after a second one took its place, and thaws it as the screen goes off if it was the last one used. */
+  /** Android freezes an app 10 seconds after a second one took its place, unless another one read from it lately, and thaws it as the screen goes off if it was the last one used. */
   async function putThePhoneDownWhileFrozen(): Promise<void> {
     await adbShell("am", "start", "-W", "-a", "android.settings.SETTINGS");
     await comesToTheFront(SECOND_PACKAGE);
+    let processes = "";
+    await pollUntil(
+      async () => {
+        processes = await appProcesses();
+        return wasReadLately(processes) ? undefined : true;
+      },
+      SYSTEM_TIMEOUT_MS,
+      "the app free to be frozen",
+      () => freezeState(processes),
+    );
     await pressKey(HOME_KEY);
     await pollUntil(
       async () => {
         await appSession().stayOpen();
-        return (await isAppFrozen()) ? true : undefined;
+        processes = await appProcesses();
+        return isFrozen(processes) ? true : undefined;
       },
       FREEZES_WITHIN_MS,
       "the app frozen",
+      () => freezeState(processes),
     );
     await turnTheScreenOff();
   }
@@ -826,7 +835,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
           await delay(ONE_MINUTE_MS / 2);
           await appSession().stayOpen();
           await delay(ONE_MINUTE_MS / 2);
-          expect(await isAppFrozen()).toBe(true);
+          expect(isFrozen(await appProcesses())).toBe(true);
           await unlockThePhone();
 
           await linkEnds(share, shown);
@@ -844,7 +853,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         await chooseTheReceivingApp();
         await awayFromThePage(async () => {
           await putThePhoneDownWhileFrozen();
-          expect(await isAppFrozen()).toBe(true);
+          expect(isFrozen(await appProcesses())).toBe(true);
           await unlockThePhone();
         });
         expect(await shares()).not.toContain(share);
