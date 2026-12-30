@@ -17,6 +17,7 @@
     SheetHeight,
   } from "#lib/components/ui/drawer/sheet.ts";
   import { SheetContent } from "#lib/components/ui/sheet/index.ts";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
   import { TYPED_FIELDS } from "#lib/page/typed-fields.ts";
 
@@ -31,6 +32,7 @@
     phoneOverlayClass,
     wideOverlayClass,
     holdsBackHistory,
+    keepsPhoneForm = false,
     onDismiss,
     onOpenAutoFocus,
     children,
@@ -45,12 +47,18 @@
     phoneOverlayClass?: string;
     wideOverlayClass?: string;
     holdsBackHistory?: boolean | undefined;
+    /** Gives an Android phone held on its side the form it has upright. */
+    keepsPhoneForm?: boolean;
     onDismiss: () => void;
     children: Snippet<[ModalView]>;
   } = $props();
 
-  const isWide = new MediaQuery(MEDIUM_QUERY);
-  let isDrawnWide = untrack(() => isWide.current);
+  const medium = new MediaQuery(MEDIUM_QUERY);
+  const eitherWay = new AndroidPhoneEitherWay();
+  const isWide = $derived(
+    medium.current && !(keepsPhoneForm && eitherWay.isOn),
+  );
+  let isDrawnWide = untrack(() => isWide);
   let typedIn: string | undefined;
 
   function fieldTypedIn(): string | undefined {
@@ -63,8 +71,8 @@
 
   /** A window that crosses the width draws the content anew, so the field being typed in is noted to be found again. */
   $effect.pre(() => {
-    if (isWide.current !== isDrawnWide) {
-      isDrawnWide = isWide.current;
+    if (isWide !== isDrawnWide) {
+      isDrawnWide = isWide;
       typedIn = untrack(fieldTypedIn);
     }
   });
@@ -82,7 +90,7 @@
   }
 </script>
 
-{#if !isWide.current && phoneLook === "dialog"}
+{#if !isWide && phoneLook === "dialog"}
   <DialogContent
     bind:ref
     class={phoneClass}
@@ -93,12 +101,13 @@
   >
     {@render children("phone")}
   </DialogContent>
-{:else if !isWide.current}
+{:else if !isWide}
   <DrawerContent
     bind:ref
     class={phoneClass}
     height={phoneHeight}
     ground={phoneGround}
+    {keepsPhoneForm}
     {onDismiss}
     onOpenAutoFocus={focusOnOpening}
     {...restProps}

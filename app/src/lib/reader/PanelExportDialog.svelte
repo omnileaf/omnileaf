@@ -16,11 +16,11 @@
     type PanelExportOutcome,
     type PanelPreview,
   } from "#lib/ipc/bindings.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
-  import { TABLET_QUERY } from "#lib/page/breakpoints.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { getSnackbarRoom, marksActionRow } from "#lib/notices/toast-room.ts";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
+  import { TABLET_QUERY } from "#lib/page/breakpoints.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import DialogPageBar from "#lib/page/DialogPageBar.svelte";
   import { m } from "#lib/paraglide/messages.js";
@@ -101,11 +101,14 @@
     },
   } as const;
 
-  const phone = new AndroidPhone();
+  const phone = new AndroidPhoneEitherWay();
   const isTablet = new MediaQuery(TABLET_QUERY);
   const isAndroid = currentPlatform() === "android";
   const look = $derived(
-    panelExportLook(phone.isOn || (isAndroid && isTablet.current)),
+    panelExportLook({
+      isOn: phone.isOn || (isAndroid && isTablet.current),
+      isOnItsSide: phone.isOnItsSide,
+    }),
   );
   const snackbarRoom = getSnackbarRoom();
   let actionsHeight = $state(0);
@@ -414,14 +417,14 @@
     }}
   >
     {#if look.isPage}
-      <DialogPageBar bind:heading {title} onBack={goBack} />
-      <div class="flex-none px-lg pbe-md">{@render words()}</div>
-      {@render pageChoices("px-lg pbe-md")}
+      <DialogPageBar bind:heading {title} onBack={goBack} class={look.bar} />
+      <div class={look.words}>{@render words()}</div>
+      {@render pageChoices()}
       {@render picture()}
       <div
         {@attach marksActionRow}
         bind:offsetHeight={actionsHeight}
-        class="mx-auto flex flex-none flex-col gap-xs px-lg pbs-lg pbe-native-sheet-foot-bottom inline-full medium:max-inline-panel-actions"
+        class={["flex", look.actions]}
       >
         {#if stage.kind === "editing"}
           {@render reviewButton({ variant: "primary", size: "large" })}
@@ -447,11 +450,8 @@
       </DialogTitle>
       {@render pageChoices()}
       {@render picture()}
-      <div class="flex-none min-block-touch-target">{@render words()}</div>
-      <div
-        {@attach marksActionRow}
-        class="flex flex-none flex-wrap justify-end gap-sm"
-      >
+      <div class={look.words}>{@render words()}</div>
+      <div {@attach marksActionRow} class={["flex", look.actions]}>
         {#if stage.kind === "editing"}
           <Button type="button" look="confirm-cancel" onclick={close}>
             {m.library_cancel()}
@@ -489,9 +489,9 @@
   </div>
 {/snippet}
 
-{#snippet pageChoices(className?: string)}
+{#snippet pageChoices()}
   {#if stage.kind === "editing" && pages.length > 1}
-    <div class={["flex flex-none flex-wrap gap-sm", className]}>
+    <div class={["flex flex-none flex-wrap gap-sm", look.choices]}>
       {#each pages as option (option.path)}
         <Button
           look="confirm-cancel"
@@ -514,6 +514,7 @@
     class={[
       "grid grid-cols-1 grid-rows-1 place-items-center overflow-hidden",
       look.picture,
+      stage.kind === "editing" && look.measured,
     ]}
     style:margin-block-end={pictureClearance > 0
       ? `${String(pictureClearance)}px`

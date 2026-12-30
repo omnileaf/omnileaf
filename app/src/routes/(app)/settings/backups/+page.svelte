@@ -57,7 +57,8 @@
   } from "#lib/library/folder-scans.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { readFolderList } from "#lib/library/library-folders.svelte.ts";
-  import { navigateTo } from "#lib/navigation/navigate-to.ts";
+  import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
+  import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
@@ -83,13 +84,16 @@
   const notices = getNotices();
   const works = getBackupWorks();
   const undoSetting = getUndoSetting();
+  const backGoesUp = getBackGoesUp();
   const offersBackups = new OffersBackups();
   /** The page stays drawn while a window grown too large for it opens Settings instead. */
   const isDrawn = untrack(() => offersBackups.isOn);
 
   $effect(() => {
     if (!offersBackups.isOn) {
-      void navigateTo(resolve("/(app)/settings"), { replace: true });
+      leaveOverlaysThen(() =>
+        backGoesUp.followLinkTo(resolve("/(app)/settings")),
+      );
     }
   });
   const screenshotMode = getScreenshotMode();

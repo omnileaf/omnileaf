@@ -301,6 +301,28 @@ test("gives an entry back only once when its overlay closes afterwards", async (
   expect(page.listening()).toBe(0);
 });
 
+test("leaves an overlay drawn anew while its entry is on its way back, too", async () => {
+  const { overlays, page } = overlayBack();
+  const release = overlays.hold(() => undefined);
+  const settled = { isDone: false };
+
+  const leaving = overlays.leave().then(() => {
+    settled.isDone = true;
+  });
+  release();
+  overlays.hold(() => undefined);
+  page.goBack();
+  await expect.poll(() => page.entries.backed).toBe(2);
+
+  expect(settled.isDone).toBe(false);
+  expect(page.entries.pushed).toBe(2);
+
+  page.goBack();
+  await leaving;
+
+  expect(overlays.mustGiveBackBeforeLeaving()).toBe(false);
+});
+
 test("must give back before leaving only while an overlay is open or its entry's step back is on its way", () => {
   const { overlays, page } = overlayBack();
   const before = overlays.mustGiveBackBeforeLeaving();

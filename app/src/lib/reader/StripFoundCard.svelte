@@ -21,7 +21,9 @@
 
   const titleId = $props.id();
   const chrome = getReaderChrome();
-  const look = $derived(stripFoundLook(chrome.platform, chrome.width));
+  const look = $derived(
+    stripFoundLook(chrome.platform, chrome.width, chrome.isOnPhoneOnItsSide),
+  );
 </script>
 
 <Card
@@ -32,7 +34,7 @@
     look.card,
   ]}
 >
-  <CardHeader class="px-lg">
+  <CardHeader class={look.header}>
     <div class="flex items-center gap-sm">
       {#if look.hasBadge}
         <span

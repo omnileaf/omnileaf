@@ -10,6 +10,7 @@ type CardButton =
 export interface StripFoundLook {
   readonly hasBadge: boolean;
   readonly card: string;
+  readonly header: string;
   readonly title: string;
   readonly body: string;
   readonly footer: string;
@@ -21,6 +22,7 @@ export interface StripFoundLook {
 const TODAYS_LOOK: StripFoundLook = {
   hasBadge: true,
   card: "inset-be-reader-guide gap-lg",
+  header: "px-lg",
   title: "text-group-title",
   body: "text-body expanded:text-small",
   footer: "gap-sm expanded:justify-end",
@@ -33,14 +35,21 @@ const TODAYS_LOOK: StripFoundLook = {
 export function stripFoundLook(
   platform: Platform,
   width: WidthClass,
+  isOnPhoneOnItsSide: boolean,
 ): StripFoundLook {
-  if (phoneOf(platform, width) !== "android") {
+  if (
+    platform !== "android" ||
+    !(isOnPhoneOnItsSide || phoneOf(platform, width) === "android")
+  ) {
     return TODAYS_LOOK;
   }
-  const guide = readerGuideLook(platform, width);
+  const guide = readerGuideLook(platform, width, isOnPhoneOnItsSide);
   return {
     hasBadge: guide.hasBadge,
     card: guide.card,
+    header: isOnPhoneOnItsSide
+      ? "overflow-y-auto px-lg min-block-none"
+      : "px-lg",
     title: guide.title,
     body: guide.body,
     footer: "justify-end gap-sm",
