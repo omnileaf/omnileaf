@@ -178,6 +178,7 @@
   } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
+  import { keepFocusThrough } from "#lib/page/kept-focus.svelte.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
@@ -742,6 +743,7 @@
   let isViewOpen = $state(false);
   let moreTrigger: HTMLElement | null = $state(null);
   const width = new WindowWidth();
+  keepFocusThrough(() => width.current);
   const pagesBesideChosen = $derived(
     tabsShown &&
       groups.length === 0 &&

@@ -96,6 +96,17 @@ function style(locator: Locator, property: string): Promise<string> {
   );
 }
 
+/** The spoken names of the control in focus and of those Tab moves to after it. */
+async function namesFrom(page: Page, count: number): Promise<string[]> {
+  const names: string[] = [];
+  while (names.length < count) {
+    const inFocus = page.locator(":focus");
+    names.push((await inFocus.getAttribute("aria-label")) ?? "");
+    await page.keyboard.press("Tab");
+  }
+  return names;
+}
+
 function bottom({ y, height }: Box): number {
   return y + height;
 }
@@ -390,13 +401,74 @@ test.describe("the Library on an Android tablet", { tag: "@native" }, () => {
   test("keeps the picks through a turn and back", async ({ page }) => {
     await openLibrary(page);
     await choose(page, PICKED);
+    const last = pickedTiles(page).last();
+    await last.focus();
 
     await turn(page, SIDEWAYS);
     const sideways = await pickedTiles(page).count();
+    await expect(last).toBeFocused();
     await turn(page, UPRIGHT);
 
     expect([sideways, await pickedTiles(page).count()]).toEqual([3, 3]);
+    await expect(last).toBeFocused();
     await expect(page.getByText("3 selected")).toBeVisible();
+  });
+
+  test("keeps Select all focused through a turn and back", async ({ page }) => {
+    await openLibrary(page);
+    await choose(page, PICKED);
+    const selectAll = page.getByRole("button", {
+      name: "Select all",
+      exact: true,
+    });
+    await selectAll.focus();
+
+    await turn(page, SIDEWAYS);
+    await expect(selectAll).toBeFocused();
+    await turn(page, UPRIGHT);
+
+    await expect(selectAll).toBeFocused();
+  });
+
+  test("keeps a half-typed search and its focus through a turn and back", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await page.getByRole("link", { name: "Search the library" }).click();
+    const field = page.getByRole("main").locator("input[type=search]");
+    await expect(field).toBeFocused();
+    await field.pressSequentially("Sample Ser");
+    await expect(field).toHaveValue("Sample Ser");
+
+    await turn(page, SIDEWAYS);
+    await expect(field).toHaveValue("Sample Ser");
+    await expect(field).toBeFocused();
+    await turn(page, UPRIGHT);
+
+    await expect(field).toHaveValue("Sample Ser");
+    await expect(field).toBeFocused();
+  });
+
+  test("moves the keyboard through the header in the order it is drawn", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await page.getByRole("link", { name: "Search the library" }).focus();
+
+    const reading = await namesFrom(page, 4);
+    await choose(page, PICKED);
+    await page.getByRole("button", { name: "Cancel selecting" }).focus();
+    const picking = await namesFrom(page, 3);
+
+    expect([reading, picking]).toEqual([
+      [
+        "Search the library",
+        "Sort and filter",
+        "View options",
+        "More for the library",
+      ],
+      ["Cancel selecting", "Select all", "Invert the selection"],
+    ]);
   });
 
   test("keeps Sort and filter open, with what was chosen in it, through a turn and back", async ({
@@ -404,17 +476,18 @@ test.describe("the Library on an Android tablet", { tag: "@native" }, () => {
   }) => {
     await openLibrary(page);
     await page.getByRole("button", { name: "Sort and filter" }).click();
-    const unread = page.getByRole("dialog").getByRole("radio", {
-      name: "Unread",
-    });
+    const sheet = page.getByRole("dialog");
+    const unread = sheet.getByRole("radio", { name: "Unread" });
     await unread.click();
     await expect(unread).toBeChecked();
 
     await turn(page, SIDEWAYS);
     await expect(unread).toBeChecked();
+    await expect(sheet.locator(":focus")).toHaveCount(1);
     await turn(page, UPRIGHT);
 
     await expect(unread).toBeChecked();
+    await expect(sheet.locator(":focus")).toHaveCount(1);
     expect((await boxOf(page.getByRole("dialog"))).width).toBe(WIDEST_SHEET);
   });
 });
