@@ -161,6 +161,22 @@
   "missing_folder_title": "⟦{name} íšñ’ţ ţĥéŕé········⟧",
   "library_series_and_hidden": "⟦{series} · {hidden}········⟧",
   "library_series_by_creator": "⟦{series} · ƀý çŕéáţöŕ·········⟧",
+  "missing_many_title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} ƒöļðéŕ ñééðš áţţéñţíöñ················⟧",
+        "countPlural=other": "⟦{formattedCount} ƒöļðéŕš ñééð áţţéñţíöñ················⟧"
+      }
+    }
+  ],
+  "missing_many_body": "⟦Ýöûŕ ŕéáðíñĝ þŕöĝŕéšš íš šáƒé.············⟧",
+  "missing_many_show": "⟦Šéé ŵĥíçĥ····⟧",
   "missing_folder_body": [
     {
       "declarations": [

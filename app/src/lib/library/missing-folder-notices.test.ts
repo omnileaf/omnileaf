@@ -15,7 +15,9 @@ import type { MissingFolder } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
 
+import { MOST_OWN_NOTICES } from "./many-folders.ts";
 import {
+  dismissForThisVisit,
   MissingFolderNotices,
   noticeFolderBack,
   noticeFolderStillMissing,
@@ -137,7 +139,11 @@ test("waits for the library's number of a share's server before saying it is sti
 test("tells the folder's present problem in the notice already shown", () => {
   const notices = new Notices();
   const present = vi.spyOn(notices, "present");
-  const folderNotices = new MissingFolderNotices(notices, UNUSED_HANDLERS);
+  const folderNotices = new MissingFolderNotices(
+    notices,
+    UNUSED_HANDLERS,
+    () => undefined,
+  );
   const cardOut = {
     ...MISSING_SHARE,
     problem: { kind: "driveDisconnected" },
@@ -163,7 +169,9 @@ test("lets a missing folder's warnings make way for an Undo offer, as Needs atte
   const present = vi.spyOn(notices, "present");
   const show = vi.spyOn(notices, "show");
 
-  new MissingFolderNotices(notices, UNUSED_HANDLERS).show([MISSING_SHARE]);
+  new MissingFolderNotices(notices, UNUSED_HANDLERS, () => undefined).show([
+    MISSING_SHARE,
+  ]);
   await noticeFolderStillMissing(notices, MISSING_SHARE, false);
 
   expect(present.mock.calls[0]?.[3]).toEqual({ isInNeedsAttention: true });
@@ -174,6 +182,7 @@ test("is showing from the first missing folder until its notice is put away", ()
   const folderNotices = new MissingFolderNotices(
     new Notices(),
     UNUSED_HANDLERS,
+    () => undefined,
   );
 
   expect(folderNotices.isShowing).toBe(false);
@@ -187,10 +196,170 @@ test("never counts as showing where the page shows the folder in place", () => {
   const folderNotices = new MissingFolderNotices(
     new Notices(),
     UNUSED_HANDLERS,
+    () => undefined,
     () => true,
   );
 
   folderNotices.show([MISSING_SHARE]);
 
   expect(folderNotices.isShowing).toBe(false);
+});
+
+let foldersMade = 0;
+
+function missingFolders(count: number): MissingFolder[] {
+  return Array.from({ length: count }, () => {
+    foldersMade += 1;
+    return {
+      ...MISSING_SHARE,
+      folder: {
+        ...MISSING_SHARE.folder,
+        id: `many-${String(foldersMade)}`,
+      },
+      problem: { kind: "missing" },
+    } as MissingFolder;
+  });
+}
+
+interface TogetherProps {
+  readonly count: number;
+  readonly onShow: () => void;
+  readonly onDismiss: () => void;
+}
+
+function watchedNotices({ isInline = false } = {}) {
+  const notices = new Notices();
+  const present = vi.spyOn(notices, "present");
+  const showNeedsAttention = vi.fn();
+  const folderNotices = new MissingFolderNotices(
+    notices,
+    UNUSED_HANDLERS,
+    showNeedsAttention,
+    () => isInline,
+  );
+  const propsOf = (at: number): unknown =>
+    present.mock.calls.at(at)?.[1]({
+      dismiss: () => undefined,
+      lapse: () => undefined,
+      keep: () => undefined,
+    });
+  return { notices, present, showNeedsAttention, folderNotices, propsOf };
+}
+
+test("keeps a notice for each of a few missing folders", () => {
+  const { notices, folderNotices } = watchedNotices();
+
+  folderNotices.show(missingFolders(MOST_OWN_NOTICES));
+
+  expect(notices.onScreen).toHaveLength(MOST_OWN_NOTICES);
+});
+
+test("speaks for hundreds of missing folders in one notice that opens Needs attention", () => {
+  const { notices, folderNotices, propsOf, showNeedsAttention } =
+    watchedNotices();
+
+  folderNotices.show(missingFolders(456));
+  const props = propsOf(-1) as TogetherProps;
+  props.onShow();
+
+  expect(notices.onScreen).toHaveLength(1);
+  expect(props.count).toBe(456);
+  expect(showNeedsAttention).toHaveBeenCalledOnce();
+});
+
+test("counts the folders still missing in the one notice already shown", () => {
+  const { present, folderNotices, propsOf } = watchedNotices();
+  const missing = missingFolders(10);
+
+  folderNotices.show(missing);
+  const props = propsOf(-1) as TogetherProps;
+  const asked = present.mock.calls.length;
+  folderNotices.show(missing.slice(4));
+
+  expect(props.count).toBe(6);
+  expect(present).toHaveBeenCalledTimes(asked);
+});
+
+test("puts the folders' own notices away once one speaks for them all, and gives them back once few are left", () => {
+  const { notices, folderNotices } = watchedNotices();
+  const missing = missingFolders(MOST_OWN_NOTICES + 1);
+
+  folderNotices.show(missing.slice(1));
+  const own = notices.onScreen.map(({ id }) => id);
+  folderNotices.show(missing);
+  const together = notices.onScreen.map(({ id }) => id);
+  folderNotices.show(missing.slice(1));
+
+  expect(together).toHaveLength(1);
+  expect(own).not.toContain(together[0]);
+  expect(notices.onScreen).toHaveLength(MOST_OWN_NOTICES);
+});
+
+test("keeps its count while the one notice leaves", () => {
+  const { folderNotices, propsOf } = watchedNotices();
+
+  folderNotices.show(missingFolders(10));
+  const props = propsOf(-1) as TogetherProps;
+  folderNotices.show([]);
+
+  expect(props.count).toBe(10);
+  expect(folderNotices.isShowing).toBe(false);
+});
+
+test("stays quiet about every folder of a dismissed notice, but not about the next to go", () => {
+  const { notices, folderNotices, propsOf } = watchedNotices();
+  const missing = missingFolders(10);
+
+  folderNotices.show(missing);
+  (propsOf(-1) as TogetherProps).onDismiss();
+  folderNotices.show(missing);
+  const afterDismissing = notices.onScreen.length;
+  folderNotices.show([...missing, ...missingFolders(1)]);
+
+  expect(afterDismissing).toBe(0);
+  expect(notices.onScreen).toHaveLength(1);
+});
+
+test("keeps a folder that still fails after a try out of the one notice", () => {
+  const { notices, folderNotices, propsOf } = watchedNotices();
+  const missing = missingFolders(10);
+  const [tried] = missing;
+
+  folderNotices.show(missing);
+  const props = propsOf(-1) as TogetherProps;
+  if (tried !== undefined) {
+    folderNotices.stillFailing(tried);
+  }
+  folderNotices.show(missing);
+
+  expect(notices.onScreen).toHaveLength(2);
+  expect(props.count).toBe(9);
+});
+
+test("shows the one notice again after the notices were cleared", () => {
+  const { notices, folderNotices } = watchedNotices();
+  const missing = missingFolders(10);
+
+  folderNotices.show(missing);
+  notices.clearForScreenshotMode();
+  folderNotices.reshow(missing);
+
+  expect(notices.onScreen).toHaveLength(1);
+});
+
+test("arranges the folders shown in the page the same way, those shown anyway included", () => {
+  const { notices, folderNotices } = watchedNotices({ isInline: true });
+  const missing = missingFolders(10).map((folder) => ({
+    ...folder,
+    isShownAnyway: true,
+  }));
+
+  folderNotices.show(missing);
+  const arranged = folderNotices.arrange(missing);
+  dismissForThisVisit(arranged.together);
+
+  expect(notices.onScreen).toHaveLength(0);
+  expect(arranged.own).toEqual([]);
+  expect(arranged.together).toHaveLength(10);
+  expect(folderNotices.arrange(missing).together).toEqual([]);
 });

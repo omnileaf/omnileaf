@@ -1,5 +1,5 @@
 import { FolderCheck, TriangleAlert, Unplug } from "@lucide/svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { assertNever } from "#lib/assert-never.ts";
 
@@ -10,6 +10,8 @@ import { m } from "#lib/paraglide/messages.js";
 import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
 import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
+import { MOST_OWN_NOTICES } from "./many-folders.ts";
+import ManyFoldersToast from "./ManyFoldersToast.svelte";
 import { wordingOf } from "./missing-folder-wording.ts";
 import MissingFolderToast from "./MissingFolderToast.svelte";
 
@@ -23,14 +25,19 @@ export interface MissingFolderActions {
   readonly showFolder: (missing: MissingFolder) => void;
 }
 
-const dismissedThisVisit = new Set<string>();
-
-export function dismissForThisVisit(id: string): void {
-  dismissedThisVisit.add(id);
+export interface ArrangedFolders {
+  /** The folders that each have a notice of their own. */
+  readonly own: readonly MissingFolder[];
+  /** The folders one notice speaks for, empty where each has its own. */
+  readonly together: readonly MissingFolder[];
 }
 
-export function isDismissedThisVisit(id: string): boolean {
-  return dismissedThisVisit.has(id);
+const dismissedThisVisit = new Set<string>();
+
+export function dismissForThisVisit(missing: readonly MissingFolder[]): void {
+  for (const { folder } of missing) {
+    dismissedThisVisit.add(folder.id);
+  }
 }
 
 function placeOf({ folder, problem }: MissingFolder): string {
@@ -113,32 +120,48 @@ interface ShownFolderNotice {
 
 export class MissingFolderNotices {
   readonly #shown = new SvelteMap<string, ShownFolderNotice>();
-  readonly #stillFailing = new Set<string>();
+  readonly #stillFailing = new SvelteSet<string>();
+  readonly #together = new SvelteMap<string, MissingFolder>();
+  #togetherToast: ToastHandle | undefined;
 
   constructor(
     private readonly notices: Notices,
     private readonly handlers: MissingFolderActions,
+    private readonly showNeedsAttention: () => void,
     private readonly isInline: () => boolean = () => false,
   ) {}
 
   get isShowing(): boolean {
-    return this.#shown.size > 0;
+    return this.#shown.size > 0 || this.#together.size > 0;
+  }
+
+  isStillFailing({ folder }: MissingFolder): boolean {
+    return this.#stillFailing.has(folder.id);
+  }
+
+  /** Gives each folder a notice of its own up to a few, and one for all beyond that but those that still fail after a try. */
+  arrange(missing: readonly MissingFolder[]): ArrangedFolders {
+    const wanted = missing.filter((folder) => this.#isWanted(folder));
+    const together = wanted.filter((folder) => !this.isStillFailing(folder));
+    if (wanted.length <= MOST_OWN_NOTICES || together.length < 2) {
+      return { own: wanted, together: [] };
+    }
+    return {
+      own: wanted.filter((folder) => this.isStillFailing(folder)),
+      together,
+    };
   }
 
   show(missing: readonly MissingFolder[]): void {
-    const canHideAgain = currentPlatform() !== "android";
-    const wanted = missing.filter(
-      ({ folder, isShownAnyway, problem }) =>
-        (!isShownAnyway || (canHideAgain && problem.kind === "looksEmpty")) &&
-        !dismissedThisVisit.has(folder.id),
-    );
-    const wantedIds = new Set<string>(wanted.map(({ folder }) => folder.id));
+    const { own, together } = this.arrange(missing);
+    const ownIds = new Set<string>(own.map(({ folder }) => folder.id));
     for (const id of this.#shown.keys()) {
-      if (!wantedIds.has(id)) {
+      if (!ownIds.has(id)) {
         this.#withdraw(id);
       }
     }
-    for (const folder of wanted) {
+    this.#showTogether(together);
+    for (const folder of own) {
       const id = folder.folder.id;
       const shown = this.#shown.get(id);
       if (shown === undefined) {
@@ -151,6 +174,7 @@ export class MissingFolderNotices {
 
   reshow(missing: readonly MissingFolder[]): void {
     this.#shown.clear();
+    this.#togetherToast = undefined;
     this.show(missing);
   }
 
@@ -170,6 +194,52 @@ export class MissingFolderNotices {
     for (const id of this.#shown.keys()) {
       this.#withdraw(id);
     }
+    this.#showTogether([]);
+  }
+
+  #isWanted({ folder, isShownAnyway, problem }: MissingFolder): boolean {
+    if (dismissedThisVisit.has(folder.id)) {
+      return false;
+    }
+    const canHideAgain =
+      this.isInline() ||
+      (currentPlatform() !== "android" && problem.kind === "looksEmpty");
+    return !isShownAnyway || canHideAgain;
+  }
+
+  #showTogether(missing: readonly MissingFolder[]): void {
+    const together = this.isInline() ? [] : missing;
+    this.#together.clear();
+    for (const folder of together) {
+      this.#together.set(folder.folder.id, folder);
+    }
+    if (together.length === 0) {
+      this.#togetherToast?.dismiss();
+      this.#togetherToast = undefined;
+      return;
+    }
+    this.#togetherToast ??= this.#presentTogether();
+  }
+
+  #presentTogether(): ToastHandle {
+    const together = this.#together;
+    let lastCount = together.size;
+    return this.notices.present(
+      ManyFoldersToast,
+      () => ({
+        get count() {
+          lastCount = together.size || lastCount;
+          return lastCount;
+        },
+        onShow: this.showNeedsAttention,
+        onDismiss: () => {
+          dismissForThisVisit([...together.values()]);
+          this.#showTogether([]);
+        },
+      }),
+      "assertive",
+      { isInNeedsAttention: true },
+    );
   }
 
   #withdraw(id: string): void {
