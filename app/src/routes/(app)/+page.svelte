@@ -992,11 +992,12 @@
         seriesCount.count !== 0),
   );
   const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
-  const offersTabs = $derived(
-    (hasBooks || (isLoadingOnPhone && areTabsSettled)) &&
-      tabsShown &&
-      !selection.isSelecting,
+  const hasTabs = $derived(
+    (hasBooks || (isLoadingOnPhone && areTabsSettled)) && tabsShown,
   );
+  const offersTabs = $derived(hasTabs && !selection.isSelecting);
+  /** Whether what lies above the covers stays, dimmed, while series are picked, so no cover moves from under the finger that holds it. */
+  const keepsHeadRoom = $derived(isIosPhone && selection.isSelecting);
   const reservesTabRow = $derived(
     androidPhone.isOn &&
       hasLibraryChrome &&
@@ -1819,7 +1820,7 @@
 {/snippet}
 
 {#snippet activeFilters()}
-  {#if hasBooks && chosenListing !== undefined && isListingFiltered && !isDocked && !selection.isSelecting}
+  {#if hasBooks && chosenListing !== undefined && isListingFiltered && !isDocked && (!selection.isSelecting || keepsHeadRoom)}
     <ActiveFilters
       listing={chosenListing}
       {tagName}
@@ -1920,7 +1921,7 @@
   }}
 />
 
-{#if selection.isSelecting && !isMac}
+{#snippet pickingHeader()}
   <LibrarySelectionHeader
     platform={data.appInfo.platform}
     count={selection.count}
@@ -1935,7 +1936,9 @@
     }}
     actions={commandsOnTop ? actionsOnPicked : []}
   />
-{:else}
+{/snippet}
+
+{#snippet libraryHeading()}
   <CollectionHeading
     platform={data.appInfo.platform}
     title={m.library_title()}
@@ -2031,6 +2034,30 @@
       {/if}
     {/snippet}
   </CollectionHeading>
+{/snippet}
+
+{#if isIosPhone}
+  {#if selection.isSelecting}
+    <div
+      class="sticky inset-bs-none z-series-bar flex flex-col block-none *:shrink-0"
+    >
+      {@render pickingHeader()}
+    </div>
+  {/if}
+  <div
+    class={[
+      "contents",
+      selection.isSelecting && "*:opacity-38 *:data-title-bar:invisible",
+    ]}
+    inert={selection.isSelecting}
+    aria-hidden={selection.isSelecting || undefined}
+  >
+    {@render libraryHeading()}
+  </div>
+{:else if selection.isSelecting && !isMac}
+  {@render pickingHeader()}
+{:else}
+  {@render libraryHeading()}
 {/if}
 {#if offersUpdateCheck(data.appInfo) && updateCheck.shownRelease !== undefined && hasBooks && !selection.isSelecting}
   <UpdateBanner
@@ -2042,7 +2069,10 @@
 <div
   bind:offsetHeight={headHeight}
   data-library-head
+  inert={keepsHeadRoom}
+  aria-hidden={keepsHeadRoom || undefined}
   class={[
+    keepsHeadRoom && "opacity-38",
     "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
     pinsHead && [
       ANDROID_PINNED_HEAD.row,
@@ -2053,7 +2083,7 @@
   ]}
   style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
 >
-  {#if offersTabs && !isMac}
+  {#if (offersTabs || (hasTabs && keepsHeadRoom)) && !isMac}
     <CategoryTabs
       arranged={shownTabs}
       chosen={chosenTabKey}
