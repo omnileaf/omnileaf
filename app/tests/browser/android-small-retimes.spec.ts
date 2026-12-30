@@ -1,13 +1,20 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  settle,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
   readerBackend,
   servePages,
 } from "./reader-book.ts";
+import { devToolsFinger } from "./touch-finger.ts";
 
 const ANIMATIONS_STILL = "omnileaf.animationsStill";
 const READER_LOOK = "omnileaf.readerSettings.all";
@@ -20,7 +27,7 @@ const FAST_SPATIAL_MS = 383;
 const EFFECTS_MS = 233;
 const FAST_EFFECTS_MS = 150;
 const GROW_MS = 200;
-const SLIDE_MS = 350;
+const NORMAL_TURN_MS = 350;
 const EASING_PLACES = 3;
 const OPENING = {
   reading: { state: "started", page: 14 },
@@ -36,9 +43,15 @@ interface Played {
   readonly easing: string;
 }
 
+interface Settled {
+  readonly ms: number;
+  readonly easing: string;
+}
+
 declare global {
   interface Window {
     played?: Played[];
+    settledTurns?: Settled[];
   }
 }
 
@@ -431,6 +444,78 @@ test.describe("the reader", { tag: "@native" }, () => {
     expect(await hideTheBars(page)).toEqual([]);
   });
 
+  /** Notes each page a turn settles as its animation starts, so a test never races one that has already ended. */
+  async function noteTurns(page: Page): Promise<void> {
+    await page.addInitScript((places) => {
+      window.settledTurns = [];
+      const { animate } = Element.prototype as {
+        animate: (
+          this: Element,
+          ...args: Parameters<Element["animate"]>
+        ) => Animation;
+      };
+      Element.prototype.animate = function noted(keyframes, options) {
+        const animation = animate.call(this, keyframes, options);
+        const { effect } = animation;
+        if (
+          effect instanceof KeyframeEffect &&
+          effect.getKeyframes().some((frame) => "translate" in frame)
+        ) {
+          window.settledTurns?.push({
+            ms: Number(effect.getTiming().duration),
+            easing: String(effect.getTiming().easing).replace(
+              /\d+\.\d+/g,
+              (number) => String(Number(Number(number).toFixed(places))),
+            ),
+          });
+        }
+        return animation;
+      };
+    }, EASING_PLACES);
+  }
+
+  async function turnWithAFinger(page: Page): Promise<Settled[]> {
+    await expect(
+      page.getByRole("main").locator('img[alt="Page 15"]'),
+    ).not.toHaveClass(/invisible/);
+    const { width, height } = viewportOf(page);
+    const finger = await devToolsFinger(
+      page,
+      { x: width * 0.8, y: height / 2 },
+      { steps: 6 },
+    );
+    await finger.to(-width * 0.6);
+    await page.evaluate(() => {
+      window.settledTurns = [];
+    });
+    await finger.release();
+    await expect(
+      page.getByRole("main").getByRole("img", { name: "Page 15", exact: true }),
+    ).toBeAttached();
+    await expect
+      .poll(() => page.evaluate(() => window.settledTurns?.length))
+      .toBeGreaterThan(0);
+    return page.evaluate(() => window.settledTurns ?? []);
+  }
+
+  async function expectAFingerTurnOnTheSpring(page: Page): Promise<void> {
+    await noteTurns(page);
+    await openBook(page, { pageTurn: "slide" });
+
+    const settled = await turnWithAFinger(page);
+
+    const spring = await easingToken(page, "fast-spatial");
+    for (const move of settled) {
+      expect(move).toEqual({ ms: FAST_SPATIAL_MS, easing: spring });
+    }
+  }
+
+  test("settles a turn let go by a finger on the fast spatial spring", async ({
+    page,
+  }) => {
+    await expectAFingerTurnOnTheSpring(page);
+  });
+
   test("settles a Slide turn on the fast spatial spring", async ({ page }) => {
     await openBook(page, { pageTurn: "slide" });
 
@@ -495,32 +580,43 @@ test.describe("the reader", { tag: "@native" }, () => {
   test.describe("on an Android tablet", () => {
     test.use({ viewport: TABLET });
 
-    test("keeps a Slide turn on the slide time and the emphasized curve", async ({
+    test("settles a Slide turn on the phone's fast spatial spring", async ({
       page,
     }) => {
       await openBook(page, { pageTurn: "slide" });
 
       const turn = await turnWithArrow(page);
 
-      expect(turn.ms).toEqual([SLIDE_MS]);
-      expect(turn.easings).toEqual([await easingToken(page, "emphasized")]);
+      expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
+      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
     });
 
-    test("keeps Normal page turns independent of Reader controls", async ({
+    test("settles a turn let go by a finger on the phone's fast spatial spring", async ({
+      page,
+    }) => {
+      await expectAFingerTurnOnTheSpring(page);
+    });
+
+    test("settles a Normal page turn in its own time on the phone's curve with Reader controls off", async ({
       page,
     }) => {
       await openBook(page, { pageTurn: "normal" }, "reader");
 
       const turn = await turnWithArrow(page);
 
-      expect(turn.ms).toEqual([SLIDE_MS]);
-      expect(turn.easings).toEqual([await easingToken(page, "emphasized")]);
+      expect(turn.ms).toEqual([NORMAL_TURN_MS]);
+      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
     });
 
-    test("keeps turning at once with Reader controls off", async ({ page }) => {
+    test("keeps sliding pages with Reader controls off, as on a phone", async ({
+      page,
+    }) => {
       await openBook(page, { pageTurn: "slide" }, "reader");
 
-      expect((await turnWithArrow(page)).moving).toBe(0);
+      const turn = await turnWithArrow(page);
+
+      expect(turn.moving).toBeGreaterThan(0);
+      expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
     });
   });
 });
