@@ -60,6 +60,7 @@
   import { shownOpenedBook } from "#lib/series/shown-names.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
+  import BookAtPage from "#lib/reader/BookAtPage.svelte";
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedFolderAdding from "#lib/reader/OpenedFolderAdding.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
@@ -3617,13 +3618,15 @@
           : undefined}
       >
         <span data-reader-resting-count class={countLook.pill}>
-          {countLook.wording === "bookAndPage"
-            ? m.reader_book_at_page({
-                title: named.title,
-                page: pageNumber,
-                count: pageCount,
-              })
-            : restingCount}
+          {#if countLook.wording === "bookAndPage"}
+            <BookAtPage
+              title={named.title}
+              page={pageNumber}
+              count={pageCount}
+            />
+          {:else}
+            {restingCount}
+          {/if}
         </span>
       </div>
     {/if}
