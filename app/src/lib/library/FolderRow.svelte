@@ -91,10 +91,6 @@
   );
 
   const glyphSize = $derived(isNative ? IOS_ICON_SIZE : ICON_SIZE);
-  const drawsPhoneRow = $derived(
-    android.isOn &&
-      (isOwnCard || phoneOf(platform, width.current) === "android"),
-  );
 
   const status = $derived.by((): string | undefined => {
     if (isFoundEmpty) {
@@ -134,8 +130,7 @@
   class={[
     wrapsWords && "flex-wrap",
     isOwnCard && "windows:py-md windows:pe-lg",
-    android.isOn && "flex-wrap items-start gap-y-sm",
-    drawsPhoneRow && "py-md",
+    android.isOn && "flex-wrap items-start gap-y-sm py-md",
   ]}
 >
   {#if look === LOOKS.android}
@@ -146,8 +141,7 @@
         class={[
           "flex shrink-0 items-center block-lh",
           look.title,
-          drawsPhoneRow &&
-            (status === undefined ? "text-muted" : "text-danger"),
+          status === undefined ? "text-muted" : "text-danger",
         ]}
       >
         <Icon name={folder.kind === "home" ? "house" : "folder"} />
@@ -166,10 +160,7 @@
   {#if android.isOn}
     <span
       {@attach actionsFollow}
-      class={[
-        "ms-auto flex items-center",
-        drawsPhoneRow ? "gap-sm self-start" : "self-center",
-      ]}
+      class="ms-auto flex items-center gap-sm self-start"
     >
       {@render action?.()}
     </span>
@@ -206,7 +197,7 @@
       class={[
         look.description,
         breaksAnywhere && "wrap-anywhere",
-        status !== undefined && drawsPhoneRow && "android:text-danger",
+        status !== undefined && android.isOn && "android:text-danger",
       ]}
     >
       {#if leadStatus !== undefined}<span>{leadStatus}</span>{SEPARATOR}{/if}
@@ -221,7 +212,7 @@
         class={[
           look.detail,
           breaksAnywhere && "wrap-anywhere",
-          drawsPhoneRow && "android:text-danger",
+          android.isOn && "android:text-danger",
         ]}
       >
         {statusLine}
