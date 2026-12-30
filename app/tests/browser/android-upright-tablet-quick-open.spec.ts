@@ -16,6 +16,7 @@ import {
 import { foundByTitle } from "./found-series.ts";
 import type { WireEntry } from "./history-entries.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { drawInTheStandIn } from "./stand-in-font.ts";
 
 const UPRIGHT = { width: 800, height: 1280 } as const;
 const SIDEWAYS = { width: 1280, height: 800 } as const;
@@ -306,6 +307,7 @@ test.describe("quick open on an Android tablet", { tag: "@native" }, () => {
   test("keeps every part whole at the largest text", async ({ page }) => {
     await setTextScale(page, LARGEST_TEXT_SCALE);
     await openOver("/", page);
+    await drawInTheStandIn(page);
 
     const name = chosen(page).getByText("Sample Series 0004", { exact: true });
     expect(
@@ -380,6 +382,7 @@ test.describe(
       page,
     }) => {
       await openOver("/", page);
+      await drawInTheStandIn(page);
 
       await expect(chosen(page).getByText("Not connected")).toBeVisible();
       await expect(chosen(page)).toContainText("Finds the folder");
