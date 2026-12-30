@@ -18,6 +18,7 @@ import {
   onPlatform,
   openFakeApp,
   screenSizeAt,
+  settle,
   test,
 } from "./fixtures.ts";
 import {
@@ -56,6 +57,20 @@ const pressScreenshotMode = (
   page: Page,
   platform: Platform | undefined,
 ): Promise<void> => page.keyboard.press(`${commandKey(platform)}+Shift+H`);
+const TALL_CROP = {
+  shape: "tall",
+  width: 200,
+  height: 800,
+  pngBase64:
+    "iVBORw0KGgoAAAANSUhEUgAAAMgAAAMgAQAAAABO3BBBAAAATklEQVR42u3JIQEAAAwCMPpHISUJ7i82u/QSY4wxxhhjjDHGGGOMMcYYY4wxxhhjjDHGGGOMMcYYY4wxxhhjjDHGGGOMMcYYY4wxxpgXM57G5D7ockmRAAAAAElFTkSuQmCC",
+} as const;
+const WIDE_CROP = {
+  shape: "wide",
+  width: 800,
+  height: 200,
+  pngBase64:
+    "iVBORw0KGgoAAAANSUhEUgAAAyAAAADIAQAAAAA49Li3AAAAYElEQVR42u3NMQEAAAwCIPtHMaUt9gwKkB6IRCKRSCQSiUQikUgkEolEIpFIJBKJRCKRSCQSiUQikUgkEolEIpFIJBKJRCKRSCQSiUQikUgkEolEIpFIJBKJRCKRSL4kAxVN5D48f4U9AAAAAElFTkSuQmCC",
+} as const;
 const READY: Preview = { kind: "ready", token: TOKEN, pngBase64: PNG_BASE64 };
 const FIRST_CROP = {
   path: `page/v1/${BOOK_ID}/1/0`,
@@ -1245,6 +1260,35 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       await expect(dialog.getByRole("status")).toHaveText(message);
       await expect(review).toBeEnabled();
       expect(await boxOf(review)).toEqual(before);
+    });
+  }
+
+  for (const crop of [TALL_CROP, WIDE_CROP]) {
+    test(`shows the whole of a ${crop.shape} crop before it is saved`, async ({
+      context,
+      platform,
+    }) => {
+      const { page } = await reading({
+        previewPanelExport: () => ({
+          kind: "ready",
+          token: TOKEN,
+          pngBase64: crop.pngBase64,
+        }),
+      })({ context, platform });
+      const review = await openReview(page);
+      const picture = review.getByRole("img", { name: "Selected panel" });
+      await settle(review);
+
+      const shown = await boxOf(picture);
+      const room = await boxOf(picture.locator(".."));
+      expect(shown.x).toBeGreaterThanOrEqual(room.x);
+      expect(shown.y).toBeGreaterThanOrEqual(room.y);
+      expect(shown.x + shown.width).toBeLessThanOrEqual(room.x + room.width);
+      expect(shown.y + shown.height).toBeLessThanOrEqual(room.y + room.height);
+      expect(shown.width / shown.height).toBeCloseTo(
+        crop.width / crop.height,
+        1,
+      );
     });
   }
 
