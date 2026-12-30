@@ -3389,6 +3389,22 @@
   }
 }
 
+/* The page's root holds the phone's letter spacing, which a part that keeps its own form must not inherit. */
+[data-own-form] {
+  @variant android {
+    @variant medium {
+      --phone-tracking-label-small: initial;
+      --phone-tracking-label-medium: initial;
+      --phone-tracking-body-small: initial;
+      --phone-tracking-body-medium: initial;
+      --phone-tracking-title-small: initial;
+      --phone-tracking-body-large: initial;
+      --phone-tracking-title-medium: initial;
+      --phone-tracking-title-large: initial;
+    }
+  }
+}
+
 /* Android's web view zooms every size by the phone's font size, so a title's own growth is divided by it. */
 :root {
   @variant android {
