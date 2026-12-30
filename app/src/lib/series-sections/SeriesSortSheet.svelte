@@ -1,7 +1,12 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import {
+    alertLook,
+    CONTENT_DIALOG_PANEL,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
@@ -21,6 +26,13 @@
     SHOWN_LABELS,
     SHOWN_OPTIONS,
   } from "#lib/series/book-listing.ts";
+
+  const dialog = alertLook("android");
+  const TABLET_PANEL = cn(
+    CONTENT_DIALOG_PANEL,
+    dialog.surface,
+    "gap-none px-none pbs-xl pbe-none",
+  );
 
   let {
     listing,
@@ -45,7 +57,12 @@
     }
   }
 >
-  <ModalContent phoneClass="max-block-dialog-limit" onDismiss={onClose}>
+  <ModalContent
+    phoneClass="max-block-dialog-limit"
+    wideClass={TABLET_PANEL}
+    wideOverlayClass={dialog.scrim}
+    onDismiss={onClose}
+  >
     <div class={ANDROID_FILTER_SHEET.header}>
       <DialogTitle class={ANDROID_FILTER_SHEET.title}>
         {m.library_filter_and_sort()}

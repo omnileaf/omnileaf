@@ -54,8 +54,8 @@
     aria-controls={isFinding ? fieldId : undefined}
     class={[
       ICON_BUTTON,
-      "android:max-medium:aria-expanded:text-native-on-button-plain",
-      "android-wallpaper:max-medium:aria-expanded:bg-native-button-primary android-wallpaper:max-medium:aria-expanded:text-native-on-button-primary",
+      "android:aria-expanded:text-native-on-button-plain",
+      "android-wallpaper:aria-expanded:bg-native-button-primary android-wallpaper:aria-expanded:text-native-on-button-primary",
     ]}
     onclick={onFind}
   >

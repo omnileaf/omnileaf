@@ -644,6 +644,7 @@ function withMenuOpen(
   path: string,
   opener: (page: Page, platform: Platform) => Locator | undefined,
   onceOpen: (page: Page, platform: Platform) => Promise<void> = async () => {},
+  opens: "menu" | "dialog" = "menu",
 ): Screen {
   return {
     ...sampleScreen(name, path, []),
@@ -659,7 +660,7 @@ function withMenuOpen(
       (page, platform) =>
         opener(page, platform) === undefined
           ? undefined
-          : page.getByRole("menu"),
+          : page.getByRole(opens),
     ],
   };
 }
@@ -715,15 +716,23 @@ function historyEntryMoreButton(
 }
 
 function seriesSortButton(page: Page, platform: Platform): Locator | undefined {
-  const sortsInASheet =
-    platform === "android" &&
-    (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH;
-  return sortsInASheet
+  return platform === "android"
     ? undefined
     : page
         .getByRole("main")
         .getByRole("button", { name: filledIn(english.series_sort) })
         .first();
+}
+
+function seriesSortAndFilterButton(
+  page: Page,
+  platform: Platform,
+): Locator | undefined {
+  return platform === "android"
+    ? page
+        .getByRole("main")
+        .getByRole("button", { name: english.library_filter_and_sort })
+    : undefined;
 }
 
 function firstLaunchStep(
@@ -914,6 +923,13 @@ export const SCREENS: readonly Screen[] = [
     "series with its sort menu open",
     `/series/${SAMPLE_SERIES}`,
     seriesSortButton,
+  ),
+  withMenuOpen(
+    "series with its sort and filter open",
+    `/series/${SAMPLE_SERIES}`,
+    seriesSortAndFilterButton,
+    undefined,
+    "dialog",
   ),
   withMenuOpen(
     "history with an entry's menu open",

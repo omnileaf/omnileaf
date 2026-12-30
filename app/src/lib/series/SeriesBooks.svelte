@@ -151,6 +151,9 @@
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
   const phonePlatform = $derived(phoneOf(platform, width.current));
+  const emptyLook = $derived(
+    controls.kind === "above" ? "android" : phonePlatform,
+  );
   const hasFileCommands = $derived(
     platform === "windows" || platform === "macos" || platform === "linux",
   );
@@ -651,10 +654,10 @@
   {/if}
   {#if isComplete && shownBooks.length === 0}
     <NoShownBooks
-      phone={phonePlatform}
+      phone={emptyLook}
       {search}
       shown={listing.shown}
-      tab={phonePlatform === "android" && sections.length > 1
+      tab={emptyLook === "android" && sections.length > 1
         ? (listing.section ?? undefined)
         : undefined}
       onClearSearch={clearSearch}
