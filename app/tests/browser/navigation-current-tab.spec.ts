@@ -73,12 +73,16 @@ function tabsShown(
 ): Promise<{ chosen: string[]; current: string[] }> {
   return page.getByRole("navigation", { name: "Main" }).evaluate((bar) => {
     const tabs = [...bar.querySelectorAll<HTMLElement>("a[data-tab]")];
-    const weightOf = (tab: HTMLElement): number =>
-      Number(getComputedStyle(tab).fontWeight);
-    const lightest = Math.min(...tabs.map(weightOf));
+    const typeOf = (tab: HTMLElement): string => {
+      const { color, fontWeight } = getComputedStyle(tab);
+      return `${fontWeight} ${color}`;
+    };
+    const types = tabs.map(typeOf);
     return {
       chosen: tabs
-        .filter((tab) => weightOf(tab) > lightest)
+        .filter(
+          (tab) => types.filter((type) => type === typeOf(tab)).length === 1,
+        )
         .map((tab) => tab.dataset.tab ?? ""),
       current: tabs
         .filter((tab) => tab.getAttribute("aria-current") === "page")
