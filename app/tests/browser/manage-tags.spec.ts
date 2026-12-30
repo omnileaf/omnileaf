@@ -358,6 +358,57 @@ test("deletes a tag at once, and puts it back with Undo", async ({ page }) => {
   await expect.poll(() => tagsPutBack).toEqual(["Seinen"]);
 });
 
+test.describe("while a tag is still being deleted", () => {
+  let asked: string[];
+  let seriesPutBack: readonly string[][];
+  let deleting: PromiseWithResolvers<undefined>;
+
+  test.use({
+    backend: {
+      ...TAGS_BACKEND,
+      removeLibraryTag: async (tag) => {
+        asked.push(tag);
+        await deleting.promise;
+        const isKept = tags.some(({ name }) => name === tag);
+        return isKept ? TAGS_BACKEND.removeLibraryTag(tag) : null;
+      },
+      labelSeries: (series) => {
+        seriesPutBack = [...seriesPutBack, [...series]];
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    asked = [];
+    seriesPutBack = [];
+    deleting = Promise.withResolvers();
+  });
+
+  test("keeps the last Undo when the next tag was already deleted elsewhere", async ({
+    page,
+  }) => {
+    deleting.resolve(undefined);
+    await page.goto("/settings/library/tags");
+    await rowOf(page, "Seinen")
+      .getByRole("button", { name: "Delete Seinen" })
+      .click();
+    const offer = notices(page).filter({ hasText: "Seinen deleted" });
+    await expect(offer).toBeVisible();
+
+    tags = tags.filter(({ name }) => name !== "Sea");
+    await rowOf(page, "Sea")
+      .getByRole("button", { name: "Delete Sea" })
+      .click();
+    await expect(rowOf(page, "Sea")).toHaveCount(0);
+    await settle(offer);
+    await offer.getByRole("button", { name: "Undo" }).click();
+
+    await expect.poll(() => seriesPutBack).toEqual([SEINEN_SERIES]);
+    expect(asked).toEqual(["Seinen", "Sea"]);
+  });
+});
+
 test("says when the library keeps no tags yet", async ({ page }) => {
   tags = [];
   await page.goto("/settings/library/tags");

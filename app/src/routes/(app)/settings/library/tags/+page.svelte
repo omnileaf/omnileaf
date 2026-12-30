@@ -166,6 +166,10 @@
       return;
     }
     tags = tags.filter((one) => one.name !== tag);
+    const carrying = removed.data;
+    if (carrying === null) {
+      return;
+    }
     notices.offerUndo({
       title: await standInNumbers.composed(() =>
         m.manage_tags_deleted({ tag: shownTag() }),
@@ -173,7 +177,7 @@
       undo: retryableUndo(
         notices,
         () =>
-          commands.labelSeries(removed.data, {
+          commands.labelSeries(carrying, {
             categoriesAdded: [],
             categoriesRemoved: [],
             categoriesCreated: [],

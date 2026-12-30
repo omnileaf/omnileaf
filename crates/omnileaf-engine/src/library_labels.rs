@@ -286,19 +286,25 @@ impl Library {
         Ok(Some(self.recent_undo.keep(change, session).await))
     }
 
+    /// Answers with the series that carried the tag, or with nothing when there was no such tag to remove.
     #[tracing::instrument(skip_all)]
-    pub async fn remove_library_tag(&self, tag: String) -> Result<Vec<SeriesId>, LibraryError> {
+    pub async fn remove_library_tag(
+        &self,
+        tag: String,
+    ) -> Result<Option<Vec<SeriesId>>, LibraryError> {
         let Some(tag) = named(&tag).map(str::to_owned) else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         let carried = self
             .store
-            .write(move |writer| match writer.tag_named(&tag)? {
-                Some(tag) => writer.delete_tag(tag),
-                None => Ok(Vec::new()),
+            .write(move |writer| {
+                writer
+                    .tag_named(&tag)?
+                    .map(|tag| writer.delete_tag(tag))
+                    .transpose()
             })
             .await?;
-        Ok(carried.into_iter().map(SeriesId).collect())
+        Ok(carried.map(|carried| carried.into_iter().map(SeriesId).collect()))
     }
 }
 

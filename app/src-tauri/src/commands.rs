@@ -1057,7 +1057,7 @@ async fn rename_library_tag_undoable(
 async fn remove_library_tag(
     library: State<'_, Library>,
     tag: String,
-) -> Result<Vec<SeriesId>, IpcError> {
+) -> Result<Option<Vec<SeriesId>>, IpcError> {
     Ok(library.remove_library_tag(tag).await?)
 }
 
