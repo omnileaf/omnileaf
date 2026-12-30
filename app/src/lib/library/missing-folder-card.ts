@@ -47,6 +47,17 @@ function openerOf(event: MouseEvent | undefined): HTMLElement | undefined {
   return opener instanceof HTMLElement ? opener : undefined;
 }
 
+export function manyFoldersCardOf(
+  count: number,
+  showNeedsAttention: () => void,
+): MissingFolderCardContent {
+  return {
+    title: m.missing_many_title({ count }),
+    body: m.missing_many_body(),
+    actions: [{ label: m.missing_many_show(), run: showNeedsAttention }],
+  };
+}
+
 export function missingFolderCardOf({
   missing,
   shown,
