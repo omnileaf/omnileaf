@@ -32,7 +32,7 @@ const IPHONE_TRACK =
   "absolute inset-x-none mx-auto rounded-full inline-native-slider-track";
 
 const IPHONE_LOOK: StripScrubberLook = {
-  root: `group/scrubber absolute z-1 touch-none ${READER_CAPSULE} inset-bs-[calc(var(--spacing-reader-bar-top)+var(--spacing-native-target)+var(--spacing-lg))] inset-be-[calc(var(--reader-toast-room)+var(--spacing-lg))] inline-native-target`,
+  root: `group/scrubber absolute z-1 touch-none ${READER_CAPSULE} inset-bs-[calc(var(--spacing-reader-bar-top)+var(--reader-title-height)+var(--spacing-lg))] inset-be-[calc(var(--reader-toast-room)+var(--spacing-lg))] inline-native-target`,
   atPageEnd: "inset-e-lg me-safe-end",
   besidePanel: "inset-e-reader-side-panel me-lg",
   track:

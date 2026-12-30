@@ -1,6 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { boxOf, expect, onPlatform, test } from "./fixtures.ts";
+import {
+  boxOf,
+  expect,
+  LARGEST_TEXT_SCALE,
+  onPlatform,
+  setTextScale,
+  test,
+} from "./fixtures.ts";
 import { openLongStrip, tallStripBackend } from "./reader-book.ts";
 
 const SECONDS_A_PAGE = 12;
@@ -72,6 +79,17 @@ test.describe(
       expect(pill.y).toBeGreaterThan(track.y);
       const buttons = await boxOf(chapterButtons(page));
       expect(track.y + track.height).toBeLessThan(buttons.y);
+    });
+
+    test("starts under the title at 200% text", async ({ page }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await openLongStrip(page);
+
+      const count = await boxOf(
+        scrubber(page).locator("[data-scrubber-count]"),
+      );
+      const title = await boxOf(page.locator("header"));
+      expect(count.y).toBeGreaterThan(title.y + title.height);
     });
 
     test("leaves a small capsule with three buttons below, the time left above it", async ({

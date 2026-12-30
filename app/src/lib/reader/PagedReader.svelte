@@ -3536,6 +3536,7 @@
             "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
             !showsBars && "pointer-events-none opacity-0",
           ]}
+          style:--reader-title-height="{commandBarHeight}px"
           {...controlEvents}
         >
           <StripScrubber
