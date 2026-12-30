@@ -19,6 +19,7 @@ const IPAD: FakeBackend = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 const ICON = 41;
 const TITLE = "22px";
 const LARGE_BUTTON = 50;
+const CENTRE_TOLERANCE = 0.25;
 
 function failure(): never {
   throw new CommandFailure({
@@ -101,3 +102,32 @@ for (const { name, backend, path, title, action, fill } of PAGES) {
     });
   });
 }
+
+test.describe("an address that leads nowhere", () => {
+  test.use({ backend: IPAD });
+
+  test("stands in the middle of an iPad under its tab bar, with a capsule home", async ({
+    page,
+  }) => {
+    await page.goto("/sample/missing-page");
+    const problem = await boxOf(page.getByRole("main").locator("section"));
+    const { height } = viewportOf(page);
+
+    await expect(
+      page.getByRole("navigation", { name: "Main" }).getByRole("link"),
+    ).toHaveCount(4);
+    expect(problem.y).toBeGreaterThan(height * CENTRE_TOLERANCE);
+    expect(problem.y + problem.height).toBeLessThan(
+      height * (1 - CENTRE_TOLERANCE),
+    );
+    expect(
+      (
+        await boxOf(
+          page
+            .getByRole("main")
+            .getByRole("link", { name: "Go to the library" }),
+        )
+      ).height,
+    ).toBe(LARGE_BUTTON);
+  });
+});

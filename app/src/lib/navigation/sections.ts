@@ -37,6 +37,7 @@ export function isSectionRoot(routeId: string | null): boolean {
 }
 
 const TAB_BAR_PAGE_PREFIXES = [
+  "/(app)/[...missing]",
   "/(app)/series/[id]",
   "/(app)/creator/[name]",
   "/(app)/search",
