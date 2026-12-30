@@ -1,7 +1,6 @@
 <script lang="ts">
   import { SlidersHorizontal } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -11,12 +10,13 @@
   import type { LibraryView } from "#lib/ipc/bindings.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
-  import { MEDIUM_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import { groupLook } from "./group-look";
   import OptionsPopover from "./OptionsPopover.svelte";
@@ -57,14 +57,13 @@
     tablet: m.library_view_kept_tablet,
     computer: m.library_view_kept_computer,
   } satisfies Record<DeviceWord, () => string>;
-  const isWide = new MediaQuery(MEDIUM_QUERY);
   const platform = currentPlatform();
   const isIos = platform === "ios";
   const device = new ThisDevice();
   const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
+  const isWide = $derived(width.current !== "compact");
+  const androidPhone = new AndroidPhone();
+  const isAndroidPhone = $derived(androidPhone.isOn);
   const bar = commandBarLook(platform);
   const isMac = platform === "macos";
   const panel = viewPanelLook(platform);
@@ -164,7 +163,7 @@
   </Tooltip>
 {/if}
 
-{#if isWide.current}
+{#if isWide}
   <OptionsPopover bind:isOpen {opener} title={m.library_view_options()} {panel}>
     <ViewChoices
       {view}

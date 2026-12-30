@@ -5,10 +5,10 @@
     LibraryView,
     OnCovers,
   } from "#lib/ipc/bindings.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
   import { coverTileLook } from "./cover-tile";
   import { ANDROID_FILTER_HEADING } from "./filter-sheet-look";
   import CoversPerRowChoice from "./CoversPerRowChoice.svelte";
@@ -49,11 +49,10 @@
     look?: GroupLook;
   } = $props();
 
-  const width = new WindowWidth();
-  const isMaterial = $derived(
-    phoneOf(currentPlatform(), width.current) === "android",
-  );
-  const drawn = $derived(viewDrawn(view, isMaterial));
+  const android = new AndroidPhone();
+  const isMaterial = $derived(android.isOn);
+  const offersTabletChoices = $derived(!isMaterial || android.isTablet);
+  const drawn = $derived(viewDrawn(view, !offersTabletChoices));
   const usesItemRow = $derived(isMaterial || look.itemRows);
   const headingClass = $derived(
     isMaterial ? ANDROID_FILTER_HEADING : look.heading,
@@ -133,16 +132,19 @@
     {/if}
   </div>
 </section>
-{#if !isMaterial}
+{#if offersTabletChoices}
   <section
     role="group"
     aria-labelledby={pageId}
     class={["flex flex-col", look.section]}
   >
-    <h3 id={pageId} class={look.pageHeading}>
+    <h3
+      id={pageId}
+      class={isMaterial ? ANDROID_FILTER_HEADING : look.pageHeading}
+    >
       {m.library_on_the_page()}
     </h3>
-    <div class={look.group}>
+    <div class={isMaterial ? "flex flex-col" : look.group}>
       <ViewSwitchRow
         {usesItemRow}
         label={m.library_item_counts()}
