@@ -86,7 +86,7 @@ test("lights an iOS menu row in the pressed fill without recolouring its words",
 
 test.each<[Platform, string, string]>([
   ["ios", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.05)"],
-  ["android", "rgb(192, 251, 255)", "rgba(44, 53, 46, 0.1)"],
+  ["android", "rgb(208, 232, 215)", "rgba(44, 53, 46, 0.1)"],
 ])(
   "lays %s's pressed fill over the chosen item when it is highlighted",
   async (platform, chosenFill, pressedFill) => {
@@ -334,15 +334,16 @@ test("keeps an Android tablet's menu icons at 16 in the label's ink", async () =
   );
 });
 
-test("fills Android's chosen item with the tertiary pill and shows only its check", async () => {
+test("fills Android's chosen item with the green container and shows only its check", async () => {
   await page.viewport(PHONE.width, PHONE.height);
 
   const menu = await openMenuOn("android", "light");
   const [rule] = rules(menu);
   const grid = radio("Grid");
 
-  expect(style(grid).backgroundColor).toBe("rgb(192, 251, 255)");
-  expect(style(grid).color).toBe("rgb(39, 98, 102)");
+  expect(style(grid).backgroundColor).toBe("rgb(208, 232, 215)");
+  expect(style(grid).color).toBe("rgb(65, 87, 73)");
+  expect(style(checkOf(grid)).color).toBe("rgb(65, 87, 73)");
   expect(style(grid).borderTopLeftRadius).toBe("12px");
   expect(checkOf(grid).getBoundingClientRect().left).toBeLessThan(
     page.getByText("Grid").element().getBoundingClientRect().left,
@@ -359,9 +360,46 @@ test("darkens Android's menu and chosen pill for the dark theme", async () => {
   const menu = await openMenuOn("android", "dark");
 
   expect(style(menu).backgroundColor).toBe("rgb(15, 21, 17)");
-  expect(style(radio("Grid")).backgroundColor).toBe("rgb(187, 245, 249)");
+  expect(style(radio("Grid")).backgroundColor).toBe("rgb(43, 64, 51)");
+  expect(style(radio("Grid")).color).toBe("rgb(173, 197, 180)");
   expect(style(item("Mark read")).color).toBe("rgb(222, 232, 223)");
 });
+
+test.each([
+  ["light", "rgb(208, 232, 215)", "rgb(65, 87, 73)"],
+  ["dark", "rgb(43, 64, 51)", "rgb(173, 197, 180)"],
+])(
+  "fills an Android tablet's chosen item with the green container in the %s theme, highlighted or not",
+  async (theme, fill, ink) => {
+    await page.viewport(TABLET.width, TABLET.height);
+    await openMenuOn("android", theme);
+    const colours = () => [
+      style(radio("Grid")).backgroundColor,
+      style(radio("Grid")).color,
+      style(checkOf(radio("Grid"))).color,
+    ];
+
+    expect(colours()).toEqual([fill, ink, ink]);
+    expect(style(radio("List")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+
+    await userEvent.hover(page.getByRole("menuitemradio", { name: "Grid" }));
+
+    await expect
+      .poll(() => style(radio("Grid")).backgroundImage)
+      .toContain("linear-gradient");
+    expect(colours()).toEqual([fill, ink, ink]);
+  },
+);
+
+test.each<Platform>(["ios", "linux", "macos", "windows"])(
+  "leaves the chosen item on %s without a fill at a tablet's width",
+  async (platform) => {
+    await page.viewport(TABLET.width, TABLET.height);
+    await openMenuOn(platform, "light");
+
+    expect(style(radio("Grid")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  },
+);
 
 test("draws a long-pressed context menu as Android draws its menu", async () => {
   await page.viewport(PHONE.width, PHONE.height);
@@ -426,7 +464,7 @@ test("keeps today's menu on an iOS tablet", async () => {
   );
 });
 
-test("keeps today's menu on an Android tablet", async () => {
+test("keeps today's menu shape on an Android tablet", async () => {
   await page.viewport(TABLET.width, TABLET.height);
 
   const menu = await openMenuOn("android", "light");
@@ -434,7 +472,6 @@ test("keeps today's menu on an Android tablet", async () => {
   expect(style(menu).borderTopLeftRadius).toBe("4px");
   expect(style(menu).padding).toBe("8px 0px");
   expect(style(item("Mark read")).borderTopLeftRadius).toBe("0px");
-  expect(style(radio("Grid")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 });
 
 const DESKTOP_WINDOW = { width: 1280, height: 800 };

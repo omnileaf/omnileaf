@@ -157,6 +157,14 @@ const ON_TONAL: SchemeColours = [
   "#415749",
   "#adc5b4",
 ];
+const ON_CHOSEN_MENU_ITEM: SchemeColours = [
+  "#415749",
+  "#adc5b4",
+  "#1d2620",
+  "#ffffff",
+  "#000000",
+  "#ffffff",
+];
 const ON_TONAL_HOVER: SchemeColours = [
   "#41574914",
   "#adc5b414",
@@ -253,6 +261,8 @@ const SCHEME_ROLES: Readonly<Record<string, SchemeColours>> = {
   "--native-color-button-secondary-pressed": ON_TONAL_PRESSED,
   "--native-color-jump-current": TONAL,
   "--native-color-on-jump-current": ON_TONAL,
+  "--native-color-menu-chosen": TONAL,
+  "--native-color-on-menu-chosen": ON_CHOSEN_MENU_ITEM,
   "--native-color-cover-badge": TONAL,
   "--native-color-on-cover-badge": ON_TONAL,
   "--native-color-progress-rest": TONAL,

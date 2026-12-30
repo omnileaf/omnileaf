@@ -679,8 +679,8 @@
   --native-color-sheet-handle: #58615a66;
   --native-color-menu: #eff5ee;
   --native-color-on-menu: #2c352e;
-  --native-color-menu-chosen: #c0fbff;
-  --native-color-on-menu-chosen: #276266;
+  --native-color-menu-chosen: #d0e8d7;
+  --native-color-on-menu-chosen: #415749;
   --native-color-menu-rule: #abb4ac;
   --native-color-notice: #0b0f0c;
   --native-color-on-notice: #9a9e99;
@@ -782,8 +782,8 @@
   --native-color-sheet-handle: #a4aea566;
   --native-color-menu: #0f1511;
   --native-color-on-menu: #dee8df;
-  --native-color-menu-chosen: #bbf5f9;
-  --native-color-on-menu-chosen: #235f63;
+  --native-color-menu-chosen: #2b4033;
+  --native-color-on-menu-chosen: #adc5b4;
   --native-color-menu-rule: #414a43;
   --native-color-notice: #f7faf5;
   --native-color-on-notice: #525652;
@@ -848,8 +848,7 @@
   --native-color-select-ring: #58615a;
   --native-color-sheet-handle: #3c453e66;
   --native-color-on-menu: #1d2620;
-  --native-color-menu-chosen: #447d81;
-  --native-color-on-menu-chosen: #ffffff;
+  --native-color-on-menu-chosen: #1d2620;
   --native-color-menu-rule: #737d75;
   --native-color-on-notice: #c2c6c1;
   --native-color-on-notice-action: #bcf9d3;
@@ -909,8 +908,7 @@
   --native-color-select-ring: #8c968e;
   --native-color-sheet-handle: #b1bbb366;
   --native-color-on-menu: #ffffff;
-  --native-color-menu-chosen: #bbf5f9;
-  --native-color-on-menu-chosen: #155559;
+  --native-color-on-menu-chosen: #ffffff;
   --native-color-menu-rule: #6e7870;
   --native-color-on-notice: #353936;
   --native-color-on-notice-action: #345d47;
@@ -970,8 +968,7 @@
   --native-color-select-ring: #3c453e;
   --native-color-sheet-handle: #1d262066;
   --native-color-on-menu: #000000;
-  --native-color-menu-chosen: #1d5a5e;
-  --native-color-on-menu-chosen: #ffffff;
+  --native-color-on-menu-chosen: #000000;
   --native-color-menu-rule: #4b544e;
   --native-color-on-notice: #ffffff;
   --native-color-on-notice-action: #bcf9d3;
@@ -1031,8 +1028,7 @@
   --native-color-select-ring: #b1bbb3;
   --native-color-sheet-handle: #dee8df66;
   --native-color-on-menu: #ffffff;
-  --native-color-menu-chosen: #bbf5f9;
-  --native-color-on-menu-chosen: #003638;
+  --native-color-on-menu-chosen: #ffffff;
   --native-color-menu-rule: #9ca69e;
   --native-color-on-notice: #000000;
   --native-color-on-notice-action: #16402b;
@@ -1112,8 +1108,8 @@
   --native-color-sheet-handle: color-mix(in srgb, var(--android-wallpaper-light-on-surface-variant) 40%, transparent);
   --native-color-menu: var(--android-wallpaper-light-surface-container-low);
   --native-color-on-menu: var(--android-wallpaper-light-on-surface);
-  --native-color-menu-chosen: var(--android-wallpaper-light-tertiary-container);
-  --native-color-on-menu-chosen: var(--android-wallpaper-light-on-tertiary-container);
+  --native-color-menu-chosen: var(--android-wallpaper-light-secondary-container);
+  --native-color-on-menu-chosen: var(--android-wallpaper-light-on-secondary-container);
   --native-color-menu-rule: var(--android-wallpaper-light-outline-variant);
   --native-color-notice: var(--android-wallpaper-light-inverse-surface);
   --native-color-on-notice: var(--android-wallpaper-light-inverse-on-surface);
@@ -1194,8 +1190,8 @@
   --native-color-sheet-handle: color-mix(in srgb, var(--android-wallpaper-dark-on-surface-variant) 40%, transparent);
   --native-color-menu: var(--android-wallpaper-dark-surface-container-low);
   --native-color-on-menu: var(--android-wallpaper-dark-on-surface);
-  --native-color-menu-chosen: var(--android-wallpaper-dark-tertiary-container);
-  --native-color-on-menu-chosen: var(--android-wallpaper-dark-on-tertiary-container);
+  --native-color-menu-chosen: var(--android-wallpaper-dark-secondary-container);
+  --native-color-on-menu-chosen: var(--android-wallpaper-dark-on-secondary-container);
   --native-color-menu-rule: var(--android-wallpaper-dark-outline-variant);
   --native-color-notice: var(--android-wallpaper-dark-inverse-surface);
   --native-color-on-notice: var(--android-wallpaper-dark-inverse-on-surface);
