@@ -3,6 +3,7 @@
   import { TriangleAlert } from "@lucide/svelte";
   import { onMount, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -20,8 +21,13 @@
   import FoundLibraryStep from "#lib/first-launch/FoundLibraryStep.svelte";
   import { FIRST_LAUNCH_ROUTE } from "#lib/first-launch/gate.ts";
   import HomeStep from "#lib/first-launch/HomeStep.svelte";
-  import { usesSetupPages } from "#lib/first-launch/setup-pages.ts";
+  import pictureUrl from "#lib/first-launch/hills-and-lantern.svg?url";
   import LinkStep from "#lib/first-launch/LinkStep.svelte";
+  import {
+    FIRST_LAUNCH_PICTURE_QUERY,
+    firstLaunchPageLook,
+  } from "#lib/first-launch/page-look.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { Presses } from "#lib/page/presses.svelte.ts";
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
   import { Returning } from "#lib/first-launch/returning.svelte.ts";
@@ -74,6 +80,7 @@
   import { choiceNotKept } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
+  import { drawAndroidListsWith } from "#lib/settings/android-list-look.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
@@ -103,7 +110,10 @@
   const phone = new AndroidPhone();
 
   const device = $derived(deviceKindOf(data.appInfo.platform));
-  const isSetupPage = $derived(usesSetupPages(data.appInfo.platform));
+  const isAndroid = $derived(data.appInfo.platform === "android");
+  const pageLook = $derived(firstLaunchPageLook(data.appInfo.platform));
+  const fitsPicture = new MediaQuery(FIRST_LAUNCH_PICTURE_QUERY);
+  drawAndroidListsWith({ isOn: currentPlatform() === "android" });
   const homeArrival = arrivalToTell();
   let isLeaving = $state(false);
   let resumingAt: FirstLaunchStep | undefined = $state(stepToResumeAt());
@@ -659,29 +669,20 @@
   }
 </script>
 
-<div
-  class={[
-    "flex bg-background",
-    isSetupPage
-      ? "block-dvh"
-      : "justify-center min-block-dvh expanded:items-start expanded:bg-backdrop expanded:p-2xl ios:bg-ios-grouped",
-  ]}
->
+<div class={["flex bg-background", pageLook.page]}>
+  {#if pageLook.hasPicture && fitsPicture.current}
+    <img
+      src={pictureUrl}
+      alt=""
+      class="sticky inset-bs-none shrink-0 object-cover block-dvh inline-first-launch-picture"
+    />
+  {/if}
   <div
     bind:this={card}
     {@attach refusesPressesOnStepLeft}
-    class={[
-      "flex flex-1 min-inline-none",
-      !isSetupPage &&
-        "max-inline-first-launch-card expanded:flex-none expanded:rounded-sheet expanded:border expanded:border-border expanded:bg-background expanded:shadow-card expanded:inline-first-launch-card",
-    ]}
+    class={["flex flex-1 min-inline-none", pageLook.step]}
   >
-    <main
-      class={[
-        "flex flex-1 flex-col min-inline-none",
-        isSetupPage ? "min-block-none" : "pbs-safe-top expanded:pbs-none",
-      ]}
-    >
+    <main class={["flex flex-1 flex-col min-inline-none", pageLook.main]}>
       {#if showsFolderGuide}
         <FolderGuideStep onBack={back} />
       {:else if step === "welcome"}
@@ -835,6 +836,6 @@
     platform={data.appInfo.platform}
     theme={theme.resolved}
     top="calc(var(--spacing-safe-top) + var(--spacing-sm))"
-    bottom={phone.isOn ? ABOVE_ANDROID_BUTTONS : ABOVE_STEP_FOOT}
+    bottom={isAndroid ? ABOVE_ANDROID_BUTTONS : ABOVE_STEP_FOOT}
   />
 </div>

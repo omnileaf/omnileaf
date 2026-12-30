@@ -103,11 +103,15 @@
       <WidthWording wording={BODY[device]} />
     {/snippet}
   </StepHeader>
-  <ul class={["mbs-sm flex flex-col", look.promises]}>
+  <ul class={["flex flex-col", look.promises]}>
     {#each PROMISES[device] as promise (promise.title)}
       <li class={["flex", look.promise]}>
         <span
-          class={["flex shrink-0 items-center justify-center", look.marker]}
+          class={[
+            "flex shrink-0 justify-center",
+            look.usesMaterialIcons ? "items-start" : "items-center",
+            look.marker,
+          ]}
         >
           {#if look.usesMaterialIcons}
             <Icon name={promise.iconName} />

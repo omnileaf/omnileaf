@@ -463,9 +463,9 @@
       <ul
         class={[
           (!android.isOn || !isInCard) &&
-            "divide-y divide-border ios:divide-y-0 android:max-medium:divide-y-0 android:max-medium:*:not-first:relative android:max-medium:*:not-first:before:absolute android:max-medium:*:not-first:before:inset-s-none android:max-medium:*:not-first:before:inset-e-none android:max-medium:*:not-first:before:inset-bs-none android:max-medium:*:not-first:before:border-bs android:max-medium:*:not-first:before:border-border",
+            "divide-y divide-border ios:divide-y-0 android:divide-y-0 android:*:not-first:relative android:*:not-first:before:absolute android:*:not-first:before:inset-s-none android:*:not-first:before:inset-e-none android:*:not-first:before:inset-bs-none android:*:not-first:before:border-bs android:*:not-first:before:border-border",
           !isInCard &&
-            "rounded-card border border-border android:max-medium:border-0 android:max-medium:inset-ring android:max-medium:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
+            "rounded-card border border-border android:border-0 android:inset-ring android:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
           !isInCard && (android.isOn ? "bg-transparent" : "bg-card"),
         ]}
       >
@@ -571,7 +571,7 @@
     <AddFolderButton bind:element={addButton} {adding} placement="below-list" />
     {#if hint !== undefined}
       <p
-        class="text-footnote text-muted android:max-medium:text-native-first-launch-note/native-first-launch-note android:max-medium:font-native-first-launch-note android:max-medium:tracking-native-first-launch-note"
+        class="text-footnote text-muted android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note"
       >
         {@render hint()}
       </p>

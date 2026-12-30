@@ -11,7 +11,6 @@
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
   import { ICON_SIZE } from "#lib/library/icon-size.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
@@ -43,7 +42,7 @@
   const titleId = `${cardId}-title`;
   const pathId = `${cardId}-path`;
   const isSetupPage = usesSetupPages(currentPlatform());
-  const android = new AndroidPhone();
+  const isAndroid = currentPlatform() === "android";
   const places = $derived(location.split(PLACE_SEPARATOR));
 </script>
 
@@ -78,27 +77,27 @@
 {:else}
   <section
     aria-labelledby={titleId}
-    class="flex flex-col overflow-hidden rounded-card border border-border bg-card ios:bg-ios-cell android:max-medium:border-0 android:max-medium:bg-background android:max-medium:inset-ring android:max-medium:inset-ring-border"
+    class="flex flex-col overflow-hidden rounded-card border border-border bg-card ios:bg-ios-cell android:border-0 android:bg-background android:inset-ring android:inset-ring-border"
   >
     <div
-      class="relative flex items-center gap-md p-md ps-home-card android:gap-lg android:max-medium:ps-lg android:max-medium:pe-xl android:max-medium:min-block-native-row-two"
+      class="relative flex items-center gap-md p-md ps-home-card android:gap-lg android:ps-lg android:pe-xl android:min-block-native-row-two"
     >
       <span
         class={[
-          "flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile android:self-start android:bg-transparent android:pbs-2xs android:block-auto android:inline-auto android:max-medium:pbs-none android:max-medium:text-muted",
-          android.isOn && isChangeOff && DISABLED_ICON,
+          "flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile android:self-start android:bg-transparent android:text-muted android:block-auto android:inline-auto",
+          isAndroid && isChangeOff && DISABLED_ICON,
         ]}
       >
-        {#if android.isOn}
+        {#if isAndroid}
           <Icon name="folder" />
         {:else}
           <Folder size={ICON_SIZE} aria-hidden="true" />
         {/if}
       </span>
-      {#if android.isOn}
+      {#if isAndroid}
         <div
           class={[
-            "flex flex-1 flex-col gap-2xs min-inline-none android:max-medium:gap-none",
+            "flex flex-1 flex-col min-inline-none",
             isChangeOff && DISABLED_ROW,
           ]}
         >
@@ -110,7 +109,7 @@
             class="font-mono text-native-row-subtitle wrap-anywhere whitespace-break-spaces text-muted"
           >
             {#each places as place, at (at)}
-              {place}<span class="android:max-medium:whitespace-normal">
+              {place}<span class="android:whitespace-normal">
                 {at < places.length - 1 ? PLACE_SEPARATOR : ""}
               </span>
             {/each}
@@ -124,7 +123,7 @@
       {/if}
       {@render change?.(titleId, pathId)}
     </div>
-    {#if !android.isOn}
+    {#if !isAndroid}
       <code
         id={pathId}
         class="mx-home-card mbe-home-card rounded-control border border-border bg-chip px-md py-home-path font-mono text-footnote wrap-anywhere whitespace-pre-wrap"
@@ -133,19 +132,19 @@
       </code>
     {/if}
     <dl
-      class="grid grid-cols-details divide-y divide-border border-bs border-border android:max-medium:flex android:max-medium:flex-col android:max-medium:divide-y-0 android:max-medium:border-bs-0"
+      class="grid grid-cols-details divide-y divide-border border-bs border-border android:flex android:flex-col android:divide-y-0 android:border-bs-0"
     >
       {#each facts as fact (fact.term)}
         <div
-          class="col-span-2 grid grid-cols-subgrid gap-x-lg px-home-card py-home-path android:max-medium:flex android:max-medium:flex-col android:max-medium:justify-center android:max-medium:px-lg android:max-medium:py-sm android:max-medium:rule-above android:max-medium:min-block-native-row-two"
+          class="col-span-2 grid grid-cols-subgrid gap-x-lg px-home-card py-home-path android:flex android:flex-col android:justify-center android:px-lg android:py-sm android:rule-above android:min-block-native-row-two"
         >
           <dt
-            class="text-footnote text-muted min-inline-home-term android:max-medium:text-body android:max-medium:tracking-native-row-title android:max-medium:text-foreground"
+            class="text-footnote text-muted min-inline-home-term android:text-body android:tracking-native-row-title android:text-foreground"
           >
             {fact.term}
           </dt>
           <dd
-            class="text-small android:max-medium:text-native-row-subtitle android:max-medium:text-muted"
+            class="text-small android:text-native-row-subtitle android:text-muted"
           >
             {fact.detail}
           </dd>

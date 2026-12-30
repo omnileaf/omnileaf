@@ -57,7 +57,7 @@
       : undefined}
     class={[
       android.isOn ? "flex shrink-0" : "contents",
-      look === "words-and-bar" && "android:max-medium:hidden",
+      look === "words-and-bar" && "android:hidden",
     ]}
   >
     <Spinner
@@ -95,6 +95,6 @@
     aria-hidden="true"
     {...scanFill(step)}
     track={inList ? "split" : undefined}
-    class="mbs-xs block-progress-thin android:max-medium:me-native-button android:max-medium:mbs-sm"
+    class="mbs-xs block-progress-thin android:me-native-button android:mbs-sm"
   />
 {/if}

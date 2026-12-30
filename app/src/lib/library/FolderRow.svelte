@@ -89,6 +89,10 @@
   const breaksAnywhere = $derived(android.isOn && !textScale.isLarge);
 
   const glyphSize = $derived(isNative ? IOS_ICON_SIZE : ICON_SIZE);
+  const drawsPhoneRow = $derived(
+    android.isOn &&
+      (isOwnCard || phoneOf(platform, width.current) === "android"),
+  );
 
   const status = $derived.by((): string | undefined => {
     if (isFoundEmpty) {
@@ -128,7 +132,8 @@
   class={[
     wrapsWords && "flex-wrap",
     isOwnCard && "windows:py-md windows:pe-lg",
-    android.isOn && "flex-wrap items-start gap-y-sm android:max-medium:py-md",
+    android.isOn && "flex-wrap items-start gap-y-sm",
+    drawsPhoneRow && "py-md",
   ]}
 >
   {#if look === LOOKS.android}
@@ -139,9 +144,8 @@
         name={folder.kind === "home" ? "house" : "folder"}
         class={[
           "shrink-0",
-          status === undefined
-            ? "android:max-medium:text-muted"
-            : "android:max-medium:text-danger",
+          drawsPhoneRow &&
+            (status === undefined ? "text-muted" : "text-danger"),
         ]}
       />
       {@render words()}
@@ -158,7 +162,10 @@
   {#if android.isOn}
     <span
       {@attach actionsFollow}
-      class="ms-auto flex items-center self-center android:max-medium:gap-sm android:max-medium:self-start"
+      class={[
+        "ms-auto flex items-center",
+        drawsPhoneRow ? "gap-sm self-start" : "self-center",
+      ]}
     >
       {@render action?.()}
     </span>
@@ -195,7 +202,7 @@
       class={[
         look.description,
         breaksAnywhere && "wrap-anywhere",
-        status !== undefined && "android:max-medium:text-danger",
+        status !== undefined && drawsPhoneRow && "android:text-danger",
       ]}
     >
       {#if leadStatus !== undefined}<span>{leadStatus}</span>{SEPARATOR}{/if}
@@ -210,7 +217,7 @@
         class={[
           look.detail,
           breaksAnywhere && "wrap-anywhere",
-          "android:max-medium:text-danger",
+          drawsPhoneRow && "android:text-danger",
         ]}
       >
         {statusLine}

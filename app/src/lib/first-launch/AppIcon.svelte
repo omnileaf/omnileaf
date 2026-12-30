@@ -18,7 +18,7 @@
     <img
       src={iconUrl}
       alt=""
-      class="block-full inline-full android:max-medium:scale-105"
+      class="block-full inline-full android:scale-105"
     />
   </span>
 {:else}

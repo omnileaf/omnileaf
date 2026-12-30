@@ -36,14 +36,12 @@
         class={["shrink rounded-full", look.fill]}
         style:flex-basis="{share}%"
       ></span>
-      <span data-track class={["rounded-full bg-border", look.rule]}></span>
+      <span data-track class={["rounded-full", look.rule]}></span>
     </span>
     <span class={["text-muted tabular-nums", look.count]}>{count}</span>
   {:else if look.isBar}
     <span class={["relative block", look.track]}>
-      <span
-        data-track
-        class={["absolute inset-x-none rounded-full bg-border", look.rule]}
+      <span data-track class={["absolute inset-x-none rounded-full", look.rule]}
       ></span>
       <span
         data-fill

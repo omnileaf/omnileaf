@@ -22,7 +22,7 @@ const WINDOWS_LOOK: WelcomeStepLook = {
   badge: "",
   appIcon: "block-setup-app-icon inline-setup-app-icon",
   isAppIconRound: false,
-  promises: "gap-lg pbs-md",
+  promises: "mbs-sm gap-lg pbs-md",
   promise: "items-start gap-promise-gap",
   marker: "text-windows-accent",
   title: "text-label leading-setup-body font-semibold",
@@ -31,16 +31,12 @@ const WINDOWS_LOOK: WelcomeStepLook = {
 };
 
 const ANDROID_LOOK: WelcomeStepLook = {
-  badge: "pbs-xl android:max-medium:pbs-none",
-  appIcon:
-    "block-app-icon inline-app-icon android:max-medium:block-first-launch-app-icon android:max-medium:inline-first-launch-app-icon",
+  badge: "",
+  appIcon: "block-first-launch-app-icon inline-first-launch-app-icon",
   isAppIconRound: true,
-  promises:
-    "gap-promise-gap android:max-medium:-mx-lg android:max-medium:mbs-none android:max-medium:gap-none",
-  promise:
-    "items-center gap-lg android:max-medium:px-lg android:max-medium:py-md android:max-medium:min-block-native-row-two",
-  marker:
-    "text-foreground android:max-medium:list-row-lead android:max-medium:items-start android:max-medium:text-muted",
+  promises: "-mx-lg",
+  promise: "items-center gap-lg px-lg py-md min-block-native-row-two",
+  marker: "list-row-lead text-muted",
   title: ROW_TITLE_TYPE,
   detail: ROW_SUBTITLE_TYPE,
   usesMaterialIcons: true,
@@ -50,7 +46,7 @@ const TILE_LOOK: WelcomeStepLook = {
   badge: "pbs-xl",
   appIcon: "block-app-icon inline-app-icon",
   isAppIconRound: false,
-  promises: "gap-promise-gap",
+  promises: "mbs-sm gap-promise-gap",
   promise: "items-center gap-promise-gap",
   marker:
     "rounded-control bg-step-tint text-accent block-promise-tile inline-promise-tile",

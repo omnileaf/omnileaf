@@ -31,7 +31,7 @@
     "flex flex-col",
     isSetupPage
       ? "items-start gap-sm"
-      : "gap-step-intro text-center android:max-medium:gap-lg",
+      : "gap-step-intro text-center android:gap-lg",
   ]}
 >
   <div class={["flex", !isSetupPage && "justify-center"]}>
@@ -44,7 +44,7 @@
       : [
           "font-bold tracking-tight android:font-regular",
           SCALES[scale],
-          "android:max-medium:text-native-first-launch-title/native-first-launch-title android:max-medium:font-native-first-launch-title android:max-medium:tracking-native-first-launch-title",
+          "android:text-native-first-launch-title/native-first-launch-title android:font-native-first-launch-title android:tracking-native-first-launch-title",
         ]}
   >
     {@render children()}
@@ -54,7 +54,7 @@
       class={[
         "text-muted",
         isSetupPage ? "text-label" : "text-step-body",
-        "android:max-medium:self-center android:max-medium:text-native-first-launch-lede/native-first-launch-lede android:max-medium:font-native-first-launch-lede android:max-medium:tracking-native-first-launch-lede android:max-medium:max-inline-first-launch-lede",
+        "android:self-center android:text-native-first-launch-lede/native-first-launch-lede android:font-native-first-launch-lede android:tracking-native-first-launch-lede android:max-inline-first-launch-lede android:medium:max-inline-first-launch-lede-wide",
       ]}
     >
       {@render lead()}

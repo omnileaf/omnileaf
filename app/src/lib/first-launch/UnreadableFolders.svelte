@@ -14,7 +14,6 @@
     type MissingFolder,
     type Platform,
   } from "#lib/ipc/bindings.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import {
     ALERT_TEXT_BUTTON,
@@ -58,7 +57,7 @@
   } = $props();
 
   const notices = getNotices();
-  const android = new AndroidPhone();
+  const isAndroid = $derived(platform === "android");
   let shareOpener: HTMLElement | undefined;
 
   const finder = noticingFolderFinder(notices, settled, () => usesStandIns);
@@ -116,7 +115,7 @@
             isStillFailing: false,
             handlers: waysOut,
             platform,
-            isAndroidPhone: android.isOn,
+            isAndroidPhone: isAndroid,
           }),
         };
   }
@@ -175,9 +174,7 @@
     <AlertTitle>{card.title}</AlertTitle>
     <AlertDescription>{card.body}</AlertDescription>
     {#if card.actions.length > 0}
-      <AlertActions
-        class={android.isOn ? "-ms-md mbs-xs" : "col-span-2 -ms-md"}
-      >
+      <AlertActions class={isAndroid ? "-ms-md mbs-xs" : "col-span-2 -ms-md"}>
         {#each card.actions as action, index (index)}
           <AlertButton
             emphasis="quiet"

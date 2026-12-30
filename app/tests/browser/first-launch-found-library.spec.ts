@@ -12,7 +12,6 @@ import {
   EXPANDED_MIN_WIDTH,
   expect,
   IPHONE_USER_AGENT,
-  MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
   testOnlyInItsWebview,
@@ -25,14 +24,7 @@ const HOME_HEADING = "Where Omnileaf saves your data";
 const FOUND_HEADING = "A library is already here";
 const USE_LIBRARY = "Use this library";
 const START_NEW_LIBRARY = "Start a new library instead";
-const PHONE_STACKED_BUTTON_GAP = 8;
-const TABLET_STACKED_BUTTON_GAP = 6;
-
-function stackedButtonGap(page: Page): number {
-  return viewportOf(page).width < MEDIUM_MIN_WIDTH
-    ? PHONE_STACKED_BUTTON_GAP
-    : TABLET_STACKED_BUTTON_GAP;
-}
+const STACKED_BUTTON_GAP = 8;
 const DESKTOP_CHANGE_HEIGHT = 38;
 const ANDROID_CHANGE_ROW = "Home folder";
 const DESKTOP_HOME_HEADER_HEIGHT = 62;
@@ -435,7 +427,7 @@ test.describe("a library found in a folder chosen with Change", () => {
   }
 });
 
-test.describe("a library already in the home folder on an android phone", () => {
+test.describe("a library already in the home folder on android", () => {
   testOnlyInItsWebview("android");
   test.use({ backend: foundOn("android") });
 
@@ -459,11 +451,7 @@ test.describe("a library already in the home folder on an android phone", () => 
       }),
     );
 
-    const edge = viewportOf(page).width < MEDIUM_MIN_WIDTH ? 0 : 1;
-    expect([change.x, change.width]).toEqual([
-      card.x + edge,
-      card.width - 2 * edge,
-    ]);
+    expect([change.x, change.width]).toEqual([card.x, card.width]);
     expect(change.y).toBeLessThan(heading.y);
     expect(change.y + change.height).toBeGreaterThan(
       heading.y + heading.height,
@@ -509,13 +497,9 @@ test.describe("a library already in the home folder on an android phone", () => 
     await expect.poll(() => asked.chosen.length).toBe(0);
   });
 
-  test("stacks Use this library 8px over Start a new library instead on a phone and 6px on a tablet", async ({
+  test("stacks Use this library 8px over Start a new library instead at every width", async ({
     page,
   }) => {
-    test.skip(
-      viewportOf(page).width >= EXPANDED_MIN_WIDTH,
-      "the full-screen step's stack of buttons",
-    );
     await goToTheHomeFolder(page);
 
     const [use, start] = await Promise.all([
@@ -523,7 +507,7 @@ test.describe("a library already in the home folder on an android phone", () => 
       boxOf(button(page, START_NEW_LIBRARY)),
     ]);
 
-    expect(start.y - (use.y + use.height)).toBe(stackedButtonGap(page));
+    expect(start.y - (use.y + use.height)).toBe(STACKED_BUTTON_GAP);
     expect([start.x, start.width]).toEqual([use.x, use.width]);
   });
 });
