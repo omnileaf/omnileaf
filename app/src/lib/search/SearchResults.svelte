@@ -273,7 +273,7 @@
 <section aria-labelledby={headingId} class={look.section}>
   <h2 id={headingId} class={look.heading}>
     {count === undefined
-      ? m.quick_open_series()
+      ? m.search_series_heading_uncounted()
       : m.search_series_heading({ count: numbers.format(count) })}
   </h2>
   <VirtualGrid

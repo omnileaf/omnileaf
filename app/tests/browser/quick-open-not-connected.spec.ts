@@ -134,7 +134,8 @@ test.describe(
       await openQuickOpen(page);
       await page.keyboard.type("sample");
       const series = quickOpen(page).getByRole("group", {
-        name: "Series and books",
+        name: "Series",
+        exact: true,
       });
       await expect(series.getByText("Not connected")).toBeVisible();
       await expect(series).toContainText("Finds the folder");
