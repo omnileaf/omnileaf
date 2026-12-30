@@ -1,5 +1,9 @@
+import type { Page } from "@playwright/test";
+
 import {
   boxOf,
+  DEFAULT_BACKEND,
+  EXPANDED_MIN_WIDTH,
   expect,
   MEDIUM_MIN_WIDTH,
   onPlatform,
@@ -10,10 +14,62 @@ import {
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
+const IPAD = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
+
 testOnlyInItsWebview("ios");
 
 test.beforeEach(({ page }) => {
   test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "iPads only");
+});
+
+async function titleGapUnderTabBar(page: Page, title: string): Promise<number> {
+  const [bar, heading] = await Promise.all([
+    boxOf(page.getByRole("navigation", { name: "Main" })),
+    boxOf(page.getByRole("heading", { level: 1, name: title })),
+  ]);
+  return heading.y - (bar.y + bar.height);
+}
+
+test.describe("a first page's title on an iPad", () => {
+  test.use({
+    backend: {
+      ...IPAD,
+      librarySeries: () => ({ series: [], next: null }),
+      librarySeriesCount: () => 0,
+    },
+  });
+
+  for (const [title, path] of [
+    ["Browse", "/browse"],
+    ["Library", "/"],
+    ["History", "/history"],
+  ] as const) {
+    test(`stands under the tab bar on ${title} with nothing in it`, async ({
+      page,
+    }) => {
+      await page.goto(path);
+      await expect(
+        page.getByRole("heading", { level: 1, name: title }),
+      ).toBeVisible();
+
+      expect(await titleGapUnderTabBar(page, title)).toBeGreaterThanOrEqual(0);
+    });
+  }
+
+  test("stands under the tab bar on Settings", async ({ page }) => {
+    test.skip(
+      viewportOf(page).width >= EXPANDED_MIN_WIDTH,
+      "the sections are listed beside the page on wide screens",
+    );
+    await page.goto("/settings");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeVisible();
+
+    expect(await titleGapUnderTabBar(page, "Settings")).toBeGreaterThanOrEqual(
+      0,
+    );
+  });
 });
 
 test.describe("a series page on an iPad", () => {

@@ -219,6 +219,10 @@
   >
     {m.settings_title()}
   </div>
+  <div
+    aria-hidden="true"
+    class="block-top-tab-bar-row hidden shrink-0 pbe-xs ios:medium:block"
+  ></div>
   {#if iosPhone.isOn}
     <CollectionHeading
       title={m.settings_title()}
