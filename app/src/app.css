@@ -2663,13 +2663,6 @@
   --rail-line: 0px;
 }
 
-@utility max-inline-beside-top-tab-bar {
-  max-inline-size: calc(
-    var(--spacing-page-end) + 2 * var(--native-spacing-target) +
-      var(--spacing-md) - var(--spacing-series-bar-start) - var(--spacing-sm)
-  );
-}
-
 @utility rail-fits-names {
   inline-size: max-content;
   min-inline-size: min-content;

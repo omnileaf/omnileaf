@@ -415,7 +415,10 @@ test.describe("a creator on a phone", { tag: "@native" }, () => {
     expect(name.y).toBeGreaterThanOrEqual(back.y + back.height);
   });
 
-  test("keeps the named way back on an iPad", async ({ page, platform }) => {
+  test("shows the way back as a circle holding only its chevron on an iPad", async ({
+    page,
+    platform,
+  }) => {
     if (platform !== "ios") {
       test.skip();
       return;
@@ -424,7 +427,9 @@ test.describe("a creator on a phone", { tag: "@native" }, () => {
 
     await openCreatorFromSeries(page);
 
-    await expect(backToSeries(page)).toHaveText(SERIES_TITLE);
+    const { width, height } = await boxOf(backToSeries(page));
+    expect(width).toBeCloseTo(height, 0);
+    await expect(backToSeries(page)).toHaveText("");
   });
 
   test("keeps an iPad's tab bar, with the way back level with it and clear of it", async ({

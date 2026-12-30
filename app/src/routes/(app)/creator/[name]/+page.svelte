@@ -51,7 +51,7 @@
   import { writerStandIn } from "#lib/screenshot-mode/stand-ins.ts";
   import { CREATOR_SERIES } from "#lib/series/creator-series.ts";
   import { rolesWording } from "#lib/series/creator-role.ts";
-  import { SERIES_CHIP } from "#lib/series/series-chip.ts";
+  import { barChip, SERIES_CHIP } from "#lib/series/series-chip.ts";
   import { SERIES_CONTROL } from "#lib/series/series-control.ts";
 
   import type { PageProps } from "./$types";
@@ -126,7 +126,6 @@
       ? {
           href: resolve("/(app)"),
           label: m.series_back_label(),
-          short: m.series_back(),
         }
       : backToSeries(data.from),
   );
@@ -137,12 +136,10 @@
       ? {
           href,
           label: m.reader_back_to_the_series(),
-          short: m.library_series_list(),
         }
       : {
           href,
           label: m.creator_back_to({ title: from.title }),
-          short: from.title,
         };
   }
 
@@ -195,10 +192,10 @@
 {:else}
   <header
     class={[
-      "-ms-page-start ps-series-bar-start pbe-xs ios:max-medium:ps-page-start narrow-desktop:-mbs-md narrow-desktop:pbe-md",
+      "pbe-xs narrow-desktop:-mbs-md narrow-desktop:pbe-md",
       hasTabsAtTop
         ? "block-top-tab-bar-row flex items-center"
-        : "-mbs-title-gap",
+        : "-ms-page-start -mbs-title-gap ps-series-bar-start ios:max-medium:ps-page-start",
     ]}
   >
     {#if isOnPhone || isAndroid}
@@ -221,17 +218,15 @@
         data-back-link
         aria-label={back.label}
         class={cn(
-          "flex items-center justify-center gap-2xs rounded-full",
-          SERIES_CHIP,
-          "ios:ps-sm ios:pe-md ios:inline-auto ios:max-inline-beside-top-tab-bar",
+          "flex items-center justify-center rounded-full",
+          hasTabsAtTop ? barChip(platform, width.current) : SERIES_CHIP,
         )}
       >
-        <ChevronLeft
-          size={BACK_ICON_SIZE}
-          aria-hidden="true"
-          class="shrink-0"
-        />
-        <span class="hidden truncate text-body ios:inline">{back.short}</span>
+        {#if hasTabsAtTop}
+          <Icon name={backIcon(platform)} class="rtl:-scale-x-100" />
+        {:else}
+          <ChevronLeft size={BACK_ICON_SIZE} aria-hidden="true" />
+        {/if}
       </a>
     {/if}
   </header>

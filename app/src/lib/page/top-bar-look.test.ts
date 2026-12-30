@@ -277,12 +277,13 @@ test("keeps today's settings page title on an iPad", async () => {
   expect(classes).not.toContain("native");
 });
 
-test("keeps today's series bar chips on an iPad", async () => {
+test("draws the series bar's chips as the native circles on an iPad", async () => {
   await page.viewport(TABLET.width, TABLET.height);
   onPlatformInLight("ios");
   await render(SeriesBar, { ...SERIES_BAR_PROPS, isTitleUnderBar: true });
 
-  expect(backLink().className).toContain("bg-card");
+  expect(backLink().className).toContain("bg-native-bar-button");
+  expect(backLink().getBoundingClientRect().height).toBeCloseTo(44, 0);
 });
 
 test("keeps today's header control on an iPad", async () => {
