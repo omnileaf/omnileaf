@@ -932,6 +932,7 @@ export const TOKEN_THEME = {
     "sheet-choice",
     "sheet-choice-room",
     "sheet-end",
+    "sheet-first-card-rest",
     "sheet-first-row-rest",
     "sheet-gap",
     "sheet-handle",
