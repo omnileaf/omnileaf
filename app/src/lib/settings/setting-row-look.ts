@@ -1,6 +1,5 @@
 import { RIPPLE } from "#lib/components/ui/ripple/press-ripple.ts";
 
-import type { AndroidListLook } from "./android-list-look.svelte.ts";
 import { IOS_ROW, IOS_WRAPPING_ROW } from "./ios-group-look.ts";
 
 export const ROW = `flex items-center gap-md px-lg py-md text-start inline-full min-block-touch-target ${IOS_ROW} ${IOS_WRAPPING_ROW}`;
@@ -15,21 +14,21 @@ export interface AndroidRowWords {
   readonly lineCount: number;
 }
 
-export function androidRowHeight(
-  { description, lineCount }: AndroidRowWords,
-  phone: AndroidListLook,
-): string {
-  if (phone.isOn && lineCount >= THREE_LINES) {
+export function androidRowHeight({
+  description,
+  lineCount,
+}: AndroidRowWords): string {
+  if (lineCount >= THREE_LINES) {
     return "items-start py-md min-block-native-row-two";
   }
-  return phone.isOn && description === undefined
+  return description === undefined
     ? "items-center py-sm min-block-native-row"
     : "items-center py-sm min-block-native-row-two";
 }
 
 export const TINTED = `hover:tint-hover active:tint-pressed ${RIPPLE}`;
 
-export const DISABLED_ROW = "opacity-38 android:max-medium:opacity-30";
+export const DISABLED_ROW = "opacity-38 android:opacity-30";
 
 export const DISABLED_ICON = "opacity-38";
 
