@@ -132,6 +132,24 @@ test("marks no narrow window as holding the phone's form, as its rules are the n
   ]);
 });
 
+test.each([
+  { platform: "ios", width: 844, height: 390, isHeld: true },
+  { platform: "ios", width: 744, height: 1133, isHeld: false },
+  { platform: "ios", width: 1133, height: 744, isHeld: false },
+  { platform: "android", width: 844, height: 390, isHeld: false },
+  { platform: "android", width: 800, height: 1280, isHeld: true },
+  { platform: "android", width: 1280, height: 800, isHeld: false },
+] as const)(
+  "answers $isHeld for a page held for both platforms, on $platform at $width by $height",
+  async ({ platform, width, height, isHeld }) => {
+    pagesInUprightForm.add(LIBRARY);
+    followCorePlatform(platform);
+    await resizeTo(width, height);
+
+    expect(keepsPhoneForm()).toBe(isHeld);
+  },
+);
+
 test("leaves an upright tablet wide where only the reader holds the phone's form", async () => {
   followCorePlatform("android");
   await resizeTo(800, 1280);

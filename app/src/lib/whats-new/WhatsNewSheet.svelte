@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { cn } from "#lib/components/cn.ts";
@@ -13,7 +12,7 @@
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import type { ChangeKind, VersionNotes } from "#lib/ipc/bindings.ts";
   import { ANDROID_FILTER_SHEET } from "#lib/library/filter-sheet-look.ts";
-  import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -52,10 +51,11 @@
   const shown = lastShown(() => notes);
   let content: HTMLElement | null = $state(null);
 
-  const isWide = new MediaQuery(MEDIUM_QUERY);
+  const width = new WindowWidth();
+  const isWide = $derived(width.current !== "compact");
 
   function focusTheSheetOnPhones(event: Event): void {
-    if (isWide.current) {
+    if (isWide) {
       return;
     }
     event.preventDefault();

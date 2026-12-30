@@ -7,7 +7,6 @@
     RefreshCw,
   } from "@lucide/svelte";
   import { onMount, tick } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -33,7 +32,7 @@
     actionGroupLook,
   } from "#lib/page/action-group.ts";
   import AndroidTopAppBar from "#lib/page/AndroidTopAppBar.svelte";
-  import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     ANDROID_PHONE_EMPTY,
     EMPTY_ACTION_GAP,
@@ -70,8 +69,8 @@
   let { data }: PageProps = $props();
 
   const screenshotMode = getScreenshotMode();
-  const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
+  const isWide = $derived(width.current === "expanded");
   const platform = $derived(data.appInfo.platform);
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
@@ -85,7 +84,7 @@
   const problemActions = $derived(
     actionGroupLook(platform, width.current, TODAYS_PROBLEM_ACTIONS),
   );
-  const hasToolbar = $derived(DESKTOPS.includes(platform) && isWide.current);
+  const hasToolbar = $derived(DESKTOPS.includes(platform) && isWide);
   const look = $derived(screenshotMode.isOn ? standInLook : realLook);
   const shownName = $derived(
     screenshotMode.isOn ? writerStandIn(data.name) : data.name,

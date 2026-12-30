@@ -207,11 +207,7 @@
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
-  import {
-    EXPANDED_QUERY,
-    MAC_INSPECTOR_QUERY,
-    WindowWidth,
-  } from "#lib/page/breakpoints.ts";
+  import { MAC_INSPECTOR_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { m } from "#lib/paraglide/messages.js";
@@ -745,7 +741,6 @@
   onMount(() => followFolderScans(CORE_FOLDER_SCANS, [adding]));
 
   let isCountWanted = $state(false);
-  const isExpanded = new MediaQuery(EXPANDED_QUERY);
   const fitsInspector = new MediaQuery(MAC_INSPECTOR_QUERY);
   let isFilterOpen = $state(false);
   let filterButton: HTMLElement | null = $state(null);
@@ -753,6 +748,7 @@
   let moreTrigger: HTMLElement | null = $state(null);
   const width = new WindowWidth();
   keepFocusThrough(() => width.current);
+  const isExpanded = $derived(width.current === "expanded");
   const pagesBesideChosen = $derived(
     tabsShown &&
       groups.length === 0 &&
@@ -771,7 +767,7 @@
   const isIos = $derived(data.appInfo.platform === "ios");
   const isMac = $derived(data.appInfo.platform === "macos");
   const docksFilter = $derived(
-    (isMac ? fitsInspector.current : isExpanded.current) &&
+    (isMac ? fitsInspector.current : isExpanded) &&
       deviceKindOf(data.appInfo.platform) === "desktop",
   );
   const tryAgainPhone = $derived(

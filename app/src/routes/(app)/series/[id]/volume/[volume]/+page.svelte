@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { afterNavigate, beforeNavigate, invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -20,7 +19,7 @@
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
   import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import {
     sayNotShown,
@@ -134,8 +133,8 @@
     shownVolumeName(data.volume, screenshotMode.isOn),
   );
   const progress: ContinueProgress = $derived({ ...volume, secondsLeft: null });
-  const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
+  const isWide = $derived(width.current === "expanded");
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
@@ -315,7 +314,7 @@
         words={VOLUME_CONTINUE_WORDS}
         {cover}
         {coverUrl}
-        isWide={isWide.current}
+        {isWide}
         onFind={findBookFolder}
         isWaiting={isUpNextStale}
       />
