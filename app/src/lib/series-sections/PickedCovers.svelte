@@ -194,6 +194,9 @@
   }
 
   async function pickAll(): Promise<void> {
+    if (picks.removing !== undefined) {
+      return;
+    }
     selection.begin();
     const { round } = selection;
     isPickingAll = true;

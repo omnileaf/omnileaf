@@ -288,6 +288,9 @@
   });
 
   async function pickAll(): Promise<void> {
+    if (picks.removing !== undefined) {
+      return;
+    }
     const endsBefore = endings;
     isPickingAll = true;
     try {

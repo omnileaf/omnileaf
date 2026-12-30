@@ -210,3 +210,20 @@ test("asks nothing when none of the picked covers is in sight to be removed", as
 
   await expect.element(question()).not.toBeInTheDocument();
 });
+
+test("picks no more covers from the keyboard while it asks about removing", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await render(PickedCoversHarness, { books: VOLUMES });
+  await pick(0);
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect.element(question()).toBeVisible();
+
+  await userEvent.keyboard("{Control>}a{/Control}");
+  await question().getByRole("button", { name: "Cancel" }).click();
+
+  await expect.element(question()).not.toBeInTheDocument();
+  await expect.element(pickBoxes().nth(0)).toBeChecked();
+  for (const other of [1, 2, 3]) {
+    await expect.element(pickBoxes().nth(other)).not.toBeChecked();
+  }
+});

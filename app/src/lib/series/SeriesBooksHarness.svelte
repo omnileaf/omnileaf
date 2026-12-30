@@ -3,6 +3,7 @@
   import { Notices, setNotices } from "#lib/notices/notices.ts";
 
   import { seriesBooksHeading } from "./books-heading.ts";
+  import type { SeriesBookCommands } from "./series-book-commands";
   import SeriesBooks from "./SeriesBooks.svelte";
   import {
     SwipeActionsSetting,
@@ -13,10 +14,12 @@
     platform,
     books,
     sections = ["volumes"],
+    onRemove = () => Promise.resolve(undefined),
   }: {
     platform: Platform;
     books: readonly SeriesBook[];
     sections?: readonly BookSection[];
+    onRemove?: SeriesBookCommands["remove"];
   } = $props();
 
   setNotices(new Notices());
@@ -42,7 +45,7 @@
     onMarkWithUndo={() => Promise.resolve(true)}
     onBookmark={() => Promise.resolve({ newlyBookmarked: [], failed: false })}
     onRemoveBookmarks={() => Promise.resolve([])}
-    onRemove={() => Promise.resolve(undefined)}
+    {onRemove}
     onShowInFolder={() => undefined}
     onNotConnected={() => undefined}
     onFindFolder={() => undefined}
