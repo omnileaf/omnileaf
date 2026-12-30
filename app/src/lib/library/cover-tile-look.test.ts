@@ -337,7 +337,7 @@ test("darkens iOS's select circle scrim in the dark theme", async () => {
   expect(styleOf(mark).backgroundColor).toBe("rgba(0, 0, 0, 0.47)");
 });
 
-test("draws no outline round a picked cover on an iPhone, and keeps it on an iPad", async () => {
+test("draws no outline round a picked cover on an iPhone or an iPad", async () => {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   const series = await oneSeries();
@@ -350,8 +350,34 @@ test("draws no outline round a picked cover on an iPhone, and keeps it on an iPa
 
   expect([onPhone, styleOf(tablet.parentElement).outlineWidth]).toEqual([
     "0px",
-    "2px",
+    "0px",
   ]);
+});
+
+test("puts an iPad's select mark in a circle at the cover's bottom end, green once picked", async () => {
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("ios");
+  await page.viewport(TABLET.width, TABLET.height);
+  const series = await oneSeries();
+  const empty = await markOf(series, { isOn: false, display: "grid" });
+  const emptyLook = {
+    ...gapsAround(empty),
+    fill: styleOf(empty).backgroundColor,
+  };
+
+  document.body.replaceChildren();
+  const picked = await markOf(series, { isOn: true, display: "grid" });
+  const { height } = picked.getBoundingClientRect();
+
+  expect(emptyLook).toMatchObject({
+    bottom: 6,
+    end: 6,
+    fill: "rgba(0, 0, 0, 0.2)",
+  });
+  expect(
+    Number.parseFloat(styleOf(picked).borderTopLeftRadius),
+  ).toBeGreaterThanOrEqual(height / 2);
+  expect(styleOf(picked).backgroundColor).toBe("rgb(47, 111, 79)");
 });
 
 test("lightens iOS's count badge to the dark accent with dark words in the dark theme", async () => {
@@ -442,7 +468,7 @@ test("draws linux's unread count as a 22px badge with 8px sides and 8px corners 
   ]);
 });
 
-test("keeps an iPad's tile as it was", async () => {
+test("keeps an iPad's cover and count badge, with a round mark", async () => {
   await page.viewport(TABLET.width, TABLET.height);
 
   const { cover, badge, downloaded, mark } = await lookOn("ios", "light");
@@ -453,7 +479,7 @@ test("keeps an iPad's tile as it was", async () => {
     downloaded.size,
     mark.size,
     mark.corner,
-  ]).toEqual(["6px", 24, 22, 22, "6px"]);
+  ]).toEqual(["6px", 24, 22, 22, "999px"]);
 });
 
 test("keeps a list row's marks as they were on an iPad", async () => {

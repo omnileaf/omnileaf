@@ -187,7 +187,7 @@ const NATIVE_BADGE =
   "max-medium:rounded-full max-medium:bg-native-cover-badge max-medium:text-native-on-cover-badge";
 
 const NATIVE_SELECT_SIZE =
-  "max-medium:rounded-native-select max-medium:block-native-select max-medium:inline-native-select";
+  "rounded-native-select block-native-select inline-native-select";
 
 const NATIVE_TILE = {
   cell: "",
@@ -243,15 +243,14 @@ const IOS_TILE_TITLE =
 
 const IOS_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:flex max-medium:items-center max-medium:py-none max-medium:font-native-bar-badge max-medium:tabular-nums`;
 
-const IOS_SELECT_STYLE = `${NATIVE_SELECT_SIZE} max-medium:border-0 max-medium:inset-ring-(length:--native-spacing-select-edge) max-medium:inset-ring-native-select-ring max-medium:shadow-native-shadow-glass max-medium:backdrop-blur-native-glass`;
+const IOS_SELECT_STYLE = `${NATIVE_SELECT_SIZE} border-0 inset-ring-(length:--native-spacing-select-edge) inset-ring-native-select-ring shadow-native-shadow-glass backdrop-blur-native-glass`;
 
 export const IOS_SELECT_CIRCLE = {
-  pickedRing: NO_PICKED_RING_ON_PHONES,
-  mark: `${IOS_SELECT_STYLE} max-medium:inset-bs-auto max-medium:inset-be-badge-inset max-medium:inset-e-badge-inset`,
+  pickedRing: "outline-0",
+  mark: `${IOS_SELECT_STYLE} inset-bs-auto inset-be-badge-inset inset-e-badge-inset`,
   compactMark: IOS_SELECT_STYLE,
-  markOn:
-    "max-medium:bg-native-cover-accent max-medium:text-native-on-cover-accent",
-  markOff: "max-medium:bg-native-scrim",
+  markOn: "bg-native-cover-accent text-native-on-cover-accent",
+  markOff: "bg-native-scrim",
 };
 
 const WINDOWS_TILE_BOX =
