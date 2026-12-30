@@ -29,6 +29,7 @@ import {
   tapForTheControls,
   waitForTheBook,
 } from "./reader-book.ts";
+import { ReaderChoice } from "./reading-settings-tabs.ts";
 import { turnToUpNext } from "./reader-up-next-turn.ts";
 
 const LANGUAGE_KEY = "omnileaf.language";
@@ -136,6 +137,10 @@ function notice(page: Page): Locator {
   return page.locator("[data-slot='alert']").filter({
     hasText: "This file isn’t in your library.",
   });
+}
+
+function stripCard(page: Page): Locator {
+  return page.getByRole("note", { name: "Opened as a long strip" });
 }
 
 function more(page: Page): Locator {
@@ -387,18 +392,73 @@ test.describe(
         expect(isUnderTheNotice).toBe(true);
       });
 
-      test("waits until the card about long strips has its answer", async ({
+      const cardAsks = async (page: Page): Promise<void> => {
+        await openBook(page, { isStripNew: true });
+        await expect(stripCard(page)).toBeVisible();
+        await expect(notice(page)).toHaveCount(0);
+      };
+
+      test("comes with the controls once Got it answers the card about long strips", async ({
         page,
       }) => {
-        await openBook(page, { isStripNew: true });
-        const answered = page.getByRole("button", { name: "Got it" });
-        await expect(answered).toBeVisible();
-        await expect(notice(page)).toHaveCount(0);
+        await cardAsks(page);
 
-        await answered.tap();
+        await stripCard(page).getByRole("button", { name: "Got it" }).tap();
         await tapForTheControls(page);
 
         await expect(notice(page)).toBeVisible();
+      });
+
+      test("comes with the controls once the settings that Change opened are closed", async ({
+        page,
+      }) => {
+        await cardAsks(page);
+
+        await stripCard(page).getByRole("button", { name: "Change" }).tap();
+        const heading = page.getByRole("heading", { name: "Reading settings" });
+        await expect(heading).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(heading).toHaveCount(0);
+        await tapForTheControls(page);
+
+        await expect(notice(page)).toBeVisible();
+      });
+
+      test("comes with the controls once the card has gone by itself, as the book turns into pages", async ({
+        page,
+      }) => {
+        await cardAsks(page);
+
+        const opener = page
+          .locator("main header")
+          .getByRole("button", { name: "Reading settings", exact: true });
+        await opener.focus();
+        await opener.press("Enter");
+        const heading = page.getByRole("heading", { name: "Reading settings" });
+        await expect(heading).toBeVisible();
+        await expect(notice(page)).toHaveCount(0);
+        await new ReaderChoice(page.locator("[data-reader-settings]"), {
+          field: "Reading mode",
+        }).choose("Left to right");
+        await page.keyboard.press("Escape");
+        await expect(heading).toHaveCount(0);
+        await expect(stripCard(page)).toHaveCount(0);
+        await tapForTheControls(page);
+
+        await expect(notice(page)).toBeVisible();
+      });
+
+      test("comes with the next opening once the card was answered in an earlier one", async ({
+        page,
+      }) => {
+        await cardAsks(page);
+        await stripCard(page).getByRole("button", { name: "Got it" }).tap();
+        await expect(stripCard(page)).toHaveCount(0);
+
+        await page.goto(`/read/${BOOK_ID}`);
+
+        await expect(notice(page)).toBeVisible();
+        await expect(stripCard(page)).toHaveCount(0);
       });
     });
 
