@@ -59,6 +59,20 @@ test.describe("a series whose folder is not there on Linux", () => {
     );
   });
 
+  test("keeps its count and its reading bar at full strength", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const tile = tileOf(page, AWAY_TITLE);
+    await expect(tile.getByText("Not connected")).toBeVisible();
+
+    await expect(
+      tile.locator("[data-slot=cover-dim] [data-slot=badge]"),
+    ).toHaveCount(0);
+    await expect(tile.locator("[data-slot=badge]").first()).toBeVisible();
+    await expect(tile.getByRole("progressbar")).toHaveCSS("opacity", "1");
+  });
+
   test("spreads the mark across the foot of the cover, six pixels in", async ({
     page,
   }) => {

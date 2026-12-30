@@ -14,6 +14,8 @@ export interface NotConnectedLook {
   readonly dim: string;
   /** Whether the badges fade on their own, so the cover shows through them. */
   readonly dimsBadgesApart?: boolean;
+  /** Whether only the cover fades, its badges and reading bar staying as they are. */
+  readonly dimsOnlyCover?: boolean;
   readonly mark: string;
   readonly place: string;
   readonly books: string;
@@ -313,6 +315,7 @@ const MACOS_NOT_CONNECTED: NotConnectedLook = {
 
 const LINUX_NOT_CONNECTED: NotConnectedLook = {
   dim: "opacity-45",
+  dimsOnlyCover: true,
   mark: "inline-flex items-center gap-xs rounded-sm bg-background px-badge-inline py-2xs text-caption font-semibold whitespace-nowrap text-foreground",
   place:
     "absolute inset-s-read-mark-inset inset-e-read-mark-inset inset-be-read-mark-inset",

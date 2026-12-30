@@ -191,6 +191,8 @@
   const isAway = (one: LibrarySeries): boolean => isNotConnected(one, platform);
   const dimmed = (one: LibrarySeries): string =>
     isAway(one) ? (tile.notConnected?.dim ?? "") : "";
+  const dimmedBar = (one: LibrarySeries): string =>
+    tile.notConnected?.dimsOnlyCover === true ? "" : dimmed(one);
   const seriesOrder = () =>
     series.filter((one) => !isAway(one)).map(({ id }) => id);
 
@@ -743,7 +745,7 @@
               })}
               aria-hidden={tileName !== undefined || undefined}
               value={share}
-              class={["block-xs", dimmed(one)]}
+              class={["block-xs", dimmedBar(one)]}
             />
           {:else if view.onCovers.showsReadingProgress}
             <span
@@ -904,7 +906,7 @@
                 count: one.bookCount,
               })}
               value={share}
-              class={["block-xs", dimmed(one)]}
+              class={["block-xs", dimmedBar(one)]}
             />
           {/if}
         </div>
