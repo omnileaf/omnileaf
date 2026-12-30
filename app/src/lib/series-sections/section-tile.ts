@@ -88,7 +88,7 @@ export interface CoversGrid {
 
 const COVERS_GRID: CoversGrid = {
   track:
-    "grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing-book-cover-min) * var(--text-scale)), 1fr))",
+    "grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing-book-cover-min) * var(--shown-text-scale)), 1fr))",
   gap: "gap-x-lg gap-y-cover-row",
 };
 
