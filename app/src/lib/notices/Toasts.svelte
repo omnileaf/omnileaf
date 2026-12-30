@@ -7,7 +7,11 @@
   import { cn } from "#lib/components/cn.ts";
   import { Toaster } from "#lib/components/ui/sonner/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
-  import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+  import {
+    keepOwnForm,
+    keepsPhoneForm,
+    MEDIUM_QUERY,
+  } from "#lib/page/breakpoints.ts";
   import { isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { shortcut } from "#lib/shortcut.ts";
@@ -43,6 +47,7 @@
   const SHEET_FOOT = `var(${SHEET_FOOT_TOAST_ROOM}, 0px)`;
   const SHARED_PHONE_BOTTOM = `calc(max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), ${SHEET_FOOT}) + var(--spacing-md))`;
   const CORNER_BOTTOM = `max(var(--spacing-page-bottom), calc(${SHEET_FOOT} + var(--spacing-md)))`;
+  const CORNER_BOTTOM_OVER_DOCKED_BAR = `max(${CORNER_BOTTOM}, calc(var(${DOCKED_BAR_TOAST_ROOM}, 0px) + var(--spacing-md)))`;
   const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), ${SHEET_FOOT}, var(--spacing-safe-bottom))`;
   const BELOW_A_SHEET_BAR = `max(var(--spacing-safe-top), var(${SHEET_BAR_TOAST_ROOM}, 0px))`;
   const FROM_THE_TOP = `max(calc(${BELOW_A_SHEET_BAR} + var(--native-spacing-notice-top)), calc(var(${TOP_BAR_TOAST_ROOM}, 0px) + var(--spacing-xs)))`;
@@ -84,9 +89,12 @@
   const cornerOffset = $derived({
     left: "var(--spacing-notice-end)",
     right: "var(--spacing-notice-end)",
-    bottom: clearOfSheet ?? CORNER_BOTTOM,
+    bottom:
+      clearOfSheet ??
+      (keepsPhoneForm() ? CORNER_BOTTOM_OVER_DOCKED_BAR : CORNER_BOTTOM),
   });
 
+  const ownForm = keepOwnForm();
   setUndoShortcut(untrack(() => undoShortcutOn(platform)));
 
   const endSide: Side = document.dir === "rtl" ? "left" : "right";
@@ -147,6 +155,7 @@
   <div
     bind:this={region.element}
     role="presentation"
+    {...ownForm}
     {...MARKS_NOTICE_REGION}
     onfocusin={region.noteFocusArriving}
     onfocusout={region.noteFocusLeaving}

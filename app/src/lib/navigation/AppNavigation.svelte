@@ -6,7 +6,7 @@
   import { resolve } from "$app/paths";
   import { navigating, page } from "$app/state";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { paneFoldQuery } from "#lib/page/breakpoints.ts";
+  import { keepOwnForm, paneFoldQuery } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -53,6 +53,7 @@
     historyMoves?: HistoryMoves;
   } = $props();
 
+  const ownForm = keepOwnForm();
   const platform = currentPlatform();
   const androidPhone = new AndroidPhone();
   const platformLook = tabBarLook(platform);
@@ -203,13 +204,14 @@
 
 <nav
   data-app-navigation
+  {...ownForm}
   bind:this={navigation}
   {@attach androidPhone.isOn && makesToastRoom(NAVIGATION_TOAST_ROOM)}
   aria-label={m.navigation_label()}
   data-sidebar-hidden={sidebar.isHidden || undefined}
   onanimationend={endArrivalOnceStill}
   class={[
-    "shrink-0 border-bs border-border bg-bar ps-safe-start pbe-safe-bottom medium:flex medium:flex-col medium:border-e medium:border-bs-0 medium:pbs-safe-top medium:inline-rail expanded:inline-sidebar while-phone-picks:hidden",
+    "shrink-0 border-bs border-border bg-bar ps-safe-start pbe-safe-bottom medium:flex medium:flex-col medium:border-e medium:border-bs-0 medium:pbs-safe-top medium:inline-rail expanded:inline-sidebar max-medium:while-phone-picks:hidden",
     "desktop-shell:flex desktop-shell:flex-col desktop-shell:border-e desktop-shell:border-bs-0 desktop-shell:border-sidebar-edge desktop-shell:bg-shell-ground desktop-shell:pbs-safe-top desktop-shell:inline-sidebar-desktop windows:desktop-shell:border-e-0 sidebar-hidden:inline-sidebar-hidden",
     look.bar,
     isAbovePage && "z-tab-bar",

@@ -200,7 +200,9 @@
       : [],
   );
 
-  const width = new WindowWidth();
+  const width = new WindowWidth({
+    isOwn: untrack(() => data.appInfo.platform) === "android",
+  });
   const device = new ThisDevice();
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isPaneCompact = new MediaQuery(
@@ -362,7 +364,7 @@
 {/snippet}
 
 <div
-  class="flex flex-col-reverse overflow-x-clip block-dvh medium:flex-row desktop-shell:flex-row windows:desktop-shell:bg-shell-ground"
+  class="flex flex-col-reverse overflow-x-clip block-dvh min-medium:flex-row desktop-shell:flex-row windows:desktop-shell:bg-shell-ground"
 >
   {#if !isTabBarAfterPage}
     {@render navigation()}
