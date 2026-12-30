@@ -324,7 +324,7 @@
   />
 {/snippet}
 
-{#snippet pagedLightRows()}
+{#snippet lightSliders()}
   <LightSliders
     layout={content.sliders}
     light={look.light}
@@ -343,10 +343,10 @@
       {@render lightSwitch()}
     {/if}
     {#if content.lightCard === ""}
-      {@render pagedLightRows()}
+      {@render lightSliders()}
     {:else}
       <div class={content.lightCard}>
-        {@render pagedLightRows()}
+        {@render lightSliders()}
       </div>
     {/if}
   </fieldset>
@@ -387,14 +387,7 @@
   {#if chrome.platform === "android"}
     {@render lightSwitch()}
   {/if}
-  <LightSliders
-    layout={content.sliders}
-    showsWarmth={chrome.platform === "android"}
-    light={look.light}
-    onChange={(light: ReaderLight) => {
-      settings.change("light", light);
-    }}
-  />
+  {@render lightSliders()}
 {/snippet}
 
 {#snippet autoScrollRows()}
