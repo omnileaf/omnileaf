@@ -90,7 +90,7 @@ async function lightRows(page: Page): Promise<LightRow[]> {
       name,
       brokenWords,
       isSliderBelow: slider.y + slider.height / 2 > bottom,
-      nameWidth: (await boxOf(label)).width,
+      nameWidth: (await boxOf(label.locator(".."))).width,
     });
   }
   return rows;

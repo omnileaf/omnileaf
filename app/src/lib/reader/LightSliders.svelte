@@ -38,8 +38,8 @@
 
 <div class={look.list}>
   <div class={look.row}>
-    <p id="{id}-brightness" data-label={names} class={look.label}>
-      {m.reader_brightness()}
+    <p data-label={names} class={look.label}>
+      <span id="{id}-brightness" class="block">{m.reader_brightness()}</span>
     </p>
     <SettingSlider
       {...LIGHT}
@@ -51,8 +51,8 @@
   </div>
   {#if showsWarmth}
     <div class={look.row}>
-      <p id="{id}-warmth" data-label={names} class={look.label}>
-        {m.reader_warmth()}
+      <p data-label={names} class={look.label}>
+        <span id="{id}-warmth" class="block">{m.reader_warmth()}</span>
       </p>
       <SettingSlider
         {...LIGHT}
