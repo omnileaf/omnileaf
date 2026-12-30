@@ -4,6 +4,7 @@
     Ellipsis,
     Eye,
     FolderOpen,
+    FolderSearch,
     EyeOff,
     ListChecks,
     Play,
@@ -24,6 +25,7 @@
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { Platform, ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
+  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -54,6 +56,7 @@
     onDelete,
     onShowInFolder,
     onSelect,
+    onFind,
   }: {
     book: SeriesBook;
     phone?: { readonly seriesTitle: string };
@@ -64,6 +67,7 @@
     onDelete?: (() => void) | undefined;
     onShowInFolder?: (() => void) | undefined;
     onSelect?: () => void;
+    onFind?: (() => void) | undefined;
   } = $props();
 
   const hasAccelerators = currentPlatform() === "windows";
@@ -81,6 +85,12 @@
         : {},
   );
   const actions = $derived(bookActions(book.reading));
+  const find = $derived(
+    marksBooksNotConnected(currentPlatform()) &&
+      book.file.kind === "notConnected"
+      ? onFind
+      : undefined,
+  );
   let isPickingNext = false;
 
   function close(): void {
@@ -155,7 +165,14 @@
         </span>
       </p>
     {/if}
+    {#if find !== undefined}
+      <DropdownMenuItem onSelect={find}>
+        <FolderSearch size={ICON_SIZE} aria-hidden="true" />
+        {m.missing_find_folder()}
+      </DropdownMenuItem>
+    {/if}
     <DropdownMenuItem
+      disabled={find !== undefined}
       onSelect={() => {
         void goto(resolve("/read/[book]", { book: book.id }));
       }}
@@ -201,7 +218,7 @@
     {/if}
     {#if onShowInFolder !== undefined}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onShowInFolder}>
+      <DropdownMenuItem disabled={find !== undefined} onSelect={onShowInFolder}>
         <FolderOpen size={ICON_SIZE} aria-hidden="true" />
         {showFileLabel(currentPlatform())}
       </DropdownMenuItem>
@@ -212,6 +229,7 @@
       {/if}
       <DropdownMenuItem
         tone={DELETE_TONES[currentPlatform()]}
+        disabled={find !== undefined}
         onSelect={onDelete}
       >
         <Trash size={ICON_SIZE} aria-hidden="true" />

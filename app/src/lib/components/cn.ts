@@ -308,6 +308,7 @@ export const TOKEN_THEME = {
     "book-progress-macos",
     "book-row",
     "book-row-wide",
+    "book-row-words",
     "button",
     "change-words",
     "checkbox",

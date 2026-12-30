@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
 import { wordsBoxOf } from "../../../tests/components/words-box";
 
 import type {
@@ -793,8 +794,30 @@ test("leaves a partly connected series' cover and count line as they are on an A
   }).toEqual({ tags: 0, opacity: "1" });
 });
 
-test("tags no series that isn't connected off an Android phone", async () => {
-  const screen = await aboutOn("ios", { kind: "notConnected" });
+test.each([
+  ["iPhone", undefined],
+  ["iPad", TABLET],
+] as const)(
+  "dims the cover and tags the count line of a series that isn't connected on an %s",
+  async (_device, size) => {
+    const screen = await aboutOn("ios", { kind: "notConnected" }, size);
+
+    const tag = screen.getByText("Not connected");
+    await expect.element(tag).toBeVisible();
+    expect({
+      opacity: getComputedStyle(
+        screen.getByRole("img", { name: /^Cover of/ }).element(),
+      ).opacity,
+      ground: getComputedStyle(tag.element()).backgroundColor,
+    }).toEqual({
+      opacity: "0.45",
+      ground: resolvedColour("--color-danger-soft", "backgroundColor"),
+    });
+  },
+);
+
+test("tags no series that isn't connected on a desktop", async () => {
+  const screen = await aboutOn("linux", { kind: "notConnected" });
 
   expect(screen.getByText("Not connected").elements()).toHaveLength(0);
 });

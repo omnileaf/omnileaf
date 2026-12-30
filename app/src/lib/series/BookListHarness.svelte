@@ -15,12 +15,14 @@
     onNotConnected = () => undefined,
     onStartPicking = () => undefined,
     onSwiped = () => undefined,
+    onFindFolder,
   }: {
     phone: PhonePlatform | undefined;
     books: readonly SeriesBook[];
     onNotConnected?: (book: SeriesBook) => void;
     onStartPicking?: (book: SeriesBook) => void;
     onSwiped?: (book: SeriesBook) => void;
+    onFindFolder?: (book: SeriesBook) => void;
   } = $props();
 
   setSwipeActionsSetting(new SwipeActionsSetting(undefined));
@@ -43,5 +45,6 @@
     onMark={() => undefined}
     {onSwiped}
     {onNotConnected}
+    {onFindFolder}
   />
 </main>

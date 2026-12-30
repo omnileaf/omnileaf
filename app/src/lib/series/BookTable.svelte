@@ -54,6 +54,7 @@
     onDelete,
     onShowInFolder,
     onNotConnected,
+    onFindFolder,
     hasContextMenu = false,
     selectAllBox = $bindable(null),
     orderedBy,
@@ -71,6 +72,7 @@
     onDelete?: ((books: BookId[]) => void) | undefined;
     onShowInFolder?: ((book: BookId) => void) | undefined;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
+    onFindFolder?: ((book: SeriesBook) => void) | undefined;
     hasContextMenu?: boolean;
     selectAllBox?: HTMLElement | null;
     orderedBy?: SortDirection | undefined;
@@ -315,6 +317,11 @@
                   ? undefined
                   : () => {
                       onDelete([book.id]);
+                    }}
+                onFind={onFindFolder === undefined
+                  ? undefined
+                  : () => {
+                      onFindFolder(book);
                     }}
               />
             </TableCell>

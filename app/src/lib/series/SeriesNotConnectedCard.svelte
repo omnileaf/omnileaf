@@ -9,7 +9,12 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
-  import { ALERT_TEXT_BUTTON } from "#lib/library/missing-folder-card.ts";
+  import {
+    ALERT_TEXT_BUTTON,
+    type MissingFolderCardContent,
+  } from "#lib/library/missing-folder-card.ts";
+  import NativeFolderCard from "#lib/library/NativeFolderCard.svelte";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   let {
@@ -27,34 +32,45 @@
     onCheckAgain?: (() => void) | undefined;
   } = $props();
 
+  const content: MissingFolderCardContent = $derived({
+    title,
+    body,
+    actions: [
+      { label: m.missing_find_folder(), run: onFind },
+      ...(onCheckAgain === undefined
+        ? []
+        : [{ label: m.series_check_again(), run: onCheckAgain }]),
+    ],
+  });
   const android = new AndroidPhone();
   const ANDROID_PHONE_CARD =
     "android:max-medium:mx-lg android:max-medium:mbe-sm";
 </script>
 
-<Alert
-  role={android.isOn && isFinal ? "status" : undefined}
-  tone="warning"
-  icon={TriangleAlert}
-  iconName="triangle-alert"
-  class={["rounded-card", ANDROID_PHONE_CARD]}
->
-  <AlertTitle>{title}</AlertTitle>
-  <AlertDescription>{body}</AlertDescription>
-  <AlertActions
-    class="col-span-2 -ms-md android:max-medium:col-2 android:max-medium:mbs-xs"
+{#if currentPlatform() === "ios"}
+  <NativeFolderCard {content} isAnnounced={isFinal} class="" />
+{:else}
+  <Alert
+    role={android.isOn && isFinal ? "status" : undefined}
+    tone="warning"
+    icon={TriangleAlert}
+    iconName="triangle-alert"
+    class={["rounded-card", ANDROID_PHONE_CARD]}
   >
-    <AlertButton emphasis="quiet" class={ALERT_TEXT_BUTTON} onclick={onFind}>
-      {m.missing_find_folder()}
-    </AlertButton>
-    {#if onCheckAgain !== undefined}
-      <AlertButton
-        emphasis="quiet"
-        class={ALERT_TEXT_BUTTON}
-        onclick={onCheckAgain}
-      >
-        {m.series_check_again()}
-      </AlertButton>
-    {/if}
-  </AlertActions>
-</Alert>
+    <AlertTitle>{content.title}</AlertTitle>
+    <AlertDescription>{content.body}</AlertDescription>
+    <AlertActions
+      class="col-span-2 -ms-md android:max-medium:col-2 android:max-medium:mbs-xs"
+    >
+      {#each content.actions as action, index (index)}
+        <AlertButton
+          emphasis="quiet"
+          class={ALERT_TEXT_BUTTON}
+          onclick={action.run}
+        >
+          {action.label}
+        </AlertButton>
+      {/each}
+    </AlertActions>
+  </Alert>
+{/if}

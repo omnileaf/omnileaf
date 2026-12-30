@@ -12,5 +12,9 @@ export function isNotConnected(
 }
 
 export function marksBooksNotConnected(platform: Platform): boolean {
+  return platform === "android" || platform === "ios";
+}
+
+export function marksQuickOpenNotConnected(platform: Platform): boolean {
   return platform === "android";
 }

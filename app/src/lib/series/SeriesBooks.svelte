@@ -721,6 +721,7 @@
           }
         : undefined}
       {onNotConnected}
+      {onFindFolder}
     />
     {#if selection.count > 0 && platform !== "windows"}
       <SelectionBar

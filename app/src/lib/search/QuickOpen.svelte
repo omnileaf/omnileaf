@@ -20,7 +20,7 @@
     SEARCH_MAX_CHARS,
   } from "#lib/ipc/bindings.ts";
   import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
-  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
+  import { marksQuickOpenNotConnected } from "#lib/library/not-connected.ts";
   import { openOnceOverlaysAreLeft } from "#lib/navigation/overlay-back.ts";
   import {
     isAndroidTabletUpright,
@@ -86,7 +86,7 @@
     onListingChosen: () => void;
   } = $props();
 
-  const marksAway = $derived(marksBooksNotConnected(platform));
+  const marksAway = $derived(marksQuickOpenNotConnected(platform));
   let searchFailure = $state<string | undefined>();
 
   let text = $state("");

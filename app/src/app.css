@@ -738,6 +738,7 @@
   --spacing-series-cover-wide: 11.25rem;
   --spacing-series-aside: 17.5rem;
   --spacing-book-menu: 12rem;
+  --spacing-book-row-words: calc(6.75rem * var(--text-scale));
   --spacing-book-menu-max: 20rem;
   --spacing-two-lines: 2lh;
   --spacing-book-row: 4rem;

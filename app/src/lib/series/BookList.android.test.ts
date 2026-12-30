@@ -215,16 +215,6 @@ test("keeps a book that isn't connected from opening and tags its summary on an 
   }).toEqual({ links: 1, touched: ["Volume 1"] });
 });
 
-test("keeps opening a book that isn't connected on an iPhone", async () => {
-  const screen = await awayRowsOn("ios");
-
-  await expect.element(screen.getByText("Volume 2")).toBeVisible();
-  expect({
-    links: screen.getByRole("link").elements().length,
-    tags: screen.getByText("Not connected").elements().length,
-  }).toEqual({ links: 2, tags: 0 });
-});
-
 test("keeps a book that isn't connected from opening and tags it on an Android tablet", async () => {
   const touched: string[] = [];
   await page.viewport(900, 800);

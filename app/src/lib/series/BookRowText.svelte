@@ -2,6 +2,7 @@
   import { IOS_ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
 
   import { bookSummary } from "./book-reading";
@@ -12,9 +13,16 @@
     book,
     isNotConnected = false,
   }: { book: SeriesBook; isNotConnected?: boolean } = $props();
+
+  const endsWithTag = $derived(isNotConnected && currentPlatform() === "ios");
 </script>
 
-<span class="flex flex-1 flex-col gap-xs py-icon-gap min-inline-none">
+<span
+  class={[
+    "flex flex-1 flex-col gap-xs py-icon-gap",
+    endsWithTag ? "min-inline-book-row-words" : "min-inline-none",
+  ]}
+>
   <span class="flex items-center gap-icon-gap min-inline-none">
     <span
       class={[
@@ -35,9 +43,12 @@
     ]}
   >
     {bookSummary(book)}
-    {#if isNotConnected}
+    {#if isNotConnected && !endsWithTag}
       <NotConnectedTag class="ms-auto" />
     {/if}
   </span>
   <BookProgress {book} />
 </span>
+{#if endsWithTag}
+  <NotConnectedTag />
+{/if}
