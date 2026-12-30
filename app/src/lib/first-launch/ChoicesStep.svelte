@@ -3,8 +3,8 @@
 
   import ThemeChoice from "#lib/appearance/ThemeChoice.svelte";
   import type { AdultTreatment } from "#lib/ipc/bindings.ts";
-  import WidthWording from "#lib/page/WidthWording.svelte";
-  import { atEveryWidth, type WordingByWidth } from "#lib/page/wording.ts";
+  import DeviceWording from "#lib/page/DeviceWording.svelte";
+  import { onEveryDevice, type WordingByDevice } from "#lib/page/wording.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
@@ -36,10 +36,10 @@
   const APPEARANCE_HELP = {
     phone: {
       onPhones: m.first_launch_choices_appearance_help_phone,
-      fromMedium: m.first_launch_choices_appearance_help_tablet,
+      elsewhere: m.first_launch_choices_appearance_help_tablet,
     },
-    desktop: atEveryWidth(m.first_launch_choices_appearance_help_desktop),
-  } satisfies Record<DeviceKind, WordingByWidth>;
+    desktop: onEveryDevice(m.first_launch_choices_appearance_help_desktop),
+  } satisfies Record<DeviceKind, WordingByDevice>;
 
   const appearanceHelp = $derived(APPEARANCE_HELP[device]);
   const isSetupPage = usesSetupPages(currentPlatform());
@@ -48,7 +48,7 @@
 </script>
 
 {#snippet appearanceHelpText()}
-  <WidthWording wording={appearanceHelp} />
+  <DeviceWording wording={appearanceHelp} />
 {/snippet}
 
 <StepFrame step="choices" {onBack}>

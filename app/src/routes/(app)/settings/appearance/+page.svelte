@@ -3,8 +3,7 @@
   import ThemeChoice from "#lib/appearance/ThemeChoice.svelte";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import WindowsAccentChoice from "#lib/appearance/WindowsAccentChoice.svelte";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { isPhone } from "#lib/page/platform.ts";
+  import { ThisDevice } from "#lib/page/this-device.svelte.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
   import { m } from "#lib/paraglide/messages.js";
@@ -13,13 +12,14 @@
 
   let { data }: PageProps = $props();
 
-  const width = new WindowWidth();
-  const onPhone = $derived(isPhone(data.appInfo.platform, width.current));
+  const device = new ThisDevice();
   const theme = getThemeSetting();
 </script>
 
 {#snippet systemHint()}
-  {onPhone ? m.appearance_system_hint_phone() : m.appearance_system_hint()}
+  {device.word === "phone"
+    ? m.appearance_system_hint_phone()
+    : m.appearance_system_hint()}
 {/snippet}
 
 <SettingsGround>

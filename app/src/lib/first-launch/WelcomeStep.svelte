@@ -4,8 +4,8 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import WidthWording from "#lib/page/WidthWording.svelte";
-  import { atEveryWidth, type WordingByWidth } from "#lib/page/wording.ts";
+  import DeviceWording from "#lib/page/DeviceWording.svelte";
+  import { onEveryDevice, type WordingByDevice } from "#lib/page/wording.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import AppIcon from "./AppIcon.svelte";
@@ -32,16 +32,16 @@
   const BODY = {
     phone: {
       onPhones: m.first_launch_welcome_body_phone,
-      fromMedium: m.first_launch_welcome_body_tablet,
+      elsewhere: m.first_launch_welcome_body_tablet,
     },
-    desktop: atEveryWidth(m.first_launch_welcome_body_desktop),
-  } satisfies Record<DeviceKind, WordingByWidth>;
+    desktop: onEveryDevice(m.first_launch_welcome_body_desktop),
+  } satisfies Record<DeviceKind, WordingByDevice>;
 
   interface WelcomePromise {
     readonly icon: typeof Folder;
     readonly iconName: IconName;
     readonly title: () => string;
-    readonly detail: WordingByWidth;
+    readonly detail: WordingByDevice;
   }
 
   const PROMISES = {
@@ -50,13 +50,13 @@
         icon: Folder,
         iconName: "folder",
         title: m.first_launch_promise_folders,
-        detail: atEveryWidth(m.first_launch_promise_folders_detail_phone),
+        detail: onEveryDevice(m.first_launch_promise_folders_detail_phone),
       },
       {
         icon: Sparkles,
         iconName: "sparkles",
         title: m.first_launch_promise_reading,
-        detail: atEveryWidth(m.first_launch_promise_reading_detail_phone),
+        detail: onEveryDevice(m.first_launch_promise_reading_detail_phone),
       },
       {
         icon: Lock,
@@ -64,7 +64,7 @@
         title: m.first_launch_promise_private_phone,
         detail: {
           onPhones: m.first_launch_promise_private_detail_phone,
-          fromMedium: m.first_launch_promise_private_detail_tablet,
+          elsewhere: m.first_launch_promise_private_detail_tablet,
         },
       },
     ],
@@ -73,19 +73,19 @@
         icon: Folder,
         iconName: "folder",
         title: m.first_launch_promise_folders,
-        detail: atEveryWidth(m.first_launch_promise_folders_detail_desktop),
+        detail: onEveryDevice(m.first_launch_promise_folders_detail_desktop),
       },
       {
         icon: Sparkles,
         iconName: "sparkles",
         title: m.first_launch_promise_reading,
-        detail: atEveryWidth(m.first_launch_promise_reading_detail_desktop),
+        detail: onEveryDevice(m.first_launch_promise_reading_detail_desktop),
       },
       {
         icon: Lock,
         iconName: "lock",
         title: m.first_launch_promise_private_desktop,
-        detail: atEveryWidth(m.first_launch_promise_private_detail_desktop),
+        detail: onEveryDevice(m.first_launch_promise_private_detail_desktop),
       },
     ],
   } satisfies Record<DeviceKind, readonly WelcomePromise[]>;
@@ -100,7 +100,7 @@
     {/snippet}
     {m.first_launch_welcome_title()}
     {#snippet lead()}
-      <WidthWording wording={BODY[device]} />
+      <DeviceWording wording={BODY[device]} />
     {/snippet}
   </StepHeader>
   <ul class={["flex flex-col", look.promises]}>
@@ -122,7 +122,7 @@
         <span class="flex flex-col">
           <span class={look.title}>{promise.title()}</span>
           <span class={["text-muted", look.detail]}>
-            <WidthWording wording={promise.detail} />
+            <DeviceWording wording={promise.detail} />
           </span>
         </span>
       </li>

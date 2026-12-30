@@ -8,9 +8,8 @@
   import { dateLocale } from "#lib/general/date-locale.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
-  import { isPhone, isPointer } from "#lib/page/platform.ts";
+  import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     isAnswered,
@@ -22,15 +21,11 @@
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
 
-  import type { PageProps } from "./$types";
-
-  let { data }: PageProps = $props();
-
   const phone = new AndroidPhone();
 
   const yourReports = yourReportsForDocument();
   const timeFormat = getTimeFormatSetting();
-  const width = new WindowWidth();
+  const device = new ThisDevice();
 
   onMount(() => {
     void hearReviews();
@@ -56,15 +51,11 @@
       : m.your_reports_code({ code: report.code });
   }
 
-  const intro = $derived.by(() => {
-    const platform = data.appInfo.platform;
-    if (isPointer(platform)) {
-      return m.your_reports_intro_computer();
-    }
-    return isPhone(platform, width.current)
-      ? m.your_reports_intro_phone()
-      : m.your_reports_intro_tablet();
-  });
+  const INTROS = {
+    phone: m.your_reports_intro_phone,
+    tablet: m.your_reports_intro_tablet,
+    computer: m.your_reports_intro_computer,
+  } satisfies Record<DeviceWord, () => string>;
   const madeAt = $derived(
     new Intl.DateTimeFormat(dateLocale(), {
       dateStyle: "long",
@@ -93,7 +84,7 @@
         "ios-grouped:px-lg ios-grouped:text-footnote",
       ]}
     >
-      {intro}
+      {INTROS[device.word]()}
     </p>
     {#if yourReports.reports.length === 0}
       <p class="text-detail ios-grouped:px-lg">{m.your_reports_none()}</p>

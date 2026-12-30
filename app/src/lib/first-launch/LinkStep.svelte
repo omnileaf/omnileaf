@@ -15,8 +15,14 @@
   import LinkedFolders from "#lib/library/LinkedFolders.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import type { Notices } from "#lib/notices/notices.ts";
+  import DeviceWording from "#lib/page/DeviceWording.svelte";
   import WidthWording from "#lib/page/WidthWording.svelte";
-  import { atEveryWidth, type WordingByWidth } from "#lib/page/wording.ts";
+  import {
+    atEveryWidth,
+    onEveryDevice,
+    type WordingByDevice,
+    type WordingByWidth,
+  } from "#lib/page/wording.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { deviceKindOf } from "./device";
@@ -88,13 +94,13 @@
   const HINT = {
     android: {
       onPhones: m.first_launch_link_hint_android_phone,
-      fromMedium: m.first_launch_link_hint_android_tablet,
+      elsewhere: m.first_launch_link_hint_android_tablet,
     },
-    ios: atEveryWidth(m.first_launch_link_hint_ios),
-    macos: atEveryWidth(m.first_launch_link_hint_desktop),
-    windows: atEveryWidth(m.first_launch_link_hint_desktop),
-    linux: atEveryWidth(m.first_launch_link_hint_desktop),
-  } satisfies Record<Platform, WordingByWidth>;
+    ios: onEveryDevice(m.first_launch_link_hint_ios),
+    macos: onEveryDevice(m.first_launch_link_hint_desktop),
+    windows: onEveryDevice(m.first_launch_link_hint_desktop),
+    linux: onEveryDevice(m.first_launch_link_hint_desktop),
+  } satisfies Record<Platform, WordingByDevice>;
 
   const SKIP_BY_WIDTH = {
     onPhones: m.first_launch_skip_phone,
@@ -113,7 +119,7 @@
 {#snippet dropArea(onAddButton: (element: HTMLElement | null) => void)}
   <FolderDropArea {adding} dragged={drops.dragged} {onAddButton}>
     {#snippet hint()}
-      <WidthWording wording={HINT[platform]} />
+      <DeviceWording wording={HINT[platform]} />
     {/snippet}
   </FolderDropArea>
 {/snippet}
@@ -164,7 +170,7 @@
         {/if}
       {/snippet}
       {#snippet hint()}
-        <WidthWording wording={HINT[platform]} />
+        <DeviceWording wording={HINT[platform]} />
       {/snippet}
     </LinkedFolders>
     <div class="flex">
