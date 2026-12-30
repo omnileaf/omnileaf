@@ -207,7 +207,11 @@
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
-  import { MAC_INSPECTOR_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    isPhoneOnItsSide,
+    MAC_INSPECTOR_QUERY,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { m } from "#lib/paraglide/messages.js";
@@ -747,7 +751,9 @@
   let isViewOpen = $state(false);
   let moreTrigger: HTMLElement | null = $state(null);
   const width = new WindowWidth();
-  keepFocusThrough(() => width.current);
+  keepFocusThrough(() =>
+    [width.current, isPhoneOnItsSide(data.appInfo.platform)].join(" "),
+  );
   const isExpanded = $derived(width.current === "expanded");
   const pagesBesideChosen = $derived(
     tabsShown &&
