@@ -194,7 +194,7 @@
       class={[
         "text-center text-muted",
         look === "android"
-          ? "pbs-xl text-native-row-subtitle android:max-medium:pbs-sm"
+          ? "pbs-sm text-native-row-subtitle"
           : "px-md text-footnote ios-grouped:px-lg",
       ]}
     >

@@ -9,7 +9,7 @@
     OUTLINED_FIELD_CONTROL,
     OutlinedField,
   } from "#lib/components/ui/outlined-field/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -32,7 +32,7 @@
   const platform = currentPlatform();
   const isIos = platform === "ios";
   const rowsLook = new CurrentReportRowsLook();
-  const phone = new AndroidPhone();
+  const android = androidListLook();
   const look = $derived(reportLook(platform, rowsLook.current));
   const fieldId = $props.id();
   const hintId = `${fieldId}-hint`;
@@ -118,11 +118,13 @@
   <div
     class={[
       "mbe-xs flex flex-col android:mbe-none",
-      phone.isOn ? "mbs-sm" : "mbs-lg",
+      android.isOn ? "mbs-sm" : "mbs-lg",
     ]}
   >
-    <div class={["flex flex-col", phone.isOn ? "gap-xs" : "gap-sm", look.card]}>
-      {#if phone.isOn}
+    <div
+      class={["flex flex-col", android.isOn ? "gap-xs" : "gap-sm", look.card]}
+    >
+      {#if android.isOn}
         <OutlinedField
           label={m.report_reply_email()}
           labelFor={fieldId}
@@ -139,21 +141,24 @@
       {/if}
       <p
         id={hintId}
-        class={["text-muted", phone.isOn ? "px-lg text-caption" : "text-small"]}
+        class={[
+          "text-muted",
+          android.isOn ? "px-lg text-caption" : "text-small",
+        ]}
       >
         {m.report_reply_email_hint()}
       </p>
       {@render refusal()}
     </div>
-    <div class={["flex flex-col", phone.isOn ? "mbs-lg" : "mbs-xl gap-sm"]}>
+    <div class={["flex flex-col", android.isOn ? "mbs-lg" : "mbs-xl gap-sm"]}>
       <Button
         type="button"
         {...look.send}
-        size={phone.isOn ? "large" : "regular"}
+        size={android.isOn ? "large" : "regular"}
         aria-describedby={noteId}
         onClickPromise={() => sharing.share("send")}
       >
-        {#if phone.isOn}
+        {#if android.isOn}
           <Icon name="send" size={PHONE_ICON_SIZE} />
         {:else}
           <Send size={ICON_SIZE} aria-hidden="true" />
@@ -164,7 +169,7 @@
         id={noteId}
         class={[
           "text-small text-muted",
-          phone.isOn ? "mbs-sm pbe-sm" : "mbs-md",
+          android.isOn ? "mbs-sm pbe-sm" : "mbs-md",
         ]}
       >
         {m.report_send_note()}

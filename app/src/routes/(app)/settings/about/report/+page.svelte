@@ -29,6 +29,7 @@
   import WaysToSend from "#lib/problem-report/WaysToSend.svelte";
   import { yourReportsForDocument } from "#lib/problem-report/your-reports.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
@@ -37,6 +38,7 @@
 
   let { data }: PageProps = $props();
 
+  const android = androidListLook();
   const phone = new AndroidPhone();
 
   const notices = getNotices();
@@ -128,12 +130,12 @@
   <div
     class={[
       "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none",
-      phone.isOn ? "gap-none" : "gap-sm ios-grouped:gap-xl",
+      android.isOn ? "gap-none" : "gap-sm ios-grouped:gap-xl",
     ]}
   >
     <p
       class={[
-        phone.isOn ? FLUSH_NOTE : "text-detail text-muted",
+        android.isOn ? FLUSH_NOTE : "text-detail text-muted",
         "ios-grouped:px-lg ios-grouped:text-footnote",
       ]}
     >

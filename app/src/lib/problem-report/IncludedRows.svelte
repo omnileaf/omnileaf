@@ -5,8 +5,8 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { ProblemReportPreview } from "#lib/ipc/bindings.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import IncludedRow from "./IncludedRow.svelte";
@@ -22,8 +22,8 @@
 
   const logId = $props.id();
   const rowsLook = new CurrentReportRowsLook();
+  const android = androidListLook();
   const isIos = currentPlatform() === "ios";
-  const phone = new AndroidPhone();
   let isLogShown = $state(false);
 
   const versionOnDevice = $derived(
@@ -64,7 +64,7 @@
       hint={logHint}
     >
       {#snippet action()}
-        {#if report.log.length > 0 && (phone.isOn || isIos)}
+        {#if report.log.length > 0 && (android.isOn || isIos)}
           <Button
             variant="plain"
             aria-expanded={isLogShown}

@@ -5,7 +5,6 @@
   import { resolve } from "$app/paths";
   import { type AboutLook, ROW_ICON_SIZES } from "#lib/about/look.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -46,12 +45,11 @@
 
   const headingId = $props.id();
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const ios = new IosPhone();
   const isIos = currentPlatform() === "ios";
   const textScale = new TextScale();
   const wrapsNames = $derived(ios.isOn && textScale.isLarge);
-  const rowLook = $derived(phone.isOn ? ANDROID_PHONE_ROW : ROWS[look]);
+  const rowLook = $derived(android.isOn ? ANDROID_PHONE_ROW : ROWS[look]);
 
   let isExpanded = $state(false);
   const links: HTMLAnchorElement[] = $state([]);
