@@ -2760,7 +2760,7 @@
 }
 
 @utility grid-cols-sheet-header {
-  grid-template-columns: 1fr minmax(0, auto) 1fr;
+  grid-template-columns: 1fr minmax(min-content, auto) minmax(max-content, 1fr);
 }
 
 @utility grid-strip-zones {
