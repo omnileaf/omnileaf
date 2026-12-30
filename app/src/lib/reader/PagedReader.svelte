@@ -386,6 +386,7 @@
       ? isStrip
       : !isStrip,
   );
+  const hasEdgeSlider = $derived(isStripShown && chrome.isOnPhone);
 
   let nextCropped:
     (CroppedPages & { readonly asked: CroppedPages["crop"] }) | undefined =
@@ -3528,7 +3529,7 @@
           onSpeed={openSpeed}
         />
       {/if}
-      {#if isStripShown && chrome.spans}
+      {#if hasEdgeSlider}
         <div
           inert={isTryingPreset}
           class={[
@@ -3593,7 +3594,7 @@
           showsPreviews={smartFeatures.showsPagePreviews}
           showsPageCount={look.showsPageCount}
           isShown={showsBars}
-          hidesSlider={isStripShown && chrome.spans}
+          hidesSlider={hasEdgeSlider}
           returnToPage={returnFromPanel}
           onPlay={isStrip ? startAutoScroll : undefined}
           secondsLeft={book.secondsPerPage === null ||

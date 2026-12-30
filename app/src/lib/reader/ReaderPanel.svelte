@@ -84,6 +84,10 @@
   const widestPosition = $derived(widestSpreadPosition(spreads, count));
   const chrome = getReaderChrome();
   const floats = $derived(chrome.floats);
+  const leadsWithTimeLeft = $derived(floats && hidesSlider);
+  const floatingName = $derived(
+    hidesSlider ? m.series_section_chapters() : m.reader_pages_title(),
+  );
   const quickLook = $derived(quickSettingLook(chrome.platform, chrome.width));
   const panelLook = $derived(readerPanelLook(chrome.platform, chrome.width));
   const naming = $derived.by(() => {
@@ -143,6 +147,23 @@
     isSliderHeld={isDragged}
     onPick={onSeek}
   />
+{/snippet}
+
+{#snippet timeLeft()}
+  {#if showsTimeLeft && secondsLeft !== undefined}
+    <p
+      data-reader-time-left
+      class={cn(
+        "flex items-center justify-center gap-xs",
+        panelLook.timeLeft,
+        chrome.isCommandBar ? WINDOWS_MUTED_INK : panelLook.timeInk,
+        floats && [READER_CAPSULE, "px-md py-2xs"],
+      )}
+    >
+      <Clock size={panelLook.timeIconSize} aria-hidden="true" />
+      {timeLeftWords(secondsLeft, timeLeftIn)}
+    </p>
+  {/if}
 {/snippet}
 
 {#snippet bar()}
@@ -215,14 +236,21 @@
         {@render quickSettings()}
       </div>
     {/if}
+    {#if leadsWithTimeLeft}
+      {@render timeLeft()}
+    {/if}
     <div
       role={floats ? "group" : undefined}
-      aria-label={floats ? m.reader_pages_title() : undefined}
+      aria-label={floats ? floatingName : undefined}
       dir="ltr"
       class={cn(
         !showsPageCount && "relative",
         floats
-          ? cn(READER_CAPSULE, "gap-2xs self-stretch px-2xs")
+          ? cn(
+              READER_CAPSULE,
+              "px-2xs",
+              hidesSlider ? "gap-sm" : "gap-2xs self-stretch",
+            )
           : cn(
               "flex items-center gap-xs expanded:gap-sm",
               chrome.isOnPhone && "gap-sm",
@@ -292,18 +320,8 @@
       {/if}
       <BookStepLink step="next" neighbour={next} />
     </div>
-    {#if showsTimeLeft && secondsLeft !== undefined}
-      <p
-        class={cn(
-          "flex items-center justify-center gap-xs",
-          panelLook.timeLeft,
-          chrome.isCommandBar ? WINDOWS_MUTED_INK : panelLook.timeInk,
-          floats && [READER_CAPSULE, "px-md py-2xs"],
-        )}
-      >
-        <Clock size={panelLook.timeIconSize} aria-hidden="true" />
-        {timeLeftWords(secondsLeft, timeLeftIn)}
-      </p>
+    {#if !leadsWithTimeLeft}
+      {@render timeLeft()}
     {/if}
     {#if !chrome.isOnAndroidTablet}
       {@render returnToPage?.()}

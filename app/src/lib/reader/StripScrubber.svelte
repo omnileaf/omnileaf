@@ -1,13 +1,15 @@
 <script lang="ts">
   import { Slider } from "bits-ui";
 
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { spreadPosition } from "./spreads.ts";
-  import { STRIP_SCRUBBER } from "./strip-scrubber-look.ts";
+  import { stripScrubberLook } from "./strip-scrubber-look.ts";
 
   type KeyHandler = (event: KeyboardEvent) => void;
 
+  const look = stripScrubberLook(currentPlatform());
   const RESOLUTION = 1000;
   const MAIN_BUTTON = 0;
   const VERTICAL_TOP_IS_START = "rtl";
@@ -142,10 +144,7 @@
 
 <div
   data-scrubber
-  class={[
-    STRIP_SCRUBBER.root,
-    isBesidePanel ? STRIP_SCRUBBER.besidePanel : STRIP_SCRUBBER.atPageEnd,
-  ]}
+  class={[look.root, isBesidePanel ? look.besidePanel : look.atPageEnd]}
 >
   <Slider.Root
     type="single"
@@ -160,18 +159,13 @@
       scrubTo(value / RESOLUTION);
     }}
     onpointerdown={hold}
-    class={STRIP_SCRUBBER.track}
+    class={look.track}
     style={`--progress: ${String(along)}`}
   >
     {#snippet child({ props: root }: { props: Record<string, unknown> })}
       <span {...withPageDirection(root)}>
-        <span
-          aria-hidden="true"
-          data-scrubber-range
-          class={STRIP_SCRUBBER.range}
-        ></span>
-        <span aria-hidden="true" data-scrubber-rest class={STRIP_SCRUBBER.rest}
-        ></span>
+        <span aria-hidden="true" data-scrubber-range class={look.range}></span>
+        <span aria-hidden="true" data-scrubber-rest class={look.rest}></span>
         <Slider.Thumb index={0}>
           {#snippet child({ props }: { props: Record<string, unknown> })}
             <span
@@ -186,17 +180,13 @@
                 page: page + 1,
                 count,
               })}
-              class={STRIP_SCRUBBER.handle}
+              class={look.handle}
               onkeydown={keyHandler(props)}
             ></span>
           {/snippet}
         </Slider.Thumb>
         {#if position !== undefined || aimed !== undefined}
-          <span
-            aria-hidden="true"
-            data-scrubber-count
-            class={STRIP_SCRUBBER.count}
-          >
+          <span aria-hidden="true" data-scrubber-count class={look.count}>
             {aimed === undefined ? position : spreadPosition([page], count)}
           </span>
         {/if}

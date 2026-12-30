@@ -199,9 +199,10 @@ test.describe("the long strip page count", { tag: "@native" }, () => {
     await openLongStrip(page, {
       "omnileaf.smartFeatures": JSON.stringify({ showsPagePreviews: false }),
     });
+    const slidesDown = platform === "android" || platform === "ios";
     const slider = page.getByRole("slider", { name: "Page" });
     const count = page.locator(
-      platform === "android" ? "[data-scrubber-count]" : "[data-reader-count]",
+      slidesDown ? "[data-scrubber-count]" : "[data-reader-count]",
     );
     await expect(count).toBeVisible();
 
@@ -212,10 +213,10 @@ test.describe("the long strip page count", { tag: "@native" }, () => {
 
     await expect(count).toHaveCount(0);
     await expect(slider).toHaveAttribute("aria-valuetext", "Page 1 of 30");
-    await slider.press(platform === "android" ? "ArrowDown" : "ArrowRight");
+    await slider.press(slidesDown ? "ArrowDown" : "ArrowRight");
     await expect(slider).toHaveAttribute("aria-valuetext", "Page 2 of 30");
 
-    if (platform === "android") {
+    if (slidesDown) {
       const { x, y, width, height } = await boxOf(
         page.locator("[data-scrubber]"),
       );
