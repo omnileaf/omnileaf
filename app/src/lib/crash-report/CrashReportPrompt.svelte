@@ -5,6 +5,7 @@
   import {
     alertLook,
     CONTENT_DIALOG_PANEL,
+    STACKS_CONFIRM_ON_TOP,
     TODAYS_ALERT_LOOK,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import {
@@ -36,12 +37,14 @@
     $props();
 
   const isWindows = currentPlatform() === "windows";
-  const alert = isWindows ? alertLook("windows") : TODAYS_ALERT_LOOK;
+  const isAndroid = currentPlatform() === "android";
+  const isAlert = isWindows || isAndroid;
+  const alert = isAlert ? alertLook(currentPlatform()) : TODAYS_ALERT_LOOK;
 
   const LOOKS = {
     phone:
       "inset-none overflow-auto bg-background block-dvh inline-full max-block-full",
-    dialog: isWindows
+    dialog: isAlert
       ? cn(CONTENT_DIALOG_PANEL, alert.surface, "overflow-auto")
       : "inset-none m-auto overflow-auto rounded-panel border border-dialog-edge bg-dialog p-dialog-inset shadow-dialog block-fit inline-full max-block-dialog-limit max-inline-crash-report",
   } satisfies Record<PromptLook, string>;
@@ -104,7 +107,7 @@
   <DialogContent
     bind:ref={content}
     class={["text-foreground fade-motion", LOOKS[look]]}
-    overlayClass={alert.scrim}
+    overlayClass={isAndroid && look === "phone" ? "" : alert.scrim}
     interactOutsideBehavior="ignore"
     onOpenAutoFocus={startAsking}
   >
@@ -182,7 +185,7 @@
           </div>
         </div>
       {:else}
-        <div class="flex flex-col gap-dialog-gap">
+        <div class="flex flex-col gap-dialog-gap android:gap-lg">
           <div class="flex items-center gap-md">
             <span
               aria-hidden="true"
@@ -197,12 +200,18 @@
             <DialogTitle
               tabindex={-1}
               data-prompt-title
-              class={cn("text-dialog-title font-bold", alert.title)}
+              class={cn(
+                "text-dialog-title font-bold",
+                alert.title,
+                "android:pbe-none",
+              )}
             >
               {TITLES[offer.origin]()}
             </DialogTitle>
           </div>
-          <AlertDialog.Description class="-mbs-xs text-dialog-body text-muted">
+          <AlertDialog.Description
+            class="-mbs-xs text-dialog-body text-muted android:mbs-none android:text-native-row-subtitle"
+          >
             {m.crash_report_body()}
           </AlertDialog.Description>
           <ReportDetails details={offer.details} />
@@ -231,18 +240,37 @@
           {:else}
             <div
               {@attach marksActionRow}
-              class="mbs-xs flex flex-wrap items-center justify-end gap-sm"
+              class={[
+                "mbs-xs flex flex-wrap items-center justify-end gap-sm",
+                STACKS_CONFIRM_ON_TOP,
+              ]}
             >
               <CopyButton
                 copying={reporting.copying}
-                look="crash-dialog-copy"
-                class="me-auto"
+                {...isAndroid
+                  ? alert.buttons.cancel
+                  : { look: "crash-dialog-copy" as const }}
+                class={cn(alert.cancel, "me-auto")}
                 labels={copyLabels()}
               />
-              <Button type="button" look="dialog-secondary" onclick={decline}>
+              <Button
+                type="button"
+                {...isAndroid
+                  ? alert.buttons.cancel
+                  : { look: "dialog-secondary" as const }}
+                class={alert.cancel}
+                onclick={decline}
+              >
                 {m.crash_report_decline()}
               </Button>
-              <Button type="button" look="dialog-primary" onClickPromise={send}>
+              <Button
+                type="button"
+                {...isAndroid
+                  ? alert.buttons.confirm
+                  : { look: "dialog-primary" as const }}
+                class={alert.confirm}
+                onClickPromise={send}
+              >
                 {m.crash_report_send()}
               </Button>
             </div>

@@ -8,19 +8,25 @@
   import { Check, Copy } from "@lucide/svelte";
   import type { ClassValue } from "svelte/elements";
 
-  import { Button, type ButtonLook } from "#lib/components/ui/button/index.ts";
+  import {
+    Button,
+    type ButtonLook,
+    type ButtonVariant,
+  } from "#lib/components/ui/button/index.ts";
   import type { DetailsCopying } from "#lib/copying/details-copying.svelte.ts";
 
   let {
     copying,
     look,
+    variant,
     labels,
     iconSize,
     hidesLabel = false,
     class: className,
   }: {
     copying: DetailsCopying;
-    look: ButtonLook;
+    look?: ButtonLook | undefined;
+    variant?: ButtonVariant | undefined;
     labels: CopyLabels;
     iconSize?: number;
     hidesLabel?: boolean;
@@ -32,7 +38,8 @@
 
 <Button
   type="button"
-  {look}
+  {...look === undefined ? {} : { look }}
+  {...variant === undefined ? {} : { variant }}
   class={className}
   onclick={() => {
     void copying.copy();
