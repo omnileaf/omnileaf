@@ -385,6 +385,25 @@ test.describe("while a tag is still being deleted", () => {
     deleting = Promise.withResolvers();
   });
 
+  test("deletes it once however often Delete is pressed, so Undo puts it back on its series", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tags");
+    const press = rowOf(page, "Seinen").getByRole("button", {
+      name: "Delete Seinen",
+    });
+
+    await press.click();
+    await press.click();
+    await expect.poll(() => asked.length).toBeGreaterThan(0);
+    deleting.resolve(undefined);
+    await expect(rowOf(page, "Seinen")).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+
+    await expect.poll(() => seriesPutBack).toEqual([SEINEN_SERIES]);
+    expect(asked).toEqual(["Seinen"]);
+  });
+
   test("keeps the last Undo when the next tag was already deleted elsewhere", async ({
     page,
   }) => {

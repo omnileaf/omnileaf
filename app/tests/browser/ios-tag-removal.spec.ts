@@ -95,3 +95,31 @@ test("keeps the tag below one that goes away under the finger", async ({
   await settle(rowOf(page, "Slice of life"));
   expect(removed).toEqual([]);
 });
+
+test("brings a tag swiped twice while it was being deleted back on its series", async ({
+  page,
+  browserName,
+}) => {
+  const deleting = Promise.withResolvers<undefined>();
+  removal = deleting.promise;
+  await openTags(page);
+  const hand = await handOn(page, browserName);
+  for (let swipe = 0; swipe < 2; swipe += 1) {
+    await swipeAndHold(hand, rowOf(page, "Seinen"));
+    await hand.up(FINGER);
+    await expect.poll(() => removed.length).toBeGreaterThan(0);
+  }
+
+  deleting.resolve(undefined);
+  await expect(rowOf(page, "Seinen")).toHaveCount(0);
+  const undo = page.getByRole("button", { name: "Undo" });
+  await settle(undo);
+  await undo.click();
+
+  await expect
+    .poll(() => labelled)
+    .toEqual([
+      [SEINEN_SERIES, expect.objectContaining({ tagsAdded: ["Seinen"] })],
+    ]);
+  expect(removed).toEqual(["Seinen"]);
+});
