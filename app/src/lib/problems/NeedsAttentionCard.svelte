@@ -10,8 +10,8 @@
     ItemTitle,
   } from "#lib/components/ui/item/index.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -25,7 +25,7 @@
   let { count, onOpen }: { count: number; onOpen: () => void } = $props();
 
   const look = attentionLook(currentPlatform());
-  const phone = new AndroidPhone();
+  const phone = new AndroidPhoneEitherWay();
   const iosPhone = new IosPhone();
   const badgeLook = $derived.by(() => {
     if (phone.isOn) {
