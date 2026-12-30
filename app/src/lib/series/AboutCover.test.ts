@@ -8,6 +8,8 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import type { ShownCover } from "#lib/library/series-look.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
+
 import AboutCover from "./AboutCover.svelte";
 
 type Viewport = { readonly width: number; readonly height: number };
@@ -36,6 +38,7 @@ async function expectCoverNamed(
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
 });
 
@@ -51,3 +54,53 @@ test.each<[string, Platform, ShownCover, Viewport]>([
 ])("names %s by its title alone", async (_, platform, cover, viewport) => {
   await expectCoverNamed("Cover of Series 02", platform, cover, viewport);
 });
+
+async function emptyCoverOn(
+  platform: Platform,
+  viewport: Viewport,
+): Promise<{ cover: HTMLElement; icon: Element }> {
+  await page.viewport(viewport.width, viewport.height);
+  followCorePlatform(platform);
+  const screen = await render(AboutCover, {
+    title: "Series 02",
+    cover: { kind: "none" },
+    coverUrl: () => "",
+  });
+  const cover = screen.getByRole("img").element();
+  const icon = cover.querySelector("[data-icon], svg");
+  if (!(cover instanceof HTMLElement) || icon === null) {
+    throw new Error("the empty cover drew no icon");
+  }
+  return { cover, icon };
+}
+
+test.each(["light", "dark"])(
+  "draws an iPhone series without books as a grey plate with a 34px book in %s",
+  async (theme) => {
+    document.documentElement.dataset.theme = theme;
+
+    const { cover, icon } = await emptyCoverOn("ios", PHONE);
+
+    expect(getComputedStyle(cover).backgroundColor).toBe(
+      resolvedColour("--native-color-button-secondary", "backgroundColor"),
+    );
+    expect(icon).toHaveAttribute("data-icon", "book");
+    expect(icon.getBoundingClientRect().width).toBe(34);
+    expect(icon.getBoundingClientRect().height).toBe(34);
+  },
+);
+
+test.each<[string, Platform, Viewport]>([
+  ["an iPad", "ios", TABLET],
+  ["an Android phone", "android", PHONE],
+  ["Linux", "linux", { width: 1280, height: 800 }],
+])(
+  "keeps the chip's tone under an empty cover on %s",
+  async (_, os, viewport) => {
+    const { cover } = await emptyCoverOn(os, viewport);
+
+    expect(getComputedStyle(cover).backgroundColor).toBe(
+      resolvedColour("--color-chip", "backgroundColor"),
+    );
+  },
+);
