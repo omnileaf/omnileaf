@@ -36,12 +36,16 @@
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
   import { getNotices, type Notice } from "#lib/notices/notices.ts";
+  import {
+    isMenuOpen,
+    isModalOpen,
+  } from "#lib/notices/open-overlays.svelte.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
+  import { COMPACT_SIDE_QUERY, keepsPhoneForm } from "#lib/page/breakpoints.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -2103,11 +2107,20 @@
   }
 
   let openingNotice: Notice | undefined;
-  onDestroy(() => {
+  function withdrawOpeningNotice(): void {
     if (openingNotice !== undefined) {
       notices.withdraw(openingNotice);
     }
-  });
+  }
+  onDestroy(withdrawOpeningNotice);
+
+  /** An iPhone on its side has no room for the notice beside an open menu or sheet. */
+  function makeRoomOnItsSide(): void {
+    if (keepsPhoneForm() && (isMenuOpen() || isModalOpen())) {
+      untrack(withdrawOpeningNotice);
+    }
+  }
+  $effect(makeRoomOnItsSide);
 
   /** Shows a notice that is only true while this book is open, and takes it down once the book is left. */
   function sayOfThisBook(notice: Notice): void {
