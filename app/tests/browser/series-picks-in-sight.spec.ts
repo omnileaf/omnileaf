@@ -208,27 +208,39 @@ test.describe("picked book rows", { tag: "@native" }, () => {
       await expect(action(page, "Mark read")).toBeEnabled();
     });
 
-    test(`are left out of Mark read, Bookmark and Delete while ${hiding} hides them`, async ({
+    test(`are left out of Mark read while ${hiding} hides them`, async ({
       page,
     }) => {
-      const listed = rows.idOf(1);
-
       await pickRows(page, 0, 1);
       await hideFirst(page, hiding);
-      await action(page, "Bookmark").click();
-      await expect(selectedBooks(page)).toHaveCount(0);
-      expect(bookmarked).toEqual([listed]);
 
-      await pickRows(page, 0, 1);
-      await hideFirst(page, hiding);
-      await removePicked(page);
-      expect(removed).toEqual([[{ kind: "book", id: listed }]]);
-
-      await pickRows(page, 0, 1);
-      await hideFirst(page, hiding);
       await action(page, "Mark read").click();
+
       await expect(selectedBooks(page)).toHaveCount(0);
-      expect(marked).toEqual([{ books: [listed], mark: "read" }]);
+      expect(marked).toEqual([{ books: [rows.idOf(1)], mark: "read" }]);
+    });
+
+    test(`are left out of Bookmark while ${hiding} hides them`, async ({
+      page,
+    }) => {
+      await pickRows(page, 0, 1);
+      await hideFirst(page, hiding);
+
+      await action(page, "Bookmark").click();
+
+      await expect(selectedBooks(page)).toHaveCount(0);
+      expect(bookmarked).toEqual([rows.idOf(1)]);
+    });
+
+    test(`are left out of Delete while ${hiding} hides them`, async ({
+      page,
+    }) => {
+      await pickRows(page, 0, 1);
+      await hideFirst(page, hiding);
+
+      await removePicked(page);
+
+      expect(removed).toEqual([[{ kind: "book", id: rows.idOf(1) }]]);
     });
   }
 
