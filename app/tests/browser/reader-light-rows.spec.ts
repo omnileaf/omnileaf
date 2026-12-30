@@ -53,6 +53,7 @@ interface LightRow {
   readonly name: string;
   readonly brokenWords: readonly string[];
   readonly isSliderBelow: boolean;
+  readonly nameWidth: number;
 }
 
 /** Reads each slider of the light with the words of its name that a line break splits. */
@@ -89,6 +90,7 @@ async function lightRows(page: Page): Promise<LightRow[]> {
       name,
       brokenWords,
       isSliderBelow: slider.y + slider.height / 2 > bottom,
+      nameWidth: (await boxOf(label)).width,
     });
   }
   return rows;
@@ -120,6 +122,9 @@ test.describe(
           const rows = await lightRows(page);
           expect(rows.length).toBeGreaterThan(0);
           expect(rows.flatMap(({ brokenWords }) => brokenWords)).toEqual([]);
+          for (const { nameWidth } of rows) {
+            expect(nameWidth).toBeCloseTo(rows[0]?.nameWidth ?? 0, 1);
+          }
           return rows;
         };
 

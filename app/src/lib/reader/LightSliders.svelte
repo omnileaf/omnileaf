@@ -23,7 +23,7 @@
   const look = $derived(sliderLayoutLook(layout));
   const names = $derived(
     showsWarmth
-      ? `${m.reader_brightness()} ${m.reader_warmth()}`
+      ? `${m.reader_brightness()}\n${m.reader_warmth()}`
       : m.reader_brightness(),
   );
 

@@ -12,6 +12,10 @@ export interface SliderLayoutLook {
   readonly label: string;
 }
 
+/** Makes every slider's name as wide as the longest of them, so that all sliders of a list move below their names together. */
+const AS_WIDE_AS_LONGEST_NAME =
+  "after:block after:overflow-hidden after:block-none after:invisible measured-lines";
+
 const SLIDER_LAYOUTS = {
   panel: {
     list: "flex flex-col gap-md",
@@ -29,7 +33,7 @@ const SLIDER_LAYOUTS = {
     list: "flex flex-col divide-y divide-border",
     row: "flex flex-wrap items-center gap-x-md gap-y-sm py-setting-grid-pad min-block-setting-grid-row",
     control: "ms-auto flex-none inline-setting-control max-inline-full",
-    label: `flex-1 min-inline-min ${SETTING_LABEL} after:block after:overflow-hidden after:block-none after:invisible measured-lines`,
+    label: `flex-1 min-inline-min ${SETTING_LABEL} ${AS_WIDE_AS_LONGEST_NAME}`,
   },
   above: {
     list: "flex flex-col",
@@ -42,7 +46,7 @@ const SLIDER_LAYOUTS = {
     row: SHEET_ROW,
     control:
       "ms-auto flex-1 basis-sheet-slider-room max-inline-sheet-slider ios:basis-sheet-choice",
-    label: SHEET_ROW_LABEL,
+    label: `${SHEET_ROW_LABEL} ${AS_WIDE_AS_LONGEST_NAME} after:whitespace-pre`,
   },
 } as const satisfies Record<SliderLayout, SliderLayoutLook>;
 
