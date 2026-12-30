@@ -277,6 +277,18 @@ test("keeps an invalid field's outline and label colours whether its label rests
   expect(getComputedStyle(filled.label).color).toBe(resting.label);
 });
 
+test("draws an invalid field's label in the error colour on an Android tablet", async () => {
+  const { label } = await drawField(
+    { value: "Manga", isInvalid: true },
+    "android",
+    1024,
+  );
+
+  expect(getComputedStyle(label).color).toBe(
+    resolvedColour("--color-danger", "color"),
+  );
+});
+
 test("draws an invalid field's label in the error colour at rest, resting or lifted, and focused", async () => {
   const danger = resolvedColour("--color-danger", "color");
   const empty = await drawField({ value: "", isInvalid: true });
@@ -291,7 +303,6 @@ test("draws an invalid field's label in the error colour at rest, resting or lif
 });
 
 for (const [platform, width] of [
-  ["android", 1024],
   ["ios", 400],
   ["linux", 400],
 ] as const) {

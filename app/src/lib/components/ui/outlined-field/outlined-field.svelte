@@ -54,8 +54,8 @@
   class={cn(
     OUTLINED_FIELD_BOX,
     isInvalid
-      ? "border-danger focus-within:border-danger android:max-medium:focus-within:inset-ring-danger"
-      : "android:max-medium:focus-within:inset-ring-accent",
+      ? "border-danger focus-within:border-danger android:focus-within:inset-ring-danger"
+      : "android:focus-within:inset-ring-accent",
     className,
   )}
 >
@@ -84,8 +84,8 @@
       isAbove ? OUTLINED_FIELD_LABEL_ABOVE : labelClass,
       restsAtTop && OUTLINED_FIELD_LABEL_RESTS_AT_TOP,
       isInvalid
-        ? "android:max-medium:text-danger"
-        : "android:max-medium:group-focus-within/outlined-field:text-accent",
+        ? "android:text-danger"
+        : "android:group-focus-within/outlined-field:text-accent",
     )}
   >
     {label}
