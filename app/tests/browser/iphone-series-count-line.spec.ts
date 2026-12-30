@@ -18,6 +18,7 @@ import {
 import {
   expectEveryFrameWhereItWas,
   recordFrames,
+  type RowPlace,
   scrollUntilShown,
 } from "./list-frames.ts";
 import {
@@ -546,6 +547,17 @@ test.describe("the count line on an iPhone", { tag: "@native" }, () => {
       },
     });
 
+    const everyCover = Array.from({ length: COVERS_COUNTED }, (_, at) => at);
+
+    /** Where a cover comes among those of the volumes given by their place on the shelf. */
+    function placeOf(index: number, listed: readonly number[]): RowPlace {
+      return {
+        hrefs: listed.map((at) => `/read/${shelf.idOf(at)}`),
+        index,
+        listed: COVER_LINKS,
+      };
+    }
+
     async function openCover(page: Page, cover: Locator) {
       const href = (await cover.getAttribute("href")) ?? "";
       const top = await cover.evaluate((link: HTMLElement) => {
@@ -564,7 +576,7 @@ test.describe("the count line on an iPhone", { tag: "@native" }, () => {
       const cover = page.locator(
         `main a[href='/read/${shelf.idOf(COVER_FAR_DOWN)}']`,
       );
-      await scrollUntilShown(page, cover);
+      await scrollUntilShown(page, cover, placeOf(COVER_FAR_DOWN, everyCover));
       const book = await openCover(page, cover);
 
       await recordFrames(page, book, COVER_LINKS);
@@ -582,8 +594,9 @@ test.describe("the count line on an iPhone", { tag: "@native" }, () => {
       await field(page).fill("2");
       await expect(field(page)).toHaveValue("2");
       await expect(covers(page).first()).toHaveAccessibleName(/Volume 2\b/u);
+      const found = everyCover.filter((at) => String(at + 1).includes("2"));
       const cover = covers(page).nth(4);
-      await scrollUntilShown(page, cover);
+      await scrollUntilShown(page, cover, placeOf(4, found));
       const book = await openCover(page, cover);
 
       await recordFrames(page, book, COVER_LINKS);
