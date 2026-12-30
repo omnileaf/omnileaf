@@ -107,16 +107,20 @@ export async function fingerOn(
   if (browserName === "chromium") {
     return devToolsFinger(page, start, moves);
   }
+  return dispatchedFinger(await drawnAt(page, start), start, moves);
+}
+
+async function drawnAt(page: Page, spot: Point): Promise<TouchTarget> {
   const target = (
     await page.evaluateHandle(
       ({ x, y }) => document.elementFromPoint(x, y),
-      start,
+      spot,
     )
   ).asElement();
   if (target === null) {
     throw new Error("nothing is drawn under the finger");
   }
-  return dispatchedFinger(target, start, moves);
+  return target;
 }
 
 export async function watchTrustedTouchEndings(
@@ -223,6 +227,82 @@ export async function twoFingersOn(
       });
       await session.detach();
       await framesPassed(page);
+    },
+  };
+}
+
+export interface Hand {
+  readonly down: (finger: number, at: Point) => Promise<void>;
+  readonly move: (finger: number, at: Point) => Promise<void>;
+  readonly up: (finger: number) => Promise<void>;
+}
+
+/** Fingers put down and lifted one by one, each keeping the element it landed on as a real touch does. */
+export async function handOn(page: Page, browserName: string): Promise<Hand> {
+  return browserName === "chromium" ? devToolsHand(page) : dispatchedHand(page);
+}
+
+async function devToolsHand(page: Page): Promise<Hand> {
+  const session = await page.context().newCDPSession(page);
+  const touching = new Map<number, Point>();
+  const send = async (type: "touchStart" | "touchMove" | "touchEnd") => {
+    await session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: [...touching].map(([id, at]) => ({ id, ...at })),
+    });
+  };
+  return {
+    down: async (finger, at) => {
+      touching.set(finger, at);
+      await send("touchStart");
+    },
+    move: async (finger, at) => {
+      touching.set(finger, at);
+      await send("touchMove");
+    },
+    up: async (finger) => {
+      touching.delete(finger);
+      await send(touching.size === 0 ? "touchEnd" : "touchMove");
+    },
+  };
+}
+
+function dispatchedHand(page: Page): Hand {
+  interface Landed {
+    readonly target: TouchTarget;
+    readonly isPrimary: boolean;
+    readonly at: Point;
+  }
+  const touching = new Map<number, Landed>();
+  const send = async (finger: number, type: string): Promise<void> => {
+    const landed = touching.get(finger);
+    if (landed === undefined) {
+      throw new Error("the finger is not down");
+    }
+    await landed.target.dispatchEvent(type, {
+      pointerType: "touch",
+      pointerId: finger,
+      isPrimary: landed.isPrimary,
+      clientX: landed.at.x,
+      clientY: landed.at.y,
+    });
+  };
+  return {
+    down: async (finger, at) => {
+      const target = await drawnAt(page, at);
+      touching.set(finger, { target, isPrimary: touching.size === 0, at });
+      await send(finger, "pointerdown");
+    },
+    move: async (finger, at) => {
+      const landed = touching.get(finger);
+      if (landed !== undefined) {
+        touching.set(finger, { ...landed, at });
+      }
+      await send(finger, "pointermove");
+    },
+    up: async (finger) => {
+      await send(finger, "pointerup");
+      touching.delete(finger);
     },
   };
 }
