@@ -9,22 +9,24 @@ import {
 } from "../../src/lib/ipc/bindings.ts";
 import { pseudoText } from "../../src/lib/language/pseudo-locale.ts";
 import type { ScreenSize } from "../../src/lib/library/library-view.ts";
-import { fakeProtocolRoute } from "./fake-backend.ts";
+import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  MEDIUM_MIN_WIDTH,
-  screenSizeOf,
   LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
+  onPlatform,
+  screenSizeOf,
+  setAndroidFontSize,
   setTextScale,
   sidewaysOverflow,
   test,
+  testOnlyInItsWebview,
   transitionsOf,
   viewportOf,
   watchTransitions,
-  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import {
@@ -57,6 +59,7 @@ const EXPANDED_TABLET = 840;
 const TEXT_SCALES = [1, 1.15, 1.3, 1.5, 1.75, 2];
 const LARGE_TEXT_SCALES = [1.5, 2];
 const READABLE_TITLE_WIDTHS = [840, 1280];
+const READABLE_PHONE_TITLE_WIDTHS = [320, 412];
 const READABLE_TITLE_EMS = 5;
 const COMPACT_WIDTHS = [600, 640, 700, 744, 840, 900, 1024, 1200, 1280, 1440];
 const DRAWN_DISPLAYS = ["grid", "compact", "covers"] as const;
@@ -136,25 +139,25 @@ let storedViews: LibraryView[] = [];
 let seriesInCatalog = SERIES_IN_CATALOG;
 let firstTitle = FIRST_TITLE;
 
-test.use({
-  backend: {
-    ...DEFAULT_BACKEND,
-    librarySeries: pagedSeries(() =>
-      sampleSeries(seriesInCatalog).map((series, index) => ({
-        ...series,
-        title: index === 0 ? firstTitle : series.title,
-        cover: `thumb/v1/0190a3e4-0000-8000-8000-000000000001/${String(index + 1)}/1`,
-      })),
-    ),
-    libraryView: () => storedView,
-    setLibraryView: (view) => {
-      storedView = view;
-      storedViews.push(view);
-      return null;
-    },
-    librarySeriesCount: () => SERIES_IN_CATALOG,
+const BACKEND: FakeBackend = {
+  ...DEFAULT_BACKEND,
+  librarySeries: pagedSeries(() =>
+    sampleSeries(seriesInCatalog).map((series, index) => ({
+      ...series,
+      title: index === 0 ? firstTitle : series.title,
+      cover: `thumb/v1/0190a3e4-0000-8000-8000-000000000001/${String(index + 1)}/1`,
+    })),
+  ),
+  libraryView: () => storedView,
+  setLibraryView: (view) => {
+    storedView = view;
+    storedViews.push(view);
+    return null;
   },
-});
+  librarySeriesCount: () => SERIES_IN_CATALOG,
+};
+
+test.use({ backend: BACKEND });
 
 test.beforeEach(async ({ page }) => {
   storedView = CHOSEN_VIEW;
@@ -224,6 +227,26 @@ function titlesOutOfSight(list: Locator): Promise<number> {
   );
 }
 
+async function expectReadableTitles(
+  page: Page,
+  widths: readonly number[],
+): Promise<void> {
+  const title = firstSeries(page).getByText(FIRST_TITLE, { exact: true });
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: SCREEN_HEIGHT });
+
+    const room = await title.evaluate(
+      (element) =>
+        element.clientWidth /
+        Number.parseFloat(getComputedStyle(element).fontSize),
+    );
+    expect(room, `at ${String(width)}px`).toBeGreaterThanOrEqual(
+      READABLE_TITLE_EMS,
+    );
+  }
+}
+
 function pixels(locator: Locator, property: "columnGap" | "fontSize") {
   return locator.evaluate(
     (element, name) => Number.parseFloat(getComputedStyle(element)[name]),
@@ -253,6 +276,33 @@ test("spaces the grid and sizes its titles for each number of covers per row", a
     expect(await pixels(seriesList(page), "columnGap")).toBe(look.gap);
     expect(await pixels(title, "fontSize")).toBe(look.titleSize);
     await expect(bookCount).toBeVisible({ visible: look.showsBookCount });
+  }
+});
+
+test.describe("at an Android phone's font size", () => {
+  testOnlyInItsWebview("android");
+  test.skip(
+    ({ isMobile }) => !isMobile,
+    "only a mobile Chromium zooms the type as Android does",
+  );
+  test.use({
+    backend: { ...BACKEND, appInfo: onPlatform("android").backend.appInfo },
+  });
+
+  for (const scale of LARGE_TEXT_SCALES) {
+    test(`gives a compact title room for about eight characters a line at ${String(scale)} times its size`, async ({
+      page,
+    }) => {
+      test.skip(screenSizeOf(page) !== "phone", "the test sets each width");
+      await openWith(page, {
+        ...CHOSEN_VIEW,
+        display: "compact",
+        coversPerRow: MOST_COVERS_PER_ROW,
+      });
+      await setAndroidFontSize(page, scale);
+
+      await expectReadableTitles(page, READABLE_PHONE_TITLE_WIDTHS);
+    });
   }
 });
 
@@ -343,47 +393,8 @@ test.describe("at every text size", () => {
         display: "compact",
         coversPerRow: MOST_COVERS_PER_ROW,
       });
-      const title = firstSeries(page).getByText(FIRST_TITLE);
 
-      for (const width of READABLE_TITLE_WIDTHS) {
-        await page.setViewportSize({ width, height: SCREEN_HEIGHT });
-
-        const room = await title.evaluate(
-          (element) =>
-            element.clientWidth /
-            Number.parseFloat(getComputedStyle(element).fontSize),
-        );
-        expect(room, `at ${String(width)}px`).toBeGreaterThanOrEqual(
-          READABLE_TITLE_EMS,
-        );
-      }
-    });
-  }
-
-  for (const scale of LARGE_TEXT_SCALES) {
-    test(`gives a compact title room for about eight characters a line with Android's font at ${String(scale)} times its size`, async ({
-      page,
-    }) => {
-      await openWith(page, {
-        ...CHOSEN_VIEW,
-        display: "compact",
-        coversPerRow: MOST_COVERS_PER_ROW,
-      });
-      await zoomTextLikeAndroid(page, scale);
-      const title = firstSeries(page).getByText(FIRST_TITLE);
-
-      for (const width of READABLE_TITLE_WIDTHS) {
-        await page.setViewportSize({ width, height: SCREEN_HEIGHT });
-
-        const room = await title.evaluate(
-          (element) =>
-            element.clientWidth /
-            Number.parseFloat(getComputedStyle(element).fontSize),
-        );
-        expect(room, `at ${String(width)}px`).toBeGreaterThanOrEqual(
-          READABLE_TITLE_EMS,
-        );
-      }
+      await expectReadableTitles(page, READABLE_TITLE_WIDTHS);
     });
   }
 

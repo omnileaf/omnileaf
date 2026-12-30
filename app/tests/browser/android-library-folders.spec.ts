@@ -17,7 +17,7 @@ import {
   sidewaysOverflow,
   test,
   tokenColour,
-  zoomTextLikeAndroid,
+  setAndroidFontSize,
 } from "./fixtures.ts";
 
 import { expectNoticeUp } from "./notice-shown.ts";
@@ -958,7 +958,7 @@ test.describe(
       }) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto("/settings/library");
-        await zoomTextLikeAndroid(page, LARGEST_TEXT);
+        await setAndroidFontSize(page, LARGEST_TEXT);
         const row = page.getByRole("listitem").filter({ hasText: "Counting…" });
         const line = row.getByText("Counting… 38 so far · SD card › Manga", {
           exact: true,
