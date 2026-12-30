@@ -441,12 +441,20 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
         await expect(button(dialog, "Close")).toHaveCount(0);
       });
 
-      test("keeps Save a panel a dialog in the middle", async ({ page }) => {
+      test("fills the screen with Save a panel, its button under the page", async ({
+        page,
+      }) => {
         await openReader(page);
         const dialog = await openCrop(page);
+        await settle(dialog);
 
-        await expect(button(dialog, "Cancel")).toBeVisible();
-        expect((await boxOf(dialog)).width).toBeLessThan(size.width);
+        expect(await boxOf(dialog)).toEqual({ x: 0, y: 0, ...size });
+        const picture = await boxOf(
+          dialog.locator("[data-panel-crop-surface]"),
+        );
+        expect(
+          (await boxOf(button(dialog, "Review crop"))).y,
+        ).toBeGreaterThanOrEqual(picture.y + picture.height);
       });
     });
   }
