@@ -15,6 +15,7 @@
   import type { IconName } from "#lib/icons/names.ts";
   import type { HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { keepOwnForm } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -25,6 +26,7 @@
   const ANDROID_PHONE_ITEM_GAP = "gap-md";
   const ANDROID_PHONE_OPENER_GAP = 0;
   const platform = currentPlatform();
+  const ownForm = keepOwnForm();
   const android = new AndroidPhone();
   const itemGap = $derived(android.isOn ? ANDROID_PHONE_ITEM_GAP : "");
 
@@ -81,6 +83,7 @@
     align="end"
     class="min-inline-book-menu"
     inert={!isOpen}
+    {...ownForm}
     {...android.isOn ? { sideOffset: ANDROID_PHONE_OPENER_GAP } : {}}
   >
     <DropdownMenuItem

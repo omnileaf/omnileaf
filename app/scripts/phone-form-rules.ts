@@ -13,6 +13,7 @@ export const PAGES_IN_PHONE_FORM: Record<FormPlatform, readonly string[]> = {
     "/src/routes/+layout.svelte",
     "/src/routes/(app)/+layout.svelte",
     "/src/routes/(app)/+page.svelte",
+    "/src/routes/(app)/history/+page.svelte",
   ],
   ios: [],
 };

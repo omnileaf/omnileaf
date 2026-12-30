@@ -68,6 +68,7 @@
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
+  import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { whenInView } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
@@ -111,6 +112,7 @@
       ? `gap-sm ${variantClasses("primary", "regular", false, platform)}`
       : OUTLINED_GO_TO_LIBRARY,
   );
+  holdPhoneForm("android");
   const textScale = new TextScale();
   const isTextEnlarged = $derived(textScale.shown > 1);
   const isTablet = new MediaQuery(TABLET_QUERY);
