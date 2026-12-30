@@ -84,13 +84,13 @@ for (const { device, viewport } of [
     test.use({ viewport });
 
     for (const { icon, px, row } of DRAWN_BELOW) {
-      test(`passes ${icon} where the designs draw it, and names it 1px away`, async ({
+      test(`passes ${icon} where the designs draw it, and names it just off that place`, async ({
         page,
       }) => {
         await showIconBelowItsLine(page, row, px);
         expect(await iconsOffTheirLine(page)).toEqual([]);
 
-        for (const moved of [-1, 1]) {
+        for (const moved of [-0.6, 0.6]) {
           await showIconBelowItsLine(page, row, px + moved);
           expect(await iconsOffTheirLine(page)).toHaveLength(1);
         }
