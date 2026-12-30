@@ -4,7 +4,10 @@
   import type { Snippet } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { CONTENT_DIALOG_PAGE } from "#lib/components/ui/dialog/alert-look.ts";
+  import {
+    ANDROID_DIALOG_TITLE,
+    CONTENT_DIALOG_PAGE,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
@@ -25,7 +28,6 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
-  import { ANDROID_FILTER_SHEET } from "./filter-sheet-look.ts";
   import {
     folderReadingOrder,
     type FolderReadingOrder,
@@ -78,7 +80,7 @@
   const CHECK_SIZE = 18;
   const CHOICE_ICON_SIZE = 24;
   const PANEL =
-    "inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-card text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+    "inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
   const androidPhone = new AndroidPhone();
   const isAndroid = currentPlatform() === "android";
   let choice: FolderReadingOrder = $derived(
@@ -100,7 +102,9 @@
   }}
 >
   <ModalContent
-    wideClass={isAndroid ? PANEL : `${PANEL} gap-lg p-sheet-inline`}
+    wideClass={isAndroid
+      ? `${PANEL} bg-dialog`
+      : `${PANEL} gap-lg bg-card p-sheet-inline`}
     phoneLook={androidPhone.isOn ? "dialog" : "drawer"}
     phoneClass={androidPhone.isOn
       ? CONTENT_DIALOG_PAGE
@@ -119,7 +123,7 @@
         ]}
       >
         {#if !androidPhone.isOn}
-          <DialogTitle class={ANDROID_FILTER_SHEET.title}>
+          <DialogTitle class="mbe-xs {ANDROID_DIALOG_TITLE}">
             {m.folder_order_title()}
           </DialogTitle>
         {/if}
@@ -127,16 +131,19 @@
         <Dialog.Description class="text-dialog-body text-muted">
           {m.folder_order_intro()}
         </Dialog.Description>
-        {@render choiceList("flex flex-col gap-xs", rowChoice)}
+        {@render choiceList(
+          `flex flex-col gap-xs ${androidPhone.isOn ? "" : "-mx-md"}`,
+          rowChoice,
+        )}
         <NoticeRoom />
       </div>
       <div
         {@attach marksAndroidPhoneActionRow}
         class={[
-          "flex flex-none",
+          "flex flex-none flex-col pbs-lg",
           androidPhone.isOn
-            ? "flex-col px-lg pbs-lg pbe-native-sheet-foot-bottom"
-            : "justify-end px-xl pbs-lg pbe-xl",
+            ? "px-lg pbe-native-sheet-foot-bottom"
+            : "px-xl pbe-xl",
         ]}
       >
         <Button variant="primary" size="large" onclick={save}>
@@ -215,7 +222,10 @@
 {#snippet rowChoice(option: FolderReadingOrder)}
   <RadioGroupItem
     value={option}
-    class="flex items-center gap-lg rounded-android-md p-md text-start text-foreground min-block-touch-target aria-checked:bg-accent-soft aria-checked:text-on-accent-soft"
+    class={[
+      "flex items-center gap-lg rounded-android-md px-md text-start text-foreground min-block-touch-target aria-checked:bg-accent-soft aria-checked:text-on-accent-soft",
+      androidPhone.isOn ? "py-md" : "py-sm",
+    ]}
   >
     <Icon name={icons[option]} size={CHOICE_ICON_SIZE} class="shrink-0" />
     <span class="flex flex-1 flex-col min-inline-none">

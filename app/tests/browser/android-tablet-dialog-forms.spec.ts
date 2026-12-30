@@ -39,7 +39,9 @@ const LARGE_TEXTS = [
 ] as const;
 const EDGE = 24;
 const CATEGORY_ROW = 48;
-const ORDER_ROW = 48;
+const ORDER_ROW = 60;
+const TITLE_SIZE = "24px";
+const SHEET_TITLE_SIZE = "22px";
 const CATEGORY_NAMES = ["Reading", "Manga", "Comics", "Plan to read"];
 const MANY_CATEGORIES = Array.from(
   { length: 30 },
@@ -226,9 +228,12 @@ for (const { held, viewport } of FORMS) {
         expect(endOf(at)).toBeCloseTo(endOf(panel) - EDGE, 0);
       }
       await expect(dialog.locator("[data-slot=badge]")).toHaveCount(0);
+      await expect(
+        dialog.getByRole("heading", { name: "Categories and tags" }),
+      ).toHaveCSS("font-size", TITLE_SIZE);
     });
 
-    test("ends with Done alone, at the end of the foot", async ({ page }) => {
+    test("ends with Done alone, as wide as the rows", async ({ page }) => {
       const dialog = await openLabels(page);
       const panel = await insideOf(dialog);
       const button = await boxOf(done(dialog));
@@ -236,9 +241,9 @@ for (const { held, viewport } of FORMS) {
       await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(
         0,
       );
+      expect(button.x).toBeCloseTo(panel.x + EDGE, 0);
       expect(endOf(button)).toBeCloseTo(endOf(panel) - EDGE, 0);
       expect(footOf(button)).toBeCloseTo(footOf(panel) - EDGE, 0);
-      expect(button.width).toBeLessThan(panel.width / 2);
     });
 
     test("saves a category and a tag typed but not added, with the ones changed", async ({
@@ -386,8 +391,12 @@ for (const { held, viewport } of FORMS) {
         page,
       }) => {
         const dialog = await openOrder(page);
+        const panel = await insideOf(dialog);
         const rows = dialog.getByRole("radio");
         await expect(rows).toHaveCount(5);
+        await expect(
+          dialog.getByRole("heading", { name: "Reading order" }),
+        ).toHaveCSS("font-size", TITLE_SIZE);
         const chosen = await tokenColour(page, "--color-accent-soft");
 
         for (const row of await rows.all()) {
@@ -396,8 +405,9 @@ for (const { held, viewport } of FORMS) {
           const words = await boxOf(row.locator("span.flex-1"));
           const icon = await boxOf(row.locator("[data-icon]").first());
           const at = await boxOf(row);
+          expect(icon.x).toBeCloseTo(panel.x + EDGE, 0);
           expect(endOf(icon)).toBeLessThan(words.x);
-          expect(at.height).toBeGreaterThanOrEqual(ORDER_ROW);
+          expect(at.height).toBeCloseTo(ORDER_ROW, 0);
           const isChosen = (await row.getAttribute("aria-checked")) === "true";
           await expect(row).toHaveCSS(
             "background-color",
@@ -419,6 +429,7 @@ for (const { held, viewport } of FORMS) {
         const panel = await insideOf(dialog);
         const button = await boxOf(done(dialog));
         await expect(dialog.getByRole("button")).toHaveCount(1);
+        expect(button.x).toBeCloseTo(panel.x + EDGE, 0);
         expect(endOf(button)).toBeCloseTo(endOf(panel) - EDGE, 0);
         expect(footOf(button)).toBeCloseTo(footOf(panel) - EDGE, 0);
 
@@ -514,6 +525,10 @@ for (const { held, viewport } of FORMS) {
       await settle(dialog);
 
       await expect(dialog.locator("[data-slot=badge]")).toHaveCount(0);
+      await expect(dialog.getByRole("heading")).toHaveCSS(
+        "font-size",
+        viewport === UPRIGHT ? SHEET_TITLE_SIZE : TITLE_SIZE,
+      );
       await expect(
         dialog.getByRole("region").getByRole("listitem"),
       ).not.toHaveCount(0);

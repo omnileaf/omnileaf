@@ -7,7 +7,10 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
-  import { alertLook } from "#lib/components/ui/dialog/alert-look.ts";
+  import {
+    alertLook,
+    ANDROID_DIALOG_TITLE,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
@@ -140,9 +143,7 @@
 
   function footClass(isWide: boolean): string {
     if (isAndroid) {
-      return isWide
-        ? "justify-end px-xl pbs-lg pbe-xl"
-        : ANDROID_FILTER_SHEET.foot;
+      return isWide ? "px-xl pbs-lg pbe-xl" : ANDROID_FILTER_SHEET.foot;
     }
     return isWide
       ? "px-lg pbe-lg"
@@ -321,7 +322,11 @@
         >
           {#if isAndroid}
             <div class={ANDROID_FILTER_SHEET.header}>
-              <DialogTitle class={ANDROID_FILTER_SHEET.title}>
+              <DialogTitle
+                class={view === "wide"
+                  ? ANDROID_DIALOG_TITLE
+                  : ANDROID_FILTER_SHEET.title}
+              >
                 {m.library_labels_title()}
               </DialogTitle>
             </div>
@@ -420,7 +425,7 @@
                 labelFor={categoryFieldId}
                 labelClass={view === "wide" ? "bg-dialog" : "bg-native-sheet"}
                 isEmpty={editing.newCategory === ""}
-                class={look.field}
+                class={[look.field, view === "wide" && "mbs-sm"]}
               >
                 {@render categoryInput(OUTLINED_FIELD_CONTROL)}
                 {#snippet trailing()}
@@ -594,11 +599,7 @@
                 {...isAndroid
                   ? { variant: "primary", size: "large" }
                   : { look: "dialog-primary" }}
-                class={isAndroid
-                  ? view === "wide"
-                    ? ""
-                    : "inline-full"
-                  : "flex-1"}
+                class={isAndroid ? "inline-full" : "flex-1"}
                 disabled={draft.labels === undefined || editing.isSaving}
                 onClickPromise={apply}
               >
