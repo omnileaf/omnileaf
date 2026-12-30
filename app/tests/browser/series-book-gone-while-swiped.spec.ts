@@ -22,13 +22,16 @@ const LOOKS = [
   { look: "ios", swipes: [TO_THE_RIGHT] },
 ] as const;
 const NOT_STARTED = { state: "notStarted" } as const;
+const BOOKS_ON_A_LONG_PAGE = 20;
 
 let shelf = new FakeShelf([]);
 let gone: string | undefined;
 
 test.beforeEach(({ page, hasTouch }) => {
   skipUnlessPhone(page, hasTouch);
-  shelf = new FakeShelf([NOT_STARTED, NOT_STARTED, NOT_STARTED]);
+  shelf = new FakeShelf(
+    Array.from({ length: BOOKS_ON_A_LONG_PAGE }, () => NOT_STARTED),
+  );
   gone = undefined;
 });
 
@@ -90,10 +93,11 @@ for (const { look, swipes } of LOOKS) {
         gone = shelf.idOf(0);
         await emitFakeEvent(page, "library-changed");
         await expect(swiped).toHaveCount(0);
+        const next = rowOf(page, 1);
+        await expect.poll(async () => (await boxOf(next)).y).toBeCloseTo(y, 0);
         await hand.up(FINGER);
 
-        await expect(rowOf(page, 1)).toBeVisible();
-        await settle(rowOf(page, 1));
+        await settle(next);
         expect(shelf.marked).toEqual([]);
         expect(shelf.bookmarked).toEqual([]);
       });
