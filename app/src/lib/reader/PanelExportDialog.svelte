@@ -451,7 +451,9 @@
       </DialogTitle>
       {@render pageChoices()}
       {@render picture()}
-      <div class={look.words}>{@render words()}</div>
+      <div class={[look.words, message === "" && look.instructions]}>
+        {@render words()}
+      </div>
       <div {@attach marksActionRow} class={["flex", look.actions]}>
         {#if stage.kind === "editing"}
           <Button type="button" look="confirm-cancel" onclick={close}>

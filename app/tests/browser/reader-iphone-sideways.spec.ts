@@ -22,7 +22,13 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { jump, openJump } from "./jump-to-page.ts";
-import { croppingBackend, openCrop, openReview } from "./panel-export.ts";
+import {
+  croppingBackend,
+  expectCropReached,
+  openCrop,
+  openReview,
+  refusingBackend,
+} from "./panel-export.ts";
 import {
   BOOK_ID,
   pressControl,
@@ -50,6 +56,7 @@ const IPADS = [
 const SMALL = { width: 667, height: 375 };
 const SIZES = [ON_ITS_SIDE, { width: 932, height: 430 }, SMALL];
 const SMALLEST = { width: 568, height: 320 };
+const SMALLEST_UPRIGHT = { width: 320, height: 568 };
 const NEARLY_TO_THE_TOP = 0.86;
 const TEXT_SCALES = [1, LARGEST_TEXT_SCALE];
 const TABS = ["Page", "Controls", "Session", "Notes"] as const;
@@ -599,6 +606,22 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
       });
     }
   }
+
+  test.describe("saving a panel at 200% text", () => {
+    test.use({ backend: refusingBackend(readerBackend(ON_IPHONE)) });
+
+    for (const size of [...SIZES, SMALLEST, SMALLEST_UPRIGHT]) {
+      test(`reaches every button of the crop at ${named(size)}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(size);
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await openPaged(page);
+
+        await expectCropReached(page, HOME_INDICATOR);
+      });
+    }
+  });
 
   test.describe("turned while something is open", () => {
     test.use({ viewport: UPRIGHT });

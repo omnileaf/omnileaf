@@ -20,7 +20,10 @@ import {
   deliveryButton,
   openCrop,
   openReview,
+  expectCropReached,
+  refusingBackend,
   reviewDialog,
+  TALL_PANEL,
   TOKEN,
 } from "./panel-export.ts";
 import {
@@ -62,13 +65,15 @@ const TOO_LARGE = [
 const NOTHING_ASKED = { x: NaN, y: NaN, pageWidth: 1, pageHeight: 1 };
 const WIDEST_SHEET = 640;
 const TARGET = 48;
+const SYSTEM_BAR = 24;
+const LOWEST_CROPS = [
+  { width: 640, height: 360 },
+  { width: 800, height: 360 },
+  { width: 320, height: 568 },
+] as const;
 const SCALES = [1, LARGEST_TEXT_SCALE] as const;
 /** How much of the window under the top bar the page to crop takes, where half of it would leave the page beside unused room. */
 const PICTURE_SHARE = 0.75;
-
-/** A white panel 100 wide and 900 tall. */
-const TALL_PANEL =
-  "iVBORw0KGgoAAAANSUhEUgAAAGQAAAOEAQAAAAB/NanmAAAAM0lEQVR42u3HMQ0AAAwDoPo33b7TsMBHesXMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzOzNBtBSiPCXFUn0AAAAAElFTkSuQmCC";
 
 let reviewed: Omit<PanelPreviewRequest, "path">[] = [];
 
@@ -135,6 +140,30 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "a phone's own forms are Android's");
     reviewed = [];
+  });
+
+  test.describe("saving a panel in a low window", () => {
+    test.use({ backend: refusingBackend(DEFAULT_BACKEND) });
+
+    for (const size of LOWEST_CROPS) {
+      test(`reaches every button of the crop at ${String(size.width)} by ${String(size.height)} and 200% text`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(size);
+        await page.addInitScript((foot) => {
+          document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.style.setProperty(
+              "--system-inset-bottom",
+              `${String(foot)}px`,
+            );
+          });
+        }, SYSTEM_BAR);
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await openReader(page);
+
+        await expectCropReached(page, SYSTEM_BAR);
+      });
+    }
   });
 
   for (const { phone, upright, sideways } of PHONES) {
