@@ -2321,6 +2321,14 @@
   }
 }
 
+@utility round-touch-target {
+  --button-round: calc(var(--spacing-touch-target) / 2);
+}
+
+@utility adds-no-line {
+  margin-block-end: -1lh;
+}
+
 @utility measured-label {
   &[data-label]::after {
     content: attr(data-label) / "";

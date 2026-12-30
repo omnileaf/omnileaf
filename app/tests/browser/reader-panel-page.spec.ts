@@ -22,6 +22,7 @@ const POSITION = "· 148 / 172";
 const PHONE_HEIGHT = 780;
 const PHONE_WIDTHS = [320, 360, 412] as const;
 const WIDE_ENOUGH = 600;
+const WIDE_ENOUGH_FOR_LARGE_TEXT = 1000;
 const TEXT_SCALES = [1, LARGEST_TEXT_SCALE] as const;
 
 test.use({ backend: readInParts("reader_guided_panels") });
@@ -102,6 +103,26 @@ async function linesOfWords(page: Page): Promise<number> {
   });
 }
 
+/** Where each part's words stand on the line, as text of one size can still be drawn a pixel lower than its neighbour. */
+async function baselinesIn(page: Page): Promise<[number, number]> {
+  const [words, number] = await Promise.all(
+    [statusIn(page), positionIn(page)].map((part) =>
+      part.evaluate((element) => {
+        const mark = document.createElement("span");
+        mark.style.display = "inline-block";
+        element.prepend(mark);
+        const { bottom } = mark.getBoundingClientRect();
+        mark.remove();
+        return bottom;
+      }),
+    ),
+  );
+  if (words === undefined || number === undefined) {
+    throw new Error("the bar lacks its words or its page number");
+  }
+  return [words, number];
+}
+
 test(
   "shows the page beside the panel, on the same line",
   { tag: "@native" },
@@ -125,6 +146,29 @@ test(
     await expect(positionIn(page)).toHaveText("· 149 / 172");
   },
 );
+
+for (const scale of TEXT_SCALES) {
+  test(
+    `stands the page number on the panel's own line with text at ${String(scale)}`,
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize({
+        width: WIDE_ENOUGH_FOR_LARGE_TEXT,
+        height: PHONE_HEIGHT,
+      });
+      await setTextScale(page, scale);
+      await openIn(page, "reader_guided_panels");
+      await settle(positionIn(page));
+
+      const [words, number] = await baselinesIn(page);
+      expect(number).toBeCloseTo(words, 1);
+      const panel = await boxOf(statusIn(page));
+      const position = await boxOf(positionIn(page));
+      expect(position.y).toBeCloseTo(panel.y, 1);
+      expect(position.height).toBeCloseTo(panel.height, 1);
+    },
+  );
+}
 
 test.describe("in a book of spreads", () => {
   test.use({ backend: readInParts("reader_split_spread") });
