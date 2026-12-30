@@ -7,7 +7,7 @@
     NumberFieldStep,
   } from "#lib/components/ui/number-field/index.ts";
   import { COVERS_PER_ROW } from "#lib/ipc/bindings.ts";
-  import { ThisDevice } from "#lib/page/this-device.svelte.ts";
+  import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -24,8 +24,8 @@
   const RANGE_LABELS = {
     phone: m.library_covers_per_row_range_phone,
     tablet: m.library_covers_per_row_range_tablet,
-    desktop: m.library_covers_per_row_range,
-  } satisfies Record<ScreenSize, typeof m.library_covers_per_row_range>;
+    computer: m.library_covers_per_row_range,
+  } satisfies Record<DeviceWord, typeof m.library_covers_per_row_range>;
 
   let {
     size,
@@ -52,8 +52,10 @@
   );
   const android = new AndroidPhone();
   const device = new ThisDevice();
-  const sizeNamed = $derived(
-    size === "desktop" || device.word === "computer" ? size : device.word,
+  const rangeLabel = $derived(
+    size === "desktop"
+      ? m.library_covers_per_row_range
+      : RANGE_LABELS[device.word],
   );
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
   const coversThatFit = $derived(
@@ -70,7 +72,7 @@
   >
     <div class="flex-1">
       <p class="text-small text-muted">
-        {RANGE_LABELS[sizeNamed]({
+        {rangeLabel({
           fewest: numbers.format(fewest),
           most: numbers.format(most),
         })}

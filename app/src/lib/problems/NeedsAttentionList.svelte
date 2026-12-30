@@ -1,10 +1,12 @@
 <script lang="ts">
   import { ArchiveArrowUp, HardDrive, Unplug } from "@lucide/svelte";
+  import type { Attachment } from "svelte/attachments";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { whenInView } from "#lib/paging/in-view.ts";
 
   import { attentionLook } from "./attention-look.ts";
   import type { Problem } from "./needs-attention.svelte";
@@ -18,6 +20,8 @@
 
   const ICON_SIZE = 16;
   const ANDROID_PHONE_ICON_SIZE = 24;
+  const ROWS_AT_A_TIME = 50;
+  const ROWS_LEFT_BEFORE_MORE = 10;
   const GLYPHS = {
     unplug: Unplug,
     "hard-drive": HardDrive,
@@ -48,6 +52,18 @@
   const listId = $props.id();
   const look = attentionLook(currentPlatform());
   const phone = new AndroidPhone();
+  let rowsAllowed = $state(ROWS_AT_A_TIME);
+  const drawn = $derived(problems.slice(0, rowsAllowed));
+
+  function drawMoreFrom(index: number): Attachment<HTMLElement> | undefined {
+    const isNearEnd = index === drawn.length - ROWS_LEFT_BEFORE_MORE;
+    if (!isNearEnd || drawn.length === problems.length) {
+      return undefined;
+    }
+    return whenInView(() => {
+      rowsAllowed += ROWS_AT_A_TIME;
+    });
+  }
 </script>
 
 {#snippet fixButton(
@@ -70,11 +86,12 @@
 {/snippet}
 
 <ul class={look.list}>
-  {#each problems as problem, index (keyOf(problem))}
+  {#each drawn as problem, index (keyOf(problem))}
     {const wording = $derived(problemWording(problem, context))}
     {const titleId = $derived(`${listId}-${String(index)}`)}
     {const fixesBelow = $derived(phone.isOn && wording.fixesBelow === true)}
     <li
+      {@attach drawMoreFrom(index)}
       class={[
         "flex",
         fixesBelow ? "items-start" : "items-center",

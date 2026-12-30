@@ -374,6 +374,7 @@ test.describe("a zoomed page in a window that changes size", () => {
       await expect(crop).toBeChecked();
       await page.keyboard.press("Escape");
       await expect(crop).toBeHidden();
+      await pageGrownBack(page);
       await expect(artwork(page, 1)).toBeVisible();
       await framesPassed(page);
       const wanted = await middleOn(page, 1);

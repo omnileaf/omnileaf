@@ -17,12 +17,12 @@ test("checks contrast only once a colour fade has finished", async ({
       </body>
     </html>
   `);
-  await page.locator("#heading").evaluate((heading) => {
-    heading.style.color = "#000000";
-  });
-  const runningAnimations = await page.evaluate(
-    () => document.getAnimations().length,
-  );
+  const runningAnimations = await page
+    .locator("#heading")
+    .evaluate((heading) => {
+      heading.style.color = "#000000";
+      return document.getAnimations().length;
+    });
   expect(runningAnimations).toBe(1);
 
   const violations = await accessibilityViolations(page);

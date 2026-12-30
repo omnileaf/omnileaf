@@ -1,47 +1,23 @@
 <script lang="ts">
   import { TriangleAlert, X } from "@lucide/svelte";
 
-  import type { MissingFolder } from "#lib/ipc/bindings.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
-  import { missingFolderCardOf } from "./missing-folder-card.ts";
-  import type { MissingFolderActions } from "./missing-folder-notices.ts";
+  import type { MissingFolderCardContent } from "./missing-folder-card.ts";
   import { NATIVE_ALERT_ROW } from "./native-alert-row.ts";
 
   const ICON_SIZE = 22;
   const DISMISS_ICON_SIZE = 17;
 
   let {
-    missing,
-    isStillFailing,
-    handlers,
+    content,
     onDismiss,
   }: {
-    missing: MissingFolder;
-    isStillFailing: boolean;
-    handlers: MissingFolderActions;
-    onDismiss: (missing: MissingFolder) => void;
+    content: MissingFolderCardContent;
+    onDismiss: () => void;
   } = $props();
 
-  const screenshotMode = getScreenshotMode();
-  const shown = $derived(
-    screenshotMode.isOn ? standInMissingFolder(missing) : missing,
-  );
-
   const titleId = $props.id();
-  const content = $derived(
-    missingFolderCardOf({
-      missing,
-      shown,
-      isStillFailing,
-      handlers,
-      platform: currentPlatform(),
-      isAndroidPhone: false,
-    }),
-  );
 </script>
 
 <div
@@ -78,9 +54,7 @@
     type="button"
     aria-label={m.notice_dismiss()}
     class="native-target absolute inset-e-native-alert-dismiss-inset inset-bs-native-alert-dismiss-inset flex items-center justify-center rounded-full block-native-button inline-native-button focus-visible:focus-ring active:bg-native-row-pressed"
-    onclick={() => {
-      onDismiss(missing);
-    }}
+    onclick={onDismiss}
   >
     <X size={DISMISS_ICON_SIZE} aria-hidden="true" />
   </button>

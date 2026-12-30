@@ -96,6 +96,12 @@ function shownNotice(page: Page, type: string): Locator {
   return page.getByRole("listitem").filter({ hasText: `${type} files shown` });
 }
 
+/** Undoes from the notice with the mouse off the row first, as a finger is, since the row that slides under a resting mouse shows its hint over the notice. */
+async function undoShowing(page: Page, type: string): Promise<void> {
+  await page.mouse.move(0, 0);
+  await shownNotice(page, type).getByRole("button", { name: "Undo" }).click();
+}
+
 function typeRows(page: Page): Locator {
   return page
     .getByRole("list", { name: "Hidden file types" })
@@ -177,9 +183,7 @@ test(
     await openHiddenTypes(page);
     await page.getByRole("button", { name: "Show RAR files again" }).click();
 
-    await shownNotice(page, "RAR")
-      .getByRole("button", { name: "Undo" })
-      .click();
+    await undoShowing(page, "RAR");
 
     await expect(typeRows(page)).toHaveText(["RAR Files ending in .rar"]);
     expect([...hidden]).toEqual(["rar"]);
@@ -233,9 +237,7 @@ test(
     const showCbr = page.getByRole("button", { name: "Show CBR files again" });
 
     await showCbr.click();
-    await shownNotice(page, "CBR")
-      .getByRole("button", { name: "Undo" })
-      .click();
+    await undoShowing(page, "CBR");
     await expect(showCbr).toBeVisible();
     await showCbr.click();
     await expect(typeRows(page)).toHaveText(["RAR Files ending in .rar"]);
@@ -262,9 +264,7 @@ test(
       page.getByRole("link", { name: /^18\+ content/ }),
     ).toBeVisible();
     await expect(hiddenTypesRow(page)).toHaveCount(0);
-    await shownNotice(page, "RAR")
-      .getByRole("button", { name: "Undo" })
-      .click();
+    await undoShowing(page, "RAR");
 
     await expect(hiddenTypesRow(page)).toContainText("RAR");
   },
@@ -317,9 +317,7 @@ test(
     await openHiddenTypes(page);
     await page.getByRole("button", { name: "Show CBR files again" }).click();
 
-    await shownNotice(page, "CBR")
-      .getByRole("button", { name: "Undo" })
-      .click();
+    await undoShowing(page, "CBR");
 
     await expect(
       page.getByRole("button", { name: "Show CBR files again" }),

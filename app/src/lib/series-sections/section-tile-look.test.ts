@@ -509,10 +509,9 @@ test("keeps a desktop volume's title right under its cover", async () => {
   expect(captionOf(link).title.top - coverOf(link).bottom).toBe(6);
 });
 
+/** Android's web view grows only the type at a larger font size, which the app's own text scale draws the same way here, since a desktop browser ignores `text-size-adjust`. */
 function zoomText(scale: number): void {
-  const root = document.documentElement.style;
-  root.setProperty("--system-font-scale", String(scale));
-  root.fontSize = `${String(scale * 100)}%`;
+  document.documentElement.style.setProperty("--text-scale", String(scale));
 }
 
 function chapterVolume(

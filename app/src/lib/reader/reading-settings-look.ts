@@ -14,6 +14,9 @@ const TAB_COLUMNS =
 /** With the touch target the sheet already keeps in view, this shows the whole first row at the low stop. */
 const FIRST_ROW_REST = "pbs-sheet-first-row-rest";
 
+/** Adds the gap an iPhone leaves above the card its first row stands in. */
+const FIRST_CARD_REST = "pbs-sheet-first-card-rest";
+
 export interface ReadingSettingsTabsLook {
   readonly list: string;
   readonly trigger: string;
@@ -80,7 +83,7 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     handle: "absolute inset-bs-none",
     top: "pbs-lg",
     inset: "ios:px-lg ios:pbs-sm",
-    listMinimum: FIRST_ROW_REST,
+    listMinimum: FIRST_CARD_REST,
     tabs: {
       list: TAB_COLUMNS,
       trigger: "px-sm text-label min-block-native-target",

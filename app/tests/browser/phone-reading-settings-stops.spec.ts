@@ -39,6 +39,7 @@ const HIGH = 0.74;
 const GENERIC = 0.6;
 const FIRST_ROW = 60;
 const LEAST_PAGE = 60;
+const SYSTEM_BAR = 24;
 const TOUCH_TARGETS = { android: 48, ios: 44 };
 const BACK_PROGRESS = 0.7;
 const RESTING_FRAMES = 10;
@@ -67,10 +68,16 @@ async function tapUnlabelled(button: Locator): Promise<void> {
 }
 
 async function openSettings(page: Page, press = focusAndTap): Promise<Locator> {
-  await page.evaluate(() => {
-    document.documentElement.style.setProperty("--system-inset-top", "24px");
-    document.documentElement.style.setProperty("--system-inset-bottom", "24px");
-  });
+  await page.evaluate(
+    (inset) => {
+      document.documentElement.style.setProperty("--system-inset-top", inset);
+      document.documentElement.style.setProperty(
+        "--system-inset-bottom",
+        inset,
+      );
+    },
+    `${String(SYSTEM_BAR)}px`,
+  );
   await press(settingsButton(page));
   const sheet = settingsSheet(page);
   await expect(sheet).toBeVisible();
@@ -581,6 +588,9 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
             await expect(preset).toBeInViewport({ ratio: 1 });
             const control = await boxOf(preset);
             expect(control.height).toBeGreaterThanOrEqual(TOUCH_TARGETS.ios);
+            expect(control.y + control.height).toBeLessThanOrEqual(
+              size.height - SYSTEM_BAR,
+            );
             await page.touchscreen.tap(
               control.x + control.width / 2,
               control.y + control.height / 2,

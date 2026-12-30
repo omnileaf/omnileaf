@@ -173,6 +173,11 @@ const FOLDERS_AWAY = {
     Array.from({ length: 8 }, (_, index) => missingFolder(index + 1)),
   libraryHiddenSeriesCount: () => 32,
 } satisfies FakeBackend;
+const FOLDER_AWAY = {
+  ...FULL_LIBRARY,
+  missingLibraryFolders: () => [missingFolder(1)],
+  libraryHiddenSeriesCount: () => 4,
+} satisfies FakeBackend;
 const JUST_UPDATED = {
   ...FULL_LIBRARY,
   whatsNewNotice: () => ({
@@ -730,15 +735,12 @@ test.describe(
       },
       {
         name: "Choose Sample folder 1 again",
-        backend: FOLDERS_AWAY,
+        backend: FOLDER_AWAY,
         show: async (page: Page) => {
           const answer = Promise.withResolvers<StorageUse>();
           storageAnswer = answer.promise;
           await open(page, "/", { screen: NARROW });
-          await page
-            .getByRole("button", { name: "Choose it again" })
-            .first()
-            .click();
+          await page.getByRole("button", { name: "Choose it again" }).click();
           answer.resolve(LOW);
         },
         last: (sheet: Locator) => sheet.getByRole("listitem").last(),
@@ -775,17 +777,14 @@ test.describe(
     }
 
     test.describe("in Choose again, short enough to need no scrolling", () => {
-      test.use({ backend: FOLDERS_AWAY });
+      test.use({ backend: FOLDER_AWAY });
 
       test("lets a finger scroll the steps the notice covers", async ({
         page,
       }) => {
         await open(page, "/");
         await noticeAtRest(page);
-        await page
-          .getByRole("button", { name: "Choose it again" })
-          .first()
-          .click();
+        await page.getByRole("button", { name: "Choose it again" }).click();
         const sheet = page.getByRole("dialog", {
           name: "Choose Sample folder 1 again",
         });

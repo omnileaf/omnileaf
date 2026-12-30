@@ -797,6 +797,9 @@
     (11.5rem * var(--shown-text-scale) + 5rem - 100vw) * 999,
     1.5rem * var(--shown-text-scale) + 0.5rem
   );
+  --spacing-sheet-first-card-rest: calc(
+    var(--spacing-sheet-first-row-rest) + var(--spacing-sm)
+  );
   --spacing-sheet-tile-stacks: calc(
     (13rem * var(--shown-text-scale) - 100%) * 999
   );

@@ -205,6 +205,7 @@ export async function pollUntil<T>(
   attempt: () => Promise<T | undefined>,
   timeoutMs: number,
   what: string,
+  lastSeen?: () => string,
 ): Promise<T> {
   const deadline = performance.now() + timeoutMs;
   for (;;) {
@@ -213,8 +214,9 @@ export async function pollUntil<T>(
       return result;
     }
     if (performance.now() > deadline) {
+      const seen = lastSeen === undefined ? "" : `, last seen:\n${lastSeen()}`;
       throw new NotReadyError(
-        `${what} was not ready within ${String(timeoutMs)} ms`,
+        `${what} was not ready within ${String(timeoutMs)} ms${seen}`,
       );
     }
     await delay(POLL_INTERVAL_MS);

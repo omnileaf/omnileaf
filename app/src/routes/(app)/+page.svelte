@@ -88,10 +88,13 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { FolderCardsPhone } from "#lib/library/folder-cards-phone.svelte.ts";
   import { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
+  import FolderCard from "#lib/library/FolderCard.svelte";
+  import { manyFoldersCardOf } from "#lib/library/missing-folder-card.ts";
+  import { MANY_FOLDERS_NOTICE_ID } from "#lib/library/many-folders.ts";
   import MissingFolderCard from "#lib/library/MissingFolderCard.svelte";
   import {
+    type ArrangedFolders,
     dismissForThisVisit,
-    isDismissedThisVisit,
     type MissingFolderActions,
     MissingFolderNotices,
   } from "#lib/library/missing-folder-notices.ts";
@@ -398,12 +401,6 @@
   );
   let hasAskedForFolders = $state(returnedTo !== undefined);
   let folderAsksOpen = $state(0);
-  let stillFailing = $state<readonly string[]>([]);
-  const cardedFolders = $derived(
-    folderCardsPhone.isOn
-      ? missingFolders.filter(({ folder }) => !isDismissedThisVisit(folder.id))
-      : [],
-  );
   let unlinking = $state<LibraryFolder | undefined>();
   let unlinkingBooks = $state<number | undefined>();
   let sharePickerOpener: HTMLElement | undefined;
@@ -479,8 +476,32 @@
   const folderNotices = new MissingFolderNotices(
     notices,
     folderHandlers,
+    showNeedsAttention,
     () => folderCardsPhone.isOn,
   );
+  const cardedFolders = $derived<ArrangedFolders>(
+    folderCardsPhone.isOn
+      ? folderNotices.arrange(missingFolders)
+      : { own: [], together: [] },
+  );
+  const hasFolderCards = $derived(
+    cardedFolders.own.length > 0 || cardedFolders.together.length > 0,
+  );
+
+  function showNeedsAttention(): void {
+    needsAttention.show();
+  }
+
+  function dismissFolderCards(
+    noticeId: string,
+    missing: readonly MissingFolder[],
+  ): void {
+    if (focusedFolderNoticeId() === noticeId) {
+      focusPageHeading({ preventScroll: true });
+    }
+    dismissForThisVisit(missing);
+    missingFolders = [...missingFolders];
+  }
 
   const folderFinder = new FolderFinder(relocateMissingFolder, {
     onError: (error) => {
@@ -488,11 +509,9 @@
     },
     onShareStillUnreachable: (missing) => {
       folderNotices.stillFailing(missing);
-      stillFailing = [...stillFailing, missing.folder.id];
     },
     onShareBack: (missing) => {
       folderNotices.back(missing, screenshotMode.isOn);
-      stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
     },
     onSettled: () => needsAttention.refresh(),
   });
@@ -529,7 +548,6 @@
         return;
       case "failed":
         folderNotices.stillFailing(missing);
-        stillFailing = [...stillFailing, missing.folder.id];
         return;
       default:
         assertNever(outcome);
@@ -597,12 +615,22 @@
     await listOnceNoneIsAway(wasFolderAway.includes(true));
   }
 
+  function keepsFolderNotice(
+    noticeId: string,
+    missing: readonly MissingFolder[],
+  ): boolean {
+    const { together } = folderNotices.arrange(missing);
+    if (noticeId === MANY_FOLDERS_NOTICE_ID) {
+      return together.length > 0;
+    }
+    return missing.some(
+      (one) => one.folder.id === noticeId && !together.includes(one),
+    );
+  }
+
   function showMissing(missing: readonly MissingFolder[]): void {
     const focusedId = focusedFolderNoticeId();
-    if (
-      focusedId !== undefined &&
-      !missing.some(({ folder }) => folder.id === focusedId)
-    ) {
+    if (focusedId !== undefined && !keepsFolderNotice(focusedId, missing)) {
       focusPageHeading({ preventScroll: true });
     }
     missingFolders = missing;
@@ -874,7 +902,7 @@
 
   const isEmpty = $derived(emptyCause?.kind === "library");
   const isFolderAway = $derived(
-    cardedFolders.length > 0 || folderNotices.isShowing || hiddenSeries > 0,
+    hasFolderCards || folderNotices.isShowing || hiddenSeries > 0,
   );
   let saysEmpty = $state(false);
   $effect.pre(() => {
@@ -1015,8 +1043,7 @@
     library.list.kind !== "failed" && !isEmpty,
   );
   const showsItemCounts = $derived(
-    (hasLibraryChrome ||
-      (isEmpty && isFolderAway && cardedFolders.length === 0)) &&
+    (hasLibraryChrome || (isEmpty && isFolderAway && !hasFolderCards)) &&
       (loaded?.view ?? libraryView ?? defaultLibraryView(data.appInfo.platform))
         .showsItemCounts,
   );
@@ -1689,7 +1716,23 @@
 </script>
 
 {#snippet folderCards()}
-  {#each cardedFolders as card (card.folder.id)}
+  {#if cardedFolders.together.length > 0}
+    <div
+      class="mbs-sm ios:mbs-none"
+      data-folder-notice-id={MANY_FOLDERS_NOTICE_ID}
+    >
+      <FolderCard
+        content={manyFoldersCardOf(
+          cardedFolders.together.length,
+          showNeedsAttention,
+        )}
+        onDismiss={() => {
+          dismissFolderCards(MANY_FOLDERS_NOTICE_ID, cardedFolders.together);
+        }}
+      />
+    </div>
+  {/if}
+  {#each cardedFolders.own as card (card.folder.id)}
     <div
       class="mbs-sm ios:mbs-none"
       data-folder-notice-id={card.folder.id}
@@ -1698,14 +1741,10 @@
     >
       <MissingFolderCard
         missing={card}
-        isStillFailing={stillFailing.includes(card.folder.id)}
+        isStillFailing={folderNotices.isStillFailing(card)}
         handlers={folderHandlers}
-        onDismiss={({ folder }: MissingFolder) => {
-          if (focusedFolderNoticeId() === folder.id) {
-            focusPageHeading({ preventScroll: true });
-          }
-          dismissForThisVisit(folder.id);
-          missingFolders = [...missingFolders];
+        onDismiss={() => {
+          dismissFolderCards(card.folder.id, [card]);
         }}
       />
     </div>
