@@ -12,6 +12,7 @@
   import DragBox from "#lib/library/DragBox.svelte";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { DragSelect } from "#lib/library/drag-select.svelte.ts";
+  import { MAY_LAPSE, noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksPicking } from "#lib/page/page-marks.ts";
@@ -21,6 +22,7 @@
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { sayBookmarkFailed } from "#lib/series/bookmark-failed-notice.ts";
   import {
     type BookmarkAction,
     bookmarkToggleOf,
@@ -44,8 +46,9 @@
     type PickKey,
     pickedBooksIn,
     pickKeysOf,
-    picksAVolumeStillComing,
+    pickedVolumeStillComing,
     type SectionTile,
+    volumeKey,
   } from "./section-tiles";
 
   type BookId = SeriesBook["id"];
@@ -63,6 +66,7 @@
     onPickedCount,
     onPicking,
     tiles,
+    volumeBooks,
     ...covers
   }: {
     tiles: readonly SectionTile[];
@@ -72,6 +76,7 @@
     onNearEnd: () => void;
     usesStandIns: boolean;
     volumePage: (volume: number) => ResolvedPathname;
+    volumeBooks: (volume: number) => Promise<readonly SeriesBook[] | undefined>;
     orderedBy: SortDirection;
     onMark: (books: BookId[], mark: ReadMark) => Promise<boolean>;
     bookCommands: PickedBookCommands;
@@ -98,8 +103,11 @@
   const actsAsTheRows = platform === "android";
   const width = new WindowWidth();
   const countId = $props.id();
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
   const isAndroidPhonePicking = $derived(
-    phoneOf(platform, width.current) === "android" && selection.isSelecting,
+    isAndroidPhone && selection.isSelecting,
   );
   let outcome: Outcome = $state({ kind: "none" });
   let area: HTMLElement | undefined = $state();
@@ -115,9 +123,7 @@
     usesStandIns: () => covers.usesStandIns,
     onShown: (shown) => {
       outcome =
-        shown.kind === "failed" && isAndroidPhonePicking
-          ? { kind: "none" }
-          : shown;
+        shown.kind === "failed" && isAndroidPhone ? { kind: "none" } : shown;
     },
     onRemoved: () => {
       focusOnceClosed = stayingAfterRemoval;
@@ -248,6 +254,7 @@
   }
 
   onDestroy(() => {
+    selection.end();
     if (hasRemovedEveryCover) {
       void tick().then(() => {
         if (document.activeElement === document.body) {
@@ -294,45 +301,73 @@
     }
   });
 
-  async function loadPickedVolumes(): Promise<void> {
-    if (
-      picksAVolumeStillComing(
-        tiles,
-        (key) => selection.has(key),
-        covers.isComplete,
-      )
-    ) {
-      await onLoadAll();
-      await tick();
+  /** The books picked as an action is pressed, with the rest of a volume still loading, or nothing when that can't be read. */
+  async function booksPickedNow(): Promise<readonly SeriesBook[] | undefined> {
+    const coming = pickedVolumeStillComing(
+      tiles,
+      (key) => selection.has(key),
+      covers.isComplete,
+    );
+    if (coming === undefined) {
+      return pickedBookList;
     }
+    const others = pickedBooksIn(
+      tiles,
+      (key) => key !== volumeKey(coming) && selection.has(key),
+    );
+    const filed = await volumeBooks(coming);
+    return filed && [...others, ...filed];
   }
 
-  async function toggleBookmarks(): Promise<void> {
-    const isBookmarking = pickedBookmark.isBookmarking;
-    await loadPickedVolumes();
-    if (await picks.toggleBookmarks(pickedBookList, isBookmarking)) {
+  async function endUnlessEnded(round: number): Promise<void> {
+    if (selection.round === round) {
       await end();
     }
   }
 
+  async function toggleBookmarks(): Promise<void> {
+    const { round } = selection;
+    const { isBookmarking } = pickedBookmark;
+    const picked = await booksPickedNow();
+    if (picked === undefined) {
+      sayBookmarkFailed(notices);
+      return;
+    }
+    if (await picks.toggleBookmarks(picked, isBookmarking)) {
+      await endUnlessEnded(round);
+    }
+  }
+
   async function askToRemove(): Promise<void> {
-    await loadPickedVolumes();
-    picks.askToRemove(pickedBooks);
+    const { round } = selection;
+    const count = pickedBooks.length;
+    const picked = await booksPickedNow();
+    if (picked === undefined) {
+      noticeFailure(notices, m.remove_failed({ count }), MAY_LAPSE);
+    } else if (selection.round === round) {
+      picks.askToRemove(picked.map(({ id }) => id));
+    }
   }
 
   async function mark(read: ReadMark): Promise<void> {
-    await loadPickedVolumes();
-    const picked = pickedBooks;
-    if (!(await onMark(picked, read))) {
-      failMarking();
+    const { round } = selection;
+    const picked = await booksPickedNow();
+    const isMarked =
+      picked !== undefined &&
+      (await onMark(
+        picked.map(({ id }) => id),
+        read,
+      ));
+    if (!isMarked) {
+      failMarking(round);
       return;
     }
     outcome = { kind: "none" };
-    await end();
+    await endUnlessEnded(round);
   }
 
-  function failMarking(): void {
-    if (!isAndroidPhonePicking) {
+  function failMarking(round: number): void {
+    if (!isAndroidPhone && selection.round === round) {
       outcome = { kind: "failed", action: "mark" };
       return;
     }

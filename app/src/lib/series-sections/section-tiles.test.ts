@@ -13,7 +13,7 @@ import {
   type GapPlacing,
   pickedBooksIn,
   pickKeysOf,
-  picksAVolumeStillComing,
+  pickedVolumeStillComing,
   type SectionTile,
   tileKey,
   withChapterVolumesFolded,
@@ -360,12 +360,12 @@ test("says a picked volume at the end of a list still loading may have chapters 
   const isFirstPicked = (key: string) => key === "v1";
 
   const answers = [
-    picksAVolumeStillComing(tiles, isLastPicked, false),
-    picksAVolumeStillComing(tiles, isLastPicked, true),
-    picksAVolumeStillComing(tiles, isFirstPicked, false),
+    pickedVolumeStillComing(tiles, isLastPicked, false),
+    pickedVolumeStillComing(tiles, isLastPicked, true),
+    pickedVolumeStillComing(tiles, isFirstPicked, false),
   ];
 
-  expect(answers).toEqual([true, false, false]);
+  expect(answers).toEqual([2, undefined, undefined]);
 });
 
 test("places a folded volume by all its chapters, those still to load too, whichever way they come", () => {

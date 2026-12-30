@@ -194,15 +194,18 @@ export function pickedBooksIn(
   });
 }
 
-export function picksAVolumeStillComing(
+/** The picked volume at the end of a list still loading, which may have books still to come. */
+export function pickedVolumeStillComing(
   tiles: readonly SectionTile[],
   isPicked: (key: PickKey) => boolean,
   isComplete: boolean,
-): boolean {
+): number | undefined {
   const last = tiles.at(-1);
-  return (
-    !isComplete && last?.kind === "volume" && isPicked(volumeKey(last.volume))
-  );
+  return !isComplete &&
+    last?.kind === "volume" &&
+    isPicked(volumeKey(last.volume))
+    ? last.volume
+    : undefined;
 }
 
 export function tileKey(tile: SectionTile): string {
