@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SeenPage } from "#lib/page/seen-page.ts";
 import { m } from "#lib/paraglide/messages.js";
 
+import { LastTap } from "./last-tap.svelte.ts";
 import { failureNotice, MAY_LAPSE } from "./notice-failure.ts";
 import NoticeToast from "./NoticeToast.svelte";
 import {
@@ -464,7 +465,7 @@ test("lets a presented warning that Needs attention also lists make way too", as
   const { notices, change, onScreen } = changesOnAndroid();
   notices.present(
     NoticeToast,
-    (toast) => ({ notice: LISTED, toast }),
+    (toast) => ({ notice: LISTED, toast, lastTap: new LastTap() }),
     "assertive",
     { isInNeedsAttention: true },
   );
