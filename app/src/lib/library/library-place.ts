@@ -205,6 +205,15 @@ function windowSize(): string {
   return `${String(window.innerWidth)}x${String(window.innerHeight)}`;
 }
 
+/** Runs `look` once this frame is laid out, which is when the browser first tells of the size of an element. */
+function onceLaidOut(element: Element, look: () => void): void {
+  const sizes = new ResizeObserver(() => {
+    sizes.disconnect();
+    look();
+  });
+  sizes.observe(element);
+}
+
 /** Which of a list a cell drawn in it shows, by the place its row says it has unless the list has changed since. */
 function indexOf(
   cell: HTMLElement,
@@ -688,7 +697,7 @@ export class LibraryPlace {
     );
   }
 
-  /** Looks from a task the next frame queues, by when that frame is drawn and measuring it costs no layout, and again for anything that moves before a late task has run. */
+  /** Looks while the next frame is drawn, just after it is laid out, since in any later task the covers still fading in would have the page styled again first. */
   #seeOnceDrawn(): void {
     if (this.#isToBeSeen) {
       return;
@@ -696,11 +705,13 @@ export class LibraryPlace {
     this.#isToBeSeen = true;
     requestAnimationFrame(() => {
       this.#isToBeSeen = false;
-      setTimeout(() => {
-        if (this.#screen !== undefined && this.#sizeSeen === windowSize()) {
-          this.#seen = this.#screenfulNow(this.#screen) ?? this.#seen;
-        }
-      });
+      if (this.#screen !== undefined) {
+        onceLaidOut(this.#screen, () => {
+          if (this.#screen !== undefined && this.#sizeSeen === windowSize()) {
+            this.#seen = this.#screenfulNow(this.#screen) ?? this.#seen;
+          }
+        });
+      }
     });
   }
 

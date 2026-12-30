@@ -15,6 +15,8 @@ const STEP_PX = 2;
 /** Leaves room for a row drawn and measured on the way, far under a layout each frame. */
 const MOST_LAYOUTS = 8;
 
+type InEachFrame = "nothing" | "covers arriving";
+
 async function restFarDown(page: Page): Promise<void> {
   await serveCovers(page);
   await page.goto("/");
@@ -57,20 +59,42 @@ async function layoutsWhile(
   return after - before;
 }
 
-async function scrollFrameByFrame(page: Page): Promise<void> {
+async function scrollFrameByFrame(
+  page: Page,
+  inEachFrame: InEachFrame,
+): Promise<void> {
   await page.getByRole("main").evaluate(
-    async (main, { frames, step }) => {
+    async (main, { frames, step, inEachFrame }) => {
       const nextFrame = (): Promise<unknown> =>
         new Promise((resolve) => requestAnimationFrame(resolve));
+      const image = document
+        .elementFromPoint(innerWidth / 4, innerHeight / 2)
+        ?.closest("li")
+        ?.querySelector("img");
+      if (!image) {
+        throw new Error("no cover in the middle of the screen");
+      }
+      image.style.transition = "none";
+      let arrivals = 0;
+      const arrive = (): void => {
+        arrivals += 1;
+        image.style.inlineSize = arrivals % 2 === 0 ? "" : "99%";
+      };
       main.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
       for (let frame = 0; frame < frames; frame += 1) {
         await nextFrame();
         main.scrollBy({ top: step, behavior: "instant" });
+        if (inEachFrame === "covers arriving") {
+          setTimeout(() => {
+            arrive();
+            setTimeout(arrive);
+          });
+        }
       }
       await nextFrame();
       await nextFrame();
     },
-    { frames: FRAMES, step: STEP_PX },
+    { frames: FRAMES, step: STEP_PX, inEachFrame },
   );
 }
 
@@ -99,10 +123,22 @@ test.describe(
     }) => {
       const thumb = page.locator("[data-fast-scroll-handle]");
 
-      const layouts = await layoutsWhile(page, () => scrollFrameByFrame(page));
+      const layouts = await layoutsWhile(page, () =>
+        scrollFrameByFrame(page, "nothing"),
+      );
 
       expect(layouts).toBeLessThanOrEqual(MOST_LAYOUTS);
       await expect(thumb).toBeVisible();
+    });
+
+    test("notes the place without laying the page out for each cover that arrives between two frames", async ({
+      page,
+    }) => {
+      const layouts = await layoutsWhile(page, () =>
+        scrollFrameByFrame(page, "covers arriving"),
+      );
+
+      expect(layouts).toBeLessThanOrEqual(MOST_LAYOUTS);
     });
   },
 );
