@@ -51,6 +51,7 @@ export interface CoverTileLook {
   readonly badge: string;
   readonly downloaded: string;
   readonly downloadedIcon: string;
+  readonly downloadedUnderCount?: string;
   readonly mark: string;
   readonly compactMark: string;
   readonly markOn: string;
@@ -220,6 +221,10 @@ export const ANDROID_PICKED_TILE =
 const NATIVE_DOWNLOADED =
   "max-medium:block-native-downloaded-mark max-medium:inline-native-downloaded-mark";
 
+/** A phone has no room for the mark, though an upright tablet in the phone's form does; below the cover's narrowest width for a full disc the tags have no room side by side, so the mark moves to the count's corner. */
+const ANDROID_DOWNLOADED =
+  "max-medium:hidden min-medium:flex max-medium:block-android-downloaded-mark max-medium:inline-android-downloaded-mark @max-cover-disc:max-medium:absolute @max-cover-disc:max-medium:inset-s-none @max-cover-disc:max-medium:inset-bs-none";
+
 const IOS_BADGE_SHAPE =
   "max-medium:flex max-medium:items-center max-medium:py-none max-medium:min-block-native-cover-badge max-medium:min-inline-native-cover-badge";
 
@@ -334,7 +339,7 @@ const COVER_TILE_LOOKS = {
     cell: "max-medium:flex max-medium:flex-col max-medium:block-full",
     link: `max-medium:flex max-medium:flex-col ${ANDROID_PICKED_TILE} ${ANDROID_PRESS_LAYER}`,
     captionedLink: "max-medium:gap-sm",
-    tags: "max-medium:z-over-ripple max-medium:inset-e-xs max-medium:inset-bs-xs",
+    tags: "max-medium:z-over-ripple max-medium:gap-xs max-medium:inset-e-xs max-medium:inset-bs-xs @max-cover-disc:max-medium:inset-s-xs @max-cover-disc:max-medium:justify-end",
     progressRoom: "max-medium:block",
     coverOnlyLink: ANDROID_FRAME_ON_COVER,
     compactProgressRow: "max-medium:block",
@@ -350,8 +355,11 @@ const COVER_TILE_LOOKS = {
     notConnected: ANDROID_NOT_CONNECTED,
     unread: ANDROID_COUNT_BADGE,
     badge: ANDROID_COVER_LANGUAGE_TAG,
-    downloaded: "max-medium:hidden",
-    downloadedIcon: "",
+    downloaded: ANDROID_DOWNLOADED,
+    downloadedIcon:
+      "max-medium:block-android-downloaded-icon max-medium:inline-android-downloaded-icon",
+    downloadedUnderCount:
+      "@max-cover-disc:max-medium:inset-bs-[calc(var(--spacing-native-cover-badge)+var(--spacing-xs))]",
   },
   linux: {
     ...TODAYS_LOOK,

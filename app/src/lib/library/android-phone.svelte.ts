@@ -1,4 +1,4 @@
-import { WindowWidth } from "#lib/page/breakpoints.ts";
+import { keepsPhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
 import type { LookWidth } from "#lib/page/look-width.ts";
 import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
@@ -12,5 +12,10 @@ export class AndroidPhone {
 
   get isOn(): boolean {
     return phoneOf(this.#platform, this.#width.current) === "android";
+  }
+
+  /** Whether the phone's form is drawn on a tablet held upright, which keeps every choice a tablet has. */
+  get isTablet(): boolean {
+    return this.isOn && keepsPhoneForm();
   }
 }

@@ -27,6 +27,12 @@
     desktop: "hidden large:flex",
   } satisfies Record<ScreenSize, string>;
 
+  const ON_UPRIGHT_TABLET = {
+    phone: "hidden",
+    tablet: "flex",
+    desktop: "hidden",
+  } satisfies Record<ScreenSize, string>;
+
   let {
     view,
     drawn,
@@ -120,7 +126,10 @@
         count={view.coversPerRow[size]}
         {drawn}
         {mostThatFit}
-        class={[STEPPERS[size], android.isOn && androidLook.line]}
+        class={[
+          android.isTablet ? ON_UPRIGHT_TABLET[size] : STEPPERS[size],
+          android.isOn && androidLook.line,
+        ]}
         onCount={(count: number) => {
           onCount(size, count);
         }}
