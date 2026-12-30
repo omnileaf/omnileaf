@@ -1,5 +1,7 @@
 <script lang="ts" module>
   export const TOAST_ICON_SIZE = 20;
+  /** The toaster lays a cover over a notice on its way out, so nothing on it takes a tap. */
+  export const ABOVE_LEAVING_COVER = "relative z-1";
 </script>
 
 <script lang="ts">
@@ -65,6 +67,7 @@
     isDismissable = true,
     dismissal,
     folderNoticeId,
+    takesLastTap = false,
     onDismiss,
   }: {
     tone: NoticeTone;
@@ -82,6 +85,7 @@
     isDismissable?: boolean;
     dismissal?: NoticeAction | undefined;
     folderNoticeId?: string | undefined;
+    takesLastTap?: boolean;
     onDismiss: () => void;
   } = $props();
 
@@ -109,6 +113,12 @@
   const yieldsToWords = $derived(
     !isSnackbar && action !== undefined && titleLines === undefined,
   );
+
+  function takeAction(): void {
+    onDismiss();
+    action?.run();
+  }
+
   const closing = $derived<NoticeAction>(
     dismissal ?? { label: m.notice_dismiss(), run: onDismiss },
   );
@@ -242,15 +252,14 @@
             "px-lg text-label max-inline-3/5 min-block-touch-target group-data-action-under-words/card:max-inline-full desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:min-block-xl",
             ACTION_TONES[tone],
             look.action,
+            takesLastTap && ABOVE_LEAVING_COVER,
             titleLines !== undefined &&
               (putsActionUnderTitle
                 ? "order-last basis-full max-inline-full"
                 : "-my-sm shrink-0"),
           ]}
-          onclick={() => {
-            onDismiss();
-            action.run();
-          }}
+          onpointerdown={takesLastTap ? takeAction : undefined}
+          onclick={takeAction}
         >
           {action.label}
         </Button>

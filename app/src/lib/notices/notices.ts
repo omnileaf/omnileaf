@@ -10,6 +10,7 @@ import { currentPlatform } from "#lib/page/platform.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { failureNotice } from "./notice-failure.ts";
+import { LastTap } from "./last-tap.svelte.ts";
 import { NOTICE_WINDOW_MS } from "./notice-window.ts";
 import NoticeToast from "./NoticeToast.svelte";
 import { ToastBatch } from "./toast-batch.svelte";
@@ -149,6 +150,7 @@ export class Notices {
   readonly #heldWhileHidden = new Set<string>();
   readonly #page: PageVisibility;
   readonly #noticesShown = new Map<Notice, Shown>();
+  readonly #lastTaps = new WeakMap<Notice, LastTap>();
   readonly #queuesOneAtATime: boolean;
   readonly #waiting: Notice[] = [];
   #untilGone: (() => Promise<void> | undefined) | undefined;
@@ -241,9 +243,11 @@ export class Notices {
     }
     const aside = this.#aside.get(notice);
     this.#aside.delete(notice);
+    const lastTap = new LastTap();
+    this.#lastTaps.set(notice, lastTap);
     const shown = this.#present(
       NoticeToast,
-      (toast) => ({ notice, toast }),
+      (toast) => ({ notice, toast, lastTap }),
       notice.tone === "warning" ? "assertive" : "polite",
       { wasHeard: aside?.wasHeard === true },
     );
@@ -472,6 +476,11 @@ export class Notices {
   }
 
   withdraw(notice: Notice): void {
+    this.#lastTaps.get(notice)?.end();
+    this.#takeBack(notice);
+  }
+
+  #takeBack(notice: Notice): void {
     this.#aside.delete(notice);
     for (const queue of [this.#waiting, this.#untilScreenshotModeEnds]) {
       const waitingAt = queue.indexOf(notice);
@@ -663,6 +672,7 @@ export class Notices {
     }
     lapse.timer = setTimeout(() => {
       if (!lapse.staysUntilUndoWaits) {
+        this.#allowLastTap(id);
         this.#close(id);
         return;
       }
@@ -671,11 +681,19 @@ export class Notices {
     }, lapse.windowMs);
   }
 
+  #allowLastTap(id: string): void {
+    for (const [notice, shown] of this.#noticesShown) {
+      if (shown.id === id) {
+        this.#lastTaps.get(notice)?.allow();
+      }
+    }
+  }
+
   /** Keeps a warning from coming back once a person closed it, which they may still do while it is on its way out. */
   #forgetAside(id: string): void {
     for (const [notice, aside] of this.#aside) {
       if (aside.id === id) {
-        this.withdraw(notice);
+        this.#takeBack(notice);
       }
     }
   }
