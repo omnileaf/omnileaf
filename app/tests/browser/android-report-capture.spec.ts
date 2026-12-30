@@ -1294,7 +1294,7 @@ test.describe(
       startAfresh(page);
     });
 
-    test("keeps the review dialog's own corners, padding and filled Use screenshot", async ({
+    test("draws the review dialog's corners, padding and text buttons as on a phone", async ({
       page,
     }) => {
       await page.goto(REPORT);
@@ -1316,9 +1316,9 @@ test.describe(
       });
 
       expect(look).toEqual({
-        corners: "12px",
-        padding: "16px",
-        useFilled: true,
+        corners: "28px",
+        padding: "24px",
+        useFilled: false,
       });
     });
   },
