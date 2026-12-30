@@ -167,6 +167,28 @@ test.describe(
       await expect(count(page)).toHaveAttribute("aria-live", "polite");
     });
 
+    test("ticks a chosen cover with the library's green circle, without an outline round it", async ({
+      page,
+    }) => {
+      await holdFirstCover(page);
+
+      const mark = pickBox(page, "Volume 1").locator(
+        '[data-slot="selection-mark"]',
+      );
+      await expect(mark).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-cover-accent"),
+      );
+      await expect(mark).toHaveCSS("border-top-width", "0px");
+      const { width, height } = await boxOf(mark);
+      expect(width).toBe(height);
+      const corner = await mark.evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+      );
+      expect(corner).toBeGreaterThanOrEqual(height / 2);
+      await expect(mark.locator("..")).toHaveCSS("outline-width", "0px");
+    });
+
     test("picks every cover with Select all and clears them with Deselect all", async ({
       page,
     }) => {

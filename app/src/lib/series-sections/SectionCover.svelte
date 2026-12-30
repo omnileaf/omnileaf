@@ -93,7 +93,12 @@
       <CoverImage {cover} {coverUrl} />
       {#if isSelecting}
         {#if marksPicks}
-          <SelectionMark isOn={isPicked} onClass={look.pickedMark} />
+          <SelectionMark
+            isOn={isPicked}
+            class={look.mark}
+            onClass={look.markOn}
+            offClass={look.markOff}
+          />
         {/if}
       {:else if book.reading.state === "read"}
         <span
