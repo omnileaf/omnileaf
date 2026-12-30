@@ -18,9 +18,9 @@ import {
   servePages,
 } from "./reader-book.ts";
 
-const ANDROID_TABLETS = [
-  { width: 820, height: 1180 },
-  { width: 1280, height: 800 },
+const PHONES_ON_THEIR_SIDE = [
+  { width: 844, height: 390 },
+  { width: 915, height: 412 },
 ];
 const MENU_WIDTH = 280;
 const PANEL_WIDTH = 288;
@@ -278,9 +278,9 @@ test.describe(
   },
 );
 
-for (const tablet of ANDROID_TABLETS) {
+for (const sideways of PHONES_ON_THEIR_SIDE) {
   test.describe(
-    `The reader's Direction menu on an Android tablet ${String(tablet.width)} wide`,
+    `The reader's Direction menu on an Android phone on its side ${String(sideways.width)} wide`,
     { tag: "@native" },
     () => {
       test.beforeEach(({ platform }) => {
@@ -288,7 +288,7 @@ for (const tablet of ANDROID_TABLETS) {
       });
 
       test.use({
-        viewport: tablet,
+        viewport: sideways,
       });
 
       test("sets its heading, choices and note at one inset, its rule and icons as the phone's", async ({

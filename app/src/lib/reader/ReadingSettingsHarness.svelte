@@ -3,6 +3,7 @@
   import { SvelteMap } from "svelte/reactivity";
 
   import type { Platform } from "#lib/ipc/bindings.ts";
+  import { drawForWidth } from "#lib/page/look-width.ts";
   import {
     ScreenshotMode,
     setScreenshotMode,
@@ -31,7 +32,9 @@
     isLocked?: boolean | undefined;
   } = $props();
 
-  setReaderChrome(untrack(() => new ReaderChrome(platform)));
+  const chrome = untrack(() => new ReaderChrome(platform));
+  setReaderChrome(chrome);
+  drawForWidth(chrome.lookWidth);
   setSmartFeatures(new SmartFeatures(undefined));
   setScreenshotMode(
     new ScreenshotMode(
