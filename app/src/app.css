@@ -10,7 +10,7 @@
 @custom-variant linux (&:where([data-platform="linux"], [data-platform="linux"] *));
 @custom-variant touch (&:where([data-platform="android"], [data-platform="ios"], [data-platform="android"] *, [data-platform="ios"] *));
 @custom-variant desktop (&:where([data-platform="linux"], [data-platform="macos"], [data-platform="windows"], [data-platform="linux"] *, [data-platform="macos"] *, [data-platform="windows"] *));
-/* An iPhone held on its side, where the reader keeps the phone's form. */
+/* An iPhone held on its side, which keeps the phone's form. */
 @custom-variant iphone-side {
   @variant ios {
     @variant max-medium {
@@ -3516,6 +3516,11 @@
       --text-page-title--line-height: calc(41 / 34);
     }
   }
+}
+
+/* An iPhone held on its side keeps its bars clear of the home bar. */
+:root[data-platform="ios"][data-phone-form] {
+  --spacing-floating-gap: max(var(--spacing-md), var(--spacing-safe-bottom));
 }
 
 :root {

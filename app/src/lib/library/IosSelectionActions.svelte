@@ -56,7 +56,7 @@
     {@attach reveal}
     aria-label={m.library_selection_toolbar()}
     class={[
-      "fixed inset-x-lg inset-be-floating-gap z-tab-bar flex items-center",
+      "fixed inset-s-page-start inset-e-page-end inset-be-floating-gap z-tab-bar flex items-center",
       SELECTION_REVEAL_LOOK,
       isSpread ? "justify-between" : "justify-center gap-md",
     ]}
