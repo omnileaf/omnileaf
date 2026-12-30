@@ -39,6 +39,7 @@ const DRAG_STEP_PX = 45;
 const PART_OF_A_COVER_PX = 50;
 const ROOM_ABOVE_PX = 8;
 const A_ROW_OR_MORE_PX = 400;
+const FAR_PX = 6000;
 const ROWS_INTO_A_GROUP = 20;
 
 const EACH_WRITER_HAS = 50;
@@ -636,6 +637,70 @@ test(
   },
 );
 
+/** Scrolls as a busy phone can, with the timers a frame has set running once the scroll is told of but before its rows are drawn, and holds back every later one until they are let go. */
+async function scrollAheadOfTimers(
+  page: Page,
+  by: number,
+): Promise<{ readonly letTimersGo: () => Promise<void> }> {
+  const timers = await page.getByRole("main").evaluateHandle(
+    (main, distance) =>
+      new Promise<{ readonly letGo: () => void }>((resolve) => {
+        const setTimer = window.setTimeout.bind(window);
+        const held: (() => void)[] = [];
+        const runHeld = (): void => {
+          for (const run of held.splice(0)) {
+            run();
+          }
+        };
+        const holding = (
+          run: (...given: unknown[]) => void,
+          delay = 0,
+          ...given: unknown[]
+        ): number => {
+          if (delay > 0) {
+            return setTimer(run, delay, ...given);
+          }
+          held.push(() => {
+            run(...given);
+          });
+          return 0;
+        };
+        Object.assign(window, { setTimeout: holding });
+        const letGo = (): void => {
+          Object.assign(window, { setTimeout: setTimer });
+          runHeld();
+        };
+        const scrollOn = (): void => {
+          main.addEventListener(
+            "scroll",
+            () => {
+              runHeld();
+              resolve({ letGo });
+            },
+            { once: true },
+          );
+          main.scrollBy(0, distance);
+        };
+        main.addEventListener(
+          "scroll",
+          () => {
+            requestAnimationFrame(() => requestAnimationFrame(scrollOn));
+          },
+          { once: true },
+        );
+        main.scrollBy(0, 1);
+      }),
+    by,
+  );
+  await framesOrAMomentPassed(page);
+  return {
+    letTimersGo: () =>
+      timers.evaluate(({ letGo }) => {
+        letGo();
+      }),
+  };
+}
+
 async function turnedOnce(page: Page, isMobile: boolean): Promise<void> {
   await resizeThrough(page, sizesOnTheWay(sizeOf(page), isMobile));
 }
@@ -709,6 +774,50 @@ for (const layout of LAYOUTS.filter(({ view }) => view.groupBy === undefined)) {
     },
   );
 }
+
+test(
+  "keeps the first row's series through a turn when timers ran late as it was scrolled to",
+  { tag: "@native" },
+  async ({ page, isMobile }) => {
+    await openLibrary(page);
+    await scrollToTop(page, DEEP);
+    const { letTimersGo } = await scrollAheadOfTimers(page, -FAR_PX);
+    await letTimersGo();
+    await framesOrAMomentPassed(page);
+    const { number } = await firstRowOf(page);
+
+    await turnedOnce(page, isMobile);
+
+    await expect
+      .poll(async () => (await firstRowOf(page)).numbers)
+      .toContain(number);
+  },
+);
+
+test(
+  "comes back to the first row's series turned while a filter lists nothing when timers ran late",
+  { tag: "@native" },
+  async ({ page, isMobile }) => {
+    await openLibrary(page);
+    await openSortAndFilter(page);
+    const { letTimersGo } = await scrollAheadOfTimers(page, FAR_PX);
+    const { number } = await firstRowOf(page);
+    await pickReadState(page, "Read");
+    await expect(tile(page, number)).toHaveCount(0);
+    await letTimersGo();
+
+    await turnedOnce(page, isMobile);
+    if (!(await filterPanel(page).isVisible())) {
+      await openSortAndFilter(page);
+    }
+    await pickReadState(page, "Any");
+    await expectListed(page, LIBRARY.length);
+
+    await expect
+      .poll(async () => (await firstRowOf(page)).numbers)
+      .toContain(number);
+  },
+);
 
 test(
   "shows a low cover opened with a filter's answer on its way once back, turned on its page",
