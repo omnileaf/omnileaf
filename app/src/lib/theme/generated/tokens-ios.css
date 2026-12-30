@@ -747,7 +747,7 @@
   --native-color-reader-guide-menu-zone: transparent;
   --native-color-on-top-bar: #ffffff;
   --native-color-top-bar-scrolled: var(--ios-material);
-  --native-color-reader-bar-fill: rgba(0, 0, 0, 0.55);
+  --native-color-reader-bar-fill: rgba(0, 0, 0, 0.61);
   --native-color-top-bar-scrolled-edge: rgba(84, 84, 88, 0.5);
   --native-color-bar-button: var(--native-color-tab-bar);
   --native-color-on-bar-button: #ffffff;

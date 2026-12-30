@@ -151,7 +151,10 @@
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import SharedTooltips from "#lib/components/ui/tooltip/SharedTooltips.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
-  import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
+  import {
+    edgeToEdgeBarFill,
+    READER_FLOATING_BUTTON,
+  } from "#lib/reader/reader-bar.ts";
   import {
     restingCountLook,
     zoomPillLook,
@@ -3120,17 +3123,24 @@
   ></div>
 {/snippet}
 
-{#snippet returnToPage()}
+{#snippet returnToPage(bar?: string)}
   {#if returnPage !== undefined}
     <Button
       type="button"
-      class="self-center text-center wrap-anywhere whitespace-normal block-auto min-block-touch-target"
+      class={[
+        "self-center text-center wrap-anywhere whitespace-normal block-auto min-block-touch-target",
+        bar,
+      ]}
       {@attach keepsFocusInBook}
       onclick={returnFromJump}
     >
       {m.reader_return_to_page({ page: returnPage + 1 })}
     </Button>
   {/if}
+{/snippet}
+
+{#snippet returnFromPanel()}
+  {@render returnToPage(chrome.floats ? READER_FLOATING_BUTTON : undefined)}
 {/snippet}
 
 {#snippet returnFromUpNext()}
@@ -3579,7 +3589,7 @@
           showsPageCount={look.showsPageCount}
           isShown={showsBars}
           hidesSlider={isStripShown && chrome.spans}
-          {returnToPage}
+          returnToPage={returnFromPanel}
           onPlay={isStrip ? startAutoScroll : undefined}
           secondsLeft={book.secondsPerPage === null ||
           !smartFeatures.showsTimeLeft

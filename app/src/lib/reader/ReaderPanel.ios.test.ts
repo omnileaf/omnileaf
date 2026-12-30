@@ -21,7 +21,7 @@ const LOOKS = [
     name: "dark controls",
     theme: "light",
     controls: "dark",
-    glass: "rgba(0, 0, 0, 0.55)",
+    glass: "rgba(0, 0, 0, 0.61)",
   },
   {
     name: "light controls",
@@ -33,7 +33,7 @@ const LOOKS = [
     name: "controls in the dark theme",
     theme: "dark",
     controls: "matchApp",
-    glass: "rgba(0, 0, 0, 0.55)",
+    glass: "rgba(0, 0, 0, 0.61)",
   },
 ] as const;
 const MODES = [

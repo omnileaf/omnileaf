@@ -799,7 +799,7 @@
   ],
   "draws the reader bars on an iPhone in dark as before": [
     [
-      "1 a color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.55) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
+      "1 a color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.61) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
       "2 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "4 span color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "6 span color oklch(0.74 0.01 286) fill rgba(0, 0, 0, 0) line 0px oklch(0.74 0.01 286) opacity 1 blur none",
@@ -820,7 +820,7 @@
       "38 svg color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "43 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "44 span color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
-      "46 div color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.55) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
+      "46 div color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.61) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
       "48 svg color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "59 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "61 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none",
@@ -828,7 +828,7 @@
       "69 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none"
     ],
     [
-      "1 div color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.55) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
+      "1 div color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.61) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
       "3 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "6 span color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "7 span color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
@@ -840,7 +840,7 @@
       "15 svg color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "20 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "21 span color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
-      "22 div color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.55) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
+      "22 div color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.61) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
       "23 button color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 0.4 blur none",
       "24 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none",
       "26 span color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none",
@@ -851,7 +851,7 @@
       "33 input color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 0 blur none",
       "34 button color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 0.4 blur none",
       "35 span color rgb(255, 255, 255) fill rgb(255, 255, 255) line 0px rgb(255, 255, 255) opacity 1 blur none",
-      "36 p color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.55) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
+      "36 p color rgb(255, 255, 255) fill rgba(0, 0, 0, 0.61) line 0px rgb(255, 255, 255) opacity 1 blur blur(24px)",
       "37 svg color rgb(255, 255, 255) fill rgba(0, 0, 0, 0) line 0px rgb(255, 255, 255) opacity 1 blur none"
     ]
   ],
