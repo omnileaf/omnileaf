@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./theme.css";
+@plugin "./phone-form-variants.ts";
 
 @custom-variant ios (&:where([data-platform="ios"], [data-platform="ios"] *));
 @custom-variant android (&:where([data-platform="android"], [data-platform="android"] *));
@@ -100,10 +101,11 @@
     }
   }
 }
+/* Written out as a query, as Tailwind runs out of memory on max-expanded beside another query here. */
 @custom-variant narrow-desktop {
   @variant desktop {
-    @variant max-expanded {
-      @media (hover: hover) {
+    @media (hover: hover) {
+      @media (width < 840px) {
         @slot;
       }
     }

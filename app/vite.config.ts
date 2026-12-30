@@ -15,6 +15,7 @@ import { BUILD_TARGET } from "./scripts/browser-floor.ts";
 import { compileReaderEarly } from "./scripts/compile-reader-early.ts";
 import { ecmascriptFloor } from "./scripts/ecmascript-floor.ts";
 import { LUCIDE_ALIAS } from "./scripts/lucide-alias.ts";
+import { thriftyPhoneForm } from "./scripts/phone-form-rules.ts";
 import { sampleLibraryArt } from "./scripts/sample-library-art.ts";
 import { TEST_BROWSER_CONTEXT } from "./tests/browser-context.ts";
 
@@ -96,6 +97,7 @@ export default defineConfig({
     javascriptLicences(licencesMode),
     ecmascriptFloor(),
     compileReaderEarly(),
+    thriftyPhoneForm(),
     sampleLibraryArt(),
   ],
   test: {

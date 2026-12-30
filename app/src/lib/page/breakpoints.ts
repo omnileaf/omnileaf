@@ -1,6 +1,8 @@
-import { MediaQuery } from "svelte/reactivity";
+import { MediaQuery, SvelteSet } from "svelte/reactivity";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
+
+import { currentPlatform, isPointer } from "./platform";
 
 export type WidthClass = "compact" | "medium" | "expanded";
 
@@ -32,11 +34,33 @@ export function paneFoldQuery(platform: Platform): string {
     : NARROW_POINTER_QUERY;
 }
 
+const isMedium = new MediaQuery(MEDIUM_QUERY);
+const isTablet = new MediaQuery(TABLET_QUERY);
+
+/** Whether a touch screen is wider than an upright phone while its shorter side is still a phone's. */
+export function isPhoneOnItsSide(platform: Platform): boolean {
+  return !isPointer(platform) && isMedium.current && !isTablet.current;
+}
+
+/** The pages open now that keep an iPhone in the phone's form whichever way it is held. */
+export const pagesInPhoneForm = new SvelteSet<symbol>();
+
+export function keepsPhoneForm(): boolean {
+  return (
+    pagesInPhoneForm.size > 0 &&
+    currentPlatform() === "ios" &&
+    isPhoneOnItsSide("ios")
+  );
+}
+
 export class WindowWidth {
   readonly #isMedium = new MediaQuery(MEDIUM_QUERY);
   readonly #isExpanded = new MediaQuery(EXPANDED_QUERY);
 
   get current(): WidthClass {
+    if (keepsPhoneForm()) {
+      return "compact";
+    }
     if (this.#isExpanded.current) {
       return "expanded";
     }
