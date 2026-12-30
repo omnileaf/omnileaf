@@ -21,6 +21,11 @@
 
   const id = $props.id();
   const look = $derived(sliderLayoutLook(layout));
+  const names = $derived(
+    showsWarmth
+      ? `${m.reader_brightness()} ${m.reader_warmth()}`
+      : m.reader_brightness(),
+  );
 
   function setBrightness(brightness: number): void {
     onChange({ ...light, isOn: true, brightness });
@@ -33,7 +38,7 @@
 
 <div class={look.list}>
   <div class={look.row}>
-    <p id="{id}-brightness" class={look.label}>
+    <p id="{id}-brightness" data-label={names} class={look.label}>
       {m.reader_brightness()}
     </p>
     <SettingSlider
@@ -46,7 +51,9 @@
   </div>
   {#if showsWarmth}
     <div class={look.row}>
-      <p id="{id}-warmth" class={look.label}>{m.reader_warmth()}</p>
+      <p id="{id}-warmth" data-label={names} class={look.label}>
+        {m.reader_warmth()}
+      </p>
       <SettingSlider
         {...LIGHT}
         labelledBy="{id}-warmth"

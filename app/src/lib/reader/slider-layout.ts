@@ -27,9 +27,9 @@ const SLIDER_LAYOUTS = {
   },
   beside: {
     list: "flex flex-col divide-y divide-border",
-    row: "grid grid-cols-setting-grid items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row",
-    control: "inline-setting-control",
-    label: SETTING_LABEL,
+    row: "flex flex-wrap items-center gap-x-md gap-y-sm py-setting-grid-pad min-block-setting-grid-row",
+    control: "ms-auto flex-none inline-setting-control max-inline-full",
+    label: `flex-1 min-inline-min ${SETTING_LABEL} after:block after:overflow-hidden after:block-none after:invisible measured-lines`,
   },
   above: {
     list: "flex flex-col",
