@@ -667,6 +667,7 @@
   --native-color-on-tab-current: #2f6f4f;
   --native-color-on-tab-bar-current: #2f6f4f;
   --native-color-on-tab-pill: #2f6f4f;
+  --native-color-attention-icon: var(--warning-foreground);
   --native-color-cover-badge: rgba(255, 255, 255, 0.78);
   --native-color-on-cover-badge: #000000;
   --native-color-cover-accent: #2f6f4f;
@@ -765,6 +766,7 @@
   --native-color-on-tab-current: #7fcb9d;
   --native-color-on-tab-bar-current: #7fcb9d;
   --native-color-on-tab-pill: #7fcb9d;
+  --native-color-attention-icon: #ff9230;
   --native-color-cover-badge: rgba(44, 44, 46, 0.72);
   --native-color-on-cover-badge: #ffffff;
   --native-color-cover-accent: #7fcb9d;

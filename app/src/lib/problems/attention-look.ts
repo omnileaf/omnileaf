@@ -93,7 +93,7 @@ export const IPHONE_ATTENTION_LOOK: AttentionLook = {
   ...TODAYS_LOOK,
   list: `row-rules flex flex-col overflow-hidden ${GROUP_PLATE}`,
   row: "gap-native-row-gap ps-native-row-start pe-native-row-end py-native-row-block",
-  icon: "items-center justify-center text-on-warning inline-native-row-lead",
+  icon: "items-center justify-center text-native-attention-icon inline-native-row-lead",
   title: ROW_TITLE_TYPE,
   detail: ROW_SUBTITLE_MUTED_TYPE,
   fix: { variant: "secondary", size: "small", class: "mbs-sm self-start" },
