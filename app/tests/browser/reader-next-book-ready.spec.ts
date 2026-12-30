@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
+
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -21,6 +23,7 @@ const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
 const BOOK_LOADING = "[data-book-loading]";
 const PAGE_LOADING = "[data-page-loading]";
 const ANDROID_PHONE_LOADING = '[data-slot="loading-indicator"]';
+const IPHONE_LOADING = '[data-slot="activity-indicator"]';
 const LOADING_SPINNER = '[data-slot="spinner"]';
 const SPINNER_DELAY_MS = 100;
 const NEXT_PAGE_WIDTH = 760;
@@ -105,6 +108,17 @@ async function noteLoadingNotices(page: Page): Promise<void> {
     },
     { pattern: LOADING_A_PAGE.source, placeholder: BOOK_LOADING },
   );
+}
+
+function loadingShownOn(platform: Platform | undefined): string {
+  switch (platform) {
+    case "android":
+      return ANDROID_PHONE_LOADING;
+    case "ios":
+      return IPHONE_LOADING;
+    default:
+      return LOADING_SPINNER;
+  }
 }
 
 function loadingNoticesSeen(page: Page): Promise<string[]> {
@@ -280,9 +294,7 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     const loading = page
       .getByRole("status")
       .filter({ hasText: "Loading page 1" })
-      .locator(
-        platform === "android" ? ANDROID_PHONE_LOADING : LOADING_SPINNER,
-      );
+      .locator(loadingShownOn(platform));
     await expect(loading).toHaveCount(0);
     await page.clock.runFor(SPINNER_DELAY_MS - 1);
     await expect(loading).toHaveCount(0);
