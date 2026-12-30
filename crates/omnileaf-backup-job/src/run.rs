@@ -843,7 +843,9 @@ impl Run<'_> {
             match drop_file(target.folder, &unfinished, |held| {
                 Ok(is_start_of(bytes, held))
             }) {
-                Dropped::Settled => may_arrive && failure.may_name_it_late(),
+                Dropped::Settled => {
+                    may_arrive && failure.may_name_it_late() && unfinished.file == partial
+                }
                 Dropped::Unlisted => may_arrive,
                 Dropped::Not => true,
             }
@@ -866,11 +868,10 @@ impl Run<'_> {
         written.map(|()| name)
     }
 
-    /// Has the record follow an unfinished file its folder gave another name, which no later answer can change.
+    /// Has the record follow an unfinished file its folder gave another name, still waited for since the folder may not list it yet.
     fn follow_unfinished(&mut self, unfinished: &mut KeptBackup, given: &str) {
         self.record.unfinished.retain(|kept| kept != unfinished);
         given.clone_into(&mut unfinished.file);
-        unfinished.begun_ms = None;
         self.record.unfinished.push(unfinished.clone());
     }
 

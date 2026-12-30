@@ -127,12 +127,13 @@ async fn a_backup_moved_out_whose_name_was_lost_is_not_copied_a_second_time() {
     assert!(library.private_names().is_empty());
 }
 
-/// Another file takes the wanted name just before the rename, so the provider numbers the backup, and then gives it its old name back or not.
+/// Another file takes the wanted name just before the rename, so the provider numbers the backup, and then gives it its old name back or not, and may leave the numbered file out of its listing at first.
 struct TakenMeanwhile {
     inner: ProviderFolder,
     is_name_taken: Cell<bool>,
     gives_the_old_name_back: bool,
     is_deleting_refused: Cell<bool>,
+    is_listing_behind: Cell<bool>,
 }
 
 const SAVED_MEANWHILE: &[u8] = b"a copy saved by hand meanwhile";
@@ -144,7 +145,12 @@ impl TakenMeanwhile {
             is_name_taken: Cell::new(false),
             gives_the_old_name_back,
             is_deleting_refused: Cell::new(false),
+            is_listing_behind: Cell::new(false),
         }
+    }
+
+    fn leaves_out(&self, name: &str) -> bool {
+        self.is_listing_behind.get() && name.contains(" (1)")
     }
 }
 
@@ -154,7 +160,9 @@ fn numbered(name: &str) -> String {
 
 impl BackupFolder for TakenMeanwhile {
     fn files(&self) -> io::Result<Vec<ListedFile>> {
-        self.inner.files()
+        let mut files = self.inner.files()?;
+        files.retain(|file| !self.leaves_out(&file.name));
+        Ok(files)
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
@@ -162,6 +170,9 @@ impl BackupFolder for TakenMeanwhile {
     }
 
     fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        if self.leaves_out(name) {
+            return Err(io::Error::other("the provider lists no such file"));
+        }
         self.inner.read(name, limit)
     }
 
@@ -257,12 +268,14 @@ async fn a_new_backup_its_folder_gave_another_name_is_deleted_now_or_by_a_later_
 
         let run = run_at(&library, &Fixed(&folder), FIRST_RUN_MS);
         let left = names_in(&path).len();
+        let waiting = library.record().unfinished.len();
         folder.is_name_taken.set(false);
         folder.is_deleting_refused.set(false);
         now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
 
         assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
         assert_eq!(left, if is_refused_at_first { 2 } else { 1 });
+        assert_eq!(waiting, usize::from(is_refused_at_first));
         assert!(!names_in(&path).iter().any(|name| name.contains(" (1)")));
         assert!(library.record().unfinished.is_empty());
     }
@@ -359,4 +372,55 @@ async fn a_copy_made_before_a_restore_that_lost_its_name_outlives_an_earlier_wri
     assert_eq!(fs::read(&partial).ok(), Some(bytes));
     let copies = library.record().before_restore;
     assert!(copies.iter().any(|kept| kept.file == name));
+}
+
+#[tokio::test]
+async fn a_new_backup_given_another_name_is_deleted_once_its_folder_lists_it() {
+    let (library, scratch) = keeping_three("job-numbered-listed-late").await;
+    let path = scratch.path().join("Backups");
+    fs::create_dir_all(&path).unwrap();
+    let folder = TakenMeanwhile::new(path.clone(), false);
+    folder.is_name_taken.set(true);
+    folder.is_listing_behind.set(true);
+
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let given: Vec<String> = names_in(&path)
+        .into_iter()
+        .filter(|name| name.contains(" (1)"))
+        .collect();
+    folder.is_name_taken.set(false);
+    folder.is_listing_behind.set(false);
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + TWO_MINUTES_MS);
+
+    assert_eq!(given.len(), 1);
+    assert!(!path.join(&given[0]).exists());
+}
+
+#[tokio::test]
+async fn a_recorded_backup_given_the_name_an_earlier_write_of_it_had_is_not_deleted() {
+    let (library, scratch) = keeping_three("job-numbered-twice").await;
+    let path = scratch.path().join("Backups");
+    fs::create_dir_all(&path).unwrap();
+    let folder = TakenMeanwhile::new(path.clone(), false);
+    folder.is_name_taken.set(true);
+    folder.is_listing_behind.set(true);
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    folder.is_name_taken.set(false);
+    folder.is_listing_behind.set(false);
+    let [(name, _)] = recorded_in(&library, BackupPlace::InsideApp)
+        .try_into()
+        .unwrap();
+    fs::remove_file(path.join(&name)).unwrap();
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + TWO_MINUTES_MS);
+    let whole = fs::read(path.join(&name)).unwrap();
+    assert!(!path.join(numbered(&name)).exists());
+    assert!(is_waited_for(&library, &numbered(&name)));
+    lose_name(&path, &name);
+    folder.is_name_taken.set(true);
+
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + 2 * TWO_MINUTES_MS);
+
+    let recorded = recorded_in(&library, BackupPlace::HomeBackups);
+    assert!(recorded.iter().any(|(kept, _)| *kept == numbered(&name)));
+    assert_eq!(fs::read(path.join(numbered(&name))).ok(), Some(whole));
 }
