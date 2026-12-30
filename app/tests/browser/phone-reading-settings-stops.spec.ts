@@ -561,8 +561,8 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       });
 
       for (const size of [
-        { width: 320, height: 568 },
-        { width: 568, height: 320 },
+        { width: 320, height: 568, high: HIGH, toHigh: ["Expand"] },
+        { width: 568, height: 320, high: ON_ITS_SIDE, toHigh: [] },
       ]) {
         for (const scale of [1, LARGEST_TEXT_SCALE]) {
           test(`shows and opens its first setting under the page at ${String(size.width)} by ${String(size.height)} and ${String(scale * 100)}% text`, async ({
@@ -574,10 +574,10 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
             await page.reload();
             const sheet = await openSettings(page);
             const handle = sheet.locator("[data-sheet-handle]");
-            await sheet
-              .getByRole("button", { name: "Expand", exact: true })
-              .tap();
-            await expectHeight(sheet, HIGH);
+            for (const name of size.toHigh) {
+              await sheet.getByRole("button", { name, exact: true }).tap();
+            }
+            await expectHeight(sheet, size.high);
             await sheet
               .getByRole("button", { name: "Collapse", exact: true })
               .tap();
@@ -603,7 +603,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
 
             const up = await iPhoneDrag(browserName, handle, low - size.height);
             await up.release();
-            await expectHeight(sheet, HIGH);
+            await expectHeight(sheet, size.high);
           });
         }
       }

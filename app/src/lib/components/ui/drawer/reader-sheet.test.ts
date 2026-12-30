@@ -285,28 +285,34 @@ test("a release after the sheet starts closing keeps the dragged height and stay
   expect(played).toEqual([]);
 });
 
-test("an iPhone turned on its side mid-drag ends the drag and opens the sheet nearly to the top", async () => {
-  const reader = Symbol("reader");
-  pagesInPhoneForm.add(reader);
-  onTestFinished(() => {
-    pagesInPhoneForm.delete(reader);
-  });
-  followCorePlatform("ios");
-  const onReaderHeight = vi.fn<(height: number) => void>();
-  await render(DrawerHarness, { readerStops: true, onReaderHeight });
-  const height = () => onReaderHeight.mock.lastCall?.[0];
-  const grip = page
-    .getByRole("button", { name: "Expand", exact: true })
-    .element();
-  await expect.poll(height).toBeCloseTo(medium, 0);
-  vi.spyOn(grip, "setPointerCapture").mockImplementation(() => undefined);
-  pointer(grip, "pointerdown", 500);
-  pointer(grip, "pointermove", 440);
-  await expect.poll(height).toBeCloseTo(medium + 60, 0);
+test.each([
+  { width: 844, height: 390 },
+  { width: 568, height: 320 },
+])(
+  "an iPhone turned on its side to $width by $height mid-drag ends the drag and opens the sheet nearly to the top",
+  async ({ width, height: turnedHeight }) => {
+    const reader = Symbol("reader");
+    pagesInPhoneForm.add(reader);
+    onTestFinished(() => {
+      pagesInPhoneForm.delete(reader);
+    });
+    followCorePlatform("ios");
+    const onReaderHeight = vi.fn<(height: number) => void>();
+    await render(DrawerHarness, { readerStops: true, onReaderHeight });
+    const height = () => onReaderHeight.mock.lastCall?.[0];
+    const grip = page
+      .getByRole("button", { name: "Expand", exact: true })
+      .element();
+    await expect.poll(height).toBeCloseTo(medium, 0);
+    vi.spyOn(grip, "setPointerCapture").mockImplementation(() => undefined);
+    pointer(grip, "pointerdown", 500);
+    pointer(grip, "pointermove", 440);
+    await expect.poll(height).toBeCloseTo(medium + 60, 0);
 
-  await page.viewport(844, 390);
-  await expect.poll(height).toBeCloseTo(390 * 0.86, 0);
+    await page.viewport(width, turnedHeight);
+    await expect.poll(height).toBeCloseTo(turnedHeight * 0.86, 0);
 
-  await page.viewport(390, PHONE_HEIGHT);
-  await expect.poll(height).toBeCloseTo(medium, 0);
-});
+    await page.viewport(390, PHONE_HEIGHT);
+    await expect.poll(height).toBeCloseTo(medium, 0);
+  },
+);

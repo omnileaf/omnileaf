@@ -50,6 +50,7 @@ const IPADS = [
 const SMALL = { width: 667, height: 375 };
 const SIZES = [ON_ITS_SIDE, { width: 932, height: 430 }, SMALL];
 const SMALLEST = { width: 568, height: 320 };
+const NEARLY_TO_THE_TOP = 0.86;
 const TEXT_SCALES = [1, LARGEST_TEXT_SCALE];
 const TABS = ["Page", "Controls", "Session", "Notes"] as const;
 const NOTCH = 59;
@@ -580,6 +581,25 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
     });
   }
 
+  for (const size of [...SIZES, SMALLEST]) {
+    for (const scale of TEXT_SCALES) {
+      test(`opens the settings nearly to the top at ${named(size)} and ${percent(scale)}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(size);
+        await setTextScale(page, scale);
+        await openPaged(page);
+
+        const { height } = await boxOf(await openSettings(page));
+
+        expect(height / size.height).toBeCloseTo(NEARLY_TO_THE_TOP, 1);
+        expect(height).toBeGreaterThanOrEqual(
+          Math.floor(size.height * NEARLY_TO_THE_TOP),
+        );
+      });
+    }
+  }
+
   test.describe("turned while something is open", () => {
     test.use({ viewport: UPRIGHT });
 
@@ -673,11 +693,12 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
       await expect(page.locator("html")).not.toHaveAttribute("data-saw-notice");
     });
 
-    for (const size of SIZES) {
+    for (const size of [...SIZES, SMALLEST]) {
       for (const scale of TEXT_SCALES) {
         test(`covers no control once it is turned on, and makes way for the menu, at ${named(size)} and ${percent(scale)}`, async ({
           page,
         }) => {
+          await keepNotices(page);
           await page.setViewportSize(size);
           await setTextScale(page, scale);
           await openPaged(page, { [RESUME_NOTICE_KEY]: "on" });

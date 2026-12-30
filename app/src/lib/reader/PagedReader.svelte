@@ -45,7 +45,10 @@
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { COMPACT_SIDE_QUERY, keepsPhoneForm } from "#lib/page/breakpoints.ts";
+  import {
+    COMPACT_SIDE_QUERY,
+    isPhoneOnItsSide,
+  } from "#lib/page/breakpoints.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -2116,7 +2119,11 @@
 
   /** An iPhone on its side has no room for the notice beside an open menu or sheet. */
   function makeRoomOnItsSide(): void {
-    if (keepsPhoneForm() && (isMenuOpen() || isModalOpen())) {
+    if (
+      platform === "ios" &&
+      isPhoneOnItsSide("ios") &&
+      (isMenuOpen() || isModalOpen())
+    ) {
       untrack(withdrawOpeningNotice);
     }
   }

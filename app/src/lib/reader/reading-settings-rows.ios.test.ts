@@ -273,20 +273,27 @@ test("gives the iPhone's smart features a card of their own", async () => {
 });
 
 test.each([
-  ["a small iPhone", SMALL_PHONE, 1],
-  ["a small iPhone at the largest text", SMALL_PHONE, 2],
-  ["a small iPhone on its side", { width: 568, height: 320 }, 1],
+  ["a small iPhone", SMALL_PHONE, 1, ["Expand", "Collapse"]],
+  [
+    "a small iPhone at the largest text",
+    SMALL_PHONE,
+    2,
+    ["Expand", "Collapse"],
+  ],
+  ["a small iPhone on its side", { width: 568, height: 320 }, 1, ["Collapse"]],
   [
     "a small iPhone on its side at the largest text",
     { width: 568, height: 320 },
     2,
+    ["Collapse"],
   ],
 ])(
   "shows the whole first control at the low stop on %s, with the page above",
-  async (_name, size, textScale) => {
+  async (_name, size, textScale, presses) => {
     await openSheet({ size, textScale });
-    await page.getByRole("button", { name: "Expand", exact: true }).click();
-    await page.getByRole("button", { name: "Collapse", exact: true }).click();
+    for (const name of presses) {
+      await page.getByRole("button", { name, exact: true }).click();
+    }
     await sheetAtRest();
     const preset = page.getByRole("combobox", { name: "Preset" });
 

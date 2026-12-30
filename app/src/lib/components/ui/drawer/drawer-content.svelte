@@ -16,7 +16,7 @@
   import { SheetBackPreview } from "#lib/navigation/sheet-back-preview.svelte.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import {
-    keepsPhoneForm as isPageInPhoneForm,
+    isPhoneOnItsSide as isTurnedPhone,
     ownFormMark,
     WindowWidth,
   } from "#lib/page/breakpoints.ts";
@@ -137,7 +137,7 @@
     isPhoneOnItsSide ? "android" : phoneOf(platform, width.current),
   );
   const isAndroidPhone = $derived(phone === "android");
-  const isIphoneOnItsSide = $derived(phone === "ios" && isPageInPhoneForm());
+  const isIphoneOnItsSide = $derived(phone === "ios" && isTurnedPhone("ios"));
   let wasIphoneOnItsSide = untrack(() => isIphoneOnItsSide);
   const readerSheet = $derived(
     readerStops === true && (phone === "android" || phone === "ios"),
