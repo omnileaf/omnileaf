@@ -412,15 +412,28 @@ test("still finishes the swipe when the screen stops moving part way", async ({
   await openNestedScreen(page);
   await backSwipes.send({ kind: "moved", progress: 0.3 });
 
-  await backSwipes.send({ kind: "released", progress: 0.3, velocity: 0 });
-  await page.getByRole("main").evaluate(async (main) => {
-    while (main.getAnimations().length === 0) {
-      await new Promise(requestAnimationFrame);
-    }
-    for (const animation of main.getAnimations()) {
-      animation.cancel();
-    }
+  const settling = await page.getByRole("main").evaluateHandle((main) => {
+    const earlier = new Set(main.getAnimations());
+    const cancelled = new Promise<void>((resolve) => {
+      const watch = new MutationObserver(() => {
+        const settles = main
+          .getAnimations()
+          .filter((animation) => !earlier.has(animation));
+        if (settles.length === 0) {
+          return;
+        }
+        watch.disconnect();
+        for (const settle of settles) {
+          settle.cancel();
+        }
+        resolve();
+      });
+      watch.observe(main, { attributes: true });
+    });
+    return { cancelled };
   });
+  await backSwipes.send({ kind: "released", progress: 0.3, velocity: 0 });
+  await settling.evaluate(({ cancelled }) => cancelled);
 
   await expect(previousScreen(page)).toHaveCount(0);
 });
