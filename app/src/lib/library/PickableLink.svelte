@@ -212,6 +212,7 @@
       }
       onActivate();
     }}
+    onkeydown={startPickingFromKeys}
   >
     {@render children()}
   </button>
