@@ -5,13 +5,15 @@
   import SwipeActions, { type SwipeAction } from "./SwipeActions.svelte";
 
   let {
+    rows,
     actions,
     onFullSwipe,
     canSwipe,
     dir,
   }: {
+    rows: readonly string[];
     actions: readonly SwipeAction[];
-    onFullSwipe: () => void;
+    onFullSwipe: (row: string) => void;
     canSwipe: (side: SwipeSide) => boolean;
     dir: "ltr" | "rtl";
   } = $props();
@@ -20,9 +22,18 @@
 </script>
 
 <ul {dir} style:inline-size="358px">
-  <li>
-    <SwipeActions {swipe} key="Seinen" {actions} {onFullSwipe}>
-      <span class="flex items-center min-block-native-row">Seinen</span>
-    </SwipeActions>
-  </li>
+  {#each rows as row (row)}
+    <li>
+      <SwipeActions
+        {swipe}
+        key={row}
+        {actions}
+        onFullSwipe={() => {
+          onFullSwipe(row);
+        }}
+      >
+        <span class="flex items-center min-block-native-row">{row}</span>
+      </SwipeActions>
+    </li>
+  {/each}
 </ul>

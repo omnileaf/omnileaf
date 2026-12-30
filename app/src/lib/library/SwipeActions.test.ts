@@ -35,17 +35,20 @@ const NUDGE_PX = ACT_PAST_OPEN_PX - 18;
 
 interface Row {
   readonly row: HTMLElement;
+  readonly showOnly: (rows: readonly string[]) => Promise<void>;
   readonly widthPx: number;
   readonly actionsPx: number;
   readonly ran: readonly string[];
 }
 
 interface RowOptions {
+  readonly rows?: readonly string[];
   readonly dir?: "ltr" | "rtl";
   readonly canSwipe?: (side: SwipeSide) => boolean;
 }
 
 async function renderRow({
+  rows = ["Seinen"],
   dir = "ltr",
   canSwipe = (side) => side === "towardStart",
 }: RowOptions = {}): Promise<Row> {
@@ -59,7 +62,8 @@ async function renderRow({
       ran.push(name);
     },
   });
-  const { container } = await render(SwipeActionsHarness, {
+  const { container, rerender } = await render(SwipeActionsHarness, {
+    rows,
     actions: [action("rename"), action("delete")],
     onFullSwipe: () => {
       ran.push("full swipe");
@@ -74,6 +78,9 @@ async function renderRow({
   }
   return {
     row,
+    showOnly: async (left) => {
+      await rerender({ rows: left });
+    },
     widthPx: row.getBoundingClientRect().width,
     actionsPx: strip.getBoundingClientRect().width,
     ran,
@@ -160,6 +167,24 @@ test("opens a row instead of running the full swipe when the finger ends farther
 
   expect(ran).toEqual([]);
   expect(openGap(shown)).toBeCloseTo(0);
+});
+
+test("lets go of a swipe whose row goes away under the finger", async () => {
+  const { row, widthPx, ran, showOnly } = await renderRow({
+    rows: ["Seinen", "Slice of life"],
+  });
+  const end = { id: FIRST, across: -widthPx * FULL_SWIPE };
+  touch(row, "pointerdown", { id: FIRST, across: 0 });
+  touch(row, "pointermove", end);
+
+  await showOnly(["Slice of life"]);
+  const next = page
+    .getByRole("listitem")
+    .element()
+    .querySelector("[data-swiped]");
+  touch(next ?? document.body, "pointerup", end);
+
+  expect(ran).toEqual([]);
 });
 
 test("runs nothing on a full swipe toward the end", async () => {
