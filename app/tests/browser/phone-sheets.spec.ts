@@ -9,6 +9,7 @@ import {
   test,
   transitionsOf,
   viewportOf,
+  watchTransitions,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { openViewOptions, viewOptionsButton } from "./view-options.ts";
@@ -99,9 +100,10 @@ test("springs back into place when let go after a short drag", async ({
   const before = await boxOf(sheet);
 
   await pullDown(page, sheet, SHORT_PULL);
+  const transitions = await watchTransitions(page);
   await letGoSlowly(page);
 
-  await expect.poll(() => transitionsOf(sheet)).toContain("translate");
+  await expect.poll(transitions).toContain("dialog translate");
   await settle(sheet);
   await expect(sheet).toBeVisible();
   expect((await boxOf(sheet)).y).toBeCloseTo(before.y, 0);

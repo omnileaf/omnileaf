@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { JSHandle, Locator, Page } from "@playwright/test";
 
 import {
   accessibilityViolations,
@@ -182,18 +182,70 @@ interface FadeFrames {
   readonly fills: Readonly<Record<"start" | "middle" | "end", string[]>>;
 }
 
-function fadeFrames(page: Page): Promise<FadeFrames> {
-  return page.evaluate(() => {
+interface HeldFade {
+  readonly bars: readonly Element[];
+  readonly motions: Animation[];
+  readonly stopWatching: () => void;
+}
+
+/** Holds the bars' next fade in the step that starts it, so neither a slow test nor a stalled page can miss it. */
+function holdNextFade(page: Page): Promise<JSHandle<HeldFade>> {
+  return page.evaluateHandle(() => {
     const bars = [
       document.querySelector("main > header > div"),
       document.querySelector("main > div:has(input[type=range]) > div"),
     ].filter((bar) => bar !== null);
+    const motions: Animation[] = [];
+    const starts = new AbortController();
+    const holdMotionsOfTheBars = (): void => {
+      for (const motion of document.getAnimations()) {
+        const target =
+          motion.effect instanceof KeyframeEffect ? motion.effect.target : null;
+        if (
+          !motions.includes(motion) &&
+          target !== null &&
+          bars.some((bar) => target.contains(bar) || bar.contains(target))
+        ) {
+          motion.pause();
+          motions.push(motion);
+        }
+      }
+    };
+    const changes = new MutationObserver(holdMotionsOfTheBars);
+    changes.observe(document, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+    for (const started of ["transitionrun", "animationstart"]) {
+      document.addEventListener(started, holdMotionsOfTheBars, {
+        signal: starts.signal,
+      });
+    }
+    return {
+      bars,
+      motions,
+      stopWatching: () => {
+        changes.disconnect();
+        starts.abort();
+      },
+    };
+  });
+}
+
+async function fadeFrames(held: JSHandle<HeldFade>): Promise<FadeFrames> {
+  await expect
+    .poll(() => held.evaluate(({ motions }) => motions.length), {
+      message: "the bars fade",
+    })
+    .toBeGreaterThan(0);
+  return held.evaluate(({ bars, motions, stopWatching }) => {
+    stopWatching();
     const targetOf = (animation: Animation): Element | null =>
       animation.effect instanceof KeyframeEffect
         ? animation.effect.target
         : null;
-    const running = document.getAnimations();
-    const fades = running.filter((animation) => {
+    const fades = motions.filter((animation) => {
       const target = targetOf(animation);
       return target !== null && bars.some((bar) => target.contains(bar));
     });
@@ -210,21 +262,18 @@ function fadeFrames(page: Page): Promise<FadeFrames> {
           )
       );
     };
-    const backgroundAnimationsNow = (): string[] =>
-      document
-        .getAnimations()
-        .filter((animation) => {
-          const target = targetOf(animation);
-          return (
-            target !== null &&
-            bars.some((bar) => bar === target || bar.contains(target)) &&
-            animatesBackground(animation)
-          );
-        })
-        .map((animation) => targetOf(animation)?.outerHTML.slice(0, 80) ?? "");
+    const backgroundAnimations = motions
+      .filter((animation) => {
+        const target = targetOf(animation);
+        return (
+          target !== null &&
+          bars.some((bar) => bar.contains(target)) &&
+          animatesBackground(animation)
+        );
+      })
+      .map((animation) => targetOf(animation)?.outerHTML.slice(0, 80) ?? "");
     const fillsAt = (share: number): string[] => {
       for (const fade of fades) {
-        fade.pause();
         const { endTime = 0 } = fade.effect?.getComputedTiming() ?? {};
         fade.currentTime = Math.min(
           Number(endTime) * share,
@@ -235,10 +284,13 @@ function fadeFrames(page: Page): Promise<FadeFrames> {
     };
     const start = fillsAt(0);
     const middle = fillsAt(0.5);
-    const backgroundAnimations = backgroundAnimationsNow();
     const end = fillsAt(1);
-    for (const fade of fades) {
-      fade.finish();
+    for (const motion of motions) {
+      if (fades.includes(motion)) {
+        motion.finish();
+      } else {
+        motion.play();
+      }
     }
     return {
       fades: fades.length,
@@ -1126,11 +1178,13 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       READER_THEME,
     );
 
+    const hideFade = await holdNextFade(page);
     await page.getByRole("button", { name: "Hide the controls" }).click();
-    const hiding = await fadeFrames(page);
+    const hiding = await fadeFrames(hideFade);
     await expectControlsHidden(page);
+    const showFade = await holdNextFade(page);
     await page.getByRole("button", { name: "Show the controls" }).click();
-    const showing = await fadeFrames(page);
+    const showing = await fadeFrames(showFade);
 
     for (const fade of [hiding, showing]) {
       expect(fade.fades).toBeGreaterThan(0);
