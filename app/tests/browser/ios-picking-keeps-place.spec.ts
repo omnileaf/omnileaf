@@ -4,6 +4,7 @@ import type { LibraryCategory } from "../../src/lib/ipc/bindings.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
 import { defaultLibraryView } from "../../src/lib/library/library-view.ts";
 import {
+  accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -23,6 +24,7 @@ const CATEGORIES = [
   { id: "manga", name: "Manga" },
 ] as LibraryCategory[];
 const TOUCH = { pointerType: "touch", pointerId: 3, isPrimary: true };
+const DIMMED = 0.38;
 const WHOLE_PX = 0;
 const SMALLEST_MOVE_PX = 0.5;
 const PHONE = { width: 390, height: 844 };
@@ -155,6 +157,17 @@ async function hold(page: Page, title: string): Promise<void> {
   await expect(page.getByText("1 selected").first()).toBeVisible();
 }
 
+/** How strongly a part shows, with every ancestor that dims it counted. */
+function shownOpacity(part: Locator): Promise<number> {
+  return part.evaluate((element) => {
+    let opacity = 1;
+    for (let at: Element | null = element; at !== null; at = at.parentElement) {
+      opacity *= Number(getComputedStyle(at).opacity);
+    }
+    return opacity;
+  });
+}
+
 async function chooseSelect(page: Page): Promise<void> {
   await page.getByRole("button", { name: "More for the library" }).click();
   await page.getByRole("menuitem", { name: "Select series" }).click();
@@ -237,6 +250,37 @@ test.describe("picking series on an iPhone", { tag: "@native" }, () => {
     ).toBe(true);
   });
 
+  test("dims the title and the tabs in their place and takes no tap on them", async ({
+    page,
+  }) => {
+    await openLibrary(page, PLACES["at the top"]);
+    const title = page
+      .getByRole("main")
+      .getByText("Library", { exact: true })
+      .filter({ visible: true })
+      .last();
+    const count = page.getByText(`${String(LIBRARY.length)} series`);
+    const tab = page.locator('[data-tab="manga"]');
+    const before = await Promise.all([title, count, tab].map(boxOf));
+
+    await hold(page, await titleInView(page));
+
+    expect(await Promise.all([title, count, tab].map(boxOf))).toEqual(before);
+    for (const part of [title, count, tab]) {
+      await expect(part).toBeVisible();
+      expect(await shownOpacity(part)).toBeCloseTo(DIMMED, 2);
+    }
+    const { x, y, width, height } = await boxOf(tab);
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+    await expect(page.getByText("1 selected").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(
+      page.getByRole("tab", { name: "All", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(await shownOpacity(tab)).toBe(1);
+  });
+
   test("offers one heading and none of the library's own buttons while picking", async ({
     page,
   }) => {
@@ -244,13 +288,23 @@ test.describe("picking series on an iPhone", { tag: "@native" }, () => {
     await hold(page, await titleInView(page));
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.getByRole("tab")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "More for the library" }),
     ).toHaveCount(0);
-    await expect(
-      page.getByText(`${String(LIBRARY.length)} series`),
-    ).toBeHidden();
   });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`has no accessibility fault with the title and tabs dimmed in ${colorScheme}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await openLibrary(page, PLACES["at the top"]);
+      await chooseSelect(page);
+
+      expect(await accessibilityViolations(page)).toEqual([]);
+    });
+  }
 
   test.describe("in a filtered list", () => {
     test.use({
@@ -266,7 +320,7 @@ test.describe("picking series on an iPhone", { tag: "@native" }, () => {
       },
     });
 
-    test("leaves the held cover where it is, with the filters put away", async ({
+    test("leaves the held cover where it is, with the filters dimmed in their place", async ({
       page,
     }) => {
       await openLibrary(page, PLACES["at the top"]);
@@ -275,7 +329,9 @@ test.describe("picking series on an iPhone", { tag: "@native" }, () => {
 
       await expectNoMoveWhilePicking(page, async (title) => {
         await hold(page, title);
-        await expect(filters).toBeHidden();
+        expect(
+          await shownOpacity(page.locator('ul[aria-label="Filters in use"]')),
+        ).toBeCloseTo(DIMMED, 2);
       });
 
       await expect(filters).toBeVisible();

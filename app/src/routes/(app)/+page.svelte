@@ -996,7 +996,7 @@
     (hasBooks || (isLoadingOnPhone && areTabsSettled)) && tabsShown,
   );
   const offersTabs = $derived(hasTabs && !selection.isSelecting);
-  /** Whether what lies above the covers keeps its room while series are picked, so no cover moves from under the finger that holds it. */
+  /** Whether what lies above the covers stays, dimmed, while series are picked, so no cover moves from under the finger that holds it. */
   const keepsHeadRoom = $derived(isIosPhone && selection.isSelecting);
   const reservesTabRow = $derived(
     androidPhone.isOn &&
@@ -2045,8 +2045,12 @@
     </div>
   {/if}
   <div
-    class={["contents", selection.isSelecting && "invisible"]}
+    class={[
+      "contents",
+      selection.isSelecting && "*:opacity-38 *:data-title-bar:invisible",
+    ]}
     inert={selection.isSelecting}
+    aria-hidden={selection.isSelecting || undefined}
   >
     {@render libraryHeading()}
   </div>
@@ -2066,8 +2070,9 @@
   bind:offsetHeight={headHeight}
   data-library-head
   inert={keepsHeadRoom}
+  aria-hidden={keepsHeadRoom || undefined}
   class={[
-    keepsHeadRoom && "invisible",
+    keepsHeadRoom && "opacity-38",
     "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
     pinsHead && [
       ANDROID_PINNED_HEAD.row,
