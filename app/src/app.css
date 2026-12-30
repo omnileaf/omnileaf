@@ -109,14 +109,6 @@
     }
   }
 }
-/** Android shortens the web view for the keyboard, so the size of the screen tells a tablet from a phone held on its side. */
-@custom-variant android-tablet {
-  @variant android {
-    @media (min-device-width: 600px) and (min-device-height: 600px) {
-      @slot;
-    }
-  }
-}
 @custom-variant desktop-shell {
   @variant desktop {
     @variant expanded {

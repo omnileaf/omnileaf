@@ -10,6 +10,7 @@ import {
   setTextScale,
   settle,
   test,
+  viewportOf,
 } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
 
@@ -25,7 +26,16 @@ const UPRIGHT = [
   { width: 839, height: 1200 },
 ] as const;
 const LARGE_UPRIGHT = { width: 900, height: 1400 };
-const PHONE_ON_ITS_SIDE = { width: 740, height: 360 };
+const PHONES_ON_THEIR_SIDE = [
+  { width: 600, height: 320 },
+  { width: 740, height: 360 },
+  { width: 839, height: 412 },
+] as const;
+const LARGE_PHONE_ON_ITS_SIDE = { width: 915, height: 412 };
+const NOTCHES = [
+  { side: "left", left: 48, right: 0 },
+  { side: "right", left: 0, right: 48 },
+] as const;
 const ABOVE_THE_KEYBOARD = 560;
 const RAIL = 88;
 const WIDE_BAR = 232;
@@ -52,8 +62,19 @@ async function openLibrary(
   page: Page,
   scale: number,
   language: string,
+  insets: { left: number; right: number } = { left: 0, right: 0 },
 ): Promise<void> {
   await setTextScale(page, scale);
+  await page.addInitScript((sides) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      for (const [side, size] of Object.entries(sides)) {
+        document.documentElement.style.setProperty(
+          `--system-inset-${side}`,
+          `${String(size)}px`,
+        );
+      }
+    });
+  }, insets);
   await page.addInitScript((chosen) => {
     localStorage.setItem("omnileaf.language", chosen);
   }, language);
@@ -90,169 +111,229 @@ function drawnName(label: Locator): Promise<NameDrawn> {
   }, SUBPIXEL);
 }
 
+async function expectNamesWhole(
+  page: Page,
+  messages: Messages,
+  notch = 0,
+): Promise<void> {
+  const bar = await boxOf(rail(page));
+  let widestName = 0;
+  for (const name of namesIn(messages)) {
+    const label = rail(page).getByText(name, { exact: true });
+    const { words, lines, cut } = await drawnName(label);
+    const pill = await boxOf(
+      rail(page)
+        .getByRole("link", { name })
+        .locator('[data-slot="navigation-pill"]'),
+    );
+    widestName = Math.max(widestName, words.width);
+
+    expect(cut, name).toBe(false);
+    expect(lines, name).toBe(1);
+    expect(
+      Math.abs(middleOf(pill) - middleOf(words)),
+      name,
+    ).toBeLessThanOrEqual(SUBPIXEL);
+    expect(words.x, name).toBeGreaterThanOrEqual(bar.x + notch);
+    expect(words.x + words.width, name).toBeLessThanOrEqual(bar.x + bar.width);
+  }
+  expect(bar.width - notch).toBeLessThanOrEqual(
+    Math.max(
+      RAIL,
+      viewportOf(page).width * MOST_OF_THE_WINDOW,
+      widestName * 1.1 + RAIL_PADDING,
+    ),
+  );
+}
+
+/** Brings the last section into view the way a finger does, which a bar that cuts its end off would refuse. */
+async function scrollToTheLastSection(
+  page: Page,
+  messages: Messages,
+): Promise<Locator> {
+  const last = rail(page).getByRole("link", { name: messages.settings_title });
+  await rail(page).hover();
+  await page.mouse.wheel(0, 1000);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  return last;
+}
+
 function middleOf({ x, width }: Box): number {
   return x + width / 2;
 }
 
-test.describe(
-  "the side bar of an upright Android tablet",
-  { tag: "@native" },
-  () => {
-    test.use({ backend: sampleLibraryOn("android") });
-    test.beforeEach(({ browserName }) => {
-      test.skip(browserName !== "chromium", "Android's web view is Chromium");
-    });
+test.describe("Android's side bar", { tag: "@native" }, () => {
+  test.use({ backend: sampleLibraryOn("android") });
+  test.beforeEach(({ browserName }) => {
+    test.skip(browserName !== "chromium", "Android's web view is Chromium");
+  });
 
-    for (const viewport of UPRIGHT) {
-      test.describe(`${String(viewport.width)}px wide`, () => {
+  for (const viewport of UPRIGHT) {
+    test.describe(`${String(viewport.width)}px wide`, () => {
+      test.use({ viewport });
+
+      for (const scale of TEXT_SCALES) {
+        for (const [language, messages] of LANGUAGES) {
+          test(`shows every name whole under its icon at ${String(scale)}x text in ${language}`, async ({
+            page,
+          }) => {
+            await openLibrary(page, scale, language);
+
+            await expectNamesWhole(page, messages);
+          });
+        }
+      }
+
+      test("keeps its width at the default text size", async ({ page }) => {
+        await openLibrary(page, DEFAULT_TEXT_SCALE, "en");
+
+        expect((await boxOf(rail(page))).width).toBe(RAIL);
+      });
+
+      test("keeps its width as another section is chosen", async ({ page }) => {
+        await openLibrary(page, LARGEST_TEXT_SCALE, "en");
+        const before = await boxOf(rail(page));
+
+        await rail(page)
+          .getByRole("link", { name: english.settings_title })
+          .click();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Settings" }),
+        ).toBeVisible();
+        await settle(rail(page));
+
+        expect(await boxOf(rail(page))).toEqual(before);
+      });
+
+      test("breaks a long name between its words once the bar has a fifth of the window", async ({
+        page,
+      }) => {
+        await openLibrary(page, LARGEST_TEXT_SCALE, "en");
+        const label = rail(page).getByText(english.history_title, {
+          exact: true,
+        });
+        await label.evaluate((element) => {
+          const name = "Read this past week";
+          element.dataset.label = name;
+          const [text] = element.childNodes;
+          if (text !== undefined) {
+            text.textContent = name;
+          }
+        });
+
+        const renamed = rail(page).getByText("Read this past week");
+        const { lines, cut } = await drawnName(renamed);
+        const bar = await boxOf(rail(page));
+
+        expect(cut).toBe(false);
+        expect(lines).toBeGreaterThan(1);
+        expect(bar.width).toBeLessThanOrEqual(
+          viewport.width * MOST_OF_THE_WINDOW + SUBPIXEL,
+        );
+      });
+    });
+  }
+
+  for (const [language, messages] of LANGUAGES) {
+    test(`shows every name whole beside its icon on a large tablet in the largest text in ${language}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(LARGE_UPRIGHT);
+      await openLibrary(page, LARGEST_TEXT_SCALE, language);
+
+      for (const name of namesIn(messages)) {
+        const label = rail(page).getByText(name, { exact: true });
+        const { lines, cut } = await drawnName(label);
+
+        expect(cut, name).toBe(false);
+        expect(lines, name).toBe(1);
+      }
+    });
+  }
+
+  test("keeps its width on a large tablet in English", async ({ page }) => {
+    await page.setViewportSize(LARGE_UPRIGHT);
+    await openLibrary(page, LARGEST_TEXT_SCALE, "en");
+
+    expect((await boxOf(rail(page))).width).toBe(WIDE_BAR);
+  });
+
+  test("keeps its width while the keyboard shortens the page", async ({
+    page,
+  }) => {
+    const session = await page.context().newCDPSession(page);
+    const [{ width, height }] = UPRIGHT;
+    await openLibrary(page, LARGEST_TEXT_SCALE, "en");
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: ABOVE_THE_KEYBOARD,
+      screenWidth: width,
+      screenHeight: height,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await expect
+      .poll(() => page.evaluate(() => innerHeight))
+      .toBe(ABOVE_THE_KEYBOARD);
+
+    expect((await boxOf(rail(page))).width).toBeGreaterThan(RAIL);
+  });
+
+  for (const viewport of PHONES_ON_THEIR_SIDE) {
+    for (const { side, ...insets } of NOTCHES) {
+      test.describe(`on a phone ${String(viewport.width)}px wide with its notch on the ${side}`, () => {
         test.use({ viewport });
 
         for (const scale of TEXT_SCALES) {
           for (const [language, messages] of LANGUAGES) {
-            test(`shows every name whole under its icon at ${String(scale)}x text in ${language}`, async ({
+            test(`shows every name whole and reaches every section at ${String(scale)}x text in ${language}`, async ({
               page,
             }) => {
-              await openLibrary(page, scale, language);
+              await openLibrary(page, scale, language, insets);
 
-              const bar = await boxOf(rail(page));
-              let widestName = 0;
-              for (const name of namesIn(messages)) {
-                const label = rail(page).getByText(name, { exact: true });
-                const { words, lines, cut } = await drawnName(label);
-                const pill = await boxOf(
-                  rail(page)
-                    .getByRole("link", { name })
-                    .locator('[data-slot="navigation-pill"]'),
-                );
-                widestName = Math.max(widestName, words.width);
-
-                expect(cut, name).toBe(false);
-                expect(lines, name).toBe(1);
-                expect(
-                  Math.abs(middleOf(pill) - middleOf(words)),
-                  name,
-                ).toBeLessThanOrEqual(SUBPIXEL);
-                expect(words.x, name).toBeGreaterThanOrEqual(bar.x);
-                expect(words.x + words.width, name).toBeLessThanOrEqual(
-                  bar.x + bar.width,
-                );
-              }
-              expect(bar.width).toBeLessThanOrEqual(
-                Math.max(
-                  RAIL,
-                  viewport.width * MOST_OF_THE_WINDOW,
-                  widestName * 1.1 + RAIL_PADDING,
-                ),
-              );
+              await expectNamesWhole(page, messages, insets.left);
+              await expect(
+                rail(page).getByRole("link", { name: messages.library_title }),
+              ).toBeInViewport({ ratio: 1 });
+              await (await scrollToTheLastSection(page, messages)).tap();
+              await expect(
+                page.getByRole("heading", {
+                  level: 1,
+                  name: messages.settings_title,
+                }),
+              ).toBeVisible();
             });
           }
         }
 
         test("keeps its width at the default text size", async ({ page }) => {
-          await openLibrary(page, DEFAULT_TEXT_SCALE, "en");
+          await openLibrary(page, DEFAULT_TEXT_SCALE, "en", insets);
 
-          expect((await boxOf(rail(page))).width).toBe(RAIL);
-        });
-
-        test("keeps its width as another section is chosen", async ({
-          page,
-        }) => {
-          await openLibrary(page, LARGEST_TEXT_SCALE, "en");
-          const before = await boxOf(rail(page));
-
-          await rail(page)
-            .getByRole("link", { name: english.settings_title })
-            .click();
-          await expect(
-            page.getByRole("heading", { level: 1, name: "Settings" }),
-          ).toBeVisible();
-          await settle(rail(page));
-
-          expect(await boxOf(rail(page))).toEqual(before);
-        });
-
-        test("breaks a long name between its words once the bar has a fifth of the window", async ({
-          page,
-        }) => {
-          await openLibrary(page, LARGEST_TEXT_SCALE, "en");
-          const label = rail(page).getByText(english.history_title, {
-            exact: true,
-          });
-          await label.evaluate((element) => {
-            const name = "Read this past week";
-            element.dataset.label = name;
-            const [text] = element.childNodes;
-            if (text !== undefined) {
-              text.textContent = name;
-            }
-          });
-
-          const renamed = rail(page).getByText("Read this past week");
-          const { lines, cut } = await drawnName(renamed);
-          const bar = await boxOf(rail(page));
-
-          expect(cut).toBe(false);
-          expect(lines).toBeGreaterThan(1);
-          expect(bar.width).toBeLessThanOrEqual(
-            viewport.width * MOST_OF_THE_WINDOW + SUBPIXEL,
-          );
+          expect((await boxOf(rail(page))).width).toBe(RAIL + insets.left);
         });
       });
     }
+  }
 
-    for (const [language, messages] of LANGUAGES) {
-      test(`shows every name whole beside its icon on a large tablet in the largest text in ${language}`, async ({
-        page,
-      }) => {
-        await page.setViewportSize(LARGE_UPRIGHT);
-        await openLibrary(page, LARGEST_TEXT_SCALE, language);
-
-        for (const name of namesIn(messages)) {
-          const label = rail(page).getByText(name, { exact: true });
-          const { lines, cut } = await drawnName(label);
-
-          expect(cut, name).toBe(false);
-          expect(lines, name).toBe(1);
-        }
-      });
-    }
-
-    test("keeps its width on a large tablet in English", async ({ page }) => {
-      await page.setViewportSize(LARGE_UPRIGHT);
-      await openLibrary(page, LARGEST_TEXT_SCALE, "en");
-
-      expect((await boxOf(rail(page))).width).toBe(WIDE_BAR);
-    });
-
-    test("keeps its width while the keyboard shortens the page", async ({
+  for (const [language, messages] of LANGUAGES) {
+    test(`shows every name whole beside its icon and reaches every section on a large phone held on its side in the largest text in ${language}`, async ({
       page,
     }) => {
-      const session = await page.context().newCDPSession(page);
-      const [{ width, height }] = UPRIGHT;
-      await openLibrary(page, LARGEST_TEXT_SCALE, "en");
-      await session.send("Emulation.setDeviceMetricsOverride", {
-        width,
-        height: ABOVE_THE_KEYBOARD,
-        screenWidth: width,
-        screenHeight: height,
-        deviceScaleFactor: 1,
-        mobile: true,
-      });
-      await expect
-        .poll(() => page.evaluate(() => innerHeight))
-        .toBe(ABOVE_THE_KEYBOARD);
+      await page.setViewportSize(LARGE_PHONE_ON_ITS_SIDE);
+      await openLibrary(page, LARGEST_TEXT_SCALE, language);
 
-      expect((await boxOf(rail(page))).width).toBeGreaterThan(RAIL);
+      for (const name of namesIn(messages)) {
+        const { lines, cut } = await drawnName(
+          rail(page).getByText(name, { exact: true }),
+        );
+
+        expect(cut, name).toBe(false);
+        expect(lines, name).toBe(1);
+      }
+      await scrollToTheLastSection(page, messages);
     });
-
-    test("keeps its width on a phone held on its side", async ({ page }) => {
-      await page.setViewportSize(PHONE_ON_ITS_SIDE);
-      await openLibrary(page, LARGEST_TEXT_SCALE, "en");
-
-      expect((await boxOf(rail(page))).width).toBe(RAIL);
-    });
-  },
-);
+  }
+});
 
 test.describe("the side bar of a Linux tablet", () => {
   test.use({ backend: sampleLibraryOn("linux"), viewport: UPRIGHT[1] });
