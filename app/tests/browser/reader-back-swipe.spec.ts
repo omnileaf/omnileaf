@@ -492,6 +492,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     await swipe({ kind: "moved", progress: PAST_HALFWAY });
     const shownWhileSwiping = await page
       .locator("[data-previous-screen] .contents > div")
+      .first()
       .evaluate((copy) => copy.scrollTop);
     await expectBookDrawn(page);
     await swipe({ kind: "released", progress: PAST_HALFWAY, velocity: 0 });

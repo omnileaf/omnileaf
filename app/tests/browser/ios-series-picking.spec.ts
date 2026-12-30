@@ -6,6 +6,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   selectByLongPress,
+  settle,
   test,
   tokenColour,
 } from "./fixtures.ts";
@@ -13,6 +14,10 @@ import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const PAGE_EDGE = 16;
+const TABLET_WINDOWS = [
+  { width: 820, height: 1180 },
+  { width: 1180, height: 820 },
+] as const;
 const MARK_FAILED = "Couldn’t mark those books. Try again.";
 
 let shelf = new SectionShelf([]);
@@ -94,6 +99,8 @@ async function openSeries(page: Page): Promise<void> {
 async function holdFirstCover(page: Page): Promise<void> {
   await openSeries(page);
   await selectByLongPress(page, covers(page).getByRole("listitem").first());
+  await settle(bar(page));
+  await settle(actions(page));
 }
 
 async function expectPickingOver(page: Page): Promise<void> {
@@ -189,6 +196,29 @@ test.describe(
       await expect(mark.locator("..")).toHaveCSS("outline-width", "0px");
     });
 
+    for (const tablet of TABLET_WINDOWS) {
+      test(`keeps the choice when the window grows to ${String(tablet.width)} px and back`, async ({
+        page,
+      }) => {
+        await holdFirstCover(page);
+        await pickBox(page, "Volume 3").click();
+        const phone = page.viewportSize();
+        if (phone === null) {
+          throw new Error("the page has no window size");
+        }
+
+        await page.setViewportSize(tablet);
+        await expect(bar(page)).toHaveCount(0);
+        await expect(actions(page)).toBeVisible();
+        await expect(pickBox(page, "Volume 1")).toBeChecked();
+        await expect(pickBox(page, "Volume 2")).not.toBeChecked();
+        await expect(pickBox(page, "Volume 3")).toBeChecked();
+        await page.setViewportSize(phone);
+
+        await expect(count(page)).toHaveText("2 selected");
+      });
+    }
+
     test("picks every cover with Select all and clears them with Deselect all", async ({
       page,
     }) => {
@@ -268,6 +298,7 @@ test.describe(
       await expect(question).toBeVisible();
       expect(removed).toEqual([]);
 
+      await settle(question);
       await question.getByRole("button", { name: "Remove" }).click();
 
       await expect(bar(page)).toHaveCount(0);

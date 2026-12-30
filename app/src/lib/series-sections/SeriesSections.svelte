@@ -142,6 +142,9 @@
   const headedSection = $derived(
     sections.find((shown) => shown.section === section),
   );
+  const countedSection = $derived(
+    countsOverCovers && view === "covers" ? headedSection : undefined,
+  );
   const isFindingUnderCount = $derived(
     pageView.isFindingBooks || pageView.bookSearch !== "",
   );
@@ -393,8 +396,8 @@
     <div class={tabsLook.row}>
       {#if hasHeading && headedSection !== undefined}
         {@render headingRow(headedSection)}
-      {:else if countsOverCovers && view === "covers" && headedSection !== undefined}
-        {@render countLine(headedSection)}
+      {:else if countedSection !== undefined}
+        {@render countLine(countedSection)}
       {/if}
       <TabsList aria-label={m.series_sections()} class={tabsLook.list}>
         {#each tabs as tab (tab.section)}
@@ -439,16 +442,15 @@
     </div>
     <SectionPanel {...panel} />
   </div>
-{:else if countsOverCovers && view === "covers" && headedSection !== undefined}
-  <div class={tabsLook.row}>
-    {@render countLine(headedSection)}
+{:else}
+  <div class={countedSection === undefined ? "contents" : tabsLook.row}>
+    {#if countedSection !== undefined}
+      {@render countLine(countedSection)}
+    {:else if view === "covers"}
+      <SectionListingChoices {...choices} />
+    {/if}
     <SectionPanel {...panel} />
   </div>
-{:else}
-  {#if view === "covers"}
-    <SectionListingChoices {...choices} />
-  {/if}
-  <SectionPanel {...panel} />
 {/if}
 {#if hasHeading}
   <SeriesSortSheet
