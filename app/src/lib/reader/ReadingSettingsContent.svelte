@@ -389,7 +389,7 @@
   {/if}
   <LightSliders
     layout={content.sliders}
-    showsWarmth={false}
+    showsWarmth={chrome.platform === "android"}
     light={look.light}
     onChange={(light: ReaderLight) => {
       settings.change("light", light);

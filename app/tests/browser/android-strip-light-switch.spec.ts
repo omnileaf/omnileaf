@@ -32,6 +32,7 @@ const SCREENS = [
   { name: "a phone", viewport: { width: 412, height: 915 } },
   { name: "a small phone", viewport: { width: 320, height: 640 } },
   { name: "a phone on its side", viewport: { width: 844, height: 390 } },
+  { name: "a tablet", viewport: { width: 820, height: 1180 } },
 ] as const;
 
 const settings = (page: Page): Locator =>
@@ -42,6 +43,8 @@ const lightSwitch = (page: Page): Locator =>
   settings(page).getByRole("switch", { name: "Light", exact: true });
 const brightness = (page: Page): Locator =>
   settings(page).getByRole("slider", { name: "Brightness" });
+const warmth = (page: Page): Locator =>
+  settings(page).getByRole("slider", { name: "Warmth" });
 const lightOnThePage = (page: Page): Locator =>
   page.locator(".bg-reader-warmth");
 
@@ -73,7 +76,7 @@ async function storedLights(
 }
 
 test.describe(
-  "the Light switch in an Android phone's settings for a long strip",
+  "the light in Android's reading settings for a long strip",
   { tag: "@native" },
   () => {
     test.beforeEach(({ platform }) => {
@@ -84,7 +87,7 @@ test.describe(
       test.describe(`on ${name}`, () => {
         test.use({ viewport, backend: tallStripBackend(DEFAULT_BACKEND) });
 
-        test("turns the light off and on above Brightness, which keeps its value", async ({
+        test("turns the light off and on above Brightness and Warmth, which keep their values", async ({
           page,
         }) => {
           await openLongStrip(page, {
@@ -98,11 +101,15 @@ test.describe(
           expect(row.y + row.height).toBeLessThanOrEqual(
             (await boxOf(brightness(page))).y,
           );
+          expect((await boxOf(brightness(page))).y).toBeLessThan(
+            (await boxOf(warmth(page))).y,
+          );
 
           await lightSwitch(page).tap();
           await expect(lightSwitch(page)).not.toBeChecked();
           await expect(lightOnThePage(page)).toHaveCount(0);
           await expect(brightness(page)).toHaveValue("50");
+          await expect(warmth(page)).toHaveValue("30");
 
           await lightSwitch(page).tap();
           await expect(lightSwitch(page)).toBeChecked();
@@ -117,8 +124,10 @@ test.describe(
           await lightSwitch(page).scrollIntoViewIfNeeded();
           await expect(lightSwitch(page)).toBeInViewport({ ratio: 1 });
           await lightSwitch(page).tap();
-
           await expect(lightSwitch(page)).toBeChecked();
+          await warmth(page).scrollIntoViewIfNeeded();
+
+          await expect(warmth(page)).toBeInViewport({ ratio: 1 });
           expect(await sidewaysOverflow(page)).toEqual([]);
           expect(await accessibilityViolations(page)).toEqual([]);
         });
@@ -128,22 +137,44 @@ test.describe(
     test.describe("in a long strip", () => {
       test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
-      test("is on once Brightness has turned the light on", async ({
+      for (const { name, slider } of [
+        { name: "Brightness", slider: brightness },
+        { name: "Warmth", slider: warmth },
+      ]) {
+        test(`is on once ${name} has turned the light on`, async ({ page }) => {
+          await openLongStrip(page);
+          await openSettings(page);
+          await expect(lightSwitch(page)).not.toBeChecked();
+          await slider(page).fill("60");
+
+          await expect(lightSwitch(page)).toBeChecked();
+          await expect(lightOnThePage(page)).toHaveCount(1);
+        });
+      }
+
+      test("tints the strip by Warmth, and not once the light is off", async ({
         page,
       }) => {
         await openLongStrip(page);
         await openSettings(page);
-        await expect(lightSwitch(page)).not.toBeChecked();
-        await brightness(page).fill("60");
+        await warmth(page).fill("0");
+        await expect(lightOnThePage(page)).toHaveCSS("opacity", "0");
+        await warmth(page).fill("100");
+        await expect
+          .poll(() =>
+            lightOnThePage(page).evaluate((tint) =>
+              Number(getComputedStyle(tint).opacity),
+            ),
+          )
+          .toBeGreaterThan(0);
 
-        await expect(lightSwitch(page)).toBeChecked();
-        await expect(lightOnThePage(page)).toHaveCount(1);
+        await lightSwitch(page).tap();
+
+        await expect(lightOnThePage(page)).toHaveCount(0);
       });
 
       for (const scope of ["This series", "All series"] as const) {
-        test(`is saved with the slider for ${scope}, Warmth and all`, async ({
-          page,
-        }) => {
+        test(`is saved with the sliders for ${scope}`, async ({ page }) => {
           await openLongStrip(page, {
             [SHARED_KEY]: JSON.stringify({ light: LIGHT_ON }),
           });
