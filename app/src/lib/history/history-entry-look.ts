@@ -100,7 +100,7 @@ const TODAYS_LOOK: HistoryEntryLook = {
   title: `line-clamp-2 text-small font-semibold ${IOS_ROW_TITLE_TYPE}`,
   line: `text-detail text-muted tabular-nums ${IOS_ROW_SUBTITLE_TYPE}`,
   opensMenu: false,
-  menuButton: "hidden large:flex",
+  menuButton: "hidden ios:medium:flex large:flex",
   bar: "block-progress-compact inline-history-bar",
   barTrack: "split",
   cover: TODAYS_COVER,

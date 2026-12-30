@@ -12,6 +12,8 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { entry, THURSDAY_EVENING } from "./history-entries.ts";
+import { sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
 const IPAD = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
@@ -120,5 +122,96 @@ test.describe("a series page on an iPad", () => {
         return Math.round(y + height);
       })
       .toBeGreaterThanOrEqual(viewportOf(page).height);
+  });
+});
+
+test.describe("a book in History on an iPad", () => {
+  test.use({
+    backend: {
+      ...IPAD,
+      readingHistory: () => ({
+        entries: [
+          entry(4, "2026-10-08T21:40:00.000Z", {
+            state: "page",
+            page: 14,
+            pageCount: 192,
+          }),
+        ],
+        next: null,
+      }),
+    },
+  });
+
+  test("opens a menu from More, never a sheet across the screen", async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(THURSDAY_EVENING);
+    await page.goto("/history");
+    const more = page.getByRole("main").getByRole("button", { name: /^More/ });
+
+    await expect(more).toHaveCount(1);
+    await more.click();
+
+    await expect(
+      page.getByRole("menuitem", { name: /^Remove from History/ }),
+    ).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
+test.describe("what needs attention on an iPad", () => {
+  const SERIES = sampleSeries(6);
+  test.use({
+    backend: {
+      ...IPAD,
+      librarySeries: () => ({ series: SERIES, next: null }),
+      librarySeriesCount: () => SERIES.length,
+      libraryHiddenSeriesCount: () => 2,
+      missingLibraryFolders: () => [
+        {
+          folder: {
+            id: "5a4d1e00-0000-4000-8002-000000000002",
+            kind: "linked",
+            name: "Comics",
+            location: "/media/Comics",
+            isAvailable: false,
+          },
+          problem: { kind: "missing" },
+          hiddenSeries: 2,
+          isShownAnyway: false,
+        },
+      ],
+    },
+  });
+
+  test("keeps the open mark's circle clear of the title", async ({ page }) => {
+    await page.goto("/");
+    const mark = page.getByRole("button", { name: /^Needs attention/ });
+    await mark.click();
+    await expect(
+      page.getByRole("dialog", { name: "Needs attention" }),
+    ).toBeVisible();
+    const button = page.locator("button[aria-expanded=true]", {
+      has: page.locator("span:only-child"),
+    });
+
+    const circle = await button.evaluate((element) => {
+      const { left } = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        clip: style.backgroundClip,
+        left: left + parseFloat(style.paddingLeft),
+      };
+    });
+    const titleEnd = await page
+      .getByRole("heading", { level: 1, includeHidden: true })
+      .evaluate((heading) => {
+        const words = document.createRange();
+        words.selectNodeContents(heading);
+        return words.getBoundingClientRect().right;
+      });
+
+    expect(circle.clip).toBe("content-box");
+    expect(circle.left).toBeGreaterThanOrEqual(titleEnd);
   });
 });
