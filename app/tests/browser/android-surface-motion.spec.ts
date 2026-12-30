@@ -144,6 +144,30 @@ async function noteStartedTransitions(page: Page): Promise<void> {
   });
 }
 
+/** Holds the next menu's reveal in the step that starts it, so neither a slow test nor a stalled page can miss it. */
+async function holdNextReveal(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const watch = new MutationObserver(() => {
+      const reveal = document
+        .getAnimations()
+        .find(
+          (animation) =>
+            animation instanceof CSSAnimation &&
+            animation.animationName === "menu-reveal",
+        );
+      if (reveal !== undefined) {
+        watch.disconnect();
+        reveal.pause();
+      }
+    });
+    watch.observe(document, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+}
+
 /** Holds a menu's reveal part of the way open and reads where its clip starts. */
 function holdRevealAt(
   menu: Locator,
@@ -474,6 +498,7 @@ test.describe(
         await openMenu(page);
         await page.getByRole("menuitem", { name: "Edit details" }).click();
         await page.getByRole("button", { name: "Add a person" }).click();
+        await holdNextReveal(page);
         await page.getByRole("combobox", { name: "Role" }).click();
         const roles = page.getByRole("listbox");
         await expect(roles).toBeVisible();
@@ -494,6 +519,7 @@ test.describe(
         page,
       }) => {
         await openSeries(page);
+        await holdNextReveal(page);
         await tapWithFinger(
           page,
           page.getByRole("button", {
@@ -521,6 +547,7 @@ test.describe(
         await page.getByRole("button", { name: "Add a person" }).click();
         const role = page.getByRole("combobox", { name: "Role" });
         await settle(page.getByRole("dialog").filter({ has: role }).last());
+        await holdNextReveal(page);
         await tapWithFinger(page, role);
         const last = page.getByRole("option").last();
         const lastRole = (await last.textContent())?.trim() ?? "";
