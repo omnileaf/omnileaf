@@ -94,6 +94,11 @@ function hasOwnForm(): boolean {
   }
 }
 
+/** What marks the root element of something drawn elsewhere in the document, as a dialog is, when the component calling this is inside one that keeps its own form. */
+export function ownFormMark(): { readonly "data-own-form"?: true } {
+  return hasOwnForm() ? { "data-own-form": true } : {};
+}
+
 export class WindowWidth {
   readonly #isMedium = new MediaQuery(MEDIUM_QUERY);
   readonly #isExpanded = new MediaQuery(EXPANDED_QUERY);
