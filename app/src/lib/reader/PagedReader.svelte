@@ -2495,7 +2495,6 @@
     },
   };
 
-  const readerPhone = $derived(phoneOf(platform, chrome.width));
   /** Chromium can take a tap's touch-action only once its finger has lifted and then holds the next finger to it too, so a page that fits leaves both ways open there and the reader consumes its swipes. */
   const consumesSwipes = $derived(
     platform !== "ios" &&
@@ -2503,7 +2502,6 @@
       !isPagePanning &&
       !pansOriginalAcross,
   );
-  const isAndroidPhone = $derived(readerPhone === "android");
 
   let folderAdding: { add: () => void } | undefined = $state();
   let isOpenedFolderAdded = $state(false);
@@ -2531,7 +2529,7 @@
   );
 
   function slidesPages(): boolean {
-    return canSlidePageTurn(look.pageTurn, animations, readerPhone);
+    return canSlidePageTurn(look.pageTurn, animations, chrome.movesLike);
   }
 
   function onSwipeStart(event: PointerEvent): void {
@@ -3334,7 +3332,7 @@
               isBlank={blanksPages}
               {slide}
               {isSettling}
-              settle={isAndroidPhone ? "spring" : "curve"}
+              settle={chrome.movesLike === "android" ? "spring" : "curve"}
               pageTurn={look.pageTurn}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
               cameTooLate={commands.pageCameTooLate}

@@ -587,46 +587,51 @@ test.describe("the reader", { tag: "@native" }, () => {
     expect((await turnWithArrow(page)).moving).toBe(0);
   });
 
-  test.describe("on an Android tablet", () => {
-    test.use({ viewport: TABLET });
+  for (const { device, viewport } of [
+    { device: "an Android phone on its side", viewport: PHONE_ON_ITS_SIDE },
+    { device: "an Android tablet", viewport: TABLET },
+  ]) {
+    test.describe(`on ${device}`, () => {
+      test.use({ viewport });
 
-    test("settles a Slide turn on the phone's fast spatial spring", async ({
-      page,
-    }) => {
-      await openBook(page, { pageTurn: "slide" });
+      test("settles a Slide turn on the upright phone's fast spatial spring", async ({
+        page,
+      }) => {
+        await openBook(page, { pageTurn: "slide" });
 
-      const turn = await turnWithArrow(page);
+        const turn = await turnWithArrow(page);
 
-      expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
-      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+        expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
+        expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+      });
+
+      test("settles a turn let go by a finger on the upright phone's fast spatial spring", async ({
+        page,
+      }) => {
+        await expectAFingerTurnOnTheSpring(page);
+      });
+
+      test("settles a Normal page turn in its own time on the upright phone's curve with Reader controls off", async ({
+        page,
+      }) => {
+        await openBook(page, { pageTurn: "normal" }, "reader");
+
+        const turn = await turnWithArrow(page);
+
+        expect(turn.ms).toEqual([NORMAL_TURN_MS]);
+        expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+      });
+
+      test("keeps sliding pages with Reader controls off, as on an upright phone", async ({
+        page,
+      }) => {
+        await openBook(page, { pageTurn: "slide" }, "reader");
+
+        const turn = await turnWithArrow(page);
+
+        expect(turn.moving).toBeGreaterThan(0);
+        expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
+      });
     });
-
-    test("settles a turn let go by a finger on the phone's fast spatial spring", async ({
-      page,
-    }) => {
-      await expectAFingerTurnOnTheSpring(page);
-    });
-
-    test("settles a Normal page turn in its own time on the phone's curve with Reader controls off", async ({
-      page,
-    }) => {
-      await openBook(page, { pageTurn: "normal" }, "reader");
-
-      const turn = await turnWithArrow(page);
-
-      expect(turn.ms).toEqual([NORMAL_TURN_MS]);
-      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
-    });
-
-    test("keeps sliding pages with Reader controls off, as on a phone", async ({
-      page,
-    }) => {
-      await openBook(page, { pageTurn: "slide" }, "reader");
-
-      const turn = await turnWithArrow(page);
-
-      expect(turn.moving).toBeGreaterThan(0);
-      expect(turn.ms).toEqual([FAST_SPATIAL_MS]);
-    });
-  });
+  }
 });

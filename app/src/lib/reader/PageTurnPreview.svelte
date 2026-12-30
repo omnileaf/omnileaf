@@ -2,7 +2,6 @@
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
-  import { phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { canSlidePageTurn, slideTiming } from "./page-flight.ts";
@@ -23,7 +22,7 @@
 
   const chrome = getReaderChrome();
   const animations = getAnimationsSetting();
-  const phone = $derived(phoneOf(chrome.platform, chrome.width));
+  const phone = $derived(chrome.movesLike);
   const incomingSide = $derived(direction === "rightToLeft" ? "-100%" : "100%");
   const outgoingSide = $derived(direction === "rightToLeft" ? "100%" : "-100%");
 
