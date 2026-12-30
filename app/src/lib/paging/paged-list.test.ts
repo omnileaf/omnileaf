@@ -586,3 +586,52 @@ test("keeps the items shown until they may move, then shows all read again and r
   expect(held).toMatchObject({ items: [0, 1, 2, 3] });
   expect(list.list).toMatchObject({ items: [1, 2, 3, 4] });
 });
+
+test("shows its first items only once they may show, and those read again without asking", async () => {
+  const showable = Promise.withResolvers<undefined>();
+  const untilShowable = vi.fn(() => showable.promise);
+  const list = new PagedList<number, number>(
+    () => Promise.resolve({ status: "ok", data: { items: [0], next: null } }),
+    undefined,
+    { untilShowable },
+  );
+
+  const loading = list.load();
+  await vi.waitFor(() => {
+    expect(untilShowable).toHaveBeenCalled();
+  });
+  const held = list.list;
+  showable.resolve(undefined);
+  await loading;
+  await list.load();
+
+  expect(held).toEqual({ kind: "loading" });
+  expect(list.list).toMatchObject({ items: [0] });
+  expect(untilShowable).toHaveBeenCalledTimes(1);
+});
+
+test.for([
+  [
+    "lists nothing",
+    { status: "ok", data: { items: [], next: null } },
+    "loaded",
+  ],
+  [
+    "can't be read",
+    { status: "error", error: { code: "internal", message: "unreadable" } },
+    "failed",
+  ],
+] as const)(
+  "says at once that it %s, whatever its items wait for",
+  async ([, answer, shown]) => {
+    const list = new PagedList<number, number>(
+      () => Promise.resolve(answer as PageResult<number, number>),
+      undefined,
+      { untilShowable: () => new Promise(() => undefined) },
+    );
+
+    await list.load();
+
+    expect(list.list.kind).toBe(shown);
+  },
+);

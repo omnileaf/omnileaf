@@ -13,6 +13,7 @@ import {
   type ListSeries,
   seriesPage,
   seriesThrough,
+  type UntilCoversMay,
 } from "./library-series.svelte.ts";
 import {
   type CountSeries,
@@ -67,8 +68,7 @@ export function countOf(
 export interface TabReads {
   readonly listedBy: () => LibraryListing;
   readonly onFailure: (error: IpcError) => void;
-  /** Waits until the covers shown may move. */
-  readonly untilMovable?: (() => Promise<void>) | undefined;
+  readonly untilCoversMay?: UntilCoversMay | undefined;
 }
 
 export interface KeptTabPage {
@@ -85,7 +85,7 @@ export class TabPage {
 
   constructor(
     tab: LibraryTabId,
-    { listedBy, onFailure, untilMovable }: TabReads,
+    { listedBy, onFailure, untilCoversMay }: TabReads,
     kept?: KeptTabPage,
   ) {
     this.#tab = tab;
@@ -99,7 +99,7 @@ export class TabPage {
           ? Promise.resolve(seriesPage(NOTHING_NEW))
           : seriesThrough(section, rows, listedBy());
       },
-      untilMovable,
+      untilCoversMay,
     );
     this.count = new LibrarySeriesCount(
       () => countOf(this.#tab, listedBy())(),

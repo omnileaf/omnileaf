@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { MissingFolder } from "../../src/lib/ipc/bindings.ts";
+import { FOLDERS_WAIT_MS } from "../../src/lib/library/folders-wait.ts";
 import { emitFakeEvent } from "./fake-backend.ts";
 import {
   boxOf,
@@ -39,21 +40,35 @@ const COMICS_GONE = {
   isShownAnyway: false,
 } as MissingFolder;
 
-const state = { listed: EVERY_SERIES, missing: [] as MissingFolder[] };
+const CLOCK_AHEAD_MS = 1000;
+const A_LITTLE_MS = 100;
+
+const state = {
+  listed: EVERY_SERIES,
+  missing: [] as MissingFolder[],
+  timesListed: 0,
+};
 const hiddenCounts: HeldReads = { isHolding: false, waiting: [] };
 const seriesCounts: HeldReads = { isHolding: false, waiting: [] };
+const folderReads: HeldReads = { isHolding: false, waiting: [] };
 
 const test = base.extend({
   backend: async ({ platform }, use) => {
     await use({
       ...DEFAULT_BACKEND,
       appInfo: () => fakeAppInfo(platform ?? "linux"),
-      librarySeries: pagedSeries(() => state.listed),
+      librarySeries: pagedSeries(() => {
+        state.timesListed += 1;
+        return state.listed;
+      }),
       librarySeriesCount: async () => {
         await answerOnceReleased(seriesCounts);
         return state.listed.length;
       },
-      missingLibraryFolders: () => [...state.missing],
+      missingLibraryFolders: async () => {
+        await answerOnceReleased(folderReads);
+        return [...state.missing];
+      },
       libraryHiddenSeriesCount: async () => {
         await answerOnceReleased(hiddenCounts);
         return state.missing.length === 0 ? 0 : HIDDEN;
@@ -91,6 +106,26 @@ async function watchTheFirstCover(page: Page): Promise<void> {
     };
     look();
   });
+}
+
+/** Opens the Library on a stopped clock and waits until it has every answer but the folders'. */
+async function openWhileFoldersAreAsked(page: Page): Promise<void> {
+  folderReads.isHolding = true;
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + CLOCK_AHEAD_MS);
+  await page.goto("/");
+  await expect
+    .poll(async () => {
+      const unanswered = await page.evaluate(
+        () => window.__omnileafFakeCommands?.().unanswered,
+      );
+      return (
+        folderReads.waiting.length > 0 &&
+        state.timesListed > 0 &&
+        unanswered === folderReads.waiting.length
+      );
+    })
+    .toBe(true);
 }
 
 async function pressOn(page: Page, cover: Locator): Promise<void> {
@@ -131,6 +166,8 @@ test.describe("a missing folder on a phone", { tag: "@native" }, () => {
     state.missing = [];
     releaseEvery(hiddenCounts);
     releaseEvery(seriesCounts);
+    releaseEvery(folderReads);
+    state.timesListed = 0;
   });
 
   test("keeps its covers where they came when the number of series comes after them", async ({
@@ -170,6 +207,43 @@ test.describe("a missing folder on a phone", { tag: "@native" }, () => {
     expect(new Set(tops).size).toBe(1);
   });
 
+  test("holds its covers for a folder that answers a little after them, so they stay where they came", async ({
+    page,
+  }) => {
+    takeComicsAway();
+    await watchTheFirstCover(page);
+
+    await openWhileFoldersAreAsked(page);
+    await page.clock.runFor(A_LITTLE_MS);
+    releaseEvery(folderReads);
+    await expect(card(page)).toBeVisible();
+    await expect(coverOf(page, STILL_THERE[0]?.title ?? "")).toBeVisible();
+    await page.clock.runFor(A_LITTLE_MS);
+
+    const tops = await page.evaluate(() => window.__coverTops ?? []);
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  test("shows its covers without the notice when a folder takes too long to answer", async ({
+    page,
+  }) => {
+    takeComicsAway();
+    const cover = coverOf(page, STILL_THERE[0]?.title ?? "");
+    const skeletons = page.locator("[data-slot=skeleton]");
+
+    await openWhileFoldersAreAsked(page);
+    await page.clock.runFor(FOLDERS_WAIT_MS - 1);
+    const heldBack = [await cover.count(), await skeletons.count()];
+    await page.clock.runFor(1);
+    await expect(cover).toBeVisible();
+    const shownWithTheCovers = await card(page).count();
+    releaseEvery(folderReads);
+
+    await expect(card(page)).toBeVisible();
+    expect(heldBack).toEqual([0, 0]);
+    expect(shownWithTheCovers).toBe(0);
+  });
+
   test("leaves the covers under a finger until its tap has opened one", async ({
     page,
   }) => {
@@ -207,4 +281,16 @@ test.describe("a missing folder on a phone", { tag: "@native" }, () => {
     await expect(coverOf(page, EVERY_SERIES[0]?.title ?? "")).toHaveCount(0);
     expect(shownUnderTheFinger).toBe(0);
   });
+});
+
+test("a missing folder on a desktop holds no covers back", async ({
+  page,
+  platform,
+}) => {
+  test.skip(platform !== undefined, "phones show the notice above the covers");
+  takeComicsAway();
+
+  await openWhileFoldersAreAsked(page);
+
+  await expect(coverOf(page, STILL_THERE[0]?.title ?? "")).toBeVisible();
 });

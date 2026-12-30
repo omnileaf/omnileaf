@@ -83,7 +83,7 @@
     (after) => listSeries(after),
     keptAtStart?.series,
     (rows) => seriesThrough(listedSection, rows, listedBy()),
-    () => untilMovable?.() ?? Promise.resolve(),
+    { untilMovable: () => untilMovable?.() ?? Promise.resolve() },
   );
   let count: number | undefined = $state(keptAtStart?.count);
   /** How many series the list shown is to grow to, which a count read for another list than that one says nothing of. */
