@@ -9,6 +9,7 @@ import {
 type Direction = "ltr" | "rtl";
 
 interface Press {
+  readonly pointerId: number;
   readonly key: string;
   readonly x: number;
   readonly y: number;
@@ -85,11 +86,13 @@ export class RowSwipe {
   }
 
   pressed(event: PointerEvent, key: string, row: HTMLElement): void {
-    if (event.pointerType === "mouse") {
+    if (event.pointerType === "mouse" || this.#isAnotherFinger(event)) {
       return;
     }
+    this.cancelled();
     this.#isClickSwallowed = false;
     this.#press = {
+      pointerId: event.pointerId,
       key,
       x: event.clientX,
       y: event.clientY,
@@ -100,14 +103,26 @@ export class RowSwipe {
     this.#movedRight = this.#press.base;
   }
 
+  #isAnotherFinger(event: PointerEvent): boolean {
+    return !event.isPrimary && (event.isTrusted || this.#press !== undefined);
+  }
+
+  /** Tells the one finger being followed from any other that touches the list meanwhile. */
+  follows(event: PointerEvent): boolean {
+    return this.#press?.pointerId === event.pointerId;
+  }
+
   /** Returns whether the press has become a sideways drag. */
-  moved(event: PointerEvent): boolean {
+  moved(
+    event: PointerEvent,
+    isDrag: (across: number, down: number) => boolean = isSidewaysDrag,
+  ): boolean {
     const press = this.#press;
-    if (press === undefined) {
+    if (press?.pointerId !== event.pointerId) {
       return false;
     }
     const across = event.clientX - press.x;
-    if (!this.isDragging && !isSidewaysDrag(across, event.clientY - press.y)) {
+    if (!this.isDragging && !isDrag(across, event.clientY - press.y)) {
       return false;
     }
     this.isDragging = true;
@@ -178,6 +193,12 @@ export class RowSwipe {
   cancelled(): void {
     this.#press = undefined;
     this.isDragging = false;
+  }
+
+  rowGone(key: string): void {
+    if (this.#press?.key === key) {
+      this.cancelled();
+    }
   }
 
   reveal(

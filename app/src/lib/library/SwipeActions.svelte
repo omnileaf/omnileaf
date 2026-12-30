@@ -55,14 +55,19 @@
   onpointermove={(event) => {
     swipe.moved(event);
   }}
-  onpointerup={() => {
+  onpointerup={(event) => {
+    if (!swipe.follows(event)) {
+      return;
+    }
     const outcome = swipe.released(opensOnActions);
     if (outcome.kind === "act" && outcome.side === "towardStart") {
       onFullSwipe();
     }
   }}
-  onpointercancel={() => {
-    swipe.cancelled();
+  onpointercancel={(event) => {
+    if (swipe.follows(event)) {
+      swipe.cancelled();
+    }
   }}
   onclickcapture={(event) => {
     if (!isPressOn(event, strip)) {
