@@ -42,6 +42,8 @@ const isTablet = new MediaQuery(TABLET_QUERY);
 const isLowAndWide = new MediaQuery(
   "(orientation: landscape) and (max-height: 599.98px)",
 );
+/** Asks for the device's own sides, as an iPad's window can be made as low as a turned iPhone. */
+const hasPhoneScreen = new MediaQuery(PHONE_SCREEN_QUERY);
 
 /** Whether a phone is held sideways, which on Android takes a window wider than an upright phone's since the keyboard leaves that one lower than wide too. */
 export function isPhoneOnItsSide(platform: Platform): boolean {
@@ -73,7 +75,10 @@ export function keepsPhoneForm(): boolean {
   switch (currentPlatform()) {
     case "ios":
       return (
-        pagesInPhoneForm.size > 0 && isMedium.current && isPhoneOnItsSide("ios")
+        pagesInPhoneForm.size > 0 &&
+        isMedium.current &&
+        hasPhoneScreen.current &&
+        isPhoneOnItsSide("ios")
       );
     case "android":
       return pagesInUprightForm.size > 0 && isAndroidTabletUpright();
