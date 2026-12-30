@@ -838,6 +838,9 @@
   --spacing-reader-dock-side: calc(
     max(var(--spacing-safe-start), var(--spacing-safe-end)) + var(--spacing-lg)
   );
+  --spacing-reader-beside-scrubber: calc(
+    var(--spacing-safe-end) + var(--spacing-touch-target) + var(--spacing-lg)
+  );
   --spacing-reader-bar-top: calc(var(--spacing-safe-top) + 0.375rem);
   --spacing-reader-bar-top-wide: calc(
     var(--spacing-safe-top) + var(--spacing-md)
@@ -2655,8 +2658,17 @@
 
 @utility reader-header-status-clip {
   clip-path: inset(
-    calc(var(--spacing-safe-top) + var(--reader-header-lift, 0px)) 0 0
+    calc(var(--spacing-safe-top) + var(--reader-header-lift, 0px)) 0 -100vh
   );
+}
+
+@utility reader-between-bars {
+  max-block-size: calc(
+    100dvh - var(--reader-bars-height) - var(--spacing-reader-bar-top) -
+      var(--spacing-reader-bar-bottom) - var(--spacing-lg)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 @utility reader-floating-header-status-clip {
@@ -2692,6 +2704,10 @@
 
 @utility grid-cols-alert {
   grid-template-columns: auto minmax(0, 1fr);
+}
+
+@utility grid-cols-alert-action {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 @utility small-caps {
