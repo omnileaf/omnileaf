@@ -41,8 +41,8 @@ const LOOKS: readonly PlatformLook[] = [
   },
   {
     platform: "ios",
-    menu: "--ios-material",
-    menuCorner: "14px",
+    menu: "--native-color-menu",
+    menuCorner: "32px",
     tooltip: "--primary",
     switchOn: "oklch(0.6 0.17 149)",
     secondaryText: "--ios-secondary-label",

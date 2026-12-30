@@ -22,8 +22,12 @@
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { takePhoneForm } from "#lib/page/breakpoints.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { takePhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    currentPlatform,
+    hasTopTabBar,
+    phoneOf,
+  } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { IosPhone } from "./ios-phone.svelte.ts";
@@ -119,6 +123,9 @@
         {/if}
         {m.library_view_options()}
       </DropdownMenuItem>
+      {#if hasTopTabBar(platform, width.current)}
+        <DropdownMenuSeparator />
+      {/if}
     {/if}
     {#if onSelect !== undefined}
       <DropdownMenuItem {onSelect}>
