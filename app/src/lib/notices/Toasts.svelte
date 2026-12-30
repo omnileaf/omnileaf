@@ -148,7 +148,7 @@
 />
 
 {#if platform === "windows"}
-  <WindowsInfoBars {notices} {region} />
+  <WindowsInfoBars {notices} {region} {theme} />
 {:else}
   <div
     bind:this={region.element}

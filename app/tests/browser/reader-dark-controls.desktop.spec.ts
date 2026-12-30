@@ -61,5 +61,22 @@ for (const platform of ["linux", "macos", "windows"] as const) {
         await tooltipInDarkControls(page),
       );
     });
+
+    test("draw a notice in the controls' theme", async ({ page }) => {
+      const bookmark = await openBook(page);
+
+      await bookmark.click();
+
+      const words = page
+        .getByRole("region", { name: /^Notifications/ })
+        .getByText("Page 1 bookmarked", { exact: false })
+        .first();
+      await expect(words).toBeVisible();
+      await expect
+        .poll(() =>
+          words.evaluate((element) => getComputedStyle(element).colorScheme),
+        )
+        .toBe("dark");
+    });
   });
 }

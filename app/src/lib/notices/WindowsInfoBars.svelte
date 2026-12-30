@@ -3,6 +3,7 @@
   import { getAllContexts } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
+  import type { Theme } from "#lib/appearance/theme.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { shortcut } from "#lib/shortcut.ts";
 
@@ -18,8 +19,11 @@
     "polite",
   ] as const satisfies readonly Politeness[];
 
-  let { notices, region }: { notices: Notices; region: NoticeRegion } =
-    $props();
+  let {
+    notices,
+    region,
+    theme,
+  }: { notices: Notices; region: NoticeRegion; theme: Theme } = $props();
 
   const context = getAllContexts<Map<unknown, unknown>>();
   const slot = $derived(pageNoticeSlot.element);
@@ -48,6 +52,7 @@
     aria-label={m.notice_region()}
     aria-keyshortcuts={JUMP_KEY}
     tabindex="-1"
+    data-theme={theme}
     data-floating={slot === undefined || undefined}
     {...MARKS_NOTICE_REGION}
     class="group/info-bars flex flex-col focus-visible:focus-ring data-floating:pointer-events-auto data-floating:fixed data-floating:inset-x-sm data-floating:inset-bs-floating-info-bars data-floating:z-notice"

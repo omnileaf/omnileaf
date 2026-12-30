@@ -21,6 +21,7 @@
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
+  import { isPointer } from "#lib/page/platform.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import {
@@ -181,6 +182,12 @@
   let splitSpread = $state(false);
   const bookPresence = getBookPresence();
   const theme = getThemeSetting();
+  /** A desktop's notices stand among the reader's controls, so they keep those controls' theme. */
+  const noticeTheme = $derived(
+    (isPointer(data.appInfo.platform)
+      ? bookPresence.controlsTheme
+      : undefined) ?? theme.resolved,
+  );
   let damagedBookRead: typeof shown | undefined = $state.raw();
   const hasCompactSide = new MediaQuery(COMPACT_SIDE_QUERY);
   const isOpeningOrReading = $derived(
@@ -324,11 +331,14 @@
   />
 {/if}
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
-<div class={["fixed inset-x-none inset-be-none", noticeLayer]}>
+<div
+  data-theme={noticeTheme === theme.resolved ? undefined : noticeTheme}
+  class={["fixed inset-x-none inset-be-none", noticeLayer]}
+>
   <Toasts
     {notices}
     platform={data.appInfo.platform}
-    theme={theme.resolved}
+    theme={noticeTheme}
     bottom="calc(max({readerFoot}, var(--page-card-toast-room, 0px)) + var(--spacing-lg))"
   />
 </div>
