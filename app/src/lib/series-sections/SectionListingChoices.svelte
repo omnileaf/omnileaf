@@ -4,20 +4,14 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
     DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuRadioGroup,
-    DropdownMenuRadioItem,
     DropdownMenuTrigger,
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import type { SortDirection } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import {
-    isSortDirection,
-    ORDER_LABELS,
-    ORDERS,
-  } from "#lib/series/book-listing.ts";
+  import { ORDER_LABELS, ORDERS } from "#lib/series/book-listing.ts";
 
   import BookSearchField from "./BookSearchField.svelte";
+  import DirectionMenuContent from "./DirectionMenuContent.svelte";
 
   const ICON_SIZE = 16;
 
@@ -65,21 +59,6 @@
         </Button>
       {/snippet}
     </DropdownMenuTrigger>
-    <DropdownMenuContent to="main" align="end" class="min-inline-book-menu">
-      <DropdownMenuRadioGroup
-        value={direction}
-        onValueChange={(chosen: string) => {
-          if (isSortDirection(chosen)) {
-            onDirection(chosen);
-          }
-        }}
-      >
-        {#each ORDERS as one (one.direction)}
-          <DropdownMenuRadioItem value={one.direction}>
-            {one.label()}
-          </DropdownMenuRadioItem>
-        {/each}
-      </DropdownMenuRadioGroup>
-    </DropdownMenuContent>
+    <DirectionMenuContent {direction} {onDirection} />
   </DropdownMenu>
 </div>

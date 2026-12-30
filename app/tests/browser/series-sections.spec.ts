@@ -389,12 +389,12 @@ test.describe("a series' section tabs on an iPhone", { tag: "@native" }, () => {
     await expect(covers(page, "Volumes")).toHaveCount(2);
   });
 
-  test("puts the search and sort row above the tabs", async ({ page }) => {
+  test("puts the search and sort buttons above the tabs", async ({ page }) => {
     await openSeries(page);
 
     const [tabs, search] = await Promise.all([
       boxOf(kinds(page)),
-      boxOf(page.getByRole("searchbox", { name: "Find a book" })),
+      boxOf(page.getByRole("button", { name: "Find a book" })),
     ]);
 
     expect(search.y + search.height).toBeLessThanOrEqual(tabs.y);
@@ -420,6 +420,7 @@ test.describe("a series' section tabs on an iPhone", { tag: "@native" }, () => {
   }) => {
     await openSeries(page);
 
+    await page.getByRole("button", { name: "Find a book" }).click();
     await page.getByRole("searchbox", { name: "Find a book" }).fill("zzz");
 
     await expect(covers(page, "Volumes")).toHaveCount(0);

@@ -42,6 +42,7 @@
   import { numberedSections, sectionHeading } from "./section-heading";
   import { tabWords } from "./section-names";
   import { showsSectionNotes } from "./section-note";
+  import SectionCountLine from "./SectionCountLine.svelte";
   import SectionHeading from "./SectionHeading.svelte";
   import type { ListedBooks } from "./listed-books";
   import SectionListingChoices from "./SectionListingChoices.svelte";
@@ -97,6 +98,7 @@
   });
   const tabsLook = $derived(sectionTabsLook(screen.platform, screen.width));
   const hasHeading = $derived(hasSectionHeading(kinds, screen));
+  const countsOverCovers = $derived(tabsLook.controls === "countLine");
   const headingId = $props.id();
   const findFieldId = `${headingId}-find`;
   const namedLastVolume = $derived(usesStandIns ? null : lastVolume);
@@ -108,7 +110,10 @@
     readCount,
   });
   const tabs = $derived(
-    sectionTabs(hasHeading ? numberedSections(headed) : sections, screen),
+    sectionTabs(
+      hasHeading || countsOverCovers ? numberedSections(headed) : sections,
+      screen,
+    ),
   );
   const section = $derived(shownSection(listing, kinds));
   const view = $derived(sectionView(listing, kinds, screen));
@@ -131,6 +136,9 @@
   let findButton = $state<HTMLButtonElement | null>(null);
   const headedSection = $derived(
     sections.find((shown) => shown.section === section),
+  );
+  const isFindingUnderCount = $derived(
+    pageView.isFindingBooks || pageView.bookSearch !== "",
   );
   let staleList = $state.raw<ListState<SeriesBook>>();
   let readFor: string | undefined;
@@ -182,6 +190,7 @@
     search: pageView.bookSearch,
     onSearch: (typed: string) => {
       holdPanelWhileSearching(typed);
+      pageView.isFindingBooks ||= countsOverCovers;
       pageView.bookSearch = typed;
       if (books?.list.kind === "loaded" && !books.list.isComplete) {
         void books.loadAll();
@@ -234,6 +243,10 @@
     children: booksWithControls,
     phone: phoneOf(screen.platform, screen.width),
     onClearSearch: () => {
+      if (countsOverCovers) {
+        void closeSearch();
+        return;
+      }
       pageView.bookSearch = "";
       pageView.heldBooksHeight = undefined;
     },
@@ -318,6 +331,22 @@
   />
 {/snippet}
 
+{#snippet countLine(shown: SeriesSection)}
+  <SectionCountLine
+    bind:findButton
+    bind:findField
+    heading={sectionHeading(shown.section, headed)}
+    {...choices}
+    isFinding={isFindingUnderCount}
+    onFind={() => {
+      void (isFindingUnderCount ? closeSearch() : toggleFinding());
+    }}
+    onCloseSearch={() => {
+      void closeSearch();
+    }}
+  />
+{/snippet}
+
 {#snippet findingField()}
   <div class="flex">
     <BookSearchBar
@@ -356,8 +385,8 @@
     <div class={tabsLook.row}>
       {#if hasHeading && headedSection !== undefined}
         {@render headingRow(headedSection)}
-      {:else if tabsLook.controls === "choicesFirst" && view === "covers"}
-        <SectionListingChoices {...choices} />
+      {:else if countsOverCovers && view === "covers" && headedSection !== undefined}
+        {@render countLine(headedSection)}
       {/if}
       <TabsList aria-label={m.series_sections()} class={tabsLook.list}>
         {#each tabs as tab (tab.section)}
@@ -400,6 +429,11 @@
         {@render findingField()}
       {/if}
     </div>
+    <SectionPanel {...panel} />
+  </div>
+{:else if countsOverCovers && view === "covers" && headedSection !== undefined}
+  <div class={tabsLook.row}>
+    {@render countLine(headedSection)}
     <SectionPanel {...panel} />
   </div>
 {:else}

@@ -2,7 +2,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import { isPhone } from "#lib/page/platform.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 
-export type SectionControls = "choicesFirst" | "choicesAfter" | "heading";
+export type SectionControls = "countLine" | "choicesAfter" | "heading";
 
 export interface SectionTabsLook {
   readonly row: string;
@@ -26,10 +26,10 @@ const ANDROID_PHONE_LOOK: SectionTabsLook = {
 };
 
 const IPHONE_LOOK: SectionTabsLook = {
-  row: "flex flex-col gap-sm",
+  row: "flex flex-col gap-label",
   list: "",
   stack: "flex flex-col gap-lg",
-  controls: "choicesFirst",
+  controls: "countLine",
 };
 
 export function sectionTabsLook(
