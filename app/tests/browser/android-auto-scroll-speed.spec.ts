@@ -150,39 +150,43 @@ test.describe(
       await expect(speed).toContainText("Saved for every series.");
     });
 
-    test("keeps Faster on an Android tablet's toolbar to a series with no speed of its own", async ({
-      page,
-    }) => {
-      await page.setViewportSize(ANDROID_TABLET);
-      await openStrip(page, { shared: 3 });
-      await page.getByRole("button", { name: "Show the controls" }).click();
-      await pressControl(
-        page.getByRole("button", { name: "Start auto scroll" }),
-      );
-      const bar = page.getByRole("region", { name: "Auto scroll" });
+    for (const { own, speeds, shown } of [
+      { own: "no speed of its own", speeds: { shared: 3 }, shown: 3 },
+      { own: "its own speed", speeds: { shared: 3, series: 5 }, shown: 5 },
+    ]) {
+      test(`changes the speed from an Android tablet's toolbar for this series only when it has ${own}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(ANDROID_TABLET);
+        await openStrip(page, speeds);
+        await page.getByRole("button", { name: "Show the controls" }).click();
+        await pressControl(
+          page.getByRole("button", { name: "Start auto scroll" }),
+        );
+        const bar = page.getByRole("toolbar", { name: "Auto scroll" });
 
-      await bar.getByRole("button", { name: "Faster" }).click();
+        await bar
+          .getByRole("button", {
+            name: `Auto scroll speed, ${String(shown)} screens a minute`,
+          })
+          .click();
+        const speed = page.getByRole("dialog", { name: "Auto scroll speed" });
+        await speed.getByRole("slider", { name: "Screens a minute" }).focus();
+        await page.keyboard.press("ArrowRight");
 
-      await expect(bar).toContainText("4 screens a minute");
-      expect(await storedSpeeds(page)).toEqual({ shared: 3, series: 4 });
-    });
-
-    test("keeps Faster on an Android tablet's toolbar to this series' own speed", async ({
-      page,
-    }) => {
-      await page.setViewportSize(ANDROID_TABLET);
-      await openStrip(page, { shared: 3, series: 5 });
-      await page.getByRole("button", { name: "Show the controls" }).click();
-      await pressControl(
-        page.getByRole("button", { name: "Start auto scroll" }),
-      );
-      const bar = page.getByRole("region", { name: "Auto scroll" });
-
-      await bar.getByRole("button", { name: "Faster" }).click();
-
-      await expect(bar).toContainText("6 screens a minute");
-      expect(await storedSpeeds(page)).toEqual({ shared: 3, series: 6 });
-    });
+        await expect(speed).toContainText(
+          `Screens a minute: ${String(shown + 1)}`,
+        );
+        expect(await storedSpeeds(page)).toEqual({
+          shared: 3,
+          series: shown + 1,
+        });
+        await page.goBack();
+        await expect(bar).toContainText(
+          `${String(shown + 1)} screens a minute`,
+        );
+      });
+    }
 
     for (const colorScheme of ["light", "dark"] as const) {
       test(`has no accessibility violations with the speed showing in the ${colorScheme} theme`, async ({
