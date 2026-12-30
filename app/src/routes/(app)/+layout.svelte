@@ -84,6 +84,7 @@
   import { QuickOpenState } from "#lib/search/quick-open-state.svelte.ts";
   import { shownBackLink } from "#lib/navigation/back-link.ts";
   import { paneFoldQuery, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { ThisDevice } from "#lib/page/this-device.svelte.ts";
   import {
     hasTopTabBar,
     isPhone,
@@ -92,7 +93,6 @@
     usesCommandKey,
   } from "#lib/page/platform.ts";
   import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
-  import { deviceWordOf } from "#lib/storage/device.ts";
   import LowSpaceNotice from "#lib/storage/LowSpaceNotice.svelte";
   import { type Shortcut, shortcut } from "#lib/shortcut.ts";
   import {
@@ -201,6 +201,7 @@
   );
 
   const width = new WindowWidth();
+  const device = new ThisDevice();
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isPaneCompact = new MediaQuery(
     paneFoldQuery(untrack(() => data.appInfo.platform)),
@@ -230,7 +231,7 @@
   );
   const wordingContext = $derived({
     usesStandIns: screenshotMode.isOn,
-    device: deviceWordOf(data.appInfo.platform, width.current),
+    device: device.word,
   });
 
   function fix(problem: Problem): void {

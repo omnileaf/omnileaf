@@ -4,8 +4,8 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { getNotices, type Notice } from "#lib/notices/notices.ts";
+  import type { DeviceWord } from "#lib/page/this-device.svelte.ts";
 
-  import type { DeviceWord } from "./device";
   import { lowSpaceNotice } from "./low-space-notice";
   import type { StorageCheck } from "./storage-check.svelte";
 
