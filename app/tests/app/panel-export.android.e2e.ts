@@ -26,7 +26,7 @@ import { openFromTheLauncher } from "./icon-action-intent.ts";
 import { pushNoisyPage } from "./noisy-page.ts";
 import { isPageCovered, waitForAppFocus } from "./recents.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
-import { pollUntil, xpath } from "./webdriver.ts";
+import { pollUntil, untilScriptAnswers, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
 const SHARE_LIFETIME_S = 300;
@@ -176,11 +176,13 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     await call("set_screenshot_mode", { on: false });
     await pollUntil(
       async () => {
-        if ((await appSession().run(IN_THE_READER)) !== true) {
-          return true;
+        const isReading = await untilScriptAnswers(() =>
+          appSession().run(IN_THE_READER),
+        );
+        if (isReading === true) {
+          await pressKey(BACK_KEY);
         }
-        await pressKey(BACK_KEY);
-        return undefined;
+        return isReading === false ? true : undefined;
       },
       SYSTEM_TIMEOUT_MS,
       "out of the reader",
