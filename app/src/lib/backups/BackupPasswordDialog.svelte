@@ -7,6 +7,7 @@
   import {
     ACCENT_CONFIRM_FILL,
     alertLook,
+    ANDROID_FIELD_DIALOG,
     CONTENT_DIALOG_PANEL,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -47,7 +48,12 @@
   const FIELD =
     "android:max-medium:inline-android-dialog-field android:max-medium:min-inline-full android:max-medium:max-inline-full";
   const look = alertLook(currentPlatform());
-  const panel = cn(CONTENT_DIALOG_PANEL, look.surface, "overflow-y-auto");
+  const panel = cn(
+    CONTENT_DIALOG_PANEL,
+    look.surface,
+    ANDROID_FIELD_DIALOG,
+    "overflow-y-auto",
+  );
   const fieldId = $props.id();
   const problemId = `${fieldId}-problem`;
 
@@ -113,7 +119,7 @@
       {m.backups_password_title()}
     </DialogTitle>
     <div class={cn("flex flex-col gap-lg", look.body)}>
-      <div class="flex flex-col gap-sm android:max-medium:gap-none">
+      <div class="flex flex-col gap-sm android:gap-none">
         <OutlinedField
           label={m.backups_password()}
           labelFor={fieldId}
@@ -146,7 +152,7 @@
         <p
           id={problemId}
           aria-live="polite"
-          class="text-footnote text-danger empty:hidden android:max-medium:px-lg android:max-medium:pbs-xs android:max-medium:text-native-group-footer/native-group-footer android:max-medium:tracking-native-group-footer"
+          class="text-footnote text-danger empty:hidden android:px-lg android:pbs-xs android:text-native-group-footer/native-group-footer android:tracking-native-group-footer"
         >
           {#if problem !== undefined}
             {PROBLEMS[problem]()}
@@ -174,7 +180,7 @@
               class={cn(
                 ACCENT_CONFIRM_FILL,
                 look.confirm,
-                "aria-disabled:opacity-60 android:max-medium:aria-disabled:text-native-on-control-disabled android:max-medium:aria-disabled:opacity-100",
+                "aria-disabled:opacity-60 android:aria-disabled:text-native-on-control-disabled android:aria-disabled:opacity-100",
               )}
               aria-disabled={typed === "" || undefined}
               isBusy={isOpening}

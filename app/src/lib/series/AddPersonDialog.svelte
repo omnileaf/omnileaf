@@ -6,6 +6,7 @@
   import {
     ACCENT_CONFIRM_FILL,
     alertLook,
+    ANDROID_FIELD_DIALOG,
     CONTENT_DIALOG_PANEL,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -32,7 +33,7 @@
   import { withPersonAdded } from "./person-chips.ts";
 
   const CONFIRM_LOOK =
-    "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:max-medium:aria-disabled:text-native-on-control-disabled android:max-medium:aria-disabled:opacity-100";
+    "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:aria-disabled:text-native-on-control-disabled android:aria-disabled:opacity-100";
   const FIELD =
     "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:px-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
   const IOS_PHONE_SELECT =
@@ -108,9 +109,19 @@
   }
 >
   <ModalContent
-    wideClass={cn(CONTENT_DIALOG_PANEL, look.surface, ANDROID_PANEL)}
+    wideClass={cn(
+      CONTENT_DIALOG_PANEL,
+      look.surface,
+      ANDROID_FIELD_DIALOG,
+      ANDROID_PANEL,
+    )}
     phoneLook="dialog"
-    phoneClass={cn(CONTENT_DIALOG_PANEL, look.surface, ANDROID_PANEL)}
+    phoneClass={cn(
+      CONTENT_DIALOG_PANEL,
+      look.surface,
+      ANDROID_FIELD_DIALOG,
+      ANDROID_PANEL,
+    )}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
     onDismiss={() => {
