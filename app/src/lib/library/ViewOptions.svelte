@@ -13,6 +13,7 @@
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { MEDIUM_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -54,6 +55,7 @@
   const isWide = new MediaQuery(MEDIUM_QUERY);
   const platform = currentPlatform();
   const isIos = platform === "ios";
+  const device = new ThisDevice();
   const width = new WindowWidth();
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
@@ -193,7 +195,9 @@
         <Dialog.Description
           class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
         >
-          {m.library_view_kept_phone()}
+          {device.word === "tablet"
+            ? m.library_view_kept_tablet()
+            : m.library_view_kept_phone()}
         </Dialog.Description>
       {:else}
         <div class="flex items-center gap-md px-sheet-inline pbs-sheet-gap">
