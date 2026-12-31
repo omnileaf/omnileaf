@@ -16,7 +16,11 @@
   } from "#lib/ipc/bindings.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
-  import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    isPhoneOnItsSide,
+    TABLET_QUERY,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
@@ -85,6 +89,7 @@
   const isIos = platform === "ios";
   const isTablet = new MediaQuery(TABLET_QUERY);
   const opensAsPopover = $derived(isIos && isTablet.current);
+  const footScrolls = $derived(isIos && isPhoneOnItsSide(platform));
   const panel = viewPanelLook(platform);
   const opener = $derived(showsButton ? button : returnFocusTo);
   const isMac = platform === "macos";
@@ -143,6 +148,46 @@
     opener?.focus({ preventScroll: true });
   }
 </script>
+
+{#snippet phoneFoot()}
+  <div
+    class={isAndroidPhone
+      ? [
+          ANDROID_FILTER_SHEET.foot,
+          scrollRules.below && ANDROID_FILTER_SHEET.rule,
+        ]
+      : isIos
+        ? "px-lg pbs-sm pbe-sheet-bottom"
+        : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom"}
+    {@attach marksActionRow}
+  >
+    <p role="status" class="sr-only">
+      {#if matching !== undefined}
+        {m.library_series_match({ count: matching })}
+      {/if}
+    </p>
+    {#if isIos || isAndroidPhone}
+      <Button
+        type="button"
+        variant="primary"
+        size="large"
+        class="inline-full"
+        onclick={close}
+      >
+        {showLabel}
+      </Button>
+    {:else}
+      <Button
+        type="button"
+        look="filled"
+        class="rounded-control text-body font-semibold inline-full min-block-touch-target"
+        onclick={close}
+      >
+        {showLabel}
+      </Button>
+    {/if}
+  </div>
+{/snippet}
 
 {#if showsButton}
   <Tooltip
@@ -420,44 +465,13 @@
               groups={isIos ? GROUPED_GROUP_LOOK : undefined}
             />
             <NoticeRoom />
-          </div>
-          <div
-            class={isAndroidPhone
-              ? [
-                  ANDROID_FILTER_SHEET.foot,
-                  scrollRules.below && ANDROID_FILTER_SHEET.rule,
-                ]
-              : isIos
-                ? "px-lg pbs-sm pbe-sheet-bottom"
-                : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom"}
-            {@attach marksActionRow}
-          >
-            <p role="status" class="sr-only">
-              {#if matching !== undefined}
-                {m.library_series_match({ count: matching })}
-              {/if}
-            </p>
-            {#if isIos || isAndroidPhone}
-              <Button
-                type="button"
-                variant="primary"
-                size="large"
-                class="inline-full"
-                onclick={close}
-              >
-                {showLabel}
-              </Button>
-            {:else}
-              <Button
-                type="button"
-                look="filled"
-                class="rounded-control text-body font-semibold inline-full min-block-touch-target"
-                onclick={close}
-              >
-                {showLabel}
-              </Button>
+            {#if footScrolls}
+              {@render phoneFoot()}
             {/if}
           </div>
+          {#if !footScrolls}
+            {@render phoneFoot()}
+          {/if}
         {/if}
       {/snippet}
     </ModalContent>
