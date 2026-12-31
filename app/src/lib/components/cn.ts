@@ -452,6 +452,7 @@ export const TOKEN_THEME = {
     "ios-folder-separator",
     "ios-folder-separator-native",
     "ios-separator",
+    "ios-small-icon",
     "key",
     "key-hints",
     "keyboard",

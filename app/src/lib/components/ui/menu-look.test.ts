@@ -295,7 +295,7 @@ test.each(ANDROID_SCREENS)(
 
 test.each<[Platform, typeof PHONE, number]>([
   ["android", PHONE, 20],
-  ["ios", PHONE, 16],
+  ["ios", PHONE, 17],
   ["android", TABLET, 20],
   ["ios", TABLET, 16],
 ])(

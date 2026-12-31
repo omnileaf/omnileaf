@@ -40,12 +40,15 @@ const IOS_LOOK: MenuLook = {
   ...TODAYS_LOOK,
   surface:
     "max-medium:rounded-native-menu max-medium:border-0 max-medium:bg-native-menu max-medium:px-native-menu-inline max-medium:py-native-menu-block max-medium:text-native-on-menu max-medium:shadow-native-menu-lift max-medium:inset-ring max-medium:inset-ring-glass-edge max-medium:backdrop-saturate-120",
-  item: "max-medium:rounded-native-menu-item max-medium:px-native-menu-item-inline max-medium:text-native-row-title max-medium:leading-native-row-title max-medium:font-native-row-title max-medium:tracking-native-row-title max-medium:min-block-native-menu-item max-medium:first:rounded-t-native-menu-item-end max-medium:last:rounded-b-native-menu-item-end max-medium:[[role=separator]+&]:rounded-t-native-menu-item-end max-medium:[&:has(+[role=separator])]:rounded-b-native-menu-item-end max-medium:data-highlighted:bg-native-row-pressed max-medium:data-highlighted:text-native-on-menu data-disabled:text-native-on-menu-disabled aria-disabled:text-native-on-menu-disabled",
+  item: "max-medium:gap-lg max-medium:rounded-native-menu-item max-medium:px-native-menu-item-inline max-medium:text-native-row-title max-medium:leading-native-row-title max-medium:font-native-row-title max-medium:tracking-native-row-title max-medium:min-block-native-menu-item max-medium:first:rounded-t-native-menu-item-end max-medium:last:rounded-b-native-menu-item-end max-medium:[[role=separator]+&]:rounded-t-native-menu-item-end max-medium:[&:has(+[role=separator])]:rounded-b-native-menu-item-end max-medium:data-highlighted:bg-native-row-pressed max-medium:data-highlighted:text-native-on-menu data-disabled:text-native-on-menu-disabled aria-disabled:text-native-on-menu-disabled",
+  leadingIcon:
+    "max-medium:[&>:is(svg,[data-icon]):first-child]:block-ios-small-icon max-medium:[&>:is(svg,[data-icon]):first-child]:inline-ios-small-icon",
   dangerItem:
     "max-medium:text-native-on-button-destructive max-medium:data-highlighted:text-native-on-button-destructive",
   chosenItem:
     "max-medium:data-[state=checked]:rounded-native-menu-item-end max-medium:data-[state=checked]:bg-native-menu-chosen max-medium:data-[state=checked]:text-native-on-menu-chosen max-medium:data-[state=checked]:data-highlighted:tint-native-row-pressed data-disabled:data-[state=checked]:text-native-on-menu-disabled",
-  check: "max-medium:order-first",
+  check:
+    "max-medium:order-first max-medium:block-ios-small-icon max-medium:inline-ios-small-icon",
   rule: "max-medium:mx-native-menu-rule-inline max-medium:my-native-menu-rule-block max-medium:border-native-menu-rule",
 };
 

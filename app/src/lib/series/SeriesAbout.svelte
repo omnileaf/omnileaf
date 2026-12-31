@@ -97,8 +97,9 @@
     ios: {
       plate: "row-rules overflow-hidden rounded-native-group bg-native-group",
       holdsDetails: true,
-      lead: "",
-      chevron: "text-muted",
+      lead: "ios:max-medium:inline-native-row-lead",
+      chevron:
+        "text-muted ios:max-medium:block-ios-small-icon ios:max-medium:inline-ios-small-icon",
       closed: "chevron-right",
       open: "chevron-down",
     },
