@@ -2,6 +2,7 @@ import { on } from "svelte/events";
 
 import { returnedTile, tileHref, tileScope } from "./library-tile";
 
+import { pagePartsOf } from "#lib/page/page-parts.ts";
 import { shownScaleOf } from "#lib/page/shown-scale.ts";
 
 const USER_INPUTS = ["pointerdown", "wheel", "keydown"] as const;
@@ -51,7 +52,7 @@ export function holdWhileContentResizes(
     onStop();
   }
 
-  for (const content of screen.children) {
+  for (const content of pagePartsOf(screen)) {
     observer.observe(content);
   }
   holds.set(screen, stop);

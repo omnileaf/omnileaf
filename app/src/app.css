@@ -1691,6 +1691,10 @@
     --spacing-sidebar-row-inline: 0.75rem;
     --spacing-sidebar-row-gap: 0.625rem;
     --spacing-settings-list: 14.5rem;
+
+    @variant large {
+      --spacing-docked-panel: 23rem;
+    }
   }
 }
 
@@ -3024,6 +3028,13 @@
 
 @utility grid-cols-docked-panel {
   grid-template-columns: minmax(0, 1fr) var(--spacing-docked-panel);
+}
+
+/* Keeps four covers in a row beside a docked panel in the window's first size. */
+@utility covers-fit-beside-panel {
+  @variant large {
+    --spacing-cover-fit: 8.25rem;
+  }
 }
 
 @utility inset-bs-under-toolbar {

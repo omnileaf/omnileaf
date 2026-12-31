@@ -838,7 +838,8 @@
     }),
   );
   const isDocked = $derived(docksFilter && isFilterOpen);
-  const isGridBesidePanel = $derived(isDocked && !isMac);
+  const isGridBesidePanel = $derived(isDocked && !isMac && !isLinux);
+  const isPageBesidePanel = $derived(isDocked && isLinux);
 
   function closeFilterPanel(): void {
     isFilterOpen = false;
@@ -2024,7 +2025,7 @@
 {/snippet}
 
 {#snippet activeFilters()}
-  {#if hasBooks && chosenListing !== undefined && isListingFiltered && !isDocked && (!selection.isSelecting || keepsHeadRoom || isLinux)}
+  {#if hasBooks && chosenListing !== undefined && isListingFiltered && (!isDocked || isLinux) && (!selection.isSelecting || keepsHeadRoom || isLinux)}
     <ActiveFilters
       listing={chosenListing}
       {tagName}
@@ -2033,10 +2034,29 @@
       onChoose={chooseListing}
       onMore={() => {
         isCountWanted = true;
+        if (isDocked) {
+          document
+            .getElementById(FILTER_PANEL_ID)
+            ?.querySelector("h2")
+            ?.focus();
+        }
         isFilterOpen = true;
       }}
     />
   {/if}
+{/snippet}
+
+{#snippet filterPanel(listing: LibraryListing)}
+  <FilterPanel
+    id={FILTER_PANEL_ID}
+    choices={filterChoices}
+    {tagName}
+    {listing}
+    matching={seriesCount.count}
+    headHeight={isPageBesidePanel ? 0 : headHeight}
+    onChoose={chooseListing}
+    onClose={closeFilterPanel}
+  />
 {/snippet}
 
 {#snippet shownCount()}
@@ -2261,350 +2281,374 @@
 {:else}
   {@render libraryHeading()}
 {/if}
-{#if offersUpdateCheck(data.appInfo) && updateCheck.shownRelease !== undefined && hasBooks && (!selection.isSelecting || isLinux)}
-  <UpdateBanner
-    checking={updateCheck}
-    release={updateCheck.shownRelease}
-    class="mbe-sm android:max-medium:mbs-sm android:max-medium:mbe-none"
-  />
-{/if}
-{#if pinsHead && !isIpad}
-  <div aria-hidden="true" {@attach watchHeadReachBar}></div>
-{/if}
-<div
-  bind:offsetHeight={headHeight}
-  data-library-head
-  inert={keepsHeadRoom}
-  aria-hidden={keepsHeadRoom || undefined}
-  class={[
-    keepsHeadRoom && "opacity-38",
-    showsCategoryRow && "ios:max-medium:-mbe-lg",
-    drawsCoversUp && "-mbe-sm",
-    "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
-    pinnedRow !== undefined && [
-      ANDROID_PINNED_HEAD.row,
-      ANDROID_PINNED_HEAD.surface[pinnedRow],
-    ],
-    pinsHead && isIpad && IPAD_PINNED_HEAD.row,
-  ]}
-  style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
->
-  {#if showsCategoryRow}
-    <CategoryTabs
-      arranged={shownTabs}
-      chosen={chosenTabKey}
-      onChoose={tapTab}
+{#snippet libraryPage()}
+  {#if offersUpdateCheck(data.appInfo) && updateCheck.shownRelease !== undefined && hasBooks && (!selection.isSelecting || isLinux)}
+    <UpdateBanner
+      checking={updateCheck}
+      release={updateCheck.shownRelease}
+      class="mbe-sm android:max-medium:mbs-sm android:max-medium:mbe-none"
     />
-  {:else if reservesTabRow}
-    <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
   {/if}
-  {#if !setsFiltersBelowHead}
+  {#if pinsHead && !isIpad}
+    <div aria-hidden="true" {@attach watchHeadReachBar}></div>
+  {/if}
+  <div
+    bind:offsetHeight={headHeight}
+    data-library-head
+    inert={keepsHeadRoom}
+    aria-hidden={keepsHeadRoom || undefined}
+    class={[
+      keepsHeadRoom && "opacity-38",
+      showsCategoryRow && "ios:max-medium:-mbe-lg",
+      drawsCoversUp && "-mbe-sm",
+      "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
+      pinnedRow !== undefined && [
+        ANDROID_PINNED_HEAD.row,
+        ANDROID_PINNED_HEAD.surface[pinnedRow],
+      ],
+      pinsHead && isIpad && IPAD_PINNED_HEAD.row,
+    ]}
+    style:--folding-bar={pinsHead
+      ? `${String(foldingBar.height)}px`
+      : undefined}
+  >
+    {#if showsCategoryRow}
+      <CategoryTabs
+        arranged={shownTabs}
+        chosen={chosenTabKey}
+        onChoose={tapTab}
+      />
+    {:else if reservesTabRow}
+      <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
+    {/if}
+    {#if !setsFiltersBelowHead}
+      {@render activeFilters()}
+    {/if}
+  </div>
+  {#if setsFiltersBelowHead}
     {@render activeFilters()}
   {/if}
-</div>
-{#if setsFiltersBelowHead}
-  {@render activeFilters()}
-{/if}
-<div
-  class={[
-    isGridBesidePanel
-      ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
-      : "flex flex-1 flex-col",
-    pinsHead && ANDROID_PINNED_HEAD.clearedBelow,
-  ]}
-  style:--pinned-head-bottom={pinsHead
-    ? `${String(foldingBar.height + headHeight)}px`
-    : undefined}
->
   <div
-    bind:this={coversArea}
-    {@attach offersTabs &&
-      !selection.isSelecting &&
-      swipesBetweenTabs({
-        onHold: () => {
-          tabArrival.stop();
-          coversMakeWay.stop();
-        },
-        onSwipe: swipeTab,
-        canStep: (step) => tabBeside(step) !== undefined,
-        settlesSmoothly: () =>
-          pagesBesideChosen > 0 && animations.moves("navigation"),
-        track: () => pagerPlace.track,
-        stride: PAGE_STRIDE,
-      })}
     class={[
-      "flex flex-1 flex-col",
-      offersTabs && "touch-pan-y",
-      isGridBesidePanel && "pe-page-end pbe-page-bottom min-inline-none",
+      isGridBesidePanel
+        ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
+        : "flex flex-1 flex-col",
+      pinsHead && ANDROID_PINNED_HEAD.clearedBelow,
     ]}
+    style:--pinned-head-bottom={pinsHead
+      ? `${String(foldingBar.height + headHeight)}px`
+      : undefined}
   >
-    <LibraryReadingOrderOffer
-      {adding}
-      usesStandIns={screenshotMode.isOn}
-      returnsBeforeCovers={libraryReturn.wasLeft && returnedTo === undefined}
-      focusAfter={returnFocusFromNotice}
-    />
-    {#if showsFolderCards}
-      {@render folderCards()}
-    {/if}
-    {#if isEmpty && !saysEmpty}
-      <FolderNotice
-        class="mbs-sm"
+    <div
+      bind:this={coversArea}
+      {@attach offersTabs &&
+        !selection.isSelecting &&
+        swipesBetweenTabs({
+          onHold: () => {
+            tabArrival.stop();
+            coversMakeWay.stop();
+          },
+          onSwipe: swipeTab,
+          canStep: (step) => tabBeside(step) !== undefined,
+          settlesSmoothly: () =>
+            pagesBesideChosen > 0 && animations.moves("navigation"),
+          track: () => pagerPlace.track,
+          stride: PAGE_STRIDE,
+        })}
+      class={[
+        "flex flex-1 flex-col",
+        offersTabs && "touch-pan-y",
+        isGridBesidePanel && "pe-page-end pbe-page-bottom min-inline-none",
+      ]}
+    >
+      <LibraryReadingOrderOffer
         {adding}
         usesStandIns={screenshotMode.isOn}
-        onDismissed={returnFocusFromNotice}
+        returnsBeforeCovers={libraryReturn.wasLeft && returnedTo === undefined}
+        focusAfter={returnFocusFromNotice}
       />
-      {#if !hasAskedForFolders}
+      {#if showsFolderCards}
+        {@render folderCards()}
+      {/if}
+      {#if isEmpty && !saysEmpty}
+        <FolderNotice
+          class="mbs-sm"
+          {adding}
+          usesStandIns={screenshotMode.isOn}
+          onDismissed={returnFocusFromNotice}
+        />
+        {#if !hasAskedForFolders}
+          <div class={coversGap}>
+            {@render loadingCovers()}
+          </div>
+        {/if}
+      {:else if isEmpty}
+        <EmptyState
+          icon={FolderOpen}
+          iosIcon="folder"
+          title={m.library_empty()}
+          body={m.library_empty_body()}
+          class={LIBRARY_EMPTY_STATE}
+        >
+          <div
+            class="{EMPTY_ACTION_GAP} flex flex-col items-center gap-md max-inline-prose"
+          >
+            <AddFolderButton
+              bind:element={emptyAddFolder}
+              {adding}
+              placement="empty-state"
+            />
+            <FolderNotice
+              {adding}
+              usesStandIns={screenshotMode.isOn}
+              onDismissed={returnFocusFromNotice}
+            />
+          </div>
+        </EmptyState>
+      {:else if library.list.kind === "loading" && !keepsLoadingPager}
         <div class={coversGap}>
           {@render loadingCovers()}
         </div>
-      {/if}
-    {:else if isEmpty}
-      <EmptyState
-        icon={FolderOpen}
-        iosIcon="folder"
-        title={m.library_empty()}
-        body={m.library_empty_body()}
-        class={LIBRARY_EMPTY_STATE}
-      >
-        <div
-          class="{EMPTY_ACTION_GAP} flex flex-col items-center gap-md max-inline-prose"
+      {:else if library.list.kind === "failed"}
+        <EmptyState
+          icon={CircleAlert}
+          iosIcon="circle-alert"
+          title={m.library_series_failed()}
+          body={m.library_unchanged()}
+          role="alert"
+          class={LIBRARY_EMPTY_STATE}
         >
-          <AddFolderButton
-            bind:element={emptyAddFolder}
-            {adding}
-            placement="empty-state"
-          />
-          <FolderNotice
-            {adding}
-            usesStandIns={screenshotMode.isOn}
-            onDismissed={returnFocusFromNotice}
-          />
-        </div>
-      </EmptyState>
-    {:else if library.list.kind === "loading" && !keepsLoadingPager}
-      <div class={coversGap}>
-        {@render loadingCovers()}
-      </div>
-    {:else if library.list.kind === "failed"}
-      <EmptyState
-        icon={CircleAlert}
-        iosIcon="circle-alert"
-        title={m.library_series_failed()}
-        body={m.library_unchanged()}
-        role="alert"
-        class={LIBRARY_EMPTY_STATE}
-      >
-        <Button
-          type="button"
-          {...tryAgainPhone === undefined
-            ? { look: "outline" }
-            : { variant: tryAgainPhone.variant, size: tryAgainPhone.size }}
-          class={[
-            EMPTY_ACTION_GAP,
-            "flex items-center gap-sm",
-            tryAgainPhone === undefined
-              ? "rounded-shadcn-button px-lg font-medium min-block-touch-target desktop:text-label desktop:min-block-pointer-button"
-              : tryAgainPhone.fit,
-          ]}
-          onclick={() => {
-            void library.load();
-          }}
-        >
-          {#if androidPhone.isOn}
-            <Icon name="refresh-cw" size={ANDROID_TRY_AGAIN_ICON_SIZE} />
-          {:else}
-            <RefreshCw size={TRY_AGAIN_ICON_SIZE} aria-hidden="true" />
-          {/if}
-          {m.library_try_again()}
-        </Button>
-      </EmptyState>
-    {:else}
-      <FolderNotice
-        class="mbs-sm"
-        {adding}
-        usesStandIns={screenshotMode.isOn}
-        onDismissed={returnFocusFromNotice}
-      />
-      {#if loaded !== undefined || keepsLoadingPager}
-        {#if !isPaging && tabsWithContinue.includes(chosenTabKey)}
-          {@render continueRow()}
-        {/if}
-        <div
-          class={[
-            PAGE_BLEED,
-            !isPaging &&
-              emptyCause === undefined &&
-              !opensOnPaddedGroupHead &&
-              coversGap,
-            "flex flex-1 flex-col overflow-x-clip",
-          ]}
-        >
-          <div
-            bind:this={pagerPlace.track}
-            data-pager
-            {@attach place.follow}
-            {@attach isPaging && pagerPlace.follow}
+          <Button
+            type="button"
+            {...tryAgainPhone === undefined
+              ? { look: "outline" }
+              : { variant: tryAgainPhone.variant, size: tryAgainPhone.size }}
             class={[
-              "relative flex-1",
-              (isPaging || emptyCause !== undefined) && "flex flex-col",
+              EMPTY_ACTION_GAP,
+              "flex items-center gap-sm",
+              tryAgainPhone === undefined
+                ? "rounded-shadcn-button px-lg font-medium min-block-touch-target desktop:text-label desktop:min-block-pointer-button"
+                : tryAgainPhone.fit,
+            ]}
+            onclick={() => {
+              void library.load();
+            }}
+          >
+            {#if androidPhone.isOn}
+              <Icon name="refresh-cw" size={ANDROID_TRY_AGAIN_ICON_SIZE} />
+            {:else}
+              <RefreshCw size={TRY_AGAIN_ICON_SIZE} aria-hidden="true" />
+            {/if}
+            {m.library_try_again()}
+          </Button>
+        </EmptyState>
+      {:else}
+        <FolderNotice
+          class="mbs-sm"
+          {adding}
+          usesStandIns={screenshotMode.isOn}
+          onDismissed={returnFocusFromNotice}
+        />
+        {#if loaded !== undefined || keepsLoadingPager}
+          {#if !isPaging && tabsWithContinue.includes(chosenTabKey)}
+            {@render continueRow()}
+          {/if}
+          <div
+            class={[
+              PAGE_BLEED,
+              !isPaging &&
+                emptyCause === undefined &&
+                !opensOnPaddedGroupHead &&
+                coversGap,
+              "flex flex-1 flex-col overflow-x-clip",
             ]}
           >
-            {#if isPaging}
-              {#each pagerSlots as slot (slot.key)}
-                {const isChosen = $derived(slot.offset === 0)}
-                {const cause = $derived(emptyCauseOn(slot.key))}
-                {const landingTop = $derived(
-                  isChosen
-                    ? 0
-                    : pages.scroll.landing(slot.key, {
-                        top: pagerPlace.top,
-                        room: pagerPlace.room,
-                        pageHeight: pagerPlace.heightOf(slot.key),
-                        isEmpty: cause !== undefined,
-                      }).top,
-                )}
-                <div
-                  inert={!isChosen}
-                  aria-hidden={isChosen ? undefined : "true"}
-                  data-pager-page={isChosen ? "chosen" : "beside"}
-                  data-tab-page={slot.key}
-                  class={isChosen
-                    ? "relative flex flex-1 flex-col"
-                    : "invisible absolute inset-bs-none overflow-clip block-full inline-full in-data-swiping:visible"}
-                  style:inset-inline-start={isChosen
-                    ? undefined
-                    : pagesAlong(slot.offset, PAGE_STRIDE)}
-                >
-                  <div class="flex flex-1 flex-col">
-                    <div
-                      {@attach pagerPlace.followPage(slot.key)}
-                      class={[
-                        PAGE_INSET,
-                        cause !== undefined && "flex flex-1 flex-col",
-                      ]}
-                      style:translate={isChosen
-                        ? undefined
-                        : `0 ${String(pagerPlace.shiftToLanding(landingTop))}px`}
-                      style:min-block-size={isChosen || cause === undefined
-                        ? undefined
-                        : `${String(pagerPlace.room)}px`}
-                    >
-                      {#if cause !== undefined}
-                        {@render tabEmptyState(cause)}
-                      {:else}
-                        {#if tabsWithContinue.includes(slot.key)}
-                          {@render continueRow()}
-                        {/if}
-                        <div class={coversGap}>
-                          {#if isChosen && slot.page.series.list.kind === "loaded"}
-                            <FastScroll total={seriesCount.count} {letterAt} />
+            <div
+              bind:this={pagerPlace.track}
+              data-pager
+              {@attach place.follow}
+              {@attach isPaging && pagerPlace.follow}
+              class={[
+                "relative flex-1",
+                (isPaging || emptyCause !== undefined) && "flex flex-col",
+              ]}
+            >
+              {#if isPaging}
+                {#each pagerSlots as slot (slot.key)}
+                  {const isChosen = $derived(slot.offset === 0)}
+                  {const cause = $derived(emptyCauseOn(slot.key))}
+                  {const landingTop = $derived(
+                    isChosen
+                      ? 0
+                      : pages.scroll.landing(slot.key, {
+                          top: pagerPlace.top,
+                          room: pagerPlace.room,
+                          pageHeight: pagerPlace.heightOf(slot.key),
+                          isEmpty: cause !== undefined,
+                        }).top,
+                  )}
+                  <div
+                    inert={!isChosen}
+                    aria-hidden={isChosen ? undefined : "true"}
+                    data-pager-page={isChosen ? "chosen" : "beside"}
+                    data-tab-page={slot.key}
+                    class={isChosen
+                      ? "relative flex flex-1 flex-col"
+                      : "invisible absolute inset-bs-none overflow-clip block-full inline-full in-data-swiping:visible"}
+                    style:inset-inline-start={isChosen
+                      ? undefined
+                      : pagesAlong(slot.offset, PAGE_STRIDE)}
+                  >
+                    <div class="flex flex-1 flex-col">
+                      <div
+                        {@attach pagerPlace.followPage(slot.key)}
+                        class={[
+                          PAGE_INSET,
+                          cause !== undefined && "flex flex-1 flex-col",
+                        ]}
+                        style:translate={isChosen
+                          ? undefined
+                          : `0 ${String(pagerPlace.shiftToLanding(landingTop))}px`}
+                        style:min-block-size={isChosen || cause === undefined
+                          ? undefined
+                          : `${String(pagerPlace.room)}px`}
+                      >
+                        {#if cause !== undefined}
+                          {@render tabEmptyState(cause)}
+                        {:else}
+                          {#if tabsWithContinue.includes(slot.key)}
+                            {@render continueRow()}
                           {/if}
-                          {@render seriesGrid(
-                            slot.page,
-                            isChosen ? covers : besideCovers,
-                          )}
-                        </div>
-                      {/if}
+                          <div class={coversGap}>
+                            {#if isChosen && slot.page.series.list.kind === "loaded"}
+                              <FastScroll
+                                total={seriesCount.count}
+                                {letterAt}
+                              />
+                            {/if}
+                            {@render seriesGrid(
+                              slot.page,
+                              isChosen ? covers : besideCovers,
+                            )}
+                          </div>
+                        {/if}
+                      </div>
                     </div>
                   </div>
-                </div>
-              {/each}
-            {:else if emptyCause !== undefined}
-              <div class={[PAGE_INSET, "flex flex-1 flex-col"]}>
-                {@render tabEmptyState(emptyCause)}
-              </div>
-            {:else if groups.length > 0}
-              <div
-                class={[
-                  PAGE_INSET,
-                  "flex flex-col gap-xl android:max-medium:gap-sm",
-                ]}
-              >
-                {#each groups as group (group.key)}
-                  <SeriesGroup
-                    groupKey={group.key}
-                    name={group.name}
-                    followsContinueRow={tabsWithContinue.includes(chosenTabKey)}
-                    creator={group.creator}
-                    pointer={group.pointer}
-                    section={group.section}
-                    {listedBy}
-                    listSeries={group.listSeries}
-                    countSeries={group.countSeries}
-                    {listed}
-                    {libraryChanges}
-                    untilMovable={untilCoversMayMove}
-                    {covers}
-                    kept={keptSections.takeGroup(group.key)}
-                    keeps={(keep: KeepGroup) =>
-                      groupKeepers.add(group.key, keep)}
-                  />
                 {/each}
-              </div>
-            {:else}
-              <div class={PAGE_INSET} data-tab-page={chosenTabKey}>
-                <FastScroll total={seriesCount.count} {letterAt} />
-                {@render seriesGrid(chosenPage, covers)}
-              </div>
-            {/if}
+              {:else if emptyCause !== undefined}
+                <div class={[PAGE_INSET, "flex flex-1 flex-col"]}>
+                  {@render tabEmptyState(emptyCause)}
+                </div>
+              {:else if groups.length > 0}
+                <div
+                  class={[
+                    PAGE_INSET,
+                    "flex flex-col gap-xl android:max-medium:gap-sm",
+                  ]}
+                >
+                  {#each groups as group (group.key)}
+                    <SeriesGroup
+                      groupKey={group.key}
+                      name={group.name}
+                      followsContinueRow={tabsWithContinue.includes(
+                        chosenTabKey,
+                      )}
+                      creator={group.creator}
+                      pointer={group.pointer}
+                      section={group.section}
+                      {listedBy}
+                      listSeries={group.listSeries}
+                      countSeries={group.countSeries}
+                      {listed}
+                      {libraryChanges}
+                      untilMovable={untilCoversMayMove}
+                      {covers}
+                      kept={keptSections.takeGroup(group.key)}
+                      keeps={(keep: KeepGroup) =>
+                        groupKeepers.add(group.key, keep)}
+                    />
+                  {/each}
+                </div>
+              {:else}
+                <div class={PAGE_INSET} data-tab-page={chosenTabKey}>
+                  <FastScroll total={seriesCount.count} {letterAt} />
+                  {@render seriesGrid(chosenPage, covers)}
+                </div>
+              {/if}
+            </div>
           </div>
-        </div>
-        {#if emptyCause === undefined && selection.isSelecting && (selection.count > 0 || isPickingOnAndroid) && !commandsOnTop && !isMac && !isLinux}
-          {#if isIos}
-            <IosSelectionActions
-              {keepsLabels}
-              reveal={revealSelectionActions}
-              isSpread={isIosPhone}
-              onLabels={labelPicked}
-              onMarkRead={markPickedRead}
-              onDelete={() => {
-                removal.ask(seriesTargets(selection.picked));
-              }}
-            />
-          {:else}
-            <LibrarySelectionActions
-              count={selection.count}
-              reveal={revealSelectionActions}
-              {keepsLabels}
-              onLabels={labelPicked}
-              onMarkRead={markPickedRead}
-              onDelete={() => {
-                removal.ask(seriesTargets(selection.picked));
-              }}
-            />
+          {#if emptyCause === undefined && selection.isSelecting && (selection.count > 0 || isPickingOnAndroid) && !commandsOnTop && !isMac && !isLinux}
+            {#if isIos}
+              <IosSelectionActions
+                {keepsLabels}
+                reveal={revealSelectionActions}
+                isSpread={isIosPhone}
+                onLabels={labelPicked}
+                onMarkRead={markPickedRead}
+                onDelete={() => {
+                  removal.ask(seriesTargets(selection.picked));
+                }}
+              />
+            {:else}
+              <LibrarySelectionActions
+                count={selection.count}
+                reveal={revealSelectionActions}
+                {keepsLabels}
+                onLabels={labelPicked}
+                onMarkRead={markPickedRead}
+                onDelete={() => {
+                  removal.ask(seriesTargets(selection.picked));
+                }}
+              />
+            {/if}
           {/if}
         {/if}
       {/if}
-    {/if}
-    {#if isLinux && selection.isSelecting && !isEmpty}
-      <LinuxSelectionBar
-        count={selection.count}
-        total={seriesCount.count ?? selection.count}
-        reveal={revealSelectionActions}
-        {keepsLabels}
-        onSelectAll={() => {
-          void wholeTab.selectAll();
-        }}
-        onLabels={labelPicked}
-        onMarkRead={markPickedRead}
-        onDelete={() => {
-          removal.ask(seriesTargets(selection.picked));
-        }}
-        onCancel={endSelecting}
-      />
+      {#if isLinux && selection.isSelecting && !isEmpty}
+        <LinuxSelectionBar
+          count={selection.count}
+          total={seriesCount.count ?? selection.count}
+          reveal={revealSelectionActions}
+          {keepsLabels}
+          onSelectAll={() => {
+            void wholeTab.selectAll();
+          }}
+          onLabels={labelPicked}
+          onMarkRead={markPickedRead}
+          onDelete={() => {
+            removal.ask(seriesTargets(selection.picked));
+          }}
+          onCancel={endSelecting}
+        />
+      {/if}
+    </div>
+    {#if isDocked && !isLinux && chosenListing !== undefined}
+      {@render filterPanel(chosenListing)}
     {/if}
   </div>
-  {#if isDocked && chosenListing !== undefined}
-    <FilterPanel
-      id={FILTER_PANEL_ID}
-      choices={filterChoices}
-      {tagName}
-      listing={chosenListing}
-      matching={seriesCount.count}
-      {headHeight}
-      onChoose={chooseListing}
-      onClose={closeFilterPanel}
-    />
-  {/if}
-</div>
+{/snippet}
+
+{#if isLinux}
+  <div
+    data-page-wrapper
+    class={isPageBesidePanel
+      ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
+      : "contents"}
+  >
+    <div
+      data-page-wrapper
+      data-beside-panel={isPageBesidePanel ? "" : undefined}
+      class={isPageBesidePanel
+        ? "flex flex-col pe-page-end pbe-page-bottom covers-fit-beside-panel min-inline-none"
+        : "contents"}
+    >
+      {@render libraryPage()}
+    </div>
+    {#if isDocked && chosenListing !== undefined}
+      {@render filterPanel(chosenListing)}
+    {/if}
+  </div>
+{:else}
+  {@render libraryPage()}
+{/if}

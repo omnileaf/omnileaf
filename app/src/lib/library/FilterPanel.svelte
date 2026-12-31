@@ -12,9 +12,14 @@
   import { m } from "#lib/paraglide/messages.js";
   import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
 
-  import { DOCKED_PANEL, MAC_INSPECTOR_PANEL } from "./filter-sheet-look";
+  import {
+    DOCKED_PANEL,
+    LINUX_DOCKED_PANEL,
+    MAC_INSPECTOR_PANEL,
+  } from "./filter-sheet-look";
   import FilterChoices from "./FilterChoices.svelte";
   import { NEW_LIBRARY_LISTING } from "./library-listing";
+  import { numberInWords } from "./number-in-words.ts";
   import { scrollRulesOf } from "./sheet-scroll-rules";
 
   const CLOSE_ICON_SIZE = 16;
@@ -41,7 +46,16 @@
 
   const titleId = $props.id();
   const isMac = currentPlatform() === "macos";
-  const look = isMac ? MAC_INSPECTOR_PANEL : DOCKED_PANEL;
+  const isLinux = currentPlatform() === "linux";
+
+  function lookHere() {
+    if (isMac) {
+      return MAC_INSPECTOR_PANEL;
+    }
+    return isLinux ? LINUX_DOCKED_PANEL : DOCKED_PANEL;
+  }
+
+  const look = lookHere();
   let isScrolled = $state(false);
 
   function followsScroll(body: HTMLElement): () => void {
@@ -116,7 +130,7 @@
   </div>
   <div
     {@attach followsScroll}
-    class="flex flex-1 flex-col overflow-y-auto px-lg pbe-lg min-block-none"
+    class="flex flex-1 flex-col overflow-y-auto px-lg pbe-lg min-block-none linux:pbs-md"
   >
     <FilterChoices
       {listing}
@@ -129,7 +143,13 @@
   <div class={["flex items-center gap-sm border-bs border-border", look.foot]}>
     <p role="status" class={look.count}>
       {#if matching !== undefined}
-        {m.library_series_match({ count: matching })}
+        {const words = $derived(m.library_series_match({ count: matching }))}
+        {#if isLinux}
+          {const parts = $derived(numberInWords(words, matching))}
+          {parts.before}<b class="font-semibold">{parts.number}</b>{parts.after}
+        {:else}
+          {words}
+        {/if}
       {/if}
     </p>
     <Button

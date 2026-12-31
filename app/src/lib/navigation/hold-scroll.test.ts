@@ -131,6 +131,26 @@ test("brings the place back once content that shrank past it grows again", async
   expect(screen.scrollTop).toBe(SHOWN_LOWER_LINK_AT);
 });
 
+test("brings the place back inside a wrapper that draws no box", async () => {
+  const { screen, upperGap } = screenShowingSeriesTwice();
+  const wrapper = document.createElement("div");
+  wrapper.dataset.pageWrapper = "";
+  wrapper.style.display = "contents";
+  wrapper.append(...screen.childNodes);
+  screen.append(wrapper);
+  screen.scrollTop = SHOWN_LOWER_LINK_AT;
+  const left = placeOf(screen, undefined);
+  stops.push(holdScrollPlace(screen, left));
+  await framesDrawn();
+
+  upperGap.style.height = "0px";
+  await framesDrawn();
+  upperGap.style.height = `${String(GAP_PX)}px`;
+  await framesDrawn();
+
+  expect(screen.scrollTop).toBe(SHOWN_LOWER_LINK_AT);
+});
+
 test("brings the place back when content shrinks past it and grows again in one go", async () => {
   const { screen, upperGap, lower } = screenShowingSeriesTwice();
   screen.scrollTop = SHOWN_LOWER_LINK_AT;
