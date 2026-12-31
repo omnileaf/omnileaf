@@ -17,7 +17,7 @@
   } from "#lib/components/ui/item/index.ts";
   import { AndroidMotion, fadeIn } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -76,6 +76,11 @@
   const android = androidListLook();
   const textScale = new TextScale();
   const wrapsWords = $derived(isNative && textScale.isLarge);
+  /** A narrow desktop window leaves a name no room beside its row's buttons. */
+  const isNarrowDesktop = $derived(
+    isPointer(platform) && width.current === "compact" && action !== undefined,
+  );
+  const stacksActions = $derived(wrapsWords || isNarrowDesktop);
   const look = $derived.by(() => {
     if (android.isOn) {
       return LOOKS.android;
@@ -128,7 +133,7 @@
 <Item
   look={android.isOn ? "row" : isNative ? "row-static" : "folder"}
   class={[
-    wrapsWords && "flex-wrap",
+    stacksActions && "flex-wrap",
     isOwnCard && "windows:py-md windows:pe-lg",
     android.isOn && "flex-wrap items-start gap-y-sm py-md",
   ]}
@@ -148,8 +153,13 @@
       </span>
       {@render words()}
     </span>
-  {:else if wrapsWords}
-    <span class="flex flex-1 items-center gap-md max-inline-full">
+  {:else if stacksActions}
+    <span
+      class={[
+        "flex items-center gap-md max-inline-full",
+        isNarrowDesktop ? "basis-full" : "flex-1",
+      ]}
+    >
       {@render media()}
       {@render words()}
     </span>
@@ -164,7 +174,7 @@
     >
       {@render action?.()}
     </span>
-  {:else if wrapsWords && action !== undefined}
+  {:else if stacksActions && action !== undefined}
     <span class="ms-auto flex items-center">{@render action()}</span>
   {:else}
     {@render action?.()}

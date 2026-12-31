@@ -16,9 +16,6 @@
 
   const android = androidListLook();
   const isIos = currentPlatform() === "ios";
-  const omnileafTone = $derived(
-    android.isOn || isIos ? "bg-accent" : "bg-foreground",
-  );
 
   function shows(bytes: number): boolean {
     return !android.isOn || bytes > 0;
@@ -50,7 +47,7 @@
 >
   {#if shows(used.omnileafBytes)}
     <span
-      class={[omnileafTone, android.isOn && "rounded-full min-inline-xs"]}
+      class={["bg-accent", android.isOn && "rounded-full min-inline-xs"]}
       style:inline-size="{share(used.omnileafBytes)}%"
     ></span>
   {/if}
@@ -75,9 +72,7 @@
   ]}
 >
   <li class={["flex items-center", android.isOn ? "gap-sm" : "gap-xs"]}>
-    <span
-      aria-hidden="true"
-      class={["rounded-full block-sm inline-sm", omnileafTone]}
+    <span aria-hidden="true" class="rounded-full bg-accent block-sm inline-sm"
     ></span>
     {m.storage_omnileaf({ size: formatBytes(used.omnileafBytes) })}
   </li>

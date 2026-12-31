@@ -1340,6 +1340,13 @@
     }
   });
 
+  $effect(() => {
+    bookPresence.controlsTheme = look.controls === "dark" ? "dark" : undefined;
+    return () => {
+      bookPresence.controlsTheme = undefined;
+    };
+  });
+
   const countLook = $derived(
     restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
   );

@@ -1,3 +1,4 @@
+import { createRawSnippet } from "svelte";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -130,3 +131,27 @@ test("leaves the iPhone folder row without a pressed or hover tint, since the ro
   expect(item().className).not.toMatch(/(?:hover|active):bg-/);
   expect(item().className).not.toContain("data-picked:");
 });
+
+const SMALLEST_WINDOW = { width: 288, height: 480 } as const;
+
+const THREE_BUTTONS = createRawSnippet(() => ({
+  render: () =>
+    `<span data-testid="actions" style="display:flex;flex-shrink:0;inline-size:132px;block-size:44px"></span>`,
+}));
+
+test.each(["linux", "macos", "windows"] as const)(
+  "gives a folder's name the whole row in a narrow window on %s, its buttons below",
+  async (platform) => {
+    await page.viewport(SMALLEST_WINDOW.width, SMALLEST_WINDOW.height);
+    followCorePlatform(platform);
+    await render(FolderRow, { folder: FOLDER, action: THREE_BUTTONS });
+
+    const title = asElement(item().querySelector("[data-slot=item-title]"));
+    const actions = page.getByTestId("actions").element();
+
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    expect(actions.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      title.getBoundingClientRect().bottom,
+    );
+  },
+);

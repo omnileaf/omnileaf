@@ -241,10 +241,11 @@ test.describe("with books read", () => {
     ).toHaveText("20 min");
   });
 
-  test("keeps a full bar under a finished book", async ({ page }) => {
+  test("draws no bar under a finished book on a desktop", async ({ page }) => {
     await openHistory(page);
 
-    await expect(rowOf(page, 7).locator("[role='progressbar']")).toHaveCount(1);
+    await expect(rowOf(page, 4).locator("[role='progressbar']")).toHaveCount(1);
+    await expect(rowOf(page, 7).locator("[role='progressbar']")).toHaveCount(0);
   });
 
   test("says where each book was left and when", async ({ page }) => {

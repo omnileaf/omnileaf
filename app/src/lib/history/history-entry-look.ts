@@ -116,6 +116,11 @@ const TODAYS_LOOK: HistoryEntryLook = {
   bookIconSize: 20,
 };
 
+const DESKTOP_LOOK: HistoryEntryLook = {
+  ...TODAYS_LOOK,
+  showsFinishedBar: false,
+};
+
 const ANDROID_ROW_BUTTON = `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES}`;
 
 const ANDROID_LOOK: HistoryEntryLook = {
@@ -187,9 +192,9 @@ const IPHONE_LOOK: HistoryEntryLook = {
 const HISTORY_ENTRY_LOOKS = {
   android: ANDROID_LOOK,
   ios: TODAYS_LOOK,
-  linux: TODAYS_LOOK,
-  macos: TODAYS_LOOK,
-  windows: TODAYS_LOOK,
+  linux: DESKTOP_LOOK,
+  macos: DESKTOP_LOOK,
+  windows: DESKTOP_LOOK,
 } satisfies Record<Platform, HistoryEntryLook>;
 
 export const OTHER_BOOKS_BUTTON = `${ANDROID_ROW_BUTTON} shrink-0`;

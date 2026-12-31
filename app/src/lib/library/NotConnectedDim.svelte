@@ -12,12 +12,14 @@
   }: { isOn: boolean; children: Snippet; badges?: Snippet } = $props();
 
   const look = coverTileLook(currentPlatform()).notConnected;
+  const dimsBadgesWithCover =
+    look?.dimsBadgesApart !== true && look?.dimsOnlyCover !== true;
 </script>
 
 {#if isOn && look !== undefined}
   <span data-slot="cover-dim" class={["absolute inset-none", look.dim]}>
     {@render children()}
-    {#if look.dimsBadgesApart !== true}
+    {#if dimsBadgesWithCover}
       {@render badges?.()}
     {/if}
   </span>
@@ -25,6 +27,8 @@
     <span data-slot="badges-dim" class={["absolute inset-none", look.dim]}>
       {@render badges()}
     </span>
+  {:else if look.dimsOnlyCover === true}
+    {@render badges?.()}
   {/if}
 {:else}
   {@render children()}

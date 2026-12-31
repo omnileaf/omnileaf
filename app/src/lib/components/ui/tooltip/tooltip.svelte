@@ -6,7 +6,7 @@
   import { LongPress } from "#lib/components/long-press.ts";
   import { Kbd, WINDOWS_PLAIN_KEY } from "#lib/components/ui/kbd/index.ts";
   import { lookWidth } from "#lib/page/look-width.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { gapInsideSafeArea, type ScreenEdges } from "#lib/page/safe-area.ts";
 
   import { areTooltipsShared } from "./shared-tooltips.ts";
@@ -50,7 +50,7 @@
   const platform = currentPlatform();
   const width = lookWidth();
   const triggerTheme = $derived(
-    phoneOf(platform, width.current) === "android"
+    isPointer(platform) || phoneOf(platform, width.current) === "android"
       ? (ref?.closest("[data-theme]")?.getAttribute("data-theme") ?? undefined)
       : undefined,
   );

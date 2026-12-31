@@ -29,7 +29,7 @@
   ]}
 >
   <span
-    class="relative me-xs rounded-control bg-accent-soft px-sm text-detail font-bold whitespace-nowrap tabular-nums"
+    class="relative me-xs rounded-control bg-accent-soft px-sm text-detail font-bold whitespace-nowrap tabular-nums desktop:bg-transparent"
   >
     {#if countRoom === undefined}
       {count}

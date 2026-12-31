@@ -23,7 +23,7 @@
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import BookSearchBar from "#lib/series/BookSearchBar.svelte";
   import { SeriesView } from "#lib/series/series-view.svelte.ts";
-  import type { PickedBookCommands } from "#lib/series/picked-books.svelte.ts";
+  import type { CoverBookCommands } from "#lib/series/picked-books.svelte.ts";
   import {
     type BooksControls,
     OWN_CONTROLS,
@@ -84,7 +84,7 @@
     justRead?: SeriesBook["id"] | undefined;
     usesStandIns: boolean;
     onMark: (picked: SeriesBook["id"][], read: ReadMark) => Promise<boolean>;
-    bookCommands: PickedBookCommands;
+    bookCommands: CoverBookCommands;
     onNotConnected: (book: SeriesBook) => void;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     view?: SeriesView;

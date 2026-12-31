@@ -10,7 +10,7 @@ export interface CommandBarLook {
 
 const WINDOWS_COMMAND_BAR: CommandBarLook = {
   title:
-    "text-native-page-title leading-native-page-title font-native-page-title tracking-native-page-title text-native-on-top-bar in-toolbar:truncate",
+    "text-native-page-title leading-native-page-title font-native-page-title tracking-native-page-title text-native-on-top-bar in-toolbar:truncate in-toolbar:max-medium:text-group-title",
   look: "command",
   icon: "shrink-0 block-native-command-icon inline-native-command-icon",
   label:

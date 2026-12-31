@@ -18,6 +18,10 @@ export type PickedBookCommands = Pick<
   "bookmark" | "removeBookmarks" | "remove"
 >;
 
+/** What a series' covers offer: the picked books' commands, and showing one book's file from its menu. */
+export type CoverBookCommands = PickedBookCommands &
+  Pick<SeriesBookCommands, "showFile">;
+
 export type BookmarksShown =
   | { readonly kind: "bookmarked"; readonly count: number }
   | { readonly kind: "unbookmarked"; readonly count: number }

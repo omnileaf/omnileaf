@@ -73,6 +73,7 @@
     bookCommands={{
       bookmark: () => Promise.resolve({ newlyBookmarked: [], failed: false }),
       removeBookmarks: () => Promise.resolve([]),
+      showFile: () => undefined,
       remove: async (targets: RemovalTarget[]) => {
         await removal;
         removed = targets.flatMap((target) =>

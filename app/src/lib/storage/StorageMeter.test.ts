@@ -151,6 +151,17 @@ test("leaves the free part out of the Android bar while nothing is free", async 
   );
 });
 
+test("draws Omnileaf's share of a desktop's bar in the accent", async () => {
+  followCorePlatform("linux");
+  const screen = await render(StorageMeter, { used: USED });
+
+  const share = childOf(screen.getByRole("meter").element(), 0);
+
+  expect(getComputedStyle(share).backgroundColor).toBe(
+    resolvedColour("var(--color-accent)", "backgroundColor"),
+  );
+});
+
 test("draws Omnileaf's share of an iPhone's bar, and its legend dot, in the accent", async () => {
   followCorePlatform("ios");
   await page.viewport(PHONE.width, PHONE.height);

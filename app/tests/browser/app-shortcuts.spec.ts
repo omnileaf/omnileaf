@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import {
   accessibilityViolations,
+  boxOf,
   EXPANDED_MIN_WIDTH,
   expect,
   onPlatform,
@@ -35,6 +36,29 @@ async function openLibrary(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
+
+test.describe("in the smallest desktop window", () => {
+  test.use({
+    ...onPlatform("linux"),
+    viewport: { width: 360, height: 480 },
+  });
+
+  test("lists the groups of shortcuts in one column", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "a desktop's window");
+    await openLibrary(page);
+
+    await page.keyboard.press("Shift+Slash");
+
+    const first = sheet(page).getByRole("heading", { name: "Everywhere" });
+    const last = sheet(page).getByRole("heading", { name: "Library" });
+    await expect(first).toBeVisible();
+    await settle(sheet(page));
+    expect((await boxOf(last)).x).toBeCloseTo((await boxOf(first)).x, 0);
+  });
+});
 
 test.describe("on a desktop", () => {
   test.use(onPlatform("linux"));

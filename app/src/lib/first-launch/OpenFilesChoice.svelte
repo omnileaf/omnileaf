@@ -39,13 +39,7 @@
   });
 </script>
 
-<section
-  aria-labelledby={headingId}
-  class={isSetupRow ? CHOICE_ROW.section : "flex flex-col gap-sm"}
->
-  {#if isSetupRow}
-    <FileText size={ICON_SIZE} aria-hidden="true" class={CHOICE_ROW.icon} />
-  {/if}
+{#snippet words()}
   <h2
     id={headingId}
     class={isSetupRow
@@ -60,6 +54,24 @@
   >
     {help}
   </p>
+{/snippet}
+
+<section
+  aria-labelledby={headingId}
+  class={isSetupRow
+    ? CHOICE_ROW.section
+    : "flex flex-wrap items-center gap-x-lg gap-y-sm"}
+>
+  {#if isSetupRow}
+    <FileText size={ICON_SIZE} aria-hidden="true" class={CHOICE_ROW.icon} />
+  {/if}
+  {#if isSetupRow}
+    {@render words()}
+  {:else}
+    <div class="flex flex-1 flex-col gap-2xs min-inline-none">
+      {@render words()}
+    </div>
+  {/if}
   <Switch
     bind:checked={() => choice.isOn, turnOn}
     disabled={choice.isOn}
@@ -67,13 +79,13 @@
     aria-describedby={choice.failed ? `${helpId} ${failedId}` : helpId}
     class={isSetupRow
       ? "col-start-3 row-span-2 row-start-1 justify-self-end"
-      : "self-start"}
+      : "shrink-0"}
   />
   {#if choice.failed}
     <p
       id={failedId}
       role="alert"
-      class="col-span-3 flex items-center gap-xs text-footnote text-danger"
+      class="col-span-3 flex basis-full items-center gap-xs text-footnote text-danger"
     >
       <TriangleAlert size={16} aria-hidden="true" />
       {m.first_launch_choices_open_files_failed()}

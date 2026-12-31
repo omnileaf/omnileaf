@@ -12,7 +12,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import type { PhonePlatform } from "#lib/page/platform.ts";
   import NoShownBooks from "#lib/series/NoShownBooks.svelte";
-  import type { PickedBookCommands } from "#lib/series/picked-books.svelte.ts";
+  import type { CoverBookCommands } from "#lib/series/picked-books.svelte.ts";
 
   import { type ChapterVolumes, foldsChapterVolumes } from "./chapter-volumes";
   import type { ListedBooks } from "./listed-books";
@@ -62,7 +62,7 @@
     justRead?: SeriesBook["id"] | undefined;
     usesStandIns: boolean;
     onMark: (picked: SeriesBook["id"][], read: ReadMark) => Promise<boolean>;
-    bookCommands: PickedBookCommands;
+    bookCommands: CoverBookCommands;
     onNotConnected: (book: SeriesBook) => void;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     children: Snippet;

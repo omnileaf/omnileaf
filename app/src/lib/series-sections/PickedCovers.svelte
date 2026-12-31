@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { ContextMenu } from "bits-ui";
   import { onDestroy, tick, untrack } from "svelte";
   import { on } from "svelte/events";
 
   import { beforeNavigate } from "$app/navigation";
   import type { ResolvedPathname } from "$app/types";
+  import { ContextMenuTrigger } from "#lib/components/ui/context-menu/index.ts";
   import type {
     ReadMark,
     SeriesBook,
@@ -15,13 +17,15 @@
   import { MAY_LAPSE, noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { marksPicking } from "#lib/page/page-marks.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import BookContextMenu from "#lib/series/BookContextMenu.svelte";
   import { sayBookmarkFailed } from "#lib/series/bookmark-failed-notice.ts";
   import {
     type BookmarkAction,
@@ -34,7 +38,7 @@
   import {
     type BookmarksShown,
     bookmarksAnnounced,
-    type PickedBookCommands,
+    type CoverBookCommands,
     PickedBooks,
   } from "#lib/series/picked-books.svelte.ts";
   import SelectionBar from "#lib/series/SelectionBar.svelte";
@@ -81,7 +85,7 @@
     volumeBooks: (volume: number) => Promise<readonly SeriesBook[] | undefined>;
     orderedBy: SortDirection;
     onMark: (books: BookId[], mark: ReadMark) => Promise<boolean>;
-    bookCommands: PickedBookCommands;
+    bookCommands: CoverBookCommands;
     onLoadAll: () => Promise<void>;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
@@ -102,7 +106,7 @@
     pickKeysOf(tiles).filter((key) => selection.has(key)).length,
   );
   const platform = currentPlatform();
-  const actsAsTheRows = platform === "android";
+  const actsAsTheRows = platform === "android" || isPointer(platform);
   const width = new WindowWidth();
   const countId = $props.id();
   const isAndroidPhone = $derived(
@@ -217,8 +221,18 @@
   }
 
   function coverStayingNearby(): PickKey | undefined {
-    const isGoing = (key: PickKey) => selection.has(key);
+    const removing = new Set(
+      picks.removing?.flatMap((target) =>
+        target.kind === "book" ? [target.id] : [],
+      ),
+    );
     const keys = pickKeysOf(tiles);
+    const leaving = new Set(
+      pickedCoversIn(tiles, () => true)
+        .filter(({ books }) => books.every(({ id }) => removing.has(id)))
+        .map(({ key }) => key),
+    );
+    const isGoing = (key: PickKey) => leaving.has(key);
     const going = keys.filter(isGoing);
     const from = going.find((key) => key === focusedTile) ?? going.at(-1);
     return from === undefined
@@ -227,11 +241,11 @@
   }
 
   async function removePicked(deleteFiles: boolean): Promise<void> {
-    const ownPicks = selection.picked;
+    const ownPicks = picks.isAboutPicks ? selection.picked : [];
     const staying = coverStayingNearby() ?? "none";
-    await picks.remove(deleteFiles, ({ closedTheQuestion }) => {
+    await picks.remove(deleteFiles, ({ books, closedTheQuestion }) => {
       focusOnceClosed = closedTheQuestion ? staying : undefined;
-      if (selection.dropGone(ownPicks)) {
+      if (selection.dropGone([...books, ...ownPicks])) {
         void end();
       }
     });
@@ -342,6 +356,37 @@
     return !isGone && selection.round === round;
   }
 
+  let menuBook: SeriesBook | undefined = $state();
+
+  /** A gap, a folder of chapters and the space between covers have no menu. */
+  function noteMenuBook(pressed: Element): boolean {
+    const key =
+      pressed.closest<HTMLElement>("[data-pick-key]")?.dataset.pickKey;
+    const tile = tiles.find(
+      (one) => one.kind === "book" && one.book.id === key,
+    );
+    menuBook = tile?.kind === "book" ? tile.book : undefined;
+    return menuBook !== undefined;
+  }
+
+  function openMenuFromCoverKeys(event: KeyboardEvent): void {
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-pick-key]") !== null
+    ) {
+      openMenuFromKeys(event);
+    }
+  }
+
+  async function markOnly(book: BookId, read: ReadMark): Promise<void> {
+    const { round } = selection;
+    if (await onMark([book], read)) {
+      outcome = { kind: "none" };
+    } else {
+      failMarking(round);
+    }
+  }
+
   async function endUnlessEnded(round: number): Promise<void> {
     if (isStillPicking(round)) {
       await end();
@@ -359,6 +404,12 @@
     if (await picks.toggleBookmarks(picked, isBookmarking)) {
       await endUnlessEnded(round);
     }
+  }
+
+  /** Counts as a press of Delete, so an answer still awaited can't change this question. */
+  function askToRemoveOnly(book: BookId): void {
+    deletePresses += 1;
+    picks.askToRemove([book]);
   }
 
   async function askToRemove(): Promise<void> {
@@ -423,6 +474,20 @@
   }
 </script>
 
+{#snippet coversWithDragBox()}
+  <div
+    bind:this={section}
+    tabindex="-1"
+    class="relative"
+    {@attach dragSelect.attach}
+  >
+    <SectionCovers {...covers} {tiles} {selection} />
+    {#if dragSelect.box !== undefined}
+      <DragBox box={dragSelect.box} />
+    {/if}
+  </div>
+{/snippet}
+
 <svelte:window
   {@attach shortcut(
     ...(selection.isSelecting
@@ -452,17 +517,37 @@
   onfocusin={noteTile}
   {@attach notesTouchedTile}
 >
-  <div
-    bind:this={section}
-    tabindex="-1"
-    class="relative"
-    {@attach dragSelect.attach}
-  >
-    <SectionCovers {...covers} {tiles} {selection} />
-    {#if dragSelect.box !== undefined}
-      <DragBox box={dragSelect.box} />
-    {/if}
-  </div>
+  {#if platform === "linux"}
+    <ContextMenu.Root>
+      <ContextMenuTrigger
+        class="contents"
+        noteItem={noteMenuBook}
+        onkeydown={openMenuFromCoverKeys}
+      >
+        {@render coversWithDragBox()}
+      </ContextMenuTrigger>
+      {#if menuBook !== undefined}
+        {const target = $derived(menuBook)}
+        <BookContextMenu
+          book={target}
+          onMark={(read: ReadMark) => {
+            void markOnly(target.id, read);
+          }}
+          onBookmark={() => {
+            void picks.bookmark([target.id]);
+          }}
+          onShowInFolder={() => {
+            bookCommands.showFile(target.id);
+          }}
+          onDelete={() => {
+            askToRemoveOnly(target.id);
+          }}
+        />
+      {/if}
+    </ContextMenu.Root>
+  {:else}
+    {@render coversWithDragBox()}
+  {/if}
   {#if isAndroidPhonePicking}
     <PickingTopBar
       bind:element={topBar}

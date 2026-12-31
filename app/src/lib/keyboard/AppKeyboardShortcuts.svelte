@@ -161,7 +161,9 @@
       <Dialog.Description class="text-small text-muted">
         {m.app_shortcuts_reader_note()}
       </Dialog.Description>
-      <div class="grid grid-cols-2 gap-x-2xl">
+      <div
+        class="grid grid-cols-2 gap-x-2xl narrow-desktop:max-medium:grid-cols-1"
+      >
         {#each columns as column, index (index)}
           <div class="flex flex-col divide-y divide-border min-inline-none">
             {#each column as group (group.title)}
