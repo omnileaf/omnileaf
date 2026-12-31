@@ -112,6 +112,11 @@
     @slot;
   }
 }
+@custom-variant facts-stacked {
+  @container (width < 14em) {
+    @slot;
+  }
+}
 @custom-variant heading-crowded (&:where([data-crowded] *));
 @custom-variant more-contrast (&:where([data-contrast="more"] *));
 @custom-variant picked (&:where([data-picked] *));

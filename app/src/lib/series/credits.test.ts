@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { SeriesCreator } from "#lib/ipc/bindings.ts";
 
-import { creditsOf, creatorsByRole, creatorsByWord } from "./credits.ts";
+import {
+  creatorsByJointWords,
+  creatorsByRole,
+  creatorsByWord,
+  creditsOf,
+} from "./credits.ts";
 
 const A: SeriesCreator = {
   name: "Author A",
@@ -131,6 +136,34 @@ describe("creatorsByWord", () => {
     expect(creatorsByWord([unroled, C])).toEqual([
       { word: "art", creators: [C] },
       { word: null, creators: [unroled] },
+    ]);
+  });
+});
+
+describe("creatorsByJointWords", () => {
+  it("names people once for the words they share", () => {
+    const both: SeriesCreator = { ...A, roles: ["writer", "penciller"] };
+
+    expect(creatorsByJointWords([both])).toEqual([
+      { words: ["story", "art"], creators: [both] },
+    ]);
+  });
+
+  it("keeps words apart that credit others too", () => {
+    const both: SeriesCreator = { ...A, roles: ["writer", "penciller"] };
+
+    expect(creatorsByJointWords([both, C])).toEqual([
+      { words: ["story"], creators: [both] },
+      { words: ["art"], creators: [both, C] },
+    ]);
+  });
+
+  it("lists creators without a role last, with no words", () => {
+    const unroled: SeriesCreator = { ...B, roles: [] };
+
+    expect(creatorsByJointWords([unroled, A])).toEqual([
+      { words: ["story"], creators: [A] },
+      { words: [], creators: [unroled] },
     ]);
   });
 });
