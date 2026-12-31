@@ -105,6 +105,10 @@
 
   const fitting = $derived(FITS[fitIndex]);
 
+  function widthPastEnd(row: HTMLElement | null): number {
+    return row === null ? 0 : row.scrollWidth - row.clientWidth;
+  }
+
   function refit(heading: HTMLElement): boolean {
     const fitted = fitIndex;
     const buttonCount = buttons?.childElementCount ?? 0;
@@ -117,10 +121,11 @@
       fitIndex = 0;
       return fitIndex !== fitted;
     }
-    const overflows = heading.scrollWidth > heading.clientWidth;
+    const drawnWidth = heading.scrollWidth - widthPastEnd(buttons);
+    const overflows = drawnWidth > heading.clientWidth;
     const regained = roomNeeded[fitIndex - 1] ?? Number.POSITIVE_INFINITY;
     if (overflows && fitIndex < FITS.length - 1) {
-      roomNeeded[fitIndex] = heading.scrollWidth;
+      roomNeeded[fitIndex] = drawnWidth;
       fitIndex += 1;
     } else if (fitIndex > 0 && heading.clientWidth >= regained) {
       fitIndex -= 1;

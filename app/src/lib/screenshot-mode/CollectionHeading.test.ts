@@ -60,6 +60,14 @@ test("falls back to default platform behavior when largeTitle is undefined", asy
 
 const PHONE = { width: 400, height: 800 };
 const TABLET = { width: 820, height: 1180 };
+const FRAMES_TO_FIT = 4;
+const SIDEWAYS_TABLET = { width: 1280, height: 800 };
+
+async function untilFitted(): Promise<void> {
+  for (let frame = 0; frame < FRAMES_TO_FIT; frame += 1) {
+    await new Promise(requestAnimationFrame);
+  }
+}
 
 async function drawnWithCount(stacksCount: boolean) {
   await page.viewport(PHONE.width, PHONE.height);
@@ -107,6 +115,29 @@ test("stacks the count flush under the title, 16px in, on an Android phone's lib
   });
   expect(drawn.titleTop - drawn.headerTop).toBe(4);
   expect(drawn.countBottomToHeaderEnd).toBe(16);
+});
+
+test("keeps the count beside the title when only a button's touch target passes the row's end", async () => {
+  await page.viewport(SIDEWAYS_TABLET.width, SIDEWAYS_TABLET.height);
+  followCorePlatform("android");
+  await render(CollectionHeadingHarness, {
+    title: "Library",
+    actions: createRawSnippet(() => ({
+      render: () =>
+        '<button type="button" class="native-target block-native-button inline-native-button" aria-label="More"></button>',
+    })),
+    platform: "android",
+    seriesCount: 12,
+  });
+  await untilFitted();
+
+  const title = page.getByRole("heading", { name: "Library" }).element();
+  const count = page.getByText("12 series").element();
+
+  expect(count.getBoundingClientRect().left).toBeGreaterThan(
+    title.getBoundingClientRect().right,
+  );
+  expect(document.querySelector("header")?.dataset.crowded).toBeUndefined();
 });
 
 test("starts the count where the title's text starts on an Android phone without the stacked look", async () => {
