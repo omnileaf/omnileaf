@@ -3336,6 +3336,7 @@
               bind:this={pageds[stack.crop]}
               {isPinched}
               {isWaiting}
+              areBarsShown={showsBars}
               {artworkFilter}
               {rotation}
               pages={stack.pages}

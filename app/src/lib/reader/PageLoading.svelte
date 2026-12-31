@@ -16,7 +16,7 @@
     gap: "gap-sm",
     label: "text-small text-muted",
   };
-  const ANDROID_PHONE_LOOK = {
+  const ANDROID_LOOK = {
     indicator: "loading",
     gap: "gap-lg",
     label: "text-small text-foreground",
@@ -26,18 +26,25 @@
     gap: "gap-md",
     label: `${ROW_SUBTITLE_TYPE} text-muted`,
   };
-  const PHONE_LOOKS = { android: ANDROID_PHONE_LOOK, ios: IPHONE_LOOK };
+  const PHONE_LOOKS = { android: ANDROID_LOOK, ios: IPHONE_LOOK };
 
-  let { label, surface }: { label: string; surface: PageSurface } = $props();
+  let {
+    label,
+    surface,
+    class: className = "",
+  }: { label: string; surface: PageSurface; class?: string } = $props();
 
   const width = lookWidth();
-  const phone = $derived(phoneOf(currentPlatform(), width.current));
+  const platform = currentPlatform();
+  const phone = $derived(
+    platform === "android" ? platform : phoneOf(platform, width.current),
+  );
   const look = $derived(phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone]);
 </script>
 
 <div
   data-theme={SURFACE_THEMES[surface]}
-  class={["flex flex-col items-center text-center", look.gap]}
+  class={["flex flex-col items-center text-center", look.gap, className]}
 >
   {#if look.indicator === "loading"}
     <LoadingIndicator size={INDICATOR_SIZE} />

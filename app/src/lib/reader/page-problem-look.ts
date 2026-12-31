@@ -17,10 +17,13 @@ export interface PageProblemLook {
   readonly body: string;
   readonly actions: string;
   readonly section: string;
+  readonly sectionBetweenBars: string;
   readonly room: string;
   readonly scrollsWords: boolean;
   readonly words: string;
+  readonly loadingBetweenBars: string;
   readonly media: string;
+  readonly mediaBetweenBars: string;
   readonly iconSize: number;
   readonly title: string;
   readonly tryAgain: string;
@@ -34,7 +37,13 @@ const TODAYS_BUTTON =
 
 const TODAYS_ACTIONS = "flex flex-wrap justify-center gap-sm";
 
-const TODAYS_ROOM = { section: "px-xl", room: "", scrollsWords: false };
+const TODAYS_ROOM = {
+  section: "px-xl",
+  sectionBetweenBars: "px-xl",
+  room: "",
+  scrollsWords: false,
+  loadingBetweenBars: "",
+};
 
 const TODAYS_LOOK: PageProblemLook = {
   body: "text-small",
@@ -43,6 +52,7 @@ const TODAYS_LOOK: PageProblemLook = {
   words:
     "flex flex-col items-center gap-sm text-center max-inline-page-problem",
   media: "",
+  mediaBetweenBars: "",
   iconSize: 20,
   title: "text-group-title font-semibold text-foreground expanded:text-body",
   tryAgain: `${TODAYS_BUTTON} border border-border bg-card text-foreground not-aria-disabled:hover:bg-hover not-aria-disabled:active:bg-pressed aria-disabled:text-native-on-button-disabled`,
@@ -51,13 +61,24 @@ const TODAYS_LOOK: PageProblemLook = {
   hasKitIcons: false,
 };
 
-const ANDROID_PHONE_LOOK: PageProblemLook = {
+/** Centres what is between them on the screen, and gives way only down to the edge each keeps clear. */
+const ANDROID_SPACERS =
+  "px-xl before:-mbe-lg before:flex-1 after:-mbs-lg after:flex-1";
+
+const ANDROID_MEDIA = "bg-transparent text-muted block-auto inline-auto";
+
+const ANDROID_LOOK: PageProblemLook = {
   body: "text-small",
-  actions: TODAYS_ACTIONS,
-  ...TODAYS_ROOM,
+  actions: `${TODAYS_ACTIONS} shrink-0`,
+  section: `${ANDROID_SPACERS} before:min-block-page-problem-block after:min-block-page-problem-over-count`,
+  sectionBetweenBars: `${ANDROID_SPACERS} before:min-block-page-problem-under-bar after:min-block-page-problem-over-bar low-and-wide:flex-row low-and-wide:ps-page-start low-and-wide:pe-page-end low-and-wide:pbs-page-problem-under-bar low-and-wide:pbe-page-problem-over-bar low-and-wide:before:hidden low-and-wide:after:hidden`,
+  room: "overflow-y-auto min-block-none max-block-full",
+  loadingBetweenBars: "low-and-wide:flex-row",
+  scrollsWords: true,
   words:
     "flex flex-col items-center gap-lg text-center max-inline-page-problem-android",
-  media: "bg-transparent text-muted block-auto inline-auto",
+  media: ANDROID_MEDIA,
+  mediaBetweenBars: `${ANDROID_MEDIA} low-and-wide:hidden`,
   iconSize: 48,
   title:
     "mbs-none text-native-empty/native-empty font-normal tracking-native-empty text-foreground",
@@ -73,12 +94,17 @@ const ANDROID_PHONE_LOOK: PageProblemLook = {
 function iPhoneLook(width: WidthClass): PageProblemLook {
   const actions = problemActionGroup("ios", width, TODAYS_PROBLEM_ACTIONS);
   const book = bookProblemLook("ios", width);
+  const section = "px-lg py-page-problem-block";
+  const media = `${book.media} text-native-on-button-plain`;
   return {
-    section: "px-lg py-page-problem-block",
+    section,
+    sectionBetweenBars: section,
     room: "overflow-y-auto min-block-none",
+    loadingBetweenBars: "",
     scrollsWords: true,
     words: "flex flex-col items-center gap-sm text-center",
-    media: `${book.media} text-native-on-button-plain`,
+    media,
+    mediaBetweenBars: media,
     iconSize: book.iconSize,
     title: `mbs-none ${EMPTY_TITLE_TYPE} text-balance text-foreground`,
     body: `${EMPTY_BODY_TYPE} text-balance max-inline-page-problem-iphone`,
@@ -94,12 +120,8 @@ export function pageProblemLook(
   platform: Platform,
   width: WidthClass,
 ): PageProblemLook {
-  switch (phoneOf(platform, width)) {
-    case "android":
-      return ANDROID_PHONE_LOOK;
-    case "ios":
-      return iPhoneLook(width);
-    case undefined:
-      return TODAYS_LOOK;
+  if (platform === "android") {
+    return ANDROID_LOOK;
   }
+  return phoneOf(platform, width) === "ios" ? iPhoneLook(width) : TODAYS_LOOK;
 }

@@ -142,6 +142,7 @@
     isSliderHeld,
     isPinched = false,
     isWaiting = false,
+    areBarsShown = false,
     cameTooLate,
     onNextPage,
     onFocusLeft,
@@ -176,6 +177,7 @@
     isPinched?: boolean;
     /** Whether it is drawn behind the stack on screen until its own pages can be seen. */
     isWaiting?: boolean;
+    areBarsShown?: boolean;
     /** Whether a page's file didn't come, which tells nothing of the page itself. */
     cameTooLate: (path: BookPage["path"]) => Promise<boolean>;
     onNextPage: () => void;
@@ -526,9 +528,12 @@
     isSlow && isAtRest && isOnAPage && held === undefined,
   );
   const width = lookWidth();
-  const phone = $derived(phoneOf(currentPlatform(), width.current));
+  const platform = currentPlatform();
+  const phone = $derived(phoneOf(platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
-  const saysProblemsOnGround = $derived(phone !== undefined);
+  const saysProblemsOnGround = $derived(
+    platform === "android" || phone !== undefined,
+  );
   const canScroll = $derived(fit !== "screen" || zoom !== RESTING_ZOOM);
   const canPanWithKeys = $derived(
     allowsKeyboardPan &&
@@ -1953,6 +1958,7 @@
                 ? background
                 : pageCell.surface}
               {bookTitle}
+              {areBarsShown}
               onTryAgain={tryAgain}
               {onNextPage}
               {onFocusLeft}
