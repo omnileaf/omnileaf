@@ -179,7 +179,7 @@ async function spansOf(drawn: Locator): Promise<readonly Span[]> {
 }
 
 function pagerTrack(page: Page) {
-  return page.locator("[data-pager-page]").first().locator("xpath=..");
+  return page.locator("[data-pager]");
 }
 
 async function tapTab(page: Page, name: string): Promise<void> {
