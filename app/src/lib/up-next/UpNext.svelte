@@ -266,6 +266,8 @@
   )}
   {#if isOnAndroidPhone}
     <Icon {name} size={ANDROID_BUTTON_ICON_SIZE} class={look} />
+  {:else if centresHead && name === "play"}
+    <Icon {name} size={BUTTON_ICON_SIZE} class={look} />
   {:else}
     <Fallback size={BUTTON_ICON_SIZE} aria-hidden="true" class={look} />
   {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
@@ -112,7 +113,8 @@
     <div
       bind:this={head}
       class={[
-        "flex py-xs android:-me-sm",
+        "flex",
+        look.item,
         look.opensLatest && ["items-center", look.row],
       ]}
       style:min-block-size={heldHeight}
@@ -151,7 +153,7 @@
           data-history-series
           aria-expanded={expanded}
           aria-controls={panelId}
-          class={[ENTRY_LINK, "pe-sm text-start", look.coverGap, look.link]}
+          class={cn(ENTRY_LINK, look.link, "pe-sm text-start", look.coverGap)}
           onclick={toggle}
         >
           <ListCover cover={shown.cover} {coverUrl} class={look.cover} />
@@ -188,12 +190,7 @@
       {#if !hasSeveral || hasOpened}
         <ul
           role={hasSeveral ? undefined : "presentation"}
-          class={[
-            hasSeveral &&
-              (look.opensLatest
-                ? "flex flex-col"
-                : "ms-lg flex flex-col border-s border-border px-sm"),
-          ]}
+          class={[hasSeveral && look.bookList]}
         >
           {#each series.entries as entry (entry.book)}
             <HistoryEntryRow

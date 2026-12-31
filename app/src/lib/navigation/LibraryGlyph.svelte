@@ -10,6 +10,7 @@
   section="library"
   isSelected={false}
   isArriving={false}
+  standsAlone
   {size}
   {...attributes}
 />

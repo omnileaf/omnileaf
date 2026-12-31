@@ -35,6 +35,8 @@ const PAGES = 30;
 const PHONE_TITLE_TRIGGER_PX = 48;
 const DESKTOP_CRUMB_TRIGGER_PX = 32;
 const IOS_TOUCH_TARGET_PX = 44;
+const IOS_ROW_BAR_PX = 56;
+const IOS_ROW_END_PX = 16;
 const ANDROID_TITLE_BELOW_TOP = 48;
 const ANDROID_FIND_HEIGHT = 56;
 const ANDROID_FIND_ICON = 24;
@@ -893,11 +895,40 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
       "color",
       await tokenColour(page, "--native-color-on-jump-current", READER_THEME),
     );
-    await expect(
-      read.locator(
-        platform === "ios" ? ".lucide-check" : "[data-icon='check']",
-      ),
-    ).toHaveCount(1);
+    await expect(read.locator("[data-icon='check']")).toHaveCount(1);
+  });
+
+  test("keeps a read book's title in full ink and sets a started book's short bar at the row's end on an iPhone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the iPhone's sheet");
+    await openBook(page);
+    const sheet = await openJumpList(page);
+    const titleOf = (book: WireBook) =>
+      sheet
+        .getByRole("listitem")
+        .getByText(book.title, { exact: true })
+        .evaluate((title) => getComputedStyle(title).color);
+
+    expect(await titleOf(READ)).toBe(await titleOf(UNREAD));
+    const current = sheet.getByRole("link", { name: new RegExp(BOOK_TITLE) });
+    await expect(current.getByText(BOOK_TITLE, { exact: true })).toHaveCSS(
+      "font-weight",
+      "600",
+    );
+    const row = await boxOf(current);
+    const bar = await boxOf(current.locator("[role='progressbar']"));
+    expect(bar.width).toBeCloseTo(IOS_ROW_BAR_PX, 0);
+    expect(row.x + row.width - (bar.x + bar.width)).toBeCloseTo(
+      IOS_ROW_END_PX,
+      0,
+    );
+    expect(bar.y + bar.height / 2).toBeCloseTo(row.y + row.height / 2, 0);
+    await expect(sheet.locator("[data-icon='bookmark']")).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-on-jump-current", READER_THEME),
+    );
   });
 
   test("dims a missing book's title but keeps why readable, fills the bookmark and draws Sort in the muted colour on an Android phone", async ({

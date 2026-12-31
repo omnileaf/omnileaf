@@ -50,6 +50,7 @@
   } from "#lib/history/local-date.ts";
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     depth,
@@ -61,11 +62,11 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
-  import { TABLET_QUERY } from "#lib/page/breakpoints.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
+  import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
@@ -77,6 +78,7 @@
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
   import { numberedNames } from "#lib/series-sections/book-number-words.ts";
+  import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import { shortcut } from "#lib/shortcut.ts";
 
   import type { PageProps } from "./$types";
@@ -88,11 +90,14 @@
   const WIDE_ANDROID_BAR_BUTTON =
     "large:block-native-button large:inline-native-button";
   const ICON_SIZE = 18;
+  const IOS_BAR_ICON_SIZE = 22;
   const FIELD_ICON_SIZE = 16;
   const ANDROID_ACTION_ICON_SIZE = 20;
+  const IOS_ACTION_ICON_SIZE = 20;
   const SKELETON_ROWS = 6;
   const OUTLINED_GO_TO_LIBRARY =
     "flex items-center gap-sm rounded-full border border-border bg-card px-lg font-medium min-block-touch-target hover:tint-hover active:tint-pressed desktop:min-block-pointer-button";
+  const DIMMED = "opacity-38";
   const GROUP_NAMES = {
     today: m.history_today,
     yesterday: m.history_yesterday,
@@ -107,18 +112,26 @@
   const formats = $derived(whenFormats(dateLocale(), timeFormat.hourCycle));
   const platform = $derived(data.appInfo.platform);
   const searchesInAField = $derived(platform !== "android");
-  const goToLibraryLook = $derived(
-    platform === "android"
-      ? `gap-sm ${variantClasses("primary", "regular", false, platform)}`
-      : OUTLINED_GO_TO_LIBRARY,
-  );
   holdPhoneForm("android");
+  const width = new WindowWidth();
   const textScale = new TextScale();
   const isTextEnlarged = $derived(textScale.shown > 1);
   const isTablet = new MediaQuery(TABLET_QUERY);
-  const entryLook = $derived(historyEntryLook(platform, isTablet.current));
+  const entryLook = $derived(
+    historyEntryLook(platform, width.current, isTablet.current),
+  );
   const headingId = $props.id();
   const android = new AndroidPhone();
+  const ios = new IosPhone();
+  const goToLibraryLook = $derived.by(() => {
+    if (ios.isOn) {
+      return variantClasses("primary", "large", false, platform);
+    }
+    return platform === "android"
+      ? `gap-sm ${variantClasses("primary", "regular", false, platform)}`
+      : OUTLINED_GO_TO_LIBRARY;
+  });
+  const barIconSize = $derived(ios.isOn ? IOS_BAR_ICON_SIZE : ICON_SIZE);
 
   const openGroupsMemory = getOpenGroupsMemory();
   const shownAtDepth = depth.level;
@@ -189,6 +202,10 @@
           ...group,
           series: historySeries(group.entries),
         })),
+  );
+
+  const hasNothingToActOn = $derived(
+    ios.isOn && (listed === undefined || listed.items.length === 0),
   );
 
   const actions: HistoryEntryActions = {
@@ -442,6 +459,7 @@
         {...props}
         look="icon"
         aria-label={m.history_search()}
+        disabled={hasNothingToActOn}
         class={[
           "block-touch-target inline-touch-target hover:tint-hover active:tint-pressed",
           searchesInAField ? "search-field:hidden" : WIDE_ANDROID_BAR_BUTTON,
@@ -453,7 +471,11 @@
         {#if platform === "android"}
           <Icon name="search" />
         {:else}
-          <Search size={ICON_SIZE} aria-hidden="true" />
+          <Search
+            size={barIconSize}
+            aria-hidden="true"
+            class={[hasNothingToActOn && DIMMED]}
+          />
         {/if}
       </Button>
     {/snippet}
@@ -474,6 +496,7 @@
         {...props}
         look="icon"
         aria-label={m.history_clear()}
+        disabled={hasNothingToActOn}
         class={[
           "block-touch-target inline-touch-target hover:tint-hover active:tint-pressed",
           platform === "android"
@@ -487,195 +510,213 @@
         {#if platform === "android"}
           <Icon name="eraser" />
         {:else}
-          <Eraser size={ICON_SIZE} aria-hidden="true" />
+          <Eraser
+            size={barIconSize}
+            aria-hidden="true"
+            class={[hasNothingToActOn && DIMMED]}
+          />
         {/if}
       </Button>
     {/snippet}
   </Tooltip>
 {/snippet}
 
-{#if isSearching}
-  <h1 class="sr-only">{m.history_title()}</h1>
-  <div
-    class={[
-      "flex items-center",
-      searchesInAField && "search-field:hidden",
-      android.isOn ? ANDROID_HISTORY_SEARCH_BAR : "gap-sm",
-    ]}
-  >
-    <Tooltip label={m.history_back()}>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          look="icon"
-          aria-label={m.history_back()}
+{#snippet content()}
+  {#if isSearching}
+    <h1 class="sr-only">{m.history_title()}</h1>
+    <div
+      class={[
+        "flex items-center",
+        searchesInAField && "search-field:hidden",
+        android.isOn ? ANDROID_HISTORY_SEARCH_BAR : "gap-sm",
+      ]}
+    >
+      <Tooltip label={m.history_back()}>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            look="icon"
+            aria-label={m.history_back()}
+            class={[
+              "shrink-0 hover:tint-hover active:tint-pressed",
+              android.isOn
+                ? ANDROID_SEARCH_VIEW.back
+                : "block-touch-target inline-touch-target android:block-native-button android:inline-native-button",
+            ]}
+            onclick={stopSearching}
+          >
+            {#if platform === "android"}
+              <Icon name="arrow-left" class="rtl:-scale-x-100" />
+            {:else}
+              <ArrowLeft
+                size={ICON_SIZE}
+                aria-hidden="true"
+                class="rtl:-scale-x-100"
+              />
+            {/if}
+          </Button>
+        {/snippet}
+      </Tooltip>
+      <HistorySearchField
+        bind:field={narrowField}
+        text={matching}
+        {platform}
+        look="bar"
+        class="flex-1"
+        onFind={find}
+      />
+    </div>
+  {:else}
+    <div class="android:-me-md">
+      <CollectionHeading
+        {platform}
+        title={m.history_title()}
+        showsLabel={screenshotMode.showsLabel}
+        actions={headerActions}
+        largeTitle={platform === "android" ? false : undefined}
+      />
+    </div>
+  {/if}
+
+  {#if history.list.kind === "failed"}
+    <p class="mbs-sm text-muted">{m.history_failed()}</p>
+  {:else if history.list.kind === "loading"}
+    <div
+      role="status"
+      aria-label={m.history_loading()}
+      class={ios.isOn
+        ? ["mbs-lg", entryLook.day.list]
+        : "mbs-lg flex flex-col gap-md android:gap-none android:max-medium:mbs-none android:max-medium:pbs-sm"}
+    >
+      {#each { length: SKELETON_ROWS }, row (row)}
+        <div
           class={[
-            "shrink-0 hover:tint-hover active:tint-pressed",
-            android.isOn
-              ? ANDROID_SEARCH_VIEW.back
-              : "block-touch-target inline-touch-target android:block-native-button android:inline-native-button",
+            "flex items-center",
+            ios.isOn
+              ? "px-native-row-start py-native-row-block"
+              : "ps-xs android:py-sm android:ps-none android:pe-sm",
+            entryLook.coverGap,
           ]}
-          onclick={stopSearching}
+        >
+          <Skeleton class={["shrink-0", entryLook.coverSkeleton]} />
+          <div class={[ENTRY_WORDS, "gap-xs android:gap-sm"]}>
+            <Skeleton
+              class="block-sm inline-3/5 android:block-skeleton-book-line-android android:inline-7/10"
+            />
+            <Skeleton
+              class="block-sm inline-4/5 android:block-md android:inline-9/20"
+            />
+          </div>
+        </div>
+      {/each}
+    </div>
+  {:else if listed === undefined || listed.items.length === 0}
+    {#if matching.trim() !== ""}
+      <EmptyState
+        icon={Search}
+        iconName={ios.isOn ? "search" : undefined}
+        isBareOnIphone
+        class="android:max-medium:-mbe-xl android:max-medium:px-sm"
+        title={m.history_no_match({ text: matching.trim() })}
+        body={m.history_no_match_body()}
+      />
+    {:else}
+      <EmptyState
+        icon={RotateCcwClock}
+        iconName={ios.isOn ? "history" : undefined}
+        isBareOnIphone
+        class="android:max-medium:-mbe-xl"
+        title={wasCleared ? m.history_cleared_title() : m.history_empty_title()}
+        body={wasCleared ? m.history_cleared_body() : m.history_empty_body()}
+      >
+        <a
+          {@attach keepsRound}
+          href={resolve("/(app)")}
+          class={[EMPTY_ACTION_GAP, goToLibraryLook]}
         >
           {#if platform === "android"}
-            <Icon name="arrow-left" class="rtl:-scale-x-100" />
-          {:else}
-            <ArrowLeft
-              size={ICON_SIZE}
-              aria-hidden="true"
-              class="rtl:-scale-x-100"
+            <Icon
+              name="library"
+              size={android.isOn ? ANDROID_ACTION_ICON_SIZE : FIELD_ICON_SIZE}
             />
+          {:else if ios.isOn}
+            <Icon name="library" size={IOS_ACTION_ICON_SIZE} />
+          {:else}
+            <LibraryBig size={FIELD_ICON_SIZE} aria-hidden="true" />
           {/if}
-        </Button>
-      {/snippet}
-    </Tooltip>
-    <HistorySearchField
-      bind:field={narrowField}
-      text={matching}
-      {platform}
-      look="bar"
-      class="flex-1"
-      onFind={find}
-    />
-  </div>
-{:else}
-  <div class="android:-me-md">
-    <CollectionHeading
-      {platform}
-      title={m.history_title()}
-      showsLabel={screenshotMode.showsLabel}
-      actions={headerActions}
-      largeTitle={platform === "android" ? false : undefined}
-    />
-  </div>
-{/if}
-
-{#if history.list.kind === "failed"}
-  <p class="mbs-sm text-muted">{m.history_failed()}</p>
-{:else if history.list.kind === "loading"}
-  <div
-    role="status"
-    aria-label={m.history_loading()}
-    class="mbs-lg flex flex-col gap-md android:gap-none android:max-medium:mbs-none android:max-medium:pbs-sm"
-  >
-    {#each { length: SKELETON_ROWS }, row (row)}
-      <div
-        class={[
-          "flex items-center ps-xs android:py-sm android:ps-none android:pe-sm",
-          entryLook.coverGap,
-        ]}
-      >
-        <Skeleton class={["shrink-0", entryLook.coverSkeleton]} />
-        <div class={[ENTRY_WORDS, "gap-xs android:gap-sm"]}>
-          <Skeleton
-            class="block-sm inline-3/5 android:block-skeleton-book-line-android android:inline-7/10"
-          />
-          <Skeleton
-            class="block-sm inline-4/5 android:block-md android:inline-9/20"
-          />
-        </div>
-      </div>
-    {/each}
-  </div>
-{:else if listed === undefined || listed.items.length === 0}
-  {#if matching.trim() !== ""}
-    <EmptyState
-      icon={Search}
-      class="android:max-medium:-mbe-xl android:max-medium:px-sm"
-      title={m.history_no_match({ text: matching.trim() })}
-      body={m.history_no_match_body()}
-    />
+          {m.history_go_to_library()}
+        </a>
+      </EmptyState>
+    {/if}
   {:else}
-    <EmptyState
-      icon={RotateCcwClock}
-      class="android:max-medium:-mbe-xl"
-      title={wasCleared ? m.history_cleared_title() : m.history_empty_title()}
-      body={wasCleared ? m.history_cleared_body() : m.history_empty_body()}
+    <div
+      bind:this={rowsArea}
+      role="presentation"
+      data-place-rows
+      style:overflow-anchor={places === undefined ? undefined : "none"}
+      class={entryLook.day.days}
+      onkeydown={moveThroughEntries}
     >
-      <a
-        {@attach keepsRound}
-        href={resolve("/(app)")}
-        class={[EMPTY_ACTION_GAP, goToLibraryLook]}
-      >
-        {#if platform === "android"}
-          <Icon
-            name="library"
-            size={android.isOn ? ANDROID_ACTION_ICON_SIZE : FIELD_ICON_SIZE}
-          />
-        {:else}
-          <LibraryBig size={FIELD_ICON_SIZE} aria-hidden="true" />
-        {/if}
-        {m.history_go_to_library()}
-      </a>
-    </EmptyState>
-  {/if}
-{:else}
-  <div
-    bind:this={rowsArea}
-    role="presentation"
-    data-place-rows
-    style:overflow-anchor={places === undefined ? undefined : "none"}
-    class="mbs-md flex flex-col gap-md large:mbs-lg android:max-medium:mbs-none android:max-medium:gap-none"
-    onkeydown={moveThroughEntries}
-  >
-    {#each groups as group, index (group.name)}
-      <section aria-labelledby={`${headingId}-${String(index)}`}>
-        <div
-          class="flex items-baseline justify-between px-xs android:px-none android:pbs-lg android:pbe-sm"
-        >
-          <h2
-            id={`${headingId}-${String(index)}`}
-            class="text-small font-semibold android:font-medium android:text-muted"
+      {#each groups as group, index (group.name)}
+        <section aria-labelledby={`${headingId}-${String(index)}`}>
+          <div class={entryLook.day.head}>
+            <h2
+              id={`${headingId}-${String(index)}`}
+              class={entryLook.day.heading}
+            >
+              {GROUP_NAMES[group.name]()}
+            </h2>
+            {#if entryLook.day.showsTotal}
+              <span data-testid="group-total" class="text-detail text-muted">
+                {readingTime(groupSeconds(group))}
+              </span>
+            {/if}
+          </div>
+          <ul
+            aria-labelledby={`${headingId}-${String(index)}`}
+            class={entryLook.day.list}
           >
-            {GROUP_NAMES[group.name]()}
-          </h2>
-          {#if platform !== "android"}
-            <span data-testid="group-total" class="text-detail text-muted">
-              {readingTime(groupSeconds(group))}
-            </span>
-          {/if}
-        </div>
-        <ul
-          aria-labelledby={`${headingId}-${String(index)}`}
-          class={[
-            "flex flex-col",
-            platform !== "android" && "large:divide-y large:divide-border",
-          ]}
-        >
-          {#each group.series as series (series.key)}
-            <HistorySeriesRow
-              {series}
-              bind:expanded={
-                () => openGroups.has(series.key),
-                (isOpen: boolean) => {
-                  if (isOpen) {
-                    openGroups.add(series.key);
-                  } else {
-                    openGroups.delete(series.key);
+            {#each group.series as series (series.key)}
+              <HistorySeriesRow
+                {series}
+                bind:expanded={
+                  () => openGroups.has(series.key),
+                  (isOpen: boolean) => {
+                    if (isOpen) {
+                      openGroups.add(series.key);
+                    } else {
+                      openGroups.delete(series.key);
+                    }
                   }
                 }
-              }
-              group={group.name}
-              {formats}
-              usesStandIns={screenshotMode.isOn}
-              {isTextEnlarged}
-              {actions}
-              look={entryLook}
-            />
-          {/each}
-        </ul>
-      </section>
-    {/each}
-    {#if !listed.isComplete}
-      {#key listed.items.length}
-        <div
-          aria-hidden="true"
-          class="block-2xs"
-          {@attach whenInView(() => {
-            void history.loadMore();
-          })}
-        ></div>
-      {/key}
-    {/if}
-  </div>
+                group={group.name}
+                {formats}
+                usesStandIns={screenshotMode.isOn}
+                {isTextEnlarged}
+                {actions}
+                look={entryLook}
+              />
+            {/each}
+          </ul>
+        </section>
+      {/each}
+      {#if !listed.isComplete}
+        {#key listed.items.length}
+          <div
+            aria-hidden="true"
+            class="block-2xs"
+            {@attach whenInView(() => {
+              void history.loadMore();
+            })}
+          ></div>
+        {/key}
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+{#if ios.isOn}
+  <GroupedGround>{@render content()}</GroupedGround>
+{:else}
+  {@render content()}
 {/if}

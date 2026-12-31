@@ -107,7 +107,9 @@ test("shrinks iOS's collapsed tab bar to a 48 circle at the start holding only a
   await renderOnPhoneInLight("ios", true);
 
   const circle = bar().getBoundingClientRect();
-  const icon = asElement(bar().querySelector("a svg")).getBoundingClientRect();
+  const icon = asElement(
+    bar().querySelector("a [data-icon]"),
+  ).getBoundingClientRect();
   const links = page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link")

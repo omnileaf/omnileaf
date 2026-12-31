@@ -201,7 +201,7 @@ const TODAYS_WORD_BOX =
 const TODAYS_WORD = `${TODAYS_WORD_BOX} text-foreground`;
 const ANDROID_WORD_BOX = `block rounded-filter-word bg-chip px-filter-word py-2xs font-mono ${ROW_SUBTITLE_TYPE}`;
 const NATIVE_WORD =
-  "flex items-center rounded-full bg-native-button-outline font-ui px-md text-foreground text-native-button/native-button font-native-button tracking-native-button min-block-native-segment";
+  "flex items-center rounded-full bg-native-button-outline font-mono px-md text-native-button/native-button font-native-button tracking-native-button min-block-native-segment";
 
 const TODAYS_ROW = "flex items-center gap-md py-md";
 
@@ -241,8 +241,8 @@ export const NATIVE_START_LOOK: StartLook = {
   filterSection: "flex flex-col",
   example: `px-lg mbe-sm ${GROUPED_FOOTNOTE_TYPE}`,
   filters: "flex flex-wrap gap-sm px-lg",
-  word: NATIVE_WORD,
-  soonWord: undefined,
+  word: `${NATIVE_WORD} text-foreground`,
+  soonWord: `${NATIVE_WORD} text-muted`,
 };
 
 export const ANDROID_START_LOOK: StartLook = {

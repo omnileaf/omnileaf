@@ -2,6 +2,7 @@
   import type { HTMLAnchorAttributes } from "svelte/elements";
 
   import { resolve } from "$app/paths";
+  import { cn } from "#lib/components/cn.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
   import type { HistoryEntry } from "#lib/ipc/bindings.ts";
@@ -87,14 +88,14 @@
   {...attributes}
   href={resolve("/read/[book]", { book: entry.book })}
   aria-label={m.history_entry_name({ series: entry.seriesTitle, line })}
-  class={[
+  class={cn(
     ENTRY_LINK,
     withinSeries &&
       "min-block-touch-target focus-visible:-outline-offset-2 desktop:min-block-pointer-target",
     look.coverGap,
     look.link,
-    isInCard && look.bookLink,
-  ]}
+    withinSeries && look.bookLink,
+  )}
 >
   {#if isInCard}
     <span class={["text-accent", look.bookIcon]}>

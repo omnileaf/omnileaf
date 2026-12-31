@@ -31,34 +31,7 @@ interface IconMove {
   readonly timing: string;
 }
 
-const ICON_MOVES: readonly IconMove[] = [
-  {
-    label: "Library",
-    startFrom: "/settings",
-    move: "book-open",
-    timing: ICON_MOVE_TIMING,
-  },
-  {
-    label: "Browse",
-    startFrom: "/",
-    move: "needle-swing",
-    timing: ICON_MOVE_TIMING,
-  },
-  {
-    label: "History",
-    startFrom: "/",
-    move: "hands-sweep",
-    timing: ICON_MOVE_TIMING,
-  },
-  {
-    label: "Settings",
-    startFrom: "/",
-    move: "gear-turn",
-    timing: ICON_MOVE_TIMING,
-  },
-];
-
-const ANDROID_ICON_MOVES: readonly IconMove[] = [
+const WHOLE_GLYPH_MOVES: readonly IconMove[] = [
   {
     label: "Library",
     startFrom: "/settings",
@@ -911,12 +884,8 @@ function testKeepingTheIconStill({
   });
 }
 
-function testCrossfadingTheFill(iconsBelowWidth = Infinity): void {
+function testCrossfadingTheFill(): void {
   test("crossfades the selected icon's fill", async ({ page }) => {
-    test.skip(
-      viewportOf(page).width >= iconsBelowWidth,
-      "the top tab bar has no icons",
-    );
     await page.goto("/history");
 
     const icon = await motionIn(tab(page, "History").locator("svg"));
@@ -1027,16 +996,16 @@ test.describe("on Android", () => {
     belowWidth: EXPANDED_MIN_WIDTH,
     where: "bar and rail",
     icon: '[data-slot="navigation-icon"]',
-    moves: ANDROID_ICON_MOVES,
+    moves: WHOLE_GLYPH_MOVES,
   });
 
   testRunningIconMovesToTheirEnd({
     belowWidth: EXPANDED_MIN_WIDTH,
     where: "bar and rail",
-    moves: ANDROID_ICON_MOVES,
+    moves: WHOLE_GLYPH_MOVES,
   });
 
-  for (const { label, startFrom, move } of ANDROID_ICON_MOVES) {
+  for (const { label, startFrom, move } of WHOLE_GLYPH_MOVES) {
     test(`starts and ends the ${label} icon's move at rest`, async ({
       page,
     }) => {
@@ -1716,7 +1685,7 @@ test.describe("on iOS", () => {
   testRunningIconMovesToTheirEnd({
     belowWidth: MEDIUM_MIN_WIDTH,
     where: "phones",
-    moves: ICON_MOVES,
+    moves: WHOLE_GLYPH_MOVES,
   });
 
   testTurningTheScreen();
@@ -1765,10 +1734,10 @@ test.describe("on iOS", () => {
   testMovingIcons({
     belowWidth: MEDIUM_MIN_WIDTH,
     where: "phones",
-    icon: "svg",
-    moves: ICON_MOVES,
+    icon: '[data-slot="navigation-icon"]',
+    moves: WHOLE_GLYPH_MOVES,
   });
-  testCrossfadingTheFill(MEDIUM_MIN_WIDTH);
+  testFadingWithoutRestarting();
   testReducingMotion();
   testHoldingStillWithNavigationOff();
 });

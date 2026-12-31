@@ -15,6 +15,8 @@
   import type { IconName } from "#lib/icons/names.ts";
   import type { HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
   import { keepOwnForm } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -24,11 +26,20 @@
   const ICON_SIZE = 16;
   const ANDROID_PHONE_ICON_SIZE = 20;
   const ANDROID_PHONE_ITEM_GAP = "gap-md";
+  const IOS_PHONE_ICON_SIZE = 18;
+  const IOS_PHONE_MORE_SIZE = 20;
+  const IOS_PHONE_ITEM_GAP = "gap-lg";
   const ANDROID_PHONE_OPENER_GAP = 0;
   const platform = currentPlatform();
   const ownForm = keepOwnForm();
   const android = new AndroidPhone();
-  const itemGap = $derived(android.isOn ? ANDROID_PHONE_ITEM_GAP : "");
+  const ios = new IosPhone();
+  const itemGap = $derived.by(() => {
+    if (ios.isOn) {
+      return IOS_PHONE_ITEM_GAP;
+    }
+    return android.isOn ? ANDROID_PHONE_ITEM_GAP : "";
+  });
 
   let {
     entry,
@@ -41,11 +52,21 @@
   } = $props();
 
   let isOpen = $state(false);
+  const leftAt = $derived(
+    entry.readTo.state === "page"
+      ? m.history_page_of({
+          page: entry.readTo.page,
+          count: entry.readTo.pageCount,
+        })
+      : m.history_finished(),
+  );
 </script>
 
 {#snippet itemIcon(name: IconName, Glyph: typeof Play)}
   {#if android.isOn}
     <Icon {name} size={ANDROID_PHONE_ICON_SIZE} class="text-muted" />
+  {:else if ios.isOn}
+    <Icon {name} size={IOS_PHONE_ICON_SIZE} class="shrink-0" />
   {:else}
     <Glyph size={ICON_SIZE} aria-hidden="true" />
   {/if}
@@ -70,6 +91,8 @@
           >
             {#if platform === "android"}
               <Icon name="ellipsis" />
+            {:else if ios.isOn}
+              <Icon name="ellipsis" size={IOS_PHONE_MORE_SIZE} />
             {:else}
               <Ellipsis size={ICON_SIZE} aria-hidden="true" />
             {/if}
@@ -86,6 +109,22 @@
     {...ownForm}
     {...android.isOn ? { sideOffset: ANDROID_PHONE_OPENER_GAP } : {}}
   >
+    {#if ios.isOn}
+      <div
+        class={[
+          "flex flex-col px-native-menu-item-inline pbs-2xs pbe-sm wrap-anywhere",
+          GROUPED_FOOTNOTE_TYPE,
+        ]}
+      >
+        <p class="text-foreground tabular-nums">{leftAt}</p>
+        <p class="line-clamp-2 font-medium">
+          {m.history_menu_book({
+            series: entry.seriesTitle,
+            book: entry.bookTitle,
+          })}
+        </p>
+      </div>
+    {/if}
     <DropdownMenuItem
       class={itemGap}
       onSelect={() => {
@@ -109,13 +148,14 @@
     {/if}
     <DropdownMenuItem
       class={itemGap}
+      tone={ios.isOn ? "danger" : "plain"}
       onSelect={() => {
         actions.remove(entry);
       }}
     >
-      {@render itemIcon("x", X)}
+      {@render itemIcon(ios.isOn ? "trash" : "x", X)}
       <span class="flex-1">{m.history_remove()}</span>
-      {#if platform !== "android"}
+      {#if platform !== "android" && !ios.isOn}
         <Kbd aria-hidden="true">{m.history_remove_shortcut()}</Kbd>
       {/if}
     </DropdownMenuItem>

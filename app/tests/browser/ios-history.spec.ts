@@ -1,0 +1,281 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  accessibilityViolations,
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  settle,
+  targetOf,
+  test,
+  tokenColour,
+} from "./fixtures.ts";
+import {
+  bookId,
+  entry,
+  seriesId,
+  seriesTitle,
+  THURSDAY_EVENING,
+  type WireEntry,
+} from "./history-entries.ts";
+import { groupToggle } from "./history-group.ts";
+
+const PAGE_EDGE = 16;
+const ROW_INSET = 16;
+const COVER_WIDTH = 40;
+const COVER_GAP = 12;
+const TEXT_START = PAGE_EDGE + ROW_INSET + COVER_WIDTH + COVER_GAP;
+const TWO_LINE_ROW = 72;
+const BAR_WIDTH = 120;
+const TOUCH_TARGET = 44;
+const NARROW_PHONE = { width: 320, height: 700 };
+
+const TODAYS_BOOK = entry(4, "2026-10-08T21:40:00Z", {
+  state: "page",
+  page: 14,
+  pageCount: 192,
+});
+const SAME_SERIES = {
+  ...entry(5, "2026-10-08T07:00:00Z", { state: "end" }),
+  series: seriesId(4),
+  seriesNumber: 4,
+  seriesTitle: seriesTitle(4),
+};
+const BOOKS: readonly WireEntry[] = [
+  TODAYS_BOOK,
+  entry(7, "2026-10-08T08:12:00Z", { state: "end" }),
+  entry(1, "2026-10-07T22:05:00Z", { state: "page", page: 3, pageCount: 24 }),
+];
+
+function reading(books: readonly WireEntry[]): FakeBackend {
+  return {
+    ...DEFAULT_BACKEND,
+    readingHistory: () => ({ entries: [...books], next: null }),
+  };
+}
+
+function section(page: Page, name: string): Locator {
+  return page.getByRole("region", { name });
+}
+
+function rowOf(page: Page, number: number): Locator {
+  return page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ hasText: seriesTitle(number) });
+}
+
+function more(page: Page, number: number): Locator {
+  return page.getByRole("button", {
+    name: new RegExp(`^More for ${seriesTitle(number)}`, "u"),
+  });
+}
+
+async function openHistory(page: Page): Promise<void> {
+  await page.clock.setFixedTime(THURSDAY_EVENING);
+  await page.goto("/history");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "History" }),
+  ).toBeVisible();
+}
+
+test.describe("History on an iPhone", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "ios", "the iPhone's own look");
+  });
+
+  test.describe("with books read", () => {
+    test.use({ backend: reading(BOOKS) });
+
+    test("sets each day in a white group on the grey ground", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const list = section(page, "Today").getByRole("list").first();
+
+      const box = await boxOf(list);
+      const ground = page.locator('main [data-ground="grouped"]');
+
+      await expect(ground).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-grouped-ground"),
+      );
+      await expect(list).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-group"),
+      );
+      expect(box.x).toBeCloseTo(PAGE_EDGE, 0);
+      expect(box.width).toBeCloseTo(
+        (page.viewportSize()?.width ?? 0) - 2 * PAGE_EDGE,
+        0,
+      );
+    });
+
+    test("heads a day in grey at the rows' start, without its reading time", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const heading = page.getByRole("heading", { level: 2, name: "Today" });
+
+      await expect(heading).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+      await expect(heading).toHaveCSS("font-size", "17px");
+      const words = await heading.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().x;
+      });
+      expect(words).toBeCloseTo(PAGE_EDGE + ROW_INSET, 0);
+      await expect(page.getByTestId("group-total")).toHaveCount(0);
+    });
+
+    test("draws a row as a regular title beside its cover, with a short bar", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const row = rowOf(page, 4);
+      const title = row.getByText(seriesTitle(4), { exact: true });
+
+      await expect(title).toHaveCSS("font-size", "17px");
+      await expect(title).toHaveCSS("font-weight", "400");
+      expect((await boxOf(title)).x).toBeCloseTo(TEXT_START, 0);
+      expect((await boxOf(row)).height).toBeGreaterThanOrEqual(TWO_LINE_ROW);
+      expect(
+        (await boxOf(row.locator("[role='progressbar']"))).width,
+      ).toBeCloseTo(BAR_WIDTH, 0);
+    });
+
+    test("draws no bar under a finished book", async ({ page }) => {
+      await openHistory(page);
+
+      await expect(rowOf(page, 7)).toContainText("finished");
+      await expect(rowOf(page, 7).locator("[role='progressbar']")).toHaveCount(
+        0,
+      );
+    });
+
+    test("opens an entry's menu from its button, headed by where the book was left", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const button = more(page, 4);
+      const target = await targetOf(button);
+      expect(target.width).toBeGreaterThanOrEqual(TOUCH_TARGET);
+      expect(target.height).toBeGreaterThanOrEqual(TOUCH_TARGET);
+
+      await button.tap();
+      const menu = page.getByRole("menu");
+      await settle(menu);
+
+      await expect(menu).toContainText("Page 14 of 192");
+      await expect(menu).toContainText("Sample Series 04 · Volume 4");
+      await expect(menu.getByRole("menuitem")).toHaveText([
+        "Continue reading",
+        "Open the series",
+        "Remove from History",
+      ]);
+      await expect(
+        menu.getByRole("menuitem", { name: "Remove from History" }),
+      ).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-destructive"),
+      );
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(await accessibilityViolations(page)).toEqual([]);
+    });
+
+    test("continues the book from its menu", async ({ page }) => {
+      await openHistory(page);
+      await more(page, 4).tap();
+
+      await page.getByRole("menuitem", { name: "Continue reading" }).tap();
+
+      await expect(page).toHaveURL(new RegExp(`/read/${bookId(4)}$`, "u"));
+    });
+  });
+
+  test.describe("with two books of a series on one day", () => {
+    test.use({ backend: reading([TODAYS_BOOK, SAME_SERIES]) });
+
+    test("opens that day's books inside the group, in line with the titles", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const list = section(page, "Today").getByRole("list").first();
+      const toggle = groupToggle(page, 4, 2);
+
+      await toggle.tap();
+      await settle(list);
+
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      const outer = await boxOf(list);
+      for (const number of [4, 5]) {
+        const line = page
+          .locator(`[data-history-book="${bookId(number)}"]`)
+          .getByText(`Volume ${String(number)} ·`);
+        const box = await boxOf(line);
+        expect(box.x).toBeCloseTo(TEXT_START, 0);
+        expect(box.y + box.height).toBeLessThanOrEqual(outer.y + outer.height);
+      }
+    });
+  });
+
+  test.describe("before anything is read", () => {
+    test.use({ backend: reading([]) });
+
+    test("dims Search and Clear and offers the library in the main button", async ({
+      page,
+    }) => {
+      await openHistory(page);
+
+      await expect(page.getByText("Nothing read yet")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Search History" }),
+      ).toBeDisabled();
+      await expect(
+        page.getByRole("button", { name: "Clear History" }),
+      ).toBeDisabled();
+      await expect(
+        page.getByRole("link", { name: "Go to the library" }),
+      ).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-button-primary"),
+      );
+    });
+  });
+
+  test.describe("with a long title at the largest text", () => {
+    const LONG = {
+      ...TODAYS_BOOK,
+      seriesTitle:
+        "The Lighthouse Keeper’s Apprentice Spends Every Winter Alone",
+    };
+    test.use({ backend: reading([LONG, ...BOOKS.slice(1)]) });
+
+    test("keeps every row and its button inside a narrow group", async ({
+      page,
+    }) => {
+      await page.setViewportSize(NARROW_PHONE);
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await openHistory(page);
+      const rows = section(page, "Today").getByRole("listitem");
+      const end = NARROW_PHONE.width - PAGE_EDGE;
+
+      for (const button of await rows.getByRole("button").all()) {
+        const box = await boxOf(button);
+        expect(box.x + box.width).toBeLessThanOrEqual(end);
+      }
+      expect(
+        await page.evaluate(() => {
+          const main = document.querySelector("main");
+          return (main?.scrollWidth ?? 0) - (main?.clientWidth ?? 0);
+        }),
+      ).toBe(0);
+    });
+  });
+});
