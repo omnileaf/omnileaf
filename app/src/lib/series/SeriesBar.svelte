@@ -82,7 +82,8 @@
         },
   );
   const width = new WindowWidth();
-  const isNative = $derived(isPhone(platform, width.current));
+  const isAndroid = platform === "android";
+  const isNative = $derived(isAndroid || isPhone(platform, width.current));
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
@@ -110,12 +111,12 @@
     {...props}
     href={back.href}
     data-back-link
-    {@attach isAndroidPhone && showsTopBarTouchPress}
+    {@attach isAndroid && showsTopBarTouchPress}
     aria-label={back.label}
     class={cn(
       "flex items-center justify-center gap-2xs rounded-full",
       backChip(platform, width.current, placement),
-      isAndroidPhone && ANDROID_TOP_BAR_PRESS[placement],
+      isAndroid && ANDROID_TOP_BAR_PRESS[placement],
       !isNative && "ios:ps-sm ios:pe-md ios:inline-auto",
     )}
   >

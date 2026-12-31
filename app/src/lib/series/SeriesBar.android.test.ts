@@ -10,7 +10,13 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 import SeriesBarHarness from "./SeriesBarHarness.svelte";
 
 const PHONE = { width: 400, height: 800 } as const;
-const TABLET = { width: 768, height: 1024 } as const;
+const UPRIGHT_TABLET = { width: 768, height: 1024 } as const;
+const SIDEWAYS_TABLET = { width: 1280, height: 800 } as const;
+const ANDROID_WINDOWS = [
+  ["a phone", PHONE],
+  ["an upright tablet", UPRIGHT_TABLET],
+  ["a sideways tablet", SIDEWAYS_TABLET],
+] as const;
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
@@ -43,20 +49,23 @@ async function barOn(
   });
 }
 
-test("draws Android's series bar buttons as 40px tonal circles with a vertical more icon over the cover", async () => {
-  const [back, more] = await barOn("android", false);
+test.each(ANDROID_WINDOWS)(
+  "draws Android's series bar buttons as 40px tonal circles over the cover on %s",
+  async (_, viewport) => {
+    const [back, more] = await barOn("android", false, viewport);
 
-  expect([back?.size, back?.fill, back?.ink]).toEqual([
-    [40, 40],
-    "rgb(208, 232, 215)",
-    "rgb(65, 87, 73)",
-  ]);
-  expect([more?.size, more?.fill, more?.glyph]).toEqual([
-    [40, 40],
-    "rgb(208, 232, 215)",
-    "font",
-  ]);
-});
+    expect([back?.size, back?.fill, back?.ink]).toEqual([
+      [40, 40],
+      "rgb(208, 232, 215)",
+      "rgb(65, 87, 73)",
+    ]);
+    expect([more?.size, more?.fill, more?.glyph]).toEqual([
+      [40, 40],
+      "rgb(208, 232, 215)",
+      "font",
+    ]);
+  },
+);
 
 test("keeps Android's series bar buttons plain once the bar folds", async () => {
   const [back, more] = await barOn("android", true);
@@ -83,16 +92,6 @@ test("keeps an iPhone's series bar buttons as they were", async () => {
       ink: "rgb(0, 0, 0)",
       glyph: "svg",
     },
-  ]);
-});
-
-test("keeps an Android tablet's series bar buttons as they were", async () => {
-  const [back, more] = await barOn("android", false, TABLET);
-
-  expect([back?.fill, more?.fill, more?.glyph]).toEqual([
-    "rgb(239, 245, 238)",
-    "rgb(239, 245, 238)",
-    "font",
   ]);
 });
 
@@ -137,13 +136,21 @@ async function openMore(): Promise<void> {
   await expect.element(page.getByRole("menu")).toBeVisible();
 }
 
-test.each([
+const PRESSED_LOOKS = [
   ["over the cover", false, "rgb(208, 232, 215)", "rgba(65, 87, 73, 0.1)"],
   ["once the bar folds", true, "rgba(0, 0, 0, 0)", "rgba(88, 97, 90, 0.1)"],
-] as const)(
-  "keeps an Android phone's More pressed while its menu is open, %s",
-  async (_, isTitleUnderBar, fill, tint) => {
-    await barOn("android", isTitleUnderBar);
+] as const;
+
+test.each(
+  ANDROID_WINDOWS.flatMap(([name, viewport]) =>
+    PRESSED_LOOKS.map(
+      ([place, ...look]) => [name, place, viewport, ...look] as const,
+    ),
+  ),
+)(
+  "keeps More pressed while its menu is open on %s, %s",
+  async (_, _place, viewport, isTitleUnderBar, fill, tint) => {
+    await barOn("android", isTitleUnderBar, viewport);
     await openMore();
 
     await expect.poll(moreLook).toEqual({
@@ -154,16 +161,10 @@ test.each([
   },
 );
 
-test.each([
-  ["an iPhone", "ios", PHONE],
-  ["an Android tablet", "android", TABLET],
-] as const)(
-  "leaves More as it was while its menu is open on %s",
-  async (_, platform, viewport) => {
-    await barOn(platform, false, viewport);
-    const closed = moreLook();
-    await openMore();
+test("leaves More as it was while its menu is open on an iPhone", async () => {
+  await barOn("ios", false);
+  const closed = moreLook();
+  await openMore();
 
-    expect(moreLook()).toEqual(closed);
-  },
-);
+  expect(moreLook()).toEqual(closed);
+});

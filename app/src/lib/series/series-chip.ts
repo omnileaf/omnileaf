@@ -1,7 +1,7 @@
 import { variantClasses } from "#lib/components/ui/button/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { isPhone, phoneOf } from "#lib/page/platform.ts";
+import { isPhone } from "#lib/page/platform.ts";
 import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
 export const SERIES_CHIP =
@@ -49,8 +49,9 @@ function placedChip(
   width: WidthClass,
   android: string,
 ): string {
-  const chip = barChip(platform, width);
-  return phoneOf(platform, width) === "android" ? `${chip} ${android}` : chip;
+  return platform === "android"
+    ? `${NATIVE_TOP_BAR.barButton} ${android}`
+    : barChip(platform, width);
 }
 
 export function backChip(
