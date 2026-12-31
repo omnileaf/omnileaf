@@ -59,6 +59,8 @@
   } = $props();
 
   const platform = currentPlatform();
+  /** Linux's webview scrolls by whole pixels, which can leave the chosen tab a fraction of a pixel past the strip's edge. */
+  const scrollRounding = platform === "linux" ? 1 : 0;
   const animations = getAnimationsSetting();
   const motion = new AndroidMotion("navigation");
   const line = new TabLine();
@@ -123,7 +125,11 @@
     hidden.clear();
     for (const button of root.querySelectorAll("[data-tab]")) {
       const box = button.getBoundingClientRect();
-      markHidden(button, box.left < shown.left || box.right > shown.right);
+      markHidden(
+        button,
+        box.left < shown.left - scrollRounding ||
+          box.right > shown.right + scrollRounding,
+      );
     }
   }
 
