@@ -462,6 +462,7 @@
         icon={icons?.[option]}
         iconClass={look.icon}
         isShown
+        reservesIdleWeight={isLinux}
       />
     </RadioGroupItem>
   {/each}
@@ -495,6 +496,7 @@
         icon={icons?.[option]}
         iconClass={look.icon}
         isShown={false}
+        reservesIdleWeight={isLinux}
       />
     </span>
   {/each}
