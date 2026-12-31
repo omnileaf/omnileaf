@@ -45,6 +45,7 @@
     actionGroupLook,
   } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { GROUP_PLATE, WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
@@ -66,6 +67,8 @@
   } from "#lib/series-sections/book-number-words.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
+  import { BookFinish, riseIn } from "./book-finish.svelte.ts";
+  import FinishedTick from "./FinishedTick.svelte";
   import ReadingStats from "./ReadingStats.svelte";
   import UpNextLink from "./UpNextLink.svelte";
   import { getSkipUpNextSetting } from "./skip-up-next.svelte.ts";
@@ -142,6 +145,7 @@
     nextHref,
     direction,
     isShown,
+    isMoving = false,
     isProgressLocked = false,
     returnToPage,
   }: {
@@ -158,6 +162,8 @@
     nextHref: ResolvedPathname | undefined;
     direction: ReadingDirection;
     isShown: boolean;
+    /** Whether a page turn is still carrying the screen. */
+    isMoving?: boolean;
     isProgressLocked?: boolean;
     returnToPage?: Snippet;
   } = $props();
@@ -188,6 +194,10 @@
   const cardLook = $derived(isOnAndroidPhone ? ANDROID_CARD : TODAYS_CARD);
   const smartFeatures = getSmartFeatures();
   const id = $props.id();
+  const motion = new AndroidMotion("reader");
+  const finish = new BookFinish(() => motion.allowed);
+  let screen: HTMLElement | undefined = $state();
+  let words: HTMLElement | undefined = $state();
   let heading: HTMLHeadingElement | undefined = $state();
   let summary = $state<ReadingSummary | null>(null);
 
@@ -255,8 +265,24 @@
       untrack(() => {
         focusHeading();
         readSummary();
+        if (!isMoving && screen !== undefined && words !== undefined) {
+          riseIn(screen, words, motion.allowed);
+        }
       });
     }
+  });
+
+  $effect(() => {
+    if (isShown && !isMoving && screen !== undefined) {
+      const at = screen;
+      untrack(() => {
+        finish.mark(at);
+      });
+    }
+  });
+
+  $effect(() => () => {
+    finish.stop();
   });
 </script>
 
@@ -274,6 +300,7 @@
 {/snippet}
 
 <div
+  bind:this={screen}
   data-up-next
   data-ground="grouped"
   class="pointer-events-none absolute inset-none flex touch-pan-y flex-col bg-background text-foreground touch:bg-native-grouped-ground iphone-side:flex-row"
@@ -334,6 +361,7 @@
   >
     <div class={["flex flex-1 flex-col", isOnAndroidPhone && "pbe-2xl"]}>
       <section
+        bind:this={words}
         aria-labelledby="{id}-heading"
         class={[
           "pointer-events-auto m-auto flex flex-col inline-full max-inline-up-next iphone-side:grid iphone-side:grid-cols-up-next-on-its-side iphone-side:max-inline-full",
@@ -358,6 +386,8 @@
                 name="circle-check"
                 class="text-native-on-button-plain block-up-next-check inline-up-next-check"
               />
+            {:else if isOnAndroidPhone}
+              <FinishedTick {finish} />
             {:else if !isOnPhone}
               <span
                 aria-hidden="true"
@@ -412,7 +442,12 @@
             </div>
           </div>
           {#if !isProgressLocked && stats !== undefined}
-            <ReadingStats {title} {...stats} {isOnPhone} />
+            <ReadingStats
+              {title}
+              {...stats}
+              {isOnPhone}
+              counted={finish.counted}
+            />
           {/if}
         </div>
         <Card

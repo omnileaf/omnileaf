@@ -14,6 +14,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   ANDROID_EFFECTS_MS,
   easingOf,
@@ -25,11 +26,14 @@ import {
 import {
   BOOK_ID,
   NEXT_BOOK,
+  PAGE_COUNT,
   readerBook,
   servePages,
   waitForTheOpeningScreen,
   type WireOpening,
 } from "./reader-book.ts";
+import { turnToUpNext, upNext } from "./reader-up-next-turn.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const SERIES = `/series/${SERIES_ID}`;
@@ -41,6 +45,15 @@ const OPENING = {
   reading: { state: "started", page: SHOWN_PAGE },
   startPage: SHOWN_PAGE - 1,
 } as const;
+const LAST_PAGE = {
+  reading: { state: "started", page: PAGE_COUNT },
+  startPage: PAGE_COUNT - 1,
+} as const;
+const SUMMARY = {
+  readSeconds: 72 * 60,
+  pageCount: PAGE_COUNT,
+  secondsPerPage: 23,
+};
 const ALL_LOOKS = "omnileaf.readerSettings.all";
 const SERIES_LOOK = `omnileaf.readerSettings.series.${SERIES_ID}`;
 const BLACK = "oklch(0 0 0)";
@@ -48,6 +61,10 @@ const WHITE = "oklch(1 0 0)";
 const PAGES_ARRIVE = "reader-pages-arrive";
 const PICTURE_ARRIVES = "reader-picture-arrives";
 const BARS_ARRIVE = "reader-bars-arrive";
+const UP_NEXT_FADES = "up-next-fades";
+const UP_NEXT_RISES = "up-next-rises";
+const TICK_DRAWS = "up-next-tick-draws";
+const STROKES_OF_A_TICK = 2;
 const VEIL_LIFTS = "reader-veil-lifts";
 const MOTIONS = [PAGES_ARRIVE, PICTURE_ARRIVES, BARS_ARRIVE] as const;
 const SPATIAL_MS = 450;
@@ -75,6 +92,7 @@ function backendOn(platform: Platform): FakeBackend {
         seriesTitle: SERIES_TITLE,
       };
     },
+    readingSummary: () => SUMMARY,
     watchBackSwipes: backSwipes.watch,
   };
 }
@@ -472,6 +490,135 @@ test.describe("leaving a book on an Android phone", () => {
     await framesPassed(page);
 
     expect(await playedMotions(page, VEIL_LIFTS)).toEqual([]);
+  });
+});
+
+test.describe("the end of a book on an Android phone", () => {
+  const soFar = (page: Page) => page.locator("[data-counted-so-far]");
+  const tick = (page: Page) => page.locator("[data-finished-tick] path");
+  const counts = async (page: Page, ids: readonly string[]) =>
+    Promise.all(ids.map(async (id) => (await playedMotions(page, id)).length));
+
+  test.beforeEach(({ page }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "only a phone marks the end of a book",
+    );
+    opensAt = LAST_PAGE;
+  });
+
+  async function openAtTheEnd(page: Page, look: object): Promise<void> {
+    await keep(page, { [ALL_LOOKS]: JSON.stringify(look) });
+    await servePages(page);
+    await page.goto(BOOK);
+    await expect(shown(page, PAGE_COUNT)).toBeVisible();
+  }
+
+  test("rises in over the reader's ground where pages turn at once", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page);
+    await openAtTheEnd(page, INSTANT_TURNS);
+
+    await turnToUpNext(page);
+
+    expect(await playedMotions(page, UP_NEXT_FADES)).toEqual([
+      {
+        id: UP_NEXT_FADES,
+        ms: ANDROID_EFFECTS_MS,
+        easing: await easingOf(page, "effects"),
+        from: { opacity: "0" },
+        to: { opacity: "1" },
+      },
+    ]);
+    expect(await playedMotions(page, UP_NEXT_RISES)).toMatchObject([
+      {
+        ms: SPATIAL_MS,
+        from: { translate: "0px 30px" },
+        to: { translate: "0px" },
+      },
+    ]);
+  });
+
+  test("comes in with the page turn alone where pages slide", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page);
+    await openAtTheEnd(page, { pageTurn: "normal" });
+
+    await turnToUpNext(page);
+    await expect(tick(page).first()).toHaveCSS("opacity", "1");
+
+    expect(await counts(page, [UP_NEXT_FADES, UP_NEXT_RISES])).toEqual([0, 0]);
+    expect(await counts(page, [TICK_DRAWS])).toEqual([STROKES_OF_A_TICK]);
+  });
+
+  test("counts the figures up once and reads them out whole all along", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openAtTheEnd(page, INSTANT_TURNS);
+    await stopTheClock(page);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(upNext(page)).toBeVisible();
+
+    await expect(soFar(page)).toHaveText(["1 min", "0", "0 s"]);
+    const stats = page.getByRole("group", { name: /^Reading stats/ });
+    await expect(
+      stats.getByText(String(PAGE_COUNT), { exact: true }),
+    ).toBeAttached();
+    await page.clock.runFor(SPATIAL_MS + 100);
+    await expect(soFar(page)).toHaveCount(0);
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(shown(page, PAGE_COUNT)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(upNext(page)).toBeVisible();
+    await expect(soFar(page)).toHaveCount(0);
+  });
+
+  test("starts the next book at once on another turn", async ({ page }) => {
+    await notePlayedMotions(page, { held: true });
+    await openAtTheEnd(page, INSTANT_TURNS);
+    await page.keyboard.press("ArrowRight");
+    await expect(upNext(page)).toBeVisible();
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(page).toHaveURL(NEXT);
+  });
+
+  test("only fades in under reduced motion, its figures whole", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await notePlayedMotions(page, { held: true });
+    await openAtTheEnd(page, INSTANT_TURNS);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(upNext(page)).toBeVisible();
+
+    expect(await playedMotions(page, UP_NEXT_FADES)).toMatchObject([
+      { ms: REDUCED_FADE_MS },
+    ]);
+    expect(await counts(page, [UP_NEXT_RISES, TICK_DRAWS])).toEqual([0, 0]);
+    await expect(soFar(page)).toHaveCount(0);
+    await expect(tick(page).first()).toHaveCSS("opacity", "1");
+  });
+
+  test("stays still with the reader's animations off", async ({ page }) => {
+    await keep(page, { [ANIMATIONS_PREFERENCE_KEY]: "reader" });
+    await notePlayedMotions(page);
+    await openAtTheEnd(page, INSTANT_TURNS);
+
+    await turnToUpNext(page);
+
+    expect(
+      await counts(page, [UP_NEXT_FADES, UP_NEXT_RISES, TICK_DRAWS]),
+    ).toEqual([0, 0, 0]);
+    await expect(soFar(page)).toHaveCount(0);
+    await expect(tick(page).first()).toHaveCSS("opacity", "1");
   });
 });
 

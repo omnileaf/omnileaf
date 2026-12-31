@@ -3231,6 +3231,7 @@
       {nextHref}
       direction={reading.direction}
       {isShown}
+      isMoving={isSettling || slide !== 0}
       isProgressLocked={lockedProgress !== undefined}
       returnToPage={returnFromUpNext}
     />

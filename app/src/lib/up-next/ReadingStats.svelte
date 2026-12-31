@@ -9,48 +9,82 @@
 
   import { ANDROID_FILLED_CARD } from "./up-next-look.ts";
 
+  type Counted = (amount: number) => number;
+
+  /** What a time counts up from, since "under 1 min" can take a line more than the time it grows into. */
+  const A_MINUTE = 60;
+
   let {
     title,
     readSeconds,
     pageCount,
     secondsPerPage,
     isOnPhone,
+    counted = 1,
   }: {
     title: string;
     readSeconds: number;
     pageCount: number;
     secondsPerPage: number;
     isOnPhone: boolean;
+    /** How much of each figure is shown while they count up, which only an eye sees: the whole figure is always there to be read out. */
+    counted?: number;
   } = $props();
 
   const isOnAndroidPhone = $derived(
     isOnPhone && currentPlatform() === "android",
   );
-  const pages = $derived(new Intl.NumberFormat(getLocale()).format(pageCount));
+  const inFull = (amount: number) => amount;
+  const soFar = (amount: number) => Math.round(amount * counted);
+  const pages = $derived(new Intl.NumberFormat(getLocale()));
   const time = $derived({
-    value: readingTime(readSeconds),
+    value: (shown: Counted) =>
+      readingTime(
+        Math.max(shown(readSeconds), Math.min(readSeconds, A_MINUTE)),
+      ),
     label: m.reader_stat_reading(),
   });
   const short = $derived([
-    { value: pages, label: m.reader_stat_pages({ count: pageCount }) },
     {
-      value: m.reader_stat_seconds({ seconds: secondsPerPage }),
+      value: (shown: Counted) => pages.format(shown(pageCount)),
+      label: m.reader_stat_pages({ count: pageCount }),
+    },
+    {
+      value: (shown: Counted) =>
+        m.reader_stat_seconds({ seconds: shown(secondsPerPage) }),
       label: m.reader_stat_a_page(),
     },
   ]);
 </script>
 
-{#snippet figure({ value, label }: { value: string; label: string })}
+{#snippet figure({
+  value,
+  label,
+}: {
+  value: (shown: Counted) => string;
+  label: string;
+})}
   <div class={["flex flex-col", isOnAndroidPhone && "gap-xs"]}>
     <p
       class={[
         isOnPhone
           ? "text-native-end-stat/native-end-stat font-native-end-stat tracking-native-end-stat"
           : "text-title font-semibold",
-        "tabular-nums",
+        "relative tabular-nums",
       ]}
     >
-      {value}
+      {#if counted < 1}
+        <span class="opacity-0">{value(inFull)}</span>
+        <span
+          aria-hidden="true"
+          data-counted-so-far
+          class="absolute inset-s-none inset-bs-none"
+        >
+          {value(soFar)}
+        </span>
+      {:else}
+        {value(inFull)}
+      {/if}
     </p>
     <p
       class={[

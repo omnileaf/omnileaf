@@ -35,6 +35,11 @@ export function rearrangeTiming(element: Element): MotionTiming {
   return timingOf(element, "fast-spatial", "fast-spatial");
 }
 
+/** How a whole screen on an Android phone settles into place: Material's spatial spring. */
+export function settleTiming(element: Element): MotionTiming {
+  return timingOf(element, "spatial", "spatial");
+}
+
 /** How something on an Android phone fades: Material's effects spring, or a short plain fade under reduced motion, which lasts no time once animations are removed. */
 export function feedbackTiming(
   element: Element,
