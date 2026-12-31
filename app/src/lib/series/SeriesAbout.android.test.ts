@@ -744,10 +744,10 @@ test("keeps counting books under the name on an iPhone", async () => {
   expect(line).toBe("Manga · 20 books");
 });
 
-test("keeps counting books under the name on an Android tablet", async () => {
+test("counts an Android tablet's series kind by kind too", async () => {
   const line = await countLineOn("android", TABLET);
 
-  expect(line).toBe("Manga · 20 books");
+  expect(line).toBe("Manga · 12 volumes · 6 chapters · 2 specials");
 });
 
 async function aboutOn(

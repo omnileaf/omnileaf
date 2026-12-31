@@ -10,8 +10,7 @@
 
   const LINK =
     "rounded-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
-  const UNDERLINED =
-    "underline underline-offset-3 android:max-medium:underline-offset-2";
+  const UNDERLINED = "underline underline-offset-3 android:underline-offset-2";
   const TODAYS_LINK = `${LINK} ${UNDERLINED} text-foreground decoration-foreground/40`;
   const PHONE_PLAIN_LINK = `${LINK} text-native-on-button-plain`;
   const PHONE_LINK = `${PHONE_PLAIN_LINK} ${UNDERLINED}`;
@@ -31,7 +30,7 @@
   const platform = currentPlatform();
   const width = new WindowWidth();
   const linkClass = $derived.by(() => {
-    if (!isPhone(platform, width.current)) {
+    if (platform !== "android" && !isPhone(platform, width.current)) {
       return TODAYS_LINK;
     }
     return isPlainOnPhone ? PHONE_PLAIN_LINK : PHONE_LINK;

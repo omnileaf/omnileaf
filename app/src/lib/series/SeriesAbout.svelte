@@ -74,10 +74,15 @@
     ABOUT_TAG,
     ABOUT_TAG_LINK,
     ABOUT_TITLE,
+    ANDROID_SECTION_TITLE,
+    ANDROID_WIDE_CARD,
   } from "./series-about-layout.ts";
   import { navigateTo } from "#lib/navigation/navigate-to.ts";
 
   const ICON_SIZE = 16;
+  const EDIT_ICON_SIZE = currentPlatform() === "android" ? 24 : ICON_SIZE;
+  const EDIT_CONTROL =
+    "flex items-center justify-center rounded-shadcn-control block-pointer-target inline-pointer-target android:native-target android:rounded-full android:block-native-button android:inline-native-button";
 
   interface DetailsRow {
     readonly plate: string;
@@ -96,7 +101,7 @@
       open: "chevron-down",
     },
     android: {
-      plate: "-ms-page-start -me-page-end",
+      plate: "-ms-page-start -me-page-end medium:-ms-native-row-start",
       lead: "text-muted",
       chevron: "",
       closed: "chevron-down",
@@ -159,7 +164,9 @@
       overview.connection.kind === "notConnected",
   );
   const detailsRow = $derived(
-    isPhone(platform, width.current) ? DETAILS_ROWS[platform] : undefined,
+    platform === "android" || isPhone(platform, width.current)
+      ? DETAILS_ROWS[platform]
+      : undefined,
   );
   const orderLinePlace = $derived(
     isPointer(platform) || isPhone(platform, width.current)
@@ -175,10 +182,13 @@
   const folderLine: readonly [string, ...string[]] | undefined = $derived(
     overview.folder === null
       ? undefined
-      : [overview.folder, ...(isAndroidPhone ? overview.folderPath : [])],
+      : [
+          overview.folder,
+          ...(platform === "android" ? overview.folderPath : []),
+        ],
   );
   const books = $derived(
-    isAndroidPhone
+    platform === "android"
       ? booksByKind(overview)
       : m.library_series_books({ count: overview.bookCount }),
   );
@@ -254,7 +264,7 @@
       {#if overview.tags.length > 0}
         <ul
           aria-label={m.series_tags()}
-          class="flex flex-wrap gap-icon-gap android:max-medium:gap-sm"
+          class="flex flex-wrap gap-icon-gap android:gap-sm"
         >
           {#each overview.tags as tag, index (index)}
             <li>
@@ -292,17 +302,20 @@
           class={[
             "flex flex-col gap-md py-lg shadow-card-rest",
             WINDOWS_CARD_PLATE,
+            ANDROID_WIDE_CARD,
           ]}
         >
-          <CardHeader class="px-lg">
-            <CardTitle class="text-title">{m.series_details()}</CardTitle>
-            <CardAction>
+          <CardHeader class="px-lg android:items-center">
+            <CardTitle class={["text-title", ANDROID_SECTION_TITLE]}>
+              {m.series_details()}
+            </CardTitle>
+            <CardAction class="android:row-span-1 android:self-center">
               {#if editing.kind === "comingSoon"}
                 <ComingSoonControl
                   label={m.series_edit_details()}
-                  class="flex items-center justify-center rounded-shadcn-control block-pointer-target inline-pointer-target"
+                  class={cn(EDIT_CONTROL, "text-muted")}
                 >
-                  <Pencil size={ICON_SIZE} aria-hidden="true" />
+                  <Pencil size={EDIT_ICON_SIZE} aria-hidden="true" />
                 </ComingSoonControl>
               {:else if editing.kind === "offered"}
                 <Tooltip
@@ -310,10 +323,13 @@
                   type="button"
                   aria-label={m.series_edit_details()}
                   data-opens="edit-details"
-                  class="flex items-center justify-center rounded-shadcn-control text-foreground transition-control block-pointer-target inline-pointer-target hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent active:bg-pressed"
+                  class={cn(
+                    EDIT_CONTROL,
+                    "text-foreground transition-control hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent active:bg-pressed",
+                  )}
                   onclick={editing.onEdit}
                 >
-                  <Pencil size={ICON_SIZE} aria-hidden="true" />
+                  <Pencil size={EDIT_ICON_SIZE} aria-hidden="true" />
                 </Tooltip>
               {/if}
             </CardAction>
@@ -375,6 +391,7 @@
               class={[
                 "p-lg shadow-card-rest",
                 WINDOWS_CARD_PLATE,
+                ANDROID_WIDE_CARD,
                 ABOUT_DETAILS_CARD,
               ]}
             >

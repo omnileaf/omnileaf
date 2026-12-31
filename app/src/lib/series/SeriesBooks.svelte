@@ -77,7 +77,7 @@
   const BOOKS_HEADING =
     "text-group-title font-semibold max-medium:text-native-books-heading/native-books-heading max-medium:font-native-books-heading max-medium:tracking-native-books-heading";
   const READ_SUMMARY =
-    "text-small text-muted android:max-medium:tracking-native-row-subtitle";
+    "text-small text-muted android:tracking-native-row-subtitle";
   const ACTION_ICON_SIZE = 20;
   const MARKS = [
     { mark: "read", icon: Eye, label: m.series_mark_read },

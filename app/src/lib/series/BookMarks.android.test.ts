@@ -32,15 +32,18 @@ async function newBadgeOn(platform: Platform, width: number) {
   };
 }
 
-test("draws an Android phone's New badge 24px tall on the secondary container, as the designs' status badge", async () => {
-  expect(await newBadgeOn("android", 390)).toEqual({
-    height: 24,
-    fill: "rgb(208, 232, 215)",
-    text: "rgb(65, 87, 73)",
-    radius: "8px",
-    inline: "8px",
-  });
-});
+test.each([390, 800, 1280])(
+  "draws Android's New badge 24px tall on the secondary container at %ipx, as the designs' status badge",
+  async (width) => {
+    expect(await newBadgeOn("android", width)).toEqual({
+      height: 24,
+      fill: "rgb(208, 232, 215)",
+      text: "rgb(65, 87, 73)",
+      radius: "8px",
+      inline: "8px",
+    });
+  },
+);
 
 const CHIP = {
   height: 20,
@@ -51,11 +54,6 @@ const CHIP = {
 };
 
 test.each<[Platform, number, Awaited<ReturnType<typeof newBadgeOn>>]>([
-  [
-    "android",
-    800,
-    { ...CHIP, fill: "rgb(219, 229, 220)", text: "rgb(65, 87, 73)" },
-  ],
   ["ios", 390, { ...CHIP, radius: "9999px" }],
   ["macos", 1280, CHIP],
   ["windows", 1280, CHIP],

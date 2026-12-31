@@ -6,7 +6,7 @@
   import { Card } from "#lib/components/ui/card/index.ts";
   import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import type { BookSection, BooksShown } from "#lib/ipc/bindings.ts";
-  import type { PhonePlatform } from "#lib/page/platform.ts";
+  import { currentPlatform, type PhonePlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { SERIES_CONTROL } from "./series-control.ts";
@@ -58,8 +58,11 @@
     onShowAll: () => void;
   } = $props();
 
+  const drawnAs = $derived(
+    currentPlatform() === "android" ? "android" : phonePlatform,
+  );
   const phone = $derived(
-    phonePlatform === undefined ? undefined : PHONE_ACTIONS[phonePlatform],
+    drawnAs === undefined ? undefined : PHONE_ACTIONS[drawnAs],
   );
   const action = $derived(
     phone === undefined

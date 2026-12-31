@@ -5,8 +5,7 @@
   import type { SeriesOverview, SeriesVolume } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import AboutCover from "./AboutCover.svelte";
@@ -21,7 +20,7 @@
   import SeriesFolderLine from "./SeriesFolderLine.svelte";
 
   const SERIES_LINK =
-    "rounded-link underline underline-offset-3 text-native-on-button-plain android:max-medium:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
+    "rounded-link underline underline-offset-3 text-native-on-button-plain android:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
 
   let {
     title,
@@ -40,10 +39,6 @@
   } = $props();
 
   const platform = currentPlatform();
-  const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
 
   const chapters = $derived(
     m.series_chapter_count({ count: volume.bookCount }),
@@ -62,7 +57,7 @@
         return undefined;
       }
       const volumeFolder = volume.folder === null ? [] : [volume.folder];
-      if (isAndroidPhone) {
+      if (platform === "android") {
         return [series.folder, ...series.folderPath, ...volumeFolder];
       }
       return volume.folder === null

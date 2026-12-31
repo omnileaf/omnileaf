@@ -63,8 +63,9 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
+  const isAndroid = platform === "android";
   const itemIcon = $derived(
-    isAndroidPhone
+    isAndroid
       ? { size: PHONE_ITEM_ICON_SIZE, class: "text-muted" }
       : { size: ITEM_ICON_SIZE },
   );
@@ -83,16 +84,16 @@
     {#snippet child({ props })}
       <Button
         {...props}
-        {@attach isAndroidPhone && showsTopBarTouchPress}
+        {@attach isAndroid && showsTopBarTouchPress}
         look="icon"
         data-menu-opens="edit-details"
         aria-label={m.series_book_more({ title })}
         class={[
           menuChip(platform, width.current, placement),
-          isAndroidPhone && ANDROID_TOP_BAR_PRESS[placement],
+          isAndroid && ANDROID_TOP_BAR_PRESS[placement],
         ]}
       >
-        {#if isAndroidPhone}
+        {#if isAndroid}
           <Icon name="ellipsis" />
         {:else}
           <Ellipsis size={ICON_SIZE} aria-hidden="true" />

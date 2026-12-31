@@ -67,7 +67,7 @@
 
 {#snippet source(line: SourceLine)}
   <span
-    class="block text-caption text-muted android:max-medium:mbs-2xs android:max-medium:flex android:max-medium:items-center android:max-medium:gap-xs android:max-medium:text-native-group-footer/native-group-footer android:max-medium:tracking-native-group-footer"
+    class="block text-caption text-muted android:text-native-group-footer/native-group-footer android:tracking-native-group-footer android:max-medium:mbs-2xs android:max-medium:flex android:max-medium:items-center android:max-medium:gap-xs"
   >
     {#if isAndroidPhone}
       <Icon name={line.icon} size={SOURCE_ICON_SIZE} />

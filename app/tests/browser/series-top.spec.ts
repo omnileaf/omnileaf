@@ -200,14 +200,11 @@ test.describe(
       }
     });
 
-    test("keeps today's series actions on a tablet", async ({
+    test("keeps today's series actions on an iPad", async ({
       page,
       platform,
     }) => {
-      if (platform !== "ios" && platform !== "android") {
-        test.skip();
-        return;
-      }
+      test.skip(platform !== "ios", "Android has one look at every width");
       await page.setViewportSize(TABLET);
 
       await openSeries(page);
@@ -217,7 +214,7 @@ test.describe(
           .getByRole("button", { name: /^Mark (.+ )?read$/ }),
       );
 
-      expect(mark.height).toBeGreaterThan(BUTTON_HEIGHT[platform]);
+      expect(mark.height).toBeGreaterThan(BUTTON_HEIGHT.ios);
     });
 
     test("opens the details from a row with a chevron", async ({
@@ -323,7 +320,7 @@ test.describe(
       expect(tag.y - (card.y + card.height)).toBeCloseTo(24, 0);
     });
 
-    test("keeps an Android tablet's series top as it was: Continue outside the name block and the linked folder alone", async ({
+    test("keeps Continue outside an Android tablet's name block and says the whole folder path", async ({
       page,
       platform,
     }) => {
@@ -342,7 +339,7 @@ test.describe(
       );
       await expect(
         about.getByRole("img", { name: "Folder" }).locator(".."),
-      ).toHaveText(SERIES_FOLDER);
+      ).toHaveText(`${SERIES_FOLDER} › Sample Series 04`);
     });
 
     test("puts Continue above the details on an iPhone", async ({
@@ -445,14 +442,11 @@ test.describe(
       await expect(creatorLink(page)).toHaveCSS("text-decoration-line", "none");
     });
 
-    test("keeps a creator's name underlined on a tablet", async ({
+    test("keeps a creator's name underlined on an iPad", async ({
       page,
       platform,
     }) => {
-      if (platform !== "ios" && platform !== "android") {
-        test.skip();
-        return;
-      }
+      test.skip(platform !== "ios", "Android has one look at every width");
       await page.setViewportSize(TABLET);
 
       await openSeries(page);

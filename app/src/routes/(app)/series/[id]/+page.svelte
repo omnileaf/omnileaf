@@ -689,7 +689,7 @@
     />
   {/if}
   {const counted = $derived(
-    isAndroidPhone
+    data.appInfo.platform === "android"
       ? countedByVolumes(overview)
       : { progress: overview, words: SERIES_CONTINUE_WORDS },
   )}
@@ -867,7 +867,8 @@
                       {justRead}
                       {sections}
                       seriesTitle={overview.title}
-                      heading={isAndroidPhone && isChaptersOnly(sections)
+                      heading={data.appInfo.platform === "android" &&
+                      isChaptersOnly(sections)
                         ? chaptersOnlyHeading(
                             chapterCounts(found.overview),
                             listing.direction,
