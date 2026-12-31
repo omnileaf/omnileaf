@@ -172,6 +172,7 @@ test.describe("picking on an Android phone", { tag: "@native" }, () => {
 
     expect(await topOf(pickingBar(page))).toBeCloseTo(screen, 0);
     expect(await boxOf(leavingBar(page))).toEqual(tabs);
+    await expect(leavingBar(page).locator("[id]")).toHaveCount(0);
     await finishMoves(page);
     await expect(leavingBar(page)).toHaveCount(0);
     const picking = await boxOf(pickingBar(page));
@@ -182,6 +183,7 @@ test.describe("picking on an Android phone", { tag: "@native" }, () => {
 
     expect(await topOf(tabBar(page))).toBeCloseTo(screen, 0);
     expect((await boxOf(leavingBar(page))).y).toBeCloseTo(picking.y, 0);
+    await expect(leavingBar(page).locator("[id]")).toHaveCount(0);
     await finishMoves(page);
     await expect(leavingBar(page)).toHaveCount(0);
     expect(await boxOf(tabBar(page))).toEqual(tabs);

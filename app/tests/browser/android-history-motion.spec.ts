@@ -161,6 +161,7 @@ test.describe(
       await expect(leavingRow(page)).toHaveCount(1);
       expect(await boxOf(leavingRow(page))).toEqual(gone);
       await expect(leavingRow(page)).toHaveAttribute("aria-hidden", "true");
+      await expect(leavingRow(page).locator("[id]")).toHaveCount(0);
       expect(await topOf(row(page, SECOND_YESTERDAY))).toBeCloseTo(stood, 0);
       expect(await topOf(row(page, ONLY_TODAY))).toBeCloseTo(above, 0);
       const played = await moving(page);

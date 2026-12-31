@@ -1,3 +1,4 @@
+import { forgetIds } from "#lib/navigation/previous-screens.ts";
 import {
   type AndroidMotionAllowed,
   fadeIn,
@@ -130,6 +131,7 @@ export class RowsCloseUp {
         continue;
       }
       const ghost = row.cloneNode(true) as HTMLElement;
+      forgetIds(ghost);
       ghost.setAttribute("aria-hidden", "true");
       ghost.inert = true;
       ghost.dataset.leavingRow = "";

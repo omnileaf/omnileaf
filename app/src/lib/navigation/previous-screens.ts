@@ -163,7 +163,8 @@ export class PreviousScreens {
   }
 }
 
-function forgetIds(copied: Element): void {
+/** Takes the ids off a copy, so none stands twice on the page. */
+export function forgetIds(copied: Element): void {
   copied.removeAttribute("id");
   for (const identified of copied.querySelectorAll("[id]")) {
     identified.removeAttribute("id");

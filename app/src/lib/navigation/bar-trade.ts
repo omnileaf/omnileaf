@@ -9,8 +9,10 @@ import {
   rearrangeTiming,
 } from "#lib/page/android-motion.svelte.ts";
 
+import { forgetIds } from "./previous-screens.ts";
+
 const TAB_BAR = "[data-app-navigation]";
-const MARKS = ["data-app-navigation", "data-picking-bar", "id"];
+const MARKS = ["data-app-navigation", "data-picking-bar"];
 const AT_REST = "0% 0%";
 const BELOW = "0% 100%";
 
@@ -35,6 +37,7 @@ function slideAway(bar: HTMLElement, beside: HTMLElement): void {
   for (const mark of MARKS) {
     picture.removeAttribute(mark);
   }
+  forgetIds(picture);
   picture.dataset.leavingBar = "";
   picture.setAttribute("aria-hidden", "true");
   picture.inert = true;
