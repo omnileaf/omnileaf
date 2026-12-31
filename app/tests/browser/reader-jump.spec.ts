@@ -1172,8 +1172,8 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     platform,
   }) => {
     test.skip(
-      platform === "android",
-      "an Android tablet lists the books in a panel",
+      platform === "android" || platform === "ios",
+      "an Android tablet lists the books in a panel, an iPad in the iPhone's sheet",
     );
     await page.setViewportSize({ width: 820, height: 1180 });
     await openBook(page);
@@ -1187,5 +1187,21 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     await expect(sheet.getByRole("radiogroup", { name: "Show" })).toHaveCount(
       0,
     );
+  });
+
+  test("heads an iPad's sheet as the iPhone's, over the same choices", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the iPad's sheet");
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await openBook(page);
+    const sheet = await openJumpList(page);
+
+    await expect(sheet.getByRole("radiogroup", { name: "Show" })).toBeVisible();
+    await expect(sheet.locator(".lucide-list")).toHaveCount(0);
+    await expect(
+      sheet.getByRole("heading", { name: "Jump to a book" }),
+    ).toHaveCSS("text-align", "center");
   });
 });
