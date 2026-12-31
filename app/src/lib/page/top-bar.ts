@@ -86,6 +86,11 @@ export const ANDROID_PINNED_HEAD = {
   clearedBelow: "**:scroll-mbs-(--pinned-head-bottom)",
 };
 
+export const IPAD_PINNED_HEAD = {
+  ground: "border-be-0 bg-background",
+  row: "sticky inset-bs-under-folding-bar z-series-bar -ms-gutter -me-page-end bg-background ps-gutter pe-page-end",
+};
+
 const BACK_ICON = {
   android: "arrow-left",
   ios: "chevron-left",

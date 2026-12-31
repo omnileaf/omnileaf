@@ -14,6 +14,7 @@
     ANDROID_PINNED_HEAD,
     foldingBarLook,
     hasLargeTitle as hasLargeTitleOn,
+    IPAD_PINNED_HEAD,
     NATIVE_TOP_BAR,
     partlyFilledBar,
     type PinnedRow,
@@ -35,6 +36,7 @@
     readonly foldedCount?: string | undefined;
     readonly folding?: FoldingBar | undefined;
     readonly pinnedRow?: PinnedRow | undefined;
+    readonly hidesListUnderBar?: boolean | undefined;
   }
 
   let {
@@ -50,6 +52,7 @@
     foldedCount,
     folding = new FoldingBar(),
     pinnedRow,
+    hidesListUnderBar = false,
   }: Props = $props();
 
   const width = new WindowWidth();
@@ -175,12 +178,13 @@
       !isAndroid && TOP_BAR_FADE.colors,
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
-      hasTabsAtTop && "pbe-native-top-bar-folded-title",
+      hasTabsAtTop && "pbe-folded-name",
       centresFoldedTitle && "grid grid-cols-folding-bar-leading ps-page-start",
       pinnedRow === undefined && isBarFilled
         ? NATIVE_TOP_BAR.scrolled
         : "border-transparent",
       pinnedRow !== undefined && ANDROID_PINNED_HEAD.surface[pinnedRow],
+      hasTabsAtTop && hidesListUnderBar && IPAD_PINNED_HEAD.ground,
     )}
     style:background-color={isAndroid && pinnedRow === undefined
       ? partlyFilledBar(titleFold.shown)
@@ -229,7 +233,7 @@
 {#if hasTabsAtTop && !hasLargeTitle}
   <div
     aria-hidden="true"
-    class="block-top-tab-bar-row shrink-0 pbe-native-top-bar-folded-title"
+    class="block-top-tab-bar-row shrink-0 pbe-folded-name"
   ></div>
 {/if}
 <PageToolbar

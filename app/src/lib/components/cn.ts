@@ -415,6 +415,7 @@ export const TOKEN_THEME = {
     "floating-clearance",
     "floating-gap",
     "floating-lift",
+    "folded-name",
     "folder-depth-1",
     "folder-depth-2",
     "folder-depth-3",

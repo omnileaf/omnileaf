@@ -304,7 +304,10 @@ test.describe("scrolling the library on an iPad", () => {
 
     const titleBar = page.locator("[data-title-bar]");
     const folded = titleBar.getByText("Library", { exact: true });
-    await expect(titleBar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(titleBar).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--color-background"),
+    );
     await expect(folded).toHaveCSS("opacity", "1");
     const [bar, title] = await Promise.all([
       boxOf(mainBar(page)),
