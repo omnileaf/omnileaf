@@ -348,11 +348,17 @@
     onShown: (shown) => {
       outcome = shown;
     },
-    onRemoved: () => {
-      hasRemoved = true;
-      return end();
-    },
   });
+
+  async function remove(deleteFiles: boolean): Promise<void> {
+    const ownPicks = picks.isAboutPicks ? selection.picked : [];
+    await picks.remove(deleteFiles, ({ books: removed, closedTheQuestion }) => {
+      hasRemoved = closedTheQuestion;
+      if (selection.dropGone([...removed, ...ownPicks])) {
+        void end();
+      }
+    });
+  }
 
   async function markSwiped(book: SeriesBook, read: ReadMark): Promise<void> {
     const marked = await onMarkWithUndo([book.id], read, () => {
@@ -386,7 +392,7 @@
   }
 
   function askToRemove(): void {
-    picks.askToRemove(pickedIds);
+    picks.askToRemovePicked(pickedIds);
   }
 
   const pickedBookmarking = $derived(
@@ -826,7 +832,7 @@
     targets={picks.removing}
     isBusy={picks.isRemoving}
     onConfirm={(deleteFiles: boolean) => {
-      void picks.remove(deleteFiles);
+      void remove(deleteFiles);
     }}
     onCancel={() => {
       picks.keepBooks();
