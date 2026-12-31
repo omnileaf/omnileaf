@@ -138,8 +138,23 @@ test.describe("an address that leads nowhere", () => {
     page,
   }) => {
     await page.goto("/sample/missing-page");
-    const problem = await boxOf(page.getByRole("main").locator("section"));
-    const { height } = viewportOf(page);
+    const section = page.getByRole("main").locator("section");
+    const problem = await boxOf(section);
+    const { width, height } = viewportOf(page);
+    const title = section.getByRole("heading", { level: 1 });
+    const icon = section.locator("svg").first();
+    const [glyph, words] = await Promise.all([boxOf(icon), boxOf(title)]);
+
+    expect(glyph.width).toBeCloseTo(ICON, 0);
+    expect(glyph.y + glyph.height).toBeLessThanOrEqual(words.y);
+    expect(glyph.x + glyph.width / 2).toBeCloseTo(width / 2, 0);
+    expect(words.x + words.width / 2).toBeCloseTo(width / 2, 0);
+    await expect(title).toHaveCSS("font-size", TITLE);
+    await expect(title).toHaveCSS("text-align", "center");
+    await expect(icon.locator("xpath=..")).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
 
     await expect(
       page.getByRole("navigation", { name: "Main" }).getByRole("link"),

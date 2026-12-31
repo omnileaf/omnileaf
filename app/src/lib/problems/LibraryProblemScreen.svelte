@@ -4,14 +4,17 @@
   import type { LinkOpening } from "#lib/about/link-opening.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { LibraryProblem, ProjectLink } from "#lib/ipc/bindings.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import { problemLook } from "#lib/page/problem-look.ts";
+  import { problemScreenLook } from "#lib/page/problem-look.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import ProblemScreen from "./ProblemScreen.svelte";
 
   let { problem, opening }: { problem: LibraryProblem; opening: LinkOpening } =
     $props();
+
+  const width = new WindowWidth();
 
   interface LibraryProblemText {
     readonly icon: LucideIcon;
@@ -43,7 +46,7 @@
 {#snippet openProjectPage()}
   <Button
     type="button"
-    {...problemLook(currentPlatform()).button}
+    {...problemScreenLook(currentPlatform(), width.current).button}
     onclick={() => {
       void opening.open(screen.link);
     }}
@@ -52,7 +55,9 @@
   </Button>
 {/snippet}
 
-<main class="px-gutter">
+<main
+  class="px-gutter ios:medium:flex ios:medium:flex-col ios:medium:min-block-dvh"
+>
   <ProblemScreen
     icon={screen.icon}
     title={screen.title}
