@@ -7,6 +7,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  hasPhoneForm,
   LONG_PRESS_TOUCH,
   MEDIUM_MIN_WIDTH,
   selectByLongPress,
@@ -52,7 +53,7 @@ test.use({ platform: "android", backend: BACKEND });
 
 test.beforeEach(({ page }) => {
   systemMotions = undefined;
-  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's picking");
+  test.skip(!hasPhoneForm(page, "android"), "a phone's picking");
 });
 
 interface Moving {
@@ -85,6 +86,11 @@ function tabBar(page: Page): Locator {
   return page.getByRole("navigation", { name: "Main" });
 }
 
+/** Whether the main tabs stand in a rail beside the page, as on a tablet held upright. */
+function hasRail(page: Page): boolean {
+  return viewportOf(page).width >= MEDIUM_MIN_WIDTH;
+}
+
 function leavingBar(page: Page): Locator {
   return page.locator("[data-leaving-bar]");
 }
@@ -107,7 +113,7 @@ async function topOf(locator: Locator): Promise<number> {
   return (await boxOf(locator)).y;
 }
 
-test.describe("picking on an Android phone", { tag: "@native" }, () => {
+test.describe("picking in the phone's form", { tag: "@native" }, () => {
   test("moves the covers from where they stood to under the count, as one box", async ({
     page,
   }) => {
@@ -124,7 +130,6 @@ test.describe("picking on an Android phone", { tag: "@native" }, () => {
         { id: "covers-make-way", duration: FAST_SPATIAL_MS },
         { id: "count-fades-in", duration: EFFECTS_MS },
         { id: "bar-slides-in", duration: FAST_SPATIAL_MS },
-        { id: "bar-slides-away", duration: FAST_SPATIAL_MS },
       ]),
     );
     await finishMoves(page);
@@ -162,6 +167,7 @@ test.describe("picking on an Android phone", { tag: "@native" }, () => {
   test("slides the picking bar up as the tab bar slides away, and back", async ({
     page,
   }) => {
+    test.skip(hasRail(page), "a rail stays beside the page");
     await holdScriptedAnimations(page);
     await openLibrary(page);
     const { height: screen } = viewportOf(page);
@@ -187,6 +193,36 @@ test.describe("picking on an Android phone", { tag: "@native" }, () => {
     await finishMoves(page);
     await expect(leavingBar(page)).toHaveCount(0);
     expect(await boxOf(tabBar(page))).toEqual(tabs);
+  });
+
+  test("slides only the picking bar beside an upright tablet's rail", async ({
+    page,
+  }) => {
+    test.skip(!hasRail(page), "a phone's tabs give up their place");
+    await holdScriptedAnimations(page);
+    await openLibrary(page);
+    const { height: screen } = viewportOf(page);
+    const rail = await boxOf(tabBar(page));
+
+    await selectByLongPress(page, cover(page, PICKED));
+    await expect(pickingBar(page)).toBeAttached();
+
+    expect(await topOf(pickingBar(page))).toBeCloseTo(screen, 0);
+    expect(await boxOf(tabBar(page))).toEqual(rail);
+    await expect(leavingBar(page)).toHaveCount(0);
+    await finishMoves(page);
+    const picking = await boxOf(pickingBar(page));
+
+    await stopPicking(page);
+    await expect(pickingBar(page)).toHaveCount(0);
+
+    expect(await boxOf(tabBar(page))).toEqual(rail);
+    const leaving = await boxOf(leavingBar(page));
+    expect(leaving.x).toBeCloseTo(picking.x, 0);
+    expect(leaving.y).toBeCloseTo(picking.y, 0);
+    expect(leaving.width).toBeCloseTo(picking.width, 0);
+    await finishMoves(page);
+    await expect(leavingBar(page)).toHaveCount(0);
   });
 
   test("keeps the covers where they are when the title has scrolled away", async ({

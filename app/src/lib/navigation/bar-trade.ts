@@ -8,6 +8,7 @@ import {
   type MotionTiming,
   rearrangeTiming,
 } from "#lib/page/android-motion.svelte.ts";
+import { isAndroidTabletUpright } from "#lib/page/breakpoints.ts";
 
 import { forgetIds } from "./previous-screens.ts";
 
@@ -31,8 +32,13 @@ function slideIn(bar: HTMLElement): Animation {
   });
 }
 
+/** How far in from the screen's side the bars at its foot begin, which on an upright tablet is past its rail. */
+function footStart(tabBar: HTMLElement): string {
+  return isAndroidTabletUpright() ? `${String(tabBar.offsetWidth)}px` : "0";
+}
+
 /** Slides a picture of a bar down off the screen, as the bar itself has left the page by then. */
-function slideAway(bar: HTMLElement, beside: HTMLElement): void {
+function slideAway(bar: HTMLElement, tabBar: HTMLElement): void {
   const picture = bar.cloneNode(true) as HTMLElement;
   for (const mark of MARKS) {
     picture.removeAttribute(mark);
@@ -45,14 +51,15 @@ function slideAway(bar: HTMLElement, beside: HTMLElement): void {
     display: "block",
     position: "fixed",
     inset: "auto 0 0",
+    insetInlineStart: footStart(tabBar),
     margin: "0",
     zIndex: "auto",
     pointerEvents: "none",
   });
-  beside.before(picture);
+  tabBar.before(picture);
   const leaving = picture.animate(
     [{ translate: AT_REST }, { translate: BELOW }],
-    { id: "bar-slides-away", fill: "forwards", ...slideTiming(beside) },
+    { id: "bar-slides-away", fill: "forwards", ...slideTiming(tabBar) },
   );
   const remove = (): void => {
     picture.remove();
@@ -67,18 +74,31 @@ function forgetLeavingBars(): void {
   }
 }
 
+interface Trade {
+  readonly arriving: HTMLElement;
+  readonly leaving: HTMLElement;
+}
+
+/** A rail stays where it is, so beside one only the bar of picking moves. */
 function trade(
-  arriving: HTMLElement,
-  leaving: HTMLElement,
+  { arriving, leaving }: Trade,
   tabBar: HTMLElement,
   allowed: AndroidMotionAllowed,
 ): void {
+  const staysPut = (bar: HTMLElement) =>
+    bar === tabBar && isAndroidTabletUpright();
   forgetLeavingBars();
-  if (allowed === "moves") {
+  if (allowed !== "moves") {
+    if (!staysPut(arriving)) {
+      fadeIn(arriving, "bar-fades-in", allowed);
+    }
+    return;
+  }
+  if (!staysPut(arriving)) {
     slideIn(arriving);
+  }
+  if (!staysPut(leaving)) {
     slideAway(leaving, tabBar);
-  } else {
-    fadeIn(arriving, "bar-fades-in", allowed);
   }
 }
 
@@ -100,10 +120,10 @@ export function tradesWithTabBar(
     if (tabBar === null) {
       return undefined;
     }
-    trade(bar, tabBar, tabBar, untrack(allowed));
+    trade({ arriving: bar, leaving: tabBar }, tabBar, untrack(allowed));
     return () => {
       if (tabBar.isConnected) {
-        trade(tabBar, bar, tabBar, untrack(allowed));
+        trade({ arriving: tabBar, leaving: bar }, tabBar, untrack(allowed));
       }
     };
   };
