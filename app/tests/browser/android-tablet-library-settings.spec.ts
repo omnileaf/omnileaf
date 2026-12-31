@@ -55,6 +55,11 @@ const HOME: LibraryFolder = {
   isAvailable: true,
 };
 
+const DEEP_HOME: LibraryFolder = {
+  ...HOME,
+  location: `/storage/emulated/0/${"Sample Shelf/".repeat(8)}Omnileaf`,
+};
+
 function endOf({ x, width }: { x: number; width: number }): number {
   return x + width;
 }
@@ -113,6 +118,18 @@ for (const { held, viewport } of TABLETS) {
       expect(name.y - row.y).toBe((TWO_LINE_ROW - TWO_LINES) / 2);
       expect(path.y).toBe(footOf(name));
       expect((await boxOf(home.locator("p").last())).y).toBe(footOf(row));
+    });
+
+    test("centres the home folder's icon in its two-line row", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const row = homeOf(page).locator("> div").first();
+      const icon = row.locator('[data-icon="hard-drive"]');
+
+      await expect
+        .poll(async () => middleOf(await boxOf(icon)))
+        .toBe(middleOf(await boxOf(row)));
     });
 
     test("ends Folders with Add a folder, and starts each group one gap on", async ({
@@ -196,15 +213,33 @@ for (const { held, viewport } of TABLETS) {
       }
     });
 
-    test.describe("with a folder whose path takes more lines", () => {
+    test.describe("with folders whose paths take more lines", () => {
       test.use({
         backend: {
           ...sampleLibraryOn("android"),
-          libraryFolders: () => ({ folders: [HOME, DEEP_FOLDER], next: null }),
+          libraryFolders: () => ({
+            folders: [DEEP_HOME, DEEP_FOLDER],
+            next: null,
+          }),
         },
       });
 
-      test("keeps its icon and buttons beside its name", async ({ page }) => {
+      test("keeps the home folder's icon beside its name", async ({ page }) => {
+        await page.goto("/settings/library");
+        const row = homeOf(page).locator("> div").first();
+        const icon = row.locator('[data-icon="hard-drive"]');
+
+        await expect
+          .poll(async () => (await boxOf(row)).height)
+          .toBeGreaterThan(TWO_LINE_ROW);
+        expect(middleOf(await boxOf(icon))).toBe(
+          middleOf(await boxOf(row.getByRole("heading"))),
+        );
+      });
+
+      test("keeps a linked folder's icon and buttons beside its name", async ({
+        page,
+      }) => {
         await page.goto("/settings/library");
         const folder = foldersOf(page).getByRole("listitem");
         const name = folder.getByText(DEEP_FOLDER.name, { exact: true });
