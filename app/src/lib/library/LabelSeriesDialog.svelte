@@ -27,6 +27,7 @@
   } from "#lib/components/ui/item/looks.ts";
   import { ANDROID_FILTER_CHIP_LOOK } from "./filter-chip-look";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
+  import { IPAD_SHEET } from "#lib/page/plates.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -101,6 +102,8 @@
     "flex flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
   const ANDROID_CHECK_ROOM =
     "m-[calc((var(--spacing-native-button)-var(--spacing-checkbox))/2)]";
+  const IPAD_PANEL = `${IPAD_SHEET} block-fit inline-dialog max-block-dialog-limit`;
+  const GROUPED = { "data-ground": "grouped" } as const;
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
@@ -292,16 +295,20 @@
   <ModalContent
     bind:ref={sheet}
     onOpenAutoFocus={focusSheet}
-    wideClass={isAndroid
-      ? `${PANEL} border-none`
-      : `${PANEL} border border-dialog-edge`}
+    wideClass={isIos
+      ? IPAD_PANEL
+      : isAndroid
+        ? `${PANEL} border-none`
+        : `${PANEL} border border-dialog-edge`}
+    wideOverlayClass={isIos ? "bg-native-scrim" : ""}
     phoneHeight={isIos ? "large" : "fit"}
     phoneGround={isIos ? "grouped" : "plain"}
     phoneClass={PHONE_SHEET[isIos ? "ios" : isAndroid ? "android" : "other"]}
     onDismiss={close}
+    {...isIos ? GROUPED : {}}
   >
     {#snippet children(view)}
-      {#if isIos && view === "phone"}
+      {#if isIos}
         <IosLabelSeriesSheet
           {editing}
           {count}

@@ -9,6 +9,7 @@ import {
   STACKS_CONFIRM_ON_TOP,
 } from "#lib/components/ui/dialog/alert-look.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { IPAD_SHEET } from "#lib/page/plates.ts";
 
 type ButtonChoice = Pick<
   ComponentProps<typeof Button>,
@@ -65,8 +66,7 @@ export const PHONE_EDIT_DETAILS_LOOK: EditDetailsLook = {
 
 const IPAD_LOOK: EditDetailsLook = {
   ...WIDE_LOOK,
-  panel:
-    "inset-none m-auto flex flex-col overflow-hidden rounded-native-sheet bg-native-grouped-sheet text-foreground fade-motion shadow-dialog block-form-sheet-height inline-form-sheet max-inline-dialog-limit [--native-color-card:var(--native-color-sheet-group)] [--native-color-group:var(--native-color-sheet-group)]",
+  panel: `${IPAD_SHEET} block-form-sheet-height inline-form-sheet`,
   overlay: "bg-native-scrim",
 };
 

@@ -447,20 +447,24 @@ const SHARED_FIELD_LOOK = {
 
 const IPAD_FIELD_LOOK = {
   ...SHARED_FIELD_LOOK,
-  height: 48,
+  height: 44,
+  corner: "0px",
+  inset: "0px",
+  iconSize: "20",
   textSize: "17px",
 } as const;
 
 async function expectSharedFields(
   page: Page,
   look: Omit<FieldLook, "above">,
+  aboveNewCategory: string,
 ): Promise<void> {
   await pickTwo(page);
   const dialog = await openLabels(page, "Tags");
 
   expect(
     await fieldLookOf(dialog.getByRole("textbox", { name: "New category" })),
-  ).toEqual({ ...look, above: "8px" });
+  ).toEqual({ ...look, above: aboveNewCategory });
   expect(
     await fieldLookOf(dialog.getByRole("textbox", { name: "Add a tag" })),
   ).toEqual({ ...look, above: "0px" });
@@ -469,7 +473,7 @@ async function expectSharedFields(
 test("keeps New category and Add a tag as boxes with an icon before the words and no label of their own away from Android", async ({
   page,
 }) => {
-  await expectSharedFields(page, SHARED_FIELD_LOOK);
+  await expectSharedFields(page, SHARED_FIELD_LOOK, "8px");
 });
 
 test.describe("on an iPad", () => {
@@ -490,9 +494,9 @@ test.describe("on an iPad", () => {
     );
   });
 
-  test("keeps New category and Add a tag as boxes with an icon before the words and no label of their own", async ({
+  test("sets New category and Add a tag as rows of their plates, an icon before the words and no label of their own", async ({
     page,
   }) => {
-    await expectSharedFields(page, IPAD_FIELD_LOOK);
+    await expectSharedFields(page, IPAD_FIELD_LOOK, "0px");
   });
 });
