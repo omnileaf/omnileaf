@@ -457,7 +457,7 @@
               size={iconSize}
               isFilled={bookmark.isPressed}
               class={bookmark.endSettle !== undefined
-                ? "motion-reader:animate-bookmark-settle"
+                ? "motion-reader:animate-bookmark-settle android:max-medium:motion-reader:bookmark-settle-grown"
                 : ""}
             />
             <ReaderCommandLabel label={m.reader_command_bookmark()} />

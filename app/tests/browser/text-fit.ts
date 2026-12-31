@@ -6,7 +6,7 @@ const LEAST_OVERLAP_PX = 2;
 const CLIP_TOLERANCE_PX = 1;
 const NAME_LENGTH = 40;
 
-/** Names text cut off at the bottom of a box that hides its overflow, unless the text ends on a line clamp or an ellipsis. */
+/** Names text cut off at the bottom of a box that hides its overflow, unless the text ends on a line clamp or an ellipsis or nobody can see it. */
 export function textClippedUnmarked(page: Page): Promise<string[]> {
   return page.evaluate(
     ({ tolerance, nameLength }) => {
@@ -42,7 +42,10 @@ export function textClippedUnmarked(page: Page): Promise<string[]> {
               holder !== null &&
               /\S/.test(node.textContent ?? "") &&
               !isMarkedCut(holder) &&
-              getComputedStyle(holder).visibility !== "hidden"
+              holder.checkVisibility({
+                checkOpacity: true,
+                checkVisibilityCSS: true,
+              })
             ) {
               const range = document.createRange();
               range.selectNodeContents(node);

@@ -36,10 +36,11 @@
   import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
-  import BookBackNav from "#lib/reader/BookBackNav.svelte";
   import BookProblem from "#lib/reader/BookProblem.svelte";
   import DamagedBook from "#lib/reader/DamagedBook.svelte";
+  import type { CaughtTurn, TurningReader } from "#lib/reader/caught-turn.ts";
   import type { BookId, BookShown } from "#lib/reader/opened-book.ts";
+  import OpeningBook from "#lib/reader/OpeningBook.svelte";
   import PagedReader from "#lib/reader/PagedReader.svelte";
   import UnsupportedBook from "#lib/reader/UnsupportedBook.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -49,7 +50,6 @@
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
   import { allowPinchZoom } from "#lib/reader/pinch-zoom.ts";
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
-  import { m } from "#lib/paraglide/messages.js";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { shortcut } from "#lib/shortcut.ts";
   import { readerLeaving } from "#lib/reader/reader-leaving.ts";
@@ -66,8 +66,13 @@
 
   const OPENING = { kind: "opening", place: null } as const;
   type Open = typeof data.open;
-  let opened: { readonly open: Open; readonly book: BookShown } | undefined =
-    $state.raw();
+  interface Opened {
+    readonly open: Open;
+    readonly book: BookShown;
+  }
+  let opened: Opened | undefined = $state.raw();
+  let caughtTurn: CaughtTurn | undefined;
+  let reader: TurningReader | undefined = $state();
   const hasArrived = $derived(opened?.open === data.open);
   const keepsLoadingPage = $derived(
     !hasArrived &&
@@ -90,6 +95,17 @@
     }
   }
 
+  function isReadAtOnce(book: BookShown): boolean {
+    return book.kind === "found" && book.book.damage === null;
+  }
+
+  /** Only the first reader to ask carries the turn on, so nothing of the book left is kept past its own slide. */
+  function takeCaughtTurn(): CaughtTurn | undefined {
+    const turn = caughtTurn;
+    caughtTurn = undefined;
+    return turn;
+  }
+
   /** Lets the outgoing reader queue its close as the route changes before opening another book. */
   async function openWhenReady(open: Open, signal: AbortSignal): Promise<void> {
     await tick();
@@ -97,12 +113,14 @@
       try {
         signal.throwIfAborted();
         const book = await open(signal);
+        await reader?.letTurnStart();
         if (signal.aborted) {
           if (book.kind === "found") {
             await closeOpening(book.book.id, book.book.generation ?? 0);
           }
           return;
         }
+        caughtTurn = isReadAtOnce(book) ? reader?.catchTurn() : undefined;
         opened = { open, book };
       } catch (error) {
         if (!signal.aborted) {
@@ -278,6 +296,7 @@
   {#if shown.kind === "found"}
     {#key shown.book.generation ?? shown.book.id}
       <PagedReader
+        bind:this={reader}
         book={shown.book}
         platform={data.appInfo.platform}
         opensAtEnd={page.state.readerOpensAtEnd === true}
@@ -292,20 +311,17 @@
         {leaveReader}
         {swiped}
         isHandingOff={keepsLoadingPage}
+        {takeCaughtTurn}
       />
     {/key}
   {/if}
 {:else if named.kind === "opening"}
   <ReaderBackSwipe {swiped}>
-    <main aria-busy="true" class="flex flex-col gap-lg">
-      <BookBackNav
-        place={null}
-        platform={data.appInfo.platform}
-        {wayBack}
-        onBack={leaveReader}
-      />
-      <h1 tabindex="-1" class="px-lg text-body">{m.reader_opening_handed()}</h1>
-    </main>
+    <OpeningBook
+      platform={data.appInfo.platform}
+      {wayBack}
+      onBack={leaveReader}
+    />
   </ReaderBackSwipe>
 {:else if named.kind === "unsupported"}
   <UnsupportedBook

@@ -1345,7 +1345,7 @@
 
   @keyframes bookmark-settle {
     from {
-      scale: 1.12;
+      scale: var(--bookmark-settle-from, 1.12);
     }
     to {
       scale: 1;
@@ -2923,8 +2923,14 @@
   );
 }
 
+@utility bookmark-settle-grown {
+  --bookmark-settle-from: 0.7;
+  animation-duration: var(--transition-duration-fast-spatial);
+  animation-timing-function: var(--ease-fast-spatial);
+}
+
 @utility reader-header-raised {
-  --reader-header-lift: var(--spacing-md);
+  --reader-header-lift: 100%;
   translate: 0 calc(-1 * var(--reader-header-lift));
 }
 

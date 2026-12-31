@@ -409,7 +409,7 @@ test.describe("on Android", () => {
     await expect(bar).toHaveCSS("backdrop-filter", "none");
   });
 
-  test("slides the top bar up a little as it fades out, and the bottom bar down", async ({
+  test("slides each bar off its own edge of the screen as it fades out", async ({
     page,
   }) => {
     await openBook(page);
@@ -422,8 +422,8 @@ test.describe("on Android", () => {
     await page.getByRole("button", { name: /the controls$/ }).click();
 
     await expect(top).toHaveCSS("opacity", "0");
-    await expect(top).toHaveCSS("translate", "0px -12px");
-    await expect(bottom).toHaveCSS("translate", "0px 12px");
+    await expect(top).toHaveCSS("translate", "0px -100%");
+    await expect(bottom).toHaveCSS("translate", "0px 100%");
   });
 });
 

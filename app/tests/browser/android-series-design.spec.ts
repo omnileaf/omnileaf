@@ -4,7 +4,7 @@ import {
   MANGA,
   openSeriesPage,
 } from "./android-design-screens.ts";
-import { boxOf, expect, test } from "./fixtures.ts";
+import { boxOf, expect, settle, test } from "./fixtures.ts";
 import { serveSampleArt } from "./screens.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 
@@ -37,6 +37,7 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
         exact: true,
       });
       await expect(line).toBeVisible();
+      await settle(page.getByRole("main"));
 
       const tile = page
         .getByRole("list", { name: "Volumes", exact: true })

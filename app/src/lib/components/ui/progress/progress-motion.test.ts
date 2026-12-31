@@ -20,7 +20,7 @@ import {
 
 import Progress from "./progress.svelte";
 
-const FAST_EFFECTS_MS = 150;
+const FILL_MS = 383;
 const SLIDE_MS = 350;
 
 afterEach(async () => {
@@ -45,12 +45,12 @@ async function fillAnAndroidBar(
   return transitionsOn(fill);
 }
 
-test("eases an Android phone's fill to each value over the fast effects time", async () => {
+test("eases an Android phone's fill to each value over the fast spatial time", async () => {
   const played = await fillAnAndroidBar();
 
   expect(played.find(({ name }) => name === "flex-basis")).toEqual({
     name: "flex-basis",
-    ms: FAST_EFFECTS_MS,
+    ms: FILL_MS,
     easing: easingToken("effects"),
     from: "20%",
     to: "60%",

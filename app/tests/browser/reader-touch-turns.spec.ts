@@ -805,16 +805,18 @@ interface FastTaps {
   readonly landsOn: number;
   readonly isHeldBack: (index: number) => boolean;
   readonly fails: (index: number) => boolean;
-  readonly opens: (page: Page) => Promise<void>;
+  readonly opens: (page: Page, look: object) => Promise<void>;
 }
 
 const FAST_TAPS = 6;
 const FAST_TAP_GAP_MS = 150;
 const NO_PAGE_FAILS = (): boolean => false;
 
-function opensWithPageDecoded(number: number): (page: Page) => Promise<void> {
-  return async (page) => {
-    await openBookWith(page, {});
+function opensWithPageDecoded(
+  number: number,
+): (page: Page, look: object) => Promise<void> {
+  return async (page, look) => {
+    await openBookWith(page, look);
     await expect(
       page.getByRole("main").locator(`img[alt="Page ${String(number)}"]`),
     ).not.toHaveClass(/invisible/);
@@ -838,23 +840,24 @@ const FAST_TAPS_FORWARD: FastTaps = {
   opens: opensWithPageDecoded(17),
 };
 const FAST_TAPS_EACH_WAY = [FAST_TAPS_BACK, FAST_TAPS_FORWARD] as const;
+const FAST_TAPS_BEFORE_ANY_PAGE: FastTaps = {
+  ...FAST_TAPS_FORWARD,
+  way: "forward before the first page is drawn",
+  isHeldBack: () => true,
+  opens: async (page, look) => {
+    await openBookOnItsWay(page, look);
+    await expect(page.getByText(LOADING_A_PAGE)).toBeVisible();
+  },
+};
 const FAST_TAPS_TABLE: readonly FastTaps[] = [
   ...FAST_TAPS_EACH_WAY,
   {
     ...FAST_TAPS_BACK,
     way: "back across a page that fails",
     fails: (index) => index === 12,
-    opens: (page) => openBookWith(page, {}),
+    opens: openBookWith,
   },
-  {
-    ...FAST_TAPS_FORWARD,
-    way: "forward before the first page is drawn",
-    isHeldBack: () => true,
-    opens: async (page) => {
-      await openBookOnItsWay(page, {});
-      await expect(page.getByText(LOADING_A_PAGE)).toBeVisible();
-    },
-  },
+  FAST_TAPS_BEFORE_ANY_PAGE,
 ];
 
 async function servePagesHeldBack(
@@ -892,7 +895,7 @@ for (const {
     { tag: "@native" },
     async ({ page }) => {
       const letPagesArrive = await servePagesHeldBack(page, isHeldBack, fails);
-      await opens(page);
+      await opens(page, {});
       const session = await page.context().newCDPSession(page);
       const tapZone = await centreOf(
         page.getByRole("button", { name: button }),
@@ -915,6 +918,84 @@ for (const {
 
       expect(gapped.length).toBeGreaterThan(0);
       expect(gapped.filter((gaps) => gaps > 0)).toEqual([]);
+    },
+  );
+}
+
+/** Counts the frames that show neither a drawn page nor what the reader says of a page it waits for. */
+async function recordEmptyFrames(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const frames: number[] = [];
+    window.omnileafGappedFrames = frames;
+    window.omnileafRecording = true;
+    const record = (): void => {
+      if (window.omnileafRecording !== true) {
+        return;
+      }
+      const area = document
+        .querySelector("[data-shown-page]")
+        ?.getBoundingClientRect();
+      if (area !== undefined) {
+        const isInView = (element: Element): boolean => {
+          const box = element.getBoundingClientRect();
+          return (
+            element.checkVisibility({ visibilityProperty: true }) &&
+            box.right > area.left &&
+            box.left < area.right
+          );
+        };
+        const isPageInView = [
+          ...document.querySelectorAll<HTMLImageElement>(
+            'main img[alt^="Page "]',
+          ),
+        ].some(
+          (image) =>
+            image.complete && image.naturalWidth > 0 && isInView(image),
+        );
+        const isWaitSaid = [
+          ...document.querySelectorAll("main p, main h2, main h3"),
+        ].some(
+          (words) =>
+            /^(Loading page|This page couldn’t be shown)/.test(
+              words.textContent.trim(),
+            ) && isInView(words),
+        );
+        frames.push(isPageInView || isWaitSaid ? 0 : 1);
+      }
+      requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
+  });
+}
+
+for (const { way, button, landsOn, isHeldBack, fails, opens } of [
+  ...FAST_TAPS_EACH_WAY,
+  FAST_TAPS_BEFORE_ANY_PAGE,
+]) {
+  test(
+    `never leaves the page area empty through fast sliding taps ${way} onto pages still on their way`,
+    { tag: "@native" },
+    async ({ page }) => {
+      const letPagesArrive = await servePagesHeldBack(page, isHeldBack, fails);
+      await opens(page, { pageTurn: "slide" });
+      const session = await page.context().newCDPSession(page);
+      const tapZone = await centreOf(
+        page.getByRole("button", { name: button }),
+      );
+      await recordEmptyFrames(page);
+
+      await tapEvery(session, tapZone, {
+        taps: FAST_TAPS,
+        gapMs: FAST_TAP_GAP_MS,
+      });
+      await expectOnPage(page, landsOn);
+      await waitFrames(page, FRAMES_TO_SETTLE);
+      letPagesArrive();
+      await expect.poll(() => pageDrawnAtRest(page)).toBe(landsOn);
+      const empty = await stopRecording(page);
+
+      expect(empty.length).toBeGreaterThan(0);
+      expect(empty.filter((frame) => frame > 0)).toEqual([]);
     },
   );
 }

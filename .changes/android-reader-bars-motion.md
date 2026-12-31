@@ -1,6 +1,7 @@
 ---
 type: feat
 area: reader
+credit: [kaiserbh]
 ---
 
-On Android, the reader's top and bottom bars slide a little toward their edge as they fade out.
+On Android, the reader's top and bottom bars slide in from the edges of the screen and slide back out as they fade.
