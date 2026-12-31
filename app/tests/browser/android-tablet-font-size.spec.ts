@@ -133,6 +133,10 @@ test.describe(
   { tag: "@native" },
   () => {
     testOnlyInItsWebview("android");
+    test.skip(
+      ({ isMobile }) => !isMobile,
+      "only a touch screen's browser zooms the type",
+    );
 
     for (const viewport of TABLETS) {
       const where = `${String(viewport.width)} by ${String(viewport.height)}`;
