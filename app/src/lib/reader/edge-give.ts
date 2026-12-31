@@ -250,14 +250,12 @@ export function givesAtEdges({
           clear();
         }
       } else {
+        const shown = {
+          x: shownPull(pulled.x, element.offsetWidth),
+          y: shownPull(pulled.y, element.offsetHeight),
+        };
         element.style.willChange = "translate, scale";
-        draw(
-          {
-            x: shownPull(pulled.x, element.offsetWidth),
-            y: shownPull(pulled.y, element.offsetHeight),
-          },
-          1,
-        );
+        draw(shown, 1);
       }
       pull = pulled;
     }
