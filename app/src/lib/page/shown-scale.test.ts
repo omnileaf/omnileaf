@@ -37,6 +37,20 @@ test("shows an element inside scaled ancestors at the scales of them all togethe
   expect(shownScaleOf(inner)).toBe(0.25);
 });
 
+for (const { scale, shown } of [
+  { scale: "0.5", shown: 0.25 },
+  { scale: "2 0.5", shown: 0.25 },
+  { scale: "none", shown: 0.5 },
+]) {
+  test(`counts an element's own scale of ${scale} along with its transform`, () => {
+    const element = placed("scale(0.5)");
+
+    element.style.scale = scale;
+
+    expect(shownScaleOf(element)).toBe(shown);
+  });
+}
+
 test("measures an element drawn at a scale above zero", () => {
   const element = placed("scale(0.5)");
 

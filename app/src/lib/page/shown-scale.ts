@@ -1,8 +1,14 @@
 /** Blink and WebKit lay boxes out in whole sixty-fourths of a pixel. */
 const LAYOUT_UNITS_PER_PX = 64;
 
+/** The `scale` property's height factor, its only one when it scales both ways alike. */
+function heightFactorOf(scale: string): number {
+  return scale === "none" ? 1 : Number(scale.split(" ").slice(0, 2).at(-1));
+}
+
 function ownScaleOf(element: Element): number {
-  return new DOMMatrixReadOnly(getComputedStyle(element).transform).d;
+  const { scale, transform } = getComputedStyle(element);
+  return heightFactorOf(scale) * new DOMMatrixReadOnly(transform).d;
 }
 
 function isMeasurable(scale: number): boolean {
