@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BottomEdge from "#lib/page/BottomEdge.svelte";
   import {
     ArrowLeft,
     Eraser,
@@ -588,6 +589,7 @@
       >
         {m.history_title()}
       </p>
+      <BottomEdge class="z-tab-bar" />
       <div class={["flex", IOS_SEARCH.bar]}>{@render narrowSearch()}</div>
     {:else}
       <div

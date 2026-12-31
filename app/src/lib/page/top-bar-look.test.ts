@@ -114,14 +114,17 @@ test("folds iOS's title into a 17 semibold inline title beside 44 glass circles"
   expect(back.color).toBe("rgb(0, 0, 0)");
 });
 
-test("draws iOS's scrolled bar over a hairline in the separator colour", async () => {
+test("fades an iPhone's page out under its scrolled bar, with no line", async () => {
   onPlatformInLight("ios");
   await render(SeriesBar, { ...SERIES_BAR_PROPS, isTitleUnderBar: true });
 
   const style = getComputedStyle(seriesBar());
 
-  expect(style.borderBlockEndColor).toBe("rgba(60, 60, 67, 0.12)");
-  expect(style.borderBlockEndWidth).not.toBe("0px");
+  expect(style.borderBlockEndWidth).toBe("0px");
+  expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(getComputedStyle(seriesBar(), "::before").backgroundImage).toContain(
+    "linear-gradient",
+  );
 });
 
 test("blurs nothing behind Android's bare bar buttons", async () => {

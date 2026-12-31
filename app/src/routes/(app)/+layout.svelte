@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BottomEdge from "#lib/page/BottomEdge.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -385,6 +386,9 @@
       {@render children()}
     {/key}
   </SwipeableMain>
+  {#if phone === "ios" && !isTabBarCollapsed && page.route.id !== EDIT_DETAILS_ROUTE}
+    <div class="order-2"><BottomEdge /></div>
+  {/if}
   {#if isTabBarAfterPage}
     {@render navigation()}
   {/if}

@@ -2988,6 +2988,33 @@
   );
 }
 
+@utility scroll-edge-top {
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: var(--z-index-behind);
+    inset: 0 0 calc(-1 * var(--spacing-xl));
+    background-image: linear-gradient(
+      to top,
+      transparent,
+      var(--screen-ground, var(--color-background)) var(--spacing-xl)
+    );
+    pointer-events: none;
+  }
+}
+
+@utility scroll-edge-bottom {
+  block-size: calc(
+    var(--spacing-floating-gap) + var(--spacing-floating-bar) +
+      var(--spacing-xl)
+  );
+  background-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--screen-ground, var(--color-background)) var(--spacing-xl)
+  );
+}
+
 @utility reader-bottom-shade {
   --reader-shade-fade: 0s;
   block-size: calc(var(--spacing-safe-bottom) + 8.5rem);
@@ -3574,6 +3601,12 @@
       --text-page-title--line-height: calc(41 / 34);
     }
   }
+}
+
+/* What an iPhone's bars fade the page into. */
+[data-platform="ios"]
+  :is([data-ground="grouped"], main:has([data-ground="grouped"]) + * > *) {
+  --screen-ground: var(--color-native-grouped-ground);
 }
 
 /* An iPhone held on its side keeps its covers small enough for a whole one to fit. */

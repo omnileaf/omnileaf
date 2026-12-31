@@ -22,9 +22,9 @@ export const NATIVE_TOP_BAR = {
   barButton: `shrink-0 rounded-full bg-native-bar-button font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target ${ANDROID_BAR_BUTTON}`,
   barButtonRow:
     "flex shrink-0 items-center gap-md ios:max-medium:min-block-native-target *:shrink-0 *:rounded-full *:bg-native-bar-button *:font-native-bar-button *:text-native-on-bar-button *:shadow-native-bar-button-lift *:block-native-target *:inline-native-target ios:*:backdrop-blur-ios android:gap-none android:*:mx-xs android:*:block-native-button android:*:inline-native-button *:native-target",
-  edge: "border-be-(length:--native-spacing-hairline)",
+  edge: "border-be-(length:--native-spacing-hairline) ios:max-medium:border-0",
   scrolled:
-    "border-native-top-bar-scrolled-edge bg-native-top-bar-scrolled backdrop-blur-ios",
+    "border-native-top-bar-scrolled-edge bg-native-top-bar-scrolled backdrop-blur-ios ios:max-medium:bg-transparent ios:max-medium:backdrop-blur-none ios:max-medium:scroll-edge-top",
   lift: "-mbs-native-top-bar-lift",
 };
 

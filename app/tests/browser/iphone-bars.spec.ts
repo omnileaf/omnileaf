@@ -33,6 +33,21 @@ const BACKEND: FakeBackend = {
   }),
 };
 
+const DARK_INK = 128;
+const SEARCHES = [
+  {
+    place: "Search",
+    open: (page: Page) => page.goto("/search"),
+  },
+  {
+    place: "History",
+    open: async (page: Page) => {
+      await page.goto("/history");
+      await page.getByRole("button", { name: "Search history" }).click();
+    },
+  },
+] as const;
+
 testOnlyInItsWebview("ios");
 test.use({ backend: BACKEND });
 
@@ -92,3 +107,95 @@ test("floats the tab bar above the home bar's whole room", async ({ page }) => {
     0,
   );
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test.describe(`in ${colorScheme}`, () => {
+    test.use({ colorScheme });
+
+    test("fades the Library softly under its bar, with no band and no line", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await scrollPage(page, 600);
+
+      await expect
+        .poll(() => fadeOf(page.locator("[data-title-bar]")))
+        .toEqual(softEdge(await tokenColour(page, "--color-background")));
+    });
+
+    test("fades the page out around the tab bar, in the page's own ground", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const edge = page.locator("[data-bottom-edge]");
+      const nav = await boxOf(page.getByRole("navigation", { name: "Main" }));
+
+      await expect(edge).toHaveCSS("pointer-events", "none");
+      const box = await boxOf(edge);
+      expect(box.y).toBeCloseTo(nav.y - EDGE_FADE_PX, 0);
+      expect(box.y + box.height).toBeCloseTo(viewportOf(page).height, 0);
+      await expect(edge).toHaveCSS(
+        "background-image",
+        new RegExp(
+          RegExp.escape(await tokenColour(page, "--color-background")),
+        ),
+      );
+
+      await page.goto("/settings");
+      await expect(edge).toHaveCSS(
+        "background-image",
+        new RegExp(
+          RegExp.escape(
+            await tokenColour(page, "--native-color-grouped-ground"),
+          ),
+        ),
+      );
+    });
+
+  });
+}
+
+test("shows nothing of the covers below the tab bar", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("main").getByRole("img").first()).toBeVisible();
+  const { width, height } = viewportOf(page);
+
+  await expect(async () => {
+    const ground = await pixelOf(
+      page,
+      await tokenColour(page, "--color-background"),
+    );
+    const line = await screenshotPixels(page, {
+      x: 0,
+      y: height - UNDER_THE_BAR_PX,
+      width,
+      height: 1,
+    });
+    expect(line.rgba).toEqual(
+      line.rgba.map((_, at) => ground[at % ground.length]),
+    );
+  }).toPass();
+});
+
+for (const { place, open } of SEARCHES) {
+  test(`keeps the search field of ${place} in front of the fade`, async ({
+    page,
+  }) => {
+    await open(page);
+    const field = page.getByRole("searchbox");
+    const icon = await boxOf(
+      page
+        .locator("[data-slot=input-group]")
+        .filter({ has: field })
+        .locator("svg, [data-icon]")
+        .first(),
+    );
+
+    await expect(async () => {
+      const drawn = await screenshotPixels(page, icon);
+      expect(Math.min(...drawn.rgba)).toBeLessThan(DARK_INK);
+    }).toPass();
+    await expect(page.locator("[data-bottom-edge]")).toHaveCount(1);
+  });
+}

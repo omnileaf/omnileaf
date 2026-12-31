@@ -65,6 +65,7 @@
     NATIVE_TOP_BAR,
   } from "#lib/page/top-bar.ts";
   import { hasTopTabBar, phoneOf } from "#lib/page/platform.ts";
+  import BottomEdge from "#lib/page/BottomEdge.svelte";
   import { GROUPED_GROUND } from "#lib/page/plates.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
@@ -1214,6 +1215,9 @@
     </p>
   {/if}
   <p role="status" class="sr-only">{announcement}</p>
+  {#if isIPhone}
+    <BottomEdge class="z-tab-bar" />
+  {/if}
   {#if !isMacToolbar}
     <div
       data-search-bar={isAndroidPhone || undefined}
