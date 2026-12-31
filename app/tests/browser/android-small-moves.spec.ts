@@ -25,7 +25,7 @@ const WINDOWS = [
 ] as const;
 
 const sample = freshSampleLibraryOn("android");
-test.use({ platform: "android", backend: sample.backend });
+test.use({ platform: "android", backend: sample.backend, hasTouch: true });
 test.beforeEach(() => {
   sample.startAfresh();
 });
