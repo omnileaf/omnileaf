@@ -31,7 +31,7 @@ const TODAYS_LOOK: RadiosLook = {
   section: SWITCH_CARD,
   heading: "font-semibold",
   group: "flex flex-col divide-y divide-border",
-  row: "flex items-start gap-md rounded-control py-sm text-start transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed touch:min-block-touch-target",
+  row: "flex items-start gap-md rounded-control py-sm text-start transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed linux:rounded-none touch:min-block-touch-target",
   mark: "mbs-2xs flex shrink-0 items-center justify-center rounded-full border block-radio inline-radio android:border-2",
   markOn: "border-radio-edge-on linux:bg-accent",
   markOff: "border-control-edge linux:bg-checkbox-off",

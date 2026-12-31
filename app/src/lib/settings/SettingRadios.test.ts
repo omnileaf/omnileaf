@@ -271,3 +271,23 @@ for (const theme of ["light", "dark"] as const) {
     );
   });
 }
+
+test("draws linux's lines between radio rows straight to their ends", async () => {
+  document.documentElement.dataset.platform = "linux";
+  document.documentElement.dataset.theme = "light";
+  await render(SettingRadios, {
+    title: "Time format",
+    options: ["clock", "words"],
+    labels: { clock: "Clock", words: "Words" },
+    chosen: "clock",
+    onChoose: () => undefined,
+  });
+  const row = getComputedStyle(
+    page.getByRole("radio", { name: "Clock" }).element(),
+  );
+
+  expect([row.borderBottomLeftRadius, row.borderBottomWidth]).toEqual([
+    "0px",
+    "1px",
+  ]);
+});
