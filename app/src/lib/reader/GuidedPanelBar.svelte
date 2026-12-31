@@ -2,14 +2,16 @@
   import { ChevronLeft, ChevronRight } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import type { ReadingDirection } from "#lib/ipc/bindings.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { inReadingOrder, type PageTurn } from "./reading-direction.svelte.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
 
   let {
     label,
-    reversed,
+    direction,
     previousLabel,
     nextLabel,
     status,
@@ -20,7 +22,7 @@
     exit = $bindable(null),
   }: {
     label: string;
-    reversed: boolean;
+    direction: ReadingDirection;
     previousLabel: string;
     nextLabel: string;
     status: string;
@@ -36,9 +38,9 @@
   const isAndroid = currentPlatform() === "android";
   const LEFT = { name: "chevron-left", fallback: ChevronLeft } as const;
   const RIGHT = { name: "chevron-right", fallback: ChevronRight } as const;
+  const STEPS = { previous: -1, next: 1 } as const;
 
-  const previous = $derived(reversed ? RIGHT : LEFT);
-  const next = $derived(reversed ? LEFT : RIGHT);
+  const labels = $derived({ previous: previousLabel, next: nextLabel });
 
   function exitOnEscape(event: KeyboardEvent): void {
     if (event.key === "Escape") {
@@ -47,6 +49,26 @@
     }
   }
 </script>
+
+{#snippet arrow(turn: PageTurn, icon: typeof LEFT | typeof RIGHT)}
+  <Button
+    type="button"
+    onkeydown={exitOnEscape}
+    class="shrink-0 min-block-touch-target min-inline-touch-target round-touch-target"
+    iconOnly
+    label={labels[turn]}
+    onclick={() => {
+      onTurn(STEPS[turn]);
+    }}
+  >
+    <ReaderIcon
+      {...icon}
+      isKit={isAndroid}
+      size={ARROW_SIZE}
+      kitSize={KIT_ARROW_SIZE}
+    />
+  </Button>
+{/snippet}
 
 <div
   role="group"
@@ -63,23 +85,7 @@
     {m.reader_full_page()}
   </Button>
   <div class="flex flex-1 items-center justify-center gap-xs max-inline-full">
-    <Button
-      type="button"
-      onkeydown={exitOnEscape}
-      class="shrink-0 min-block-touch-target min-inline-touch-target round-touch-target"
-      iconOnly
-      label={previousLabel}
-      onclick={() => {
-        onTurn(-1);
-      }}
-    >
-      <ReaderIcon
-        {...previous}
-        isKit={isAndroid}
-        size={ARROW_SIZE}
-        kitSize={KIT_ARROW_SIZE}
-      />
-    </Button>
+    {@render arrow(inReadingOrder("previous", direction), LEFT)}
     <div
       data-label={isCount ? status : undefined}
       class="room-for-one-line text-center text-small min-inline-none"
@@ -99,22 +105,6 @@
         {/if}
       </div>
     </div>
-    <Button
-      type="button"
-      onkeydown={exitOnEscape}
-      class="shrink-0 min-block-touch-target min-inline-touch-target round-touch-target"
-      iconOnly
-      label={nextLabel}
-      onclick={() => {
-        onTurn(1);
-      }}
-    >
-      <ReaderIcon
-        {...next}
-        isKit={isAndroid}
-        size={ARROW_SIZE}
-        kitSize={KIT_ARROW_SIZE}
-      />
-    </Button>
+    {@render arrow(inReadingOrder("next", direction), RIGHT)}
   </div>
 </div>

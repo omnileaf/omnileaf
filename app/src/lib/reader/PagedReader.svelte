@@ -3774,7 +3774,7 @@
         >
           <GuidedPanelBar
             bind:exit={guideExit}
-            reversed={reading.direction === "rightToLeft"}
+            direction={reading.direction}
             previousLabel={turnLabel("previous")}
             nextLabel={turnLabel("next")}
             status={modeStatus}

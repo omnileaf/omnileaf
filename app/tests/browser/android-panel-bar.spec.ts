@@ -145,7 +145,7 @@ test.describe("the panel bar on Android", { tag: "@native" }, () => {
         backend: readInParts("reader_guided_panels", "rightToLeft"),
       });
 
-      test("points the arrows the other way on the same flat bar", async ({
+      test("points the arrows outwards on the same flat bar", async ({
         page,
       }) => {
         await openIn(page, "reader_guided_panels");
@@ -154,8 +154,8 @@ test.describe("the panel bar on Android", { tag: "@native" }, () => {
 
         const arrows = await arrowsIn(page);
         expect(arrows.map(({ icon, corner }) => [icon, corner])).toEqual([
-          ["chevron-right", ARROW_ACROSS / 2],
           ["chevron-left", ARROW_ACROSS / 2],
+          ["chevron-right", ARROW_ACROSS / 2],
         ]);
         await expect(bar).toHaveCSS("border-radius", BAR_CORNER);
         await expect(bar).toHaveCSS("box-shadow", NO_SHADOW);
