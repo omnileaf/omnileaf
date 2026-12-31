@@ -42,7 +42,12 @@
     isModalOpen,
   } from "#lib/notices/open-overlays.svelte.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
-  import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
+  import {
+    hasNativeLook,
+    isPointer,
+    phoneOf,
+    usesCommandKey,
+  } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -83,6 +88,7 @@
     canSlidePageTurn,
     type SlideUnderWay,
   } from "#lib/reader/page-flight.ts";
+  import { givesAtEdges, type PanRooms } from "#lib/reader/edge-give.ts";
   import { FingerSpeed, PageGlide } from "#lib/reader/page-glide.ts";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
@@ -142,6 +148,7 @@
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
   import { PAGE_FILTER_CSS } from "#lib/reader/page-filter.ts";
   import { fitPinch } from "#lib/reader/pinch-zoom.ts";
+  import { reframeTiming } from "#lib/reader/page-reframe.ts";
   import type {
     DoubleTapWindow,
     TapPoint,
@@ -191,6 +198,12 @@
     isPressedWithoutTouch,
   } from "#lib/reader/pane-focus.ts";
   import { isZoomedIn, zoneAction } from "#lib/reader/reader-zoom.ts";
+  import {
+    askedPastLimits,
+    shownPastLimits,
+    withinLimits,
+  } from "#lib/reader/zoom-limits.ts";
+  import { followsPinch } from "#lib/reader/two-finger-pinch.ts";
   import {
     type ReadingCore,
     ReadingReport,
@@ -643,6 +656,10 @@
       point: { x: number; y: number } | undefined,
       staysThroughResize: boolean,
     ) => void;
+    startPinch: (at: { x: number; y: number }) => number | undefined;
+    pinchTo: (at: { x: number; y: number }, spread: number) => void;
+    roomToPan: () => PanRooms;
+    endPinch: (at: { x: number; y: number }, restingZoom: number) => boolean;
     catchZoom: (at: { x: number; y: number }) => void;
     zoomRested: () => Promise<void>;
     imageState: (
@@ -875,8 +892,10 @@
   );
   let zoom = $state(1);
   const ZOOM_STEP = 1.25;
-  const ZOOM_MOST = 4;
+  const ZOOM_LIMITS = { least: 1, most: 5 };
   const ZOOM_DOUBLE = 2;
+  /** A page left hardly larger than its fit goes back to it, since nobody means to pan a page by a hair. */
+  const SMALLEST_ZOOM = 1.05;
   const partNumber = new Intl.NumberFormat(getLocale());
   const percent = new Intl.NumberFormat(getLocale(), { style: "percent" });
   /** How far Light dims a page at its lowest brightness and tints it at its warmest. */
@@ -902,6 +921,14 @@
   );
   const isPinched = $derived(isZoomedIn(viewportScale));
   const isPagePanning = $derived(isPinched || zoom > 1);
+  /** The zoom the page is drawn at under two fingers, until they lift. */
+  let pinchedZoom: number | undefined = $state();
+  /** The zoom two fingers left the page at, where a tap at its side ends a pan rather than asks for the next page. */
+  let zoomFromFingers: number | undefined = $state();
+  const isZoomedByFingers = $derived(zoom > 1 && zoom === zoomFromFingers);
+  const shownZoom = $derived(
+    withinLimits(Math.max(pinchedZoom ?? zoom, viewportScale), ZOOM_LIMITS),
+  );
   const nextPageDragEdge: SwipeEdge | null = $derived.by(() => {
     if (isStrip) {
       return null;
@@ -2121,7 +2148,8 @@
 
   function zoomTo(scale: number): void {
     dropWaitingTap();
-    zoom = Math.min(ZOOM_MOST, Math.max(1, scale));
+    zoom = withinLimits(scale, ZOOM_LIMITS);
+    zoomFromFingers = undefined;
     controls.hide();
   }
 
@@ -2130,7 +2158,7 @@
     point: { x: number; y: number } | undefined,
     scale: number,
   ): void {
-    if (Math.min(ZOOM_MOST, Math.max(1, scale)) !== zoom) {
+    if (withinLimits(scale, ZOOM_LIMITS) !== zoom) {
       paged?.holdStillAt(point, showsGuidance);
     }
     zoomTo(scale);
@@ -2424,6 +2452,15 @@
 
   /** Leaves no tapped zone focused, so Space goes on turning pages rather than pressing the zone tapped last. */
   function onZone(event: MouseEvent, zone: ReaderAction): void {
+    if (
+      isZoomedByFingers &&
+      isPointerClick(event) &&
+      tappedWith !== "mouse" &&
+      zone !== "toggleControls"
+    ) {
+      onWaitedTap(event, dropWaitingTap);
+      return;
+    }
     if (isPointerClick(event)) {
       presses = pressesDueAfter(event);
       if (event.currentTarget instanceof HTMLElement) {
@@ -2452,6 +2489,11 @@
       onZone(event, "toggleControls");
       return;
     }
+    onWaitedTap(event, toggleOnWaitingTap);
+  }
+
+  /** Holds a tap back until no second one can make it a double tap. */
+  function onWaitedTap(event: MouseEvent, onSingle: () => void): void {
     if (event.currentTarget instanceof HTMLElement) {
       event.currentTarget.blur();
     }
@@ -2482,7 +2524,7 @@
     }
     waitForTouch(
       Math.max(tapWindow.leftAfter(performance.now()), WAITING_TOUCH_MS),
-      toggleOnWaitingTap,
+      onSingle,
       (timer) => {
         waitingTap = timer;
       },
@@ -2603,7 +2645,7 @@
     }
   }
 
-  function glideOn(event: PointerEvent): void {
+  function glideOn(event: Event): void {
     if (zoom > 1 && animations.moves("reader")) {
       glide.start(fingerSpeed.liftedAt(event.timeStamp), (by) =>
         zoom > 1 ? paged?.panBy(by) : undefined,
@@ -2639,6 +2681,141 @@
       landZoom();
     }
   }
+
+  /** The browser's own pinch zooms everything on the glass, and a script cannot undo it on Android, so the reader follows two fingers itself wherever it can draw the page larger, except on iOS, which gives way at its limits by itself. */
+  const ownsPinch = $derived(
+    platform !== "ios" &&
+      !isStripShown &&
+      !isOffPages &&
+      !isPinched &&
+      (splitPanel ?? guidedPanel) === undefined,
+  );
+  let pinchAsked = 1;
+  let pinchStart = 1;
+
+  function drawnAt(asked: number): number {
+    return hasNativeLook(platform) && animations.moves("reader")
+      ? shownPastLimits(asked, ZOOM_LIMITS)
+      : withinLimits(asked, ZOOM_LIMITS);
+  }
+
+  /** The zoom a page let go now comes to rest at. */
+  function restingZoom(): number {
+    const drawn = withinLimits(pinchedZoom ?? zoom, ZOOM_LIMITS);
+    return drawn < SMALLEST_ZOOM ? 1 : drawn;
+  }
+
+  /** Leaves the page at the zoom two fingers had brought it to, which the window took from them. */
+  function keepPinchedZoom(): number {
+    const resting = restingZoom();
+    pinchedZoom = undefined;
+    zoom = resting;
+    zoomFromFingers = resting;
+    return resting;
+  }
+
+  const followsTwoFingers = followsPinch({
+    landed: () => {
+      glide.stop();
+      swipe.cancelled();
+      settleSlide();
+      if (zoomLanding !== "expected") {
+        dropWaitingTap();
+        presses = [];
+      }
+    },
+    started: (at) => {
+      if (zoomLanding === "expected" || keepsArtworkStill || hasLeft) {
+        return false;
+      }
+      const drawn = paged?.startPinch(at);
+      if (drawn === undefined) {
+        return false;
+      }
+      endZoomLanding();
+      fingerPan = undefined;
+      pinchAsked = askedPastLimits(drawn, ZOOM_LIMITS);
+      pinchedZoom = drawn;
+      pinchStart = drawn;
+      return true;
+    },
+    moved: (at, spread) => {
+      if (pinchedZoom === undefined) {
+        return;
+      }
+      pinchedZoom = drawnAt(pinchAsked * spread);
+      paged?.pinchTo(at, pinchedZoom / pinchStart);
+    },
+    ended: (at) => {
+      const resting = restingZoom();
+      pinchedZoom = undefined;
+      if (paged?.endPinch(at, resting) !== true) {
+        return;
+      }
+      if (resting !== zoom) {
+        zoomTo(resting);
+      }
+      zoomFromFingers = resting;
+      if (resting > 1) {
+        landZoom();
+      }
+    },
+    pannedOn: (by, event) => {
+      const [finger] = event.touches;
+      if (finger !== undefined) {
+        fingerSpeed.moved({
+          at: event.timeStamp,
+          x: finger.clientX,
+          y: finger.clientY,
+        });
+      }
+      return (zoom > 1 ? paged?.panBy(by) : undefined) ?? { x: 0, y: 0 };
+    },
+    lifted: glideOn,
+  });
+
+  /** The way left to pan in what the browser's own pinch shows, the strip itself scrolling on below. */
+  function roomInThePinch(): PanRooms | undefined {
+    const view = window.visualViewport;
+    if (view === null) {
+      return undefined;
+    }
+    const { clientWidth, clientHeight } = document.documentElement;
+    return {
+      across: {
+        before: view.offsetLeft,
+        after: clientWidth - view.width - view.offsetLeft,
+      },
+      down: isStripShown
+        ? undefined
+        : {
+            before: view.offsetTop,
+            after: clientHeight - view.height - view.offsetTop,
+          },
+    };
+  }
+
+  const givesWay = $derived(platform === "android" && !isOffPages);
+  const givesAtPageEdges = givesAtEdges({
+    rooms: () => {
+      if (
+        !isPagePanning ||
+        zoomLanding !== undefined ||
+        !animations.moves("reader")
+      ) {
+        return undefined;
+      }
+      return isPinched ? roomInThePinch() : paged?.roomToPan();
+    },
+    browserPinch: () =>
+      ownsPinch || showsStripGuide || !animations.moves("reader")
+        ? undefined
+        : {
+            scale: window.visualViewport?.scale ?? RESTING_SCALE,
+            range: ZOOM_LIMITS,
+          },
+    timing: (element) => reframeTiming(element, platform),
+  });
 
   function isPointerClick(event: MouseEvent): boolean {
     return event.detail > 0;
@@ -3314,10 +3491,14 @@
       zoomLanding !== undefined
         ? zoomLanding === "expected"
           ? "touch-none"
-          : "touch-pinch-zoom"
+          : ownsPinch
+            ? "touch-none"
+            : "touch-pinch-zoom"
         : isPagePanning || pansOriginalAcross || consumesSwipes
-          ? "touch-manipulation"
-          : "touch-pan-y touch-pinch-zoom",
+          ? ownsPinch
+            ? "touch-pan-x touch-pan-y"
+            : "touch-manipulation"
+          : ["touch-pan-y", !ownsPinch && "touch-pinch-zoom"],
     ]}
   >
     {#each zoneLayout as zone, index (index)}
@@ -3518,8 +3699,11 @@
           "motion-reader:transition-transform motion-reader:duration-sheet-in motion-reader:ease-emphasized",
       ]}
       style:bottom={pageBottom}
+      style:transition-property={growsBack ? "transform" : undefined}
       {...isStripShown ? {} : swipeEvents}
       {@attach consumesSwipes && consumesSwipeMoves}
+      {@attach ownsPinch && followsTwoFingers}
+      {@attach givesWay && givesAtPageEdges}
     >
       {#each stacks as stack (stack.crop)}
         {const isWaiting = $derived(stack !== cropped)}
@@ -3581,6 +3765,7 @@
                 !areShortcutsOpen &&
                 !isPageJumpOpen}
               {isSliderHeld}
+              onPinchCut={keepPinchedZoom}
               fit={look.fit}
               guidedPanel={splitPanel ?? guidedPanel}
               {zoom}
@@ -3901,21 +4086,21 @@
         </span>
       </div>
     {/if}
-    {#if isPagePanning}
+    {#if isPagePanning || isZoomedIn(shownZoom)}
       <div
         aria-hidden="true"
         class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
       >
-        <span class={zoomPillLook(platform, chrome.width)}>
+        <span data-reader-zoom class={zoomPillLook(platform, chrome.width)}>
           {isPointer(platform)
             ? m.reader_zoom_key_to_fit({
-                percent: percent.format(zoom),
+                percent: percent.format(shownZoom),
                 key: usesCommandKey(platform)
                   ? m.reader_key_command_mac({ key: "0" })
                   : m.reader_key_command({ key: "0" }),
               })
             : m.reader_zoom_tap_to_fit({
-                percent: percent.format(Math.max(zoom, viewportScale)),
+                percent: percent.format(shownZoom),
               })}
         </span>
       </div>

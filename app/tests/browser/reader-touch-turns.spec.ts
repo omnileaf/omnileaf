@@ -92,8 +92,8 @@ const BUSY_REQUEST = "/busy-until-answered";
 const EARLY_LANDINGS_MS = [0, 100, 300];
 const FLICK_PX = -90;
 const BETWEEN_FLICKS_MS = 100;
-const SECOND_FINGER_AWAY = { x: 150, y: 20 };
-const PINCHED_PX = 40;
+const SECOND_FINGER_AWAY = { x: 60, y: 20 };
+const OPENED_PX = [10, 20, 30, 40, 50] as const;
 const FINGER_SLOP_PX = 20;
 const AWAY_FROM_THE_TAP = { x: 60, y: 160 };
 const ARROW_RIGHT = {
@@ -1578,6 +1578,11 @@ test.describe("a long book", { tag: "@native" }, () => {
   });
 });
 
+/** A page let go past its edge eases back before it rests. */
+function pageAtRest(page: Page): Promise<void> {
+  return settle(page.locator("[data-reader-preview]"));
+}
+
 async function expectZoomedPagePans(page: Page): Promise<void> {
   await servePages(page);
   await openBookWith(page, { pageTurn: "slide" });
@@ -1603,16 +1608,18 @@ async function expectZoomedPagePans(page: Page): Promise<void> {
     middle,
     movedBy(middle, { x: PAN_PAST_EDGE_PX, y: PAN_PAST_EDGE_PX }),
   );
-  const clamped = await pageOffset(page, 14);
   await liftFinger(session);
+  await pageAtRest(page);
+  const clamped = await pageOffset(page, 14);
   await fingerDown(session, middle);
   await moveFinger(
     session,
     middle,
     movedBy(middle, { x: -PAN_PAST_EDGE_PX, y: -PAN_PAST_EDGE_PX }),
   );
-  const farEdge = await pageOffset(page, 14);
   await liftFinger(session);
+  await pageAtRest(page);
+  const farEdge = await pageOffset(page, 14);
 
   expect(Math.abs(panned.x - (before.x + pan.x / 2))).toBeLessThan(CLOSE_PX);
   expect(Math.abs(panned.y - (before.y + pan.y / 2))).toBeLessThan(CLOSE_PX);
@@ -1636,10 +1643,10 @@ test(
   },
 );
 
-/** Chromium can take a tap's rule only once its finger has lifted, and then holds the next finger to it too, so a page that fits has to allow every way a zoomed one pans. */
+/** Chromium can take a tap's rule only once its finger has lifted, and then holds the next finger to it too, so a page that fits has to allow every way a zoomed one pans, and leaves two fingers to the reader wherever a script cannot undo the browser's own pinch. */
 const RULES_OF_A_PAGE_THAT_FITS = [
-  ["android", "manipulation"],
-  ["windows", "manipulation"],
+  ["android", "pan-x pan-y"],
+  ["windows", "pan-x pan-y"],
   ["ios", "pan-y pinch-zoom"],
 ] as const;
 
@@ -1923,7 +1930,7 @@ test.describe(
       });
     }
 
-    test("keeps the zoom and the page when two fingers land to pinch", async ({
+    test("follows two fingers that land to pinch, and keeps the page", async ({
       page,
     }) => {
       await servePages(page);
@@ -1947,19 +1954,24 @@ test.describe(
           ]),
         ],
       });
-      const second = {
-        id: 1,
-        ...movedBy(middle, { x: SECOND_FINGER_AWAY.x - PINCHED_PX, y: 20 }),
-      };
-      await touch("touchMove", [
-        { id: 0, ...movedBy(middle, { x: PINCHED_PX, y: 0 }) },
-        second,
-      ]);
-      await touch("touchEnd", [second]);
+      const opened = (by: number) => [
+        { id: 0, ...movedBy(middle, { x: -by, y: 0 }) },
+        {
+          id: 1,
+          ...movedBy(middle, {
+            x: SECOND_FINGER_AWAY.x + by,
+            y: SECOND_FINGER_AWAY.y,
+          }),
+        },
+      ];
+      for (const by of OPENED_PX) {
+        await touch("touchMove", opened(by));
+      }
+      await touch("touchEnd", opened(50).slice(1));
       await touch("touchEnd", []);
       await waitPastDoubleTap(page);
 
-      await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      await expect(page.getByText(/^(?:1[2-9]|[2-5]\d)\d%/u)).toBeVisible();
       await expectOnPage(page, 14);
     });
 

@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  settle,
+  test,
+} from "./fixtures.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
@@ -19,6 +25,7 @@ const RESTING_HALF_GAP = 40;
 const TWICE = 110;
 const PAN = 40;
 const LARGEST_SCALE = 5;
+const NEARLY_THE_LARGEST = 360;
 const FRAMES_AFTER_TURN = 12;
 
 const DEVICES = {
@@ -81,9 +88,28 @@ interface Shares {
   readonly down: number;
 }
 
+/** The shares of the page the middle of the screen can fall on before the window would show past an edge. */
+interface Reach {
+  readonly least: number;
+  readonly most: number;
+}
+
 interface DrawnFrame extends Shares {
+  readonly reach: { readonly across: Reach; readonly down: Reach };
   readonly width: number;
   readonly scale: number;
+}
+
+/** Where the middle of the screen falls when `wanted` is asked for: a page rests at its edge, and in the middle of a window it fits. */
+function withinReach(wanted: number, { least, most }: Reach): number {
+  return least > most
+    ? (least + most) / 2
+    : Math.min(most, Math.max(least, wanted));
+}
+
+/** How far a pan has to have moved the page to count, which is up to its edge where that is nearer. */
+function leastPan(share: number, from: number, reach: Reach): number {
+  return Math.min(share, withinReach(from + share, reach) - from - NEAR_SHARE);
 }
 
 interface Recorder {
@@ -149,11 +175,51 @@ async function recordFrames(page: Page, number: number): Promise<void> {
       if (viewport === null || picture === undefined) {
         throw new Error("no page is on the screen");
       }
+      const [, zoomed] =
+        /(\d+)%/u.exec(
+          document.querySelector("[data-reader-zoom]")?.textContent ?? "",
+        ) ?? [];
       const across = viewport.offsetLeft + viewport.width / 2 - picture.left;
       const down = viewport.offsetTop + viewport.height / 2 - picture.top;
+      const pages = [
+        ...document.querySelectorAll(
+          'main [data-turns="0"] img[data-page-artwork]',
+        ),
+      ].map((page) => page.getBoundingClientRect());
+      const { width, height } = viewport;
+      const isStrip = pages.length === 0;
+      const reachOf = (
+        start: number,
+        end: number,
+        pageStart: number,
+        size: number,
+        window: number,
+      ): Reach =>
+        isStrip
+          ? { least: -Infinity, most: Infinity }
+          : {
+              least: (start + window / 2 - pageStart) / size,
+              most: (end - window / 2 - pageStart) / size,
+            };
       frames.push({
+        reach: {
+          across: reachOf(
+            Math.min(...pages.map(({ left }) => left)),
+            Math.max(...pages.map(({ right }) => right)),
+            picture.left,
+            picture.width,
+            width,
+          ),
+          down: reachOf(
+            picture.top,
+            picture.bottom,
+            picture.top,
+            picture.height,
+            height,
+          ),
+        },
         width: drawnWidth,
-        scale: viewport.scale,
+        scale: zoomed === undefined ? 1 : Number(zoomed) / 100,
         across: across / picture.width,
         down: down / picture.height,
       });
@@ -207,10 +273,10 @@ async function expectHeldThroughTurn(
   for (const frame of await framesAt(page, to.width)) {
     const said = JSON.stringify({ wanted, frame });
     expect(Math.abs(frame.scale - wanted.scale), said).toBeLessThan(0.01);
-    expect(Math.abs(frame.across - wanted.across), said).toBeLessThan(
-      NEAR_SHARE,
-    );
-    expect(Math.abs(frame.down - wanted.down), said).toBeLessThan(NEAR_SHARE);
+    const across = withinReach(wanted.across, frame.reach.across);
+    const down = withinReach(wanted.down, frame.reach.down);
+    expect(Math.abs(frame.across - across), said).toBeLessThan(NEAR_SHARE);
+    expect(Math.abs(frame.down - down), said).toBeLessThan(NEAR_SHARE);
   }
 }
 
@@ -238,22 +304,30 @@ async function pinch(
   );
   await fingers.spreadTo(halfGap);
   await fingers.release();
+  await atRest(page);
 }
 
-/** Drags one finger from the middle of the screen, by points Chromium multiplies by the pinched scale. */
+/** A page let go past an edge or a limit eases back before it rests. */
+function atRest(page: Page): Promise<void> {
+  return settle(page.locator("[data-reader-preview]"));
+}
+
+/** Drags one finger from the middle of the screen, by px of a page that is not zoomed. */
 async function pan(
   page: Page,
   window: WindowSize,
-  scale: number,
+  zoom: number,
   by: { readonly x: number; readonly y: number },
 ): Promise<void> {
+  const scale = await page.evaluate(() => visualViewport?.scale ?? 1);
   const finger = await devToolsFinger(
     page,
     { x: window.width / 2 / scale, y: window.height / 2 / scale },
     { steps: 8, afterEachMove: () => framesPassed(page) },
   );
-  await finger.to(by.x, by.y);
+  await finger.to((by.x * zoom) / scale, (by.y * zoom) / scale);
   await finger.release();
+  await atRest(page);
 }
 
 for (const [device, upright] of Object.entries(DEVICES)) {
@@ -318,8 +392,12 @@ for (const [device, upright] of Object.entries(DEVICES)) {
           await pan(page, upright, pinched.scale, { x: -PAN, y: 0 });
           await pan(page, upright, pinched.scale, { x: 0, y: -PAN });
           const wanted = await restingPlace(page);
-          expect(wanted.across - pinched.across).toBeGreaterThan(0.02);
-          expect(wanted.down - pinched.down).toBeGreaterThan(0.01);
+          expect(wanted.across - pinched.across).toBeGreaterThan(
+            leastPan(0.02, pinched.across, pinched.reach.across),
+          );
+          expect(wanted.down - pinched.down).toBeGreaterThan(
+            leastPan(0.01, pinched.down, pinched.reach.down),
+          );
 
           await expectHeldThroughTurn(page, turned(upright), wanted);
           await expectHeldThroughTurn(page, upright, wanted);
@@ -328,7 +406,8 @@ for (const [device, upright] of Object.entries(DEVICES)) {
         test("keeps the middle at the largest zoom", async ({ page }) => {
           await openReader(page, reading);
           await recordFrames(page, reading.number);
-          await pinch(page, upright, reading, 360);
+          await pinch(page, upright, reading, NEARLY_THE_LARGEST);
+          await pinch(page, upright, reading, NEARLY_THE_LARGEST);
           const wanted = await restingPlace(page);
           expect(wanted.scale).toBe(LARGEST_SCALE);
 
@@ -340,7 +419,7 @@ for (const [device, upright] of Object.entries(DEVICES)) {
   });
 }
 
-test.describe("a pinched page's top on a phone", { tag: "@native" }, () => {
+test.describe("a pinched page's side on a phone", { tag: "@native" }, () => {
   const upright = DEVICES["android-phone"];
   const [onePage] = READINGS;
   test.use({
@@ -359,13 +438,13 @@ test.describe("a pinched page's top on a phone", { tag: "@native" }, () => {
     await recordFrames(page, onePage.number);
     await pinch(page, upright, onePage);
     const { scale } = await restingPlace(page);
-    await pan(page, upright, scale, { x: 0, y: upright.height / 4 });
+    await pan(page, upright, scale, { x: upright.width / 8, y: 0 });
     const wanted = await restingPlace(page);
 
     const onItsSide = turned(upright);
     await page.setViewportSize(onItsSide);
     const last = (await framesAt(page, onItsSide.width)).at(-1);
-    expect(last?.down).toBeGreaterThan(wanted.down + 0.05);
+    expect(last?.across).toBeGreaterThan(wanted.across + 0.05);
 
     await expectHeldThroughTurn(page, upright, wanted);
   });

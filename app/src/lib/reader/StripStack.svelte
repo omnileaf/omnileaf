@@ -8,6 +8,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { sizeOfPage, type StripPlace } from "#lib/reader/cropped-pages.ts";
+  import { givenWayAround } from "#lib/reader/edge-give.ts";
   import type { Size } from "#lib/reader/page-fit.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
@@ -302,16 +303,19 @@
     if (scroller === null) {
       return undefined;
     }
-    const line = at.y - scroller.getBoundingClientRect().top;
+    const { drawn, atRest } = givenWayAround(scroller);
+    const { left, top } = scroller.getBoundingClientRect();
+    const line = at.y - atRest({ x: left, y: top }).y;
     const page = pageAt(scroller.scrollTop + line);
+    const shownAt = drawn(at);
     const box = pageElements[page]?.getBoundingClientRect();
     return box === undefined || box.width === 0 || box.height === 0
       ? undefined
       : {
           page,
           point: {
-            x: Math.min(1, Math.max(0, (at.x - box.left) / box.width)),
-            y: Math.min(1, Math.max(0, (at.y - box.top) / box.height)),
+            x: Math.min(1, Math.max(0, (shownAt.x - box.left) / box.width)),
+            y: Math.min(1, Math.max(0, (shownAt.y - box.top) / box.height)),
           },
         };
   }
@@ -323,10 +327,10 @@
     const box = pageElements[page]?.getBoundingClientRect();
     return box === undefined
       ? undefined
-      : {
+      : givenWayAround(scroller).atRest({
           x: box.left + point.x * box.width,
           y: box.top + point.y * box.height,
-        };
+        });
   }
 
   function placeOfPinched(
