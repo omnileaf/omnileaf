@@ -81,6 +81,22 @@ function linesOf(words: Locator): Promise<number> {
   });
 }
 
+test("sets the names of a row of covers on one line, whichever series was started", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const names = LIBRARY.map(({ title }) =>
+    page.getByText(title, { exact: true }),
+  );
+  await expect(page.getByRole("progressbar")).toHaveCount(1);
+
+  const tops = await Promise.all(
+    names.map(async (name) => (await boxOf(name)).y),
+  );
+
+  expect(new Set(tops.map(Math.round)).size).toBe(1);
+});
+
 test("folds the title of Settings into its bar as the page scrolls", async ({
   page,
 }) => {

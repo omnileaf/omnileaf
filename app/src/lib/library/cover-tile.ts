@@ -334,6 +334,8 @@ const COVER_TILE_LOOKS = {
   ios: {
     ...NATIVE_TILE,
     ...IOS_SELECT_CIRCLE,
+    progressRoom: "max-medium:block",
+    compactProgressRow: "max-medium:block",
     title: IOS_TILE_TITLE,
     stack: PHONE_STACK,
     unread: IOS_COUNT_BADGE,
