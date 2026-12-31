@@ -274,17 +274,29 @@ for (const platform of ["android", "ios"] as const) {
 const PANE_SIZES: readonly {
   platform: Platform;
   buttonHeight: number;
+  rowHeight: number;
+  iconSize: number;
 }[] = [
-  { platform: "android", buttonHeight: TOUCH_BUTTON_HEIGHT },
-  { platform: "linux", buttonHeight: POINTER_BUTTON_HEIGHT },
+  {
+    platform: "android",
+    buttonHeight: ANDROID_BUTTON_HEIGHT,
+    rowHeight: ANDROID_ROW_HEIGHT,
+    iconSize: PHONE_ICON_SIZE,
+  },
+  {
+    platform: "linux",
+    buttonHeight: POINTER_BUTTON_HEIGHT,
+    rowHeight: PANE_ROW_HEIGHT,
+    iconSize: PANE_ICON_SIZE,
+  },
 ];
 
-for (const { platform, buttonHeight } of PANE_SIZES) {
+for (const { platform, buttonHeight, rowHeight, iconSize } of PANE_SIZES) {
   test.describe(`on ${platform} beside the phone width`, () => {
     testOnlyInItsWebview(platform);
     test.use(onPlatform(platform));
 
-    test(`heads the pane with the version over 56px rows, with a ${String(buttonHeight)}px copy button`, async ({
+    test(`heads the pane with the version over ${String(rowHeight)}px rows, with a ${String(buttonHeight)}px copy button`, async ({
       page,
     }) => {
       test.skip(
@@ -301,8 +313,8 @@ for (const { platform, buttonHeight } of PANE_SIZES) {
         page.getByText(new RegExp(`^Version ${FAKE_APP_VERSION}( · |$)`)),
       ).toBeVisible();
       expect(button.height).toBe(buttonHeight);
-      expect(sourceRow.height).toBe(PANE_ROW_HEIGHT);
-      expect(icon.width).toBe(PANE_ICON_SIZE);
+      expect(sourceRow.height).toBe(rowHeight);
+      expect(icon.width).toBe(iconSize);
     });
 
     test("centres the icon over the name and the version", async ({ page }) => {
