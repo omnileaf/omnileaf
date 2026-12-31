@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import type { ReadingDirection } from "../../src/lib/ipc/bindings.ts";
@@ -36,6 +36,8 @@ const NEAR_SHARE = 0.03;
 const SLOP_SHARE = 0.2;
 const STEPS = 8;
 const STILL_FRAMES = 12;
+/** Slow enough for a whole pinch to pass while a sheet closes. */
+const SLOWED = 0.02;
 const PAST_DOUBLE_TAP_MS = 400;
 const REAL_TOUCHES_ONLY =
   "real touches go through Chromium's DevTools protocol, and only Android leaves the pinch to the app";
@@ -753,6 +755,54 @@ test.describe(
       } satisfies FakeBackend,
     });
 
+    function moreSheet(page: Page): Locator {
+      return page.getByRole("dialog", { name: BOOK_TITLE });
+    }
+
+    async function chooseGuidedPanels(page: Page): Promise<void> {
+      await page.keyboard.press("m");
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
+      await settle(moreSheet(page));
+      await page.getByText("Guided panels", { exact: true }).click();
+      await expect(
+        page.getByRole("group", { name: "Guided panels" }),
+      ).toBeVisible();
+    }
+
+    function browserScale(page: Page): Promise<number | undefined> {
+      return page.evaluate(() => window.visualViewport?.scale);
+    }
+
+    test("leaves the screen alone when the fingers land on a sheet still closing over the page", async ({
+      page,
+    }) => {
+      await openReader(page);
+      const session = await page.context().newCDPSession(page);
+      await session.send("Animation.enable");
+      const at = await pointAt(page, 0.5, 0.3);
+      await page.keyboard.press("m");
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
+      await settle(moreSheet(page));
+      await session.send("Animation.setPlaybackRate", {
+        playbackRate: SLOWED,
+      });
+      await page.getByText("Guided panels", { exact: true }).click();
+      await expect(moreSheet(page)).toHaveAttribute("data-state", "closed");
+
+      await pinch(page, at, CLOSE_GAP, OPEN_GAP);
+
+      await expect(moreSheet(page)).toHaveAttribute("data-state", "closed");
+      expect(await browserScale(page)).toBe(1);
+
+      await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      await expect(moreSheet(page)).toHaveCount(0);
+      const fitted = await rested(page);
+      await pinch(page, at, CLOSE_GAP, OPEN_GAP);
+
+      expect((await rested(page)).width).toBeGreaterThan(fitted.width * 1.5);
+      expect(await browserScale(page)).toBe(1);
+    });
+
     for (const { name, layout, number } of [
       { name: "without panels", layout: "one", number: 1 },
       { name: "beside another", layout: "two", number: 2 },
@@ -765,13 +815,8 @@ test.describe(
           await page.keyboard.press("ArrowRight");
           await expect.poll(() => shownPage(page)).toBe(String(number));
         }
-        await page.keyboard.press("m");
-        await pressControl(page.getByRole("button", { name: READER_MORE }));
-        await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
-        await page.getByText("Guided panels", { exact: true }).click();
-        await expect(
-          page.getByRole("group", { name: "Guided panels" }),
-        ).toBeVisible();
+        await chooseGuidedPanels(page);
+        await expect(moreSheet(page)).toHaveCount(0);
         await hideControls(page);
         const fitted = await drawnPage(page, number);
 

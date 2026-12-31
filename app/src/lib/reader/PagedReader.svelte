@@ -147,7 +147,7 @@
   import JumpToBook from "#lib/reader/JumpToBook.svelte";
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
   import { PAGE_FILTER_CSS } from "#lib/reader/page-filter.ts";
-  import { fitPinch } from "#lib/reader/pinch-zoom.ts";
+  import { allowPinchZoom, fitPinch } from "#lib/reader/pinch-zoom.ts";
   import { reframeTiming } from "#lib/reader/page-reframe.ts";
   import type {
     DoubleTapWindow,
@@ -2689,6 +2689,7 @@
     }
   }
 
+  const isFramed = $derived((splitPanel ?? guidedPanel) !== undefined);
   /** The browser's own pinch zooms everything on the glass, and a script cannot undo it on Android, so the reader follows two fingers itself wherever it can draw the page larger, except on iOS, which gives way at its limits by itself. */
   const ownsPinch = $derived(
     platform !== "ios" &&
@@ -2696,8 +2697,22 @@
       !isOffPages &&
       !isPinched &&
       !isWaitingForSplitImage &&
-      (splitPanel ?? guidedPanel) === undefined,
+      !isFramed,
   );
+  /** Android's browser pinch enlarges whatever lies over a page too, even a sheet still closing, so it is locked away unless a strip or a framed page needs it, and a page it unframed keeps it until it is let go. */
+  const takesBrowserPinch = $derived(
+    platform !== "android" ||
+      (!isOffPages &&
+        (isStripShown || isFramed || (isPinched && showsGuidance))),
+  );
+
+  $effect(() => {
+    if (!takesBrowserPinch) {
+      return;
+    }
+    return allowPinchZoom();
+  });
+
   let pinchAsked = 1;
   let pinchStart = 1;
 

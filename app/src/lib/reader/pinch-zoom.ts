@@ -37,6 +37,8 @@ export function fitPinch(): void {
   const allowed = viewport.content;
   viewport.content = `${allowed}, maximum-scale=1`;
   requestAnimationFrame(() => {
-    viewport.content = allowed;
+    if (document.documentElement.dataset.pinchZoom !== undefined) {
+      viewport.content = allowed;
+    }
   });
 }
