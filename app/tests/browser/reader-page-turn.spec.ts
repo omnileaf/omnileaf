@@ -2453,9 +2453,13 @@ test.describe("turning between books", () => {
   test("lets go of a held next book's page from where it was held", async ({
     page,
   }) => {
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
     await onUpNext(page, { pageTurn: "slide" });
     await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    opening.resolve(undefined);
     await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect(shownPage(page, 1)).toBeVisible();
     await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
     await moveSlidesOnTo(page, CAUGHT_AT);
     await dragBy(page, -SHORT_DRAG_PX);
