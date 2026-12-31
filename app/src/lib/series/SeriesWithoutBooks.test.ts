@@ -58,23 +58,22 @@ test("lets an Android phone's empty series fill its card edge to edge, the outli
   );
 });
 
-test("draws an iPhone's empty series straight on the page, without a card", async () => {
-  const card = await cardOn("ios");
+for (const [name, viewport] of [
+  ["an iPhone", PHONE],
+  ["an iPad", TABLET],
+] as const) {
+  test(`draws ${name}'s empty series straight on the page, without a card`, async () => {
+    await page.viewport(viewport.width, viewport.height);
 
-  expect({
-    fill: card.backgroundColor,
-    line: card.borderTopWidth,
-    padding: [card.paddingTop, card.paddingBottom],
-  }).toEqual({ fill: CLEAR, line: "0px", padding: ["0px", "0px"] });
-});
+    const card = await cardOn("ios");
 
-test("keeps the filled card on an iPad", async () => {
-  await page.viewport(TABLET.width, TABLET.height);
-
-  const card = await cardOn("ios");
-
-  expect(card.backgroundColor).not.toBe(CLEAR);
-});
+    expect({
+      fill: card.backgroundColor,
+      line: card.borderTopWidth,
+      padding: [card.paddingTop, card.paddingBottom],
+    }).toEqual({ fill: CLEAR, line: "0px", padding: ["0px", "0px"] });
+  });
+}
 
 test("keeps the filled card on an Android tablet", async () => {
   await page.viewport(TABLET.width, TABLET.height);
@@ -123,15 +122,10 @@ test("pads an Android phone's empty series 40px above its glyph, its title 104px
   }).toEqual({ padding: ["40px", "40px"], glyph: 40, title: 104 });
 });
 
-for (const [name, platform, viewport] of [
-  ["an iPad", "ios", TABLET],
-  ["an Android tablet", "android", TABLET],
-] as const) {
-  test(`keeps 32px above and below the empty series on ${name}`, async () => {
-    await page.viewport(viewport.width, viewport.height);
+test("keeps 32px above and below the empty series on an Android tablet", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
 
-    const card = await cardOn(platform);
+  const card = await cardOn("android");
 
-    expect([card.paddingTop, card.paddingBottom]).toEqual(["32px", "32px"]);
-  });
-}
+  expect([card.paddingTop, card.paddingBottom]).toEqual(["32px", "32px"]);
+});
