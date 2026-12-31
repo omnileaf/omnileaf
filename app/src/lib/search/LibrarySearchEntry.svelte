@@ -117,6 +117,7 @@
   {/snippet}
 </Tooltip>
 <InputGroup
+  as="label"
   class="hidden gap-sm rounded-input-group border border-input-group-edge bg-input-group px-md text-muted block-shadcn-control inline-library-search focus-within:border-accent macos:shadow-raised windows:border-be-windows-stroke-strong linux:shadow-raised in-toolbar:inline-library-search-toolbar search-field:flex"
 >
   <Search size={FIELD_ICON_SIZE} aria-hidden="true" class="shrink-0" />
