@@ -26,6 +26,7 @@
   import { coverTileLook } from "#lib/library/cover-tile.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import { ANDROID_PLAIN_TILE } from "#lib/library/plain-tile-look.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import {
     type ActionGroupLook,
@@ -75,6 +76,7 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
+  const isAndroid = $derived(platform === "android");
   const isOnPhone = $derived(isPhone(platform, width.current));
   const tile = $derived(coverTileLook(platform));
   const actions = $derived(
@@ -184,7 +186,7 @@
       </BreadcrumbItem>
     </Breadcrumb>
   </PageToolbar>
-{:else if isAndroidPhone && data.series.kind === "read"}
+{:else if isAndroid && data.series.kind === "read"}
   <AndroidTopAppBar
     title={shownName}
     back={{ href: back.href, label: back.label }}
@@ -192,13 +194,15 @@
   />
 {:else}
   <header class="-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs">
-    {#if isOnPhone}
+    {#if isOnPhone || isAndroid}
       <a
         href={back.href}
         data-back-link
         aria-label={back.label}
         class={cn(
-          buttonClasses("header-control", platform, { width: width.current }),
+          buttonClasses("header-control", platform, {
+            width: isAndroid ? "compact" : width.current,
+          }),
           "android:m-xs",
         )}
       >
@@ -230,11 +234,11 @@
   <div
     class={[
       "flex flex-1 flex-col",
-      !isAndroidPhone && "gap-lg expanded:gap-xl",
+      !isAndroid && "gap-lg expanded:gap-xl",
       hasToolbar && "pbs-xl",
     ]}
   >
-    {#if !isAndroidPhone}
+    {#if !isAndroid}
       <div class="flex flex-col gap-2xs">
         {#if isOnPhone}
           <PageHeading title={shownName} size="large" />
@@ -273,6 +277,7 @@
               <span
                 class={cn(
                   "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+                  ANDROID_PLAIN_TILE.cover,
                   tile.cover,
                 )}
               >
@@ -282,6 +287,7 @@
                 <span
                   class={cn(
                     "line-clamp-2 text-small font-medium",
+                    ANDROID_PLAIN_TILE.title,
                     isAndroidPhone && tile.title,
                   )}
                 >
@@ -291,6 +297,7 @@
                   <span
                     class={cn(
                       "text-caption text-muted",
+                      ANDROID_PLAIN_TILE.line,
                       isAndroidPhone && tile.meta,
                     )}
                   >
@@ -312,7 +319,7 @@
       >
         <div class={cn(actions.group, EMPTY_ACTION_GAP)}>
           <a href={resolve("/(app)")} class={actions.other}>
-            {#if isAndroidPhone}
+            {#if isAndroid}
               <Icon name="library" size={ANDROID_BUTTON_ICON_SIZE} />
             {:else}
               <Library size={ICON_SIZE} aria-hidden="true" />
