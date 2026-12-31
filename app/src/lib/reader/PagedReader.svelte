@@ -2795,7 +2795,10 @@
     };
   }
 
-  const givesWay = $derived(platform === "android" && !isOffPages);
+  /** Left out while the strip's guide shows: with a listener that never holds a touch back, Chromium no longer lets the guide hold back the tap that closes it. */
+  const givesWay = $derived(
+    platform === "android" && !isOffPages && !showsStripGuide,
+  );
   const givesAtPageEdges = givesAtEdges({
     rooms: () => {
       if (
@@ -2808,7 +2811,7 @@
       return isPinched ? roomInThePinch() : paged?.roomToPan();
     },
     browserPinch: () =>
-      ownsPinch || showsStripGuide || !animations.moves("reader")
+      ownsPinch || !animations.moves("reader")
         ? undefined
         : {
             scale: window.visualViewport?.scale ?? RESTING_SCALE,
