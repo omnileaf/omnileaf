@@ -707,6 +707,7 @@ test.describe(
       await expect(actions.nth(2)).toHaveAccessibleName("Bookmark");
       await expect(actions.last()).toHaveAccessibleName("Delete");
       await expect(actions.first()).toHaveText("");
+      await settle(selectedBooks(page));
       const toolbar = await boxOf(selectedBooks(page));
       expect(
         Math.abs(toolbar.y + toolbar.height - (tabBar.y + tabBar.height)),

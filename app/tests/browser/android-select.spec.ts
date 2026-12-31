@@ -6,6 +6,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   selectByLongPress,
+  settle,
   test,
   tokenColour,
   viewportOf,
@@ -81,6 +82,7 @@ test.describe(
 
       await expect(nav).toBeHidden();
       const bar = page.getByRole("group", { name: "Selected series" });
+      await settle(bar);
       const barBox = await boxOf(bar);
       expect(barBox.height).toBeCloseTo(navBox.height, 0);
       expect(barBox.y + barBox.height).toBeCloseTo(viewportOf(page).height, 0);
