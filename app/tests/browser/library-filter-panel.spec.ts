@@ -24,6 +24,7 @@ const CATEGORIES = [
   { id: "comics", name: "Comics" },
 ] as LibraryCategory[];
 const DOCKED_WIDTH = 340;
+const TABS_FOOT = 12;
 const SCROLLED = 600;
 
 let storedListing: LibraryListing = NEW_LIBRARY_LISTING;
@@ -91,8 +92,7 @@ test("docks sort and filter against the end of the window, under the tabs, witho
   const tabsBox = await boxOf(tabs(page));
   expect(box.width).toBe(DOCKED_WIDTH);
   expect(box.x + box.width).toBeCloseTo(width, 0);
-  expect(box.y - (tabsBox.y + tabsBox.height)).toBeGreaterThanOrEqual(0);
-  expect(box.y - (tabsBox.y + tabsBox.height)).toBeLessThanOrEqual(1);
+  expect(box.y - (tabsBox.y + tabsBox.height)).toBeCloseTo(TABS_FOOT, 0);
   expect(box.y + box.height).toBeCloseTo(height, 0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

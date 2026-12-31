@@ -170,7 +170,7 @@ test.describe("with a folder that isn't there", () => {
     expect(asked).toEqual([`relocate ${FOLDER_ID}`]);
   });
 
-  test("draws Find the folder 24px tall with 4px corners in 12px medium type on a desktop", async ({
+  test("draws Find the folder as a 24px pill in 12px medium type on a desktop", async ({
     page,
   }) => {
     const find = await findTheFolder(page);
@@ -178,7 +178,7 @@ test.describe("with a folder that isn't there", () => {
     const height = (await boxOf(find)).height;
 
     expect(height).toBe(POINTER_ACTION_HEIGHT);
-    await expect(find).toHaveCSS("border-top-left-radius", "4px");
+    await expect(find).toHaveCSS("border-top-left-radius", "9999px");
     await expect(find).toHaveCSS("font-size", "12px");
     await expect(find).toHaveCSS("font-weight", "500");
   });

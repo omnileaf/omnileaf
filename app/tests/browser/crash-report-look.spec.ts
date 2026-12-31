@@ -24,8 +24,8 @@ const DIALOG_LOOK = {
   badge: 36,
   button: 36,
   corner: "26px",
-  inset: "20px",
-  title: "17px",
+  inset: "24px",
+  title: "18px",
   body: "14px",
   width: 420,
   pointerTarget: 24,
@@ -199,7 +199,7 @@ test.describe("on desktop, the crash report dialog", () => {
     await page.goto("/");
 
     expect(await styleOf(titleOf(page), "font-size")).toBe(DIALOG_LOOK.title);
-    expect(await styleOf(titleOf(page), "font-weight")).toBe("700");
+    expect(await styleOf(titleOf(page), "font-weight")).toBe("600");
     expect(
       await styleOf(prompt(page).getByText(/^Nothing was lost/), "font-size"),
     ).toBe(DIALOG_LOOK.body);

@@ -85,6 +85,22 @@ function rowOf(page: Page, name: string): Locator {
     .filter({ has: page.getByText(name, { exact: true }) });
 }
 
+/** Rewrites a shadow's colours as the pixels they paint, since an animation reports the same colour in another colour space. */
+function paintedShadow(page: Page, shadow: string): Promise<string> {
+  return page.evaluate((written) => {
+    const context = document.createElement("canvas").getContext("2d");
+    return written.replaceAll(/(?:rgba?|okl(?:ab|ch))\([^)]*\)/g, (colour) => {
+      if (context === null) {
+        return colour;
+      }
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data].join(" ");
+    });
+  }, shadow);
+}
+
 async function openMenuOf(page: Page, name: string): Promise<Locator> {
   await rowOf(page, name)
     .getByRole("button", { name: `More for ${name}` })
@@ -534,7 +550,10 @@ test.describe("in a library that keeps labels", () => {
     });
 
     expect(lifted).not.toBe("none");
-    expect(shadows).toEqual({ start: lifted, end: "none" });
+    expect(shadows.end).toBe("none");
+    expect(await paintedShadow(page, shadows.start)).toBe(
+      await paintedShadow(page, lifted),
+    );
   });
 
   test("sets a dropped tab down flat even when its settle can't animate", async ({

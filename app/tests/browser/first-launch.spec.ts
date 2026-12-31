@@ -98,7 +98,7 @@ class Device {
 const device = new Device();
 
 const CHOSEN_HOME = "/media/Sample Library";
-const DESKTOP_CHANGE_HEIGHT = 38;
+const DESKTOP_CHANGE_HEIGHT = 36;
 const TOAST_GONE_MS = 7_000;
 const DESKTOP_HOME_LEAD =
   "Keep this home folder for your library data or choose a different one. You can move it later.";
@@ -352,7 +352,7 @@ function shapeOf(button: Locator): Promise<ButtonShape> {
   });
 }
 
-const DESKTOP_BUTTON = { height: 40, radius: 10, fontSize: 14 };
+const DESKTOP_BUTTON = { height: 40, radius: 9999, fontSize: 14 };
 const IOS_PRIMARY_HEIGHT = 50;
 const ANDROID_PRIMARY_HEIGHT = 56;
 const TOUCH_BUTTON_TEXT = 16;
@@ -367,7 +367,7 @@ test.describe("buttons on a desktop", () => {
     },
   });
 
-  test("makes every step button 40px tall with 10px corners and 14px text", async ({
+  test("makes every step button a 40px pill with 14px text", async ({
     page,
   }) => {
     device.folders = [HOME_FOLDER, SAMPLE_COMICS];

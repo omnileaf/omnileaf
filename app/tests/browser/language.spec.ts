@@ -14,7 +14,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 
-const POINTER_ROW_HEIGHT = 44;
+const POINTER_ROW_HEIGHT = 60;
 
 function languageRow(page: Page) {
   return page.getByRole("main").getByRole("link", { name: /^Language/ });
@@ -158,7 +158,7 @@ test.describe("the words of backup notifications", () => {
 test.describe("on a desktop", () => {
   test.use(onPlatform("linux"));
 
-  test("shows the Language row 44px tall", async ({ page }) => {
+  test("shows the Language row 60px tall", async ({ page }) => {
     await page.goto("/settings/general");
 
     const row = await boxOf(languageRow(page));

@@ -25,9 +25,9 @@ const FOUND_HEADING = "A library is already here";
 const USE_LIBRARY = "Use this library";
 const START_NEW_LIBRARY = "Start a new library instead";
 const STACKED_BUTTON_GAP = 8;
-const DESKTOP_CHANGE_HEIGHT = 38;
+const DESKTOP_CHANGE_HEIGHT = 36;
 const ANDROID_CHANGE_ROW = "Home folder";
-const DESKTOP_HOME_HEADER_HEIGHT = 62;
+const DESKTOP_HOME_HEADER_HEIGHT = 60;
 const FOUND_FACTS = [
   ["Series", "212"],
   ["Books", "38"],

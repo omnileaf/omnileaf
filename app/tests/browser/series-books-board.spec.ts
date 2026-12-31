@@ -196,7 +196,7 @@ test("marks a new book in the secondary badge's ink", async ({ page }) => {
   );
 });
 
-test("sets the chosen show choice semibold in the accent's ink and the rest medium in the foreground", async ({
+test("sets the chosen show choice semibold in the foreground and the rest medium in the idle ink", async ({
   page,
 }) => {
   await openBooks(page);
@@ -204,12 +204,12 @@ test("sets the chosen show choice semibold in the accent's ink and the rest medi
   await expect(showChoice(page, "All")).toHaveCSS("font-weight", "600");
   await expect(showChoice(page, "All")).toHaveCSS(
     "color",
-    await tokenColour(page, "--accent-foreground"),
+    await tokenColour(page, "--foreground"),
   );
   await expect(showChoice(page, "Unread")).toHaveCSS("font-weight", "500");
   await expect(showChoice(page, "Unread")).toHaveCSS(
     "color",
-    await tokenColour(page, "--foreground"),
+    await tokenColour(page, "--color-tab-idle"),
   );
 });
 

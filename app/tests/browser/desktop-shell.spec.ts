@@ -13,14 +13,14 @@ import {
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
-const SIDEBAR_WIDTH = 256;
+const SIDEBAR_WIDTH = 240;
 const HIDDEN_SIDEBAR_WIDTH = 56;
-const ITEM_HEIGHT = 32;
+const ITEM_HEIGHT = 36;
 const MACOS_ITEM_HEIGHT = 28;
 const MACOS_ITEM_CORNER = "6px";
 const WINDOWS_ITEM_HEIGHT = 36;
 const WINDOWS_ITEM_CORNER = "4px";
-const TOOLBAR_HEIGHT = 56;
+const TOOLBAR_HEIGHT = 60;
 const TOOLBAR_TITLE_SIZE = "16px";
 const SERIES = sampleSeries(60);
 
@@ -51,7 +51,7 @@ async function openLibrary(page: Page): Promise<void> {
 test.describe("on a desktop", () => {
   test.use({ backend: LIBRARY_BACKEND });
 
-  test("lists the sections in a 256px sidebar with 32px rows", async ({
+  test("lists the sections in a 240px sidebar with 36px rows", async ({
     page,
   }) => {
     await openLibrary(page);
@@ -100,7 +100,7 @@ test.describe("on a desktop", () => {
     expect((await boxOf(navigation(page))).width).toBe(SIDEBAR_WIDTH);
   });
 
-  test("puts the page's title and tools in a 56px toolbar that stays as the page scrolls", async ({
+  test("puts the page's title and tools in a 60px toolbar that stays as the page scrolls", async ({
     page,
   }) => {
     await openLibrary(page);

@@ -25,9 +25,8 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { openViewOptions, viewOptionsButton } from "./view-options.ts";
 
-const BUTTON_CORNER = "10px";
-const ROW_CORNER = "8px";
-const KEY_CORNER = "6px";
+const ROW_CORNER = "14px";
+const KEY_CORNER = "8px";
 const PAGE_BUTTON_HEIGHT = 36;
 const IOS_ROW_HEIGHT = 52;
 const IOS_BUTTON_HEIGHT = 50;
@@ -39,14 +38,12 @@ const PANEL_TITLE_SIZE = "17px";
 const PANEL_TITLE_LINE_HEIGHT = 22.1;
 const CHOSEN_SEGMENT_WEIGHT = "600";
 const SEGMENT_WEIGHT = "500";
-const DESKTOP_SEGMENT_HEIGHT = 32;
-const DESKTOP_SEGMENT_TRACK_HEIGHT = 38;
-const DESKTOP_SEGMENT_TRACK_CORNER = "8px";
-const DESKTOP_SEGMENT_CORNER = "6px";
-const DESKTOP_SEGMENT_TEXT = "12px";
+const DESKTOP_SEGMENT_HEIGHT = 28;
+const DESKTOP_SEGMENT_TRACK_HEIGHT = 36;
+const DESKTOP_SEGMENT_CORNER = "3.35544e+07px";
+const DESKTOP_SEGMENT_TEXT = "14px";
 const PHONE_SEGMENT_HEIGHT = 40;
 const PHONE_SEGMENT_TEXT = "14px";
-const DESKTOP_STEPPER_CORNER = "8px";
 const ON_PAGE_14 = { state: "started", page: 14 } as const;
 const NOT_STARTED = { state: "notStarted" } as const;
 const DESKTOP_BUTTON_LOOKS = [
@@ -370,17 +367,17 @@ test.describe("on a desktop", () => {
     test.skip(viewportOf(page).width < LARGE_MIN_WIDTH, "a desktop window");
   });
 
-  test("rounds About's Copy button to 10px", async ({ page }) => {
+  test("rounds About's Copy button into a pill", async ({ page }) => {
     await page.goto("/settings/about");
 
     const copyCorner = await cornerOf(
       page.getByRole("button", { name: "Copy version details" }),
     );
 
-    expect(copyCorner).toBe(BUTTON_CORNER);
+    expect(copyCorner).toBe(PILL_CORNER);
   });
 
-  test("keeps navigation rows at 8px", async ({ page }) => {
+  test("rounds navigation rows to 14px", async ({ page }) => {
     await page.goto("/settings/library");
 
     const destination = page
@@ -421,7 +418,7 @@ test.describe("on a desktop", () => {
     expect(parseFloat(lineHeight)).toBeCloseTo(PANEL_TITLE_LINE_HEIGHT, 1);
   });
 
-  test("draws the View panel's displays as 32px segments in an 8px track", async ({
+  test("draws the View panel's displays as 28px pills in a 36px track", async ({
     page,
   }) => {
     await page.goto("/");
@@ -432,12 +429,12 @@ test.describe("on a desktop", () => {
 
     expect((await boxOf(grid)).height).toBe(DESKTOP_SEGMENT_HEIGHT);
     expect((await boxOf(track)).height).toBe(DESKTOP_SEGMENT_TRACK_HEIGHT);
-    expect(await cornerOf(track)).toBe(DESKTOP_SEGMENT_TRACK_CORNER);
+    expect(await cornerOf(track)).toBe(DESKTOP_SEGMENT_CORNER);
     expect(await cornerOf(grid)).toBe(DESKTOP_SEGMENT_CORNER);
     await expect(grid).toHaveCSS("font-size", DESKTOP_SEGMENT_TEXT);
   });
 
-  test("keeps the View panel's stepper at 8px", async ({ page }) => {
+  test("rounds the View panel's stepper into a pill", async ({ page }) => {
     await page.goto("/");
 
     const panel = await openViewOptions(page);
@@ -446,10 +443,10 @@ test.describe("on a desktop", () => {
       name: "Covers per row, chosen",
     });
 
-    expect(await cornerOf(stepper)).toBe(DESKTOP_STEPPER_CORNER);
+    expect(await cornerOf(stepper)).toBe(PILL_CORNER);
   });
 
-  test("rounds keyboard keys to 6px", async ({ page }) => {
+  test("rounds keyboard keys to 8px", async ({ page }) => {
     await page.goto("/settings/privacy/screenshot-mode");
 
     const key = page.locator("kbd").first();
