@@ -286,21 +286,33 @@ test.describe("the shade under an iPhone's reader", { tag: "@native" }, () => {
   });
 });
 
-for (const { name, platform, viewport } of [
-  {
-    name: "an Android phone",
+test.describe("the reader's lower bar on an Android phone", () => {
+  test.use({
     platform: "android",
     viewport: { width: 390, height: 844 },
-  },
-  { name: "an iPad", platform: "ios", viewport: { width: 820, height: 1180 } },
-] as const) {
-  test.describe(`the reader's lower bar on ${name}`, () => {
-    test.use({ platform, viewport, backend: backendWith(BOOK) });
-
-    test("casts no shade", async ({ page }) => {
-      await open(page);
-
-      await expect(shadeOf(page)).toHaveCount(0);
-    });
+    backend: backendWith(BOOK),
   });
-}
+
+  test("casts no shade", async ({ page }) => {
+    await open(page);
+
+    await expect(shadeOf(page)).toHaveCount(0);
+  });
+});
+
+test.describe("the reader's lower bar on an iPad", () => {
+  test.use({
+    platform: "ios",
+    viewport: { width: 820, height: 1180 },
+    backend: backendWith(BOOK),
+  });
+
+  test("casts the iPhone's shade", async ({ page }) => {
+    await open(page);
+
+    await expect(shadeOf(page)).toHaveAttribute(
+      "data-reader-bar-shade",
+      "shown",
+    );
+  });
+});
