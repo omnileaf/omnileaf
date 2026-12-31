@@ -20,7 +20,7 @@
   toastOptions={{
     ...toastOptions,
     unstyled: true,
-    class: cn("group medium:inline-toast", toastOptions?.class),
+    class: cn("group medium:inline-(--width)", toastOptions?.class),
   }}
   {...restProps}
 />

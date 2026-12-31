@@ -29,6 +29,9 @@
 
   const LABEL_WEIGHTED_SEGMENTS = "*:flex-auto";
 
+  /** The least room a hint keeps beside its choice, below which it goes above. */
+  const HINT_ROOM = "basis-setting-hint";
+
   const id = $props.id();
   const phone = new AndroidPhone();
   const size = $derived(isRow ? "small" : "regular");
@@ -40,7 +43,12 @@
     isRow ? "flex-wrap items-center gap-x-lg" : "flex-col",
   ]}
 >
-  <div class={["flex flex-1 flex-col gap-2xs", "min-inline-min"]}>
+  <div
+    class={[
+      "flex flex-1 flex-col gap-2xs min-inline-min",
+      isRow && hint !== undefined && HINT_ROOM,
+    ]}
+  >
     <span id="{id}-label" class={FILTER_SETTING_LABEL_TYPE}>{label}</span>
     {#if hint !== undefined}
       <span class={ROW_SUBTITLE_MUTED_TYPE}>{hint}</span>

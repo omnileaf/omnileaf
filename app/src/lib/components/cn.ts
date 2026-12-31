@@ -958,6 +958,7 @@ export const TOKEN_THEME = {
     "setting-control",
     "setting-grid-pad",
     "setting-grid-row",
+    "setting-hint",
     "settings-chip",
     "settings-chip-ios",
     "settings-entry",
