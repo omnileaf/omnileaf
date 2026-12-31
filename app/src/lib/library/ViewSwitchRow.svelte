@@ -34,7 +34,7 @@
   const titleType = $derived(
     isInspector
       ? MAC_INSPECTOR_SMART.title
-      : "text-body font-medium ios:max-large:font-regular large:text-small",
+      : "text-body font-medium ios:max-large:font-regular large:text-small linux:text-small",
   );
   const rowType = $derived.by(() => {
     if (isInspector) {
@@ -56,7 +56,7 @@
   const descriptionType = $derived(
     isInspector
       ? MAC_INSPECTOR_SMART.description
-      : "text-small text-muted ios:max-large:text-native-row-subtitle large:text-caption",
+      : "text-small text-muted ios:max-large:text-native-row-subtitle large:text-caption linux:text-small",
   );
 
   function countLines(words: HTMLElement): () => void {

@@ -10,6 +10,7 @@
   import {
     ANDROID_FILTER_CHIP,
     FILTER_SETTING_LABEL_TYPE,
+    LINUX_FILTER,
     MAC_INSPECTOR,
     MAC_INSPECTOR_CHIP,
   } from "./filter-sheet-look";
@@ -39,7 +40,8 @@
   } = $props();
 
   const id = $props.id();
-  const isAndroid = currentPlatform() === "android";
+  const platform = currentPlatform();
+  const isAndroid = platform === "android";
 
   const DEFAULT_CHIP =
     "flex shrink-0 items-center gap-xs rounded-control border px-md text-small font-medium whitespace-nowrap block-search-chip ios:rounded-full ios:border-0 ios:block-native-segment linux:rounded-full touch:touch-target-around";
@@ -56,7 +58,12 @@
   }
 
   function groupClassOf(): string {
-    return isInspector ? MAC_INSPECTOR_CHIP.group : "flex flex-wrap gap-sm";
+    if (isInspector) {
+      return MAC_INSPECTOR_CHIP.group;
+    }
+    return platform === "linux"
+      ? LINUX_FILTER.chipGroup
+      : "flex flex-wrap gap-sm";
   }
 
   function chipClassOf(isChosen: boolean): string[] {

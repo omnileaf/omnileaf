@@ -2,6 +2,8 @@
   import { SETTING_LABEL, IOS_SHEET_NOTE } from "./sheet-row-look.ts";
   import type { Snippet } from "svelte";
 
+  import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
 
@@ -26,6 +28,7 @@
   let {
     label,
     hint,
+    explanation,
     note,
     noteClass,
     choices,
@@ -39,6 +42,8 @@
   }: {
     label: string;
     hint?: string;
+    /** Says more about the setting while a pointer rests on its label, and always to screen readers. */
+    explanation?: string;
     note?: string | undefined;
     noteClass?: string;
     choices: readonly ChoiceOption<Choice>[];
@@ -53,7 +58,12 @@
 
   const id = $props.id();
   const noteId = `${id}-note`;
-  const describedBy = $derived(note === undefined ? undefined : noteId);
+  const explanationId = `${id}-explanation`;
+  const describedBy = $derived(
+    [note !== undefined && noteId, explanation !== undefined && explanationId]
+      .filter((part) => part !== false)
+      .join(" ") || undefined,
+  );
   const isPills = $derived(control === "pills");
   const values = $derived(choices.map((choice) => choice.value));
   const labels = $derived(
@@ -100,7 +110,21 @@
       className,
     ]}
   >
-    {#if hint === undefined}
+    {#if explanation !== undefined}
+      <Tooltip label={explanation} align="start">
+        {#snippet child({ props })}
+          <p
+            {...props}
+            {id}
+            tabindex="-1"
+            class={["justify-self-start", labelType]}
+          >
+            {label}
+          </p>
+        {/snippet}
+      </Tooltip>
+      <p id={explanationId} hidden>{explanation}</p>
+    {:else if hint === undefined}
       <p {id} class={labelType}>{label}</p>
     {:else}
       <div class="flex flex-col gap-2xs">

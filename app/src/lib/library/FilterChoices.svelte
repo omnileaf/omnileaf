@@ -25,6 +25,7 @@
     ANDROID_FILTER_HEADING,
     ANDROID_SIDE_SHEET_HEADING,
     ANDROID_SUGGESTION_CHIP,
+    LINUX_FILTER,
     MAC_INSPECTOR,
     MAC_INSPECTOR_CHIP,
     MAC_INSPECTOR_SMART,
@@ -88,7 +89,9 @@
     isInSideSheet?: boolean;
   } = $props();
 
-  const isAndroid = currentPlatform() === "android";
+  const platform = currentPlatform();
+  const isAndroid = platform === "android";
+  const isLinux = platform === "linux";
   drawAndroidListsWith({ isOn: isAndroid });
   const ios = new IosPhone();
   const look = $derived(groups ?? PLAIN_GROUP_LOOK);
@@ -104,6 +107,9 @@
   function headingClassOf(): string {
     if (isAndroid) {
       return androidHeading;
+    }
+    if (isLinux) {
+      return LINUX_FILTER.heading;
     }
     return isInspector ? MAC_INSPECTOR.heading : look.heading;
   }
@@ -132,7 +138,14 @@
     if (isAndroid) {
       return ANDROID_SUGGESTION_CHIP.chip;
     }
+    if (isLinux) {
+      return `flex items-center gap-xs px-md text-small font-medium block-search-chip ${LINUX_FILTER.moreChip}`;
+    }
     return "flex items-center gap-xs rounded-control px-md text-small font-medium block-search-chip ios:rounded-full ios:border-0 ios:bg-native-button-outline ios:block-native-segment touch:touch-target-around";
+  }
+
+  function wordsAbout(hint: string) {
+    return isLinux ? { isInline: true, explanation: hint } : { hint };
   }
 
   function plusSizeOf(): number {
@@ -354,7 +367,7 @@
       <SettingChoice
         control={inclusionControl}
         label={m.library_filter_adult()}
-        hint={m.library_filter_adult_hint()}
+        {...wordsAbout(m.library_filter_adult_hint())}
         choices={inclusions(["any", "only", "hide"])}
         chosen={listing.filter.adult}
         onChoose={(inclusion: Inclusion) => {
@@ -389,7 +402,7 @@
       <SettingChoice
         control={inclusionControl}
         label={m.library_filter_bookmarked()}
-        hint={m.library_filter_bookmarked_hint()}
+        {...wordsAbout(m.library_filter_bookmarked_hint())}
         choices={inclusions(["any", "only"])}
         chosen={listing.filter.bookmarked}
         onChoose={(inclusion: Inclusion) => {
@@ -417,7 +430,7 @@
           </p>
         {/if}
       </div>
-    {:else if !isGrouped && !isInspector && choices.smart.length > 0}
+    {:else if !isGrouped && !isInspector && !isLinux && choices.smart.length > 0}
       <div class="flex flex-col">
         <div class="flex flex-col gap-2xs pbs-setting-grid-pad">
           <p class="text-small font-semibold">{m.library_smart_filters()}</p>
@@ -461,6 +474,27 @@
     </div>
     {#if !choices.smart.includes("readyToCleanUp")}
       <p class={MAC_INSPECTOR.note}>{m.library_smart_clean_up_waits()}</p>
+    {/if}
+  </section>
+{/if}
+{#if isLinux && choices.smart.length > 0}
+  <section class={["flex flex-col", LINUX_FILTER.following]}>
+    <h3 class={headingClass}>{m.library_smart_filters()}</h3>
+    <div class="flex flex-col divide-y divide-border">
+      <SmartFilterRows
+        offered={choices.smart}
+        chosen={listing.filter.smart}
+        onToggle={(smart: SmartFilter) => {
+          toggle("smart", smart);
+        }}
+      />
+    </div>
+    {#if !choices.smart.includes("readyToCleanUp")}
+      <p
+        class="border-bs border-border py-setting-grid-pad text-detail text-muted"
+      >
+        {m.library_smart_clean_up_waits()}
+      </p>
     {/if}
   </section>
 {/if}
