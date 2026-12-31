@@ -233,6 +233,7 @@
   --native-spacing-reader-guide-card-end: calc(var(--spacing-safe-bottom) + 16px);
   --native-shadow-bar-button-lift: none;
   --native-color-reader-bar-fill: color-mix(in srgb, var(--native-color-top-bar-scrolled) 75%, transparent);
+  --native-color-slider-unread: var(--native-color-slider-rest);
   --native-color-on-tab-hover: var(--muted-foreground);
   --native-color-on-tab-disabled: var(--muted-foreground);
   --native-spacing-tab-bar: 64px;

@@ -38,7 +38,7 @@ const IPHONE_LOOK: StripScrubberLook = {
   track:
     "absolute isolate inset-x-none inset-y-xl reader-scrubber-track rounded-full has-focus-visible:focus-ring",
   range: `${IPHONE_TRACK} inset-bs-none inset-be-[calc(100%-var(--handle))] z-1 bg-accent`,
-  rest: `${IPHONE_TRACK} inset-y-none bg-native-button-secondary`,
+  rest: `${IPHONE_TRACK} inset-y-none bg-native-slider-unread`,
   handle:
     "absolute inset-x-none inset-bs-(--handle) z-1 mx-auto -translate-y-1/2 rounded-full bg-native-switch-thumb shadow-native-shadow-glass outline-none inline-native-slider-thumb-block block-native-slider-thumb",
   count: `absolute inset-bs-(--handle) inset-e-full me-sm -translate-y-1/2 whitespace-nowrap tabular-nums ${READER_CAPSULE} px-md py-2xs text-caption font-semibold`,
