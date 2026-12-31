@@ -143,9 +143,7 @@
     if (isAndroid) {
       return isWide ? "ps-sm pbs-xl" : "";
     }
-    return isWide
-      ? "gap-md p-lg linux:p-xl"
-      : "gap-md px-sheet-inline pbs-md";
+    return isWide ? "gap-md p-lg linux:p-xl" : "gap-md px-sheet-inline pbs-md";
   }
 
   function footClass(isWide: boolean): string {
@@ -153,7 +151,7 @@
       return isWide ? "px-xl pbs-lg pbe-xl" : ANDROID_FILTER_SHEET.foot;
     }
     return isWide
-      ? "px-lg pbe-lg"
+      ? "px-lg pbe-lg linux:px-xl linux:pbe-xl"
       : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom";
   }
 
