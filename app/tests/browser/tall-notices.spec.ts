@@ -35,12 +35,9 @@ const LEAST_SCROLL = 20;
 /** WebKit scrolls to a fraction of a pixel, so the last thousandth of a part in view is rounding. */
 const WHOLE = 0.999;
 
-const SIDEWAYS = [
+const WINDOWS = [
   { platform: "android", held: "a phone on its side", size: [800, 320] },
   { platform: "ios", held: "a phone on its side", size: [844, 390] },
-] as const;
-const WINDOWS = [
-  ...SIDEWAYS,
   { platform: "android", held: "a small phone", size: [320, 480] },
   { platform: "ios", held: "a small phone", size: [320, 568] },
   { platform: "linux", held: "the smallest window", size: [360, 480] },
@@ -101,8 +98,11 @@ function leftToScroll(element: Locator): Promise<number> {
   );
 }
 
+/** Brings a part to the middle, as a notice in the page itself may otherwise stop under the floating tab bar. */
 async function expectInReach(page: Page, part: Locator): Promise<void> {
-  await part.scrollIntoViewIfNeeded();
+  await part.evaluate((element) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+  });
   await expect(part).toBeInViewport({ ratio: WHOLE });
   const { x, y, width, height } = await boxOf(part);
   const isOnTop = await part.evaluate(
@@ -157,7 +157,23 @@ for (const { platform, held, size } of WINDOWS) {
   });
 }
 
-for (const { platform, held, size } of SIDEWAYS) {
+/** The low windows whose notice floats over the page, unlike a turned iPhone's, which stands in it. */
+const FLOATING = [
+  {
+    platform: "android",
+    held: "a phone on its side",
+    size: [800, 320],
+    screen: { width: 800, height: 320 },
+  },
+  {
+    platform: "ios",
+    held: "a low window of an iPad",
+    size: [844, 390],
+    screen: { width: 1180, height: 820 },
+  },
+] as const;
+
+for (const { platform, held, size, screen } of FLOATING) {
   const [width, height] = size;
 
   test.describe(`a tall notice in ${held} on ${platform}`, () => {
@@ -165,6 +181,7 @@ for (const { platform, held, size } of SIDEWAYS) {
     test.use({
       platform,
       viewport: { width, height },
+      screen,
       backend: backendOn(platform),
     });
 
