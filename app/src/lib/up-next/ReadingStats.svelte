@@ -78,7 +78,7 @@
         <span
           aria-hidden="true"
           data-counted-so-far
-          class="absolute inset-s-none inset-bs-none"
+          class="absolute inset-s-none inset-bs-none wrap-anywhere"
         >
           {value(soFar)}
         </span>
