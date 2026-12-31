@@ -145,7 +145,7 @@
             data-label={choice.phoneLabel === undefined
               ? choice.label
               : undefined}
-            class="grow"
+            class="grow text-center whitespace-normal"
           >
             {#if choice.phoneLabel === undefined}
               {choice.label}

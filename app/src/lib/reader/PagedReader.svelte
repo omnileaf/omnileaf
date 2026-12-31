@@ -60,6 +60,7 @@
   import { shownOpenedBook } from "#lib/series/shown-names.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
+  import BookAtPage from "#lib/reader/BookAtPage.svelte";
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedFolderAdding from "#lib/reader/OpenedFolderAdding.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
@@ -2495,7 +2496,6 @@
     },
   };
 
-  const readerPhone = $derived(phoneOf(platform, chrome.width));
   /** Chromium can take a tap's touch-action only once its finger has lifted and then holds the next finger to it too, so a page that fits leaves both ways open there and the reader consumes its swipes. */
   const consumesSwipes = $derived(
     platform !== "ios" &&
@@ -2503,7 +2503,6 @@
       !isPagePanning &&
       !pansOriginalAcross,
   );
-  const isAndroidPhone = $derived(readerPhone === "android");
 
   let folderAdding: { add: () => void } | undefined = $state();
   let isOpenedFolderAdded = $state(false);
@@ -2531,7 +2530,7 @@
   );
 
   function slidesPages(): boolean {
-    return canSlidePageTurn(look.pageTurn, animations, readerPhone);
+    return canSlidePageTurn(look.pageTurn, animations, chrome.movesLike);
   }
 
   function onSwipeStart(event: PointerEvent): void {
@@ -3334,7 +3333,7 @@
               isBlank={blanksPages}
               {slide}
               {isSettling}
-              settle={isAndroidPhone ? "spring" : "curve"}
+              settle={chrome.movesLike === "android" ? "spring" : "curve"}
               pageTurn={look.pageTurn}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
               cameTooLate={commands.pageCameTooLate}
@@ -3406,7 +3405,7 @@
         bind:offsetHeight={commandBarHeight}
         inert={isTryingPreset}
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : chrome.spans
@@ -3529,7 +3528,7 @@
         <div
           inert={isTryingPreset}
           class={[
-            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
+            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
             !showsBars && "pointer-events-none opacity-0",
           ]}
           {...controlEvents}
@@ -3561,7 +3560,7 @@
       <div
         bind:clientHeight={footerHeight}
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
           bottomPlace,
           (chrome.floats || chrome.isOnAndroidTablet) && "pointer-events-none",
           !showsBars && "pointer-events-none opacity-0 android:translate-y-md",
@@ -3619,13 +3618,15 @@
           : undefined}
       >
         <span data-reader-resting-count class={countLook.pill}>
-          {countLook.wording === "bookAndPage"
-            ? m.reader_book_at_page({
-                title: named.title,
-                page: pageNumber,
-                count: pageCount,
-              })
-            : restingCount}
+          {#if countLook.wording === "bookAndPage"}
+            <BookAtPage
+              title={named.title}
+              page={pageNumber}
+              count={pageCount}
+            />
+          {:else}
+            {restingCount}
+          {/if}
         </span>
       </div>
     {/if}

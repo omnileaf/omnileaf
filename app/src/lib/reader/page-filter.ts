@@ -10,9 +10,9 @@ export const PAGE_FILTER_CSS = {
     "grayscale(0) sepia(0) saturate(1) brightness(1) contrast(1.38)",
 } satisfies Record<PageFilter, string | undefined>;
 
-/** Lets a page take on or drop its filter over a moment on an Android phone. */
+/** Lets a page take on or drop its filter over a moment on Android. */
 export const PAGE_FILTER_MOTION =
-  "android:max-medium:motion-reader:transition-[filter] android:max-medium:motion-reader:duration-effects android:max-medium:motion-reader:ease-effects";
+  "android:motion-reader:transition-[filter] android:motion-reader:duration-effects android:motion-reader:ease-effects";
 
 /** Has the graphics card draw a page's filter, as WebKit otherwise works it out on the thread that also scrolls and answers taps. */
 export const PAGE_FILTER_LAYER =

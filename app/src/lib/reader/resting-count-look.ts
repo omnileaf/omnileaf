@@ -50,8 +50,11 @@ const ANDROID_PAGED_LOOK: RestingCountLook = {
 };
 
 const ANDROID_STRIP_LOOK: RestingCountLook = {
-  place: "inset-be-reader-strip-count-bottom",
-  pill: cn(ANDROID_PILL, "bg-native-notice text-native-on-notice"),
+  place: "inset-be-reader-strip-count-bottom px-lg",
+  pill: cn(
+    ANDROID_PILL,
+    "flex max-inline-full bg-native-notice text-native-on-notice",
+  ),
   wording: "bookAndPage",
   hidesUnderNote: true,
 };

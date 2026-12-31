@@ -23,6 +23,7 @@ const GUIDES_SEEN = [
   "omnileaf.readerGuide.rightToLeft",
 ];
 const TABLET = { width: 820, height: 1180 };
+const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
 const FAST_SPATIAL_MS = 383;
 const EFFECTS_MS = 233;
 const FAST_EFFECTS_MS = 150;
@@ -358,20 +359,29 @@ test.describe("the reader", { tag: "@native" }, () => {
     return (await played(page)).filter(({ tag }) => tag === "header");
   }
 
-  test("fades and slides the bars on the effects curve over the fast effects time", async ({
-    page,
-  }) => {
-    await notePlayed(page);
-    await openBook(page);
+  for (const { device, viewport } of [
+    { device: "an Android phone", viewport: undefined },
+    { device: "an Android phone on its side", viewport: PHONE_ON_ITS_SIDE },
+    { device: "an Android tablet", viewport: TABLET },
+  ]) {
+    test(`fades and slides the bars on the effects curve over the fast effects time on ${device}`, async ({
+      page,
+    }) => {
+      if (viewport !== undefined) {
+        await page.setViewportSize(viewport);
+      }
+      await notePlayed(page);
+      await openBook(page);
 
-    const moves = await hideTheBars(page);
+      const moves = await hideTheBars(page);
 
-    const effects = await easingToken(page, "effects");
-    expect(moves).not.toEqual([]);
-    for (const move of moves) {
-      expect(move).toMatchObject({ ms: FAST_EFFECTS_MS, easing: effects });
-    }
-  });
+      const effects = await easingToken(page, "effects");
+      expect(moves).not.toEqual([]);
+      for (const move of moves) {
+        expect(move).toMatchObject({ ms: FAST_EFFECTS_MS, easing: effects });
+      }
+    });
+  }
 
   test("hides the bars at once under reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -560,37 +570,42 @@ test.describe("the reader", { tag: "@native" }, () => {
     await expectArrowTurnAtOnce(page);
   });
 
-  test.describe("on an Android tablet", () => {
-    test.use({ viewport: TABLET });
+  for (const { device, viewport } of [
+    { device: "an Android phone on its side", viewport: PHONE_ON_ITS_SIDE },
+    { device: "an Android tablet", viewport: TABLET },
+  ]) {
+    test.describe(`on ${device}`, () => {
+      test.use({ viewport });
 
-    test("settles a Slide turn on the phone's fast spatial spring", async ({
-      page,
-    }) => {
-      await openBook(page, { pageTurn: "slide" });
+      test("settles a Slide turn on the upright phone's fast spatial spring", async ({
+        page,
+      }) => {
+        await openBook(page, { pageTurn: "slide" });
 
-      await expectArrowTurnOnTheSpring(page, FAST_SPATIAL_MS);
+        await expectArrowTurnOnTheSpring(page, FAST_SPATIAL_MS);
+      });
+
+      test("settles a turn let go by a finger on the upright phone's fast spatial spring", async ({
+        page,
+      }) => {
+        await expectAFingerTurnOnTheSpring(page);
+      });
+
+      test("settles a Normal page turn in its own time on the upright phone's curve with Reader controls off", async ({
+        page,
+      }) => {
+        await openBook(page, { pageTurn: "normal" }, "reader");
+
+        await expectArrowTurnOnTheSpring(page, NORMAL_TURN_MS);
+      });
+
+      test("keeps sliding pages with Reader controls off, as on an upright phone", async ({
+        page,
+      }) => {
+        await openBook(page, { pageTurn: "slide" }, "reader");
+
+        await expectArrowTurnOnTheSpring(page, FAST_SPATIAL_MS);
+      });
     });
-
-    test("settles a turn let go by a finger on the phone's fast spatial spring", async ({
-      page,
-    }) => {
-      await expectAFingerTurnOnTheSpring(page);
-    });
-
-    test("settles a Normal page turn in its own time on the phone's curve with Reader controls off", async ({
-      page,
-    }) => {
-      await openBook(page, { pageTurn: "normal" }, "reader");
-
-      await expectArrowTurnOnTheSpring(page, NORMAL_TURN_MS);
-    });
-
-    test("keeps sliding pages with Reader controls off, as on a phone", async ({
-      page,
-    }) => {
-      await openBook(page, { pageTurn: "slide" }, "reader");
-
-      await expectArrowTurnOnTheSpring(page, FAST_SPATIAL_MS);
-    });
-  });
+  }
 });

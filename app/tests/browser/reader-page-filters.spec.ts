@@ -161,79 +161,91 @@ test.describe("page filters", { tag: "@native" }, () => {
     await expect.poll(() => pagesWithFilterLayer(page)).toEqual([]);
   });
 
-  for (const [motion, isStill] of [
-    ["over the effects time", false],
-    ["at once under reduced motion", true],
-    ["at once with Reader controls off", true],
-  ] as const) {
-    test(`takes a filter on ${motion} on an Android phone`, async ({
-      page,
-      platform,
-    }) => {
-      test.skip(platform !== "android", "Android phones' motion");
-      if (motion === "at once under reduced motion") {
-        await page.emulateMedia({ reducedMotion: "reduce" });
-      } else if (isStill) {
-        await page.addInitScript((key) => {
-          localStorage.setItem(key, "reader");
-        }, ANIMATIONS_PREFERENCE_KEY);
-      }
-      await page.addInitScript(() => {
-        localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
-      });
-      await servePages(page);
-      await page.goto(`/read/${BOOK_ID}`);
-      const artwork = page.locator('img[alt="Page 1"][data-decoded]');
-      await expect(artwork).toBeVisible();
-      await openSettings(page);
-      const started = artwork.evaluate(
-        (image, plays) =>
-          new Promise<{ ms: number; easing: string } | null>((resolve) => {
-            image.addEventListener("transitionrun", (event) => {
-              const running = image
-                .getAnimations()
-                .find(
-                  (motion) =>
-                    motion instanceof CSSTransition &&
-                    motion.transitionProperty === "filter",
-                );
-              if (
-                event instanceof TransitionEvent &&
-                event.propertyName === "filter"
-              ) {
-                const timing = running?.effect?.getTiming();
-                resolve({
-                  ms: Number(timing?.duration),
-                  easing: String(timing?.easing),
-                });
-              }
-            });
-            if (!plays) {
-              const watched = new MutationObserver(() => {
-                requestAnimationFrame(() => {
+  for (const { device, viewport } of [
+    { device: "an Android phone", viewport: undefined },
+    {
+      device: "an Android phone on its side",
+      viewport: { width: 844, height: 390 },
+    },
+    { device: "an Android tablet", viewport: { width: 820, height: 1180 } },
+  ]) {
+    for (const [motion, isStill] of [
+      ["over the effects time", false],
+      ["at once under reduced motion", true],
+      ["at once with Reader controls off", true],
+    ] as const) {
+      test(`takes a filter on ${motion} on ${device}`, async ({
+        page,
+        platform,
+      }) => {
+        test.skip(platform !== "android", "Android's motion");
+        if (viewport !== undefined) {
+          await page.setViewportSize(viewport);
+        }
+        if (motion === "at once under reduced motion") {
+          await page.emulateMedia({ reducedMotion: "reduce" });
+        } else if (isStill) {
+          await page.addInitScript((key) => {
+            localStorage.setItem(key, "reader");
+          }, ANIMATIONS_PREFERENCE_KEY);
+        }
+        await page.addInitScript(() => {
+          localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+        });
+        await servePages(page);
+        await page.goto(`/read/${BOOK_ID}`);
+        const artwork = page.locator('img[alt="Page 1"][data-decoded]');
+        await expect(artwork).toBeVisible();
+        await openSettings(page);
+        const started = artwork.evaluate(
+          (image, plays) =>
+            new Promise<{ ms: number; easing: string } | null>((resolve) => {
+              image.addEventListener("transitionrun", (event) => {
+                const running = image
+                  .getAnimations()
+                  .find(
+                    (motion) =>
+                      motion instanceof CSSTransition &&
+                      motion.transitionProperty === "filter",
+                  );
+                if (
+                  event instanceof TransitionEvent &&
+                  event.propertyName === "filter"
+                ) {
+                  const timing = running?.effect?.getTiming();
+                  resolve({
+                    ms: Number(timing?.duration),
+                    easing: String(timing?.easing),
+                  });
+                }
+              });
+              if (!plays) {
+                const watched = new MutationObserver(() => {
                   requestAnimationFrame(() => {
-                    resolve(null);
+                    requestAnimationFrame(() => {
+                      resolve(null);
+                    });
                   });
                 });
-              });
-              watched.observe(image, { attributeFilter: ["style"] });
-            }
-          }),
-        !isStill,
-      );
+                watched.observe(image, { attributeFilter: ["style"] });
+              }
+            }),
+          !isStill,
+        );
 
-      await choose(page, "Sepia");
+        await choose(page, "Sepia");
 
-      expect(await started).toEqual(
-        isStill
-          ? null
-          : { ms: 233, easing: expect.stringMatching(/^linear\(/) },
-      );
-      await expect(artwork).toHaveCSS(
-        "filter",
-        "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
-      );
-    });
+        expect(await started).toEqual(
+          isStill
+            ? null
+            : { ms: 233, easing: expect.stringMatching(/^linear\(/) },
+        );
+        await expect(artwork).toHaveCSS(
+          "filter",
+          "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+        );
+      });
+    }
   }
 
   /** Counts only eases that ran, as Chromium also reports an end after no time at all when its compositor starts one a hair later than the page expects. */

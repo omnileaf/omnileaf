@@ -10,7 +10,12 @@ import {
   type WidthClass,
 } from "#lib/page/breakpoints.ts";
 import type { LookWidth } from "#lib/page/look-width.ts";
-import { isPhone, isPointer } from "#lib/page/platform.ts";
+import {
+  isPhone,
+  isPointer,
+  phoneOf,
+  type PhonePlatform,
+} from "#lib/page/platform.ts";
 
 import { floatsReaderBars, spansReaderBars } from "./reader-bar.ts";
 import { usesCommandBar } from "./windows-reader-bar.ts";
@@ -47,6 +52,13 @@ export class ReaderChrome {
 
   get isOnPhone(): boolean {
     return isPhone(this.platform, this.width);
+  }
+
+  /** The phone whose movement the pages follow, which on Android is the same at every width. */
+  get movesLike(): PhonePlatform | undefined {
+    return this.platform === "android"
+      ? "android"
+      : phoneOf(this.platform, this.width);
   }
 
   get isOnPhoneOnItsSide(): boolean {
