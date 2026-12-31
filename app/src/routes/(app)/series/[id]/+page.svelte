@@ -58,6 +58,7 @@
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
+  import SeriesNotFound from "#lib/series/SeriesNotFound.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
@@ -922,12 +923,7 @@
   {:else if shown === undefined}
     <SeriesSkeleton />
   {:else if shown.kind === "missing"}
-    <div class="flex flex-col gap-sm">
-      <h1 tabindex="-1" class="text-headline font-bold">
-        {m.series_not_found()}
-      </h1>
-      <p class="text-body text-muted">{m.series_not_found_body()}</p>
-    </div>
+    <SeriesNotFound platform={data.appInfo.platform} />
   {:else}
     <h1 tabindex="-1" class="sr-only">{m.library_title()}</h1>
     <div class="flex flex-1 flex-col">
