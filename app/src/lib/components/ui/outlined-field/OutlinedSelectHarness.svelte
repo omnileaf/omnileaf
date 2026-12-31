@@ -1,10 +1,21 @@
 <script lang="ts">
+  import type { SelectChoice } from "#lib/components/ui/select-menu/index.ts";
+
   import { OutlinedSelect } from "./index.ts";
 
   let {
+    choices = [
+      { value: "paged", label: "Paged" },
+      { value: "longStrip", label: "Long strip" },
+    ],
+    value = "paged",
+    menuNote,
     onChoose = () => undefined,
     onChoiceSettled = () => undefined,
   }: {
+    choices?: readonly SelectChoice<string>[];
+    value?: string;
+    menuNote?: string;
     onChoose?: (value: string) => void;
     onChoiceSettled?: () => void;
   } = $props();
@@ -13,11 +24,9 @@
 <div class="bg-background p-lg">
   <OutlinedSelect
     label="Reading mode"
-    choices={[
-      { value: "paged", label: "Paged" },
-      { value: "longStrip", label: "Long strip" },
-    ]}
-    value="paged"
+    {choices}
+    {value}
+    {menuNote}
     {onChoose}
     {onChoiceSettled}
   />

@@ -147,42 +147,46 @@
     )}
   >
     <SelectPrimitive.Viewport class="flex flex-col">
-      {#each choices as choice (choice.value)}
-        <SelectPrimitive.Item
-          value={choice.value}
-          label={choice.label}
-          disabled={choice.disabled ?? false}
-        >
-          {#snippet child({ props, selected })}
-            <div
-              {...props}
-              aria-disabled={choice.disabled === true ? true : undefined}
-              data-highlighted={isUntouched
-                ? undefined
-                : props["data-highlighted"]}
-              data-state={selected ? "checked" : "unchecked"}
-              class={cn(
-                "flex cursor-default items-center gap-sm rounded-menu-item px-menu-item-inline text-label outline-none select-none min-block-menu-item data-highlighted:bg-menu-highlight data-highlighted:text-on-menu-highlight",
-                look.item,
-                look.dropDownItem,
-                look.chosenItem,
-                optionClass,
-              )}
-            >
-              <span class={["flex-1", look.dropDownName]}>{choice.label}</span>
-              <Check
-                size={CHECK_SIZE}
-                aria-hidden="true"
-                class={[
-                  "shrink-0",
-                  look.check,
-                  !selected && ["invisible", look.dropDownUncheckedCheck],
-                ]}
-              />
-            </div>
-          {/snippet}
-        </SelectPrimitive.Item>
-      {/each}
+      <div role="none" class="flex shrink-0 flex-col">
+        {#each choices as choice (choice.value)}
+          <SelectPrimitive.Item
+            value={choice.value}
+            label={choice.label}
+            disabled={choice.disabled ?? false}
+          >
+            {#snippet child({ props, selected })}
+              <div
+                {...props}
+                aria-disabled={choice.disabled === true ? true : undefined}
+                data-highlighted={isUntouched
+                  ? undefined
+                  : props["data-highlighted"]}
+                data-state={selected ? "checked" : "unchecked"}
+                class={cn(
+                  "flex cursor-default items-center gap-sm rounded-menu-item px-menu-item-inline text-label outline-none select-none min-block-menu-item data-highlighted:bg-menu-highlight data-highlighted:text-on-menu-highlight",
+                  look.item,
+                  look.dropDownItem,
+                  look.chosenItem,
+                  optionClass,
+                )}
+              >
+                <span class={["flex-1", look.dropDownName]}>
+                  {choice.label}
+                </span>
+                <Check
+                  size={CHECK_SIZE}
+                  aria-hidden="true"
+                  class={[
+                    "shrink-0",
+                    look.check,
+                    !selected && ["invisible", look.dropDownUncheckedCheck],
+                  ]}
+                />
+              </div>
+            {/snippet}
+          </SelectPrimitive.Item>
+        {/each}
+      </div>
       {#if note !== undefined}
         <div
           role="none"
