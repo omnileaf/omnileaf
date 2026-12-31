@@ -216,6 +216,19 @@ test.describe("the icon of a folder", { tag: "@native" }, () => {
     return Math.abs(icon.y + icon.height / 2 - line);
   }
 
+  async function linesOf(row: Locator, part: string): Promise<number> {
+    return row.locator(part).evaluate((words) => {
+      const line = Number.parseFloat(getComputedStyle(words).lineHeight);
+      return Math.round(words.getBoundingClientRect().height / line);
+    });
+  }
+
+  async function offItsMiddle(row: Locator): Promise<number> {
+    const icon = await boxOf(row.locator("[data-icon]").first());
+    const words = await boxOf(row.locator("code").locator("xpath=.."));
+    return Math.abs(icon.y + icon.height / 2 - (words.y + words.height / 2));
+  }
+
   for (const { place, path, backend } of [
     { place: "Settings", path: "/settings/library", backend: STOPPED_BACKUPS },
     { place: "first launch", path: "/first-launch", backend: FIRST_LAUNCH },
@@ -230,7 +243,7 @@ test.describe("the icon of a folder", { tag: "@native" }, () => {
         TABLET_UPRIGHT,
       ]) {
         for (const scale of TEXT_SCALES) {
-          test(`is centred on its name's first line at ${percent(scale)} text, ${nameOf(size)}`, async ({
+          test(`stands where the designs put it at ${percent(scale)} text, ${nameOf(size)}`, async ({
             page,
           }) => {
             await page.setViewportSize(size);
@@ -242,9 +255,13 @@ test.describe("the icon of a folder", { tag: "@native" }, () => {
             const home = page.getByRole("region", { name: "Home folder" });
             await expect(home).toBeVisible();
 
-            expect(await offItsLine(home, "Home folder")).toBeLessThanOrEqual(
-              ICON_TOLERANCE,
-            );
+            const isOneLinePath =
+              backend === FIRST_LAUNCH && (await linesOf(home, "code")) === 1;
+            expect(
+              isOneLinePath
+                ? await offItsMiddle(home)
+                : await offItsLine(home, "Home folder"),
+            ).toBeLessThanOrEqual(ICON_TOLERANCE);
             if (backend === STOPPED_BACKUPS) {
               const linked = page
                 .getByRole("region", { name: "Folders" })
