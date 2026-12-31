@@ -18,6 +18,12 @@ export function seriesTargets(series: readonly SeriesId[]): RemovalTarget[] {
   return series.map((id) => ({ kind: "series", id }));
 }
 
+export function seriesAmong(targets: readonly RemovalTarget[]): SeriesId[] {
+  return targets.flatMap((target) =>
+    target.kind === "series" ? [target.id] : [],
+  );
+}
+
 function stayed({ outcome }: FileRemoval): boolean {
   return outcome.kind === "failed";
 }
