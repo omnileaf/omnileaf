@@ -21,6 +21,7 @@
   import { jumpListPhoneLook } from "./jump-list-look.ts";
   import JumpToBookList from "./JumpToBookList.svelte";
   import {
+    IPAD_SIDE_PANEL,
     READER_GLASS,
     READER_ICON_SIZE,
     READER_SIDE_PANEL,
@@ -57,8 +58,10 @@
       chrome.isCommandBar ||
       chrome.isOnAndroidTablet,
   );
-  const isOnPhone = $derived(chrome.isOnPhone);
-  const phoneLook = $derived(jumpListPhoneLook(chrome.platform, chrome.width));
+  const isOnPhone = $derived(chrome.isOnPhone || chrome.isOnIpad);
+  const phoneLook = $derived(
+    jumpListPhoneLook(chrome.platform, chrome.settingsWidth),
+  );
   const titleId = $props.id();
   let books: SeriesBook[] | undefined = $state();
   const screenshotMode = getScreenshotMode();
@@ -128,26 +131,51 @@
         takesFocus,
         focusWithoutTrigger,
       }))}
-      class={READER_SIDE_PANEL}
+      data-ground={chrome.isOnIpad ? "grouped" : undefined}
+      class={chrome.isOnIpad ? IPAD_SIDE_PANEL : READER_SIDE_PANEL}
     >
-      <div class="flex items-center gap-sm ps-lg pe-sm pbs-md pbe-sm">
-        <div class="flex flex-1 flex-col min-inline-none">
-          <h2 id={titleId} class="text-title font-semibold">
-            {m.reader_jump_to_book()}
-          </h2>
-          <p class="truncate text-small text-muted">{subtitle}</p>
-        </div>
-        <Button
-          type="button"
-          look="icon"
-          iconOnly
-          label={m.reader_jump_close()}
-          class="shrink-0 touch-auto min-block-native-target min-inline-native-target"
-          onclick={onClose}
+      {#if chrome.isOnIpad}
+        <div
+          class="grid grid-cols-reader-sheet-header items-center gap-x-xs px-lg pbs-lg"
         >
-          <X size={20} aria-hidden="true" />
-        </Button>
-      </div>
+          <div class="col-start-2 flex flex-col text-center min-inline-none">
+            <h2
+              id={titleId}
+              class="text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title"
+            >
+              {m.reader_jump_to_book()}
+            </h2>
+            <p class="truncate text-caption text-muted">{subtitle}</p>
+          </div>
+          <Button
+            type="button"
+            look="quiet"
+            class="touch-auto justify-self-end rounded-full px-sm text-body min-block-native-target min-inline-native-target"
+            onclick={onClose}
+          >
+            {m.reader_settings_done()}
+          </Button>
+        </div>
+      {:else}
+        <div class="flex items-center gap-sm ps-lg pe-sm pbs-md pbe-sm">
+          <div class="flex flex-1 flex-col min-inline-none">
+            <h2 id={titleId} class="text-title font-semibold">
+              {m.reader_jump_to_book()}
+            </h2>
+            <p class="truncate text-small text-muted">{subtitle}</p>
+          </div>
+          <Button
+            type="button"
+            look="icon"
+            iconOnly
+            label={m.reader_jump_close()}
+            class="shrink-0 touch-auto min-block-native-target min-inline-native-target"
+            onclick={onClose}
+          >
+            <X size={20} aria-hidden="true" />
+          </Button>
+        </div>
+      {/if}
       <div class={phoneLook.sheetList}>
         {@render list()}
       </div>

@@ -244,7 +244,9 @@
       aria-haspopup="dialog"
       aria-expanded={isJumpOpen}
       aria-keyshortcuts="G"
-      data-pane={chrome.isOnAndroidTablet ? "jump" : undefined}
+      data-pane={chrome.isOnAndroidTablet || chrome.isOnIpad
+        ? "jump"
+        : undefined}
       class={jumpLook.button}
       onclick={onJump}
     >
