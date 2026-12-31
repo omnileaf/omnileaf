@@ -45,7 +45,7 @@ test("draws the library's Search and More icons 22px, as the iOS board does", as
     const icon = bar
       .getByRole("link", { name })
       .or(bar.getByRole("button", { name }));
-    const glyph = await boxOf(icon.locator("svg").first());
+    const glyph = await boxOf(icon.locator("svg, [data-icon]").first());
 
     expect(glyph.width).toBeCloseTo(BAR_ICON_SIZE, 0);
     expect(glyph.height).toBeCloseTo(BAR_ICON_SIZE, 0);

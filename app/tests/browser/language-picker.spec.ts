@@ -80,8 +80,12 @@ test("moves the check to a chosen language and keeps it", async ({ page }) => {
   await page.reload();
 
   await expect(option(page, "English")).toBeChecked();
-  await expect(option(page, "English").locator("svg")).toBeVisible();
-  await expect(option(page, SYSTEM_OPTION).locator("svg")).toHaveCount(0);
+  await expect(
+    option(page, "English").locator("svg, [data-icon]"),
+  ).toBeVisible();
+  await expect(
+    option(page, SYSTEM_OPTION).locator("svg, [data-icon]"),
+  ).toHaveCount(0);
 });
 
 test("goes back to the system language", async ({ page }) => {
@@ -92,7 +96,9 @@ test("goes back to the system language", async ({ page }) => {
   await page.reload();
 
   await expect(option(page, SYSTEM_OPTION)).toBeChecked();
-  await expect(option(page, SYSTEM_OPTION).locator("svg")).toBeVisible();
+  await expect(
+    option(page, SYSTEM_OPTION).locator("svg, [data-icon]"),
+  ).toBeVisible();
 });
 
 test("switches the interface to a chosen language without reloading", async ({
@@ -173,7 +179,9 @@ test("only moves the check when the chosen language is the one already showing",
   await chooseEnglish(page);
 
   await expect(option(page, "English")).toBeChecked();
-  await expect(option(page, SYSTEM_OPTION).locator("svg")).toHaveCount(0);
+  await expect(
+    option(page, SYSTEM_OPTION).locator("svg, [data-icon]"),
+  ).toHaveCount(0);
   await expect(heading).toHaveAttribute("data-untouched");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expectSameDocument(page, startedAt);
@@ -252,7 +260,9 @@ test.describe("on a desktop", () => {
 
     const system = await boxOf(option(page, SYSTEM_OPTION));
     const english = await boxOf(option(page, "English"));
-    const check = await boxOf(option(page, SYSTEM_OPTION).locator("svg"));
+    const check = await boxOf(
+      option(page, SYSTEM_OPTION).locator("svg, [data-icon]"),
+    );
 
     expect(english.height).toBe(POINTER_ROW_HEIGHT);
     expect(english.y).toBe(system.y + system.height);

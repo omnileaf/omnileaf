@@ -204,9 +204,9 @@ test.describe("a missing folder on an iPhone", { tag: "@native" }, () => {
     expect(cardBox.x + cardBox.width - (dismiss.x + dismiss.width)).toBe(
       DISMISS_INSET,
     );
-    await expect(card.locator("button svg").last()).toHaveAttribute(
+    await expect(card.locator("button :is(svg, [data-icon])").last()).toHaveCSS(
       "width",
-      "17",
+      "17px",
     );
   });
 

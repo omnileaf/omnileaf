@@ -81,7 +81,7 @@ test("keeps the iPhone's veil words as they were", async () => {
 
   expect([
     label.fontWeight,
-    document.querySelector("svg")?.getBoundingClientRect().width,
+    document.querySelector("[data-icon]")?.getBoundingClientRect().width,
   ]).toEqual(["700", 18]);
 });
 

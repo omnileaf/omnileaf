@@ -314,7 +314,7 @@ test("lists Sort by and Order as picker rows with their value and a chevron on a
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.width).toBeGreaterThan(300);
   }
-  expect(group.querySelectorAll("svg.lucide-chevron-right")).toHaveLength(2);
+  expect(group.querySelectorAll('[data-icon="chevron-right"]')).toHaveLength(2);
 });
 
 test("sorts by the series property picked in the Sort by row on an iPhone", async () => {

@@ -214,7 +214,7 @@ async function shownAlert(
   await settle(alert);
   return {
     alert,
-    icon: alert.locator(":scope > svg"),
+    icon: alert.locator(":scope > :is(svg, [data-icon])"),
     title: alert.locator("[data-slot=alert-title]"),
     description: alert.locator("[data-slot=alert-description]"),
     actions: alert.locator("[data-slot=alert-actions]"),

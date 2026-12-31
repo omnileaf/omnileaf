@@ -290,7 +290,7 @@ test("sets a 20px icon beside a 14px title over a 14px body on a desktop", async
 }) => {
   const { card } = await failToAddAFolder(page);
 
-  const icon = await boxOf(card.locator("svg").first());
+  const icon = await boxOf(card.locator("svg, [data-icon]").first());
   const title = card.getByText(UNREADABLE_TITLE, { exact: true });
   const body = card.getByText(/^Omnileaf may not be allowed/);
 

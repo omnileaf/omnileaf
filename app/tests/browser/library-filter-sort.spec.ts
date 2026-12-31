@@ -256,7 +256,7 @@ test("heads filter and sort with a round accent badge beside its title, with Res
   expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(titleBox.x);
   expect(isBesideTitle(badgeBox, titleBox)).toBe(true);
   await expect(badge).toHaveAttribute("aria-hidden", "true");
-  await expect(badge.locator("svg")).toHaveCount(1);
+  await expect(badge.locator("svg, [data-icon]")).toHaveCount(1);
   expect(
     await badge.evaluate((element) => {
       const style = getComputedStyle(element);

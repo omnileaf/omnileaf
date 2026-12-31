@@ -63,11 +63,11 @@ test.describe(
             "background-color",
             await tokenColour(page, "--native-color-cover-badge"),
           );
-          await expect(disc.locator("[data-icon=play]")).toHaveCSS(
+          await expect(disc.locator("[data-icon=play]:visible")).toHaveCSS(
             "color",
             await tokenColour(page, "--native-color-on-cover-badge"),
           );
-          await expect(disc.locator("svg")).toBeHidden();
+          await expect(disc.locator("svg, [data-icon]:visible")).toHaveCount(1);
         });
       });
     }

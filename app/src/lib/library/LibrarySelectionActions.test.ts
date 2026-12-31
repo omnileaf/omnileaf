@@ -110,11 +110,12 @@ test("runs an action when series are chosen on an Android phone", async () => {
   expect(calls.picked).toEqual(["read"]);
 });
 
-test("keeps the Lucide icons in the floating card on an iPhone", async () => {
+test("draws its own symbols in the floating card on an iPhone", async () => {
   followCorePlatform("ios");
   await drawBar(2);
 
-  expect(buttonOf("Categories").querySelector("svg")).not.toBeNull();
+  expect(buttonOf("Categories").querySelector("svg")).toBeNull();
+  expect(buttonOf("Categories").querySelector("[data-icon]")).not.toBeNull();
 });
 
 test("sets Categories and tags, Mark as read and Delete in that order with no More on an Android phone", async () => {

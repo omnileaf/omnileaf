@@ -119,7 +119,18 @@ test.each([
   },
 );
 
-for (const platform of ["ios", "linux", "macos", "windows"] as const) {
+test("draws its own chevron at the end of an iPhone's select field", async () => {
+  await page.viewport(390, 844);
+  followCorePlatform("ios");
+  const { container } = await render(NativeSelectHarness);
+
+  expect(container.querySelector("svg")).toBeNull();
+  expect(
+    container.querySelector("[data-icon]")?.getAttribute("data-icon"),
+  ).toBe("chevron-down");
+});
+
+for (const platform of ["linux", "macos", "windows"] as const) {
   test(`keeps Lucide's chevron at the end of the ${platform} select field`, async () => {
     await page.viewport(390, 844);
     followCorePlatform(platform);

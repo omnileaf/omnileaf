@@ -1416,7 +1416,7 @@ test.describe("on an iPhone", { tag: "@native" }, () => {
       "color",
       await tokenColour(page, "--native-color-on-button-plain"),
     );
-    await expect(undo.locator("svg")).toHaveCSS("width", "18px");
+    await expect(undo.locator("svg, [data-icon]")).toHaveCSS("width", "18px");
     const [undoBox, statusBox] = await Promise.all([
       boxOf(undo),
       boxOf(shown.getByText("Edited", { exact: true })),
@@ -1937,7 +1937,9 @@ test.describe(
         "color",
         await tokenColour(page, "--native-color-on-button-plain"),
       );
-      const column = await boxOf(add.locator("svg").locator("xpath=.."));
+      const column = await boxOf(
+        add.locator("svg, [data-icon]").locator("xpath=.."),
+      );
       const start = (await boxOf(add)).x;
       expect(column.width).toBeCloseTo(22, 0);
       expect(column.x - start).toBeCloseTo(
@@ -2118,7 +2120,7 @@ test.describe(
 
       const cross = shown
         .getByRole("button", { name: "Remove Art · Author C" })
-        .locator("svg");
+        .locator("svg, [data-icon]");
       await expect(cross).toHaveCSS("width", "15px");
       await expect(cross).toHaveCSS("height", "15px");
       await expect(cross).toHaveCSS(
@@ -2150,7 +2152,7 @@ test.describe(
         "background-color",
         await tokenColour(page, "--native-color-button-secondary"),
       );
-      await expect(more.locator("svg")).toHaveCount(0);
+      await expect(more.locator("svg, [data-icon]")).toHaveCount(0);
       expect((await boxOf(more)).height).toBeCloseTo(28, 0);
     });
 
@@ -2251,7 +2253,7 @@ test.describe(
       const notice = shown.getByRole("status").filter({ hasText: "Undo" });
       const words = notice.getByText("Title back to the file’s");
       await expect(words).toBeVisible();
-      await expect(notice.locator("svg")).toHaveCount(0);
+      await expect(notice.locator("svg, [data-icon]")).toHaveCount(0);
       const card = notice.getByText("Undo").locator("xpath=../..");
       expect((await boxOf(words)).x - (await boxOf(card)).x).toBeCloseTo(
         await lengthOf(page, "--native-spacing-notice-start"),

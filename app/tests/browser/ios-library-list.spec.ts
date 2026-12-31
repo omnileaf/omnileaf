@@ -100,7 +100,7 @@ test.describe("the library as a list on an iPhone", { tag: "@native" }, () => {
       "background-color",
       await tokenColour(page, "--native-color-button-secondary"),
     );
-    await expect(button.locator("[data-icon=play]")).toHaveCSS(
+    await expect(button.locator("[data-icon=play]:visible")).toHaveCSS(
       "color",
       await tokenColour(page, "--color-accent"),
     );

@@ -69,7 +69,7 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
     const addBox = await boxOf(add);
     const rowBox = await boxOf(lastRow);
     const titleBox = await boxOf(add.getByText("New category"));
-    const plusBox = await boxOf(add.locator("svg"));
+    const plusBox = await boxOf(add.locator("svg, [data-icon]"));
     const nameBox = await boxOf(name);
 
     expect(addBox.y).toBeCloseTo(rowBox.y + rowBox.height, 0);
@@ -112,7 +112,7 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
       page.getByRole("button", { name: "More for Reading" }),
     ).toHaveCSS("color", await tokenColour(page, "--color-accent"));
     await expect(hidden).toHaveCSS("font-size", "13px");
-    await expect(hidden.locator("svg")).toBeVisible();
+    await expect(hidden.locator("svg, [data-icon]")).toBeVisible();
   });
 
   test("moves a tab dragged by the handle at the end of its row", async ({
@@ -248,7 +248,7 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
   }) => {
     const more = page.getByRole("button", { name: "More for Reading" });
     const box = await boxOf(more);
-    const icon = await boxOf(more.locator("svg"));
+    const icon = await boxOf(more.locator("svg, [data-icon]"));
 
     expect(box.width).toBeCloseTo(34, 0);
     expect(box.height).toBeCloseTo(34, 0);
