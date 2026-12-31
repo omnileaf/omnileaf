@@ -932,6 +932,9 @@ export async function settle(locator: Locator): Promise<void> {
       })
       .toEqual([]);
   }
+  await locator.page().evaluate(async () => {
+    await document.fonts.ready;
+  });
 }
 
 type RoleOrTag = string;

@@ -31,7 +31,7 @@ const KEY_CORNER = "6px";
 const PAGE_BUTTON_HEIGHT = 36;
 const IOS_ROW_HEIGHT = 52;
 const IOS_BUTTON_HEIGHT = 50;
-const SHADCN_CORNER = "8px";
+const PILL_CORNER = "9999px";
 const ANDROID_BUTTON_HEIGHT = 40;
 const FOLDERS_BUTTON_HEIGHT = 44;
 const SHEET_CORNER = "28px";
@@ -50,7 +50,12 @@ const DESKTOP_STEPPER_CORNER = "8px";
 const ON_PAGE_14 = { state: "started", page: 14 } as const;
 const NOT_STARTED = { state: "notStarted" } as const;
 const DESKTOP_BUTTON_LOOKS = [
-  { platform: "linux", height: 36, toolbarHeight: 36, corner: "8px" },
+  {
+    platform: "linux",
+    height: 36,
+    toolbarHeight: 36,
+    corner: PILL_CORNER,
+  },
   { platform: "macos", height: 28, toolbarHeight: 28, corner: "6px" },
   { platform: "windows", height: 32, toolbarHeight: 64, corner: "4px" },
 ] as const satisfies readonly {
@@ -242,7 +247,7 @@ test.describe("on a desktop with an empty library", () => {
     test.skip(viewportOf(page).width < LARGE_MIN_WIDTH, "a desktop window");
   });
 
-  test("draws the empty library's Add a folder 36px tall with 8px corners", async ({
+  test("draws the empty library's Add a folder as a 36px pill", async ({
     page,
   }) => {
     await page.goto("/");
@@ -252,7 +257,7 @@ test.describe("on a desktop with an empty library", () => {
     const box = await boxOf(addFolder);
 
     expect(box.height).toBe(PAGE_BUTTON_HEIGHT);
-    expect(await cornerOf(addFolder)).toBe(SHADCN_CORNER);
+    expect(await cornerOf(addFolder)).toBe(PILL_CORNER);
   });
 });
 
