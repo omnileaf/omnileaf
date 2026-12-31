@@ -14,6 +14,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
+import { holdScriptedAnimations } from "./held-animations.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   ANDROID_EFFECTS_MS,
@@ -415,6 +416,7 @@ test.describe("leaving a book on an Android phone", () => {
       await keep(page, {
         [ALL_LOOKS]: JSON.stringify({ pageTurn: "normal", background }),
       });
+      await holdScriptedAnimations(page);
 
       await leaveFromTheBook(page);
 
