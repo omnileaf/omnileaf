@@ -146,7 +146,7 @@
       ? `blur(var(--blur-series-band)) url(#${edgesId})`
       : undefined}
     class={[
-      "absolute inset-none object-cover block-full inline-full",
+      "absolute inset-none isolate object-cover block-full inline-full",
       src === displayedSource &&
         (fadingFrom === undefined
           ? "android:max-medium:motion-loading:transition-opacity android:max-medium:motion-loading:duration-fast-effects android:max-medium:motion-loading:ease-effects"
