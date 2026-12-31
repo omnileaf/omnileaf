@@ -173,6 +173,30 @@ async fn keeps_nothing_ready_when_the_book_could_not_be_read() {
 }
 
 #[tokio::test]
+async fn says_whether_the_book_is_ready() {
+    let shelf = shelf("ready-book-answer").await;
+    let next = shelf.books[1];
+    shelf.tree.lose_access();
+    let unread = shelf.request(next);
+    let is_unread_ready = shelf.router.ready_book(&shelf.library, unread).await;
+    shelf.tree.regain_access();
+
+    let read = shelf.request(next);
+    let is_read_ready = shelf.router.ready_book(&shelf.library, read).await;
+
+    assert_eq!((is_unread_ready, is_read_ready), (false, true));
+}
+
+#[tokio::test]
+async fn says_a_book_dropped_before_its_request_is_not_ready() {
+    let shelf = shelf("ready-book-dropped-answer").await;
+    let request = shelf.request(shelf.books[1]);
+    shelf.router.drop_ready_book(request.generation);
+
+    assert!(!shelf.router.ready_book(&shelf.library, request).await);
+}
+
+#[tokio::test]
 async fn opening_uses_the_replacement_at_the_same_path_even_before_a_rescan() {
     let shelf = shelf("ready-book-replaced-on-disk").await;
     let next = shelf.books[1];

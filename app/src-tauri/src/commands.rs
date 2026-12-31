@@ -1576,11 +1576,11 @@ async fn ready_book(
     crop: PageCrop,
     cause: ReadyCause,
     generation: String,
-) -> Result<(), IpcError> {
+) -> Result<bool, IpcError> {
     let generation = generation
         .parse()
         .map_err(|error| IpcError::internal(&error))?;
-    router
+    let is_ready = router
         .ready_book(
             &library,
             ReadyBookRequest {
@@ -1591,7 +1591,7 @@ async fn ready_book(
             },
         )
         .await;
-    Ok(())
+    Ok(is_ready)
 }
 
 #[tauri::command]

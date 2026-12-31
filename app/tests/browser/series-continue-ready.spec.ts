@@ -53,7 +53,7 @@ test.use({
       asked.order.push("ready");
       asked.readied.push([id, crop, cause]);
       asked.generations.push(generation);
-      return null;
+      return true;
     },
     listBookFolder: (id) => {
       asked.listed.push(id);

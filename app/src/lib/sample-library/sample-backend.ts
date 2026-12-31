@@ -3523,7 +3523,7 @@ export function sampleBackend(
       isFullScreen = change === "toggle" ? !isFullScreen : false;
       return isFullScreen;
     },
-    readyBook: () => null,
+    readyBook: () => true,
     listBookFolder: () => null,
     dropReadyBook: () => undefined,
     openBook: (id) => {

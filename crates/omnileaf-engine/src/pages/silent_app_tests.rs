@@ -253,7 +253,7 @@ impl Shelf {
         Arc::get_mut(&mut self.pages).unwrap().opening_limit = limit;
     }
 
-    async fn makes_ready(&self, title: &str, generation: u64) -> JoinHandle<()> {
+    async fn makes_ready(&self, title: &str, generation: u64) -> JoinHandle<bool> {
         let request = ReadyBookRequest {
             book: self.book(title).await,
             crop: PageCrop::Whole,

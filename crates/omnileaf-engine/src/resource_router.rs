@@ -122,8 +122,8 @@ impl ResourceRouter {
     }
 
     #[tracing::instrument(skip_all, fields(book = %request.book, crop = ?request.crop))]
-    pub async fn ready_book(&self, library: &Library, request: ReadyBookRequest) {
-        self.pages.ready_book(library, request).await;
+    pub async fn ready_book(&self, library: &Library, request: ReadyBookRequest) -> bool {
+        self.pages.ready_book(library, request).await
     }
 
     #[tracing::instrument(skip_all, fields(%book))]

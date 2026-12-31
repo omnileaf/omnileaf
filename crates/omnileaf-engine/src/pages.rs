@@ -554,13 +554,14 @@ impl Pages {
             .map_err(|source| unreadable_copy(found, source))
     }
 
-    pub(crate) async fn ready_book(&self, library: &Library, request: ReadyBookRequest) {
+    /// Answers whether the book is ready, once it is or the attempt is over.
+    pub(crate) async fn ready_book(&self, library: &Library, request: ReadyBookRequest) -> bool {
         let Some(preparation) = self.shared.ready.begin(request) else {
-            return;
+            return false;
         };
         let readying = &preparation.readied;
         let job = tokio::select! {
-            () = readying.settling().settled() => return,
+            is_ready = readying.settling().settled() => return is_ready,
             job = self.ready_job(library, request, readying) => job,
         };
         if let Some((lanes, job)) = job {
@@ -575,7 +576,7 @@ impl Pages {
         } else {
             readying.give_up();
         }
-        readying.settling().settled().await;
+        readying.settling().settled().await
     }
 
     /// Lists the folders down to a book only looked at, since an Android folder is slow to list on the tap that opens a book in it.

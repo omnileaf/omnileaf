@@ -238,7 +238,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "that book isn't in the library",
     });
   },
-  readyBook: () => null,
+  readyBook: () => true,
   listBookFolder: () => null,
   pagePanels: () => null,
   pageCameTooLate: () => false,
