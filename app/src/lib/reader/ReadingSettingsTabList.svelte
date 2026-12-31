@@ -3,6 +3,7 @@
   import { stepIntoView } from "#lib/page/step-into-view.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { peeksAtNextTab } from "./peeking-tab.ts";
   import type { ReadingSettingsTabsLook } from "./reading-settings-look.ts";
   import {
     type ReadingSettingsTab,
@@ -34,6 +35,7 @@
 <TabsList
   bind:ref={row}
   aria-label={m.reader_settings_tabs()}
+  {@attach look.peeks === true ? peeksAtNextTab : undefined}
   class={look.list}
   onpointerdown={(event: PointerEvent) => {
     onPress(event.button === 0);

@@ -47,6 +47,10 @@
     SHOWN_LABELS,
     SHOWN_OPTIONS,
   } from "#lib/series/book-listing.ts";
+  import {
+    ANDROID_PANEL_SEGMENTS,
+    ANDROID_PANEL_TIGHT_SEGMENTS,
+  } from "#lib/library/filter-sheet-look.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { booksMatching } from "#lib/series/book-search.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
@@ -226,6 +230,12 @@
           onFit={(isOneRow: boolean) => {
             isWrapped ||= !isOneRow;
           }}
+          segmentClass={chrome.isOnAndroidTablet
+            ? ANDROID_PANEL_SEGMENTS.regular
+            : ""}
+          tightSegmentClass={chrome.isOnAndroidTablet
+            ? ANDROID_PANEL_TIGHT_SEGMENTS
+            : undefined}
           class={cn(
             "flex-1 min-inline-none",
             isCrowded && "col-span-full basis-full",
@@ -236,6 +246,7 @@
         <Button
           type="button"
           variant={phoneTools.crowdedButton}
+          class={phoneTools.crowdedSort}
           aria-label={sortLabel}
           onclick={toggleDirection}
         >

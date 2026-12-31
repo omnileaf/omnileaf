@@ -21,6 +21,8 @@ export interface ReadingSettingsTabsLook {
   readonly list: string;
   readonly trigger: string;
   readonly words?: string;
+  /** Whether a row too short for its tabs ends partway through one, to show it scrolls. */
+  readonly peeks?: boolean;
 }
 
 export interface ReadingSettingsSheetLook {
@@ -66,8 +68,9 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     tabs: {
       list: TAB_COLUMNS,
       trigger:
-        "px-[min(0.5em,var(--spacing-sm))] min-inline-native-target aria-selected:after:inset-x-none aria-selected:after:block-2xs aria-selected:after:rounded-none aria-selected:font-semibold",
+        "px-[calc(min(0.5em,var(--spacing-sm))+var(--tab-room,0px))] min-inline-native-target aria-selected:after:inset-x-none aria-selected:after:block-2xs aria-selected:after:rounded-none aria-selected:font-semibold",
       words: "room-for-semibold-label",
+      peeks: true,
     },
   },
   ios: {
