@@ -139,6 +139,22 @@ function awaySeries(page: Page): Locator {
   return seriesResults(page).filter({ hasText: AWAY_TITLE });
 }
 
+/** Where a find button takes a finger, which is wider than what it draws. */
+function targetOf(find: Locator) {
+  return find.evaluate((button) => {
+    const drawn = button.getBoundingClientRect();
+    const before = getComputedStyle(button, "::before");
+    const top = drawn.top + Number.parseFloat(before.top);
+    const left = drawn.left + Number.parseFloat(before.left);
+    return {
+      top,
+      left,
+      bottom: top + Number.parseFloat(before.height),
+      right: left + Number.parseFloat(before.width),
+    };
+  });
+}
+
 function seriesFind(page: Page): Locator {
   return awaySeries(page).getByRole("button", {
     name: SERIES_FIND,
@@ -300,12 +316,7 @@ test.describe(
       const away = awaySeries(page);
       const row = await boxOf(away);
 
-      const target = await seriesFind(page).evaluate((find) => {
-        const drawn = find.getBoundingClientRect();
-        const before = getComputedStyle(find, "::before");
-        const top = drawn.top + Number.parseFloat(before.top);
-        return { top, bottom: top + Number.parseFloat(before.height) };
-      });
+      const target = await targetOf(seriesFind(page));
 
       expect(target.bottom - target.top).toBe(TOUCH_TARGET);
       expect(target.top).toBeGreaterThanOrEqual(row.y);
@@ -659,12 +670,39 @@ test.describe(
               ),
               next: null,
             }),
+            librarySearchChapters: () => ({
+              hits: CHAPTER_HITS.map((hit) =>
+                reconnected
+                  ? { ...hit, file: { kind: "present" as const } }
+                  : hit,
+              ),
+              next: null,
+              count: CHAPTER_HITS.length,
+            }),
             relocateLibraryFolder: async (id) => {
               asked.push(`relocate ${id}`);
               await relocation.promise;
               return null;
             },
           },
+        });
+
+        test("opens the chapter again and returns to the field once its own find button is gone", async ({
+          page,
+        }) => {
+          await search(page);
+          const find = chapterFind(page);
+          await find.press("Enter");
+          await expect.poll(() => asked).toHaveLength(2);
+          await expect(find).toBeFocused();
+
+          reconnected = true;
+          relocation.resolve(undefined);
+
+          await expect(
+            page.getByRole("link", { name: new RegExp(AWAY_CHAPTER) }),
+          ).toBeVisible();
+          await expect(searchField(page)).toBeFocused();
         });
 
         for (const when of [
@@ -823,8 +861,13 @@ test.describe(
         const openBox = await boxOf(open);
         const findBox = await boxOf(find);
         expect(openBox.x + openBox.width).toBeLessThanOrEqual(findBox.x);
-        expect(findBox.width).toBeGreaterThanOrEqual(TOUCH_TARGET);
-        expect(findBox.height).toBeGreaterThanOrEqual(TOUCH_TARGET);
+        expect([findBox.width, findBox.height]).toEqual([
+          FIND_BUTTON,
+          FIND_BUTTON,
+        ]);
+        const target = await targetOf(find);
+        expect(target.bottom - target.top).toBe(TOUCH_TARGET);
+        expect(target.right - target.left).toBe(TOUCH_TARGET);
         expect(findBox.x + findBox.width).toBeLessThanOrEqual(
           MEDIUM_MIN_WIDTH + 100,
         );
@@ -925,7 +968,7 @@ test.describe(
         expect(new URL(page.url()).pathname).toBe("/search");
       });
 
-      test("starts an away series' cover and title where a connected one's start, its find button centred", async ({
+      test("starts an away series' cover and title where a connected one's start, its find button at the row's top", async ({
         page,
       }) => {
         await search(page);
@@ -947,7 +990,7 @@ test.describe(
         expect(await placeIn(away, AWAY_TITLE)).toEqual(
           await placeIn(there, THERE?.title ?? ""),
         );
-        expect(find.y + find.height / 2).toBe(row.y + row.height / 2);
+        expect(find.y).toBe(row.y);
       });
     });
 

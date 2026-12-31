@@ -5,7 +5,6 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  MEDIUM_MIN_WIDTH,
   targetOf,
   test,
   tokenColour,
@@ -24,7 +23,6 @@ const LINE_UNDER_SCOPE = 12;
 const HEADING_UNDER_LINE = 16;
 const ROOM_AFTER_WORDS = 24;
 
-const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const NOTHING = "nothing-here";
 const CHAPTER_HITS = [1, 2].map((position) => ({
   series: CATALOG[0]?.id ?? "",
@@ -448,37 +446,6 @@ test.describe(
       expect(second.x - (first.x + first.width)).toBeCloseTo(SCOPE_GAP, 0);
       expect(second.y).toBeCloseTo(first.y, 0);
       await expect(chips).toHaveCSS("overflow-x", "auto");
-    });
-  },
-);
-
-test.describe(
-  "the library's search on an Android tablet",
-  { tag: "@native" },
-  () => {
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's search");
-    });
-    test.use({ viewport: TABLET });
-
-    test("lists no chapter titles, which only the Android phone and macOS search for", async ({
-      page,
-    }) => {
-      await page.goto("/search");
-      await page
-        .getByRole("main")
-        .getByRole("searchbox", { name: "Search your library" })
-        .fill("sample");
-
-      await expect(
-        page.getByText(CATALOG[0]?.title ?? "").first(),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("heading", { name: /Chapter titles/ }),
-      ).toHaveCount(0);
-      await expect(
-        page.getByRole("link", { name: /Harbour chapter 1/ }),
-      ).toHaveCount(0);
     });
   },
 );

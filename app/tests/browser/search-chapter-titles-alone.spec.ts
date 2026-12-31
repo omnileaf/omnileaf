@@ -462,10 +462,7 @@ test.describe(
       },
     });
     test.beforeEach(({ platform }) => {
-      test.skip(
-        platform === "android",
-        "the Android phone lists chapter titles",
-      );
+      test.skip(platform === "android", "Android lists chapter titles");
     });
 
     test("says Nothing matches and offers no chapter title as the spelling meant", async ({
@@ -480,54 +477,40 @@ test.describe(
   },
 );
 
-test.describe(
-  "a word only chapter titles hold, on an Android tablet",
-  { tag: "@native" },
-  () => {
-    test.use({
-      viewport: TABLET,
-      backend: sampleLibraryOn("android"),
-    });
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's search");
-    });
+for (const { device, viewport } of [
+  { device: "an Android phone", viewport: undefined },
+  { device: "an Android tablet", viewport: TABLET },
+]) {
+  test.describe(
+    `a word only chapter titles hold, in the sample library on ${device}`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: sampleLibraryOn("android"),
+        ...(viewport === undefined ? {} : { viewport }),
+      });
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's Material search");
+      });
 
-    test("says Nothing matches and offers no chapter title as the spelling meant", async ({
-      page,
-    }) => {
-      await searchFor(page, "harbor gat");
+      test("lists the chapter titles holding it", async ({ page }) => {
+        await searchFor(page, CHAPTER_WORD);
 
-      await expect(nothingMatches(page)).toBeVisible();
-      await expect(page.getByText("Did you mean")).toHaveCount(0);
-      await expect(chapterHeading(page)).toHaveCount(0);
-    });
-  },
-);
+        await expect(
+          page.getByRole("link", { name: /Arrival at the Harbour Gate/ }),
+        ).toBeVisible();
+        await expect(nothingMatches(page)).toHaveCount(0);
+      });
 
-test.describe(
-  "a word only chapter titles hold, in the sample library on an Android phone",
-  { tag: "@native" },
-  () => {
-    test.use({ backend: sampleLibraryOn("android") });
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's Material search");
-    });
+      test("still offers the chapter title a slip was meant to be", async ({
+        page,
+      }) => {
+        await searchFor(page, "harbor gat");
 
-    test("lists the chapter titles holding it", async ({ page }) => {
-      await searchFor(page, CHAPTER_WORD);
-
-      await expect(
-        page.getByRole("link", { name: /Arrival at the Harbour Gate/ }),
-      ).toBeVisible();
-      await expect(nothingMatches(page)).toHaveCount(0);
-    });
-
-    test("still offers the chapter title a slip was meant to be", async ({
-      page,
-    }) => {
-      await searchFor(page, "harbor gat");
-
-      await expect(page.getByText("Did you mean harbour gate?")).toBeVisible();
-    });
-  },
-);
+        await expect(
+          page.getByText("Did you mean harbour gate?"),
+        ).toBeVisible();
+      });
+    },
+  );
+}
