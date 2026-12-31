@@ -31,7 +31,11 @@ const PAGES_LEFT_BY_BOOKS: &str = "SELECT series.title,
         coalesce(sum(CASE
             WHEN book_state.is_read IS 1 OR book.page_count IS NULL THEN 0
             ELSE max(book.page_count
-                - coalesce(book_state.position_page, book_state.furthest_page, 0), 0)
+                - coalesce(
+                    book_state.position_page,
+                    CASE WHEN book_state.is_read IS NOT 0 THEN book_state.furthest_page END,
+                    0
+                ), 0)
         END), 0),
         coalesce(sum(book_state.is_read IS NOT 1 AND book.page_count IS NULL), 0)
     FROM series
@@ -200,6 +204,24 @@ async fn counts_from_the_furthest_page_when_no_position_is_kept() {
         .await;
 
     assert_eq!(shelf.pages_left(LONG).await, Some(10));
+    shelf.assert_pages_left_match_the_books().await;
+}
+
+#[tokio::test]
+async fn counts_every_page_again_once_a_started_book_is_marked_unread() {
+    let shelf = Shelf::open("time-left-unread").await;
+    shelf
+        .write(|writer| {
+            writer.set_position(book(LONG, "Volume 01"), 80)?;
+            writer.raise_furthest(book(LONG, "Volume 01"), 90)
+        })
+        .await;
+
+    shelf
+        .write(|writer| writer.mark_book(book(LONG, "Volume 01"), false))
+        .await;
+
+    assert_eq!(shelf.pages_left(LONG).await, Some(100));
     shelf.assert_pages_left_match_the_books().await;
 }
 

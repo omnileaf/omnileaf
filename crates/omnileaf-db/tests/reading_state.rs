@@ -9,7 +9,7 @@ mod support;
 use std::collections::BTreeSet;
 
 use omnileaf_db::store::{
-    Changed, Key, LatestKey, MaximumKey, ReadingState, RestoredChange, Store, reading_state,
+    Changed, Key, LatestKey, MaximumKey, ReadingState, RestoredChange, Store, Writer, reading_state,
 };
 use omnileaf_sync_proto::BookId;
 use store_support::{FakeClock, NOW_UNIX_MS, book, open_store, raise_furthest, set_position};
@@ -84,6 +84,123 @@ async fn refuses_to_undo_over_an_intervening_read_mark() {
 
     assert_eq!(state_of(&store, first).await.unwrap().is_read, Some(true));
     assert_eq!(state_of(&store, second).await.unwrap().is_read, Some(true));
+}
+
+const LEFT_BEHIND: ReadingState = ReadingState {
+    position_page: None,
+    furthest_page: Some(9),
+    is_read: Some(false),
+};
+
+#[tokio::test]
+async fn takes_a_book_off_its_page_when_it_is_marked_unread_and_puts_it_back_on_undo() {
+    let folder = ScratchFolder::new("unread-takes-off-the-page");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let started = book(1);
+    let finished = book(2);
+    read_partly(&store, started).await;
+    read_partly(&store, finished).await;
+    store
+        .write(move |writer| writer.set_read(finished, true))
+        .await
+        .unwrap();
+    let before = (
+        state_of(&store, started).await,
+        state_of(&store, finished).await,
+    );
+
+    let change = store
+        .write(move |writer| writer.mark_books_undoable(&[started, finished], false))
+        .await
+        .unwrap();
+    let marked = (
+        state_of(&store, started).await,
+        state_of(&store, finished).await,
+    );
+    let undone = store
+        .write(move |writer| writer.restore(&change))
+        .await
+        .unwrap();
+
+    assert_eq!(marked, (Some(LEFT_BEHIND), Some(LEFT_BEHIND)));
+    assert_eq!(undone, RestoredChange::Restored);
+    assert_eq!(
+        (
+            state_of(&store, started).await,
+            state_of(&store, finished).await
+        ),
+        before
+    );
+}
+
+#[tokio::test]
+async fn refuses_to_undo_a_mark_unread_once_the_book_is_read_again() {
+    let folder = ScratchFolder::new("undo-unread-after-reading");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let started = book(1);
+    read_partly(&store, started).await;
+    let change = store
+        .write(move |writer| writer.mark_books_undoable(&[started], false))
+        .await
+        .unwrap();
+    set_position(&store, started, 2).await.unwrap();
+
+    let undone = store
+        .write(move |writer| writer.restore(&change))
+        .await
+        .unwrap();
+
+    assert_eq!(undone, RestoredChange::Unavailable);
+    assert_eq!(
+        state_of(&store, started).await,
+        Some(ReadingState {
+            position_page: Some(2),
+            ..LEFT_BEHIND
+        })
+    );
+}
+
+#[tokio::test]
+async fn leaves_nothing_to_undo_when_an_unread_book_is_marked_unread_again() {
+    let folder = ScratchFolder::new("unread-again");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let started = book(1);
+    read_partly(&store, started).await;
+    let mark = move |writer: &mut Writer<'_>| writer.mark_books_undoable(&[started], false);
+    let first = store.write(mark).await.unwrap();
+
+    let again = store.write(mark).await.unwrap();
+
+    assert_eq!((first.is_empty(), again.is_empty()), (false, true));
+}
+
+#[tokio::test]
+async fn marks_a_book_never_opened_unread_without_a_change_to_undo() {
+    let folder = ScratchFolder::new("unread-never-opened");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let (started, never_opened) = (book(1), book(2));
+    read_partly(&store, started).await;
+
+    let alone = store
+        .write(move |writer| writer.mark_books_undoable(&[never_opened], false))
+        .await
+        .unwrap();
+    let with_another = store
+        .write(move |writer| writer.mark_books_undoable(&[never_opened, started], false))
+        .await
+        .unwrap();
+    let undone = store
+        .write(move |writer| writer.restore(&with_another))
+        .await
+        .unwrap();
+
+    assert!(alone.is_empty(), "nothing was read to undo");
+    assert_eq!(undone, RestoredChange::Restored);
+    assert_eq!(state_of(&store, started).await, Some(PARTLY_READ));
+    assert_eq!(
+        state_of(&store, never_opened).await.unwrap().is_read,
+        Some(false)
+    );
 }
 
 #[tokio::test]

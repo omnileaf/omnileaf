@@ -123,6 +123,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0087_find_series_by_the_titles_of_their_chapters"),
     migration!("0088_mark_the_series_shown_while_missing"),
     migration!("0089_remember_the_series_each_took_over_from"),
+    migration!("0090_start_no_book_marked_unread_by_its_furthest_page"),
 ];
 
 pub(crate) fn pending(
@@ -1721,6 +1722,68 @@ mod tests {
             )
             .unwrap();
         assert_eq!(pages_left, (60, 0));
+    }
+
+    #[test]
+    fn starts_no_book_marked_unread_by_its_furthest_page_and_leaves_every_other_as_it_was() {
+        const BEFORE: usize = 89;
+        const PAGES: u32 = 50;
+        const REACHED: u32 = 20;
+        let scratch = ScratchLibrary::new("marked-unread-upgrade");
+        let store = Store::new(
+            Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE]).unwrap(),
+            ClockAt(9_000),
+        );
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        add_sql_functions(&connection).unwrap();
+        let states = [
+            (11, None, Some(false)),
+            (12, Some(REACHED), Some(false)),
+            (13, None, None),
+            (14, Some(REACHED), Some(true)),
+            (22, Some(REACHED), Some(false)),
+        ];
+        for (number, ..) in states {
+            add_book_to_series(&connection, i64::from(number / 10), number);
+            connection
+                .execute(
+                    "UPDATE book SET page_count = ?2 WHERE id = ?1",
+                    (book(number).as_bytes(), PAGES),
+                )
+                .unwrap();
+        }
+        let written = store.write(move |writer| {
+            for (number, on_page, is_read) in states {
+                writer.raise_furthest(book(number), REACHED)?;
+                if let Some(page) = on_page {
+                    writer.set_position(book(number), page)?;
+                }
+                if let Some(is_read) = is_read {
+                    writer.set_read(book(number), is_read)?;
+                }
+            }
+            Ok(())
+        });
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(written)
+            .unwrap();
+        drop(store);
+        let counts = || {
+            rows(
+                &connection,
+                "SELECT read_count, started_count, pages_left FROM series ORDER BY local_id",
+                [],
+            )
+        };
+        let before = counts();
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let counted = |of_each: [[i64; 3]; 2]| of_each.map(|one| one.map(Value::Integer).to_vec());
+        assert_eq!(before, counted([[1, 4, 90], [0, 1, 30]]));
+        assert_eq!(counts(), counted([[1, 3, 110], [0, 1, 30]]));
     }
 
     #[test]

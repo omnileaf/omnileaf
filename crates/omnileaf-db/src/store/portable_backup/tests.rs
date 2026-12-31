@@ -7,7 +7,11 @@ use super::{
     v1::{self, MAX_RECORDS, VERSION},
     v2, *,
 };
-use crate::{Database, limits, scratch::ScratchLibrary, store::Clock};
+use crate::{
+    Database, limits,
+    scratch::ScratchLibrary,
+    store::{Clock, reading_state},
+};
 
 struct TestClock;
 
@@ -232,6 +236,38 @@ async fn replaces_supported_state_and_keeps_the_destination_node() {
 
     assert_eq!(version_one(&restored).await, bytes);
     assert_eq!(node(), destination_node);
+}
+
+#[tokio::test]
+async fn restores_a_book_marked_unread_as_unread_over_the_page_it_is_on_here() {
+    let source = ScratchLibrary::new("portable-marked-unread");
+    let target = ScratchLibrary::new("portable-marked-unread-target");
+    let (original, restored) = (store_on(&source), store_on(&target));
+    for store in [&original, &restored] {
+        store
+            .write(|writer| {
+                writer.set_position(book(1), 5)?;
+                writer.raise_furthest(book(1), 5)
+            })
+            .await
+            .unwrap();
+    }
+    original
+        .write(|writer| writer.mark_book(book(1), false))
+        .await
+        .unwrap();
+    let backup = PortableBackup::parse(&version_one(&original).await).unwrap();
+
+    restored.restore_backup(backup).await.unwrap();
+
+    let state = restored
+        .database()
+        .read(|connection| reading_state(connection, book(1)))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!state.is_started());
+    assert_eq!(state.furthest_page, Some(5));
 }
 
 #[tokio::test]

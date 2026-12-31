@@ -1,5 +1,6 @@
 mod carried_series;
 mod labels;
+mod marks;
 mod removals;
 mod series_edits;
 mod undo;
@@ -31,7 +32,7 @@ pub use undo::{LibraryUndo, RestoredChange};
 macro_rules! is_started {
     () => {
         "(book_state.is_read IS 1 OR book_state.position_page IS NOT NULL
-            OR book_state.furthest_page IS NOT NULL)"
+            OR (book_state.furthest_page IS NOT NULL AND book_state.is_read IS NOT 0))"
     };
 }
 
@@ -253,7 +254,10 @@ impl<'t> Writer<'t> {
     fn merge(&mut self, key: Key, class: MergeClass, value: &Value) -> Result<(), Error> {
         let before = if self.captured.is_some() {
             let before = self.value_before(key)?;
-            if matches!(&before, undo::PriorValue::Written(written) if written == value) {
+            let is_place = matches!(key, Key::Latest(LatestKey::BookPosition(_)));
+            if !is_place
+                && matches!(&before, undo::PriorValue::Written(written) if written == value)
+            {
                 return Ok(());
             }
             Some(before)

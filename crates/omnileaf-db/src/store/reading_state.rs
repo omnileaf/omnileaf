@@ -14,6 +14,18 @@ pub struct ReadingState {
     pub is_read: Option<bool>,
 }
 
+impl ReadingState {
+    /// Opened or read, unless it was marked unread since, after which the furthest page alone starts nothing.
+    #[must_use]
+    pub const fn is_started(self) -> bool {
+        match self.is_read {
+            Some(true) => true,
+            Some(false) => self.position_page.is_some(),
+            None => self.position_page.is_some() || self.furthest_page.is_some(),
+        }
+    }
+}
+
 pub fn reading_state(connection: &Connection, book: BookId) -> Result<Option<ReadingState>, Error> {
     let state = connection
         .prepare(STATE_OF_BOOK)?

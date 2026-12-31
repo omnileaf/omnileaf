@@ -262,6 +262,10 @@ async fn undo_of_an_explicit_personal_clear_preserves_the_clear_and_its_extensio
         .unwrap();
     store.rebuild_projections().await.unwrap();
     assert_eq!(book_states(&store).await[0].is_read, None);
+    store
+        .write(move |writer| writer.set_position(book, 3))
+        .await
+        .unwrap();
     let change = store
         .write(move |writer| writer.mark_books_undoable(&[book], false))
         .await
@@ -298,7 +302,10 @@ async fn mark_undo_keeps_a_register_that_wins_a_same_stamp_tie() {
         let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
         let book = book(2);
         let change = store
-            .write(move |writer| writer.mark_books_undoable(&[book], false))
+            .write(move |writer| {
+                writer.set_position(book, 3)?;
+                writer.mark_books_undoable(&[book], false)
+            })
             .await
             .unwrap();
         store.database().write(move |transaction| {

@@ -84,6 +84,12 @@ impl LibraryUndo {
     }
 }
 
+/// Whether nothing was written over the change, though a book still on no page may have been marked unread again since.
+fn is_as_left(key: Key, held: &StoredRegister, left: &Register) -> bool {
+    let is_place = matches!(key, Key::Latest(LatestKey::BookPosition(_)));
+    held.matches(left) || (is_place && held.value == left.value)
+}
+
 impl Writer<'_> {
     #[tracing::instrument(skip_all)]
     pub fn add_bookmarks_undoable(
@@ -130,18 +136,28 @@ impl Writer<'_> {
         })
     }
 
+    /// Marks the books, offering nothing to undo when each was already as marked.
     #[tracing::instrument(skip_all, fields(books = books.len(), is_read))]
     pub fn mark_books_undoable(
         &mut self,
         books: &[BookId],
         is_read: bool,
     ) -> Result<LibraryUndo, Error> {
+        let mut changes_reading = is_read;
+        for &book in books {
+            changes_reading = changes_reading || self.is_started(book)?;
+        }
         let ((), fields) = self.capture(|writer| {
             books
                 .iter()
-                .try_for_each(|&book| writer.set_read(book, is_read))
+                .try_for_each(|&book| writer.mark_book(book, is_read))
         })?;
-        Ok(self.undo_with(fields, UndoKind::ReadMarks))
+        let undone = if changes_reading {
+            fields
+        } else {
+            BTreeMap::new()
+        };
+        Ok(self.undo_with(undone, UndoKind::ReadMarks))
     }
 
     #[tracing::instrument(skip_all, fields(%series))]
@@ -282,7 +298,7 @@ impl Writer<'_> {
         for (&key, field) in &undo.fields {
             if self
                 .register_at(key)?
-                .is_none_or(|register| !register.matches(&field.after))
+                .is_none_or(|register| !is_as_left(key, &register, &field.after))
             {
                 return Ok(RestoredChange::Unavailable);
             }
