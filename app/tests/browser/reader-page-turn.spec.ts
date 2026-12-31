@@ -1836,7 +1836,7 @@ test("slides pages after an update that found Instant left in the settings, unti
   await recordFirstSlide(page);
   await page.keyboard.press("ArrowRight");
   await expectOnPage(page, 15);
-  expect(await hasSlid(page)).toBe(true);
+  await expect.poll(() => hasSlid(page)).toBe(true);
 
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
