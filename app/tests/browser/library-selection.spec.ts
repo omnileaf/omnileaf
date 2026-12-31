@@ -26,12 +26,9 @@ const LIBRARY = sampleSeries(6).map((series, index) => ({
 }));
 
 let catalog: WireSeries[] = [...LIBRARY];
-let markedBack: string[] = [];
+const UNDO = 7;
+let undone: number[] = [];
 let display: LibraryDisplay = DEFAULT_LIBRARY_VIEW.display;
-
-function booksOf(series: string): string[] {
-  return [`${series}-a`, `${series}-b`];
-}
 
 test.use({
   backend: {
@@ -43,19 +40,19 @@ test.use({
       catalog = catalog.map((one) =>
         series.includes(one.id) ? { ...one, unreadCount: 0 } : one,
       );
-      return series.flatMap(booksOf);
+      return UNDO;
     },
-    markBooks: (books) => {
-      markedBack = [...books];
+    undoLibraryChange: (id) => {
+      undone.push(id);
       catalog = [...LIBRARY];
-      return null;
+      return "restored";
     },
   } satisfies FakeBackend,
 });
 
 test.beforeEach(() => {
   catalog = [...LIBRARY];
-  markedBack = [];
+  undone = [];
   display = DEFAULT_LIBRARY_VIEW.display;
 });
 
@@ -205,12 +202,29 @@ test("marks the series selected read, ends selecting, and offers Undo", async ({
   await expect(page.getByText("2 series marked as read")).toBeVisible();
   await expect(seriesList(page).getByRole("checkbox")).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect
-    .poll(() => markedBack)
-    .toEqual([
-      ...booksOf(LIBRARY[1]?.id ?? ""),
-      ...booksOf(LIBRARY[2]?.id ?? ""),
-    ]);
+  await expect.poll(() => undone).toEqual([UNDO]);
+});
+
+test.describe("when every series picked is read already", () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: catalog, next: null }),
+      librarySeriesCount: () => catalog.length,
+      markSeriesRead: () => null,
+    } satisfies FakeBackend,
+  });
+
+  test("ends selecting and says so, with nothing to undo", async ({ page }) => {
+    await openLibrary(page);
+    await startSelecting(page, 1);
+
+    await page.getByRole("button", { name: "Mark as read" }).click();
+
+    await expect(page.getByText("1 series marked as read")).toBeVisible();
+    await expect(seriesList(page).getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  });
 });
 
 test.describe("when marking read fails", () => {

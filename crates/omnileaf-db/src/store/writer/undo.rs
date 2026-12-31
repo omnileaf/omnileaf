@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::{
     BookId, BookmarkId, CategoryId, MergeClass, ProfileId, Register, SeriesId, TagId, Value,
@@ -40,7 +40,9 @@ pub(super) enum PriorValue {
 enum UndoKind {
     BookmarkRemovals(Vec<RemovedBookmark>),
     BookmarkAdditions(Vec<(BookId, u32)>),
-    ReadMarks,
+    ReadMarks {
+        changed: BTreeSet<BookId>,
+    },
     SeriesDetails(SeriesId),
     Tag {
         source: TagId,
@@ -70,7 +72,7 @@ pub enum RestoredChange {
 impl LibraryUndo {
     #[must_use]
     pub fn affects_reading(&self) -> bool {
-        matches!(self.kind, UndoKind::ReadMarks)
+        matches!(self.kind, UndoKind::ReadMarks { .. })
     }
 
     #[must_use]
@@ -82,6 +84,12 @@ impl LibraryUndo {
     pub fn is_empty(&self) -> bool {
         self.fields.is_empty()
     }
+}
+
+/// Whether nothing was written over the change, though a book still on no page may have been marked unread again since.
+fn is_as_left(key: Key, held: &StoredRegister, left: &Register) -> bool {
+    let is_place = matches!(key, Key::Latest(LatestKey::BookPosition(_)));
+    held.matches(left) || (is_place && held.value == left.value)
 }
 
 impl Writer<'_> {
@@ -130,18 +138,35 @@ impl Writer<'_> {
         })
     }
 
+    /// Marks the books, offering nothing to undo when each was already as marked.
     #[tracing::instrument(skip_all, fields(books = books.len(), is_read))]
     pub fn mark_books_undoable(
         &mut self,
         books: &[BookId],
         is_read: bool,
     ) -> Result<LibraryUndo, Error> {
-        let ((), fields) = self.capture(|writer| {
-            books
-                .iter()
-                .try_for_each(|&book| writer.set_read(book, is_read))
+        let (taken_off, fields) = self.capture(|writer| {
+            let mut taken_off = BTreeSet::new();
+            for &book in books {
+                if is_read {
+                    writer.set_read(book, true)?;
+                } else if writer.mark_unread(book)? {
+                    taken_off.insert(book);
+                }
+            }
+            Ok(taken_off)
         })?;
-        Ok(self.undo_with(fields, UndoKind::ReadMarks))
+        let changed = if is_read {
+            fields.keys().filter_map(|key| key.book()).collect()
+        } else {
+            taken_off
+        };
+        let undone = if changed.is_empty() {
+            BTreeMap::new()
+        } else {
+            fields
+        };
+        Ok(self.undo_with(undone, UndoKind::ReadMarks { changed }))
     }
 
     #[tracing::instrument(skip_all, fields(%series))]
@@ -279,11 +304,11 @@ impl Writer<'_> {
                 RestoredChange::Restored
             });
         }
+        if let UndoKind::ReadMarks { changed } = &undo.kind {
+            return self.restore_marks(&undo.fields, changed);
+        }
         for (&key, field) in &undo.fields {
-            if self
-                .register_at(key)?
-                .is_none_or(|register| !register.matches(&field.after))
-            {
+            if !self.holds_as_left(key, field)? {
                 return Ok(RestoredChange::Unavailable);
             }
         }
@@ -307,14 +332,47 @@ impl Writer<'_> {
             });
         }
         for (&key, field) in &undo.fields {
-            match &field.before {
-                PriorValue::Written(value) => self.write(key, MergeClass::LastWriterWins, value)?,
-                PriorValue::InheritedRead(book) => {
-                    self.guarded(|writer| writer.restore_inherited_mark(*book, &field.after))?;
-                }
+            self.put_back(key, field)?;
+        }
+        Ok(RestoredChange::Restored)
+    }
+
+    /// Puts back each book still as the mark left it, unless none of those the mark changed is.
+    fn restore_marks(
+        &mut self,
+        fields: &BTreeMap<Key, WrittenField>,
+        changed: &BTreeSet<BookId>,
+    ) -> Result<RestoredChange, Error> {
+        let mut left_alone = BTreeSet::new();
+        for (&key, field) in fields {
+            if !self.holds_as_left(key, field)? {
+                left_alone.extend(key.book());
+            }
+        }
+        if changed.is_subset(&left_alone) {
+            return Ok(RestoredChange::Unavailable);
+        }
+        for (&key, field) in fields {
+            if key.book().is_some_and(|book| !left_alone.contains(&book)) {
+                self.put_back(key, field)?;
             }
         }
         Ok(RestoredChange::Restored)
+    }
+
+    fn holds_as_left(&self, key: Key, field: &WrittenField) -> Result<bool, Error> {
+        Ok(self
+            .register_at(key)?
+            .is_some_and(|held| is_as_left(key, &held, &field.after)))
+    }
+
+    fn put_back(&mut self, key: Key, field: &WrittenField) -> Result<(), Error> {
+        match &field.before {
+            PriorValue::Written(value) => self.write(key, MergeClass::LastWriterWins, value),
+            PriorValue::InheritedRead(book) => {
+                self.guarded(|writer| writer.restore_inherited_mark(*book, &field.after))
+            }
+        }
     }
 
     #[tracing::instrument(skip_all)]
@@ -375,7 +433,7 @@ impl Writer<'_> {
         Ok(match kind {
             UndoKind::BookmarkRemovals(_)
             | UndoKind::BookmarkAdditions(_)
-            | UndoKind::ReadMarks => None,
+            | UndoKind::ReadMarks { .. } => None,
             UndoKind::SeriesDetails(series) => {
                 (!self.holds_series_books(*series)?).then_some(RestoredChange::Unavailable)
             }

@@ -20,6 +20,7 @@ import {
   type PagePanelRect,
   type ReadingDirection,
   type Platform,
+  type ReadMark,
   type ReadTo,
   type RemovalFailure,
   type SeriesBook,
@@ -854,6 +855,11 @@ function pageCountOf(
   }
   return pages;
 }
+
+const MARKED = {
+  read: { state: "read" },
+  unread: { state: "notStarted" },
+} as const satisfies Record<ReadMark, SampleReading>;
 
 function wireReading(reading: SampleReading) {
   return reading.state === "started"
@@ -1969,7 +1975,7 @@ export function sampleBackend(
     if (reading === undefined) {
       return;
     }
-    if (reading.state === "read" || readingOf(id)?.state === "read") {
+    if (reading.state === "read" || readingOf(id)?.state !== "started") {
       markVersion(id);
     }
     setReading(id, reading);
@@ -1997,23 +2003,42 @@ export function sampleBackend(
     markVersions.set(id, version);
   }
 
-  function markBookRead(id: string): void {
-    const before = readingOf(id);
-    if (before !== undefined) {
+  function markBook(id: string, mark: ReadMark): void {
+    if (readingOf(id) !== undefined) {
       markVersion(id);
-      setReading(id, progress.markedRead(id, before));
+      setReading(id, MARKED[mark]);
     }
   }
 
-  function markBookUnread(id: string): void {
-    if (readingOf(id) === undefined) {
-      return;
+  function markBooksUndoable(books: readonly string[], mark: ReadMark) {
+    const before = [...new Set(books)].flatMap((id) => {
+      const reading = readingOf(id);
+      return reading === undefined || reading.state === MARKED[mark].state
+        ? []
+        : [{ id, reading }];
+    });
+    if (before.length === 0) {
+      return null;
     }
-    markVersion(id);
-    if (readingOf(id)?.state !== "read") {
-      return;
-    }
-    setReading(id, progress.markedUnread(id) ?? { state: "notStarted" });
+    const changed = before.map(({ id, reading }) => {
+      markBook(id, mark);
+      return { id, reading, version: markVersions.get(id) };
+    });
+    events.emit("library-changed", null);
+    return keepUndo(() => {
+      const asLeft = changed.filter(
+        ({ id, version }) => markVersions.get(id) === version,
+      );
+      if (asLeft.length === 0) {
+        return "unavailable";
+      }
+      for (const { id, reading } of asLeft) {
+        markVersion(id);
+        setReading(id, reading);
+      }
+      events.emit("library-changed", null);
+      return "restored";
+    });
   }
 
   function booksOfTarget(target: RemovalTarget): BookOfSeries[] {
@@ -3456,52 +3481,12 @@ export function sampleBackend(
           : { kind: "copied", files: countUnlessHidingAdult(1) },
     markBooks: (books, mark) => {
       for (const id of books) {
-        if (mark === "read") {
-          markBookRead(id);
-        } else {
-          markBookUnread(id);
-        }
+        markBook(id, mark);
       }
       events.emit("library-changed", null);
       return null;
     },
-    markBooksUndoable: async (books, mark) => {
-      const before = [...new Set(books)].flatMap((id) => {
-        const reading = readingOf(id);
-        return reading === undefined ||
-          (reading.state === "read") === (mark === "read")
-          ? []
-          : [{ id, reading }];
-      });
-      if (before.length === 0) {
-        return null;
-      }
-      await backend.markBooks(
-        before.map(({ id }) => id),
-        mark,
-      );
-      const changed = before.map(({ id, reading }) => ({
-        id,
-        reading,
-        version: markVersions.get(id),
-      }));
-      return keepUndo(() => {
-        if (
-          changed.some(({ id, version }) => markVersions.get(id) !== version)
-        ) {
-          return "unavailable";
-        }
-        for (const { id, reading } of changed) {
-          if (reading.state === "read") {
-            markBookRead(id);
-          } else {
-            markBookUnread(id);
-          }
-        }
-        events.emit("library-changed", null);
-        return "restored";
-      });
-    },
+    markBooksUndoable,
     undoLibraryChange: (id) => {
       const entry = undo.get(id);
       if (entry === undefined) {
@@ -3524,21 +3509,14 @@ export function sampleBackend(
       undo.delete(id);
       return null;
     },
-    markSeriesRead: (series) => {
-      const marked = series.flatMap((id) => {
-        const chosen = seriesWith(id);
-        return chosen.books.flatMap((book, index) => {
-          if (isRead(book)) {
-            return [];
-          }
-          const bookId = bookIdIn(chosen, index);
-          markBookRead(bookId);
-          return [bookId];
-        });
-      });
-      events.emit("library-changed", null);
-      return marked;
-    },
+    markSeriesRead: (series) =>
+      markBooksUndoable(
+        series.flatMap((id) => {
+          const chosen = seriesWith(id);
+          return chosen.books.map((_, index) => bookIdIn(chosen, index));
+        }),
+        "read",
+      ),
     orientScreen: () => null,
     screenOrientationSupported: () => false,
     changeFullScreen: (change) => {

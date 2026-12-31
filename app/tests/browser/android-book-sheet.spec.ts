@@ -46,7 +46,8 @@ test.use({
     seriesOverview: (id) => shelf.backend().seriesOverview(id),
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
-    markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+    markBooksUndoable: (books, mark) =>
+      shelf.backend().markBooksUndoable(books, mark),
     showBookInFolder: (book) => {
       shown.push(book);
       return null;

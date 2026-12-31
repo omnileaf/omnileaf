@@ -10,7 +10,6 @@ import {
   expectOnlyTheFailureNotice as expectOnlyTheFailure,
   expectTheFailureSaidIn,
   expectTheNoticeToLapse,
-  expectTheNoticeToStay,
   notices,
   refused,
 } from "./failed-actions.ts";
@@ -176,7 +175,6 @@ test.describe(
   { tag: "@native" },
   () => {
     const unread = { state: "notStarted" } as const;
-    let marksAllowed = 0;
     let everyBook = new FakeShelf([]);
 
     test.use({
@@ -185,23 +183,18 @@ test.describe(
         seriesOverview: (id) => everyBook.backend().seriesOverview(id),
         seriesBooks: (id, listing, after) =>
           everyBook.backend().seriesBooks(id, listing, after),
-        markBooks: (books, mark) => {
-          if (marksAllowed === 0) {
-            refused();
-          }
-          marksAllowed -= 1;
-          return everyBook.backend().markBooks(books, mark);
-        },
+        markBooksUndoable: (books, mark) =>
+          everyBook.backend().markBooksUndoable(books, mark),
+        undoLibraryChange: refused,
       },
     });
 
     test.beforeEach(({ platform }) => {
       test.skip(platform === undefined, "the phone's series menu");
       everyBook = new FakeShelf([unread, unread, unread]);
-      marksAllowed = 1;
     });
 
-    test("says the Undo failed, in a notice that stays and with no error dialog", async ({
+    test("says the Undo failed, in a notice that goes by itself and with no error dialog", async ({
       page,
       platform,
     }) => {
@@ -223,17 +216,12 @@ test.describe(
       await marked.getByRole("button", { name: "Undo" }).click();
 
       await expect(
-        notices(page)
-          .filter({ hasText: "Couldn’t mark those books. Try again." })
-          .first(),
+        notices(page).filter({ hasText: "Couldn’t undo. Try again." }).first(),
       ).toBeVisible();
       await framesPassed(page);
       await expect(page.getByText("Something went wrong")).toHaveCount(0);
       expect(reports.offered).toEqual([]);
-      await expectTheNoticeToStay(
-        page,
-        "Couldn’t mark those books. Try again.",
-      );
+      await expectTheNoticeToLapse(page, "Couldn’t undo. Try again.");
     });
   },
 );

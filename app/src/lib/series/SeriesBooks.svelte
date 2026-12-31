@@ -140,11 +140,7 @@
 
   type Outcome =
     | { readonly kind: "none" }
-    | {
-        readonly kind: "marked";
-        readonly mark: ReadMark;
-        readonly count: number;
-      }
+    | { readonly kind: "marked"; readonly count: number }
     | { readonly kind: "bookmarked"; readonly count: number }
     | { readonly kind: "unbookmarked"; readonly count: number }
     | { readonly kind: "failed"; readonly action: "mark" | "bookmark" }
@@ -337,9 +333,13 @@
 
   async function markBooks(picked: BookId[], read: ReadMark): Promise<boolean> {
     const isMarked = await onMark(picked, read);
-    outcome = isMarked
-      ? { kind: "marked", mark: read, count: picked.length }
-      : { kind: "failed", action: "mark" };
+    if (!isMarked) {
+      outcome = { kind: "failed", action: "mark" };
+    } else if (read === "unread") {
+      outcome = { kind: "none" };
+    } else {
+      outcome = { kind: "marked", count: picked.length };
+    }
     return isMarked;
   }
 
@@ -461,9 +461,7 @@
       case "none":
         return "";
       case "marked":
-        return shown.mark === "read"
-          ? m.series_marked_read({ count: shown.count })
-          : m.series_marked_unread({ count: shown.count });
+        return m.series_marked_read({ count: shown.count });
       case "bookmarked":
       case "unbookmarked":
         return bookmarksAnnounced(shown);

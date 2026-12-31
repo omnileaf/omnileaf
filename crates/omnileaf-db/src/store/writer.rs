@@ -1,5 +1,6 @@
 mod carried_series;
 mod labels;
+mod marks;
 mod removals;
 mod series_edits;
 mod undo;
@@ -31,7 +32,7 @@ pub use undo::{LibraryUndo, RestoredChange};
 macro_rules! is_started {
     () => {
         "(book_state.is_read IS 1 OR book_state.position_page IS NOT NULL
-            OR book_state.furthest_page IS NOT NULL)"
+            OR (book_state.furthest_page IS NOT NULL AND book_state.is_read IS NOT 0))"
     };
 }
 
@@ -251,15 +252,35 @@ impl<'t> Writer<'t> {
     }
 
     fn merge(&mut self, key: Key, class: MergeClass, value: &Value) -> Result<(), Error> {
-        let before = if self.captured.is_some() {
-            let before = self.value_before(key)?;
-            if matches!(&before, undo::PriorValue::Written(written) if written == value) {
-                return Ok(());
-            }
-            Some(before)
-        } else {
-            None
-        };
+        let before = self.captured_before(key)?;
+        if matches!(&before, Some(undo::PriorValue::Written(written)) if written == value) {
+            return Ok(());
+        }
+        self.merge_over(before, key, class, value)
+    }
+
+    /// Writes the value under a new stamp even where it is held already, which a captured write leaves out.
+    fn renew(&mut self, key: LatestKey, value: &Value) -> Result<(), Error> {
+        self.guarded(|writer| {
+            let before = writer.captured_before(key.into())?;
+            writer.merge_over(before, key.into(), MergeClass::LastWriterWins, value)
+        })
+    }
+
+    fn captured_before(&self, key: Key) -> Result<Option<undo::PriorValue>, Error> {
+        self.captured
+            .is_some()
+            .then(|| self.value_before(key))
+            .transpose()
+    }
+
+    fn merge_over(
+        &mut self,
+        before: Option<undo::PriorValue>,
+        key: Key,
+        class: MergeClass,
+        value: &Value,
+    ) -> Result<(), Error> {
         let register = Register {
             class,
             stamp: self.local.stamp(self.now_unix_ms)?,

@@ -504,6 +504,21 @@ async fn starts_the_first_book_not_read_when_none_is_started() {
 }
 
 #[tokio::test]
+async fn passes_over_the_furthest_page_of_a_book_marked_unread_when_looking_for_the_next() {
+    let library = Library::with(&[holding(SERIES, FIVE_VOLUMES)]).await;
+    library
+        .set_states(&[("Volume 03", None, Some(20), Some(false))])
+        .await;
+
+    let next = library.up_next().await;
+
+    assert_eq!(
+        next,
+        Some(("Volume 01".to_owned(), BookReading::NotStarted))
+    );
+}
+
+#[tokio::test]
 async fn has_nothing_up_next_once_every_book_is_read() {
     let library = Library::with(&[holding(SERIES, &["Volume 01", "Volume 02"])]).await;
     library

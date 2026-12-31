@@ -679,6 +679,7 @@ async fn tells_each_book_of_a_series_whether_it_is_read_started_or_not() {
             "Volume 03",
             "Volume 04",
             "Volume 05",
+            "Volume 06",
         ],
     )])
     .await;
@@ -691,8 +692,9 @@ async fn tells_each_book_of_a_series_whether_it_is_read_started_or_not() {
             )?;
             state.execute(("Volume 01", 30, 30, true))?;
             state.execute(("Volume 02", 4, None::<u32>, None::<bool>))?;
-            state.execute(("Volume 03", None::<u32>, 9, false))?;
+            state.execute(("Volume 03", None::<u32>, 9, None::<bool>))?;
             state.execute(("Volume 04", None::<u32>, None::<u32>, false))?;
+            state.execute(("Volume 05", None::<u32>, 9, false))?;
             Ok(())
         })
         .await
@@ -728,6 +730,7 @@ async fn tells_each_book_of_a_series_whether_it_is_read_started_or_not() {
             BookReading::Started {
                 position_page: None
             },
+            BookReading::NotStarted,
             BookReading::NotStarted,
             BookReading::NotStarted,
         ]

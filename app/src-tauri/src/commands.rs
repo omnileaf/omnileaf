@@ -1527,7 +1527,7 @@ async fn dismiss_library_undo(
 async fn mark_series_read(
     library: State<'_, Library>,
     series: Vec<SeriesId>,
-) -> Result<Vec<BookId>, IpcError> {
+) -> Result<Option<LibraryUndoId>, IpcError> {
     Ok(library.mark_series_read(series).await?)
 }
 

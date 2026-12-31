@@ -5,7 +5,3 @@ import { m } from "#lib/paraglide/messages.js";
 export function sayMarkFailed(notices: Pick<Notices, "show">): void {
   noticeFailure(notices, m.series_mark_failed(), MAY_LAPSE);
 }
-
-export function sayUndoOfMarkFailed(notices: Pick<Notices, "show">): void {
-  noticeFailure(notices, m.series_mark_failed());
-}

@@ -117,7 +117,7 @@ const LONG_SERIES = {
 };
 const REFUSING_SERIES = {
   ...LONG_SERIES,
-  markBooks: refused,
+  markBooksUndoable: refused,
   keepsDetailEdits: () => true,
   seriesDetails: () => DETAILS,
   editSeriesDetailsUndoable: refused,

@@ -2120,7 +2120,7 @@ impl Library {
         Ok(whole_seconds(read_ms))
     }
 
-    /// Marks the books read or unread in one write, leaving where each was opened at as it is, once any reading not yet saved is, so that save never undoes the mark.
+    /// Marks the books read, or unread and on no page, in one write, once any reading not yet saved is, so that save never undoes the mark.
     #[tracing::instrument(skip_all, fields(books = books.len(), ?mark))]
     pub async fn mark_books(&self, books: Vec<BookId>, mark: ReadMark) -> Result<(), LibraryError> {
         let is_read = match mark {
@@ -2133,7 +2133,7 @@ impl Library {
             .write(move |writer| {
                 books
                     .iter()
-                    .try_for_each(|book| writer.set_read(book.0, is_read))
+                    .try_for_each(|book| writer.mark_book(book.0, is_read))
             })
             .await?)
     }
@@ -2368,7 +2368,7 @@ impl Library {
     pub async fn mark_series_read(
         &self,
         series: Vec<SeriesId>,
-    ) -> Result<Vec<BookId>, LibraryError> {
+    ) -> Result<Option<crate::LibraryUndoId>, LibraryError> {
         let unread = self
             .store
             .database()
@@ -2379,9 +2379,8 @@ impl Library {
                     .collect::<Result<Vec<_>, _>>()
             })
             .await?;
-        let books: Vec<BookId> = unread.into_iter().flatten().map(BookId).collect();
-        self.mark_books(books.clone(), ReadMark::Read).await?;
-        Ok(books)
+        let books = unread.into_iter().flatten().map(BookId).collect();
+        self.mark_books_undoable(books, ReadMark::Read).await
     }
 
     /// Saves the page reached in the book read before, then the pages the reader shows in this one after the page it opened on.

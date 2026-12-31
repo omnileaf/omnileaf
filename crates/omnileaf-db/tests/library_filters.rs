@@ -478,7 +478,9 @@ impl BookModel {
     }
 
     fn is_started(self) -> bool {
-        self.has_position || self.has_furthest || self.is_read == Some(true)
+        self.has_position
+            || self.is_read == Some(true)
+            || (self.has_furthest && self.is_read.is_none())
     }
 }
 
