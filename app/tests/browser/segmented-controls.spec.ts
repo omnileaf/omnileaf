@@ -558,3 +558,45 @@ for (const { platform, project, screenWidth, groupName } of WRAPPING_CASES) {
     });
   });
 }
+
+const WRAPPED_CORNERS = [
+  { name: english.library_group_none, corners: "20px 8px 8px" },
+  { name: english.library_group_category, corners: "8px" },
+  { name: english.library_group_creator, corners: "8px 20px 20px 8px" },
+] as const;
+
+test.describe("View options' Group by on an Android phone at the largest text", () => {
+  test.use({ backend: withSeries("android") });
+
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== PLATFORMS.android.project,
+      "the wrapped corners are an Android phone's",
+    );
+    await scaleText(page, LARGEST_TEXT_SCALE);
+    await page.setViewportSize({ width: 390, height: TALL });
+  });
+
+  test("keeps the outer corners of its first and last choice round, at rest and pressed", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await openViewOptions(page);
+    const group = wrappingGroup(page, english.library_group_by);
+    await group
+      .getByRole("radio", { name: english.library_group_folder })
+      .click();
+    expect(rowsOf(await segmentsOf(group)).length).toBeGreaterThan(1);
+
+    for (const { name, corners } of WRAPPED_CORNERS) {
+      const choice = group.getByRole("radio", { name });
+      await expect(choice).toHaveCSS("border-radius", corners);
+      await choice.hover();
+      await page.mouse.down();
+      await framesPassed(page);
+      await expect(choice).toHaveCSS("border-radius", corners);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+    }
+  });
+});

@@ -84,6 +84,10 @@
     pressed:
       "active:rounded-android-sm first-of-type:active:rounded-s-native-segment-end last-of-type:active:rounded-e-native-segment-end",
     pillPressed: "active:rounded-android-sm",
+    wrappedEnds:
+      "first-of-type:rounded-ss-native-segment-end last-of-type:rounded-e-native-segment-end",
+    wrappedPressed:
+      "active:rounded-android-sm first-of-type:active:rounded-ss-native-segment-end last-of-type:active:rounded-e-native-segment-end",
     focus:
       "focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(color:--focus-ring-color) focus-visible:outline-offset-(--focus-ring-offset)",
     disabled:
@@ -253,9 +257,19 @@
   const segmentFace = $derived(isTight ? rulerFace : face);
   const isCrowded = $derived(crowded !== undefined && !isOneRow);
   const isPillRows = $derived(spansLastRow && !isOneRow);
+  const isAndroidWrapped = $derived(isAndroid && !isOneRow);
   const lastSpan = $derived(
     isPillRows ? columns - ((options.length - 1) % columns) : 1,
   );
+
+  function pressedCorners(isChosen: boolean): string {
+    if (isPillRows) {
+      return ANDROID_SEGMENT.pillPressed;
+    }
+    return isAndroidWrapped && !isChosen
+      ? ANDROID_SEGMENT.wrappedPressed
+      : ANDROID_SEGMENT.pressed;
+  }
 
   $effect(() => {
     if (track === null || ruler === undefined) {
@@ -356,10 +370,7 @@
         "relative flex items-center justify-center data-disabled:pointer-events-none",
         segmentLook.motion,
         segmentLook.disabled,
-        isAndroid && [
-          isOneRow ? ANDROID_SEGMENT.pressed : ANDROID_SEGMENT.pillPressed,
-          ANDROID_SEGMENT.focus,
-        ],
+        isAndroid && [pressedCorners(chosen === option), ANDROID_SEGMENT.focus],
         isNative
           ? "native-target"
           : "before:absolute before:inset-x-none before:-inset-y-xs",
@@ -367,11 +378,13 @@
         isMacos && chosen !== option && "hover:bg-native-control-fill-hover",
         usesNativeTokens
           ? [
-              isPillRows || (isAndroid && !isOneRow && chosen === option)
+              isPillRows || (isAndroidWrapped && chosen === option)
                 ? "min-block-native-segment"
                 : [
                     NATIVE_LOOK.segment,
-                    (isOneRow || !isAndroid) && NATIVE_LOOK.ends,
+                    isAndroidWrapped
+                      ? ANDROID_SEGMENT.wrappedEnds
+                      : NATIVE_LOOK.ends,
                   ],
               isMacosSmall && MACOS_SMALL.segment,
             ]
@@ -385,7 +398,7 @@
         usesNativeTokens
           ? chosen === option
             ? [
-                isAndroid && !isOneRow
+                isAndroidWrapped
                   ? ANDROID_WRAPPED_CORNER
                   : NATIVE_LOOK.chosenCorner,
                 NATIVE_LOOK.chosen,
