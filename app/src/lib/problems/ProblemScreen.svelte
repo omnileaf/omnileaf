@@ -34,7 +34,7 @@
       {title}
     </h1>
   </div>
-  <p class={look.body}>{body}</p>
+  <p class={["wrap-break-word max-inline-full", look.body]}>{body}</p>
   {#if detail !== undefined}
     <p dir="ltr" class={["self-stretch", look.detail]}>
       {detail}

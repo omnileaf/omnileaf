@@ -57,7 +57,7 @@ export interface BookProblemLook extends ProblemLook {
 
 const TODAYS_LOOK: ProblemLook = {
   section:
-    "gap-md pbs-2xl medium:pbs-3xl expanded:pbs-problem-top max-inline-problem",
+    "gap-md pbs-2xl medium:pbs-3xl expanded:pbs-problem-top max-inline-[min(100%,var(--container-problem))]",
   icon: "rounded-full bg-accent-soft text-accent block-header-badge inline-header-badge desktop:block-header-badge-desktop desktop:inline-header-badge-desktop",
   iconSize: 20,
   glyph: "desktop:block-header-icon-desktop desktop:inline-header-icon-desktop",
