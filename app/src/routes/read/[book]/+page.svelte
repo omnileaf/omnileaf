@@ -6,8 +6,9 @@
   import { page } from "$app/state";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
-  import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
+  import { COMPACT_SIDE_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
+  import { isPointer, phoneOf } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import {
     getHistoryEntries,
@@ -21,7 +22,6 @@
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
-  import { isPointer } from "#lib/page/platform.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import {
@@ -199,10 +199,12 @@
   const orientation = new ReaderOrientation();
   let splitSpread = $state(false);
   const bookPresence = getBookPresence();
+  const width = new WindowWidth();
   const theme = getThemeSetting();
-  /** A desktop's notices stand among the reader's controls, so they keep those controls' theme. */
+  /** A desktop's and an iPhone's notices stand among the reader's controls, so they keep those controls' theme. */
   const noticeTheme = $derived(
-    (isPointer(data.appInfo.platform)
+    (isPointer(data.appInfo.platform) ||
+    phoneOf(data.appInfo.platform, width.current) === "ios"
       ? bookPresence.controlsTheme
       : undefined) ?? theme.resolved,
   );
