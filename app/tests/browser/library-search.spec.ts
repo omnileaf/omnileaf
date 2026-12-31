@@ -904,7 +904,6 @@ test.describe("a long list of results", () => {
 
 test.describe("on Android", () => {
   const TOUCH_TARGET_PX = 48;
-  const DRAWN_CLEAR_PX = 28;
   const ANDROID_SEARCH_FIELD_PX = 48;
   const ANDROID_SEARCH_ICON_GAP_PX = 12;
 
@@ -949,7 +948,7 @@ test.describe("on Android", () => {
     await expect(page.locator('[data-ground="grouped"]')).toHaveCount(0);
   });
 
-  test("answers a touch 48 dp around the field's Clear while drawing it 28px", async ({
+  test("draws the field's Clear as a 48 dp button that answers at its edge", async ({
     page,
   }) => {
     test.skip(isDesktop(page), "the clear button shows on phones and tablets");
@@ -978,7 +977,7 @@ test.describe("on Android", () => {
     expect(target.width).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
     expect(target.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
     expect(touched).toBe("Clear");
-    expect(drawn.width).toBe(DRAWN_CLEAR_PX);
+    expect(drawn.width).toBe(TOUCH_TARGET_PX);
   });
 
   test("draws the search field as a 48 dp pill with a muted icon 12 dp from its words", async ({
