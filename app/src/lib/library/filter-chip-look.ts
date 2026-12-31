@@ -70,6 +70,12 @@ export const MACOS_FILTER_CHIP_LOOK: FilterChipLook = {
   removeSize: 10,
 };
 
+const LINUX_FILTER_CHIP_LOOK: FilterChipLook = {
+  ...TODAYS_FILTER_CHIP_LOOK,
+  chip: `${TODAYS_FILTER_CHIP_LOOK.chip} border-field bg-input-fill`,
+  more: `${TODAYS_FILTER_CHIP_LOOK.more} border-field bg-input-fill`,
+};
+
 const ANDROID_FILTER_IN_USE_LOOK: FilterChipLook = {
   ...ANDROID_FILTER_CHIP_LOOK,
   chip: `${ANDROID_FILTER_CHIP_LOOK.chip} bg-transparent`,
@@ -81,6 +87,9 @@ export function filterChipLook(
 ): FilterChipLook {
   if (platform === "macos") {
     return MACOS_FILTER_CHIP_LOOK;
+  }
+  if (platform === "linux") {
+    return LINUX_FILTER_CHIP_LOOK;
   }
   if (phone === "android") {
     return ANDROID_FILTER_IN_USE_LOOK;

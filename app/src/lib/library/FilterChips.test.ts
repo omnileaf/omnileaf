@@ -295,3 +295,15 @@ test("draws each filter in use 32 points tall on an Android phone", async () => 
 
   expect(removableChip("Unread").getBoundingClientRect().height).toBe(32);
 });
+
+test("outlines the filters in use like the panel's chips on Linux", async () => {
+  followCorePlatform("linux");
+  const { screen } = await chipsIn(WIDE, FEW);
+
+  const chip = getComputedStyle(screen.getByRole("listitem").first().element());
+
+  expect(chip.borderColor).toBe(resolvedColour("--color-field", "color"));
+  expect(chip.backgroundColor).toBe(
+    resolvedColour("--color-input-fill", "backgroundColor"),
+  );
+});
